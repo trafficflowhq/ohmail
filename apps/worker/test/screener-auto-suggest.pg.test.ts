@@ -200,8 +200,8 @@ describe.skipIf(!AVAILABLE)("SCR-AUTOSUGGEST — the worker's auto-suggest pass"
     const w = await newWorld({ credits: 50 });
     const id = await held(w, "info@domain-renewals-ch.example", AFTER, {
       fromName: "Kundensupport",
-      subject: "Metanet-Hosting: Ihre Domain läuft in den nächsten 2 Tagen ab",
-      snippet: "Ihre bei metanet registrierte Domain läuft ab. Jetzt verlängern.",
+      subject: "Metanet-Hosting: Letzte Erinnerung: Die Zahlungsmethode ist abgelaufen",
+      snippet: "Aktualisieren Sie die Zahlungsmethode für Ihre Domain.",
     });
     const spy = spyClassifier();
 

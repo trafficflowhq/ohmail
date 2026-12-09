@@ -44,7 +44,6 @@ vi.mock("../src/state/servers-native", () => ({
 }));
 vi.mock("../src/state/install-marker", () => ({ settleInstallGeneration: async () => ({ kind: "same-install" }) }));
 vi.mock("../src/engine/native", () => ({ nativeEngineDeps: () => null }));
-vi.mock("../src/state/access-verdict-native", () => ({}));
 vi.mock("../src/ui/base", () => ({ Txt: ({ children }: { children: string }) => h("span", null, children), useTopPad: () => 0 }));
 vi.mock("../src/ui/posture", () => ({ usePosture: () => ({ hasFold: false, fold: null }) }));
 vi.mock("../src/ui/posture/posture-native", () => ({ nativePosture: () => null }));
@@ -62,6 +61,7 @@ vi.mock("../src/engine/diagnostics-native", () => ({
   shareDiagnosticFile: vi.fn(),
 }));
 vi.mock("../src/engine/backup-exclusion-native", () => ({ nativeBackupExclusion: () => null }));
+vi.mock("../src/shell/file-save-native", () => ({ nativeFileSave: () => null, nativeFileShow: () => null }));
 vi.mock("../src/net/pairing", async (original) => ({
   ...await original<typeof import("../src/net/pairing")>(),
   connectShellById: async () => ({ kind: "shell", session: fixture.session }),

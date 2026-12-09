@@ -22,6 +22,13 @@ export interface Heard {
 export function sentenceOf(act: CalendarAct, verdict: CalendarVerdict | null): CalendarSentenceKey | null {
   if (verdict === null) return null;
   if (
+    act.kind === "calendar_event_answer" &&
+    verdict.kind === "refused" &&
+    verdict.word === "version_stale"
+  ) {
+    return "fault.answerStale";
+  }
+  if (
     verdict.kind === "refused" &&
     verdict.word === "validation_failed" &&
     typeof verdict.details === "object" &&

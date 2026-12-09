@@ -155,6 +155,71 @@ describe("editing a Google series", () => {
     },
   );
 
+  it("discovers different owner and delegate grants and preserves the audience on the shared path", async () => {
+    const delegate = ["delegate", "example.invalid"].join("@");
+    const shared = { id: "shared-studio" };
+    const as = (token: string): typeof connection => ({
+      ...connection,
+      credential: { kind: "bearer", accessToken: async () => ({ ok: true, token }) },
+    });
+    const ownerView = as("studio");
+    const delegateView = as("delegate");
+    const g = google({
+      calendarId: shared.id,
+      accessRole: "writer",
+      refuse(request) {
+        if (!new URL(request.url).pathname.endsWith("/calendarList")) return null;
+        const ownsCalendar = request.authorization === "Bearer studio";
+        const principal = ownsCalendar ? organizer : delegate;
+        return {
+          status: 200,
+          body: {
+            items: [
+              { id: principal, primary: true, accessRole: "owner" },
+              { id: shared.id, accessRole: ownsCalendar ? "owner" : "writer" },
+            ],
+          },
+        };
+      },
+    });
+    const lookUp = async (account: typeof connection) => {
+      const listed = await g.reader.listCalendars(account, never);
+      if (!listed.ok) throw new Error(listed.reason);
+      return { principal: listed.principal, grant: listed.value.find(({ id }) => id === shared.id) };
+    };
+    const ownerGrant = await lookUp(ownerView);
+    const delegateGrant = await lookUp(delegateView);
+    expect(ownerGrant.principal === organizer && delegateGrant.principal === delegate).toBe(true);
+    expect(ownerGrant.grant).toMatchObject({ writable: true, owned: true });
+    expect(delegateGrant.grant).toMatchObject({ writable: true });
+    expect(delegateGrant.grant?.owned).toBeUndefined();
+
+    const remote = plantSeries(g);
+    const page = { limit: 50, cursor: null, window: null };
+    const before = await g.reader.readChanges(delegateView, shared, null, page, never);
+    expect(before.ok && before.value.items).toMatchObject([
+      {
+        id: remote.id,
+        version: remote.version,
+        event: { organizer: { email: organizer }, attendees: [{ email: guest }] },
+      },
+    ]);
+    const select = { ...remote, audience, recurringSeries: true as const, writeKey: { hex: KEY } };
+    expect(
+      word(await g.writer.change(delegateView, shared, select, { summary: "Studio review" }, never)),
+    ).toBe("ok");
+    expect(mutations(g).map(({ method, url, ifMatch }) => [method, url, ifMatch])).toEqual([
+      ["PATCH", BASE.replace(calendar.id, shared.id) + "/series?sendUpdates=all", remote.version],
+    ]);
+    const after = await g.reader.readChanges(ownerView, shared, null, page, never);
+    expect(after.ok && after.value.items).toMatchObject([
+      {
+        id: remote.id,
+        event: { summary: "Studio review", organizer: { email: organizer }, attendees: [{ email: guest }] },
+      },
+    ]);
+  });
+
   it("changes a series on a calendar shared to write", async () => {
     const g = google({ accessRole: "writer" });
     const master = plantSeries(g);
@@ -1725,6 +1790,28 @@ describe("Google's writer", () => {
     expect(moved.value.items.map((i) => i.kind === "upsert" && [i.event.sequence, i.event.start])).toEqual([
       [2, zoned(wall(2026, 11, 18, 11), "Europe/Zurich")],
     ]);
+    const updated = moved.value.items[0];
+    if (updated?.kind !== "upsert") throw new Error("moved invitation missing");
+    const self = (record.attendees as { email: string; self?: boolean }[]).find((person) => person.self)!;
+    const answerMoved = (version: string) =>
+      g.writer.answer(
+        connection,
+        calendar,
+        { ...target(invited), version },
+        { as: self.email, reply: "ACCEPTED" },
+        never,
+      );
+    expect(word(await answerMoved(held!.version))).toBe("version_stale");
+    expect(word(await answerMoved(updated.version))).toBe("ok");
+    const afterAnswer = await g.reader.readChanges(
+      connection,
+      calendar,
+      null,
+      { limit: 250, cursor: null, window: null },
+      never,
+    );
+    if (!afterAnswer.ok) throw new Error(afterAnswer.reason);
+    expect(mine(afterAnswer.value.items)).toEqual(["ACCEPTED"]);
     // Then cancels it: the next reading says it is gone.
     g.records.set(invited.id, { ...g.records.get(invited.id)!, status: "cancelled", etag: '"cancelled"' });
     const cancelled = await g.reader.readChanges(
@@ -2009,8 +2096,8 @@ describe("Google's writer", () => {
       attendees: people,
       recurringEventId: master.id,
       originalStartTime: { dateTime: "2026-11-18T09:00:00Z" },
-      start: { dateTime: "2026-11-18T12:00:00Z" },
-      end: { dateTime: "2026-11-18T13:00:00Z" },
+      start: { dateTime: new Date(Date.UTC(2026, 10, 25, 12)).toISOString() },
+      end: { dateTime: new Date(Date.UTC(2026, 10, 25, 13)).toISOString() },
     });
     const occurrence = instant(Date.UTC(2026, 10, 18, 9));
     const write = (version: string) =>

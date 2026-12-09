@@ -16,6 +16,7 @@
     "mintedOnce": "Der Link wird nur dieses eine Mal angezeigt. Geht er verloren, widerrufe ihn unten und erstelle einen neuen.",
     "liveTitle": "Offene Einladungen",
     "rowFallback": "Einladung",
+    "reference": "Die Referenz der Einladung lautet {id}.",
     "rowMeta": "Erstellt {created} · läuft ab {expires}",
     "revoke": "Widerrufen",
     "revoked": "Einladung widerrufen.",

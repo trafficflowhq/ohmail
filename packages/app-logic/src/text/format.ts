@@ -661,10 +661,10 @@ export interface RecipientRowChip {
 
 /**
  * WHO THE MESSAGE WENT TO, in full — the summarised single line and its "+N" fold are retired with the viewer
- * redesign: every To and Cc recipient renders as its own chip, so nothing here caps, counts or folds. Pure and
+ * redesign: every To, Cc and visible Bcc recipient renders as its own chip, so nothing here caps, counts or folds. Pure and
  * i18n-free like the summary it replaces: the row labels ("To", "Cc") are the card's, from `messages/*.json`. The two
  * rules that survive from the old fold, because they are invariants and not layout:
- * · **Nothing to say → `empty`.** No To and no Cc renders no block at all — never a dangling label with nothing
+ * · **Nothing to say → `empty`.** No recipients renders no block at all — never a dangling label with nothing
  *   after it.
  */
 
@@ -676,17 +676,16 @@ export interface RecipientRowChip {
 export interface RecipientRows {
   to: RecipientRowChip[];
   cc: RecipientRowChip[];
-  /** True only when there is no To and no Cc — the card renders no block. */
+  bcc: RecipientRowChip[];
+  /** True when the card has no recipients to draw. */
   empty: boolean;
 }
 
-export function recipientRows(
-  m: EngineMessage,
-  ownAddresses: readonly string[],
-): RecipientRows {
+export function recipientRows(m: EngineMessage, ownAddresses: readonly string[]): RecipientRows {
   const to = m.to ?? [];
   const cc = m.cc ?? [];
-  if (to.length === 0 && cc.length === 0) return { to: [], cc: [], empty: true };
+  const bcc = isOwnSent(m) ? (m.sentBcc ?? []) : [];
+  if (to.length === 0 && cc.length === 0 && bcc.length === 0) return { to: [], cc: [], bcc: [], empty: true };
   const own = new Set(ownAddresses.map((a) => a.trim().toLowerCase()));
   const chip = (r: EmailAddress): RecipientRowChip => ({
     me: own.has(r.address.trim().toLowerCase()),
@@ -698,7 +697,7 @@ export function recipientRows(
     const all = rs.map(chip);
     return [...all.filter((r) => r.me), ...all.filter((r) => !r.me)];
   };
-  return { to: meFirst(to), cc: meFirst(cc), empty: false };
+  return { to: meFirst(to), cc: meFirst(cc), bcc: meFirst(bcc), empty: false };
 }
 
 /** Tag lookup helpers over the mirror's tag entities. */

@@ -1,0 +1,73 @@
+/**
+ * THE SCREENER VIEW'S CONVERSATION ROWS (owner, 7 Dec 2026): waiting people answering one conversation
+ * are drawn as one row (`@ohmail/client-engine#foldConversations`), and a decision on it is one
+ * decision per participant, each over their own letters of the conversation alone.
+ */
+import type { ScreenerSenderDTO } from "@ohmail/wire";
+import { rowDecisions, senderKey } from "@ohmail/client-engine";
+import { useEngineOrNull } from "../engine/context.js";
+import type { DecisionDestination } from "./decision.js";
+import { acceptDestOf } from "./filter.js";
+import type { KeySegment } from "./keys.js";
+import type {
+  ConfirmedBulkDecision,
+  ConfirmedSenders,
+  DecideOptions,
+  ScreenerState,
+} from "./screener-state.js";
+import type { ViewRow } from "./view.js";
+
+/**
+ * A CONVERSATION'S ONE DECISION, one per participant: each member is decided over their own letters of
+ * the conversation alone (the confirmed ids), on their own address, each their own rule, as one bulk
+ * under one Undo. No unsubscribe is sent for people answering one another.
+ */
+export function decideConversation(
+  state: ScreenerState,
+  row: ScreenerSenderDTO,
+  dest: DecisionDestination,
+): void {
+  const confirmed: ConfirmedSenders = new Map(
+    rowDecisions(row).map(({ sender, ids }): [string, ConfirmedBulkDecision] => [
+      senderKey(sender.from.address),
+      { scope: "sender", dest, ids, unsubscribeIds: [] },
+    ]),
+  );
+  state.applyAll(() => "sender", confirmed);
+}
+
+/** One row's decision: a conversation's for each participant in it, any other row's as it always was. */
+export function decideOne(
+  state: ScreenerState,
+  row: ScreenerSenderDTO,
+  dest: DecisionDestination,
+  opts: DecideOptions,
+): void {
+  if (row.conversation) decideConversation(state, row, dest);
+  // A member's rest row files the letters it holds and none of the conversation's.
+  else if (row.conversationRest)
+    state.decide(row, dest, { ...opts, scope: "sender", confirmedIds: row.held.map((h) => h.id) });
+  else state.decide(row, dest, opts);
+}
+
+/** A waiting row's accept: its real suggestion, where it has one and was not decided here already. */
+export function acceptOf(
+  rows: readonly ViewRow[],
+  segment: KeySegment,
+  decided: ScreenerState["decided"],
+  id: string,
+  decideRow: (sender: ScreenerSenderDTO, dest: DecisionDestination) => void,
+): void {
+  // The drawn row: a conversation's is decided for every participant in it.
+  const found =
+    segment === "waiting" ? rows.find((w) => ("pinned" in w ? w.sender.id : w.id) === id) : undefined;
+  const row = found === undefined || "pinned" in found ? undefined : found;
+  const dest = row ? acceptDestOf(row) : null;
+  if (row !== undefined && dest !== null && !decided.some((d) => d.sender.id === id)) decideRow(row, dest);
+}
+
+/** Ask a held letter's body once more: a person's press, the one way past a server that refused. */
+export function useRetryBody(): (id: string) => void {
+  const engine = useEngineOrNull();
+  return (id) => void engine?.hydrateBody(id, { retry: true });
+}

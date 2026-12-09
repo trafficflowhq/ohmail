@@ -16,6 +16,12 @@
       "node": "./dist/rendered-links.js",
       "default": "./src/rendered-links.ts"
     },
+    "./link-warning": {
+      "types": "./src/link-ask.ts",
+      "ohmail-source": "./src/link-ask.ts",
+      "node": "./dist/link-ask.js",
+      "default": "./src/link-ask.ts"
+    },
     "./cache": {
       "types": "./src/mail-doc-cache.ts",
       "ohmail-source": "./src/mail-doc-cache.ts",

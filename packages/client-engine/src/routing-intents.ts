@@ -96,6 +96,11 @@ export interface DecideIntent {
    * (`cardReach`). Absent at sender scope and on a record from before the field.
    */
   alsoIds?: string[];
+  /**
+   * The press files `messageIds` and nothing else of the sender's (a conversation's member, or a
+   * member's rest row): the decide carries them as its confirmed set. Absent on every other record.
+   */
+  confirmed?: true;
   at: number;
 }
 
@@ -241,6 +246,7 @@ export function isDecideIntent(x: unknown): x is DecideIntent {
     && typeof r.read === "boolean"
     && Array.isArray(r.messageIds) && r.messageIds.every((m) => typeof m === "string")
     && (r.alsoIds === undefined || (Array.isArray(r.alsoIds) && r.alsoIds.every((m) => typeof m === "string")))
+    && (r.confirmed === undefined || r.confirmed === true)
     && typeof r.at === "number" && Number.isFinite(r.at);
 }
 

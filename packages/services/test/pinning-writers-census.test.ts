@@ -213,13 +213,11 @@ const CLASSIFIED: Record<string, { how: "paired" | "paired-by-caller" | "no-new-
     { how: "no-new-pin", why: "an appointment's status; the reply target is not written" },
   "packages/services/src/send-service.ts  SendService.reserve":
     { how: "no-new-pin", why: "the send's own status; the reply target is not written" },
-  "packages/services/src/send-service.ts  SendService.finalizeSent":
-    { how: "no-new-pin", why: "the send's own status; the reply target is not written" },
+  "packages/services/src/sent-reader-audience.ts  (module).publishSentReaderChanges":
+    { how: "no-new-pin", why: "the draft update announces settlement and the message update refreshes the confirmed Sent copy" },
   "packages/services/src/send-service.ts  SendService.finalizeFailed":
     { how: "no-new-pin", why: "the send's own status; the reply target is not written" },
   "packages/services/src/send-service.ts  SendService.finalizeUnverified":
-    { how: "no-new-pin", why: "the send's own status; the reply target is not written" },
-  "packages/services/src/send-service.ts  SendService.finalizeSentFromUnverified":
     { how: "no-new-pin", why: "the send's own status; the reply target is not written" },
   "packages/services/src/send-service.ts  SendService.forgetUnoffered":
     { how: "no-new-pin", why: "the draft's status back to draft; the reply target is not written" },

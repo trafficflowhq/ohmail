@@ -248,7 +248,7 @@ function noticeOf(
         ? t("connection.firstSync.of", { count, total: mail.total })
         : count > 0
           ? t("connection.firstSync.count", { count })
-          : undefined;
+          : t("connection.firstSync.waiting");
       return { kind, title: t("connection.firstSync.title"), line };
     }
     case "filing":

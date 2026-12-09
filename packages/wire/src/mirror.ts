@@ -56,6 +56,8 @@ export interface EngineMessage extends EngineMessageExtras {
   from: EmailAddress;
   to: EmailAddress[];
   cc: EmailAddress[];
+  /** The blind audience from this mailbox’s own completed send, available only on its Sent copy. */
+  sentBcc?: EmailAddress[];
   date: ISODateTime | null;
   /**
    * THE INSTANT THE ROW SORTS BY — the server's clamp of {@link date} against the mailbox's own
@@ -92,6 +94,8 @@ export interface EngineMessage extends EngineMessageExtras {
    * it. OPTIONAL for {@link lastReadAt}'s reason: `absent === null` = arrival.
    */
   openReadAt?: ISODateTime | null;
+  /** The wire's `filedInAt`: when a move last filed this letter into the Ohbox; absent when it arrived there. */
+  filedInAt?: ISODateTime;
   hasAttachments: boolean;
   attachmentCount: number;
   sensitivity: SensitivityFlags;
@@ -157,9 +161,16 @@ export interface EngineMessage extends EngineMessageExtras {
    * and the press alike, dated by its record time; beside `impersonation` it changes only the dating.
    */
   senderCheck?: {
-    reason: "impersonation" | "unverified"; brand: string; domainShared: boolean; by?: "ingest" | "backfill";
-    list?: boolean; unchecked?: true; held?: true;
+    reason: "impersonation" | "unverified";
+    brand: string;
+    domainShared: boolean;
+    by?: "ingest" | "backfill";
+    list?: boolean;
+    unchecked?: true;
+    held?: true;
   } | null;
+  /** A letter held for individual review without a sender identity flag. */
+  unconfirmedHold?: true;
   /**
    * THIS LETTER'S PLACE IS DECIDED (`MessageDTO.placeDecided`): a person placed it, or the gate
    * admitted it as an answer to the person's own writing. The partition keeps such a letter in

@@ -25,6 +25,7 @@ import {
 } from "@ohmail/client-engine";
 import { sendFingerprint } from "@ohmail/client-engine/send-fingerprint";
 import messages from "../messages/en.json";
+import germanMessages from "../messages/de.json";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import type { GapLettersWire, OrganizerNoticeWire, ReaderEntry } from "@ohmail/app/host";
 import { announceUpdate, resetUpdateStoreForTests } from "@ohmail/app-logic/doors/app-update";
@@ -47,6 +48,7 @@ export interface DraftShell {
   store: MirrorStore;
   /** Every verb this shell put on the wire, in order. */
   sent: EngineMutation[];
+  setLocale: (locale: "en" | "de") => Promise<void>;
   /**
    * While on, a `mail_send` is refused and names the row it used or made — for good, or unverified.
    * `code`/`status` name the refusal (default `send_failed`, 409); `retryableFirst` answers that
@@ -194,6 +196,7 @@ export async function storeWith(messagesIn: EngineMessage[], drafts: EngineDraft
  */
 export class DraftServer {
   rows = new Map<string, EngineDraft>();
+  readonly delivered = new Map<string, { sentDraftId: string; sentDraftThrough: number }>();
   draftCreateAnswers = new Map<string, { id: string; revision: string | null } | null>();
   log: SyncChange[] = [];
   /**
@@ -201,6 +204,7 @@ export class DraftServer {
    * state then reaches a mirror only on its next `/sync`. Off: the answer carries the row's change.
    */
   sentRowBySync = false;
+  acceptedSendIsUnconfirmed = false;
   constructor(seed: EngineDraft[] = []) {
     for (const d of seed) this.commit({ ...d, contentRevision: `rev-${++seq}` }, "create");
   }
@@ -265,6 +269,16 @@ export class DraftServer {
       const c = this.commit(row, "delete");
       return { changes: [c], seq: c.seq };
     }
+    if (m.kind === "draft_resolve") {
+      const row = this.rows.get(m.draftId) ?? refuse(404, "not_found");
+      const resolved = {
+        ...row,
+        status: m.outcome === "arrived" ? "sent" : "draft",
+        updatedAt: new Date(NOW.getTime() + 1).toISOString(),
+      } as const;
+      const c = this.commit(resolved, "update");
+      return { changes: [c], seq: c.seq };
+    }
     if (m.kind === "mail_send") {
       const row = m.draftId ? this.rows.get(m.draftId) : undefined;
       if (m.draftId && row?.status !== "draft") refuse(409, "conflict");
@@ -273,7 +287,7 @@ export class DraftServer {
         ...(row ?? { id, threadId: null, inReplyToMessageId: m.inReplyTo, rationale: null, createdAt: at }),
         mailboxId: m.mailboxId ?? row?.mailboxId ?? "mb1", subject: m.subject ?? row?.subject ?? "", body: m.body,
         html: m.html ?? null, to: m.to ?? row?.to ?? [], cc: m.cc ?? row?.cc ?? [], bcc: m.bcc ?? row?.bcc ?? [],
-        status: "sent", updatedAt: at,
+        status: this.acceptedSendIsUnconfirmed ? "unverified" : "sent", updatedAt: at,
       } as unknown as EngineDraft;
       const c = this.commit(d, row ? "update" : "create");
       return { changes: [c], seq: c.seq };
@@ -322,12 +336,12 @@ export function engineOver(
   replayDeadlineMs?: number,
   server?: DraftServer,
   refuseSave: Set<string> = new Set(),
-  parts = false,
+  parts: boolean | typeof FORWARD_PARTS = false,
   locks: EngineLocks | null = null,
   syncHeld: DraftShell["syncHeld"] = { on: false },
   sentCopy: DraftShell["sentCopy"] = {},
 ): OhmailEngine {
-  const delivered = new Map<string, { sentDraftId: string; sentDraftThrough: number }>();
+  const delivered = server?.delivered ?? new Map<string, { sentDraftId: string; sentDraftThrough: number }>();
   return new OhmailEngine({
     store: s,
     now: () => NOW,
@@ -542,7 +556,7 @@ export function engineOver(
       }),
       // Each message's three files, and a server that announces forward parts.
       ...(parts ? {
-        listAttachments: async (id: string) => FORWARD_PARTS.map((p) => ({ ...p, messageId: id })),
+        listAttachments: async (id: string) => (parts === true ? FORWARD_PARTS : parts).map((p) => ({ ...p, messageId: id })),
         fetchAttachment: async () => new Blob(["x"]),
         forwardPartsAnnounced: async () => true,
       } : {}),
@@ -632,7 +646,7 @@ export async function mountShell(
     /** A send gate set before the engine starts, so a restored send's replay waits on it. */
     sendGate?: DraftShell["sendGate"];
     /** Every message carries three files (`FORWARD_PARTS`), and the server takes a forward's kept list. */
-    parts?: boolean;
+    parts?: boolean | typeof FORWARD_PARTS;
     /** Set this fixture's engine readings before the shell observes them. */
     prepareEngine?: (engine: OhmailEngine) => void;
     /** A mail link the host holds from the first render: the click that started the app. */
@@ -684,7 +698,7 @@ export async function mountShell(
   const sentCopy: DraftShell["sentCopy"] = {};
   const engine = engineOver(
     store, sent, refuseSend, saveGate, remote, offline, sendGate, serverGone, resync, refuseDiscard, spendSentRow, withdrawAnswer,
-    versions, loseSendAnswer, options.outboxReplayDeadlineMs, options.server, refuseSave, options.parts === true,
+    versions, loseSendAnswer, options.outboxReplayDeadlineMs, options.server, refuseSave, options.parts ?? false,
     options.locks ?? null, syncHeld, sentCopy,
   );
   const handOff: DraftShell["handOff"] = { on: options.handOff === true };
@@ -733,14 +747,17 @@ export async function mountShell(
       ...(link ? { mailtoDraft: link, onMailtoDraftSeeded: () => { mailto.seeded += 1; setLink(null); } } : {}),
     } as never);
   }
-  await act(async () => {
-    root.render(h(NextIntlClientProvider, {
-      locale: "en", messages, timeZone: "UTC", now: NOW,
-      children: h(ThemeProvider, {
-        children: h(ToastHost, { children: h(Host) }),
-      }),
-    }));
-  });
+  const setLocale: DraftShell["setLocale"] = async (locale) => {
+    await act(async () => {
+      root.render(h(NextIntlClientProvider, {
+        locale, messages: locale === "de" ? germanMessages : messages, timeZone: "UTC", now: NOW,
+        children: h(ThemeProvider, {
+          children: h(ToastHost, { children: h(Host) }),
+        }),
+      }));
+    });
+  };
+  await setLocale("en");
   await settleFirstPaint();
   const editElsewhere = async (id: string, patch: Partial<EngineDraft>): Promise<void> => {
     const now = store.get<EngineDraft>("draft", id)!;
@@ -752,7 +769,7 @@ export async function mountShell(
     } as unknown as SyncChange);
   };
   return {
-    el, engine, store, sent, refuseSend, saveGate, remote, offline, sendGate, serverGone, resync, refuseDiscard, spendSentRow,
+    el, engine, store, sent, setLocale, refuseSend, saveGate, remote, offline, sendGate, serverGone, resync, refuseDiscard, spendSentRow,
     withdrawAnswer, handOff, versions: versions ?? new Map(), editElsewhere, loseSendAnswer, refuseSave, mailto, syncHeld, sentCopy,
   };
 }

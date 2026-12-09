@@ -55,6 +55,7 @@ export interface RefusalDetails {
   readonly reason: string | null;
   readonly transport: Leg | null;
   readonly tls: RefusedTls | null;
+  readonly plaintextOffers?: readonly Leg[];
   readonly authHint: AuthHint | null;
   /** The server that refused is on this computer. */
   readonly localServer: boolean;

@@ -30,9 +30,7 @@ vi.mock("../src/ui/Icon", () => ({ Icon: "Icon" }));
 vi.mock("../src/theme", () => ({ useTheme: () => shims.theme }));
 
 import { Copy } from "../src/copy";
-import { Segmented } from "../src/ui/Segmented";
 import { Tap } from "../src/ui/base";
-import { AutoActPanel, readsOnly } from "../src/ui/AutoActPanel";
 import { readFoldersEnabled, writeAutoAct } from "../src/net/consent";
 import type { ConnectedSession } from "../src/net/pairing";
 import type { PhoneMailbox } from "../src/net/mailboxes";
@@ -55,44 +53,11 @@ function walk(node: unknown, out: El[] = []): El[] {
 const texts = (tree: El[]): string[] => tree.flatMap((e) =>
   typeof e.props.children === "string" ? [e.props.children] : []);
 
-const render = (p: Partial<Parameters<typeof AutoActPanel>[0]> = {}): El[] =>
-  walk(AutoActPanel({ on: false, suggestOn: true, reader: false, pending: false, set: async (v) => v, ...p }));
-const segmentedOf = (tree: El[]): El => tree.find((e) => e.type === Segmented)!;
 
 describe("the phone's act on suggestions", () => {
-  it("says the web's words, and its control is live with suggestions on", () => {
-    const tree = render();
-    expect(texts(tree)).toContain(Copy.autoActTitle);
-    expect(texts(tree)).toContain(Copy.autoActDescription);
-    expect(segmentedOf(tree).props.disabled).toBe(false);
-    expect(segmentedOf(tree).props.value).toBe("off");
-    expect(texts(tree)).not.toContain(Copy.autoActNeedsSuggest);
-    expect(texts(tree)).not.toContain(Copy.autoActReader);
-  });
 
-  it("is disabled with 'Needs automatic suggestions' while those are off", () => {
-    const tree = render({ suggestOn: false });
-    expect(segmentedOf(tree).props.disabled).toBe(true);
-    expect(texts(tree)).toContain("Needs automatic suggestions");
-  });
 
-  it("on a reader install it is disabled and sends the person to the organizer", () => {
-    const tree = render({ reader: true, on: true });
-    expect(segmentedOf(tree).props.disabled).toBe(true);
-    expect(segmentedOf(tree).props.value, "the stored value is still shown").toBe("on");
-    expect(texts(tree)).toContain("Set this on the install that organizes your mail.");
-  });
 
-  it("a disabled Segmented renders every segment as a disabled Tap, which dims", () => {
-    const seg = walk(Segmented({ segments: [{ value: "off", label: "Off" }, { value: "on", label: "On" }],
-      value: "off", onChange: () => {}, disabled: true }));
-    const taps = seg.filter((e) => e.type === Tap);
-    expect(taps).toHaveLength(2);
-    for (const t of taps) {
-      expect(t.props.disabled).toBe(true);
-      expect((t.props.accessibilityState as { disabled: boolean }).disabled).toBe(true);
-    }
-  });
 
   it("every string is the web catalogue's, word for word", () => {
     expect(Copy.autoActTitle).toBe(en.screener.suggest.actTitle);
@@ -103,21 +68,6 @@ describe("the phone's act on suggestions", () => {
   });
 });
 
-describe("readsOnly — a reader install, the Screener's own reading", () => {
-  const row = (organizerRole: PhoneMailbox["organizerRole"], status: string | null = "connected"): PhoneMailbox => ({
-    id: `m-${Math.random()}`, address: "a@x.test", organizerRole, organizeConsentedAt: null, organizedBy: null,
-    organizedByThisInstall: false, organizerState: null, status, junkFolder: null, sentFolder: null, smtpMaxSizeBytes: null,
-    firstSyncStopFolder: null,
-  });
-  it("reads only when every live mailbox is read, and never before the roster is known", () => {
-    expect(readsOnly(true, [row("reader")])).toBe(true);
-    expect(readsOnly(true, [row("reader"), row("organizer")])).toBe(false);
-    expect(readsOnly(true, [row("reader"), row("organizer", "disabled")])).toBe(true);
-    expect(readsOnly(false, [row("reader")])).toBe(false);
-    expect(readsOnly(true, [])).toBe(false);
-    expect(readsOnly(true, [row(null)]), "an older server's silence is not a reader").toBe(false);
-  });
-});
 
 describe("the consent wire", () => {
   const sessionAnswering = (fn: (url: string, init?: RequestInit) => Response): ConnectedSession =>

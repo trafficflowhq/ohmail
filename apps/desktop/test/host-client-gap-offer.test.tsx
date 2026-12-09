@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { gapLettersVia } from "../src/gap-letters-wire.js";
+import type { gapLettersVia } from "@ohmail/app/host";
 import { capturePairedFrame } from "../../../test/paired-host/paired-frame-capture.js";
 
 /**

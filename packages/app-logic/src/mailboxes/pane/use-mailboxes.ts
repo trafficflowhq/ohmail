@@ -1,15 +1,15 @@
 "use client";
 
 /**
- * THE MAILBOXES PANE'S LIST, read through the shell's wire: counts once as the pane opens, a tick that keeps a young
- * mailbox's row true and never asks for counts, and the last rows kept over a refused read. A write answered is
+ * THE MAILBOXES PANE'S LIST, read through the shell's wire: counts when the pane opens or a sync settles, and a tick that keeps a young
+ * mailbox's row true, and the last rows kept over a refused read. A write answered is
  * shown only over a read issued after it ("record, then paint"): past a bound the rows are withheld and a sentence
  * stands in their place until such a read answers.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Refusal } from "../connect/types.js";
 import { NONE, type PaneCalls } from "./calls.js";
-import { TICK_MS, WRITE_SETTLE_MS, useLatestWins, type LatestWins } from "./rows.js";
+import { mailboxCheckedAt, TICK_MS, WRITE_SETTLE_MS, useLatestWins, type LatestWins } from "./rows.js";
 import type { ConnectAllowance, MailboxRow } from "./types.js";
 
 export interface MailboxesInput {
@@ -32,6 +32,8 @@ export interface MailboxesList {
   readonly allowanceRead: boolean;
   /** Read the list again; `true` when it answered. */
   refresh(): Promise<boolean>;
+  /** Watch for a newer completed scan after an accepted Sync now request. */
+  expectSync(id: string, requestedAt: number): void;
   /** After a write the server answered: `true` once a read issued after it answered, inside the bound. */
   afterWrite(): Promise<boolean>;
   /** Read the allowance again (the pane does on every return to rest). */
@@ -77,6 +79,60 @@ function useAlive(): { current: boolean } {
   return alive;
 }
 
+function importStamp(row: MailboxRow | undefined): string | null | undefined {
+  return row?.hostedImportCompletedAt !== undefined
+    ? row.hostedImportCompletedAt
+    : row?.initialImportCompletedAt;
+}
+
+function syncSettled(
+  previous: readonly MailboxRow[] | null,
+  rows: readonly MailboxRow[],
+  awaiting: Map<string, number>,
+): boolean {
+  const byId = new Map(previous?.map((row) => [row.id, row]));
+  let settled = false;
+  for (const row of rows) {
+    if (row.status !== "connected") continue;
+    const stamp = mailboxCheckedAt(row);
+    const requested = awaiting.get(row.id);
+    if (stamp && requested !== undefined && Date.parse(stamp) >= requested) {
+      awaiting.delete(row.id);
+      settled = true;
+    }
+    const before = byId.get(row.id);
+    const imported = importStamp(row);
+    if (previous === null) continue;
+    if (imported === undefined) {
+      if (stamp && (!before || mailboxCheckedAt(before) === null)) settled = true;
+    } else if (imported !== null && (!before || importStamp(before) === null)) {
+      settled = true;
+    }
+  }
+  return settled;
+}
+
+function useAllowance(latest: { current: MailboxesInput }, alive: { current: boolean }) {
+  const [allowance, setAllowance] = useState<ConnectAllowance | null>(null);
+  const [allowanceRead, setAllowanceRead] = useState(false);
+  const readAllowance = useCallback((): void => {
+    const ask = latest.current.wire.allowance;
+    if (ask === NONE) {
+      setAllowance(UNKNOWN);
+      setAllowanceRead(true);
+      return;
+    }
+    void ask().then((answer) => {
+      if (!alive.current) return;
+      // Unreadable is unknown, and an unknown withholds nothing.
+      setAllowance(answer.ok ? answer.value : UNKNOWN);
+      setAllowanceRead(true);
+    });
+  }, [alive, latest]);
+
+  return { allowance, allowanceRead, readAllowance };
+}
+
 export function useMailboxes(input: MailboxesInput): MailboxesList {
   const latest = useRef(input);
   latest.current = input;
@@ -85,15 +141,22 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
   const [rows, setRows] = useState<readonly MailboxRow[] | null>(null);
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const [allowance, setAllowance] = useState<ConnectAllowance | null>(null);
-  const [allowanceRead, setAllowanceRead] = useState(false);
+  const allowance = useAllowance(latest, alive);
   const writes = useRef(0);
   const owed = useRef(false);
   const late = useRef(false);
   const [behind, setBehind] = useState(false);
+  const lastRead = useRef<readonly MailboxRow[] | null>(null);
+  const awaitingSync = useRef(new Map<string, number>());
+  const countsOwed = useRef(false);
+  const counting = useRef(false);
+
+  const expectSync = useCallback((id: string, requestedAt: number) => {
+    awaitingSync.current.set(id, Math.max(requestedAt, awaitingSync.current.get(id) ?? 0));
+  }, []);
 
   const read = useCallback(
-    async (counts: boolean): Promise<boolean> => {
+    async function read(counts: boolean): Promise<boolean> {
       const mine = wins();
       const epoch = writes.current;
       const answer = await latest.current.wire.list({ counts });
@@ -102,7 +165,12 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
         if (mine.claim()) setRefused(answer.refusal);
         return false;
       }
-      if (mine.claim()) {
+      const accepted = mine.claim();
+      if (accepted) {
+        if (syncSettled(lastRead.current, answer.value, awaitingSync.current) && !counts) {
+          countsOwed.current = true;
+        }
+        lastRead.current = answer.value;
         setRows((prev) => carryCounts(prev, answer.value));
         setRefused(null);
       }
@@ -114,7 +182,16 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
           setBehind(false);
         }
       }
-      return true;
+      if (!counts && accepted && countsOwed.current && !counting.current) {
+        countsOwed.current = false;
+        counting.current = true;
+        try {
+          if (!(await read(true))) countsOwed.current = true;
+        } finally {
+          counting.current = false;
+        }
+      }
+      return !counts || accepted;
     },
     [alive, wins],
   );
@@ -141,36 +218,18 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
     return false;
   }, [alive, read, wins]);
 
-  const readAllowance = useCallback((): void => {
-    const ask = latest.current.wire.allowance;
-    if (ask === NONE) {
-      setAllowance(UNKNOWN);
-      setAllowanceRead(true);
-      return;
-    }
-    void ask().then((answer) => {
-      if (!alive.current) return;
-      // Unreadable is unknown, and an unknown withholds nothing.
-      setAllowance(answer.ok ? answer.value : UNKNOWN);
-      setAllowanceRead(true);
-    });
-  }, [alive]);
-
   const fold = useCallback((row: MailboxRow): void => {
     setRows((list) =>
       list === null
         ? list
-        : list.map((it) => (it.id === row.id ? { ...it, ...row, messageCount: it.messageCount } : it)),
+        : list.map((it) =>
+            it.id === row.id ? { ...it, ...row, messageCount: row.messageCount ?? it.messageCount } : it,
+          ),
     );
   }, []);
 
-  // The one read that asks for counts: as the pane opens.
   useEffect(() => {
     void read(true);
-  }, [read]);
-
-  // Keep looking, never for counts, and not while nobody is.
-  useEffect(() => {
     const id = setInterval(() => {
       setNow(Date.now());
       if (latest.current.hidden()) return;
@@ -184,11 +243,10 @@ export function useMailboxes(input: MailboxesInput): MailboxesList {
     refused,
     behind,
     now,
-    allowance,
-    allowanceRead,
+    ...allowance,
     refresh,
     afterWrite,
-    readAllowance,
+    expectSync,
     fold,
     wins,
     alive,

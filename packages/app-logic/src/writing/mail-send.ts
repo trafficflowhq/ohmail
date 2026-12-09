@@ -35,7 +35,12 @@
 import type { DraftReplyAlternate, EmailAddress, EngineDraft, EngineMessage } from "@ohmail/wire";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  OUTBOX_TYPE, OUTBOX_WITHDRAWN_CODE, joinableStandingSend, pileRowIdsOf, pressVerdict,
+  OUTBOX_TYPE,
+  OUTBOX_WITHDRAWN_CODE,
+  hasSendRecipients,
+  joinableStandingSend,
+  pileRowIdsOf,
+  pressVerdict,
 } from "@ohmail/client-engine";
 import { draftOverCeiling } from "@trafficflow/core/outbound-text";
 import type {
@@ -1477,10 +1482,9 @@ export function composeStateOnScreen(state: SendState, pressHere: boolean): Send
 /**
  * A reply needs neither check when its envelope is DERIVED: `Engine.enrich` fills both from the
  * parent, and a parent the mirror does not know produces no effects. A reply whose recipients
- * were EDITED carries them — an empty or unparseable set is `to: []` (`replyEnvelopePlan`, the
- * same emptying rule as `composePlan`) and is refused here. Present-but-empty and absent are
- * different statements on purpose: absent means "enrich decides", empty means "the user removed
- * or mistyped every recipient", and only the second may block.
+ * were EDITED carries an explicit To list. An empty or unparseable set has no recipients in any
+ * field (`replyEnvelopePlan`, the same emptying rule as `composePlan)) and is refused here.
+ * An omitted To list still lets the engine derive the envelope from the parent.
  */
 
 /**
@@ -1705,12 +1709,8 @@ export function sendRefusal(state: SendState, m: MailSend): SendRefusal | null {
      half only: the sanitizer may shrink pasted markup, and the server's 413 judges that. */
   if (draftOverCeiling(m.body)) return "too_long";
   if (sendNeedsContent(m)) return "needs_content";
-  if (m.inReplyTo === null) {
-    if (!m.mailboxId) return "incomplete";
-    if (!m.to || m.to.length === 0) return "incomplete";
-  } else if (m.to !== undefined && m.to.length === 0) {
-    return "incomplete";
-  }
+  if (m.inReplyTo === null && !m.mailboxId) return "incomplete";
+  if ((m.inReplyTo === null || m.to !== undefined) && !hasSendRecipients(m)) return "incomplete";
   return null;
 }
 

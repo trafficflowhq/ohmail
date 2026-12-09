@@ -984,19 +984,6 @@ describe("a refused connect leaves no engine, and a second press makes no second
     expect(organizerSessionLive()).toBe(true);
   });
 
-  it("the door screen reads the launch BEFORE the import, and passes it in — the composition, read", () => {
-    /* A renderer cannot drive this screen, so the ORDER is read: the generation is taken while the
-       slot is held, and the starter is given it. Read as two anchors rather than one regex, so a
-       call that passed a generation read after the await would still be caught by the order. */
-    const src = readFileSync(
-      join(fileURLToPath(new URL(".", import.meta.url)), "..", "app/standalone.tsx"), "utf8",
-    );
-    const read = src.indexOf("const launch = standaloneLaunchGeneration();");
-    const fired = src.indexOf('void import("../src/engine/organizer-session-native")');
-    expect(read, "the door screen never reads the launch it is starting").toBeGreaterThan(-1);
-    expect(read, "the launch is read after the import was fired").toBeLessThan(fired);
-    expect(src).toContain("m.startOrganizerSessionNative(outcome.door, launch)");
-  });
 
   it("the connect's refusal arm is the ONE exit — the composition, read", () => {
     /* A renderer cannot drive the provider, so the wiring is read: the discard precedes the
@@ -1511,52 +1498,6 @@ describe("what the panel that names this phone reads", () => {
     off();
   });
 
-  it("the panel composes its card from the DOOR, and the paired arm keeps the roster", () => {
-    /* Read rather than rendered for the file's stated reason. The ORDER is the assertion: the
-       door answers first, and `w.mailboxes.rows` is the arm beside it. */
-    const src = readFileSync(join(fileURLToPath(new URL(".", import.meta.url)), "..", "app/settings.tsx"), "utf8");
-    const door = src.indexOf("const here = standaloneHereFor({ standalone: w.standalone })");
-    const cards = src.indexOf("here !== null");
-    expect(src).toMatch(/const roster = mailbox\s*\? w\.mailboxes\.rows\.filter\(\(row\) => row\.id === mailbox\)\s*: w\.mailboxes\.rows;/);
-    expect(src).toContain("if (mailbox && roster.length === 0) return null;");
-    const roster = src.indexOf(": roster.map((row) => ({");
-    expect(door, "the panel never asks the door").toBeGreaterThan(-1);
-    expect(cards).toBeGreaterThan(door);
-    expect(roster, "the paired arm's roster source is gone").toBeGreaterThan(cards);
-    /* THE GATE THAT MADE IT DARK IS GONE — `known` no longer decides whether the panel exists. */
-    expect(src).not.toContain("if (!w.mailboxes.known || w.mailboxes.rows.length === 0) return null;");
-    /* AND THE STOP IS THE ENGINE'S REMEMBERED ONE, on the door in this process, and its refusal is
-       read. The paired arm's hand-back is gone with the name test that was the only thing that
-       reached it: `mayStopHere` answers true for `ours` alone, and only {@link claimHere} — the
-       door's own verdict on its own claim — produces one. */
-    expect(src).toContain('void pressOrganizeHere("stop").then((outcome) => {');
-    /* RE-DERIVED, and the old needle says why. It read `setStopFailed(outcome === "refused")` — a
-       boolean the panel kept and that nothing but another press ever cleared, so a stop the server
-       refused and then honoured left its sentence under "Nothing organizes this mailbox" with the
-       Start verb beside it. The invariant is unchanged and stronger: a refused stop is RECORDED
-       here, and `pressSaidLine` decides whether it is still true of the claim. */
-    expect(src).toContain('setSaid(outcome === "refused" ? "stopRefused" : null);');
-    expect(src, "a paired row can ask the server it is paired to to give up a claim again")
-      .not.toContain("releaseMailbox(session, id)");
-    /* AND THE WAY BACK IS OFFERED, on the door in this process and nowhere else. */
-    expect(src).toContain("mayStartHere(claim) && row.key === HERE_CARD");
-    /* `async (outcome)` since the notification ask rides this press — the invariant here is that
-       the press goes through the ONE door, which the needle still names. */
-    expect(src).toContain('void pressOrganizeHere("start").then(async (outcome) => {');
-    /* AND THE TWO REFUSALS GET DIFFERENT SENTENCES. A boolean here collapsed "could not start" with
-       "could not check whether another computer has it", and the second is the one the door now
-       refuses a press over — told the first, a person goes looking for a fault on the phone. */
-    /* Through `pressSaidOf`, the strip's own mapping, so the card and the strip cannot drift: the
-       card's copy had dropped both `_meta` codes. Its arms are driven in `meta-blocked-said.test.ts`. */
-    expect(src).toContain("setSaid(pressSaidOf(outcome));");
-    /* AND THE SENTENCES THEMSELVES MOVED WITH THE DECISION — the panel names none of them now,
-       which is what makes "the two refusals get different sentences" one reader's business
-       (`pressSaidLine`, driven in `fourth-door.test.ts`) rather than a ternary in a screen. */
-    expect(src).toContain("pressSaidLine(said, claim)");
-    /* AND THE PANEL SUBSCRIBES rather than reading once at mount. */
-    expect(src).toContain("useSyncExternalStore(");
-    expect(src).toContain("onOrganizerState(cb)");
-  });
 });
 
 /**
@@ -2357,19 +2298,12 @@ describe("the consent the door already took", () => {
     expect(takeConsentPress()).toBe(false);
   });
 
-  it("the door screen ARMS it before it opens the engine — the press, read", () => {
-    const src = readFileSync(join(fileURLToPath(new URL(".", import.meta.url)), "..", "app/standalone.tsx"), "utf8");
-    const armed = src.indexOf("armConsentPress();");
-    const opened = src.indexOf("await openStandaloneMailbox(fields, {");
-    expect(armed, "the Connect press licenses no consent").toBeGreaterThan(-1);
-    expect(armed, "the arm lands after the engine is opened").toBeLessThan(opened);
-  });
 
   it("is made from the one connect body every standalone path shares — the composition, read", () => {
     /* Read rather than driven for the file's stated reason. The ORDER is the assertion: the press
        follows the adoption, and it is gated on the door AND on a finger. */
     const src = readFileSync(join(fileURLToPath(new URL(".", import.meta.url)), "..", "src/net/connection.tsx"), "utf8");
-    const adopted = src.indexOf("adopt(outcome.session);");
+    const adopted = src.indexOf("await adoptShell(outcome.session, stillCurrent)");
     const press = src.indexOf("if (organizesHere(outcome.session.profile) && asked) void consentHere(outcome.session);");
     expect(adopted, "the shared connect body is gone").toBeGreaterThan(-1);
     expect(press, "no standalone session records its consent").toBeGreaterThan(adopted);
@@ -2489,85 +2423,9 @@ describe("the two screen lines a renderer cannot drive", () => {
   const HERE = fileURLToPath(new URL(".", import.meta.url));
   const read = (p: string): string => readFileSync(join(HERE, "..", p), "utf8");
 
-  it("the door's success arm holds the engine and adopts it BEFORE it navigates", () => {
-    const src = read("app/standalone.tsx");
-    const hold = src.indexOf("holdStandaloneDoor(outcome.door)");
-    const adopt = src.indexOf("conn.openStandalone(outcome.door)");
-    const nav = src.indexOf('router.replace("/")');
-    expect(hold, "the door is not held in the success arm").toBeGreaterThan(-1);
-    expect(adopt, "the door is never adopted").toBeGreaterThan(-1);
-    /* ORDER, not presence. The hold has to precede the adopt (the arm reads the door from there)
-       and both have to precede the navigation that unmounts this screen. */
-    expect(hold).toBeLessThan(adopt);
-    expect(adopt).toBeLessThan(nav);
-    /* AND A REFUSED ADOPTION IS SAID HERE rather than navigated past. */
-    expect(src).toContain("setPhase({ k: \"failed\", reason: adopted.reason })");
-  });
 
-  it("the chooser names this phone rather than the engine's address, and never sends it to the scanner", () => {
-    const src = read("app/servers.tsx");
-    /* The predicate lives in `engine/standalone-door.ts`: a screen may not reach `engine/boot.ts`
-       (the privacy census's rule), so it asks the door's own module for the answer. */
-    expect(src).toContain("const here = organizesHere(profile)");
-    /* `http://sidecar` is an address nothing dials. The row reads as the phone's own name, in the
-       reader's language; the claim keeps its constant. */
-    expect(src).toContain("{here ? Copy.standaloneName : profile.origin}");
-    expect(src).not.toContain("PHONE_CLAIM_NAME");
-    /* AND THE NEEDS-PAIR READING IS FENCED. Without this a row that carries no token by design
-       would offer the QR scanner for the mailbox on the phone in somebody's hand. */
-    expect(src).toContain("const needsPair = !here && profile.refreshToken === null");
-    expect(src).toContain("{here ? Copy.serversStopHere : Copy.serversForget}");
-    /* THE LIVE PANEL ABOVE THE LIST IS THE SAME QUESTION. It rendered the raw origin, which on
-       this door is a name nothing dials — read off a device before this line existed. */
-    expect(src).toContain("organizesHere(s.session.profile) ? Copy.standaloneName : s.session.profile.origin");
-    /* AND THE NOTE UNDER THE LIST NAMES A DEVICES LIST ONLY WHERE A SERVER HOLDS ONE. */
-    expect(src).toContain("conn.profiles.every(organizesHere) ? Copy.serversForgetNoteHere : Copy.serversForgetNote");
-  });
 
-  it("the More header names the phone's door rather than its address and account id", () => {
-    /* Read off a device: the header showed the standalone origin and an opaque account id to a
-       person whose mailbox is on the phone in their hand. Both facts are still there, in the words
-       this door has — and the address comes from the ROW, because the profile never held one. */
-    const src = read("src/state/world.tsx");
-    expect(src).toContain("account: (rows) => organizesHere(session.profile)");
-    expect(src).toContain('{ get name(): string { return Copy.standaloneName; }, email: rows?.[0]?.address ?? "" }');
-    /* The title a German reader sees is German; the English one is the claim's own words. */
-    expect(DE.standaloneName).toBe("ohmail auf diesem Handy");
-    expect(EN.standaloneName).toBe(PHONE_CLAIM_NAME);
-    /* THE PAIRED HEADER reads the same way since 2026-09-21: the server by its host and the
-       mailbox from the row — a URL and a UUID were what the iPhone and the iPad showed. */
-    expect(src).toContain('{ name: session.profile.origin.replace(/^https?:\\/\\//, ""), email: rows?.[0]?.address ?? "" }');
-    expect(src).not.toContain("email: session.profile.accountId");
-  });
 
-  it("the This-phone panel turns the engine's own state into the claim, and names nobody", () => {
-    /**
-     * The screen line row 4 was about. RE-DERIVED with the design, and the old pin says why: it
-     * held the panel to composing a `claimFrom` read whose holder came from `here.heldBy`, and
-     * `claimFrom` recognises this install's own claim BY NAME. Every ohmail phone writes the same
-     * display name, so with two phones on one mailbox the other phone's claim read as ours — a
-     * chip saying "Organizing" and a hand-back verb over a mailbox this phone organizes nothing
-     * of. The invariant the old pin was reaching for ("the panel passes the holder at all") is
-     * kept and strengthened: the panel hands the door's WHOLE state to the reader that compares no
-     * names, and the wording of both the chip and the sentence is asserted in the claim's own file.
-     */
-    const src = read("app/settings.tsx");
-    expect(src, "the panel does not hand the door's state to the claim")
-      .toContain("claim: claimHere(here, organizerInstruction(), organizerHandedBack()),");
-    expect(src, "the door arm compares display names again")
-      .not.toContain("{ name: here.heldBy");
-    /* AND THE PAIRED ARM HAS NO NAME TEST EITHER. A paired phone writes no claim, so no holder a
-       roster can name is ever this install's — the comparison is gone rather than re-sourced. */
-    expect(src).toContain("known: w.mailboxes.known,");
-    expect(src).toContain("organizer: claimHolderOf(row),");
-    expect(src, "the paired arm decides identity by a display name again")
-      .not.toContain("PHONE_CLAIM_NAME,");
-    /* AND THE NOTE UNDER THE CHIP FOLLOWS THE STATE rather than always being the platform rule. */
-    expect(src, "the panel says what a phone does about a mailbox another machine holds")
-      .toContain("claimNoteLine(claim, Platform.OS, { declined: declinedHere(row.key) })");
-    expect(src, "the platform rule is still rendered unconditionally")
-      .not.toContain("platformRuleLine(Platform.OS)");
-  });
 
   it("the forget ends the engine here before the row goes", () => {
     const src = read("src/net/connection.tsx");

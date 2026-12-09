@@ -196,6 +196,8 @@ export async function deleteMailboxRows(
     ));
   }
   await db.delete(outboundSends).where(inArray(outboundSends.draftId, goneDrafts));
+  await db.update(outboundSends).set({ sentBcc: null })
+    .where(sql`${outboundSends.sentBcc}->>'mailboxId' = ${mailboxId}`);
   await db.delete(drafts).where(opts.unsentDrafts === "delete"
     ? eq(drafts.mailboxId, mailboxId)
     : and(eq(drafts.mailboxId, mailboxId), eq(drafts.status, "sent")));

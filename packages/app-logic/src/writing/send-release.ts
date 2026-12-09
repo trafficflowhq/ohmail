@@ -3,9 +3,79 @@
 import type { EngineMutation } from "@ohmail/wire";
 import { createContext, useContext } from "react";
 import {
-  applySendAndDone, inverseMutations, narrowRead, releasePlanAt,
-  type EntityReader, type MutationResult, type SendAndDonePlan,
+  applySendAndDone,
+  inverseMutations,
+  narrowRead,
+  releasePlanAt,
+  type EntityReader,
+  type MutationResult,
+  type SendAndDonePlan,
 } from "@ohmail/client-engine";
+
+import { durableSessionGet, durableSessionRemove, durableSessionSet } from "@ohmail/client-engine/durable";
+import { UNDO_MS } from "../press/undo-window.js";
+import { scopeMayMount, type StorageScope } from "../storage/scope.js";
+
+interface FilingUndo {
+  readonly send: string;
+  readonly source: string;
+  readonly until: number;
+  readonly undo: EngineMutation[];
+}
+
+export function filingUndoKey(scope: StorageScope): string {
+  if (!scopeMayMount(scope)) throw new Error("Filing Undo has no owner");
+  return `ohmail.writing.filingUndo.${scope}`;
+}
+
+function isFilingInverse(value: EngineMutation): boolean {
+  return value?.kind === "mark_seen" || value?.kind === "triage_set";
+}
+
+export function readFilingUndo(scope: StorageScope): FilingUndo | undefined {
+  if (!scopeMayMount(scope)) return;
+  const key = filingUndoKey(scope);
+  try {
+    const raw = durableSessionGet(key);
+    if (raw === null) return;
+    const receipt = JSON.parse(raw) as FilingUndo | null;
+    if (
+      typeof receipt?.send === "string" &&
+      typeof receipt.source === "string" &&
+      Number.isFinite(receipt.until) &&
+      receipt.until > Date.now() &&
+      Array.isArray(receipt.undo) &&
+      receipt.undo.length > 0 &&
+      receipt.undo.every(isFilingInverse)
+    )
+      return receipt;
+    durableSessionRemove(key, "writing.filingUndo");
+  } catch {
+    return;
+  }
+}
+
+export function rememberFilingUndo(
+  scope: StorageScope,
+  send: string,
+  source: string,
+  undo: EngineMutation[],
+) {
+  if (undo.length === 0) return;
+  const receipt: FilingUndo = { send, source, undo, until: Date.now() + UNDO_MS };
+  const stored =
+    scopeMayMount(scope) &&
+    durableSessionSet(filingUndoKey(scope), JSON.stringify(receipt), "writing.filingUndo") === "stored";
+  return { receipt, stored };
+}
+
+export function takeFilingUndo(scope: StorageScope, receipt: FilingUndo): EngineMutation[] {
+  if (!scopeMayMount(scope)) return [];
+  const current = readFilingUndo(scope);
+  if (current?.send !== receipt.send || current.source !== receipt.source || current.until !== receipt.until)
+    return [];
+  return durableSessionRemove(filingUndoKey(scope), "writing.filingUndo") === "stored" ? current.undo : [];
+}
 
 /** A retrying step keeps its original outbox receipt. This resolves to what reached the wire. */
 export type FilingStep = boolean | { settled: Promise<EngineMutation | null> };
@@ -49,8 +119,10 @@ export function releaseSendAndDone(opts: {
         void step.settled.then((applied) => {
           if (applied === null) return;
           undo.unshift(...undoFor(inverse, applied));
-          const fullStep = applied.kind !== "mark_seen" || mutation.kind !== "mark_seen"
-            || applied.messageIds.length === mutation.messageIds.length;
+          const fullStep =
+            applied.kind !== "mark_seen" ||
+            mutation.kind !== "mark_seen" ||
+            applied.messageIds.length === mutation.messageIds.length;
           say(fullStep && mutation === release.mutations.at(-1));
         });
       };

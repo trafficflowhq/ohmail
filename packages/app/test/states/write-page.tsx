@@ -16,6 +16,7 @@ import sigEn from "../../messages/settings-signatures.en.json" with { type: "jso
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ActionPanel, ListHead, Sheet } from "@ohmail/ui/mail";
+import { MailStateContext } from "@ohmail/app-logic/mail-state";
 import { composePlan, type ComposeFields } from "@ohmail/app-logic/writing/compose";
 import { joinRecipients, moveRecipient, splitRecipients } from "@ohmail/app-logic/writing/recipient-lines";
 import type { ImageQualityLevel, PicturesPort, SendSurface } from "@ohmail/app-logic/write/files";
@@ -24,6 +25,7 @@ import { InlineReply } from "../../src/reader/parts.js";
 import "../../src/reader/column.css";
 import { keySheetOver } from "../../src/keys/sheet/index.js";
 import { Frame } from "../../src/frame/Frame.js";
+import { WindowHostProvider } from "../../src/frame/windows.js";
 import { useRailModel } from "../../src/frame/commands.js";
 import type { PaneProps, RailModel } from "../../src/frame/contract.js";
 import { fillOver, TextProvider, type Messages } from "../../src/text/index.js";
@@ -85,6 +87,7 @@ const inline = q.get("inline");
 const note = q.get("note");
 const line = q.get("line");
 const said = saidOf(q);
+const saveDraft = q.has("save-draft");
 const LETTER = "letter:new";
 const ZONE = "Europe/Zurich";
 const locale = lang === "de" ? "de-CH" : "en-GB";
@@ -251,6 +254,8 @@ function forwardFiles(compose: ComposeFields): WriteForwardFiles | null {
 function useWritingDouble(): Writing {
   const savedHtml = sessionStorage.getItem("signature-html");
   const [compose, setCompose] = useState<ComposeFields>(() => {
+    const saved = saveDraft ? sessionStorage.getItem("test-draft") : null;
+    if (saved !== null) return JSON.parse(saved) as ComposeFields;
     const first = letterOf(q);
     const settled = (row: string) => joinRecipients(splitRecipients(row + ",").chips, "");
     return {
@@ -294,7 +299,13 @@ function useWritingDouble(): Writing {
   };
   return {
     compose,
-    onComposeFields: setCompose,
+    detachCompose: q.has("detach") ? async () => true : undefined,
+    onComposeFields: saveDraft
+      ? (fields) => {
+          sessionStorage.setItem("test-draft", JSON.stringify(fields));
+          setCompose(fields);
+        }
+      : setCompose,
     plan,
     composeFrom,
     composeElsewhere:
@@ -307,6 +318,7 @@ function useWritingDouble(): Writing {
     composeCloseRefusal: null,
     composeForwardFiles: forwardFiles(compose),
     sendCompose: () => {
+      if (saveDraft) sessionStorage.setItem("test-send", JSON.stringify(plan.mutation));
       if (q.has("help")) document.documentElement.setAttribute("data-letter-sent", "");
     },
     closeCompose: nothing,
@@ -371,7 +383,12 @@ function useWritingDouble(): Writing {
           held: null,
         }
       : null,
-    loadQuotedHistory: async () => ["Can you send the workshop notes?"],
+    loadQuotedHistory: async () =>
+      q.has("long-quote")
+        ? Array.from({ length: 3 }, () =>
+            Array.from({ length: 24 }, () => "Can you send the workshop notes?").join("\n\n"),
+          )
+        : ["Can you send the workshop notes?"],
     composeSend: said.send,
     composeReopenedSending: false,
     composeLocked: said.locked ? { sentence: SHELL[lang].lastSession } : null,
@@ -587,10 +604,58 @@ function Page() {
     ran.current = true;
     void steps();
   }, []);
-  return (
+  const frame = (
     <WriteAbove writing={writing} beside={beside}>
       <Frame host={host} />
     </WriteAbove>
+  );
+  const displayName = q.get("mailbox-name");
+  if (displayName === null) return frame;
+  return (
+    <MailStateContext.Provider
+      value={{
+        state: {
+          key: "quiet",
+          clock: false,
+          count: 0,
+          total: null,
+          reason: null,
+          errorCode: null,
+          asOf: null,
+          address: null,
+          minutes: null,
+          slow: false,
+          screenerCandidate: false,
+          pending: 0,
+          filing: null,
+          continuesAtFolder: null,
+          settled: true,
+          owed: false,
+        },
+        mailboxes: FROM_OPTIONS.map(({ id, address }) => ({
+          id,
+          address,
+          displayName,
+          status: "connected",
+          errorCode: null,
+          disabledReason: null,
+          syncBlockedReason: null,
+          syncBlockedSince: null,
+          lastSyncAt: null,
+          createdAt: NOW.toISOString(),
+        })),
+        rosterProbed: true,
+        rosterFailed: false,
+        mirrored: 0,
+        pulled: 0,
+        importOver: new Map(),
+        freshness: { state: "unknown", asOf: null },
+        refresh: async () => undefined,
+        factsReadAt: () => null,
+      }}
+    >
+      {frame}
+    </MailStateContext.Provider>
   );
 }
 
@@ -606,13 +671,17 @@ if (zoom !== 1) {
   document.documentElement.style.setProperty("zoom", String(zoom));
   document.documentElement.style.setProperty("--ui-zoom", String(zoom));
 }
+const windowFacts = fakeWindow({ ...room, ...size, posture: "flat", reducedMotion: true });
+if (q.has("resize")) {
+  window.addEventListener("resize", () => windowFacts.resize(innerWidth, innerHeight));
+}
 const { host: webHost } = fakeHost({
   engine: NO_ENGINE,
   service: "managed",
   scope: "mila",
   places: { write },
   overs: q.has("help") ? { keys: keySheetOver } : undefined,
-  window: fakeWindow({ ...room, ...size, posture: "flat", reducedMotion: true }),
+  window: windowFacts,
   address: fakeAddress("#/compose"),
   appearance: fakeAppearance(look),
 });
@@ -627,6 +696,19 @@ if (q.has("native")) {
 
 createRoot(document.getElementById("root")!).render(
   <TextProvider locale={lang} messages={words} timeZone={ZONE}>
-    <Page />
+    <WindowHostProvider
+      host={
+        q.has("detach")
+          ? {
+              reserve: () => ({ open: () => true, cancel: () => undefined }),
+              current: null,
+              close: () => undefined,
+              title: () => undefined,
+            }
+          : null
+      }
+    >
+      <Page />
+    </WindowHostProvider>
   </TextProvider>,
 );

@@ -28,8 +28,6 @@ const LOCAL_ONLY: Record<string, string> = {
     "a press planner asking the order of two rules the press itself writes",
   "packages/app-logic/src/press/sender-screening.ts|decidedDestination|consentIndex([...wide, mine]), match":
     "the same planner",
-  "apps/mobile/src/state/live.ts|consentIndex|[...wide, mine]": "the phone's twin of that planner",
-  "apps/mobile/src/state/live.ts|decidedDestination|consentIndex([...wide, mine]), match": "the same",
 };
 
 /** The two-argument sites — a total table, so a scanner that stops seeing calls goes red too. */
@@ -41,8 +39,6 @@ const PER_MAILBOX: Record<string, number> = {
   "packages/app-logic/src/press/sender-screening.ts|consentIndex": 1,
   "packages/app-logic/src/press/sender-screening.ts|decidedDestination": 1,
   // The phone's twin of the web sheet's ruled place (`sender-stayed.ts#stayedAsk`), per mailbox too.
-  "apps/mobile/src/state/sender-stayed.ts|consentIndex": 1,
-  "apps/mobile/src/state/sender-stayed.ts|decidedDestination": 1,
 };
 
 function* walk(dir: string): Generator<string> {

@@ -9,7 +9,7 @@
  * A selection stays in the letter's document after the focus leaves it, so copy and select-all are
  * run from the app's side on the letter last pressed (until a press in the app): mod+c while the
  * app's own selection is empty copies the letter's, and mod+a with the focus at the page root
- * selects the whole letter. The keys stay with the app throughout.
+ * selects the whole letter. Tab can resume traversal inside the letter after a press.
  */
 
 const FRAME = "iframe.mb-frame";
@@ -71,6 +71,18 @@ export function watchLetterFocus(win: Window, every = LETTER_FOCUS_POLL_MS): () 
     last = null;
   };
   const onKey = (e: KeyboardEvent): void => {
+    if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.defaultPrevented) {
+      const target = last;
+      if (
+        target?.isConnected &&
+        (doc.activeElement === doc.body || doc.activeElement === doc.documentElement) &&
+        target.contentDocument?.querySelector("a[href]")
+      ) {
+        // Let the browser continue from its position inside the letter after the focus handoff.
+        target.focus({ preventScroll: true });
+      }
+      return;
+    }
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
     const key = e.key.toLowerCase();
     if (key !== "c" && key !== "a") return;

@@ -58,7 +58,7 @@ export type AuthVerdict = "unauthenticated" | "unavailable" | "pass" | "fail";
 
 /** Which fact decided a capped suggestion. A closed set — the row renders one sentence per code. */
 export type SenderReasonCode =
-  | "impersonation" | "campaign" | "auth_fail" | "brand_mismatch" | "correspondent";
+  | "impersonation" | "campaign" | "auth_fail" | "brand_mismatch" | "correspondent" | "conversation";
 
 /**
  * Why {@link oneClickUnsubscribeUri} answered what it answered — for a message a user is

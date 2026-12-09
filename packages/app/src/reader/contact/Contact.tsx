@@ -4,7 +4,7 @@
  * where the host mounts the address place, and a letter to them. Its data is the letter's own, read off the mounted
  * engine: no wire, no read, no picture of a person. The reader may also hand it the screening controls.
  */
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { formatRecipientLine } from "@ohmail/app-logic/writing/compose-from";
 import { MenuItem } from "@ohmail/ui/base";
@@ -57,6 +57,7 @@ export function ContactDetails({
   screening,
   subjectRule,
   organizerNote,
+  admittedNote,
   card,
   showAddress = true,
 }: ContactProps & {
@@ -64,22 +65,42 @@ export function ContactDetails({
   screening?: Pick<ContactCardProps, "scope" | "now" | "goes" | "rules" | "switches">;
   subjectRule?: ReactNode;
   organizerNote?: string;
+  /** The sender was let in through a conversation the person accepted: said in a whole sentence. */
+  admittedNote?: string;
   card?: ContactCardProps;
   showAddress?: boolean;
 }) {
   const t = useText("message");
   const { host, commands } = useFrame();
+  const [copyFailed, setCopyFailed] = useState(false);
+  const pendingCopy = useRef<symbol | null>(null);
+  useLayoutEffect(
+    () => () => {
+      pendingCopy.current = null;
+    },
+    [person],
+  );
   if (person === null) return null;
   const copy =
     clipboard === "none"
       ? undefined
       : {
           label: t("copyAddress"),
-          onPress: () => {
-            /* The stored form: a decoded domain pasted into another client resolves nowhere. A refused write
-               closes the card as a taken one does: nothing is left waiting on it. */
-            void clipboard(person.address).catch(() => false);
-            onClose();
+          onPress: async () => {
+            if (pendingCopy.current !== null) return;
+            const attempt = Symbol();
+            pendingCopy.current = attempt;
+            setCopyFailed(false);
+            let copied = false;
+            try {
+              copied = await clipboard(person.address);
+            } catch {
+              // The address stays available when the host refuses the write.
+            }
+            if (pendingCopy.current !== attempt) return;
+            pendingCopy.current = null;
+            if (copied) onClose();
+            else setCopyFailed(true);
           },
         };
   return (
@@ -94,6 +115,16 @@ export function ContactDetails({
       anchor={person.anchor}
       id={person.cardId}
       copy={copy}
+      notice={
+        <>
+          {card?.notice}
+          {copy ? (
+            <div className="oh-text" role="status">
+              {copyFailed ? t("copyAddressFailed") : null}
+            </div>
+          ) : null}
+        </>
+      }
       more={
         <>
           {card?.more}
@@ -128,6 +159,7 @@ export function ContactDetails({
         </MenuItem>
       ) : null}
       {subjectRule}
+      {admittedNote ? <p>{admittedNote}</p> : null}
       {organizerNote ? <p>{organizerNote}</p> : null}
     </ContactCard>
   );

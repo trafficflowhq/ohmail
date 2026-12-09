@@ -50,6 +50,17 @@ export interface ShellNative {
   clearWebData(): Promise<{ readonly listed: boolean; readonly usage: number | null }>;
   /** Where a scope's keeper and the web view's data live, as paths: what the backup claim measures. */
   storagePaths(scope: string): { readonly keeper: string; readonly webData: string };
+  /**
+   * The system's own picker, asked to put the file at `uri` (in the app's cache) where the person chooses, under
+   * `name`: the Storage Access Framework's create-document on Android, the document picker's export on iOS. Absent
+   * from an older build, whose page then offers no save.
+   */
+  saveDocument?(uri: string, name: string, mime: string): Promise<"saved" | "cancelled">;
+  /**
+   * The system's own viewer over a file of the cache's `shown` folder (Android: a view intent with a one-use read
+   * grant through the shell's file provider; iPhone: Quick Look), answered once the viewer is done.
+   */
+  showDocument?(uri: string, mime: string): Promise<"shown" | "noViewer">;
 }
 
 /** A message the page posted, as the native side received it, with what the platform said of it. */

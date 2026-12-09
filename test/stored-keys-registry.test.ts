@@ -83,7 +83,6 @@ const NOT_STORED: Readonly<Record<string, string>> = {
   "ohmail-mono-palette": "a style element's id",
   "ohmail-heading": "a React key on the rules list's group heading",
   "ohmail-hear-probe": "a message type a letter's frame is asked with",
-  "ohmail-link:": "the scheme a letter's links are rewritten to inside its frame",
   "ohmail-lr": "a class name of the last-resort page",
   "ohmail-lr-card": "a class name of the last-resort page",
   "ohmail-lr-copy": "a class name of the last-resort page",

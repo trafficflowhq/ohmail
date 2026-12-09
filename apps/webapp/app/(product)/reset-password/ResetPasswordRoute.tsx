@@ -8,10 +8,22 @@ import { Button, Page } from "@ohmail/ui/base";
 import { auth, codeOf } from "../../api-client";
 import { WebDoor } from "../door-device";
 
+type ResetLink =
+  | { at: "checking" | "invalid" | "failed" | "conflict" | "done" }
+  | { at: "ready"; token: string };
+
+function clearResetLink(token: string) {
+  const entry = window.history.state;
+  if (entry?.passwordResetToken !== token) return;
+  const rest = { ...entry };
+  delete rest.passwordResetToken;
+  window.history.replaceState(rest, "");
+}
+
 export function ResetPasswordRoute({ initialToken }: { initialToken: string }) {
   const t = useTranslations("passwordReset");
-  const [token, setToken] = useState<string | null>(initialToken || null);
-  const [done, setDone] = useState(false);
+  const [link, setLink] = useState<ResetLink>({ at: "checking" });
+  const [attempt, retry] = useState(0);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
@@ -22,24 +34,36 @@ export function ResetPasswordRoute({ initialToken }: { initialToken: string }) {
     if (url.searchParams.has("token")) {
       url.searchParams.delete("token");
       // Keep the link with this entry so reload can resume it with a clean URL.
-      window.history.replaceState({ passwordResetToken: initialToken }, "", url);
+      window.history.replaceState({ ...window.history.state, passwordResetToken: initialToken }, "", url);
     }
     const saved = window.history.state?.passwordResetToken;
-    setToken(initialToken || (typeof saved === "string" ? saved : ""));
-  }, [initialToken]);
-
-  function clearResetLink() {
-    const entry = window.history.state;
-    if (entry?.passwordResetToken === token) {
-      const rest = { ...entry };
-      delete rest.passwordResetToken;
-      window.history.replaceState(rest, "");
+    const token = initialToken || (typeof saved === "string" ? saved : "");
+    if (!token) {
+      setLink({ at: "invalid" });
+      return;
     }
-    setToken("");
-  }
+
+    setLink({ at: "checking" });
+    const check = new AbortController();
+    void auth.checkPasswordReset(token, check.signal).then(
+      () => { if (!check.signal.aborted) setLink({ at: "ready", token }); },
+      (error: unknown) => {
+        if (check.signal.aborted) return;
+        const code = codeOf(error);
+        if (code === "invalid_token") {
+          clearResetLink(token);
+          setLink({ at: "invalid" });
+        } else {
+          setLink({ at: code === "session_conflict" ? "conflict" : "failed" });
+        }
+      },
+    );
+    return () => check.abort();
+  }, [initialToken, attempt]);
 
   async function submit() {
-    if (busy || !token) return;
+    if (busy || link.at !== "ready") return;
+    const { token } = link;
     const length = [...password].length;
     if (length < MIN_LENGTH) { setRefusal(t("tooShort")); return; }
     if (length > MAX_LENGTH) { setRefusal(t("tooLong")); return; }
@@ -48,12 +72,18 @@ export function ResetPasswordRoute({ initialToken }: { initialToken: string }) {
     setRefusal(null);
     try {
       await auth.completePasswordReset({ token, password });
-      clearResetLink();
-      setDone(true);
+      clearResetLink(token);
+      setLink({ at: "done" });
     } catch (error) {
       const code = codeOf(error);
-      if (code === "invalid_token") clearResetLink();
-      else setRefusal(t(code === "session_conflict" ? "otherAccount" : "changeRefused"));
+      if (code === "invalid_token") {
+        clearResetLink(token);
+        setLink({ at: "invalid" });
+      } else if (code === "session_conflict") {
+        setLink({ at: "conflict" });
+      } else {
+        setRefusal(t("changeRefused"));
+      }
     } finally {
       setPassword("");
       setAgain("");
@@ -61,11 +91,22 @@ export function ResetPasswordRoute({ initialToken }: { initialToken: string }) {
     }
   }
 
-  if (token === null) return <WebDoor>{null}</WebDoor>;
+  const done = link.at === "done";
   const signIn = <WayButton way={{ href: "/login" }} kind="quiet">{t("signIn")}</WayButton>;
   return (
     <WebDoor>
-      {token && !done ? (
+      {link.at === "checking" ? (
+        <div className="way-live" aria-busy="true" aria-live="polite">
+          <Page back={signIn} acts={null}><Said level={1} text={t("checkingLink")} /></Page>
+        </div>
+      ) : link.at === "failed" || link.at === "conflict" ? (
+        <Page
+          back={signIn}
+          acts={<Button size="l" onPress={() => retry((previous) => previous + 1)}>{t("retryCheck")}</Button>}
+        >
+          <Said level={1} text={t(link.at === "conflict" ? "otherAccount" : "checkRefused")} />
+        </Page>
+      ) : link.at === "ready" ? (
         <DoorForm onSubmit={() => void submit()}>
           <Page
             refusal={refusal ? [refusal] : undefined}

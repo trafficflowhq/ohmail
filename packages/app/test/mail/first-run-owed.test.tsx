@@ -125,7 +125,15 @@ function mount(o: Over) {
     engine,
     service: "self",
     scope: "acct-1",
-    places: { ohbox: OHBOX },
+    places: {
+      ohbox: OHBOX,
+      settings: {
+        id: "settings",
+        body: "settings",
+        rail: null,
+        panes: { kind: "wide", Wide: ({ route }) => <p>Settings pane: {route.sub}</p> },
+      },
+    },
     stages: o.stages ?? REAL,
     above: MailGround,
     mailboxes: o.mailboxes,
@@ -225,6 +233,23 @@ describe("the organize question, once per launch", () => {
     await answered();
     expect(address.read()).toBe("#/ohbox");
     expect(stage()).toBeNull();
+  });
+
+  it("keeps a new tab on Mailboxes and still opens setup when asked", async () => {
+    const { address } = mount({
+      at: "#/settings/mailboxes?mailbox=mbx-2",
+      mailboxes: async () => [DECIDED, undecided("mbx-2")],
+      consent: { ...CONSENT, onboardingCompletedAt: new Date(Date.UTC(2026, 9, 1)).toISOString() },
+    });
+    await answered();
+    expect(address.read()).toBe("#/settings/mailboxes?mailbox=mbx-2");
+    expect(address.writes).toEqual([]);
+    expect(stage()).toBeNull();
+    expect(screen.getByText("Settings pane: mailboxes")).toBeTruthy();
+
+    act(() => address.visit("#/first-run/again?mailbox=mbx-2"));
+    await answered();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/Organize the last/);
   });
 
   it("is a re-run where setup was left before the mailbox arrived", async () => {

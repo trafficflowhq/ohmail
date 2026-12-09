@@ -70,6 +70,7 @@ const ACTS = [
 type Acts = Record<(typeof ACTS)[number], ReturnType<typeof vi.fn>>;
 
 interface Over {
+  signedIn?: boolean;
   note?: JoinDoor["note"];
   stations?: readonly JoinStation[];
   invited?: boolean;
@@ -85,6 +86,7 @@ function Harness({ state, acts, o }: { state: JoinState; acts: Acts; o: Over }) 
   const [fields, setFields] = useState({ code: "", email: "", name: "", password: "", otp: "", ...o.start });
   const door: JoinDoor = {
     state,
+    signedIn: o.signedIn === true,
     stations: o.stations ?? MANAGED,
     note: o.note ?? "managed-open",
     invited: o.invited ?? false,
@@ -219,10 +221,42 @@ const dots = () => [...progress().querySelectorAll(".oh-dot")].map((dot) => dot.
 afterEach(cleanup);
 
 describe("the stages", () => {
+  it("shows the optional trial inside Account, with the whole setup at step one", () => {
+    draw({
+      at: "plan",
+      trial: true,
+      chosen: { name: null, interval: null },
+      waiting: false,
+      link: "ready",
+    });
+    expect(progress().getAttribute("aria-label")).toContain("Step 1 of 5, Account");
+    expect(progress().previousElementSibling?.textContent).toBe("1/5");
+    expect(dots()).toEqual(["hot", "todo", "todo", "todo", "todo"]);
+  });
+
+  it.each([
+    ["en", en, "Step 1 of 5, Account, includes choosing your plan."],
+    ["de", de, "In Schritt 1 von 5, Account, wählst du deinen Tarif."],
+  ] as const)("announces the plan in a complete localized sentence in %s", (locale, words, label) => {
+    draw(
+      {
+        at: "plan",
+        trial: true,
+        chosen: { name: null, interval: null },
+        waiting: false,
+        link: "ready",
+      },
+      {},
+      words,
+      locale,
+    );
+    expect(screen.getByRole("img", { name: label })).toBeTruthy();
+  });
+
   it("the second factor is screen three of the Account stage", () => {
     draw({ at: "factor", authenticator: null });
     expect(progress().getAttribute("aria-label")).toBe("Step 1 of 5, Account, 3 of 5");
-    expect(progress().previousElementSibling?.textContent).toBe("3/5");
+    expect(progress().previousElementSibling?.textContent).toBe("1/5");
     expect(dots()).toEqual(["hot", "todo", "todo", "todo", "todo"]);
   });
 
@@ -232,7 +266,18 @@ describe("the stages", () => {
     cleanup();
     draw({ at: "done", mailbox: READY.email, decisionAhead: false });
     expect(progress().getAttribute("aria-label")).toBe(J.progressComplete);
+    expect(progress().previousElementSibling?.textContent).toBe("5/5");
     expect(dots()).toEqual(["ink", "ink", "ink", "ink", "ink"]);
+  });
+
+  it("uses the same whole counter for IMAP on managed and self-hosted setup", () => {
+    for (const note of ["managed-open", "selfhost"] as const) {
+      draw({ at: "mailbox" }, { note });
+      expect(progress().getAttribute("aria-label")).toBe("Step 2 of 5, Mailbox, 2 of 3");
+      expect(progress().previousElementSibling?.textContent).toBe("2/5");
+      expect(dots()).toEqual(["ink", "hot", "todo", "todo", "todo"]);
+      cleanup();
+    }
   });
 
   it("the organize decision ahead is the third stage", () => {
@@ -615,6 +660,27 @@ describe("the plan, the mailbox and set up", () => {
     expect(heading()).toBe(J.step_done_title);
     expect(link(J.openOhmail).getAttribute("href")).toBe("/#/first-run");
   });
+});
+
+it("offers ordinary sign-in before an account session and recovery after expiry", () => {
+  draw({ at: "invite" });
+  expect(link(J.signIn).getAttribute("href")).toBe("/login");
+  cleanup();
+
+  const active: JoinState[] = [
+    { at: "factor", authenticator: null },
+    { at: "codes", codes: "elsewhere", copied: null, saved: true },
+    { at: "plan", trial: true, chosen: { name: null, interval: null }, waiting: false, link: "ready" },
+    { at: "mailbox" },
+    { at: "done", mailbox: null, decisionAhead: true },
+  ];
+  for (const state of active) {
+    draw(state, { signedIn: true });
+    expect(screen.queryByRole("link", { name: J.signIn }), state.at).toBeNull();
+    cleanup();
+  }
+  draw({ at: "expired", said: J.expiredOpen });
+  expect(link(J.signIn).getAttribute("href")).toBe("/login?next=join");
 });
 
 describe("the pages around the steps", () => {

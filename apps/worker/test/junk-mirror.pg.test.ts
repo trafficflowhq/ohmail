@@ -1,10 +1,13 @@
+import { randomUUID } from "node:crypto";
+import { StaticKeyProvider } from "@trafficflow/core";
 import { UNMETERED_STORAGE_CAP } from "@trafficflow/core/mail";
-import { changeLog, folderState, mailboxes, messageInstances, messages } from "@trafficflow/db";
+import { accounts, changeLog, contacts, folderState, mailboxes, mailboxCredentials, messageInstances, messages } from "@trafficflow/db";
+import { makeDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { realPgAvailable } from "@trafficflow/db/testing";
-import { dbFor, MessageService, type Db } from "@trafficflow/services/mail";
+import { dbFor, MessageService, setFoldersEnabled, setMailboxFoldersEnabled, type Db } from "@trafficflow/services/mail";
 import { and, eq } from "drizzle-orm";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { runSyncCycle } from "@ohmail/organizer/sync";
 import { FIXTURE_LEASE } from "../../../packages/organizer/test/_door.js";
 import {
@@ -17,6 +20,10 @@ import {
   rawClient,
   uidInFolder,
 } from "../../../packages/organizer/test/_workerenv.js";
+import { startWorker } from "../src/index.js";
+import { fakePlane, waitFor } from "./_account-fixture.js";
+import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
+
 
 const dbUrl = dbUrlFor(import.meta.url);
 const pgAvailable = await realPgAvailable(dbUrl);
@@ -213,4 +220,82 @@ describe.skipIf(!pgAvailable)("provider Junk mirror (GreenMail and Postgres)", (
     ]);
     expect(await m.spamIds()).toEqual([stored!.id]);
   }, 60_000);
+});
+
+
+describe("provider Junk across worker modes", () => {
+  const keyProvider = StaticKeyProvider.fromSecret(Buffer.alloc(32, 13));
+  const closers: Array<() => Promise<void>> = [];
+  let dbURL = "";
+
+  beforeAll(async () => { dbURL = await prepareIsolatedDb("trafficflow_worker_junk_e2e"); }, 60_000);
+  beforeEach(async () => { await truncateAll(dbURL); }, ISOLATED_DB_RESET_BUDGET_MS);
+  afterEach(async () => {
+    for (const close of closers.splice(0)) {
+      try { await close(); } catch { /* Finish closing the other fixture doors. */ }
+    }
+  }, ISOLATED_DB_RESET_BUDGET_MS);
+
+  it.each(["Cloud", "self-hosted"])("keeps server Junk in Spam with folders off on a %s worker", async (door) => {
+    const db = makeDb(dbURL);
+    const cfg = imapCfg();
+    const server = await rawClient(cfg);
+    closers.push(() => server.logout());
+    await server.mailboxCreate("Junk");
+
+    const accountId = randomUUID();
+    await db.insert(accounts).values({ id: accountId, name: "Spam round trip" });
+    const [mb] = await db.insert(mailboxes).values({
+      accountId, provider: "imap", address: cfg.auth.user, organizeConsentedAt: new Date(),
+    }).returning();
+    const mailboxId = mb!.id;
+    await db.insert(contacts).values({ accountId, address: "sender@fixture.test" });
+    const enc = await keyProvider.encrypt(cfg.auth.pass);
+    await db.insert(mailboxCredentials).values({
+      mailboxId, accountId, transport: "imap", secretEnc: enc.ciphertext, keyVersion: enc.keyVersion,
+      meta: { host: cfg.host, port: cfg.port, secure: false, user: cfg.auth.user },
+    });
+
+    const ctx = { db: dbFor(db, accountId), accountId, userId: null, requestId: "spam", now: () => new Date() };
+    await setFoldersEnabled(ctx, true);
+    await setMailboxFoldersEnabled(ctx, mailboxId, false);
+    await setFoldersEnabled(ctx, false);
+
+    const plane = door === "Cloud" ? fakePlane() : null;
+    if (plane) {
+      await new Promise<void>((resolve) => { plane.server.listen(0, "127.0.0.1", resolve); });
+      closers.push(plane.close);
+    }
+    const worker = await startWorker({
+      databaseUrl: dbURL, keyProvider, pollIntervalMs: 500, sentDomain: "trafficflow.test",
+      organizer: { installId: "spam-round-trip", displayName: door, staleAfterMs: 60_000 },
+      entitlements: plane ? { url: plane.url(), secret: "x".repeat(24) } : null,
+    });
+    closers.unshift(() => worker.stop());
+    expect(worker.stats().parkedReader).toBe(plane ? "composed" : "absent");
+
+    const provider = "provider-filed@fixture.test";
+    const marked = "person-filed@fixture.test";
+    await server.append("Junk", emlOf({ from: "provider@fixture.test", subject: "Provider spam", messageId: provider }));
+    await server.append("INBOX", emlOf({ from: "sender@fixture.test", subject: "Personal verdict", messageId: marked }));
+
+    const service = new MessageService();
+    const spam = async () => (await service.list(ctx, { view: "quarantine" })).items.map(({ subject }) => subject).sort();
+    await waitFor(async () => (await spam()).includes("Provider spam"), 30_000, "provider Junk in Spam");
+    const inboxId = async () => (await db.select({ id: messages.id }).from(messages)
+      .where(and(eq(messages.mailboxId, mailboxId), eq(messages.messageIdHeader, marked))))[0]?.id;
+    await waitFor(async () => (await inboxId()) !== undefined, 30_000, "the letter to mark as Spam");
+    const result = await service.move(ctx, (await inboxId())!, { folder: "ohmail/Quarantine" });
+    expect("pending" in result).toBe(false);
+    await waitFor(async () => (await uidInFolder(server, "Junk", marked)).length === 1, 30_000, "the Spam verdict in server Junk");
+    expect(await uidInFolder(server, "INBOX", marked)).toHaveLength(0);
+
+    await setFoldersEnabled(ctx, true);
+    expect(await spam()).toEqual(["Personal verdict", "Provider spam"]);
+    await setMailboxFoldersEnabled(ctx, mailboxId, true);
+    expect(await spam()).toEqual(["Personal verdict", "Provider spam"]);
+    expect(await uidInFolder(server, "Junk", provider)).toHaveLength(1);
+    expect(await uidInFolder(server, "Junk", marked)).toHaveLength(1);
+  }, 120_000);
+
 });

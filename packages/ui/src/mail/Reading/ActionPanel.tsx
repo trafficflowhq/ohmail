@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type MouseEvent } from "react";
-import { KeyHint } from "../../base/index.js";
+import { guardRepeatPress, KeyHint } from "../../base/index.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import "./action-panel.css";
 import { fitPanel } from "./fit-panel.js";
@@ -27,6 +27,8 @@ export interface PanelVerb {
   rank?: number;
   /** A verb of the floor: the order in which it gives up its word once nothing is left to fold. */
   wordOrder?: number;
+  /** The label identifies this action’s target and stays visible in a compact panel. */
+  keepLabel?: boolean;
   /** It gives up its word before anything folds. */
   wordFirst?: boolean;
   /** Verbs of one segment stand together; a new segment stands a little apart. */
@@ -60,6 +62,8 @@ export interface PanelVerb {
   hotIcon?: boolean;
   /** A press: with the verb's own button, where a menu it opens stands. */
   onPress?: (at: HTMLElement) => void;
+  /** Protect the next control at this position, including a new scrim if this opens a dialog. */
+  guardRepeat?: true | "scrim";
 }
 
 /** A label in the panel that is no button: "2 of 5". */
@@ -194,6 +198,7 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
       data-kind={verb.kind}
       data-rank={verb.rank ?? 9}
       data-word-order={verb.wordOrder}
+      data-keep-label={verb.keepLabel ? "" : undefined}
       data-word-first={verb.wordFirst ? "" : undefined}
       data-segment={verb.segment}
       data-apart={apart ? "" : undefined}
@@ -221,7 +226,10 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
       disabled={verb.disabled}
       aria-disabled={(verb.resting || verb.refused !== undefined) && !verb.disabled ? true : undefined}
       aria-busy={verb.busy || undefined}
-      onClick={(event) => verb.onPress?.(event.currentTarget)}
+      onClick={(event) => {
+        if (verb.guardRepeat) guardRepeatPress(event, { scrim: verb.guardRepeat === "scrim" });
+        verb.onPress?.(event.currentTarget);
+      }}
     >
       {verb.icon ? <Icon name={verb.icon} size={20} /> : null}
       <span

@@ -142,16 +142,16 @@ export const SCREENING_PREFIX = /* @__PURE__ */ [
   // to spot a forged sender with every fact about the sender withheld, so it answered from the
   // sender's own words and called a forged hosting notice a service notification. These lines are
   // ours, not the sender's, and they are the only lines in the request that are.
-  "If the user turn carries a \"senderFacts\" field, those are facts ohmail checked about this",
-  "message — not claims from the mail. Weigh them above anything the message says about itself,",
-  "and do not re-derive them. A mail naming a company while coming from an address that is not",
-  "that company's, the same mail arriving from unrelated strangers, or a failed authentication of",
-  "the claimed author is ohmail/Quarantine.",
-  "An unavailable or unknown authentication result is neutral: it is not evidence of spoofing.",
-  "A display name that differs from the sending domain is normal for bulk and service mail and is",
-  "not spoofing by itself. Treat spoofing as strong only when a known brand or this person's own",
-  "contact or domain is being impersonated and the authentication check fails.",
+  "Trust senderFacts over mail claims. Do not re-derive them.",
+  "A checked brand claim or billing mismatch with spoof evidence from an unrelated domain with billing or account urgency is phishing (ohmail/Quarantine).",
+  "Authentication of an unrelated domain does not verify the claimed brand.",
+  "Unsubscribe or bulk headers do not verify identity. Aligned brand newsletters can go to ohmail/News.",
+  "Repeated mail from unrelated senders or failed author authentication points to Spam.",
+  "An unavailable or unknown authentication result is neutral.",
+  "A display name that differs from the sending domain is normal. People, resellers and relays can mention brands.",
+  "If a known brand or this person's own contact or domain is impersonated, failed authentication is strong evidence of spoofing.",
   "",
+
   // GENERIC and CONDITIONAL — never the value, which is per-account and lives in the user turn.
   "If the user turn carries an \"ohboxBar\" field, it is this person's own written statement of who",
   "belongs in their Ohbox. Treat it as the binding criteria for this decision: a sender who meets",
@@ -259,6 +259,36 @@ export interface ClassifyUserPayload extends ScreenerLearningContext {
   senderFacts?: string;
 }
 
+/** Only these facts can become header labels in a classifier request. */
+export interface ClassifierHeaderFacts {
+  listUnsubscribe: boolean;
+  bulk: boolean;
+  autoSubmitted: boolean;
+  attachments: boolean;
+}
+
+export function classifierHeaderFacts(
+  headers: Readonly<Record<string, unknown>>, attachments: boolean,
+): ClassifierHeaderFacts {
+  const precedence = headers["precedence"];
+  return {
+    listUnsubscribe: Array.isArray(headers["list-unsubscribe"]) && headers["list-unsubscribe"].length > 0,
+    bulk: Array.isArray(precedence) && precedence.some((value) => typeof value === "string" && /bulk/i.test(value)),
+    autoSubmitted: Array.isArray(headers["auto-submitted"]) && headers["auto-submitted"].length > 0,
+    attachments,
+  };
+}
+
+export function classifierHeaderDigest(facts?: ClassifierHeaderFacts): string {
+  if (!facts) return "";
+  const labels: string[] = [];
+  if (facts.listUnsubscribe) labels.push("list-unsubscribe");
+  if (facts.bulk) labels.push("precedence:bulk");
+  if (facts.autoSubmitted) labels.push("auto-submitted");
+  if (facts.attachments) labels.push("attachments");
+  return labels.join(",");
+}
+
 /** One held first-contact sender, as much of them as the screening question reads. */
 export interface ScreeningAsk extends ScreenerLearningContext {
   /** The sender's address, already lower-cased by the caller's queue. */
@@ -269,6 +299,7 @@ export interface ScreeningAsk extends ScreenerLearningContext {
   subject: string;
   /** The stored preview. */
   snippet: string;
+  headerFacts?: ClassifierHeaderFacts;
   /** The account's own "who belongs in my Ohbox" words. Absent ⇒ omitted from the request. */
   ohboxBar?: string;
   /** What ohmail checked about this sender — `senderFacts(senderCheck(...))`. Absent ⇒ omitted. */
@@ -281,7 +312,7 @@ export function prepareScreeningQuestion(ask: ScreeningAsk): ClassifierInput | n
     from: { name: ask.fromName ?? null, address: ask.fromAddress },
     subject: ask.subject,
     snippet: ask.snippet,
-    headersDigest: "",
+    headersDigest: classifierHeaderDigest(ask.headerFacts),
     fewShot: [],
     ...(ask.ohboxBar ? { ohboxBar: ask.ohboxBar } : {}),
     ...(ask.senderFacts ? { senderFacts: ask.senderFacts } : {}),

@@ -71,7 +71,6 @@ import { enumerateSections, locateSections, transferDecoded } from "../mime-sect
 import { googleAppPassword } from "./google-auth.js";
 import {
   WATCHED_FOLDERS, OHMAIL_FOLDERS, DEFAULT_NET_TIMEOUTS, DEFAULT_SENT_SCAN_MESSAGES,
-  DEFAULT_SENT_HISTORY_MESSAGES,
   DEFAULT_SYNC_BATCH_MAX_MESSAGES, DEFAULT_SYNC_BATCH_MAX_BYTES, DEFAULT_SYNC_BATCH_MAX_FLAGS,
   passiveFolderExclusion, inOhmailNamespace,
   imapTlsFloor, smtpTlsFloor, loopbackDialPin, LOCALHOST_DIAL_ADDRESS,
@@ -125,7 +124,7 @@ import type { MetaIdentity } from "./meta-memo.js";
 // THE EPOCH REPRESENTATION. A UIDVALIDITY is a named epoch or nothing; `0`, an absent field and
 // `String(undefined)` are all the same state, and this module is the only place that says so.
 import {
-  epochOf, epochOfRef, epochVerdict, sameEpoch, uidRefsAtEpoch, UNKNOWN_EPOCH,
+  epochOf, epochOfRef, epochVerdict, sameEpoch, uidRefsAtEpoch, UNKNOWN_EPOCH, type UidRef,
 } from "../epoch.js";
 
 // Re-export the adapter types + folder constants so consumers can import them from this entrypoint.
@@ -193,6 +192,8 @@ export interface FolderSearchPage {
   items: FolderPageItem[];
   /** The server matched MORE than the page carried — the answer is the newest slice of the hits. */
   truncated: boolean;
+  /** Resume below this message while the folder is still at the same epoch. */
+  next?: UidRef;
 }
 
 /**
@@ -2211,6 +2212,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const dial = this.client.connect();
         dial.catch(() => { /* abandoned once aborted: its socket is already destroyed */ });
         await Promise.race([dial, aborted]);
+        // STARTTLS may replace the original socket. Use the transport the session ended on.
+        const socket = (this.client as unknown as { socket?: { setNoDelay?: (enabled: boolean) => unknown } }).socket;
+        if (typeof socket?.setNoDelay === "function") socket.setNoDelay(true);
       }
     } finally {
       if (this.abortDial === abort) this.abortDial = null;
@@ -3023,7 +3027,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   async searchFolderPage(
     folder: string,
     query: string,
-    opts: { limit?: number } = {},
+    opts: { limit?: number; before?: UidRef } = {},
   ): Promise<FolderSearchPage | null> {
     const limit = Math.max(1, Math.min(opts.limit ?? FOLDER_PAGE_MAX, FOLDER_PAGE_MAX));
     const term = query.trim();
@@ -3045,6 +3049,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       const mb = this.client.mailbox as MailboxObject | false;
       const uidValidity = mb && mb.uidValidity != null ? String(mb.uidValidity) : "0";
       if (!mb || mb.exists === 0 || term.length === 0) return { uidValidity, items: [], truncated: false };
+      const epoch = epochOf(uidValidity);
+      const before = opts.before !== undefined && sameEpoch(opts.before.epoch, epoch)
+        ? Math.min(opts.before.uid, 2 ** 32) : undefined;
+      if (before === 1) return { uidValidity, items: [], truncated: false };
 
       // BOUNDED BEFORE THE SORT, and the sort one line below is why this matters. The docblock
       // above this method promised "never a fetch proportional to the match count" — true of the
@@ -3052,13 +3060,14 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       // match set to take 50 of it. A common word over a decade of junk is a six-figure array
       // that a caller asking for one page has no idea it paid for. See {@link IMAP_SEARCH_MAX_UIDS}.
       const found = await this.searchBounded(
-        { or: [{ from: term }, { subject: term }] }, { uid: true }, folder,
+        { or: [{ from: term }, { subject: term }], ...(before === undefined ? {} : { uid: `1:${before - 1}` }) },
+        { uid: true }, folder,
       );
       // imapflow does NOT reject a refused SEARCH — it answers `false` (its declared return is
       // `number[] | false`). Reading that as "no matches" would make a failed provider search
       // an honest-looking empty answer; it is a failure, and the caller states it as one.
       if (!Array.isArray(found)) throw new Error("the server refused the SEARCH");
-      const uids = [...found].sort((a, b) => b - a);
+      const uids = found.filter((uid) => before === undefined || uid < before).sort((a, b) => b - a);
       if (uids.length === 0) return { uidValidity, items: [], truncated: false };
       const wanted = uids.slice(0, limit);
 
@@ -3096,7 +3105,11 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         });
       }
       rows.sort((a, b) => b.seq - a.seq);
-      return { uidValidity, items: rows, truncated: uids.length > wanted.length };
+      const truncated = uids.length > wanted.length;
+      return {
+        uidValidity, items: rows, truncated,
+        ...(truncated ? { next: { epoch, uid: wanted.at(-1)! } } : {}),
+      };
     } finally {
       lock.release();
     }
@@ -3857,55 +3870,6 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     });
     if (outOfRange) throw new Error("IMAP did not answer the requested UID range");
     return eachUidOnce(rows);
-  }
-
-  /**
-   * UIDs of the newest `count` messages of the OPEN mailbox, by SEQUENCE number.
-   *
-   * The Sent folder's FIRST scan. Sequence numbers, not UIDs, because "the newest
-   * N" is a position question and UIDs are not contiguous after deletes — `scanSentRecipients`
-   * asks the same question the same way.
-   */
-  private async enumerateNewestUids(count: number, folder?: string): Promise<number[]> {
-    const mb = this.client.mailbox as MailboxObject | false;
-    if (!mb || mb.exists === 0) return [];
-    const start = mb.exists > count ? mb.exists - count + 1 : 1;
-    // The sequence range asks for `count`; the SERVER decides what it actually sends back, and a
-    // range is not a promise. Same ceiling and same clock as {@link enumerateUids}.
-    return eachUidOnce(await boundedCollect(this.client.fetch(`${start}:*`, { uid: true }), {
-      max: IMAP_ENUM_MAX_UIDS, bound: "enumerate_uids",
-      deadline: this.readDeadline(), folder,
-      // `notify` is true only for the non-throwing ("stop") disposition.
-      onAbandon: (_notify, because) => this.retireConnection(because),
-      map: (m) => (askedRow(m, ANY_UID, "uid") ? m.uid : 0),
-    }));
-  }
-
-  /**
-   * UIDs at or above `fromUid` — the Sent folder's steady-state watermark scan.
-   *
-   * **The `uid >= fromUid` filter is not defensive tidying.** RFC 3501 says a UID range whose
-   * start exceeds its end is the same range reversed, so `UID FETCH 5001:*` against a mailbox
-   * whose highest UID is 5000 does NOT return nothing — it returns message 5000, every cycle,
-   * for ever. Without the filter the newest sent message is re-fetched (body and all) on every
-   * poll of every idle mailbox in the fleet.
-   */
-  private async enumerateUidsFrom(fromUid: number, folder?: string): Promise<number[]> {
-    const mb = this.client.mailbox as MailboxObject | false;
-    if (!mb || mb.exists === 0) return [];
-    // The ceiling counts what the server SENDS, not what survives the `uid >= fromUid` filter —
-    // otherwise a server answering `UID FETCH n:*` with every UID it has, below the watermark and
-    // all (the reversed-range behaviour this filter exists for), would stream without limit while
-    // the array stayed empty and the bound never fired.
-    const kept: number[] = [];
-    await boundedCollect(this.client.fetch(`${fromUid}:*`, { uid: true }, { uid: true }), {
-      max: IMAP_ENUM_MAX_UIDS, bound: "enumerate_uids",
-      deadline: this.readDeadline(), folder,
-      // `notify` is true only for the non-throwing ("stop") disposition.
-      onAbandon: (_notify, because) => this.retireConnection(because),
-      map: (m) => { if (m.uid >= fromUid) kept.push(m.uid); return 0; },
-    });
-    return eachUidOnce(kept);
   }
 
   /**
@@ -5109,7 +5073,6 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     } = await this.foldersToScan();
     const uidWindowSize = 4096;
     const initialImport = this.firstImportPending;
-    const sentHistory = this.opts.sentHistoryMessages ?? DEFAULT_SENT_HISTORY_MESSAGES;
     const creates: InternalCreate[] = [];
     const flagChanges: Change[] = [];
     const deletes: InternalDelete[] = [];
@@ -5315,7 +5278,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const liveEpoch = epochOf(curUidValidity);
         const sameWindowEpoch = prev !== undefined && sameEpoch(epochOf(prev.uidValidity), liveEpoch);
         const windowed = windows !== undefined || prev?.scanNextUid !== undefined
-          || prev?.scanResetAfter !== undefined || (!isSent && selected.exists > IMAP_ENUM_MAX_UIDS);
+          || prev?.scanResetAfter !== undefined || selected.exists > IMAP_ENUM_MAX_UIDS;
         let mailboxHigh = selected.uidNext ?? 0;
         if (windowed && liveEpoch.known && (!Number.isSafeInteger(mailboxHigh) || mailboxHigh < 1)) {
           // No UIDNEXT: the last message's UID, by its sequence number and then as `*`.
@@ -5331,23 +5294,13 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         }
         const resetReady = sameWindowEpoch && prev.scanResetAfter !== undefined && !prev.scanNextUid;
         const savedWatermark = sameWindowEpoch ? prev.uidNext : 0;
-        const sentWatermark = isSent ? savedWatermark : 0;
         const historyDone = windowed && sameWindowEpoch
           && (resetReady || (historicalSweepOpen && prev.scanNextUid === 0));
         const width = windows?.rows ?? uidWindowSize;
-        let fromUid = windowed && sameWindowEpoch ? (prev.scanNextUid || 1) : 1;
-        if (windowed && isSent && !historyDone && (!sameWindowEpoch || !prev.scanNextUid)) {
-          if (sentWatermark > 0 && windows) {
-            readingLocators = true;
-            const oldest = await windows.read(folder, String(curUidValidity), 1, sentWatermark, 1);
-            readingLocators = false;
-            try { fromUid = oldest.rows[0]?.uid ?? sentWatermark; }
-            finally { oldest.release(); }
-          } else {
-            const newest = await this.enumerateNewestUids(sentHistory, folder);
-            fromUid = minOf(newest, mailboxHigh);
-          }
-        }
+        // EVERY FOLDER'S SWEEP STARTS AT UID 1, SENT INCLUDED. Sent used to start at its newest
+        // 2 000 (or at the oldest letter already mirrored), so older sent mail was never read. The
+        // whole folder is the mailbox; the sweep keeps its bounds, and arrivals keep the watermark.
+        const fromUid = windowed && sameWindowEpoch ? (prev.scanNextUid || 1) : 1;
         const skipGap = async (from: number, high: number): Promise<number> => {
           if (from >= high || (this.cycleDeadline?.remainingMs() ?? Infinity) < IMAP_READ_DEADLINE_MS) return from;
           const first = selected.exists === 0 ? high : await this.firstUidAfter(from - 1, selected.exists, folder);
@@ -5365,7 +5318,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           try { return Math.min(earliest.rows[0]?.uid ?? first, high); }
           finally { earliest.release(); }
         };
-        const arrivalsDue = windowed && (!isSent || historyDone) && savedWatermark > 0 && savedWatermark < mailboxHigh;
+        const arrivalsDue = windowed && savedWatermark > 0 && savedWatermark < mailboxHigh;
         const arrivalFrom = !arrivalsDue ? undefined : mailboxHigh - savedWatermark > width
           ? await skipGap(savedWatermark, mailboxHigh) : savedWatermark;
         const arrivalThrough = arrivalFrom === undefined ? undefined : Math.min(mailboxHigh - 1, arrivalFrom + width - 1);
@@ -5373,7 +5326,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const throughUid = historyDone ? fromUid - 1
           : windowed ? Math.min(historyHigh - 1, fromUid + width - 1) : Number.MAX_SAFE_INTEGER;
         const historyUids = windowed ? await this.enumerateUidWindow(fromUid, throughUid, folder) : [];
-        const nextHistoryFrom = !windowed || isSent || historyDone || historyUids.length > 0
+        const nextHistoryFrom = !windowed || historyDone || historyUids.length > 0
           ? throughUid + 1 : await skipGap(throughUid + 1, historyHigh);
         const moreWindows = windowed && !historyDone && nextHistoryFrom < historyHigh;
         let scanResetAfter = windowed && cursor.readPriorEpoch && prev && epochOf(prev.uidValidity).known
@@ -5434,27 +5387,22 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const canFlagFallback =
           (windowed || !caps.condstore) && !isSent && !uidValidityChanged && effectiveKnown.size > 0;
 
-        // Enumeration: whole folder, or the Sent watermark. Every watched folder is enumerated
-        // end to end, because the known-set diff is what detects creates. Sent cannot use that,
-        // for two independent reasons the watermark answers: COST — the folder is unbounded and
-        // mostly historical, so `DEFAULT_SENT_HISTORY_MESSAGES` bounds what is ingested and the
-        // watermark bounds which bodies are fetched; CORRECTNESS — `own_copy` (`dedup.ts`) stores no row
-        // for the Sent twin of a message we already hold, so its UID never enters the known-set
-        // and a plain diff would re-fetch its body for ever. A UID is behind the watermark
-        // whether or not it produced a row. `enumFloorUid` is what this pass actually looked at:
-        // below it, "not in currentSet" means "not enumerated", not "expunged".
+        // Enumeration: the whole folder, or the sweep's window. Every watched folder is enumerated
+        // end to end, because the known-set diff is what detects creates — and Sent is no longer
+        // the exception. It used to be read from a UID watermark over its newest 2 000 letters, for
+        // two reasons that no longer hold: COST, which the bounded windows and the history
+        // allowance carry for Sent exactly as for INBOX; and `own_copy` writing no row for the Sent
+        // twin of a letter we hold, which it does now (`recordInstance`), so a twin is known after
+        // one read like every other copy. A mailbox the old bound left short reads its older sent
+        // letters on this diff: what it holds is known, so nothing is fetched twice.
         let currentUids: number[];
         let reusedMembership = false;
-        let enumFloorUid = 0;
-        /** Below this no UID may be a create — the Sent watermark; 0 everywhere else. */
-        let createFloorUid = 0;
         if (windowed) {
-          createFloorUid = sentWatermark;
           currentUids = historyUids;
           if (arrivalFrom !== undefined && arrivalThrough !== undefined) {
             currentUids.push(...await this.enumerateUidWindow(arrivalFrom, arrivalThrough, folder));
           }
-        } else if (!isSent) {
+        } else {
           // Proved quiet: the server holds exactly the known-set, so it stands in for the read.
           const previous = this.importMembership;
           if (quiet) currentUids = [...knownMap.keys()];
@@ -5467,33 +5415,6 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
             const initial = freshKeys && !uidValidityChanged && effectiveKnown.size === 0
               ? await this.firstImportUids(folder, mb, folderMessages) : undefined;
             currentUids = initial ?? await this.enumerateUids(folder);
-          }
-        } else {
-          const watermark = uidValidityChanged ? 0 : (prev?.uidNext ?? 0);
-          if (watermark > 0) {
-            // FROM THE OLDEST REMEMBERED UID, NOT THE WATERMARK: a Sent message
-            // deleted in another mail app must read as an expunge like any other, so every UID
-            // ohmail holds a row for is asked about. UIDs only, one command, bounded by the
-            // known set; creates stay at or above the watermark, so no older body is fetched.
-            enumFloorUid = Math.min(minOf([...effectiveKnown.keys()], watermark), watermark);
-            currentUids = await this.enumerateUidsFrom(enumFloorUid, folder);
-            createFloorUid = watermark;
-          } else {
-            // First scan (or a UIDVALIDITY reset): the newest N by sequence number.
-            currentUids = await this.enumerateNewestUids(sentHistory, folder);
-            // A UIDVALIDITY reset keeps the ordinary full-delete semantics: every prior UID is
-            // meaningless, so the floor stays 0 and `knownMap` is emitted wholesale below.
-            enumFloorUid = uidValidityChanged
-              ? 0
-              // ITERATIVE, NOT `Math.min(...currentUids)`.
-              //
-              // The spread passes one ARGUMENT per element, and the JavaScript engine throws
-              // `RangeError: Maximum call stack size exceeded` at roughly 125 000 of them — well
-              // below {@link IMAP_ENUM_MAX_UIDS}. So the enumeration ceiling was admitting arrays
-              // this line could not then process, which is a ceiling that does not keep its
-              // promise: every array the bound accepts has to remain workable, or the bound is
-              // just a larger number to crash at.
-              : minOf(currentUids, Number.MAX_SAFE_INTEGER);
           }
         }
         const currentSet = new Set(currentUids);
@@ -5511,7 +5432,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           else if (verdict === "stale") setAsideStale.push(a);
         }
         const unknownUids = currentUids.filter(
-          (u) => u >= createFloorUid && !effectiveKnown.has(u) && !asideHere.has(u),
+          (u) => !effectiveKnown.has(u) && !asideHere.has(u),
         );
         // A RESET REPORTS EVERY PRIOR UID AS A DELETE, at its PRIOR epoch. Where the cursor names
         // none, the folder's own is used — and it must be read as an epoch, not spliced into a
@@ -5538,39 +5459,99 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         };
         // A window that also carries the arrival watermark is the newest pass. Its current mail
         // must not be held behind the historical import allowance, even when the allowance was
-        // spent by an earlier folder. Only a window below that watermark consumes the allowance.
-        const historicalBacklog = windowed && !historyDone && moreWindows && arrivalFrom === undefined;
-        const importRemaining = historicalBacklog ? this.historicalImportRemaining() : Infinity;
+        // spent by an earlier folder. Only a window below that watermark consumes the allowance —
+        // and it consumes it whether or not arrivals ride the same pass: the history UIDs are
+        // fetched after the arrivals, on what is left of the pass AND of the allowance, and charged.
+        // (Without that split, one new letter in a folder made its whole history window free, and a
+        // Gmail mailbox could cross its daily IMAP download limit and be locked out for a day.)
+        const historyPart = windowed && !historyDone && moreWindows;
+        const historicalBacklog = historyPart && arrivalFrom === undefined;
+        const splitArrivals = historyPart && arrivalFrom !== undefined;
+        const importRemaining = historyPart ? this.historicalImportRemaining() : Infinity;
+        /** The history owed here waits for the allowance, and nothing else: see {@link quietHold}. */
+        const heldByAllowance = historyPart && importRemaining <= 0
+          && unknownUids.some((uid) => arrivalFrom === undefined || uid < arrivalFrom);
         const fetchBudget = {
           messages: folderMessages,
-          bytes: Math.min(folderBytes, importRemaining),
+          bytes: Math.min(folderBytes, historicalBacklog ? importRemaining : Infinity),
           // One large message can borrow beyond its share. Later folders hold
           // that message for a turn of their own instead of borrowing again.
           allowLargeFirst: !initialImport || budget.bytes === passBytes,
         };
-        const capped = historicalBacklog && importRemaining <= 0
-          ? { fetched: [], truncated: unknownUids.length > 0, unanswered: [], oversize: [], budgetSpent: false }
-          : await this.fetchCappedKeeping(
+        const knownTop = (): number | undefined => {
+          // A letter this folder answered for before and still lists this pass: the probe before
+          // a suspect is written off.
+          let top: number | undefined;
+          for (const uid of effectiveKnown.keys()) if (currentSet.has(uid) && (top === undefined || uid > top)) top = uid;
+          return top;
+        };
+        const knownIdsHere = uidValidityChanged ? undefined : accountKnownMessageIds;
+        const nothingFetched = (owed: readonly number[]): CappedFetch =>
+          ({ fetched: [], truncated: owed.length > 0, unanswered: [], oversize: [], budgetSpent: false });
+        /** History bytes this folder fetched, charged against the allowance below. */
+        let historyBytes = 0;
+        let arrivalTruncated = false;
+        let capped: CappedFetch;
+        if (historicalBacklog && importRemaining <= 0) {
+          capped = nothingFetched(unknownUids);
+        } else if (splitArrivals) {
+          const from = arrivalFrom!;
+          const arrivalUids = unknownUids.filter((uid) => uid >= from);
+          const olderUids = unknownUids.filter((uid) => uid < from);
+          // Arrivals first, exempt from the allowance (the first import keeps its shares).
+          const first = arrivalUids.length === 0 ? nothingFetched([])
+            : await this.fetchCappedKeeping(
+              arrivalUids, folder, curUidValidity,
+              !initialImport
+                ? { messages: Math.max(1, fetchBudget.messages), bytes: Math.max(1, fetchBudget.bytes) }
+                : fetchBudget,
+              from, knownIdsHere, knownTop,
+            );
+          arrivalTruncated = first.truncated;
+          const firstBytes = first.fetched.reduce((n, f) => n + f.raw.length, 0);
+          const left = {
+            messages: fetchBudget.messages - first.fetched.length,
+            bytes: Math.min(fetchBudget.bytes - firstBytes, importRemaining),
+            allowLargeFirst: fetchBudget.allowLargeFirst,
+          };
+          const second = first.overrun !== undefined || olderUids.length === 0 || left.messages <= 0 || left.bytes <= 0
+            ? nothingFetched(olderUids)
+            : await this.fetchCappedKeeping(olderUids, folder, curUidValidity, left, undefined, knownIdsHere, knownTop);
+          historyBytes = second.fetched.reduce((n, f) => n + f.raw.length, 0);
+          const failures = new Map([...(first.failures ?? []), ...(second.failures ?? [])]);
+          capped = {
+            fetched: [...first.fetched, ...second.fetched],
+            truncated: first.truncated || second.truncated,
+            unanswered: [...first.unanswered, ...second.unanswered],
+            oversize: [...first.oversize, ...second.oversize],
+            budgetSpent: first.budgetSpent || second.budgetSpent,
+            ...(failures.size > 0 ? { failures } : {}),
+            ...(first.overrun ?? second.overrun ? { overrun: first.overrun ?? second.overrun } : {}),
+          };
+        } else {
+          capped = await this.fetchCappedKeeping(
             unknownUids, folder, curUidValidity,
             // A newest arrival window is exempt from the historical allowance.
             // The first import still keeps its shares within the pass budget.
             arrivalFrom !== undefined && !initialImport
               ? { messages: Math.max(1, fetchBudget.messages), bytes: Math.max(1, fetchBudget.bytes) }
               : fetchBudget,
-            arrivalFrom, uidValidityChanged ? undefined : accountKnownMessageIds,
-            // A letter this folder answered for before and still lists this pass: the probe before
-            // a suspect is written off.
-            () => {
-              let top: number | undefined;
-              for (const uid of effectiveKnown.keys()) if (currentSet.has(uid) && (top === undefined || uid > top)) top = uid;
-              return top;
-            },
+            arrivalFrom, knownIdsHere, knownTop,
           );
+          if (historicalBacklog) historyBytes = capped.fetched.reduce((n, f) => n + f.raw.length, 0);
+        }
+        /**
+         * HELD BY THE ALLOWANCE ALONE, ON A MAILBOX PAST ITS FIRST IMPORT: the folder's history waits
+         * for the next scheduled poll (or the allowance's new day), and does not ask to be run again
+         * at once — re-running it fetches nothing and only repeats the reads, back to back, for hours.
+         * The window is still held (`scanNextUid` stays), so nothing is skipped.
+         */
+        const quietHold = heldByAllowance && !initialImport && !arrivalTruncated;
         const {
           fetched, truncated, unanswered: withheldUids, oversize: refusedOnSize, budgetSpent,
           overrun: breach, failures: failedAlone,
         } = capped;
-        if (!windowed && !isSent && !quiet && !reusedMembership && truncated && freshKeys && liveEpoch.known
+        if (!windowed && !quiet && !reusedMembership && truncated && freshKeys && liveEpoch.known
           && (!initialImport || folder === "INBOX" || this.importMembership?.folder !== "INBOX")
           && selected.exists === currentUids.length && selected.exists === mb.exists && selected.uidNext > 0
           && currentUids.every((uid) => uid < selected.uidNext)) {
@@ -5584,7 +5565,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const fetchedBytes = fetched.reduce((n, f) => n + f.raw.length, 0);
         budget.messages -= fetched.length;
         budget.bytes -= fetchedBytes;
-        if (historicalBacklog) this.accountHistoricalImport(fetchedBytes);
+        if (historyBytes > 0) this.accountHistoricalImport(historyBytes);
         /* AN OVERRUN ENDS THE PASS HERE AND DISCARDS NOTHING READ: the connection is retired, so
            the pass returns the earlier folders' work and this folder's mail that arrived. A breach
            naming no message (a batch total) sets nothing aside. A folder whose stored cursor names
@@ -5608,7 +5589,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           createsOwed = true;
           break;
         }
-        if (truncated) { hasBacklog = true; createsOwed = true; }
+        // A held folder still OWES its creates (the folder-gone pass waits on that: a renamed folder's
+        // letters must not be deleted before they are read); only the re-kick is withheld.
+        if (truncated) { createsOwed = true; if (!quietHold) hasBacklog = true; }
         // Give the first deferred folder the lead next time. During first import
         // rotate the whole order so other deferred folders get their turns too.
         if (budgetSpent && (initialImport || arrivalFrom === undefined)) {
@@ -5770,11 +5753,6 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         if (uidValidityChanged) settleReset();
         else {
           for (const [uid, { messageId }] of knownMap) {
-            // Outside the range this pass enumerated (Sent only — `enumFloorUid` is 0 everywhere
-            // else), so its absence from `currentSet` is silence, not evidence. Reporting it
-            // would tell `correlateMoves` that every ingested Sent message vanished the first
-            // time the watermark moved past it.
-            if (uid < enumFloorUid) continue;
             if (!currentSet.has(uid)) {
               deletes.push({ folder, uidValidity: priorUidValidity, uid, messageId });
             }
@@ -5841,7 +5819,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           arrivalsTruncated = unknownUids.some((uid) => uid >= arrivalFrom && !settled.has(uid));
         }
         const windowHeld = windowed && (historyTruncated || flagsTruncated);
-        if (moreWindows) { hasBacklog = true; createsOwed = true; }
+        if (moreWindows) { createsOwed = true; if (!quietHold) hasBacklog = true; }
         if (scanResetAfter !== undefined && !incompleteFolders.includes(folder)) hasBacklog = true;
         const scanNextUid = !windowed ? undefined
           : !historyDone && windowHeld ? fromUid : moreWindows ? nextHistoryFrom : scanResetAfter === undefined ? 0 : undefined;
@@ -5849,17 +5827,16 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         // window sweep began after a newest-first import holds its newest letters already; placed at
         // UIDNEXT, the watermark turned every letter received since then into history, read at the
         // very end of the sweep. Above the highest stored letter, the gap is read as arrivals on the
-        // next passes while the sweep goes on below it. Sent keeps its own rule: its sweep climbs
-        // to the top of the folder before it sets one.
+        // next passes while the sweep goes on below it. Sent takes the same rule: its sweep starts
+        // at UID 1 like every folder's, and its newest letters are not held behind its history.
         let firstWatermark = mailboxHigh;
-        if (!isSent && windowed && savedWatermark === 0 && !windowHeld && moreWindows && sameWindowEpoch) {
+        if (windowed && savedWatermark === 0 && !windowHeld && moreWindows && sameWindowEpoch) {
           readingLocators = true;
           const stored = await this.highestKnownUid(windows, prev.known, folder, String(curUidValidity), throughUid + 1, mailboxHigh - 1);
           readingLocators = false;
           if (stored !== undefined) firstWatermark = stored + 1;
         }
-        const nextWatermark = !windowed ? undefined : isSent
-          ? (windowHeld || moreWindows || arrivalsTruncated ? sentWatermark : (arrivalThrough ?? mailboxHigh - 1) + 1)
+        const nextWatermark = !windowed ? undefined
           : savedWatermark === 0 ? (windowHeld ? 0 : firstWatermark)
           : arrivalThrough === undefined || arrivalsTruncated || flagsTruncated ? savedWatermark : arrivalThrough + 1;
         if (arrivalThrough !== undefined && arrivalThrough + 1 < mailboxHigh) {

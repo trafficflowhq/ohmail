@@ -337,6 +337,22 @@ export interface Requests {
       readonly edited?: Answered<null>;
     };
   };
+  /**
+   * A letter's file, saved where the person picks in the system's own picker. Native fetches the part through the
+   * HTTP door itself, so its bytes never pass the page; the page names the part and the name it was sent under.
+   */
+  readonly "file.save": {
+    readonly ask: { readonly scope: string; readonly attachmentId: string; readonly filename: string };
+    readonly answer: { readonly saved: FileSaved };
+  };
+  /**
+   * A letter's file, looked at in the system's own viewer. Native fetches the part through the HTTP door itself and
+   * opens only a listed type (`file-show.ts`); the page names the part and nothing else.
+   */
+  readonly "file.show": {
+    readonly ask: { readonly scope: string; readonly attachmentId: string };
+    readonly answer: { readonly shown: FileShown };
+  };
   /** A link the web view's own navigation asked to open, held natively by its token. */
   readonly linkAskOpen: { readonly ask: { readonly token: string }; readonly answer: { readonly opened: boolean } };
   /** The page's answer to an `ask` event. */
@@ -386,6 +402,17 @@ export interface Requests {
   readonly "switch.store": { readonly ask: Record<never, never>; readonly answer: { readonly opened: boolean } };
 }
 export type Kind = keyof Requests;
+
+/** How a save ended: written where the person picked, put away unsaved by the person, or not written. */
+export type FileSaved = "saved" | "cancelled" | "failed";
+
+/** How a look ended: opened in the system's viewer, a type that is not opened there, or not opened. */
+export type FileShown = "shown" | "refused" | "failed";
+
+/** An attachment's id as every door names one: one path segment, never a step. */
+export function isAttachmentId(v: unknown): v is string {
+  return typeof v === "string" && /^[A-Za-z0-9_-][A-Za-z0-9._:-]{0,255}$/.test(v) && v !== "." && v !== "..";
+}
 
 /** A request as it crosses. */
 export type Request<K extends Kind = Kind> = K extends Kind
@@ -731,6 +758,8 @@ const FIELDS: { readonly [K in Kind]: (m: Record<string, unknown>, app: ShellApp
   "phone.organize": isOrganizerRequest,
   "phone.diagnostics": isDiagnosticRequest,
   "phone.mailbox": isPhoneMailboxRequest,
+  "file.save": (m, app) => app === "ohmail" && isStr(m.scope, 128) && isAttachmentId(m.attachmentId) && isStr(m.filename, 1024),
+  "file.show": (m, app) => app === "ohmail" && isStr(m.scope, 128) && isAttachmentId(m.attachmentId),
   linkAskOpen: (m) => isStr(m.token, 128),
   answer: (m) => isId(m.askId) &&
     ((m.what === "back" && (typeof m.took === "boolean" || m.took === "held" || m.took === "prepare" || m.took === "discard")) || (m.what === "unsent" && isId(m.unsent))),

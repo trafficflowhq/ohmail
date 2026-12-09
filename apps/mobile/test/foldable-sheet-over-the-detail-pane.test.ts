@@ -131,23 +131,6 @@ describe("one pane and tabletop keep their sheets", () => {
   });
 });
 
-describe("the pane rect reaches the sheet from the pair's own law, nowhere else", () => {
-  it("Sheet's bounds read detailPaneRect over the live posture; the composer shares them", () => {
-    const sheet = src("../src/ui/Sheet.tsx");
-    expect(sheet).toContain("const pane = detailPaneRect(posture, plan, { w, h }, insets);");
-    expect(sheet).toContain("const hinge = posture.panes === 2 || separatingVerticalHinge(posture.fold, posture.hinge) !== null ? posture.hinge : null;");
-    expect(sheet).toContain("return sheetPanelBounds(w, h, insets.top, pane, hinge, { gutter: plan.gutter, radius: t.radius.panel });");
-    expect(src("../src/ui/MessageActions.tsx")).toContain("const panelBounds = useSheetPanelBounds();");
-  });
-  it("the pair renders with the same padding the rect is computed from", () => {
-    const pair = src("../src/ui/list-detail.tsx");
-    expect(pair).toContain('const pad = show === "pair" ? pairPadding(plan) : { left: 0, right: 0, top: 0, bottom: 0 };');
-    for (const side of ["paddingTop: pad.top,", "paddingBottom: pad.bottom,", "paddingLeft: pad.left,", "paddingRight: pad.right,"]) {
-      expect(pair).toContain(side);
-    }
-    expect(pair, "a second spelling of the rail's padding").not.toMatch(/RAIL_W|railPad/);
-  });
-});
 
 describe("the rail and the side insets are paid once around the pair", () => {
   const coverSideways = flatNoFold(905, 403);
@@ -184,13 +167,5 @@ describe("the scrim covers the whole window behind every sheet (the ruling's ame
     const fn = sheet.slice(at, sheet.indexOf("\n}\n", at));
     expect(fn).toContain("style={[StyleSheet.absoluteFill, { backgroundColor: t.c.scrim }]}");
     expect(fn).toContain("onPress={onPress}");
-  });
-  it("the Sheet primitive and the composer both draw it, and no bare backdrop is left", () => {
-    expect(sheet).toContain("<SheetBackdrop label={Copy.moveCancel} onPress={onClose} />");
-    const actions = src("../src/ui/MessageActions.tsx");
-    expect(actions).toContain("<SheetBackdrop label={Copy.replyCancel} onPress={closeComposer} />");
-    for (const [name, body] of [["Sheet.tsx", sheet], ["MessageActions.tsx", actions]] as const) {
-      expect(body, `${name} keeps an undimmed backdrop`).not.toMatch(/<Pressable style=\{\{ flex: 1 \}\}/);
-    }
   });
 });

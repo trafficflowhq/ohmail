@@ -86,7 +86,7 @@ function Harness() {
   rf.rerender = () => setTick((t) => t + 1);
   const remoteImages = useRemoteImages({ onFailed: () => {}, mode: "auto", loadPixels: false, wire: PIPE });
   const onRemoteImages = useCallback(
-    (urls: string[]) => remoteImages?.needRemote(ID, urls),
+    (urls: string[]) => remoteImages?.needRemote?.(ID, urls),
     [remoteImages],
   );
   const held = remoteImages?.resolvedFor(ID);

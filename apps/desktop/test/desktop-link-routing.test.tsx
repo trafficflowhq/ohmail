@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 
 import en from "../../webapp/messages/en.json";
 /* THE SENTENCE FROM THE TABLE THAT HOLDS IT, never a literal: a copy edit must move this
@@ -77,7 +78,10 @@ async function openServerDoor(): Promise<HTMLElement> {
     root!.render(
       h(NextIntlClientProvider, {
         locale: "en", messages: en as never, timeZone: "Europe/Zurich",
-        children: h(DoorChooser, { start: "server", onEntered: () => {} }),
+        children: h(TextProvider, {
+          locale: "en", messages: en, timeZone: "Europe/Zurich",
+          children: h(DoorChooser, { start: "server", onEntered: () => {} }),
+        }),
       }),
     );
   });
@@ -242,7 +246,10 @@ describe("a redeem refused while an earlier start over is pending", () => {
       root!.render(
         h(NextIntlClientProvider, {
           locale: "en", messages: en as never, timeZone: "Europe/Zurich",
-          children: h(DoorChooser, { start: "host", onEntered: () => {} }),
+          children: h(TextProvider, {
+            locale: "en", messages: en, timeZone: "Europe/Zurich",
+            children: h(DoorChooser, { start: "host", onEntered: () => {} }),
+          }),
         }),
       );
     });

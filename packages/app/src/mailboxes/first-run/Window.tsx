@@ -99,6 +99,13 @@ export function WindowCounts({
   );
 }
 
+const WINDOW_LABEL = {
+  "90": "win90",
+  "180": "win180",
+  "365": "windowYear",
+  all: "windowEverything",
+} as const;
+
 export function Window({ run, say }: StepProps): ReactNode {
   const { agree, wait, writes } = run;
   const onboarding = useText("onboarding");
@@ -106,17 +113,10 @@ export function Window({ run, say }: StepProps): ReactNode {
   const number = new Intl.NumberFormat(locale);
   const count = run.bulk && (run.rows?.length ?? 0) > 1 ? null : agree.count;
   const [open, setOpen] = useState(false);
+  const [fromKeyboard, setFromKeyboard] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   const title = say("onboarding.windowTitle");
-  const word =
-    agree.win === "365"
-      ? "onboarding.windowYear"
-      : agree.win === "all"
-        ? "onboarding.windowEverything"
-        : agree.win === "90"
-          ? "onboarding.win90"
-          : "onboarding.win180";
-  const name = say(word);
+  const name = say(`onboarding.${WINDOW_LABEL[agree.win]}`);
   const bulkCount = run.bulk && (run.rows?.length ?? 0) > 1;
   const exact = count !== null && count.complete && count.mirrored && count.total === count.letters;
   const blocked = wait.awaiting || writes.busy || (run.bulk && !agree.countsReady);
@@ -170,7 +170,10 @@ export function Window({ run, say }: StepProps): ReactNode {
                 ref={anchor}
                 expanded={open}
                 disabled={blocked}
-                onPress={() => setOpen(!open)}
+                onPress={(event) => {
+                  if (!open) setFromKeyboard(event.detail === 0);
+                  setOpen(!open);
+                }}
               >
                 {name}
               </Slot>
@@ -178,7 +181,13 @@ export function Window({ run, say }: StepProps): ReactNode {
           })}
         />
         {run.bulk ? <SettingNote>{say("onboarding.organizeConnectedNote")}</SettingNote> : null}
-        <Menu anchor={anchor} open={open} label={title} onClose={() => setOpen(false)}>
+        <Menu
+          anchor={anchor}
+          open={open}
+          label={title}
+          initialFocusOnTouch={fromKeyboard}
+          onClose={() => setOpen(false)}
+        >
           {RUNGS.map(({ value, label }) => (
             <MenuItem
               key={value}

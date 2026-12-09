@@ -13,12 +13,7 @@ import { Copy } from "../copy";
 import { engineLogSink, type EngineLogSink } from "../engine/engine-log";
 
 /** Every boundary names the surface it guards; the closed set is what the census reads. */
-export const SURFACES = [
-  "shell", "reader", "composer",
-  "ohbox", "screener", "reads", "receipts", "more",
-  "settings", "storage", "history", "scheduled", "triage", "trash", "drafts", "folder", "tag", "away",
-  "servers", "scan", "connect", "welcome", "standalone", "search", "seed",
-] as const;
+export const SURFACES = ["shell"] as const;
 export type Surface = (typeof SURFACES)[number];
 
 export const RENDER_ERROR_EVENT = "render_error_caught";
@@ -102,30 +97,6 @@ export function noteRenderError(
 export function surfaceLabel(surface: Surface): string {
   switch (surface) {
     case "shell": return Copy.renderErrorSurfaceShell;
-    case "reader": return Copy.renderErrorSurfaceReader;
-    case "composer": return Copy.renderErrorSurfaceComposer;
-    case "ohbox": return Copy.ohbox;
-    case "screener": return Copy.screener;
-    case "reads": return Copy.reads;
-    case "receipts": return Copy.receipts;
-    case "more": return Copy.tabMore;
-    case "settings": return Copy.settings;
-    case "storage": return Copy.storageTitle;
-    case "history": return Copy.history;
-    case "scheduled": return Copy.scheduled;
-    case "triage": return Copy.triage;
-    case "trash": return Copy.trashTitle;
-    case "drafts": return Copy.draftsTitle;
-    case "folder": return Copy.folders;
-    case "tag": return Copy.tagsTitle;
-    case "away": return Copy.awayTitle;
-    case "servers": return Copy.serversTitle;
-    case "scan": return Copy.scanTitle;
-    case "connect": return Copy.connectTitle;
-    case "standalone": return Copy.doorPhone;
-    case "search": return Copy.search;
-    case "seed": return Copy.seedSettingsLabel;
-    case "welcome": return Copy.renderErrorSurfaceScreen;
   }
 }
 

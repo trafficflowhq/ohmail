@@ -19,7 +19,7 @@ import {
   OWNED_REPLY_DRAFT_PREFIX, OWNED_REPLY_META_PREFIX, REPLY_DRAFT_PREFIX, REPLY_META_PREFIX, queuedSendNoticePrefix, sentCopyNotesKey,
 } from "@ohmail/app-logic/writing/mail-send";
 import { isOwnerShaped } from "@ohmail/app-logic/storage/owner-cookie";
-import { RETIRED_ID_SETS } from "@ohmail/app-logic/storage/persisted-ui";
+import { calendarEventDraftOwner, RETIRED_ID_SETS } from "@ohmail/app-logic/storage/persisted-ui";
 import { READING_ALONG_PREFIX } from "@ohmail/app-logic/reading/reading-along";
 import { unsubscribeSeenKey } from "@ohmail/app-logic/screener";
 import { SCREENER_INTENTS_PREFIX } from "@ohmail/app-logic/screener/screener-intents";
@@ -84,12 +84,13 @@ export function rememberedCloudDisclosureOwner(): string | null {
 
 /**
  * `<p><scope>`, its hand-off slot, or `<p><scope>.<composer>` — never another mailbox's (mbx-10, mbx-1.x) —
- * and a reply buffer the mailbox typed, `<p><scope>:<lane>`.
+ * a reply buffer the mailbox typed, `<p><scope>:<lane>`, and the mailbox's calendar drafts.
  */
 function scopedTo(key: string, scope: string): boolean {
-  return isInvitationReceiptKey(key, scope) || WINDOW_SCOPED_PREFIXES.some((p) => {
+  return calendarEventDraftOwner(key) === scope || key.startsWith(`${COMPOSE_DRAFT_PREFIX}${scope}:handoff:`) ||
+    isInvitationReceiptKey(key, scope) || WINDOW_SCOPED_PREFIXES.some((p) => {
     const at = `${p}${scope}`;
-    return key === at || (key.startsWith(`${at}.`) && !key.slice(at.length + 1).includes("."));
+    return key === at || (key.startsWith(`${at}.`) && !/[.:]/.test(key.slice(at.length + 1)));
   }) || [OWNED_REPLY_DRAFT_PREFIX, OWNED_REPLY_META_PREFIX].some((p) => key.startsWith(`${p}${scope}:`));
 }
 

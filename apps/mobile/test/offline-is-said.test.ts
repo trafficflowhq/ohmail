@@ -18,8 +18,6 @@ import { DRAIN_BACKOFF_CAP_MS, keepDraining, type AppLifecycle, type CadenceTime
 import {
   installNetworkReader, networkDoor, networkNow, type NetworkReader, type NetworkState, type NetworkWatch,
 } from "../src/net/network-door";
-import { pullRound } from "../src/state/pull-round";
-import { topLineSaid, unansweredSaid } from "../src/state/live";
 import { dto, listen, mailServer } from "./helpers/mail-server";
 import { sqlWorld } from "./helpers/pair-server";
 
@@ -56,62 +54,6 @@ describe("the door reads the platform, and nothing else", () => {
   });
 });
 
-describe("offline is said where the person looks", () => {
-  const base = { connection: null, stale: null, draining: false, continuing: null } as const;
-
-  it("the top line names the network, over the age and over the connection", () => {
-    expect(topLineSaid({ ...base, network: "offline" })?.text).toBe(Copy.networkOffline);
-    expect(topLineSaid({ ...base, network: "offline", stale: "Sat 08:49" })?.text).toBe(Copy.networkOffline);
-    expect(topLineSaid({ ...base, network: "offline", connection: { kind: "lost" } })?.text).toBe(Copy.networkOffline);
-    expect(Copy.networkOffline).toMatch(/no network/);
-  });
-
-  it("online or unknown, the line is what it was — the positive control", () => {
-    for (const network of ["online", "unknown"] as const) {
-      expect(topLineSaid({ ...base, network })).toBeNull();
-      expect(topLineSaid({ ...base, network, stale: "Sat 08:49" })).toBeNull();
-      expect(topLineSaid({ ...base, network, connection: { kind: "lost" } })?.text).toBe(Copy.connectionLost);
-    }
-  });
-
-  it("the top bar keeps only an actionable connection fault", () => {
-    const chrome = read("../src/ui/chrome.tsx");
-    expect(chrome).toContain("connectionSaid(boot.connection)");
-    expect(chrome).toContain("network === \"offline\"");
-    expect(chrome).not.toContain("topLineSaid");
-  });
-
-  it("a pull while offline says it and asks nothing; online it rings the round", async () => {
-    const said: string[] = [];
-    let rung = 0;
-    const ring = async (): Promise<void> => { rung += 1; };
-    await pullRound("offline", ring, (r) => said.push(r.say), null);
-    expect(rung).toBe(0);
-    expect(said).toEqual(["networkOffline"]);
-    await pullRound("online", ring, (r) => said.push(r.say), null);
-    await pullRound("unknown", ring, (r) => said.push(r.say), null);
-    expect(rung).toBe(2);
-    expect(said).toEqual(["networkOffline"]);
-    expect(read("../src/state/pull.ts")).toContain("pullRound(networkNow(),");
-  });
-
-  it("search and History name the phone's network when that is the cause, the server otherwise", () => {
-    expect(unansweredSaid("offline", "search")).toBe(Copy.networkOfflineHeld);
-    expect(unansweredSaid("offline", "history")).toBe(Copy.networkOfflineHeld);
-    expect(unansweredSaid("online", "search")).toBe(Copy.searchUnanswered);
-    expect(unansweredSaid("unknown", "history")).toBe(Copy.historyStoreUnavailable);
-    expect(Copy.networkOfflineHeld).not.toMatch(/server/i);
-    // A search the server answered with a fault could not run there; an outage and a timeout did not answer.
-    expect(unansweredSaid("online", "search", "MutationRejectedError 500 internal")).toBe(Copy.searchFailed);
-    expect(unansweredSaid("offline", "search", "MutationRejectedError 500 internal")).toBe(Copy.networkOfflineHeld);
-    for (const cause of ["MutationRejectedError 504 server_error", "MutationRejectedError 503", "timeout", "TypeError", null]) {
-      expect(unansweredSaid("online", "search", cause)).toBe(Copy.searchUnanswered);
-    }
-    expect(unansweredSaid("online", "history", "MutationRejectedError 500 internal")).toBe(Copy.historyStoreUnavailable);
-    expect(read("../app/search.tsx")).toContain('unansweredSaid(network, "search", store.cause)');
-    expect(read("../app/history.tsx")).toContain('unansweredSaid(network, "history")');
-  });
-});
 
 /* ── back online: the catch-up bound ────────────────────────────────────────────────────── */
 

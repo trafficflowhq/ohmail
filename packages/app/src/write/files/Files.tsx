@@ -4,7 +4,7 @@
  * one line over the foot for what the last pick could not do. A drop on the letter is a pick.
  */
 import type { ComposeAttachment } from "@ohmail/wire";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode, type Ref } from "react";
 import { MailRowMenu, type MenuTarget } from "../../place-list/MailRowMenu.js";
 import { Attach, AttachRoom, Files, FileTile, SendStatus, type ComposerProps } from "@ohmail/ui/mail";
 import { Button } from "@ohmail/ui/base";
@@ -16,6 +16,7 @@ import { useText } from "../../text/index.js";
 import type { Writing } from "../ports.js";
 import { useWriteBeside } from "../above.js";
 import { kindOf } from "./kind.js";
+import { usePickedFile, useRemovalFocus } from "./file-focus.js";
 import { Quality } from "./Quality.js";
 
 export interface FilesView {
@@ -65,6 +66,7 @@ export function useFiles({
   const said = fileNotes(model, (bytes) => beside.size(bytes), t);
   const hasPending = Boolean(messageSelection?.pending.length);
   const pickingLocked = locked || hasPending;
+  const removalFocus = useRemovalFocus(list, focusEditor);
   const pick = (files: readonly File[]): void => {
     if (!pickingLocked && active === null) void model.add(files);
   };
@@ -73,6 +75,7 @@ export function useFiles({
     previewOpen: active !== null,
     attach: (
       <Attach
+        buttonRef={removalFocus.attachButton}
         key={letterEpochNow?.()}
         label={forward ? t("files.attachForward", { size: total }) : t("files.attach", { size: total })}
         disabled={pickingLocked}
@@ -89,12 +92,16 @@ export function useFiles({
                 key={`${at}:${file.filename}`}
                 file={file}
                 size={beside.size(base64Bytes(file.contentBase64))}
+                buttonRef={(button) => removalFocus.track(at, button)}
                 off={
                   locked
                     ? undefined
                     : {
                         label: t("files.remove", { filename: file.filename }),
-                        onPress: () => model.remove(at),
+                        onPress: () => {
+                          removalFocus.remember(at);
+                          model.remove(at);
+                        },
                       }
                 }
                 open={(anchor) => {
@@ -235,11 +242,13 @@ function DraftTile({
   size,
   off,
   open,
+  buttonRef,
 }: {
   file: ComposeAttachment;
   size: string;
   off?: { label: string; onPress: () => void };
   open: (anchor: HTMLElement) => void;
+  buttonRef: Ref<HTMLButtonElement>;
 }) {
   const t = useText("attachments");
   const [menu, setMenu] = useState<MenuTarget | null>(null);
@@ -258,6 +267,7 @@ function DraftTile({
         look={src ? <img src={src} alt="" /> : undefined}
         main={{
           label: preview,
+          ref: buttonRef,
           onPress: (event) => open(event.currentTarget),
           onMouseDown: (event) => {
             const current = event.currentTarget.ownerDocument.activeElement;
@@ -348,20 +358,6 @@ export function MissingFilesNote({ names, remove }: { names: readonly string[]; 
   );
 }
 
-function usePickedFile(list: readonly ComposeAttachment[]) {
-  const [picked, setPicked] = useState<ComposeAttachment | null>(null);
-  const active = picked !== null && list.includes(picked) ? picked : null;
-  const restore = useRef<(() => void) | null>(null);
-  useLayoutEffect(() => {
-    if (active !== null) return;
-    const focus = restore.current;
-    restore.current = null;
-    if (focus) queueMicrotask(focus);
-  }, [active]);
-  const close = () => setPicked(null);
-  return { active, setPicked, restore, close };
-}
-
 function fileNotes(
   model: ReturnType<typeof useLetterFiles>,
   size: ReturnType<typeof useWriteBeside>["size"],
@@ -371,8 +367,11 @@ function fileNotes(
   const said: string[] = [];
   if (model.attaching.length > 0)
     said.push(t("files.still", { name: model.attaching[0]!, count: model.attaching.length }));
-  if (notes.refusedAt !== null) said.push(t("files.refused", { size: size(notes.refusedAt) }));
-  if (notes.unreadable) said.push(t("files.unreadable"));
+  if (notes.refusedAt !== null)
+    said.push(t("files.refused", { size: size(notes.refusedAt), filenames: notes.refusedNames.join(", ") }));
+  if (notes.unreadable.length > 0)
+    said.push(t("files.unreadableNamed", { filenames: notes.unreadable.join(", ") }));
+  if (notes.dropUnreadable) said.push(t("files.unreadable"));
   if (notes.twice.length > 0) said.push(t("files.twice", { filenames: notes.twice.join(", ") }));
   if (notes.qualityKept !== null) said.push(t("files.qualityKept", { size: size(notes.qualityKept) }));
   return said;

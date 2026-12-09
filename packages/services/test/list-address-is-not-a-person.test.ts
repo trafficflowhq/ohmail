@@ -21,11 +21,11 @@ import { readerDoorListClaim, readerDoorWorld } from "./helpers/list-claim-reade
 
 /**
  * A LIST ADDRESS ON THE SCREENER (mail 0150). The person wrote to `list@` and to a friend, and both
- * have a company claim held. The friend is somebody they wrote to: the row says so and the advice
- * stays theirs. `list@` is an address a mailing list posts as: the row carries the list sentence,
- * the claim's own fact decides the reason, and the advice bought on it is capped — never "You wrote
- * first" at the Ohbox. The mirror carries the same fact on the message. A consent reset forgets
- * the brands a press consented there and keeps the row. On whichever store the project runs.
+ * have a company claim held. The row still shows the claim after the sender is decided.
+ * When the person keeps asking about the sender, advice recognizes the friend they wrote to.
+ * For a list address, the row carries the list sentence and the claim caps the advice.
+ * The mirror carries the same fact on the message. A consent reset forgets the approved
+ * brands and keeps the list row.
  */
 const GATE = "ohmail/Screener";
 const NOW = new Date("2026-10-07T12:00:00.000Z");
@@ -67,9 +67,9 @@ async function world() {
   await sentTo(FRIEND, "inferred");
   await db.insert(listAddresses).values({ accountId, address: LIST, consentedBrands: ["Swisscom"] });
   /** A company claim from `from`, held at the gate, with an "Ohbox" suggestion bought on it. */
-  const heldClaim = async (from: string) => {
+  const heldClaim = async (from: string, subject = "Ihre Karte") => {
     const [m] = await db.insert(messages).values({
-      accountId, mailboxId: mb!.id, bodyHash: randomUUID(), dedupKey: `lst:${randomUUID()}`, subject: "Ihre Karte",
+      accountId, mailboxId: mb!.id, bodyHash: randomUUID(), dedupKey: `lst:${randomUUID()}`, subject,
       snippet: "", fromAddress: from, fromName: "PostFinance", senderCheck: "impersonation", senderCheckBrand: "PostFinance",
       date: NOW, unread: true, createdAt: NOW, nativeLocator: { folder: GATE, ref: `1:${randomUUID().slice(0, 6)}` },
     }).returning();
@@ -79,7 +79,7 @@ async function world() {
     });
     await db.insert(routingDecisions).values({
       accountId, messageId: m!.id, inputProvenance: SCREENER_SUGGESTION_PROVENANCE, destination: "INBOX",
-      confidence: 0.95, rationale: "a bank", spam: false, status: SCREENER_SUGGESTION_STATUS,
+      confidence: 0.95, rationale: "a bank", spam: false, status: SCREENER_SUGGESTION_STATUS, createdAt: NOW,
     } as never);
     return m!.id;
   };
@@ -97,7 +97,7 @@ async function world() {
     });
     await db.insert(routingDecisions).values({
       accountId, messageId: m!.id, inputProvenance: SCREENER_SUGGESTION_PROVENANCE, destination: "INBOX",
-      confidence: 0.95, rationale: "a list", spam: false, status: SCREENER_SUGGESTION_STATUS,
+      confidence: 0.95, rationale: "a list", spam: false, status: SCREENER_SUGGESTION_STATUS, createdAt: at,
     } as never);
     return m!.id;
   };
@@ -109,34 +109,61 @@ async function world() {
       .where(and(eq(listAddresses.accountId, accountId), eq(listAddresses.address, address)));
     return r === undefined ? null : listBrandsOf(r.b);
   };
-  return { db, accountId, ctx, heldClaim, heldPlain, brandsOf };
+  const keepAskingAbout = async (sender: string) => {
+    await db.insert(rules).values({
+      accountId, kind: "sender", match: sender, destination: GATE, provenance: "manual",
+    });
+  };
+  return { db, accountId, ctx, heldClaim, heldPlain, brandsOf, keepAskingAbout };
 }
 
 describe("a list address on the Screener", () => {
+  it("keeps claims visible for decided senders and hides their stored advice", async () => {
+    const w = await world();
+    const list = await w.heldClaim(LIST);
+    const friend = await w.heldClaim(FRIEND);
+    const { items } = await new ScreenerService({}).list(w.ctx, { limit: 50 });
+    expect(items.find((item) => item.messageId === list)).toMatchObject({
+      checked: { reason: "impersonation", list: true, claimsOnly: true },
+      aiSuggestion: null,
+    });
+    expect(items.find((item) => item.messageId === friend)).toMatchObject({
+      checked: { reason: "impersonation" },
+      aiSuggestion: null,
+    });
+  });
+
   it("ACCEPTANCE 1k: the row carries the list sentence and the claim's fact caps the advice", async () => {
     const w = await world();
-    const id = await w.heldClaim(LIST);
+    await w.keepAskingAbout(LIST);
+    const id = await w.heldClaim(LIST, "Ihre Zahlungsmethode ist abgelaufen");
     const { items } = await new ScreenerService({}).list(w.ctx, { limit: 50 });
     const item = items.find((i) => i.messageId === id)!;
     // The person wrote to the list (their contact), so its screen-out sets the claim aside alone.
     expect(item.checked).toEqual({ reason: "impersonation", brand: "PostFinance", domainShared: false, list: true, claimsOnly: true });
-    expect(item.aiSuggestion).toMatchObject({ reasonCode: "impersonation", reasonBrand: "PostFinance" });
+    expect(item.aiSuggestion).toMatchObject({
+      destination: "ohmail/Quarantine", spam: true, reasonCode: "impersonation", reasonBrand: "PostFinance",
+    });
     expect(item.aiSuggestion!.decision, "\"You wrote first\" at the Ohbox for a list address").not.toBe("yes");
   });
 
-  it("ACCEPTANCE 1k: an older claim in a list address's held mail caps advice bought on a newer plain message", async () => {
+  it("keeps an older list claim visible beside advice scoped to the newer plain message", async () => {
     const w = await world();
-    await w.heldClaim(LIST);
+    await w.keepAskingAbout(LIST);
+    await w.heldClaim(LIST, "Ihre Zahlungsmethode ist abgelaufen");
     const plain = await w.heldPlain(LIST);
     const { items } = await new ScreenerService({}).list(w.ctx, { limit: 50 });
     const item = items.find((i) => i.messageId === plain)!;
     expect(item.checked).toEqual({ reason: "impersonation", brand: "PostFinance", domainShared: false, list: true, claimsOnly: true });
-    expect(item.aiSuggestion!.reasonCode, "\"You wrote first\" over a list address's claim").toBe("impersonation");
-    expect(item.aiSuggestion!.decision).not.toBe("yes");
+    expect(item.aiSuggestion).toMatchObject({
+      decision: "yes", destination: "INBOX", confidence: 0.95, spam: false,
+    });
+    expect(item.aiSuggestion!.reasonCode).toBeUndefined();
   });
 
   it("CONTROL: a person this account wrote to keeps the correspondent reading and carries no list sentence", async () => {
     const w = await world();
+    await w.keepAskingAbout(FRIEND);
     const id = await w.heldClaim(FRIEND);
     const { items } = await new ScreenerService({}).list(w.ctx, { limit: 50 });
     const item = items.find((i) => i.messageId === id)!;

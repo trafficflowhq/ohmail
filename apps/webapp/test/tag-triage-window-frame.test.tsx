@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, TagEntity as TagDTO } from "@ohmail/wire";
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { letter } from "../../../packages/app/test/reader/support/fake-mail.js";
 import { listSeat } from "../../../packages/app/test/places/list-seat";
@@ -44,6 +44,21 @@ describe("the Tag and Triage lists are windows", () => {
     listSeat({ first: "#/tag/t1/m/m999", letters, more: { "tag:t1": tag } });
     expect(screen.getByRole("option", { name: /subject of m999\b/, selected: true })).toBeTruthy();
     expect(screen.getAllByRole("option").length).toBeLessThan(N);
+  });
+
+  it("opens the first letter in the same history entry as its tag", () => {
+    const { address } = listSeat({ first: "#/tag/t1", letters: [message(1)], more: { "tag:t1": tag } });
+    expect(address.writes).toEqual([{ next: "#/tag/t1/m/m1", how: "replace" }]);
+  });
+
+  it("keeps the Tags fold expanded when Open is chosen again", () => {
+    listSeat({ first: "#/ohbox", letters: [message(1)], more: { "tag:t1": tag } });
+    const fold = screen.getByRole("button", { name: "Tags" });
+    fireEvent.click(fold);
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.contextMenu(fold);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
   });
 
   it("an Answer Later pile of 1 200 mounts a viewport's rows, and a short pile renders whole", () => {

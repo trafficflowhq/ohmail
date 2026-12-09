@@ -281,6 +281,7 @@ function mount(
 }
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   Element.prototype.animate ??= () => ({ cancel() {} }) as unknown as Animation;
 });
 afterEach(cleanup);
@@ -480,7 +481,9 @@ describe("the calendar's body", () => {
   ])("names the earlier window $title for the calendars shown", ({ outlookOnly, title }) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 10, 16, 9));
-    onTestFinished(() => vi.useRealTimers());
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const { engine, port, put } = mirror(async () => true);
     put("calendar_connection", connection.id, connection);
     put("calendar", studio.id, { ...studio, shown: !outlookOnly });
@@ -540,6 +543,10 @@ describe("the calendar's body", () => {
   });
 
   it("uses Waiting on Week chips for both stages of an unsaved change", () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const { engine, port, put, waits } = mirror();
     waits.set("ev-1", "device");
     waits.set("ev-2", "provider");
@@ -551,8 +558,17 @@ describe("the calendar's body", () => {
     put("calendar_event", "ev-1", event("ev-1", "Kiln check", "20261117", long("20261117")));
     put("calendar_event", "ev-2", event("ev-2", "Glaze firing", "20261118", long("20261118")));
     mount(engine, port, "#/cal/week/2026-11-16");
-    expect(screen.getByRole("button", { name: /Kiln check/ }).textContent).toContain("Waiting");
-    expect(screen.getByRole("button", { name: /Glaze firing/ }).textContent).toContain("Waiting");
+    const chips = ["Kiln check", "Glaze firing"].map((title) =>
+      screen.getByRole("button", { name: new RegExp(title) }),
+    );
+    for (const chip of chips) {
+      expect(chip.getAttribute("aria-busy")).toBe("true");
+      expect(chip.textContent).not.toContain("Waiting");
+    }
+    act(() => {
+      vi.advanceTimersByTime(3_000);
+    });
+    for (const chip of chips) expect(chip.textContent).toContain("Waiting");
   });
 
   it("opens a changed day under the key our server stored, also where the device would key it otherwise", () => {
@@ -671,7 +687,7 @@ describe("the calendar frame", () => {
     if (!setup || setup.saveSettings === "none") throw new Error("Calendar settings are required");
     await setup.saveSettings({ dayFromMinute: 420, dayToMinute: 1260, newEventsCalendarId: studio.id });
     mount(engine, port, "#/cal/calendars", "phone");
-    const nav = screen.getByRole("navigation", { name: "Settings sections" });
+    const nav = await screen.findByRole("navigation", { name: "Settings sections" });
     const row = within(nav).getByRole("button", { name: "View" });
     expect(await within(row).findByText("07:00 – 21:00 · Studio")).toBeTruthy();
     fireEvent.click(row);

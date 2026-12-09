@@ -57,9 +57,10 @@ function copies(): Copy[] {
   ];
 }
 
-async function load(file: string, build: "esm" | "cjs"): Promise<Parser> {
-  const mod = build === "cjs" ? createRequire(file)(file) : await import(/* @vite-ignore */ file);
-  return mod.Parser as Parser;
+function load(file: string): Parser {
+  // The selected file determines the module format. Node loads the explicit ESM
+  // entries as ESM, including the generated reference outside Vite's root.
+  return createRequire(file)(file).Parser as Parser;
 }
 
 /** The patch's Parser file for one build of a copy. */
@@ -70,7 +71,7 @@ const parserPath = (c: Copy) =>
 
 let seq = 0;
 /** Upstream's Parser for this copy: the shipped patch reversed in a scratch copy, its imports pointed at the installed modules. */
-async function upstream(c: Copy): Promise<Parser> {
+function upstream(c: Copy): Parser {
   const base = join(SCRATCH, `u${++seq}`);
   const text = readFileSync(patchFile(c), "utf8");
   const paths = [...text.matchAll(/^diff --git a\/(\S+) b\//gm)].map((m) => m[1]!);
@@ -95,7 +96,7 @@ async function upstream(c: Copy): Promise<Parser> {
     .replace(/from "([^"]+)"/g, (_m, s: string) => `from ${JSON.stringify(pathToFileURL(target(s)).href)}`);
   const out = join(base, rel.replace(/\.js$/, c.build === "cjs" ? ".ref.cjs" : ".ref.mjs"));
   writeFileSync(out, src);
-  return load(out, c.build);
+  return load(out);
 }
 
 const SHAPES: Record<string, (n: number) => string> = {
@@ -110,8 +111,8 @@ const SHAPES: Record<string, (n: number) => string> = {
 };
 
 let loaded: Array<Copy & { patched: Parser }> = [];
-beforeAll(async () => {
-  loaded = await Promise.all(copies().map(async (c) => ({ ...c, patched: await load(c.entry, c.build) })));
+beforeAll(() => {
+  loaded = copies().map((c) => ({ ...c, patched: load(c.entry) }));
 });
 
 describe("every copy a reader loads", () => {
@@ -219,9 +220,9 @@ describe("the event stream is upstream's, byte for byte", () => {
   const fixtures = [join(ROOT, "apps", "webapp", "test", "fixtures", "newsletters"), join(ROOT, "packages", "client-engine", "test", "fixtures", "quoted-history")]
     .flatMap((d) => readdirSync(d).filter((f) => f.endsWith(".html")).map((f) => readFileSync(join(d, f), "utf8")));
 
-  it.each([0, 1, 2, 3])("copy %i: the depth shapes, the html fixtures and 2,000 random documents under six option sets", async (i) => {
+  it.each([0, 1, 2, 3])("copy %i: the depth shapes, the html fixtures and 2,000 random documents under six option sets", (i) => {
     const c = loaded[i]!;
-    const reference = await upstream(c);
+    const reference = upstream(c);
     const docs: string[] = [];
     for (const n of [0, 1, 2, 3, 7, 50]) docs.push(...Object.values(SHAPES).map((s) => s(n)));
     expect(fixtures.length).toBeGreaterThan(20);
@@ -248,9 +249,9 @@ describe("the event stream is upstream's, byte for byte", () => {
 
 /* Upstream's control for the time guard above: the reference is quadratic where the patched copy is not. */
 describe("the reference is upstream's quadratic parser", () => {
-  it("takes more than 4 times the patched copy's time on 30,000 closes that match nothing", async () => {
+  it("takes more than 4 times the patched copy's time on 30,000 closes that match nothing", () => {
     const c = loaded[0]!;
-    const reference = await upstream(c);
+    const reference = upstream(c);
     const html = SHAPES.unmatchedCloses!(30_000);
     const time = (P: Parser) => { const t = performance.now(); new P({}).end(html); return performance.now() - t; };
     const ref = Math.min(time(reference), time(reference));

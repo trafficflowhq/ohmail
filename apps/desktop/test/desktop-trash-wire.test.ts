@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { trashVia, TrashBridgeError } from "../src/trash-wire.js";
+import { trashVia, TrashBridgeError } from "@ohmail/app/host";
 import { trashOverBridge } from "../src/local-trash.js";
 
 /**
@@ -118,7 +118,7 @@ describe("the desktop's Trash transport is READ-ONLY, and the absence is the con
     // into the bundle a phone is handed. Both are censused, and each carries its own positive
     // control, so a write added to either one is refused — and neither can pass by being empty.
     const CENSUS = [
-      { rel: "../src/trash-wire.ts", proves: ["/trash/window", "uidValidity", "trashVia"] },
+      { rel: "../../../packages/app/src/host/trash-wire.ts", proves: ["/trash/window", "uidValidity", "trashVia"] },
       { rel: "../src/local-trash.ts", proves: ["trashVia(bridgeFetch)"] },
     ] as const;
     for (const { rel, proves } of CENSUS) {
@@ -142,6 +142,6 @@ describe("the desktop's Trash transport is READ-ONLY, and the absence is the con
     expect(src).toContain("trashVia(bridgeFetch)");
     // …and it takes the factory from the door-free module, which is what keeps the served host
     // client's copy of the same two reads out of reach of the shell command.
-    expect(src).toContain('from "./trash-wire.js"');
+    expect(src).toContain('from "@ohmail/app/host"');
   });
 });

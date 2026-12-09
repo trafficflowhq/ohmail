@@ -34,7 +34,7 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 const junkList = vi.fn<(opts?: { cursor?: string }) => Promise<JunkPageWire>>();
 const junkBody = vi.fn<() => Promise<{ subject: string; text: string }>>();
 const junkRescue = vi.fn<(...args: unknown[]) => Promise<{ status: "queued"; rescueId: string }>>();
-const junkSearch = vi.fn<(q: string) => Promise<JunkSearchWire>>();
+const junkSearch = vi.fn<(q: string, cursor?: string) => Promise<JunkSearchWire>>();
 const junkSweepPreview = vi.fn<() => Promise<JunkSweepWire>>();
 const junkSweepRequest = vi.fn<(confirmation: string) => Promise<JunkSweepWire>>();
 /** The mock's mutable "is there a server" answer — the supported/failed cases flip it. */
@@ -50,7 +50,7 @@ vi.mock("../app/api-client", async (importOriginal) => {
       junkList: (opts?: { cursor?: string }) => junkList(opts),
       junkBody: () => junkBody(),
       junkRescue: (...args: unknown[]) => junkRescue(...args),
-      junkSearch: (q: string) => junkSearch(q),
+      junkSearch: (q: string, cursor?: string) => cursor === undefined ? junkSearch(q) : junkSearch(q, cursor),
       junkSweepPreview: () => junkSweepPreview(),
       junkSweepRequest: (confirmation: string) => junkSweepRequest(confirmation),
     },
@@ -708,9 +708,12 @@ describe("useJunkWindow — the review round's rules", () => {
 describe("useJunkWindow — one ask per term at a time (client review round 2)", () => {
   it("retyping a term whose ask is still IN FLIGHT does not start a second search; the one answer lands and is cached", async () => {
     junkList.mockResolvedValueOnce(pageWire([item(60, "7", "2026-08-20T10:00:00.000Z")], null));
+    const date = new Date(Date.UTC(2026, 7, 1, 10)).toISOString();
+    const first = item(12, "7", date);
+    const second = { ...item(3, "7", date), mailboxId: "mb2" };
     let answer!: () => void;
     junkSearch.mockReturnValueOnce(new Promise((resolve) => {
-      answer = () => resolve({ mailboxes: [win()], items: [item(12, "7", "2026-08-01T10:00:00.000Z")], truncated: false });
+      answer = () => resolve({ mailboxes: [win()], items: [first], truncated: false, nextCursor: "resume" });
     }));
     await mountHook();
     await act(async () => { control!.search.setQuery("zzz"); });
@@ -732,6 +735,13 @@ describe("useJunkWindow — one ask per term at a time (client review round 2)",
     expect(control!.search.phase).toBe("done");
     expect(control!.visible.map((i) => i.uid)).toEqual([12]);
     expect(junkSearch).toHaveBeenCalledTimes(1);
+    // A continuation uses the cached cursor and keeps the rows already found.
+    expect(control!.search.nextCursor).toBe("resume");
+    junkSearch.mockResolvedValueOnce({ mailboxes: [win()], items: [first, second], truncated: false, nextCursor: null });
+    await act(async () => { control!.search.searchServer(); });
+    expect(junkSearch).toHaveBeenLastCalledWith("zzz", "resume");
+    expect(control!.search.hits).toEqual([first, second]);
+    expect(control!.search.nextCursor).toBeNull();
   });
 });
 

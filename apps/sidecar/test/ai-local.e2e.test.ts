@@ -14,7 +14,7 @@ import { AI_STORE_FILE } from "../src/ai-provider.js";
 import { createSidecar, type Sidecar } from "../src/engine.js";
 import { grantOrganizeConsent } from "./_consent.js";
 import { serveOverStdio, type StdioHost } from "../src/host.js";
-import { draftReplyVia } from "../../desktop/src/draft-reply-wire.js";
+import { draftReplyVia } from "@ohmail/app/host";
 
 /**
  * A STANDALONE INSTALL GETS AI OF ITS OWN — the acceptance, through the real assembly.

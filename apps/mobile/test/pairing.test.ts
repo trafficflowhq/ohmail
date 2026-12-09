@@ -1284,14 +1284,6 @@ describe("the stored profile's lifecycle over the rotation machine", () => {
  * regression this closes.
  */
 describe("the manual pair screen's address is negotiated by this app, never routed in", () => {
-  const connectSource = readFileSync(
-    fileURLToPath(new URL("../app/connect.tsx", import.meta.url)),
-    "utf8",
-  );
-  const serversSource = readFileSync(
-    fileURLToPath(new URL("../app/servers.tsx", import.meta.url)),
-    "utf8",
-  );
   /**
    * THE DOOR CHOOSER, which is where the handoff lives now.
    *
@@ -1301,35 +1293,8 @@ describe("the manual pair screen's address is negotiated by this app, never rout
    * follows the code rather than being relaxed. The two SCREENS are still read below, and still
    * forbidden the route-parameter form, because a screen is where the regression would reappear.
    */
-  const doorsSource = readFileSync(
-    fileURLToPath(new URL("../src/ui/Doors.tsx", import.meta.url)),
-    "utf8",
-  );
-  const welcomeSource = readFileSync(
-    fileURLToPath(new URL("../app/welcome.tsx", import.meta.url)),
-    "utf8",
-  );
 
-  it("connect.tsx reads no route parameter at all", () => {
-    for (const forbidden of ["useLocalSearchParams", "useGlobalSearchParams", "useSearchParams"]) {
-      expect(connectSource).not.toContain(forbidden);
-    }
-  });
 
-  it("the picker hands the address over in-process instead of in the route", () => {
-    expect(doorsSource).toContain("stashPairOrigin(probe.origin)");
-    // The `params:` form is what carried the address into a linkable URL — forbidden in the
-    // component that stashes AND in both screens that route to `/connect`, since either could
-    // reintroduce it.
-    for (const source of [doorsSource, serversSource, welcomeSource]) {
-      expect(source).not.toContain('pathname: "/connect"');
-    }
-    // And no screen may hand `Doors` an origin to stash: the handoff's whole safety is that the
-    // value can only ever be one THIS app negotiated in this launch.
-    for (const source of [serversSource, welcomeSource]) {
-      expect(source).not.toContain("stashPairOrigin");
-    }
-  });
 
   it("nothing is offered until this app has negotiated an address", () => {
     // A fresh module holds nothing; the screen therefore opens empty on a deep-link launch.

@@ -153,16 +153,7 @@ describe("the sentence, in both languages", () => {
 });
 
 describe("where the sentence and the reading are joined", () => {
-  const settings = read("../app/settings.tsx");
 
-  it("the About block renders the SUBSCRIBED state, never a literal", () => {
-    // A `Copy.aboutOnDeviceBackup("excluded")` here is the unconditional copy the fix replaces:
-    // it would state the exclusion on a build that measured the opposite.
-    expect(settings).toMatch(/Copy\.aboutOnDeviceBackup\(backupSays\)/);
-    expect(settings).not.toMatch(/Copy\.aboutOnDeviceBackup\("/);
-    expect(settings)
-      .toMatch(/useSyncExternalStore\(subscribeBackupExclusion, backupExclusion, backupExclusion\)/);
-  });
 
   it("the mirror's open measures, with the path the platform actually opened", () => {
     // `native.ts` is the one module the node suite cannot load (expo-sqlite), so this is read as

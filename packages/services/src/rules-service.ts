@@ -1,3 +1,4 @@
+import { undoWithdrawnThreadAdmissions, type ThreadAdmissionRuleScope } from "@trafficflow/core/adapters/drizzle-repo";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import {
   rules, messages, recordScreenerChoice, reviseScreenerDecision, recordRuleDelta, claimIdempotencyKey, RESTORABLE_PROVENANCE, restoredProvenanceSql, ruleMatchKeySql,
@@ -610,7 +611,8 @@ export class RulesService {
     const refile = this.validRefile(patch);
     const keyed = id === PUBLISHED_RULE_ID || patch.key !== undefined;
 
-    return withAccountTx(ctx, async (tx) => {
+    let withdrawal: ThreadAdmissionRuleScope | undefined;
+    const out = await withAccountTx(ctx, async (tx): Promise<RuleMutation | RuleRequestResult> => {
       // Fence, then the rule-key lock before the first `rules` statement: this door reads the key's
       // rows to decide which of them go, and the create door reconciles them under the same lock.
       await lockAccountRuleKeys(bridgeTx(tx), ctx.accountId);
@@ -664,7 +666,7 @@ export class RulesService {
       // rule that does not exist there yet.
       const [before] = await tx.select({
         destination: rules.destination, kind: rules.kind, subjectContains: rules.subjectContains,
-        enabled: rules.enabled,
+        enabled: rules.enabled, admittedThreadId: rules.admittedThreadId,
         bodyContains: rules.bodyContains, match: rules.match, priority: rules.priority,
         provenance: rules.provenance, personDecidedAt: rules.personDecidedAt, demotions: rules.demotions,
         // A re-filing still waiting keeps its origin through a second Change (`pendingRefileFrom`).
@@ -911,8 +913,14 @@ export class RulesService {
       }
 
       // The mixed account — the row above is the rule here, and the same edit travels.
+      if (patch.enabled === false || patch.destination !== undefined || patch.kind !== undefined
+        || patch.match !== undefined || patch.subjectContains !== undefined || patch.bodyContains !== undefined) {
+        withdrawal = { kind: before.kind, match: before.matchKey, admittedThreadId: before.admittedThreadId };
+      }
       return { rule, seq: Number(seq), ...(travel === undefined ? {} : { travel }) };
     });
+    if (withdrawal) await undoWithdrawnThreadAdmissions(bridgeTx(ctx.db), ctx.accountId, { now: at, rule: withdrawal });
+    return out;
   }
 
   /**
@@ -930,6 +938,7 @@ export class RulesService {
     opts: { idempotency?: RuleIdempotency | null; key?: unknown } = {},
   ): Promise<RuleRemoval | RuleRequestResult> {
     const at = ctx.now();
+    let withdrawal: ThreadAdmissionRuleScope | undefined;
     const out = await withAccountTx(ctx, async (tx): Promise<RuleRemoval | RuleRequestResult> => {
       // Fence, then the rule-key lock before the first `rules` statement — every writer's order.
       await lockAccountRuleKeys(bridgeTx(tx), ctx.accountId);
@@ -956,7 +965,7 @@ export class RulesService {
          left to name the rule to the other install. `returning({ id })` was enough while the
          delete stayed local; it is not enough now. */
       const [before] = await tx.select({
-        kind: rules.kind, match: rules.match,
+        kind: rules.kind, match: rules.match, admittedThreadId: rules.admittedThreadId,
         subjectContains: rules.subjectContains, bodyContains: rules.bodyContains,
         matchKey: sql<string>`${ruleMatchKeySql(rules.match)}`,
       }).from(rules)
@@ -1020,12 +1029,14 @@ export class RulesService {
       }
 
       // The mixed account: gone here, and asked of every install that holds one of the others.
+      withdrawal = { kind: before.kind, match: before.matchKey, admittedThreadId: before.admittedThreadId };
       if (!travelled(plan)) return { seq: Number(emitted) as number | null };
       const travel = await fanOutRuleEdit(
         bridgeTx(tx), ctx, plan, "rule.delete", ruleRequestPayload(before!), at,
       );
       return { seq: Number(emitted) as number | null, travel };
     });
+    if (withdrawal) await undoWithdrawnThreadAdmissions(bridgeTx(ctx.db), ctx.accountId, { now: at, rule: withdrawal });
     return out;
   }
 

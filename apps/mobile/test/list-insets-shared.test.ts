@@ -42,7 +42,6 @@ const UI = join(__dirname, "../src/ui");
 const APP = join(__dirname, "../app");
 const read = (p: string) => withoutComments(readFileSync(p, "utf8"));
 const base = read(join(UI, "base.tsx"));
-const mailList = read(join(UI, "MailList.tsx"));
 
 /**
  * The three postures the brief names: the bottom inset each hands the hook, and what the flying
@@ -177,15 +176,6 @@ describe("both primitives read the one hook", () => {
     expect(body, "no inset of its own").not.toMatch(/paddingBottom|paddingHorizontal|tabClearance|deckCompact/);
   });
 
-  it("MailList keeps the hook's shared insets for filled and content-sized sheets", () => {
-    expect(mailList).toContain("const insets = useListInsets(true, t.mail === true && surface && rowLayout === undefined);");
-    expect(mailList).toContain("contentContainerStyle={fitSurface ? { ...insets, minHeight: undefined } : insets}");
-    expect(mailList, "no inset of its own").not.toMatch(/tabClearance|deckCompact|insets\.bottom/);
-    // The surface it paints sits inside the same gutter and ends above the same clearance.
-    expect(mailList).toContain("left: insets.paddingLeft");
-    expect(mailList).toContain("right: insets.paddingRight");
-    expect(mailList).toContain("bottom: insets.paddingBottom + tailH");
-  });
 
   it("no list file under ui/ or app/ spells the clearance token itself", () => {
     const spellers: string[] = [];

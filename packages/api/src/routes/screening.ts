@@ -4,8 +4,21 @@ import {
 } from "@trafficflow/services/mail";
 import { serviceContext } from "../context.js";
 import { jsonResponse } from "../responses.js";
+import type { ScreenerLearningView } from "@ohmail/wire";
+import type { ApiDeps } from "../deps.js";
 import type { Route } from "../router.js";
 import { readBody } from "./shared.js";
+
+async function readLearning(
+  req: Request,
+  deps: ApiDeps,
+  mailboxId: unknown,
+  edit?: unknown,
+): Promise<ScreenerLearningView> {
+  const view = await screenerLearningSettings(serviceContext(deps, req), mailboxId, edit);
+  const noModel = deps.hello?.flavor === "selfhost" && !deps.hello.features.ai;
+  return { ...view, aiUnavailable: noModel ? "no_model" : view.aiEnabled ? null : "disabled" };
+}
 
 /**
  * `GET/PATCH /account/screening` — the editable Ohbox preference: the posture (`ohboxPolicy`)
@@ -25,10 +38,9 @@ export const screeningRoutes: Route[] = [
     cost: "read",
     handler: async (req, deps) => {
       // On a reader, the values its holders last applied and where the last change went.
-      const ctx = serviceContext(deps, req);
       const mailboxId = new URL(req.url).searchParams.get("learningMailbox");
-      if (mailboxId !== null) return jsonResponse(await screenerLearningSettings(ctx, mailboxId));
-      const pref = await readScreeningPane(ctx);
+      if (mailboxId !== null) return jsonResponse(await readLearning(req, deps, mailboxId));
+      const pref = await readScreeningPane(serviceContext(deps, req));
       // `defaultBar` travels with the read so the client shows the product default as the textarea
       // PLACEHOLDER when `ohboxBar` is null, rather than hardcoding the copy and drifting from it.
       return jsonResponse({ ...pref, defaultBar: DEFAULT_OHBOX_BAR });
@@ -61,7 +73,7 @@ export const screeningRoutes: Route[] = [
         learningMailbox?: unknown; learningEdit?: unknown;
       }>(req);
       if ("learningMailbox" in body || "learningEdit" in body) {
-        return jsonResponse(await screenerLearningSettings(serviceContext(deps, req), body.learningMailbox, body.learningEdit));
+        return jsonResponse(await readLearning(req, deps, body.learningMailbox, body.learningEdit));
       }
       // Only the axes the caller ACTUALLY sent are forwarded: a body that names just `ohboxBar` must
       // not reset `ohboxPolicy` to its default. Presence is `in`, never a truthiness or `!==

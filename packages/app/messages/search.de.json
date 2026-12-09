@@ -127,6 +127,7 @@
     "themeAutoNow": "{scheme, select, dark {Erscheinungsbild: Automatisch, folgt dem System (gerade dunkel)} other {Erscheinungsbild: Automatisch, folgt dem System (gerade hell)}}",
     "cycleLayout": "Anordnung wechseln (Zero / klassisch)",
     "resurfaceSel": "Auswahl wieder auftauchen lassen",
+    "resurfaceSelAt": "Lass die Auswahl am {date} um {time} wieder auftauchen.",
     "footNavigate": "bewegen",
     "footRun": "ausführen",
     "footClose": "schließen",

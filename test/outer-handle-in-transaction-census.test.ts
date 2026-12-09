@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
@@ -9,7 +10,7 @@ import { describe, expect, it } from "vitest";
 // store: no answer after 3 s — where Postgres answers from a second connection and every
 // server-side test stays green. `apps/sidecar/test/pglite-concurrent-dispatch.test.ts` holds the
 // half this census cannot: that another CALLER's statement waits outside an open transaction.
-const ROOT = new URL("../", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 // The roots the desktop's local engine runs on its PGlite handle. `dist`, `node_modules` and
 // declaration files are skipped: they are build output or another package's source.
@@ -77,7 +78,7 @@ describe("no transaction callback on the local engine's roots reaches past its o
     const hits: string[] = [];
     for (const root of ENGINE_ROOTS) {
       for (const f of walk(join(ROOT, root))) {
-        const read = outerHandleStatements(f.slice(ROOT.length), readFileSync(f, "utf8"));
+        const read = outerHandleStatements(relative(ROOT, f), readFileSync(f, "utf8"));
         callbacks += read.callbacks;
         hits.push(...read.hits);
       }

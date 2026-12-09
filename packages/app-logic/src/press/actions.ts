@@ -119,6 +119,7 @@ export const MOVE_TARGETS: MoveTarget[] = ["ohbox", "reads", "receipts", "screen
 export interface BulkActionOptions {
   readonly conversationIds?: ReadonlySet<string> | undefined;
   readonly via?: "glance";
+  readonly resurfaceAt?: string;
 }
 
 export type BulkAction =

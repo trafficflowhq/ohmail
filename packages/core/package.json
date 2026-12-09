@@ -46,6 +46,12 @@
       "node": "./dist/screener-acknowledgements.js",
       "default": "./src/screener-acknowledgements.ts"
     },
+    "./seed-filters": {
+      "types": "./src/seed-filters.ts",
+      "ohmail-source": "./src/seed-filters.ts",
+      "node": "./dist/seed-filters.js",
+      "default": "./src/seed-filters.ts"
+    },
     "./away-scope": {
       "types": "./src/away-scope.ts",
       "ohmail-source": "./src/away-scope.ts",
@@ -123,6 +129,12 @@
       "ohmail-source": "./src/folder-name.ts",
       "node": "./dist/folder-name.js",
       "default": "./src/folder-name.ts"
+    },
+    "./consent-placement": {
+      "types": "./src/consent-placement.ts",
+      "ohmail-source": "./src/consent-placement.ts",
+      "node": "./dist/consent-placement.js",
+      "default": "./src/consent-placement.ts"
     },
     "./destinations": {
       "types": "./src/destinations.ts",

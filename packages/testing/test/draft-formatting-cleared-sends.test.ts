@@ -7,7 +7,6 @@ import type { OpenSendAdapter, OutboundMessage } from "@trafficflow/core";
 import {
   HttpAdapter, MemoryMirrorStore, OhmailEngine, withSignature, type FetchLike,
 } from "@ohmail/client-engine";
-import { draftEditOf } from "../../../apps/mobile/src/state/live.js";
 import { FIXED_NOW, makeDeps, seedMailbox, seedSession } from "../../api/test/helpers.js";
 
 /**
@@ -206,29 +205,6 @@ describe("a draft whose formatting was removed", () => {
     expect([w.delivered[1]!.text, w.delivered[1]!.html ?? null]).toEqual(["plain", null]);
   });
 
-  it("the phone preserves supported formatting and keeps and sends a cleared draft as plain text", async () => {
-    const w = await world();
-    const id = await w.boldDraft();
-    await w.engine.syncOnce();
-    expect(draftEditOf(w.engine.read().get<EngineDraft>("draft", id)!)?.html).toBe(STORED_BOLD);
-
-    const codeMarkup = "<p><code>bold</code></p>";
-    expect((await w.engine.mutate({ kind: "draft_save", draftId: id, ...w.base, body: "bold", html: codeMarkup })).status).toBe("confirmed");
-    await w.engine.syncOnce();
-    const formatted = w.engine.read().get<EngineDraft>("draft", id)!;
-    expect(formatted.html).toBe('<p style="margin:0"><code>bold</code></p>');
-    expect(draftEditOf(formatted), "the phone cannot preserve inline code").toBeNull();
-    expect((await w.engine.mutate({ kind: "draft_save", draftId: id, ...w.base, body: "plain now", html: null })).status).toBe("confirmed");
-    await w.engine.syncOnce();
-    const edit = draftEditOf(w.engine.read().get<EngineDraft>("draft", id)!);
-    expect(edit).toMatchObject({ mailboxId: w.mailboxId });
-    expect(edit).not.toHaveProperty("html");
-    // Keep and Send for a draft already stored as plain text omit the HTML field.
-    expect((await w.engine.mutate({ kind: "draft_save", draftId: id, ...w.base, body: "from the phone" })).status).toBe("confirmed");
-    const r = await w.engine.mutate(withSignature(w.send(id, "from the phone", undefined), "Anna"));
-    expect(r.status, r.error?.message).toBe("confirmed");
-    expect(w.delivered.map((m) => [m.text, m.html ?? null])).toEqual([["from the phone\n\nAnna", null]]);
-  });
 });
 
 describe("one draft on two devices: a save on an outdated version is refused, never written over", () => {

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import WebKit
 
@@ -11,8 +12,8 @@ let shellDoor = URL(string: "\(shellScheme)://\(shellHost)/door.html")!
  * THE ONLY THING THE SHELL'S WEB VIEW MAY LOAD (iOS). The files the build copied into the bundle's
  * `shell/` folder, listed by name in its `shell.manifest.json`, served under the shell's own scheme
  * (never the product's `ohmail` scheme). Anything else is an empty 403, counted. The page's policy
- * goes with every file as a header. Written, not compiled here: an iPhone has not said yet whether
- * this scheme gives the page a secure context and storage.
+ * goes with every file as a header. A file is served only when its bytes hash to the SHA-256 the manifest names for
+ * it, checked once per file per process.
  */
 final class SchemeDoor: NSObject, WKURLSchemeHandler {
   private lazy var manifest: [String: Any]? = {
@@ -21,6 +22,9 @@ final class SchemeDoor: NSObject, WKURLSchemeHandler {
           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
     return obj
   }()
+
+  /** The files whose bytes matched their manifest hash in this process. */
+  private var verified = Set<String>()
 
   var csp: String? { (manifest?["csp"] as? String).flatMap { $0.isEmpty ? nil : $0 } }
 
@@ -32,6 +36,15 @@ final class SchemeDoor: NSObject, WKURLSchemeHandler {
           let policy = csp,
           let file = Bundle.main.url(forResource: name, withExtension: nil, subdirectory: "shell"),
           let data = try? Data(contentsOf: file) else { return refuse(task) }
+    if !verified.contains(name) {
+      let want = (manifest?["files"] as? [String: Any])?[name] as? String
+      let got = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+      guard want == got else {
+        ShellRuntime.count("assetHashRefused")
+        return refuse(task)
+      }
+      verified.insert(name)
+    }
     let headers = [
       "Content-Type": Self.mime(name),
       "Content-Security-Policy": "\(policy); frame-ancestors 'none'",

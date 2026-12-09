@@ -28,14 +28,14 @@ export async function writeMarksOf(db: Db, accountId: string, eventIds: readonly
     if (r.eventId === null) continue;
     const list = out.get(r.eventId) ?? [];
     const dispatch = payload?.answerDispatch;
-    const replyUnconfirmed = payload?.act.kind === "calendar_event_answer" &&
+    const replyUnconfirmed = r.refusal !== "answer_changed" && payload?.act.kind === "calendar_event_answer" &&
       (r.refusal === "answer_unconfirmed" || payload.resendsReply || payload.acceptedAnswerId !== undefined ||
         (dispatch !== undefined && dispatch.phase !== "ready"));
     list.push({
       id: r.id,
       key: r.key,
       state: r.state === "refused" ? "refused" : "pending",
-      reason: r.refusal === null ? null : payload?.resendsReply ? "answer_unconfirmed" : asCalendarWriteFault(r.refusal),
+      reason: r.refusal === null ? null : r.refusal !== "answer_changed" && payload?.resendsReply ? "answer_unconfirmed" : asCalendarWriteFault(r.refusal),
       act: payload?.transfer && payload.act.kind === "calendar_event_move" ? { ...payload.act, copyThenRemove: true } : payload?.act ?? null,
       part: payload?.part?.n ?? null,
       at: r.createdAt.toISOString(),

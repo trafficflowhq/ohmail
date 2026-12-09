@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { ImapAdapter, statesMailboxNonexistent } from "../../src/adapters/imap.js";
+import { ImapAdapter, IMPORT_BANDWIDTH_BUDGET_BYTES, statesMailboxNonexistent } from "../../src/adapters/imap.js";
 import {
   WATCHED_FOLDERS, PASSIVE_FOLDERS_MAX_NO_STATUS, type ImapCursor,
 } from "../../src/adapters/imap-types.js";
@@ -106,9 +106,15 @@ function makeClient(folders: Record<string, FakeFolder>, opts: {
         }
         return;
       }
-      // `N:*` by sequence (Sent's newest window), or by UID when the driver is told so.
-      const from = Number(String(range).split(":")[0]) || 1;
-      for (const [i, m] of f.mails.entries()) if ((options?.uid ? m.uid : i + 1) >= from) yield { uid: m.uid };
+      // `N:*` by sequence (Sent's newest window), or by UID when the driver is told so; a bounded
+      // `N:M` UID window (a windowed sweep) is answered within its bounds.
+      const [rawFrom, rawThrough] = String(range).split(":");
+      const from = Number(rawFrom) || 1;
+      const through = options?.uid && rawThrough !== undefined && rawThrough !== "*" ? Number(rawThrough) : Infinity;
+      for (const [i, m] of f.mails.entries()) {
+        const at = options?.uid ? m.uid : i + 1;
+        if (at >= from && at <= through) yield { uid: m.uid };
+      }
     },
   };
   return client;
@@ -318,18 +324,20 @@ describe("changesSince — a UIDVALIDITY reset with a letter deleted meanwhile",
     expect(batch.resetGone).toBeUndefined();
   });
 
-  it("Sent's reset reads its window, and the proof still reads the whole folder", async () => {
+  it("Sent's reset re-reads the whole folder, like every folder's, and the proof reads it too", async () => {
+    // Sent once re-read only its newest letters after a reset (the old 2 000 bound, 1 here), so
+    // `a@x` stayed behind at the old epoch. The whole folder is the mailbox now: both survivors
+    // are re-paired at the new epoch, and only the letter the folder no longer holds is gone.
     const sentBefore = folder([{ uid: 1, id: "a@x" }, { uid: 2, id: "b@x" }, { uid: 3, id: "c@x" }], 100n);
     const sentAfter = folder([{ uid: 1, id: "a@x" }, { uid: 2, id: "b@x" }], 200n);
     const adapter = new ImapAdapter(
       { host: "x", port: 0, secure: false, auth: { user: "u", pass: "p" } },
-      { client: makeClient({ ...watched(), Sent: sentAfter }), sentHistoryMessages: 1 },
+      { client: makeClient({ ...watched(), Sent: sentAfter }) },
     );
     await adapter.connect();
     const batch = await adapter.changesSince(cursorOf({ ...watched(), Sent: sentBefore }));
-    // `a@x` is older than the window and still held: its reset delete stays silence.
     expect(refsIn(batch.resetGone ?? [], "Sent")).toEqual(["100:3"]);
-    expect(refsIn(batch.moves, "Sent")).toEqual(["200:2"]);
+    expect(refsIn(batch.moves, "Sent")).toEqual(["200:1", "200:2"]);
   });
 
   it("presence errs wide: a remembered Message-ID spelled in another case is still held", async () => {
@@ -437,5 +445,29 @@ describe("changesSince — a connection that closed mid-pass is not a run of emp
       return list();
     };
     await expect(pass(client, cursorOf(watched()))).rejects.toMatchObject({ code: "NoConnection" });
+  });
+});
+
+describe("changesSince — a folder renamed elsewhere while the import allowance is spent", () => {
+  it("its letters are not deleted while the new folder's letters wait on the allowance", async () => {
+    // The store remembers Projects; the server now holds the same letters as `Renamed`, a folder
+    // wider than one window. With the history allowance spent the new folder reads nothing this
+    // pass — it still OWES those creates, so the old folder must not read as gone (its letters
+    // would be deleted instead of moved).
+    const before = folder(mails("p", 8), 5n);
+    const after = folder(mails("p", 8), 7n);
+    const adapter = new ImapAdapter(
+      { host: "x", port: 0, secure: false, auth: { user: "u", pass: "p" } },
+      { client: makeClient({ ...watched(), Renamed: after }) },
+    );
+    await adapter.connect();
+    (adapter as unknown as { importBudgetWindow: { startedAt: number; used: number } }).importBudgetWindow =
+      { startedAt: Date.now(), used: IMPORT_BANDWIDTH_BUDGET_BYTES };
+    const cursor = cursorOf({ ...watched(), Projects: before });
+    cursor.knownWindows = { rows: 3, read: async () => ({ rows: [], release: () => undefined }) };
+    const batch = await adapter.changesSince(cursor);
+    expect(refsIn(batch.creates, "Renamed")).toEqual([]);
+    expect(refsIn(batch.deletes, "Projects")).toEqual([]);
+    expect(batch.foldersGone ?? []).not.toContain("Projects");
   });
 });

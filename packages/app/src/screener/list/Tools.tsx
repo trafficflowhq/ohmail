@@ -138,35 +138,37 @@ function Suggest({
           {t("suggest.open")}
         </Button>
       ) : null}
-      <Menu
-        open={open}
-        onClose={c.cancel}
-        anchor={inline && !fromList ? button : listAnchor}
-        right
-        label={again ? t("suggest.ariaAgain") : t("suggest.aria")}
-        kind="ask"
-        fitContent
-        fit="whole"
-        initialFocus={again ? reaskContent : undefined}
-        title={again ? t("suggest.labelAgain") : t("suggest.label")}
-      >
-        <SuggestMenuContent
-          suggest={suggest}
-          again={again}
-          contentRef={reaskContent}
-          standingLine={suggestMenuStandingKey(standing, subscriptionPane)}
-        />
-        {!again && c.phase === "ready" && c.resuggestable > 0 ? (
-          <>
-            <MenuRule />
-            <div className="sc-suggest-actions">
-              <Button kind="quiet" size="s" onPress={() => start(true, fromList)}>
-                {t("suggest.again")}
-              </Button>
-            </div>
-          </>
-        ) : null}
-      </Menu>
+      <div className="sc-suggest-menu">
+        <Menu
+          open={open}
+          onClose={c.cancel}
+          anchor={inline && !fromList ? button : listAnchor}
+          right
+          label={again ? t("suggest.ariaAgain") : t("suggest.aria")}
+          kind="ask"
+          fitContent
+          fit="whole"
+          initialFocus={again ? reaskContent : undefined}
+          title={again ? t("suggest.labelAgain") : t("suggest.label")}
+        >
+          <SuggestMenuContent
+            suggest={suggest}
+            again={again}
+            contentRef={reaskContent}
+            standingLine={suggestMenuStandingKey(standing, subscriptionPane)}
+          />
+          {!again && c.phase === "ready" && c.resuggestable > 0 ? (
+            <>
+              <MenuRule />
+              <div className="sc-suggest-actions">
+                <Button kind="quiet" size="s" onPress={() => start(true, fromList)}>
+                  {t("suggest.again")}
+                </Button>
+              </div>
+            </>
+          ) : null}
+        </Menu>
+      </div>
     </>
   );
 }

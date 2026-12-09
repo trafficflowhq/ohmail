@@ -52,7 +52,9 @@ function places(sentence: string): number[] {
 describe("the phone's refusals, in its catalogue", () => {
   it("names each key once, and every key is the deck's", () => {
     expect(new Set(REFUSAL_KEYS).size).toBe(REFUSAL_KEYS.length);
-    expect(REFUSAL_KEYS.length).toBeGreaterThan(250);
+    /* The native edges and the phone engine refuse; the mail views say their own words now, so the list is about
+       a hundred and fifty keys. The floor keeps it from going vacuous. */
+    expect(REFUSAL_KEYS.length).toBeGreaterThan(120);
     for (const key of REFUSAL_KEYS) expect(EN, key).toHaveProperty(key);
   });
 

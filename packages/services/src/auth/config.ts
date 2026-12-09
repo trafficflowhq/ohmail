@@ -99,6 +99,7 @@ export const DEFAULT_AUTH_CONFIG: Omit<AuthConfig, "rpID" | "rpName" | "origin">
   // one button, well inside the ten-minute bound, and nothing is shown that could be copied.
   desktopApprovalTtlMs: 5 * MIN,
   stepUpWindowMs: 5 * MIN,          // step-up window
+  mailboxSetupStepUpWindowMs: 15 * MIN,
   // FIFTEEN MINUTES to confirm a replacement authenticator: long enough to scan a code and type six
   // digits, the staff console's pending window. A pending older than this is refused, never promoted.
   totpPendingTtlMs: 15 * MIN,
@@ -144,6 +145,8 @@ export function makeAuthConfig(over: Partial<AuthConfig> & Pick<AuthConfig, "rpI
     // it cannot invalidate a stored passkey — verified against `schema.ts`, which persists no
     // rp name at all. `rpID` is untouched and must stay `ohmail.app`.
     rpName: "ohmail",
+    // A deployment that chooses a factor window also chooses the mailbox window unless it sets both.
+    mailboxSetupStepUpWindowMs: over.stepUpWindowMs ?? DEFAULT_AUTH_CONFIG.mailboxSetupStepUpWindowMs,
     ...over,
   };
   assertOriginConfig(cfg);

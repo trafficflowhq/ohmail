@@ -15,6 +15,13 @@ import {
   NOW, engineOver, msg, setup as setupView, shell, storeWith, teardown as teardownView, waitFor,
 } from "../_view-shell.js";
 import en from "../../messages/en.json";
+import { typeInto } from "../fixtures/rich-editor-driver";
+
+const build = vi.hoisted(() => ({ selfHost: false }));
+vi.mock("../../app/hello", async (load) => ({
+  ...await load<typeof import("../../app/hello")>(),
+  get SELF_HOST_BUILD() { return build.selfHost; },
+}));
 
 const table = vi.hoisted(() => ({ rows: [] as string[] }));
 
@@ -206,4 +213,45 @@ it.each(["ohbox", "history"])("opens a waiting reply with f from %s", async (pla
   } finally {
     await teardownView();
   }
+});
+
+
+describe("drafting in the mounted mail frame", () => {
+  beforeEach(installConfirmEnv);
+  afterEach(async () => {
+    build.selfHost = false;
+    window.history.replaceState(null, "", "/");
+    await teardownConfirmEnv();
+  });
+
+  it.each([false, true])("offers text drafting before a press only with a configured self-host drafter (%s)", async (ai) => {
+    build.selfHost = true;
+    rememberOwner();
+    scriptSession(sessionFull);
+    scriptRefresh(refresh204);
+    const purchases = vi.fn();
+    const fallback = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const path = new URL(String(input), window.location.origin).pathname;
+      if (path === "/api/hello") return Response.json({
+        product: "ohmail", flavor: "selfhost", needsSetup: false,
+        features: { ai, pairing: true, staging: true },
+      });
+      if (path === "/api/drafts/from-text") purchases();
+      return fallback(input, init);
+    };
+    window.location.hash = "#/compose";
+    const container = await mountCloudShell();
+    await act(async () => { await vi.dynamicImportSettled(); });
+    await tick(1_000);
+    const composer = within(within(container).getByRole("region", { name: en.write.letter }));
+    const text = composer.getByRole("textbox", { name: en.write.text });
+    await act(async () => { typeInto(text, "The seedlings are ready."); });
+    const action = composer.queryByRole("button", { name: en.write.draft.letterVerb });
+    if (ai) expect(action?.getAttribute("aria-disabled")).toBeNull();
+    else expect(action).toBeNull();
+    expect(composer.queryByText("Ask the administrator of this server to set up an AI model.", { exact: false }) !== null)
+      .toBe(!ai);
+    expect(purchases).not.toHaveBeenCalled();
+  });
 });

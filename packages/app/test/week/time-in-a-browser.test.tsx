@@ -126,7 +126,7 @@ describe("German at text size 1.5", () => {
 
 const calendarHtml = new Map<boolean, string>();
 
-async function dayHours(page: Page, view: string, name = /Tuesday.*10/, legacy = true, query = "") {
+async function openCalendar(page: Page, view: string, legacy = true, query = "") {
   // Bundle in Node because the layout cases in this file draw their markup in jsdom.
   const html =
     calendarHtml.get(legacy) ??
@@ -141,8 +141,12 @@ async function dayHours(page: Page, view: string, name = /Tuesday.*10/, legacy =
     );
   calendarHtml.set(legacy, html);
   const url = `http://calrest.test/?screen=${view}${query}`;
-  await page.route(url, (route) => route.fulfill({ contentType: "text/html", body: html }));
+  await page.route(url, (route) => route.fulfill({ contentType: "text/html", body: html }), { times: 1 });
   await page.goto(url);
+}
+
+async function dayHours(page: Page, view: string, name = /Tuesday.*10/, legacy = true, query = "") {
+  await openCalendar(page, view, legacy, query);
   const day = view === "month" ? page.locator(".cal-mo") : page.getByRole("group", { name });
   await day.waitFor();
   await page.evaluate(() => document.fonts.ready);
@@ -733,6 +737,142 @@ it("changes the date of a timed Month band's end and keeps its clock time", asyn
         start: { kind: "zoned", value: "20261112T211500", zone: "Europe/Zurich" },
         end: { kind: "zoned", value: "20261117T084500", zone: "Europe/Zurich" },
       });
+  } finally {
+    await page.close();
+  }
+}, 60_000);
+
+const navigationDates = ["2027-01-04", "2027-05-24", "2027-09-29", "2027-12-06", "2027-12-27"];
+const navigationTitles = {
+  en: { week: [/4 – 10 January 2027/, /24 – 30 May 2027/, /27 Dec 2027 – 2 Jan 2028/] },
+  de: { week: [/Januar 2027/, /Mai 2027/, /Dez\.? 2027.*Jan\.? 2028/] },
+};
+
+it.each([320, 390, 719, 1030, 1440])(
+  "fits every toolbar control and keeps date navigation in place at %i px",
+  async (width) => {
+    const device = width < 400 ? "phone" : width === 719 ? "fold" : "desktop";
+    const page = await browser!.newPage({ viewport: { width, height: 900 }, hasTouch: device !== "desktop" });
+    try {
+      const head = page.locator(".oh-calhead");
+      for (const lang of ["en", "de"] as const) {
+        const beforeByView = new Map<string, number>();
+        for (const view of ["day", "week", "month"]) {
+          const positions = [];
+          const titles = new Set<string | null>();
+          for (const day of navigationDates) {
+            await openCalendar(
+              page,
+              view,
+              false,
+              `&day=${day}&lang=${lang}&weeks=1&device=${device}&viewport`,
+            );
+            const title = head.locator(".oh-calhead-goto");
+            await title.waitFor();
+            await page.evaluate(() => document.fonts.ready);
+            titles.add(await title.getAttribute("aria-label"));
+            const controls = await head.getByRole("button").evaluateAll((buttons) =>
+              buttons.map((button) => {
+                const { left, right } = button.getBoundingClientRect();
+                return { left, right, part: button.closest("[data-part]")?.getAttribute("data-part") };
+              }),
+            );
+            const label = `${width}px ${lang} ${view} ${day}`;
+            expect(
+              controls.some(({ part }) => part === "more"),
+              label,
+            ).toBe(true);
+            if (width === 320) {
+              const fit = await title.evaluate((button) => ({
+                width: button.clientWidth,
+                full: button.scrollWidth,
+                overflow: getComputedStyle(button).textOverflow,
+              }));
+              expect(fit.width, label).toBeGreaterThan(16);
+              expect(fit.overflow, label).toBe("ellipsis");
+              if (day === "2027-09-29") expect(fit.full, label).toBeGreaterThan(fit.width);
+            }
+            expect(
+              controls.filter(({ left, right }) => left < 0 || right > width),
+              label,
+            ).toEqual([]);
+            const navigation = controls.filter(
+              ({ part }) => part === "before" || part === "after" || part === "today",
+            );
+            expect(
+              navigation.map(({ part }) => part),
+              label,
+            ).toEqual(width === 1030 ? ["before", "after"] : ["before", "after", "today"]);
+            positions.push(navigation.map(({ left }) => left));
+          }
+          expect(titles.size).toBeGreaterThanOrEqual(4);
+          expect(positions, `${width}px ${lang} ${view}`).toEqual(positions.map(() => positions[0]));
+          beforeByView.set(view, positions[0][0]);
+          if (width === 1440 && view === "week") {
+            const labels = [...titles];
+            navigationTitles[lang].week.forEach((sample) =>
+              expect(labels.some((label) => sample.test(label ?? ""))).toBe(true),
+            );
+          }
+        }
+        if (width === 1440) expect(beforeByView.get("month")).toBeLessThan(beforeByView.get("week")!);
+      }
+    } finally {
+      await page.close();
+    }
+  },
+  60_000,
+);
+
+it("paints each week divider as a one-pixel dash pattern through scrolling", async () => {
+  const page = await browser!.newPage({ viewport: { width: 1443, height: 900 }, deviceScaleFactor: 1 });
+  try {
+    await openCalendar(page, "week", false, "&viewport");
+    const columns = page.locator(".oh-tg-col[data-divider]");
+    const scroller = page.locator(".oh-tg-scroll");
+    await columns.first().waitFor();
+    expect(await columns.count()).toBe(6);
+    await page.addStyleTag({ content: ".oh-tg-col::after { --cal-rule-color: red }" });
+
+    for (const scrollTop of [0, 97]) {
+      await scroller.evaluate((element, offset) => (element.scrollTop = offset), scrollTop);
+      const viewport = (await scroller.boundingBox())!;
+      for (const divider of await columns.all()) {
+        const column = (await divider.boundingBox())!;
+        const clip = { x: Math.round(column.x) - 1, y: Math.ceil(viewport.y) + 24, width: 3, height: 24 };
+        const png = await page.screenshot({ clip });
+        const rows = await page.evaluate(
+          async (src) => {
+            const image = new Image();
+            image.src = src;
+            await image.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const context = canvas.getContext("2d")!;
+            context.drawImage(image, 0, 0);
+            const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+            return Array.from({ length: canvas.height }, (_, y) =>
+              Array.from({ length: canvas.width }, (_, x) => {
+                const pixel = (y * canvas.width + x) * 4;
+                return data[pixel] - data[pixel + 1] > 60 ? x : -1;
+              }).filter((x) => x >= 0),
+            );
+          },
+          `data:image/png;base64,${png.toString("base64")}`,
+        );
+        expect(rows.slice(4)).toEqual(rows.slice(0, -4));
+        expect(rows.slice(0, 4).flat().length).toBeGreaterThanOrEqual(1);
+        expect(rows.slice(0, 4).flat().length).toBeLessThanOrEqual(2);
+        expect(rows.flat().every((x) => x === 1)).toBe(true);
+      }
+    }
+    // A thin rule in the scrolling grid must paint without a separate full-height mask.
+    expect(await columns.first().evaluate((el) => getComputedStyle(el, "::after").maskImage)).toBe("none");
+
+    await openCalendar(page, "day", false);
+    await page.locator(".oh-tg-col").waitFor();
+    expect(await columns.count()).toBe(0);
   } finally {
     await page.close();
   }

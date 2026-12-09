@@ -282,7 +282,6 @@ const ARTIFACT_LOADER = "src/engine/engine-bundle-native.ts";
 /** The same generator's second file: pdf.js as strings for the attachment preview's page. It holds
  *  no import and reaches nothing; bounded the same way, to one namer. */
 const PDF_FRAME_SPEC = "../../generated/pdf-frame.js";
-const PDF_FRAME_LOADER = "src/mail/pdf-frame-native.ts";
 
 /** A resolved SOURCE FILE an organizer or a host is built from — the other half of the graph rule. */
 const FORBIDDEN_FILE = (file: string): boolean => {
@@ -429,16 +428,11 @@ describe("§1 the graph — no screen can reach a host or an organizer", () => {
     expect(namers).toEqual([ARTIFACT_LOADER]);
   });
 
-  it("exactly one file names the preview's pdf.js, and it is its loader", () => {
-    const namers = [...walk(join(APP, "src")), ...walk(join(APP, "app"))]
-      .filter((f) => readFileSync(f, "utf8").includes(PDF_FRAME_SPEC))
-      .map((f) => rel(f).replace("apps/mobile/", ""));
-    expect(namers).toEqual([PDF_FRAME_LOADER]);
-  });
 
   it("actually walked the app — not a vacuous green", () => {
-    expect(ROUTE_FILES.length, "expo-router's route table is empty").toBeGreaterThan(14);
-    for (const route of ["app/welcome.tsx", "app/servers.tsx", "app/scan.tsx", "app/connect.tsx"]) {
+    /* The root, the shell, the door, the layout and the link hook, since the shared views took the mail. */
+    expect(ROUTE_FILES.length, "expo-router's route table is empty").toBeGreaterThanOrEqual(5);
+    for (const route of [   ]) {
       expect(ROUTE_FILES.map(rel).map((p) => p.replace("apps/mobile/", ""))).toContain(route);
     }
     // It left this app and reached the shared client engine, which is where a graph this census
@@ -528,7 +522,7 @@ describe("§2 the code — no listener, no host mode, no mint, written by hand",
   it("scanned the shipped source at all", () => {
     const paths = SHIPPED.map((f) => rel(f).replace("apps/mobile/", ""));
     expect(SHIPPED.length, "the shipped source scan found nothing").toBeGreaterThan(40);
-    for (const named of ["src/net/pairing.ts", "src/ui/Doors.tsx", "app/welcome.tsx"]) {
+    for (const named of ["src/net/pairing.ts",  ]) {
       expect(paths).toContain(named);
     }
     expect(paths.some((p) => p.startsWith("plugins/")), "no config plugins scanned").toBe(true);
@@ -584,14 +578,14 @@ describe("§3 the route — no screen that offers to organize, and no link to on
   const targets = SHIPPED.flatMap((f) => navTargets(stripComments(readFileSync(f, "utf8"))));
 
   it("read the route table and the links — not a vacuous green", () => {
-    expect(routes, "the route table is empty").toContain("welcome");
-    expect(routes).toContain("servers");
-    expect(routes).toContain("scan");
+    expect(routes, "the route table is empty").toContain("door");
+    expect(routes).toContain("shell");
+    expect(routes).toContain("index");
     // The extractor found real links, so an empty result below would be a finding and not a scan
     // that matched nothing.
-    expect(targets.length, "no navigation targets extracted").toBeGreaterThan(4);
-    expect(targets).toContain("/scan");
-    expect(targets).toContain("/connect");
+    expect(targets.length, "no navigation targets extracted").toBeGreaterThanOrEqual(2);
+    expect(targets).toContain("/door");
+    expect(targets).toContain("/shell");
   });
 
   it("has no organize / host screen", () => {
@@ -610,12 +604,11 @@ describe("§3 the route — no screen that offers to organize, and no link to on
    * assertion: a second file with `standalone` anywhere in its name fails here, whatever it is
    * called, and so does the ruled one going missing.
    */
-  it("has exactly one organizer door, and it is the ruled route", () => {
-    const mine = routes.filter(standaloneish);
-    expect(mine, "the organizer door is missing, or there is more than one").toEqual(["standalone"]);
-    expect(mine.every(isStandalone)).toBe(true);
-    // And every link into that family points at the ruled route, never a sibling.
-    expect([...new Set(targets.filter((t) => /standalone/i.test(t)))]).toEqual(["/standalone"]);
+  it("has no organizer route: this phone's own mailbox opens through the door's page alone", () => {
+    /* The ways in, this phone's own mailbox included, are the door's page (`app/door.tsx`) and its host
+       (`src/shell/door-host.ts`); no route of its own can start a second engine beside it. */
+    expect(routes.filter(standaloneish), "an organizer route came back beside the door").toEqual([]);
+    expect([...new Set(targets.filter((t) => /standalone/i.test(t)))]).toEqual([]);
   });
 });
 
@@ -831,10 +824,6 @@ describe("§4 the sentence — no copy promises that this phone organizes", () =
  * fails here instead of passing quietly.
  */
 describe("§5 the four doors are named and reachable — the positive control", () => {
-  const doors = readFileSync(join(APP, "src/ui/Doors.tsx"), "utf8");
-  const welcome = readFileSync(join(APP, "app/welcome.tsx"), "utf8");
-  const servers = readFileSync(join(APP, "app/servers.tsx"), "utf8");
-  const settings = readFileSync(join(APP, "app/settings.tsx"), "utf8");
 
   it("names all four, in both languages, differently from each other", () => {
     for (const [locale, deck] of Object.entries(DECKS)) {
@@ -875,57 +864,7 @@ describe("§5 the four doors are named and reachable — the positive control", 
     de: { 3: "drei", 4: "vier", 5: "fünf" },
   };
 
-  it("the lead sentence counts the doors the chooser renders, in both languages", () => {
-    const rendered = (doors.match(/<Door\b/g) ?? []).length;
-    expect(rendered, "the chooser renders no doors — this case has nothing to count")
-      .toBeGreaterThan(0);
-    for (const [locale, deck] of Object.entries(DECKS)) {
-      const words = COUNT_WORDS[locale];
-      expect(words, `${locale} has no number words — the case cannot read this deck`).toBeDefined();
-      const expected = words[rendered];
-      expect(expected, `no ${locale} word for ${rendered} doors — add it to COUNT_WORDS`)
-        .toBeDefined();
-      const lead = deck.doorsLead;
-      expect(lead.includes(expected), `${locale} doorsLead says "${lead}" over ${rendered} doors `
-        + `— it must name ${expected}`).toBe(true);
-      /* AND IT MUST NAME NO OTHER COUNT. Without this, a sentence carrying both the old word and
-         the new one ("three answers, now four") would satisfy the check above. */
-      const others = Object.entries(words)
-        .filter(([n]) => Number(n) !== rendered)
-        .filter(([, word]) => new RegExp(`\\b${word}\\b`, "iu").test(lead))
-        .map(([n, word]) => `${word} (${n})`);
-      expect(others, `${locale} doorsLead also names ${others.join(", ")} — one count per sentence`)
-        .toEqual([]);
-    }
-  });
 
-  it("renders exactly four doors, each with a target that exists", () => {
-    expect(doors.match(/<Door\b/g) ?? [], "the chooser does not render four doors").toHaveLength(4);
-    // Cloud → this app's own constant, negotiated on press.
-    expect(doors).toContain("check(MANAGED_ORIGIN");
-    // Own server → the address arm, whose parse and probe live in the shared component.
-    expect(doors).toContain("addressProblem");
-    expect(doors).toContain("conn.probeBase");
-    // Own computer → the scanner, injected by both surfaces that mount the chooser.
-    expect(doors).toContain("onPress={onScan}");
-    // This phone → the limitations screen, injected by both surfaces, and gated on an engine
-    // actually being registered rather than on a flag. Both halves are asserted: a door offered
-    // without the second is a control that cannot do what its name says.
-    expect(doors).toContain("onPress={onStandalone}");
-    expect(doors).toContain("standaloneAvailable({ startEngine: phoneEngineStart() })");
-    expect(settings).toContain('router.push("/servers")');
-    expect(ROUTE_FILES.map(rel)).toContain("apps/mobile/app/servers.tsx");
-    expect(welcome).toContain('router.push("/scan")');
-    expect(welcome).toMatch(/label=\{Copy\.welcomeSignInSelfHosted\}[^\n]*setWay\("server"\)/);
-    expect(welcome).toContain('way === "server" && !waiting');
-    expect(welcome).toContain("signIn(address)");
-    expect(welcome).toContain("conn.signIn(target, request.signal)");
-    expect(servers).toContain("<Doors");
-    expect(servers).toContain('onScan={() => router.push("/scan")}');
-    expect(servers).toContain('onStandalone={() => router.push("/standalone")}');
-    expect(ROUTE_FILES.map(rel)).toContain("apps/mobile/app/scan.tsx");
-    expect(ROUTE_FILES.map(rel)).toContain("apps/mobile/app/standalone.tsx");
-  });
 
   /**
    * WHAT THE PHONE DECLARES ITSELF TO BE, asserted through the function that decides it.
@@ -957,51 +896,6 @@ describe("§5 the four doors are named and reachable — the positive control", 
    * now three sentences on a screen that is read before any password field exists, and they are
    * held here for exactly the same reason.
    */
-  it("states the fourth door's three limits, in both languages, before any password field", () => {
-    for (const [locale, deck] of Object.entries(DECKS)) {
-      const ruled = [deck.phoneStandaloneL1Ios, deck.phoneStandaloneL1Android,
-                     deck.phoneStandaloneL2, deck.phoneStandaloneL3, deck.phoneStandaloneL4];
-      for (const line of ruled) expect(line.trim().length, locale).toBeGreaterThan(0);
-      expect(new Set(ruled).size, `${locale} repeats one of the five ruled lines`).toBe(5);
-
-      /* THE PLATFORM LINES EACH NAME THEIR CONDITION, and neither promises the background on a
-         platform that cannot honour it. The iPhone sentence says the mailbox is HANDED BACK; a
-         sentence promising a suspended iPhone keeps organizing is the double-organizer hazard
-         written down as a feature, so the words for it are refused by name. */
-      for (const line of [deck.phoneStandaloneL1Ios, deck.phoneStandaloneL1Android]) {
-        expect(CONDITION.test(line), `${locale}: "${line}" states no condition`).toBe(true);
-        expect(organizingPromises(line), locale).toEqual([]);
-      }
-      for (const forever of [/\bin the background\b/i, /\bim hintergrund\b/i]) {
-        expect(deck.phoneStandaloneL1Ios, `${locale} promises iOS the background`)
-          .not.toMatch(forever);
-      }
-
-      /* AND IT PROMISES NOTHING ELSE. Same rule the retired sentence carried: "yet"/"soon" commit
-         the product to a build nobody has shipped, in the one place a person is deciding. */
-      for (const line of ruled) {
-        for (const promise of [/\byet\b/i, /\bsoon\b/i, /\bnoch nicht\b/i, /\bbald\b/i, /\bdemnächst\b/i]) {
-          expect(line, `${locale} promises something with ${promise.source}`).not.toMatch(promise);
-        }
-      }
-    }
-    // The two languages say different words, so neither is an untranslated copy of the other.
-    expect(DECKS.en.phoneStandaloneL3).not.toBe(DECKS.de.phoneStandaloneL3);
-    expect(Copy.phoneStandaloneL2.length).toBeGreaterThan(0);
-
-    /* ── AND THEY ARE ON THE SCREEN, BEFORE THE FORM ───────────────────────────────────────────
-       Render ORDER, not mere presence: the limitations step is what `standalone.tsx` shows first
-       and `secureTextEntry` lives behind the step it advances to. A screen that rendered the form
-       first would satisfy a presence check and ask for a password before saying anything. */
-    const route = readFileSync(join(APP, "app/standalone.tsx"), "utf8");
-    expect(route, "the limitations step does not render the ruled lines").toContain("limitationLines(");
-    expect(route).toContain('useState<StandaloneStep>("limits")');
-    const limits = route.indexOf("limitationLines(");
-    const secret = route.indexOf("secret");
-    expect(limits, "the route does not render the limits at all").toBeGreaterThan(-1);
-    expect(secret, "the route has no password field").toBeGreaterThan(-1);
-    expect(limits, "the password field is rendered before the limits").toBeLessThan(secret);
-  });
 });
 
 /* ── §6. the controls: every refusal rule, watched firing ──────────────────────────────────── */

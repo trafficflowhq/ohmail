@@ -6,8 +6,8 @@
  */
 import type { FailedAtGateDTO, ScreenerSenderDTO } from "@ohmail/wire";
 import { useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { senderKey, type UnsubscribeClaim } from "@ohmail/client-engine";
-import { EngineContext, useEngineOrNull } from "../engine/context.js";
+import { foldConversations, senderKey, type UnsubscribeClaim } from "@ohmail/client-engine";
+import { EngineContext } from "../engine/context.js";
 import type { KeyBinding } from "../keys/binding.js";
 import type { DecisionDestination, DecisionScope } from "./decision.js";
 import {
@@ -24,6 +24,7 @@ import { defaultScopeOf } from "./reach.js";
 import type { ScreenerState } from "./screener-state.js";
 import type { SpamRow } from "./spam-row.js";
 import { firstOf, refused, useBulkAsk, useDecide, useShown, walk } from "./view-parts.js";
+import { acceptOf, useRetryBody } from "./view-conversation.js";
 
 export type ViewRow = ScreenerSenderDTO | SpamRow;
 
@@ -121,6 +122,11 @@ export interface ScreenerView {
   readonly openFailed: (id: string) => void;
   /** Ask a held letter's body once more: a person's press, the one way past a server that refused. */
   readonly retryBody: (id: string) => void;
+  /**
+   * Draw a conversation's row as its participants' own rows again, so each is decided alone. The
+   * conversation's key (`ScreenerConversation.key`).
+   */
+  readonly split: (conversation: string) => void;
   /** The walk to the next and the previous row, as `j` and `k` take it; null where there is none. */
   readonly step: ScreenerKeysInput["step"];
   readonly keys: KeyBinding[];
@@ -175,6 +181,7 @@ function useRows(
   selected: string | null,
 ) {
   const { waiting, screenedOut, spam, isExiting } = state;
+  const [splitKeys, setSplit] = useState<ReadonlySet<string>>(() => new Set());
   const counts = useMemo(() => filterCounts(waiting, isExiting), [waiting, isExiting]);
   const active = segment === "waiting" ? activeFilterOf(filter, counts) : null;
   /* The open sender stays in a filtered list when their suggestion moves them to another group. */
@@ -185,9 +192,14 @@ function useRows(
   const rows: readonly ViewRow[] = useMemo(() => {
     if (segment === "screened") return screenedOut;
     if (segment === "spam") return spam;
-    if (active === null) return waiting;
-    return waiting.filter((w) => filterGroupOf(w) === active || screenerSenderKey(w) === keptKey);
-  }, [segment, screenedOut, spam, waiting, active, keptKey]);
+    /* ONE ROW PER CONVERSATION (owner, 7 Dec 2026): waiting people answering one another are drawn as
+       their conversation's row, unless the person split it to decide one of them alone. */
+    if (active === null) return foldConversations(waiting, splitKeys);
+    return foldConversations(
+      waiting.filter((w) => filterGroupOf(w) === active || screenerSenderKey(w) === keptKey),
+      splitKeys,
+    );
+  }, [segment, screenedOut, spam, waiting, active, keptKey, splitKeys]);
   const decided = useMemo(
     () => (segment === "waiting" ? state.decided : NO_DECIDED),
     [segment, state.decided],
@@ -197,20 +209,8 @@ function useRows(
     () => (segment === "waiting" ? ids.filter((id) => !isExiting(id)) : ids),
     [segment, ids, isExiting],
   );
-  return { counts, active, rows, decided, ids, selectable };
-}
-
-/** A waiting row's accept: its real suggestion, where it has one and was not decided here already. */
-function acceptOf(
-  state: ScreenerState,
-  segment: KeySegment,
-  decided: ScreenerState["decided"],
-  id: string,
-  decideRow: (sender: ScreenerSenderDTO, dest: DecisionDestination) => void,
-): void {
-  const row = segment === "waiting" ? state.waiting.find((w) => w.id === id) : undefined;
-  const dest = row ? acceptDestOf(row) : null;
-  if (row !== undefined && dest !== null && !decided.some((d) => d.sender.id === id)) decideRow(row, dest);
+  const split = useCallback((key: string) => setSplit((was) => new Set(was).add(key)), []);
+  return { counts, active, rows, decided, ids, selectable, split };
 }
 
 function refreshDecisionScopes(
@@ -261,7 +261,7 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
   const { open: full, setOpen: setFull } = reader;
   const [enteredLetter, setEnteredLetter] = useState<string | null>(null);
   const [failedId, setFailedId] = useState<string | null>(null);
-  const { counts, active, rows, decided, ids, selectable } = useRows(state, segment, filter, selected);
+  const { counts, active, rows, decided, ids, selectable, split } = useRows(state, segment, filter, selected);
   const failedOpen = segment === "waiting" && (!oneColumn || full) ? failedOf(state, failedId) : null;
   const openId = usePickedSender(selected, selectable, unpicked, selectAbove, segment, setUnpicked);
   const { shown, setShown, openWith } = useShown(openId, segment);
@@ -270,7 +270,6 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
     if (full && open === null && failedOpen === null && state.queueSettled) setFull(false);
   }, [open, failedOpen, full, setFull, state.queueSettled]);
   const openWaiting = segment === "waiting" && failedOpen === null ? undecided(open, decided) : null;
-  const engine = useEngineOrNull();
   const simulated = useContext(EngineContext)?.demo === true;
   const ask = useBulkAsk(state, segment, scopeOf, simulated);
   const { decide, decideRow, answerUnsub, unsub, dropUnsub, decisionMotion } = useDecide({
@@ -352,7 +351,7 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
     setScope,
     decide,
     accept,
-    acceptRow: (id) => acceptOf(state, segment, decided, id, decideRow),
+    acceptRow: (id) => acceptOf(rows, segment, decided, id, decideRow),
     ask: unsub ?? ask.question,
     askAllSpam: () => ask.begin("allSpam"),
     askApplySuggestions: () => ask.begin("applySuggestions"),
@@ -366,7 +365,8 @@ export function useScreenerView(input: ScreenerViewInput): ScreenerView {
       setShown(null);
       if (oneColumn) setFull(true);
     },
-    retryBody: (id) => void engine?.hydrateBody(id, { retry: true }),
+    retryBody: useRetryBody(),
+    split,
     step,
     keys,
   };

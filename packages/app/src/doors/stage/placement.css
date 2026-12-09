@@ -5,6 +5,8 @@
   --oh-tag-ground: var(--soft);
   position: fixed;
   inset: 0;
+  /* Above the keyboard where a host measures it (the phone's door page): a step's press is never under the keys. */
+  bottom: var(--way-keyboard, 0px);
   display: grid;
   place-items: center;
   overflow: hidden;

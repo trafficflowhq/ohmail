@@ -102,7 +102,7 @@ it("Write withholds private-looking event fields and raw crash frames from the f
         mailboxId: outside[8], accountId: outside[7],
       }),
       JSON.stringify({
-        service: "phone", event: "render_error_caught", surface: "reader",
+        service: "phone", event: "render_error_caught", surface: "shell",
         errorClass: "TypeError", frame: outside[3], causeCode: outside[4], phase: "reader",
       }),
       JSON.stringify({ service: outside[6], event: outside[5], attempt: 9 }),
@@ -123,9 +123,9 @@ it("Write withholds private-looking event fields and raw crash frames from the f
     mailbox: expect.stringMatching(/^[0-9a-f]{16}$/), account: expect.stringMatching(/^[0-9a-f]{16}$/),
   }));
   expect(sections.find((s: { k: string }) => s.k === "log").lines).toContainEqual(expect.objectContaining({
-    event: "render_error_caught", labels: { surface: "reader" },
+    event: "render_error_caught", labels: { surface: "shell" },
   }));
   expect(sections.find((s: { k: string }) => s.k === "crash").records).toContainEqual(expect.objectContaining({
-    event: "render_error_caught", errorClass: "TypeError", surface: "reader", frame: null,
+    event: "render_error_caught", errorClass: "TypeError", surface: "shell", frame: null,
   }));
 });

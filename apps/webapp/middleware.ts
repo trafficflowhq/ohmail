@@ -360,6 +360,8 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       // header that matters here, because injected inline script reading `location.hash` is
       // the exposure that remains; the other two cost nothing and keep the class uniform.
       routed === "/join/invite" ||
+      // A mail link can also carry private information in its fragment.
+      routed === "/link-warning" ||
       // `/account/delete` takes the address typed back and a second factor before an erasure.
       routed === "/account/delete"
     ) {
@@ -630,7 +632,7 @@ export const config = {
   matcher: [
     "/", "/mailbox", "/resume", "/login", "/join", "/join/invite", "/setup", "/verify-email",
     "/forgot-password", "/reset-password",
-    "/link-desktop", "/authorize-desktop", "/approve", "/subscribed", "/microsoft-approval", "/account/delete",
+    "/link-desktop", "/authorize-desktop", "/approve", "/subscribed", "/microsoft-approval", "/link-warning", "/account/delete",
     "/de", "/privacy", "/terms", "/imprint",
     "/subprocessors", "/support", "/delete-account", "/ohcal", "/flathub-verification", "/.well-known/org.flathub.VerifiedApps.txt",
     "/api/waitlist", "/api/:path*",

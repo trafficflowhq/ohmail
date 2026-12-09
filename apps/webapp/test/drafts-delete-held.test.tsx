@@ -42,7 +42,7 @@ describe("Deleting a draft this browser holds a send record for", () => {
     const drafts = () => rail.getByRole("button", { name: /^Drafts/ });
     fireEvent.click(drafts());
     await waitFor(() => [...server.rows.values()].some((row) => row.subject === SUBJECT), "the new letter reaches the server");
-    const { id, contentRevision } = [...server.rows.values()].find((row) => row.subject === SUBJECT)!;
+    const { id, contentRevision, updatedAt } = [...server.rows.values()].find((row) => row.subject === SUBJECT)!;
     const draft = { name: /Bis Montag/ };
     expect(await screen.findByRole("option", draft)).toBeTruthy();
     const records = () => sendRecordsNaming(COMPOSE_SEND_KEY, id, null, OWNER).map((record) => record.key);
@@ -84,7 +84,7 @@ describe("Deleting a draft this browser holds a send record for", () => {
     vi.useRealTimers();
     await waitFor(() => records().length === 0, "the server confirmed the discard and the held record was released");
 
-    expect(mutations()).toEqual([{ kind: "draft_discard", draftId: id, ifContentRevision: contentRevision }]);
+    expect(mutations()).toEqual([{ kind: "draft_discard", draftId: id, ifContentRevision: contentRevision, ifUpdatedAt: updatedAt }]);
     expect(server.rows.has(id)).toBe(false);
     expect(store.get<EngineDraft>("draft", id)).toBeUndefined();
     expect(screen.queryByRole("option", draft)).toBeNull();

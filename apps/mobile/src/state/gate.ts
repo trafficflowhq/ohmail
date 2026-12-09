@@ -44,11 +44,13 @@ export function gateFor(
    */
   update: UpdateAnswerFacts | null = null,
 ): GateVerdict {
-  if (state.k === "live" && update !== null) return { to: "update", answer: update.answer, origin: update.origin };
+  /* A session the shell holds is as live as the old one: its server answers it, and refuses it, the same way. */
+  const open = state.k === "live" || state.k === "shell";
+  if (open && update !== null) return { to: "update", answer: update.answer, origin: update.origin };
   /* AHEAD OF `mail` AND BEHIND EVERYTHING ELSE. A wall over a boot instant would be a screen
      about an account before the keystore has said which one; a wall over `welcome` would be one
      about an account this phone is not paired with. Only a LIVE session can be refused. */
-  if (state.k === "live" && lock !== null) return { to: "wall", facts: lock };
+  if (open && lock !== null) return { to: "wall", facts: lock };
   if (state.k === "live") return { to: "mail" };
   if (state.k === "shell") return { to: "shell" };
   if (state.k === "starting") return { to: "boot" };

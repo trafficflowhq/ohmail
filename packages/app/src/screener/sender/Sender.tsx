@@ -127,7 +127,7 @@ export function Sender({
             letter={letter}
             position={{ at: from + index + 1, total: held.length }}
             showBody={ready}
-            from={sender.from}
+            from={letter.from ?? sender.from}
             checked={sender.checked}
             segment={view.segment}
             invites

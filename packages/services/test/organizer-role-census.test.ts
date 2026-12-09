@@ -198,6 +198,9 @@ const REFUSAL_SITES = new Set([
   // …and the one-time retirement of what the act on suggestions let in: it deletes rules and
   // contacts the organizer owns, so an install that organizes none of the mailboxes writes nothing.
   ["packages", "organizer", "src", "act-admission-retire.ts"].join(sep),
+  // …and the thread admission: it writes a replier's rule and contact and takes them back with the
+  // acceptance, so an install that organizes none of the account's mailboxes writes nothing.
+  ["packages", "organizer", "src", "screener-thread-admission.ts"].join(sep),
 ]);
 
 

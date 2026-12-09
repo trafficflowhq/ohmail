@@ -161,7 +161,6 @@ const READERS = [
   "packages/client-engine/src/address-rank.ts", "packages/client-engine/src/selectors.ts",
   "packages/services/src/consent-seed.ts", "packages/organizer/src/rule-retro.ts",
   "packages/organizer/src/screener-correspondent-retro.ts", "packages/app-logic/src/press/sender-audit.ts",
-  "apps/mobile/src/state/live.ts",
 ];
 
 describe("a rule's match is keyed in SQL only by ruleMatchKeySql", () => {

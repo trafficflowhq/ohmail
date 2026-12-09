@@ -902,6 +902,11 @@
     touch-action: pan-y;
   }
 
+  :root[data-touch="1"] .oh-row[data-touch-menu] {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
   :root[data-touch="1"] .oh-row-second {
     display: grid;
     gap: var(--oh-row-between);

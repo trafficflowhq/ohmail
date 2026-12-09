@@ -416,9 +416,17 @@ export type WriteAnswer =
       readonly items: readonly ChangeItem[];
       readonly written?: true;
       readonly answerPending?: never;
+      /** Outlook returned a materially different occurrence after the reply was dispatched. */
+      readonly answerChanged?: true;
     }
   /** An occurrence answer was accepted. Further attempts only read the selected instance. */
-  | { readonly ok: true; readonly items: readonly []; readonly answerPending: true; readonly written?: never }
+  | {
+      readonly ok: true;
+      readonly items: readonly [];
+      readonly answerPending: true;
+      readonly written?: never;
+      readonly answerChanged?: never;
+    }
   | {
       readonly ok: false;
       readonly reason: ProviderRefusal | WriteRefusal;
@@ -437,6 +445,9 @@ export type AnswerDispatch =
       readonly source: string;
       /** The occurrence's verified spelling of a master whose canonical ID is source. */
       readonly seriesAlias?: string;
+      /** The displayed start of a moved exception, for finding its replacement if its ID changes. */
+      readonly startsAt?: number;
+      readonly answerSnapshot?: string;
       readonly removed?: true;
     };
 

@@ -94,7 +94,10 @@ export function DayView(props: CalendarViewProps) {
         size="block"
         {...blockChip(b, b.item.id === openId)}
         label={t("chip", { title: b.item.title, from: clockOf(b.from), to: clockOf(b.to) })}
-        onPress={() => open(b.item)}
+        onPress={() => {
+          if (plan.device === "phone" && b.item.id !== openId) hours.keepOnOpen(b.item.id);
+          open(b.item);
+        }}
         {...context.eventProps<HTMLButtonElement>(b.item)}
         {...timedResizeProps(props, b, {
           start: calendar("actions.resizeTimeStart"),

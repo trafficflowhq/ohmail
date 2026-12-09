@@ -60,7 +60,7 @@ function Reply() {
   const [sender, setSender] = useState(senders[0]!);
   const [typed, setTyped] = useState("");
   const [schedule, setSchedule] = useState<HTMLElement | null>(null);
-  const [scheduled, setScheduled] = useState(false);
+  const [scheduled, setScheduled] = useState<string | null>(null);
   const compact = document.documentElement.dataset.device === "phone" || scene.has("compact");
   const from = useFromLine(
     {
@@ -127,12 +127,16 @@ function Reply() {
       <Later
         anchor={schedule}
         onClose={() => setSchedule(null)}
-        onPick={() => setScheduled(true)}
+        onPick={setScheduled}
         forward={false}
         hasFiles={false}
         attaching={[]}
       />
-      {scheduled ? <output aria-label="Schedule result">Scheduled</output> : null}
+      {scheduled ? (
+        <output aria-label="Schedule result" data-at={scheduled}>
+          Scheduled
+        </output>
+      ) : null}
     </>
   );
 }

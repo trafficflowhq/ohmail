@@ -10,6 +10,7 @@ interface ComposerEditorProps {
   afterText?: ReactNode;
   /** The line under the text, over the foot: the signature's name. What the editor says of its text stands at its end. */
   meta?: ReactNode;
+  scrollMeta?: boolean;
   footer?: ReactNode;
   placeholder?: string;
   preview?: string;
@@ -23,11 +24,18 @@ export function ComposerEditor({
   children,
   afterText,
   meta,
+  scrollMeta,
   footer,
   placeholder,
   preview,
   signature,
 }: ComposerEditorProps) {
+  const metadata = (
+    <div className="oh-composer-meta">
+      {meta}
+      <AfterComposerTextTarget />
+    </div>
+  );
   return (
     <div className="oh-composer-editor" data-signature={signature ? "" : undefined}>
       <AfterComposerTextSlot>
@@ -42,11 +50,9 @@ export function ComposerEditor({
             {children}
           </div>
           {afterText}
+          {scrollMeta ? metadata : null}
         </div>
-        <div className="oh-composer-meta">
-          {meta}
-          <AfterComposerTextTarget />
-        </div>
+        {scrollMeta ? null : metadata}
         {footer}
       </AfterComposerTextSlot>
     </div>

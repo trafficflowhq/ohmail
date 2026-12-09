@@ -6,6 +6,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.security.MessageDigest
 
 const val APP_HOST = "appassets.androidplatform.net"
 const val APP_ORIGIN = "https://$APP_HOST"
@@ -19,7 +20,8 @@ const val DOOR_PATH = "${SHELL_PREFIX}door.html"
  * under `shell/`, listed by name in `shell/shell.manifest.json`, served under one https origin.
  * Everything else is answered here, natively, with an empty 403 and counted: another host, another
  * path, a file the manifest does not list, a method other than GET. Nothing is fetched from the
- * network, and the page's policy (the manifest's `csp`) is sent as a header with every file.
+ * network, and the page's policy (the manifest's `csp`) is sent as a header with every file. A file is served only
+ * when its bytes hash to the SHA-256 the manifest names for it, checked once per file per process.
  */
 class AssetDoor(private val context: Context) {
   private val manifest: JSONObject? by lazy {
@@ -29,6 +31,9 @@ class AssetDoor(private val context: Context) {
       null
     }
   }
+
+  /** The files whose bytes were read and matched their manifest hash in this process. */
+  private val verified = java.util.Collections.synchronizedSet(HashSet<String>())
 
   /** The page's policy as the build wrote it, or null when the build carries no shell. */
   val csp: String? get() = manifest?.optString("csp")?.takeIf { it.isNotEmpty() }
@@ -45,6 +50,15 @@ class AssetDoor(private val context: Context) {
       context.assets.open("shell/$name").use { it.readBytes() }
     } catch (e: Exception) {
       return refuse()
+    }
+    if (!verified.contains(name)) {
+      val want = manifest?.optJSONObject("files")?.optString(name) ?: return refuse()
+      val got = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+      if (got != want) {
+        ShellRuntime.count("assetHashRefused")
+        return refuse()
+      }
+      verified.add(name)
     }
     val headers = mapOf(
       "Content-Security-Policy" to "$policy; frame-ancestors 'none'",

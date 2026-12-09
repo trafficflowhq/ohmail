@@ -56,6 +56,7 @@ function rowOf(record: CalendarEventRecord): InvitationRow {
       day: "2026-11-18",
     },
     recordId: record.id,
+    updatedAt: record.updatedAt,
     title: record.title,
     day: "2026-11-18",
     organizer: "Marco",
@@ -133,7 +134,46 @@ describe("an answer to an invitation", () => {
       seq: null,
     }));
     const outcome = await pressAnswer(port, rowOf(record), "accepted");
-    expect(outcome).toMatchObject({ pressed: true, verdict: { kind: "refused" }, say: "fault.stale" });
+    expect(outcome).toMatchObject({ pressed: true, verdict: { kind: "refused" }, say: "fault.answerStale" });
+  });
+
+  it("uses the invitation row's reviewed day and series revisions", async () => {
+    const occurrence = String(Date.UTC(2026, 10, 18, 9));
+    const master = invitation("series", "20261118");
+    const child = invitation("rescheduled", "20261125", { recurrenceId: occurrence });
+    const sent: CalendarAct[] = [];
+    const { port, store } = await portOver([master, child], async (act, key) => {
+      sent.push(act);
+      return taken(key);
+    });
+    const row = {
+      ...rowOf(child),
+      ref: { ...rowOf(child).ref, event: master.id },
+      updatedAt: child.updatedAt,
+      seriesUpdatedAt: master.updatedAt,
+    };
+    await pressAnswer(port, row, "accepted");
+    expect(sent[0]).toMatchObject({
+      eventId: child.id,
+      base: `${child.updatedAt}/${master.updatedAt}`,
+      scope: { kind: "occurrence", at: occurrence },
+    });
+    const changed = new Date(Date.parse(child.updatedAt) + 1000).toISOString();
+    await store.applyChanges([
+      {
+        type: "calendar_event",
+        op: "update",
+        id: child.id,
+        entity: { ...child, updatedAt: changed },
+        seq: 9,
+        updatedAt: changed,
+      },
+    ]);
+    expect(await pressAnswer(port, row, "tentative")).toMatchObject({
+      pressed: false,
+      say: "refusal.changed",
+    });
+    expect(sent).toHaveLength(1);
   });
 
   it("says our server's refusal by its own word", async () => {

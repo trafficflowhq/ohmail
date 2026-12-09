@@ -1,9 +1,11 @@
-import type { Page } from "@playwright/test";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import type { Locator, Page } from "@playwright/test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import frameDe from "../../messages/frame.de.json" with { type: "json" };
 import de from "../../messages/write.de.json" with { type: "json" };
 import en from "../../messages/write.en.json" with { type: "json" };
+import type { ComposeFields, MailSend } from "@ohmail/app-logic/writing/compose";
 import { chromium } from "../support/browser-page.js";
+import { openPlacesPage } from "./places-pages.js";
 import { replyControlsPage } from "./reply-controls-page.js";
 import { writeStatesPage } from "./write-states.mjs";
 
@@ -220,6 +222,7 @@ for (const { width, height, zoom, face, modes } of [
     it(`keeps the writing tools and caret visible in a long ${mode} at ${width}x${height} on ${face}`, async () => {
       const phone = width === 390;
       const page = await browser!.newPage({ viewport: { width, height }, hasTouch: phone });
+      page.setDefaultTimeout(5_000);
       try {
         await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
         const params = new URLSearchParams({
@@ -298,9 +301,15 @@ for (const { width, height, zoom, face, modes } of [
         expect((await marks.boundingBox())!.y).toBeCloseTo(toolbarTop, 0);
         const body = page.locator(".oh-composer-scroll");
         expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-        expect(await body.getByRole("textbox", { name: en.write.signature.label }).count()).toBe(1);
+        const signature = page.getByRole("button", { name: en.write.signature.editName, exact: true });
+        expect(await signature.count()).toBe(1);
+        expect(await signature.getAttribute("aria-expanded")).toBe("false");
         if (mode !== "new") {
-          expect(await body.getByRole("button", { name: en.write.history.show }).count()).toBe(1);
+          const history = page
+            .locator(".oh-composer-meta")
+            .getByRole("button", { name: en.write.history.show });
+          expect(await history.count()).toBe(1);
+          expect(await history.getAttribute("aria-expanded")).toBe("false");
         }
         if (phone && height === 844) {
           for (const room of [400, 260, 190]) {
@@ -326,6 +335,14 @@ for (const { width, height, zoom, face, modes } of [
             }),
           ).toBe(true);
         }
+        if (phone && height === 844) {
+          await page.evaluate((h) => {
+            Object.defineProperty(visualViewport!, "height", { configurable: true, get: () => h });
+            visualViewport!.dispatchEvent(new Event("resize"));
+          }, height);
+        }
+        await signature.press("Enter", { timeout: 5_000 });
+        expect(await body.getByRole("textbox", { name: en.write.signature.label }).count()).toBe(1);
       } finally {
         await page.close();
       }
@@ -493,7 +510,16 @@ it("edits, previews and saves signature links and formatting for a new letter", 
     await page.reload();
     expect(await editor.evaluate(markup)).toEqual(expected);
     await page.goto(`${ORIGIN}/?state=draft&device=phone`);
-    expect(await page.locator(".oh-composer-signed .oh-lettertext").evaluate(markup)).toEqual(expected);
+    const edit = page.getByRole("button", { name: en.write.signature.editFormattedName, exact: true });
+    const words = await editor.textContent();
+    expect(await edit.getAttribute("aria-expanded")).toBe("false");
+    expect(await page.locator(".oh-composer-sigwords").textContent()).toContain("Workshop");
+    await edit.click();
+    const field = page.getByRole("textbox", { name: en.write.signature.label, exact: true });
+    expect(await field.evaluate((element) => element === element.ownerDocument.activeElement)).toBe(true);
+    expect(await field.textContent()).toContain("Workshop");
+    expect(await field.locator("a,strong,em,ul").count()).toBe(0);
+    expect(await page.locator(".oh-lettertext[contenteditable=true]").textContent()).toBe(words);
   } finally {
     await page.close();
   }
@@ -654,38 +680,58 @@ it("keeps a typing line, the refusal and the reply's controls above a keyboard w
           Math.max(caret.left - 2, box.left + 2),
           caret.top + caret.height / 2,
         );
-        return (
-          caret.height > 0 &&
-          caret.top >= Math.max(box.top, scroll.top) - 1 &&
-          caret.bottom <= Math.min(box.bottom, scroll.bottom) + 1 &&
-          el.contains(hit)
-        );
+        const hitEditor = el.contains(hit);
+        return {
+          visible:
+            caret.height > 0 &&
+            caret.top >= Math.max(box.top, scroll.top) - 1 &&
+            caret.bottom <= Math.min(box.bottom, scroll.bottom) + 1 &&
+            hitEditor,
+          caret: [caret.top, caret.bottom],
+          editor: [box.top, box.bottom],
+          scroll: [scroll.top, scroll.bottom],
+          hitEditor,
+        };
       });
-    const reachable = (locator: typeof foot) =>
+    const unreachable = (locator: typeof foot) =>
       locator.evaluateAll((all) =>
-        all.every((el) => {
+        all.flatMap((el) => {
           const r = el.getBoundingClientRect();
-          return (
-            r.height > 0 && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
-          );
+          const x = r.x + r.width / 2;
+          const y = r.y + r.height / 2;
+          const hit = document.elementFromPoint(x, y);
+          return r.height > 0 && el.contains(hit)
+            ? []
+            : [
+                {
+                  name: el.getAttribute("aria-label") ?? el.textContent,
+                  y,
+                  height: r.height,
+                  hit: hit?.className,
+                },
+              ];
         }),
       );
 
     await resize(105);
-    await expect.poll(typingLine, { timeout: 1800 }).toBe(true);
-    expect(await reachable(send)).toBe(true);
+    await expect.poll(typingLine, { timeout: 1800 }).toMatchObject({ visible: true });
+    expect(await unreachable(send)).toEqual([]);
 
     await resize(844);
     const action = (await send.boundingBox())!;
     await page.mouse.click(action.x + action.width / 2, action.y + action.height / 2);
     const refusal = page.getByText(/Too long to send/);
     await refusal.waitFor();
+    // Tap back into the text to reopen the keyboard after pressing Send.
+    await editor.focus();
+    await editor.press("ControlOrMeta+End");
     for (const room of [260, 190]) {
       await resize(room);
-      await expect.poll(typingLine, { timeout: 1800 }).toBe(true);
-      expect(await reachable(foot.locator("button")), `the reply's controls at ${room}`).toBe(true);
-      expect(await reachable(refusal), `the refusal at ${room}`).toBe(true);
-      expect(await reachable(send), `Send at ${room}`).toBe(true);
+      await expect.poll(typingLine, { timeout: 1800 }).toMatchObject({ visible: true });
+      expect(await foot.locator("button").count()).toBeGreaterThan(0);
+      expect(await unreachable(foot.locator("button")), `the reply's controls at ${room}`).toEqual([]);
+      expect(await unreachable(refusal), `the refusal at ${room}`).toEqual([]);
+      expect(await unreachable(send), `Send at ${room}`).toEqual([]);
     }
   } finally {
     await page.close();
@@ -1353,6 +1399,7 @@ it.each([
       await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
       await page.goto(`${ORIGIN}/?state=draft&device=${device}`);
       await page.locator('html[data-ready="1"]').waitFor();
+      await page.getByRole("button", { name: en.write.signature.editName, exact: true }).click();
       const remove = page.getByRole("button", { name: en.write.signature.remove, exact: true });
       await remove.focus();
 
@@ -1486,4 +1533,539 @@ it("leaves the conversation where the person scrolled it when the open reply's w
   } finally {
     await page.close();
   }
+}, 30_000);
+
+describe("editing and scheduling in Write", () => {
+  const words = en.write;
+  async function inWrite(
+    run: (page: Page) => Promise<void>,
+    { width = 1440, reply = false, draft = false, query = "" } = {},
+  ) {
+    const phone = width === 390;
+    const page = await browser!.newPage({ viewport: { width, height: 844 }, hasTouch: phone });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.goto(
+        `${ORIGIN}/?state=${draft ? "draft" : "blank"}&device=${phone ? "phone" : "desktop"}${reply ? "&inline=reply&long-quote" : ""}${query}`,
+      );
+      await page.locator('html[data-ready="1"]').waitFor();
+      await run(page);
+    } finally {
+      await page.close();
+    }
+  }
+
+  const editorOf = (page: Page) => page.locator(".oh-lettertext[contenteditable=true]");
+  const focused = (page: Page) => page.locator(":focus");
+  const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+  async function writeLinkLabel(page: Page) {
+    await editorOf(page).click();
+    await page.keyboard.insertText("Read the workshop");
+    for (const _ of "workshop") await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("ControlOrMeta+k");
+    return page.getByRole("textbox", { name: words.link.field });
+  }
+
+  it("updates the whole existing link with Enter after an inline refusal", async () => {
+    await inWrite(async (page) => {
+      const address = await writeLinkLabel(page);
+      const apply = button(page, words.link.apply);
+      const editor = editorOf(page);
+      const link = editor.getByRole("link", { name: "workshop", exact: true });
+      const first = "https://example.org/first";
+      const corrected = "https://example.org/corrected";
+      await address.fill(first);
+      await apply.click();
+      expect(await link.getAttribute("href")).toBe(first);
+      await page.keyboard.press("ArrowRight");
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ControlOrMeta+k");
+      expect(await address.inputValue({ timeout: 2000 })).toBe(first);
+      await address.fill("file:///notes");
+      await apply.click();
+      expect(await page.getByText(words.link.refused, { exact: true }).isVisible()).toBe(true);
+      expect(await link.getAttribute("href")).toBe(first);
+      await address.fill(corrected);
+      await page.keyboard.press("Enter");
+      expect(await address.count()).toBe(0);
+      expect(await link.getAttribute("href")).toBe(corrected);
+      expect(await editor.textContent()).toBe("Read the workshop");
+    });
+  });
+
+  it.each(["Enter", "Apply"])(
+    "normalizes a bare link destination and refuses an unsupported scheme through %s",
+    async (action) => {
+      await inWrite(async (page) => {
+        const address = await writeLinkLabel(page);
+        const submit =
+          action === "Enter"
+            ? () => page.keyboard.press("Enter")
+            : () => button(page, words.link.apply).click();
+        await address.fill("file:///notes");
+        await submit();
+        expect(await page.getByText(words.link.refused, { exact: true }).isVisible()).toBe(true);
+        await address.fill("example.org/workshop");
+        await submit();
+        expect(await address.count()).toBe(0);
+        expect(await editorOf(page).getByRole("link", { name: "workshop" }).getAttribute("href")).toBe(
+          "https://example.org/workshop",
+        );
+      });
+    },
+  );
+
+  it.each([
+    [1440, "Edit"],
+    [1440, "Reset"],
+    [390, "Edit"],
+    [390, "Reset"],
+  ] as const)("reveals the quote caret at %ipx after %s", async (width, action) => {
+    await inWrite(
+      async (page) => {
+        const editor = editorOf(page);
+        await editor.click();
+        await page.keyboard.insertText("The reply stays here.");
+        await button(page, words.history.show).click();
+        const quote = editor.locator(".write-history-block");
+        await quote.waitFor();
+        const port = page.locator(".rd-reply .oh-composer-scroll");
+        const toEnd = () =>
+          port.evaluate((el) => {
+            el.scrollTop = el.scrollHeight;
+          });
+        const press = async (name: string) => {
+          const control = button(page, name);
+          if (width === 390) await control.tap();
+          else await control.click();
+        };
+        if (action === "Reset") {
+          await press(words.history.edit);
+          await page.keyboard.insertText("Temporary words. ");
+          expect(await quote.textContent()).toContain("Temporary words.");
+        }
+        await toEnd();
+        expect(await port.evaluate((el) => el.scrollTop)).toBeGreaterThan(300);
+        await press(action);
+        await expect
+          .poll(() =>
+            quote.evaluate((el) => {
+              const selection = document.getSelection();
+              if (!selection?.isCollapsed || !el.contains(selection.focusNode)) return false;
+              const caret = selection.getRangeAt(0).getBoundingClientRect();
+              const scrollport = el.closest(".oh-composer-scroll")!.getBoundingClientRect();
+              return caret.height > 0 && caret.top >= scrollport.top && caret.bottom <= scrollport.bottom;
+            }),
+          )
+          .toBe(true);
+        expect(await editor.textContent()).toContain("The reply stays here.");
+        if (action === "Reset") expect(await quote.textContent()).not.toContain("Temporary words.");
+      },
+      { width, reply: true },
+    );
+  });
+
+  async function writeAtEmojiCaret(page: Page) {
+    const editor = editorOf(page);
+    await editor.click();
+    await page.keyboard.insertText("Hello world");
+    const caret = await editor
+      .locator("p")
+      .first()
+      .evaluate((line) => {
+        const range = document.createRange();
+        range.setStart(line.firstChild!, "Hello ".length);
+        range.collapse(true);
+        const rect = range.getBoundingClientRect();
+        return { x: rect.left, y: rect.top + rect.height / 2 };
+      });
+    await page.mouse.click(caret.x, caret.y);
+    await expect.poll(() => page.evaluate(() => document.getSelection()?.anchorOffset)).toBe("Hello ".length);
+    return editor;
+  }
+
+  async function openEmojiByKeyboard(page: Page) {
+    const trigger = button(page, words.marks.emoji);
+    for (let step = 0; step < 12 && !(await trigger.and(focused(page)).count()); step++) {
+      await page.keyboard.press("Tab");
+    }
+    expect(await trigger.and(focused(page)).count()).toBe(1);
+    await page.keyboard.press("Enter");
+    return trigger;
+  }
+
+  it("chooses an emoji from another row by keyboard and restores focus on insert and Escape", async () => {
+    await inWrite(async (page) => {
+      const editor = await writeAtEmojiCaret(page);
+      const trigger = await openEmojiByKeyboard(page);
+      expect(await focused(page).getAttribute("aria-label")).toBe("smile");
+      await page.keyboard.press("ArrowRight");
+      expect(await focused(page).getAttribute("aria-label")).toBe("grin");
+      await page.keyboard.press("ArrowDown");
+      expect(await focused(page).getAttribute("aria-label")).toBe("party");
+      await page.keyboard.press("End");
+      expect(await focused(page).getAttribute("aria-label")).toBe("seedling");
+      await page.keyboard.press("Enter");
+      await expect.poll(() => editor.and(focused(page)).count()).toBe(1);
+      expect(await editor.textContent()).toBe("Hello 🌱world");
+      await trigger.press("Enter");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Escape");
+      expect(await trigger.and(focused(page)).count()).toBe(1);
+    });
+  });
+
+  it("takes keyboard focus for Emoji on a phone and leaves it in the editor on a tap", async () => {
+    await inWrite(
+      async (page) => {
+        const editor = editorOf(page);
+        await editor.click();
+        await page.keyboard.insertText("Hello");
+        const trigger = button(page, words.marks.emoji);
+        const menu = page.getByRole("menu", { name: words.marks.emoji });
+        const smile = menu.getByRole("menuitem", { name: "smile", exact: true });
+
+        await trigger.tap();
+        expect(await menu.isVisible()).toBe(true);
+        expect(await menu.getByRole("menuitem").and(focused(page)).count()).toBe(0);
+        await smile.tap();
+        await expect.poll(() => editor.and(focused(page)).count()).toBe(1);
+        expect(await editor.textContent()).toBe("Hello🙂");
+
+        await openEmojiByKeyboard(page);
+        expect(await smile.and(focused(page)).count()).toBe(1);
+        await page.keyboard.press("Escape");
+        expect(await trigger.and(focused(page)).count()).toBe(1);
+      },
+      { width: 390 },
+    );
+  });
+
+  it("undoes and redoes two quick emoji choices independently of the rest of the letter", async () => {
+    await inWrite(async (page) => {
+      const editor = await writeAtEmojiCaret(page);
+      const trigger = await openEmojiByKeyboard(page);
+      await page.getByLabel("heart", { exact: true }).press("Enter");
+      await trigger.press("Enter");
+      await page.getByLabel("seedling", { exact: true }).press("Enter");
+      await expect.poll(() => editor.and(focused(page)).count()).toBe(1);
+      expect(await editor.textContent()).toBe("Hello ❤️🌱world");
+      for (const [key, value] of [
+        ["ControlOrMeta+z", "Hello ❤️world"],
+        ["ControlOrMeta+z", "Hello world"],
+        ["ControlOrMeta+Shift+z", "Hello ❤️world"],
+        ["ControlOrMeta+Shift+z", "Hello ❤️🌱world"],
+      ]) {
+        await page.keyboard.press(key!);
+        expect(await editor.textContent()).toBe(value);
+      }
+    });
+  });
+
+  it("reopens narrow composer More immediately after escaping by keyboard", async () => {
+    await inWrite(
+      async (page) => {
+        const toolbar = page.getByRole("toolbar", { name: words.verbs });
+        const more = toolbar.getByRole("button", { name: "More", exact: true });
+        await more.press("Enter", { timeout: 5000 });
+        const menu = page.getByRole("menu", { name: "More", exact: true });
+        expect(await menu.getByRole("menuitem", { name: words.later.verb }).and(focused(page)).count()).toBe(
+          1,
+        );
+        await page.keyboard.press("ArrowDown");
+        expect(
+          await menu
+            .getByRole("menuitem", { name: /Keyboard shortcuts/ })
+            .and(focused(page))
+            .count(),
+        ).toBe(1);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Enter");
+        expect(await menu.isVisible()).toBe(true);
+        await page.setViewportSize({ width: 1440, height: 844 });
+        await expect.poll(() => menu.count()).toBe(0);
+        expect(
+          await toolbar.getByRole("button", { name: words.send, exact: true }).and(focused(page)).count(),
+        ).toBe(1);
+      },
+      { width: 930, draft: true, query: "&help&resize" },
+    );
+  });
+
+  it.each([false, true])(
+    "reopens held Drafts More by keyboard on a narrow screen (touch %s)",
+    async (hasTouch) => {
+      const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch });
+      try {
+        await openPlacesPage(
+          page,
+          `screen=drafts&state=held-reader&open=draft-nadja&device=${hasTouch ? "phone" : "desktop"}`,
+        );
+        const more = page
+          .getByRole("toolbar", { name: "A send not confirmed" })
+          .getByRole("button", { name: "More", exact: true });
+        await more.press("Enter", { timeout: 5000 });
+        const menu = page.getByRole("menu", { name: "More", exact: true });
+        expect(await menu.getByRole("menuitem", { name: /It was sent/ }).count()).toBe(1);
+        await page.keyboard.press("ArrowDown");
+        expect(await menu.getByRole("menuitem").and(focused(page)).count()).toBe(1);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Enter");
+        expect(await menu.isVisible()).toBe(true);
+      } finally {
+        await page.close();
+      }
+    },
+  );
+
+  it("moves Send later into and out of an already open More menu as Write resizes", async () => {
+    await inWrite(
+      async (page) => {
+        const toolbar = page.getByRole("toolbar", { name: words.verbs });
+        const later = toolbar.getByRole("button", { name: words.later.verb });
+        expect(await later.isVisible()).toBe(true);
+        await toolbar.getByRole("button", { name: "More", exact: true }).click({ timeout: 5000 });
+        const menu = page.getByRole("menu", { name: "More", exact: true });
+        const overflowLater = menu.getByRole("menuitem", { name: words.later.verb });
+        expect(await overflowLater.count()).toBe(0);
+        await page.setViewportSize({ width: 930, height: 620 });
+        await expect.poll(() => later.isVisible()).toBe(false);
+        await expect.poll(() => overflowLater.isVisible()).toBe(true);
+        await overflowLater.click({ trial: true });
+        await overflowLater.focus();
+        await page.setViewportSize({ width: 1440, height: 844 });
+        await expect.poll(() => later.isVisible()).toBe(true);
+        await expect.poll(() => overflowLater.count()).toBe(0);
+        expect(await menu.getByRole("menuitem").and(focused(page)).count()).toBe(1);
+      },
+      { draft: true, query: "&detach&resize&help" },
+    );
+  });
+});
+
+const address = "studio@example.invalid";
+const other = "workshop@example.invalid";
+const mailboxName = "Neighbourhood Workshops and Studio Programmes";
+
+async function draft(width: number, test: (page: Page) => Promise<void>, mailbox?: string) {
+  const phone = width === 390;
+  const page = await browser!.newPage({ viewport: { width, height: 900 }, hasTouch: phone });
+  try {
+    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+    const query = new URLSearchParams({ device: phone ? "phone" : "desktop", "save-draft": "" });
+    if (mailbox) query.set("mailbox-name", mailbox);
+    await page.goto(`${ORIGIN}/?${query}`);
+    await ready(page);
+    await test(page);
+  } finally {
+    await page.close();
+  }
+}
+
+async function ready(page: Page) {
+  await page.locator('html[data-ready="1"]').waitFor();
+}
+
+const field = (page: Page, row: string) => page.getByRole("group", { name: row, exact: true });
+const chip = (page: Page, row: string, name = address) =>
+  field(page, row).getByRole("button", { name, exact: true });
+const input = (page: Page, row: string) => field(page, row).getByRole("combobox");
+const more = (page: Page) => page.getByRole("button", { name: "Cc Bcc", exact: true });
+const focused = (control: Locator) => control.evaluate((el) => el === document.activeElement);
+
+async function commit(page: Page, row: string, value: string) {
+  const entry = input(page, row);
+  await entry.fill(value);
+  await entry.press("Enter");
+}
+
+async function paste(entry: Locator, value: string) {
+  await entry.evaluate((el, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    el.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+  }, value);
+}
+
+it("fits the named sender and Draft at desktop widths after reopening", async () => {
+  for (const width of [1440, 930, 977, 1003]) {
+    await draft(
+      width,
+      async (page) => {
+        const subject = page.getByRole("textbox", { name: "Subject" });
+        await subject.fill("Workshop plans");
+        await page.locator(".tiptap").fill("Please bring the plans.");
+        for (const reopened of [false, true]) {
+          if (reopened) {
+            await page.reload();
+            await ready(page);
+            expect(await subject.inputValue()).toBe("Workshop plans");
+          }
+          const row = page.locator('[data-line="from"]');
+          const tag = row.getByText(mailboxName, { exact: true });
+          const stamp = row.getByText("Draft", { exact: true });
+          const boxes = await Promise.all([tag.boundingBox(), stamp.boundingBox(), row.boundingBox()]);
+          const [name, status, from] = boxes.map((box) => box!);
+          const context = `${width} px, ${reopened ? "reopened" : "before reopening"}`;
+          expect.soft(await tag.evaluate((el) => el.scrollWidth <= el.clientWidth), context).toBe(true);
+          expect.soft(status.x + status.width, context).toBeLessThanOrEqual(from.x + from.width + 1);
+          if (width === 1440) {
+            expect.soft(status.x, context).toBeGreaterThanOrEqual(name.x + name.width);
+            expect.soft(Math.abs(status.y - name.y), context).toBeLessThan(name.height);
+          } else {
+            expect.soft(status.y, context).toBeGreaterThanOrEqual(name.y + name.height);
+          }
+        }
+      },
+      mailboxName,
+    );
+  }
+}, 45_000);
+
+it.each([1440, 390])(
+  "keeps one chip per recipient after typing, pasting and reopening at %i px",
+  async (width) => {
+    await draft(width, async (page) => {
+      await more(page).click();
+      await commit(page, "To", address);
+      await commit(page, "To", address);
+      expect(await chip(page, "To").count()).toBe(1);
+      const to = input(page, "To");
+      await to.focus();
+      await paste(to, `Studio <${address.toUpperCase()}>; ${address}`);
+      expect(
+        await field(page, "To")
+          .getByRole("button", { name: /remove/i })
+          .count(),
+      ).toBe(1);
+      await commit(page, "Bcc", other);
+      await commit(page, "Bcc", other);
+      const bcc = input(page, "Bcc");
+      await bcc.focus();
+      await paste(bcc, `${other}, ${other.toUpperCase()}, still typing`);
+      expect(await bcc.inputValue()).toBe("still typing");
+      expect(await chip(page, "Bcc", other).count()).toBe(1);
+      expect(
+        await field(page, "Bcc").getByRole("button", { name: other.toUpperCase(), exact: true }).count(),
+      ).toBe(0);
+      // Reopen a draft saved with duplicate chips by an earlier version.
+      await page.evaluate(
+        ({ address, other }) => {
+          const saved = JSON.parse(sessionStorage.getItem("test-draft")!) as ComposeFields;
+          saved.to = `${address.toUpperCase()}, ${saved.to}`;
+          saved.bcc = `${other}, ${saved.bcc}`;
+          sessionStorage.setItem("test-draft", JSON.stringify(saved));
+        },
+        { address, other },
+      );
+      await page.reload();
+      await ready(page);
+      expect(await chip(page, "To", address.toUpperCase()).count()).toBe(1);
+      expect(await chip(page, "To").count()).toBe(0);
+      expect(await chip(page, "Bcc", other).count()).toBe(1);
+      expect(await bcc.inputValue()).toBe("still typing");
+    });
+  },
+  30_000,
+);
+
+it.each([1440, 390])(
+  "warns about a visible blind-copy recipient and moves them to Bcc at %i px",
+  async (width) => {
+    await draft(width, async (page) => {
+      await more(page).click();
+      await commit(page, "To", other);
+      await commit(page, "Cc", address);
+      await commit(page, "Bcc", address.toUpperCase());
+      expect(await page.getByRole("status").filter({ hasText: "still visible in To or Cc" }).count()).toBe(1);
+      await page.getByRole("button", { name: "Move to Bcc only." }).press("Enter");
+      expect(await chip(page, "Cc").count()).toBe(0);
+      expect(await input(page, "Bcc").evaluate((el) => el === document.activeElement)).toBe(true);
+      await page.getByRole("textbox", { name: "Subject" }).fill("Workshop plans");
+      await page.locator(".tiptap").fill("Please bring the plans.");
+      await page.getByRole("button", { name: "Send", exact: true }).click();
+      await page.waitForFunction(() => sessionStorage.getItem("test-send") !== null);
+      const sent = await page.evaluate(
+        () => JSON.parse(sessionStorage.getItem("test-send") ?? "null") as MailSend,
+      );
+      expect(sent.cc?.length ?? 0).toBe(0);
+      expect(sent.to?.some(({ address }) => address === other)).toBe(true);
+      expect(sent.to?.some((p) => p.address.toLowerCase() === address)).toBe(false);
+      expect(sent.bcc?.some((p) => p.address.toLowerCase() === address)).toBe(true);
+    });
+  },
+  30_000,
+);
+
+it.each([1440, 390])(
+  "can send after moving the only To recipient to Bcc at %i px",
+  async (width) => {
+    await draft(width, async (page) => {
+      await more(page).click();
+      await commit(page, "To", address);
+      await commit(page, "Bcc", address.toUpperCase());
+      await page.getByRole("textbox", { name: "Subject" }).fill("Workshop plans");
+      await page.locator(".tiptap").fill("Please bring the plans.");
+      const send = page.getByRole("button", { name: "Send", exact: true });
+      expect(await send.isEnabled()).toBe(true);
+
+      await page.getByRole("button", { name: "Move to Bcc only." }).press("Enter");
+      expect(await chip(page, "To").count()).toBe(0);
+      expect(await focused(input(page, "Bcc"))).toBe(true);
+      expect(await send.isEnabled()).toBe(true);
+      await input(page, "To").fill("unfinished");
+      expect(await send.isEnabled()).toBe(false);
+      await input(page, "To").fill("");
+      expect(await send.isEnabled()).toBe(true);
+      await send.click();
+      await page.waitForFunction(() => sessionStorage.getItem("test-send") !== null);
+      const sent = await page.evaluate(
+        () => JSON.parse(sessionStorage.getItem("test-send") ?? "null") as MailSend,
+      );
+      expect(sent.to).toEqual([]);
+      expect(sent.cc).toEqual([]);
+      expect(sent.bcc?.some((p) => p.address.toLowerCase() === address)).toBe(true);
+    });
+  },
+  30_000,
+);
+
+it.each([1440, 390])(
+  "keeps the moved chip focused through two Alt+Down presses at %i px",
+  async (width) => {
+    await draft(width, async (page) => {
+      await more(page).click();
+      await commit(page, "To", address);
+      await chip(page, "To").press("Alt+ArrowDown");
+      expect(await focused(chip(page, "Cc"))).toBe(true);
+      await page.keyboard.press("Alt+ArrowDown");
+      expect(await focused(chip(page, "Bcc"))).toBe(true);
+      await page.keyboard.press("Delete");
+      expect(await chip(page, "Bcc").count()).toBe(0);
+      expect(await focused(input(page, "Bcc"))).toBe(true);
+
+      // The same address may already have a visible role in the destination.
+      await commit(page, "To", address.toUpperCase());
+      await commit(page, "Cc", address);
+      await commit(page, "Cc", other);
+      await chip(page, "To", address.toUpperCase()).press("Alt+ArrowDown");
+      expect(await focused(chip(page, "Cc"))).toBe(true);
+      expect(await chip(page, "Cc", address.toUpperCase()).count()).toBe(0);
+      expect(await chip(page, "Cc", other).count()).toBe(1);
+    });
+  },
+  30_000,
+);
+
+it("continues from Cc after opening the copy rows with Enter on a phone", async () => {
+  await draft(390, async (page) => {
+    await commit(page, "To", address);
+    await input(page, "To").press("Tab");
+    expect(await focused(more(page))).toBe(true);
+    await page.keyboard.press("Enter");
+    expect(await focused(input(page, "Cc"))).toBe(true);
+    await page.keyboard.press("Tab");
+    expect(await focused(input(page, "Bcc"))).toBe(true);
+  });
 }, 30_000);

@@ -951,6 +951,21 @@ describe("the precedence ladder", () => {
     expect(s.key).toBe("importing");
   });
 
+  it("does not report previously stored mail as progress for a new mailbox", () => {
+    const state = deriveMailState(inputs({
+      mailboxes: [
+        mailbox({ id: "existing", lastSyncAt: new Date(NOW - 60_000).toISOString(),
+          initialImportCompletedAt: new Date(NOW - 30_000).toISOString() }),
+        mailbox({ id: "new", lastSyncAt: null, initialImportCompletedAt: null }),
+      ],
+      mirrored: 300,
+      growth: seedGrowth(300),
+    }));
+    expect(state.key).toBe("importing");
+    expect(state.count).toBe(0);
+    expect(state.total).toBeNull();
+  });
+
   /* ────────────────────────────────────────────────────────────────────────────────────────
      THE FLOOR IS BOUNDED — a stamp that never lands must not become a permanent sentence.
 

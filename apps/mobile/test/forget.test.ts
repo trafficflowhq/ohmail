@@ -1163,42 +1163,7 @@ describe("the claims, held to the code", () => {
     expect(superseded).toContain('next.k === "on"');
   });
 
-  it("the pane does not print \"removes the registration\" beside \"the row remains\"", () => {
-    // Two claims about the same act, on the same screen, saying opposite things. The hint is a
-    // CLAIM about what turning wakes off does; `row_remains` is the state saying that is exactly
-    // what did not happen. Whichever is right, both cannot be shown.
-    const settings = read("../app/settings.tsx");
-    expect(settings).toMatch(/wake\.state\.k === "off" && wake\.state\.reason === "row_remains"/);
-    const hintAt = settings.indexOf("Copy.wakeDistributorNoneHint");
-    const guardAt = settings.indexOf('wake.state.reason === "row_remains"');
-    expect(guardAt).toBeGreaterThan(-1);
-    expect(hintAt, "the guard must sit in front of the hint").toBeGreaterThan(guardAt);
-  });
 
-  it("the forget failure is held by the SCREEN, not by the row it removes", () => {
-    // A partial forget removes the credential first, so the row is gone from `conn.profiles`
-    // before the outcome arrives: a `useState` in `ProfileRow` was a setState into a tree that
-    // no longer existed, and the only notice that mail was still on the phone was thrown away.
-    const screen = read("../app/servers.tsx");
-    // From `ProfileRow`'s declaration to the next top-level one — or to the end of the file when
-    // it is the last, which it now is. A brace-counting reader here would be a parser nobody
-    // asked for. The bound used to be REQUIRED to find a following function, because slicing to
-    // end-of-file would have swept in `AddPanel`, which legitimately held its own state; that
-    // component is gone (the door chooser it duplicated lives in `src/ui/Doors.tsx` now), so the
-    // hazard the bound existed for is gone with it and an absent bound is no longer a failure.
-    // A component added below ProfileRow later re-arms the tighter bound automatically.
-    const from = screen.indexOf("function ProfileRow(");
-    const next = screen.indexOf("\nfunction ", from + 1);
-    expect(from).toBeGreaterThan(-1);
-    const row = screen.slice(from, next === -1 ? screen.length : next);
-    expect(row, "the row component must exist").not.toBe("");
-    expect(row, "the row may not hold the failure it is about to be removed by")
-      .not.toMatch(/useState<string \| null>/);
-    expect(row).toContain("onForgetFailed(outcome.reason)");
-    // …and the screen renders it, above the list, where it survives the removal.
-    expect(screen).toMatch(/export default function ServersScreen[\s\S]*?useState<Refusal \| null>\(null\)/);
-    expect(screen).toContain("Copy.serversForgetFailed(sayRefusal(forgetFailure))");
-  });
 });
 
 describe("the install generation — deleting the app is a take-back on iOS too", () => {

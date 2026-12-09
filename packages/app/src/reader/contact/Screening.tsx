@@ -162,6 +162,13 @@ function ScreeningContact({
       onClose={onClose}
       screening={extras}
       organizerNote={organizerNote ? t(organizerNote.key, organizerNote.values) : undefined}
+      admittedNote={
+        sender.rules.some(
+          (r) => r.kind === "sender" && r.admittedThreadId !== undefined && r.personDecided !== true,
+        )
+          ? t("admittedThroughConversation")
+          : undefined
+      }
       subjectRule={
         person.onSender ? (
           <MenuItem icon="plus" onPress={() => setSubjectOpen(true)}>

@@ -83,6 +83,7 @@ function waitingRow(item: ScreenerWaitingItemWire, order: number, total: number)
     address: item.address, name: item.name, receivedAt: item.receivedAt, subject: item.subject,
     snippet: item.snippet, mailboxId: item.mailboxId, total, ...(item.marked ? { marked: true } : {}),
     ...(item.claimsOnly ? { claimsOnly: true } : {}),
+    ...(item.threadId ? { threadId: item.threadId } : {}),
   };
 }
 

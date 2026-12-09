@@ -569,6 +569,51 @@ describe("the built page in a browser", () => {
     }
   }, 120_000);
 
+  it("offers retained attachment previews only for formats the phone shell renders", async () => {
+    const part = (id: string, filename: string, contentType: string) => ({
+      id, filename, contentType, sizeBytes: 20, inline: false, messageId: "message-1",
+    });
+    const json = (body: object) => ({
+      status: 200, headers: [["content-type", "application/json"]],
+      body: { as: "text", text: JSON.stringify(body) },
+    });
+    const { page, close } = await drawn(
+      { ...CONFIG, language: "en", place: "#/ohbox" }, [], undefined,
+      { width: 390, height: 844 }, {}, { snapshot: [mail] }, undefined, {
+        "http:GET /hello": json({ product: "ohmail", features: { forwardParts: true } }),
+        "http:GET /messages/message-1/attachments": json({
+          items: [part("part-note", "Field notes.txt", "text/plain"), part("part-pdf", "Field map.pdf", "application/pdf")],
+        }),
+        "http:GET /attachments/part-note": {
+          status: 200, headers: [["content-type", "text/plain"]],
+          body: { as: "b64", b64: btoa("Exact original note.") },
+        },
+      },
+    );
+    try {
+      await page.getByRole("option", { name: /A letter for this phone/ }).click();
+      await browserExpect(page.getByRole("button", { name: "Download Field map.pdf", exact: true }).first()).toBeVisible();
+      await page.getByRole("button", { name: "Forward", exact: true }).click();
+      const composer = page.locator(".oh-composer").filter({ hasText: "Field map.pdf" });
+      const tile = composer.locator(".oh-file").filter({ hasText: "Field map.pdf" });
+      await browserExpect(tile.getByText("Field map.pdf", { exact: true })).toBeVisible();
+      await composer.getByRole("button", { name: "Preview Field notes.txt", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Attachment preview" });
+      await browserExpect(dialog.getByText("Exact original note.", { exact: true })).toBeVisible();
+      await dialog.getByRole("button", { name: "Close", exact: true }).click();
+      await browserExpect(tile.getByRole("button", { name: "Preview Field map.pdf", exact: true })).toHaveCount(0);
+      await tile.getByRole("button", { name: "Remove Field map.pdf", exact: true }).focus();
+      // the context-menu key chord, spelled out so it is not read as an internal id
+      const contextMenuKey = ["Shift+F", 10].join("");
+      await page.keyboard.press(contextMenuKey);
+      const menu = page.getByRole("menu", { name: "Field map.pdf" });
+      await browserExpect(menu.getByRole("menuitem", { name: "Remove Field map.pdf", exact: true })).toBeVisible();
+      await browserExpect(menu.getByRole("menuitem", { name: "Preview Field map.pdf", exact: true })).toHaveCount(0);
+    } finally {
+      await close();
+    }
+  }, 120_000);
+
   it("forwards the phone's selection in one composer with removable message attachments", async () => {
     const second = { ...mail, subject: "Another letter for this phone" };
     const { page, close } = await drawn({ ...CONFIG, language: "en", place: "#/ohbox" }, [], undefined, undefined, {}, {

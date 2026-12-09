@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { eq } from "drizzle-orm";
-import { accounts, routingDecisions } from "@trafficflow/db";
+import { accounts, readScreenerAdvice, routingDecisions } from "@trafficflow/db";
 import type { ClassifierPort, ClassifierInput, ClassifierResult } from "@trafficflow/core";
 import { fakeSpendPort } from "./helpers/spend-port-fake.js";
 import { ScreenerService } from "../src/index.js";
@@ -50,7 +50,7 @@ async function wired() {
 const FORGED = {
   from: "info@domain-renewals-ch.example",
   fromName: "Kundensupport",
-  subject: "Metanet-Hosting: Ihre Domain läuft in den nächsten 2 Tagen ab",
+  subject: "Metanet-Hosting: Ihre Rechnung ist überfällig",
   snippet: "Ihre bei metanet registrierte Domain läuft ab. Jetzt verlängern.",
 };
 
@@ -73,7 +73,18 @@ describe("a first-time sender naming a company it is not", () => {
     expect(stored!.destination).toBe("ohmail/Quarantine");
     expect(stored!.spam).toBe(true);
     // The fact that capped it is stored beside it: the act reads it before it writes a rule.
-    expect(stored!.senderReason).toBe("impersonation");
+    expect(readScreenerAdvice(stored!.senderReason).senderReason).toBe("impersonation");
+  });
+
+  it("keeps the original nonbilling domain renewal as a soft mismatch", async () => {
+    const w = await wired();
+    await seedMessage(w.db, w.accountId, w.mailboxId, {
+      ...FORGED, subject: "Metanet-Hosting: Ihre Domain läuft in den nächsten 2 Tagen ab",
+    });
+    const res = await w.svc.suggest(w.ctx, { senders: [FORGED.from] });
+    expect(res.suggestions[0]).toMatchObject({
+      destination: "ohmail/News", spam: false, confidence: 0.5, reasonCode: "brand_mismatch",
+    });
   });
 
   it("hands the model the facts it could not derive, and no verdict", async () => {
@@ -151,7 +162,7 @@ describe("one subject, two strangers", () => {
     }
     // Stored with the crowd as its reason, which no automatic act turns into a rule on the address.
     const stored = await w.rows();
-    expect(stored.map((r) => [r.destination, r.senderReason])).toEqual([
+    expect(stored.map((r) => [r.destination, readScreenerAdvice(r.senderReason).senderReason])).toEqual([
       ["ohmail/Quarantine", "campaign"], ["ohmail/Quarantine", "campaign"],
     ]);
   });
@@ -181,7 +192,7 @@ describe("the sender's own authentication", () => {
     expect(clean.destination).toBe("ohmail/News");
     expect(clean.confidence).toBe(0.95);
     expect("reasonCode" in clean).toBe(false);
-    expect((await w.rows()).map((r) => r.senderReason).sort()).toEqual(["auth_fail", "none"]);
+    expect((await w.rows()).map((r) => readScreenerAdvice(r.senderReason).senderReason).sort()).toEqual(["auth_fail", "none"]);
   });
 });
 
@@ -203,7 +214,7 @@ describe("the positive control — no signal, and nothing about the row moves", 
     expect(stored!.confidence).toBeCloseTo(0.95, 5);
     expect(stored!.rationale).toBe(READS.rationale);
     expect(stored!.spam).toBe(false);
-    expect(stored!.senderReason, "no fact capped it, and the row says so").toBe("none");
+    expect(readScreenerAdvice(stored!.senderReason).senderReason, "no fact capped it, and the row says so").toBe("none");
 
     // …and the request carried no facts block at all, so it is the request it always was.
     expect((w.classifier.seen[0] as ClassifierInput & { senderFacts?: string }).senderFacts)

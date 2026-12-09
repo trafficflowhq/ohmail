@@ -38,9 +38,6 @@ import { scheduledNotHereSentence, sendLaterOffered } from "../src/ui/standalone
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel: string): string => readFileSync(join(APP, rel), "utf8");
-const COMPOSER = read("src/ui/MessageActions.tsx");
-const SCHEDULED = read("app/scheduled.tsx");
-const WORLD = read("src/state/world.tsx");
 const PAIRING = read("src/net/pairing.ts");
 
 describe("send later, where an appointment can be kept and where it cannot", () => {
@@ -51,18 +48,6 @@ describe("send later, where an appointment can be kept and where it cannot", () 
     expect(sendLaterOffered({ standalone: true, forward: false, hasAttachments: false, filesKept: false })).toBe(false);
   });
 
-  it("THE ATTACHMENTS ARM — an attached reply keeps the appointment only where the door keeps its files", () => {
-    // A door that keeps no files (an older server, or no answer yet): the webapp's own withheld
-    // affordance; drop the attachments term from the predicate and this row reddens.
-    expect(sendLaterOffered({ standalone: false, forward: false, hasAttachments: true, filesKept: false })).toBe(false);
-    // A server that names its horizon, or the desktop host, keeps them (mail 0180): offered.
-    expect(sendLaterOffered({ standalone: false, forward: false, hasAttachments: true, filesKept: true })).toBe(true);
-    // Never on the standalone phone, whatever its answer says.
-    expect(sendLaterOffered({ standalone: true, forward: false, hasAttachments: true, filesKept: true })).toBe(false);
-    // …and the composer says WHY, only where attachments are the reason (each absence its own note).
-    expect(COMPOSER).toContain("{!w.standalone && !forward && attachments.length > 0 && filesKept?.kept !== true ? (");
-    expect(COMPOSER).toContain("{filesKept === null ? Copy.sendLaterUnavailable : Copy.sendLaterFilesNotHere}");
-  });
 
   it("THE PRE-EXISTING REASON is untouched — a forward wears no appointment on either door", () => {
     // A draft row stores no forward reference (§14). This was the only reason before and it is
@@ -71,43 +56,8 @@ describe("send later, where an appointment can be kept and where it cannot", () 
     expect(sendLaterOffered({ standalone: true, forward: true, hasAttachments: false, filesKept: true })).toBe(false);
   });
 
-  it("THE DOOR IS DERIVED FROM THE SESSION'S ORIGIN, in the layer that composes the session", () => {
-    /* `bootEngine` refuses a local engine handed any other address, so the origin IS the door's
-       identity — a second flag could disagree with it, and this is what keeps one from appearing. */
-    expect(PAIRING, "the connection layer derives the door from something other than the origin")
-      .toContain("standalone: profile.origin === LOCAL_ENGINE_ORIGIN");
-    /* AND THE WORLD CARRIES IT RATHER THAN RE-DERIVING IT. A second derivation in `state/` would
-       also be a state module reaching into `engine/` for the constant, which `privacy.test.ts`
-       refuses — the screens reach the network through the connection layer and nowhere else. */
-    expect(WORLD).toContain("standalone: session.standalone");
-    expect(WORLD, "the world reaches into the engine composition for the constant")
-      .not.toMatch(/from ["'][^"']*\/engine\/(?:boot|native)["']/);
-    /* AND THE EMPTY WORLD IS NOT THE STANDALONE ONE. `false` is the same answer a paired session
-       gives, which is the safe one: every surface that reads this withholds something. */
-    expect(WORLD).toContain("standalone: false");
-  });
 
-  it("THE COMPOSER withholds the button through that predicate, not through a bare forward check", () => {
-    expect(COMPOSER, "the composer decides for itself instead of asking the predicate")
-      .toContain("standalone: w.standalone, forward, hasAttachments: attachments.length > 0, filesKept: filesKept?.kept === true,");
-    expect(COMPOSER, "the Send later button is not gated on the predicate")
-      .toMatch(/const laterButton = laterOffered \?\s*\(\s*<Button\s+label=\{Copy\.sendLater\}/);
-    expect(COMPOSER).toContain("{sendButton}{laterButton}{closeButton}{doneButton}");
-    expect(COMPOSER).toContain("{closeButton}{laterButton}{doneButton}{sendButton}");
-    expect(COMPOSER).toContain("{laterOffered ? <SheetRow label={Copy.sendLater}");
-    expect(COMPOSER.match(/\blabel=\{Copy\.sendLater\}/g)).toHaveLength(2);
-  });
 
-  it("THE SENTENCE IS RENDERED in both places a person looks for the control", () => {
-    // The composer, where the button would have been — and only for the standalone reason: a
-    // forward's absence is a different fact and has its own note. The sentence is chosen by the
-    // phone's state: `scheduledNotHereSentence`, driven per state below.
-    expect(COMPOSER).toContain("scheduledNotHereSentence(w.mailboxes.organizer)");
-    expect(COMPOSER).toContain("w.standalone && !forward");
-    // And the Scheduled screen, which is where somebody goes looking for a scheduled message.
-    expect(SCHEDULED).toContain("scheduledNotHereSentence(w.mailboxes.organizer)");
-    expect(SCHEDULED).toContain("w.standalone");
-  });
 
   it("THE SENTENCE TELLS THE TRUTH PER STATE — organizing here, or reading what another install organizes", () => {
     // Organizing its own mailbox: the phone organizes only while ohmail runs.

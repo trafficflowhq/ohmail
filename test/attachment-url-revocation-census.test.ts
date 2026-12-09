@@ -61,12 +61,10 @@ const PINNED: Record<string, Role> = {
   // the engine holds the list, the inline pictures and every fetched Blob until somebody drops
   // them, so a reader that only asked would grow the session by every rich message it showed.
   // `MessageReader`'s open effect owns the cleanup, keyed on the id it opened.
-  "apps/mobile/src/state/live.ts": { mints: false, asks: true, releases: true },
   // The phone's world facade, which forwards that release and nothing else: it asks for no bytes
   // of its own (`openAttachmentBytes` is a different verb from the engine's `openAttachment`) and
   // mints nothing. It is here because a forwarding line is still a call, and a census that could
   // not see one would be blind to the door the cleanup travels through.
-  "apps/mobile/src/state/world.tsx": { mints: false, asks: false, releases: true },
   // The one minter that holds no attachment's bytes: the page the reader builds for a link whose
   // label names another site (`link-ask.ts`), a few kilobytes of its own text per address and at
   // most 256 per frame, revoked when the frame's next document loads and when the reader unmounts.

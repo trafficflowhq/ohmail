@@ -5,7 +5,7 @@ import { NONE } from "../../host/index.js";
 import type { ScreenerLearner } from "./model.js";
 
 export function useScreenerLearningSettings(): ScreenerLearner | null {
-  const { host } = useFrame();
+  const { host, commands } = useFrame();
   const mailboxes = useMailboxFacts();
   const demo = useDemoMode();
   const wire = host.wires.screening;
@@ -14,6 +14,8 @@ export function useScreenerLearningSettings(): ScreenerLearner | null {
     read: wire.readLearning,
     change: wire.changeLearning,
     metered: host.capabilities.service === "managed",
+    openAiSettings:
+      host.features.ai === NONE ? undefined : () => commands.go({ place: "settings", sub: "ai" }),
     mailboxes: (mailboxes ?? []).map((mailbox) => ({ id: mailbox.id, label: mailbox.address })),
   };
 }

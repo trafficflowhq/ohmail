@@ -16,11 +16,18 @@ export interface DiscardRefusal {
   readonly at: number;
 }
 
-export type DiscardResult = PressVerdict | { kind: "blocked"; why: DiscardRefusalWhy } | { kind: "changed" };
+export type DiscardResult =
+  PressVerdict | { kind: "blocked"; why: DiscardRefusalWhy } | { kind: "changed" } | { kind: "settled" };
 
-export function draftChanged(shown: EngineDraft, current: EngineDraft): boolean {
+export type DraftDiscardTarget = Pick<EngineDraft, "id" | "contentRevision" | "updatedAt" | "pendingCreate">;
+
+export function draftChanged(shown: DraftDiscardTarget, current: EngineDraft): boolean {
   return shown.contentRevision !== current.contentRevision || shown.updatedAt !== current.updatedAt;
 }
+export function draftWasSent(row: EngineDraft | undefined): boolean {
+  return row?.status === "sent";
+}
+
 export type WithdrawResult = "none" | "withdrawn" | "placeholder-withdrawn" | "already_sent" | "unknown";
 
 export interface DraftsDoor {
@@ -31,7 +38,7 @@ export interface DraftsDoor {
   /** Takes back a send waiting on the row. `none`: nothing waited. */
   withdrawWaiting(draftId: string): Promise<WithdrawResult>;
   /** The delete, with every editor holding the row emptied and its send record released on a confirmed answer. */
-  discard(draftId: string, shown?: EngineDraft): Promise<DiscardResult>;
+  discard(draftId: string, shown?: DraftDiscardTarget): Promise<DiscardResult>;
   cancelSchedule(id: string): void;
   editScheduled(d: EngineDraft): void;
   resolve(id: string, outcome: "arrived" | "not_arrived"): void;

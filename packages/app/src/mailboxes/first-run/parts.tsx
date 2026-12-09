@@ -8,6 +8,7 @@ import { Button, Dialog, Menu, MenuItem, StepDots, type PageProps } from "@ohmai
 import type { OnboardingDoor } from "@ohmail/app-logic/doors/onboarding";
 import type { Said as SaidLine } from "@ohmail/app-logic/mailboxes/connect/refusal";
 import type { FirstRun } from "@ohmail/app-logic/mailboxes/first-run/use-first-run";
+import { SETUP_SCREENS, SETUP_STAGES, setupStageIndex } from "../../doors/setup-progress.js";
 import type { ConnectWire, HostCapabilities, None } from "../../host/index.js";
 import type { FirstRunSlots } from "./slots.js";
 import type { Say } from "./words.js";
@@ -38,12 +39,13 @@ export function wordsOf(said: SaidLine, say: Say): string {
     : say(`${said.ns}.${said.key}`, said.values ? { ...said.values } : undefined);
 }
 
-const STAGES = [
-  { id: "mailbox", steps: ["mailbox", "elsewhere"] },
-  { id: "organize", steps: ["consent", "window", "ai", "provider"] },
-  { id: "pull", steps: ["pull"] },
-  { id: "decide", steps: ["decide", "summary", "pair"] },
-] as const;
+const PHASE_WORD = {
+  account: "account",
+  mailbox: "mailbox",
+  organize: "organize",
+  read: "pull",
+  decisions: "decide",
+} as const;
 
 function Progress({
   run,
@@ -55,18 +57,20 @@ function Progress({
   mailboxScreen?: number;
 }): ReactNode {
   const { step, path } = run.cursor;
-  const stage = Math.max(
-    0,
-    STAGES.findIndex(({ steps }) => steps.some((screen) => screen === step)),
-  );
-  const current = STAGES[stage]!;
-  const total = run.add ? 2 : STAGES.length;
-  const at = Math.min(stage, total - 1);
-  const screens = path.filter((screen) => current.steps.some((candidate) => candidate === screen));
+  const mailboxOnly = run.add && run.facts.account.onboardingCompletedAt !== null;
+  const shown = run.list || (mailboxOnly && step === "elsewhere") ? "mailbox" : step;
+  const stage = setupStageIndex(shown);
+  const current = SETUP_STAGES[stage]!;
+  const total = mailboxOnly ? 2 : SETUP_STAGES.length;
+  const at = mailboxOnly ? Math.min(1, Math.max(0, stage - 1)) : stage;
+  const screens = path.filter((screen) => SETUP_SCREENS[current].some((candidate) => candidate === screen));
   const screen = mailboxScreen ?? (step === null ? 0 : screens.indexOf(step) + 1);
   const count = mailboxScreen === undefined ? screens.length : 3;
   const hasCount = count > 1 && screen > 0;
-  const values = { n: at + 1, total, phase: say(`onboarding.rail_${current.id}`) };
+  const phase =
+    current === "account" ? say("join.rail_account") : say(`onboarding.rail_${PHASE_WORD[current]}`);
+  const values = { n: at + 1, total, phase };
+  const counter = mailboxOnly ? (hasCount ? `${screen}/${count}` : undefined) : `${at + 1}/${total}`;
   return (
     <StepDots
       label={
@@ -76,7 +80,7 @@ function Progress({
       }
       steps={total}
       at={at}
-      sub={hasCount ? `${screen}/${count}` : undefined}
+      sub={counter}
     />
   );
 }

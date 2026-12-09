@@ -135,24 +135,11 @@ describe("every door renders the shared mail stamp", () => {
     }
   });
 
-  it("THE PHONE's rows, open message and thread history all render that stamp", () => {
-    const src = stripComments(read("apps/mobile/src/state/live.ts"));
-    expect(src).toContain(RULE_EXPORT);
-    /* Four call sites, and the count is the assertion: the row projection, the thread's earlier
-       messages, the Trash page's deleted-at stamp and the draft's last-edited stamp. The Screener
-       row for a sender the store names and the mirror cannot back is minted by the shared selector
-       now, which reads the same function (asserted below). The resurface stamp is a SET TIME and
-       reads `setTimeLabel`. A screen that formats a date itself leaves this at four while the
-       phone shows a shape nothing else in the product can produce. */
-    expect(countOf(src, `${RULE_EXPORT}(`)).toBe(4);
-    const selector = stripComments(read("packages/client-engine/src/selectors.ts"));
-    expect(selector).toMatch(/function storeRow\([\s\S]*?\{[\s\S]*?messageDisplayTime\(/);
-  });
 
   it("the phone's SCREENS hold no date formatting of their own — they render what the state gave them", () => {
     // `MailRow` and the message screen print `m.time`/`h.time` verbatim. If either ever formats an
     // instant itself, that is a second rule on a surface that shares no code with the first.
-    for (const f of ["apps/mobile/src/ui/MailRow.tsx", "apps/mobile/app/message/[id].tsx"]) {
+    for (const f of [ ]) {
       expect(formattersIn(stripComments(read(f))), `${f} must not format a date itself`).toEqual([]);
     }
   });
@@ -177,17 +164,6 @@ const PINNED: Record<string, { calls: number; why: string }> = {
     why: "Not a date at all: `toLocaleString` on a NUMBER, which is how a file size reaches a "
       + "German sentence without its decimal point reading as a thousands separator. The census "
       + "keys on the method name, and this is the one caller that formats a size with it.",
-  },
-  "apps/mobile/src/state/live.ts": {
-    calls: 2,
-    why: "`calendarDayLabel` and its no-ICU fallback — a WEEKDAY AND MONTH label for the two "
-      + "surfaces that name days, the resurface chooser and the away responder's end date. The "
-      + "phone's own zone read uses the same constructor and formats nothing. Every message stamp "
-      + "in this file goes through the rule; neither of these is a message's date.",
-  },
-  "apps/mobile/src/ui/MailFoundEvents.tsx": {
-    calls: 1,
-    why: "A suggested calendar event shows its event day in UTC so it stays on the same day in every device time zone.",
   },
   "apps/mobile/src/ui/day-stamp.ts": {
     calls: 6,

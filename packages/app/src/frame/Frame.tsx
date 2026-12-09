@@ -88,6 +88,7 @@ function useCommands(
   report: ReportSlotApi["report"],
 ) {
   const [railOpen, setRailOpen] = useState(false);
+  useLayoutEffect(() => setRailOpen(false), [route.place, route.sub, route.open]);
   const [held, setHeld] = useState(false);
   const [over, setOver] = useState<OverId | null>(null);
   const [readerOpen, setReaderOpen] = useState(0);

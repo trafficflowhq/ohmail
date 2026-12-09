@@ -775,7 +775,7 @@ async function claimStale(
         send: {
           id: r.id, accountId: r.accountId, idempotencyKey: r.idempotencyKey, draftId: r.draftId,
           mintedMessageId: r.mintedMessageId, providerMessageId: r.providerMessageId,
-          status: r.status, sentAt: r.sentAt, createdAt: r.createdAt,
+          status: r.status, sentAt: r.sentAt, createdAt: r.createdAt, sentBcc: null,
           // Mail 0095. Carried so this literal stays the row's full shape; the pass reads its
           // rows through `INNER JOIN drafts` and only ever handles `pending`, so neither field
           // is ever set on anything it sees.

@@ -13,12 +13,15 @@
 
 import { aiCreditsOf, type AiCredits } from "@ohmail/app/settings/ai/budget";
 import type { ConnectedSession } from "./pairing.js";
+
+/** What the account's calls read of a session: its server, whether it is this phone's own mailbox, and its fetch. */
+export type AccountSession = Pick<ConnectedSession, "profile" | "standalone" | "fetch"> & { readonly lifetime?: AbortSignal };
 import { requestBase } from "./request-base";
 import {
-  closeStaleWindow, liftAccessLock, lifecycleOf, raiseAccessLock,
-  type AccessRefusedFacts, type AccountLifecycle,
+  ACCESS_READ_CURRENT, accessSessionIsCurrent, isCurrentAccessSequence, liftAccessLock, lifecycleOf,
+  nextAccessSequence, raiseAccessLock, type AccessRefusedFacts, type AccountLifecycle,
 } from "./access-lock";
-import { recordVerdict } from "../state/access-verdict";
+import { recordVerdict, storedVerdict } from "../state/access-verdict";
 import { RETURN_DEBOUNCE_MS } from "../ui/wall-lift";
 
 /** What `GET /account/access` said, reduced to what this phone draws. */
@@ -30,6 +33,8 @@ export interface AccountAccess {
    * read as open: an older server's wall still comes down only by signing in again.
    */
   access?: "open" | "refused";
+  /** Billing could not confirm the allow. */
+  degraded?: true;
   lifecycle?: AccountLifecycle;
   manageUrl?: string;
   exportPath?: string;
@@ -203,7 +208,8 @@ const str = (v: unknown): string | undefined =>
 export function accessOf(body: unknown): AccountAccess | null {
   if (body === null || typeof body !== "object") return null;
   const raw = body as Record<string, unknown>;
-  if (raw.metered !== true) return { metered: false };
+  const degraded = raw.degraded === true ? { degraded: true as const } : {};
+  if (raw.metered !== true) return { metered: false, ...degraded };
   const lifecycle = lifecycleOf(raw.lifecycle);
   const manageUrl = str(raw.manageUrl);
   const exportPath =
@@ -218,6 +224,7 @@ export function accessOf(body: unknown): AccountAccess | null {
   const aiCredits = raw.access === "open" ? aiCreditsOf(raw.aiCredits, raw.lifecycle) : null;
   return {
     metered: true,
+    ...degraded,
     ...(raw.access === "open" || raw.access === "refused" ? { access: raw.access } : {}),
     ...(lifecycle ? { lifecycle } : {}),
     ...(manageUrl ? { manageUrl } : {}),
@@ -231,7 +238,7 @@ export function accessOf(body: unknown): AccountAccess | null {
 
 /** The one predicate the wall lifts on: the service's own `access: "open"`, and nothing else. */
 export function opensTheWall(a: AccountAccess): boolean {
-  return a.metered && a.access === "open";
+  return a.metered && a.access === "open" && a.degraded !== true;
 }
 
 /** The wall's facts from a refused answer — the same fields the 402 carries — or `null`. */
@@ -312,19 +319,23 @@ export function resetAccessFeedForTests(): void {
  * opens the stale-402 window, a refused one raises the wall like a 402 would, and both are kept
  * for the next launch's first paint. An answer with no `access` changes no verdict.
  */
-function noteAccess(session: ConnectedSession, a: AccountAccess): void {
+function noteAccess(session: AccountSession, a: AccountAccess, sequence: number): void {
+  if (a.degraded && a.access !== "refused") return;
   publishAccess(session.profile.id, a);
-  if (!a.metered) { recordVerdict(session.profile.id, "open"); return; }
+  if (!isCurrentAccessSequence(sequence) || !accessSessionIsCurrent(session.lifetime)) return;
+  if (!a.metered) {
+    if (storedVerdict(session.profile.id) !== "closed") recordVerdict(session.profile.id, "open");
+    return;
+  }
   if (opensTheWall(a)) {
     recordVerdict(session.profile.id, "open");
-    liftAccessLock();
+    liftAccessLock(Date.now(), sequence);
     return;
   }
   const facts = refusedFactsOf(a);
   if (facts === null) return;
   recordVerdict(session.profile.id, "closed");
-  closeStaleWindow();
-  raiseAccessLock(facts);
+  raiseAccessLock(facts, sequence);
 }
 
 /**
@@ -334,25 +345,36 @@ function noteAccess(session: ConnectedSession, a: AccountAccess): void {
  * joins it: the wall and the strip both ask on the same return to the foreground. A failed read
  * is not joined.
  */
-const asked = new WeakMap<ConnectedSession, { at: number; answer: Promise<AccountAccess | null> }>();
+const asked = new WeakMap<AccountSession | AbortSignal, { at: number; sequence: number; answer: Promise<AccountAccess | null> }>();
 
-export function readAccess(session: ConnectedSession): Promise<AccountAccess | null> {
-  if (session.standalone) return Promise.resolve(null);
-  const held = asked.get(session);
-  if (held !== undefined && Date.now() - held.at < RETURN_DEBOUNCE_MS) return held.answer;
-  const entry = { at: Date.now(), answer: askAccess(session) };
-  asked.set(session, entry);
-  void entry.answer.then((a) => { if (a === null && asked.get(session) === entry) asked.delete(session); });
-  return entry.answer;
+export function readAccess(session: AccountSession): Promise<AccountAccess | null> {
+  if (session.standalone || !accessSessionIsCurrent(session.lifetime)) return Promise.resolve(null);
+  const at = Date.now();
+  const key = session.lifetime ?? session;
+  const held = asked.get(key);
+  if (held !== undefined && isCurrentAccessSequence(held.sequence) && at - held.at < RETURN_DEBOUNCE_MS) {
+    return held.answer;
+  }
+
+  const sequence = nextAccessSequence();
+  const current = () => accessSessionIsCurrent(session.lifetime) && isCurrentAccessSequence(sequence);
+  const answer = Promise.resolve().then(() => askAccess(session, sequence, current));
+  asked.set(key, { at, sequence, answer });
+  void answer.then((a) => { if (a === null && asked.get(key)?.sequence === sequence) asked.delete(key); });
+  return answer;
 }
 
-async function askAccess(session: ConnectedSession): Promise<AccountAccess | null> {
+async function askAccess(session: AccountSession, sequence: number, current: () => boolean): Promise<AccountAccess | null> {
   try {
-    const res = await session.fetch(`${requestBase(session)}/account/access`, { method: "GET" });
-    if (res.status !== 200) return null;
+    if (!current()) return null;
+    const res = await session.fetch(`${requestBase(session)}/account/access`, {
+      method: "GET", signal: session.lifetime, [ACCESS_READ_CURRENT]: current,
+    });
+    if (res.status !== 200 || !current()) return null;
     const a = accessOf((await res.json()) as unknown);
-    if (a !== null) noteAccess(session, a);
-    return a;
+    if (!current()) return null;
+    if (a !== null) noteAccess(session, a, sequence);
+    return current() ? a : null;
   } catch {
     return null;
   }
@@ -371,7 +393,7 @@ export type ManageLink =
  * read only decides whether the button is drawn. Only an https answer is a page to open.
  */
 export async function mintManageLink(
-  session: ConnectedSession,
+  session: AccountSession,
   lang: "de" | "en",
 ): Promise<ManageLink> {
   if (session.standalone) return { kind: "failed" };
@@ -413,7 +435,7 @@ export type StorageChoice = { dismiss: StorageCardLevel } | { mail: boolean };
  * Tell the server, then show its effect on this pairing's feed at once (the card gone, the switch
  * moved) rather than after the next read. `false` is any failure: nothing is changed here.
  */
-export async function setStorageChoice(session: ConnectedSession, choice: StorageChoice): Promise<boolean> {
+export async function setStorageChoice(session: AccountSession, choice: StorageChoice): Promise<boolean> {
   if (session.standalone) return false;
   const held = feeds.get(session.profile.id);
   const facts = held?.answer.storage;
@@ -458,7 +480,7 @@ export type LiveBodyAnswer =
  * `GET /messages/:id/live-body` — the text of a letter emptied for space, read from the mail server
  * for one view. The answer is handed back and kept nowhere: no store, no mirror, no cache.
  */
-export async function loadLiveBody(session: ConnectedSession, messageId: string): Promise<LiveBodyAnswer> {
+export async function loadLiveBody(session: AccountSession, messageId: string): Promise<LiveBodyAnswer> {
   try {
     const res = await session.fetch(
       `${requestBase(session)}/messages/${encodeURIComponent(messageId)}/live-body`, { method: "GET" },
@@ -482,7 +504,7 @@ export async function loadLiveBody(session: ConnectedSession, messageId: string)
  * spelled itself would be a second spelling of one route, and the 402's own body names it.
  */
 export async function readExport(
-  session: ConnectedSession,
+  session: AccountSession,
   path: string,
 ): Promise<string | null> {
   if (session.standalone) return null;
@@ -529,7 +551,7 @@ export const SUBPROCESSORS_URL = "https://ohmail.app/subprocessors";
 export const WEB_APP_URL = "https://ohmail.app";
 
 /** Mint a routing reference tied to the connected account. The browser still checks its own session. */
-export async function mintDeviceSettingsHandoff(session: ConnectedSession, signal: AbortSignal): Promise<string | null> {
+export async function mintDeviceSettingsHandoff(session: AccountSession, signal: AbortSignal): Promise<string | null> {
   const { origin, accountId } = session.profile;
   if (!accountId) return null;
   const response = await session.fetch(new URL("/auth/session?settingsPane=devices", origin).href, { signal });

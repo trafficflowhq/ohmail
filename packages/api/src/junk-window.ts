@@ -23,8 +23,9 @@ import {
   WINDOW_CURSOR_MAX_CHARS, mergeWindowLanes, midKey, mintWindowCursor, parseWindowCursor,
   requireRealEpoch, requireWindowFolders, windowMailboxesOf, type CursorEntry,
 } from "./folder-window.js";
-import { IMAP_DOOR_DEADLINE_MS, withinDoorBudget } from "./imap-door.js";
+import { IMAP_DOOR_DEADLINE_MS, isImapDoorTimeout, withinDoorBudget } from "./imap-door.js";
 import type { ApiDeps } from "./deps.js";
+import { raced } from "./imap-budget.js";
 
 /**
  * The Junk window — a live, un-mirrored view of the provider's own \Junk (FOLDERS-SPEC.md §16.2).
@@ -39,16 +40,12 @@ import type { ApiDeps } from "./deps.js";
 /** The junk body read's transfer ceiling — a bounded window never pulls a 90 MB spam payload. */
 export const JUNK_BODY_MAX_BYTES = 2_000_000;
 
-/**
- * How long one mailbox's window read may take before it is reported `unreachable`. Reads run in
- * PARALLEL across the account's mailboxes and each is raced against this, so a slow provider
- * costs the response one stated degrade — never the whole invocation's budget.
- *
- * The BUDGET is {@link IMAP_DOOR_DEADLINE_MS} and this is the name the junk window's callers
- * know it by: one literal for every API-side dial, so a change here cannot leave one door on an
- * older number.
- */
+/** The normal IMAP door deadline for a body read or a continuation interrupted on an earlier page. */
 export const JUNK_READ_TIMEOUT_MS = IMAP_DOOR_DEADLINE_MS;
+
+const JUNK_PAGE_DIALS = 4;
+const JUNK_PAGE_BUDGET_MS = 3_000;
+const junkReads = new Set<Promise<void>>();
 
 /** One row of the merged window list, origin attributed. */
 export interface JunkItem extends Omit<FolderPageItem, "seq"> {
@@ -80,9 +77,9 @@ export interface JunkMailboxState {
    * The per-mailbox degrade, stated instead of thrown: `"ok"` — the folder was read;
    * `"no_junk_folder"` — the mailbox has no native \Junk (the §16.2 degrade: the segment says
    * so); `"unreachable"` — the dial or the read failed just now (the honest failed state — an
-   * empty list is never substituted for it).
+   * empty list is never substituted for it); `"pending"` — the page budget elapsed before admission.
    */
-  window: "ok" | "no_junk_folder" | "unreachable";
+  window: "ok" | "no_junk_folder" | "unreachable" | "pending";
   /**
    * THIS mailbox's pagination cursor was DISCARDED — its UIDVALIDITY changed (the folder was
    * purged/recreated), so the rows in this answer are its new TOP page, not a continuation.
@@ -105,9 +102,9 @@ export interface JunkPage {
  */
 export const JUNK_CURSOR_MAX_CHARS = WINDOW_CURSOR_MAX_CHARS;
 
-/** The opaque cursor: base64url JSON of {mailboxId → {v, s}}. Malformed input is a 400. */
+/** The opaque cursor carries each mailbox's watermark and any deferred read. Malformed input is a 400. */
 const parseCursor = (raw: string | undefined): Record<string, CursorEntry> =>
-  parseWindowCursor(raw, "junk-window", JUNK_CURSOR_MAX_CHARS);
+  parseWindowCursor(raw, "junk-window", JUNK_CURSOR_MAX_CHARS, true);
 
 /** The foundation gate every junk route shares: the window exists only behind "Use folders". */
 const requireFolders = (deps: ApiDeps, accountId: string): Promise<void> =>
@@ -121,66 +118,114 @@ async function junkMailboxesOf(
   return rows.map((r) => ({ id: r.id, address: r.address, junkFolder: r.folder }));
 }
 
-/**
- * The LIST page: each mailbox's next window read IN PARALLEL (deadline-raced), merged into ONE
- * account-level page of at most {@link FOLDER_PAGE_MAX} rows, origin-attributed against the
- * mirror's verdict locators. Reads only; writes nothing.
- *
- * The merge keeps a PER-MAILBOX SEQ-PREFIX invariant: rows are taken newest-date-first across
- * mailboxes, but a row is only ever taken after every newer-seq row of its own mailbox — so the
- * per-mailbox cursor (the lowest TAKEN seq) can never skip a row the cap cut. Rows cut by the
- * cap are simply not taken; the next page re-reads them from the watermark.
- */
+type JunkBox = Awaited<ReturnType<typeof junkMailboxesOf>>[number];
+type JunkAdapter = Parameters<Parameters<typeof withinDoorBudget>[2]>[0];
+
+/** Both window reads share the process's dial slots and spend only one page deadline. */
+async function readJunkPage(
+  deps: ApiDeps,
+  boxes: JunkBox[],
+  before: Record<string, CursorEntry>,
+  read: (adapter: JunkAdapter, folder: string, held: CursorEntry | undefined) => Promise<FolderPage | null>,
+  event: string,
+) {
+  const states = new Map<string, JunkMailboxState>(boxes.map(({ id, address, junkFolder }) => [id, {
+    id, address, window: junkFolder === null ? "no_junk_folder" : "pending",
+  }]));
+  const ordered = new Map(boxes.filter((box) => box.junkFolder !== null).map((box) => [box.id, box]));
+  // Positions are minted in oldest-waiting order. Give deferred mailboxes first use of the page.
+  const pendingFirst = Object.keys(before).flatMap((id) => before[id]?.pending && ordered.has(id)
+    ? [ordered.get(id)!] : []);
+  for (const box of pendingFirst) ordered.delete(box.id);
+
+  // First paint spends the short budget. A continuation for an interrupted read gives the
+  // provider the normal door budget, including after a continuation hits a different server.
+  const retrying = pendingFirst.some(({ id }) => before[id]?.timedOut === true);
+  const pageBudget = retrying ? JUNK_READ_TIMEOUT_MS : Math.min(JUNK_READ_TIMEOUT_MS, JUNK_PAGE_BUDGET_MS);
+  const deadline = Date.now() + pageBudget;
+  const active = new Set<Promise<void>>();
+  const pages: Array<{ boxId: string; page: FolderPage }> = [];
+  const started = new Set<string>();
+  const remaining = () => deadline - Date.now();
+
+  for (const box of [...pendingFirst, ...ordered.values()]) {
+    while (junkReads.size >= JUNK_PAGE_DIALS && remaining() > 0) {
+      await raced(Promise.race(junkReads), remaining()).catch(() => undefined);
+    }
+    if (remaining() <= 0) break;
+    const state = states.get(box.id)!;
+    const held = before[box.id];
+    const budgetMs = Math.max(1, remaining());
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), budgetMs);
+    let task: Promise<void>;
+    task = withinDoorBudget(deps, box.id, (adapter) => read(adapter, box.junkFolder!, held?.s ? held : undefined), {
+      budgetMs, open: { signal: controller.signal },
+    }).then((page) => {
+      if (remaining() <= 0) return;
+      if (page === null) {
+        state.window = "no_junk_folder";
+        return;
+      }
+      state.window = "ok";
+      if (held?.s && !sameEpoch(epochOf(held.v), epochOf(page.uidValidity))) state.reset = true;
+      pages.push({ boxId: box.id, page });
+    }, (err: unknown) => {
+      if (isImapDoorTimeout(err)) controller.abort();
+      deps.logger?.warn?.(event, { mailboxId: box.id, err });
+      if (remaining() <= 0 || controller.signal.aborted) return;
+      state.window = "unreachable";
+    }).finally(() => {
+      clearTimeout(timer);
+      active.delete(task);
+      junkReads.delete(task);
+    });
+    active.add(task);
+    junkReads.add(task);
+    started.add(box.id);
+  }
+
+  if (active.size > 0) await raced(Promise.all(active), Math.max(1, remaining())).catch(() => undefined);
+  // Keep the positions of successful, drained mailboxes while another mailbox still owes a read.
+  const deferred = [...states.values()].filter((state) =>
+    state.window === "pending" || state.window === "unreachable");
+  const { taken, nextBefore } = mergeWindowLanes(pages, before, deferred.length > 0);
+  const next: Record<string, CursorEntry> = {};
+  const waiting = (id: string): CursorEntry => ({ ...(before[id] ?? { v: "1", s: 0 }), pending: true });
+  for (const state of deferred) {
+    if (!started.has(state.id)) next[state.id] = waiting(state.id);
+  }
+  for (const state of deferred) {
+    if (started.has(state.id)) {
+      const interrupted = state.window === "pending";
+      state.window = "unreachable";
+      next[state.id] = { ...waiting(state.id), ...(interrupted ? { timedOut: true } : {}) };
+    }
+  }
+  for (const [id, position] of Object.entries(nextBefore)) {
+    next[id] = { v: position.v, s: position.s };
+  }
+  return {
+    taken,
+    states: [...states.values()],
+    nextCursor: mintWindowCursor(next),
+    cut: pages.some(({ page }) => page.nextBeforeSeq !== null)
+      || pages.reduce((count, { page }) => count + page.items.length, 0) > taken.length,
+  };
+}
+
+/** Merge bounded reads of the provider folders in per-mailbox sequence order. */
 export async function listJunk(
   deps: ApiDeps, accountId: string, opts: { cursor?: string } = {},
 ): Promise<JunkPage> {
   await requireFolders(deps, accountId);
   const before = parseCursor(opts.cursor);
   const boxes = await junkMailboxesOf(deps, accountId);
-
-  const states: JunkMailboxState[] = [];
-
-  const reads = boxes.map(async (box): Promise<{ boxId: string; page: FolderPage | null } | null> => {
-    if (box.junkFolder === null) {
-      states.push({ id: box.id, address: box.address, window: "no_junk_folder" });
-      return null;
-    }
-    try {
-      // ONE budget for the whole mailbox read, dial included, and a breach DESTROYS the socket
-      // rather than queueing a LOGOUT behind the hang — see `imap-door.ts`. A slot left held by
-      // a hung operation turns every later junk, body and attachment request for this mailbox
-      // into `mailbox_busy` until the admission window rolls.
-      const page = await withinDoorBudget(deps, box.id, (adapter) => {
-        const held = before[box.id];
-        return adapter.listFolderPage(box.junkFolder!, {
-          limit: FOLDER_PAGE_MAX,
-          ...(held !== undefined ? { beforeSeq: held.s, expectUidValidity: held.v } : {}),
-        });
-      }, { budgetMs: JUNK_READ_TIMEOUT_MS });
-      if (page === null) {
-        // The recorded junk path no longer opens on a LIVE connection — the same honest
-        // degrade as no folder (transport failures threw and land in the catch below).
-        states.push({ id: box.id, address: box.address, window: "no_junk_folder" });
-        return null;
-      }
-      const held = before[box.id];
-      states.push({
-        id: box.id, address: box.address, window: "ok",
-        ...(held !== undefined && !sameEpoch(epochOf(held.v), epochOf(page.uidValidity)) ? { reset: true } : {}),
-      });
-      return { boxId: box.id, page };
-    } catch (err) {
-      deps.logger?.warn?.("junk_window_read_failed", { mailboxId: box.id, err });
-      states.push({ id: box.id, address: box.address, window: "unreachable" });
-      return null;
-    }
-  });
-  const pages = (await Promise.all(reads)).filter((p): p is { boxId: string; page: FolderPage } => p !== null);
-
-  // ── The k-way merge: newest date first, per-mailbox seq order enforced by taking each
-  // mailbox's rows through its own pointer. At most FOLDER_PAGE_MAX rows leave, whatever the
-  // mailbox count — the account-level page bound.
-  const { taken, nextBefore } = mergeWindowLanes(pages, before);
+  const { taken, states, nextCursor } = await readJunkPage(deps, boxes, before, (adapter, folder, held) =>
+    adapter.listFolderPage(folder, {
+      limit: FOLDER_PAGE_MAX,
+      ...(held === undefined ? {} : { beforeSeq: held.s, expectUidValidity: held.v }),
+    }), "junk_window_read_failed");
 
   const items: JunkItem[] = taken.map(({ boxId, uidValidity, row }) => {
     const { seq: _seq, ...header } = row;
@@ -195,7 +240,7 @@ export async function listJunk(
   // pressed says so instead of offering the press again (§16.2's queued command).
   await attributeRescues(deps, accountId, items);
 
-  return { mailboxes: states, items, nextCursor: mintWindowCursor(nextBefore) };
+  return { mailboxes: states, items, nextCursor };
 }
 
 /** Longest search term the window accepts — a bound on what is handed to the provider's SEARCH. */
@@ -206,6 +251,7 @@ export interface JunkSearchPage {
   items: JunkItem[];
   /** Some mailbox matched more than its page carried — the rows are the newest hits only. */
   truncated: boolean;
+  nextCursor: string | null;
 }
 
 /**
@@ -279,64 +325,37 @@ async function attributeRescues(deps: ApiDeps, accountId: string, items: JunkIte
   }
 }
 
-/**
- * THE SEARCH-APPEND: every mailbox's junk folder searched IN PARALLEL behind the read budget,
- * the newest hits merged into ONE bounded, origin-attributed answer. Reads only; writes nothing.
- * A mailbox that fails or times out is stated `unreachable` — "Junk could not be searched" — so
- * an empty answer beside it is never read as "nothing matched".
- */
+/** Search and list use the same page scheduler. Search watermarks count UIDs. */
 export async function searchJunk(
-  deps: ApiDeps, accountId: string, query: string,
+  deps: ApiDeps, accountId: string, query: string, opts: { cursor?: string } = {},
 ): Promise<JunkSearchPage> {
   await requireFolders(deps, accountId);
   const term = query.trim();
   if (term.length === 0 || term.length > JUNK_SEARCH_MAX_CHARS) {
     throw new ServiceError("validation_failed", 400, `q must be 1–${JUNK_SEARCH_MAX_CHARS} characters`);
   }
+  const before = parseCursor(opts.cursor);
   const boxes = await junkMailboxesOf(deps, accountId);
-  const states: JunkMailboxState[] = [];
-  let truncated = false;
-
-  const reads = boxes.map(async (box): Promise<{ boxId: string; page: FolderSearchPage } | null> => {
-    if (box.junkFolder === null) {
-      states.push({ id: box.id, address: box.address, window: "no_junk_folder" });
-      return null;
-    }
-    try {
-      const page = await withinDoorBudget(
-        deps, box.id,
-        (adapter) => adapter.searchFolderPage(box.junkFolder!, term, { limit: FOLDER_PAGE_MAX }),
-        { budgetMs: JUNK_READ_TIMEOUT_MS },
-      );
-      if (page === null) {
-        states.push({ id: box.id, address: box.address, window: "no_junk_folder" });
-        return null;
-      }
-      states.push({ id: box.id, address: box.address, window: "ok" });
-      if (page.truncated) truncated = true;
-      return { boxId: box.id, page };
-    } catch (err) {
-      deps.logger?.warn?.("junk_window_search_failed", { mailboxId: box.id, err });
-      states.push({ id: box.id, address: box.address, window: "unreachable" });
-      return null;
-    }
-  });
-  const pages = (await Promise.all(reads)).filter((p): p is { boxId: string; page: FolderSearchPage } => p !== null);
-
-  // Newest-date-first across mailboxes, capped at the page bound — the hits are a window too.
-  const dateOf = (r: FolderPageItem): number => (r.date !== null ? Date.parse(r.date) || 0 : 0);
-  const all = pages.flatMap(({ boxId, page }) => page.items.map((row) => ({ boxId, uidValidity: page.uidValidity, row })));
-  all.sort((a, b) => dateOf(b.row) - dateOf(a.row));
-  if (all.length > FOLDER_PAGE_MAX) truncated = true;
-  const items: JunkItem[] = all.slice(0, FOLDER_PAGE_MAX).map(({ boxId, uidValidity, row }) => {
+  const { taken, states, nextCursor, cut } = await readJunkPage(deps, boxes, before, async (adapter, folder, held) => {
+    const page: FolderSearchPage | null = await adapter.searchFolderPage(folder, term, {
+      limit: FOLDER_PAGE_MAX,
+      ...(held === undefined ? {} : { before: { uid: held.s, epoch: epochOf(held.v) } }),
+    });
+    if (page === null) return null;
+    return {
+      uidValidity: page.uidValidity,
+      total: page.items.length,
+      items: page.items.map((row) => ({ ...row, seq: row.uid })),
+      nextBeforeSeq: page.next?.uid ?? (page.truncated ? page.items.at(-1)?.uid ?? null : null),
+    };
+  }, "junk_window_search_failed");
+  const items: JunkItem[] = taken.map(({ boxId, uidValidity, row }) => {
     const { seq: _seq, ...header } = row;
     return { ...header, mailboxId: boxId, uidValidity, origin: "provider" as const };
   });
   await attributeOrigin(deps, accountId, items, boxes);
-  // The same standing-command read as the list's: a hit the person already pressed renders as
-  // pressed, or the search would offer the verb twice for one message.
   await attributeRescues(deps, accountId, items);
-  return { mailboxes: states, items, truncated };
+  return { mailboxes: states, items, truncated: cut, nextCursor };
 }
 
 /**

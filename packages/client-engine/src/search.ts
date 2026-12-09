@@ -207,6 +207,18 @@ function tokenize(text: string): string[] {
   return extra.length === 0 ? words : [...extra, ...words];
 }
 
+/** A typed path, filename, domain, or address prefix. A period on a single word is sentence punctuation. */
+function compoundPrefixOf(text: string): { text: string; first: string } | null {
+  if (!/^\/?[\p{L}\p{N}][\p{L}\p{N}./@+_-]*$/u.test(text)) return null;
+  const first = /^\/?([\p{L}\p{N}]+)/u.exec(text)?.[1];
+  if (first === undefined || first.length < 2) return null;
+  const shape = text.endsWith(".") ? text.slice(0, -1) : text;
+  if (!/[./@+]/u.test(shape)) return null;
+  // The existing lexical arm owns decimals and other digit-only compounds.
+  if (!/\p{L}/u.test(shape)) return null;
+  return { text: text.toLowerCase(), first: first.toLowerCase() };
+}
+
 /** pg_trgm-style padded trigrams: "  t", " te", "ter", …, "rm " */
 function trigrams(term: string): Set<string> {
   const padded = `  ${term} `;
@@ -597,6 +609,23 @@ export class SearchIndex {
     return hits;
   }
 
+  /** A typed compound is checked in the source field after a lookup by its first word. */
+  private compoundHits(prefix: NonNullable<ReturnType<typeof compoundPrefixOf>>): Map<string, { score: number; match: SearchMatch }> {
+    const hits = new Map<string, { score: number; match: SearchMatch }>();
+    const literal = prefix.text.replace(/[.+]/g, "\\$&");
+    const pattern = new RegExp(`(^|[^\\p{L}\\p{N}])(${literal})`, "iu");
+    for (const id of this.literalHits(prefix.first).keys()) {
+      const m = this.messages.get(id)!;
+      const people = [m.from, ...m.to, ...m.cc].map((person) => `${person.name ?? ""} ${person.address}`).join(" ");
+      for (const [value, weight] of [[m.subject, FIELD_WEIGHT.subject], [people, FIELD_WEIGHT.from], [m.snippet, FIELD_WEIGHT.text]] as const) {
+        if (!pattern.test(value)) continue;
+        hits.set(id, { score: weight * 0.7, match: { token: prefix.text, term: prefix.text, fuzzy: false } });
+        break;
+      }
+    }
+    return hits;
+  }
+
   /**
    * One query token's hits WITH typo tolerance — the literal arms plus the padded-trigram arm. Two length floors, and
    * they bound different strings. The QUERY token must be long enough to be worth guessing about at all; the INDEXED
@@ -606,10 +635,12 @@ export class SearchIndex {
    * `anna` reached twelve of them through `and`. Both floors live in `@trafficflow/core/search-rank` so the hosted
    * door can be held to the same shape.
    */
-  private fuzzyHits(q: string, stopword = false): Map<string, { score: number; match: SearchMatch }> {
-    const hits = this.literalHits(q, stopword);
+  private fuzzyHits(q: string, stopword = false, compound?: NonNullable<ReturnType<typeof compoundPrefixOf>>): Map<string, { score: number; match: SearchMatch }> {
+    const hits = compound === undefined ? this.literalHits(q, stopword) : this.compoundHits(compound);
     if (q.length < MIN_FUZZY_QUERY_LEN) return hits;
     const qTri = trigrams(q);
+    const separators = (term: string) => term.replace(/[\p{L}\p{N}]/gu, "");
+    const shape = compound === undefined ? null : separators(q);
     for (const [term, map] of this.postings) {
       if (term === q || term.startsWith(q)) continue;
       if (term.length < MIN_FUZZY_TERM_LEN) continue;
@@ -618,6 +649,7 @@ export class SearchIndex {
       if (cannotReach(qTri.size, tTri.size)) continue;
       const sim = diceSimilarity(qTri, tTri);
       if (sim < FUZZY_THRESHOLD) continue;
+      if (shape !== null && separators(term) !== shape) continue;
       // The server's closest words hold no stopword: `yours` never reaches the text's `your`.
       const stopTerm = SEARCH_STOPWORDS.has(term);
       for (const [id, weight] of map) {
@@ -764,7 +796,20 @@ export class SearchIndex {
       const message = this.messages.get(id);
       return excluded?.(id) === true || message === undefined || !accept(message);
     } : excluded;
-    const qTokens = tokenize(asked);
+    const compounds = new Map<string, NonNullable<ReturnType<typeof compoundPrefixOf>>>();
+    const qTokens = /[./@+]/u.test(asked)
+      ? asked.split(/\s+/u).flatMap((term) => {
+        const prefix = compoundPrefixOf(term);
+        if (prefix === null) return tokenize(term);
+        compounds.set(prefix.text, prefix);
+        return [prefix.text];
+      })
+      : tokenize(asked);
+    const hitsOf = (q: string, fuzzy: boolean, stopword: boolean) => {
+      const compound = compounds.get(q);
+      if (fuzzy) return this.fuzzyHits(q, stopword, compound);
+      return compound === undefined ? this.literalHits(q, stopword) : this.compoundHits(compound);
+    };
     const limit = opts.limit ?? 50;
     const ordered = (items: LocalSearchResult["items"]) => compare
       ? items.sort((a, b) => compare(a.message, b.message)).slice(0, limit)
@@ -780,7 +825,7 @@ export class SearchIndex {
     // A server stopword alone, from four letters: the server reads it only as the start of a longer word.
     const stopword = qTokens.length === 1 && qTokens[0]!.length >= 4 && SEARCH_STOPWORDS.has(qTokens[0]!);
 
-    const exact = without(this.intersect(qTokens, (q) => this.literalHits(q, stopword)), leftOut);
+    const exact = without(this.intersect(qTokens, (q) => hitsOf(q, false, stopword)), leftOut);
     if (!showSimilar(exact.size)) {
       const items = ordered(this.rank(exact, phrase, rankLimit));
       return { items, similar: [], tier: "exact", facets: facetsOf(items), coverage: this.coverage(), indexing: false };
@@ -788,7 +833,7 @@ export class SearchIndex {
 
     // `exact` is empty here under today's floor; the subtraction below does not assume that, so
     // the floor can move without this quietly listing a message under both headings.
-    const withFuzzy = without(this.intersect(qTokens, (q) => this.fuzzyHits(q, stopword)), leftOut);
+    const withFuzzy = without(this.intersect(qTokens, (q) => hitsOf(q, true, stopword)), leftOut);
     for (const id of exact.keys()) withFuzzy.delete(id);
     const items = ordered(this.rank(exact, phrase, rankLimit));
     const similar = ordered(this.rank(withFuzzy, phrase, rankLimit));

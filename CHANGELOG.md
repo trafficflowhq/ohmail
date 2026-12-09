@@ -21,6 +21,210 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.7] — 2026-12-09
+
+### Invitations, device pairing, and password reset
+
+Quick repeat presses leave the invitation confirmation and the new device’s pairing link open. Each invitation shows the same reference when you create it and in the open list, so you can tell invitations with the same name apart. Unusable invitation and password reset links explain what to do before asking you to fill in a form. Reopening a revoked invitation in the same tab also gives you that guidance.
+
+### Account settings and sign-in now pick up changes across tabs and browsers
+
+English and German preferences follow your account across browsers. Sign-in recognizes when you finish signing in to the same account in another tab. Security checks that your recovery codes are still current before copying them when your server supports this check. Authenticator setup warns you when starting again creates a new key, and leaving the account deletion page takes you back to Account settings.
+
+### Fixed
+
+- The next ohcal update for Android can install over the current Google Play release.
+
+### Attachment previews and draft files
+
+- File arrows stay clear of preview text on phones, and PDF page numbers and Close stay visible with larger text.
+- You can preview supported attachments retained in a forward and return to the same draft.
+- Closing a preview returns focus to its attachment. Removing a draft attachment moves focus to a nearby file or the Attach button.
+- When a received file is gone, its preview explains what happened and removes the file’s Download button.
+- Drafts name unreadable attachments and files that exceed the size limit. The missing-file warning and its action wrap on narrow screens.
+
+### Keep event drafts from letters separate
+
+Opening a new event from a letter keeps its title and suggested guests, whether you open it in the main reader or a separate window. Each letter keeps its own draft, separate from drafts started in Calendar. Signing out of the desktop removes event drafts and unsent letters left behind by closed writing windows for that mailbox.
+
+### Clearer calendar proposal emails
+
+Calendar proposal and decline emails explain the suggested time in complete sentences in English and German.
+
+### Calendar navigation stays in place when dates change
+
+The arrow buttons and Today stay in place as calendar titles change. Dashed day dividers stay crisp when you scroll through the week.
+
+### Use the composer’s links, emoji, and sending controls with the keyboard
+
+Enter and Apply accept the same link destinations. Use the arrow keys to choose an emoji and Undo to remove one choice at a time. Editing or resetting a quoted reply brings its caret into view. More stays in sync with the available sending actions as the window changes, and Escape returns focus to the toolbar. The arrow keys work in the Send later date and time fields.
+
+### Clearer recipients and keyboard navigation in Write
+
+Write keeps the sender and draft status readable in narrow windows and shows each recipient once per field. If a Bcc recipient also appears in To or Cc, Write explains who is still visible and lets you move them to Bcc only. You can send with recipients in Cc or Bcc even when To is empty. Keyboard focus follows a moved recipient and lands in Cc when you open the copy fields.
+
+### Drafts and Undo work across reloads
+
+Drafts keeps a pending discard and its Undo window when you reload. An offline discard says it is awaiting confirmation. Undo takes back a queued composer discard. Similar saved versions show where their text differs. Versions with identical text show their filenames when those differ. Holding a draft on a touch screen opens its actions. The active closed-tab recovery notice follows the selected language. Send + Done keeps filing Undo available for the rest of its original window after a reload.
+
+### Clearer writing and draft recovery
+
+The composer explains when your server needs an AI model and why a forwarded message can only be sent now. When another device changes a draft, you can send the open copy as a new letter directly from the notice. Reopening a draft after a lost response recovers a paid reply and avoids offering an identical saved copy for restore.
+
+### Imports bring in every sent letter, not only the most recent ones
+
+ohmail used to import only the newest 2,000 letters of a mailbox's Sent folder. It now imports all of them, on every kind of mailbox, and mailboxes connected before this update bring in their older sent letters on their own, without storing anything twice. New mail keeps arriving while that happens.
+
+The people in those older letters count as people you have written to, so their mail is not held in the Screener and you are not asked about them again. A rule you made for someone always stays as it is.
+
+### Letters you let into the Ohbox open in place
+
+When you let a letter through the Screener or move it into the Ohbox after reading its conversation, opening the conversation lands on the letter you filed most recently, even if newer replies are waiting.
+
+### Search and Junk respond better across large mailboxes
+
+Search date filters include letters without a sender date using the arrival time shown in the results. Absolute paths, filename prefixes and decimal numbers keep their punctuation, and misspelled dotted words can appear under Similar. Mailboxes on the same provider can reconnect in parallel. Junk shows the mailboxes that answer first and gives slower mailboxes more time when you continue.
+
+### Clearer feedback for reminders and screening
+
+The Ohbox selection menu and command palette show when a reminder will bring mail back before you schedule it. The Screener’s Suggestions panel keeps its explanation above the phone navigation dock. The Waiting notice names the mailbox whose organizer has yet to share its screening settings. Screening from an open letter reports that the decision is pending during Undo. Screener settings explain when learning needs a connected model or when AI is turned off.
+
+### See when a mailbox needs a fresh sign-in
+
+The mailbox notice explains that signing in again resumes sync. The worker reports mailboxes awaiting sign-in separately and alerts when sign-in failures interrupt sync across a shard.
+
+### Mailbox checks and first-sync progress
+
+On phones, Pull new mail shows that a check is running until it finishes. Mailboxes refreshes its message counts when a requested sync or first sync finishes, explains when mail server check results are cleared, and tells you how to reconnect a mailbox whose mail you kept. First sync reports progress for the mailbox being opened or says when it is waiting for mail from your provider. First read uses the same History rules as the rest of the app and updates its estimate as comparable readings arrive.
+
+### Phone account access during service interruptions
+
+A paused account stays paused through a billing service outage. When the server is updating, the phone cancels a stalled check before trying again.
+
+### Phone account access during reconnects and updates
+
+A newer account refusal keeps mail hidden even if an earlier check says access is open. Server update retries cancel stalled sign-in checks before asking again.
+
+### Phone account access and attachment previews
+
+A paused account keeps its mail out of view while the phone checks access. If the server is updating, the phone checks again while the app is open, and you can retry from the update screen. If an attachment preview fails, you can save the file instead.
+
+### Keep standalone mail available in phone builds
+
+The Android and iOS builds again include the standalone mail engine. A custom folder shows the mail from the mailbox you opened, even when another mailbox has a folder with the same name.
+
+### Phone menus leave room for draft recovery
+
+You can open stacked notices and reach History from the end of Ohbox while Restore draft is available. Tapping outside More closes the drawer without opening the letter underneath. Open selection More with a keyboard to use the arrow keys immediately and return to More with Escape.
+
+Reloading closes the Move picker and keeps selected letters that are still in Ohbox in the same browser tab. The full Trash refusal stays readable when a mailbox has no Trash folder.
+
+### Phone navigation and Calendar notices respond reliably
+
+Browser Back closes More when it returns to a previous mail view. You can tap More or Write while the mail list is still moving. In the phone Day view, the jump controls leave timed appointments clear to tap. Calendar keeps checking for the result of Check now if you switch tabs, so a new invitation can still appear as a browser notification.
+
+### The phone app shows mail in the same views as the web app on a phone
+
+The ohmail phone app on Android and iOS now draws your mail with the views the web app uses at phone width, from the app's own files and without a website behind it. Lists, the reader, Write, the Screener, Search and Settings look and work the same on the phone and on the web, and the status lines only the old phone screens showed are gone.
+
+On the phone you can now also open Junk and the live Trash, load an older or emptied letter's text, review who you write to, save a letter's file exactly as it was sent where you choose in the system's picker, and open a PDF, a picture or plain text in the system's own viewer. Remote pictures and reply drafts work on a phone paired to a server. The app follows the system's text size.
+
+A phone whose app is too old for its server, or whose account the service has refused, sees the screen that says so, with its ways out, in place of the mail.
+
+### Clearer reader actions and recipient details
+
+Messages sent with ohmail show their blind-copy recipients in Sent. If copying an address fails, the contact
+card stays open so you can try again. The reader asks before your first move to Trash and identifies the latest
+letter when its Reply button would answer a different one. Protection badges identify why a message is protected.
+Closing a forwarding warning returns focus to the reader, and a sent forward shows its audience separately from
+the sender’s contact button.
+
+Blind recipients appear as soon as a send is confirmed and stay visible in your Sent copy after you remove the finished draft. The conversation’s Reply button shows the sender of the newest letter when you are reading an earlier one. Long forwarding headings wrap to fit the reader.
+
+### Keep your place in Search, Tags, and the reader
+
+Search keeps your query when you go back from a result and reload. Back returns to the previous tag after you open another tag, and Open keeps the Tags group expanded. The command palette can tag the letter you opened from a tag. Tab reaches links in the original letter layout, and Back returns to the link warning even after you close the source letter.
+
+### Keep your place while reading mail
+
+Page Up and Page Down scroll the open letter at phone width. Reloading a conversation restores your place, and switching formats keeps the text you were reading in view. Printing includes the selected letter. Image permissions follow the letter across tabs, including older permissions the next time you choose to show images. You can retry pictures and background illustrations that failed to load. Tracking pixels load only if your settings allow them.
+
+### Keep calendar edits and restored forwards across restarts
+
+When you reopen Edit after a reload, an unfinished calendar edit comes back with the text you entered. If you undo discarding a forward while offline, its unfinished recipient, note and missing attachment warning come back when you open the saved draft after a restart.
+
+### Reply controls stay reachable above the phone keyboard
+
+When the phone keyboard leaves little room, the signature and quoted history scroll with the draft so you can still reach the reply controls and see why a message could not be sent.
+
+### Answer rescheduled Outlook meetings
+
+Yes, Maybe, and No now reach Outlook for the rescheduled occurrence you opened. If the occurrence changes while your reply is being sent, the card asks you to review it again or shows that it was cancelled.
+
+### The Screener keeps uncertain billing messages in review
+
+Other billing messages from the same sender stay visible in the Screener for review, even when an automatic Spam rule is already in place. A suggestion you have already bought keeps its verdict when you reopen the Screener or view it on another device.
+
+### The Screener leaves uncertain billing mail for you to review
+
+Urgent billing messages that impersonate a known brand can still be filed as Spam automatically. A suspicious invoice from an unfamiliar company stays in the Screener for you to decide, even when the Screener suggests Spam.
+
+### The Screener catches more billing phishing
+
+When a message claims to be from a known brand, comes from an unrelated domain, and presses you to act on your account or payment details, the Screener suggests Spam and explains the mismatch.
+
+The Screener also checks urgent billing claims from unfamiliar companies and respects the senders you have already accepted or written to.
+
+### Keep billing warnings visible in accepted conversations
+
+Suspicious billing replies wait for review even after you file the earlier reply that let the sender in automatically. The Screener can file an urgent known-brand impersonation separately while keeping genuine replies in the Ohbox.
+
+### Keep the Screener updating on a phone
+
+When a phone organizes mail locally, the Screener can recheck held replies to accepted conversations and continue filing unrelated letters that have their own suggestions.
+
+### Keep replies to accepted conversations out of Spam
+
+The Screener protects replies even when newer mail from the same sender is waiting. Each unrelated letter with its own filing suggestion can be filed separately. If the Screener cannot check a conversation’s acceptance when a reply arrives, the reply waits there and is checked again.
+
+### Replies return to the Screener when you take back a conversation’s acceptance
+
+That also works when you file the accepted message in another mail app while a reply is arriving. An unrelated letter with its own filing suggestion can still be filed after the reply reaches your Ohbox.
+
+Earlier replies go back to the Screener when you take back an acceptance, even when many letters arrived afterward.
+
+Replies that arrive while you take back an acceptance also return to the Screener.
+
+Taking back an acceptance also returns later letters from someone whose reply was let in, even when a separate rule covers many other replies.
+
+### Replies in a conversation you accepted reach your Ohbox
+
+When someone replies in a conversation you accepted into your Ohbox, their reply now arrives in that conversation, unread, instead of waiting in the Screener. They become an accepted sender with a rule of their own, so you can still screen out one person without changing the others, and taking back your acceptance holds the people who came in through it again. This happens only when their provider confirmed the reply and a letter you accepted in that conversation names them. Replies that are not confirmed, claim to be a company, are automatic, come from a mailing list or bulk mailing, or belong to a conversation with list mail in it still wait for you, and replies already waiting move on their own.
+
+The Screener no longer marks people answering one conversation as spam from strangers, and every suggestion now says why in a plain sentence. Several waiting people in one conversation are shown as one row: one decision files each of them, for that conversation's messages only, and you can split the row to decide one person alone.
+
+### Sent blind recipients work with new and upgraded phone databases
+
+Existing send records stay intact when the phone updates from 2.1.5.
+
+### Announce a sealed message as read-only
+
+Screen readers now identify the sealed message as read-only after you press Send.
+
+### Mailbox setup keeps your place and shows what comes next
+
+Your organizing range survives a reload before you agree. Back lets you pick another mailbox when you run setup again, and pending setup leaves Mailboxes open when you navigate there. The read-only explanation wraps, and a keyboard can choose the organizing range on a touchscreen. Hiding the empty-mailbox notice leaves the Connect action in the Ohbox. When both mail servers need permission to connect without encryption, setup offers both choices together. The progress counter follows you from joining through mailbox setup, and Sign in is shown only when you need it. Testing and adding mailboxes in one sitting can reuse the same second-factor verification. If you return during the first import, setup shows that it is still in progress.
+
+### New IMAP mailboxes import history without long pauses
+
+INBOX and Sent make progress together during the first import. The mailbox card updates as batches arrive, and the worker keeps capacity available for incoming mail on other mailboxes.
+
+A letter the mail server will not hand over, as Exchange does for some old items, no longer stops its folder. The rest of the folder imports, new mail keeps arriving, and that letter is tried again later.
+
+A letter is only set aside when the server keeps refusing it while other letters still arrive, so a passing server hiccup delays nothing. A mailbox waiting on its provider now says so for the whole wait.
+
+Mail that arrived while a folder's import was held now comes in on the next pass, ahead of the older history.
+
 ## [2.1.6] — 2026-12-09
 
 ### New IMAP mailboxes import history without long pauses
@@ -22724,7 +22928,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.6...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.7...HEAD
+[2.1.7]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.7
 [2.1.6]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.6
 [2.1.5]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.5
 [2.1.4]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.4

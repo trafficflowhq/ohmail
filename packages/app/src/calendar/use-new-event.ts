@@ -81,6 +81,7 @@ export function useNewEvent(seed?: CalendarDraftSeed, accountsFallback = false, 
       words: {
         ...(home.words?.q && { q: home.words.q }),
         panel: "new",
+        ...(fromMessage && { letter: fromMessage }),
         ...draftAgendaWord(home.words),
         ...(draftDay && draftDay !== picked && { draftDay }),
         ...(typeof from === "string"

@@ -1,7 +1,7 @@
 import { render, type RenderResult } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { Answered, MailboxId } from "@ohmail/app-logic/mailboxes/connect/types";
-import type { MailboxRow } from "@ohmail/app-logic/mailboxes/pane/types";
+import type { MailboxRow, ResyncReceipt } from "@ohmail/app-logic/mailboxes/pane/types";
 import { NONE, type ConnectWire, type MailboxesWire, type None } from "../../../src/host/index.js";
 import type { FactorSlot } from "../../../src/mailboxes/connect/contract.js";
 import { MailboxesPane, type MailboxesPaneProps } from "../../../src/mailboxes/index.js";
@@ -56,7 +56,7 @@ export interface PaneScript {
       access: { canAddMailbox: boolean; mailboxes: number | null } | null;
     }>
   >[];
-  resync?: Later<Answered<null>>[];
+  resync?: Later<Answered<ResyncReceipt>>[];
   remove?: Later<Answered<null>>[];
   erase?: Later<
     Answered<{

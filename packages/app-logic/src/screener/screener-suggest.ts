@@ -47,7 +47,7 @@ import { useManagedService } from "../doors/managed-service.js";
  * the three cannot drift.
  */
 export const REASON_CODES = [
-  "impersonation", "campaign", "auth_fail", "brand_mismatch", "correspondent",
+  "impersonation", "campaign", "auth_fail", "brand_mismatch", "correspondent", "conversation",
 ] as const;
 export type SenderReasonCode = (typeof REASON_CODES)[number];
 

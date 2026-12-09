@@ -25,6 +25,8 @@ import {
   unconfirmedSql,
   recordChanges,
   fencedAccountWrite,
+  lockAccountMailboxes,
+  lockAccountRuleKeys,
   AccountErasedError,
   OrganizedElsewhereError,
   MailboxErasedError,
@@ -33,6 +35,11 @@ import {
   type LedgerTx,
   type ScreenerActRefusal,
   screenerSuggestionsBySender,
+  pendingFilingSuggestionsForSender,
+  pendingAdviceAfterThreadAdmission,
+  automaticThreadAdmissionRule,
+  ruleMatchKeySql,
+  rules as rulesTbl,
   automaticFilingAdmits,
   resolveCutline,
   onServerPool,
@@ -53,9 +60,18 @@ import {
   type Tx,
 } from "@trafficflow/db";
 import { capabilityForKind } from "@trafficflow/core/adapters/organizer-lease";
-import { correspondentsAmong, sendersAnsweringOwnWriting } from "@trafficflow/core/adapters/drizzle-repo";
+import {
+  correspondentsAmong,
+  sendersAnsweringOwnWriting,
+  heldLettersReplyingIntoAccepted,
+  lettersRulesClaim,
+  makeDrizzleRepo,
+  hasHeldReplyIntoAccepted,
+} from "@trafficflow/core/adapters/drizzle-repo";
 import { SENDER_CHECK_BACKFILL_BATCH, writeSenderChecks } from "./sender-check-backfill.js";
 import {
+  BILLING_ADVISORY_REASON,
+  billingFilingPolicy,
   canonicalDestination,
   denyMayRuleTheAddress,
   effectForDestination,
@@ -264,6 +280,8 @@ export function plannedDecision(
         authVerdict: string | null;
         /** Required: an advice shape without the reason must not read as one that may rule. */
         senderReason: string | null;
+        fromName?: string | null;
+        subject?: string;
         personalized?: boolean;
       }
     | undefined,
@@ -271,7 +289,14 @@ export function plannedDecision(
   /** A list address the person let in (mail 0150): anyone on it writes as it, so one letter is all a deny may reach. */
   letInList: boolean,
 ): ActPlan | null {
-  if (!advice) return null;
+  if (!advice || advice.senderReason === BILLING_ADVISORY_REASON) return null;
+  const billing = billingFilingPolicy({
+    fromAddress: address,
+    fromName: advice.fromName ?? null,
+    subject: advice.subject ?? "",
+    legacyImpersonation: advice.senderReason === "impersonation",
+  });
+  if (billing === "advisory") return null;
   const folder = canonicalDestination(advice.destination);
   if (!DECIDABLE_FOLDERS.has(folder)) return null;
   const admits = effectForDestination(folder as Destination) === "allow";
@@ -307,7 +332,7 @@ export function plannedDecision(
     suggestionId: advice.id,
     refused: advice.actRefusal != null,
     confirmed,
-    standing: confirmed && denyMayRuleTheAddress(advice.senderReason) && !letInList,
+    standing: confirmed && billing !== "urgent" && denyMayRuleTheAddress(advice.senderReason) && !letInList,
   };
 }
 
@@ -333,7 +358,7 @@ export async function screenerAutoActPass(
   // THE CONSENT, before any other read, so no column set for another reason stands in for it.
   // Off in the row a caller handed over costs no statement; otherwise one.
   const consent = deps.consent;
-  if (!consent) return EMPTY();
+  if (!consent || limit <= 0) return EMPTY();
   if (deps.settings && deps.settings.screenerAutoActAt == null) return EMPTY();
   if (!(await consent.stillGiven(db))) return EMPTY();
 
@@ -359,7 +384,6 @@ export async function screenerAutoActPass(
   });
   const waiting = await selectWaitingSenders(db, { accountId, limit, cutline });
   const result: ScreenerAutoActResult = { ...EMPTY(), ran: true, examined: waiting.length };
-  if (waiting.length === 0) return result;
   result.capped = waiting.length === limit;
 
   // The ONE read path for stored advice, the one the Screener surface itself reads through:
@@ -403,21 +427,15 @@ export async function screenerAutoActPass(
       plannedDecision(w.address, advice.get(w.address), bars, lists.has(w.address)),
     ]),
   );
-  // A deny that may not stand as a rule files its advised letter alone, so whether that letter can
-  // still be filed decides, before the clock, whether its sender takes a turn. One read, only when
-  // such advice is here.
   const advisedHeld = await advisedLettersFileable(
     db,
     accountId,
-    waiting.flatMap((w) => {
-      const p = plans.get(w.address);
-      return p && !p.standing && !correspondents.has(w.address) && !answering.has(w.address)
-        ? [{ id: p.messageId, confirmed: p.confirmed }]
-        : [];
-    }),
+    [...plans.values()].flatMap((plan) =>
+      plan && !plan.standing ? [{ id: plan.messageId, confirmed: plan.confirmed }] : [],
+    ),
   );
-
   let planned = 0;
+  const outOfTime = () => planned++ > 0 && deps.until?.();
   /** Letters filed by denies that met an unconfirmed letter, for the line below. */
   let unconfirmedFiled = 0;
   /** Letters filed alone on confirmed advice that may not stand as a rule, for the line below. */
@@ -429,30 +447,11 @@ export async function screenerAutoActPass(
       continue;
     }
     const plan = plans.get(sender.address) ?? null;
-    if (!plan) {
+    const latest = advice.get(sender.address);
+    if (!latest) {
       result.kept++;
       continue;
     }
-    /* A DENY THAT MAY NOT STAND AS A RULE WRITES NOTHING STANDING. A promoted deny rule wins before
-       authentication is read, so one written on a forgery's advice, or on the crowd's cap (other
-       first-time senders' mail with the same subject), would file the real address's mail from then
-       on. Such advice is about one letter: it files it while it is held, and nothing once it is gone
-       or put back, never the address's other or later mail. Advice that may stand files the
-       unconfirmed letters held beside it first, a put-back one being no automatic filing's; the rule
-       follows, the sender's own. */
-    const oneLetter = !plan.standing;
-    const unconfirmedBeside = plan.standing && sender.unconfirmedFileable;
-    if (oneLetter && !advisedHeld.has(plan.messageId)) {
-      result.kept++;
-      if (plan.confirmed) result.crowdDenies++;
-      else result.unconfirmedDenies++;
-      continue;
-    }
-    if (planned++ > 0 && deps.until?.()) {
-      result.capped = true;
-      break;
-    }
-
     // Could a decision land on the mailbox this sender waits in — the shared question the suggest
     // pass asks before it spends — AND is THIS install the organizer? Both, because the second is
     // the half `applyScreenerDecision` actually writes under: acting as a READER would promote an
@@ -468,6 +467,7 @@ export async function screenerAutoActPass(
       continue;
     }
 
+    let suggestionId = latest.id;
     try {
       // THE FENCE FIRST, then the settings row: the account's erasure takes `accounts` and then
       // `account_settings`, so a pass holding the settings row while it waits on the fence inside
@@ -484,29 +484,90 @@ export async function screenerAutoActPass(
             .limit(1),
         );
         if (!(await consent.stillGiven(tx))) return null;
-        if (oneLetter && plan.confirmed) {
-          const filed = await rerouteAdvisedLetter(tx, {
-            accountId,
-            address: plan.address,
-            appliedFolder: plan.appliedFolder,
-            now: now(),
-            messageId: plan.messageId,
+        const repo = makeDrizzleRepo(tx);
+        let rules: Awaited<ReturnType<typeof repo.listRules>> | undefined;
+        const readRules = async () => (rules ??= await repo.listRules(accountId));
+        if (await hasHeldReplyIntoAccepted(tx, accountId, sender.address, readRules)) {
+          // Finish the independent filings before retro can admit the reply and retire this sender
+          // from the waiting queue. Each filing has its own advice and undo.
+          const pending = await pendingFilingSuggestionsForSender(tx, accountId, sender.address);
+          const plans = pending.flatMap((item) => {
+            const own = plannedDecision(sender.address, item, bars, lists.has(sender.address));
+            return own ? [own] : [];
           });
-          if (plan.refused && filed.skipped === undefined)
-            await clearActRefusal(tx, accountId, plan.suggestionId, now());
-          return { door: "advised" as const, filed };
+          const eligible = await heldLettersReplyingIntoAccepted(
+            tx,
+            accountId,
+            plans.map((p) => p.messageId),
+            await readRules(),
+          );
+          const fileable = await advisedLettersFileable(
+            tx,
+            accountId,
+            plans.map((p) => ({ id: p.messageId, confirmed: p.confirmed })),
+          );
+          const toFile = plans.filter((p) => !eligible.has(p.messageId) && fileable.has(p.messageId));
+          if (toFile.length === 0) return { door: "conversation" as const };
+          if (outOfTime()) return { door: "capped" as const };
+          if (toFile.length > 1) {
+            // Every mailbox lock precedes the first letter's change-log append.
+            await lockAccountRuleKeys(tx, accountId);
+            await lockAccountMailboxes(tx, accountId);
+          }
+          let confirmed = 0;
+          let unconfirmed = 0;
+          for (const own of toFile) {
+            suggestionId = own.suggestionId;
+            const filed = await fileOneAdvisedLetter(tx, accountId, own, now());
+            if (own.confirmed) confirmed += filed.rerouted.length;
+            else unconfirmed += filed.rerouted.length;
+          }
+          return {
+            door: "letters" as const,
+            confirmed,
+            unconfirmed,
+            countConfirmed: confirmed > 0,
+            countUnconfirmed: unconfirmed > 0,
+          };
         }
-        if (oneLetter || unconfirmedBeside) {
+        if (!plan) return { door: "kept" as const };
+        // Already-filed, sensitive and put-back letters do not take a turn under the filing budget.
+        if (!plan.standing && !advisedHeld.has(plan.messageId))
+          return {
+            door: "letters" as const,
+            confirmed: 0,
+            unconfirmed: 0,
+            countConfirmed: plan.confirmed,
+            countUnconfirmed: !plan.confirmed,
+          };
+        if (outOfTime()) return { door: "capped" as const };
+        if (!plan.standing) {
+          const filed = await fileOneAdvisedLetter(tx, accountId, plan, now());
+          return {
+            door: "letters" as const,
+            confirmed: plan.confirmed ? filed.rerouted.length : 0,
+            unconfirmed: plan.confirmed ? 0 : filed.rerouted.length,
+            countConfirmed: filed.skipped === undefined && plan.confirmed,
+            countUnconfirmed: filed.skipped === undefined && !plan.confirmed,
+          };
+        }
+        if (sender.unconfirmedFileable) {
           const filed = await rerouteUnconfirmedHeld(tx, {
             accountId,
             address: plan.address,
             appliedFolder: plan.appliedFolder,
             now: now(),
-            ...(plan.confirmed ? {} : { only: plan.messageId }),
+            billingPolicy: billingFilingPolicy,
           });
           if (plan.refused && filed.skipped === undefined)
             await clearActRefusal(tx, accountId, plan.suggestionId, now());
-          return { door: "unconfirmed" as const, filed };
+          return {
+            door: "letters" as const,
+            confirmed: 0,
+            unconfirmed: filed.rerouted.length,
+            countConfirmed: false,
+            countUnconfirmed: filed.skipped === undefined,
+          };
         }
         const applied = await applyScreenerDecision(tx, {
           accountId,
@@ -530,10 +591,12 @@ export async function screenerAutoActPass(
           liftOverDomain: false,
           // NOT A PRESS: a filing this pass makes never licenses an unsubscribe.
           decidedBy: "pass",
+          billingPolicy: billingFilingPolicy,
+          advisedMessageId: plan.messageId,
         });
-        if (plan.refused && applied.skipped === undefined)
+        if (plan.refused && (applied.skipped === undefined || applied.rerouted.length > 0))
           await clearActRefusal(tx, accountId, plan.suggestionId, now());
-        return { door: "decision" as const, applied };
+        return { door: "decision" as const, applied, destination: plan.appliedFolder };
       });
       if (outcome === null) {
         result.revoked = true;
@@ -545,16 +608,18 @@ export async function screenerAutoActPass(
         });
         break;
       }
+      if (outcome.door === "capped") {
+        result.capped = true;
+        break;
+      }
       if (outcome.door !== "decision") {
-        // The sender stays in the Screener whatever was filed; a rule under their key decides them.
         result.kept++;
-        if (outcome.filed.skipped === "ruled") continue;
-        if (outcome.door === "advised") {
-          result.crowdDenies++;
-          crowdFiled += outcome.filed.rerouted.length;
-        } else {
-          result.unconfirmedDenies++;
-          unconfirmedFiled += outcome.filed.rerouted.length;
+        if (outcome.door === "conversation") result.correspondents++;
+        if (outcome.door === "letters") {
+          if (outcome.countConfirmed) result.crowdDenies++;
+          if (outcome.countUnconfirmed) result.unconfirmedDenies++;
+          crowdFiled += outcome.confirmed;
+          unconfirmedFiled += outcome.unconfirmed;
         }
         continue;
       }
@@ -563,10 +628,14 @@ export async function screenerAutoActPass(
       // Nor is one holding a code or a reset, under the selection's exclusion.
       if (applied.skipped !== undefined) {
         result.kept++;
+        if (applied.skipped === "billing_review") {
+          result.crowdDenies++;
+          crowdFiled += applied.rerouted.length;
+        }
         continue;
       }
       result.filed++;
-      result.destinations[plan.appliedFolder] = (result.destinations[plan.appliedFolder] ?? 0) + 1;
+      result.destinations[outcome.destination] = (result.destinations[outcome.destination] ?? 0) + 1;
     } catch (err) {
       /* AN ERASED ACCOUNT IS ONE FACT ABOUT THE ACCOUNT, not a failure per sender: the fence refused
          before anything was written, and there is no suggestion row left to record a refusal on. */
@@ -594,8 +663,88 @@ export async function screenerAutoActPass(
           "this sender was not filed and stays in the Screener carrying the same suggestion, " +
           "so the person's own Apply still files them and the next cycle tries again",
       });
-      await recordActRefusal(db, accountId, plan.suggestionId, actRefusalOf(err), now(), log, deps.noteFault);
+      await recordActRefusal(db, accountId, suggestionId, actRefusalOf(err), now(), log, deps.noteFault);
     }
+  }
+
+  // Thread admissions retire the sender from the waiting queue. Their independently advised
+  // letters still have work of their own, while the automatic admission rule stays as it was.
+  let after: string | undefined;
+  let pendingFiled = 0;
+  pendingLetters: while (!result.revoked) {
+    const pending = await pendingAdviceAfterThreadAdmission(db, accountId, after, limit);
+    for (const [address, advice] of pending) {
+      const plan = plannedDecision(address, advice, bars, false);
+      if (!plan) continue;
+      try {
+        const outcome = await fencedAccountWrite(db, { accountId }, async (tx) => {
+          await dialect(tx).forUpdate(
+            tx
+              .select({ accountId: accountSettings.accountId })
+              .from(accountSettings)
+              .where(eq(accountSettings.accountId, accountId))
+              .limit(1),
+          );
+          if (!(await consent.stillGiven(tx))) return "revoked";
+          await lockAccountRuleKeys(tx, accountId);
+          const [admission] = await tx
+            .select({ id: rulesTbl.id })
+            .from(rulesTbl)
+            .where(and(automaticThreadAdmissionRule(accountId), eq(ruleMatchKeySql(rulesTbl.match), address)))
+            .limit(1);
+          if (!admission) return "kept";
+          const others = (await makeDrizzleRepo(tx).listRules(accountId)).filter(
+            (r) => r.id !== admission.id,
+          );
+          if (
+            (await lettersRulesClaim(tx, accountId, [plan.messageId], others)).size > 0 ||
+            (await heldLettersReplyingIntoAccepted(tx, accountId, [plan.messageId], others)).size > 0
+          )
+            return "kept";
+          if (
+            !(
+              await advisedLettersFileable(tx, accountId, [{ id: plan.messageId, confirmed: plan.confirmed }])
+            ).has(plan.messageId)
+          )
+            return "kept";
+          if (pendingFiled > 0 && deps.until?.()) return "capped";
+          return (await fileOneAdvisedLetter(tx, accountId, plan, now(), admission.id)).rerouted.length;
+        });
+        if (outcome === "revoked") {
+          result.revoked = true;
+          break;
+        }
+        if (outcome === "capped") {
+          result.capped = true;
+          break pendingLetters;
+        }
+        if (typeof outcome === "number" && outcome > 0) {
+          pendingFiled += outcome;
+          if (plan.confirmed) {
+            result.crowdDenies++;
+            crowdFiled += outcome;
+          } else {
+            result.unconfirmedDenies++;
+            unconfirmedFiled += outcome;
+          }
+        }
+      } catch (err) {
+        if (err instanceof AccountErasedError) return result;
+        deps.noteFault?.(err);
+        result.failed++;
+        await recordActRefusal(
+          db,
+          accountId,
+          plan.suggestionId,
+          actRefusalOf(err),
+          now(),
+          log,
+          deps.noteFault,
+        );
+      }
+    }
+    if (pending.length < limit) break;
+    after = pending.at(-1)?.[1].messageId;
   }
 
   if (result.correspondents > 0) {
@@ -772,6 +921,30 @@ async function checkUncheckedHeld(
   return out;
 }
 
+/** File exactly the letter this advice was bought about. */
+async function fileOneAdvisedLetter(
+  tx: Tx,
+  accountId: string,
+  plan: ActPlan,
+  now: Date,
+  admissionRuleId?: string,
+) {
+  const input = {
+    accountId,
+    address: plan.address,
+    appliedFolder: plan.appliedFolder,
+    now,
+    billingPolicy: billingFilingPolicy,
+    ...(admissionRuleId === undefined ? {} : { admissionRuleId }),
+  };
+  const filed = plan.confirmed
+    ? await rerouteAdvisedLetter(tx, { ...input, messageId: plan.messageId })
+    : await rerouteUnconfirmedHeld(tx, { ...input, only: plan.messageId });
+  if (plan.refused && filed.skipped === undefined)
+    await clearActRefusal(tx, accountId, plan.suggestionId, now);
+  return filed;
+}
+
 /**
  * Which of these advised letters a one-letter deny's door would still file: held, not deleted, not
  * put back, and not confirmed (`rerouteUnconfirmedHeld`'s bag for one letter) or, on confirmed
@@ -783,32 +956,37 @@ async function advisedLettersFileable(
   accountId: string,
   letters: ReadonlyArray<{ id: string; confirmed: boolean }>,
 ): Promise<Set<string>> {
-  if (letters.length === 0) return new Set();
-  const unconfirmed = letters.filter((l) => !l.confirmed).map((l) => l.id);
-  const advised = letters.filter((l) => l.confirmed).map((l) => l.id);
-  const bags: SQL[] = [];
-  if (unconfirmed.length > 0)
-    bags.push(and(inArray(messages.id, unconfirmed), unconfirmedSql(sql`${messages.authVerdict}`))!);
-  if (advised.length > 0) bags.push(and(inArray(messages.id, advised), automaticFilingAdmits())!);
-  const rows = await db
-    .select({ id: messages.id })
-    .from(messages)
-    .innerJoin(folderState, eq(folderState.messageId, messages.id))
-    .where(
-      and(
-        eq(messages.accountId, accountId),
-        inArray(
-          messages.id,
-          letters.map((l) => l.id),
+  const out = new Set<string>();
+  const pageSize = 500;
+  for (let at = 0; at < letters.length; at += pageSize) {
+    const page = letters.slice(at, at + pageSize);
+    const unconfirmed = page.filter((l) => !l.confirmed).map((l) => l.id);
+    const advised = page.filter((l) => l.confirmed).map((l) => l.id);
+    const bags: SQL[] = [];
+    if (unconfirmed.length > 0)
+      bags.push(and(inArray(messages.id, unconfirmed), unconfirmedSql(sql`${messages.authVerdict}`))!);
+    if (advised.length > 0) bags.push(and(inArray(messages.id, advised), automaticFilingAdmits())!);
+    const rows = await db
+      .select({ id: messages.id })
+      .from(messages)
+      .innerJoin(folderState, eq(folderState.messageId, messages.id))
+      .where(
+        and(
+          eq(messages.accountId, accountId),
+          inArray(
+            messages.id,
+            page.map((l) => l.id),
+          ),
+          eq(folderState.desiredFolder, SCREENER_FOLDER),
+          isNull(messages.deletedAt),
+          copyOnRecord(messages.id),
+          isNull(folderState.autoFilingUndoneAt),
+          or(...bags),
         ),
-        eq(folderState.desiredFolder, SCREENER_FOLDER),
-        isNull(messages.deletedAt),
-        copyOnRecord(messages.id),
-        isNull(folderState.autoFilingUndoneAt),
-        or(...bags),
-      ),
-    );
-  return new Set(rows.map((r) => r.id));
+      );
+    for (const row of rows) out.add(row.id);
+  }
+  return out;
 }
 
 interface WaitingSender {

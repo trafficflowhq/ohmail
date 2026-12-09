@@ -17,6 +17,7 @@ import {
   measureLanding,
   readingLanding,
   threadLayout,
+  threadOpeningAt,
   useThreadPosition,
 } from "./thread-landing.js";
 
@@ -39,6 +40,7 @@ export interface ThreadWalkInput {
    */
   readonly anchor?: boolean;
   readonly initialId?: string;
+  readonly resume?: { readonly square: string; readonly offset: number };
   readonly newestFirst?: boolean;
   /**
    * The open's anchor stands down for good while this answers true: the person's own reply has joined the
@@ -73,6 +75,7 @@ export function useThreadWalk({
   names = THREAD_DOM,
   anchor = false,
   initialId,
+  resume,
   newestFirst = false,
   standsDown,
 }: ThreadWalkInput): ThreadWalk {
@@ -91,34 +94,36 @@ export function useThreadWalk({
   const position = useThreadPosition(scroller, keepLanding, releaseOpening, pin);
   const { layout, readingAnchor, anchorPending, rememberReadingAnchor } = position;
 
-  const { walk, here, latestFar, look } = useWalkLook(
-    { scroller, newestFirst, channel, openedId },
-    list,
-    pin,
-    layout,
-  );
+  const geography = { scroller, newestFirst, channel, openedId };
+  const { walk, here, latestFar, look } = useWalkLook(geography, list, pin, layout);
   const measure = useCallback(
     (bodyChanged = false): void => {
       if (!scroller || !scope) return;
-      const { line, at, view } = (layout.current = threadLayout(scroller, scope, latest.current.names));
+      const geometry = (layout.current = threadLayout(scroller, scope, latest.current.names));
+      const { line, at, view } = geometry;
       const standsDown = latest.current.standsDown?.() === true;
       if (standsDown) releaseOpening();
-      const anchoring = anchored.current && list.current.length > 1 && view > 0;
-      if (anchoring && (pin.current === null || !list.current.includes(pin.current))) {
-        pin.current = list.current.at(newestFirst ? 0 : -1) ?? null;
-        landingTop.current = null;
-      }
-      const pinned = pin.current === null ? -1 : list.current.indexOf(pin.current);
-      const landing = anchoring && pinned >= 0 ? at.get(pin.current ?? "") : undefined;
+      const opening = { anchored: anchored.current, resume, newestFirst };
+      const { landing, pinned, restoredOffset } = threadOpeningAt(
+        geometry,
+        list.current,
+        pin,
+        landingTop,
+        opening,
+      );
       const reading = !landing && !standsDown && !anchorPending.current ? readingAnchor.current : null;
       const target = readingLanding(scroller, at, reading, manual);
-      const held = target?.offset ?? landingTop.current;
+      const held = restoredOffset ?? target?.offset ?? landingTop.current;
       const position = measureLanding(scroller, landing ?? target, held, {
         keepLanding,
         newestFirst,
         bodyChanged,
         line,
-        last: landing !== undefined && !newestFirst && pinned === list.current.length - 1,
+        last:
+          landing !== undefined &&
+          restoredOffset === undefined &&
+          !newestFirst &&
+          pinned === list.current.length - 1,
       });
       landingTop.current = landing ? position.top : null;
       if (standsDown) {
@@ -127,12 +132,7 @@ export function useThreadWalk({
         readingAnchor.current = null;
         anchorPending.current = false;
       } else rememberReadingAnchor(landing ? (pin.current ?? undefined) : reading?.id);
-      walk.current = threadWalk({
-        tops: list.current.map((id) => at.get(id)?.top ?? Number.NaN),
-        max: position.max,
-        view,
-        opened: pinned,
-      });
+      walk.current = walkAt(list.current, geometry, position.max, pinned);
       look();
     },
     [
@@ -147,6 +147,7 @@ export function useThreadWalk({
       anchorPending,
       releaseOpening,
       rememberReadingAnchor,
+      resume,
       walk,
     ],
   );
@@ -182,6 +183,15 @@ export function useThreadWalk({
   useWalkChannel(channel, messages, shown, openedId, land);
 
   return { here: shown === null ? -1 : ids.indexOf(shown), jump: land, latestFar, refreshLayout };
+}
+
+function walkAt(
+  ids: readonly string[],
+  { at, view }: Pick<ReturnType<typeof threadLayout>, "at" | "view">,
+  max: number,
+  pinned: number,
+): Walk {
+  return threadWalk({ tops: ids.map((id) => at.get(id)?.top ?? Number.NaN), max, view, opened: pinned });
 }
 
 function useWalkLook(

@@ -17,7 +17,7 @@ export type FileNotArrivedProps =
       state: "failed";
       onMenu?: (at: Point | Element, opener: HTMLElement) => void;
       /** The way on, where asking again or signing in can help. `full` says it with the file's name. */
-      way?: { label: string; full?: string; onPress?: () => void };
+      way?: { label: string; full?: string; busy?: boolean; onPress?: () => void };
     })
   /** Too large to fetch: nothing helps, so the tile carries no button. */
   | (Tile & { state: "large" })
@@ -58,7 +58,13 @@ export function FileNotArrived(props: FileNotArrivedProps) {
       )}
       {props.state === "failed" && props.way ? (
         <span className="oh-file-way">
-          <Button kind="two" size="s" label={props.way.full} onPress={props.way.onPress}>
+          <Button
+            kind="two"
+            size="s"
+            label={props.way.full}
+            busy={props.way.busy}
+            onPress={props.way.onPress}
+          >
             {props.way.label}
           </Button>
         </span>

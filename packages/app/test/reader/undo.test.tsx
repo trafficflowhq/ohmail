@@ -47,6 +47,13 @@ describe("undo in the reader", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     });
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("dialog", { name: /Move to Trash/ })).getByRole("button", {
+          name: "Move",
+        }),
+      );
+    });
     await waitFor(() => expect(address.read()).toBe("#/ohbox"));
     expect(panel()).toBeNull();
     expect(screen.queryByText(/moved or deleted elsewhere/)).toBeNull();

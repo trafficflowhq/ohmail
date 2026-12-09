@@ -88,10 +88,10 @@ export interface RemoteImagesChrome {
   resolvedFor: (messageId: string) => ReadonlyMap<string, string>;
   /**
    * Fetch these pictures for this message — called by the rendering with the urls it is showing
-   * blanked and could show. A no-op where there is no fetcher, and idempotent: a url already
+   * blanked and could show. Present only for a byte transport. A url already
    * held, in flight, or refused is never asked for twice.
    */
-  needRemote: (messageId: string, urls: string[]) => void;
+  needRemote?: (messageId: string, urls: string[]) => void;
 }
 
 export interface RemoteImagesOptions {
@@ -374,10 +374,12 @@ export function useRemoteImages(opts: RemoteImagesOptions): RemoteImagesChrome |
   /* THE DOOR STANDS WHERE A WIRE DOES, and nowhere else. Its identity moves with what a rendering can see (the
      account's two answers, a consent, a picture's arrival) and with a wire coming or going, never with the wire's
      own identity: every member reads the wire at use time. */
-  const stands = wireOf(opts.wire) !== "none";
+  const wire = wireOf(opts.wire);
+  const stands = wire !== "none";
+  const fetchRemote = stands && isPipe(wire) ? needRemote : undefined;
   return useMemo(
-    () => (stands ? { proxyFor, consented, consent, auto, loadPixels, resolvedFor, needRemote } : undefined),
-    [proxyFor, consented, consent, auto, loadPixels, resolvedFor, needRemote, stands],
+    () => (stands ? { proxyFor, consented, consent, auto, loadPixels, resolvedFor, needRemote: fetchRemote } : undefined),
+    [proxyFor, consented, consent, auto, loadPixels, resolvedFor, fetchRemote, stands],
   );
 }
 

@@ -25,12 +25,25 @@ import {
   type PhoneSqlExecutor,
   type PhoneSqlRows,
 } from "../src/mobile.js";
-/* THE PHONE'S OWN HALF — the seam its card presses through and the card's choice of question. */
+/* THE PHONE'S OWN HALF — the seam its card presses through. */
 import {
-  answerProfileImport, readProfileImport, type ProfileImportSession,
+  answerProfileImport, readProfileImport, type ProfileImportQuestion, type ProfileImportSession,
 } from "../../mobile/src/net/profile-import.js";
-import { cardQuestion, savedRows } from "../../mobile/src/ui/profile-import-card.js";
 import { serviceUp } from "@trafficflow/db/testing";
+
+/* THE CARD'S CHOICE OF QUESTION, kept here as the test's own reading of the answer: the phone now
+   runs the web's views, so the native card module that held these two rules is gone. */
+interface MailboxQuestion { mailboxId: string; address: string; question: ProfileImportQuestion }
+
+/** The question a card offers: the first open one (`found` or `newer`), in the order the mailboxes came. */
+function cardQuestion(rows: readonly MailboxQuestion[]): MailboxQuestion | null {
+  return rows.find((r) => r.question.state === "found" || r.question.state === "newer") ?? null;
+}
+
+/** The rows Settings lists: every "Not now" whose document still stands in its mailbox. */
+function savedRows(rows: readonly MailboxQuestion[]): MailboxQuestion[] {
+  return rows.filter((r) => r.question.state === "declined");
+}
 
 const sqlite = createRequire(import.meta.url)("node:sqlite") as {
   DatabaseSync: new (path: string) => {

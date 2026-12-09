@@ -5,6 +5,7 @@ import type { KnownSenders, Rule } from "./rules.js";
 import type { IdentityFact } from "./sender-check.js";
 import type { ClassifierPort } from "./classifier-port.js";
 import type { CorrespondentEvidence } from "./correspondent.js";
+import type { ThreadAdmissionEvidence, ThreadReplyQuestion } from "./correspondent.js";
 import type { MessageSearchInput } from "./message-search.js";
 import type { WriteDoor } from "./adapters/imap-types.js";
 import type { PlannedInvitation } from "./invitation-mail.js";
@@ -22,7 +23,7 @@ export interface InvitationWritten {
 }
 
 /** `contacts.source`: who made the row. NULL (a row older than the column) reads as `person`. */
-export type ContactSource = "person" | "inferred";
+export type ContactSource = "person" | "inferred" | "thread_admission";
 
 export interface NativeLocator { folder: string; ref: string; rfc822Size?: number; } // IMAP ref = `${uidvalidity}:${uid}`
 
@@ -279,6 +280,8 @@ export interface FolderStateRow {
   desiredFolder: string;
   observedFolder: string;
   lastSetBy: FolderAttribution;
+  admissionThreadId?: string;
+  admissionRuleId?: string | null;
   /**
    * The physical folder that SATISFIES `desiredFolder` when the two legitimately differ — the
    * spam verdict's shape: the verdict names the pile (`ohmail/Quarantine`) and the reconciler
@@ -594,6 +597,13 @@ export interface RepoPort {
     accountId: string, sender: string, references: readonly string[],
   ): Promise<CorrespondentEvidence | null>;
   /**
+   * Does this reply join a conversation the person accepted into the Ohbox, and is its author tied to
+   * it — `correspondent.ts#acceptedConversationOf`, account-scoped. Optional: a store without it
+   * admits nobody this way, and the gate holds as it always did.
+   */
+  acceptedConversation?(accountId: string, question: ThreadReplyQuestion): Promise<ThreadAdmissionEvidence | null>;
+
+  /**
    * The first of `ids`, in their order, that is one of the account's own PRIVATE Sent copies written
    * after its consent point (`correspondent.ts#ownSentCopies`), or null. The bounce arm's evidence:
    * a delivery report quoting it is a report about the account's own writing. A copy written to a
@@ -611,10 +621,25 @@ export interface RepoPort {
   /**
    * Upsert known correspondents. Returns how many rows were genuinely NEW, which is what makes
    * "a second connect does not re-import" observable rather than merely asserted. `source` is
-   * REQUIRED (`contacts.source`): `person` for a contact a person's act made, `inferred` for one an
-   * automatic admission taught. A person's write upgrades an inferred row; nothing downgrades one.
+   * `contacts.source` records whether a person, thread admission, or another automatic action
+   * taught the contact. A person's decision upgrades an automatically taught contact.
    */
   upsertContacts(accountId: string, addresses: readonly string[], source: ContactSource): Promise<number>;
+  /**
+   * THE SENT HISTORY AN EXISTING MAILBOX READS LATE (owner, 9 Dec): older Sent copies the old
+   * 2 000-letter bound left unread. On a mailbox connected before the account answered its sent-mail
+   * review, the people they were written to become contacts (`person`), silently: the person already
+   * answered, and is not asked again. Only from a letter whose author is one of the account's own
+   * addresses (the review's own set: every mailbox of the account). Never anyone a rule or a removed
+   * rule names (`knownOrDecidedCorrespondents`), and never anyone an answered review may
+   * have shown — named by any own letter stored by the answer: an untick is a choice, and records
+   * nothing else. A mailbox whose review is unanswered, or connected
+   * after it, learns nothing here: its history is the review's. Returns how many rows were new.
+   * Optional: a store without it learns nothing.
+   */
+  learnHistoricCorrespondents?(
+    accountId: string, mailboxId: string, letters: ReadonlyArray<{ author: string; recipients: readonly string[] }>,
+  ): Promise<number>;
   recordAudit(accountId: string, action: string, payload: unknown, inverse: unknown): Promise<void>;
   /** Append a client-visible change to the delta log in the ambient transaction. */
   recordChange(input: RepoChangeInput): Promise<bigint>;

@@ -14,6 +14,37 @@
     padding: var(--oh-calhead-pad);
     container: oh-calhead / inline-size;
   }
+  .oh-calhead-date,
+  .oh-calhead-date-content {
+    display: contents;
+  }
+  /* The samples size the date slot. Only that slot gives up room to the controls. */
+  .oh-calhead-date[data-measured] {
+    position: relative;
+    display: block;
+    flex: 0 1 max-content;
+    min-width: 0;
+  }
+  .oh-calhead-date-measure,
+  .oh-calhead-date[data-measured] > .oh-calhead-date-content {
+    display: flex;
+    align-items: center;
+    gap: var(--oh-calhead-gap);
+  }
+  .oh-calhead-date-measure {
+    overflow: hidden;
+    visibility: hidden;
+  }
+  .oh-calhead-samples {
+    display: grid;
+  }
+  .oh-calhead-sample {
+    grid-area: 1 / 1;
+  }
+  .oh-calhead-date[data-measured] > .oh-calhead-date-content {
+    position: absolute;
+    inset: 0;
+  }
   .oh-calhead-title {
     min-width: 0;
     margin-right: var(--s2);
@@ -167,27 +198,25 @@
     --oh-calhead-pad: 0 0 0 var(--s3);
     --oh-calhead-gap: 2px;
   }
-  /* The phone: the title, Today, the bell, More. Its view switch is the dock. */
+  /* The phone uses the dock to switch views. */
   :root[data-device="phone"] .oh-calhead {
     --oh-calhead-pad: 0 var(--s2) 0 var(--s3);
+    --oh-calhead-gap: 2px;
     height: 64px;
     margin-bottom: 0;
   }
   :root[data-device="phone"] .oh-calhead-title {
     --oh-calhead-phone: 22px;
-    flex: none;
     margin-right: var(--s1);
-    overflow: visible;
     font-size: var(--oh-calhead-phone);
-    text-overflow: clip;
   }
   :root[data-device="phone"] .oh-calhead-goto {
     --oh-calhead-goto-out: 0;
     --oh-calhead-goto-pad: 0;
-    overflow: visible;
+    max-width: 100%;
   }
-  :root[data-device="phone"] .oh-calhead-part[data-part="before"],
-  :root[data-device="phone"] .oh-calhead-part[data-part="after"],
+  :root[data-device="phone"] .oh-calhead:not([data-phone-navigation]) .oh-calhead-part[data-part="before"],
+  :root[data-device="phone"] .oh-calhead:not([data-phone-navigation]) .oh-calhead-part[data-part="after"],
   :root[data-device="phone"] .oh-calhead-part[data-part="search"],
   :root[data-device="phone"] .oh-calhead-part[data-part="agenda"],
   :root[data-device="phone"] .oh-calhead:not([data-away]) .oh-calhead-part[data-part="today"] {
@@ -200,6 +229,27 @@
     height: var(--h-s);
     min-height: 0;
     font-weight: var(--w-bold);
+  }
+
+  @container oh-calhead (max-width: 340px) {
+    :root[data-device="phone"]
+      .oh-calhead[data-phone-navigation]
+      .oh-calhead-part:is([data-part="before"], [data-part="after"])
+      > .oh-button {
+      width: var(--h-bell);
+    }
+    :root[data-device="phone"]
+      .oh-calhead[data-phone-navigation]
+      .oh-calhead-part[data-part="today"]
+      > .oh-button {
+      --oh-button-pad: 0 var(--s2);
+    }
+    :root[data-device="phone"] .oh-calhead[data-phone-navigation] > .oh-switcher-round {
+      margin-right: 0;
+    }
+    :root[data-device="phone"] .oh-calhead[data-phone-navigation] > .oh-doorbell {
+      --oh-calhead-bell: 0;
+    }
   }
 
   /* What goes first when the head runs short of room: the keys, Today, the title's long names, Search, the arrows. */
@@ -306,7 +356,9 @@
 
 @layer oh {
   :root[data-device="phone"] .oh-calhead[data-away] .oh-calhead-part[data-part="today"],
-  :root[data-device="phone"] .oh-calhead .oh-calhead-part[data-part="today"][data-always] {
+  :root[data-device="phone"] .oh-calhead .oh-calhead-part[data-part="today"][data-always],
+  :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-part[data-part="before"],
+  :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-part[data-part="after"] {
     display: contents;
   }
 }

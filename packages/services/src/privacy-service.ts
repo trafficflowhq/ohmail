@@ -1,10 +1,10 @@
 import type { Page, TrackerEventDTO } from "@ohmail/wire";
 import { and, desc, eq, lt, or } from "drizzle-orm";
-import { accountSettings, folderState, messages, messageBodies, trackerEvents, type Tx } from "@trafficflow/db";
+import { accountSettings, folderState, messages, messageBodies, recordChange, trackerEvents, type Tx } from "@trafficflow/db";
 import { hostOf, isBeaconUrl, isTrackingImageUrl } from "@trafficflow/core/mail";
 import { isHeldFolder } from "@trafficflow/core/destinations";
 import { imageDimensions } from "@trafficflow/core/image-dimensions";
-import { bridgeTx, type ServiceContext } from "./context.js";
+import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { ServiceError } from "./errors.js";
 import { isUuid, requireUuid } from "./ids.js";
 import { clampLimit, decodeKeysetCursor, encodeListCursor } from "./pagination.js";
@@ -511,14 +511,30 @@ export class PrivacyService {
 
   /**
    * "Load anyway": flip `message_bodies.loadedRemoteContent = true` so
-   * getBody returns remote content unblocked. Idempotent-safe (a second call is a
-   * no-op). 404 if the message is not owned by the account.
+   * getBody returns remote content unblocked. Existing grants from before sync was
+   * added publish on the next press, just like new grants. 404 if the message
+   * is not owned by the account.
    */
   async loadRemote(ctx: ServiceContext, messageId: string): Promise<void> {
     await this.requireOwnedMessage(ctx, messageId);
-    await asTx(ctx).update(messageBodies)
-      .set({ loadedRemoteContent: true })
-      .where(eq(messageBodies.messageId, messageId));
+    await withAccountTx(ctx, async (tx) => {
+      const [changed] = await tx.update(messageBodies)
+        .set({ loadedRemoteContent: true, remoteContentPublished: true })
+        .where(and(
+          eq(messageBodies.accountId, ctx.accountId),
+          eq(messageBodies.messageId, messageId),
+          eq(messageBodies.remoteContentPublished, false),
+        ))
+        .returning({ messageId: messageBodies.messageId });
+      if (!changed) return;
+      await recordChange(tx, {
+        accountId: ctx.accountId,
+        entityType: "message",
+        entityId: messageId,
+        op: "update",
+        meta: null,
+      });
+    });
   }
 
   /**

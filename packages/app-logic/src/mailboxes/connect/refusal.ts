@@ -22,6 +22,8 @@ import {
   type SignInReturn,
 } from "./types.js";
 
+export { withoutEcho } from "./secret.js";
+
 export const NO_DETAILS: RefusalDetails = Object.freeze({
   reason: null,
   transport: null,
@@ -97,6 +99,10 @@ export function refusalOf(thrown: unknown, repeats?: (text: string) => boolean):
   )
     return NO_ANSWER;
   const d = record(answer.details) ?? {};
+  const rawOffers: unknown = d.plaintextOffers;
+  const offered = Array.isArray(rawOffers)
+    ? (["imap", "smtp"] as const).filter((transport) => rawOffers.includes(transport))
+    : [];
   const said = typeof answer.message === "string" ? answer.message : "";
   return {
     status: answer.status,
@@ -106,6 +112,7 @@ export function refusalOf(thrown: unknown, repeats?: (text: string) => boolean):
       reason: word(d.reason),
       transport: leg(d.transport),
       tls: tlsOf(d.tls),
+      ...(offered.length > 0 ? { plaintextOffers: offered } : {}),
       authHint: asAuthHint(d.authHint),
       localServer: d.localServer === true,
       field: typeof d.field === "string" && FIELD.test(d.field) ? d.field : null,
@@ -138,6 +145,12 @@ export function probeTlsOf(r: Refusal): (RefusedTls & { readonly transport: Leg 
 export function plaintextOfferOf(r: Refusal): Leg | null {
   const tls = probeTlsOf(r);
   return tls?.kind === "tls_unavailable" && tls.plaintext === "offered" ? tls.transport : null;
+}
+
+export function plaintextOffersOf(r: Refusal): readonly Leg[] {
+  const primary = plaintextOfferOf(r);
+  if (primary === null) return [];
+  return primary === "imap" && r.details.plaintextOffers?.includes("smtp") ? ["imap", "smtp"] : [primary];
 }
 
 /** The certificate this refusal offers to trust, and for which leg: a self-signed one, by its fingerprint. */
@@ -370,31 +383,5 @@ export function saidOfReturn(
         ? { server: back.message }
         : mailboxes(google ? "oauth_google_consent_failed" : "oauth_consent_failed"),
     calm: back.calm === true,
-  };
-}
-
-/**
- * A refusal with everything taken out that repeats what the press sent: a server's sentence or a name it echoes the
- * request in is never drawn. `repeats` asks the sealed password, which stays sealed.
- */
-export function withoutEcho(r: Refusal, repeats: (text: string) => boolean): Refusal {
-  const clean = (value: string | null): string | null => (value !== null && repeats(value) ? null : value);
-  const tls = r.details.tls;
-  return {
-    ...r,
-    message: repeats(r.message) ? "" : r.message,
-    details: {
-      ...r.details,
-      tls:
-        tls === null
-          ? null
-          : {
-              ...tls,
-              certHost: clean(tls.certHost),
-              expectedHost: clean(tls.expectedHost),
-              suggestedHost: clean(tls.suggestedHost),
-              trustVariable: clean(tls.trustVariable),
-            },
-    },
   };
 }

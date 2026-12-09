@@ -319,8 +319,10 @@ describe.skipIf(!AVAILABLE)("screener auto-act — the act and the press write o
     // The next act that files clears it.
     const again = await screenerAutoActPass(db as unknown as Tx, { accountId: w.accountId, consent: GIVEN }, NOW);
     expect(again).toMatchObject({ filed: 1, failed: 0 });
-    expect(await materialize(db as never, w.accountId, "screener_suggestion", sug!.id))
-      .toMatchObject({ actRefusal: null, actRefusedAt: null });
+    const [cleared] = await db.select({ at: routingDecisions.actRefusedAt, why: routingDecisions.actRefusal })
+      .from(routingDecisions).where(eq(routingDecisions.id, sug!.id));
+    expect(cleared).toEqual({ at: null, why: null });
+    expect(await materialize(db as never, w.accountId, "screener_suggestion", sug!.id)).toBeNull();
   }, 60_000);
 
   /** One waiting sender at a brand's own domain, its provider's verdict `verdict`, advised to the Ohbox. */
@@ -392,6 +394,35 @@ describe.skipIf(!AVAILABLE)("screener auto-act — the act and the press write o
   });
 
   /** A genuine letter (`pass`, backdated by its Date) and a newer one its provider did not confirm, advised to Spam. */
+  it.each([true, false])("keeps a confirmed advisory invoice that enters the held bag after planning (legacy advice: %s)", async (legacy) => {
+    const w = await seed(1);
+    const sender = w.senders[0]!;
+    const advisory = await heldBeside(w, sender, 906, { authVerdict: "pass" });
+    await db.update(messages).set({
+      fromName: "Velunora Billing", subject: "Final reminder: Your invoice is overdue",
+    }).where(eq(messages.id, advisory));
+    if (legacy) {
+      await db.insert(routingDecisions).values({
+        accountId: w.accountId, messageId: advisory, inputProvenance: SCREENER_SUGGESTION_PROVENANCE,
+        destination: SPAM, confidence: 0.95, rationale: "", spam: true, status: SCREENER_SUGGESTION_STATUS,
+        senderReason: "impersonation", createdAt: new Date(NOW.getTime() - 60_000),
+      });
+    }
+    await db.update(folderState).set({ desiredFolder: "INBOX" }).where(eq(folderState.messageId, advisory));
+    const consent: ScreenerActConsent = {
+      stillGiven: async (tx) => {
+        if (tx !== db) await tx.update(folderState).set({ desiredFolder: SCREENER })
+          .where(eq(folderState.messageId, advisory));
+        return true;
+      },
+    };
+    const result = await screenerAutoActPass(db as unknown as Tx, { accountId: w.accountId, consent }, NOW);
+    expect(result).toMatchObject({ filed: 0, kept: 1, failed: 0, crowdDenies: 1 });
+    expect((await intentOf(advisory)).desired).toBe(SCREENER);
+    expect((await intentOf(w.ids[0]!)).desired).toBe(SPAM);
+    expect(await ruleOf(w.accountId, sender)).toBeNull();
+  });
+
   async function genuineAndForged(): Promise<{
     accountId: string; mailboxId: string; genuine: string; forged: string; sender: string;
   }> {
@@ -410,8 +441,11 @@ describe.skipIf(!AVAILABLE)("screener auto-act — the act and the press write o
       await copyOnRecord(w, m!.id, ref);
       return m!.id;
     };
-    const genuine = await letter(910, "pass", new Date("2020-01-01T00:00:00Z"));
+    const genuine = await letter(910, "pass", new Date(Date.UTC(2020, 0, 1)));
     const forged = await letter(911, "unavailable", NOW);
+    await db.update(messages).set({
+      fromName: "PostFinance Billing", subject: "Final reminder: Your payment method expired",
+    }).where(eq(messages.id, forged));
     await db.insert(routingDecisions).values({
       accountId: w.accountId, messageId: forged, inputProvenance: SCREENER_SUGGESTION_PROVENANCE,
       destination: SPAM, confidence: 0.95, rationale: "", spam: true, status: SCREENER_SUGGESTION_STATUS, senderReason: "impersonation",

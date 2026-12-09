@@ -9,6 +9,8 @@
  * mutations run through one internal chain, so interleaved read-modify-writes cannot lose the index.
  */
 
+import { forgetStoredVerdict } from "./access-verdict";
+
 /**
  * An app-authored failure carries a code, not a sentence. Throws carried English prose, and
  * catchers put `String(err)` inside a translated refusal — a German sentence with an English
@@ -545,6 +547,9 @@ export class ServerProfileStore {
       // bytes had. Whether the value PARSES is not the question a removal asks.
       if ((await this.kv.get(`${PREFIX}.${id}`)) !== null) {
         throw new StoreFault("pairing_still_held", `this phone still holds the pairing "${id}" — the keystore refused to forget it`);
+      }
+      if (!(await forgetStoredVerdict(id, this.kv))) {
+        throw new StoreFault("pairing_still_listed", "the keystore refused to remove the pairing's access verdict");
       }
       const idx = await this.readIndex();
       await this.writeIndex({

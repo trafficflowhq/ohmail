@@ -7,13 +7,13 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useReplyRunState } from "@ohmail/app-logic/piles";
-import { Dialog } from "@ohmail/ui/base";
 import { Composer } from "@ohmail/ui/mail";
 import { inlineForwardKey, SEND_IN_FLIGHT_PHASES } from "@ohmail/app-logic/writing/mail-send";
 import { letterCap } from "@ohmail/app-logic/write/files";
 import { modalIsOpen, pageModal } from "@ohmail/app-logic/session/modal-gate";
 import { useText, type Text } from "../text/index.js";
 import { useWriteBeside, useWriting } from "./above.js";
+import { ForwardAsk } from "./ForwardAsk.js";
 import { DockSend } from "./dock/DockSend.js";
 import { DockLine, DockTools, useReplyDock } from "./dock/ReplyDock.js";
 import "./dock/dock.css";
@@ -75,44 +75,6 @@ export function ReplySent({ letters }: { readonly letters: readonly string[] }) 
   );
 }
 
-/**
- * A forward of a letter ohmail flagged: why, and the question, before anything is written. It is a question that
- * waits for its answer (an alert dialog named by it), and the keys start on the answer that sends nothing: the press
- * of Forward that asked it leaves the panel's verbs, and an Enter there must never forward the letter.
- */
-function ForwardAsk({ ask }: { readonly ask: string }) {
-  const t = useText("write");
-  const w = useWriting();
-  return (
-    <Dialog
-      open
-      alert
-      hot
-      title={t("reply.ask.question")}
-      line={askWords(t, ask)}
-      onClose={w.closeReply}
-      confirm={{ label: t("reply.ask.confirm"), onPress: w.confirmForward, guardRepeat: true }}
-      cancel={{ label: t("reply.ask.cancel"), keyHint: "Esc" }}
-      keysOn="cancel"
-    />
-  );
-}
-
-function askWords(t: Text, ask: string): string {
-  switch (ask) {
-    case "otp":
-      return t("reply.ask.otp");
-    case "verification":
-      return t("reply.ask.verification");
-    case "password_reset":
-      return t("reply.ask.password_reset");
-    case "security_alert":
-      return t("reply.ask.security_alert");
-    default:
-      return t("reply.ask.sensitive");
-  }
-}
-
 function useReplyActions(
   reply: WriteReply,
   gate: ReturnType<typeof useReplyGate>,
@@ -155,7 +117,7 @@ function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean) {
     forward,
     focusEditor: () => handle?.focus({ preventScroll: true }),
   });
-  const forwarded = useForwarded(forward ? w.replyForwardFiles : null, going);
+  const forwarded = useForwarded(forward ? w.replyForwardFiles : null, going, reply.messageId);
   const fromLine = useFromLine(reply.from, going, (id) => w.setReplyFromId(id));
   const gate = useReplyGate(reply, files.model.attaching.length > 0);
   const run = useReplyRunState();
@@ -260,6 +222,7 @@ function ReplyLetter({
           inert={files.previewOpen}
           label={m.label}
           reply
+          scrollMeta={dock.writingAboveKeyboard}
           docked={docked}
           expanded={dock.expanded}
           going={going}

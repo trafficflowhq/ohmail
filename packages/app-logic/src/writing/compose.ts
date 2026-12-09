@@ -1356,7 +1356,11 @@ export type ComposeSavedRevision = Pick<EngineDraft, "id" | "contentRevision" | 
 
 /** Parts of a recovery buffer that the draft row's saved revision does not cover. */
 export function hasComposeRecoveryDetails(fields: ComposeFields): boolean {
-  return fields.draftVersions !== undefined || !!fields.missingAttachmentNames?.length || !!fields.attachments?.length
+  return fields.draftVersions !== undefined || hasLocalComposeDetails(fields);
+}
+
+function hasLocalComposeDetails(fields: ComposeFields): boolean {
+  return !!fields.missingAttachmentNames?.length || !!fields.attachments?.length
     || fields.diag !== undefined || (fields.sig !== undefined && fields.sig.kind !== "following")
     || [fields.to, fields.cc, fields.bcc].some((line) => parseRecipients(line).invalid.length > 0);
 }
@@ -1402,9 +1406,22 @@ export function composeWordsFingerprint(fields: ComposeFields): string | null {
 export function composeBufferMatchesRevision(
   fields: ComposeFields, marker: Partial<ComposeRowHolds> | null | undefined, row: EngineDraft,
 ): boolean {
-  if (!matchesSavedMarker(fields, marker, row)) return false;
+  return matchesSavedMarker(fields, marker, row) && sameSavedComposeFields(fields, row);
+}
+
+function matchesSavedAlternate(fields: ComposeFields, saved: EngineDraft["replyAlternate"]): boolean {
+  if (fields.draftVersions === undefined) return saved == null;
+  const alternate = alternateOf(fields.draftVersions);
+  return alternate != null && saved != null
+    && alternate.shown === saved.shown && alternate.text === saved.text && alternate.html === saved.html;
+}
+
+function sameSavedComposeFields(
+  fields: ComposeFields, row: EngineDraft, { awaitingSave = false } = {},
+): boolean {
   if (fields.subject !== row.subject || fields.body !== row.body || (fields.html || null) !== (row.html ?? null)
     || (fields.fromMailboxId !== null && fields.fromMailboxId !== row.mailboxId)
+    || (awaitingSave && row.inReplyToMessageId != null)
     || (fields.forwardOf ?? null) !== (row.forwardOfMessageId ?? null)
     || JSON.stringify(fields.forwardParts ?? null) !== JSON.stringify(row.forwardParts ?? null)
     || JSON.stringify(missingComposeFiles(fields)) !== JSON.stringify(row.attachmentNames ?? [])
@@ -1467,7 +1484,8 @@ function reconcileComposeCopies(owner: StorageScope, ended: (held: ComposeHeld) 
  * Drop a closed copy once Drafts holds the same saved version or a version known to follow it.
  * A different revision hash by itself says nothing about which version was saved first.
  */
-export type ReadSavedDraftBody = (row: string, revision: string) => { body: string; html: string | null } | undefined;
+export type ReadSavedDraftBody = (row: string, revision: string) =>
+  ({ body: string; html: string | null } & Partial<Pick<EngineDraft, "replyAlternate" | "rationale">>) | undefined;
 
 export function clearSupersededComposeCopies(
   owner: StorageScope, current: (row: string) => (EngineDraft & { seq?: number }) | undefined,
@@ -1484,6 +1502,16 @@ export function clearSupersededComposeCopies(
       };
       if (!holds?.rev || creates?.length) return false;
       const fields = decodeComposeDraft(buffer);
+      if (holds.pending !== undefined) {
+        // The confirmed row can prove this exact copy even if the save never answered.
+        if (holds.row !== now.id || holds.gone || (preserveLocked && locked === true)
+          || hasLocalComposeDetails(fields)
+          || (holds.fromMailboxId !== undefined && holds.fromMailboxId !== fields.fromMailboxId)) return false;
+        const saved = typeof now.body === "string" ? now : readSavedDraftBody?.(row, now.contentRevision);
+        return saved !== undefined && matchesSavedAlternate(fields, saved.replyAlternate)
+          && (fields.aiDraft !== true || typeof saved.rationale === "string")
+          && sameSavedComposeFields(fields, { ...now, ...saved }, { awaitingSave: true });
+      }
       if (holds.rev === now.contentRevision) {
         if (preserveLocked && locked === true) return false;
         if (typeof now.body === "string") return composeBufferMatchesRevision(fields, holds, now);
@@ -1702,7 +1730,7 @@ export function composePlan(
   const bcc = parseRecipients(fields.bcc ?? "");
   // A typo in ANY of the three fields blocks the whole send — the same rule the To field already
   // enforces, widened to Cc and Bcc. It is expressed by emptying the recipient set the mutation
-  // carries, so `canSend` (which reads `mutation.to`) refuses with no second predicate, and a bad
+  // carries, so `canSend` refuses with no second predicate, and a bad
   // Cc address can no more "send the valid ones" than a bad To address can.
   const anyInvalid = parsed.invalid.length + cc.invalid.length + bcc.invalid.length > 0;
   return {

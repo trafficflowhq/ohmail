@@ -14,6 +14,7 @@ export type PanelRoom = "desktop" | "fold" | "foldl" | "phone";
 export type Placed = PanelVerb & { behind?: boolean };
 export interface ActionWords {
   readonly reply: string;
+  readonly replyToNewest?: string;
   readonly replyAll: string;
   readonly forward: string;
   readonly later: string;
@@ -78,7 +79,9 @@ export function panelVerbs(
       : []),
     {
       id: "reply",
-      label: words.reply,
+      label: words.replyToNewest ? t("verb.replyLatest", { name: words.replyToNewest }) : words.reply,
+      name: words.replyToNewest ? t("verb.replyTo", { name: words.replyToNewest }) : undefined,
+      keepLabel: Boolean(words.replyToNewest),
       icon: "reply",
       kind: done ? undefined : "ink",
       rank: 0,
@@ -106,7 +109,7 @@ export function panelVerbs(
       rank: 0,
       wordOrder: 2,
       ...hints.forward,
-      onPress: () => act("forward"),
+      onPress: (anchor) => act("forward", anchor),
     },
     file("later", "later", 2),
     file("aside", "parked", 3),

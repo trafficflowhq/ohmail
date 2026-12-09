@@ -13,6 +13,7 @@ import { dropCarriesFiles } from "@ohmail/app-logic/write/dropped-files";
 import { richToHtml, type RichValue } from "@ohmail/app-logic/writing/rich-text";
 import type { EditorHandle, EditorMarks, EditorProps, MarkId, ParagraphStyle } from "../ports.js";
 import { applyCodeBlock, applyDivider, applyList, applyParagraphStyle, applyQuote } from "./commands.js";
+import { insertAtCaret } from "./insert-at-caret.js";
 import { linkAtCaret, nextMarks } from "./marks.js";
 import { EXTENSIONS, escapeUnlessTaken, linksIn } from "./schema.js";
 import { LETTER_TEXT, LetterNames } from "./letter-names.js";
@@ -163,16 +164,6 @@ function keepNativeSelection(view: EditorView): void {
   if (!next.eq(state.selection)) view.dispatch(state.tr.setSelection(next));
 }
 
-/** Plain words at the caret: one run per line with a break between, so a one-line insert takes the caret's marks. */
-function inlineOf(text: string): { type: string; text?: string }[] {
-  return text
-    .split("\n")
-    .flatMap((line, at) => [
-      ...(at > 0 ? [{ type: "hardBreak" }] : []),
-      ...(line === "" ? [] : [{ type: "text", text: line }]),
-    ]);
-}
-
 export function RichEditor({
   links,
   value,
@@ -194,7 +185,8 @@ export function RichEditor({
   const keys = useRef({ onChange, onSendKey, onLeaveKey });
   keys.current = { onChange, onSendKey, onLeaveKey };
   const asks = useRef(new Set<() => void>()).current;
-
+  const canEdit = useRef(editable);
+  canEdit.current = editable;
   const original = useRef<ProseMirrorNode | null>(null);
   const historyVisible = useRef(false);
 
@@ -211,13 +203,14 @@ export function RichEditor({
           keydown: (view, event) => editorKeyDown(view, event, keys.current, asks),
         },
         handleDrop: (_view, event, _slice, moved) => !moved && dropCarriesFiles(event.dataTransfer),
-        attributes: {
+        attributes: () => ({
           class: LETTER_TEXT,
           role: "textbox",
           "aria-multiline": "true",
+          "aria-readonly": String(!canEdit.current),
           "aria-label": label,
           "aria-placeholder": placeholder,
-        },
+        }),
       },
       onUpdate: ({ editor: e, transaction }) => {
         const { text, html } = readEditorValue(
@@ -289,7 +282,7 @@ function useEditorHandle(editor: Editor | null, asks: Set<() => void>) {
         ? {
             marks: marksOf(editor, asks),
             focus: () => editor.commands.focus(null, { scrollIntoView: false }),
-            insert: (text, how, preserveNativeSelection = false) => {
+            insert: (text, how, { preserveNativeSelection, separateHistory } = {}) => {
               if (preserveNativeSelection) keepNativeSelection(editor.view);
               if (how === "replace") {
                 const history = historyIn(editor.state.doc);
@@ -301,12 +294,9 @@ function useEditorHandle(editor: Editor | null, asks: Set<() => void>) {
                     return true;
                   })
                   .run();
-              } else
-                editor
-                  .chain()
-                  .focus(null, { scrollIntoView: false })
-                  .insertContent(text.html !== "" ? text.html : inlineOf(text.text))
-                  .run();
+                return;
+              }
+              insertAtCaret(editor, text, separateHistory ?? false);
             },
           }
         : null,

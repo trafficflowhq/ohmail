@@ -19,6 +19,7 @@ const sameReason = (a: ConnectionFeed["reason"], b: ConnectionFeed["reason"]) =>
   a === b || (!!a && !!b && a.title === b.title && a.line === b.line && a.href === b.href);
 const sameFeed = (a: ConnectionFeed, b: ConnectionFeed) =>
   a.mail === b.mail &&
+  a.hasMailbox === b.hasMailbox &&
   a.online === b.online &&
   a.setupHref === b.setupHref &&
   a.follow === b.follow &&

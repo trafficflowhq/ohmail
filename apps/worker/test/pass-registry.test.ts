@@ -53,6 +53,11 @@ const EXCLUDED: ReadonlyMap<string, string> = new Map([
   ["supervisor.ts::runWorkerSupervised", "the supervisor process entry, not a pass"],
   ["cron-log.ts::runCronCli", "the CLI bottom every cron process shares — process ceremony"],
   ["sync.ts::runSyncCycle", "the wake path itself — the pipeline every pass budget exists to protect"],
+  [
+    "screener-thread-admission.ts::screenerThreadAdmissionPass",
+    "the correspondent retro's second half: it runs inside `screenerCorrespondentRetroPass` (registered as "
+      + "screener_correspondent_retro), on its cadence and behind its gate, never on its own",
+  ],
   /**
    * A RE-EXPORT, not a second pass — and it is listed here only because the census got sharper:
    * the regex this file used to scan with saw `export function`/`export const` alone, so
@@ -699,7 +704,7 @@ describe("every pass the store keeps progress for is a pass this registry knows"
   const RUN_ELSEWHERE: ReadonlyMap<string, string> = new Map([
     ["sensitive_rescreen", "the operator's command in packages/services (sensitive-rescreen-cli.ts); no worker pass has that name"],
   ]);
-  const registered = new Set(WORKER_PASSES.map((p) => p.name));
+  const registered = new Set(WORKER_PASSES.flatMap((p) => [p.name, ...(p.progress ?? [])]));
 
   it("names a registry row, or says where else it runs", () => {
     expect(PASS_NAMES.filter((n) => !registered.has(n) && !RUN_ELSEWHERE.has(n))).toEqual([]);

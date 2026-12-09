@@ -103,6 +103,7 @@ interface PersistedOutboxEntry {
    * information those builds had already lost at the reload — so no version bump.
    */
   createAttempted?: boolean;
+  keepCreateReceipt?: true;
   /** See {@link PendingMutation.createdRow}. Added to `v: 3` in place, as `createAttempted` was. */
   createdRow?: CreatedDraftRow;
   /** See {@link PendingMutation.owner}. In place on `v: 3`; absent is an older build's, never adopted. */
@@ -312,6 +313,7 @@ function outboxEntryOf(p: PendingMutation): PersistedOutboxEntry {
     ...(p.waitIsServerNamed !== undefined ? { waitIsServerNamed: p.waitIsServerNamed } : {}),
     ...(p.lastError !== undefined ? { lastError: p.lastError } : {}),
     ...(p.createAttempted === true ? { createAttempted: true } : {}),
+    ...(p.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
     ...(p.createdRow !== undefined ? { createdRow: p.createdRow } : {}),
     ...(p.owner !== undefined ? { owner: p.owner, protocol: OUTBOX_PROTOCOL } : {}),
     ...(p.sending !== undefined ? { sending: p.sending } : {}),

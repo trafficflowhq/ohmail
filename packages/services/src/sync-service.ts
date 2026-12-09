@@ -95,6 +95,7 @@ import {
   ruleRowToDTO, tagRowToDTO, type MessageChildChange,
   mailboxProfileRowToDTO, mailboxProfileRows,
 } from "./dto/materialize.js";
+import { materializeScreenerSuggestion } from "./dto/screener-suggestion.js";
 import { foldersEnabled, listUserFolders, userFoldersByIds, type UserFolderRow } from "./folders.js";
 import { DRAFT_ROW_MAX_BYTES, PageByteBudget, weighChange } from "./sync-page-byte-budget.js";
 import { PAGE_MAX_ROW_BYTES } from "@trafficflow/core/transport-frame";
@@ -976,7 +977,9 @@ export class SyncService {
                     }
                     return settingsMemo.get(id) ?? null;
                   })()
-                  : await materialize(db, accountId, type, id);
+                  : await (type === "screener_suggestion"
+                    ? materializeScreenerSuggestion(db, accountId, id)
+                    : materialize(db, accountId, type, id));
       if (entity === null) {
         if (!carry(deletes, at, { type, op: "delete", id, seq, updatedAt: row.createdAt.toISOString() })) break;
         continue;

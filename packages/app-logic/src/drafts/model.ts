@@ -5,12 +5,14 @@
 import { countWhen, listSurface, saysEmpty } from "@ohmail/client-engine";
 import type { EngineDraft } from "@ohmail/wire";
 import { createContext, useContext, useMemo } from "react";
+import type { StorageScope } from "../storage/scope.js";
 import type { UndoToastFn } from "../press/undo-door.js";
 import { useDiscardWindow, type DiscardWords } from "./discard-window.js";
 import type { DiscardRefusal, DraftsDoor } from "./door.js";
 
 export interface DraftsInput {
   readonly drafts: readonly EngineDraft[];
+  readonly scope?: StorageScope;
   /** Sends set for later, in any order: the list puts the soonest first. */
   readonly scheduled: readonly EngineDraft[];
   readonly settled: boolean;
@@ -58,7 +60,7 @@ const sendsAt = (d: EngineDraft): number => {
 
 export function useDraftsList(input: DraftsInput): DraftsModel {
   const { door } = input;
-  const window = useDiscardWindow(door, input.report, input.words, input.drafts);
+  const window = useDiscardWindow(door, input.report, input.words, input.drafts, input.scope, input.settled);
   const { hidden } = window;
   const scheduled = useMemo(
     () => [...input.scheduled].sort((a, b) => sendsAt(a) - sendsAt(b)),

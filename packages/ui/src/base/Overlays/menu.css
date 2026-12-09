@@ -269,7 +269,8 @@
     --oh-menu-max: none;
     /* It floats a margin over the edge, or over the system's bar, and on a keyboard that is up. */
     --oh-menu-foot: calc(
-      max(var(--s2), var(--oh-inset-foot)) + var(--oh-inset-keys) + var(--oh-menu-clearance, 0px)
+      max(var(--s2), var(--oh-inset-foot)) + var(--oh-inset-keys) + var(--oh-menu-clearance, 0px) +
+        var(--oh-menu-sheet-offset, 0px)
     );
     top: auto;
     right: var(--s2);

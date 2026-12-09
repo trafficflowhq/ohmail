@@ -11,6 +11,7 @@
  * mapping a 503 to `[]` would render "No mailbox connected" to somebody who has five.
  */
 
+import type { FirstReadCounts, FirstReadProjection, FirstReadWindow, MailboxListOptions } from "@ohmail/wire";
 import {
   createContext,
   useCallback,
@@ -48,7 +49,7 @@ import {
  * MUST REJECT on failure. Returning `[]` from a catch would be indistinguishable from an
  * account with no mailboxes — see the file header.
  */
-export type MailboxProbe = (opts?: { counts?: boolean }) => Promise<MailboxFacts[]>;
+export type MailboxProbe = (opts?: MailboxListOptions) => Promise<(MailboxFacts & FirstReadProjection)[]>;
 
 /** The ladder's freshness input — the Freshness Contract's verdict. See `MailStateInputs`. */
 export type FreshnessFacts = MailStateInputs["freshness"];
@@ -194,6 +195,7 @@ export interface MailStateBinding {
    * rejects: a failed read leaves the published state to say so, as it always did.
    */
   refresh: () => Promise<void>;
+  readFirstRead?(mailboxId: string, window: FirstReadWindow): Promise<FirstReadCounts | null>;
   /**
    * WHEN THE FACTS WERE LAST READ — `Date.now()` of the last answer this identity accepted, an
    * unchanged one included; `null` before the first or after an identity change. A stable function
@@ -435,6 +437,20 @@ export function useMailStateBinding({ scope, probe, freshnessProbe, mirrored, re
     }
   }, [now, probeEngine]);
 
+  const readFirstRead = useCallback(
+    async (mailboxId: string, window: FirstReadWindow): Promise<FirstReadCounts | null> => {
+      if (!now.probe || answering.current !== now || !syncMayRead(probeEngine)) return null;
+      try {
+        const rows = await now.probe({ firstRead: window });
+        if (!alive.current || answering.current !== now || !syncMayRead(probeEngine)) return null;
+        return rows.find((row) => row.id === mailboxId)?.firstReadCounts ?? null;
+      } catch {
+        return null;
+      }
+    },
+    [now, probeEngine],
+  );
+
   const readFreshness = useCallback(async (): Promise<void> => {
     if (!now.freshnessProbe) return;
     try {
@@ -544,9 +560,9 @@ export function useMailStateBinding({ scope, probe, freshnessProbe, mirrored, re
   const binding = useMemo<MailStateBinding>(
     () => ({
       state, mailboxes: facts, rosterProbed: probe !== undefined, rosterFailed, mirrored, pulled, freshness,
-      refresh, importOver: importOverById, factsReadAt,
+      refresh, importOver: importOverById, factsReadAt, readFirstRead,
     }),
-    [state, facts, probe, rosterFailed, mirrored, pulled, freshness, refresh, importOverById, factsReadAt],
+    [state, facts, probe, rosterFailed, mirrored, pulled, freshness, refresh, importOverById, factsReadAt, readFirstRead],
   );
 
   return binding;

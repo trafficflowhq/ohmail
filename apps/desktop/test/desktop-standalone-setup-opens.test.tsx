@@ -368,8 +368,8 @@ it("says why refused files could not attach without reading any chunks", async (
     const composer = await openLetterForDrop();
     fireEvent.drop(composer, { dataTransfer: heldData });
     await waitFor(() => expect(restartHold()).toBeNull());
-    expect(composer.textContent).toContain(en.write.files.unreadable);
-    expect(composer.textContent).toContain(en.write.files.refused.split("{size}")[0]);
+    expect(composer.textContent).toContain(en.write.files.unreadableNamed.replace("{filenames}", "unreadable.txt"));
+    expect(composer.textContent).toContain(en.write.files.refused.replace("{filenames}", "large.txt, over-letter-limit.txt").split("{size}")[0]);
     expect(shell.commands.map((c) => c.command)).toEqual(["dropped_files_take"]);
   } finally {
     shell.dispose();

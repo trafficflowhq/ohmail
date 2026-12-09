@@ -12,7 +12,7 @@ import type { CDPSession, Page } from "@playwright/test";
 import type { TouchSaid } from "./touch-page.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
-const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
+const { chromium, webkit } = require_("@playwright/test") as typeof import("@playwright/test");
 
 const ORIGIN = "http://touch.states.invalid";
 let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
@@ -518,3 +518,90 @@ describe("the touch layer under a real finger", () => {
     expect(await foot("sysb=8"), "the larger of the two, never the sum").toBe(16);
   }, 60_000);
 });
+
+it.each(["More", "Write"])("takes one %s tap as the mail list is still gliding", async (name) => {
+  const { page, cdp } = await open("dock=full&compose");
+  try {
+    const button = page
+      .getByRole("navigation", { name: "Places" })
+      .getByRole("button", { name, exact: true });
+    const box = (await button.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const scroll = page.locator(".ob-scroll");
+    const before = await scroll.evaluate((node) => node.scrollTop);
+    await run(
+      cdp,
+      { x: 195, y: 640 },
+      { x: 0, y: -365 },
+      {
+        steps: 8,
+        afterRelease: async () => {
+          const moving = await scroll.evaluate(async (node) => {
+            const released = node.scrollTop;
+            await new Promise(requestAnimationFrame);
+            await new Promise(requestAnimationFrame);
+            return { released, next: node.scrollTop };
+          });
+          expect(moving.released).toBeGreaterThan(before);
+          expect(moving.next).toBeGreaterThan(moving.released);
+          await page.touchscreen.tap(x, y);
+        },
+      },
+    );
+    const opened =
+      name === "More" ? page.getByRole("dialog", { name }) : page.getByRole("heading", { name: "Compose" });
+    await opened.waitFor({ timeout: 3000 });
+    expect((await saidOf(page)).writes).toBe(name === "Write" ? 1 : 0);
+    expect((await saidOf(page)).opened).toEqual([]);
+  } finally {
+    await page.context().close();
+  }
+});
+
+it("takes a single dock tap over a moving list in WebKit and preserves keyboard activation", async () => {
+  const webKit = await webkit.launch();
+  try {
+    for (const name of ["More", "Write"]) {
+      const page = await webKit.newPage({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      });
+      try {
+        await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+        await page.goto(`${ORIGIN}/?dock=full&compose`);
+        const button = page
+          .getByRole("navigation", { name: "Places" })
+          .getByRole("button", { name, exact: true });
+        const box = (await button.boundingBox())!;
+        const drift = await page.locator(".ob-scroll").evaluate(async (node) => {
+          node.scrollTo({ top: 1250, behavior: "smooth" });
+          const start = node.scrollTop;
+          await new Promise(requestAnimationFrame);
+          await new Promise(requestAnimationFrame);
+          return node.scrollTop - start;
+        });
+        expect(drift).toBeGreaterThan(0);
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+        if (name === "More") {
+          const drawer = page.getByRole("dialog", { name });
+          await drawer.waitFor({ timeout: 3000 });
+          await page.keyboard.press("Escape");
+          await drawer.waitFor({ state: "hidden" });
+          await button.focus();
+          await page.keyboard.press("Enter");
+          await drawer.waitFor({ timeout: 3000 });
+        } else {
+          await page.getByRole("heading", { name: "Compose" }).waitFor({ timeout: 3000 });
+          expect((await saidOf(page)).writes).toBe(1);
+        }
+        expect((await saidOf(page)).opened).toEqual([]);
+      } finally {
+        await page.close();
+      }
+    }
+  } finally {
+    await webKit.close();
+  }
+}, 15_000);

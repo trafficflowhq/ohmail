@@ -78,7 +78,10 @@ export interface RecordSeries {
 }
 
 /** The records grouped into series by calendar and uid; a record with no uid stands alone. */
-export function seriesOfRecords(records: readonly CalendarEventRecord[]): RecordSeries {
+export function seriesOfRecords(
+  records: readonly CalendarEventRecord[],
+  visibleCancellations?: ReadonlyMap<string, ReadonlySet<string>>,
+): RecordSeries {
   const groups = new Map<string, CalendarEventRecord[]>();
   for (const r of records) {
     const group = r.uid === "" ? `id\u0000${r.id}` : `uid\u0000${r.calendarId}\u0000${r.uid}`;
@@ -92,11 +95,17 @@ export function seriesOfRecords(records: readonly CalendarEventRecord[]): Record
   for (const list of groups.values()) {
     const own = list.find((r) => r.recurrenceId === "") ?? null;
     const ownEvent = own === null ? null : calEventOf(own);
+    const visible = own && visibleCancellations?.get(own.id);
     const start = ownEvent?.start ?? null;
     const overrides = new Map<string, CalEvent>();
     for (const r of list) {
       if (r.recurrenceId === "") continue;
-      const changed = calEventOf(r, keyTimeOf(r.recurrenceId, start ?? timeOf(r.start)));
+      const event = calEventOf(r, keyTimeOf(r.recurrenceId, start ?? timeOf(r.start)));
+      // Expand this cancelled day so its card can explain the result of the reply.
+      const changed =
+        r.status === "cancelled" && visible?.has(r.recurrenceId)
+          ? { ...event, status: "CONFIRMED" as const }
+          : event;
       overrides.set(r.recurrenceId, changed);
       back.set(changed, r);
       if (own !== null) master.set(changed, own);

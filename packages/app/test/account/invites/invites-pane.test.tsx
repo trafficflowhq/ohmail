@@ -9,9 +9,11 @@ import type { InvitesDoor, InvitesModel } from "../../../src/account/invites/mod
 import { INVITES_NAMESPACE } from "../../../src/account/invites/namespace.js";
 import { invitesStates } from "../../../src/account/invites/states.js";
 import { useInvites } from "../../../src/account/invites/use-invites.js";
+import { StepUpDialog } from "../../../src/doors/step-up/StepUpDialog.js";
 import { fillOver, TextProvider, type Messages } from "../../../src/text/index.js";
 import accountDe from "../../../messages/account.de.json" with { type: "json" };
 import accountEn from "../../../messages/account.en.json" with { type: "json" };
+import doorsEn from "../../../messages/doors.en.json" with { type: "json" };
 import ownDe from "../../../messages/account-invites.de.json" with { type: "json" };
 import ownEn from "../../../messages/account-invites.en.json" with { type: "json" };
 /* The states the comparison registers, by address. */
@@ -22,7 +24,7 @@ afterEach(cleanup);
 
 type Lang = "en" | "de";
 type Values = Record<string, string | number>;
-const EN: Messages = { ...accountEn, ...ownEn };
+const EN: Messages = { ...accountEn, ...ownEn, stepUp: doorsEn.stepUp };
 const WORDS: Readonly<Record<Lang, Messages>> = { en: EN, de: fillOver(EN, { ...accountDe, ...ownDe }) };
 /** A sentence by its key, as a reader of that language says it: a case names a sentence by its key, never by its words. */
 function said(namespace: string, key: string, values: Values = {}, lang: Lang = "en"): string {
@@ -298,6 +300,71 @@ describe("the pane over its door", () => {
     expect(seen("the picture to scan")).toBe(false);
     expect((screen.getByRole("textbox", { name: inv("mintFor") }) as HTMLInputElement).value).toBe("");
     expect(door.calls()).toEqual(["read", "make:Rahel Beck", "read"]);
+  });
+
+  it("keeps the invite confirmation open on rapid presses at the make button", async () => {
+    const door = fakeInvitesDoor({
+      reads: [ok([]), ok([FOR_RAHEL])],
+      makes: [FACTOR, ok({ ...made, id: FOR_RAHEL.id })],
+    });
+    await over(door, (ask) => (
+      <StepUpDialog
+        {...ask}
+        inline
+        door={{
+          factors: async () => ({ ok: true, factors: { code: true, passkey: false, recovery: false } }),
+          verify: async () => ({ ok: true }),
+        }}
+      />
+    ));
+    const point = { clientX: 36, clientY: 48 };
+    fireEvent.click(button(inv("mintAction"))!, { ...point, detail: 1 });
+    await settle();
+    const scrim = screen.getByRole("dialog").closest("[data-scrim]")!;
+    for (const detail of [2, 3]) {
+      fireEvent(scrim, new MouseEvent("pointerdown", { ...point, bubbles: true, cancelable: true }));
+      fireEvent.click(scrim, { ...point, detail });
+    }
+    const prompt = within(screen.getByRole("dialog"));
+    expect(door.calls()).toEqual(["read", "make:"]);
+    expect(pictured).toHaveLength(0);
+
+    fireEvent.change(prompt.getByRole("textbox"), { target: { value: "123456" } });
+    await pressed(said("stepUp", "verify"));
+    expect(door.calls()).toEqual(["read", "make:", "make:", "read"]);
+    expect(seen("the picture to scan")).toBe(true);
+  });
+
+  it("matches each same-name invitation to its share view so the intended row can be revoked", async () => {
+    const second = { ...FOR_RAHEL, id: "second-invite" };
+    const door = fakeInvitesDoor({
+      reads: [ok([]), ok([FOR_RAHEL]), ok([FOR_RAHEL, second]), ok([FOR_RAHEL])],
+      makes: [ok({ ...made, id: FOR_RAHEL.id }), ok({ ...made, id: second.id })],
+      revokes: [ok(null)],
+    });
+    await over(door);
+    for (const invite of [FOR_RAHEL, second]) {
+      fireEvent.change(screen.getByRole("textbox", { name: inv("mintFor") }), {
+        target: { value: made.name },
+      });
+      await pressed(inv("mintAction"));
+      const share = screen.getByText("the picture to scan").closest(".oh-settingssheet");
+      expect(share?.textContent).toContain(invite.id);
+      await pressed(inv("mintedDone"));
+    }
+
+    const rows = screen.getAllByRole("group", { name: made.name });
+    expect(rows).toHaveLength(2);
+    const reference = (row: HTMLElement) =>
+      document.getElementById(row.getAttribute("aria-describedby") ?? "")?.textContent;
+    const intended = rows.find((row) => reference(row)?.includes(second.id));
+    expect(intended).toBeDefined();
+    expect(reference(rows.find((row) => row !== intended)!)).toContain(FOR_RAHEL.id);
+
+    fireEvent.click(within(intended!).getByRole("button", { name: inv("revoke") }));
+    await settle();
+    expect(door.calls().filter((call) => call.startsWith("revoke:"))).toEqual([`revoke:${second.id}`]);
+    expect(reference(line(made.name))).toContain(FOR_RAHEL.id);
   });
 
   it("revoking the invite on show leaves its picture up, as it always did", async () => {

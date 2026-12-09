@@ -1,11 +1,12 @@
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { HISTORIC_LETTER_MAX_RECIPIENTS, OUT_OF_OFFICE, SEED_SCAN_LIMIT, hasMachineSentHeaders, isRobotAddress } from "@trafficflow/core/seed-filters";
 import { SCREENER_ACKNOWLEDGEMENTS, type ScreenerAcknowledgement } from "@trafficflow/core/screener-acknowledgements";
 import { dialect } from "@trafficflow/db/dialect";
 import { ruleMatchKey } from "@trafficflow/core/rule-order";
 import { isSubjectHeading, subjectHeadingOf, type SubjectHeading } from "@trafficflow/core/adapters/organizer-profile";
 import {
   accountSettings, carryBinding, clearRuleRemovals, clearScreenerSuggestionRetries, contacts, mailboxes, mailboxProfileMirror, messageBodies,
-  messages, lockAccountRuleKeys, readAccountSettings, recordChanges, recordRuleDelta, ruleMatchKeySql, rules, statePreference,
+  messages, lockAccountRuleKeys, knownOrDecidedCorrespondents, readAccountSettings, recordChanges, recordRuleDelta, ruleMatchKeySql, rules, statePreference,
   PROFILE_SIGNATURE_MAX,
   TRAVELLING_SIGNATURE_HTML_MAX_BYTES, type LedgerTx, type OrganizedBy, type Tx, upgradeContactsToPerson,
 } from "@trafficflow/db";
@@ -68,16 +69,21 @@ const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
  * ({@link confirmSeed} carries the measurement).
  */
 
+export { SEED_SCAN_LIMIT, isRobotAddress, hasMachineSentHeaders } from "@trafficflow/core/seed-filters";
+
 /**
- * How many of the user's own messages the seed reads.
- *
- * A bound rather than a promise: the review list says how many were scanned, and a mailbox
- * with more than this many sent messages gets its most recent ones. Recency is the right end
- * to keep — the people someone wrote to this year matter more than the ones they wrote to
- * once, a decade ago, and those old correspondents are exactly who the dormancy cutline is
- * designed to leave alone.
+ * The seed's question: the headers PLUS the subject — and the split above is why the split
+ * exists. The subject arm is deliberately NOT part of {@link hasMachineSentHeaders} because the
+ * two callers pay opposite prices for a false positive: HERE it costs one un-harvested contact;
+ * in the Ohbox a message wrongly called an auto-reply DISAPPEARS from the pile the person reads.
+ * Not hypothetical: `Re: Out of office` is an ordinary thing to type and {@link OUT_OF_OFFICE}
+ * matches it with no `Auto-Submitted` header in sight. Reusing the whole function for the Ohbox
+ * rule would hide mail the person wrote, every test green — `dto-auto-reply-flag.test.ts` carries
+ * the case by name.
  */
-export const SEED_SCAN_LIMIT = 5000;
+export function isMachineSent(headers: Readonly<Record<string, unknown>>, subject: string): boolean {
+  return hasMachineSentHeaders(headers) || OUT_OF_OFFICE.test(subject);
+}
 
 /**
  * How many addresses one confirmation may name. A COARSE ceiling, on purpose: its job is to stop
@@ -156,72 +162,6 @@ export interface SeedConfirmResult {
   lastSeq: number | null;
 }
 
-/* ── the robot filter ─────────────────────────────────────────────────────────────────── */
-
-/**
- * Local parts that are a machine talking, not a person.
- *
- * Matched after stripping punctuation, so one entry covers `no-reply`, `no_reply` and
- * `noreply` — the same normalisation the routing engine uses for the same family.
- */
-const ROBOT_LOCAL_PREFIXES = [
-  "noreply", "donotreply", "nreply", "mailerdaemon", "postmaster", "bounce",
-  "unsubscribe", "notification", "notifications", "automailer", "autoreply",
-  "calendarserver", "nopreply",
-];
-
-/** Domains whose entire purpose is automated delivery. */
-const ROBOT_DOMAIN_HINTS = ["bounce", "bounces", "mailer", "sendgrid.net", "amazonses.com"];
-
-/** `no-reply@`, `bounces+tag@`, `calendar-server@` — punctuation-insensitive, like the router. */
-export function isRobotAddress(address: string): boolean {
-  const addr = address.trim().toLowerCase();
-  const at = addr.lastIndexOf("@");
-  if (at < 0) return true;
-  const local = addr.slice(0, at).replace(/[^a-z0-9]/g, "");
-  const domain = addr.slice(at + 1);
-  if (ROBOT_LOCAL_PREFIXES.some((p) => local.startsWith(p))) return true;
-  // VERP: `bounces+user=example.com@…` and the `+bounce`/`+unsub` tag family.
-  if (/\+(bounce|unsub|remove|reject)/.test(addr.slice(0, at))) return true;
-  return ROBOT_DOMAIN_HINTS.some((d) => domain === d || domain.endsWith(`.${d}`) || domain.startsWith(`${d}.`));
-}
-
-/** Subject shapes an auto-responder writes. Deliberately conservative — a false positive drops a real person. */
-const OUT_OF_OFFICE = /^\s*(re:\s*)?(out of (the )?office|automatic(al)? reply|auto(matic)?[- ]?reply|abwesenheit|absence du bureau|autoreply|ferienabwesenheit)/i;
-
-/**
- * Did a machine write this — the three HEADER arms, the half two subsystems share. Harvesting
- * recipients out of the user's own out-of-office replies would read a machine's address book as
- * the user's; `Auto-Submitted: no` is RFC 3834's way of saying a human wrote it, so presence
- * alone is the wrong test. Split out of {@link isMachineSent} so the Ohbox rule can share the
- * headers WITHOUT the subject arm. `packages/db/src/auto-reply-by-us.ts#machineSentHeadersWhere`
- * is these same three arms in SQL, and `auto-reply-by-us-parity.test.ts` asserts the two agree
- * row by row: neither is the definition, the pair is.
- */
-export function hasMachineSentHeaders(headers: Readonly<Record<string, unknown>>): boolean {
-  const values = (name: string): string[] => {
-    if (!Object.prototype.hasOwnProperty.call(headers, name)) return [];
-    const v = headers[name];
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-  };
-  if (values("auto-submitted").some((v) => !/^no$/i.test(v.trim()))) return true;
-  if (values("precedence").some((v) => /bulk|auto_?reply|junk|list/i.test(v))) return true;
-  return values("x-auto-response-suppress").length > 0;
-}
-
-/**
- * The seed's question: the headers PLUS the subject — and the split above is why the split
- * exists. The subject arm is deliberately NOT part of {@link hasMachineSentHeaders} because the
- * two callers pay opposite prices for a false positive: HERE it costs one un-harvested contact;
- * in the Ohbox a message wrongly called an auto-reply DISAPPEARS from the pile the person reads.
- * Not hypothetical: `Re: Out of office` is an ordinary thing to type and {@link OUT_OF_OFFICE}
- * matches it with no `Auto-Submitted` header in sight. Reusing the whole function for the Ohbox
- * rule would hide mail the person wrote, every test green — `dto-auto-reply-flag.test.ts` carries
- * the case by name.
- */
-export function isMachineSent(headers: Readonly<Record<string, unknown>>, subject: string): boolean {
-  return hasMachineSentHeaders(headers) || OUT_OF_OFFICE.test(subject);
-}
 
 /* ── header address parsing ───────────────────────────────────────────────────────────── */
 
@@ -423,7 +363,12 @@ export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIM
       }
       continue;
     }
-    for (const rec of recipientsOf(headers)) {
+    /* A BULK SEND ASKS NOBODY AGAIN: the silent acceptance of older sent history learns nobody from a
+       letter this wide (HISTORIC_LETTER_MAX_RECIPIENTS), so after an answer it makes nobody new here
+       either. Its people are still offered when the review is opened whole. */
+    const recipients = recipientsOf(headers);
+    const notNew = settled || (answeredAt !== null && recipients.length > HISTORIC_LETTER_MAX_RECIPIENTS);
+    for (const rec of recipients) {
       if (own.has(rec.address)) { excluded.set(rec.address, "own-address"); continue; }
       if (isRobotAddress(rec.address)) { excluded.set(rec.address, "robot-recipient"); continue; }
       excluded.delete(rec.address);
@@ -433,11 +378,11 @@ export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIM
         held.messages += 1;
         if (!held.name && rec.name) held.name = rec.name;
         if (when && (!held.lastWrittenAt || when > held.lastWrittenAt)) held.lastWrittenAt = when;
-        if (settled) held.fresh = false;
+        if (notNew) held.fresh = false;
       } else {
         found.set(rec.address, {
           address: rec.address, name: rec.name, messages: 1, lastWrittenAt: when, alreadyDecided: false,
-          fresh: !settled,
+          fresh: !notNew,
         });
       }
     }
@@ -445,6 +390,12 @@ export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIM
 
   const decided = await decidedSenders(ctx.db, ctx.accountId, [...found.keys()]);
   for (const c of found.values()) c.alreadyDecided = decided.has(c.address);
+  // The review and the backfill use the same rules and contacts to recognise people we already know.
+  const freshOnes = [...found.values()].filter((c) => c.fresh).map((c) => c.address);
+  for (const address of await knownOrDecidedCorrespondents(asTx(ctx), ctx.accountId, freshOnes)) {
+    const candidate = found.get(address);
+    if (candidate) candidate.fresh = false;
+  }
 
   const candidates = [...found.values()].sort((a, b) =>
     b.messages - a.messages || (b.lastWrittenAt ?? "").localeCompare(a.lastWrittenAt ?? "") || a.address.localeCompare(b.address));
@@ -1632,21 +1583,7 @@ export async function setBlockAutoUnsubscribe(
  */
 export const SUPPORTED_LOCALES: readonly string[] = ["en", "de"];
 
-/**
- * THE DEFAULT, which is never stored. See {@link setLocale} and the migration's header.
- */
-const DEFAULT_LOCALE = "en";
-
-/**
- * Set the interface language — the only string-valued knob. `null` — and `'en'`, which means the
- * same — persist NULL: the default is never stored, and the client reads the difference: NULL
- * means "no account preference — the device's language stands"; `'de'` OVERRIDES the device, on
- * every machine. Storing `'en'` for an account that never opened the selector would reset a
- * German-set browser to English at every boot. Asking for English is how an account gives its
- * devices their choice back. It authorises NOTHING. Column-scoped upsert; returns the STORED
- * value — a client that asked for English reads back `null`, exactly what it needs to stop
- * overriding its own device.
- */
+/** Store the selected interface language for every device. Null leaves each device's language in use. */
 export async function setLocale(
   ctx: ServiceContext, locale: string | null,
 ): Promise<{ locale: string | null }> {
@@ -1656,9 +1593,6 @@ export async function setLocale(
       `locale must be one of ${SUPPORTED_LOCALES.join(", ")}, or null`,
     );
   }
-  // NEVER STORE THE DEFAULT — see the note above. The two spellings of "use the default" collapse
-  // to one stored representation so no reader has to handle both.
-  const stored = locale === null || locale === DEFAULT_LOCALE ? null : locale;
   // Column-scoped upsert unchanged; the transaction adds the settings change row — see
   // {@link recordSettingsChange}.
   await bridgeTx(ctx.db).transaction(async (tx) => {
@@ -1669,14 +1603,14 @@ export async function setLocale(
     // the two-sided argument.
     await fenceErasedAccount(tx, dialect(ctx.db), ctx.accountId);
     await tx.insert(accountSettings)
-      .values({ accountId: ctx.accountId, locale: stored, updatedAt: ctx.now() })
+      .values({ accountId: ctx.accountId, locale, updatedAt: ctx.now() })
       .onConflictDoUpdate({
         target: accountSettings.accountId,
-        set: { locale: stored, updatedAt: ctx.now() },
+        set: { locale, updatedAt: ctx.now() },
       });
     await recordSettingsChange(tx, ctx.accountId); // AFTER the settings row — the global lock order above
   });
-  return { locale: stored };
+  return { locale };
 }
 
 /**

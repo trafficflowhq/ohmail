@@ -195,6 +195,7 @@ export function mountFrame(
     calendarOnly?: boolean;
     /** The room the frame is drawn in; a desktop window unless named. */
     window?: Parameters<typeof fakeHost>[0]["window"];
+    mailboxes?: Parameters<typeof fakeHost>[0]["mailboxes"];
   } = {},
 ): Mounted {
   const address = fakeAddress(at);
@@ -207,6 +208,7 @@ export function mountFrame(
     wires: { calendar: extra.noCalendar ? NONE : world.port },
     address,
     places: extra.places,
+    mailboxes: extra.mailboxes,
     ...(extra.window && { window: extra.window }),
   });
   const locale = extra.locale ?? "en";

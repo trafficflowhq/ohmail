@@ -174,6 +174,8 @@ export interface RuleDTO {
    * hold for want of confirmation (mail 0176). Present only as `true`; absent from an older server.
    */
   personDecided?: true;
+  /** The conversation this sender was let in through ({@link RuleEntity.admittedThreadId}); absent otherwise. */
+  admittedThreadId?: string;
 }
 
 /**
@@ -243,6 +245,12 @@ export interface RuleEntity {
    * An older server may omit the mark.
    */
   byOhmail?: boolean;
+  /**
+   * THE CONVERSATION THIS SENDER WAS LET IN THROUGH: they replied in a conversation the person had
+   * accepted into the Ohbox, and the gate made them an accepted sender (owner, 7 Dec 2026). The sender
+   * page says so. Absent on every other rule and from an older server.
+   */
+  admittedThreadId?: string;
   /**
    * A PERSON DECIDED THIS RULE (their own Screener press, or their pause): a promoted domain rule so
    * marked is consent to a hold for want of confirmation, as the server's gate reads it. Absent from an

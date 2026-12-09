@@ -791,6 +791,15 @@ export class DraftsService {
             ));
         }
       }
+      const bcc = held?.bcc as unknown[] | undefined;
+      if (held?.status === "sent" && held.sendKey === null && bcc?.length) {
+        // Older completed sends still read their Bcc from this draft until it is removed.
+        await tx.update(outboundSends).set({ sentBcc: { mailboxId: held.mailboxId, recipients: bcc } })
+          .where(and(
+            eq(outboundSends.draftId, id), eq(outboundSends.accountId, ctx.accountId),
+            eq(outboundSends.status, "sent"), isNull(outboundSends.sentBcc),
+          ));
+      }
       // A row WEARING AN APPOINTMENT refuses the delete with the way forward named, exactly as
       // `update` refuses the edit: cancel first. The predicate is `send_key IS NULL` for
       // `update`'s reason â the claim window ('draft', key standing) is precisely when a

@@ -9,12 +9,15 @@ import { schema } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { brandDialect } from "@trafficflow/db/dialect";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
-import { ScreenerService, type ServiceContext } from "@trafficflow/services";
+import { ScreenerService, heldReleaseSummary, type ServiceContext } from "@trafficflow/services";
+import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
+import { claimedIdentity, evaluateRules, type NormalizedMessage } from "@trafficflow/core/mail";
 import {
-  MemoryMirrorStore, consentPartition, presentationReader, screenerSegments,
+  HELD_RELEASE_TYPE, MemoryMirrorStore, consentPartition, presentationReader, screenerSegments,
   type SyncChange,
 } from "@ohmail/client-engine";
 import { cutlineCounts } from "../src/consent-cutline.js";
+import { materializeMessagesInOrder, ruleRowToDTO } from "../src/dto/materialize.js";
 
 /**
  * ═══ THE SCREENER'S LIST AND THE COUNT BESIDE IT ARE ONE RULE ═════════════════════════════
@@ -465,6 +468,89 @@ describe.skipIf(!PG_UP)("the client's Screener shelf holds the senders the serve
     db = brandDialect(drizzle(client, { schema }), "pg");
   }, 120_000);
   afterAll(async () => { await client?.end({ timeout: 5 }); });
+
+  it.each([
+    { scope: "window", kind: "unknown brand", name: "Velunora Billing", subject: "Final reminder: Your invoice is overdue" },
+    { scope: "all_time", kind: "unknown brand", name: "Velunora Billing", subject: "Final reminder: Your invoice is overdue" },
+    { scope: "window", kind: "known brand", name: "PayPal", subject: "Your monthly newsletter" },
+  ])("shows a $kind advisory hold despite a prior automatic Spam rule ($scope)", async ({ scope, name, subject }) => {
+    const accountId = randomUUID();
+    await db.insert(accounts).values({ id: accountId, name: "advisory hold" });
+    const [mailbox] = await db.insert(mailboxes).values({
+      accountId, provider: "imap", address: "review@inbox.example",
+    }).returning();
+    const author = "invoices@cedarledger.example";
+    const decided = "ordinary@settled.example";
+    await db.insert(accountSettings).values({
+      accountId, screeningScope: scope, screeningBaselineAt: BASELINE, dormancyDays: DORMANCY,
+    });
+    const written = await db.insert(rules).values([author, decided].map((match) => ({
+      accountId, kind: "sender", match,
+      destination: "ohmail/Quarantine", provenance: "promoted", byOhmail: true, enabled: true,
+    }))).returning();
+
+    const msg: NormalizedMessage = {
+      canonical: { messageIdHeader: null, bodyHash: "invoice" },
+      from: { address: author, name },
+      subject,
+      to: [], cc: [], date: null, headers: {}, textBody: "", htmlBody: null,
+      hasAttachments: false, attachments: [],
+    };
+    const repo = makeDrizzleRepo(db as never);
+    const routing = {
+      rules: await repo.listRules(accountId), knownSenders: await repo.knownSenders(accountId),
+      ownAddresses: new Set<string>(), auth: "pass" as const, ohboxPolicy: "people_and_replied" as const, identity: null,
+    };
+    const decision = evaluateRules({
+      ...routing, msg, identity: claimedIdentity({ fromAddress: author, fromName: name, subject }) ?? null,
+    });
+    expect(decision.destination).toBe("ohmail/Screener");
+    const ordinaryRoute = evaluateRules({
+      ...routing, msg: { ...msg, from: { address: decided, name: null }, subject: "A new note" },
+    });
+    expect(ordinaryRoute.destination).toBe("ohmail/Quarantine");
+
+    // The earlier rule can release the ordinary backlog, including from the same sender.
+    const held = await db.insert(messages).values([
+      {
+        fromAddress: author, fromName: name, subject, unconfirmedHold: decision.unconfirmed === true,
+        senderCheck: decision.identity ? "impersonation" : "none", senderCheckBrand: decision.identity?.brand,
+      },
+      { fromAddress: decided, subject: "A new note" },
+      { fromAddress: author, subject: "An earlier note", date: RULED_HELD },
+    ].map((row, i) => ({
+      ...row, accountId, mailboxId: mailbox!.id, bodyHash: "held", dedupKey: randomUUID(),
+      authVerdict: "pass", createdAt: NOW, nativeLocator: { folder: "ohmail/Screener", ref: `1:${i + 1}` },
+    }))).returning({ id: messages.id });
+    await db.insert(folderState).values(held.map(({ id }) => ({
+      messageId: id, accountId, desiredFolder: "ohmail/Screener", observedFolder: "ohmail/Screener",
+      lastSetBy: "us", reconcileStatus: "reconciled",
+    })));
+    const [invoice, ordinary] = held.map(({ id }) => id);
+
+    const page = await new ScreenerService({}).list(ctx(accountId));
+    expect(page.items.map((item) => item.messageId)).toEqual([invoice]);
+    expect(page.total).toBe(1);
+
+    const release = await heldReleaseSummary(ctx(accountId).db, accountId);
+    expect(release.total).toBe(2);
+    expect(release.groups.map((group) => group.count)).toEqual([1, 1]);
+
+    const dtos = await materializeMessagesInOrder(ctx(accountId).db, accountId, held.map(({ id }) => id));
+    const mirror = new MemoryMirrorStore();
+    await mirror.load();
+    await mirror.commitLocal([
+      ...dtos.map((entity) => ({ type: "message", id: entity.id, entity })),
+      ...written.map((row) => ({ type: "rule", id: row.id, entity: ruleRowToDTO(row, row.byOhmail === true) })),
+      ...release.groups.map((group) => ({ type: HELD_RELEASE_TYPE, id: group.ruleId, entity: {
+        ...group, id: group.ruleId, total: release.total, fingerprint: release.fingerprint, dismissed: release.dismissed,
+      } })),
+    ], []);
+    const partition = consentPartition(mirror, { now: NOW, screeningScope: scope, baselineAt: BASELINE, dormancyDays: DORMANCY });
+    const review = screenerSegments(presentationReader(mirror, partition), NOW);
+    expect(review.waiting.map((row) => row.id)).toEqual([invoice]);
+    expect(review.spam.map((row) => row.id)).toContain(ordinary);
+  });
 
   /**
    * THE TWO ENDS, AND WHERE 0.19.0 PARTED THEM.

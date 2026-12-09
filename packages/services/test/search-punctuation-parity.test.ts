@@ -121,3 +121,29 @@ describe("a hyphenated query over mail that writes the words apart", () => {
     }
   });
 });
+
+describe("punctuated prefixes in indexed bodies", () => {
+  it.each([
+    ["docs/set", "Read docs/setup for details.", "Read docs setup and docs.setup for details."],
+    ["archive.tar.", "Extract archive.tar.gz first.", "Extract archive.tar and archive tar gz first."],
+    ["überblick/set", "Read Überblick/Setup first.", "Read Überblick Setup first."],
+    ["/usr/bi", "Read /usr/bin first.", "Read usr/bin, /usr bin and /usr.bin first."],
+    ["3.14", "Use the result 3.14.", "Use 3 14, 13.14, or 3.141 for the calculation."],
+  ])("finds %s only where its separators occur", async (query, literal, decoy) => {
+    const { db, ctx, accountId, mailboxId } = await makeCtx();
+    const put = async (text: string) => {
+      const id = await seedMessage(db, accountId, mailboxId, { subject: "Memo", snippet: "", folder: "INBOX" });
+      await db.insert(messageBodies).values({ messageId: id, accountId, text });
+      return id;
+    };
+    const match = await put(literal);
+    await put(decoy);
+    await seedSearchDocuments(db, accountId);
+
+    for (const service of [new SearchService(), new SearchService({ indexFills: true, localStore: true })]) {
+      const result = await service.search(ctx, { q: query });
+      expect(result.tier).toBe("exact");
+      expect(result.items.map(({ id }) => id)).toEqual([match]);
+    }
+  });
+});

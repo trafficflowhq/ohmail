@@ -288,7 +288,6 @@ const SAME_AS_WEBAPP: Record<string, string> = {
   searchUnanswered: "search.scopeUnanswered",
   searchFailed: "search.scopeFailed",
   searchWholeRetry: "search.scopeWholeRetry",
-  phoneBannerWhy: "onboarding.phoneBannerWhy",
   waterline: "reads.waterline",
   search: "search.title",
   settings: "settings.title",

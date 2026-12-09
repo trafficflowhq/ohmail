@@ -13,7 +13,7 @@ import { act, message, stubDom } from "../apps/webapp/test/_draft-shell.js";
 /* The composition under Write as the mail ground stands it (`write/writing-world.tsx` is today's words and keys, which leave). */
 import { mountWriting, rounds, unmountWritings } from "../apps/webapp/test/_write-1-writing.js";
 import { typeInto } from "../apps/webapp/test/fixtures/rich-editor-driver.js";
-import { draftReplyVia } from "../apps/desktop/src/draft-reply-wire.js";
+import { draftReplyVia } from "@ohmail/app/host";
 
 const W = en.write;
 

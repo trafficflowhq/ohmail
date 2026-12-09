@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { publicPath, publicRel } from "./support/public-root.mjs";
 
@@ -83,8 +83,10 @@ it("uses the project guest's browser libraries and verifies Chromium starts", ()
 });
 
 /* The web build's own check: next build exits 0 over a missing export, and the web bundle ships it undefined. */
-const CHECK = publicPath("github/scripts/webapp-build-check.mjs");
-const check = () => import(pathToFileURL(CHECK).href) as Promise<{
+const CHECK_SCRIPT = "github/scripts/webapp-build-check.mjs";
+const CHECK = publicPath(CHECK_SCRIPT);
+// Resolve from this test so Vite does not have to interpret an encoded absolute path.
+const check = () => import(`../${publicRel(CHECK_SCRIPT)}`) as Promise<{
   importErrors(log: string): string[];
   smokeFailure(event: { kind: string; url?: string; status?: number; type?: string; text?: string }): string | null;
 }>;

@@ -43,65 +43,96 @@ const LONG_PRESS_MS = 450;
  * next one is swallowed. `contextmenu` is prevented while the timer runs: Android fires it on a long press, and
  * iOS's callout is covered by `-webkit-touch-callout: none` on `.row`.
  */
-export function useOhboxPointer(input: OhboxListInput, { togglePick, pickRangeTo }: PickSet): OhboxPointer {
-  const holdRef = useRef<{ id: string; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(
-    null,
-  );
-  /** A hold FIRED, so the `click` closing the same press is not a tap. Cleared by that click. */
+export function useRowHold(
+  holdAt: (event: React.PointerEvent<HTMLElement>) => (() => void) | undefined,
+  fireOnRelease = false,
+): OhboxPointer {
+  const holdRef = useRef<{
+    pointer: number;
+    x: number;
+    y: number;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
   const heldRef = useRef(false);
-
+  const releaseAction = useRef<(() => void) | null>(null);
   const cancelHold = useCallback(() => {
     if (holdRef.current) clearTimeout(holdRef.current.timer);
     holdRef.current = null;
   }, []);
-
-  const onHoldPointerDown = useCallback(
-    (e: React.PointerEvent<HTMLElement>) => {
+  const fireReleased = () => {
+    const action = releaseAction.current;
+    releaseAction.current = null;
+    action?.();
+  };
+  useEffect(
+    () => () => {
       cancelHold();
-      /* A NEW PRESS ENDS THE LAST ONE'S CLAIM ON THE NEXT CLICK. The swallow flag is normally
-       cleared by the `click` that closes the hold's own press — but that click is not
-       guaranteed: Android suppresses it after some long presses, and a flag left standing would
-       eat the next unrelated tap instead, which on a phone is the tap that adds the second row.
-       Bounding it to the press that set it costs one line and removes the whole class. */
+      releaseAction.current = null;
+    },
+    [cancelHold],
+  );
+
+  return {
+    onPointerDownCapture: (e) => {
+      cancelHold();
+      // A fresh tap keeps its click even if the browser skipped the hold's click.
       heldRef.current = false;
+      releaseAction.current = null;
       if (e.pointerType !== "touch") return;
-      const row = (e.target as HTMLElement).closest<HTMLElement>(input.rowSelector);
-      const id = row?.dataset.id;
-      if (!id) return;
-      /* The circle selects on click. Do not also toggle it when a touch lingers. */
-      if (input.avatarSelector !== null && (e.target as HTMLElement).closest(input.avatarSelector)) return;
+      if (e.defaultPrevented || e.isPrimary === false) return;
+      const fire = holdAt(e);
+      if (!fire) return;
       holdRef.current = {
-        id,
+        pointer: e.pointerId,
         x: e.clientX,
         y: e.clientY,
         timer: setTimeout(() => {
           holdRef.current = null;
           heldRef.current = true;
-          togglePick(id);
+          if (fireOnRelease) releaseAction.current = fire;
+          else fire();
         }, LONG_PRESS_MS),
       };
     },
-    [cancelHold, togglePick, input.rowSelector, input.avatarSelector],
-  );
-
-  const onHoldPointerMove = useCallback(
-    (e: React.PointerEvent<HTMLElement>) => {
+    onPointerMoveCapture: (e) => {
       const h = holdRef.current;
-      if (!h) return;
-      if (Math.hypot(e.clientX - h.x, e.clientY - h.y) >= DRAG_SLOP_PX) cancelHold();
+      if (h && h.pointer === e.pointerId && Math.hypot(e.clientX - h.x, e.clientY - h.y) >= DRAG_SLOP_PX) {
+        cancelHold();
+      }
     },
-    [cancelHold],
-  );
+    onClickCapture: (e) => {
+      if (!heldRef.current) return;
+      heldRef.current = false;
+      e.preventDefault();
+      e.stopPropagation();
+      fireReleased();
+    },
+    onPointerUpCapture: () => {
+      cancelHold();
+      const action = releaseAction.current;
+      // Keep the menu's veil off the release click. Some browsers omit that click altogether.
+      if (action)
+        requestAnimationFrame(() => {
+          if (releaseAction.current === action) fireReleased();
+        });
+    },
+    onPointerCancelCapture: () => {
+      cancelHold();
+      releaseAction.current = null;
+    },
+    onContextMenuCapture: (e) => {
+      if (holdRef.current || heldRef.current) e.preventDefault();
+    },
+  };
+}
 
-  /** The hold's own press must not also open the row — see `heldRef`. */
-  const onHoldClickCapture = useCallback((e: ReactMouseEvent<HTMLElement>) => {
-    if (!heldRef.current) return;
-    heldRef.current = false;
-    e.preventDefault();
-    e.stopPropagation();
-  }, []);
-
-  useEffect(() => cancelHold, [cancelHold]);
+export function useOhboxPointer(input: OhboxListInput, { togglePick, pickRangeTo }: PickSet): OhboxPointer {
+  const hold = useRowHold((e) => {
+    const target = e.target as HTMLElement;
+    const id = target.closest<HTMLElement>(input.rowSelector)?.dataset.id;
+    if (!id || (input.avatarSelector !== null && target.closest(input.avatarSelector))) return;
+    return () => togglePick(id);
+  });
 
   const onRangeClickCapture = useCallback(
     (e: ReactMouseEvent<HTMLElement>) => {
@@ -120,18 +151,11 @@ export function useOhboxPointer(input: OhboxListInput, { togglePick, pickRangeTo
     [pickRangeTo, togglePick, input.rowSelector],
   );
 
-  const pointer: OhboxPointer = {
+  return {
+    ...hold,
     onClickCapture: (e) => {
-      onHoldClickCapture(e);
-      onRangeClickCapture(e);
-    },
-    onPointerDownCapture: onHoldPointerDown,
-    onPointerMoveCapture: onHoldPointerMove,
-    onPointerUpCapture: cancelHold,
-    onPointerCancelCapture: cancelHold,
-    onContextMenuCapture: (e) => {
-      if (holdRef.current) e.preventDefault();
+      hold.onClickCapture(e);
+      if (!e.defaultPrevented) onRangeClickCapture(e);
     },
   };
-  return pointer;
 }

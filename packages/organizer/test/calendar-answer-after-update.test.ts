@@ -6,6 +6,8 @@
  */
 import { eventOf as viewOf, intlZones, readCalendar, DEFAULT_LIMITS } from "@ohmail/cal-core";
 import type { ChangeItem, Connection, HttpPort } from "@ohmail/cal-providers";
+import { convertEvent as googleEventOf } from "../../cal-providers/src/google/convert.js";
+import { recordOf as graphEventOf } from "../../cal-providers/src/microsoft/convert.js";
 import { makeReader as makeGoogleReader } from "@ohmail/cal-providers/google";
 import { makeReader as makeMicrosoftReader, MS_GRAPH_BASE } from "@ohmail/cal-providers/microsoft";
 import { describe, expect, it } from "vitest";
@@ -159,3 +161,68 @@ describe("the organizer's next version asks again", () => {
     expect(read(2, "NEEDS-ACTION")).toEqual([[2, "none"]]);
   });
 });
+
+function importedOrganizer(provider: "google" | "microsoft" | "caldav", address: string) {
+  const start = new Date(Date.UTC(2026, 10, 16, 8)).toISOString();
+  const end = new Date(Date.UTC(2026, 10, 16, 9)).toISOString();
+  if (provider === "caldav") {
+    const parsed = readCalendar(
+      [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//Apple Inc.//iCloud//EN",
+        "BEGIN:VEVENT",
+        "UID:firing",
+        "DTSTAMP:20261116T080000Z",
+        "DTSTART:20261116T080000Z",
+        "DTEND:20261116T090000Z",
+        `ORGANIZER;EMAIL=${address}:urn:uuid:a1b2c3d4-0000-4000-8000-000000000001`,
+        `ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:${ME}`,
+        "END:VEVENT",
+        "END:VCALENDAR",
+        "",
+      ].join("\r\n"),
+      DEFAULT_LIMITS,
+    );
+    if (!parsed.ok || !parsed.calendar.events[0]) throw new Error("unreadable iCloud fixture");
+    return viewOf(parsed.calendar.events[0].component).organizer;
+  }
+  const converted =
+    provider === "google"
+      ? googleEventOf(
+          {
+            id: "firing",
+            start: { dateTime: start },
+            end: { dateTime: end },
+            organizer: { email: address },
+            attendees: [{ email: ME, self: true, responseStatus: "needsAction" }],
+          },
+          zones,
+          NOW,
+        )
+      : graphEventOf(
+          {
+            id: "firing",
+            type: "singleInstance",
+            start: { dateTime: start.slice(0, -1) },
+            end: { dateTime: end.slice(0, -1) },
+            organizer: { emailAddress: { address: address } },
+            attendees: [{ type: "required", emailAddress: { address: ME } }],
+          },
+          zones,
+          NOW,
+        );
+  if (converted.kind !== "item" || converted.item.kind !== "upsert")
+    throw new Error("unreadable event fixture");
+  return converted.item.event.organizer;
+}
+
+it.each(["google", "microsoft", "caldav"] as const)(
+  "keeps the primary, alternate and external organizer identities distinct in an imported %s invitation",
+  (provider) => {
+    const alias = ["studio-alias", "atelier.test"].join("@");
+    for (const address of [ME, alias, ANNA]) {
+      expect(importedOrganizer(provider, address)?.email === address).toBe(true);
+    }
+  },
+);

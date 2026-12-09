@@ -13,6 +13,7 @@ import { onboardingType } from "../theme/type";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Linking, View } from "react-native";
 import { useRouter } from "expo-router";
+import { askDoorAt } from "../shell/door-at";
 import { Copy } from "../copy";
 import { useLocale } from "../i18n/LocaleProvider";
 import { Tap, Txt } from "./base";
@@ -28,7 +29,7 @@ import { shareAttachmentBytes } from "../mail/open-attachment-native";
 import { Buffer } from "buffer";
 import type { AccessRefusedFacts } from "../net/access-lock";
 import type { AppLifecycle } from "../net/drain-cadence";
-import type { ConnectedSession } from "../net/pairing";
+import type { AccountSession } from "../net/account";
 
 /** React Native's `AppState`, as the wall's and the strip's schedules read it — the drain cadence's own shape. */
 export const appLifecycle: AppLifecycle = {
@@ -61,7 +62,7 @@ function say(line: WallLine): string {
 }
 
 export function AccountWall(
-  { facts, session }: { facts: AccessRefusedFacts; session: ConnectedSession | null },
+  { facts, session }: { facts: AccessRefusedFacts; session: AccountSession | null },
 ) {
   const locale = useLocale();
   const router = useRouter();
@@ -161,7 +162,8 @@ export function AccountWall(
       if (action.id === "deletePage") { leave(DELETE_ACCOUNT_URL); return; }
       /* The way off the screen: Servers holds disconnect and forget, and this wall stands where
          the tabs those were reachable behind used to be. */
-      router.push("/servers");
+      askDoorAt("servers");
+      router.push("/door");
     },
     [mintAndLeave, moveOut, router],
   );

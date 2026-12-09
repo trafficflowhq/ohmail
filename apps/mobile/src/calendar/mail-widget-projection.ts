@@ -18,7 +18,7 @@ function row(message: EngineMessage, members: readonly EngineMessage[], showDeta
 export function mailWidgetRecord(reader: EntityReader, showDetails = false): MailWidgetRecord {
   const presented = presentationReader(reader, consentPartition(reader));
   const view = ohboxView(presented);
-  const folded = foldOhboxRows({ resurfaced: [], new: view.newForYou, earlier: view.previouslySeen }, []);
+  const folded = foldOhboxRows({ resurfaced: [], new: view.newForYou, earlier: view.previouslySeen }, [], presented);
   const unread = [...folded.new, ...folded.earlier].filter((entry) => entry.unreadCount > 0);
   const answers = triagePiles(presented).replyLater;
   return {

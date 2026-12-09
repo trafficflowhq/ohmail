@@ -12,16 +12,16 @@ import {
 const SECRET = "x".repeat(32);
 const snap: HealthSnapshot = {
   version: "sha", buildError: null, leader: true, standby: false, mailboxes: 9, accounts: 2, expected: 9,
-  quarantined: 1, awaitingCredentials: 1, truncated: 0, escalatedMessages: 3, degraded: true,
+  quarantined: 1, awaitingSignIn: 1, awaitingCredentials: 1, truncated: 0, escalatedMessages: 3, degraded: true,
   degradedReason: "roster_shortfall",
-  unserved: { total: 2, quarantined: 1, awaitingCredentials: 1, standDown: 0, leaseUnreadable: 0, unaccounted: 0 },
+  unserved: { total: 3, quarantined: 1, awaitingSignIn: 1, awaitingCredentials: 1, standDown: 0, leaseUnreadable: 0, unaccounted: 0 },
   databaseFaultSeconds: null, healthy: true, unhealthyReason: null, waitingForLockSeconds: null, takingOver: false,
   waitingForDatabaseSeconds: null, waitingForDatabaseCode: null,
   lastCycleAt: "2026-09-26T00:00:00.000Z", lagSeconds: 12, kekFingerprint: "fp", kekActiveVersion: 1, kekVersionCount: 1,
   kek: { active: 1, count: 1, fingerprint: "fp" }, shard: { index: 0, shards: 1 }, alertSinks: [], pager: "dead", apiCron: [],
   parkedReader: "composed", dbTls: true, lastRotationMs: null, lastTailMs: null, tail: null,
 };
-const COUNTS = ["mailboxes", "accounts", "expected", "quarantined", "awaitingCredentials", "truncated", "escalatedMessages", "unserved"];
+const COUNTS = ["mailboxes", "accounts", "expected", "quarantined", "awaitingSignIn", "awaitingCredentials", "truncated", "escalatedMessages", "unserved"];
 
 let server: HealthServer | null = null;
 afterEach(async () => { await server?.close(); server = null; });

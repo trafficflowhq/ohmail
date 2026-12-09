@@ -161,6 +161,7 @@ export interface WorkerScope {
   truncated: number;   // changes
   dutyGap: boolean;   // changes
   servedIds: readonly string[];   // changes
+  awaitingSignIn: ReadonlySet<string>;
   dbFaultSince: number | null;   // changes
   dbFaults: number;   // changes
   quarantine: Map<string, Quarantine>;
@@ -295,7 +296,7 @@ export interface WorkerScope {
   unservedBreakdown: () => UnservedBreakdown;
   degradedCauses: () => DegradedCauses;
   counters: () => {
-    mailboxes: number; expected: number; accounts: number; quarantined: number;
+    mailboxes: number; expected: number; accounts: number; quarantined: number; awaitingSignIn: number;
     degraded: boolean; lastCycleAt: Date | null; aiCircuitOpenSince: Date | null;
     aiProviderOkAt: Date | null;
   };

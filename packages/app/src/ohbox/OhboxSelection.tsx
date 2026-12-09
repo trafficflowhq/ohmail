@@ -13,7 +13,7 @@ import { useForwardSelection } from "../place-list/use-forward-selection.js";
 import { useText } from "../text/index.js";
 import type { OhboxBeside } from "./beside.js";
 import { OhboxMoveAsk } from "./OhboxMoveAsk.js";
-import { pickVerbs, selectionHint } from "./selection-verbs.js";
+import { useSelectionVerbs, selectionHint } from "./selection-verbs.js";
 
 export function OhboxSelection({
   model,
@@ -29,11 +29,11 @@ export function OhboxSelection({
   const mod = useModGlyph();
   const foot = useRef<HTMLDivElement>(null);
   const cancelDelete = useRef<HTMLButtonElement>(null);
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState<{ trigger: HTMLElement; keyboard: boolean } | null>(null);
   const [folded, setFolded] = useState<readonly string[]>([]);
   const filingHint = model.pickedReplyCopyPending ? reader("replyCopyWaiting") : undefined;
   const filingHold = filingHint ? { disabled: true, disabledHint: filingHint } : {};
-  const others = pickVerbs(model, t, foot, mod, filingHold);
+  const others = useSelectionVerbs(model, t, foot, mod, filingHold);
   const forward = useForwardSelection(model.pickedIds, model.clearPicked, () =>
     [...model.groupedResurfaced, ...model.groupedNew, ...model.groupedPrev]
       .filter(({ members }) => members.length > 1 && members.every(({ id }) => model.picked.has(id)))
@@ -42,12 +42,9 @@ export function OhboxSelection({
   const verbs = forward ? [forward, ...others] : others;
   /* The rows picked, as the person picked them: a folded conversation is one. Delete asks over the letters. */
   const count = model.pickedRowCount;
-  const letters = model.pickedIds.length;
-  const panel = model.pickPanel;
+  const deletePrompt = t("bulkDeleteAsk", { count: model.pickedIds.length });
   const close = () => model.setPickPanel(null);
   return (
-    /* The foot takes the keyboard where a menu anchored on it closes: the kit gives it back to its anchor, and a shell
-       hands it on to the control that opened the menu (More, Move, Tag) rather than losing it to the page. */
     <div className="ob-foot" ref={foot} tabIndex={-1}>
       {filingHint ? (
         <div className="oh-text" role="status" title={filingHint}>
@@ -68,17 +65,20 @@ export function OhboxSelection({
         more={{
           label: t("actionMore"),
           behind: true,
-          expanded: more,
-          onPress: () => setMore((open) => !open),
+          expanded: more !== null,
+          onPress: (trigger, event) =>
+            setMore((open) => (open ? null : { trigger, keyboard: event.detail === 0 })),
         }}
         keysShown={beside.keysShown}
       />
       <OhboxMoveAsk model={model} foot={foot} phone={phone} />
       <Menu
         avoidReport
-        open={more}
-        onClose={() => setMore(false)}
+        open={more !== null}
+        onClose={() => setMore(null)}
         anchor={foot}
+        returnFocus={more?.trigger}
+        initialFocusOnTouch={more?.keyboard}
         up
         right
         label={t("actionMore")}
@@ -95,7 +95,7 @@ export function OhboxSelection({
               disabled={verb.disabled}
               description={verb.disabledHint}
               onPress={() => {
-                setMore(false);
+                setMore(null);
                 if (foot.current) verb.onPress?.(foot.current);
               }}
             >
@@ -106,7 +106,7 @@ export function OhboxSelection({
           icon="trash"
           {...selectionHint(model, t("keySelDeleteAsk"), mod)}
           onPress={() => {
-            setMore(false);
+            setMore(null);
             model.requestDeletePicked();
           }}
         >
@@ -116,16 +116,16 @@ export function OhboxSelection({
       <Menu
         portal={phone}
         avoidReport
-        open={panel?.kind === "delete"}
+        open={model.pickPanel?.kind === "delete"}
         onClose={close}
         anchor={foot}
         up
         kind="ask"
         initialFocus={cancelDelete}
-        label={t("bulkDeleteAsk", { count: letters })}
+        label={deletePrompt}
       >
         <h4 className="oh-text oh-menu-title">
-          <EndDot kind="hot">{t("bulkDeleteAsk", { count: letters }).slice(0, -1)}</EndDot>
+          <EndDot kind="hot">{deletePrompt.slice(0, -1)}</EndDot>
         </h4>
         <MenuItem onPress={model.confirmDeletePicked}>{t("deleteConfirm")}</MenuItem>
         <MenuItem ref={cancelDelete} onPress={close}>

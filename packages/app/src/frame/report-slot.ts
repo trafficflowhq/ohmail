@@ -52,6 +52,13 @@ export interface ReportState {
 }
 export type ReportEvent =
   | { readonly type: "arrive"; readonly report: SlotReport; readonly now: number; readonly notice?: boolean }
+  | {
+      readonly type: "updateAction";
+      readonly id: number;
+      readonly message: string;
+      readonly label: string;
+      readonly now: number;
+    }
   | { readonly type: "end"; readonly id: number }
   | { readonly type: "dismissUndo"; readonly id: number }
   | { readonly type: "presented"; readonly id: number }
@@ -163,6 +170,25 @@ export function reportSlot(state: ReportState, event: ReportEvent): ReportState 
       }
       return { ...state, standing: { ...report, since: now, leaving: false }, calendar, recoveries };
     }
+    case "updateAction": {
+      const standing = state.standing;
+      if (
+        standing?.id !== event.id ||
+        !standing.press ||
+        standing.leaving ||
+        standing.dismissed ||
+        (standing.actionDeadline !== undefined && event.now >= standing.actionDeadline)
+      )
+        return state;
+      return {
+        ...state,
+        standing: {
+          ...standing,
+          message: event.message,
+          press: { ...standing.press, label: event.label },
+        },
+      };
+    }
     case "end":
       return state.standing?.id === event.id && !state.standing.leaving
         ? { ...state, standing: { ...state.standing, leaving: true } }
@@ -208,6 +234,7 @@ export interface ReportSlotApi {
 export function useReportSlot(now: () => number = Date.now, keepWindowNotices = false): ReportSlotApi {
   const [state, dispatch] = useReducer(reportSlot, EMPTY);
   const seq = useRef(0);
+  const actionIds = useRef(new WeakMap<AbortSignal, number>());
   const clock = useRef(now);
   clock.current = now;
 
@@ -225,6 +252,13 @@ export function useReportSlot(now: () => number = Date.now, keepWindowNotices = 
   }, []);
   const report = useCallback<ReportSlotApi["report"]>(
     (message, options, scope) => {
+      const signal = options?.signal;
+      if (options?.updateAction) {
+        const id = signal && !signal.aborted ? actionIds.current.get(signal) : undefined;
+        if (id !== undefined && options.action)
+          dispatch({ type: "updateAction", id, message, label: options.action, now: clock.current() });
+        return;
+      }
       const id = ++seq.current;
       const finish = () => dispatch({ type: "gone", id, now: clock.current() });
       const made = { ...reportOf(id, message, options, finish), ...(scope === undefined ? {} : { scope }) };
@@ -250,7 +284,7 @@ export function useReportSlot(now: () => number = Date.now, keepWindowNotices = 
               },
             }
           : made;
-      const signal = options?.signal;
+      if (made.kind === "undo" && signal) actionIds.current.set(signal, id);
       signal?.addEventListener(
         "abort",
         () => {

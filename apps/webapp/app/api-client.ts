@@ -38,6 +38,8 @@ import { webLane, type LaneTicket } from "@ohmail/app-logic/session/resume-lane"
 import { clientDeclaration } from "./shell/client-declaration";
 import { RELOAD_REMEDY, noticeServerAnswered, noticeUpdateAnswer, updateAnswerSentence } from "./shell/update-answer";
 import { updateAnswerOf } from "@ohmail/client-engine";
+import type { FirstReadProjection, MailboxListOptions } from "@ohmail/wire";
+import { mailboxListPath } from "@ohmail/app-logic/mailboxes/pane/calls";
 import type { AnswerOf, DraftStreamFrame, AwayResponderEdit, AwayResponderSaveReading, OnlyNamesOf, RequestOf } from "@ohmail/wire";
 import type {
   ProfileImportAppliedWire, ProfileImportCandidateWire, ProfileImportPendingWire, ProfileImportStatusWire,
@@ -245,6 +247,7 @@ const OWNER_FREE_EXACT = [
   "/auth/2fa/recovery-codes/verify",
   // The invitation's redeem: it spends the token in its body and writes no cookie. Never `/pair`'s family.
   "/pair/redeem",
+  "/pair/state",
 ] as const;
 
 /**
@@ -1444,7 +1447,7 @@ export interface SessionUser {
   accountId: string;
   email: string;
   displayName: string;
-  twofaEnrolled: { webauthn: boolean; totp: boolean; recoveryCodes: boolean };
+  twofaEnrolled: { webauthn: boolean; totp: boolean; recoveryCodes: boolean; recoveryGeneration?: string };
   /**
    * Has this address been proven? `withVerifiedEmail` refuses `POST /billing/checkout`
    * and `POST /mailboxes` while this is false, so `JoinScreen`'s `bootstrap()` reads it to
@@ -1476,6 +1479,7 @@ export interface RegistrationPending {
 /** `POST /auth/login` for a user who HAS a second factor. */
 export interface TwofaChallenge {
   status: "twofa_required";
+  accountId?: string;
   loginToken: string;
   methods: Array<"webauthn" | "totp" | "recovery_code">;
 }
@@ -1845,6 +1849,8 @@ export const auth = {
   requestPasswordReset: (b: { email: string; locale: "de" | "en" }) =>
     api<{ status: "ok" }>("/auth/password/reset", { method: "POST", body: b }),
 
+  checkPasswordReset: (token: string, signal: AbortSignal) =>
+    api<{ status: "ok" }>("/auth/password/reset/complete", { method: "POST", body: { token, checkOnly: true }, signal }),
   completePasswordReset: (b: { token: string; password: string }) =>
     api<{ status: "ok" }>("/auth/password/reset/complete", { method: "POST", body: b }),
 
@@ -1871,7 +1877,7 @@ export const auth = {
    * ordinary shell read of the signed-in person's email, account id and enrolled factors, and is
    * owner-bound like the rest of the account surface. See {@link RequestOptions.ceremony}.
    */
-  session: async (opts: { signal?: AbortSignal; ceremony?: boolean; expectedOwner?: string | null } = {}) => {
+  session: async (opts: { signal?: AbortSignal; ceremony?: boolean; expectedOwner?: string | null; noRefresh?: true } = {}) => {
     const answer = await api<{ user: SessionUser; scope: "full" | "enrollment"; familyId?: string; reuseSweeps?: ReuseSweep[] }>(
       "/auth/session", opts,
     );
@@ -1958,7 +1964,7 @@ export const auth = {
    * two are independent — which is what makes "passkey first, then codes" a structural
    * order rather than client discipline. Calling this before a factor lands 403s.
    */
-  recoveryCodes: (expectedOwner?: string | null) => api<{ codes: string[] }>("/auth/2fa/recovery-codes", { expectedOwner, method: "POST", body: {} }),
+  recoveryCodes: (expectedOwner?: string | null) => api<{ codes: string[]; generation?: string }>("/auth/2fa/recovery-codes", { expectedOwner, method: "POST", body: {} }),
 
   recoveryCodesIfMissing: async (account: string, family?: string) => {
     const owner = readOwnerMarker();
@@ -2186,6 +2192,16 @@ export const pair = {
    */
   revoke: (id: string, expectedOwner?: string | null) => api<void>(`/pair/${encodeURIComponent(id)}`, { expectedOwner, method: "DELETE" }),
 
+  async checkInvite(token: string, signal: AbortSignal): Promise<boolean> {
+    if (token.length > 512) return false;
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+    const tokenHash = btoa(String.fromCharCode(...new Uint8Array(digest)))
+      .replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+    const { state } = await api<{ state: string }>("/pair/state", {
+      method: "POST", body: { grant: "invite", tokenHash }, signal,
+    });
+    return state === "live";
+  },
   /**
    * `POST /pair/redeem` with the `invite` grant: a pairing token in, an email-bound invite code out — the client's
    * next move is `auth.register` with that code, which is the existing invite path unchanged. Anonymous by design
@@ -2300,14 +2316,14 @@ export const mailboxes = {
    * the DTO and why a renderer must read it with a `typeof === "number"` guard rather than treating an absent field
    * as zero.
    */
-  list: (opts: { counts?: boolean } = {}, expectedOwner?: string) =>
-    api<{ items: MailboxDTO[]; service?: { state: "ok" | "updating" | "catching_up" | "delayed"; since: string | null; until: string | null } | null }>(opts.counts ? "/mailboxes?counts=1" : "/mailboxes", { expectedOwner }),
+  list: (opts: MailboxListOptions = {}, expectedOwner?: string) =>
+    api<{ items: (MailboxDTO & FirstReadProjection)[]; service?: { state: "ok" | "updating" | "catching_up" | "delayed"; since: string | null; until: string | null } | null }>(mailboxListPath(opts), { expectedOwner }),
   /**
    * Queue a mailbox sync. The organizer can rescan its folders. A read-only mailbox
    * can request an ordinary check.
    */
   resync: (id: string) =>
-    api<{ status: string; readOnlyCheck?: true }>(`/mailboxes/${id}/resync`, { method: "POST", body: {} }),
+    api<{ status: string; readOnlyCheck?: true; requestedAt?: string }>(`/mailboxes/${id}/resync`, { method: "POST", body: {} }),
   /**
    * Dismiss the forwarding-detection notice for this mailbox (mail 0078). Stamps
    * `inboundQuietDismissedAt` and answers the fresh DTO so the pane settles at once; the notice
@@ -3239,15 +3255,7 @@ export const consent = {
       body: { blockAutoUnsubscribe: blocked },
       expectedOwner,
     }),
-  /**
-   * SET THE INTERFACE LANGUAGE — the fourth knob on the same route (field-present ⇒ acted-on). Resolves to the STORED
-   * value, which is not always the one that was asked for: the service never stores the default, so `setLocale("en")`
-   * answers `null`. The caller must apply the ECHO — `AccountLocale` does — because `null` is what tells this and
-   * every other device that the account has stopped overriding their remembered language. Applying the argument
-   * instead would leave one tab believing the account still says English while the row says nothing. `null` is a
-   * legal argument and means "back to the default"; it is NOT the same as omitting the field, which would leave the
-   * stored value untouched.
-   */
+  /** Set the account's interface language. Null leaves each device's language in use. */
   setLocale: (locale: string | null, expectedOwner?: string) =>
     api<{ locale: string | null }>("/consent/settings", {
       expectedOwner,
@@ -3862,8 +3870,11 @@ export const screener = {
    * read budget as the list, the newest hits merged. A mailbox that did not answer in time is
    * stated `unreachable` — "Junk could not be searched" — never an empty answer pretending.
    */
-  junkSearch: (q: string) =>
-    api<JunkSearchWire>(`/screener/junk/search?q=${encodeURIComponent(q)}`, { asked: true }),
+  junkSearch: (q: string, cursor?: string) => {
+    const query = new URLSearchParams({ q });
+    if (cursor !== undefined) query.set("cursor", cursor);
+    return api<JunkSearchWire>(`/screener/junk/search?${query}`, { asked: true });
+  },
 
   /** The one-time sweep offer's DRY RUN (§16.1): what still sits in ohmail/Quarantine. */
   junkSweepPreview: () => api<JunkSweepWire>("/screener/junk/sweep"),
@@ -3882,6 +3893,7 @@ export interface JunkRescueWire {
 }
 
 export interface JunkSearchWire {
+  nextCursor?: string | null;
   mailboxes: JunkMailboxWire[];
   items: JunkItemWire[];
   /** Some mailbox matched more than the page carried — the rows are the newest hits only. */
@@ -3932,7 +3944,7 @@ export interface JunkItemWire {
 export interface JunkMailboxWire {
   id: string;
   address: string;
-  window: "ok" | "no_junk_folder" | "unreachable";
+  window: "ok" | "no_junk_folder" | "unreachable" | "pending";
   /** This mailbox's cursor was discarded (UIDVALIDITY changed) — its rows are a fresh TOP page. */
   reset?: boolean;
 }

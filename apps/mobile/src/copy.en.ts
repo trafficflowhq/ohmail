@@ -1831,22 +1831,6 @@ const TABLE = {
   faceScopeDevice: "Applies on this device only.",
   faceApplyAll: "Apply on all devices",
   faceFailed: "Couldn't save that — try again.",
-  /* ────────────────────────────────────────────────── who organizes this mailbox */
-
-  /*
-   * The reader banner. A phone cannot be the organizer (no IMAP client here), so every decision
-   * taken here is carried out somewhere else, and this names where. The first two lines are the
-   * onboarding deck's own (`onboarding.phoneBanner`/`phoneBannerWhy` in
-   * `apps/webapp/messages/en.json`); the third is the mailbox pane's (`mailboxes.readerStopped`)
-   * rather than a phone-specific rewrite — byte-equal on purpose, and pinned. Withheld unless
-   * the server names one holder for every mailbox: `live.ts#phoneOrganizer` has the three
-   * answers and why two of them are silence.
-   */
-  phoneBanner: (name: string) => `Organized by ${name}`,
-  phoneBannerWhy:
-    "This phone reads the mailbox. Decisions are made where it is organized.",
-  phoneBannerStopped: (name: string) =>
-    `${name} has stopped checking in. Until something organizes this mailbox, new mail waits in the inbox.`,
 
   about: "About this build",
   /** The build's own name, on the About block. Two shapes — see `src/build-info.ts`. */
@@ -2121,13 +2105,6 @@ const TABLE = {
   newSinceResurfaced: (n: number) => `${n} new`,
   /** One plain sentence for any rejected write; the optimistic view has rolled back. */
   liveSaveFailed: "That change could not be saved. Try it again.",
-  /* A PILE OR TAG PRESS REFUSED 409 `organized_elsewhere`: this phone only reads the mailbox. */
-  readerPressRefused: (name: string) =>
-    `Nothing changed — this phone only reads this mailbox. ${name} organizes it, and piles and tags are set there.`,
-  readerPressRefusedUnknown:
-    "Nothing changed — this phone only reads this mailbox. Piles and tags are set where it is organized.",
-  /* A mark-read that landed beside a pile the server refused on a mailbox this phone only reads. */
-  readerPressReadOnly: "Marked as read. Nothing else changed — this phone only reads this mailbox.",
   readerPressRefusedNobody: "Nothing changed — this phone only reads this mailbox. Nothing organizes it now.",
   liveDecided: (dest: string, target: string) =>
     `${dest} — future mail from ${target} files there automatically.`,
@@ -3125,7 +3102,8 @@ const TABLE = {
     `This message claims to be from ${brand}, but ${domain} isn't one of ${brand}'s addresses.`,
   senderCheckImpersonationShared: (brand: string, domain: string): string =>
     `This message claims to be from ${brand}, but anyone can register a ${domain} address.`,
-  senderCheckChip: (brand: string): string => `Not ${brand}`,
+  senderCheckChip: (brand: string): string => `This sender is not ${brand}.`,
+  senderCheckBillingClaim: "The billing claim does not match the sending domain.",
   /** The address is one a mailing list posts as (mail 0150): why one press opens it to one name. */
   senderCheckList: "Sent through a mailing list — anyone on it can write as this address.",
   /** The company's own address, and the mail provider did not confirm the sender: the web's words. */
@@ -3505,6 +3483,7 @@ const TABLE = {
      sentences against that catalogue. */
   updateTooOld: "This ohmail is too old for its server.",
   updateServerUpdating: "ohmail is being updated and will be back shortly.",
+  updateRetry: "Try again",
   updateOpenStore: "Open the store",
   updateOpenDownload: "Open the download page",
   updateOpenBrowser: "Open in the browser",
@@ -3776,7 +3755,6 @@ const TABLE = {
   previewShareHint: "Share it to open it in another app.",
   previewPdfMore: (n: number) => `The first ${n} pages are shown.`,
   previewFrameLabel: "Attachment preview",
-  shellOpening: "Opening your mail…",
   shellWebViewMissing: "This phone's web view is missing or too old for ohmail. Update Android System WebView, then open ohmail again.",
   shellEnded: "ohmail's view stopped several times in a row. Close ohmail and open it again.",
 };

@@ -19,9 +19,9 @@
  * trusts — and everything else bounds a leak. The token rides the FRAGMENT (never sent in a request; a `?token=`
  * query is refused outright so the safe shape cannot regress); the fragment is scrubbed from the address bar the
  * moment it is in state (`JoinScreen`'s `?code=` discipline); the token is single-use, expires and is revocable, and
- * the redeem's email-bound invite code lives fifteen minutes; the ONLY request carrying the token is the redeem's
- * JSON body (a test pins that no fetch URL contains it); `middleware.ts` serves this path under the strict nonce CSP
- * — the mitigation that matters, since injected inline script reading `location.hash` is the exposure that remains.
+ * the redeem's email-bound invite code lives fifteen minutes; only the redeem carries the raw token in its
+ * JSON body. Opening checks the hash. `middleware.ts` serves this path under the strict nonce CSP to protect the
+ * fragment from injected scripts.
  */
 
 /**
@@ -37,8 +37,8 @@ import { checkAnswered, revokedWipeSettled } from "../../../revoked-door";
 import { readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
 import { usePendingSignOut, type PendingSignOut } from "../../login/pending-sign-out";
 
-/** What this page knows, in order of discovery. `reading` is the mount tick before the hash is read. */
-export type Phase = "reading" | "form" | "missing" | "reopen" | "unconfigured";
+/** What this page knows as it reads and checks the link. */
+export type Phase = "reading" | "form" | "missing" | "reopen" | "unusable" | "unconfigured";
 
 /** What the invite's ceremony shows, and its acts. The link's token never leaves it. */
 export interface InviteCeremony {
@@ -64,7 +64,7 @@ export function useInviteDoor(): InviteCeremony {
   const [error, setError] = useState<string | null>(null);
 
   /** The pairing token, held in state and nowhere else once the address bar is scrubbed. */
-  const [token, setToken] = useState("");
+  const [link, setLink] = useState<{ token: string } | null>(null);
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
@@ -78,7 +78,6 @@ export function useInviteDoor(): InviteCeremony {
       setPhase("unconfigured");
       return;
     }
-    if (linkRead.current) return;
 
     const readInvite = () => {
       if (linkRead.current) return;
@@ -89,13 +88,15 @@ export function useInviteDoor(): InviteCeremony {
         return;
       }
       linkRead.current = true;
-      setToken(fragment);
+      // Reopening the same fragment starts a fresh eligibility check.
+      setLink({ token: fragment });
+      setError(null);
       window.history.replaceState(
         { inviteOpened: true },
         "",
         `${window.location.pathname}${window.location.search}`,
       );
-      setPhase("form");
+      setPhase("reading");
     };
 
     readInvite();
@@ -103,6 +104,29 @@ export function useInviteDoor(): InviteCeremony {
     window.addEventListener("hashchange", readInvite);
     return () => window.removeEventListener("hashchange", readInvite);
   }, []);
+
+  useEffect(() => {
+    if (!link) return;
+    const check = new AbortController();
+    void pair.checkInvite(link.token, check.signal).then(
+      (live) => {
+        if (check.signal.aborted) return;
+        if (!live) {
+          linkRead.current = false;
+          setLink(null);
+        }
+        setPhase(live ? "form" : "unusable");
+      },
+      () => {
+        if (!check.signal.aborted) {
+          linkRead.current = false;
+          setLink(null);
+          setPhase("reopen");
+        }
+      },
+    );
+    return () => check.abort();
+  }, [link]);
 
   /**
    * As the page opens, link or no link: a sign-out this browser asked for and the server never confirmed
@@ -130,6 +154,8 @@ export function useInviteDoor(): InviteCeremony {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!link) return;
+    const { token } = link;
     void (async () => {
       setBusy(true);
       setError(null);
@@ -164,7 +190,12 @@ export function useInviteDoor(): InviteCeremony {
             setMinted({ code, email: out.invite.email });
           } catch (err) {
             // The one wire refusal that needs this form's own sentence — see the header.
-            setError(codeOf(err) === "pairing_invalid" ? t("badToken") : messageOf(err));
+            if (codeOf(err) === "pairing_invalid") {
+              linkRead.current = false;
+              setError(t("badToken"));
+            } else {
+              setError(messageOf(err));
+            }
             return;
           }
         }

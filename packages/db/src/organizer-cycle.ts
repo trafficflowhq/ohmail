@@ -70,15 +70,14 @@ export async function readOrganizerStanding(db: Tx, now: Date = new Date()): Pro
       beatAt: workerHeartbeats.beatAt,
       degraded: workerHeartbeats.degraded,
       degradedSince: workerHeartbeats.degradedSince,
+      stoppingAt: workerHeartbeats.stoppingAt,
     })
     .from(workerHeartbeats)
     .orderBy(desc(workerHeartbeats.beatAt))
     .limit(1);
   const cycleAt = row?.cycleAt ?? null;
   const since = cycleAt === null ? null : cycleAt.toISOString();
-  const stoppingAt = newest !== undefined && !newest.degraded && newest.degradedSince !== null
-    ? newest.degradedSince
-    : null;
+  const stoppingAt = newest?.stoppingAt ?? (newest?.degraded === false ? newest.degradedSince : null);
   return {
     lastCycleAt: since,
     behind: fetchingBehind({ beatAt: row?.beatAt ?? null, movedAt: row?.movedAt ?? null }, now),

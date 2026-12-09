@@ -36,6 +36,9 @@ let mailboxFault: Response | null = null;
 let sessionGate: Promise<void> | null = null;
 let sessionStatus = 200;
 let paidFromStart = false;
+let setupCompleted: string | null;
+let aiAnswered: boolean;
+let setupOwners: Array<string | null>;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -62,9 +65,12 @@ beforeEach(async () => {
   sessionGate = null;
   sessionStatus = 200;
   paidFromStart = false;
+  setupCompleted = null;
+  aiAnswered = true;
+  setupOwners = [];
   requestCookies = {};
   originalFetch = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL) => {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes("/auth/refresh")) return json({ error: { code: "refresh_missing", message: "none" } }, 401);
     if (url.includes("/auth/session")) {
@@ -78,6 +84,12 @@ beforeEach(async () => {
     }
     if (url.includes("/account/checkout/confirm")) return json({ state: "confirmed" });
     if (url.includes("/account/manage-link")) return json({ url: "https://account.example/m" });
+    if (url.endsWith("/consent") || url.endsWith("/account/ai")) {
+      setupOwners.push(new Headers(init?.headers).get("X-Ohmail-Expected-Account"));
+      return url.endsWith("/consent")
+        ? json({ onboardingCompletedAt: setupCompleted })
+        : json({ aiEnabled: false, aiAnswered });
+    }
     if (url.includes("/mailboxes")) return mailboxFault ? mailboxFault.clone() : json({ items: mailboxItems });
     return json({});
   }) as typeof fetch;
@@ -114,6 +126,31 @@ describe("the paid return for an account that already has a mailbox", () => {
     expect(accessReads, "the return's poll never read access, so this proves nothing").toBeGreaterThan(1);
     expect(c.textContent).not.toContain(messages.onboarding.providerFirst);
     expect(c.textContent).toContain("pat@example.invalid");
+  });
+
+  it.each([
+    { finished: false, aiAnswered: true, importOver: false, label: "Step 4 of 5, First read", counter: "4/5" },
+    { finished: false, aiAnswered: false, importOver: false, label: "Step 3 of 5, Organize", counter: "3/5" },
+    { finished: false, aiAnswered: true, importOver: true, label: "Step 5 of 5, First decisions", counter: "5/5" },
+    { finished: true, aiAnswered: true, importOver: false, label: "Setup complete", counter: "5/5" },
+  ])("uses the first-run stage after organizing consent ($label)", async (fixture) => {
+    const stamp = new Date(Date.UTC(2026, 10, 10)).toISOString();
+    paidFromStart = true;
+    setupCompleted = fixture.finished ? stamp : null;
+    aiAnswered = fixture.aiAnswered;
+    mailboxItems = [{
+      ...MAILBOX,
+      organizeConsentedAt: stamp,
+      initialImportCompletedAt: fixture.importOver ? stamp : null,
+    }];
+    const c = await mountReturn({});
+    const progress = c.querySelector(".oh-stepdots-mark");
+    expect(progress?.getAttribute("aria-label")).toBe(fixture.label);
+    expect(setupOwners).toEqual(["acct_A", "acct_A"]);
+    expect(progress?.previousElementSibling?.textContent).toBe(fixture.counter);
+    const expected = fixture.finished ? messages.join.openOhmail : messages.join.continue;
+    expect([...c.querySelectorAll("a")].some((a) => a.textContent === expected)).toBe(true);
+    if (!fixture.finished) expect(c.querySelector("h1")?.textContent).not.toContain(messages.join.step_done_title);
   });
 
   it("CONTROL: an account with no mailbox is still asked to connect one", async () => {

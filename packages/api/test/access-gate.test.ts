@@ -536,7 +536,11 @@ describe("GET /account/access tells what the mail needs and what the plan keeps"
       folders: [["INBOX", 100_000]], stats: { letters: 28_000, textLetters: 28_000, textBytes: 0.7 * GB, instances: 28_000 },
     });
     const body = await (await H(req("GET", "/account/access", { bearer: s.token }), deps)).json();
-    expect(asked).toEqual({ fresh: true, storageNeed: { expectedBytes: 12.5 * GB, expectedLetters: 500_000, importing: true } });
+    expect(asked).toEqual({
+      fresh: true,
+      storageNeed: { expectedBytes: 12.5 * GB, expectedLetters: 500_000, importing: true },
+      onFault: expect.any(Function),
+    });
     expect(body.storage).toMatchObject({
       usedBytes: 3.2 * GB, limitBytes: 4 * GB, planLimitBytes: 2 * GB, limitDropsAt: null,
       limitReason: "trial", importing: true, card: "drop", mail: true,
@@ -756,8 +760,8 @@ describe("GET /account/access reopens what the wall closed", () => {
     expect(walled.takeoverAuthorizedAt).toBeNull();
   });
 
-  it("a read the plane answers 429 opens the app and reopens nothing; its next open answer does", async () => {
-    let status = 429;
+  it.each([429, 503])("an access fault (%i) allows mail use without confirming a reopening", async (fault) => {
+    let status = fault;
     const open = {
       entitlements: {
         mailboxLimit: null, canAddMailbox: true, aiEnabled: true, syncEnabled: true, storageBytesLimit: null,
@@ -773,7 +777,8 @@ describe("GET /account/access reopens what the wall closed", () => {
       const { db, deps } = await depsWith(client);
       const w = await seedClosedAccount(db);
       const res = await H(req("GET", "/account/access", { bearer: w.s.token }), deps);
-      expect([res.status, (await res.json()).access]).toEqual([200, "open"]);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ metered: true, access: "open", degraded: true });
       const kept = await rowOf(db, w.walled);
       expect([kept.syncBlockedReason, kept.syncRequestedAt, kept.takeoverAuthorizedAt], "no clear, no kick, no join")
         .toEqual(["account_closed", null, null]);
@@ -782,7 +787,8 @@ describe("GET /account/access reopens what the wall closed", () => {
       expect(notices, "no reopening noted").toEqual([]);
 
       status = 200;
-      await H(req("GET", "/account/access", { bearer: w.s.token }), deps);
+      const fresh = await H(req("GET", "/account/access", { bearer: w.s.token }), deps);
+      expect(await fresh.json()).not.toHaveProperty("degraded");
       const reopened = await rowOf(db, w.walled);
       expect([reopened.syncBlockedReason, reopened.syncRequestedAt?.toISOString(), reopened.takeoverIntent])
         .toEqual([null, FIXED_NOW.toISOString(), "join"]);

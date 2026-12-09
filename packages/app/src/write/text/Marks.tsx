@@ -241,7 +241,6 @@ function LinkCard({ link, onClose }: { link: EditorLink; onClose: () => void }) 
           ref={address}
           label={t("link.field")}
           value={href}
-          type="url"
           inputMode="url"
           refusal={refused ? t("link.refused") : undefined}
           onChange={(next) => {
@@ -254,7 +253,7 @@ function LinkCard({ link, onClose }: { link: EditorLink; onClose: () => void }) 
             {t("link.remove")}
           </Button>
         ) : null}
-        <Button kind="ink" size="s" onPress={() => apply(href)}>
+        <Button kind="ink" size="s" type="submit">
           {t("link.apply")}
         </Button>
       </form>

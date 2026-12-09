@@ -9,7 +9,7 @@
  * engine over a pipe; reaching for anything here throws rather than quietly opening a socket.
  */
 
-import type { AnswerOf, AwayResponderEdit, AwayResponderSaveReading } from "@ohmail/wire";
+import type { AnswerOf, AwayResponderEdit, AwayResponderSaveReading, FirstReadProjection, MailboxListOptions } from "@ohmail/wire";
 import type { ScreenerAcknowledgement } from "@trafficflow/core/screener-acknowledgements";
 import type { StorageFacts } from "../../webapp/app/shell/storage-state";
 import type {
@@ -191,6 +191,7 @@ export interface SessionUser {
         webauthn: boolean;
         totp: boolean;
         recoveryCodes: boolean;
+        recoveryGeneration?: string;
     };
     emailVerified: boolean;
 }
@@ -218,6 +219,7 @@ export interface RegistrationPending {
 
 export interface TwofaChallenge {
     status: "twofa_required";
+    accountId?: string;
     loginToken: string;
     methods: Array<"webauthn" | "totp" | "recovery_code">;
 }
@@ -330,7 +332,12 @@ export const auth: {
         email: string;
         password: string;
     }) => Promise<LoginResult>;
-    session: () => Promise<{
+    session: (opts?: {
+        signal?: AbortSignal;
+        ceremony?: boolean;
+        expectedOwner?: string | null;
+        noRefresh?: true;
+    }) => Promise<{
         user: SessionUser;
         scope: "full" | "enrollment";
         reuseSweeps?: ReuseSweep[];
@@ -365,8 +372,9 @@ export const auth: {
         twofaEnrolled: SessionUser["twofaEnrolled"];
         session?: AuthenticatedSession;
     }>;
-    recoveryCodes: () => Promise<{
+    recoveryCodes: (expectedOwner?: string | null) => Promise<{
         codes: string[];
+        generation?: string;
     }>;
     totpRemove: () => Promise<void>;
     webauthnAssertOptions: (b: {
@@ -440,10 +448,8 @@ export interface UpdateMailboxBody {
 }
 
 export const mailboxes: {
-    list: (opts?: {
-        counts?: boolean;
-    }) => Promise<{
-        items: MailboxDTO[];
+    list: (opts?: MailboxListOptions) => Promise<{
+        items: (MailboxDTO & FirstReadProjection)[];
     }>;
     resync: (id: string) => Promise<{
         status: string;
@@ -930,7 +936,7 @@ export const screener: {
     junkRescue: (mailboxId: string, uid: number, uidValidity: string, opts?: {
         allow?: { sender: string };
     }) => Promise<JunkRescueWire>;
-    junkSearch: (q: string) => Promise<JunkSearchWire>;
+    junkSearch: (q: string, cursor?: string) => Promise<JunkSearchWire>;
     junkSweepPreview: () => Promise<JunkSweepWire>;
     junkSweepRequest: (confirmation: string) => Promise<JunkSweepWire>;
 } = absent;
@@ -942,6 +948,7 @@ export interface JunkRescueWire {
 }
 
 export interface JunkSearchWire {
+    nextCursor?: string | null;
     mailboxes: JunkMailboxWire[];
     items: JunkItemWire[];
     truncated: boolean;
@@ -987,7 +994,7 @@ export interface JunkItemWire {
 export interface JunkMailboxWire {
     id: string;
     address: string;
-    window: "ok" | "no_junk_folder" | "unreachable";
+    window: "ok" | "no_junk_folder" | "unreachable" | "pending";
     reset?: boolean;
 }
 

@@ -56,6 +56,14 @@ const REPO = path.resolve(PHONE, "..", "..", "..", "..");
 const MOBILE = path.join(REPO, "apps", "mobile");
 const SHIMS = path.join(MOBILE, "src", "engine", "shims");
 
+const requireFromCore = createRequire(path.join(REPO, "packages", "core", "package.json"));
+const coreParser = requireFromCore.resolve("htmlparser2");
+const htmlEntityTable = path.join(
+  path.dirname(createRequire(coreParser).resolve("entities/decode")),
+  "generated",
+  "decode-data-html.js",
+);
+
 /** `readable-stream`'s own promise surface — `stream/promises` has no separate package. */
 const READABLE_STREAM_PROMISES = "readable-stream/lib/stream/promises.js";
 
@@ -166,6 +174,11 @@ const PACKAGE_MODULE_SUBSTITUTES = {
      its narrower exported subpath: the same functions, without the tables nothing here calls. */
   "dom-serializer/lib/esm/index.js": {
     "entities": "entities/lib/escape.js",
+  },
+  /* Both htmlparser2 versions ship the same HTML entity trie. Keep each decoder's code and
+     reuse the table from core's parser, with entry-for-entry parity checked in the bundle test. */
+  "entities/dist/esm/decode.js": {
+    "./generated/decode-data-html.js": htmlEntityTable,
   },
 };
 

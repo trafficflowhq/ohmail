@@ -26,14 +26,15 @@
   .oh-quicklook-head {
     flex: none;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: var(--s4);
     padding: var(--s3) var(--s3) var(--s3) var(--s5);
     box-shadow: var(--oh-quicklook-under);
   }
 
   .oh-quicklook-id {
+    flex: 1 1 12ch;
     display: flex;
     flex-direction: column;
     gap: var(--oh-quicklook-id-gap);
@@ -57,9 +58,12 @@
   }
 
   .oh-quicklook-tools {
-    flex: none;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
+    max-width: 100%;
+    margin-inline-start: auto;
     gap: var(--s2);
   }
 
@@ -69,7 +73,15 @@
 
   .oh-quicklook-pager {
     display: inline-flex;
+    align-items: center;
     gap: var(--oh-quicklook-key-gap);
+  }
+
+  .oh-quicklook-page-count {
+    color: var(--ink2);
+    font-size: var(--t-meta);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .oh-quicklook-pager > [data-turned] {
@@ -91,7 +103,11 @@
     flex: 1;
     display: flex;
     min-height: 0;
-    padding: var(--s5);
+    --oh-quicklook-stage-padding: var(--s5);
+    --oh-quicklook-stage-inline: var(--oh-quicklook-stage-padding);
+
+    padding-block: var(--oh-quicklook-stage-padding);
+    padding-inline: var(--oh-quicklook-stage-inline);
     overflow: auto;
     overscroll-behavior: contain;
     background: var(--soft-sheet);
@@ -164,7 +180,11 @@
   }
 
   :root[data-touch="1"] .oh-quicklook-stage {
-    padding: var(--s3);
+    --oh-quicklook-stage-padding: var(--s3);
+  }
+
+  .oh-quicklook-stage:has(> .oh-quicklook-nav) {
+    --oh-quicklook-stage-inline: calc(var(--s3) + var(--oh-quicklook-nav) + var(--s2));
   }
 
   :root[data-touch="1"] .oh-quicklook-head {

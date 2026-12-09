@@ -51,6 +51,7 @@ export function FactorStep(p: StepProps<"factor">): ReactNode {
               }}
             />
           </div>
+          <p className="way-join-status">{join("authenticatorRestartWarning")}</p>
         </DoorSheet>
       }
       acts={

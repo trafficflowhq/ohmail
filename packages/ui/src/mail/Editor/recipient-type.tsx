@@ -1,4 +1,11 @@
-import { useId, useRef, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from "react";
+import {
+  useId,
+  useRef,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type MouseEventHandler,
+} from "react";
 import { Avatar, Button, SuggestionList, useSuggestions, type SuggestionRow } from "../../base/index.js";
 import "./recipients.css";
 
@@ -30,7 +37,7 @@ export interface RecipientTypeProps {
   locked?: boolean;
   suggest?: RecipientSuggest;
   /** The way to the lines that are not shown yet, beside the place to type. */
-  more?: { label: string; onPress?: () => void };
+  more?: { label: string; onPress?: MouseEventHandler<HTMLButtonElement> };
   onType?: (line: string, value: string) => void;
   onCommit?: (line: string, value: string) => void;
   onTypeFocus?: (line: string, focused: boolean) => void;

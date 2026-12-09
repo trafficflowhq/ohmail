@@ -200,6 +200,11 @@ describe.skipIf(!PG_UP)("auth races on real Postgres", () => {
     expect(rows).toHaveLength(10);
     expect(new Set(rows.map((r) => r.batchId)).size).toBe(1);
 
+    const { user: current } = await svc.getSession(sctx);
+    expect(a.generation).not.toBe(b.generation);
+    expect([a.generation, b.generation]).toContain(rows[0]!.batchId);
+    expect(current.twofaEnrolled.recoveryGeneration).toBe(rows[0]!.batchId);
+
     // One of the two sheets is dead, and the OTHER still works — the property is "exactly one",
     // not merely "at most one", so both halves are asserted.
     const tryCode = async (code: string): Promise<"accepted" | "refused"> => {

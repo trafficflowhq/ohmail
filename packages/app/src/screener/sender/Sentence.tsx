@@ -32,6 +32,20 @@ export function whoOf(sender: ScreenerSenderDTO): string {
   return sender.from.name?.trim() || displayAddress(sender.from.address);
 }
 
+/** Who a row shows: a conversation's participants, else its sender under the row's own name. */
+export function peopleOf(sender: ScreenerSenderDTO, who: string): Array<{ name: string; address: string }> {
+  return (
+    sender.conversation?.members.map((m) => ({ name: whoOf(m), address: m.from.address })) ?? [
+      { name: who, address: sender.from.address },
+    ]
+  );
+}
+
+/** A conversation's participants, newest first, as its row names them. */
+export function participantsOf(sender: ScreenerSenderDTO): string | null {
+  return sender.conversation ? sender.conversation.members.map(whoOf).join(", ") : null;
+}
+
 export function lookalikeBrand(sender: ScreenerSenderDTO): string | undefined {
   if (sender.checked?.reason === "impersonation") return sender.checked.brand;
   if (sender.checked?.reason === "unverified") return undefined;
@@ -87,7 +101,7 @@ export function Sentence({
       : undefined;
   const claim = waiting ? model.unsubClaimOf(sender, scope) : "none";
   const lead = t.rich("place.goes", {
-    who: whoOf(sender),
+    who: participantsOf(sender) ?? whoOf(sender),
     place,
     slot: (chunks: unknown) =>
       choosing ? (
@@ -123,7 +137,7 @@ export function Sentence({
           </Button>
         </span>
         {identity ? <b>{identity.label}</b> : null}
-        {choosing && !shared ? (
+        {choosing && !shared && !sender.conversation ? (
           <Slot
             ref={scopeAt}
             label={t("barScopeAria")}
@@ -150,11 +164,30 @@ export function Sentence({
         ) : null}
         {delivery ? <DeliveryLabel title={delivery}>{delivery}</DeliveryLabel> : null}
       </p>
+      <ConversationLine view={view} sender={sender} />
       {choosing && scope === "sender" && sender.checked?.claimsOnly ? (
         <p className="oh-text">{screening("footListClaim", { brand: sender.checked.brand })}</p>
       ) : null}
       <ScopeMenu view={view} sender={sender} scope={scope} anchor={scopeAt} />
     </div>
+  );
+}
+
+/** Several waiting people in one conversation: who they are, and the way to decide each alone. */
+function ConversationLine({ view, sender }: { view: ScreenerView; sender: ScreenerSenderDTO }) {
+  const t = useText("screener");
+  const names = participantsOf(sender);
+  if (names === null || !sender.conversation) return null;
+  const key = sender.conversation.key;
+  return (
+    <p className="oh-text">
+      {t("conversationLine", { names })}{" "}
+      {view.segment === "waiting" ? (
+        <Button kind="quiet" size="s" onPress={() => view.split(key)}>
+          {t("conversationSplit")}
+        </Button>
+      ) : null}
+    </p>
   );
 }
 
@@ -182,6 +215,9 @@ export function DecisionLines({ sender }: { sender: ScreenerSenderDTO }) {
             <span>{t(words.reason.key, words.reason.values)}</span>
           ) : null}
         </p>
+      ) : null}
+      {!learned && words.why !== null ? (
+        <p className="oh-text">{t(words.why.key, words.why.values)}</p>
       ) : null}
       {words.lines.map((line) => (
         <p key={line.key} className="oh-text">

@@ -3,12 +3,13 @@
  * The sanitizer marks a link whose label names another site (`markElsewhere` in `MessageBody.tsx`);
  * on a page that asks in a tab of its own its address waits in {@link ASK_ATTR} and its `href` is
  * gone, so a press before the frame is armed opens nothing. Once the frame has loaded,
- * {@link armAsks} points each such link at a page this window builds: the press opens it in a new
- * tab under the frame's sandbox, and it names the real host and holds the one link that goes there.
+ * {@link armAsks} points each such link at a confirmation page. The web host supplies a stable route,
+ * and other browser hosts build the page in an object URL. It names the real host and holds the
+ * one link that goes there.
  * Attributes only: the frame runs no script and carries no listener. The desktop asks in its own
  * window instead (`link_ask_open` in `engine.rs`).
  */
-import { useEffect, useState } from "react";
+import { createContext, useEffect, useState } from "react";
 import { typography } from "@ohmail/tokens";
 import { design } from "@ohmail/tokens/design";
 
@@ -64,7 +65,7 @@ const ARROW = "M5 11 11 5M6 5h5v5";
  * strings: the address is only ever text and one attribute value. It names the real host
  * (`URL.hostname`, ASCII), never the one the label named.
  */
-export function askPage(url: string, copy: AskCopy): string {
+export function askPage(url: string, copy: AskCopy, target?: "_top"): string {
   const host = new URL(url).hostname;
   const doc = document.implementation.createHTMLDocument(copy.title);
   doc.documentElement.setAttribute("lang", copy.lang);
@@ -91,7 +92,7 @@ export function askPage(url: string, copy: AskCopy): string {
   add(main, "h1", {}, copy.goes(host));
   add(main, "p", {}, copy.elsewhere);
   add(main, "p", { class: "url" }, url);
-  const go = add(main, "a", { href: url, rel: "noopener noreferrer" });
+  const go = add(main, "a", { href: url, rel: "noopener noreferrer", ...(target && { target }) });
   const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("aria-hidden", "true");
@@ -103,28 +104,47 @@ export function askPage(url: string, copy: AskCopy): string {
   return `<!doctype html>${doc.documentElement.outerHTML}`;
 }
 
+export const LinkWarningPathContext = createContext<string | undefined>(undefined);
+
+/** A hosted warning can be reloaded independently. Its destination stays in the browser fragment. */
+export function linkWarningHref(path: string, url: string, locale: string): string {
+  return `${path}#${new URLSearchParams({ url, lang: locale.startsWith("de") ? "de" : "en" })}`;
+}
+
+export function linkWarningFrom(fragment: string): { url: string | null; lang: "en" | "de" } {
+  const words = new URLSearchParams(fragment.slice(1));
+  return {
+    url: httpAddress(words.get("url") ?? ""),
+    lang: words.get("lang") === "de" ? "de" : "en",
+  };
+}
+
 /**
  * Point every marked link of a loaded frame that has no address at the page {@link askPage} builds
  * for its own, one page per address and at most {@link ASK_PAGES_MAX}. The address is checked
- * again here. Answers what takes the pages back, for the next document and the unmount.
+ * again here. The cleanup releases any object URLs.
  */
-export function armAsks(doc: Document | null | undefined, page: (url: string) => string): () => void {
+export function armAsks(
+  doc: Document | null | undefined,
+  page: (url: string) => string,
+  hosted?: (url: string) => string,
+): () => void {
   const made = new Map<string, string>();
-  // Where the page can make no object URL (a test document), the links keep no address.
-  if (typeof URL.createObjectURL !== "function") return () => {};
+  // Without a hosted route or an object URL, the marked links stay unarmed.
+  if (!hosted && typeof URL.createObjectURL !== "function") return () => {};
   for (const a of doc?.querySelectorAll(`a[${ASK_ATTR}]:not([href])`) ?? []) {
     const url = httpAddress(a.getAttribute(ASK_ATTR) ?? "");
     if (url === null) continue;
-    let blob = made.get(url);
-    if (blob === undefined) {
+    let href = made.get(url);
+    if (href === undefined) {
       if (made.size >= ASK_PAGES_MAX) continue;
-      blob = URL.createObjectURL(new Blob([page(url)], { type: "text/html;charset=utf-8" }));
-      made.set(url, blob);
+      href = hosted?.(url) ?? URL.createObjectURL(new Blob([page(url)], { type: "text/html;charset=utf-8" }));
+      made.set(url, href);
     }
-    a.setAttribute("href", blob);
+    a.setAttribute("href", href);
   }
   return () => {
-    for (const blob of made.values()) URL.revokeObjectURL(blob);
+    if (!hosted) for (const blob of made.values()) URL.revokeObjectURL(blob);
     made.clear();
   };
 }
@@ -133,13 +153,18 @@ export function armAsks(doc: Document | null | undefined, page: (url: string) =>
 const held = new Map<string, { href: string; holders: number }>();
 
 /**
- * The ask page a marked link of the app's own document points at, while it is mounted: one page per
+ * A prose link uses the hosted route when supplied. Otherwise one page is held per
  * address shared by every holder, at most {@link ASK_PAGES_MAX} at once, taken back with the last
  * holder. `null` until it is made, past the cap, or where no object URL can be made: no address.
  */
-export function useAskPage(url: string, page: (url: string) => string): string | null {
+export function useAskPage(
+  url: string,
+  page: (url: string) => string,
+  hosted?: (url: string) => string,
+): string | null {
   const [href, setHref] = useState<string | null>(null);
   useEffect(() => {
+    if (hosted) return undefined;
     const at = httpAddress(url);
     if (at === null || typeof URL.createObjectURL !== "function") return undefined;
     let had = held.get(at);

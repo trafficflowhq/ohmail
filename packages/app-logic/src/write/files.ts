@@ -59,7 +59,9 @@ async function encode(
 /** What the last pick or quality move said; every refusal is said, none stands in for another. */
 export interface FilesNotes {
   readonly refusedAt: number | null;
-  readonly unreadable: boolean;
+  readonly refusedNames: readonly string[];
+  readonly unreadable: readonly string[];
+  readonly dropUnreadable: boolean;
   readonly twice: readonly string[];
   readonly saved: { readonly from: number; readonly to: number } | null;
   /** A quality move kept a picture's size, under this ceiling. */
@@ -70,7 +72,9 @@ export interface FilesNotes {
 
 const QUIET: FilesNotes = {
   refusedAt: null,
-  unreadable: false,
+  refusedNames: [],
+  unreadable: [],
+  dropUnreadable: false,
   twice: [],
   saved: null,
   qualityKept: null,
@@ -204,17 +208,18 @@ async function readOne(
   at: ImageQualityLevel,
   file: File,
   picked: Picked[],
-  said: { refuse(cap: number): void; twice: string[] },
+  said: { refuse(cap: number, filename: string): void; twice: string[] },
   stillHere: () => boolean,
   signal: AbortSignal,
 ): Promise<void> {
   const picture = await encode(file, pictures, at);
   if (!stillHere()) return;
   const cap = live.cap.current;
-  if (picture.blob.size > remainingRoom(live.list.current, cap, picked, said.refuse)) return said.refuse(cap);
+  const filename = file.name || "attachment";
+  if (picture.blob.size > remainingRoom(live.list.current, cap, picked, said.refuse))
+    return said.refuse(cap, filename);
   const contentBase64 = await readAsBase64(picture.blob, signal);
   if (!stillHere()) return;
-  const filename = file.name || "attachment";
   const attachment: ComposeAttachment = { filename, contentType: picture.contentType, contentBase64 };
   if ([...live.list.current, ...picked.map((p) => p.attachment)].some((a) => same(a, attachment))) {
     said.twice.push(filename);
@@ -244,10 +249,12 @@ async function intake(
   live.setNotes(QUIET);
   const level = live.level.current;
   const at: ImageQualityLevel = level === "none" ? "original" : level;
-  let unreadable = false;
+  const unreadable: string[] = [];
+  const refusedNames: string[] = [];
   let refusedAt: number | null = null;
   const said = {
-    refuse: (c: number): void => {
+    refuse: (c: number, filename: string): void => {
+      refusedNames.push(filename);
       refusedAt = refusedAt === null ? c : Math.min(refusedAt, c);
     },
     twice: [] as string[],
@@ -255,6 +262,7 @@ async function intake(
   const picked: Picked[] = [];
   for (const source of files) {
     if (!stillHere()) return;
+    const filename = source.name || "attachment";
     try {
       const deferred = "read" in source;
       if (deferred) {
@@ -267,7 +275,7 @@ async function intake(
             keepsSize &&
             source.size > remainingRoom(live.list.current, cap, picked, said.refuse))
         ) {
-          said.refuse(cap);
+          said.refuse(cap, filename);
           continue;
         }
       }
@@ -275,16 +283,18 @@ async function intake(
       if (!stillHere()) return;
       await readOne(live, pictures, at, file, picked, said, stillHere, signal);
     } catch {
-      unreadable = true;
+      unreadable.push(filename);
     }
   }
   if (!stillHere()) return;
   const latest = live.list.current;
   const done = admit(latest, picked, live.cap.current);
-  if (done.refusedAt !== null) said.refuse(done.refusedAt);
+  const commitCap = done.refusedAt;
+  if (commitCap !== null) for (const filename of done.refusedNames) said.refuse(commitCap, filename);
   live.setNotes({
     ...QUIET,
     refusedAt,
+    refusedNames,
     unreadable,
     twice: [...said.twice, ...done.twice],
     saved: done.saved,
@@ -346,7 +356,7 @@ export function useLetterFiles(input: LetterFilesInput): LetterFiles {
         await intake(live, pictures, files, stillHere, signal);
       } catch (error) {
         if (!dropped) throw error;
-        if (stillHere()) setNotes({ ...QUIET, unreadable: true });
+        if (stillHere()) setNotes({ ...QUIET, dropUnreadable: true });
       } finally {
         signal.removeEventListener("abort", pending.end);
         pending.end();

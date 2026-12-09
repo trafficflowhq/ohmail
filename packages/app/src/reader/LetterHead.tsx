@@ -84,16 +84,12 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
       name: nameOf(message.from),
       address: message.from.address,
       displayAddress: displayAddress(message.from.address),
-      printed:
-        forwardTo !== null
-          ? tm("forwardedTo", { name: forwardTo })
-          : mine(message.from.address)
-            ? t("head.youSender")
-            : undefined,
+      printed: mine(message.from.address) ? t("head.youSender") : undefined,
       expanded: card === `${message.id} from`,
       controls: senderCard,
       onPress: person(message.from, `${message.id} from`),
     },
+    audience: forwardTo === null ? undefined : tm("forwardedTo", { name: forwardTo }),
     unread: unread,
     senderCheck: identity ? senderCheckSentence(screener, identity) : undefined,
     amount: streamCard || (preview && (place !== "receipts" || message.subject)) ? undefined : message.amount,
@@ -207,17 +203,8 @@ function useLetterHead({ message, copy, onPerson, card, preview = false, streamC
   });
   const answered = awayAnswerStamp(message, now, timeZone, locale);
   const marks: NonNullable<MessageHeadProps["marks"]>[number][] = [];
-  if (message.sensitivity?.sensitive) {
-    const label = t("head.sensitive");
-    marks.push({
-      text: label,
-      content: (
-        <>
-          <Icon name="shield" size={16} /> {label}
-        </>
-      ),
-    });
-  }
+  const protection = protectionMark(message.sensitivity, t);
+  if (protection) marks.push(protection);
   if (copy !== null) marks.push({ text: copy });
   if (answered !== null) {
     const label = tm("awayAnswered");
@@ -253,7 +240,9 @@ function useLetterHead({ message, copy, onPerson, card, preview = false, streamC
         : hasFolder
           ? tm("moreRecipientsAriaFolder")
           : tm("moreRecipientsAriaOnly");
-  const lines = details ? detailLines({ message, place, mailbox, t, tp, date: stamp.full }) : [];
+  const lines = details
+    ? detailLines({ message, bcc: recipients.bcc, place, mailbox, t, tp, date: stamp.full })
+    : [];
   return {
     t,
     tm,
@@ -282,6 +271,23 @@ function useLetterHead({ message, copy, onPerson, card, preview = false, streamC
   };
 }
 
+function protectionMark(
+  sensitivity: EngineMessage["sensitivity"],
+  t: Text,
+): NonNullable<MessageHeadProps["marks"]>[number] | null {
+  if (!sensitivity?.sensitive) return null;
+  const key = `head.sensitivity.${sensitivity.category ?? "unknown"}`;
+  const label = t.has(key) ? t(key) : t("head.sensitivity.unknown");
+  return {
+    text: label,
+    content: (
+      <>
+        <Icon name="shield" size={16} /> {label}
+      </>
+    ),
+  };
+}
+
 type Person = EngineMessage["from"];
 
 function recipientGroups(
@@ -302,15 +308,17 @@ function recipientGroups(
   },
 ) {
   // A folded preview can name its own mailbox without exposing an unrelated lone list address.
-  const recipientCount = recipients.to.length + recipients.cc.length;
+  const recipientCount = recipients.to.length + recipients.cc.length + recipients.bcc.length;
   const showRecipients =
     !preview ||
     recipientCount > 1 ||
     recipients.to.some((person) => person.me) ||
-    recipients.cc.some((person) => person.me);
+    recipients.cc.some((person) => person.me) ||
+    recipients.bcc.length > 0;
   const groups = [
     { word: t("head.to"), people: recipients.to, slot: "to" },
     { word: t("head.cc"), people: recipients.cc, slot: "cc" },
+    { word: t("head.bcc"), people: recipients.bcc, slot: "bcc" },
   ]
     .filter((g) => g.people.length > 0)
     .map((g) => ({
@@ -336,6 +344,7 @@ function recipientGroups(
 /* When, who, to whom with every address whole, and where it is: its place, and its mailbox where there are several. */
 function detailLines({
   message,
+  bcc,
   place,
   mailbox,
   t,
@@ -343,6 +352,7 @@ function detailLines({
   date,
 }: {
   message: EngineMessage;
+  bcc: RecipientRows["bcc"];
   place: ReturnType<typeof placeOfFolder>;
   mailbox: string | null;
   t: Text;
@@ -355,6 +365,7 @@ function detailLines({
     { term: t("from"), value: nameOf(message.from), note: message.from.address },
     ...(message.to.length > 0 ? [{ term: t("detail.to"), value: message.to.map(whole).join(", ") }] : []),
     ...(message.cc.length > 0 ? [{ term: t("detail.cc"), value: message.cc.map(whole).join(", ") }] : []),
+    ...(bcc.length > 0 ? [{ term: t("detail.bcc"), value: bcc.map(whole).join(", ") }] : []),
     ...(message.physicalFolder
       ? [
           {

@@ -178,6 +178,7 @@ function gatedSender(a: StageActionsInput, goTo: (next: OnboardingStep) => void)
           }
           if (timedOut.length > 0) throw timedOutRefusal(input.ground.rows ?? [], timedOut, targets.length);
           if (held.includes(act.mailboxId)) return wait.heldPress(act.mailboxId);
+          agree.clearWindow();
           /* EVERY CONNECTED MAILBOX IS ASKED IN THE ONE SITTING: one the shared press was refused over takes the run at
              its own question; else, on the account's first run, the next mailbox nobody decided about does (after a
              takeover by name, say), at its own Agree. Setup's later steps come once, after the last of them. */
@@ -216,7 +217,10 @@ function gatedSender(a: StageActionsInput, goTo: (next: OnboardingStep) => void)
         undefined,
         { stayOnFailure: true },
       );
-      if (ok) goTo(first);
+      if (ok) {
+        agree.clearWindow(true);
+        goTo(first);
+      }
     }
     return outcome;
   };
@@ -230,7 +234,12 @@ export function useStageActions(a: StageActionsInput): StageActions {
     a.setConfirm(null);
     writes.clear();
     gated.withdraw();
-    cursor.setAt(next);
+    if (next === "choose" && input.returnToChooser) {
+      agree.clearWindow();
+      input.returnToChooser();
+    } else {
+      cursor.setAt(next);
+    }
   };
   const forward = (): void => {
     if (a.input.list && a.input.word !== null) {
@@ -239,22 +248,22 @@ export function useStageActions(a: StageActionsInput): StageActions {
     }
     if (cursor.next) goTo(cursor.next);
   };
-  const close = (): void => {
-    void writes.run(() => verbs.complete()).then(() => input.leave());
+  const complete = (next: () => void, stayOnFailure: boolean): void => {
+    void writes
+      .run(() => verbs.complete(), undefined, { stayOnFailure })
+      .then((ok) => {
+        if (!ok && stayOnFailure) return;
+        agree.clearWindow();
+        next();
+      });
   };
   const aiOffered = AI_OFFERED[door](verbs.selfhostAi === true);
   return {
     send: gatedSender(a, goTo),
     goTo,
     forward,
-    close,
-    finish: (next) => {
-      void writes
-        .run(() => verbs.complete(), undefined, { stayOnFailure: true })
-        .then((ok) => {
-          if (ok) next();
-        });
-    },
+    close: () => complete(input.leave, false),
+    finish: (next) => complete(next, true),
     away: () => input.leave(),
     escape: () => a.setConfirm((c) => (c === "cancel" ? null : "cancel")),
     restart: () => {
@@ -262,7 +271,10 @@ export function useStageActions(a: StageActionsInput): StageActions {
       if (mailboxId !== null) a.setConfirm("restart");
       else goTo(cursor.path[0] ?? "mailbox");
     },
-    keep: () => goTo("mailbox"),
+    keep: () => {
+      agree.clearWindow(true);
+      goTo("mailbox");
+    },
     resume: () => verbs.resume?.(),
     canForget: verbs.forgetMailbox !== undefined,
     forget: () => {
@@ -323,6 +335,9 @@ export function useStageActions(a: StageActionsInput): StageActions {
       );
     },
     addMailbox: () => a.input.addMailbox(),
-    choose: (id) => input.name(id, "push"),
+    choose: (id) => {
+      agree.clearWindow();
+      input.name(id, "push");
+    },
   };
 }

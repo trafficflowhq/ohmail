@@ -304,20 +304,17 @@ describe("what every host's entry reaches", () => {
       "apps/webapp/app/dead.ts": 'import { a } from "./a";\n',
       "apps/desktop/src/main.tsx": "",
       "apps/paired-page/src/main.tsx": "",
-      "apps/mobile/app/(tabs)/index.tsx": "",
       "apps/webapp/test/page.test.tsx": "",
     };
     const { files: list, textOf } = tree(files);
     expect(hostEntries(list).sort()).toEqual([
       "apps/desktop/src/main.tsx",
-      "apps/mobile/app/(tabs)/index.tsx",
       "apps/paired-page/src/main.tsx",
       "apps/webapp/app/(product)/mailbox/page.tsx",
     ]);
     const graph = makeGraph(makeResolver(new Set(list), {}), textOf);
     expect([...graph.closure(hostEntries(list))].sort()).toEqual([
       "apps/desktop/src/main.tsx",
-      "apps/mobile/app/(tabs)/index.tsx",
       "apps/paired-page/src/main.tsx",
       "apps/webapp/app/(product)/mailbox/page.tsx",
       "apps/webapp/app/a.ts",

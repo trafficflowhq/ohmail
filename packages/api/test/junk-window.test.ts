@@ -1028,3 +1028,100 @@ describe("review round (client r1 / live proof) — attribution spelling and the
    * question asked of a failure that can still happen.
    */
 });
+
+describe("the Junk mailbox scheduler", () => {
+  it.each(["list", "search"])("continues %s through a provider that consistently takes longer than the first page", async (mode) => {
+    const { deps, db, accountId, mailboxId } = await seed();
+    const slow = await seed({ db, accountId, junkFolder: "Slow" });
+    const read = async (folder: string, before?: number) => {
+      if (folder === "Slow") await new Promise((resolve) => setTimeout(resolve, 3_250));
+      return before === 1 ? [] : [{ uid: 1, seq: 1 }];
+    };
+    vi.spyOn(ImapAdapter.prototype, "listFolderPage").mockImplementation(async (folder, opts) =>
+      pageOf(await read(folder, opts?.beforeSeq)));
+    vi.spyOn(ImapAdapter.prototype, "searchFolderPage").mockImplementation(async (folder, _term, page) =>
+      searchPageOf(await read(folder, page?.before?.uid)));
+    const page = (cursor?: string) => mode === "list"
+      ? listJunk(deps, accountId, { cursor })
+      : searchJunk(deps, accountId, "junk", { cursor });
+
+    const first = await page();
+    expect(first.items.map((item) => item.mailboxId)).toEqual([mailboxId]);
+    expect(first.nextCursor).toBeTruthy();
+    const next = await page(first.nextCursor!);
+    expect(next.items.map((item) => item.mailboxId)).toEqual([slow.mailboxId]);
+    expect(next.mailboxes.find((box) => box.id === slow.mailboxId)?.window).toBe("ok");
+    expect(next.nextCursor).toBeNull();
+  }, 30_000);
+
+  it("continues search hits cut by the account page, in UID order without repeats", async () => {
+    const { deps, db, accountId, mailboxId } = await seed();
+    const other = await seed({ db, accountId, junkFolder: "Second junk" });
+    const candidates = Array.from({ length: 30 }, (_, offset) => ({ uid: 50 - offset, seq: 30 - offset }));
+    vi.spyOn(ImapAdapter.prototype, "searchFolderPage").mockImplementation(async (_folder, _term, opts) => {
+      const limit = opts?.before?.uid ?? Infinity;
+      return searchPageOf(candidates.filter(({ uid }) => uid < limit));
+    });
+    const first = await searchJunk(deps, accountId, "junk");
+    expect(first.items).toHaveLength(50);
+    expect(first.truncated).toBe(true);
+    expect(first.nextCursor).toBeTruthy();
+    const second = await searchJunk(deps, accountId, "junk", { cursor: first.nextCursor! });
+    expect(second.nextCursor).toBeNull();
+    const keys = [...first.items, ...second.items].map(({ mailboxId, uid }) => `${mailboxId}:${uid}`);
+    expect(keys.sort()).toEqual([mailboxId, other.mailboxId].flatMap((id) =>
+      candidates.map(({ uid }) => `${id}:${uid}`)).sort());
+  });
+
+  it("returns the ready mailboxes and continues a large window without repeating rows", async () => {
+    const { deps, db, accountId, mailboxId } = await seed();
+    await db.update(mailboxes).set({ junkFolder: "Slow" }).where(eq(mailboxes.id, mailboxId));
+    const expected = [mailboxId];
+    for (let i = 1; i < 30; i++) {
+      const row = await seed({ db, accountId, junkFolder: `Junk ${i}` });
+      expected.push(row.mailboxId);
+    }
+    let releaseSlow!: () => void;
+    const slow = new Promise<void>((resolve) => { releaseSlow = resolve; });
+    let active = 0;
+    let peak = 0;
+    vi.spyOn(ImapAdapter.prototype, "listFolderPage").mockImplementation(async (folder, opts) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      try {
+        if (folder === "Slow") await slow;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return pageOf(opts?.beforeSeq === 1 ? [] : [{ uid: 1, seq: 1 }]);
+      } finally {
+        active -= 1;
+      }
+    });
+
+    const started = performance.now();
+    const pending = listJunk(deps, accountId);
+    const fallback = setTimeout(releaseSlow, 4_500);
+    try {
+      const first = await pending;
+      expect(peak).toBeLessThanOrEqual(4);
+      expect(performance.now() - started).toBeLessThan(4_500);
+      expect(first.items.length).toBeGreaterThan(0);
+      expect(first.mailboxes).toHaveLength(30);
+      expect(first.mailboxes.find((box) => box.id === mailboxId)?.window).toBe("unreachable");
+      expect(first.nextCursor).toBeTruthy();
+      releaseSlow();
+
+      const gathered = first.items.map((item) => item.mailboxId);
+      let cursor = first.nextCursor;
+      for (let page = 0; page < 30 && cursor !== null; page++) {
+        const next = await listJunk(deps, accountId, { cursor });
+        gathered.push(...next.items.map((item) => item.mailboxId));
+        cursor = next.nextCursor;
+      }
+      expect(cursor).toBeNull();
+      expect(gathered.sort()).toEqual(expected.sort());
+    } finally {
+      clearTimeout(fallback);
+      releaseSlow();
+    }
+  }, 90_000);
+});

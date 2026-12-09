@@ -553,7 +553,7 @@ export const CUTLINE_PERSON_WRITTEN_PROVENANCE: readonly string[] = ["manual", "
  * A PERSON CONSENTED TO THIS ADDRESS FOR THIS CLAIM — the gate's `addressLevelConsent` (`rules.ts`)
  * in SQL. A LIST ADDRESS (mail 0150) answers alone, as at the gate: only a brand a person's press
  * consented there, `brandExpr` among its `consented_brands`. Otherwise an enabled allow `sender` rule
- * a person wrote naming it, or a contact whose source is not `'inferred'` (NULL predates the column; a
+ * a person wrote naming it, or a person's contact (NULL predates the column; a
  * person's row outvotes an inferred twin). A domain rule, a promoted rule and an inferred contact are
  * inference, but where `unconfirmedOnly` holds (a row held for want of confirmation alone, mail 0176)
  * an enabled allow `domain` rule a person wrote naming the address's domain is consent too, and so is a
@@ -595,7 +595,7 @@ export function senderHasPersonConsentSql(
       select 1 from contacts cpc
        where cpc.account_id = ${d.castUuid(accountId)}
          and lower(cpc.address) = ${senderExpr}
-         and (cpc.source is null or cpc.source <> 'inferred')
+         and (cpc.source is null or cpc.source = 'person')
     )${domainRule}) end)`;
 }
 

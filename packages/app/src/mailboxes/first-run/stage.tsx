@@ -94,18 +94,25 @@ interface RunProps {
  */
 function Run(p: RunProps): ReactNode {
   const ground = p.slots.ground();
+  const { host } = useFrame();
   if (ground.rows === null) return null;
-  const { how, word, list } = runWordsOf(p.route);
+  const { how, word, list, fromChooser } = runWordsOf(p.route);
   const implicitMailbox =
     word === null ? subjectOf(ground.rows, word, how === "add" ? "add" : "run").mailbox : null;
   /* A refresh can change the mailbox in a run that names none. */
-  return <Walk key={JSON.stringify([how, word, list, implicitMailbox?.id])} {...p} ground={ground} />;
+  return (
+    <Walk
+      key={JSON.stringify([host.session.scope, how, word, list, fromChooser, implicitMailbox?.id])}
+      {...p}
+      ground={ground}
+    />
+  );
 }
 
 function Walk(p: RunProps & { ground: FirstRunGround }): ReactNode {
   const { route, slots, verbs, door, say, ground } = p;
   const { host, commands } = useFrame();
-  const { how, word, list } = runWordsOf(route);
+  const { how, word, list, fromChooser } = runWordsOf(route);
   const wire = host.wires.connect;
   const run = useFirstRun({
     verbs,
@@ -114,6 +121,16 @@ function Walk(p: RunProps & { ground: FirstRunGround }): ReactNode {
     how,
     word,
     list,
+    scope: host.session.scope,
+    ...(fromChooser && (ground.rows?.length ?? 0) > 1
+      ? {
+          returnToChooser: () =>
+            commands.go(
+              { place: route.place, stage: { id: "firstRun", words: { how: "again" } } },
+              { replace: true },
+            ),
+        }
+      : {}),
     factor: slots.factor !== NONE,
     /* Leaving hands the route back to the app behind the stage. */
     leave: () => commands.go({ place: route.place }),
@@ -130,7 +147,13 @@ function Walk(p: RunProps & { ground: FirstRunGround }): ReactNode {
             : { mailbox: String(id) }
           : how === "add" && mode === "replace"
             ? { how, mailbox: word ?? id, list: "1" }
-            : { ...(how === "run" ? {} : { how }), mailbox: id };
+            : {
+                ...(how === "run" ? {} : { how }),
+                ...(how === "again" && word === null && (ground.rows?.length ?? 0) > 1
+                  ? { chooser: "1" }
+                  : {}),
+                mailbox: id,
+              };
       const stage = { id: "firstRun" as const, words };
       if (mode === "push") commands.go({ place: route.place, stage });
       else host.device.address.write(fragmentOf({ ...route, open: null, stage }), "replace");

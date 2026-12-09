@@ -2,11 +2,10 @@
  * ONE FIXTURE FOR THE TWO CLIENT RETRO PLANNERS AND THE PASS THEY OPTIMISE.
  *
  * The invariant under test: the fifty a client moves at once are a SUBSET of what the server's
- * `ruleRetroPass` would move, in the order the person sees. Two planners answer it —
- * `apps/webapp/app/shell/sender-screening.ts#planScreeningChange` and
- * `apps/mobile/src/state/live.ts#screenSender` — and they live in test programs that cannot import
- * each other, so the fixture lives here and each side reads THIS module. A fixture per surface is
- * how the two spellings drifted in the first place.
+ * `ruleRetroPass` would move, in the order the person sees. The client planner answers it —
+ * `apps/webapp/app/shell/sender-screening.ts#planScreeningChange` — and the fixture lives here, where
+ * the client's tests and the worker's both read THIS module. A fixture per surface is how two
+ * spellings once drifted.
  *
  * Every row is one fact the pass narrows on, and `RETRO_MOVES` is hand-named rather than derived:
  * `retro-candidate-parity.test.ts` asserts the exported predicate answers exactly this list, so a

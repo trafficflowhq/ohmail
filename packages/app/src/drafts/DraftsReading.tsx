@@ -121,6 +121,7 @@ function HeldDraftActions({ note, verbs }: { note: string; verbs: readonly Panel
   const label = reader("verb.more");
   const anchor = useRef<HTMLElement>(null);
   const [more, setMore] = useState(false);
+  const [keyboard, setKeyboard] = useState(false);
   const [folded, setFolded] = useState<readonly string[]>([]);
   return (
     <>
@@ -136,13 +137,23 @@ function HeldDraftActions({ note, verbs }: { note: string; verbs: readonly Panel
           label,
           behind: false,
           expanded: more,
-          onPress: (at) => {
+          onPress: (at, event) => {
             anchor.current = at;
+            setKeyboard(event.detail === 0);
             setMore((open) => !open);
           },
         }}
       />
-      <Menu open={more} onClose={() => setMore(false)} anchor={anchor} label={label} up right avoidReport>
+      <Menu
+        open={more}
+        onClose={() => setMore(false)}
+        anchor={anchor}
+        initialFocusOnTouch={keyboard}
+        label={label}
+        up
+        right
+        avoidReport
+      >
         {verbs
           .filter(({ id }) => folded.includes(id))
           .map((verb) => (

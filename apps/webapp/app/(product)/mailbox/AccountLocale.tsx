@@ -42,14 +42,10 @@ export function AccountLocale({ children, owner, ownerHolds }: AccountLocaleProp
       ...outer,
       scope: "account",
       setLocale: async (next: AppLocale): Promise<void> => {
-        /* The ECHO decides, not the argument. The route answers with the stored value, so a server
-           that clamped or refused the write cannot leave this tab rendering a language the account
-           does not hold. A `null` echo is the account asking for the default, which is English. */
+        // Apply the stored preference after the account write succeeds.
         if (!holds()) throw new Error("The account has changed");
         const stored = await consentApi.setLocale(next, owner ?? undefined);
-        /* NORMALISED, not trusted. The echo is a wire `string | null`: `null` is the account asking
-           for the default (English), and anything the closed set does not recognise cannot come from
-           a current server but must not be handed to a loader either. */
+        // Older servers echoed null for English.
         const applied = normalizeLocale(stored) ?? "en";
         written.current = { owner: owner ?? undefined, value: applied };
         await outer.adoptLocale(applied, holds);

@@ -284,13 +284,12 @@ export async function applyMessageMove(
     };
   }
 
-  /* WHERE IT IS NOW — the worker's truth, or the message's own locator when no `folder_state` row
-     exists yet. `MessageService.observedFolder`'s exact fallback, deliberately: two answers to
-     "where is this message" would show up as a `change_log` `from` that disagrees with the row. */
-  const [fs] = await tx.select({
+  // Hold the current placement until the change is recorded. The observed folder
+  // (or the native locator on first placement) is still used for reconciliation and restore.
+  const [fs] = await dialect(tx).forUpdate(tx.select({
     observedFolder: folderState.observedFolder, desiredFolder: folderState.desiredFolder,
   }).from(folderState)
-    .where(eq(folderState.messageId, msg.id)).limit(1);
+    .where(eq(folderState.messageId, msg.id)).limit(1));
   const loc = (msg.nativeLocator as { folder?: string } | null) ?? null;
   const from = fs?.observedFolder ?? loc?.folder ?? "INBOX";
 
@@ -327,12 +326,13 @@ export async function applyMessageMove(
     },
   });
 
+  const previous = fs?.desiredFolder ?? from;
   const lastSeq = await recordChange(ledger(tx), {
     accountId, entityType: "message", entityId: msg.id, op: "move",
-    meta: { from, to },
+    // Moves to a mailbox folder keep the observed source in their change record.
+    meta: { from: input.folder === undefined ? previous : from, to },
   });
 
-  const previous = fs?.desiredFolder ?? from;
   if (input.learnFromPress && !toTrash && previous !== to) {
     await reviseScreenerMessage(tx, { accountId, mailboxId }, msg.id, now,
       to === "ohmail/Screener" ? undefined : { previous, chosen: to, actionId: String(lastSeq) });

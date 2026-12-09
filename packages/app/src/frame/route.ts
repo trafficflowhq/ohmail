@@ -181,6 +181,7 @@ function placeOf(path: string, query: string): Route {
     const list = listOf(query);
     if (mailbox !== null) words.mailbox = mailbox;
     if (list) words.list = "1";
+    if (new URLSearchParams(query).get("chooser") === "1") words.chooser = "1";
     return route("ohbox", { stage: { id: "firstRun", words } });
   }
   if (path === "search") {
@@ -207,9 +208,10 @@ export function routeOf(fragment: string): Route {
   return { ...found, ...selection };
 }
 
-const named = (mailbox: string | undefined, list = false) => {
+const named = (mailbox: string | undefined, list = false, chooser = false) => {
   const query = mailbox === undefined ? new URLSearchParams() : new URLSearchParams({ mailbox });
   if (list) query.set("list", "1");
+  if (chooser) query.set("chooser", "1");
   const text = query.toString();
   return text === "" ? "" : `?${text}`;
 };
@@ -219,7 +221,7 @@ export function fragmentOf(to: Route): string {
   if (isCalendarPlace(to.place)) return calendarFragmentOf(to.place, to);
   if (to.stage?.id === "firstRun") {
     const how = to.stage.words.how;
-    return `#/first-run${how === "again" || how === "add" ? `/${how}` : ""}${named(to.stage.words.mailbox, to.stage.words.list === "1")}`;
+    return `#/first-run${how === "again" || how === "add" ? `/${how}` : ""}${named(to.stage.words.mailbox, to.stage.words.list === "1", to.stage.words.chooser === "1")}`;
   }
   const tail =
     hasLetterId(to.open) && LISTS_LETTERS.has(to.place) ? `/${to.wholeThread ? "t" : "m"}/${to.open}` : "";
@@ -322,6 +324,8 @@ function calendarRouteOf(whole: string): Route | null {
   const panel = query.get("panel");
   if (panel !== null && CALENDAR_PANELS.has(panel)) words.panel = panel;
   if (panel === "new" && query.get("from") === "letter") words.from = "letter";
+  const letter = query.get("letter");
+  if (panel === "new" && hasLetterId(letter)) words.letter = letter;
   if (panel === "new" && query.get("draftAgenda") === "1") words.draftAgenda = "1";
   const draftDay = query.get("draftDay");
   if (panel === "new" && draftDay !== null && isRealDay(draftDay)) words.draftDay = draftDay;
@@ -353,6 +357,7 @@ function calendarFragmentOf(place: CalendarPlaceId, to: Route): string {
   const panel = to.words.panel;
   if (panel !== undefined && CALENDAR_PANELS.has(panel)) words.panel = panel;
   if (panel === "new" && to.words.from === "letter") words.from = "letter";
+  if (panel === "new" && hasLetterId(to.words.letter)) words.letter = to.words.letter;
   if (panel === "new" && to.words.draftAgenda === "1") words.draftAgenda = "1";
   if (panel === "new" && to.words.draftDay !== undefined) words.draftDay = to.words.draftDay;
   if (panel === "new" && to.words.slot !== undefined) words.slot = to.words.slot;

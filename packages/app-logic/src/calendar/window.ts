@@ -103,7 +103,15 @@ export function occurrencesIn(input: OccurrenceInput): SpanOccurrences {
   const drawn = withOccurrenceEdits(held, input.zones);
   const byRecord = new Map(drawn.map((e) => [e.record, e] as const));
   const beforeEdits = drawn === held ? null : new Map(held.map((e) => [e.record.id, e] as const));
-  const made = seriesOfRecords(drawn.map((e) => e.record));
+  const visibleCancellations = new Map<string, ReadonlySet<string>>();
+  for (const { record, answers } of drawn) {
+    const changed = answers?.filter((answer) => answer.refusal === "answer_changed");
+    if (changed?.length) visibleCancellations.set(record.id, new Set(changed.map((answer) => answer.at)));
+  }
+  const made = seriesOfRecords(
+    drawn.map((e) => e.record),
+    visibleCancellations,
+  );
   const { startMs, endMs } = windowOf(input.query);
   const expansion = expandAll(made.series, { startMs, endMs, viewerZone: input.zone }, input.zones);
   const shown: ShownOccurrence[] = [];
@@ -164,7 +172,12 @@ export function occurrencesIn(input: OccurrenceInput): SpanOccurrences {
       record.hideAttendee === series.hideAttendee &&
       record.organizer?.address === series.organizer?.address;
     const answerWrites = generated ? writes : sameAttendee ? byRecord.get(series) : undefined;
-    const asked = answerWrites?.answers?.find((a) => a.at === key);
+    const changed =
+      series && writes.waiting === null && record.status !== "cancelled"
+        ? byRecord.get(series)?.answers?.find((a) => a.at === key && a.refusal === "answer_changed")
+        : undefined;
+    const asked =
+      changed ?? answerWrites?.answers?.find((a) => a.at === key && a.refusal !== "answer_changed");
     const providerDay = beforeEdits === null ? writes : beforeEdits.get(record.id);
     const confirmed =
       sameAttendee && providerDay?.record.recurrenceId === key ? providerDay.providerAnswer : undefined;

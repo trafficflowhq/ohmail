@@ -89,7 +89,20 @@
     padding: var(--oh-sendstatus-start);
   }
 
-  .oh-sendstatus[data-place="start"] > .oh-sendstatus-words {
+  .oh-sendstatus[data-place="start"]:has(> .oh-button) {
+    flex-wrap: wrap;
+  }
+
+  .oh-sendstatus[data-place="start"]:has(> .oh-button) > .oh-icon {
+    flex: none;
+  }
+
+  .oh-sendstatus[data-place="start"]:has(> .oh-button) > .oh-sendstatus-words {
+    flex: 1 1 var(--oh-sendstatus-basis);
+    overflow-wrap: break-word;
+  }
+
+  .oh-sendstatus[data-place="start"]:not(:has(> .oh-button)) > .oh-sendstatus-words {
     overflow-wrap: anywhere;
   }
 }

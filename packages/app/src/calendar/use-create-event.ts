@@ -21,18 +21,17 @@ import { closeEventDraft, fadeRejectedEvent } from "./event-save-motion.js";
 import { eventWhen, guestNames } from "./event-words.js";
 import { calendarViewWords } from "./use-agenda-panel.js";
 import { repeatRefusal } from "./repeat.js";
-import { clearNewEventDraft } from "./new-event-draft.js";
 
 export function useCreateEvent(
   port: CalendarPort,
   card: RefObject<HTMLDivElement | null>,
-  clearStored?: () => void,
+  clearStored: () => void,
 ) {
   const { host, commands, route } = useFrame();
   const e = useText("event");
   const t = useText("calendar");
   const zone = useTimeZone();
-  const finish = useFinishCreatedEvent(port, card, zone, () => clearNewEventDraft(host.session.scope));
+  const finish = useFinishCreatedEvent(port, card, zone, clearStored);
   const request = useRef<symbol | null>(null);
   const committed = useRef(false);
   const [eventId] = useState(() => port.newId());
@@ -112,7 +111,7 @@ export function useCreateEvent(
   };
   const close = () => {
     if (!request.current) {
-      clearNewEventDraft(host.session.scope);
+      clearStored();
       commands.go(draftHome(route), { history: "dismiss-dialog" });
       // Opened by its key with nothing focused: the focus goes to New event, where a press would have opened it.
       const back = opener.current?.isConnected

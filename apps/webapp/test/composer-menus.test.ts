@@ -386,3 +386,25 @@ describe("composer popovers in the reader", () => {
     }
   }, 30_000);
 });
+
+it("increments the selected Send later hour without changing the minute and confirms the edited time", async () => {
+  const browser = await pw.chromium.launch({ headless: process.env.OHMAIL_TEST_HEADED !== "1" });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, timezoneId: "UTC" });
+    await open(page, "desktop");
+    await page.getByRole("button", { name: "Send later", exact: true }).press("Enter");
+    const schedule = page.getByRole("dialog", { name: "Send later" });
+    await page.keyboard.press("4");
+    const time = schedule.getByLabel("Time", { exact: true });
+    await time.fill("13:30");
+    await time.click({ position: { x: 10, y: 12 } });
+    await page.keyboard.press("ArrowUp");
+    expect(await time.inputValue()).toBe("14:30");
+    await page.keyboard.press("ControlOrMeta+Enter");
+    const result = page.getByRole("status", { name: "Schedule result" });
+    await result.waitFor();
+    expect(await result.getAttribute("data-at")).toBe(new Date(Date.UTC(2099, 0, 1, 14, 30)).toISOString());
+  } finally {
+    await browser.close();
+  }
+}, 30_000);

@@ -1,5 +1,5 @@
 /** The browser's fragment is the frame address on web, desktop, paired and phone. */
-import type { AddressMark, HostAddress } from "../device.js";
+import type { AddressMark, HostAddress, ReaderEntryPosition } from "../device.js";
 import { historyPosition, type EntryPosition } from "./history-position.js";
 import { leaveHold } from "../leave-hold.js";
 
@@ -177,9 +177,44 @@ export function fragmentAddress(window: Window): HostAddress {
     read,
     write,
     readerClosed: () => window.history.state?.ohmailReaderClosed === true,
+    ...readerEntryPosition(window, read),
     holdLeave: hold.holdLeave,
     heldBefore,
     subscribe: (changed) => subscribeToFragment(window, read, changed),
+  };
+}
+
+function readerEntryPosition(
+  window: Window,
+  read: () => string,
+): Pick<HostAddress, "readReaderPosition" | "keepReaderPosition"> {
+  return {
+    readReaderPosition(scope, fragment) {
+      const held = window.history.state?.ohmailReaderPosition;
+      return held?.scope === scope &&
+        held.fragment === fragment &&
+        typeof held.square === "string" &&
+        held.square !== "" &&
+        Number.isFinite(held.offset)
+        ? { square: held.square, offset: held.offset }
+        : null;
+    },
+    keepReaderPosition(scope, fragment, position: ReaderEntryPosition) {
+      if (read() !== fragment) return;
+      const previous = window.history.state;
+      const held = previous?.ohmailReaderPosition;
+      if (
+        held?.scope === scope &&
+        held.fragment === fragment &&
+        held.square === position.square &&
+        held.offset === position.offset
+      )
+        return;
+      window.history.replaceState(
+        { ...previous, ohmailReaderPosition: { scope, fragment, ...position } },
+        "",
+      );
+    },
   };
 }
 

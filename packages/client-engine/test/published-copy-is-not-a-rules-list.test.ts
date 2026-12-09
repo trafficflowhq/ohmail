@@ -31,8 +31,6 @@ const ADMITTED: Record<string, string> = {
   "packages/client-engine/src/rules-shown.ts": "a reader-only Rules page's list and the presses planned over it: the copy, local ids or, reader-only, a published rule by its key, applied presses laid over it",
   "packages/app-logic/src/press/press-verdict.ts": "what a press did, read through `pressOutcome`'s consent reading",
   "packages/app-logic/src/press/sender-screening.ts": "the sender sheet's consent index (where the sender's mail is judged)",
-  "apps/mobile/src/state/live.ts": "`pressOutcome`'s `profiles:`, the consent reading of a press",
-  "apps/mobile/src/state/sender-stayed.ts": "why a sender stayed: the decided destination through the consent index",
   "packages/app-logic/src/consent/consent-row.ts": "the GET /consent doorbell: each row's id and seq, never its content (RULING-026)",
 };
 /** Where a published-copy read is refused whatever its reason: the surfaces that list rules. */

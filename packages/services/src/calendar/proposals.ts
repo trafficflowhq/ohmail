@@ -148,8 +148,9 @@ function proposalWords(start: CalendarTime, end: CalendarTime, keep: boolean, lo
   const when = start.kind === "instant" ? `${interval} UTC` : interval;
   const subject = locale === "de" ? (keep ? "Termin bleibt unverändert" : "Neuer Terminvorschlag")
     : keep ? "Keeping the scheduled time" : "Proposed new time";
-  const body = locale === "de" ? (keep ? `Der Termin bleibt unverändert. Vorgeschlagen: ${when}` : `Vorgeschlagene Zeit: ${when}`)
-    : keep ? `The scheduled time stays. Proposed: ${when}` : `Proposed time: ${when}`;
+  const body = locale === "de"
+    ? (keep ? `Der Termin bleibt unverändert. Sie haben ${when} vorgeschlagen.` : `Ich schlage ${when} als neuen Termin vor.`)
+    : keep ? `The scheduled time will stay the same. You proposed ${when}.` : `I propose ${when} as the new meeting time.`;
   return { subject, body };
 }
 

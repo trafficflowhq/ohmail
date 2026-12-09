@@ -197,6 +197,32 @@ export interface ScreenerHeldMail {
   /** The sender's https unsubscribe page, for `not_one_click` only; else null/absent. */
   unsubscribeUrl?: string | null;
   trackerNote?: string;
+  /** The conversation the letter belongs to, on a derived row; absent where it belongs to none. */
+  threadId?: string;
+  /**
+   * WHO WROTE THIS LETTER, on a conversation's row only ({@link ScreenerSenderDTO.conversation}), whose
+   * held letters are several people's. Absent on a sender's own row: there every letter is `from`'s.
+   */
+  from?: EmailAddress;
+}
+
+/**
+ * SEVERAL WAITING PEOPLE IN ONE CONVERSATION, DRAWN AS ONE ROW (owner, 7 Dec 2026). Client-side only:
+ * the server's queue and every decision stay per sender. The row's `held` is exactly the
+ * conversation's letters, every member's, and a decision on it is one decision per member over that
+ * member's letters of the conversation alone, each its own rule; so the moved set is what the row
+ * holds. A person can split the row and decide one participant alone.
+ */
+export interface ScreenerConversation {
+  /** The row's stable key, `thread:<threadId>`: the same while the conversation stands. */
+  key: string;
+  threadId: string;
+  /** The newest letter's subject. */
+  subject: string;
+  /** Every waiting sender in it, newest first, each with their own held letters as the queue lists them. */
+  members: ScreenerSenderDTO[];
+  /** Per member id, that member's held letters of this conversation: what a decision on the row moves. */
+  letters: Record<string, string[]>;
 }
 
 /**
@@ -289,7 +315,8 @@ export interface ScreenerSenderDTO {
      * row renders one sentence per code out of its own catalogue rather than a server string.
      * Absent on every ordinary suggestion, on a fixture row, and from any server that predates it.
      */
-    reasonCode?: "impersonation" | "campaign" | "auth_fail" | "brand_mismatch" | "correspondent";
+    reasonCode?:
+      "impersonation" | "campaign" | "auth_fail" | "brand_mismatch" | "correspondent" | "conversation";
     /** The brand named for `impersonation` — ohmail's own dictionary word, never the sender's. */
     reasonBrand?: string;
     /** How many unrelated senders carried this subject, for `campaign`. */
@@ -338,6 +365,13 @@ export interface ScreenerSenderDTO {
    * ordinary decide, sent for a representative only the server holds.
    */
   stored?: true;
+  /** Several waiting people in one conversation, drawn as this one row ({@link ScreenerConversation}). */
+  conversation?: ScreenerConversation;
+  /**
+   * A conversation member's held letters OUTSIDE that conversation, on a row of their own: the key of
+   * the conversation drawn beside it. A decision on it files exactly these letters (`held`).
+   */
+  conversationRest?: string;
   updatedAt: ISODateTime;
 }
 
@@ -385,6 +419,8 @@ export type ScreenerLearningEdit =
 export interface ScreenerLearningView {
   enabled: boolean;
   aiEnabled: boolean;
+  /** Absent on servers that return only the account's AI preference. */
+  aiUnavailable?: "no_model" | "disabled" | null;
   notice: boolean;
   text: string;
   updatedAt: number | null;

@@ -10,6 +10,7 @@ import {
   mailboxes,
   messageBodies,
   heldUnconfirmedOnlySql,
+  hasScreenerReason,
   messageStates,
   messages,
   OwnAddressesPerPass,
@@ -30,6 +31,7 @@ import {
   REFILE_HOLD_MS,
   SCREENING_AUTH_VERDICTS,
   authVerdictFromHeaders,
+  billingFilingPolicy,
   canonicalDestination,
   evaluateRules,
   identityOfRow,
@@ -199,6 +201,7 @@ interface RetroRow {
   fromName: string | null;
   senderCheck: string | null;
   senderCheckBrand: string | null;
+  legacyImpersonation: boolean;
 }
 
 /** The owed rule, as read under its own row lock. */
@@ -508,16 +511,22 @@ export async function ruleRetroPass(
             break;
           }
 
+          lastId = c.messageId;
+          await checked();
+          if (automatic && !releaseRun && billingFilingPolicy(c)) {
+            kept++;
+            continue;
+          }
+
           const decision = evaluateRules({
             msg: ruleInputOf(c),
             rules,
             knownSenders: known,
             ownAddresses: ownSet,
             authorizedQuarantineRuleId: automatic ? rule.id : undefined,
-            // The fact from the row's column, or computed when it was never checked — never the
-            // rebuilt message, whose name is null (`rule-pass.ts`). A held claim stays held.
+            // Reuse the stored identity check. Only unchecked rows need the claim computed again.
             identity: identityOfRow(c),
-            auth: authVerdictFromHeaders(c.headers, c.fromAddress, await trustFor(c.mailboxId)),
+            auth: authVerdictFromHeaders(c.headers, c.fromAddress, await trustFor(c.mailboxId, tx)),
             // LENIENT here, and deliberately: this pass acts ONLY on `source === "rule"` (below),
             // so the `people_only` demotion — which answers `source: "policy"` — could never change
             // an outcome it does not read. The automated-mail axis is the ohbox-tidy pass's job,
@@ -526,8 +535,6 @@ export async function ruleRetroPass(
             // guard below.
             ohboxPolicy: DEFAULT_OHBOX_POLICY,
           });
-          lastId = c.messageId;
-          await checked();
 
           // ONLY a rule answer moves already-filed mail. `screener` means the gate has not been
           // passed and re-screening old mail is not this pass's business; `header` and `unclear`
@@ -1022,6 +1029,7 @@ async function selectCandidates(
         fromAddress: messages.fromAddress,
         subject: messages.subject,
         fromName: messages.fromName,
+        legacyImpersonation: opts.automatic ? hasScreenerReason("impersonation") : sql<boolean>`false`,
         senderCheck: messages.senderCheck,
         senderCheckBrand: messages.senderCheckBrand,
         observedFolder: folderState.observedFolder,
@@ -1046,6 +1054,7 @@ async function selectCandidates(
     fromAddress: r.fromAddress,
     subject: r.subject,
     fromName: r.fromName,
+    legacyImpersonation: Boolean(r.legacyImpersonation),
     senderCheck: r.senderCheck,
     senderCheckBrand: r.senderCheckBrand,
     bodyText: r.bodyText ?? "",

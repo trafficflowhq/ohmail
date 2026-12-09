@@ -92,6 +92,8 @@ export interface OhboxReplyDone {
  * scroller.
  */
 export interface OhboxListInput {
+  /** Account scope for keeping selected IDs in this browser tab. */
+  pickScope?: string | null;
   replyStore?: EntityReader;
   replyDone?: OhboxReplyDone | null;
   trashConfirmation?: {
@@ -124,6 +126,7 @@ export interface OhboxListInput {
   onThreadRead?: (wiring: ThreadReadWiring | null) => void;
   threadMarksOf?: (threadId: string) => readonly ThreadMark[] | undefined;
   conversationOf?: (messageId: string) => readonly EngineMessage[];
+  conversationReader?: EntityReader;
   readerId: string | null;
   readSetFor: (messageId: string) => string[];
   undoLink?: MutableRefObject<UndoLink | null>;
@@ -216,7 +219,7 @@ export interface OhboxListModel {
   togglePick: (id: string) => void;
   pickRangeTo: (id: string) => void;
   pickState: (on: boolean) => boolean | undefined;
-  runBulk: (action: BulkAction) => void;
+  runBulk: (action: BulkAction, options?: Pick<BulkActionOptions, "resurfaceAt">) => void;
   markPicked: () => void;
   deletePicked: () => void;
   requestDeletePicked: () => void;

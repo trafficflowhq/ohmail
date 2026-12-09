@@ -61,10 +61,7 @@ export function TagsRail() {
             {
               label: row("row.open"),
               icon: "tags",
-              onPress: () => {
-                setOpen(!open);
-                setEditing(false);
-              },
+              onPress: () => setOpen(true),
             },
             {
               label: rail("tagNew"),

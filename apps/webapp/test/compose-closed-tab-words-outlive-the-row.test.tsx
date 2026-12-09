@@ -8,9 +8,12 @@
  * Write never offered it again.
  */
 import { screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { MemoryMirrorStore } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
+import de from "../messages/de.json";
+import type { EngineDraft, EngineMessage } from "@ohmail/wire";
+import { setSendsInThreadForTest } from "@ohmail/app-logic/writing/mail-send";
 import {
   COMPOSER_KEY, COMPOSE_DRAFT_PREFIX, COMPOSE_ROW_PREFIX, COMPOSE_SESSION_PREFIX, EMPTY_COMPOSE,
   composeSessionId, handOffComposer, markComposeRowHolds, readComposeDraft, resetComposerForTest, writeComposeDraft, writeComposeRow,
@@ -18,8 +21,8 @@ import {
 import { holdsSig } from "@ohmail/app-logic/writing/compose-autosave";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
 import { resetStorageOwnerForTest, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
-import { act, DraftServer, mountShell, press, stubDom, unmountAll, waitFor } from "./_draft-shell.js";
-import { composeSend, letter } from "./_handoff-steps.js";
+import { act, DraftServer, message, mountShell, press, stubDom, unmountAll, waitFor } from "./_draft-shell.js";
+import { composerOn, composeSend, key, letter, navigate, sends, toasts } from "./_handoff-steps.js";
 import { typeInto } from "./fixtures/rich-editor-driver.js";
 
 const OWNER = "account-closed-tab";
@@ -314,6 +317,29 @@ describe("an open draft follows a newer saved row", () => {
     expect(document.body.textContent).toContain("My local note.");
   }, 30_000);
 
+  it("offers to send only the open copy as soon as an offline draft splits", async () => {
+    const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
+    tab("offline-copy");
+    const shell = await mountShell("#/drafts", [], [], { server });
+    await press(screen.getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+    const editor = (await form()).getByRole("textbox", { name: messages.write.text });
+    shell.offline.on = true;
+    await act(async () => { typeInto(editor, CORRECTION); });
+    saveNewer(server);
+    shell.offline.on = false;
+    await act(async () => { await shell.engine.syncOnce(); });
+    await waitFor(() => document.body.textContent?.includes(messages.compose.changedElsewhere.replace(/\.$/, "")) === true,
+      "the conflict notice");
+    const sendNew = (await form()).getByRole<HTMLButtonElement>("button", { name: messages.compose.sendAsNew });
+    expect(sendNew.disabled).toBe(false);
+    expect(sendNew.getAttribute("aria-disabled")).toBeNull();
+    expect(sends(shell)).toHaveLength(0);
+    await press(sendNew, messages.compose.sendAsNew);
+    await waitFor(() => sends(shell).length === 1, "the open copy sends");
+    expect(sends(shell)[0]).toMatchObject({ kind: "mail_send", body: CORRECTION });
+    expect(server.rows.get(D)).toMatchObject({ status: "draft", body: NEWER });
+  }, 30_000);
+
   it("does not call its own save changed elsewhere when more is typed before the next sync", async () => {
     const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
     tab("own-save-browser");
@@ -400,6 +426,70 @@ it("no Restore when a closed tab only holds the current saved words", async () =
   await pause(100);
   expect(screen.queryByRole("button", { name: messages.compose.restoreDraft })).toBeNull();
 }, 30_000);
+
+it.each(["identical", "saved alternate", "withheld alternate", "changed alternate", "local alternate", "changed sender", "unfinished recipient", "attachment"] as const)(
+  "reconciles a lost save answer against the confirmed draft with %s",
+  async (detail) => {
+    const alternate = { shown: "yours", text: "A suggested correction.", html: "" } as const;
+    const withheld = detail === "withheld alternate";
+    const matchingAlternate = detail === "saved alternate" || withheld;
+    const server = new DraftServer([{
+      ...letter(D, SUBJECT, WORDS, RECIPIENT),
+      ...(matchingAlternate ? { replyAlternate: alternate }
+        : detail === "changed alternate" ? { replyAlternate: { ...alternate, text: "A different suggestion." } }
+          : {}),
+    }]);
+    tab("lost-save-answer");
+    const saved = { ...EMPTY_COMPOSE, subject: SUBJECT, body: WORDS, to: `"${RECIPIENT.name}" <${RECIPIENT.address}>`, fromMailboxId: "mb1" };
+    const working: typeof EMPTY_COMPOSE = { ...saved };
+    if (detail === "unfinished recipient") working.to += ", some unfinished";
+    if (detail === "attachment") {
+      working.missingAttachmentNames = ["plans.pdf"];
+      working.holdMissingAttachments = true;
+    }
+    if (detail === "changed sender") working.fromMailboxId = "mb2";
+    if (matchingAlternate || detail === "changed alternate" || detail === "local alternate") {
+      working.draftVersions = {
+        shown: "yours", yours: { text: WORDS, html: "" }, draft: alternate,
+      };
+    }
+    composeSessionId(OWNER);
+    writeComposeDraft(working, OWNER);
+    writeComposeRow(D, OWNER);
+    markComposeRowHolds({
+      row: D, sig: holdsSig(saved), pending: holdsSig(saved), fromMailboxId: "mb1", rev: server.rows.get(D)!.contentRevision!,
+    }, OWNER);
+    handOffComposer();
+    tab("reopen-after-lost-answer");
+    if (withheld) {
+      const row = server.rows.get(D)!;
+      const store = new MemoryMirrorStore();
+      await store.load();
+      await store.applyChanges(server.log.map((change) => ({
+        ...change, entity: { ...row, body: null, replyAlternate: undefined },
+      })));
+      await mountShell("#/drafts", [], [], {
+        server, store, syncHeld: { on: true },
+        prepareEngine: (engine) => {
+          engine.readDraftBody = async () => ({
+            body: WORDS, html: null, contentRevision: row.contentRevision, replyAlternate: alternate,
+          });
+        },
+      });
+    } else {
+      await mountShell("#/drafts", [], [], { server });
+    }
+    await screen.findByRole("listbox", { name: messages.drafts.title });
+    await pause(100);
+    const restore = screen.queryByRole("button", { name: messages.compose.restoreDraft });
+    if (detail === "identical" || matchingAlternate) {
+      expect(restore).toBeNull();
+      const handoff = `${COMPOSE_DRAFT_PREFIX}${OWNER}:handoff:lost-save-answer`;
+      expect(localStorage.getItem(handoff)).toBeNull();
+    } else expect(restore).not.toBeNull();
+  },
+  30_000,
+);
 
 it("withdraws an adopted closed copy when a newer saved version reaches an initially empty mirror", async () => {
   const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
@@ -513,3 +603,228 @@ it("offers the closed tab's correction after the draft body becomes available", 
   await press(restore(), "Restore");
   expect(await bodyText()).toBe(CORRECTION);
 }, 30_000);
+
+describe("Draft versions and Undo", () => {
+const scope = "draft-list-regressions";
+const subject = "Workshop instructions";
+const opening = "The workshop begins with the same long introduction about collecting materials, checking the equipment and opening the side door for everyone. ";
+const seed = () => letter("saved", subject, opening, { name: "Colleague", address: "fixture@example.invalid" });
+const body = () => screen.getByRole("textbox", { name: messages.write.text });
+const options = () => within(screen.getByRole("listbox", { name: messages.drafts.title }));
+const unmount = async () => {
+  await unmountAll();
+  stubDom();
+};
+
+  beforeEach(() => {
+    resetComposerForTest();
+    setStorageOwner(scope);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    setSendsInThreadForTest(null);
+  });
+
+it("an adopted closed draft notice follows the live language", async () => {
+  window.sessionStorage.setItem(COMPOSER_KEY, "writer");
+  composeSessionId(scope);
+  writeComposeDraft({ ...EMPTY_COMPOSE, subject, body: opening, fromMailboxId: "mb1" }, scope);
+  handOffComposer();
+  resetComposerForTest();
+  window.sessionStorage.setItem(COMPOSER_KEY, "reader");
+  const shell = await mountShell("#/drafts", []);
+  await screen.findByRole("button", { name: messages.compose.restoreDraft });
+  await shell.setLocale("de");
+  expect(toasts()).toContain(de.compose.recoveredFromClosedTab.replace(/\.$/, ""));
+  await press(screen.getByRole("button", { name: de.compose.restoreDraft }), "Restore draft");
+  expect(screen.getByRole("textbox", { name: de.write.subject })).toHaveProperty("value", subject);
+}, 30_000);
+
+it("changing language keeps a separate draft's discard Undo in the active slot", async () => {
+  window.sessionStorage.setItem(COMPOSER_KEY, "writer");
+  composeSessionId(scope);
+  writeComposeDraft({ ...EMPTY_COMPOSE, subject: "Recover these words", body: opening, fromMailboxId: "mb1" }, scope);
+  handOffComposer();
+  resetComposerForTest();
+  window.sessionStorage.setItem(COMPOSER_KEY, "reader");
+  const shell = await mountShell("#/drafts", [], [], { server: new DraftServer([seed()]) });
+  await screen.findByRole("button", { name: messages.compose.restoreDraft });
+  const row = options().getByRole("option", { name: new RegExp(subject) });
+  await press(within(row.parentElement!).getByRole("button", { name: messages.drafts.discard }), "Discard the separate draft");
+  const undo = await screen.findByRole("button", { name: messages.ohbox.undo });
+  await shell.setLocale("de");
+  expect(screen.queryByRole("button", { name: de.compose.restoreDraft })).toBeNull();
+  expect(undo.isConnected).toBe(true);
+  await press(undo, "Undo the separate discard");
+  expect(within(screen.getByRole("listbox", { name: de.drafts.title })).getByRole("option", { name: new RegExp(subject) })).toBeTruthy();
+  await shell.setLocale("en");
+  expect(screen.queryByRole("button", { name: messages.compose.restoreDraft })).toBeNull();
+}, 30_000);
+
+it("two saved versions show their different words in Drafts", async () => {
+  const first = `${opening}Use the stone bridge.`;
+  const second = `${opening}Use the wooden footpath.`;
+  const server = new DraftServer([seed()]);
+  const editing = await mountShell("#/drafts", [], [], { server });
+  await composerOn(editing, "saved", subject);
+  await act(async () => {
+    typeInto(body(), second);
+  });
+  const other = await server.device();
+  const existing = server.rows.get("saved")!;
+  const changed = await other.mutate({
+    kind: "draft_save", draftId: existing.id, ifContentRevision: existing.contentRevision,
+    subject, body: first, to: existing.to, cc: [], bcc: [],
+  });
+  expect(changed.status).toBe("confirmed");
+  await act(async () => { await editing.engine.syncOnce(); });
+  await waitFor(() => [...server.rows.values()].some((row) => row.body === second), "the forked draft saves", 240);
+  await unmount();
+  window.localStorage.clear();
+  await mountShell("#/drafts", [], [], { server });
+  const stone = options().getByRole("option", { name: /stone bridge/ });
+  const wood = options().getByRole("option", { name: /wooden footpath/ });
+  expect(stone.textContent).toContain("stone bridge");
+  expect(wood.textContent).toContain("wooden footpath");
+  await press(stone, "open the stone bridge version");
+  expect(body().textContent).toBe(first);
+  await navigate("#/drafts");
+  await press(options().getByRole("option", { name: /wooden footpath/ }), "open the wooden footpath version");
+  expect(body().textContent).toBe(second);
+}, 30_000);
+
+it("saved drafts with identical text show their different files in Drafts", async () => {
+  const bridge = { ...seed(), id: "bridge", attachmentNames: ["Bridge map.pdf"] };
+  const footpath = { ...seed(), id: "footpath", attachmentNames: ["Footpath map.pdf"] };
+  const empty = { ...seed(), id: "empty", attachmentNames: [] };
+  const shell = await mountShell("#/drafts", [], [], { server: new DraftServer([bridge, footpath, empty]) });
+  expect(shell.engine.confirmedDraft(bridge.id)?.attachmentNames).toEqual(bridge.attachmentNames);
+  expect(shell.engine.confirmedDraft(footpath.id)?.attachmentNames).toEqual(footpath.attachmentNames);
+  const rows = options().getAllByRole("option", { name: new RegExp(subject) });
+  expect(rows).toHaveLength(3);
+  expect(new Set(rows.map((row) => row.getAttribute("aria-label"))).size).toBe(3);
+  const bridgeRow = options().getByRole("option", { name: /Bridge map\.pdf/ });
+  const footpathRow = options().getByRole("option", { name: /Footpath map\.pdf/ });
+  expect(bridgeRow.textContent).toContain("Bridge map.pdf");
+  expect(footpathRow.textContent).toContain("Footpath map.pdf");
+  await press(bridgeRow, "open the bridge draft");
+  expect(shell.el.querySelector('[data-id="bridge"] [role="option"]')?.getAttribute("aria-selected")).toBe("true");
+  await navigate("#/drafts");
+  await press(options().getByRole("option", { name: /Footpath map\.pdf/ }), "open the footpath draft");
+  expect(shell.el.querySelector('[data-id="footpath"] [role="option"]')?.getAttribute("aria-selected")).toBe("true");
+}, 30_000);
+
+it("Undo takes an offline composer discard out of pending work", async () => {
+  setSendsInThreadForTest(false);
+  const server = new DraftServer([seed()]);
+  const reader = message("awaiting-read", { unread: true });
+  const shell = await mountShell("#/drafts", [reader], [], {
+    server,
+    prepareEngine(engine) {
+      const mutate = engine.mutate.bind(engine);
+      // Keep this send on disk so the offline Discard can withdraw it without asking a server.
+      engine.mutate = (mutation, opts) => mutate(
+        mutation, mutation.kind === "mail_send" ? { ...opts, undoMs: 60_000 } : opts,
+      );
+    },
+  });
+  await composerOn(shell, "saved", subject);
+  shell.offline.on = true;
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await act(async () => {
+    await shell.engine.mutate({ kind: "mark_seen", messageIds: [reader.id], unread: false });
+  });
+  await press(composeSend(shell.el) ?? null, "queue Send");
+  await waitFor(() => shell.engine.pendingMutations().some((entry) => entry.mutation.kind === "mail_send"), "a send waits");
+  const composer = within(screen.getByRole("region", { name: messages.write.letter }));
+  await press(await composer.findByRole("button", { name: messages.write.discard }), "Discard");
+  await press(await screen.findByRole("button", { name: messages.ohbox.undo }), "Undo");
+  await waitFor(() => screen.queryByRole("textbox", { name: messages.write.text })?.textContent?.trim() === opening.trim(), "the restored draft");
+  expect(shell.engine.pendingMutations().map((entry) => entry.mutation.kind)).not.toContain("draft_discard");
+  expect(shell.engine.pendingMutations().map((entry) => entry.mutation.kind)).not.toContain("mail_send");
+  const showPending = () => screen.queryByRole("button", { name: messages.sync.unsavedShow })
+    ?? screen.queryByRole("menuitem", { name: new RegExp(messages.sync.unsavedShow) });
+  if (!showPending()) await press(screen.queryByRole("button", { name: /more notices?/i }), "more notices");
+  await press(showPending(), "show pending work");
+  const pending = within(await screen.findByRole("dialog"));
+  expect(pending.getByText(messages.sync.unsavedKindRead)).toBeTruthy();
+  expect(pending.queryByText(messages.sync.unsavedKindDraftDiscard)).toBeNull();
+  await press(pending.getByRole("button", { name: messages.sync.unsavedHide }), "hide pending work");
+  shell.offline.on = false;
+  online.mockReturnValue(true);
+  await act(async () => { await shell.engine.flushPending(); await shell.engine.syncOnce(); });
+  await unmount();
+  await mountShell("#/drafts", [], [], { server });
+  expect(options().getByRole("option", { name: new RegExp(subject) })).toBeTruthy();
+  expect([...server.rows.values()].filter((row) => row.status === "draft")).toHaveLength(1);
+  expect([...server.rows.values()].filter((row) => row.status === "sent")).toHaveLength(0);
+}, 30_000);
+
+it("Send and Done restores filing Undo after a reload", async () => {
+  const source = message("source", { unread: true });
+  const server = new DraftServer();
+  const shell = await mountShell("#/ohbox", [source], [], { server });
+  await press(screen.getByRole("option", { name: /Subject source/ }), "open the source");
+  await key("r");
+  const reply = await screen.findByRole("textbox", { name: messages.write.reply.text });
+  await act(async () => {
+    typeInto(reply, "I will bring the workshop materials.");
+  });
+  await press(screen.getByRole("button", { name: messages.reply.sendAndDone }), "Send and Done");
+  await screen.findByRole("button", { name: messages.ohbox.undo });
+  expect(shell.sent.filter((m) => m.kind === "mail_send")).toHaveLength(1);
+  expect(shell.store.get<EngineMessage>("message", source.id)?.unread).toBe(false);
+
+  await unmount();
+  const restarted = await mountShell("#/ohbox", [], [], { store: shell.store, server });
+  const replayAttempts = restarted.sent.filter((m) => m.kind === "mail_send").length;
+  await press(screen.getByRole("button", { name: messages.ohbox.undo }), "Undo the filing");
+  await waitFor(() => restarted.store.get<EngineMessage>("message", source.id)?.unread === true, "the restored source");
+  expect(restarted.sent.filter((m) => m.kind === "mail_send")).toHaveLength(replayAttempts);
+  expect(server.delivered.size).toBe(1);
+}, 30_000);
+
+it("a stale held discard says it is awaiting confirmation", async () => {
+  const draft = seed();
+  const server = new DraftServer([draft]);
+  const device = await server.device();
+  server.acceptedSendIsUnconfirmed = true;
+  const deliveries = vi.spyOn(server, "answer");
+  const delivery = await device.mutate({
+    kind: "mail_send", draftId: draft.id, subject: draft.subject, body: draft.body ?? "",
+    mailboxId: draft.mailboxId, threadId: null, inReplyTo: null, to: draft.to, cc: [], bcc: [],
+  });
+  expect(delivery.status).toBe("confirmed");
+  const shell = await mountShell("#/drafts", [], [], { server });
+  const row = options().getByRole("option", { name: new RegExp(subject) });
+  await press(row, "open the unconfirmed letter");
+  shell.offline.on = true;
+  shell.syncHeld.on = true;
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  expect((await device.mutate({ kind: "draft_resolve", draftId: draft.id, outcome: "arrived" })).status).toBe("confirmed");
+
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  await act(async () => {
+    within(row.parentElement!).getByRole("button", { name: messages.drafts.discard }).click();
+  });
+  expect(screen.getByRole("button", { name: messages.ohbox.undo })).toBeTruthy();
+  expect(toasts()).toMatch(/discard.*pending|confirm.*discard/i);
+  expect(toasts()).not.toMatch(/^Discarded\b/);
+  await act(async () => { await vi.advanceTimersByTimeAsync(UNDO_MS); });
+  vi.useRealTimers();
+  online.mockReturnValue(true);
+  shell.offline.on = false;
+  shell.syncHeld.on = false;
+  await act(async () => { await shell.engine.flushPending(); await shell.engine.syncOnce(); });
+  expect(screen.queryByRole("option", { name: new RegExp(subject) })).toBeNull();
+  await waitFor(() => /already settled/i.test(toasts()), "the settlement notice");
+  expect(deliveries.mock.calls.filter(([mutation]) => mutation.kind === "mail_send")).toHaveLength(1);
+  expect(server.rows.get(draft.id)?.status).toBe("sent");
+  await unmount();
+  await mountShell("#/drafts", [], [], { server });
+  expect(screen.queryByRole("option", { name: new RegExp(subject) })).toBeNull();
+}, 30_000);
+
+});

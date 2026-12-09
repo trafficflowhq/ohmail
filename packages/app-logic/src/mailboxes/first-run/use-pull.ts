@@ -4,9 +4,17 @@
  * words, its return once, until it drops again.
  */
 import { useEffect, useRef, useState } from "react";
-import { pullEtaMs, pullRate, pullRemaining, pullSampleStep, type PullSample } from "./pull-rate.js";
+import {
+  RATE_MIN_SPAN_MS,
+  pullEtaMs,
+  pullRate,
+  pullRemaining,
+  pullSampleStep,
+  type PullSample,
+} from "./pull-rate.js";
 
 export interface PullInput {
+  readonly mailboxId?: string | null;
   /** The import's own numerator. */
   readonly pulled: number;
   /** How much mail the server says is in the mailbox, once it has said. */
@@ -28,15 +36,24 @@ export interface Pull {
   readonly cameBack: boolean;
 }
 
-export function usePull({ pulled, serverMessageCount, unreachable, importOver }: PullInput): Pull {
-  const [samples, setSamples] = useState<PullSample[]>([]);
-  /* Sampled when the count MOVED, never on a timer: a timer fills the window with duplicate observations. */
-  const lastSampled = useRef<number | null>(null);
+export function usePull({ pulled, mailboxId, serverMessageCount, unreachable, importOver }: PullInput): Pull {
+  // The provider total can grow as more folders are opened. Compare only observations over the same range.
+  const key = JSON.stringify([mailboxId, serverMessageCount]);
+  const [reading, setReading] = useState<{ key: string; samples: PullSample[] }>();
+  const active = !importOver && !unreachable && serverMessageCount !== undefined;
   useEffect(() => {
-    if (lastSampled.current === pulled) return;
-    lastSampled.current = pulled;
-    setSamples((prev) => pullSampleStep(prev, pulled, Date.now()));
-  }, [pulled]);
+    if (!active) {
+      setReading(undefined);
+      return;
+    }
+    const now = Date.now();
+    setReading((prev) => {
+      const same = prev?.key === key ? prev.samples : [];
+      const last = same.at(-1);
+      if (last?.count === pulled) return prev;
+      return { key, samples: pullSampleStep(last && pulled < last.count ? [] : same, pulled, now) };
+    });
+  }, [active, key, pulled]);
   const wasUnreachable = useRef(false);
   const [cameBack, setCameBack] = useState(false);
   useEffect(() => {
@@ -44,12 +61,23 @@ export function usePull({ pulled, serverMessageCount, unreachable, importOver }:
     else if (wasUnreachable.current) setCameBack(true);
     wasUnreachable.current = unreachable;
   }, [unreachable]);
-  const rate = pullRate(samples);
-  const remaining = pullRemaining(serverMessageCount, pulled);
+  const rate = active && reading?.key === key ? pullRate(reading.samples) : null;
+  const remaining = importOver ? null : pullRemaining(serverMessageCount, pulled);
+  const etaMs = pullEtaMs(remaining, rate);
+  useEffect(() => {
+    if (etaMs === null || reading === undefined) return;
+    const expires = setTimeout(
+      () => {
+        setReading((prev) => (prev === reading ? undefined : prev));
+      },
+      Math.min(etaMs, RATE_MIN_SPAN_MS),
+    );
+    return () => clearTimeout(expires);
+  }, [etaMs, reading]);
   return {
     remaining,
     rate,
-    etaMs: pullEtaMs(remaining, rate),
+    etaMs,
     readAll: typeof serverMessageCount === "number" && remaining === null,
     reconnecting: unreachable && !importOver,
     cameBack: cameBack && !importOver,

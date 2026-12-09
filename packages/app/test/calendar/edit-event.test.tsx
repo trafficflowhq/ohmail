@@ -30,6 +30,7 @@ import { letter } from "../reader/support/fake-mail.js";
 import { fakeAddress, fakeWindow } from "../support/fake-window.js";
 import { draftOfRecord, eventChanges, patchOnScope } from "../../src/calendar/edit-draft.js";
 import type { CalendarEventFace } from "../../src/calendar/faces.js";
+import type { DayAnswer } from "@ohmail/client-engine/calendar-acts";
 import type { EditableEvent } from "../../src/calendar/editable-event.js";
 import { reviewedEventAct } from "../../src/calendar/event-action-act.js";
 import { changedTimes } from "../../src/calendar/event-time-change.js";
@@ -155,6 +156,28 @@ it.each(["version_stale", "expired", "read_only"] as const)(
       expect(press.mock.calls).toEqual([[{ kind: "calendar_write_retry", writeId: "failed-write" }]]);
       await act(async () => {});
     }
+  },
+);
+
+it.each(["google", "microsoft", "caldav"] as const)(
+  "keeps the remote %s version visible and opens a fresh editor after a refused local edit",
+  async (provider) => {
+    const remote = meeting({ title: "Remote edit" });
+    const world = eventWorld(remote);
+    world.put("calendar_connection", "conn-1", connectionRecord({ provider }));
+    const events = world.port.events();
+    world.port.events = () =>
+      events.map((event) => ({ ...event, refusal: "version_stale", refusedWriteId: "offline-edit" }));
+    const press = vi.fn(async () => ({ key: "fresh-edit" }));
+    world.port.press = press;
+    mountFrame("#/cal/week/2026-11-16/e/firing", world, NONE, { words: invitationsEn });
+    const card = within(await screen.findByRole("dialog", { name: remote.title }));
+    expect(card.getByText("changed elsewhere")).toBeTruthy();
+    expect(card.queryByRole("button", { name: "Try again" })).toBeNull();
+    fireEvent.click(card.getByRole("button", { name: "Edit" }));
+    const edit = within(await screen.findByRole("dialog", { name: "Edit event" }));
+    expect(edit.getByDisplayValue("Remote edit")).toBeTruthy();
+    expect(press).not.toHaveBeenCalled();
   },
 );
 
@@ -659,6 +682,69 @@ it.each(["google", "microsoft", "caldav"] as const)(
     const card = within(await screen.findByRole("dialog", { name: record.title }));
     fireEvent.click(await card.findByRole("button", { name: "Edit" }));
     expect(screen.getByRole("dialog", { name: "Edit event" })).toBeTruthy();
+  },
+);
+
+it.each(["google", "microsoft", "caldav"] as const)(
+  "offers RSVP on a %s invitation only when the organizer is outside the account",
+  async (provider) => {
+    const alias = { name: "Studio alias", address: ["alias", "example.invalid"].join("@") };
+    const record = meeting({ organizer, invitees: [guest], myAnswer: "none" });
+    const world = openWithMailboxes(record, async () => [mailbox(guest.address), mailbox(alias.address)]);
+    act(() => world.put("calendar_connection", "conn-1", connectionRecord({ provider })));
+    const card = within(await screen.findByRole("dialog", { name: record.title }));
+    const actions = /^(Yes|Maybe|No)$/;
+    expect(await card.findAllByRole("button", { name: actions })).toHaveLength(3);
+
+    for (const own of [guest, alias]) {
+      act(() => world.put("calendar_event", record.id, { ...record, organizer: own }));
+      await waitFor(() => expect(card.queryAllByRole("button", { name: actions })).toEqual([]));
+      expect(card.getByRole("button", { name: "Edit" })).toBeTruthy();
+    }
+  },
+);
+
+it("shows an iCloud cancellation on the invitee copy and removes the RSVP controls", async () => {
+  const record = meeting({ organizer, invitees: [guest], myAnswer: "none" });
+  const world = openWithMailboxes(record, async () => [mailbox(guest.address)]);
+  act(() =>
+    world.put(
+      "calendar_connection",
+      "conn-1",
+      connectionRecord({ provider: "caldav", serverHost: "caldav.icloud.com" }),
+    ),
+  );
+  const card = within(await screen.findByRole("dialog", { name: record.title }));
+  expect(await card.findByRole("button", { name: "Yes" })).toBeTruthy();
+  act(() => world.put("calendar_event", record.id, { ...record, status: "cancelled", sequence: 2 }));
+  expect(card.getByText("cancelled")).toBeTruthy();
+  expect(card.queryAllByRole("button", { name: /^(Yes|Maybe|No)$/ })).toEqual([]);
+});
+
+it.each([
+  ["Europe/Zurich", /Graph workshop, 11:00 to 12:00/, /Named workshop, 10:00 to 11:00/],
+  ["America/New_York", /Graph workshop, 05:00 to 06:00/, /Named workshop, 04:00 to 05:00/],
+] as const)(
+  "shows the same Graph fallback instant in %s alongside a named-zone event",
+  (timeZone, fallback, named) => {
+    const record = meeting({
+      title: "Graph workshop",
+      start: { kind: "instant", value: "20261116T100000Z" },
+      end: { kind: "instant", value: "20261116T110000Z" },
+    });
+    const world = eventWorld(record);
+    world.put("calendar_connection", "conn-1", connectionRecord({ provider: "microsoft" }));
+    const control = meeting({
+      id: "named-workshop",
+      uid: "named-workshop",
+      title: "Named workshop",
+      start: { kind: "zoned", value: "20261116T100000", zone: ZURICH },
+      end: { kind: "zoned", value: "20261116T110000", zone: ZURICH },
+    });
+    world.put("calendar_event", control.id, control);
+    mountFrame("#/cal/week/2026-11-16", world, NONE, { timeZone });
+    expect(screen.getByRole("button", { name: fallback })).toBeTruthy();
+    expect(screen.getByRole("button", { name: named })).toBeTruthy();
   },
 );
 
@@ -3107,38 +3193,46 @@ it("duplicates into an unsent draft from the editor actions", async () => {
   expect(draft.getByDisplayValue("09:00")).toBeTruthy();
 });
 
-it("asks the invitee to propose a new time and holds only a mail proposal for Undo", async () => {
-  const record = meeting({ organizer, invitees: [guest], myAnswer: "accepted" });
-  const world = openWithMailboxes(record, async () => [mailbox(guest.address)]);
-  const hold = vi.fn(async () => ({
-    key: "proposal",
-    deadline: 1000,
-    remainingMs: () => 1000,
-    undo: async () => true,
-  }));
-  world.port.holdProposal = hold;
-  const write = vi.fn(async () => ({ key: "event-write" }));
-  world.port.press = write;
+it.each([
+  { kind: "Google", provider: "google", serverHost: null },
+  { kind: "iCloud", provider: "caldav", serverHost: "caldav.icloud.com" },
+  { kind: "CalDAV", provider: "caldav", serverHost: "dav.studio.test" },
+] as const)(
+  "$kind lets the invitee propose a new time and holds only a mail proposal for Undo",
+  async ({ provider, serverHost }) => {
+    const record = meeting({ organizer, invitees: [guest], myAnswer: "accepted" });
+    const world = openWithMailboxes(record, async () => [mailbox(guest.address)]);
+    act(() => world.put("calendar_connection", "conn-1", connectionRecord({ provider, serverHost })));
+    const hold = vi.fn(async () => ({
+      key: "proposal",
+      deadline: 1000,
+      remainingMs: () => 1000,
+      undo: async () => true,
+    }));
+    world.port.holdProposal = hold;
+    const write = vi.fn(async () => ({ key: "event-write" }));
+    world.port.press = write;
 
-  fireEvent.click(await screen.findByRole("button", { name: "Propose a new time" }));
-  expect(await screen.findByRole("toolbar", { name: "Propose this time?" })).toBeTruthy();
-  expect(hold).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Propose", exact: true }));
-  await act(async () => {});
-  expect(hold).toHaveBeenCalledWith(
-    expect.objectContaining({
-      kind: "calendar_event_propose",
-      recordId: record.id,
-      base: record.updatedAt,
-      occurrence: "",
-      start: { ...record.start, value: "20261116T100000" },
-      end: { ...record.end, value: "20261116T110000" },
-    }),
-    expect.any(Number),
-  );
-  expect(write).not.toHaveBeenCalled();
-  expect(world.port.events().map(({ record }) => record.start)).toEqual([record.start]);
-});
+    fireEvent.click(await screen.findByRole("button", { name: "Propose a new time" }));
+    expect(await screen.findByRole("toolbar", { name: "Propose this time?" })).toBeTruthy();
+    expect(hold).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Propose", exact: true }));
+    await act(async () => {});
+    expect(hold).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "calendar_event_propose",
+        recordId: record.id,
+        base: record.updatedAt,
+        occurrence: "",
+        start: { ...record.start, value: "20261116T100000" },
+        end: { ...record.end, value: "20261116T110000" },
+      }),
+      expect.any(Number),
+    );
+    expect(write).not.toHaveBeenCalled();
+    expect(world.port.events().map(({ record }) => record.start)).toEqual([record.start]);
+  },
+);
 
 const proposedTimes = {
   start: { kind: "instant", value: "20261116T130000Z" },
@@ -3763,7 +3857,7 @@ describe("an invitation already answered", () => {
           refusal,
           refusedWriteId: "w-day",
         };
-  const openDay = (record: CalendarEventRecord, answer?: ReturnType<typeof dayAnswer>, day = at) => {
+  const openDay = (record: CalendarEventRecord, answer?: DayAnswer, day = at) => {
     const world = openWithMailboxes(
       record,
       async () => [mailbox(guest.address)],
@@ -3795,7 +3889,7 @@ describe("an invitation already answered", () => {
 
   it.each(["Yes", "Maybe"])("offers a single answer of %s on a changed occurrence", async (answer) => {
     const series = daily({ myAnswer: "none" });
-    const world = openDay(series);
+    const world = openDay(series, dayAnswer("refused"));
     const changed = meeting({
       id: "changed-day",
       recurrenceId: String(at),
@@ -3808,6 +3902,9 @@ describe("an invitation already answered", () => {
       endsAt: new Date(at + 7_200_000).toISOString(),
     });
     act(() => world.put("calendar_event", changed.id, changed));
+    expect(
+      await screen.findByText("The event could not be answered as shown. Review it and answer again."),
+    ).toBeTruthy();
     const press = vi.fn(async () => ({ key: "answer" }));
     world.port.press = press;
     fireEvent.click(await screen.findByRole("button", { name: answer }));
@@ -3926,11 +4023,86 @@ describe("an invitation already answered", () => {
     const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
     expect(card.getByText("to answer")).toBeTruthy();
     expect((await screen.findByRole("button", { name: "Yes" })).getAttribute("aria-pressed")).toBe("false");
-    expect(card.getByText("this meeting changed after you answered — answer again")).toBeTruthy();
+    expect(
+      card.getByText("The event could not be answered as shown. Review it and answer again."),
+    ).toBeTruthy();
     cleanup();
     openDay(daily({ myAnswer: "none" }), dayAnswer("refused"), at + 86_400_000);
     const other = within(await screen.findByRole("dialog", { name: "Kiln check" }));
-    expect(other.queryByText("this meeting changed after you answered — answer again")).toBeNull();
+    expect(
+      other.queryByText("The event could not be answered as shown. Review it and answer again."),
+    ).toBeNull();
+  });
+
+  it("explains a refused Yes on the invitation card in a sentence", async () => {
+    const refusal = { ...dayAnswer("refused"), refusal: "version_unknown" as const };
+    openDay(daily({ myAnswer: "none" }), refusal);
+    const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
+    expect(card.getByText("The calendar's copy could not be read, so nothing was sent.")).toBeTruthy();
+  });
+
+  it("asks the attendee to look again when the calendar cannot verify an answer", async () => {
+    openDay(daily({ myAnswer: "none" }), dayAnswer("refused"));
+    const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
+    expect(
+      card.getByText("The event could not be answered as shown. Review it and answer again."),
+    ).toBeTruthy();
+    expect(card.queryByText("this meeting changed after you answered — answer again")).toBeNull();
+  });
+
+  it.each(["confirmed", "cancelled"] as const)("shows a %s occurrence after a reply race", async (status) => {
+    const series = daily({ myAnswer: "tentative" });
+    const world = openDay(series, {
+      ...dayAnswer("refused"),
+      refusal: "answer_changed",
+      answer: "none",
+    });
+    const day = meeting({
+      id: "moved-day",
+      uid: series.uid,
+      recurrenceId: String(at),
+      repeat: null,
+      organizer,
+      invitees: [guest],
+      status,
+      myAnswer: "accepted",
+      occurrenceAt: new Date(at).toISOString(),
+      startsAt: new Date(at + 3_600_000).toISOString(),
+      endsAt: new Date(at + 7_200_000).toISOString(),
+    });
+    act(() => world.put("calendar_event", day.id, day));
+    const card = within(await screen.findByRole("dialog", { name: day.title }));
+    if (status === "cancelled") {
+      expect(card.getByText("cancelled")).toBeTruthy();
+      expect(card.queryByRole("button", { name: "Yes" })).toBeNull();
+    } else {
+      expect(card.getByText("this meeting changed after you answered — answer again")).toBeTruthy();
+      expect(card.getByText("to answer")).toBeTruthy();
+      const yes = await card.findByRole("button", { name: "Yes" });
+      expect(yes.getAttribute("aria-pressed")).toBe("false");
+      const press = vi.fn(async () => ({ key: "new-answer" }));
+      world.port.press = press;
+      fireEvent.click(yes);
+      fireEvent.click(await screen.findByRole("menuitem", { name: "This event" }));
+      expect(press).toHaveBeenCalledWith(expect.objectContaining({ eventId: day.id, answer: "accepted" }));
+    }
+  });
+
+  it("does not answer a single invitation revision that has not been shown", async () => {
+    const record = meeting({ organizer, invitees: [guest], myAnswer: "none" });
+    const world = openWithMailboxes(record, async () => [mailbox(guest.address)]);
+    const yes = await screen.findByRole("button", { name: "Yes" });
+    const press = vi.fn(async () => ({ key: "answer" }));
+    world.port.press = press;
+    const events = world.port.events;
+    world.port.events = () =>
+      events().map((item) => ({
+        ...item,
+        record: { ...item.record, updatedAt: new Date(Date.parse(record.updatedAt) + 10_000).toISOString() },
+      }));
+    fireEvent.click(yes);
+    expect(await screen.findByText(/The event has changed/)).toBeTruthy();
+    expect(press).not.toHaveBeenCalled();
   });
 });
 

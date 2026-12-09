@@ -20,7 +20,7 @@ export interface JunkItemWire {
 export interface JunkMailboxWire {
   id: string;
   address: string;
-  window: "ok" | "no_junk_folder" | "unreachable";
+  window: "ok" | "no_junk_folder" | "unreachable" | "pending";
   reset?: boolean;
 }
 
@@ -37,6 +37,7 @@ export interface JunkRescueWire {
 }
 
 export interface JunkSearchWire {
+  nextCursor?: string | null;
   mailboxes: JunkMailboxWire[];
   items: JunkItemWire[];
   truncated: boolean;

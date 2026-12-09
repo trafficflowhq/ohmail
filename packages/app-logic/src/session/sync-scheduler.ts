@@ -1180,6 +1180,8 @@ export interface SyncSchedulerOptions {
    */
   onDraining?: (inFlight: boolean) => void;
   pollMs?: number;
+  /** May bring forward a healthy foreground poll. */
+  foregroundPollDelay?: (steadyMs: number, pollMs: number) => number;
   backoffBaseMs?: number;
   backoffCapMs?: number;
   random?: () => number;
@@ -1882,7 +1884,8 @@ export function startSyncScheduler(
       refusedAt = null;
       failures = 0;
       bootstrapping = false;
-      arm(steadyDelay());
+      const steady = steadyDelay();
+      arm(visible() ? options.foregroundPollDelay?.(steady, pollMs) ?? steady : steady);
       // A stream deferred for renewal can connect after a settled poll. A refused stream still waits a minute.
       if (streamRefusedAt !== null || wakePreparation === "deferred") connectStream();
       // THE EAGER BODY PASS, kicked from the one place that knows a drain just SETTLED cleanly.

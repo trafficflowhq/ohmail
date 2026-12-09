@@ -211,7 +211,7 @@ export const JUNK_REFILL_BOUND_MS = 15_000;
 
 export function bodyOf(
   reader: EntityReader,
-  m: Pick<EngineMessage, "id" | "snippet"> & { body?: string },
+  m: Pick<EngineMessage, "id" | "snippet"> & Partial<Pick<EngineMessage, "body" | "remoteContent">>,
 ): MessageBody {
   // `html` IS NULL ON EVERY BRANCH BUT ONE, and that is the contract rather than an
   // omission ({@link MessageBody}). The demo's rows carry text and no html; a snippet is not
@@ -248,7 +248,7 @@ export function bodyOf(
       text: rec.text,
       state: "full",
       html: rec.html ?? null,
-      loadedRemoteContent: rec.loadedRemoteContent === true,
+      loadedRemoteContent: m.remoteContent === "loaded" || rec.loadedRemoteContent === true,
       unsubscribe: rec.unsubscribe ?? "no_header",
       unsubscribeUrl: rec.unsubscribeUrl ?? null,
     };
@@ -1502,6 +1502,7 @@ function heldOf(
     unsubscribe: body.unsubscribe,
     unsubscribeUrl: body.unsubscribeUrl,
     ...(m.trackerNote ? { trackerNote: m.trackerNote } : {}),
+    ...(m.threadId ? { threadId: m.threadId } : {}),
   };
   heldCache.set(m, { day, zone, locale, body: rec, row });
   return row;
@@ -1579,7 +1580,7 @@ function suggestionAi(s: ScreenerSuggestionEntity | undefined, representative?: 
     : named ?? (s.decision === "yes" ? ("ohbox" as const) : ("screened" as const));
   const code = s.reasonCode === "impersonation" || s.reasonCode === "campaign"
     || s.reasonCode === "auth_fail" || s.reasonCode === "brand_mismatch"
-    || s.reasonCode === "correspondent" ? s.reasonCode : undefined;
+    || s.reasonCode === "correspondent" || s.reasonCode === "conversation" ? s.reasonCode : undefined;
   return {
     dest,
     confidence: s.confidence,
@@ -1615,6 +1616,11 @@ function withInertRule(dto: ScreenerSenderDTO, inert: ReadonlySet<string>): Scre
   const at = dto.from.address.lastIndexOf("@");
   const domain = at < 0 ? "" : dto.from.address.slice(at + 1).toLowerCase();
   return inert.has(domain) ? { ...dto, inertRule: { domain } } : dto;
+}
+
+/** The gate can mark a letter for individual review with or without a confirmed identity claim. */
+export function isUnconfirmedHold(m: EngineMessage): boolean {
+  return m.unconfirmedHold === true || m.senderCheck?.held === true;
 }
 
 /**
@@ -1781,7 +1787,11 @@ function storeRow(
     id: s.messageId, segment: "waiting", from: { name: s.name, address: s.address },
     ...(s.mailboxId ? { mailboxId: s.mailboxId } : {}),
     initial: (name.trim()[0] ?? "?").toUpperCase(), time, scope: "sender", ai,
-    held: [{ id: s.messageId, subject: s.subject, time, body: s.snippet, snippet: s.snippet, bodyState: "snippet" }],
+    held: [{
+      id: s.messageId, subject: s.subject, time, body: s.snippet, snippet: s.snippet, bodyState: "snippet",
+      // Its conversation, so the row joins that conversation's row like a mirrored one.
+      ...(s.threadId ? { threadId: s.threadId } : {}),
+    }],
     derived: true, gatePhysical: true, stored: true,
     updatedAt: s.receivedAt === "" ? now.toISOString() : s.receivedAt,
   };
@@ -1968,9 +1978,9 @@ export function screenerSegments(
     // guard the partition applies to its reckoning, applied to the grouping that renders it.
     // Screened and Quarantine are explicit placements somebody made and keep their rows.
     if (segment === "waiting" && own.has(key)) continue;
-    // …nor a sender this account has ALREADY ANSWERED FOR, whose mail is at the gate only because
-    // the rule's backlog has not been released — see {@link heldReleaseClaim}.
-    if (segment === "waiting" && alreadyDecided(key)) continue;
+    // An earlier decision can release a sender's backlog. Any letter still marked for review waits.
+    // See {@link heldReleaseClaim}.
+    if (segment === "waiting" && alreadyDecided(key) && !isUnconfirmedHold(m)) continue;
     const bucket = grouped[segment].get(key);
     if (bucket) bucket.push(m);
     else grouped[segment].set(key, [m]);

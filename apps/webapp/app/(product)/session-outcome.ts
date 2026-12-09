@@ -45,7 +45,7 @@ export async function resolveOwnerOutcome(
    * amount of ignoring the answer undoes a `Set-Cookie`. An abort surfaces here as a
    * non-`ApiError` throw and is classified `unknown`, which is what it is.
    */
-  { includeAddress = false, ...opts }: { signal?: AbortSignal; includeAddress?: boolean } = {},
+  { includeAddress = false, ...opts }: { signal?: AbortSignal; includeAddress?: boolean; noRefresh?: true } = {},
 ): Promise<OwnerOutcome> {
   try {
     /*

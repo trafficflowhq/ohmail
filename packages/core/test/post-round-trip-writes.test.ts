@@ -212,6 +212,9 @@ const BLIND_CENSUS: ReadonlyArray<readonly [string, string, Kind]> = [
   ["packages/organizer/src/rule-retro.ts", "upsertDesired", "intent-commit"],
   // The correspondent retro's release: a new desire, committed under the held rows' own lock.
   ["packages/organizer/src/screener-correspondent-retro.ts", "upsertDesired", "intent-commit"],
+  // The thread admission's release and its undo: a new desire each, committed under the rows' own lock.
+  ["packages/organizer/src/screener-thread-admission.ts", "upsertDesired", "intent-commit"],
+  ["packages/organizer/src/screener-thread-admission.ts", "upsertDesired", "intent-commit"],
   [WORKFLOW_RUNTIME, "upsertFolderState", "intent-commit"],
   ["packages/core/src/pipeline.ts", "upsertFolderState", "no-row"],
   ["packages/core/src/pipeline.ts", "upsertFolderState", "no-row"],

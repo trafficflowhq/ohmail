@@ -6,6 +6,7 @@
  * reached on. The live run at the bench's own server is `caldav.live.ts`'s.
  */
 import {
+  formatInstant,
   formatRRule,
   intlZones,
   plainDate,
@@ -1706,8 +1707,20 @@ describe("CalDAV's writer", () => {
     },
   );
 
-  it("answers an invitation as iCloud keeps it, changes the answer on the same copy, and reads the organizer's next version as unanswered", async () => {
-    const b = await bench({ autoSchedule: true });
+  it("answers an invitation as iCloud keeps it, changes the answer on the same copy, and shows the reply, organizer change, and cancellation on the two copies", async () => {
+    const b = await bench({ autoSchedule: true, user: "mila" });
+    const host = await bench({ autoSchedule: true, user: "anna" });
+    const reader = makeReader({
+      http: namedHostRequest({ writes: false, resolver, policy: { kind: "own-network" } }),
+      clock: { now: () => NOW },
+      zones: ZONES,
+    });
+    const page = { limit: 50, cursor: null, window: null };
+    const read = async (account: typeof b, since: Parameters<typeof reader.readChanges>[2] = null) => {
+      const reading = await reader.readChanges(account.connection, account.cal, since, page, never);
+      if (!reading.ok) throw new Error(reading.reason);
+      return reading.value;
+    };
     const icloud = (sequence: number, partstat: string, start: string): string =>
       [
         "BEGIN:VCALENDAR",
@@ -1741,6 +1754,8 @@ describe("CalDAV's writer", () => {
       );
     const text = icloud(0, "NEEDS-ACTION", "20261118T090000Z");
     b.dav.put("studio", "glaze.ics", text);
+    host.dav.put("studio", "glaze.ics", text);
+    expect(mila((await read(host)).items)).toEqual(["NEEDS-ACTION"]);
     const id = b.member("glaze.ics");
     const yes = await b.writer.answer(
       b.connection,
@@ -1756,6 +1771,10 @@ describe("CalDAV's writer", () => {
     const unfolded = (yes.items[0].text ?? "").replace(/\r\n[ \t]/g, "");
     expect(unfolded).toContain(":urn:uuid:a1b2c3d4-0000-4000-8000-000000000001\r\n");
     expect(unfolded).toContain("X-APPLE-TRAVEL-ADVISORY-BEHAVIOR:AUTOMATIC");
+    if (!yes.items[0].text) throw new Error("accepted reply missing");
+    host.dav.put("studio", "glaze.ics", yes.items[0].text);
+    expect(mila((await read(host)).items)).toEqual(["ACCEPTED"]);
+
     const held = yes.items[0];
     const no = await b.writer.answer(
       b.connection,
@@ -1766,18 +1785,81 @@ describe("CalDAV's writer", () => {
     );
     expect(word(no)).toBe("ok");
     expect(mila(no.ok ? no.items : [])).toEqual(["DECLINED"]);
-    // The organizer moves the event: its next version asks again, and the earlier answer is no answer to it.
+    if (!no.ok || no.items[0]?.kind !== "upsert" || !no.items[0].text) throw new Error("reply missing");
+
+    // The scheduling server delivers the invitee's changed reply to the organizing principal.
+    host.dav.put("studio", "glaze.ics", no.items[0].text);
+    const organizerPage = await read(host);
+    expect(mila(organizerPage.items)).toEqual(["DECLINED"]);
+    const stored = organizerPage.items[0];
+    if (stored?.kind !== "upsert") throw new Error("organizer copy missing");
+    const organizingAddress = stored.event.organizer?.email ?? null;
+    const audience = {
+      organizer: organizingAddress,
+      guests: stored.event.attendees.flatMap((person) =>
+        person.email && person.email !== organizingAddress ? [person.email] : [],
+      ),
+    };
+    const moved = await host.writer.change(
+      host.connection,
+      host.cal,
+      { ...stored, occurrence: null, audience },
+      { start: instant(Date.UTC(2026, 10, 18, 8, 30)), end: instant(Date.UTC(2026, 10, 18, 10)) },
+      never,
+    );
+    if (!moved.ok || moved.items[0]?.kind !== "upsert")
+      throw new Error(moved.ok ? "change missing" : moved.reason);
+    const changed = moved.items[0];
+    expect(changed.event.start).toEqual(instant(Date.UTC(2026, 10, 18, 8, 30)));
+
+    // iCloud's delivered copy resets the invitee's partstat when the organizer asks again.
     b.dav.put("studio", "glaze.ics", icloud(1, "NEEDS-ACTION", "20261118T083000Z"));
-    const read = await makeReader({
-      http: namedHostRequest({ writes: false, resolver, policy: { kind: "own-network" } }),
-      clock: { now: () => NOW },
-      zones: ZONES,
-    }).readChanges(b.connection, b.cal, null, { limit: 50, cursor: null, window: null }, never);
-    if (!read.ok) throw new Error(read.reason);
-    expect(mila(read.value.items)).toEqual(["NEEDS-ACTION"]);
+    const movedPage = await read(b);
+    expect(mila(movedPage.items)).toEqual(["NEEDS-ACTION"]);
     expect(
-      read.value.items.map((i) => i.kind === "upsert" && [i.event.sequence, i.event.organizer?.email]),
-    ).toEqual([[1, "anna@example.test"]]);
+      movedPage.items.map(
+        (item) => item.kind === "upsert" && item.event.organizer?.email === "anna@example.test",
+      ),
+    ).toEqual([true]);
+    expect(
+      movedPage.items.map((item) => item.kind === "upsert" && [item.event.sequence, item.event.start]),
+    ).toEqual([[1, changed.event.start]]);
+
+    const updated = movedPage.items[0];
+    if (updated?.kind !== "upsert") throw new Error("moved invitation missing");
+    const self = updated.event.attendees.find((person) => person.partstat === "NEEDS-ACTION")?.email;
+    if (!self) throw new Error("invitee missing");
+    const answerMoved = (version: string, original: string | null) =>
+      b.writer.answer(
+        b.connection,
+        b.cal,
+        { id, version, text: original, occurrence: null },
+        { as: self, reply: "ACCEPTED" },
+        never,
+      );
+    expect(word(await answerMoved(held.version, held.text))).toBe("version_stale");
+    expect(word(await answerMoved(updated.version, updated.text))).toBe("ok");
+    const afterAnswer = await read(b);
+    expect(mila(afterAnswer.items)).toEqual(["ACCEPTED"]);
+
+    const cancelled = await host.writer.remove(
+      host.connection,
+      host.cal,
+      { ...changed, occurrence: null, audience },
+      never,
+    );
+    expect(cancelled).toMatchObject({ ok: true, items: [{ kind: "gone", id: changed.id }] });
+    b.dav.put(
+      "studio",
+      "glaze.ics",
+      icloud(2, "NEEDS-ACTION", "20261118T083000Z").replace(
+        "SUMMARY:Glaze review",
+        "STATUS:CANCELLED\r\nSUMMARY:Glaze review",
+      ),
+    );
+    expect(
+      (await read(b, afterAnswer.cursor.kind === "end" ? afterAnswer.cursor.token : null)).items,
+    ).toMatchObject([{ kind: "upsert", id, event: { status: "CANCELLED", sequence: 2 } }]);
   });
 
   it("keeps an occurrence answer beside a later whole-series answer after rereading the member", async () => {
@@ -1834,6 +1916,46 @@ describe("CalDAV's writer", () => {
     ).toEqual([
       [null, "TENTATIVE"],
       [occurrence, "ACCEPTED"],
+    ]);
+
+    const previous = second.items[0];
+    const dateAt = (day: number, hour: number) => formatInstant(Date.UTC(2026, 10, day, hour));
+    const moved = previous
+      .text!.replace(`DTSTART:${dateAt(18, 9)}`, `DTSTART:${dateAt(25, 9)}`)
+      .replace(`DTEND:${dateAt(18, 10)}`, `DTEND:${dateAt(25, 10)}`);
+    b.dav.put("studio", "invite-series.ics", moved);
+    const answerDay = (version: string, text: string | null) =>
+      b.writer.answer(
+        b.connection,
+        b.cal,
+        { id, version, text, occurrence, recurringSeries: true, exception: { id, version, occurrence } },
+        { as: "mila@example.test", reply: "DECLINED" },
+        never,
+      );
+    expect(word(await answerDay(previous.version, previous.text))).toBe("version_stale");
+    const reader = makeReader({
+      http: namedHostRequest({ writes: false, resolver, policy: { kind: "own-network" } }),
+      clock: { now: () => NOW },
+      zones: ZONES,
+    });
+    const read = () =>
+      reader.readChanges(b.connection, b.cal, null, { limit: 50, cursor: null, window: null }, never);
+    const latestRead = await read();
+    if (!latestRead.ok || latestRead.value.items[0]?.kind !== "upsert")
+      throw new Error("moved member missing");
+    const reviewed = latestRead.value.items[0];
+    expect(word(await answerDay(reviewed.version, reviewed.text))).toBe("ok");
+    const readBack = await read();
+    if (!readBack.ok) throw new Error(readBack.reason);
+    expect(
+      readBack.value.items.flatMap((item) =>
+        item.kind === "upsert"
+          ? [[item.event.recurrenceId, item.event.start, item.event.attendees[0]?.partstat]]
+          : [],
+      ),
+    ).toEqual([
+      [null, instant(Date.UTC(2026, 10, 17, 9)), "TENTATIVE"],
+      [occurrence, instant(Date.UTC(2026, 10, 25, 9)), "DECLINED"],
     ]);
   });
 

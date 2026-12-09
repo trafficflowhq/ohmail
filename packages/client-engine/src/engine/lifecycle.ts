@@ -549,6 +549,7 @@ export abstract class EngineLifecycle extends EngineTrash {
       // A `v: 1` record carries none of these; `?? 0` is what makes it a valid `v: 2` in memory
       // and gives it the full ceiling rather than retiring it on arrival.
       attempts: e.attempts ?? 0,
+      ...(e.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
       ...(e.nextAt !== undefined ? { nextAt: e.nextAt } : {}),
       // THE WHOLE POINT OF PERSISTING IT: this replay runs through a FRESH adapter, whose own
       // memory of the unreadable create is gone. Without this the replay re-POSTs the create.

@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, typ
 import { Button, Tag } from "../../base/index.js";
 import { Icon } from "../../icons/Icon.js";
 import { RecipientChip, type RecipientPerson } from "./RecipientChip.js";
-import { RecipientType, type RecipientSuggest } from "./recipient-type.js";
+import { RecipientType, type RecipientTypeProps, type RecipientSuggest } from "./recipient-type.js";
 import "./recipients.css";
 import { useRecipientDrag, type Landing } from "./recipient-drag.js";
 
@@ -15,7 +15,7 @@ export interface RecipientLine {
   typed: string;
 }
 
-export type RecipientFocus = { person: string } | { line: string };
+export type RecipientFocus = { line: string; index?: number };
 
 export interface RecipientsProps {
   /**
@@ -40,13 +40,14 @@ export interface RecipientsProps {
   /** A reply's recipients, folded into names until they are changed. */
   folded?: { label: string; names: string; change: { label: string; onPress?: () => void } };
   /** The way to the lines that are not shown yet, at the first line's end: "Cc Bcc". */
-  more?: { label: string; onPress?: () => void };
+  more?: RecipientTypeProps["more"];
   /** What ends the head's first line: the sheet's own controls (a docked reply's Expand). */
   tools?: ReactNode;
   /** The people a line can take while it is typed in: its place to type is then a combobox, and they stand under the line. */
   suggest?: RecipientSuggest;
   /** What was refused, as one line under the people: "Not an address: petra@makersfest". Said with each refused person. */
   refusal?: string;
+  notice?: { message: string; action: string; onPress: () => void };
   subject?: {
     label: string;
     placeholder: string;
@@ -86,7 +87,7 @@ export interface RecipientsProps {
  * pointer, under a finger after a long press, and with Alt and the arrows on the person itself.
  */
 export function Recipients(props: RecipientsProps) {
-  const { from, lines, folded, more, refusal, subject, reply, locked } = props;
+  const { from, lines, folded, more, refusal, notice, subject, reply, locked } = props;
   const tools = props.tools ? <span className="oh-recipients-tools">{props.tools}</span> : null;
   const { onType, onCommit, onRemove, onPerson, onMove } = props;
   const said = useId();
@@ -102,7 +103,9 @@ export function Recipients(props: RecipientsProps) {
     const next = keep.current;
     keep.current = null;
     if (!next) return;
-    const target = "person" in next ? whoOf(next.person) : typeOf(next.line);
+    const person =
+      next.index === undefined ? undefined : lines.find((line) => line.id === next.line)?.people[next.index];
+    const target = person === undefined ? typeOf(next.line) : whoOf(person.id);
     target?.focus({ preventScroll: true });
   });
 
@@ -176,6 +179,18 @@ export function Recipients(props: RecipientsProps) {
           <span>{refusal}</span>
         </p>
       ) : null}
+      {notice && !folded ? (
+        <div className="oh-recipients-notice">
+          <p role="status" className="oh-text">
+            {notice.message}
+          </p>
+          {!locked ? (
+            <Button kind="quiet" size="s" wrap onPress={notice.onPress}>
+              {notice.action}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {subject ? <SubjectLine subject={subject} reply={reply} locked={locked} /> : null}
       {drag.lifted ? (
         <>
@@ -219,15 +234,19 @@ function typedKey(
 
 function FromLine({ from, tools }: { from: NonNullable<RecipientsProps["from"]>; tools: ReactNode }) {
   const own = useId();
+  const sender =
+    typeof from.value === "string" ? <span className="oh-recipients-static">{from.value}</span> : from.value;
   return (
     <div className="oh-recipients-line" data-line="from" data-long={from.long ? "" : undefined}>
       <b className="oh-recipients-label">{from.label}</b>
-      {typeof from.value === "string" ? (
-        <span className="oh-recipients-static">{from.value}</span>
+      {from.tag ? (
+        <span className="oh-recipients-sender">
+          {sender}
+          <Tag wrap>{from.tag}</Tag>
+        </span>
       ) : (
-        from.value
+        sender
       )}
-      {from.tag ? <Tag>{from.tag}</Tag> : null}
       {from.tags?.map(({ label, id }) => (
         <Tag key={id} id={id}>
           {label}
@@ -313,7 +332,7 @@ function personKeyOf(
   const person = line.people[at]!;
   const move = (where: Landing) => {
     e.preventDefault();
-    to.keep.current = { person: person.id };
+    to.keep.current = where;
     to.onMove?.(person.id, where);
   };
   if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {

@@ -91,8 +91,7 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
   const { saving, reassurance } = useLetterSaveLines(long.line !== null, fromLine !== undefined);
   const emoji = useEmoji(handle, locked || drafting);
   const from = withStamp(fromLine, composeStamp(going, drafting, w, t, tc), reassurance);
-
-  const compact = useWritingViewport(sheet, plan.pointer === "coarse");
+  const { compact, writingAboveKeyboard } = useWritingViewport(sheet, plan.pointer === "coarse");
   return (
     <>
       <Sheet
@@ -124,6 +123,7 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
         {/* The sheet names the letter: the composer inside it is no second landmark of the same name. */}
         <Composer
           fill
+          scrollMeta={writingAboveKeyboard}
           going={going}
           drafting={drafting}
           draftPreview={draft?.preview}
@@ -255,7 +255,7 @@ function useLetterFiles(locked: boolean) {
     messageSelection: w.composeForwardSelection,
     letterEpochNow: w.composeEpochNow,
   });
-  const forwarded = useForwarded(w.composeForwardFiles, locked);
+  const forwarded = useForwarded(w.composeForwardFiles, locked, compose.forwardOf ?? null);
   /* A schedule that ended unsent and whose files the door did not keep: said until files are on the letter again. */
   const notKept =
     w.composeFilesNotKept !== null && (compose.attachments?.length ?? 0) === 0
@@ -271,7 +271,7 @@ function useLetterFiles(locked: boolean) {
 function useLetterSend(attaching: boolean, sheet: RefObject<HTMLElement | null>) {
   const w = useWriting();
   const { compose } = w;
-  const { mayGo, long, empty } = useLetterGate(attaching);
+  const { mayGo: canSendCopy, long, empty } = useLetterGate(attaching);
   const { tooLong, refused } = long;
   const { told } = empty;
   const nothing = empty.empty;
@@ -281,8 +281,9 @@ function useLetterSend(attaching: boolean, sheet: RefObject<HTMLElement | null>)
     w.sendCompose();
   }, [w, sheet]);
   const tc = useText("compose");
-  const went = useWentElsewhere(w.composeElsewhere, (key) => tc(key), send);
+  const went = useWentElsewhere(w.composeElsewhere, (key) => tc(key), send, canSendCopy);
   const elsewhere = went.refusal !== null;
+  const mayGo = canSendCopy && !elsewhere;
   const { tell } = went;
   const go = useMemo(
     () => ({
@@ -343,8 +344,7 @@ function useLetterGate(attaching: boolean): {
     },
   );
   const empty = useNeedsContent({ refusal, held }, tc("needContent"));
-  /* A letter whose row went elsewhere is not sent from here: Send rests and its press says why (`elsewhere.ts`). */
-  return { mayGo: !held && refusal === null && w.composeElsewhere === null, long, empty };
+  return { mayGo: !held && refusal === null, long, empty };
 }
 
 /**

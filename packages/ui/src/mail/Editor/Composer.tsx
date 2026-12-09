@@ -42,7 +42,13 @@ export interface ComposerProps {
     attach?: ReactNode;
     /** Shows and hides the marks. `word` is what stands for it: "Aa". */
     format?: { label: string; word: string; pressed: boolean; onPress?: () => void };
-    emoji?: { label: string; expanded?: boolean; onPress?: (anchor: HTMLElement) => void };
+    emoji?: {
+      label: string;
+      expanded?: boolean;
+      onPress?: (anchor: HTMLElement) => void;
+      /** Keyboard activation uses this handler when provided. */
+      onKeyboardPress?: (anchor: HTMLElement) => void;
+    };
     /** At the far end: DraftControl. */
     draft?: ReactNode;
     /** After everything, where no panel stands under the sheet (a short window, a phone): its own Send. */
@@ -57,6 +63,8 @@ export interface ComposerProps {
   expanded?: boolean;
   /** A new message alone in its column, the column a flex column: in mono its text fills the column down to the foot. */
   fill?: boolean;
+  /** Above a system keyboard, the signature and quoted history scroll with the letter. */
+  scrollMeta?: boolean;
   /** A draft is being written: the text is held and a line runs along the editor's top. */
   drafting?: boolean;
   /** Plain preview text while the draft purchase is in flight. */
@@ -153,6 +161,7 @@ export function Composer(props: ComposerProps) {
         tabs={tabs}
         placeholder={props.placeholder}
         preview={showDraftPreview ? (props.draftPreview ?? "") : undefined}
+        scrollMeta={props.scrollMeta}
         meta={signature?.fold ? <SignatureLine signature={signature} going={props.going} /> : undefined}
         afterText={
           <>
@@ -182,6 +191,7 @@ export function Composer(props: ComposerProps) {
 }
 
 function ComposerFoot({ foot }: { foot: ComposerProps["foot"] }) {
+  const { emoji } = foot;
   return (
     <div
       className="oh-composer-foot"
@@ -190,9 +200,7 @@ function ComposerFoot({ foot }: { foot: ComposerProps["foot"] }) {
       onMouseDown={(e) => e.preventDefault()}
     >
       {foot.attach}
-      {foot.attach && (foot.format || foot.emoji) ? (
-        <i className="oh-composer-hair" aria-hidden="true" />
-      ) : null}
+      {foot.attach && (foot.format || emoji) ? <i className="oh-composer-hair" aria-hidden="true" /> : null}
       {foot.format ? (
         <span className="oh-composer-format">
           <Button
@@ -206,16 +214,19 @@ function ComposerFoot({ foot }: { foot: ComposerProps["foot"] }) {
           </Button>
         </span>
       ) : null}
-      {foot.emoji ? (
+      {emoji ? (
         <span className="oh-composer-emoji">
           <Button
             kind="quiet"
             size="s"
             icon="msmile"
-            label={foot.emoji.label}
+            label={emoji.label}
             opens="menu"
-            expanded={foot.emoji.expanded}
-            onPress={(event) => foot.emoji?.onPress?.(event.currentTarget)}
+            expanded={emoji.expanded}
+            onPress={(event) => {
+              const press = event.detail === 0 ? (emoji.onKeyboardPress ?? emoji.onPress) : emoji.onPress;
+              press?.(event.currentTarget);
+            }}
           />
         </span>
       ) : null}

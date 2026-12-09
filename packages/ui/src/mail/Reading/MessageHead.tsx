@@ -52,6 +52,8 @@ export interface MessageHeadProps {
     controls?: string;
     onPress?: (anchor: HTMLElement) => void;
   };
+  /** The audience of a forwarded letter. Its recipients have their own contact controls. */
+  audience?: string;
   /** A folded stream card can select the letter with its sender circle. */
   selection?: { control: CircleSelection; picked: boolean };
   /** Not read yet: the dot on the circle. */
@@ -158,6 +160,7 @@ function Sender({
 /** Who wrote it, to whom, and when. */
 export function MessageHead({
   sender,
+  audience,
   unread,
   note,
   state,
@@ -205,6 +208,7 @@ export function MessageHead({
         {/* A letter with no date draws no stamp: no nameless control that toggles nothing. */}
         {stamp.when && <HeadStamp stamp={stamp} staticMetadata={staticMetadata} />}
       </span>
+      {audience ? <p className="oh-text oh-messagehead-mark oh-messagehead-audience">{audience}</p> : null}
       {to?.length ? <Recipients groups={to} details={details} /> : null}
       {details?.open ? (
         <dl className="oh-messagehead-lines">

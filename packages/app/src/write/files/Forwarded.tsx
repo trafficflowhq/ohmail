@@ -3,10 +3,15 @@
  * line that says what goes, and, once a press was refused, why. The plan is the composition's; every sentence key
  * it can name is read here by a literal key, and a key with no row says that the files could not be counted.
  */
-import { useState, type ReactNode } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
+import { fileLookOf } from "@ohmail/app-logic/reader";
+import { DoorsContext } from "@ohmail/app-logic/reader/doors";
 import { Files, FileTile, SendStatus, type FileTileProps } from "@ohmail/ui/mail";
 import { MailRowMenu, type MenuTarget } from "../../place-list/MailRowMenu.js";
 import { useText, type Text } from "../../text/index.js";
+import { LetterPreview } from "../../reader/files/Files.js";
+import { PdfLookContext } from "../../reader/look/FilePreview.js";
+import type { ReaderFile, ReaderFiles } from "../../reader/ports.js";
 import { useWriteBeside } from "../above.js";
 import type { ForwardLineKey, WriteForwardFiles } from "../ports.js";
 import { kindOf } from "./kind.js";
@@ -39,9 +44,18 @@ export interface ForwardedView {
   readonly refusal: string | null;
 }
 
-export function useForwarded(plan: WriteForwardFiles | null, locked: boolean): ForwardedView {
+export function useForwarded(
+  plan: WriteForwardFiles | null,
+  locked: boolean,
+  messageId: string | null,
+): ForwardedView {
   const t = useText("write");
   const { size } = useWriteBeside();
+  const files = useContext(DoorsContext)?.files;
+  const usePdf = useContext(PdfLookContext);
+  const hold = files?.hold;
+  const original = plan === null ? null : messageId;
+  useEffect(() => (original && hold ? hold(original) : undefined), [original, hold]);
   if (plan === null) return { forwarded: undefined, refusal: null };
   const { rows, line, refusal } = plan.plan;
   const said = plan.said && refusal !== null ? (forwardWords(t, refusal, size) ?? null) : null;
@@ -50,27 +64,43 @@ export function useForwarded(plan: WriteForwardFiles | null, locked: boolean): F
       ? forwardWords(t, line, size)
       : undefined;
   if (rows.length === 0 && summary === undefined) return { forwarded: undefined, refusal: said };
+  const list = original && files ? files.itemsOf(original, { includeInlineParts: true }) : null;
+  const previewable = new Map(
+    list?.state === "ready"
+      ? list.items
+          .filter((item) => {
+            const kind = fileLookOf(item.mimeType);
+            return kind === "image" || kind === "text" || (kind === "pdf" && usePdf !== null);
+          })
+          .map((item) => [item.id, item])
+      : [],
+  );
   return {
     forwarded: {
       heading: t("forwarded.head"),
       files: (
         <Files summary={summary}>
-          {rows.map((row) => (
-            <ForwardedTile
-              key={row.id}
-              kind={kindOf(row.filename)}
-              name={row.inline ? t("forwarded.embedded", { filename: row.filename }) : row.filename}
-              size={size(row.sizeBytes)}
-              off={
-                row.removable && !locked
-                  ? {
-                      label: t("files.remove", { filename: row.filename }),
-                      onPress: () => plan.onRemove(row.id),
-                    }
-                  : undefined
-              }
-            />
-          ))}
+          {rows.map((row) => {
+            const item = previewable.get(row.id);
+            return (
+              <ForwardedTile
+                key={`${original}:${row.id}`}
+                preview={original && files && item ? { messageId: original, item, files } : undefined}
+                usePdf={usePdf}
+                kind={kindOf(row.filename)}
+                name={row.inline ? t("forwarded.embedded", { filename: row.filename }) : row.filename}
+                size={size(row.sizeBytes)}
+                off={
+                  row.removable && !locked
+                    ? {
+                        label: t("files.remove", { filename: row.filename }),
+                        onPress: () => plan.onRemove(row.id),
+                      }
+                    : undefined
+                }
+              />
+            );
+          })}
         </Files>
       ),
     },
@@ -78,19 +108,49 @@ export function useForwarded(plan: WriteForwardFiles | null, locked: boolean): F
   };
 }
 
-function ForwardedTile({ off, ...props }: FileTileProps) {
+function ForwardedTile({
+  off,
+  preview,
+  usePdf,
+  ...props
+}: FileTileProps & {
+  preview?: { messageId: string; item: ReaderFile; files: ReaderFiles };
+  usePdf: React.ContextType<typeof PdfLookContext>;
+}) {
+  const t = useText("attachments");
   const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const remove = off?.onPress;
+  const label = preview ? t("preview", { name: preview.item.filename }) : undefined;
   return (
     <>
-      <FileTile {...props} off={off} onMenu={remove ? (at, anchor) => setMenu({ at, anchor }) : undefined} />
-      {off && remove && menu ? (
+      <FileTile
+        {...props}
+        off={off}
+        main={label ? { label, onPress: (event) => setAnchor(event.currentTarget) } : undefined}
+        onMenu={label || remove ? (at, anchor) => setMenu({ at, anchor }) : undefined}
+      />
+      {menu && (label || remove) ? (
         <MailRowMenu
           portal
           target={menu}
           label={props.name}
           onClose={() => setMenu(null)}
-          items={[{ label: off.label, icon: "x", onPress: remove }]}
+          items={[
+            ...(label ? [{ label, icon: "clip" as const, onPress: () => setAnchor(menu.anchor) }] : []),
+            ...(off && remove ? [{ label: off.label, icon: "x" as const, onPress: remove }] : []),
+          ]}
+        />
+      ) : null}
+      {preview && anchor ? (
+        <LetterPreview
+          messageId={preview.messageId}
+          items={[preview.item]}
+          activeId={preview.item.id}
+          files={preview.files}
+          usePdf={usePdf}
+          close={() => setAnchor(null)}
+          returnFocus={() => anchor}
         />
       ) : null}
     </>

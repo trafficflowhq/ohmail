@@ -8,7 +8,7 @@
  * a module those trees do not have.
  */
 
-import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
+import type { MailboxProbe } from "@ohmail/app-logic/mail-state/mail-state-binding";
 import { retryingBridgeFetch } from "./bridge-fetch.js";
 import { readMailboxFactsVia, readSearchMailboxTotalVia } from "./mailbox-facts-wire.js";
 
@@ -17,9 +17,7 @@ import { readMailboxFactsVia, readSearchMailboxTotalVia } from "./mailbox-facts-
  * `?counts=1`: the shell asks for it only while a mailbox's first import is unstamped, because
  * that is the only sentence whose numerator the renderer's windowed mirror cannot supply.
  */
-export async function readMailboxFacts(opts: { counts?: boolean } = {}): Promise<MailboxFacts[]> {
-  return readMailboxFactsVia(retryingBridgeFetch, opts);
-}
+export const readMailboxFacts: MailboxProbe = (opts) => readMailboxFactsVia(retryingBridgeFetch, opts);
 
 export function readSearchMailboxTotal(): Promise<number | null> {
   return readSearchMailboxTotalVia(retryingBridgeFetch);

@@ -4,7 +4,7 @@ import { MailRow } from "../place-list/MailRowMenu.js";
  * Discard (one press, with Undo). A row that holds a send nobody could confirm says so on its row; its two answers
  * stand in the reading column when it is open. Opening a row is the door's: a reply as that reply, else the composer.
  */
-import { useContext, useRef } from "react";
+import { useContext, useMemo, useRef } from "react";
 import { useListWindow } from "@ohmail/app-logic/lists";
 import type { EngineDraft } from "@ohmail/wire";
 import { heldSentence, isHeld, useDraftsModel, type DraftsModel } from "@ohmail/app-logic/drafts";
@@ -18,7 +18,7 @@ import { useWritingIfMounted } from "../write/above.js";
 import type { Writing } from "../write/ports.js";
 import { letterDiscardHeld } from "../write/verbs/Verbs.js";
 import { DraftOpenedAtContext } from "./DraftsAbove.js";
-import { recipientsOf, refusalKey } from "./words.js";
+import { draftVersionDetails, recipientsOf, refusalKey, type VersionDetails } from "./words.js";
 import "./scheduled.css";
 import "./list.css";
 
@@ -43,6 +43,7 @@ export function DraftsList({ route, plan }: PaneProps) {
       : undefined;
   const unsavedCount = unsaved ? 1 : 0;
   const draftCount = model.drafts.length + unsavedCount;
+  const versions = useMemo(() => draftVersionDetails(model.drafts), [model.drafts]);
   const count = draftCount + model.scheduled.length;
   const scroller = useRef<HTMLDivElement>(null);
   const appointments = model.scheduled.length;
@@ -106,6 +107,7 @@ export function DraftsList({ route, plan }: PaneProps) {
                 d={d}
                 model={model}
                 t={t}
+                version={versions.get(d.id)}
                 open={openDraft === d.id}
                 discard={
                   boundDraft === d.id
@@ -195,6 +197,7 @@ function CurrentDraft({
         when={when}
         open
         own={discard}
+        touchMenu
         menuItems={
           discard?.onPress
             ? () => [{ label: discard.label, icon: "trash", onPress: discard.onPress! }]
@@ -252,6 +255,7 @@ function ScheduledRow({
 
 function DraftRow({
   d,
+  version,
   model,
   t,
   open,
@@ -261,6 +265,7 @@ function DraftRow({
   discard,
 }: {
   d: EngineDraft;
+  version?: VersionDetails;
   model: DraftsModel;
   t: Text;
   open: boolean;
@@ -271,6 +276,11 @@ function DraftRow({
 }) {
   const to = recipientsOf(d);
   const subject = d.subject.trim() || t("noSubject");
+  const files = version?.files;
+  const filesNote = files?.length
+    ? t("versionFiles", { files: files.map((file) => `“${file}”`).join(", ") })
+    : files && t("versionNoFiles");
+  const difference = [filesNote, version?.excerpt].filter(Boolean).join(" ");
   const waits = model.door.waiting.has(d.id);
   const held = isHeld(model.door, d);
   const reply = model.door.repliesHere(d);
@@ -293,10 +303,12 @@ function DraftRow({
         sign={reply ? "reply" : "drafts"}
         labels={held ? [t("heldLabel")] : reply ? [t("isReply")] : undefined}
         subject={subject}
-        preview={(held ? d.body : (state ?? d.body)) ?? undefined}
+        preview={(held ? d.body : (state ?? (difference || d.body))) ?? undefined}
+        previewWrap={difference !== "" && state === null}
         when={model.stamp(d.updatedAt)}
         open={open}
         own={discard}
+        touchMenu
         menuItems={
           discard?.onPress
             ? () => [{ label: discard.label, icon: "trash", onPress: discard.onPress! }]
@@ -304,7 +316,9 @@ function DraftRow({
         }
         onOpen={() => model.door.open(d)}
         listing={{
-          name: `${to || t("noRecipient")}: ${subject}`,
+          name: difference
+            ? `${to || t("noRecipient")}: ${subject}, ${difference}`
+            : `${to || t("noRecipient")}: ${subject}`,
           spoken: [held ? t("heldLabel") : reply ? t("isReply") : null, state].filter(Boolean).join(", "),
           selected: open,
           place: { at: position, of: count },

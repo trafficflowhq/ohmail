@@ -22,6 +22,7 @@
     "@ohmail/organizer": "*"
   },
   "devDependencies": {
+    "@ohmail/app": "*",
     "@ohmail/client-engine": "*"
   }
 }

@@ -422,6 +422,23 @@ export function worldOf(at: WorldState): World {
     connections.push(connection(id, "caldav", `Workshop calendar ${i}`, null));
   }
   const events = [...OWN, ...invitations(at.state), ...addedOf(at.state)].map(event);
+  if (at.state === "crowded-day") {
+    const day = "20261110";
+    events.push(
+      ...Array.from({ length: 13 }, (_, index) =>
+        event({
+          ...OWN[0]!,
+          id: `all-day-${index}`,
+          title: `All-day item ${index + 1}`,
+          day,
+          allDay: true,
+        }),
+      ),
+      event({ ...OWN[0]!, id: "early-visit", title: "Early visit", day, from: "07:00", to: "08:00" }),
+      event({ ...OWN[0]!, id: "timed-visit", title: "Timed visit", day, from: "09:00", to: "10:00" }),
+      event({ ...OWN[0]!, id: "late-visit", title: "Late visit", day, from: "16:00", to: "17:00" }),
+    );
+  }
   if (at.state === "long-title") {
     events.push(
       event({

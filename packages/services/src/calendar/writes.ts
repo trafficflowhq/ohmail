@@ -745,9 +745,13 @@ async function reconcileOutlookReply(
     const payload = parseWritePayload(row.payload);
     if (payload?.act.kind !== "calendar_event_answer") continue;
     const prior = payload.act;
+    const priorAt = prior.scope.kind === "occurrence" ? prior.scope.at : null;
+    if (row.refusal === "answer_changed") {
+      if (priorAt === at) break;
+      continue;
+    }
     const dispatch = payload.answerDispatch;
     const unresolved = outlookReplyMayHaveDispatched(payload, row) || payload.resendsReply === true;
-    const priorAt = prior.scope.kind === "occurrence" ? prior.scope.at : null;
     if (priorAt !== at) {
       // A dispatched whole-series reply can supersede an earlier choice for this day.
       if (at !== null && priorAt === null && unresolved) break;
@@ -1344,14 +1348,14 @@ async function heldWrite(tx: Tx, accountId: string, writeId: string, holdEvent =
 }
 
 /**
- * Was this refused write refused for the copy it was made on (`version_stale`), itself or through
+ * Was this write refused for the copy it was made on, itself or through
  * the write it waited for? Such a change is never sent again: its row's version is the one it was
  * refused against, or (refused at the door) one the device never held.
  */
 async function refusedForItsCopy(tx: Tx, accountId: string, row: Pick<WriteRowHeld, "refusal" | "payload">): Promise<boolean> {
   let at = row;
   for (let hops = 0; hops <= L.openPerEvent; hops++) {
-    if (at.refusal === "version_stale") return true;
+    if (at.refusal === "version_stale" || at.refusal === "answer_changed") return true;
     const after = at.refusal === "earlier_refused" ? parseWritePayload(at.payload)?.after ?? null : null;
     if (after === null) return false;
     const [prev] = await tx.select({ refusal: calWrites.refusal, payload: calWrites.payload }).from(calWrites)
@@ -1439,7 +1443,7 @@ async function resendOutlookReply(
   }
   const payload = parseWritePayload(row.payload);
   const act = payload?.act;
-  if (!payload || row.state !== "refused" || act?.kind !== "calendar_event_answer" ||
+  if (!payload || row.state !== "refused" || row.refusal === "answer_changed" || act?.kind !== "calendar_event_answer" ||
     (act.eventId !== row.eventId && act.eventId !== payload.exception?.id) ||
     !(payload.resendsReply || row.refusal === "answer_unconfirmed" && outlookReplyMayHaveDispatched(payload, row))) throw unavailable();
   const event = await holdEventCopy(tx, accountId, row.calendarId, eq(calEvents.id, row.eventId));

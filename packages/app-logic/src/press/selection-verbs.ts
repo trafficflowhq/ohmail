@@ -133,11 +133,19 @@ function releaseSet(cx: VerbContext, ids: string[]): boolean {
 }
 
 /** Answer later, Park and Resurface over a set: each row whole in the Ohbox (our reply too), else the letter alone. */
-function pileSet(cx: VerbContext, action: "later" | "aside" | "resurface", ids: string[]): boolean {
+function pileSet(
+  cx: VerbContext,
+  action: "later" | "aside" | "resurface",
+  ids: string[],
+  resurfaceAt?: string,
+): boolean {
   const { t, nowAt, pileSetFor } = cx;
   const state = action === "later" ? "reply_later" : action === "aside" ? "set_aside" : "bubbled_up";
   // The same default the single-message verb uses: the picker's first dated preset, at the account's own hour.
-  const when = action === "resurface" ? tomorrowAt(nowAt(), cx.consent.resurfaceTime, cx.zone).iso : null;
+  const when =
+    action === "resurface"
+      ? (resurfaceAt ?? tomorrowAt(nowAt(), cx.consent.resurfaceTime, cx.zone).iso)
+      : null;
   const subjects =
     !cx.offOhbox && pileSetFor
       ? [...new Set(ids.flatMap((id) => pileSetFor(id, true)))]
@@ -257,7 +265,8 @@ export function runBulkAction(
   }
   if (action === "read" || action === "unread") return markSet(cx, action === "unread", ids, options?.via);
   if (action === "done") return releaseSet(cx, ids);
-  if (action === "later" || action === "aside" || action === "resurface") return pileSet(cx, action, ids);
+  if (action === "later" || action === "aside" || action === "resurface")
+    return pileSet(cx, action, ids, options?.resurfaceAt);
   return pressMoveSet(cx, action.slice("move:".length) as OhmailView, ids, {
     conversationIds: options?.conversationIds,
   });

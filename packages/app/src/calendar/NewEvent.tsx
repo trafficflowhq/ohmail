@@ -71,9 +71,9 @@ export function NewEvent(props: Props) {
   const current = useWindowHost()?.current;
   const { route } = useFrame();
   // The window keeps its letter ID, but only the launch form uses it.
-  if (current?.kind === "cal" && current.id && route.words.from === "letter")
-    return <EventFromLetter {...props} id={current.id} />;
-  return <EventForm {...props} />;
+  const detachedLetter = current?.kind === "cal" && route.words.from === "letter" ? current.id : undefined;
+  const letter = route.words.letter ?? detachedLetter;
+  return letter ? <EventFromLetter key={letter} {...props} id={letter} /> : <EventForm {...props} />;
 }
 
 function EventFromLetter({ id, ...props }: Props & { id: string }) {
@@ -91,15 +91,16 @@ function EventFromLetter({ id, ...props }: Props & { id: string }) {
     letter && letter.sensitivity?.sensitive !== true && !isProtected(letter)
       ? letterEventSeed(letter, own)
       : undefined;
-  return <EventForm {...props} initial={initial} />;
+  return <EventForm {...props} initial={initial} sourceLetter={id} />;
 }
 
-function EventForm(props: Props & { initial?: CalendarDraftSeed }) {
+function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: string }) {
   const { port, now, calendars, tones, connections, preferred, onPreview, initial } = props;
   const t = useText("calendar");
   const e = useText("event");
   const zone = useTimeZone();
-  const { seed, written, setDraft, chosen, choose, recovered } = useNewDraft(port, now, zone, initial?.title);
+  const draftState = useNewDraft(port, now, zone, initial?.title, props.sourceLetter);
+  const { seed, written, setDraft, chosen, choose, recovered, clear } = draftState;
   const invitation = useDraftInvitation(seed.current?.guests ?? initial?.guests ?? []);
   const today = isoOfDay(now.day);
   const parsed = useMemo(() => readDraftEntry(written, today), [written, today]);
@@ -111,7 +112,7 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed }) {
   const tone = target ? (tones.get(target.id) ?? "neutral") : null;
   const readOnly = draftCalendarIsReadOnly(calendars, connections, chosen ?? preferred, !choices.length);
   const card = useRef<HTMLDivElement>(null);
-  const created = useCreateEvent(port, card);
+  const created = useCreateEvent(port, card, clear);
   const { eventId, create, close, request, committed, busy, failure, setFailure } = created;
   const input = useNewDraftPreview(
     { port, draft, target: busy ? undefined : target, zone, tone, eventId },
@@ -135,8 +136,7 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed }) {
   const inviteesRefused = recovered?.calendar === target?.id && recovered?.inviteesRefused;
   const canInvite = !!target && (provider !== "caldav" || target.autoSchedule === true) && !inviteesRefused;
   const selected = canInvite ? invitation.selected : [];
-  const hasGuests = Boolean(draft.invitees?.length || invitation.selected.length);
-  const saveWithoutGuests = !canInvite && hasGuests;
+  const saveWithoutGuests = !canInvite && Boolean(draft.invitees?.length || invitation.selected.length);
   const proposedGuest = useQuickGuest(canInvite ? parsed?.guest : undefined, draft, selected, change);
   const { formDraft, extraAlert, callNotSupported, ready, refused } = draftLimits(
     draft,

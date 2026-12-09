@@ -43,7 +43,6 @@ import { deviceNoun, setPadDevice } from "../src/i18n/device";
 import { Copy } from "../src/copy";
 import { EN } from "../src/copy.en";
 import { DE } from "../src/copy.de";
-import { wakeSentence } from "../src/ui/wake-sentence";
 
 const src = (rel: string): string => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
@@ -55,7 +54,6 @@ describe("a sheet's room starts under the status bar (R4-08)", () => {
   it("both keyboard-carrying sheets are laid in it — the reply composer and the Sheet that avoids the keyboard", () => {
     expect(src("../src/ui/Sheet.tsx")).toContain("return sheetRoom(insets.top, keyboardLift, ");
     for (const [f, lift] of [
-      ["../src/ui/MessageActions.tsx", "composerKeyboardLift"],
       ["../src/ui/Sheet.tsx", "keyboardLift"],
     ] as const) {
       expect(src(f).split(`const room = useSheetRoom(${lift});`), f).toHaveLength(2);
@@ -127,15 +125,3 @@ describe("an iPad's sentences name an iPad (R3-03)", () => {
   });
 });
 
-describe("iOS names no push distributor (R3-04)", () => {
-  it("the no-distributor state says what iOS does, and Android keeps its sentence", () => {
-    const ios = wakeSentence({ k: "no_distributor" }, "ios");
-    expect(ios).toBe(Copy.wakeNoPushIos);
-    expect(ios).not.toMatch(/UnifiedPush|distributor/i);
-    expect(wakeSentence({ k: "no_distributor" }, "android")).toBe(Copy.wakeNoDistributor);
-    expect(DE.wakeNoPushIos).not.toMatch(/UnifiedPush|Verteiler/);
-  });
-  it("Settings renders it with the platform it runs on", () => {
-    expect(src("../app/settings.tsx")).toContain("{wakeSentence(wake.state, Platform.OS)}");
-  });
-});

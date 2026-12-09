@@ -1,0 +1,101 @@
+import type { SenderReasonCode } from "@ohmail/wire";
+import { canonicalDestination, type Destination } from "./types.js";
+import { CLASSIFY_DESTINATIONS, rationaleHoldsAtGate } from "./classify-prompt.js";
+import type { OhboxPolicy } from "./rules.js";
+import type { CheckedSuggestion, SenderSignals } from "./sender-check.js";
+
+/** Choose the Screener disposition from the classifier's verdict and the account's posture. */
+/** The bulk-actionable reading of one verdict. See {@link SCREEN_DISPOSITION} for `hold`. */
+export type ScreenDecision = "yes" | "no" | "hold";
+
+/**
+ * WHAT EACH ROUTING DESTINATION MEANS TO THE SCREENER. `Record<Destination, …>`, NOT a lookup
+ * with a default, because the default is what broke: adding a folder to `Destination` without
+ * deciding what it means for a stranger at the gate is now a COMPILE error, not a silent "yes".
+ * This replaces a DENYLIST answering `false` (⇒ admit) for everything unnamed — and
+ * `ohmail/Screener` was unnamed, though the taxonomy DEFINES it as right for a first-contact
+ * sender; with "Apply all" that is a consent gate granting consent in bulk. A denylist is the
+ * wrong shape for a question whose safe answer is "don't act".
+ */
+export const SCREEN_DISPOSITION: Record<Destination, ScreenDecision> = {
+  "INBOX": "yes",
+  "ohmail/News": "yes",         // posture may tighten this to "no" — see suggestionDecision
+  "ohmail/Receipts": "yes",     // idem
+  "ohmail/Screened": "no",
+  "ohmail/Quarantine": "no",
+  // NOT "no". The model declined to place this sender, it did not decline the sender. Turning that
+  // into a decline would auto-screen-out real first-contact people on the same bulk control that
+  // used to auto-admit them — a different wrong answer, not a fix.
+  "ohmail/Screener": "hold",
+};
+
+/**
+ * The Yes/No/Hold reading of a classifier verdict UNDER THE ACCOUNT'S OHBOX POSTURE — every
+ * reader goes through here, so a suggestion cannot read one way fresh, another on the next page
+ * load, and a third in a client's mirror. "hold" is advice with no action. POSTURE TIGHTENS
+ * "YES": under `people_only` a first-contact sender filed into `ohmail/Reads`/`ohmail/Receipts`
+ * reads "no". THE RATIONALE IS CROSS-CHECKED: prose concluding "hold at the Screener" beside a
+ * `destination` past the gate downgrades to "hold" (`rationaleHoldsAtGate`). Total over strings,
+ * not over the union: it reads a `text` column a past version may have written — an unrecognised
+ * label becomes the gate, which is `hold`, never a guess.
+ */
+export function suggestionDecision(
+  destination: string, spam: boolean, rationale: string, ohboxPolicy: OhboxPolicy,
+): ScreenDecision {
+  // Spam is the model's own hard "no" and outranks everything, including the label.
+  if (spam) return "no";
+  // Stored or cached suggestions can predate the 0.22 rename: one spelling before the table.
+  const dest = canonicalDestination(destination);
+  const disposition = SCREEN_DISPOSITION[dest as Destination] ?? "hold";
+  if (disposition !== "yes") return disposition;
+  if (rationaleHoldsAtGate(rationale)) return "hold";
+  if (ohboxPolicy === "people_only"
+    && (dest === "ohmail/News" || dest === "ohmail/Receipts")) return "no";
+  return "yes";
+}
+
+/**
+ * ONE stored row, read as advice — the decision AND the answer the decision collapses. The
+ * shared-ness makes a change here retroactive: stored rows re-read through it with no backfill.
+ * `destination` is normalised against the taxonomy for the reason {@link suggestionDecision} is
+ * total over strings; an unrecognised label becomes the gate.
+ */
+export function suggestionAdvice(
+  destination: string, spam: boolean, rationale: string, ohboxPolicy: OhboxPolicy,
+): { decision: ScreenDecision; destination: Destination; spam: boolean } {
+  const dest: Destination = CLASSIFY_DESTINATIONS.includes(destination as Destination)
+    ? (destination as Destination)
+    : "ohmail/Screener";
+  return {
+    decision: suggestionDecision(dest, spam, rationale, ohboxPolicy),
+    destination: dest,
+    spam: spam === true,
+  };
+}
+
+/**
+ * THE REASON'S OWN WORDS — ohmail's, never the sender's: the brand comes out of the curated
+ * dictionary and the count out of the set we just measured, so a surface may render both.
+ * Built in one place because three paths emit them and a second spelling is a second answer.
+ */
+export function reasonDetail(signals: SenderSignals, reason = signals.reasonCode): { reasonBrand?: string; reasonCount?: number } {
+  if (reason === "impersonation" && signals.impersonation) {
+    return { reasonBrand: signals.impersonation.brand };
+  }
+  if (reason === "campaign" && signals.campaign) {
+    return { reasonCount: signals.campaign.count };
+  }
+  return {};
+}
+
+/** Choose the purchase's presentation once, alongside the verdict and its filing reason. */
+export function screenerAdviceSnapshot(verdict: CheckedSuggestion, signals: SenderSignals, policy: OhboxPolicy): {
+  decision: ScreenDecision; destination: Destination; spam: boolean; confidence: number;
+  reasonCode?: SenderReasonCode; reasonBrand?: string; reasonCount?: number;
+} {
+  return {
+    ...suggestionAdvice(verdict.destination, verdict.spam, verdict.rationale, policy),
+    confidence: verdict.confidence,
+    ...(verdict.reasonCode ? { reasonCode: verdict.reasonCode, ...reasonDetail(signals, verdict.reasonCode) } : {}),
+  };
+}

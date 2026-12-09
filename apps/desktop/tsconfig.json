@@ -207,6 +207,7 @@
          `packages/services/src/search-service.ts`, which is the whole point: the desktop's own
          search and the hosted archive apply ONE tier rule and one ordering. */
       "@trafficflow/core/search-rank": ["../../packages/core/src/search-rank.ts"],
+      "@trafficflow/core/consent-placement": ["../../packages/core/src/consent-placement.ts"],
       /* The pairing link's grammar — the SIXTH admitted leaf, and it arrived with this line for
          the reason the fourth and fifth did. It moved OUT of `packages/client-engine` into core
          because a third graph parses these links now: `apps/sidecar`, whose client door pastes a

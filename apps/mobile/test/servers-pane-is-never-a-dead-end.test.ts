@@ -23,7 +23,7 @@ const scene = vi.hoisted(() => ({
   deps: null as unknown,
   connects: [] as string[],
   /* A case's own connect; without one the launch's connect is held open. */
-  connect: null as null | ((id: string) => Promise<unknown>),
+  connect: null as null | ((id: string) => Promise<ShellOutcome>),
   /* The system Back's listeners, newest first answering, as React Native runs them. */
   backs: [] as (() => boolean)[],
   focused: true,
@@ -32,6 +32,7 @@ const scene = vi.hoisted(() => ({
   path: "/servers",
 }));
 
+/* The old screens' own pane, as they still run where a build carries them: held on that surface until they go. */
 vi.mock("react-native", async () => ({
   ...(await import("./_rendered-dom")).rnDom,
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
@@ -72,7 +73,7 @@ vi.mock("../src/engine/native", () => ({ nativeEngineDeps: () => scene.deps }));
 vi.mock("../src/net/pairing", async (original) => ({
   ...((await original()) as object),
   /* The launch's connect is recorded and held open: what is asserted is which row the launch opens. */
-  connectProfileById: (_env: unknown, id: string) => {
+  connectShellById: (_env: unknown, id: string) => {
     scene.connects.push(id);
     return scene.connect?.(id) ?? new Promise(() => undefined);
   },
@@ -104,20 +105,10 @@ vi.mock("../src/ui/scaffold/plan", async (original) => ({
   railHome: () => ({ top: 0, bottom: 0, x: 0, width: 62 }),
 }));
 /* The rail's buttons, pressable by label. */
-vi.mock("../src/ui/glass", () => ({
-  GlassRail: (p: { groups: { id: string; label: string; onPress: () => void }[][] }) =>
-    h("div", null, p.groups.flat().map((a) => h("button", { key: a.id, "data-button": a.label, onClick: a.onPress }, a.label))),
-}));
-vi.mock("../src/state/world", () => ({
-  useWorld: () => ({ ohbox: { unread: 0 }, screener: { waiting: [] }, reads: { newCount: 0 }, receipts: { newCount: 0 } }),
-}));
 vi.mock("../src/ui/Icon", () => ({ Icon: () => null }));
-vi.mock("../src/ui/Doors", () => ({ Doors: () => null }));
 vi.mock("../src/i18n/LocaleProvider", () => ({ useLocale: () => "en" }));
 vi.mock("../src/ui/ErrorBoundary", () => ({ SurfaceBoundary: (p: { children?: ReactNode }) => p.children }));
 
-import ServersScreen from "../app/servers";
-import { NavRail } from "../src/ui/nav-rail";
 import { NavDrawnContext } from "../src/ui/nav-drawn";
 import { EN } from "../src/copy.en";
 import { LOCAL_ENGINE_ORIGIN, type MobileEngineDeps } from "../src/engine/boot";
@@ -127,7 +118,7 @@ import {
 } from "../src/engine/organizer-session";
 import { openStandaloneMailbox, type StandaloneEngine } from "../src/engine/standalone-door";
 import { ConnectionProvider, useConnection, type Connection, type ConnectionState } from "../src/net/connection";
-import { connectProfile, forgetProfile, type PairingEnv } from "../src/net/pairing";
+import { forgetProfile, type PairingEnv, type ShellOutcome } from "../src/net/pairing";
 import { deathRefusal } from "../src/net/session-death";
 import { refuse } from "../src/refusal";
 import { EMPTY_STANDALONE } from "../src/ui/standalone-form";
@@ -231,178 +222,6 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("Back from the pane after a pairing ended", () => {
-  for (const shape of SHAPES) {
-    it(`${shape.name}, opened from the mailbox: Back opens this phone's own mailbox`, async () => {
-      const phone = await phoneAfterThePairingEnded({ ownMailbox: true, remove: shape.remove });
-      const switches = connection(shape.state, phone.rows, phone.activeId);
-      scene.stack.push("/", "/servers");
-      const view = mount(h(ServersScreen));
-      const label = shape === REVOKE ? EN.ohbox : EN.back;
-      await pressBack(view.el, label);
-      expect({ switches, at: scene.stack.at(-1), backs: view.el.querySelectorAll(`[data-button="${label}"]`).length })
-        .toEqual({ switches: [phone.here!.id], at: "/", backs: 1 });
-      view.unmount();
-    });
-
-    it(`${shape.name}, landed on with no stack: the same Back`, async () => {
-      const phone = await phoneAfterThePairingEnded({ ownMailbox: true, remove: shape.remove });
-      const switches = connection(shape.state, phone.rows, phone.activeId);
-      scene.stack.push("/servers");
-      const view = mount(h(ServersScreen));
-      await pressBack(view.el, shape === REVOKE ? EN.ohbox : EN.back);
-      expect({ switches, at: scene.stack.at(-1) }).toEqual({ switches: [phone.here!.id], at: "/" });
-      view.unmount();
-    });
-  }
-
-  it("with no mailbox of its own, Back goes to the first-run door", async () => {
-    const phone = await phoneAfterThePairingEnded({ ownMailbox: false, remove: REVOKE.remove });
-    const switches = connection(REVOKE.state, phone.rows, phone.activeId);
-    scene.stack.push("/", "/servers");
-    const view = mount(h(ServersScreen));
-    await pressBack(view.el);
-    expect({ switches, stack: scene.stack }).toEqual({ switches: [], stack: ["/", "/welcome"] });
-    view.unmount();
-  });
-
-  it("with no mailbox of its own but another pairing left, Back opens that pairing", async () => {
-    const phone = await phoneAfterThePairingEnded({ ownMailbox: false, another: true, remove: REVOKE.remove });
-    for (const start of [["/", "/servers"], ["/servers"]]) {
-      const switches = connection(REVOKE.state, phone.rows, phone.activeId);
-      scene.stack.splice(0, scene.stack.length, ...start);
-      const view = mount(h(ServersScreen));
-      await pressBack(view.el, EN.ohbox);
-      expect({ switches, at: scene.stack.at(-1) }).toEqual({ switches: [phone.other!.id], at: "/" });
-      view.unmount();
-    }
-  });
-
-  it("Disconnect on the only pairing: Back reconnects it, never the first-run door", async () => {
-    const phone = await phoneAfterThePairingEnded({ ownMailbox: false, remove: null });
-    const switches = connection({ k: "idle" }, phone.rows, phone.paired.id);
-    scene.stack.push("/", "/settings", "/servers");
-    const view = mount(h(ServersScreen));
-    await pressBack(view.el);
-    expect({ switches, stack: scene.stack }).toEqual({ switches: [phone.paired.id], stack: ["/", "/settings", "/"] });
-    view.unmount();
-  });
-
-  it("a switch the pairing refuses keeps the pane", async () => {
-    const phone = await phoneAfterThePairingEnded({ ownMailbox: false, remove: null });
-    const switches = connection({ k: "idle" }, phone.rows, phone.paired.id);
-    (scene.conn as { switchTo: unknown }).switchTo = async (id: string) => { switches.push(id); return { ok: false, reason: deathRefusal("revoked") }; };
-    scene.stack.push("/servers");
-    const view = mount(h(ServersScreen));
-    await pressBack(view.el);
-    expect({ switches, stack: scene.stack }).toEqual({ switches: [phone.paired.id], stack: ["/servers"] });
-    view.unmount();
-  });
-
-  it("the only pairing left lost its credential: Back skips it for the first-run door", async () => {
-    const phone = await phoneAfterThePairingEnded({ ownMailbox: false, remove: null });
-    const ended = phone.rows.map((r) => ({ ...r, refreshToken: null }));
-    const switches = connection(REVOKE.state, ended, phone.paired.id);
-    scene.stack.push("/servers");
-    const view = mount(h(ServersScreen));
-    await pressBack(view.el);
-    expect({ switches, stack: scene.stack }).toEqual({ switches: [], stack: ["/welcome"] });
-    view.unmount();
-  });
-
-  it("a pairing that lost its credential is passed over for one that keeps it, the active mark too", async () => {
-    const phone = await phoneAfterThePairingEnded({ ownMailbox: false, another: true, remove: null });
-    const rows = phone.rows.map((r) => (r.id === phone.paired.id ? { ...r, refreshToken: null } : r));
-    const switches = connection(REVOKE.state, rows, phone.paired.id);
-    scene.stack.push("/servers");
-    const view = mount(h(ServersScreen));
-    await pressBack(view.el, EN.ohbox);
-    expect({ switches, at: scene.stack.at(-1) }).toEqual({ switches: [phone.other!.id], at: "/" });
-    view.unmount();
-  });
-
-  for (const shape of SHAPES) {
-    it(`${shape.name}: Android's system Back runs the same way out, from the mailbox and with no stack`, async () => {
-      const phone = await phoneAfterThePairingEnded({ ownMailbox: true, remove: shape.remove });
-      for (const start of [["/", "/servers"], ["/servers"]]) {
-        const switches = connection(shape.state, phone.rows, phone.activeId);
-        scene.stack.splice(0, scene.stack.length, ...start);
-        const view = mount(h(ServersScreen));
-        const taken = await systemBack();
-        expect({ taken, switches, at: scene.stack.at(-1) }).toEqual({ taken: true, switches: [phone.here!.id], at: "/" });
-        view.unmount();
-      }
-    });
-  }
-
-  it("a held pane takes iOS's edge swipe away (it would pop into the same redirect); a live one keeps it", async () => {
-    const phone = await phoneAfterThePairingEnded({ ownMailbox: true, remove: REVOKE.remove });
-    connection(REVOKE.state, phone.rows, phone.activeId);
-    scene.stack.push("/", "/servers");
-    const held = mount(h(ServersScreen));
-    expect(scene.options?.gestureEnabled).toBe(false);
-    held.unmount();
-    connection({ k: "live", session: { profile: phone.here!, engine: QUIET } } as unknown as ConnectionState, phone.rows, phone.here!.id);
-    const live = mount(h(ServersScreen));
-    expect(scene.options?.gestureEnabled).toBe(true);
-    live.unmount();
-  });
-
-  it("CONTROL: the system Back is the screen in front's: a pane under another screen, or a live one, leaves it to the stack", async () => {
-    const phone = await phoneAfterThePairingEnded({ ownMailbox: true, remove: REVOKE.remove });
-    const switches = connection(REVOKE.state, phone.rows, phone.activeId);
-    scene.focused = false;
-    scene.stack.push("/servers", "/scan");
-    const under = mount(h(ServersScreen));
-    expect({ taken: await systemBack(), switches, stack: scene.stack }).toEqual({ taken: false, switches: [], stack: ["/servers"] });
-    under.unmount();
-    scene.focused = true;
-    connection({ k: "live", session: { profile: phone.here!, engine: QUIET } } as unknown as ConnectionState, phone.rows, phone.here!.id);
-    scene.stack.splice(0, scene.stack.length, "/", "/servers");
-    const live = mount(h(ServersScreen));
-    expect({ taken: await systemBack(), stack: scene.stack }).toEqual({ taken: false, stack: ["/"] });
-    live.unmount();
-  });
-
-  it("on a rail posture a held pane shows one Back, and it is the way out", async () => {
-    const phone = await phoneAfterThePairingEnded({ ownMailbox: true, remove: REVOKE.remove });
-    const switches = connection(REVOKE.state, phone.rows, phone.activeId);
-    scene.nav = "rail";
-    scene.stack.push("/", "/servers");
-    const c = scene.conn as { state: ConnectionState; profiles: ServerProfile[] };
-    /* The root's own frame: the drawn flag as the root derives it (`app/_layout.tsx`), the pane and the rail beside it. */
-    const view = mount(h(NavDrawnContext.Provider, { value: navDrawnFor(c.state, c.profiles.length) }, h(ServersScreen), h(NavRail)));
-    expect(view.el.querySelectorAll(`[data-button="${EN.ohbox}"]`).length).toBe(1);
-    expect(view.el.querySelectorAll(`[data-button="${EN.back}"]`).length).toBe(0);
-    await pressBack(view.el, EN.ohbox);
-    expect({ switches, at: scene.stack.at(-1) }).toEqual({ switches: [phone.here!.id], at: "/" });
-    view.unmount();
-  });
-
-  it("CONTROL: on a rail posture with a mailbox open the rail carries Back and the bar yields it", async () => {
-    const phone = await phoneAfterThePairingEnded({ ownMailbox: true, remove: FORGET.remove });
-    const live = { k: "live", session: { profile: phone.here!, engine: QUIET } } as unknown as ConnectionState;
-    connection(live, phone.rows, phone.here!.id);
-    scene.nav = "rail";
-    scene.stack.push("/", "/servers");
-    const view = mount(h(NavDrawnContext.Provider, { value: navDrawnFor(live, phone.rows.length) }, h(ServersScreen), h(NavRail)));
-    expect(view.el.querySelectorAll(`[data-button="${EN.back}"]`).length).toBe(1);
-    await pressBack(view.el);
-    expect(scene.stack).toEqual(["/"]);
-    view.unmount();
-  });
-
-  it("CONTROL: with a mailbox open, Back pops", async () => {
-    const phone = await phoneAfterThePairingEnded({ ownMailbox: true, remove: FORGET.remove });
-    const live = { k: "live", session: { profile: phone.here!, engine: QUIET } } as unknown as ConnectionState;
-    const switches = connection(live, phone.rows, phone.here!.id);
-    scene.stack.push("/", "/servers");
-    const view = mount(h(ServersScreen));
-    await pressBack(view.el);
-    expect({ switches, stack: scene.stack }).toEqual({ switches: [], stack: ["/"] });
-    view.unmount();
-  });
-});
 
 describe("the cold start after a pairing ended", () => {
   /** A fresh provider over the same keystore: the app's launch, read back through `useConnection`. */
@@ -493,8 +312,9 @@ describe("the way back to the kept mailbox after a Connect refused for another o
         removeEngine: async () => { throw new Error("nothing is removed here"); },
       },
     };
+    const { connectShellById } = await vi.importActual<typeof import("../src/net/pairing")>("../src/net/pairing");
     scene.connect = async (id) => id === phone.here!.id
-      ? connectProfile(env, (await profiles.list()).find((p) => p.id === id)!)
+      ? connectShellById(env, id)
       : { kind: "refused", reason: refuse("pairEnded") };
     let conn: Connection | null = null;
     function Probe() { conn = useConnection(); return null; }
@@ -547,109 +367,4 @@ describe("the way back to the kept mailbox after a Connect refused for another o
  * pull can say at once that nothing is checking. Through the real provider over a live session.
  * Watched red: the hand-over removed from `syncNow`.
  */
-describe("the sync doorbell hands its answer to a listener", () => {
-  it("the ring's own answer, once, and a button's press event in that place is no listener", async () => {
-    const phone = await phoneAfterThePairingEnded({ ownMailbox: false, remove: null });
-    scene.store = new ServerProfileStore(phone.kv);
-    scene.deps = phone.deps;
-    const ring = { requested: 1, requestedAt: "2026-11-13T12:00:00.000Z", mailboxes: [], fetching: { behind: true, since: null } };
-    let rings = 0;
-    const session = {
-      profile: phone.paired, standalone: false, bearer: null,
-      verifyIdentity: async () => ({ kind: "match" }),
-      store: { close: async () => undefined, version: () => 0 },
-      fetch: async () => new Response("{}", { status: 404 }),
-      engine: {
-        ...QUIET,
-        start: async () => undefined, syncOnce: async () => undefined,
-        requestPull: async () => { rings += 1; return ring; },
-      },
-    };
-    scene.connect = async () => ({ kind: "connected", session });
-    let conn: Connection | null = null;
-    function Probe() { conn = useConnection(); return null; }
-    const view = mount(h(ConnectionProvider, null, h(Probe)));
-    await settle();
-    expect(conn!.state.k, "premise: the launch opened the pairing").toBe("live");
-
-    const heard: unknown[] = [];
-    await act(async () => { await conn!.syncNow((answer) => heard.push(answer)); });
-    await settle();
-    expect(heard).toEqual([ring]);
-    expect(rings).toBe(1);
-
-    // The Servers screen hands `syncNow` to a button, which calls it with its press event.
-    await act(async () => { await (conn!.syncNow as unknown as (e: object) => Promise<void>)({ nativeEvent: {} }); });
-    await settle();
-    expect(rings).toBe(2);
-    expect(heard).toHaveLength(1);
-    view.unmount();
-  });
-
-  it("the drawer and list share the pending request and both wait for its answer after the drain", async () => {
-    const phone = await phoneAfterThePairingEnded({ ownMailbox: false, remove: null });
-    scene.store = new ServerProfileStore(phone.kv);
-    scene.deps = phone.deps;
-    const answer = { requested: 0, requestedAt: "2026-11-13T12:00:00.000Z", mailboxes: [] };
-    let reply!: () => void;
-    const pending = new Promise<typeof answer>((resolve) => { reply = () => resolve(answer); });
-    const requestPull = vi.fn(() => pending);
-    const syncOnce = vi.fn(async () => undefined);
-    const session = {
-      profile: phone.paired, standalone: false, bearer: null,
-      verifyIdentity: async () => ({ kind: "match" }),
-      store: { close: async () => undefined, version: () => 0 },
-      fetch: async () => new Response("{}", { status: 404 }),
-      engine: { ...QUIET, start: async () => undefined, syncOnce, requestPull },
-    };
-    scene.connect = async () => ({ kind: "connected", session });
-    let conn: Connection | null = null;
-    function Probe() { conn = useConnection(); return null; }
-    const view = mount(h(ConnectionProvider, null, h(Probe)));
-    try {
-      await settle();
-      expect(conn!.state.k, "premise: the launch opened the pairing").toBe("live");
-      const drawer = vi.fn();
-      const list = vi.fn();
-      const ended = vi.fn();
-      let first!: Promise<void>;
-      let second!: Promise<void>;
-      await act(async () => { first = conn!.syncNow(drawer).then(ended); });
-      await settle();
-      expect(requestPull).toHaveBeenCalledTimes(1);
-      expect(syncOnce).toHaveBeenCalledTimes(1);
-      expect(ended).not.toHaveBeenCalled();
-      await act(async () => { second = conn!.syncNow(list).then(ended); });
-      await settle();
-      expect(requestPull).toHaveBeenCalledTimes(1);
-      expect(syncOnce).toHaveBeenCalledTimes(1);
-      expect(ended).not.toHaveBeenCalled();
-
-      // The wake can drain again while the ring still waits. It shares the wire request
-      // and finishes on its own drain, while the drawer and list keep waiting for the answer.
-      await act(async () => { await conn!.syncNow(); });
-      expect(requestPull).toHaveBeenCalledTimes(1);
-      expect(syncOnce).toHaveBeenCalledTimes(2);
-      expect(ended).not.toHaveBeenCalled();
-
-      await act(async () => { reply(); await Promise.all([first, second]); });
-      expect(drawer).toHaveBeenCalledTimes(1);
-      expect(drawer).toHaveBeenCalledWith(answer);
-      expect(list).toHaveBeenCalledTimes(1);
-      expect(list).toHaveBeenCalledWith(answer);
-      expect(ended).toHaveBeenCalledTimes(2);
-
-      let finishAfterLeaving!: () => void;
-      requestPull.mockReturnValueOnce(new Promise<typeof answer>((resolve) => { finishAfterLeaving = () => resolve(answer); }));
-      const retired = vi.fn();
-      let departed!: Promise<void>;
-      await act(async () => { departed = conn!.syncNow(retired); });
-      await settle();
-      expect(requestPull).toHaveBeenCalledTimes(2);
-      await act(async () => { await conn!.disconnect(); });
-      await act(async () => { finishAfterLeaving(); await departed; });
-      expect(retired).not.toHaveBeenCalled();
-    } finally { view.unmount(); }
-  });
-});
 

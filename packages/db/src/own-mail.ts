@@ -17,6 +17,13 @@ export async function readOwnAddresses(db: Tx, accountId: string): Promise<Set<s
   return new Set(rows.map((r) => r.address.toLowerCase()).filter((a) => a !== ""));
 }
 
+/** Sender addresses the account has used, including restored history from removed mailboxes. */
+export async function readHistoricalOwnAddresses(db: Tx, accountId: string): Promise<Set<string>> {
+  const rows = await db.select({ address: mailboxes.address }).from(mailboxes)
+    .where(eq(mailboxes.accountId, accountId));
+  return new Set(rows.map(({ address }) => address.trim().toLowerCase()));
+}
+
 /**
  * THE ACCOUNT'S REMOVED MAILBOXES — erased, or removed with the copy kept: the ones
  * `mailboxCountsAsOwnSql` says are no longer the account's (a stood-down mailbox still is). Their

@@ -17,8 +17,6 @@ const ROOT = resolve(import.meta.dirname ?? ".", "../../..");
 const ROOTS = ["packages/client-engine/src", "apps/webapp/app", "packages/app-logic/src", "apps/mobile/src", "apps/desktop/src", "apps/paired-page/src"];
 
 const NAMED: Readonly<Record<string, string>> = {
-  "apps/mobile/src/state/live.ts:routingReversal":
-    "undoes the writes a ladder made, one per key already; and deletes the rows its creates made, one per create",
 };
 
 const WRITE_KINDS = new Set(["rule_update", "rule_delete"]);

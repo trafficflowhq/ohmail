@@ -910,7 +910,7 @@ interface OpenRun {
 function runnable(plan: ChangePlan): boolean {
   const p = plan.outcome === "new" ? plan.new : undefined;
   return p !== undefined && p.ai === undefined && p.correspondentAdmission === undefined
-    && p.bounceAdmission === undefined && p.awayBounceOf === undefined && p.learnCorrespondents === undefined
+    && p.threadAdmission === undefined && p.ruleAdmission === undefined && p.bounceAdmission === undefined && p.awayBounceOf === undefined && p.learnCorrespondents === undefined
     && p.invitation === undefined;
 }
 
@@ -1013,6 +1013,19 @@ async function commitFenced(
   });
   if (asked === undefined) await assertMailboxStillHere(txRepo, mailboxId);
   return result;
+}
+
+/** Recheck consent after the admission or provider-observed move commits. */
+async function recheckThreadConsent(
+  deps: SyncDeps, messageId: string, rule?: NonNullable<ChangePlan["new"]>["ruleAdmission"],
+): Promise<void> {
+  try {
+    const undone = await deps.repo.undoThreadAdmissions?.(deps.accountId, messageId, rule);
+    if (undone) deps.onScreenerHold?.(deps.accountId);
+  } catch (err) {
+    // The ingest or move already committed. The periodic admission pass can retry the repair.
+    deps.log?.warn("screener_thread_recheck_failed", { accountId: deps.accountId, mailboxId: deps.mailboxId, err });
+  }
 }
 
 /**
@@ -1498,6 +1511,16 @@ async function syncCycleWithin(
         if (typeof persist !== "function") return null;
         const input = members.map((m) => ({ plan: m.plan.new!, insert: m.insert }));
         const ctx: IngestRunContext = { accountId, mailboxId, storageCap, ...(deps.observedSince !== undefined ? { observedSince: deps.observedSince } : {}) };
+        /* OLDER SENT HISTORY TEACHES IN THE RUN'S OWN TRANSACTION, as `commitChange` teaches it for a
+           letter alone — and FIRST, before the run's rows: `contacts` before the account's change-log
+           counter, which `persistNewRun` takes with its last statement and every writer takes LAST
+           (`commitChange`'s order). The learn reads none of the run's rows (only own letters stored by
+           the review's answer), and rolls back with the run; a member that then falls back to a commit
+           of its own learns again there, which writes nothing new. */
+        const letters = members
+          .flatMap((m) => (m.plan.new!.learnHistoricCorrespondents ? [m.plan.new!.learnHistoricCorrespondents] : []));
+        const learn = (txRepo as WorkerRepo).learnHistoricCorrespondents;
+        if (letters.length > 0 && typeof learn === "function") await learn.call(txRepo, accountId, mailboxId, letters);
         if (deps.fence !== undefined) return persist.call(txRepo, input, ctx);
         // Unfenced, the change-log allocation asks the mailbox, as {@link commitFenced}'s `new` arm.
         let asked: string | null | undefined;
@@ -1709,6 +1732,7 @@ async function syncCycleWithin(
   // vanished UID leaves the known-set and is never reported again. No IMAP command here.
   const sentPath = batch.deletes.length > 0 || proved.size > 0 ? (await sentFolderOf(deps)).sentFolder ?? null : null;
   const owedDemotions: string[] = [];
+  const withdrawnConsent: string[] = [];
   const forgetAndSettle = async (r: WorkerRepo, gone: NativeLocator): Promise<void> => {
     const copy = await r.forgetInstanceAt(mailboxId, gone);
     if (copy == null || copy.tombstoned || copy.folder === sentPath || vanishing.has(goneKey(copy))) return;
@@ -1722,6 +1746,7 @@ async function syncCycleWithin(
       ...(deps.observedSince !== undefined ? { observedSince: deps.observedSince } : {}),
     }, copy.messageId, state.desiredFolder, copy.folder);
     if (adopted.owedDemotion !== null) owedDemotions.push(adopted.owedDemotion);
+    if (from === "INBOX") withdrawnConsent.push(copy.messageId);
   };
   let deletesCapped = false;
   let deletesRecorded = 0;
@@ -1752,6 +1777,7 @@ async function syncCycleWithin(
         : "a UIDVALIDITY reset's whole re-read holds none of these letters, so they are gone",
     });
   }
+  for (const id of withdrawnConsent) await recheckThreadConsent(deps, id);
   await runOwedDemotions(repo, accountId, mailboxId, owedDemotions, log);
 
   // The reaper (mail 0065): a message whose every watched instance is gone leaves the mirror.
@@ -1835,6 +1861,10 @@ async function syncCycleWithin(
         ...(deps.observedSince !== undefined ? { observedSince: deps.observedSince } : {}),
         ...(log !== undefined ? { log } : {}),
       }, deps.fence !== undefined));
+    if ((committed.outcome === "new" && (plan.new?.threadAdmission !== undefined || plan.new?.ruleAdmission !== undefined))
+      || (committed.action.type === "adopt_external" && plan.existing?.state.desiredFolder === "INBOX")) {
+      await recheckThreadConsent(deps, committed.messageId, plan.new?.ruleAdmission);
+    }
     await runOwedDemotions(repo, accountId, mailboxId, committed.owedDemotions ?? [], log);
     noteCommitted(ch, plan);
     // A letter committed alone may have taught a sender: the next plan reads them afresh.
@@ -2514,6 +2544,10 @@ async function retryFailedMessages(
             deps.fence !== undefined,
           ),
         );
+        if ((committed.outcome === "new" && (plan.new?.threadAdmission !== undefined || plan.new?.ruleAdmission !== undefined))
+          || (committed.action.type === "adopt_external" && plan.existing?.state.desiredFolder === "INBOX")) {
+          await recheckThreadConsent(deps, committed.messageId, plan.new?.ruleAdmission);
+        }
         await runOwedDemotions(repo, accountId, mailboxId, committed.owedDemotions ?? [], log);
         // The retry is the SAME two-phase ingest, so a held sender it commits owes the same
         // visit — the path beside the one above, fixed together ({@link SyncDeps.onScreenerHold}).

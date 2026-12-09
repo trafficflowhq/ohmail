@@ -35,6 +35,7 @@
       "@trafficflow/core/drain-policy": ["../../packages/core/src/drain-policy.ts"],
       "@trafficflow/core/reply-subject": ["../../packages/core/src/reply-subject.ts"],
       "@trafficflow/core/search-rank": ["../../packages/core/src/search-rank.ts"],
+      "@trafficflow/core/consent-placement": ["../../packages/core/src/consent-placement.ts"],
       "@trafficflow/core/pair-link": ["../../packages/core/src/pair-link.ts"],
       "@trafficflow/core/mailto": ["../../packages/core/src/mailto.ts"],
       "@trafficflow/core/sender-headers": ["../../packages/core/src/sender-headers.ts"],
