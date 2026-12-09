@@ -1100,6 +1100,43 @@ describe("a heavy mailbox must not hold the rotation against the rest of the sha
       `the import went again inside the pass its turn held — trace: ${fleet.describeTrace(names)}`).toBe(true);
   }, 120_000);
 
+  it("keeps a long import's queued wake for the next pass while another lane stays busy", async () => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const importer = await seedMailbox(db);
+    const held = await seedMailbox(db);
+    const live = await seedMailbox(db);
+    const { logger, visits } = visitLog();
+    await warmShard(db, fleet, [importer, held, live], { heavyTurnMs: 1, pollIntervalMs: 300_000, logger });
+    await waitFor(() => visits.length >= 3, 20_000, "the initial visits to complete");
+
+    const visitsFor = (id: string) => visits.filter((visit) => visit.mailboxId === id);
+    const previousVisits = visitsFor(importer.mailboxId).length;
+    const starts = () => fleet.indicesOf(importer.mailboxId, "sync_start").length;
+    const previousStarts = starts();
+    const releaseHeld = parkSync(fleet, held.mailboxId);
+    const releaseImport = parkSync(fleet, importer.mailboxId);
+    releases.push(releaseHeld, releaseImport);
+    fleet.behave(importer.mailboxId, { deliver: mail(100, "history"), batchSize: 10 });
+    fleet.signal.get(held.mailboxId)!();
+    fleet.signal.get(importer.mailboxId)!();
+    await waitFor(() => fleet.syncInFlight === 2, 20_000, "both visits to be in flight");
+
+    fleet.signal.get(importer.mailboxId)!();
+    releaseImport();
+    await waitFor(() => visitsFor(importer.mailboxId).length > previousVisits, 20_000, "the import to finish its turn");
+    const arrival = mail(1, "separate-wake")[0]!;
+    fleet.behave(live.mailboxId, { deliver: [arrival] });
+    fleet.signal.get(live.mailboxId)!();
+    await waitFor(() => landed(db, live.mailboxId, arrival.messageId), 20_000, "the separate arrival to be delivered");
+    expect(fleet.syncInFlight).toBe(1);
+    expect(starts(), "the import used its wake while the pass was still open").toBe(previousStarts + 1);
+
+    releaseHeld();
+    await waitFor(() => visitsFor(importer.mailboxId).length >= previousVisits + 2, 20_000, "the next pass to serve the import");
+    expect(visitsFor(importer.mailboxId)[previousVisits + 1]?.woken).toBe(true);
+  }, 90_000);
+
   /*
    * ONE TURN A PASS IS FOR LONG TURNS ONLY. A mailbox draining a burst (a thousand flag changes,
    * a hundred new letters) owes a backlog in turns of seconds: its doorbell still earns a revisit

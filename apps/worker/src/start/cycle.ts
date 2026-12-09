@@ -333,6 +333,9 @@ export function cycleSection(scope: WorkerScope): void {
         return rt.initialImportPending || rt.owesBacklog;
       }
       function hasLane(rt: MailboxRuntime): boolean {
+        // A wake can arrive after a continuation was queued. A long turn carries
+        // that wake into the next pass, even if a spare lane opens in this pass.
+        if (rt.longTurns && rt.wokenAt !== null && servedIds.has(rt.mailboxId)) return false;
         if (isHeavy(rt) && heavyInFlight >= scope.heavyLanes) return false;
         if (rt.nextImportAt !== null && (rt.wokenAt === null || rt.longTurns)) {
           for (const id of inFlight.keys()) {
