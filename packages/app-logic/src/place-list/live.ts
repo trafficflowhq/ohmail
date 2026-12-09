@@ -60,6 +60,7 @@ export function usePlaceListFeed(
     walk: {
       columns: args.plan.columns,
       readerClosed: own.readerClosed === true,
+      replacePreview: (id) => args.commands.open(id, "replace"),
       /* A tag, a folder and an address are each a list of their own under the place's one seat. */
       list: `${route.place}/${route.sub ?? ""}`,
       labels,

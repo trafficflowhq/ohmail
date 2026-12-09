@@ -58,26 +58,21 @@ import type { ReportSlotApi } from "./report-slot.js";
 import { useFrameReportSlot } from "./WindowReports.js";
 import { attributesOf } from "./root-attributes.js";
 import { useArrivalPress } from "./arrival-press.js";
+import { MAIL_HOME, calendarOf, eventRefString, isCalendarPlace, productOf } from "./product.js";
 import {
-  CALENDAR_HOME,
-  MAIL_HOME,
-  calendarOf,
-  eventRefString,
-  isCalendarPlace,
-  productOf,
-} from "./product.js";
-import { calendarDraftHomeOf, routeSpot, useKeptReader, useRouteMemory } from "./route-memory.js";
+  calendarDraftHomeOf,
+  calendarHome,
+  routeSpot,
+  useKeptReader,
+  useListReturn,
+  useRouteMemory,
+} from "./route-memory.js";
 import { fragmentOf } from "./route.js";
 import { CalendarFileChooser, useCalendarFileOpen } from "./calendar-file-open.js";
 import { HOME, noticePlaceAt, useFrameAddress } from "./frame-address.js";
 import { Scoped } from "./scope.js";
 import { useStageEntry } from "./stage-entry.js";
 import "./touch-keys.css";
-
-const calendarHome = (plan: LayoutPlan): Route => ({
-  ...HOME,
-  place: plan.device === "phone" ? "agenda" : CALENDAR_HOME,
-});
 
 function useCommands(
   host: FrameHost,
@@ -99,6 +94,7 @@ function useCommands(
   const readerWindow = useReaderWindowActions(host, report);
   const keptReader = useKeptReader(route, host.features.places);
   const memory = useRouteMemory(route, HOME);
+  const carryList = useListReturn(host);
   const arrival = useArrivalPress();
   const go = useCallback(
     function go(to: RouteTarget, how?: GoHow) {
@@ -118,16 +114,16 @@ function useCommands(
         setReaderOpen((count) => count + 1);
       }
       if (fragment !== host.device.address.read()) {
-        host.device.address.write(
-          fragment,
-          how?.replace || how?.history === "dismiss-dialog" ? "replace" : "push",
-          how?.history,
-        );
+        const address = host.device.address;
+        const handoff = carryList(now.current, next, fragment);
+        const mode = how?.replace || how?.history === "dismiss-dialog" ? "replace" : "push";
+        if (handoff === undefined) address.write(fragment, mode, how?.history);
+        else address.write(fragment, mode, how?.history, handoff);
       }
       setRailOpen(false);
       setOver(null);
     },
-    [host, keptReader, entered, readerWindow, arrival],
+    [host, keptReader, entered, readerWindow, arrival, carryList],
   );
   /* One object while the host stands: a feature that keeps a command in an effect's list is not run again for it. */
   const commands: FrameCommands = useMemo(
