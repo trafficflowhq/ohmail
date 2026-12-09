@@ -203,6 +203,25 @@ describe("PATCH /mailboxes/:id and the failure state machine", () => {
     }
   }, 60_000);
 
+  it("keeps a recorded filing restriction through a status reset and clears it on disable", async () => {
+    const db = await makeTestDb();
+    const since = new Date();
+    const mb = await seed(db, {
+      status: "connected", syncBlockedReason: "organizer_folders_unavailable",
+      syncBlockedSince: since, organizerFolderBlockSince: since,
+    });
+
+    await svc.update(ctxFor(db, mb.accountId), mb.id, { status: "connected" });
+    expect(await rowOf(db, mb.id)).toMatchObject({
+      syncBlockedReason: "organizer_folders_unavailable", syncBlockedSince: since, organizerFolderBlockSince: since,
+    });
+
+    await svc.update(ctxFor(db, mb.accountId), mb.id, { status: "disabled" });
+    expect(await rowOf(db, mb.id)).toMatchObject({
+      syncBlockedReason: null, syncBlockedSince: null, organizerFolderBlockSince: null,
+    });
+  });
+
   it("but a patch that does not move the status leaves the block alone", async () => {
     // The negative control, and it is the one that matters more here than for the failure four:
     // the worker re-writes this pair on every roster pass, so a clear on EVERY patch would be

@@ -960,7 +960,7 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
    * serial cycle that the folder budget was written to end. Absent means unbounded, which is what
    * a caller reading the whole queue for a report wants and no caller doing IMAP work does.
    */
-  listPendingFlagStates(mailboxId: string, limit?: number): Promise<PendingFlagState[]>;
+  listPendingFlagStates(mailboxId: string, limit?: number, excludedFolders?: readonly string[]): Promise<PendingFlagState[]>;
   upsertFlagState(messageId: string, s: FlagStateRow): Promise<void>;
   /**
    * Adopt an EXTERNAL `\Seen` change observed on the server — the inbound half of read-state reconciliation.
@@ -4439,7 +4439,9 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     }));
   }
 
-  async listPendingFlagStates(mailboxId: string, limit?: number): Promise<PendingFlagState[]> {
+  async listPendingFlagStates(
+    mailboxId: string, limit?: number, excludedFolders: readonly string[] = [],
+  ): Promise<PendingFlagState[]> {
     const base = this.db.select({
       messageId: flagState.messageId, desiredSeen: flagState.desiredSeen, observedSeen: flagState.observedSeen,
       lastSetBy: flagState.lastSetBy, nativeLocator: messages.nativeLocator,
@@ -4448,6 +4450,8 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       .where(and(
         flagQueueOf(mailboxId), this.pendingQueueMailbox(mailboxId), sql`${flagState.reconcileStatus} = 'pending'`,
         dueNow(flagState.nextAttemptAt),
+        excludedFolders.length === 0 ? undefined
+          : notInArray(sql`coalesce(${messages.nativeLocator}->>'folder', '')`, [...excludedFolders]),
       ))
       // ORDERED WHETHER OR NOT IT IS LIMITED, and for the folder queue's reason: a LIMIT over
       // physical row order is a queue that can starve, and the ordering costs nothing unlimited.

@@ -44,7 +44,7 @@ export type ServiceErrorCode =
   | "nothing_to_sweep" | "stale_junk_sweep" | "oauth_device_state_invalid" | "oauth_device_unconfigured"
   | "oauth_exchange_failed" | "oauth_no_address" | "oauth_no_refresh_token" | "oauth_state_expired"
   | "oauth_state_invalid" | "oauth_unconfigured" | "organized_elsewhere"
-  | "organizer_host_change_refused" | "organizer_unreadable" | "origin_not_allowed" | "own_address"
+  | "organizer_folders_unavailable" | "organizer_host_change_refused" | "organizer_unreadable" | "origin_not_allowed" | "own_address"
   | "pairing_invalid" | "pairing_mint_limit" | "payload_too_large" | "payment_required"
   | "plans_unavailable"
   | "profile_changed" | "profile_document_unreadable" | "profile_newer" | "rate_limited"

@@ -212,7 +212,7 @@ export {
 // any input outside the published payload.
 export {
   assertOrganizerRole, assertAccountOrganizes, readOrganizerRole, organizerDisplayName,
-  OrganizedElsewhereError, MailboxNotFoundError,
+  OrganizedElsewhereError, OrganizerFoldersUnavailableError, MailboxNotFoundError,
   // The ONE spelling of "this row remembers standing down, and to whom". Three desktop readers
   // asked it of `disabled_reason`, which the mailbox-removal design left with no writer, so all three answered
   // NULL and nothing failed. See the function.

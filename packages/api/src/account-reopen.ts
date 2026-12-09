@@ -5,7 +5,7 @@ import type { ServiceContext } from "@trafficflow/services";
 import { mailboxes, parkedResumeSet, parkedResumeWhere, type Tx } from "@trafficflow/db";
 // Hosted-only: imported by `routes/account.ts` alone, which the local door never mounts.
 import {
-  accountLifecycleNotices, reopenAnchorOf, untoldCatchUpOf, untoldCatchUpWhere,
+  accountLifecycleNotices, reopenAnchorOf, reopenedSyncBlockSet, untoldCatchUpOf, untoldCatchUpWhere,
 } from "@trafficflow/db/cloud";
 import type { ApiDeps } from "./deps.js";
 
@@ -89,7 +89,7 @@ export async function resumeAfterReopen(deps: ApiDeps, ctx: ServiceContext): Pro
       await dialect(deps.db).forUpdate(tx.select({ id: mailboxes.id }).from(mailboxes).where(owes).orderBy(asc(mailboxes.id)),
         { mode: "no key update" });
       await tx.update(mailboxes)
-        .set({ syncBlockedReason: null, syncBlockedSince: null, syncRequestedAt: now })
+        .set({ ...reopenedSyncBlockSet(), syncRequestedAt: now })
         .where(and(eq(mailboxes.accountId, accountId), eq(mailboxes.syncBlockedReason, "account_closed")));
       await tx.update(mailboxes)
         .set(parkedResumeSet(now))

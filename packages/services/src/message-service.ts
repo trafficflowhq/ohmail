@@ -1253,7 +1253,7 @@ export class MessageService {
         } else {
           // The locked re-check, on `move`'s argument exactly — the routing read above takes no
           // lock, so a demotion can commit between the two.
-          await assertOrganizerRole(bridgeTx(tx), dialect(ctx.db), ctx.accountId, msg.mailboxId);
+          await assertOrganizerRole(bridgeTx(tx), dialect(ctx.db), ctx.accountId, msg.mailboxId, { requireOrganizerFolders: true });
           staleFolder = aged && await placementDecidedAfter(bridgeTx(tx), id, floor!);
         }
         if (route.route !== "request" && !staleFolder) {
@@ -1554,7 +1554,7 @@ export class MessageService {
        * a write that has not started. Under READ COMMITTED the worker's lease gate can commit a
        * demotion between the two, so the share lock is what actually stands between this write and
        * a reader crossing the door. See `assertOrganizerRole`'s own header for the interleaving. */
-      await assertOrganizerRole(bridgeTx(tx), dialect(ctx.db), ctx.accountId, msg.mailboxId);
+      await assertOrganizerRole(bridgeTx(tx), dialect(ctx.db), ctx.accountId, msg.mailboxId, { requireOrganizerFolders: true });
       // THE STALE PRESS, before any write: a placement decided after this press stands.
       if (aged && await placementDecidedAfter(bridgeTx(tx), id, floor!)) return this.stalePress(tx, ctx, id);
       /* A person's own folder, found under the share lock a folder command's enqueue takes FOR
@@ -1708,7 +1708,7 @@ export class MessageService {
         }, opts);
       }
       // The locked re-check — see `move`'s note on why the plain read above does not replace it.
-      await assertOrganizerRole(bridgeTx(tx), dialect(ctx.db), ctx.accountId, msg.mailboxId);
+      await assertOrganizerRole(bridgeTx(tx), dialect(ctx.db), ctx.accountId, msg.mailboxId, { requireOrganizerFolders: true });
       // THE STALE PRESS, before any write: a placement decided after this press (a restore, a move).
       if (aged && await placementDecidedAfter(bridgeTx(tx), id, floor!)) return this.stalePress(tx, ctx, id);
 
@@ -1820,7 +1820,7 @@ export class MessageService {
       if (!msg) throw new ServiceError("not_found", 404, "message not found");
 
       // A READER RESTORES NOTHING — see the header. First, so the sentence is the true one.
-      await assertOrganizerRole(bridgeTx(tx), dialect(ctx.db), ctx.accountId, msg.mailboxId);
+      await assertOrganizerRole(bridgeTx(tx), dialect(ctx.db), ctx.accountId, msg.mailboxId, { requireOrganizerFolders: true });
       // THE STALE PRESS, before the state check: a placement decided after it owns the sentence.
       const floor = ctx.pressFloor ?? null;
       const aged = floor !== null && ctx.pressAged === true;

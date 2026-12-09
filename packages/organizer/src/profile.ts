@@ -998,7 +998,8 @@ export class OrganizerProfileSync {
    * before the first evaluation (round 17).
    */
   async importHoldNow(): Promise<ImportHold | undefined> {
-    if (!hasProfileIo(this.deps.adapter)) return undefined;
+    const { adapter } = this.deps;
+    if (!hasProfileIo(adapter) || adapter.organizerFoldersNeedCheck?.()) return undefined;
     try {
       return (await this.evaluateHold(false)).hold;
     } catch {

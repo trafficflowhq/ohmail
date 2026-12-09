@@ -53,7 +53,7 @@ import {
    that reads it off `sync.js`, and moving the definition may not move the name. */
 export { nextReconcileAttemptAfter };
 import {
-  assertMayWriteToMailbox, OrganizerStandDownError, writeDoorOf,
+  assertMayWriteToMailbox, cycleWriteAuthority, OrganizerStandDownError, organizerFoldersUnavailable, writeDoorOf,
   type MailboxWriteAuthority, type OrganizerWriteAuthority,
 } from "./lease.js";
 
@@ -137,6 +137,8 @@ export interface SyncDeps {
    * `reconcileFlags` (the reader's ONE IMAP write verb). REQUIRED: an omitted `role` reads as ORGANIZER, and an organizer that is not the organizer is two installs moving one person's mail.
    */
   role: OrganizerRole;
+  /** Close admission to new filing decisions before continuing the cycle as a reader. */
+  onOrganizerFoldersUnavailable?: () => Promise<void>;
   /**
    * FILE PENDING MOVES BEFORE THE FOLDER WALK. Set by the local door on the first cycle of a drain,
    * so a Move pressed on the phone or the desktop reaches the server before `buildCursor`,
@@ -771,13 +773,15 @@ async function fenceImapMutation(deps: Pick<SyncDeps, "fence">): Promise<void> {
  * Built per ask rather than once per cycle: `deps.fence` and `deps.writeAuthority` are read off the
  * deps object every time, so a re-dialled or re-gated cycle is served by what it now holds.
  */
-function writeAuthorityOf(deps: Pick<SyncDeps, "fence" | "writeAuthority">): MailboxWriteAuthority {
+function writeAuthorityOf(deps: Pick<SyncDeps, "fence" | "role" | "writeAuthority">): MailboxWriteAuthority {
   const { fence } = deps;
   return {
     ...(fence ? { fence: (): Promise<void> => fenceImapMutation({ fence }) } : {}),
     // The field is REQUIRED, so this coalesce is reached only by a composition that omitted it —
     // and `not_supplied` is refused at both guards, by name, so such a cycle writes nothing.
-    lease: deps.writeAuthority ?? { noLease: "not_supplied" },
+    lease: deps.writeAuthority === undefined
+      ? { noLease: "not_supplied" }
+      : cycleWriteAuthority(deps.role ?? "organizer", deps.writeAuthority),
   };
 }
 
@@ -1203,7 +1207,7 @@ async function syncCycleWithin(
    * default; it is the census over product source, which is the only place a wrong role could
    * come from.
    */
-  const readerMode = deps.role === "reader";
+  let readerMode = deps.role === "reader";
   const deadLetters = deps.deadLetters ?? new DeadLetterLedger();
   const version = deps.buildVersion ?? UNLABELLED_BUILD;
   deadLetters.beginCycle();
@@ -1404,12 +1408,18 @@ async function syncCycleWithin(
     try {
       await reconcileFolders(deps, at, true, specialFoldersForCycle);
     } catch (err) {
-      rethrowRefusal(err);
-      log?.warn("filing_before_walk_failed", {
-        mailboxId, accountId, err,
-        reason: "the pending moves could not be filed before the folder walk; the walk runs and "
-          + "the reconcile pass after it files them",
-      });
+      if (organizerFoldersUnavailable(err)) {
+        await deps.onOrganizerFoldersUnavailable?.();
+        readerMode = true;
+        deps = { ...deps, role: "reader" };
+      } else {
+        rethrowRefusal(err);
+        log?.warn("filing_before_walk_failed", {
+          mailboxId, accountId, err,
+          reason: "the pending moves could not be filed before the folder walk; the walk runs and "
+            + "the reconcile pass after it files them",
+        });
+      }
     }
   }
 
@@ -1448,6 +1458,12 @@ async function syncCycleWithin(
       });
   } finally {
     releaseProjection?.();
+  }
+  if (!readerMode && adapter.organizerFoldersNeedCheck?.()) {
+    // A helper disappeared during the walk. Use the reader's ingest plan for this batch too.
+    await deps.onOrganizerFoldersUnavailable?.();
+    readerMode = true;
+    deps = { ...deps, role: "reader" };
   }
   // A Sent folder made after the attach, written down before this batch's own copies are ingested.
   // Not after an overrun: the breach retired this connection, and the re-dial asks next cycle.
@@ -1804,7 +1820,7 @@ async function syncCycleWithin(
     .some((folder) => !unreadFolders.has(folder) && hasScan(
       batch.newCursor.folders[folder] ?? persistedFolders.get(folder),
     ));
-  const scanInterrupted = scansOpen || batch.hasBacklog === true || batch.budgetStop !== undefined
+  const scanInterrupted = batch.organizerFoldersUnread || scansOpen || batch.hasBacklog === true || batch.budgetStop !== undefined
     || batch.overrun !== undefined || batch.scanFailure !== undefined
     || !!batch.unanswered?.length || !!batch.oversize?.length;
   let reapAfterId = mark?.afterId;
@@ -2454,13 +2470,17 @@ async function retryFailedMessages(
       for (const row of rows) answers.set(row.uid, found);
     } catch (err) {
       // The folder is unselectable, or the connection died. The rows keep their claim's schedule.
+      if (organizerFoldersUnavailable(err)) continue;
       log?.warn("message_retry_fetch_failed", { mailboxId, accountId, folder, err });
       // One letter the server refuses fails the whole command: ask each row alone, so the others
       // are still read. A row that fails alone keeps its claim's schedule.
       if (rows.length < 2) continue;
       for (const row of rows) {
         try { answers.set(row.uid, await reread([row.uid])); }
-        catch (alone) { log?.warn("message_retry_fetch_failed", { mailboxId, accountId, folder, err: alone }); }
+        catch (alone) {
+          if (organizerFoldersUnavailable(alone)) break;
+          log?.warn("message_retry_fetch_failed", { mailboxId, accountId, folder, err: alone });
+        }
       }
     }
 
@@ -4105,7 +4125,8 @@ async function reconcileFlags(deps: SyncDeps, at: CyclePageCursor): Promise<bool
   const { repo, adapter, accountId, mailboxId, log } = deps;
   /* ONE MORE THAN THE BUDGET — the folder pass's shape: the extra row is how "there is more" is
    * known without a second COUNT, and it is never worked. See {@link RECONCILE_FLAGS_PER_CYCLE}. */
-  const due = await repo.listPendingFlagStates(mailboxId, RECONCILE_FLAGS_PER_CYCLE + 1);
+  const excluded = [...OHMAIL_FOLDERS, LEGACY_NEWS_FOLDER].filter((folder) => adapter.organizerFolderRefused?.(folder));
+  const due = await repo.listPendingFlagStates(mailboxId, RECONCILE_FLAGS_PER_CYCLE + 1, excluded);
   const owesMore = due.length > RECONCILE_FLAGS_PER_CYCLE;
   const pending = owesMore ? due.slice(0, RECONCILE_FLAGS_PER_CYCLE) : due;
   for (const p of pending) {
@@ -4117,6 +4138,7 @@ async function reconcileFlags(deps: SyncDeps, at: CyclePageCursor): Promise<bool
       continue;
     }
     if (!p.nativeLocator) { await retireLocatorlessFlag(deps, p); continue; }
+    if (adapter.organizerFolderRefused?.(p.nativeLocator.folder)) continue;
     try {
       // A READER pushes `\Seen` too and holds no lease, so its authority admits here by naming
       // itself — see `OrganizerWriteAuthority`. An ORGANIZER's `\Seen` is permit-checked like any
@@ -4125,6 +4147,7 @@ async function reconcileFlags(deps: SyncDeps, at: CyclePageCursor): Promise<bool
       await assertMayWriteToMailbox(writeAuthorityOf(deps), "seen");
       await adapter.setFlags(p.nativeLocator, { seen: p.desiredSeen }, writeDoorOf(writeAuthorityOf(deps)));
     } catch (err) {
+      if (organizerFoldersUnavailable(err)) continue;
       // A lost lease — this shard's or this mailbox's — is never evidence about this message. Those
       // are the throws that still leave this loop, and they must leave it unreclassified.
       rethrowRefusal(err);

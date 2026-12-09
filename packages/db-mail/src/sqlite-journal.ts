@@ -930,5 +930,11 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
     "statements": [
       "ALTER TABLE \"message_bodies\" ADD COLUMN \"remote_content_published\" integer NOT NULL DEFAULT 0;"
     ]
+  },
+  {
+    "name": "0246_organizer_folder_block.sql",
+    "statements": [
+      "ALTER TABLE \"mailboxes\" ADD COLUMN \"organizer_folder_block_since\" integer;"
+    ]
   }
 ] as const;
