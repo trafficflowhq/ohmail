@@ -2554,6 +2554,12 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     return { ...base, ...this.opts.capabilityOverrides };
   }
 
+  exchangeHistoryLimit(): number | undefined {
+    const condstore = this.opts.capabilityOverrides?.condstore ?? this.client.capabilities.has("CONDSTORE");
+    const policy = historyPolicy(this.config.host, condstore);
+    return policy?.provider === "exchange" ? policy.candidates : undefined;
+  }
+
   organizerFoldersNeedCheck(): boolean {
     return this.organizerFolderRetry.size !== 0;
   }
@@ -5555,19 +5561,21 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     this.historyBodyUids = 0;
     this.chargeHistoryMIME = false;
     if (!asked?.diagnostics) {
-      await this.recordSyncTurn(this.now() - started, turn, backlog);
+      await this.recordSyncTurn(this.now() - started, turn, backlog, asked?.exchangeHistoryTargetMs);
       try { this.opts.log?.("imap_read_turn", { ...turn }); } catch { /* diagnostics are optional */ }
     }
   }
 
   /** The sync host can include database time when it reports a completed turn. */
-  async recordSyncTurn(elapsed: number, turn: ImapTurnDiagnostics, backlog: boolean): Promise<void> {
+  async recordSyncTurn(
+    elapsed: number, turn: ImapTurnDiagnostics, backlog: boolean, exchangeTargetMs?: number,
+  ): Promise<void> {
     if (backlog) this.nextTurnQueuedAt ??= this.now();
     if (!this.pace || !turn.history || turn.providerRefusal || turn.capReason === "daily_bytes") return;
     const before = this.pace.rate;
     // A hard deadline retires the connection. Take the cut now so a replacement keeps it.
     if (turn.capReason === "read_bound") this.pace.reduceRate();
-    else this.pace.recordTurn(elapsed);
+    else this.pace.recordTurn(elapsed, this.exchangeHistoryTarget(exchangeTargetMs));
     const rate = this.pace.rate;
     if (!this.historyStore || rate === before) return;
     const now = this.now();
@@ -5581,6 +5589,11 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     } catch {
       try { this.opts.log?.("imap_history_pace_write_failed", { rate }); } catch { /* diagnostics are optional */ }
     }
+  }
+
+  private exchangeHistoryTarget(targetMs: number | undefined): number | undefined {
+    return targetMs !== undefined && this.exchangeHistoryLimit() !== undefined
+      ? Math.min(targetMs, IMAP_CYCLE_DEADLINE_MS) : undefined;
   }
 
   private noteHistoryRefusal(err: unknown): boolean {
@@ -5685,7 +5698,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     const incompleteFolders: string[] = [];
     let scanFailure: Error | undefined;
     // The pass still holds one shared budget across all folders.
-    const messageCap = this.opts.maxBatchMessages ?? DEFAULT_SYNC_BATCH_MAX_MESSAGES;
+    const exchangeTargetMs = this.exchangeHistoryTarget(asked?.exchangeHistoryTargetMs);
+    const messageCap = this.opts.maxBatchMessages
+      ?? (exchangeTargetMs !== undefined ? policy?.candidates : undefined) ?? DEFAULT_SYNC_BATCH_MAX_MESSAGES;
     const budget = {
       // The caller's limit only lowers the cap, and never below one message (the drain must progress).
       messages: asked?.messages === undefined || Number.isNaN(asked.messages)
@@ -5695,9 +5710,13 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       // `DEFAULT_SYNC_BATCH_MAX_FLAGS`: this one bounds the worker's serial queue, not memory.
       flags: this.opts.maxBatchFlags ?? DEFAULT_SYNC_BATCH_MAX_FLAGS,
     };
-    this.historyCandidates = Math.max(1, Math.floor(
-      Math.min(budget.messages, policy?.candidates ?? budget.messages) * (this.pace?.rate ?? 1),
-    ));
+    // The managed worker already sizes a turn from the observed elapsed time. Apply the
+    // provider pace as a ceiling on that request so the two controllers do not compound.
+    const candidateBase = policy?.candidates ?? budget.messages;
+    const pacedCandidates = Math.floor(
+      (exchangeTargetMs === undefined ? Math.min(budget.messages, candidateBase) : candidateBase) * (this.pace?.rate ?? 1),
+    );
+    this.historyCandidates = Math.max(1, Math.min(budget.messages, pacedCandidates));
     const sentIndex = sentFolder === null ? -1 : scanOrder.indexOf(sentFolder);
     const sentCursor = sentFolder === null ? undefined : stored.get(sentFolder);
     const sentMayOweHistory = policy?.provider === "exchange" && sentIndex > 0
@@ -5999,7 +6018,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const providerHistory = meteredHistory && !historyPaused;
         if (providerHistory && policy && this.turn) {
           this.turn.history = true;
-          this.historyDeadline = this.historyTurnStarted + HISTORY_TURN_MS;
+          this.historyDeadline = this.historyTurnStarted + (exchangeTargetMs ?? HISTORY_TURN_MS);
           this.historyBodyUids = policy.bodyUids;
         }
         let throughUid = historyDone || historyPaused ? fromUid - 1

@@ -592,7 +592,7 @@ export interface MailboxRuntime {
   owesBacklog: boolean;
   /** First IMAP import, seeded from the durable mailbox completion stamp. */
   initialImportPending: boolean;
-  /** A productive import has earned another turn at this time. */
+  /** Earliest time a productive import can take a spare lane or start the next pass. */
   nextImportAt: number | null;
   /**
    * The portable organizer profile's write-behind state for this attachment
@@ -625,8 +625,8 @@ export interface MailboxRuntime {
   turnMessages: number;
   /**
    * Its last completed turn owed a backlog and ran at least half the lone target (`heavyTurnMs`),
-   * whatever its own: an import's turn, not a burst drained in seconds. Only such a mailbox takes one
-   * turn a pass, leads the pass, and makes a kick serve the others while it runs; FALSE at attach, like `owesBacklog`.
+   * rather than a burst drained in seconds. It leads ordinary polls and takes extra turns through
+   * backlog admission. A wake remains queued until the next eligible visit.
    */
   longTurns: boolean;
 }

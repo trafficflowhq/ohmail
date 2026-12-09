@@ -1100,6 +1100,43 @@ describe("a heavy mailbox must not hold the rotation against the rest of the sha
       `the import went again inside the pass its turn held — trace: ${fleet.describeTrace(names)}`).toBe(true);
   }, 120_000);
 
+  it("keeps a long import's queued wake for the next pass while another lane stays busy", async () => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const importer = await seedMailbox(db);
+    const held = await seedMailbox(db);
+    const live = await seedMailbox(db);
+    const { logger, visits } = visitLog();
+    await warmShard(db, fleet, [importer, held, live], { heavyTurnMs: 1, pollIntervalMs: 300_000, logger });
+    await waitFor(() => visits.length >= 3, 20_000, "the initial visits to complete");
+
+    const visitsFor = (id: string) => visits.filter((visit) => visit.mailboxId === id);
+    const previousVisits = visitsFor(importer.mailboxId).length;
+    const starts = () => fleet.indicesOf(importer.mailboxId, "sync_start").length;
+    const previousStarts = starts();
+    const releaseHeld = parkSync(fleet, held.mailboxId);
+    const releaseImport = parkSync(fleet, importer.mailboxId);
+    releases.push(releaseHeld, releaseImport);
+    fleet.behave(importer.mailboxId, { deliver: mail(100, "history"), batchSize: 10 });
+    fleet.signal.get(held.mailboxId)!();
+    fleet.signal.get(importer.mailboxId)!();
+    await waitFor(() => fleet.syncInFlight === 2, 20_000, "both visits to be in flight");
+
+    fleet.signal.get(importer.mailboxId)!();
+    releaseImport();
+    await waitFor(() => visitsFor(importer.mailboxId).length > previousVisits, 20_000, "the import to finish its turn");
+    const arrival = mail(1, "separate-wake")[0]!;
+    fleet.behave(live.mailboxId, { deliver: [arrival] });
+    fleet.signal.get(live.mailboxId)!();
+    await waitFor(() => landed(db, live.mailboxId, arrival.messageId), 20_000, "the separate arrival to be delivered");
+    expect(fleet.syncInFlight).toBe(1);
+    expect(starts(), "the import used its wake while the pass was still open").toBe(previousStarts + 1);
+
+    releaseHeld();
+    await waitFor(() => visitsFor(importer.mailboxId).length >= previousVisits + 2, 20_000, "the next pass to serve the import");
+    expect(visitsFor(importer.mailboxId)[previousVisits + 1]?.woken).toBe(true);
+  }, 90_000);
+
   /*
    * ONE TURN A PASS IS FOR LONG TURNS ONLY. A mailbox draining a burst (a thousand flag changes,
    * a hundred new letters) owes a backlog in turns of seconds: its doorbell still earns a revisit
@@ -1144,6 +1181,48 @@ describe("a heavy mailbox must not hold the rotation against the rest of the sha
 
   it("serves that doorbell beside an idle mailbox of its own account too, while another account's import holds the pass",
     () => owingDoorbellWhileImportHolds(true), 120_000);
+
+  it("keeps serving a backlog beside a held poll and delivers a separate doorbell", async () => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const backlog = await seedMailbox(db);
+    const held = await seedMailbox(db);
+    const live = await seedMailbox(db);
+    const idle = await Promise.all(Array.from({ length: 22 }, () => seedMailbox(db)));
+    const { logger, visits } = visitLog();
+    await warmShard(db, fleet, [backlog, held, live, ...idle], {
+      cycleLanes: 3, pollIntervalMs: 300_000, logger,
+    });
+    await waitFor(() => visits.length >= 25, 20_000, "the initial visits to complete");
+    releases.push(parkSync(fleet, held.mailboxId));
+    fleet.behave(backlog.mailboxId, { deliver: mail(400, "history"), batchSize: 25, syncDelayMs: 500 });
+    const starts = fleet.indicesOf(backlog.mailboxId, "sync_start").length;
+    const started = Date.now();
+    fleet.signal.get(held.mailboxId)!();
+    fleet.signal.get(backlog.mailboxId)!();
+    await waitFor(() => fleet.indicesOf(backlog.mailboxId, "sync_start").length > starts, 5_000, "the backlog to start");
+
+    const arrival = mail(1, "arrival")[0]!;
+    fleet.behave(live.mailboxId, { deliver: [arrival] });
+    const arrivalStarted = Date.now();
+    fleet.signal.get(live.mailboxId)!();
+    await waitFor(() => landed(db, live.mailboxId, arrival.messageId), 2_000, "the live arrival on the reserved lane");
+    const arrivalMs = Date.now() - arrivalStarted;
+    expect(fleet.syncInFlight).toBe(1);
+
+    // Measure committed messages while the unrelated visit still holds the rotation open.
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, started + 6_000 - Date.now())));
+    const elapsed = Date.now() - started;
+    const turns = fleet.indicesOf(backlog.mailboxId, "sync_end").length - starts;
+    const imported = await ingested(db, backlog.mailboxId);
+    const providerClockScale = 10;
+    const perMinute = Math.round(imported * 60_000 / (elapsed * providerClockScale));
+    const throughput = `${turns} turns, ${imported} messages, ${perMinute} messages per simulated minute`;
+    console.info(`${throughput}. Live arrival in ${arrivalMs} ms.`);
+    expect(turns, throughput).toBeGreaterThan(1);
+    expect(perMinute, throughput).toBeGreaterThanOrEqual(50);
+    expect(oneTurnAtATime(fleet, backlog.mailboxId)).toBe(true);
+  }, 60_000);
 
   /*
    * AN IMPORT BESIDE ITS OWN ACCOUNT'S MAILBOXES KEEPS MAKING PROGRESS. The first import uses the
