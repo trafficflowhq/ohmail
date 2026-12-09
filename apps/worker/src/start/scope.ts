@@ -100,7 +100,7 @@ export interface WorkerScope {
   msRegistration: (want: MicrosoftClientKind) => Promise<MicrosoftClientCredentials>;
   shards: number;
   shardIndex: number;
-  maxMailboxes: number;
+  maxMailboxes: number | null;
   cycleLanes: number;
   heavyLanes: number;
   heavyTurnMs: number;

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { accounts, mailboxes, mailboxCredentials, messageBodies, messages, messageStates } from "@trafficflow/db";
 import { makeDb } from "@trafficflow/db/cloud";
-import { StaticKeyProvider } from "@trafficflow/core";
+import { createLogger, StaticKeyProvider } from "@trafficflow/core";
 import { loadEnabledMailboxes, accountInShard } from "../src/mailboxes.js";
 import { acquireLeaderLock, LEADER_LOCK_KEY, leaderLockKeyFor } from "../src/leader-lock.js";
 import { startWorker } from "../src/index.js";
@@ -13,6 +13,7 @@ import { runWorkerSupervised } from "../src/supervisor.js";
 import { runBubbleUpCron } from "../src/bubble-up-cron.js";
 import { runReconcileCron } from "../src/reconcile-cron.js";
 import type { WorkerConfig } from "../src/config.js";
+import { fakePlane } from "./_account-fixture.js";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.js";
 
@@ -183,6 +184,89 @@ describe("shard seam", () => {
       expect(b.stats().mailboxes).toBe(1);
     } finally { await transition.end(); }
   }, 60_000);
+
+  it("warns at sixty on a managed shard and keeps serving past the former cap", async () => {
+    const plane = fakePlane();
+    await new Promise<void>((resolve) => plane.server.listen(0, "127.0.0.1", resolve));
+    closers.push(plane.close);
+    const db = makeDb(DB);
+    const account = randomUUID();
+    for (let index = 0; index < 59; index++) await seedMailbox(db, account);
+
+    const warnings: Record<string, unknown>[] = [];
+    const logger = createLogger({
+      service: "worker",
+      sink: (line) => {
+        const entry = JSON.parse(line) as Record<string, unknown>;
+        if (entry.event === "mailbox_capacity_target") warnings.push(entry);
+      },
+    });
+    const fleet = new FakeAdapterFleet();
+    const worker = await startWorker(
+      cfgFor(fleet, {
+        entitlements: { url: plane.url(), secret: "fixture".repeat(4) },
+        logger,
+        rosterIntervalMs: 100,
+        pollIntervalMs: 60_000,
+      }),
+    );
+    closers.unshift(() => worker.stop());
+    await waitFor(() => worker.stats().mailboxes === 59, 20_000, "the initial roster");
+    expect(warnings).toHaveLength(0);
+
+    await seedMailbox(db, account);
+    await waitFor(() => worker.stats().mailboxes === 60, 10_000, "the sixtieth mailbox");
+    expect(warnings).toMatchObject([
+      { level: "warn", shard: 0, selected: 60, limit: 60, reason: "Provision a second worker shard." },
+    ]);
+    expect(worker.stats().truncated).toBe(0);
+
+    let newest = "";
+    for (let index = 0; index < 5; index++) newest = await seedMailbox(db, account);
+    await waitFor(() => worker.stats().mailboxes === 65, 10_000, "the full managed roster");
+    expect(fleet.openFor(newest)).toBe(1);
+    expect(worker.stats().truncated).toBe(0);
+    expect(warnings).toHaveLength(1);
+  }, 90_000);
+
+  it("allows the managed roster to finish attaching during takeover", async () => {
+    const plane = fakePlane();
+    await new Promise<void>((resolve) => plane.server.listen(0, "127.0.0.1", resolve));
+    closers.push(plane.close);
+    const db = makeDb(DB);
+    const account = randomUUID();
+    const ids = await Promise.all(Array.from({ length: 16 }, () => seedMailbox(db, account)));
+    const fleet = new FakeAdapterFleet();
+    const adapterFactory: WorkerConfig["adapterFactory"] = (config, context) => {
+      const adapter = fleet.factory(config, context);
+      return {
+        ...adapter,
+        async connect() {
+          await new Promise((resolve) => setTimeout(resolve, 450));
+          await adapter.connect();
+        },
+      };
+    };
+    const failures: string[] = [];
+    const supervisor = await runWorkerSupervised(
+      cfgFor(fleet, {
+        entitlements: { url: plane.url(), secret: "fixture".repeat(4) },
+        adapterFactory,
+        maxMailboxes: 2,
+        attachDeadlineMs: 1_000,
+        stuckCycleMaxMs: 900,
+        pollIntervalMs: 60_000,
+      }),
+      { onFatal: (error) => failures.push(error instanceof Error ? error.name : "Unknown error") },
+    );
+    closers.unshift(() => supervisor.stop());
+    let led = false;
+    void supervisor.whenLeader().then(() => { led = true; }, () => undefined);
+    await waitFor(() => led || failures.length > 0, 15_000, "leadership or a startup failure");
+    expect(failures).toEqual([]);
+    expect(led).toBe(true);
+    expect(ids.every((id) => fleet.openFor(id) === 1)).toBe(true);
+  }, 35_000);
 
   it("admits every mailbox once after provisioning a second distinct shard", async () => {
     const db = makeDb(DB);

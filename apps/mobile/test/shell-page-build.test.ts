@@ -477,6 +477,29 @@ describe("the built page in a browser", () => {
     }
   }
 
+  it.each([
+    ["en", "Ask the administrator of this server to set up an AI model."],
+    ["de", "Bitte die Administratorin oder den Administrator dieses Servers, ein KI-Modell einzurichten."],
+  ] as const)("explains unavailable self-hosted drafting on a paired phone in %s", async (language, guidance) => {
+    const { page, close } = await drawn(
+      { ...CONFIG, setting: "selfHosted", language, place: "#/compose" },
+      [], undefined, { width: 390, height: 844 }, {}, undefined, undefined, {
+        "http:GET /hello": {
+          status: 200,
+          headers: [["content-type", "application/json"]],
+          body: { as: "text", text: JSON.stringify({ features: { ai: false } }) },
+        },
+      },
+    );
+    try {
+      const composer = page.locator(".oh-composer");
+      await browserExpect(composer.getByText(guidance, { exact: true })).toBeVisible();
+      await browserExpect(composer.getByRole("button", { name: /Draft from (your )?text|Entwurf aus|Aus Text entwerfen/i })).toHaveCount(0);
+    } finally {
+      await close();
+    }
+  }, 120_000);
+
   const mail = { accountId: CONFIG.accountId, subject: "A letter for this phone" };
 
   it("keeps a foreign From choice and letter out of the mounted mail page until the pairing is confirmed", async () => {
