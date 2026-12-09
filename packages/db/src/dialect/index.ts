@@ -960,12 +960,11 @@ export interface Dialect {
      */
     letterTerms(q: string): SQL[] | null;
     /**
-     * `address` among message `m`'s To or Cc, an EQUALITY folded by `lower()` in SQL, within
-     * `accountId` (mail 0154). The server's reads the stored key with the account in it (mail 0208,
-     * `messages.recipient_keys`, by its GIN); the device's reads its trigger-kept side table. Never a
-     * substring.
+     * Exact To or Cc address within the account, folded by `lower()`. Pass the message table
+     * expression when the query uses a name other than the default alias `m`. Postgres reads
+     * the account-keyed GIN index and SQLite reads the trigger-kept recipient table.
      */
-    recipient(args: { accountId: string; address: string }): SQL;
+    recipient(args: { accountId: string; address: string; message?: SQL }): SQL;
     /**
      * The statement that shapes the rest of the caller's TRANSACTION for a search read, or `null`
      * where there is nothing to shape: `typoThreshold` makes the index-served typo operator mean

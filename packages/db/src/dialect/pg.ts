@@ -668,8 +668,8 @@ export function pgDialect(): Dialect {
       letterTerms: (q: string): SQL[] | null => letterTermsOf(q),
       // The stored key (mail 0208), which the database generates from mail 0154's function: its GIN
       // answers the containment, and a letter read another way is compared with the key it holds.
-      recipient: ({ accountId, address }): SQL =>
-        sql`m.recipient_keys @> array[${accountId}::text || ':' || lower(${address})]`,
+      recipient: ({ accountId, address, message = sql`m` }): SQL =>
+        sql`${message}.recipient_keys @> array[${accountId}::text || ':' || lower(${address})]`,
       searchSession: (opts): SQL | null => {
         const sets: SQL[] = [];
         if (opts.typoThreshold !== undefined) {

@@ -1,10 +1,13 @@
+import { sql } from "drizzle-orm";
+import { staffChannelWord } from "@trafficflow/db";
+import { pgOnly } from "@trafficflow/db/dialect";
+import type { ApiDeps, LockHealthLine } from "../deps.js";
+import type { SchemaCensus } from "./health-census.js";
+import type { healthFault, HealthProbe } from "./health.js";
+
 /**
- * The MAIL tier's `/health` schema markers, apart from the route that probes them. Every list and
- * its per-marker prose lives here; `health.ts` reads them through {@link mailTierMarkers} alone,
- * and only on the Postgres arm. The phone engine substitutes a twin that exports nothing but a
- * throwing `mailTierMarkers` (`apps/sidecar/src/phone/health-markers.ts`): a device store never
- * reaches that arm, so a reach is a defect that must fail by name rather than answer a census of
- * zero markers as complete.
+ * The Postgres schema probe and the marker lists for the mail tier. The phone engine substitutes
+ * this module, so it carries neither the lists nor the catalog query.
  */
 
 /**
@@ -1416,4 +1419,326 @@ const MAIL_TIER: MailTier = Object.freeze({
 /** The one door `health.ts` reads the mail tier through. The phone's twin throws here. */
 export function mailTierMarkers(): MailTier {
   return MAIL_TIER;
+}
+
+/** Read the deployed schema and its search extension in one statement. */
+export async function probePostgres(
+  db: ApiDeps["db"],
+  census: Pick<SchemaCensus,
+    "markers" | "checkDefinitions" | "indexMarkers" | "functionDefinitions" | "foreignKeys"> | undefined,
+  started: number,
+): Promise<HealthProbe> {
+  const tier = mailTierMarkers();
+  const columnMarkers = census?.markers ?? tier.columns;
+  const checkDefinitionMarkers = census?.checkDefinitions ?? tier.checkDefinitions;
+  const functionDefinitionMarkers = census?.functionDefinitions ?? tier.functions;
+  const indexMarkers = [...tier.indexes, ...(census?.indexMarkers ?? [])];
+  const fkMarkers = [...tier.foreignKeys, ...(census?.foreignKeys ?? [])];
+  const expected =
+    columnMarkers.length + indexMarkers.length + tier.checks.length +
+    checkDefinitionMarkers.length + functionDefinitionMarkers.length + fkMarkers.length +
+    tier.columnTypes.length;
+  try {
+    // scoped-by: reads Postgres catalogs only — schema facts, no account rows
+    const result = await db.execute(
+      pgOnly(sql`select 1 as one,
+                 to_regprocedure('word_similarity(text,text)') is not null as pg_trgm,
+                 (select count(*) from information_schema.columns
+                   where table_schema = 'public'
+                     and (table_name, column_name) in (${sql.join(
+                       columnMarkers.map(([t, c]) => sql`(${t}, ${c})`),
+                       sql`, `,
+                     )})) as schema_markers,
+                 -- The TYPE half: the same view, asked for udt_name too, because a pair cannot
+                 -- tell int4 from int8 (mail 0131). Mail tables only, so always asked.
+                 (select count(*) from information_schema.columns
+                   where table_schema = 'public'
+                     and (table_name, column_name, udt_name) in (${sql.join(
+                       tier.columnTypes.map(([t, c, u]) => sql`(${t}, ${c}, ${u})`),
+                       sql`, `,
+                     )})) as type_markers,
+                 -- The index half: pg_indexes, because information_schema has no view of
+                 -- indexes at all. Scoped to public, like the column probe above. The list is
+                 -- the shared mail markers plus whatever the host registered (see the
+                 -- census's indexMarkers). By DEFINITION: the name alone certified a
+                 -- same-named index over other columns.
+                 (select count(*) from pg_indexes
+                   where schemaname = 'public'
+                     and (${sql.join(
+                       indexMarkers.map(([name, needle]) =>
+                         pgOnly(sql`(indexname = ${name} and position(${needle} in indexdef) > 0)`)),
+                       sql` or `,
+                     )})) as index_markers,
+                 -- The CHECK half: a third catalog again, because neither view above can see a
+                 -- constraint. contype = 'c' excludes FK/unique/PK constraints, whose names
+                 -- share the same namespace, and the join to pg_namespace scopes it to public
+                 -- exactly like the other two.
+                 (select count(*) from pg_constraint c
+                    join pg_class t on t.oid = c.conrelid
+                    join pg_namespace n on n.oid = t.relnamespace
+                   where n.nspname = 'public' and c.contype = 'c'
+                     and c.conname in (${sql.join(
+                       tier.checks.map((n) => sql`${n}`),
+                       sql`, `,
+                     )})) as check_markers,
+                 -- The CHECK-DEFINITION half: the same catalog again, asking a different
+                 -- question. A migration that REPLACES a constraint under its existing name is
+                 -- invisible to the name probe above — both names are present on a database that
+                 -- never ran it — so this reads the rendered definition and looks for the
+                 -- vocabulary the migration added. A literal FALSE when the list is empty keeps
+                 -- the subselect valid and its count at 0 for a host that passes none.
+                 (select count(*) from pg_constraint c
+                    join pg_class t on t.oid = c.conrelid
+                    join pg_namespace n on n.oid = t.relnamespace
+                   where n.nspname = 'public' and c.contype = 'c'
+                     and (${checkDefinitionMarkers.length > 0
+                       ? sql.join(
+                         checkDefinitionMarkers.map(([name, needle]) =>
+                           pgOnly(sql`(c.conname = ${name} and position(${needle} in pg_get_constraintdef(c.oid)) > 0)`)),
+                         sql` or `,
+                       )
+                       : sql`false`
+                     })) as check_def_markers,
+                 -- The FUNCTION-BODY half: the FIFTH probe and a fourth catalog, because one whose
+                 -- content is a CREATE OR REPLACE FUNCTION changes nothing the four probes
+                 -- above can see — not a column, not an index, not a constraint name, and not
+                 -- a constraint DEFINITION (a function is pg_proc). prosrc is the body as
+                 -- written. Scoped to public like the rest; a literal FALSE when the list is
+                 -- empty keeps the subselect valid at 0 for a host that passes none.
+                 (select count(*) from pg_proc p
+                    join pg_namespace n on n.oid = p.pronamespace
+                   where n.nspname = 'public'
+                     and (${functionDefinitionMarkers.length > 0
+                       ? sql.join(
+                         functionDefinitionMarkers.map(([name, needle]) =>
+                           pgOnly(sql`(p.proname = ${name} and position(${needle} in p.prosrc) > 0)`)),
+                         sql` or `,
+                       )
+                       : sql`false`
+                     })) as function_def_markers,
+                 -- The FOREIGN-KEY half: a SIXTH question, and the same catalog as the two CHECK
+                 -- probes above, which are scoped contype = 'c' and so cannot see a key at all —
+                 -- a migration whose whole DDL is foreign keys was invisible to every other
+                 -- class. Read by DEFINITION, never by name: a key recreated under its own name
+                 -- over fewer columns is the account scope gone with the name still present.
+                 -- A literal FALSE when the list is empty, like the two probes above.
+                 (select count(*) from pg_constraint c
+                    join pg_class t on t.oid = c.conrelid
+                    join pg_namespace n on n.oid = t.relnamespace
+                   where n.nspname = 'public' and c.contype = 'f'
+                     and (${fkMarkers.length > 0
+                       ? sql.join(
+                         fkMarkers.map(([name, needle]) =>
+                           pgOnly(sql`(c.conname = ${name} and position(${needle} in pg_get_constraintdef(c.oid)) > 0)`)),
+                         sql` or `,
+                       )
+                       : sql`false`
+                     })) as fk_markers`),
+    );
+    const dbLatencyMs = Date.now() - started;
+    const row = rowsOf<{
+      one: number; pg_trgm: boolean; schema_markers: number | string; index_markers: number | string;
+      type_markers: number | string;
+      check_markers: number | string; check_def_markers: number | string;
+      function_def_markers: number | string; fk_markers: number | string;
+    }>(result)[0];
+    if (!row || Number(row.one) !== 1) return { kind: "empty", dbLatencyMs };
+    // One total across all seven probes — see `SCHEMA_INDEX_MARKERS` (`health-markers.ts`) for why
+    // they are not seven.
+    const markersFound =
+      Number(row.schema_markers) + Number(row.index_markers) + Number(row.check_markers) +
+      Number(row.check_def_markers) + Number(row.function_def_markers) + Number(row.fk_markers) +
+      Number(row.type_markers);
+    return {
+      kind: "probed",
+      dbLatencyMs,
+      pgTrgm: Boolean(row.pg_trgm),
+      schemaOk: markersFound === expected,
+      markersFound,
+    };
+  } catch (err) {
+    return {
+      kind: "unreachable",
+      dbLatencyMs: Date.now() - started,
+      errorCode: staffChannelWord("api_health.error_code", (err as { code?: unknown } | null)?.code),
+    };
+  }
+}
+
+/**
+ * Normalize the driver-specific `execute` shape: postgres-js returns an ARRAY, PGlite
+ * returns `{ rows }`. Same helper as `search-service.ts` / `kb-service.ts` — and it is
+ * not optional here: reading `result[0]` directly makes `/health` report
+ * `database_probe_empty` against PGlite, i.e. the endpoint would answer 503 in the very
+ * harness that is supposed to prove it answers 200.
+ */
+function rowsOf<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  return ((result as { rows?: T[] }).rows ?? []) as T[];
+}
+
+/** Additional host readings after the catalog probe succeeds. */
+async function postgresHealthDetails(injected: ApiDeps["health"]) {
+  // A FRESH CONNECTION (`HealthConfig.freshConnect`), asked only now the probe answered on
+  // Postgres: the probe rode a held connection, and a pooler at its cap refuses only new ones.
+  let fresh: { ok: boolean; ms: number; code: string | null } | null = null;
+  if (injected?.freshConnect) {
+    try {
+      fresh = await injected.freshConnect();
+    } catch {
+      // Contracted not to throw; a throw anyway is no reading, never a darkened host.
+      fresh = null;
+    }
+  }
+  if (fresh && !fresh.ok) return { fresh, kekRetiredFault: null };
+
+  // A RETIRED KEY VERSION STILL NAMED — asked only here, where the database answered, and only on a
+  // host that retired one (`HealthConfig.kekRetirement`). Contracted not to throw; a throw anyway is
+  // no reading, never a darkened host.
+  let kekRetiredFault: { error: string; detail: string } | null = null;
+  if (injected?.kekRetirement) {
+    try {
+      kekRetiredFault = await injected.kekRetirement();
+    } catch {
+      // Contracted not to throw (the host's own failed reading is a fault it returns); a throw
+      // anyway is no reading, and `/health` must never darken on its own capability.
+      kekRetiredFault = null;
+    }
+  }
+  return { fresh, kekRetiredFault };
+}
+
+/** Optional staff observability supplied by the hosted deployment. */
+export async function hostHealthDetails(injected: ApiDeps["health"]) {
+  // NOT a `healthFault` — see `HealthConfig.adminError` for why an unarmed staff
+  // console must not darken the product host. It is published because with the surface
+  // unarmed there is no `/admin/*` endpoint left that could report its own absence.
+  const adminError = injected?.adminError ?? null;
+  // A SECOND, SEPARATE key, and the separation is the finding. `adminFault` says
+  // "the staff console is unarmed"; this says "the pager is configured and has no database,
+  // so nothing is watching the worker". The old code could only say the first, and said it
+  // about hosts whose real problem was the second. Also 200: an observability fault must
+  // never darken the product — see `HealthConfig.alertsError`.
+  const alertsError = injected?.alertsError ?? null;
+  // RUN THE CONTENT-BLIND ATTESTATION, non-fatally. `adminFault` names the static
+  // console refusals; this names the one they cannot see — a plausible over-privileged
+  // `DATABASE_URL_ADMIN` — which otherwise surfaced only as a per-request 503. Awaited (the
+  // memoised factory pays the round trips once per cold instance), never allowed to throw:
+  // a dark console must not take the product host out of rotation. Absent on hosts with no
+  // blind connection, so this is a no-op for desktop and unarmed deployments.
+  let staffDbFault: string | null = null;
+  if (injected?.staffDbAttestation) {
+    try {
+      staffDbFault = await injected.staffDbAttestation();
+    } catch {
+      // The capability itself is contracted not to throw; this is belt-and-braces so a
+      // future edit to it can never darken `/health`.
+      staffDbFault = null;
+    }
+  }
+  // THE LOCK'S LINE, beside the staff faults and on the same terms: published where the host
+  // injects a reader, never a reason for 503, and a reading that throws publishes nothing.
+  let lock: LockHealthLine | null = null;
+  if (injected?.lock) {
+    try {
+      lock = await injected.lock();
+    } catch {
+      // A reading that fails is no reading: the line is left out, and /health is not darkened by it.
+      lock = null;
+    }
+  }
+  const staffFaults = {
+    ...(adminError ? { adminFault: adminError } : {}),
+    ...(alertsError ? { alertsFault: alertsError } : {}),
+    ...(staffDbFault ? { staffDbFault } : {}),
+    ...(lock ? { lock } : {}),
+  };
+  // THE ENTITLEMENTS COMPOSITION MARKER, on dbProvider's exact pattern: a fixed string,
+  // injected by the host, never a fault. It is the tripwire for a configuration change whose
+  // failure mode is camouflaged — a host that lost its entitlements URL reads as a
+  // legitimately unmetered one. Emitted on every branch, like dbProvider and for its reason.
+  const entitlements = injected?.entitlements ?? null;
+  // The price's source, on the same every-branch terms: a deploy gate reads it, and a host
+  // whose database is down is still a host that may or may not be able to quote.
+  let aiPricing: "plane" | "unpriced" | "unmetered" | null = null;
+  if (injected?.aiPricing) {
+    try {
+      aiPricing = await injected.aiPricing();
+    } catch {
+      // Contracted not to throw; a reading that faults is published as no reading, never a 503.
+      aiPricing = null;
+    }
+  }
+
+  // The pager's arms — the worker's boot announcement, in the idiom a serverless host has. A
+  // memory read (`HealthConfig.alertSinks` says why it is a capability), so it costs no round
+  // trip and is published on every branch below, beside `dbProvider` and `entitlements`: a
+  // host that cannot reach its database is exactly when "can this deployment still page
+  // anybody?" is worth most. Two keys from one call: `alertSinks` is the same key, shape and
+  // closed codes the worker publishes, so the two are a literal JSON diff; `alertPasses` is
+  // what stops the counters lying on a cold instance.
+  let pager: Record<string, unknown> = {};
+  if (injected?.alertSinks) {
+    try {
+      const summary = injected.alertSinks();
+      pager = { alertSinks: summary.arms, alertPasses: summary.passes, pager: summary.pager };
+    } catch {
+      // Contracted not to throw — it reads memory. Belt-and-braces for the same reason
+      // `staffDbAttestation`'s catch exists: an observability surface may never darken the
+      // host it reports on, and `raw` means there is no error envelope above this handler.
+      pager = {};
+    }
+  }
+  return { entitlements, aiPricing, pager, staffFaults };
+}
+
+/** Render the catalog readings and any Postgres connection faults. */
+export async function postgresHealthResponse(input: {
+  probe: Extract<HealthProbe, { kind: "probed" }>;
+  fullCensus: SchemaCensus | null;
+  injected: ApiDeps["health"];
+  healthFault: typeof healthFault;
+  identity: Record<string, unknown>;
+  database: Record<string, unknown>;
+  host: Record<string, unknown>;
+  cookieAuth: boolean;
+  kekError: string | null;
+  buildError: string | null;
+}): Promise<{ status: number; body: Record<string, unknown> }> {
+  const { probe, fullCensus, injected, identity, database, host, cookieAuth, kekError, buildError } = input;
+  const { fresh, kekRetiredFault } = await postgresHealthDetails(injected);
+  if (fresh && !fresh.ok) {
+    return {
+      status: 503,
+      body: {
+        ok: false,
+        ...identity,
+        error: "database_refusing_new_connections",
+        errorCode: staffChannelWord("api_health.error_code", fresh.code),
+        ...database,
+        ...host,
+      },
+    };
+  }
+
+  const through = fullCensus?.through ?? mailTierMarkers().through;
+  const expected = fullCensus?.expected ?? mailTierMarkers().expected;
+  const fault = input.healthFault({
+    schemaOk: probe.schemaOk, markersFound: probe.markersFound, kekError, kekRetiredFault, buildError, expected, through,
+  });
+  return {
+    status: fault ? 503 : 200,
+    body: {
+      ok: fault === null,
+      ...identity,
+      ...(fresh ? { dbFreshConnectMs: fresh.ms } : {}),
+      pgTrgm: probe.pgTrgm,
+      schemaOk: probe.schemaOk,
+      schemaMarkers: { found: probe.markersFound, expected, through },
+      cookieAuth,
+      ...database,
+      ...host,
+      ...(fault ?? {}),
+    },
+  };
 }
