@@ -177,7 +177,7 @@
     bottom: calc(100% + var(--s3));
   }
 
-  .oh-sheet[data-gutter] > .oh-sheet-foot {
+  .oh-sheet[data-gutter]:has(> .oh-sheet-body > .oh-sheet-gutter:not(:empty)) > .oh-sheet-foot {
     left: var(--oh-sheet-lead);
   }
 
@@ -474,7 +474,9 @@
     inset-inline: var(--oh-sheet-foot-inset);
   }
 
-  :root[data-face="mono"]:not([data-device="phone"]) .oh-sheet[data-gutter] > .oh-sheet-foot {
+  :root[data-face="mono"]:not([data-device="phone"])
+    .oh-sheet[data-gutter]:has(> .oh-sheet-body > .oh-sheet-gutter:not(:empty))
+    > .oh-sheet-foot {
     left: var(--oh-sheet-lead);
   }
 

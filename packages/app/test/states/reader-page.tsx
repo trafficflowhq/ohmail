@@ -162,6 +162,9 @@ for (const m of letters) {
 const TAGS = {
   "tag:t-studio": { id: "t-studio", name: "Studio", hue: "moss" },
   "tag:t-kiln": { id: "t-kiln", name: "Kiln", hue: "clay" },
+  "tag:workshop-opening": { id: "workshop-opening", name: "Workshop opening", hue: "moss" },
+  "tag:volunteer-planning": { id: "volunteer-planning", name: "Volunteer planning", hue: "clay" },
+  "tag:garden": { id: "garden", name: "Garden", hue: "moss" },
 };
 for (const m of letters) (m as { labels: string[] }).labels = LETTERS[m.id]?.tag ? ["t-studio"] : [];
 /* `hostile=1` (the requests' own case, no reference draws it): one conversation of four letters whose markup names
@@ -243,7 +246,43 @@ if (rendering && open) {
     html: content + picture + pixel,
   };
 }
+const threadGrowth = q.has("threadGrowth");
+if (threadGrowth) {
+  letters.push({
+    ...engineLetter("growth-first", {
+      from: "Ari",
+      address: "ari@example.invalid",
+      subject: "Plans for the community garden opening",
+      at: new Date(Date.UTC(2026, 10, 7, 9)).toISOString().slice(0, 16),
+      text: "Let's meet at the garden.",
+    }),
+    labels: q.has("growthTags") ? ["workshop-opening", "volunteer-planning", "garden"] : [],
+  });
+}
 const mail = fakeMail(letters, ["lt-gone"], bodies, TAGS);
+if (threadGrowth) {
+  Object.assign(window, {
+    addThreadReply: (sent: boolean) => {
+      const first = letters.find(({ id }) => id === "growth-first")!;
+      const threadId = "garden";
+      mail.patch(first.id, { threadId });
+      const date = new Date(Date.UTC(2026, 10, 7, 10)).toISOString();
+      mail.add({
+        ...first,
+        id: "growth-reply",
+        threadId,
+        date,
+        arrivedAt: date,
+        from: sent
+          ? { name: "Mila", address: "mila@lichtgrat.example" }
+          : { name: "Sage", address: "sage@example.invalid" },
+        folder: sent ? "Sent" : "INBOX",
+        body: "See you there.",
+        unread: !sent,
+      });
+    },
+  });
+}
 if (searching) {
   const hit = letters.find((message) => message.id === open);
   Object.assign(mail.engine, {

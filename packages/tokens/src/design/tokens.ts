@@ -3371,6 +3371,7 @@ export const motion = {
     "d-hush": "calc(700ms * 1)",
     "d-sq": "calc(220ms * 1)",
     "d-move": "calc(260ms * 1)",
+    "d-send-morph": "calc(380ms * 1)",
     "d-slide": "calc(280ms * 1)",
     "d-product-stagger": "calc(40ms * 1)",
     "d-jump": "calc(0ms * 1)",
@@ -3467,6 +3468,7 @@ export const motion = {
     "d-hush": "150ms",
     "d-sq": "calc(220ms * 1)",
     "d-move": "0ms",
+    "d-send-morph": "0ms",
     "d-slide": "150ms",
     "d-product-stagger": "0ms",
     "d-jump": "0ms",
@@ -3577,7 +3579,7 @@ export const motion = {
 } as const;
 
 /** What a duration is for: the `<role>` of `--d-<role>`. */
-export const motionRoles = ["press","hover","key-focus","fade","knob","dot","fold","pop","in","step","sheet","panel","out","leave","close","hush","sq","move","slide","product-stagger","jump","top","pull","activity-line","opening-reload","mark","back","tint","shake","settle","tick","ring","count","count-in","span","today-pulse","today-outline","set"] as const;
+export const motionRoles = ["press","hover","key-focus","fade","knob","dot","fold","pop","in","step","sheet","panel","out","leave","close","hush","sq","move","send-morph","slide","product-stagger","jump","top","pull","activity-line","opening-reload","mark","back","tint","shake","settle","tick","ring","count","count-in","span","today-pulse","today-outline","set"] as const;
 export type MotionRole = (typeof motionRoles)[number];
 
 export type TokenName =

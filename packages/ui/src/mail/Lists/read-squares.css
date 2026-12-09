@@ -222,6 +222,11 @@
     background: var(--sheet);
   }
 
+  .oh-readsquares[data-reserve-pair] {
+    inline-size: calc(2 * (var(--oh-readsquares-pitch) + var(--oh-readsquares-pad)));
+    visibility: hidden;
+  }
+
   :root[data-face="mono"] .oh-readsquares {
     --oh-readsquares-box: inset 0 0 0 1px var(--line);
     --oh-readsquares-ring-r: 0;

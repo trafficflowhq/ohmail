@@ -33,6 +33,9 @@ export interface SquaresRun {
 
 export interface ReadSquaresProps {
   ref?: Ref<HTMLSpanElement>;
+  className?: string;
+  /** Leave room for a pair of squares in the header before a thread forms. */
+  reservePair?: boolean;
   /** One square a message, oldest first. */
   squares: readonly SquareKind[];
   /** The square the reader is on, counted from 0. The ring stands there. */
@@ -178,7 +181,7 @@ function useSquareDrag(props: ReadSquaresProps, cancelTip: () => void) {
  * squares stands and each edge that hides more says how many; nothing is ever cut.
  */
 export function ReadSquares(props: ReadSquaresProps) {
-  const { squares, here, axis, label, run, onJump, names } = props;
+  const { squares, here, axis, label, run, onJump, names, reservePair } = props;
   /* A control the keyboard stops on only where a press goes somewhere and each square can be named. */
   const walks = Boolean(onJump && names);
   const { at, keys } = useSquareKeys(squares.length, here, walks, props);
@@ -236,9 +239,11 @@ export function ReadSquares(props: ReadSquaresProps) {
   return (
     <span
       ref={props.ref}
-      className="oh-readsquares"
-      role="group"
-      aria-label={label}
+      className={props.className ? `oh-readsquares ${props.className}` : "oh-readsquares"}
+      role={reservePair ? undefined : "group"}
+      aria-hidden={reservePair || undefined}
+      aria-label={reservePair ? undefined : label}
+      data-reserve-pair={reservePair ? "" : undefined}
       data-axis={axis}
       data-long={long ? "" : undefined}
       data-motion-track={track ? "" : undefined}
