@@ -337,6 +337,7 @@ export interface ScreenerSenderDTO {
    * form one (a mutation has no zone or locale), and the row's own `time` answers.
    */
   screenedOn?: string;
+  screenedOnBand?: "clock" | "day";
   /** spam only */
   detection?: { source: string; confidence: number; reason: string; label: string };
   /**

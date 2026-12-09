@@ -119,8 +119,19 @@ describe("one stamp vocabulary on the Screener", () => {
     ]);
     const seg = screenerSegments(store, NOW);
     expect(seg.screenedOut[0]!.screenedOn).toBe("22 Jul 2025");
+    expect(seg.screenedOut[0]!.screenedOnBand).toBe("day");
     // The row's own stamp and this one are the same derivation — not merely both non-empty.
     expect(seg.screenedOut[0]!.screenedOn).toBe(seg.screenedOut[0]!.time);
+  });
+
+  it("classifies the clock band in the reader's current day", async () => {
+    const date = new Date(Date.UTC(2026, 7, 2, 22)).toISOString();
+    const store = await mirrorOf([
+      msg({ id: "today", from: "cold@outreach.example", folder: "ohmail/Screened", date }),
+    ]);
+    const now = new Date(Date.UTC(2026, 7, 3, 3));
+    expect(screenerSegments(store, now, "en", "UTC").screenedOut[0]!.screenedOnBand).toBe("day");
+    expect(screenerSegments(store, now, "en", "Europe/Zurich").screenedOut[0]!.screenedOnBand).toBe("clock");
   });
 
   /** Inside the week the band is a weekday and a clock — the third form the old mint never had. */

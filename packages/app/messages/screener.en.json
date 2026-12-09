@@ -413,7 +413,7 @@
       "screenOutPlusUnsub": "Screen out + unsubscribe",
       "pendingNamedShort": "{name} files it",
       "pendingUnknownShort": "Whoever organizes this mailbox files it",
-      "screenedOn": "Screened {date}",
+      "screenedOn": "{band, select, clock {Screened at {date}} other {Screened {date}}}",
       "unsubscribed": "Unsubscribed",
       "windowNotice": {
         "title": "Everyone in the Screener folder is shown",

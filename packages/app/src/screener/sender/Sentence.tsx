@@ -149,13 +149,7 @@ export function Sentence({
         ) : null}
         {shared && waiting ? <Tag>{t("place.perAddress")}</Tag> : null}
         {claim !== "none" ? <Tag>{t(claim === "sends" ? "unsubOffered" : "unsubIfOffered")}</Tag> : null}
-        {view.segment === "screened" ? (
-          <>
-            {sender.scope === "domain" ? <Tag>{t("barScopeDomain")}</Tag> : null}
-            <Tag>{t("place.heldLabel", { count: sender.held.length })}</Tag>
-            <Tag>{t("place.screenedOn", { date: sender.screenedOn ?? sender.time })}</Tag>
-          </>
-        ) : null}
+        {view.segment === "screened" ? <ScreenedHistory sender={sender} /> : null}
         {unsubscribed ? <Tag>{t("place.unsubscribed")}</Tag> : null}
         {detection ? (
           <span className="sc-shelf-advice">
@@ -170,6 +164,20 @@ export function Sentence({
       ) : null}
       <ScopeMenu view={view} sender={sender} scope={scope} anchor={scopeAt} />
     </div>
+  );
+}
+
+function ScreenedHistory({ sender }: { sender: ScreenerSenderDTO }) {
+  const t = useText("screener");
+  const screenedOn = sender.screenedOn ?? sender.time;
+  return (
+    <>
+      {sender.scope === "domain" ? <Tag>{t("barScopeDomain")}</Tag> : null}
+      <Tag>{t("place.heldLabel", { count: sender.held.length })}</Tag>
+      {screenedOn ? (
+        <Tag>{t("place.screenedOn", { band: sender.screenedOnBand ?? "day", date: screenedOn })}</Tag>
+      ) : null}
+    </>
   );
 }
 

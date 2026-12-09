@@ -1257,6 +1257,7 @@ packages/api/test/staff-token-one-door-census.test.ts	source-text	reads source a
 packages/api/test/staleness-coverage.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/step-up-doors-census.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/app-logic/test/borders.test.ts	artifact	through test/support/borders-census.ts: lists its own source folder and reads what the bundler builds from it	layer 5	lift-a	
+packages/app/test/account/invites/invite-expiry-whole-on-phone-in-a-browser.test.tsx	source-text	the invite list and product styles laid out at phone width in Chromium	layer 2	settings	
 packages/app/test/borders.test.ts	artifact	through test/support/borders-census.ts: lists its own source folder and reads what the bundler builds from it	layer 5	lift-a	
 packages/app/test/calendar/day-agenda-in-a-browser.test.ts	artifact	builds the calendar frame and checks the Agenda at changing window widths in Chromium	none	cal-views	
 packages/app/test/calendar/follows.test.tsx	source-text	through test/support/browser-page.ts: the product sheets laid out in Chromium	layer 2	cal-views	
@@ -1266,6 +1267,7 @@ packages/app/test/doors/own-classes.test.tsx	source-text	reads source as text (c
 packages/app/test/doors/resumed-setup-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: the resumed setup stage laid out in Chromium and captured in English and German at desktop and phone widths	layer 2	mailboxes	
 packages/app/test/doors/under-todays-sheets.test.tsx	source-text	reads source as text (css): every sheet the product page loads, laid out in Chromium against the doors' own	layer 2	removals	
 packages/app/test/folder/rail-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads, the rail's folders laid out in Chromium	layer 2	places	
+packages/app/test/frame/closed-tab-notice-sentence-whole-in-a-browser.test.tsx	source-text	the recovery report and product styles laid out at desktop and phone widths in Chromium	layer 2	frame	
 packages/app/test/frame/focus-ring-in-a-browser.test.tsx	source-text	reads the frame styles through the Chromium browser fixture	layer 2: frame room and keyboard focus	frame	
 packages/app/test/frame/notice-bar-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads, laid out in Chromium	layer 2	frame	
 packages/app/test/frame/own-classes.test.tsx	source-text	reads source as text (css): the classes the kit's and today's sheets style	stylelint:selector-disallowed-list	frame	
@@ -1548,6 +1550,7 @@ packages/ui/test/banner-form.test.ts	source-text	reads source as text (css, mjs,
 packages/ui/test/base/choice-tiles-columns.test.ts	source-text	reads source as text (css): the choice tiles' column rules	layer 2	kit	
 packages/ui/test/base/drawn-in-a-browser.test.tsx	artifact	through the comparison's harness: reads what the bundler builds from the kit's stylesheets, and the typefaces, and draws the parts in Chromium	layer 5	kit	
 packages/ui/test/base/forms-in-a-browser.test.tsx	artifact	through the bundler: reads what the bundler builds from its page of the kit's parts, and drives forms of the kit's fields, buttons and tiles in Chromium with real keys	layer 5	kit	
+packages/ui/test/base/menu-word.test.tsx	source-text	the menu and product styles laid out at desktop and phone widths in Chromium	layer 2	kit	
 packages/ui/test/base/scheme-under-the-stamp.test.ts	artifact	through the comparison's harness and the bundler: reads what the bundler builds from the kit's and today's stylesheets, and reads the colour scheme in Chromium with and without the frame's stamp	layer 5	kit	
 packages/ui/test/base/shapes-whatever-the-order.test.tsx	artifact	through the comparison's harness: the kit's stylesheets as the bundler builds them, and the kit's first sheet read once more after the parts, as a bundle may order it; draws the parts in Chromium	layer 5	kit	
 packages/ui/test/base/suggestions-in-a-browser.test.tsx	artifact	through the comparison's harness and the bundler: reads what the bundler builds from its page of the kit's parts and from the kit's stylesheets, and the typefaces, and drives a field that suggests in Chromium with real keys and a real pointer	layer 5	kit	

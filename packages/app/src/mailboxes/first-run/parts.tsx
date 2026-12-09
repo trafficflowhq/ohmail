@@ -66,7 +66,8 @@ function Progress({
   const screens = path.filter((screen) => SETUP_SCREENS[current].some((candidate) => candidate === screen));
   const screen = mailboxScreen ?? (step === null ? 0 : screens.indexOf(step) + 1);
   const count = mailboxScreen === undefined ? screens.length : 3;
-  const hasCount = count > 1 && screen > 0;
+  // This phase asks about one sender. Its follow-up screens are outside that decision.
+  const hasCount = current !== "decisions" && count > 1 && screen > 0;
   const phase =
     current === "account" ? say("join.rail_account") : say(`onboarding.rail_${PHASE_WORD[current]}`);
   const values = { n: at + 1, total, phase };

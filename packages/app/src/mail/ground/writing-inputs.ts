@@ -54,6 +54,7 @@ import {
   useLinkedDraft,
   usePress,
   useSignal,
+  type AnyPlaceId,
   type PlaceId,
 } from "../../frame/index.js";
 import { useWindowHost } from "../../frame/windows.js";
@@ -139,16 +140,28 @@ function useWays(): Ways {
   const [replyTo, setReplyTo] = useState<string | null>(null);
   /** The letter whose reply rides the walk in progress; opened by the change of place, which closes any other. */
   const rides = useRef<string | null>(null);
+  /**
+   * THE PLACE THE LETTER CAME FROM: the mail place write stood on when the composer opened, and nothing else. A
+   * letter closed with nothing written returns there rather than to the mail home, so a person who changed their
+   * mind at Drafts is not moved to another list. A walk that did not come into write keeps no way back.
+   */
+  const openedFrom = useRef<PlaceId | null>(null);
   const spot = `${route.place}/${route.sub ?? ""}`;
   const lastSpot = useRef(spot);
   useEffect(() => {
     if (lastSpot.current === spot) return;
+    const cameFrom = lastSpot.current.split("/")[0] as AnyPlaceId;
+    if (route.place === "write") {
+      if (cameFrom !== "write" && !isCalendarPlace(cameFrom)) openedFrom.current = cameFrom as PlaceId;
+    } else {
+      openedFrom.current = null;
+    }
     lastSpot.current = spot;
     const carried = rides.current;
     rides.current = null;
     /* A ride opens only where its walk lands: a walk that never landed opens nothing at the next place. */
     setReplyTo(spot === `${MAIL_HOME}/` ? carried : null);
-  }, [spot]);
+  }, [route.place, spot]);
 
   const go = useStableCallback(
     (to: ComposerPlace, how?: { readonly open?: null; readonly replace?: true }): void => {
@@ -156,8 +169,12 @@ function useWays(): Ways {
         windows.close();
         return;
       }
-      const place = PLACE_OF[to];
       const at = routeNow.current;
+      /* A letter closed at write goes back to the place it opened from; the place named is the way out of it. */
+      const place =
+        to === "ohbox" && at.place === "write" && openedFrom.current !== null
+          ? openedFrom.current
+          : PLACE_OF[to];
       /* Already there: the address is not written again (Back would then take two presses to leave). */
       if (at.place === place && at.stage === null) return;
       /* `open: null` named: the list is arrived at with no letter open, also where the place kept one. */

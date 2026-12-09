@@ -51,11 +51,15 @@ describe("the Tag and Triage lists are windows", () => {
     expect(address.writes).toEqual([{ next: "#/tag/t1/m/m1", how: "replace" }]);
   });
 
-  it("keeps the Tags fold expanded when Open is chosen again", () => {
+  it("opens, closes and reopens the Tags fold through its menu", () => {
     listSeat({ first: "#/ohbox", letters: [message(1)], more: { "tag:t1": tag } });
     const fold = screen.getByRole("button", { name: "Tags" });
-    fireEvent.click(fold);
+    fireEvent.contextMenu(fold);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     expect(fold.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.contextMenu(fold);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Close" }));
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
     fireEvent.contextMenu(fold);
     fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
     expect(fold.getAttribute("aria-expanded")).toBe("true");

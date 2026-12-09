@@ -152,6 +152,15 @@ async function opened(lang: "en" | "de" = "en") {
   await settle();
   return view;
 }
+it.each(["en", "de"] as const)("shows the last-used day with the web catalogue in %s", async (lang) => {
+  await opened(lang);
+  const date = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeZone: "UTC" }).format(
+    new Date(at.lastSeenAt),
+  );
+  const sentence = lang === "en" ? `The last activity was on ${date}.` : `Die letzte Aktivität war am ${date}.`;
+  expect(screen.getAllByText(sentence, { exact: false })).toHaveLength(2);
+});
+
 async function openMountedDevices() {
   const deviceFetch = globalThis.fetch;
   resetSessionTruthForTests();
@@ -340,7 +349,7 @@ describe("opening the pane", () => {
       new Date(CODE.expiresAt),
     );
     expect(said(day(at.createdAt))).toBe(false);
-    expect(said(day(at.lastSeenAt))).toBe(false);
+    expect(said(day(at.lastSeenAt))).toBe(true);
     expect(screen.getByRole("group", { name: "Ben" }).textContent).toContain(clock);
     expect(said(day(CODE.expiresAt))).toBe(false);
   });

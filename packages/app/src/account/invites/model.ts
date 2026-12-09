@@ -125,7 +125,10 @@ export const INVITES_START: InvitesState = {
   gate: GATED_IDLE,
 };
 
-const stays = (state: InvitesState): InvitesStepped => ({ state, run: null, then: null });
+function stays(state: InvitesState): InvitesStepped {
+  const problem = state.made === null && state.problem?.with === "copy" ? null : state.problem;
+  return { state: problem === state.problem ? state : { ...state, problem }, run: null, then: null };
+}
 
 /** A read's answer, applied. A read is never parked: a door that asks the factor for it is refused. */
 function listRead(state: InvitesState, answer: Answer<readonly OpenInvite[]>): InvitesState {
@@ -169,7 +172,6 @@ function pressed(state: InvitesState, press: InvitesPress): InvitesStepped {
       return { state: { ...state, problem, told: null }, run: null, then: "copy" };
     }
     case "done":
-      // The link leaves memory.
       return state.made === null ? stays(state) : stays({ ...state, made: null, told: null });
     case "revoke":
       return state.invites?.some((invite) => invite.id === press.id) === true
@@ -208,7 +210,7 @@ export function invitesStep(state: InvitesState, event: InvitesEvent): InvitesSt
         told: { kind: "revoked" },
       });
     case "copied":
-      // "Copied" only once the clipboard took it.
+      if (state.made === null) return stays(state);
       return event.took
         ? stays({ ...state, told: { kind: "copied" } })
         : stays({ ...state, problem: { with: "copy" } });

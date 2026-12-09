@@ -137,8 +137,10 @@ export function ActionMenus({
   const more = menu === "more" || menu === "cardDelete";
   const draft = separate ? null : verbs.draft;
   const folders = useConversationMovePicker(menu === "move" ? verbs.moving : null, close);
-  const beforeRead = behind.filter((verb) => verb.id !== "read");
-  const read = behind.filter((verb) => verb.id === "read");
+  const actions = [
+    ...behind.filter((verb) => verb.id !== "read"),
+    ...behind.filter((verb) => verb.id === "read"),
+  ];
   return (
     <>
       <ResurfaceMenu
@@ -190,6 +192,7 @@ export function ActionMenus({
         label={words.more}
         up
         right
+        avoidReport
         onKey={(e) => {
           if (menu === "more" && shortcuts.onKey?.(e)) return true;
           if (menu !== "cardDelete" || !isCardDeleteKey(e.nativeEvent)) return false;
@@ -198,13 +201,10 @@ export function ActionMenus({
           return true;
         }}
       >
-        {beforeRead.map((v) => (
+        {actions.map((v) => (
           <BehindMore key={v.id} verb={v} close={close} more={anchor} rule={false} />
         ))}
-        {read.map((v) => (
-          <BehindMore key={v.id} verb={v} close={close} more={anchor} rule={false} />
-        ))}
-        {draft && (beforeRead.length > 0 || read.length > 0) ? <MenuRule /> : null}
+        {draft && actions.length > 0 ? <MenuRule /> : null}
         <DraftReplyItem draft={draft} close={close} words={words} />
         {separate && behind.length > 0 ? <MenuRule /> : null}
         <MenuItem
