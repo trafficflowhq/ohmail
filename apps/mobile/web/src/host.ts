@@ -80,10 +80,11 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
   // A paired phone drafts through its server's or its desktop's model; its own engine carries none.
   const draftReply = mailFetch && !own
     ? {
-        ...draftReplyVia(mailFetch, () => true, setting === "desktopHost" ? "noModelHost" : undefined, {
+        ...draftReplyVia(mailFetch, () => setting !== "selfHosted", setting === "desktopHost" ? "noModelHost" : undefined, {
           recoverStored: true,
           fromText: setting !== "desktopHost",
         }),
+        ...(setting === "selfHosted" ? { availability: "checking" as const } : {}),
         confirmReplyWords: has.confirmReplyWords,
       }
     : NONE;

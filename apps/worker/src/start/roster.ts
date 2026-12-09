@@ -9,8 +9,12 @@ import {
 import { sample } from "../index.js";
 import type { WorkerScope } from "./scope.js";
 
+const MANAGED_MAILBOX_CAPACITY_TARGET = 60;
+
 /** The worker's start function, one section: the roster pass, the blocks it writes down, and how a cycle yields to it. */
 export function rosterSection(scope: WorkerScope): void {
+    let warnedAtCapacity = false;
+
     /**
      * Re-read the shard's duty and converge the runtime map onto it: attach newly eligible
      * mailboxes, detach ones that were disabled/deleted/evicted by the cap, recompute the
@@ -101,8 +105,19 @@ export function rosterSection(scope: WorkerScope): void {
           });
         }
       }
-      const served = selected.slice(0, scope.maxMailboxes);
-      const dropped = selected.slice(scope.maxMailboxes);
+      const { maxMailboxes } = scope;
+      const atCapacityTarget = maxMailboxes === null && selected.length >= MANAGED_MAILBOX_CAPACITY_TARGET;
+      if (atCapacityTarget && !warnedAtCapacity) {
+        scope.log.warn("mailbox_capacity_target", {
+          selected: selected.length,
+          limit: MANAGED_MAILBOX_CAPACITY_TARGET,
+          reason: scope.shards === 1 ? "Provision a second worker shard." : "Provision another worker shard.",
+        });
+      }
+      warnedAtCapacity = atCapacityTarget;
+
+      const served = maxMailboxes === null ? selected : selected.slice(0, maxMailboxes);
+      const dropped = maxMailboxes === null ? [] : selected.slice(maxMailboxes);
       scope.truncated = dropped.length;
       scope.expected = served.length;
       scope.servedIds = served.map((m) => m.mailboxId);
