@@ -338,6 +338,15 @@ describe("the add run asks for the address first", () => {
 
   it("a choice made by hand stays, and a Proton address says why it cannot connect", async () => {
     const ui = await form();
+    await act(async () => { within(ui.el).getByRole("button", { name: P.microsoftShort }).click(); });
+    await act(async () => { within(ui.el).getByRole("button", { name: O.back }).click(); });
+    expect(ui.chosen()).toBe("microsoft");
+    const proton = within(ui.el).getByRole("button", { name: P.protonShort });
+    await act(async () => { proton.click(); });
+    expect(proton.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { proton.click(); });
+    expect(ui.chosen()).toBe("microsoft");
+
     await ui.choose("infomaniak");
     await ui.address(personalAt("fixture.pat", "gmx.net"));
     await ui.address(personalAt("fixture.pat", "proton.me"));
@@ -353,4 +362,5 @@ describe("the add run asks for the address first", () => {
     expect(ui.el.textContent).toContain(messages.providerPicker.protonNoteDesktop.replace("{other}", other));
     expect(ui.el.textContent).not.toContain(messages.providerPicker.protonNote.replace("{other}", other));
   });
+
 });

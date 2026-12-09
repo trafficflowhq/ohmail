@@ -64,8 +64,7 @@ export function ProviderTiles({
             dim: !form.bridgeLabel.toLowerCase().includes(query),
           },
         ]}
-        /* The bridge provider's tile is held while its note stands and no provider is chosen. */
-        value={chosen ?? (open ? BRIDGE : null)}
+        value={bridge ? BRIDGE : (chosen ?? (open ? BRIDGE : null))}
         onChange={(value) => {
           if (value === BRIDGE) {
             if (onBridge) onBridge();

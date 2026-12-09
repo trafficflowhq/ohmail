@@ -26,11 +26,15 @@ const logins: Array<{ email: string; password: string }> = [];
 const ENROLLING = "enrolling@example.test";
 
 let sessionAccount: string | null = null;
+class ApiError extends Error {
+  readonly status = 401;
+}
 const accountFor = (email: string) => email === "mila@example.test" ? "account-a" : "account-b";
 const router = { push: vi.fn(), replace: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 vi.mock("../app/api-client", () => ({
+  ApiError,
   apiConfigured: () => true,
   assertPasskey: async () => ({}),
   webauthnAvailable: () => false,
@@ -52,6 +56,7 @@ vi.mock("../app/api-client", () => ({
     },
     recoveryVerify: async (body: unknown) => {
       verified.push({ how: "recovery", body });
+      throw new ApiError("Invalid recovery code");
     },
     webauthnAssertOptions: async () => ({ options: {} }),
     webauthnAssertVerify: async () => undefined,
@@ -193,6 +198,20 @@ describe("/login draws the sign-in's page over its ceremony", () => {
     await act(async () => { button(c, L.factorRecovery)!.click(); });
     await waitFor(() => blank(c, L.recoveryLabel) !== null, "the recovery code's blank");
     expect(c.querySelector<HTMLInputElement>("#login-code")!.inputMode).toBe("text");
+  }, 20000);
+
+  it("advises trying another saved recovery code when one is refused", async () => {
+    const c = await mount();
+    await toCode(c);
+    await act(async () => { button(c, L.factorCode)!.click(); });
+    await act(async () => { button(c, L.factorRecovery)!.click(); });
+    await type(c.querySelector<HTMLInputElement>("#login-code")!, "unused-code");
+    await submit(c);
+    expect(c.textContent).toContain("Each recovery code works once");
+    expect(c.textContent).not.toContain(L.badCode);
+    await act(async () => { button(c, L.factorRecovery)!.click(); });
+    await act(async () => { button(c, L.factorCode)!.click(); });
+    expect(c.textContent).not.toContain("Each recovery code works once");
   }, 20000);
 
   it("a code sent goes through the ceremony once, with the code as typed", async () => {

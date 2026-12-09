@@ -23,13 +23,14 @@ export type SignInFactor = "passkey" | "code" | "recovery";
  * this page has no word for.
  */
 export type SignInRefusal =
-  | { readonly word: "bad_credentials" | "bad_code" | "bad_passkey" | "slowed" | "locked" }
+  | { readonly word: "bad_credentials" | "bad_code" | "bad_recovery" | "bad_passkey" | "slowed" | "locked" }
   | { readonly word: "said"; readonly said: string };
 
 /** The `login` sentence each refusal word is said with. */
 export const SIGN_IN_REFUSAL_SAID: Readonly<Record<Exclude<SignInRefusal["word"], "said">, string>> = {
   bad_credentials: "badCredentials",
   bad_code: "badCode",
+  bad_recovery: "badRecovery",
   bad_passkey: "badPasskey",
   slowed: "signInSlowed",
   locked: "tooManyAttempts",

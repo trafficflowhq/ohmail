@@ -49,6 +49,7 @@
     "signInSlowed": "Die Anmeldung für diese E-Mail-Adresse ist nach vielen Fehlversuchen von verschiedenen Orten verlangsamt. Warte ein paar Minuten und versuch es nochmal.",
     "tooManyAttempts": "Zu viele Fehlversuche von diesem Gerät. Warte fünfzehn Minuten und versuch es nochmal.",
     "badCode": "Der Code hat nicht funktioniert. Codes laufen schnell ab — nimm den neuesten.",
+    "badRecovery": "Dieser Wiederherstellungscode hat nicht funktioniert. Jeder Wiederherstellungscode ist nur einmal gültig. Versuche einen anderen aus deiner aktuellen Liste.",
     "badPasskey": "Der Passkey wurde nicht akzeptiert. Versuch es nochmal oder nimm eine andere Methode.",
     "passkey": "Mit Passkey fortfahren",
     "totpLabel": "Sechsstelliger Code aus deiner Authenticator-App",

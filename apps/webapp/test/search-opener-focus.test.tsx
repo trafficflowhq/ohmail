@@ -22,3 +22,34 @@ it("Search, opened from the rail, returns to the rail's Search row", async () =>
   await waitFor(() => searchField() === null, "Escape leaves Search");
   expect(document.activeElement).toBe(opener);
 });
+
+it("selecting Search again in the phone More drawer focuses the existing query", async () => {
+  const { el } = await mountMailFrame("#/ohbox", [message("one")], { phone: true });
+  const view = within(el);
+  const search = () => view.getByRole<HTMLInputElement>("textbox", { name: "Search" });
+  const openMore = async () => {
+    const more = view.getByRole("button", { name: "More" });
+    more.focus();
+    await act(async () => { fireEvent.click(more); });
+    return within(view.getByRole("dialog", { name: "More" })).getByRole("button", { name: "Search" });
+  };
+  const opener = await openMore();
+  await act(async () => { fireEvent.click(opener); });
+  await waitFor(() => document.activeElement === search(), "Search field takes focus");
+  fireEvent.change(search(), { target: { value: "Cypress" } });
+  const again = await openMore();
+  again.focus();
+  await act(async () => { fireEvent.click(again); });
+  expect(search().value).toBe("Cypress");
+  expect(document.activeElement).toBe(search());
+});
+
+it("returning from Screener restores the Ohbox scroll position", async () => {
+  const { el, address } = await mountMailFrame("#/ohbox", [message("one")]);
+  const scroller = () => el.querySelector<HTMLElement>(".fr-list .ob-scroll")!;
+  scroller().scrollTop = 220;
+  await act(async () => { address.visit("#/screener"); });
+  expect(scroller()).toBeNull();
+  await act(async () => { address.visit("#/ohbox"); });
+  expect(scroller().scrollTop).toBe(220);
+});

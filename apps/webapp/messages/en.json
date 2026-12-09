@@ -65,6 +65,7 @@
     "signInSlowed": "Sign-in to this email address is slowed after many failed attempts from different places. Wait a few minutes and try again.",
     "tooManyAttempts": "Too many failed attempts from this device. Wait fifteen minutes and try again.",
     "badCode": "That code didn't work. Codes expire quickly — try the newest one.",
+    "badRecovery": "That recovery code didn't work. Each recovery code works once, so try another one from your current list.",
     "badPasskey": "That passkey wasn't accepted. Try again, or use another method.",
     "passkey": "Continue with passkey",
     "totpLabel": "Six-digit code from your authenticator app",
@@ -6018,6 +6019,7 @@
     "organizingUntil": "Organizing until {date}."
   },
   "accountDevices": {
+    "lastUsed": "The last activity was on {date}.",
     "notRead": "Not read",
     "notDone": "Not done",
     "notCopied": "Not copied",
@@ -6075,6 +6077,7 @@
     "none": "No invites"
   },
   "accountSecurity": {
+    "authenticatorCodeMismatch": "That code didn’t match. Enter the current code from your authenticator app.",
     "codesSuperseded": "These recovery codes are no longer current.",
     "setupQr": "Authenticator setup QR code",
     "notRead": "Not read",

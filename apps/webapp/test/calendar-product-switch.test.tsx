@@ -484,6 +484,42 @@ async function openEmptyCalendarOnPhone() {
   await mountMailPage();
 }
 
+it.each([false, true])("returns to the same Ohbox scroll position from Calendar on a phone (reload=%s)", async (reload) => {
+  vi.stubGlobal("innerWidth", 390);
+  await prepareMailPage({
+    "GET /api/hello": hello,
+    "GET /api/sync": () => inboxPage(40),
+    "GET /api/calendar/settings": () => scopedSyncResponse({ ...calendarSettings, unconfigured: true }),
+  });
+  const first = await mountMailPage();
+  const scroller = () => document.querySelector<HTMLElement>(".fr-list .ob-scroll")!;
+  expect(scroller()).toBeTruthy();
+  scroller().scrollTop = 250;
+  fireEvent.scroll(scroller());
+  fireEvent.click(screen.getByRole("button", { name: /^More/ }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "More" })).getByRole("button", { name: "Calendar" }));
+  await tick(0);
+  expect(scroller()).toBeNull();
+  if (reload) {
+    first.unmount();
+    await mountMailPage();
+  }
+  fireEvent.click(within(screen.getByRole("region", { name: "Calendar" })).getByRole("button", { name: "Mail" }));
+  await tick(0);
+  expect(scroller().scrollTop).toBe(250);
+});
+
+it("counts active mailboxes in the phone More footer", async () => {
+  vi.stubGlobal("innerWidth", 390);
+  await prepareMailPage({
+    "GET /api/mailboxes": () => json({ items: [MAILBOX, { ...MAILBOX, id: "old-mailbox", status: "disabled" }] }),
+  });
+  await mountMailPage();
+  fireEvent.click(screen.getByRole("button", { name: /^More/ }));
+  const more = screen.getByRole("dialog", { name: "More" });
+  expect(within(more).getByText("1 mailbox")).toBeTruthy();
+});
+
 it("returns to Mail directly from the calendar's first step on a phone", async () => {
   await openEmptyCalendarOnPhone();
   const calendar = within(screen.getByRole("region", { name: "Calendar" }));

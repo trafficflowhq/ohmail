@@ -44,7 +44,9 @@ function useAccountLine(): RailFootModel["account"] {
     return {
       name: first?.displayName?.trim() || address,
       address,
-      note: mailboxes ? t("mailboxCount", { count: mailboxes.length }) : "",
+      note: mailboxes
+        ? t("mailboxCount", { count: mailboxes.filter((row) => row.status !== "disabled").length })
+        : "",
       title: t("mailboxes"),
       /* Read at the press: what the menu lists follows the host's answers as they stand then. A Settings place this
          entry did not make says nothing of its sections, and is asked for Mailboxes by name. */
