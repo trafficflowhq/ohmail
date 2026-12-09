@@ -4197,7 +4197,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   /** This folder's refused and suspected letters under `epoch`, kept to the letters still owed. */
   private refusalMemo(folder: string, epoch: string, uids: readonly number[]) {
     let memo = this.refusedLetters.get(folder);
-    if (memo?.uidValidity !== epoch) {
+    if (memo === undefined || !sameEpoch(epochOf(memo.uidValidity), epochOf(epoch))) {
       memo = { uidValidity: epoch, refused: new Map(), suspects: new Map() };
       this.refusedLetters.set(folder, memo);
     }
