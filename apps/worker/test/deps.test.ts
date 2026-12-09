@@ -612,6 +612,10 @@ describe("worker dependency boundary", () => {
       "trash-restore.e2e.test.ts",
       "two-world-reader-decides.test.ts",
       "uidvalidity-reset.e2e.test.ts",
+      // The import's progress is read where a person reads it, the mailbox card's counts from
+      // `MailboxService.list`: the claim is that a long first import keeps moving on that card, and
+      // a hand-written count would test a copy. The import boundary still holds.
+      "worker-multimailbox.e2e.test.ts",
     ]);
   });
 });

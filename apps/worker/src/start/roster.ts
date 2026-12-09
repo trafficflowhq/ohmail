@@ -431,11 +431,11 @@ export function rosterSection(scope: WorkerScope): void {
         if (deferred.has(mb.accountId)) continue;
         // The park first (it holds only this pass's parked rows): a ceiling or a throttle noted before
         // it must not keep account_closed off the row, the closure a worker started in a plane fault reads.
-        const block = scope.parkedBlocked.get(mb.mailboxId)
-          ?? scope.leaseBlocked.get(mb.mailboxId)
-          ?? scope.awaitingCreds.get(mb.mailboxId)
-          ?? scope.capDropped.get(mb.mailboxId)
-          ?? scope.readLimited.get(mb.mailboxId);
+        // In that order, the first note that names a reason wins: a reader's role note carries none,
+        // and stopping at it cleared a provider wait noted behind it right after it was written.
+        const notes = [scope.parkedBlocked, scope.leaseBlocked, scope.awaitingCreds, scope.capDropped, scope.readLimited]
+          .map((notesOf) => notesOf.get(mb.mailboxId));
+        const block = notes.find((note) => note?.reason != null) ?? notes.find((note) => note !== undefined);
         try {
           // `>=`, so a grace of 0 writes on the first observation — which is what the roster guards
           // configure. The narrowing is written inline rather than hoisted into a `due` boolean
