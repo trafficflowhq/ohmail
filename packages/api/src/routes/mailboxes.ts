@@ -173,6 +173,17 @@ const profileReader = (deps: ApiDeps, mailboxId: string) => async (retain?: Prof
   }
 };
 
+function firstReadWindowOf(projection: string | null) {
+  switch (projection) {
+    case "first-read-current": return "current";
+    case "first-read-90": return "90";
+    case "first-read-180": return "180";
+    case "first-read-365": return "365";
+    case "first-read-all": return "all";
+    default: return undefined;
+  }
+}
+
 /**
  * §5.1 — mailboxes READ + RESYNC + the lifecycle mutations. POST/PATCH/
  * DELETE are step-up-gated (recent 2FA) — they carry envelope-encrypted credentials
@@ -187,7 +198,7 @@ export const mailboxRoutes: Route[] = [
     cost: "read",
     handler: async (req, deps) => {
       /**
-       * `?counts=1` — the one opt-in on this route. `MailboxDTO.messageCount` is an aggregate
+       * `?counts=1` — the ordinary count projection. `MailboxDTO.messageCount` is an aggregate
        * over the account's whole `messages` table, and this route is polled: every 30 s per open
        * Cloud tab, every 10 s while Settings → Mailboxes is open — neither reads the count, so
        * computing it unconditionally would put a full scan behind a heartbeat. Strictly `"1"`:
@@ -196,10 +207,12 @@ export const mailboxRoutes: Route[] = [
        * this decides one optional field, and a malformed value must not break the pane that
        * renders the rest.
        */
-      const counts = new URL(req.url).searchParams.get("counts") === "1";
+      const projection = new URL(req.url).searchParams.get("counts");
+      const counts = projection === "1";
+      const firstRead = firstReadWindowOf(projection);
       const context = serviceContext(deps, req);
       const service = await mailbox(deps).serviceStatus(context);
-      const items = await mailbox(deps).list(context, { counts });
+      const items = await mailbox(deps).list(context, { counts, firstRead });
       return jsonResponse({ items, service });
     },
   },
@@ -245,10 +258,10 @@ export const mailboxRoutes: Route[] = [
     handler: async (req, deps, params) => {
       // Hosted mailboxes use the worker's pull queue. The desktop has its own retry path.
       const flavor = deps.hello?.flavor;
-      const readOnlyCheck = await mailbox(deps).requestResync(serviceContext(deps, req), params.id!, {
+      const receipt = await mailbox(deps).requestResync(serviceContext(deps, req), params.id!, {
         pullForReader: flavor === "managed" || flavor === "selfhost",
       });
-      return jsonResponse(readOnlyCheck ? { status: "queued", readOnlyCheck } : { status: "queued" }, { status: 202 });
+      return jsonResponse({ status: "queued", ...receipt }, { status: 202 });
     },
   },
   {

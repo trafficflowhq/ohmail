@@ -52,6 +52,63 @@ describe("the list", () => {
     expect(screen.getByText(/12 messages/)).toBeTruthy();
   });
 
+  it("refreshes the row and its open details when the requested sync settles", async () => {
+    const before = row("mbx-a", A);
+    const after = { ...before, lastSyncAt: new Date(NOW).toISOString() };
+    const pane = fakePane({
+      list: [
+        ok([{ ...before, messageCount: 0 }]),
+        ok([before]),
+        ok([after]),
+        ok([{ ...after, messageCount: 2 }]),
+        ok([after]),
+      ],
+      allowance: [ALLOWED],
+      resync: [ok(null)],
+    });
+    drawPane(pane.wire, { opened: "mbx-a" });
+    await settle();
+    expect(rowButton(A).textContent).toContain("0 messages");
+    fireEvent.click(screen.getByRole("button", { name: M.syncNow }));
+    await settle();
+    expect(rowButton(A).textContent).toContain("0 messages");
+    await tick(TICK_MS);
+    expect(rowButton(A).textContent).toContain("2 messages");
+    expect(screen.getByRole("group", { name: M.lineMessages }).textContent).toContain("2");
+    await tick(TICK_MS);
+    expect(pane.of("list").map((call) => call.args[0])).toEqual([
+      { counts: true },
+      { counts: false },
+      { counts: false },
+      { counts: true },
+      { counts: false },
+    ]);
+  });
+
+  it.each([0, -60_000])(
+    "waits for the requested scan when an earlier scan completes after Sync now (server offset %s)",
+    async (offset) => {
+      const before = row("mbx-a", A, { lastSyncAt: new Date(NOW + offset - 90_000).toISOString() });
+      const early = { ...before, lastSyncAt: new Date(NOW + offset - 1_000).toISOString() };
+      const requested = { ...before, lastSyncAt: new Date(NOW + offset + TICK_MS).toISOString() };
+      const receipt = offset === 0 ? null : { requestedAt: new Date(NOW + offset).toISOString() };
+      const pane = fakePane({ allowance: [ALLOWED], resync: [ok(receipt)] });
+      pane.wire.list = async ({ counts }) => {
+        const elapsed = Date.now() - NOW;
+        const state = elapsed >= 2 * TICK_MS ? requested : elapsed >= TICK_MS ? early : before;
+        return ok([counts ? { ...state, messageCount: state === requested ? 2 : 0 } : state]);
+      };
+      drawPane(pane.wire, { opened: "mbx-a" });
+      await settle();
+      fireEvent.click(screen.getByRole("button", { name: M.syncNow }));
+      await settle();
+      await tick(TICK_MS);
+      expect(rowButton(A).textContent).toContain("0 messages");
+      await tick(TICK_MS);
+      expect(rowButton(A).textContent).toContain("2 messages");
+    },
+  );
+
   it("a hidden tab reads nothing on the tick", async () => {
     const pane = fakePane({ list: [ok([row("mbx-a", A)])], allowance: [ALLOWED] });
     drawPane(pane.wire, { hidden: () => true });
@@ -99,6 +156,49 @@ describe("the list", () => {
 });
 
 describe("rows open in place", () => {
+  it("explains how to reconnect a disconnected mailbox while keeping its copy of the mail", async () => {
+    const pane = fakePane({
+      list: [ok([row("mbx-a", A, { status: "disabled", messageCount: 2 })])],
+      allowance: [ALLOWED],
+    });
+    const view = drawPane(pane.wire, { opened: "mbx-a", connect: fakeDoor().door });
+    await settle();
+    expect(rowButton(A).textContent).toContain("2 messages");
+    expect(
+      screen.getByText("To reconnect this mailbox, choose Add a mailbox and enter the same address."),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: M.connect }));
+    expect(view.went).toEqual(["add"]);
+  });
+
+  it("identifies a server check as belonging to the current view", async () => {
+    const pane = fakePane({
+      list: [ok([row("mbx-a", A)]), ok([row("mbx-a", A)])],
+      allowance: [ALLOWED],
+      selfCheck: [
+        ok({
+          mailboxId: "mbx-a",
+          checkedAt: new Date(NOW).toISOString(),
+          folders: [{ folder: "INBOX", k: "in_step", server: 2, mirror: 2 }],
+        }),
+      ],
+    });
+    const view = drawPane(pane.wire, { opened: "mbx-a" });
+    await settle();
+    const fresh = "Check results are shown only in this view.";
+    fireEvent.click(screen.getByRole("button", { name: M.checkServer }));
+    await settle();
+    expect(screen.getByText(say(M.checkInStepAt, { time: "09:00" }))).toBeTruthy();
+    expect(screen.queryByText(fresh)).toBeNull();
+    fireEvent.click(rowButton(A));
+    fireEvent.click(rowButton(A));
+    expect(screen.getByText(fresh)).toBeTruthy();
+    view.unmount();
+    drawPane(pane.wire, { opened: "mbx-a" });
+    await settle();
+    expect(screen.getByText(fresh)).toBeTruthy();
+  });
+
   it("a press opens a row and the same press closes it; two can stand open", async () => {
     const pane = fakePane({ list: [ok([row("mbx-a", A), row("mbx-b", B)])], allowance: [ALLOWED] });
     drawPane(pane.wire);

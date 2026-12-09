@@ -550,6 +550,8 @@
     "organizerNameServer": "Your server",
     "handBack": "Hand back",
     "removeServerMail": "The folders and the mail stay on your mail server.",
+    "checkFreshView": "Check results are shown only in this view.",
+    "reconnectWithSameAddress": "To reconnect this mailbox, choose Add a mailbox and enter the same address.",
     "lastServerCheck": "Last server check",
     "mailServerCheck": "Mail server check",
     "checkServer": "Check server",

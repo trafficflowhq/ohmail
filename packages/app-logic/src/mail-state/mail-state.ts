@@ -2430,14 +2430,26 @@ function climb(input: MailStateInputs): MailState {
    * connected mailbox may answer: the folder name is the whole sentence, so two of them naming
    * different folders leaves the strip with no way to say which mailbox each belongs to.
    */
-  const stopped = connected
+  const opening = connected.filter((m) => !importOver(m, growth, sync, pulled, mailboxes, now));
+  const mixed = opening.length > 0 && opening.length < mailboxes.length;
+  const stopped = (mixed ? opening : connected)
     .map((m) => m.firstSyncStopFolder)
-    .filter((f): f is string => typeof f === "string" && f !== "");
+    .filter((f) => typeof f === "string" && f !== "");
   const continuesAtFolder = stopped.length === 1 ? stopped[0]! : null;
+  const openingCount =
+    mixed && opening.every((m) => typeof m.messageCount === "number")
+      ? opening.reduce((sum, m) => sum + m.messageCount!, 0)
+      : 0;
+  const importProgress = {
+    ...QUIET,
+    key: "importing" as const,
+    clock: true,
+    count: mixed ? openingCount : pulled,
+    total: mixed ? null : totalIfAhead,
+    continuesAtFolder,
+  };
 
-  if (isImporting(growth, sync.bootstrapping, now)) {
-    return { ...QUIET, key: "importing", clock: true, count: pulled, total: totalIfAhead, continuesAtFolder };
-  }
+  if (isImporting(growth, sync.bootstrapping, now)) return importProgress;
 
   /**
    * Has any cycle completed? The ONE use of `lastSyncAt`, and only as a negative — sound under
@@ -2481,9 +2493,7 @@ function climb(input: MailStateInputs): MailState {
 
   // …and `mirrorCaughtUp` is its END: the account's own total reached means there is no import
   // left to claim, whatever the stamp says. See that function for the claim this closes.
-  if (mirrored > 0 && connected.some((m) => !importOver(m, growth, sync, pulled, mailboxes, now))) {
-    return { ...QUIET, key: "importing", clock: true, count: pulled, total: totalIfAhead, continuesAtFolder };
-  }
+  if (mirrored > 0 && opening.length > 0) return importProgress;
 
   // ── 3. THE SCREENER POINTER — a candidate, for the OHBOX to finish ─────────────────────
   //

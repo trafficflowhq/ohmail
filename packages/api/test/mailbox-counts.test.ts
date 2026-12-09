@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { accountSettings } from "@trafficflow/db";
 import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
 import { makeDeps, seedSession, seedMailbox, seedMessage, req, FIXED_NOW } from "./helpers.js";
 
@@ -71,6 +72,45 @@ describe("GET /mailboxes?counts=1", () => {
     expect(items).toHaveLength(1);
     expect(items[0]!.id).toBe(mine);
     expect(items[0]!.messageCount).toBe(1);
+  });
+
+  it("counts First read for the requested mailbox and range across all its stored messages", async () => {
+    const { db, deps } = await makeDeps();
+    const session = await seedSession(db, { now: FIXED_NOW });
+    const mailboxId = await seedMailbox(db, { accountId: session.accountId });
+    const sibling = await seedMailbox(db, { accountId: session.accountId });
+    const before = new Date(FIXED_NOW.getTime() - 90 * 86_400_000);
+    const old = new Date(before.getTime() - 1);
+    const seed = (date: Date, folder?: string, id = mailboxId) =>
+      seedMessage(db, { accountId: session.accountId, mailboxId: id, date, folder, fromAddress: date === old ? "older@example.test" : "recent@example.test" });
+    await seed(old);
+    await seed(old, "Sent");
+    await seed(before);
+    await seed(before, "Sent");
+    await seed(old, undefined, sibling);
+
+    const read = async (window: string) => {
+      const response = await H(req("GET", `/mailboxes?counts=first-read-${window}`, { bearer: session.token }), deps);
+      expect(response.status).toBe(200);
+      return (await response.json()).items;
+    };
+    const windowed = await read("90");
+    expect(windowed.find((row: { id: string }) => row.id === mailboxId)?.firstReadCounts)
+      .toEqual({ imported: 4, screened: 1, history: 2 });
+    expect(windowed.find((row: { id: string }) => row.id === sibling)?.firstReadCounts)
+      .toEqual({ imported: 1, screened: 0, history: 1 });
+    await db.insert(accountSettings)
+      .values({ accountId: session.accountId, screeningBaselineAt: FIXED_NOW, dormancyDays: 90 })
+      .onConflictDoUpdate({
+        target: accountSettings.accountId,
+        set: { screeningBaselineAt: FIXED_NOW, dormancyDays: 90, screeningScope: "window" },
+      });
+    const current = await read("current");
+    expect(current.find((row: { id: string }) => row.id === mailboxId)?.firstReadCounts)
+      .toEqual({ imported: 4, screened: 1, history: 2 });
+    const all = await read("all");
+    expect(all.find((row: { id: string }) => row.id === mailboxId)?.firstReadCounts)
+      .toEqual({ imported: 4, screened: 2, history: 0 });
   });
 
   it("only `counts=1` asks — anything else is the bare list, and nothing 400s over it", async () => {

@@ -20,7 +20,7 @@ import { fakeHost } from "../support/fake-host.js";
 import { fakeAddress, fakeWindow } from "../support/fake-window.js";
 
 const READER = mailReader({ body: bodyDouble().body, look: NONE });
-const MESSAGES = { ...WORDS.en, ...tagsEn, cursor: frameEn.cursor } as Messages;
+const MESSAGES = { ...WORDS.en, ...tagsEn, cursor: frameEn.cursor, sync: frameEn.sync } as Messages;
 const O = ohboxEn.ohbox.list;
 
 let rings = 0;
@@ -72,7 +72,11 @@ describe("Pull new mail at the Ohbox, over the ground's one binding", () => {
     expect(pullItem(), "the menu offers Pull new mail").not.toBeNull();
     fireEvent.click(pullItem()!);
     expect(rings).toBe(1);
+    expect(screen.getByRole("button", { name: frameEn.sync.pulling })).toBeTruthy();
     openMenu();
+    const checking = screen.getByRole("menuitem", { name: frameEn.sync.pulling });
+    expect((checking as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(checking);
     if (pullItem() && !(pullItem() as HTMLButtonElement).disabled) fireEvent.click(pullItem()!);
     expect(rings, "a second flight while one is out").toBe(1);
     await act(async () => {

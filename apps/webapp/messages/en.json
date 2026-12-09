@@ -3841,6 +3841,8 @@
     "organizerNameServer": "Your server",
     "handBack": "Hand back",
     "removeServerMail": "The folders and the mail stay on your mail server.",
+    "checkFreshView": "Check results are shown only in this view.",
+    "reconnectWithSameAddress": "To reconnect this mailbox, choose Add a mailbox and enter the same address.",
     "lastServerCheck": "Last server check",
     "mailServerCheck": "Mail server check",
     "checkServer": "Check server",
@@ -6371,6 +6373,7 @@
         "line": "We are on it. Your mail waits at your provider."
       },
       "firstSync": {
+        "waiting": "We are waiting for mail from your provider.",
         "title": "First sync",
         "count": "{count, number} so far",
         "of": "{count, number} of {total, number}"

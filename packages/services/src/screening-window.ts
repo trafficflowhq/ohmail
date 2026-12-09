@@ -6,7 +6,7 @@ import {
 import { DEFAULT_DORMANCY_DAYS, type ScreeningScope } from "@trafficflow/core/mail";
 import { DEFAULT_STALE_AFTER_MS, clockSkewBoundMs } from "@trafficflow/core/adapters/organizer-lease";
 import { isStatedInstant } from "@trafficflow/core/adapters/organizer-profile";
-import type { ServiceContext } from "./context.js";
+import type { Db, ServiceContext } from "./context.js";
 
 /**
  * WHOSE WINDOW SCREENS EACH MAILBOX (RULING-026). The window belongs to a mailbox's ORGANIZER: on
@@ -52,8 +52,10 @@ function publishedWindow(doc: unknown, notAfterMs: number): Pick<EffectiveScreen
  * ONE QUERY over the account's mailboxes LEFT JOIN the mirror (the account column in the join
  * predicate: the mirror is keyed by mailbox alone), plus one `account_settings` read.
  */
-export async function effectiveScreeningWindows(ctx: ServiceContext): Promise<Map<string, EffectiveScreeningWindow>> {
-  const rows = await ctx.db.select({
+export async function effectiveScreeningWindows(
+  ctx: ServiceContext, db: Db = ctx.db,
+): Promise<Map<string, EffectiveScreeningWindow>> {
+  const rows = await db.select({
     id: mailboxes.id,
     role: mailboxes.organizerRole,
     kind: mailboxes.organizedByKind,
@@ -68,7 +70,7 @@ export async function effectiveScreeningWindows(ctx: ServiceContext): Promise<Ma
       eq(mailboxProfileMirror.accountId, ctx.accountId),
     ))
     .where(eq(mailboxes.accountId, ctx.accountId));
-  const [own] = await ctx.db.select({
+  const [own] = await db.select({
     baselineAt: accountSettings.screeningBaselineAt,
     dormancyDays: accountSettings.dormancyDays,
     scope: accountSettings.screeningScope,

@@ -124,6 +124,12 @@
       "node": "./dist/folder-name.js",
       "default": "./src/folder-name.ts"
     },
+    "./consent-placement": {
+      "types": "./src/consent-placement.ts",
+      "ohmail-source": "./src/consent-placement.ts",
+      "node": "./dist/consent-placement.js",
+      "default": "./src/consent-placement.ts"
+    },
     "./destinations": {
       "types": "./src/destinations.ts",
       "ohmail-source": "./src/destinations.ts",

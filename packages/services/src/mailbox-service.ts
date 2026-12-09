@@ -1,4 +1,4 @@
-import type { MailboxDTO, MailboxFolderSummary } from "@ohmail/wire";
+import type { FirstReadProjection, FirstReadWindow, MailboxDTO, MailboxFolderSummary } from "@ohmail/wire";
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { carryDialect, dialect } from "@trafficflow/db/dialect";
@@ -33,6 +33,7 @@ import { defaultMailboxAllowance } from "./mailbox-allowance-registry.js";
  * gate: which policy a host installed decides whether the gate runs, and the lock order may not
  * depend on that. */
 import { lockAccountRow, lockAccountSettingsRow, lockMailboxRow } from "./account-lock.js";
+import { readFirstReadCounts } from "./first-read-counts.js";
 import { recordSettingsChange } from "./consent-seed.js";
 import { ownedMessages } from "./message-service.js";
 import {
@@ -90,12 +91,13 @@ const MINTED_HERE: CredentialOrigin = { row: "minted-here" };
 /**
  * What {@link MailboxService.list} is being asked for beyond the mailboxes themselves.
  *
- * One flag, defaulting to OFF, and the default is the contract: the polled callers of
- * `GET /mailboxes` pass nothing and must pay nothing. See `MailboxDTO.messageCount`.
+ * Counts are opt-in so the ordinary roster poll reads no messages.
  */
 export interface ListMailboxesOptions {
   /** Compute {@link MailboxDTO.messageCount} — one grouped aggregate for the whole account. */
   counts?: boolean;
+  /** Compute First read totals by mailbox for a stored window or a setup preview. */
+  firstRead?: FirstReadWindow;
 }
 
 /**
@@ -1251,7 +1253,7 @@ export class MailboxService {
     return this.deps.accessOf ? this.deps.accessOf(accountId, { fresh: true }) : null;
   }
 
-  async list(ctx: ServiceContext, opts: ListMailboxesOptions = {}): Promise<MailboxDTO[]> {
+  async list(ctx: ServiceContext, opts: ListMailboxesOptions = {}): Promise<(MailboxDTO & FirstReadProjection)[]> {
     // List the account's mailboxes. The counts variant is OPT-IN, and the default path runs no
     // aggregate over `messages`: this route is POLLED — the shell reads it every 30 s in every open
     // tab, Settings every 10 s — and `messageCount` is an aggregate over the account's whole
@@ -1274,7 +1276,8 @@ export class MailboxService {
       // ONE reading of the clock for the filing facts and every row's `asOf`.
       const now = ctx.now();
       const facts = await this.factsFor(ctx, now, rows.map((r) => r.id), db);
-      return { rows, facts, counts, now };
+      const firstRead = opts.firstRead ? await readFirstReadCounts(ctx, db, rows, now, opts.firstRead) : null;
+      return { rows, facts, counts, now, firstRead };
     };
     // A hosted pool binds the roster once and can send the binding with its first read.
     const roster = onServerPool(ctx.db)
@@ -1283,15 +1286,18 @@ export class MailboxService {
       )
       : await readRoster(ctx.db);
     if (roster === null) return [];
-    const { rows, facts, counts, now } = roster;
-    const out: MailboxDTO[] = [];
+    const { rows, facts, counts, now, firstRead } = roster;
+    const out: (MailboxDTO & FirstReadProjection)[] = [];
     for (const m of rows) {
       /* `?? 0` and not `map.get(id)` bare: a mailbox holding no mail produces NO GROUP ROW, so
          the map has no entry for it — and forwarding that `undefined` would emit an ABSENT
          field, which on this wire means "nobody asked" about a mailbox somebody did ask
          about. An empty mailbox has an answer and it is zero. */
-      out.push(await this.toDTO(ctx, m, counts ? counts.get(m.id) ?? 0 : undefined,
-        { now, facts: facts.get(m.id) ?? NO_FACTS }));
+      const dto = await this.toDTO(ctx, m, counts ? counts.get(m.id) ?? 0 : undefined,
+        { now, facts: facts.get(m.id) ?? NO_FACTS });
+      out.push(firstRead && m.status !== "disabled"
+        ? { ...dto, firstReadCounts: firstRead.get(m.id) ?? { imported: 0, screened: 0, history: 0 } }
+        : dto);
     }
     return out;
   }
@@ -2379,15 +2385,16 @@ export class MailboxService {
     };
   }
 
-  /** Returns whether the request queued an ordinary check for a read-only mailbox. */
-  async requestResync(ctx: ServiceContext, id: string, opts: { pullForReader?: boolean } = {}): Promise<boolean> {
+  /** A scan starting on or after the receipt can observe the request. */
+  async requestResync(ctx: ServiceContext, id: string, opts: { pullForReader?: boolean } = {}):
+    Promise<{ requestedAt: string; readOnlyCheck?: true }> {
     const row = await this.ownedRow(ctx, id);
     if (opts.pullForReader && row.organizerRole === "reader") {
       const queued = await this.queuePull(ctx, id);
       if (queued.length === 0) {
         throw new ServiceError("conflict", 409, "This mailbox cannot be checked right now.");
       }
-      return true;
+      return { requestedAt: queued[0]!.requestedAt, readOnlyCheck: true };
     }
     // Force a reconcile pass. Clearing each folder's CONDSTORE cursor + delta_token
     // makes the worker re-scan from scratch on its next cycle (durable marker).
@@ -2404,7 +2411,11 @@ export class MailboxService {
     await asTx(ctx).update(mailboxFolders)
       .set({ highestmodseq: null, deltaToken: null, updatedAt: ctx.now() })
       .where(eq(mailboxFolders.mailboxId, id));
-    return false;
+    // Use the same store clock as the worker's scan-start stamp.
+    const [receipt] = await ctx.db.select({
+      at: dialect(ctx.db).now().mapWith(mailboxes.lastSyncAt),
+    }).from(mailboxes).where(and(eq(mailboxes.id, id), eq(mailboxes.accountId, ctx.accountId)));
+    return { requestedAt: receipt?.at?.toISOString() ?? ctx.now().toISOString() };
   }
 
   /** Settings → Mailboxes' waiting filings — `mailbox-filings.ts`. */

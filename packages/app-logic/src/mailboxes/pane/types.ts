@@ -47,7 +47,7 @@ export interface MailboxErased {
 }
 
 /** A queued read-only check. Other sync requests need no separate acknowledgement. */
-export type ResyncReceipt = { readonly readOnlyCheck: true } | null;
+export type ResyncReceipt = { readonly readOnlyCheck?: true; readonly requestedAt?: string } | null;
 
 /** One install that holds a mailbox's claim, as a fresh read of the mailbox found it. */
 export interface OrganizerHolder {

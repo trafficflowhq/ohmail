@@ -13,12 +13,13 @@
  * (`subjectOf`). The one fact that is a hook's, the pull held for the store's answer about the Screener's queue, is
  * kept for that mailbox; a question about any other mailbox is refused, never answered with an empty record.
  */
-import type { EngineMessage } from "@ohmail/wire";
-import { useCallback, useMemo } from "react";
+import type { EngineMessage, FirstReadCounts } from "@ohmail/wire";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   consentPartition,
   firstContactTime,
   notifiedSenderName,
+  type EntityReader,
   type OhmailEngine,
 } from "@ohmail/client-engine";
 import { useConsent } from "../../consent/consent-row.js";
@@ -28,7 +29,7 @@ import { accountOrganizer, firstRunCounts, screenerForMailbox } from "../../door
 import { importOverOf } from "../../doors/onboarding.js";
 import { useEngine } from "../../engine/context.js";
 import type { PlaceLiveArgs } from "../../lists/place-live.js";
-import { useMailState } from "../../mail-state/mail-state-binding.js";
+import { FACTS_POLL_MS, useMailState, type MailStateBinding } from "../../mail-state/mail-state-binding.js";
 import { liveMailboxes, serverUnreachable, type MailboxFacts } from "../../mail-state/mail-state.js";
 import { shellConsentOptions, type ShellConsentFacts } from "../../press/consent-options.js";
 import { usePresented } from "../../reading/presented-mirror.js";
@@ -36,7 +37,7 @@ import type { ScreenerState } from "../../screener/screener-state.js";
 import { mailboxIdOfAnswer, subjectOf } from "../connect/subject.js";
 import type { MailboxId } from "../connect/types.js";
 import { markDecisionAsked } from "./decision-asked.js";
-import type { FirstRunAbout, FirstRunGround, FirstRunRow, FirstRunSender } from "./ground.js";
+import type { FirstRunAbout, FirstRunGround, FirstRunPull, FirstRunRow, FirstRunSender } from "./ground.js";
 import type { WindowChoice } from "./rules.js";
 
 /** What only the stage's seat can read: the run's words off the address, the Screener's one model, its words, a date. */
@@ -92,17 +93,22 @@ function useHistoryCount({
   partition,
   subject,
   held,
+  readFirstRead,
 }: {
   engine: OhmailEngine;
   consent: ShellConsentFacts;
   partition: Partition;
   subject: FirstRunRow | null;
   held: ReadonlySet<string>;
+  readFirstRead: MailStateBinding["readFirstRead"];
 }) {
   const { consentView, ownAddresses, firstImportDoneAt } = partition;
   return useCallback(
     async (window: WindowChoice): Promise<number | null> => {
-      if (subject === null || !importOverOf(subject) || consentView === null) return null;
+      if (subject === null || !importOverOf(subject)) return null;
+      const figures = await readFirstRead?.(subject.id, window);
+      if (figures) return figures.history;
+      if (consentView === null) return null;
       const coverage = engine.storeCoverage();
       const covered = coverage.state === "unread" ? await engine.readStoreCoverage() : coverage;
       if (covered.state !== "whole") return null;
@@ -128,22 +134,106 @@ function useHistoryCount({
       const { history } = consentPartition(engine.read(), preview);
       return history.filter((message) => message.mailboxId === subject.id && !held.has(message.id)).length;
     },
-    [subject, consentView, consent, ownAddresses, firstImportDoneAt, engine, held],
+    [subject, consentView, consent, ownAddresses, firstImportDoneAt, engine, held, readFirstRead],
   );
+}
+
+function useStoredFirstRead(
+  readFirstRead: MailStateBinding["readFirstRead"],
+  scope: string,
+  subjectId: MailboxId | null,
+  windowKey: string,
+  over: boolean | undefined,
+): FirstReadCounts | null {
+  const [stored, setStored] = useState<{
+    subjectId: MailboxId;
+    scope: string;
+    windowKey: string;
+    read: MailStateBinding["readFirstRead"];
+    counts: FirstReadCounts;
+  } | null>(null);
+  useEffect(() => {
+    if (subjectId === null || !readFirstRead) return;
+    let current = true;
+    let reading = false;
+    const read = async () => {
+      if (reading) return;
+      reading = true;
+      try {
+        const counts = await readFirstRead(subjectId, "current");
+        if (current && counts) setStored({ subjectId, scope, windowKey, read: readFirstRead, counts });
+      } finally {
+        reading = false;
+      }
+    };
+    void read();
+    const timer = over ? undefined : setInterval(() => void read(), FACTS_POLL_MS);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [readFirstRead, subjectId, scope, windowKey, over]);
+  return stored?.subjectId === subjectId &&
+    stored.scope === scope &&
+    stored.windowKey === windowKey &&
+    stored.read === readFirstRead
+    ? stored.counts
+    : null;
+}
+
+function usePullFigures({
+  readFirstRead,
+  scope,
+  subject,
+  consent,
+  consentView,
+  engine,
+  presented,
+  held,
+  imported,
+}: {
+  readFirstRead: MailStateBinding["readFirstRead"];
+  scope: string;
+  subject: FirstRunRow | null;
+  consent: ShellConsentFacts;
+  consentView: Partition["consentView"];
+  engine: OhmailEngine;
+  presented: EntityReader;
+  held: ReadonlySet<string>;
+  imported: number | undefined;
+}): { counts: Pick<FirstRunPull, "screened" | "history" | "comparable">; pulled: number; whole: boolean } {
+  const subjectId = subject?.id ?? null;
+  const mailboxWindow = subjectId === null ? undefined : consent.screeningByMailbox?.[subjectId];
+  const mode = mailboxWindow?.scope ?? consent.screeningScope;
+  const days = mailboxWindow?.dormancyDays ?? consent.dormancyDays;
+  const baseline = mailboxWindow ? mailboxWindow.baselineAt : consent.screeningBaselineAt;
+  const windowKey = JSON.stringify([mode, baseline, days]);
+  const authoritative = useStoredFirstRead(readFirstRead, scope, subjectId, windowKey, subject?.importOver);
+  const counts = useMemo(() => {
+    if (authoritative) return authoritative;
+    const history = (consentView?.history ?? []).filter((m) => !held.has(m.id));
+    return firstRunCounts(presented.list<EngineMessage>("message"), history, subjectId);
+  }, [authoritative, presented, consentView, held, subjectId]);
+  const pulled = authoritative?.imported ?? imported ?? counts.screened + counts.history;
+  const whole = authoritative !== null || engine.storeCoverage().state === "whole";
+  const comparable = authoritative !== null || imported !== undefined;
+  const figures = useMemo(
+    () => ({ screened: counts.screened, history: counts.history, comparable }),
+    [counts, comparable],
+  );
+  return { counts: figures, pulled, whole };
 }
 
 export function useFirstRunLive(args: PlaceLiveArgs, own: FirstRunLiveOwn): FirstRunGround {
   const engine = useEngine();
-  const { mailboxes, refresh, pulled, importOver } = useMailState(); // throws where no ground stands above
+  const { mailboxes, refresh, importOver, readFirstRead } = useMailState(); // throws where no ground stands above
   const consent = useConsent(); // throws where no ground stands above
   const partition = usePartition(); // throws where no ground stands above
   const presented = usePresented(); // throws where no ground stands above
   const { how, word, screener, words, dateOf } = own;
   const held = args.press.deleting.held;
   const scope = args.scope;
-
   const facts = useMemo(() => liveMailboxes(mailboxes), [mailboxes]);
-  /* The rows as the strip reads each import's end; the run's own row is narrowed below. */
   const read = useMemo(
     () =>
       facts === null || !consent.known || !consent.onboardingKnown
@@ -170,7 +260,6 @@ export function useFirstRunLive(args: PlaceLiveArgs, own: FirstRunLiveOwn): Firs
           ),
     [read, settling, subjectId],
   );
-
   const many = (facts?.length ?? 0) > 1;
   /* The run's own queue: the senders whose letters wait in this mailbox, and only those a decision can be made of. */
   const queue = useMemo(
@@ -183,14 +272,18 @@ export function useFirstRunLive(args: PlaceLiveArgs, own: FirstRunLiveOwn): Firs
       ),
     [screener.waiting, presented, subjectId, many],
   );
-  /* What this device holds of the mailbox, in the two parts the screens name. History is the partition's own list,
-     without what stands inside a delete's Undo window, as every list is drawn. */
-  const counts = useMemo(() => {
-    const history = (partition.consentView?.history ?? []).filter((m) => !held.has(m.id));
-    return firstRunCounts(presented.list<EngineMessage>("message"), history, subjectId);
-  }, [presented, partition.consentView, held, subjectId]);
-  const whole = engine.storeCoverage().state === "whole";
-  const historyCount = useHistoryCount({ engine, consent, partition, subject, held });
+  const { counts, pulled, whole } = usePullFigures({
+    readFirstRead,
+    scope,
+    subject,
+    consent,
+    consentView: partition.consentView,
+    engine,
+    presented,
+    held,
+    imported: facts?.find((m) => m.id === subjectId)?.messageCount,
+  });
+  const historyCount = useHistoryCount({ engine, consent, partition, subject, held, readFirstRead });
   const head = queue[0];
   const { waitingCount, decide } = screener;
   const sender = useMemo((): FirstRunSender | null => {
@@ -209,7 +302,6 @@ export function useFirstRunLive(args: PlaceLiveArgs, own: FirstRunLiveOwn): Firs
   }, [head, waitingCount, many, decide, words]);
   const about = useMemo(
     (): FirstRunAbout => ({
-      /* The count and the card come from one list; on one mailbox the Screener's own count is the sharper one. */
       queuedSenders: many ? queue.length : waitingCount,
       pull: { ...counts, pulled, whole },
       historyCount,
@@ -219,7 +311,6 @@ export function useFirstRunLive(args: PlaceLiveArgs, own: FirstRunLiveOwn): Firs
     }),
     [many, queue.length, waitingCount, counts, pulled, whole, historyCount, sender, settling, rereadQueue],
   );
-
   const account = useMemo(
     () => ({ onboardingCompletedAt: consent.onboardingCompletedAt }),
     [consent.onboardingCompletedAt],
@@ -232,7 +323,6 @@ export function useFirstRunLive(args: PlaceLiveArgs, own: FirstRunLiveOwn): Firs
     [stored, consent.dormancyDays, consent.screeningScope],
   );
   const organizer = useMemo(() => accountOrganizer(facts), [facts]);
-  /* A drawn step marks this account's launch as asked, never that of another account signed in in the same tab. */
   const drawn = useCallback(() => markDecisionAsked(scope), [scope]);
 
   return useMemo(

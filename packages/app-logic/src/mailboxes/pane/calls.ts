@@ -3,6 +3,7 @@
  * member answers and none throws; a member a shell cannot offer is `none`, and its verb is not drawn. Every call
  * takes a {@link MailboxId} of the account's own list, never a route's word.
  */
+import type { MailboxListOptions } from "@ohmail/wire";
 import type { Answered, MailboxId } from "../connect/types.js";
 import type { Secret } from "../connect/secret.js";
 import type {
@@ -43,4 +44,9 @@ export interface PaneCalls {
   readonly selfCheck: ((mailboxId: MailboxId) => Promise<Answered<unknown>>) | None;
   readonly filings: FilingCalls | None;
   readonly out: (() => void) | None;
+}
+
+export function mailboxListPath({ counts, firstRead }: MailboxListOptions = {}): string {
+  const projection = firstRead ? `first-read-${firstRead}` : counts ? "1" : null;
+  return projection ? `/mailboxes?counts=${projection}` : "/mailboxes";
 }

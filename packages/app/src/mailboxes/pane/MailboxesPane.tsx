@@ -113,6 +113,7 @@ function Listed(
     access: allowance?.access ?? null,
     enabledCount: live,
   });
+  const canAdd = model.list.allowanceRead && verbs.connect && block === null;
   const importingSole = ground.importing && live === 1;
 
   return (
@@ -132,12 +133,13 @@ function Listed(
           calendar={props.calendar}
           filer={webFilerOf(filer)}
           importingSole={importingSole}
+          canAdd={canAdd}
           open={open.has(shown.id)}
           onToggle={() => open.toggle(shown.id)}
           editing={editing}
         />
       ))}
-      {model.list.allowanceRead && verbs.connect && block === null ? (
+      {canAdd ? (
         <OutlookConnect
           add={() => props.go("add")}
           again={verbs.setupAgain && rows !== null && rows.length > 0 ? () => props.go("again") : undefined}

@@ -471,6 +471,7 @@
         "line": "Wir sind dran. Deine Mail wartet bei deinem Anbieter."
       },
       "firstSync": {
+        "waiting": "Wir warten auf E-Mails von deinem Anbieter.",
         "title": "Erste Synchronisierung",
         "count": "{count, number} bisher",
         "of": "{count, number} von {total, number}"

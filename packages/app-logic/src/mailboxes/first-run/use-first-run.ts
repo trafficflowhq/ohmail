@@ -223,7 +223,8 @@ export function useFirstRun(input: FirstRunInput): FirstRun {
   });
   const pull = usePull({
     pulled: about.pull.pulled,
-    serverMessageCount: mailbox?.serverMessageCount,
+    mailboxId,
+    serverMessageCount: about.pull.comparable === false ? undefined : mailbox?.serverMessageCount,
     unreachable: read.mailbox?.unreachable === true,
     importOver: stage.importReallyOver,
   });

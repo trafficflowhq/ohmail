@@ -9,7 +9,9 @@
  * command's name into the bundle a phone is handed, which `scan:host` refuses.
  */
 
+import type { FirstReadProjection, MailboxListOptions } from "@ohmail/wire";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
+import { mailboxListPath } from "@ohmail/app-logic/mailboxes/pane/calls";
 import { mailboxTotalOf } from "@ohmail/app-logic/search";
 
 const isStoreRefusals = (v: unknown): v is { count: number; retrying: number; exact: boolean } => {
@@ -18,7 +20,7 @@ const isStoreRefusals = (v: unknown): v is { count: number; retrying: number; ex
 };
 
 /** What `GET /mailboxes` answers with, narrowed to the fields these two surfaces read. */
-interface MailboxWire {
+interface MailboxWire extends FirstReadProjection {
   service?: { state: "ok" | "updating" | "catching_up" | "delayed"; since: string | null; until: string | null } | null;
   id: string;
   address: string;
@@ -181,8 +183,8 @@ interface MailboxWire {
  */
 export async function readMailboxFactsVia(
   fetchImpl: (url: string, init?: unknown) => Promise<Response>,
-  opts: { counts?: boolean } = {},
-): Promise<MailboxFacts[]> {
+  opts: MailboxListOptions = {},
+): Promise<(MailboxFacts & FirstReadProjection)[]> {
   return ((await readMailboxWire(fetchImpl, opts)) ?? []).map(mailboxFactsOf);
 }
 
@@ -197,7 +199,7 @@ export async function readSearchMailboxTotalVia(
 /** The same complete list, with the additional facts only the Settings pane reads. */
 export async function readMailboxRowsVia(
   fetchImpl: (url: string, init?: unknown) => Promise<Response>,
-  opts: { counts?: boolean } = {},
+  opts: MailboxListOptions = {},
 ) {
   const rows = await readMailboxWire(fetchImpl, opts);
   if (!Array.isArray(rows)) throw new Error("The engine did not answer with a mailbox list");
@@ -217,7 +219,7 @@ export async function readMailboxRowsVia(
 
 async function readMailboxWire(
   fetchImpl: (url: string, init?: unknown) => Promise<Response>,
-  opts: { counts?: boolean },
+  opts: MailboxListOptions,
 ): Promise<MailboxWire[] | undefined> {
   const answer = await readMailboxResponse(fetchImpl, opts);
   return answer.items?.map((item) => answer.service === undefined ? item : { ...item, service: answer.service });
@@ -225,14 +227,14 @@ async function readMailboxWire(
 
 async function readMailboxResponse(
   fetchImpl: (url: string, init?: unknown) => Promise<Response>,
-  opts: { counts?: boolean },
+  opts: MailboxListOptions,
 ): Promise<{ items?: MailboxWire[]; service?: MailboxWire["service"] }> {
-  const res = await fetchImpl(opts.counts === true ? "/mailboxes?counts=1" : "/mailboxes");
+  const res = await fetchImpl(mailboxListPath(opts));
   if (!res.ok) throw new Error(`the mail engine answered ${res.status} for the mailbox list`);
   return res.json();
 }
 
-function mailboxFactsOf(m: MailboxWire): MailboxFacts {
+function mailboxFactsOf(m: MailboxWire): MailboxFacts & FirstReadProjection {
   return {
     id: m.id,
     address: m.address,
@@ -316,6 +318,7 @@ function mailboxFactsOf(m: MailboxWire): MailboxFacts {
     ...("hostedLastSyncAt" in m ? { hostedLastSyncAt: m.hostedLastSyncAt } : {}),
     // THE IMPORT'S NUMERATOR, by the same `in` spread and for the same reason: absent means the
     // read did not ask for counts, and a `?? 0` would say the store is empty while it fills.
+    ...("firstReadCounts" in m ? { firstReadCounts: m.firstReadCounts } : {}),
     ...("messageCount" in m ? { messageCount: m.messageCount } : {}),
     // ── THE FIELD THAT SAYS WHERE THE PULL ENDS ───────────────────────────────────────────
     // `serverMessageCount` is the local door's Σ of `server_exists`; unforwarded, `pullRemaining`

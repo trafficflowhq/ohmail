@@ -62,7 +62,9 @@ describe("mailboxes (read + resync)", () => {
 
     const res = await H(req("POST", `/mailboxes/${id}/resync`, { bearer: s.token }), deps);
     expect(res.status).toBe(202);
-    expect((await res.json()).status).toBe("queued");
+    const receipt = await res.json();
+    expect(receipt.status).toBe("queued");
+    expect(Number.isFinite(Date.parse(receipt.requestedAt))).toBe(true);
 
     // The worker re-scans because the CONDSTORE cursor was reset.
     const [folder] = await db.select().from(mailboxFolders).where(eq(mailboxFolders.mailboxId, id));

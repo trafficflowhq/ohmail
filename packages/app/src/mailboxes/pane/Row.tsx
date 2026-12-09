@@ -25,6 +25,7 @@ export interface RowProps {
   readonly holdEdit?: ConnectAsk["holdLeave"];
   readonly calendar: CalendarHalfSlot | None;
   readonly filer: "cloud" | "server";
+  readonly canAdd: boolean;
   readonly importingSole: boolean;
   readonly open: boolean;
   onToggle(): void;

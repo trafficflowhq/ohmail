@@ -65,18 +65,16 @@ function PullBeats({ center }: { center: number }) {
  */
 function PullRoom({
   store,
-  busy,
+  held,
   scroller,
 }: {
   store: ListTouchStore;
-  busy: boolean;
+  held: boolean;
   scroller: ListTouchProps["scroller"];
 }) {
   const distance = useSyncExternalStore(store.subscribe, store.pullOf, store.pullOf);
   const finger = distance !== null;
   const down = distance ?? 0;
-  const asked = useSyncExternalStore(store.subscribe, store.askedOf, store.askedOf);
-  const held = useHold(asked, busy);
   const wasHeld = useRef(held);
   const offset = Math.max(down, held ? PULL_HOLD : 0);
   /* If a person scrolled on during the wait, absorb the offset in the scroll position as the transform closes. */
@@ -128,7 +126,9 @@ export function ListTouch({
   const touchPull = touch && frame?.plan.device === "phone" && pulls;
   const touchRows = touch && rowSwipe;
   const mailbox = pull === NONE ? undefined : pull.result?.mailboxId;
-  const quietFeedback = touchPull && (pull.busy || pull.result?.key === "pullCurrent");
+  const asked = useSyncExternalStore(store.subscribe, store.askedOf, store.askedOf);
+  const held = useHold(asked, touchPull && pull.busy);
+  const quietFeedback = touchPull && (held || pull.result?.key === "pullCurrent");
   const feedback =
     pull !== NONE && (pull.busy || pull.result)
       ? t(pull.busy ? "pulling" : (pull.result?.key ?? "pull"))
@@ -141,7 +141,7 @@ export function ListTouch({
   /* One shape in both cases, so a change of pointer never mounts the list's content again. */
   return (
     <ListTouchContext.Provider value={touchRows ? store : null}>
-      {touchPull ? <PullRoom store={store} busy={pull.busy} scroller={scroller} /> : null}
+      {touchPull ? <PullRoom store={store} held={held} scroller={scroller} /> : null}
       {touchPull ? (
         <span className="oh-vh" role="status">
           {feedback}
