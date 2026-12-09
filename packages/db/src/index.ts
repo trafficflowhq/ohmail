@@ -42,6 +42,8 @@ export {
 } from "./gone-letter-headers.js";
 export { goneEverywhereWhere } from "./gone-everywhere.js";
 // A rule's `match` as SQL keys it, and whether it names a sender: ONE spelling for every reader.
+/** Who a rule or a removed rule already decides about: the review and the silent acceptance agree on it. */
+export { knownOrDecidedCorrespondents } from "./person-decided.js";
 export {
   ruleMatchKeySql, ruleNamesSenderSql, ruleSetNamesSenderSql, ruleCanNameDomainSql, sharedProviderAllowRefusal, SHARED_PROVIDER_DOMAINS, SharedProviderDomainError,
 } from "./rule-match-sql.js";
@@ -508,7 +510,7 @@ export {
 
 /** The account's own addresses, read whole for the router's gate, and the one-time release of own mail it filed there. */
 export {
-  readOwnAddresses, readGoneMailboxIds, ruleKeyIsOwnAddress, releaseOwnMailAtGate, OWN_MAIL_RELEASE_BATCH, notFailedAuthSql,
+  readOwnAddresses, readHistoricalOwnAddresses, readGoneMailboxIds, ruleKeyIsOwnAddress, releaseOwnMailAtGate, OWN_MAIL_RELEASE_BATCH, notFailedAuthSql,
   OwnAddressesPerPass, type OwnMailboxRow,
 } from "./own-mail.js";
 

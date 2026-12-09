@@ -6,6 +6,7 @@ import { runMigrations } from "@trafficflow/db/admin";
 import { realPgAvailable } from "@trafficflow/db/testing";
 import { MAX_RAW_MESSAGE_BYTES, UNMETERED_STORAGE_CAP } from "@trafficflow/core";
 import { WATCHED_FOLDERS, type ImapCursor, type MailboxAdapter } from "@trafficflow/core/adapters/imap";
+import type { Logger } from "@trafficflow/core";
 import { runSyncCycle } from "../src/sync.js";
 import { DeadLetterLedger } from "../src/dead-letter.js";
 import { makeHarness, rawClient, repoWithFailingMethod, DB_URL } from "./_workerenv.js";
@@ -350,7 +351,9 @@ describe.skipIf(!AVAILABLE)("a poison message in SENT (GreenMail + real Postgres
     //
     // Voiding the record loses nothing in the real case: a UIDVALIDITY change makes the adapter emit
     // every prior UID as a delete and re-enumerate the whole folder, so the original message is
-    // offered again as an ordinary unknown UID.
+    // offered again as an ordinary unknown UID. Sent is read whole now (no 2 000 bound, no watermark
+    // hiding older UIDs), so here too the letter the server holds at its LIVE epoch comes in through
+    // the ordinary enumeration — once, under its own locator — and never through the voided record.
     const h = await makeHarness();
     closers.push(() => h.adapter.close());
     const victim = `epoch-${randomUUID()}@trafficflow.test`;
@@ -375,19 +378,31 @@ describe.skipIf(!AVAILABLE)("a poison message in SENT (GreenMail + real Postgres
 
     // The parser fix ships. The record is due — and must be REFUSED anyway.
     live.on = false;
-    await runSyncCycle({ ...base, buildVersion: "v2", deadLetters: new DeadLetterLedger() });
+    /* Where the stale record is closed: the cycle's set-aside read, or the targeted retry — either
+       way FOR ITS EPOCH, which is the guard. */
+    const closes: string[] = [];
+    const log: Logger = {
+      level: "info", child: () => log, debug: () => undefined, warn: () => undefined, error: () => undefined,
+      info: (event, fields) => {
+        if ((event === "message_retry_closed" && fields?.reason === "uidvalidity_changed")
+          || event === "sync_set_aside_epoch_closed") closes.push(String(fields?.uidValidity));
+      },
+    };
+    await runSyncCycle({ ...base, buildVersion: "v2", deadLetters: new DeadLetterLedger(), log });
 
     const closed = await failures(h);
     expect(closed).toHaveLength(1);
     expect(closed[0]!.resolvedAt, "a void record must be closed, not carried for ever").not.toBeNull();
-    // THE ASSERTION THE GUARD EXISTS FOR: nothing was ingested at that UID. Remove the epoch check
-    // and this message arrives under a record that was never about it.
-    expect(
-      await rowFor(h, victim),
-      "a UID was re-ingested under an epoch the record does not name",
-    ).toHaveLength(0);
-    expect(await h.db.select().from(messageInstances)
-      .where(eq(messageInstances.mailboxId, h.mailboxId))).toHaveLength(0);
+    // THE ASSERTION THE GUARD EXISTS FOR: the record is VOIDED for its epoch, never resolved as
+    // though the letter had arrived under it.
+    expect(closes).toEqual(["999999999"]);
+    // The letter itself is still in Sent at the live epoch, so the whole-folder read brings it in
+    // exactly once, at that epoch.
+    expect(await rowFor(h, victim)).toHaveLength(1);
+    const instances = await h.db.select().from(messageInstances)
+      .where(eq(messageInstances.mailboxId, h.mailboxId));
+    expect(instances).toHaveLength(1);
+    expect(String(instances[0]!.uidvalidity)).not.toBe("999999999");
   }, 90000);
 
   it("a message that keeps failing escalates, and never stops the mailbox", async () => {

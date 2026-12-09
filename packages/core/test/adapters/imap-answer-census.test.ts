@@ -32,7 +32,6 @@ type Answer =
 
 const READS: Record<string, Answer> = {
   "enumerateUids|fetch": { how: "asked_rows", carries: ["uid"] },
-  "enumerateNewestUids|fetch": { how: "asked_rows", carries: ["uid"] },
   "enumerateUidWindow|fetch": { how: "asked_rows", carries: ["uid"] },
   "firstUidAfter|fetch": { how: "asked_rows", carries: ["uid"] },
   // The import window reads RFC822.SIZE with its arrival key; both fields must answer their requested UID.
@@ -55,10 +54,6 @@ const READS: Record<string, Answer> = {
   "changesSinceInner|fetch": {
     how: "rows_are_true",
     why: "the flag scan asks FLAGS of every message in its range, so another session's flag change is the very statement it reads; a row for an unknown UID is stepped over, and every row counts against IMAP_FLAG_SCAN_MAX_ROWS",
-  },
-  "enumerateUidsFrom|fetch": {
-    how: "rows_are_true",
-    why: "a UID-only read of `n:*`: a row naming a UID at or above the floor names a message the folder holds, flag change or not; `uid >= fromUid` drops a row naming none, and the list is taken once per UID",
   },
   "sampleSenders|fetch": {
     how: "rows_are_true",

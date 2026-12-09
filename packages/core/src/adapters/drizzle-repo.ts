@@ -2,7 +2,7 @@ import type { EmailAddress } from "@ohmail/wire";
 import { classifierHeaderFacts, type ClassifierHeaderFacts } from "../classify-prompt.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn, PgInsertValue } from "drizzle-orm/pg-core";
-import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, approvals, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upgradeContactsToPerson, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite } from "@trafficflow/db";
+import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, approvals, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upgradeContactsToPerson, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite } from "@trafficflow/db";
 import type {
   RepoPort, RoutingPort, ExternalOverrideInput, ExternalOverrideOutcome,
   StoredMessage, MessageIdCandidate, InsertedMessage, InsertMessageInput, FolderStateRow, FlagStateRow,
@@ -3427,8 +3427,9 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
   /** Known correspondents, deduped and lowercased. Returns the count of genuinely NEW rows. */
   async upsertContacts(accountId: string, addresses: readonly string[], source: ContactSource): Promise<number> {
     // An address no transport delivers to is no correspondent, and it would not fit the index.
+    // SORTED: two writers inserting overlapping addresses take their row locks in one order.
     const unique = [...new Set(addresses.map((a) => a.trim().toLowerCase())
-      .filter((a) => a.includes("@") && a.length <= MAX_STORED_ADDRESS_CHARS))];
+      .filter((a) => a.includes("@") && a.length <= MAX_STORED_ADDRESS_CHARS))].sort();
     let created = 0;
     for (let at = 0; at < unique.length; at += MESSAGE_ROWS_CHUNK) {
       const chunk = unique.slice(at, at + MESSAGE_ROWS_CHUNK);
@@ -3441,6 +3442,54 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       if (source === "person") await upgradeContactsToPerson(this.db as unknown as Tx, accountId, chunk);
     }
     return created;
+  }
+
+  /** {@link RepoPort.learnHistoricCorrespondents}: who of these the store accepts silently. */
+  async learnHistoricCorrespondents(
+    accountId: string, mailboxId: string, letters: ReadonlyArray<{ author: string; recipients: readonly string[] }>,
+  ): Promise<number> {
+    if (letters.length === 0) return 0;
+    const [row] = await this.db.select({ connected: mailboxes.createdAt, answered: accountSettings.seedConfirmedAt })
+      .from(mailboxes)
+      .leftJoin(accountSettings, eq(accountSettings.accountId, mailboxes.accountId))
+      .where(and(eq(mailboxes.id, mailboxId), eq(mailboxes.accountId, accountId)))
+      .limit(1);
+    // Unanswered, or this mailbox came after the answer: its history is the review's to ask about.
+    if (!row?.answered || row.connected.getTime() > row.answered.getTime()) return 0;
+    const answered = row.answered;
+    const own = await readHistoricalOwnAddresses(this.db as unknown as Tx, accountId);
+    const candidates = new Set<string>();
+    for (const letter of letters) {
+      // A letter the account did not write — filed into Sent by hand, sent on someone's behalf —
+      // teaches nobody: being in Sent is not writing to them.
+      if (!own.has(letter.author.trim().toLowerCase())) continue;
+      for (const raw of letter.recipients) {
+        const a = raw.trim().toLowerCase();
+        if (ADDRESS_SHAPE.test(a) && !own.has(a) && a.length <= MAX_STORED_ADDRESS_CHARS) candidates.add(a);
+      }
+    }
+    if (candidates.size === 0) return 0;
+    const settled = await knownOrDecidedCorrespondents(this.db as unknown as Tx, accountId, [...candidates]);
+    const open = [...candidates].filter((address) => !settled.has(address));
+    if (open.length === 0) return 0;
+    // THE ANSWERED REVIEW'S PEOPLE KEEP THEIR ANSWER: whoever an own letter stored by the answer names
+    // may have been shown, in this answer or an earlier one, and unticked — an untick records nothing,
+    // so every such person stays out of the silent path. Read wide on purpose (any own letter stored
+    // by then, not the review's scan as it would be worked out today): a person the scan never
+    // reached is a missed acceptance, which leaves their mail where it was; the narrow reading could
+    // accept someone the person declined.
+    const ownFrom = sql`lower(${messages.fromAddress}) in (${sql.join([...own].map((a) => sql`${a}`), sql`, `)})`;
+    const storedByThen = and(eq(messages.accountId, accountId), ownFrom, lte(messages.createdAt, answered));
+    const keep: string[] = [];
+    for (const a of open) {
+      const named = this.d.name === "sqlite"
+        ? sql`${messages.id} in (select r.message_id from message_recipients r where r.account_id = ${accountId} and r.address = ${a})`
+        : sql`${messages.recipientKeys} @> array[${accountId}::text || ':' || ${a}]`;
+      const [shown] = await this.db.select({ one: sql<number>`1` }).from(messages)
+        .where(and(storedByThen, named)).limit(1);
+      if (!shown) keep.push(a);
+    }
+    return keep.length === 0 ? 0 : this.upsertContacts(accountId, keep, "person");
   }
 
   async listScreenerBacklog(

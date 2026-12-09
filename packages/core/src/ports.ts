@@ -625,6 +625,21 @@ export interface RepoPort {
    * taught the contact. A person's decision upgrades an automatically taught contact.
    */
   upsertContacts(accountId: string, addresses: readonly string[], source: ContactSource): Promise<number>;
+  /**
+   * THE SENT HISTORY AN EXISTING MAILBOX READS LATE (owner, 9 Dec): older Sent copies the old
+   * 2 000-letter bound left unread. On a mailbox connected before the account answered its sent-mail
+   * review, the people they were written to become contacts (`person`), silently: the person already
+   * answered, and is not asked again. Only from a letter whose author is one of the account's own
+   * addresses (the review's own set: every mailbox of the account). Never anyone a rule or a removed
+   * rule names (`knownOrDecidedCorrespondents`), and never anyone an answered review may
+   * have shown — named by any own letter stored by the answer: an untick is a choice, and records
+   * nothing else. A mailbox whose review is unanswered, or connected
+   * after it, learns nothing here: its history is the review's. Returns how many rows were new.
+   * Optional: a store without it learns nothing.
+   */
+  learnHistoricCorrespondents?(
+    accountId: string, mailboxId: string, letters: ReadonlyArray<{ author: string; recipients: readonly string[] }>,
+  ): Promise<number>;
   recordAudit(accountId: string, action: string, payload: unknown, inverse: unknown): Promise<void>;
   /** Append a client-visible change to the delta log in the ambient transaction. */
   recordChange(input: RepoChangeInput): Promise<bigint>;

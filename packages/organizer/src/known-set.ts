@@ -331,6 +331,9 @@ export const KNOWN_SET_NEUTRAL: ReadonlySet<string> = new Set([
   "listBlankMessages",
   // writes to tables this projection does not read
   "markKickstarted", "upsertContacts", "upsertMailboxFolder", "upsertMailboxFolders", "recordMessageFailure",
+  // `contacts` again, for older sent history (`learnHistoricCorrespondents`): reads rules, rule
+  // removals and own letters by recipient, writes contacts — no locator, flag or folder-state row.
+  "learnHistoricCorrespondents",
   // `list_addresses` (mail 0150) — a table this projection does not join.
   "recordListAddresses",
   // `message_invitations` (mail 0204) — a table this projection does not join.
