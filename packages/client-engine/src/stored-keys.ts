@@ -253,6 +253,12 @@ export const STORED_KEYS = [
     words: false, erased: "never", mark: "kept",
   },
   {
+    key: "ohmail:calendar-ohbox-scroll", store: "sessionStorage", owner: "web",
+    at: ["packages/app/src/frame/route-memory.ts"],
+    holds: "where this tab was scrolled in Ohbox before opening Calendar",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
     key: "ohmail.ohbox.picks.", family: true, store: "sessionStorage", owner: "web",
     at: ["packages/app-logic/src/ohbox/picks.ts"],
     holds: "the selected Ohbox message IDs for one account in this tab",

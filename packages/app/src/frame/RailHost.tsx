@@ -20,7 +20,7 @@ import type {
   Route,
 } from "./contract.js";
 import { PLACE_IDS, RAIL_GROUPS, RAIL_ORDER } from "./contract.js";
-import { useFrame, useRailOpen } from "./commands.js";
+import { useFrame, useRailOpen, useSearchFocus } from "./commands.js";
 import { isCalendarPlace } from "./product.js";
 import { useSignal } from "./feeds.js";
 import type { Signal } from "../host/index.js";
@@ -180,6 +180,11 @@ export function SideRail({
   phoneMore = false,
 }: Omit<RailHostProps, "plan"> & { readonly phoneMore?: boolean }) {
   const { host, plan } = useFrame();
+  const searchFocus = useSearchFocus();
+  const go: FrameCommands["go"] = (to, how) => {
+    commands.go(to, how);
+    if (route.place === "search" && to.place === "search") searchFocus.set(searchFocus.read() + 1);
+  };
   const drawer = phoneMore && plan.device === "phone";
   const model = useSignal(feed);
   /* The way to write prints its key, and says it to a screen reader, while something binds it (the mail's own `c`). */
@@ -217,7 +222,7 @@ export function SideRail({
                 place={p}
                 current={p.id === route.place}
                 digit={digits.get(p.id)}
-                go={commands.go}
+                go={go}
                 refusal={phoneMore ? p.rail?.navigationRefusal?.(host) : undefined}
               />
             ))}

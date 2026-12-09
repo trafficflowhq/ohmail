@@ -24,7 +24,9 @@ import { useWriting } from "../write/above.js";
 import { avatarHue, rowAddress, rowStamp, senderName, tagsOfMessage } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { fragmentOf, routeOf } from "../frame/route.js";
-import { useFrame, useOhboxSearchPosition, useResumingReader, useSelectionBar } from "../frame/commands.js";
+import { keepOhboxForCalendar, takeOhboxAfterCalendar } from "../frame/route-memory.js";
+import { useFrame, useOhboxPosition, useResumingReader, useSelectionBar } from "../frame/commands.js";
+import { isCalendarPlace } from "../frame/product.js";
 import { usePlaceLiveArgs } from "../frame/place-live.js";
 import { useRailDrag } from "../frame/rail-drag.js";
 import { useFolderDrop } from "../folder/move-into.js";
@@ -171,23 +173,39 @@ function useLocatedLetter(arrival: string | null, open: string | null): string |
   return located;
 }
 
-function useOhboxSearchScroll(scroller: ReturnType<typeof useOhboxLive>["model"]["listScrollerRef"]): void {
+function useOhboxScroll({
+  listScrollerRef: scroller,
+  listInput: { settled, count },
+}: ReturnType<typeof useOhboxLive>["model"]): void {
   const { host, route } = useFrame();
   const address = host.device.address;
-  const memory = useOhboxSearchPosition();
+  const memory = useOhboxPosition();
+  const scope = host.session.scope;
   const here = useRef(fragmentOf(route));
+  const pendingTop = useRef<number | null>(null);
   here.current = fragmentOf(route);
   useLayoutEffect(() => {
     const list = scroller.current;
     if (!list) return;
     const saved = memory.current;
     memory.current = null;
-    if (saved?.address === here.current) list.scrollTop = saved.top;
+    const calendarTop = scope === null ? null : takeOhboxAfterCalendar(here.current, scope);
+    pendingTop.current = saved?.address === here.current ? saved.top : calendarTop;
     return () => {
-      if (routeOf(address.read()).place === "search")
-        memory.current = { address: here.current, top: list.scrollTop };
+      const next = routeOf(address.read()).place;
+      const calendar = isCalendarPlace(next);
+      if (!calendar && next !== "search" && next !== "screener") return;
+      const position = { address: here.current, top: list.scrollTop };
+      memory.current = position;
+      if (calendar && scope !== null) keepOhboxForCalendar(position.address, scope, position.top);
     };
-  }, [address, memory, scroller]);
+  }, [address, scope, memory, scroller]);
+  useLayoutEffect(() => {
+    const list = scroller.current;
+    if (!list || pendingTop.current === null) return;
+    list.scrollTop = pendingTop.current;
+    if (settled || Math.abs(list.scrollTop - pendingTop.current) < 1) pendingTop.current = null;
+  }, [count, scroller, settled]);
 }
 
 function useOhboxListFocus(
@@ -195,7 +213,7 @@ function useOhboxListFocus(
   page: ReturnType<typeof usePage>,
 ) {
   const scroller = model.listScrollerRef;
-  useOhboxSearchScroll(scroller);
+  useOhboxScroll(model);
   useLayoutEffect(() => page.from(scroller), [page, scroller]);
   /* The selection's bar stands at the list's foot while rows are picked: on a phone the frame draws no dock over it. */
   useSelectionBar(model.pickedRowCount > 0);

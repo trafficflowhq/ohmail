@@ -45,7 +45,14 @@ export type Method = "webauthn" | "totp" | "recovery_code";
  * the status alone does not say), and everything that is not a bare 401 keeps the server's own
  * sentence — this maps presentation, it re-derives no taxonomy.
  */
-type FactorTried = "password" | "code" | "passkey";
+type FactorTried = "primary" | SignInFactor;
+
+const BAD_FACTOR = {
+  primary: "bad_credentials",
+  code: "bad_code",
+  recovery: "bad_recovery",
+  passkey: "bad_passkey",
+} as const;
 
 function loginRefusal(err: unknown, tried: FactorTried): SignInRefusal {
   // The throttle's two refusals, each its own sentence: a client that renders them as "wrong
@@ -53,7 +60,7 @@ function loginRefusal(err: unknown, tried: FactorTried): SignInRefusal {
   if (err instanceof ApiError && err.code === "sign_in_slowed") return { word: "slowed" };
   if (err instanceof ApiError && err.code === "account_locked") return { word: "locked" };
   if (err instanceof ApiError && err.status === 401) {
-    return { word: tried === "password" ? "bad_credentials" : tried === "code" ? "bad_code" : "bad_passkey" };
+    return { word: BAD_FACTOR[tried] };
   }
   return { word: "said", said: messageOf(err) };
 }
@@ -402,7 +409,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
         : result.methods.includes("totp") ? "totp" : result.methods[0]!;
       setMethod(preferred);
       setStage("twofa");
-    }, "password");
+    }, "primary");
   };
 
   const submitPassword = (e: { preventDefault(): void }) => {
@@ -429,7 +436,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
         await auth.totpVerify({ loginToken: challenge.loginToken, code: codeNow.trim() });
       }
       proceed("/", "push");
-    }, "code");
+    }, FACTOR_OF[method]);
   };
 
   const finishWithCode = (e: { preventDefault(): void }) => {
@@ -449,8 +456,17 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
     setStage("password");
   };
 
+  const chooseMethod = (next: Method) => {
+    setMethod(next);
+    setRefusal((current) =>
+      current?.word === "bad_code" || current?.word === "bad_recovery" || current?.word === "bad_passkey"
+        ? null
+        : current,
+    );
+  };
+
   return {
-    stage, email, setEmail, password, setPassword, methods: challenge?.methods ?? [], method, setMethod, code, setCode,
+    stage, email, setEmail, password, setPassword, methods: challenge?.methods ?? [], method, setMethod: chooseMethod, code, setCode,
     busy, refusal, signedOut, pending, configured, invalidHandoff, submitPassword, submitWith, finishWithPasskey, finishWithCode,
     finishWith, restart,
   };

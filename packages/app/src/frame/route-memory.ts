@@ -5,6 +5,7 @@ import { CALENDAR_HOME, isCalendarPlace } from "./product.js";
 import { fragmentOf, routeOf } from "./route.js";
 
 const LAST_MAIL_ROUTE = "ohmail:last-mail-route";
+const OHBOX_RETURN = "ohmail:calendar-ohbox-scroll";
 
 function sessionStore(): Storage | null {
   try {
@@ -15,13 +16,34 @@ function sessionStore(): Storage | null {
 }
 
 function rememberedMail(home: Route): Route {
-  const storage = sessionStore();
-  if (storage === null) return home;
   try {
-    const raw = storage.getItem(LAST_MAIL_ROUTE);
-    return raw === null ? home : routeOf(raw);
+    const raw = sessionStore()?.getItem(LAST_MAIL_ROUTE);
+    return raw == null ? home : routeOf(raw);
   } catch {
     return home;
+  }
+}
+
+export function keepOhboxForCalendar(fragment: string, scope: string, top: number): void {
+  try {
+    sessionStore()?.setItem(OHBOX_RETURN, JSON.stringify({ fragment, scope, top }));
+  } catch {
+    // The mounted frame still remembers the position.
+  }
+}
+
+export function takeOhboxAfterCalendar(fragment: string, scope: string): number | null {
+  try {
+    const storage = sessionStore();
+    const raw = storage?.getItem(OHBOX_RETURN);
+    if (raw == null) return null;
+    storage?.removeItem(OHBOX_RETURN);
+    const saved = JSON.parse(raw) as { fragment: string; scope: string; top: number } | null;
+    return saved?.fragment === fragment && saved.scope === scope && Number.isFinite(saved.top)
+      ? saved.top
+      : null;
+  } catch {
+    return null;
   }
 }
 
