@@ -21,6 +21,18 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.6] — 2026-12-09
+
+### New IMAP mailboxes import history without long pauses
+
+INBOX and Sent make progress together during the first import. The mailbox card updates as batches arrive, and the worker keeps capacity available for incoming mail on other mailboxes.
+
+A letter the mail server will not hand over, as Exchange does for some old items, no longer stops its folder. The rest of the folder imports, new mail keeps arriving, and that letter is tried again later.
+
+A letter is only set aside when the server keeps refusing it while other letters still arrive, so a passing server hiccup delays nothing. A mailbox waiting on its provider now says so for the whole wait.
+
+Mail that arrived while a folder's import was held now comes in on the next pass, ahead of the older history.
+
 ## [2.1.5] — 2026-12-07
 
 ### Answer an invitation without a calendar connected
@@ -22712,7 +22724,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.5...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.6...HEAD
+[2.1.6]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.6
 [2.1.5]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.5
 [2.1.4]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.4
 [2.1.3]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.3

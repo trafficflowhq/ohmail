@@ -1447,7 +1447,9 @@ async function syncCycleWithin(
     }
   }
   for (const folder of batch.incompleteFolders ?? []) {
-    log?.warn("sync_folder_read_incomplete", { mailboxId, accountId, folderLabel: folderLabel(folder) });
+    log?.warn("sync_folder_read_incomplete", {
+      mailboxId, accountId, folderLabel: folderLabel(folder), kind: batch.incompleteReasons?.[folder] ?? "unstated",
+    });
   }
   if (deps.census !== undefined) {
     deps.census.observed += batch.creates.length + batch.moves.length
@@ -1928,7 +1930,7 @@ async function syncCycleWithin(
       }));
       log?.warn("sync_uid_unanswered", {
         mailboxId, accountId, folder: site.folder, uidValidity: site.uidValidity, uid: site.uid,
-        attempts,
+        attempts, kind: site.failure ?? "withheld",
         reason: "the server listed this UID and returned nothing for it, twice — once for the " +
           "batch fetch and once for the envelope-free retry. Recorded as owed so the cursor may " +
           "cross it and the targeted retry keeps re-reading it",
@@ -2411,17 +2413,25 @@ async function retryFailedMessages(
   }
 
   for (const [folder, rows] of byFolder) {
-    let found: Awaited<ReturnType<NonNullable<MailboxAdapter["fetchByUid"]>>>;
+    type Found = Awaited<ReturnType<NonNullable<MailboxAdapter["fetchByUid"]>>>;
+    // `oversizeHeads`: a message over the ceiling comes back as its header block and is ingested
+    // as the `too_large` husk below, so every row an older build wrote off heals on this build.
+    const reread = (uids: number[]): Promise<Found> =>
+      adapter.fetchByUid!(folder, uids, { maxBytes: MAX_RAW_MESSAGE_BYTES, oversizeHeads: true });
+    const answers = new Map<number, Found>();
     try {
-      // `oversizeHeads`: a message over the ceiling comes back as its header block and is ingested
-      // as the `too_large` husk below, so every row an older build wrote off heals on this build.
-      found = await adapter.fetchByUid(folder, rows.map((r) => r.uid), {
-        maxBytes: MAX_RAW_MESSAGE_BYTES, oversizeHeads: true,
-      });
+      const found = await reread(rows.map((r) => r.uid));
+      for (const row of rows) answers.set(row.uid, found);
     } catch (err) {
       // The folder is unselectable, or the connection died. The rows keep their claim's schedule.
       log?.warn("message_retry_fetch_failed", { mailboxId, accountId, folder, err });
-      continue;
+      // One letter the server refuses fails the whole command: ask each row alone, so the others
+      // are still read. A row that fails alone keeps its claim's schedule.
+      if (rows.length < 2) continue;
+      for (const row of rows) {
+        try { answers.set(row.uid, await reread([row.uid])); }
+        catch (alone) { log?.warn("message_retry_fetch_failed", { mailboxId, accountId, folder, err: alone }); }
+      }
     }
 
     const close = async (row: { uidValidity: string; uid: number }, why: string): Promise<void> => {
@@ -2433,6 +2443,8 @@ async function retryFailedMessages(
     };
 
     for (const row of rows) {
+      const found = answers.get(row.uid);
+      if (found === undefined) continue;
       // ── THE EPOCH GUARD. A UID NUMBER MEANS NOTHING OUTSIDE THE EPOCH THAT ISSUED IT ──────
       //
       // Three answers, not two. A CONTRADICTION voids the record: re-ingesting `uid` would take

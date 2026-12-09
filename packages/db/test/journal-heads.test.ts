@@ -185,10 +185,13 @@ describe("the old heads and the 2.0 line", () => {
 
   it("once the lock pins 2.0's device entries, every device file below the start is pinned", () => {
     expect(frozenDeviceFaults(SQLITE_MIGRATIONS_DIR, PINNED_DEVICE)).toEqual([]);
-    const frozen = new Set([...PINNED_DEVICE, "0200_search_one_generation.sql"]);
-    const dir = plantedDevice("0186_x.sql", "0200_search_one_generation.sql");
+    const first = "0200_search_one_generation.sql";
+    const beforeFreeze = new Set(PINNED_DEVICE);
+    beforeFreeze.delete(first);
+    const frozen = new Set([...beforeFreeze, first]);
+    const dir = plantedDevice("0186_x.sql", first);
     expect(frozenDeviceFaults(dir, frozen), "a late 1.0 device entry after the freeze").toHaveLength(1);
-    expect(frozenDeviceFaults(dir, PINNED_DEVICE), "before the freeze the head's own test speaks, not this one").toEqual([]);
+    expect(frozenDeviceFaults(dir, beforeFreeze), "before the freeze the head's own test speaks, not this one").toEqual([]);
   });
 
   it("(c) the window runs on from the start but for the numbers it skips and, complete, is eight mail and six Cloud entries", () => {

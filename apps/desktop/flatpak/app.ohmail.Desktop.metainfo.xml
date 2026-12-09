@@ -78,6 +78,13 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.6" date="2026-12-09">
+      <description>
+        <ul>
+          <li>New IMAP mailboxes import history without long pauses</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.5" date="2026-12-07">
       <description>
         <ul>
@@ -197,18 +204,6 @@
           <li>The reading marker follows the selected card immediately</li>
           <li>Undo keeps a sender in Spam</li>
           <li>Explain what widening the Screener window does</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.1" date="2026-12-04">
-      <description>
-        <ul>
-          <li>Reopened drafts keep you informed</li>
-          <li>Mailbox filing retries stay quiet until help is needed</li>
-          <li>First-run mailbox setup keeps the mailbox list visible</li>
-          <li>Migration retries leave concurrent reads available</li>
-          <li>The Cloud keeps the Screener from blocking other requests</li>
-          <li>A calmer finish to writing and reading</li>
         </ul>
       </description>
     </release>
