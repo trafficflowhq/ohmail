@@ -178,6 +178,8 @@ function MenuVeil({ dim, onClose }: { dim: boolean; onClose: () => void }) {
       data-veil=""
       data-dim={dim ? "" : undefined}
       onPointerDown={(event) => {
+        // The veil must not take focus after closing the menu restores it.
+        event.preventDefault();
         if (event.pointerType !== "touch") onClose();
       }}
       onClick={(event) => {

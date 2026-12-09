@@ -17,6 +17,7 @@ import { Button, Field, Menu, MenuItem } from "@ohmail/ui/base";
 import type { ComposerMark, ComposerMarksProps, ComposerProps } from "@ohmail/ui/mail";
 import { useText } from "../../text/index.js";
 import type { EditorHandle, EditorLink, EditorMarks, MarkId, ParagraphStyle } from "../ports.js";
+import "./link-panel.css";
 
 const NONE: ReadonlySet<MarkId> = new Set();
 const NEVER = (): (() => void) => () => undefined;
@@ -69,6 +70,8 @@ export interface MarksView {
   readonly card: ReactNode;
 }
 
+type OpenLink = { link: EditorLink; anchor: EditorLink["anchor"] };
+
 export function useMarks(handle: EditorHandle | null, editable: boolean, initiallyShown = true): MarksView {
   const t = useText("write");
   const mod = useModGlyph();
@@ -78,22 +81,26 @@ export function useMarks(handle: EditorHandle | null, editable: boolean, initial
   const [paragraphAnchor, setParagraphAnchor] = useState<HTMLElement | null>(null);
   const paragraph = marks?.paragraph;
   const paragraphName = t("marks.paragraphStyle");
-  const [link, setLink] = useState<EditorLink | null>(null);
-  const opened = useRef<EditorLink | null>(null);
+  const [linkPanel, setLinkPanel] = useState<OpenLink | null>(null);
+  const opened = useRef<OpenLink | null>(null);
   const restore = useRef<EditorLink | null>(null);
   const close = useCallback(() => {
-    restore.current = opened.current;
+    restore.current = opened.current?.link ?? null;
     opened.current = null;
-    setLink(null);
+    setLinkPanel(null);
   }, []);
-  const toggle = useCallback(() => {
-    if (!editable || !marks) return;
-    if (opened.current) close();
-    else {
-      opened.current = marks.link.open();
-      setLink(opened.current);
-    }
-  }, [editable, marks, close]);
+  const toggle = useCallback(
+    (anchor?: HTMLElement) => {
+      if (!editable || !marks) return;
+      if (opened.current) close();
+      else {
+        const link = marks.link.open();
+        opened.current = { link, anchor: anchor ?? link.anchor };
+        setLinkPanel(opened.current);
+      }
+    },
+    [editable, marks, close],
+  );
   useEffect(() => {
     if (!editable) {
       close();
@@ -102,10 +109,10 @@ export function useMarks(handle: EditorHandle | null, editable: boolean, initial
   }, [editable, close]);
   useEffect(() => marks?.link.onKey(toggle), [marks, toggle]);
   useLayoutEffect(() => {
-    if (link !== null) return;
+    if (linkPanel !== null) return;
     restore.current?.restore();
     restore.current = null;
-  }, [link]);
+  }, [linkPanel]);
   const label: Record<MarkId, string> = {
     bold: t("marks.bold"),
     italic: t("marks.italic"),
@@ -132,7 +139,7 @@ export function useMarks(handle: EditorHandle | null, editable: boolean, initial
         icon: ICON[id],
         shortcut: marks.shortcuts?.[id]?.map((chord) => ariaShortcut(chord, mod)).join(" ") || undefined,
         ...(id === "link"
-          ? { dialogExpanded: link !== null }
+          ? { dialogExpanded: linkPanel !== null }
           : id === "divider"
             ? {}
             : { pressed: active.has(id) }),
@@ -163,8 +170,8 @@ export function useMarks(handle: EditorHandle | null, editable: boolean, initial
         setShown((s) => !s);
       },
     },
-    card: link ? (
-      <LinkCard link={link} onClose={close} />
+    card: linkPanel ? (
+      <LinkCard {...linkPanel} onClose={close} />
     ) : paragraphAnchor && paragraph ? (
       <ParagraphMenu
         anchor={paragraphAnchor}
@@ -210,7 +217,7 @@ function ParagraphMenu({
 }
 
 /** The link's address, asked in a card: Apply sets it, an empty address or Remove (over a link) takes it off. */
-function LinkCard({ link, onClose }: { link: EditorLink; onClose: () => void }) {
+function LinkCard({ link, anchor, onClose }: OpenLink & { onClose: () => void }) {
   const t = useText("write");
   const address = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const [href, setHref] = useState(link.href ?? "");
@@ -226,12 +233,14 @@ function LinkCard({ link, onClose }: { link: EditorLink; onClose: () => void }) 
       portal
       open
       onClose={onClose}
+      anchor={anchor}
       label={t("link.title")}
       kind="card"
-      title={t("link.title")}
+      fit="whole"
       initialFocus={address}
     >
       <form
+        className="write-link-form"
         onSubmit={(e) => {
           e.preventDefault();
           apply(href);
@@ -239,7 +248,9 @@ function LinkCard({ link, onClose }: { link: EditorLink; onClose: () => void }) 
       >
         <Field
           ref={address}
+          bare
           label={t("link.field")}
+          placeholder={t("link.field")}
           value={href}
           inputMode="url"
           refusal={refused ? t("link.refused") : undefined}
@@ -248,14 +259,14 @@ function LinkCard({ link, onClose }: { link: EditorLink; onClose: () => void }) 
             setRefused(false);
           }}
         />
+        <Button kind="ink" size="s" type="submit">
+          {t("link.apply")}
+        </Button>
         {linked ? (
           <Button kind="quiet" size="s" onPress={() => apply(null)}>
             {t("link.remove")}
           </Button>
         ) : null}
-        <Button kind="ink" size="s" type="submit">
-          {t("link.apply")}
-        </Button>
       </form>
     </Menu>
   );
