@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { MAIL_JOURNAL, CLOUD_JOURNAL } from "@trafficflow/db/admin";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MAIL_JOURNAL, CLOUD_JOURNAL, type JournalSpec } from "@trafficflow/db/admin";
 import {
   MAIL_SCHEMA_MARKERS, SCHEMA_INDEX_MARKERS, SCHEMA_CHECK_MARKERS, MAIL_CHECK_DEFINITION_MARKERS,
   MAIL_COLUMN_TYPE_MARKERS, MAIL_FUNCTION_MARKERS, SCHEMA_FK_MARKERS,
@@ -9,7 +12,7 @@ import {
   CLOUD_FUNCTION_MARKERS,
 } from "../src/routes/health-cloud.js";
 import {
-  droppedByTheJournal, entryObjects, markersOfDroppedObjects, pinsByMigration, unpinnedVerdict, type MarkerSet,
+  droppedByTheJournal, entryObjects, markersOfDroppedObjects, parseJournalObjects, pinsByMigration, unpinnedVerdict, type MarkerSet,
 } from "./journal-marker-derivation.js";
 
 /**
@@ -34,6 +37,22 @@ const CLOUD: MarkerSet = {
 // The mail derivation's identifier class (`mail-marker-derivation.ts`); cloud takes the default.
 const mailPins = (m: MarkerSet = MAIL) => pinsByMigration(MAIL_JOURNAL, m, { identifier: "[a-z_]+" });
 const cloudPins = (m: MarkerSet = CLOUD) => pinsByMigration(CLOUD_JOURNAL, m);
+
+function withJournal(migrations: Record<string, string>, check: (journal: JournalSpec) => void): void {
+  const dir = mkdtempSync(join(tmpdir(), "ohmail-marker-journal-"));
+  try {
+    const meta = join(dir, "meta");
+    mkdirSync(meta);
+    const entries = Object.entries(migrations).map(([tag, sql], idx) => {
+      writeFileSync(join(dir, `${tag}.sql`), sql);
+      return { tag, idx, when: idx + 1, version: "7", breakpoints: true };
+    });
+    writeFileSync(join(meta, "_journal.json"), JSON.stringify({ entries }));
+    check({ ...CLOUD_JOURNAL, dir });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 const BASELINE = "baseline era (at or before 0016): certified by adoption (`baseline.ts`), not by a per-migration marker";
 
@@ -139,6 +158,16 @@ describe("the deletions this census exists for are each red, and the ordinary ca
     expect(unpinnedVerdict(cloudPins(m), CLOUD_UNPINNED).missing).toEqual(["0034_webauthn_challenge_expiry"]);
   });
 
+  it.each([
+    ["awaiting_sign_in", "0111_worker_awaiting_sign_in"],
+    ["stopping_at", "0112_heartbeat_stopping"],
+  ])("cloud: the %s marker alone pins the migration %s", (column, tag) => {
+    const marker = `column worker_heartbeats.${column}`;
+    expect(cloudPins().pins.get(tag)).toEqual([marker]);
+    const m = { ...CLOUD, columns: without(CLOUD_SCHEMA_MARKERS, ([t, c]) => t === "worker_heartbeats" && c === column) };
+    expect(unpinnedVerdict(cloudPins(m), CLOUD_UNPINNED).missing).toEqual([tag]);
+  });
+
   it("a key pins only its newest creator: without the rule key's marker, 0153 is unpinned and 0118 is not", () => {
     // 0118 created the key and 0153 recreated it with its delete action; 0118 keeps its own markers.
     const m = { ...MAIL, foreignKeys: without(SCHEMA_FK_MARKERS, ([n]) => n === "routing_decisions_matched_rule_id_account_fk") };
@@ -196,6 +225,67 @@ describe("what a later entry dropped asks for no marker, and no marker names it"
     expect(gone.has("index messages_account_msg_order_idx")).toBe(false);
     expect(retired.has("0125_message_search")).toBe(false);
     expect(mailPins().pins.has("0125_message_search")).toBe(true);
+  });
+
+  it("reads quoted and unquoted column clauses on an altered table", () => {
+    const o = entryObjects(`
+      ALTER TABLE Worker_Heartbeats
+        ADD COLUMN IF NOT EXISTS "new_state" text,
+        ADD COLUMN Another_State text,
+        DROP COLUMN IF EXISTS Old_State;--> statement-breakpoint
+      ALTER TABLE "Worker_Heartbeats" ADD COLUMN State text;
+    `);
+    expect(o.made.map((m) => m.key)).toEqual([
+      "column worker_heartbeats.new_state", "column worker_heartbeats.another_state",
+      "column Worker_Heartbeats.state",
+    ]);
+    expect(o.dropped.map((m) => m.key)).toEqual(["column worker_heartbeats.old_state"]);
+  });
+
+  it("tracks columns past inline comments and inside guarded migration blocks", () => {
+    const added = `SELECT 1; -- This statement precedes the alteration.
+      ALTER TABLE "worker_heartbeats" ADD COLUMN "ready" integer;
+      DO $migration$ BEGIN
+        IF true THEN
+          ALTER TABLE "worker_heartbeats" ADD COLUMN IF NOT EXISTS "guarded" integer;
+        END IF;
+      END $migration$;`;
+    const dropped = `SELECT 1; -- This statement precedes the drop.
+      ALTER TABLE "worker_heartbeats" DROP COLUMN "ready";`;
+    const ready = "worker_heartbeats.ready";
+    const guarded = "worker_heartbeats.guarded";
+    expect(entryObjects(added).made.map(({ key }) => key)).toEqual([`column ${ready}`, `column ${guarded}`]);
+    withJournal({ add_columns: added, drop_ready: dropped }, (journal) => {
+      expect(parseJournalObjects(journal).columns).toEqual(new Set([guarded]));
+      expect(droppedByTheJournal(journal).gone).toEqual(new Set([`column ${ready}`]));
+    });
+  });
+
+  it("records the guarded mail columns taken away by the account migration", () => {
+    const gone = droppedByTheJournal(MAIL_JOURNAL).gone;
+    expect(gone.has("column folder_state.outstanding_account_id")).toBe(true);
+    expect(gone.has("column flag_state.pending_account_id")).toBe(true);
+  });
+
+  it("keeps a live column when a default string contains drop syntax", () => {
+    const defaults = `ALTER TABLE worker_heartbeats
+      ADD COLUMN "ready" text DEFAULT 'it''s waiting, DROP COLUMN stable now; ALTER TABLE worker_heartbeats DROP COLUMN stable',
+      ADD COLUMN details text DEFAULT $text$waiting, DROP COLUMN stable now$text$,
+      ADD COLUMN numbers integer[] DEFAULT ARRAY[1, 2],
+      /* DROP COLUMN stable */ ADD COLUMN note text DEFAULT concat('a', 'b'),
+      DROP COLUMN expired;`;
+    withJournal({
+      add_stable: "ALTER TABLE worker_heartbeats ADD COLUMN stable integer;",
+      add_expired: "ALTER TABLE worker_heartbeats ADD COLUMN expired integer;",
+      add_defaults: defaults,
+    }, (journal) => {
+      const stable = "worker_heartbeats.stable";
+      expect(entryObjects(defaults).dropped.map(({ key }) => key)).toEqual(["column worker_heartbeats.expired"]);
+      expect(parseJournalObjects(journal).columns).toEqual(new Set([
+        stable, "worker_heartbeats.ready", "worker_heartbeats.details", "worker_heartbeats.numbers", "worker_heartbeats.note",
+      ]));
+      expect(droppedByTheJournal(journal).retired).toEqual(new Set(["add_expired"]));
+    });
   });
 
   it("reads what one entry makes and drops, a guarded drop and a table's columns included", () => {

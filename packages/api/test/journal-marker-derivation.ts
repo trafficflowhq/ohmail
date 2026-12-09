@@ -39,7 +39,94 @@ export interface JournalObjects {
  * appears in prose that is never executed — strip line comments first, exactly as
  * `baseline.ts#baselineObjects` and `health.test.ts`'s `dataOnlySql` do.
  */
-export const stripLineComments = (text: string): string => text.replace(/^\s*--[^\n]*$/gm, "");
+export const stripLineComments = (text: string): string =>
+  text.replace(/^\s*--[^\n]*$/gm, "").replace(/;[ \t]*--> statement-breakpoint[ \t]*$/gm, ";");
+
+/** Keep literals as single tokens. Only anonymous migration blocks expose their body as SQL. */
+function* journalStatements(text: string): Generator<{ sql: string; tokens: string[] }> {
+  const token = /--[^\r\n]*|\/\*|\bE'(?:''|\\[\s\S]|[^'\\])*'|'(?:''|[^'])*'|"(?:""|[^"])*"|\$(?:[a-z_][a-z_0-9]*)?\$|[a-z_][\w$]*|\S/gi;
+  let start = 0;
+  let tokens: string[] = [];
+  for (let match = token.exec(text); match; match = token.exec(text)) {
+    const value = match[0];
+    if (value.startsWith("--")) continue;
+    if (value === "/*") {
+      const boundary = /\/\*|\*\//g;
+      boundary.lastIndex = token.lastIndex;
+      let depth = 1;
+      while (depth > 0) {
+        const next = boundary.exec(text);
+        if (!next) break;
+        depth += next[0] === "/*" ? 1 : -1;
+      }
+      token.lastIndex = depth === 0 ? boundary.lastIndex : text.length;
+      continue;
+    }
+    if (value.length > 1 && value.startsWith("$")) {
+      const end = text.indexOf(value, token.lastIndex);
+      if (end < 0) break;
+      const stop = end + value.length;
+      if (tokens[0]?.toLowerCase() === "do") {
+        yield* journalStatements(text.slice(token.lastIndex, end));
+        tokens = [];
+        start = stop;
+      } else {
+        tokens.push(value);
+      }
+      token.lastIndex = stop;
+      continue;
+    }
+    if (value === ";") {
+      if (tokens.length > 0) yield { sql: text.slice(start, match.index), tokens };
+      tokens = [];
+      start = token.lastIndex;
+    } else {
+      tokens.push(value);
+    }
+  }
+  if (tokens.length > 0) yield { sql: text.slice(start), tokens };
+}
+
+/** PostgreSQL folds bare identifiers to lowercase and preserves quoted names. */
+function alteredColumns(
+  tokens: string[],
+  identifier: string,
+): { table: string; added: string[]; dropped: string[] } | undefined {
+  const at = tokens.findIndex((token, i) => token.toLowerCase() === "alter" && tokens[i + 1]?.toLowerCase() === "table");
+  if (at < 0) return;
+
+  const clauses: string[][] = [[]];
+  let depth = 0;
+  for (const token of tokens.slice(at)) {
+    if (token === "," && depth === 0) {
+      clauses.push([]);
+      continue;
+    }
+    if (token === "(" || token === "[") depth++;
+    if (token === ")" || token === "]") depth--;
+    clauses[clauses.length - 1]!.push(token);
+  }
+
+  const name = `(?:"(${identifier})"|(${identifier})(?![\\w$]))`;
+  const [first, ...rest] = clauses.map((clause) => clause.join(" "));
+  const target = new RegExp(`^ALTER TABLE (?:IF EXISTS )?(?:ONLY )?${name} `, "i").exec(first!);
+  if (!target) return;
+
+  const actions = [first!.slice(target[0].length), ...rest];
+  const columns = (prefix: string): string[] => {
+    const action = new RegExp(`^${prefix}${name}(?= |$)`, "i");
+    return actions.flatMap((clause) => {
+      const match = action.exec(clause);
+      return match ? [match[1] ?? match[2]!.toLowerCase()] : [];
+    });
+  };
+
+  return {
+    table: target[1] ?? target[2]!.toLowerCase(),
+    added: columns("ADD COLUMN (?:IF NOT EXISTS |(?!IF\\b))"),
+    dropped: columns("DROP COLUMN (?:IF EXISTS |(?!IF\\b))"),
+  };
+}
 
 /**
  * Parse every migration of `journal` into the objects it creates.
@@ -73,7 +160,8 @@ export function parseJournalObjects(
 
   const id = identifier;
   for (const entry of readJournalOf(journal)) {
-    const sql = stripLineComments(readFileSync(join(journal.dir, `${entry.tag}.sql`), "utf8"));
+    const rawSql = readFileSync(join(journal.dir, `${entry.tag}.sql`), "utf8");
+    const sql = stripLineComments(rawSql);
     let m: RegExpExecArray | null;
 
     // CREATE TABLE "x" ( … ); — the table, its columns, and any inline CHECK constraints.
@@ -90,8 +178,10 @@ export function parseJournalObjects(
       }
     }
 
-    const colRe = new RegExp(`ALTER TABLE "(${id})"\\s+ADD COLUMN (?:IF NOT EXISTS )?"(${id})"`, "gi");
-    while ((m = colRe.exec(sql))) addColumn(entry.tag, m[1]!, m[2]!);
+    for (const { tokens } of journalStatements(rawSql)) {
+      const alter = alteredColumns(tokens, id);
+      if (alter) for (const column of alter.added) addColumn(entry.tag, alter.table, column);
+    }
 
     const idxRe = new RegExp(`CREATE (?:UNIQUE )?INDEX (?:IF NOT EXISTS )?"(${id})"`, "gi");
     while ((m = idxRe.exec(sql))) indexes.add(m[1]!);
@@ -168,7 +258,7 @@ export const validateOnlySql = (text: string): boolean => {
 interface NamedObject { key: string; table: string | null }
 
 /**
- * WHAT ONE ENTRY MAKES AND WHAT IT DROPS, by name. Read per `;`-cut statement, so an `ALTER TABLE`
+ * WHAT ONE ENTRY MAKES AND WHAT IT DROPS, by name. Read per statement, so an `ALTER TABLE`
  * with several clauses gives each clause its table. `IF EXISTS` and `IF NOT EXISTS` forms count: a
  * guarded drop is still a drop on every store that had the object.
  */
@@ -177,7 +267,8 @@ export function entryObjects(text: string): { made: NamedObject[]; dropped: Name
   const made: NamedObject[] = [];
   const dropped: NamedObject[] = [];
   const all = (s: string, re: RegExp): RegExpMatchArray[] => [...s.matchAll(re)];
-  for (const stmt of stripLineComments(text).split(";")) {
+  for (const { sql, tokens } of journalStatements(text)) {
+    const stmt = stripLineComments(sql);
     const table = new RegExp(`(?:ALTER|CREATE) TABLE (?:ONLY )?(?:IF (?:NOT )?EXISTS )?"(${id})"`, "i").exec(stmt)?.[1] ?? null;
     const on = new RegExp(`\\bON (?:ONLY )?(?:"?public"?\\.)?"?(${id})"?`, "i").exec(stmt)?.[1] ?? null;
     const created = new RegExp(`CREATE TABLE (?:IF NOT EXISTS )?"(${id})"\\s*\\(([\\s\\S]*)`, "i").exec(stmt);
@@ -188,13 +279,16 @@ export function entryObjects(text: string): { made: NamedObject[]; dropped: Name
         if (col) made.push({ key: `column ${created[1]}.${col[1]}`, table: created[1]! });
       }
     }
-    for (const m of all(stmt, new RegExp(`ADD COLUMN (?:IF NOT EXISTS )?"(${id})"`, "gi"))) made.push({ key: `column ${table}.${m[1]}`, table });
+    const alter = alteredColumns(tokens, id);
+    if (alter) {
+      for (const column of alter.added) made.push({ key: `column ${alter.table}.${column}`, table: alter.table });
+      for (const column of alter.dropped) dropped.push({ key: `column ${alter.table}.${column}`, table: alter.table });
+    }
     for (const m of all(stmt, new RegExp(`(?:ADD )?CONSTRAINT "(${id})"\\s+(?:CHECK|FOREIGN KEY|UNIQUE|PRIMARY KEY)`, "gi"))) made.push({ key: `constraint ${m[1]}`, table });
     for (const m of all(stmt, new RegExp(`CREATE (?:UNIQUE )?INDEX (?:CONCURRENTLY )?(?:IF NOT EXISTS )?"(${id})"`, "gi"))) made.push({ key: `index ${m[1]}`, table: on });
     for (const m of all(stmt, new RegExp(`CREATE (?:OR REPLACE )?FUNCTION\\s+(?:public\\.)?"?(${id})"?\\s*\\(`, "gi"))) made.push({ key: `function ${m[1]}`, table: null });
     for (const m of all(stmt, new RegExp(`CREATE (?:OR REPLACE )?(?:CONSTRAINT )?TRIGGER\\s+"?(${id})"?`, "gi"))) made.push({ key: `trigger ${m[1]}`, table: on });
     for (const m of all(stmt, new RegExp(`DROP TABLE (?:IF EXISTS )?"(${id})"`, "gi"))) dropped.push({ key: `table ${m[1]}`, table: m[1]! });
-    for (const m of all(stmt, new RegExp(`DROP COLUMN (?:IF EXISTS )?"(${id})"`, "gi"))) dropped.push({ key: `column ${table}.${m[1]}`, table });
     for (const m of all(stmt, new RegExp(`DROP CONSTRAINT (?:IF EXISTS )?"(${id})"`, "gi"))) dropped.push({ key: `constraint ${m[1]}`, table });
     for (const m of all(stmt, new RegExp(`DROP INDEX (?:CONCURRENTLY )?(?:IF EXISTS )?"(${id})"`, "gi"))) dropped.push({ key: `index ${m[1]}`, table: null });
     for (const m of all(stmt, new RegExp(`DROP FUNCTION (?:IF EXISTS )?(?:public\\.)?"?(${id})"?`, "gi"))) dropped.push({ key: `function ${m[1]}`, table: null });
