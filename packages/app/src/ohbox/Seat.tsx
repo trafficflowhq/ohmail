@@ -34,6 +34,7 @@ import { useOwnAddresses, usePress } from "../frame/room.js";
 import { NONE } from "../host/index.js";
 import { hasReplyAll } from "../reader/actions/use-verbs.js";
 import { scrollerOf } from "../reader/read-dom.js";
+import { useLetterTagOffers } from "../reader/use-letter-tag-offers.js";
 import { useScreener } from "../screener/contract.js";
 import { TagPicker } from "../tags/TagPicker.js";
 import { tagHue } from "../tags/colours.js";
@@ -42,7 +43,7 @@ import { type OhboxBeside } from "./beside.js";
 import { rowOf, SEATED, useListKeepsKeyboard, useRowFocusFollow, type Page } from "./keyboard.js";
 import { OhboxAbove } from "./OhboxAbove.js";
 import { OhboxRowAsk } from "./OhboxRowAsk.js";
-import { useOhboxOffers } from "./selection-verbs.js";
+import { useOhboxReminderOffer } from "./selection-verbs.js";
 
 /**
  * THE PAGE THE OHBOX IS DRAWN IN, read through the list's own scroller once the list stands: the seat draws no
@@ -186,7 +187,7 @@ function useOhboxScroll({
   here.current = fragmentOf(route);
   useLayoutEffect(() => {
     const list = scroller.current;
-    if (!list) return;
+    if (!list || (address.listPosition && list.clientHeight > 0)) return;
     const saved = memory.current;
     memory.current = null;
     const calendarTop = scope === null ? null : takeOhboxAfterCalendar(here.current, scope);
@@ -243,7 +244,8 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
   const { model, replacing, now, absoluteTime, flipTime, tags, mail, notOrganizing, sentLabelOf } = live;
   if (replacing && rowAsk !== null) setRowAsk(null);
   if (replacing && tagAsk !== null) setTagAsk(null);
-  useOhboxOffers(live);
+  useOhboxReminderOffer(live);
+  useLetterTagOffers(tags, model.selected, live.toggleTag);
   useSwitchEnded(route, live.onScreen);
   useOhboxListFocus(model, page);
   const { doorbell, setupHref } = own;

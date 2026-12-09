@@ -33,7 +33,7 @@ export function historyPosition(window: Window) {
     last = position;
     size = history.length;
     if (position.sequence !== "browser" && Number.isFinite(size)) {
-      if (history.state == null) history.replaceState({ ohmailPosition: position }, "", window.location.href);
+      if (history.state == null) history.replaceState({ ohmailPosition: position }, "");
       else if (typeof history.state === "object") remembered.set(history.state, position);
     }
     return position;

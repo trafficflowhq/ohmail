@@ -1,6 +1,11 @@
 import { arrivalMs, isOwnOutbound, type OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 
+/** The mailboxes of the received copies covered by an Ohbox row. */
+export function receivedMailboxIds(members: readonly EngineMessage[]): ReadonlySet<string> {
+  return new Set(members.filter((member) => !isOwnOutbound(member)).map((member) => member.mailboxId));
+}
+
 /** One person of a row's conversation: the newest letter they wrote, and whether it is the account's own. */
 export interface OhboxPerson {
   letter: EngineMessage;

@@ -1,0 +1,94 @@
+import type { HostAddress, ListEntryPosition } from "../device.js";
+import type { historyPosition } from "./history-position.js";
+
+const TRAVERSED_LISTS = "ohmail:list-visits";
+
+function pendingIn(storage: Storage): Record<string, ListEntryPosition> {
+  const raw = storage.getItem(TRAVERSED_LISTS);
+  return raw === null ? {} : (JSON.parse(raw) as Record<string, ListEntryPosition>);
+}
+
+/** Popstate reaches the old list after the browser has selected the next entry. */
+export function historyListPosition(
+  window: Window,
+  position: ReturnType<typeof historyPosition>,
+): NonNullable<HostAddress["listPosition"]> & { traversed(): void } {
+  const history = window.history;
+  const visited = new Map<string, ListEntryPosition>();
+  let watched: { id: string; capture: () => ListEntryPosition | undefined } | undefined;
+
+  function visit(): string | undefined {
+    const id: unknown = history.state?.ohmailListVisit;
+    return typeof id === "string" ? id : undefined;
+  }
+
+  function write(state: object) {
+    const entry = position.current();
+    history.replaceState({ ...history.state, ...state }, "");
+    history.scrollRestoration = "manual";
+    position.returned(entry);
+  }
+
+  function pending(id: string | undefined): ListEntryPosition | undefined {
+    if (id === undefined) return;
+    const local = visited.get(id);
+    if (local) return local;
+    try {
+      return pendingIn(window.sessionStorage)[id];
+    } catch {
+      return undefined;
+    }
+  }
+
+  function record(id: string, view: ListEntryPosition) {
+    try {
+      const storage = window.sessionStorage;
+      const pending = pendingIn(storage);
+      pending[id] = view;
+      storage.setItem(TRAVERSED_LISTS, JSON.stringify(pending));
+    } catch {
+      visited.set(id, view);
+    }
+  }
+
+  return {
+    read: () => pending(visit()) ?? history.state?.ohmailListPosition,
+    save(view) {
+      write({ ohmailListPosition: view });
+    },
+    capture: () => watched?.capture(),
+    traversed() {
+      if (!watched || visit() === watched.id) return;
+      const { id, capture } = watched;
+      watched = undefined;
+      const view = capture();
+      if (view) record(id, view);
+    },
+    watch(capture) {
+      const existing = visit();
+      const id = existing ?? Math.random().toString(36).slice(2);
+      const returned = pending(existing);
+      if (returned || !existing) {
+        write({ ohmailListVisit: id, ...(returned && { ohmailListPosition: returned }) });
+      }
+      if (returned) {
+        visited.delete(id);
+        try {
+          const storage = window.sessionStorage;
+          const pending = pendingIn(storage);
+          delete pending[id];
+          if (Object.keys(pending).length === 0) storage.removeItem(TRAVERSED_LISTS);
+          else storage.setItem(TRAVERSED_LISTS, JSON.stringify(pending));
+        } catch {
+          // The position is now on the visit itself.
+        }
+      }
+
+      const current = { id, capture };
+      watched = current;
+      return () => {
+        if (watched === current) watched = undefined;
+      };
+    },
+  };
+}

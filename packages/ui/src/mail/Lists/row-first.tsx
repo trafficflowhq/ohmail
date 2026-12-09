@@ -110,7 +110,7 @@ export function RowFirst(
   const addressStyle = {
     className: "oh-row-address",
     "data-press": contact || addressAction ? "" : undefined,
-    "data-whole": props.labels?.length && keepAddressDomain === undefined ? "" : undefined,
+    "data-whole": (props.labels?.length || props.mailbox) && keepAddressDomain === undefined ? "" : undefined,
     "data-domain": keepAddressDomain ? "" : undefined,
     onClick: contact,
   };
@@ -183,6 +183,11 @@ export function RowFirst(
           {props.labels.map((label) => (
             <Tag key={label}>{label}</Tag>
           ))}
+        </span>
+      ) : null}
+      {props.mailbox ? (
+        <span className="oh-row-mailbox" aria-hidden="true">
+          <Tag title={props.mailbox}>{props.mailbox}</Tag>
         </span>
       ) : null}
       {props.squaresBelow ? null : props.squares}

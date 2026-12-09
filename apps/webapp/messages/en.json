@@ -780,6 +780,7 @@
       "top": "Back to top"
     },
     "row": {
+      "delivery": "This mail was delivered to {mailboxes}.",
       "unread": "Unread",
       "read": "Read",
       "file": "Has an attachment",

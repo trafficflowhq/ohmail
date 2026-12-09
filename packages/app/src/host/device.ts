@@ -116,6 +116,14 @@ export type AskLeave = (leave: (drop?: () => void) => void, physical?: PhysicalL
 
 export type AddressMark = "closed" | "open-dialog" | "dismiss-dialog" | "preview" | "dismiss-preview";
 
+export interface ListEntryPosition {
+  readonly key: string;
+  readonly id: string | null;
+  readonly offset: number;
+  readonly top: number;
+  readonly footerOffset: number | null;
+}
+
 /** The address bar, owned by the shell. The frame reads and writes the fragment through it, never `location`. */
 export interface ReaderEntryPosition {
   readonly square: string;
@@ -132,7 +140,14 @@ export interface HostAddress {
   readerClosed?(): boolean;
   readReaderPosition?(scope: string, fragment: string): ReaderEntryPosition | null;
   keepReaderPosition?(scope: string, fragment: string, position: ReaderEntryPosition): void;
-  write(next: string, how: "push" | "replace", mark?: AddressMark): void;
+  /** The viewport of the list in the current history entry, if the host keeps browser entries. */
+  listPosition?: {
+    read(): ListEntryPosition | undefined;
+    save(position: ListEntryPosition): void;
+    capture(): ListEntryPosition | undefined;
+    watch(capture: () => ListEntryPosition | undefined): () => void;
+  };
+  write(next: string, how: "push" | "replace", mark?: AddressMark, view?: ListEntryPosition): void;
   subscribe(changed: () => void): () => void;
 }
 
