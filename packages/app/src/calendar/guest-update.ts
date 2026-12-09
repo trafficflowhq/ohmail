@@ -73,7 +73,15 @@ export function editGuestUpdate(
   scope?: CalendarChangeScope | CalendarRemoveScope,
 ): GuestUpdate {
   if (sharedCopy) {
-    // Someone else's event on a shared calendar: nobody to ask. A series names the audience it was read with.
+    if (
+      (connection?.provider === "google" || connection?.provider === "microsoft") &&
+      !record.repeat &&
+      record.organizer &&
+      guestsOf(record).addresses.length > 0
+    ) {
+      return guestUpdate(record, change, scope);
+    }
+    // CalDAV handles notifications for the shared copy. A series names its reviewed audience.
     const scoped = scope && record.deleteMembers && deleteAudienceOf(record.deleteMembers, scope);
     return {
       names: [],

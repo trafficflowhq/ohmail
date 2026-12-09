@@ -308,7 +308,9 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
         held.item.event.recurrenceId ||
         held.item.event.rules.length ||
         held.item.event.added.length ||
-        (held.raw.attendees != null && (!Array.isArray(held.raw.attendees) || held.raw.attendees.length)))
+        (target.audience
+          ? !held.item.calendarOrganizer || !Array.isArray(held.raw.attendees)
+          : held.raw.attendees != null && (!Array.isArray(held.raw.attendees) || held.raw.attendees.length)))
     )
       return refused("read_only");
     if (target.audience) {
@@ -1260,7 +1262,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       if (!signedIn.ok) return signedIn;
       const pre = await precondition(signedIn.token, events, id, target, signal);
       if ("ok" in pre) return pre;
-      const notifications = target.sharedCopy ? "sendUpdates=none" : NOTIFY;
+      const notifications = target.sharedCopy && !target.audience ? "sendUpdates=none" : NOTIFY;
       const res = await send(signedIn.token, "PATCH", `${events}/${id}?${notifications}`, body, signal, pre);
       if ("ok" in res) return res;
       if (res.status === 412) return afterStale(signedIn.token, events, id, change, signal);

@@ -1,5 +1,5 @@
 import { exchangeGoogleCode, googleAuthorizeUrl } from "@ohmail/cal-providers/google";
-import { MS_GRAPH_CALENDAR_SCOPE } from "@ohmail/cal-providers/microsoft";
+import { MS_GRAPH_SHARED_CALENDAR_PERMISSION, MS_GRAPH_SHARED_CALENDAR_SCOPE } from "@ohmail/cal-providers/microsoft";
 import { Secret, type StoredCredential } from "@ohmail/cal-providers/connect";
 import {
   buildMicrosoftAuthorizeUrl, exchangeAuthorizationCode, OAuthExchangeFailedError, OAuthProviderUnavailableError,
@@ -16,7 +16,7 @@ export interface CalendarOAuthClient {
   readonly redirectUri: string;
 }
 
-const MICROSOFT_SCOPES = MS_GRAPH_CALENDAR_SCOPE.split(" ");
+const MICROSOFT_SCOPES = MS_GRAPH_SHARED_CALENDAR_SCOPE.split(" ");
 const MICROSOFT_TENANT = "common";
 const MICROSOFT_CALENDAR_PERMISSION = "Calendars.ReadWrite";
 const OAUTH_ERRORS = new Set([
@@ -42,7 +42,7 @@ export function calendarAuthorizeUrl(
 export async function exchangeCalendarCode(
   provider: CalendarOAuthProvider, client: CalendarOAuthClient, code: string, codeVerifier: string,
   fetchToken: FetchLike, now: () => number, signal: AbortSignal, log: Logger,
-): Promise<{ credential: StoredCredential; meta?: { tenant: string; clientKind: "confidential" } }> {
+): Promise<{ credential: StoredCredential; meta?: { tenant: string; clientKind: "confidential"; sharedCalendars?: true } }> {
   const params = { code, codeVerifier, redirectUri: client.redirectUri };
   let diagnostic: string;
   try {
@@ -65,13 +65,16 @@ export async function exchangeCalendarCode(
       const grant = await exchangeAuthorizationCode({
         ...client, ...params, tenant: MICROSOFT_TENANT, scopes: MICROSOFT_SCOPES, fetch: fetchToken,
       }, now);
-      const scope = grant.scope?.split(/\s+/);
-      if (scope && !scope.some((word) => word === MICROSOFT_CALENDAR_PERMISSION || word === `https://graph.microsoft.com/${MICROSOFT_CALENDAR_PERMISSION}`)) {
+      const scopes = grant.scope?.split(/\s+/).map((word) => word.replace(/^https:\/\/graph\.microsoft\.com\//i, "").toLowerCase());
+      if (scopes && !scopes.includes(MICROSOFT_CALENDAR_PERMISSION.toLowerCase())) {
         diagnostic = "missing_permissions";
       } else if (grant.refreshToken !== null) {
         return {
           credential: { kind: "oauth", provider, refreshToken: new Secret(grant.refreshToken) },
-          meta: { tenant: MICROSOFT_TENANT, clientKind: "confidential" },
+          meta: {
+            tenant: MICROSOFT_TENANT, clientKind: "confidential",
+            ...(scopes?.includes(MS_GRAPH_SHARED_CALENDAR_PERMISSION.toLowerCase()) && { sharedCalendars: true }),
+          },
         };
       } else {
         diagnostic = "sign_in_incomplete";

@@ -6,7 +6,7 @@ import type { Drawn } from "./drawn.js";
 import type { ConnectFormProps } from "./contract.js";
 import { DeviceSignIn } from "./DeviceSignIn.js";
 import { WaysOut } from "./Lines.js";
-import { ProviderTiles } from "./ProviderTiles.js";
+import { ProviderTiles, otherTileName } from "./ProviderTiles.js";
 
 export function ProviderChoice({
   drawn,
@@ -44,8 +44,12 @@ export function ProviderChoice({
             {picker("protonShort")}
           </Sentence>
         </div>
+        {/* The name quoted is the one the chooser's generic tile wears, since that is where this page
+            hands the person back to. */}
         <SettingNote>
-          {picker(door.localServerWait ? "protonNoteDesktop" : "protonNote", { other: picker("otherLabel") })}
+          {picker(door.localServerWait ? "protonNoteDesktop" : "protonNote", {
+            other: otherTileName(picker, true),
+          })}
         </SettingNote>
         <div data-page-form-submit="">
           <SettingActs>

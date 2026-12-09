@@ -464,6 +464,7 @@ const TABLE = {
      for word (`sync.blocked_meta_*`), on the strip and as the answer to a start press. */
   phoneStateMetaFolderFull:
     "Not syncing — the ohmail/_meta folder on that server holds more messages than ohmail can read. Move mail that was filed into it to another folder and leave the messages ohmail wrote (their subject starts with \"ohmail\"). ohmail starts again on its own.",
+  phoneStateOrganizerFoldersUnavailable: "Mail keeps syncing. Filing and shared organizer settings are paused because your mail server does not allow the folders ohmail needs.",
   phoneStateMetaUndeletable:
     "Not syncing — the mail server will not let ohmail remove its own messages from ohmail/_meta. Give that folder delete permission, or ask your provider. ohmail starts again on its own.",
   /* The desktop's `sync.blocked_mailbox_full`: the mailbox is at its quota at the provider. */

@@ -177,9 +177,12 @@
     margin: var(--oh-menu-word-air);
   }
   .oh-menu-item[role^="menuitem"] > .oh-menu-word {
+    /* The word is the choice itself, so the menu never cuts it shorter than the whole word. A word longer than
+       the menu breaks where the language breaks it, hyphen and all, and only as a last resort anywhere. */
     min-width: 0;
     white-space: normal;
-    overflow-wrap: anywhere;
+    hyphens: auto;
+    overflow-wrap: break-word;
   }
   .oh-menu-item[data-sub] {
     --oh-menu-item-pad: 0 var(--s3) 0 var(--s5);

@@ -180,10 +180,13 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
 }
 
 function letterSendNote(w: Writing, t: ReturnType<typeof useText>, foot: ReactNode): ReactNode {
-  if (w.restoreClosedCompose) {
+  const offer = w.restoreClosedCompose;
+  if (offer) {
     return (
-      <SendStatus place="foot" acts={[{ label: t("restoreDraft"), onPress: w.restoreClosedCompose }]}>
-        {t("recoveredFromClosedTab")}
+      <SendStatus place="foot" acts={[{ label: t("restoreDraft"), onPress: offer.restore }]}>
+        {offer.subject
+          ? t("recoveredFromClosedTabNamed", { subject: offer.subject })
+          : t("recoveredFromClosedTab")}
       </SendStatus>
     );
   }
@@ -317,11 +320,7 @@ function forkSaid(w: Writing): boolean {
   return w.composeElsewhere?.why === "changed" && w.composeSend.code === "draft_changed";
 }
 
-/**
- * Whether Send may take the letter now; a file still being read is not on the letter yet: Send waits for it, and the
- * line over the foot says so. PAST THE DRAFT CEILING, and WITH NOTHING TO SEND, Send stays pressable: its press (or
- * the chord) sends nothing and says why.
- */
+/** Send waits for attached files. For an empty or oversized draft, the press explains why. */
 function useLetterGate(attaching: boolean): {
   readonly mayGo: boolean;
   readonly long: OverLimit;

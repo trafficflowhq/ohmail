@@ -329,7 +329,9 @@ describe("the sent-mail seed review", () => {
     it("opened from Settings: one sentence and a way out, no confirm", async () => {
       reviewAnswer = NOBODY;
       const { container, later } = await mount();
-      expect(text(container)).toContain("Nobody in your sent mail is waiting for a decision.");
+      const heading = container.querySelector("h1");
+      expect(heading?.textContent).toBe("Nobody in your sent mail is waiting for a decision");
+      expect(heading?.querySelector(".oh-dot[data-kind=hot]")).not.toBeNull();
       expect(text(container)).not.toContain("0 people");
       const buttons = [...container.querySelectorAll("button")];
       expect(buttons.map((b) => b.textContent)).toEqual(["Close"]);

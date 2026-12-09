@@ -113,7 +113,7 @@ export function MailboxStep({ door, join }: StepProps<"mailbox">): ReactNode {
                 {t("providerLater")}
               </Button>
             ) : null}
-            <JoinSignIn door={door} join={join} />
+            <JoinSignIn door={door} join={join} credentialForm={!choosing} />
           </>
         }
       >

@@ -234,7 +234,7 @@ function useStreamColumnModel({
   useLayoutEffect(() => {
     if (replyHost !== null && replyCard) return model.scroll.revealEnd(replyHost, replyCard);
   }, [model.scroll, replyCard, replyHost]);
-  const viewport = useStreamViewport(model);
+  const viewport = useStreamViewport(model, phone);
   const { clip, keyboardOpened, restored, whole, collapsedAction } = useStreamClips(
     model,
     phone,

@@ -62,6 +62,24 @@ export function enumerateSections(root: MimeStructure): Section[] | null {
   return out;
 }
 
+export function isFileNode(node: MimeStructure): boolean {
+  if (node.type.toLowerCase() === "message/rfc822") return true;
+  return node.disposition?.type.toLowerCase() === "attachment"
+    || node.disposition?.params.filename !== undefined
+    || node.params.name !== undefined;
+}
+
+export function nonFileSections(structure: MimeStructure): Set<string> {
+  const sections = enumerateSections(structure) ?? [];
+  return new Set(sections.flatMap(({ section, node, kind }) => {
+    const type = node.type.toLowerCase();
+    if (kind !== "leaf" || isFileNode(node)) return [];
+    if (sections.some((entry) => entry.kind === "rfc822" && section.startsWith(`${entry.section}.`))) return [];
+    return type.startsWith("text/") || type === "message/delivery-status" || type === "message/disposition-notification"
+      ? [section] : [];
+  }));
+}
+
 /** A section with its undecoded content as a byte range of the raw source — `BODY[section]`. */
 export interface LocatedSection extends Section {
   start: number;
@@ -464,4 +482,29 @@ export function candidateSections(structure: MimeStructure, row: CandidateRow): 
     }
   }
   return out;
+}
+
+/** Evidence retained for a file previously read by a slim import. */
+export type StoredPartIdentity = Pick<AttachmentMeta, "partId" | "contentSha256" | "sizeBytes">;
+
+/** A matching slim key covers the headers and the selected body parts. Check every other part. */
+export function matchesUnfetchedSections(
+  raw: Uint8Array, structure: MimeStructure, stored: readonly StoredPartIdentity[],
+): boolean {
+  const located = locateSections(raw, structure);
+  if (!located.ok) return false;
+  const included = nonFileSections(structure);
+  const embedded = located.sections.filter(({ kind }) => kind === "rfc822");
+  const missing = located.sections.filter(({ kind, section }) => kind !== "multipart" && !included.has(section)
+    && !embedded.some((part) => section.startsWith(part.section + ".")));
+  if (missing.length === 0) return included.size > 0;
+  const bySection = new Map(stored.map((part) => [part.partId, part]));
+  if (bySection.size !== stored.length) return false;
+  return missing.every((section) => {
+    const part = bySection.get(section.section);
+    if (part?.contentSha256 == null) return false;
+    const bytes = decodedSectionBytes(raw, section);
+    return bytes.length === part.sizeBytes
+      && createHash("sha256").update(bytes).digest("hex") === part.contentSha256;
+  });
 }

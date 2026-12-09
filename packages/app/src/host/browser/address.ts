@@ -1,6 +1,7 @@
 /** The browser's fragment is the frame address on web, desktop, paired and phone. */
-import type { AddressMark, HostAddress, ReaderEntryPosition } from "../device.js";
+import type { AddressMark, HostAddress, ListEntryPosition, ReaderEntryPosition } from "../device.js";
 import { historyPosition, type EntryPosition } from "./history-position.js";
+import { historyListPosition } from "./list-history.js";
 import { leaveHold } from "../leave-hold.js";
 
 /** Write the address and preserve the browser entry's position and frame state. */
@@ -50,11 +51,17 @@ function writeFragment(
   return current;
 }
 
-function subscribeToFragment(window: Window, read: () => string, changed: () => void) {
+function subscribeToFragment(
+  window: Window,
+  read: () => string,
+  captureDeparting: () => void,
+  changed: () => void,
+) {
   let last = read();
   const notify = () => {
     const selected = read();
     if (selected === last) return;
+    captureDeparting();
     last = selected;
     changed();
   };
@@ -74,6 +81,7 @@ export function fragmentAddress(window: Window): HostAddress {
   const href = () => window.location.href ?? window.location.hash;
   let returning: { delta: number; approved: boolean } | null = null;
   let holding = false;
+  const listPosition = historyListPosition(window, position);
   const dismissDialog = dialogBack(window);
   const preview = previewBack(window, position);
   const hold = leaveHold((held) => {
@@ -154,13 +162,14 @@ export function fragmentAddress(window: Window): HostAddress {
     }
   }
 
-  function write(next: string, how: "push" | "replace", mark?: AddressMark) {
-    if (heldBefore(next, () => write(next, how, mark))) return;
+  function write(next: string, how: "push" | "replace", mark?: AddressMark, view?: ListEntryPosition) {
+    if (heldBefore(next, () => write(next, how, mark, view))) return;
     if (mark === "dismiss-dialog" && dismissDialog()) return;
     if (mark === "dismiss-preview" && preview.dismiss(next)) return;
     if (window.location.hash === next) return;
     if (holding) standing = next;
     const current = writeFragment(window, position, next, how, mark);
+    if (view !== undefined) listPosition.save(view);
     if (holding && how === "push") origin = current;
     // A frame press has already written the selected fragment. Draw it in the same turn.
     window.dispatchEvent(new Event("hashchange"));
@@ -176,11 +185,12 @@ export function fragmentAddress(window: Window): HostAddress {
   return {
     read,
     write,
+    listPosition,
     readerClosed: () => window.history.state?.ohmailReaderClosed === true,
     ...readerEntryPosition(window, read),
     holdLeave: hold.holdLeave,
     heldBefore,
-    subscribe: (changed) => subscribeToFragment(window, read, changed),
+    subscribe: (changed) => subscribeToFragment(window, read, listPosition.traversed, changed),
   };
 }
 

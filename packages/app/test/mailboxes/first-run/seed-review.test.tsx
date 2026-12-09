@@ -147,9 +147,10 @@ describe("the review", () => {
     await settle();
     expect(o.nothingToDecide).toHaveBeenCalledTimes(1);
     cleanup();
-    draw({ read: async () => decided, confirm: vi.fn() }, offer({ reopened: true }));
+    const reopened = draw({ read: async () => decided, confirm: vi.fn() }, offer({ reopened: true }));
     await settle();
-    expect(screen.getAllByText(S.nothingToDecide).length).toBeGreaterThan(0);
+    const sentence = S.nothingToDecide.replace(/\.$/, "");
+    expect(reopened.container.textContent?.split(sentence)).toHaveLength(2);
   });
 });
 

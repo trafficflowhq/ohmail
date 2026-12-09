@@ -280,19 +280,21 @@ describe("every calendar kind walks from a row to two devices", () => {
     expect(held(desk.second, "calendar")[0]).toMatchObject({ nativeMove: true });
   }, 120_000);
 
-  it("keeps the Google event type restriction in the feed and desktop copy", async () => {
+  it("keeps Google event type and shared organizer evidence in the feed and desktop copy", async () => {
     const srv = await server(2);
     const [ordinary, restricted] = srv.ids.events;
     await srv.db.update(calConnections).set({ provider: "google" }).where(eq(calConnections.id, srv.ids.connection));
-    await srv.db.update(calEvents).set({ googleDefaultEvent: true }).where(eq(calEvents.id, ordinary!));
+    await srv.db.update(calCalendars).set({ access: "writer" }).where(eq(calCalendars.id, srv.ids.calendar));
+    await srv.db.update(calEvents).set({ googleDefaultEvent: true, calendarOrganizer: true }).where(eq(calEvents.id, ordinary!));
     const { store } = await drain(srv.route);
     const desk = await desktopCopy(srv.route, srv.mailboxId);
     for (const copy of [store, desk.second]) {
       const events = held(copy, "calendar_event");
-      expect(events.find(({ id }) => id === ordinary)).toHaveProperty("googleDefaultEvent", true);
+      expect(events.find(({ id }) => id === ordinary)).toMatchObject({ googleDefaultEvent: true, sharedOrganizer: true });
       const restrictedEvent = events.find(({ id }) => id === restricted);
       expect(restrictedEvent).toBeDefined();
       expect(restrictedEvent).not.toHaveProperty("googleDefaultEvent");
+      expect(restrictedEvent).not.toHaveProperty("sharedOrganizer");
     }
   }, 120_000);
 

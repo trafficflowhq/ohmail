@@ -63,7 +63,7 @@ import {
   OFF_RECHECK_MS,
   PAGE_LINK_RESET_AFTER,
   READING_PLACE_WAIT_MS,
-  READER_REVISION,
+  readerRevisionFor,
   MS_TOKEN_UPGRADE_INTERVAL_MS,
   TURN_HARD_MS,
   TURN_MS,
@@ -637,7 +637,10 @@ async function turnOf(
   const olderOutlookReader =
     w === "microsoft" &&
     calendars.some(
-      (cal) => cal.errorCode !== "ended" && cal.syncToken !== null && cal.readerRevision !== READER_REVISION,
+      (cal) =>
+        cal.errorCode !== "ended" &&
+        cal.syncToken !== null &&
+        cal.readerRevision !== readerRevisionFor(cal.access),
     );
   // Both rollout triggers share one slice for the entire Outlook connection, including delta.
   const paced = upgrades.size > 0 || olderOutlookReader || upgradeDue > deps.clock.now();
@@ -687,7 +690,11 @@ async function turnOf(
     const r = await readCalendar(
       {
         ...reading,
-        map: { ...reading.map, ownCalendar: cal.access === "owner" },
+        map: {
+          ...reading.map,
+          ownCalendar: cal.access === "owner",
+          sharedWritableCalendar: cal.access === "writer",
+        },
         ...(upgradingToken && { upgradingToken: true as const }),
         ...(paced && { paced: true as const }),
       },

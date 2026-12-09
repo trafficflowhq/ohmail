@@ -1,3 +1,4 @@
+import { MAX_SECTIONS } from "../mime-sections.js";
 import type { EmailAddress } from "@ohmail/wire";
 import { classifierHeaderFacts, type ClassifierHeaderFacts } from "../classify-prompt.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
@@ -50,6 +51,7 @@ import { effectForDestination } from "../rules.js";
 // The Sent shape's single source — the stale-residue cleanup must never take a Sent row (its
 // export in imap-types.ts carries the watermark argument).
 import { userFolderExclusion } from "./imap-types.js";
+import type { ImapHistoryState, ImapHistoryStore } from "./imap-history.js";
 /* The stop's two shapes, imported rather than respelt: `BudgetStop` is what a pass REPORTS (it
    names the folder), `FolderBudgetStop` what one folder's row HOLDS (the row names it). */
 import type { BudgetStop, FolderBudgetStop, ImapConfig, LetterAsk, MailboxAdapter } from "./imap-types.js";
@@ -456,6 +458,7 @@ export interface InvitationBackfillSettled {
 
 /** Worker-facing repo: everything the pipeline needs (RepoPort + RoutingPort) plus enumeration for sync/reconcile. */
 export interface WorkerRepo extends RepoPort, RoutingPort {
+  imapHistoryStore?(accountId: string, mailboxId: string): ImapHistoryStore;
   /** Run a post-commit placement recheck on the repository's database handle. */
   undoThreadAdmissions?(accountId: string, messageId: string, rule?: RuleAdmission): Promise<number>;
 
@@ -960,7 +963,7 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
    * serial cycle that the folder budget was written to end. Absent means unbounded, which is what
    * a caller reading the whole queue for a report wants and no caller doing IMAP work does.
    */
-  listPendingFlagStates(mailboxId: string, limit?: number): Promise<PendingFlagState[]>;
+  listPendingFlagStates(mailboxId: string, limit?: number, excludedFolders?: readonly string[]): Promise<PendingFlagState[]>;
   upsertFlagState(messageId: string, s: FlagStateRow): Promise<void>;
   /**
    * Adopt an EXTERNAL `\Seen` change observed on the server — the inbound half of read-state reconciliation.
@@ -1384,7 +1387,8 @@ async function knownLocatorPage(
   const rows = await db.select({
     folder: messageInstances.folder,
     uid: messageInstances.uid,
-    uidvalidity: messageInstances.uidvalidity,
+    // Read the epoch as text before the SQLite driver can decode it as a number.
+    uidvalidity: sql<string>`cast(${messageInstances.uidvalidity} as text)`,
     messageIdHeader,
     observedSeen: flagState.observedSeen,
     unread: messages.unread,
@@ -1396,7 +1400,7 @@ async function knownLocatorPage(
     .orderBy(asc(messageInstances.folder), asc(messageInstances.uidvalidity), asc(messageInstances.uid))
     .limit(limit);
   return rows.map((row) => ({
-    folder: row.folder, uid: row.uid, uidValidity: String(row.uidvalidity),
+    folder: row.folder, uid: row.uid, uidValidity: row.uidvalidity,
     messageId: row.messageIdHeader ?? null, seen: row.observedSeen ?? !row.unread,
   }));
 }
@@ -1433,6 +1437,31 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
   /** The handle and dialect a repository speaks, for a writer outside this class (`ingest-run.ts`). */
   static handleOf(repo: DrizzleRepo): { db: Db; d: Dialect } {
     return { db: repo.db, d: repo.d };
+  }
+
+  imapHistoryStore(accountId: string, mailboxId: string): ImapHistoryStore {
+    const db = this.db as unknown as Tx;
+    const key = mailboxPass("imap_history", accountId, mailboxId);
+    const read = async (tx: Tx): Promise<ImapHistoryState | null> => {
+      const { cursor } = await readPassProgress(tx, key);
+      if (cursor === null) return null;
+      const value = JSON.parse(cursor) as ImapHistoryState;
+      if (!Number.isSafeInteger(value.cooldownUntil) || value.cooldownUntil < 0
+        || !Number.isFinite(value.rate) || value.rate < 0 || value.rate > 1
+        || !Array.isArray(value.buckets) || value.buckets.length > 32
+        || !value.buckets.every((pair) => Array.isArray(pair) && pair.length === 2
+          && pair.every((number) => Number.isSafeInteger(number) && number >= 0))) {
+        throw new Error("Stored IMAP history admission is unreadable");
+      }
+      return value;
+    };
+    return {
+      read: () => read(db),
+      update: (change) => fencedAccountWrite(db, { accountId, mailboxId, mailboxLock: "update" }, async (tx) => {
+        const cursor = JSON.stringify(change(await read(tx)));
+        if (!await writePassProgress(tx, key, { cursor })) throw new MailboxErasedError(mailboxId);
+      }),
+    };
   }
 
   async findByDedupKey(mailboxId: string, dedupKey: string): Promise<StoredMessage | null> {
@@ -2503,6 +2532,16 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     return reserved ? "stored" : "withheld";
   }
 
+  async listStoredPartIdentity(accountId: string, messageId: string) {
+    return this.db.select({
+      partId: attachmentsTbl.partId,
+      contentSha256: attachmentsTbl.contentSha256,
+      sizeBytes: attachmentsTbl.sizeBytes,
+    }).from(attachmentsTbl)
+      .where(and(eq(attachmentsTbl.accountId, accountId), eq(attachmentsTbl.messageId, messageId)))
+      .limit(MAX_SECTIONS);
+  }
+
   /** Persist attachment metadata (never bytes) in the ambient tx, {@link MESSAGE_ROWS_CHUNK} rows to a statement. */
   async insertAttachments(messageId: string, accountId: string, rows: AttachmentMeta[]): Promise<void> {
     for (let at = 0; at < rows.length; at += MESSAGE_ROWS_CHUNK) {
@@ -3396,6 +3435,22 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       : null;
   }
 
+  /** The dates that decide which Sent letters are covered by a mailbox's review. */
+  private async correspondenceScope(accountId: string, mailboxId: string) {
+    const [row] = await this.db.select({ connected: mailboxes.createdAt, answered: accountSettings.seedConfirmedAt })
+      .from(mailboxes)
+      .leftJoin(accountSettings, eq(accountSettings.accountId, mailboxes.accountId))
+      .where(and(eq(mailboxes.id, mailboxId), eq(mailboxes.accountId, accountId)))
+      .limit(1);
+    return row;
+  }
+
+  async correspondenceSince(accountId: string, mailboxId: string): Promise<Date | null> {
+    const row = await this.correspondenceScope(accountId, mailboxId);
+    if (!row) return null;
+    return row.answered && row.answered > row.connected ? row.answered : row.connected;
+  }
+
   /**
    * Stamp the kickstart done for this mailbox — the one-shot marker (mail 0025; a row of
    * `pass_progress` since mail 0203).
@@ -3406,16 +3461,6 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    * `markMailboxFailed` is — this is not a lifecycle claim that a stale leader could get wrong,
    * it is "the work happened", and the work HAS happened whoever performed it.
    */
-  async correspondenceSince(accountId: string, mailboxId: string): Promise<Date | null> {
-    const [row] = await this.db.select({ connected: mailboxes.createdAt, seed: accountSettings.seedConfirmedAt })
-      .from(mailboxes)
-      .leftJoin(accountSettings, eq(accountSettings.accountId, mailboxes.accountId))
-      .where(and(eq(mailboxes.id, mailboxId), eq(mailboxes.accountId, accountId)))
-      .limit(1);
-    if (!row) return null;
-    return row.seed && row.seed > row.connected ? row.seed : row.connected;
-  }
-
   async markKickstarted(mailboxId: string, at: Date): Promise<boolean> {
     // The mark is keyed by the mailbox's account; a mailbox that is gone has nothing to mark.
     const [mb] = await this.db.select({ accountId: mailboxes.accountId }).from(mailboxes)
@@ -3449,11 +3494,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     accountId: string, mailboxId: string, letters: ReadonlyArray<{ author: string; recipients: readonly string[] }>,
   ): Promise<number> {
     if (letters.length === 0) return 0;
-    const [row] = await this.db.select({ connected: mailboxes.createdAt, answered: accountSettings.seedConfirmedAt })
-      .from(mailboxes)
-      .leftJoin(accountSettings, eq(accountSettings.accountId, mailboxes.accountId))
-      .where(and(eq(mailboxes.id, mailboxId), eq(mailboxes.accountId, accountId)))
-      .limit(1);
+    const row = await this.correspondenceScope(accountId, mailboxId);
     // Unanswered, or this mailbox came after the answer: its history is the review's to ask about.
     if (!row?.answered || row.connected.getTime() > row.answered.getTime()) return 0;
     const answered = row.answered;
@@ -3478,13 +3519,11 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     // by then, not the review's scan as it would be worked out today): a person the scan never
     // reached is a missed acceptance, which leaves their mail where it was; the narrow reading could
     // accept someone the person declined.
-    const ownFrom = sql`lower(${messages.fromAddress}) in (${sql.join([...own].map((a) => sql`${a}`), sql`, `)})`;
+    const ownFrom = sql`trim(lower(${messages.fromAddress})) in (${sql.join([...own].map((a) => sql`${a}`), sql`, `)})`;
     const storedByThen = and(eq(messages.accountId, accountId), ownFrom, lte(messages.createdAt, answered));
     const keep: string[] = [];
     for (const a of open) {
-      const named = this.d.name === "sqlite"
-        ? sql`${messages.id} in (select r.message_id from message_recipients r where r.account_id = ${accountId} and r.address = ${a})`
-        : sql`${messages.recipientKeys} @> array[${accountId}::text || ':' || ${a}]`;
+      const named = this.d.search.recipient({ accountId, address: a, message: sql`${messages}` });
       const [shown] = await this.db.select({ one: sql<number>`1` }).from(messages)
         .where(and(storedByThen, named)).limit(1);
       if (!shown) keep.push(a);
@@ -4439,7 +4478,9 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     }));
   }
 
-  async listPendingFlagStates(mailboxId: string, limit?: number): Promise<PendingFlagState[]> {
+  async listPendingFlagStates(
+    mailboxId: string, limit?: number, excludedFolders: readonly string[] = [],
+  ): Promise<PendingFlagState[]> {
     const base = this.db.select({
       messageId: flagState.messageId, desiredSeen: flagState.desiredSeen, observedSeen: flagState.observedSeen,
       lastSetBy: flagState.lastSetBy, nativeLocator: messages.nativeLocator,
@@ -4448,6 +4489,8 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       .where(and(
         flagQueueOf(mailboxId), this.pendingQueueMailbox(mailboxId), sql`${flagState.reconcileStatus} = 'pending'`,
         dueNow(flagState.nextAttemptAt),
+        excludedFolders.length === 0 ? undefined
+          : notInArray(sql`coalesce(${messages.nativeLocator}->>'folder', '')`, [...excludedFolders]),
       ))
       // ORDERED WHETHER OR NOT IT IS LIMITED, and for the folder queue's reason: a LIMIT over
       // physical row order is a queue that can starve, and the ordering costs nothing unlimited.

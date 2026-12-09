@@ -253,6 +253,12 @@ export const STORED_KEYS = [
     words: false, erased: "never", mark: "kept",
   },
   {
+    key: "ohmail:calendar-ohbox-scroll", store: "sessionStorage", owner: "web",
+    at: ["packages/app/src/frame/route-memory.ts"],
+    holds: "where this tab was scrolled in Ohbox before opening Calendar",
+    words: false, erased: "never", mark: "kept",
+  },
+  {
     key: "ohmail.ohbox.picks.", family: true, store: "sessionStorage", owner: "web",
     at: ["packages/app-logic/src/ohbox/picks.ts"],
     holds: "the selected Ohbox message IDs for one account in this tab",
@@ -269,6 +275,12 @@ export const STORED_KEYS = [
     at: ["packages/app-logic/src/writing/send-release.ts"],
     holds: "this tab's expiring filing reversal for a confirmed send, per account",
     words: false, erased: "never", mark: "kept",
+  },
+  {
+    key: "ohmail:list-visits", store: "sessionStorage", owner: "web",
+    at: ["packages/app/src/host/browser/list-history.ts"],
+    holds: "the row and viewport of browser history entries awaiting return in this tab",
+    words: false, erased: "sign-out", mark: "kept",
   },
   {
     key: "ohmail.compose.composer", store: "sessionStorage", owner: "web",

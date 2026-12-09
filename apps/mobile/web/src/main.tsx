@@ -186,6 +186,15 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   } : undefined;
   const facts = { setting: config.setting, serverName: config.serverName, scope: config.scope, accountId: config.accountId, build: config.build };
   const read = bridgeFetch(bridge, config.scope);
+  const readDrafting = !calendarOnly && config.setting === "selfHosted"
+    ? async (signal: AbortSignal): Promise<boolean | null> => {
+        const response = await read("/hello", { signal });
+        if (!response.ok) return null;
+        const hello = await response.json() as { features?: { ai?: unknown } } | null;
+        const ai = hello?.features?.ai;
+        return typeof ai === "boolean" ? ai : null;
+      }
+    : undefined;
   const host = phoneHost(engine, facts, {
     calendarOnly,
     mailboxWires: mountedPlaces.mailboxWires,
@@ -244,6 +253,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     <portalRenderer.Provider value={createPortal}>
       <PhonePage
         host={host}
+        readDrafting={readDrafting}
         language={{
           locale: config.language,
           choice: config.languageChoice ?? null,

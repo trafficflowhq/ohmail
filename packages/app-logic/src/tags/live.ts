@@ -21,7 +21,10 @@ export interface TagsLiveOwn extends PlaceListLiveOwn {
   readonly zone: string;
 }
 
-export function useTagsLive(args: PlaceLiveArgs, own: TagsLiveOwn): TagsModel {
+export function useTagsLive(
+  args: PlaceLiveArgs,
+  own: TagsLiveOwn,
+): TagsModel & { readonly tags: readonly TagDTO[] } {
   const presented = usePresented(); // throws where no ground stands above
   const derived = useDerivedVersion();
   const now = useDayClock(null, own.zone);
@@ -51,7 +54,7 @@ export function useTagsLive(args: PlaceLiveArgs, own: TagsLiveOwn): TagsModel {
     remove: useStableCallback((tagId: string) => deleteTag(cx, tagId)),
   });
   usePlaceListKeys(model.list, own);
-  return model;
+  return { ...model, tags: feed.tags };
 }
 
 /**

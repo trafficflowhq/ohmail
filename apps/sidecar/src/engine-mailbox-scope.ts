@@ -136,6 +136,11 @@ export interface MailboxScope {
   drainDeclined: boolean;   // changes
   handedBack: boolean;   // changes
   priorStandDown: string | null;   // changes
+  noteOrganizerFoldersUnavailable(previous: MailboxScope["organizer"]): Promise<void>;
+  setOrganizerFolderBlock(since: Date | null): Promise<void>;
+  organizerFolderBlockPending: boolean;
+  releaseCurrentClaim(conn: MailboxAdapter, reason: string, staleAfterMs?: number): Promise<number | "sibling" | null>;
+  releaseFolderLimitedClaim(gen: number, conn: MailboxAdapter): Promise<void>;
   organizer: OrganizerState;   // changes
   takeoverAuthorized: boolean;   // changes
   observedTakeoverAt: Date | null;   // changes
@@ -165,7 +170,8 @@ export interface MailboxScope {
   /* ── engine-mailbox-drain.ts ── */
   knownSet: KnownSetCache;
   knownSetMark: string | null;   // changes
-  settledDrain: (maxCycles: number, gen: number, conn: MailboxAdapter, organizing: boolean) => Promise<number>;
+  settledDrain: (maxCycles: number, gen: number, conn: MailboxAdapter, organizing: boolean) =>
+    Promise<number>;
   shrinkRefusedMeta: (err: unknown, conn: MailboxAdapter) => Promise<boolean>;
   markLeaseRefused: (err: unknown) => void;
 

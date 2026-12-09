@@ -213,6 +213,22 @@ const SINKS: Record<string, { how: Disposition; why: string }> = {
     how: "bounded_bytes",
     why: "one candidate body per probe, bounded TWICE and it needs both: IMAP_CANDIDATE_BODY_PROBES_MAX caps how many, and the download's byte ceiling caps how large each one is — a candidate count of ONE satisfies the count ceiling and says nothing about the size of that one literal. It replaced a `fetchOne(source: true)`, which materialised the whole body before this code saw a byte of it",
   },
+  "identityMessageId|getMailboxLock": {
+    how: "bounded_read",
+    why: "the usual bounded SELECT for the source locator, followed by epoch verification",
+  },
+  "readIdentitySource|getMailboxLock": {
+    how: "bounded_read",
+    why: "the bounded SELECT for the copy whose complete source will prove the old identity",
+  },
+  "identityMessageId|fetchOne": {
+    how: "single_message",
+    why: "one caller-supplied UID's provider message identity after its locator epoch is verified",
+  },
+  "readIdentitySource|fetchOne": {
+    how: "single_message",
+    why: "one verified UID under the complete MIME ceiling, with the extra byte witnessing a clipped source",
+  },
   "sourceFingerprintOf|fetchOne": { how: "single_message", why: "one UID, named by the caller's locator" },
   "fetchStructure|fetchOne": {
     how: "single_message",
@@ -828,8 +844,8 @@ describe("the API's IMAP doors — one budget, and nowhere to forget it", () => 
 /**
  * EVERY SOURCE FETCH ASKS FOR THE TREE (ARCH-ATTACHMENT-PART-ID-AT-INGEST, ruling 1). Ingest takes
  * each file's section from the BODYSTRUCTURE asked in the same FETCH as `source`, so an item set
- * carrying `source: true` without `bodyStructure: true` ships creates whose files keep mailparser's
- * ids. One exception, by name and by its declaration: STRUCTURE_FREE_LAST_RESORT, asked only for
+ * carrying a full or partial source without `bodyStructure: true` ships creates whose files keep
+ * mailparser's ids. The only exceptions are the full and byte-bounded last resorts, asked for
  * UIDs both fetches withheld. The two `fetchOne` source probes of `move` are not ingest.
  */
 interface SourceFetch { fn: string; line: number; items: string; source: boolean; bodyStructure: boolean }
@@ -837,8 +853,14 @@ interface SourceFetch { fn: string; line: number; items: string; source: boolean
 function sourceFetches(file: string): SourceFetch[] {
   const sf = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true);
   const consts = new Map<string, ts.ObjectLiteralExpression>();
+  const factories = new Map<string, ts.ObjectLiteralExpression>();
   const unwrap = (e: ts.Expression): ts.Expression => (ts.isAsExpression(e) ? unwrap(e.expression) : e);
   for (const st of sf.statements) {
+    if (ts.isFunctionDeclaration(st) && st.name && st.body?.statements.length === 1) {
+      const statement = st.body.statements[0];
+      if (statement && ts.isReturnStatement(statement) && statement.expression
+        && ts.isObjectLiteralExpression(statement.expression)) factories.set(st.name.text, statement.expression);
+    }
     if (!ts.isVariableStatement(st)) continue;
     for (const d of st.declarationList.declarations) {
       const init = d.initializer ? unwrap(d.initializer) : undefined;
@@ -847,21 +869,28 @@ function sourceFetches(file: string): SourceFetch[] {
   }
   const truthy = (o: ts.ObjectLiteralExpression, key: string): boolean => o.properties.some((p) =>
     ts.isPropertyAssignment(p) && p.name.getText(sf) === key && p.initializer.kind === ts.SyntaxKind.TrueKeyword);
+  const requestsSource = (item: ts.ObjectLiteralExpression): boolean => item.properties.some((p) =>
+    (ts.isPropertyAssignment(p) && p.name.getText(sf) === "source"
+      && p.initializer.kind !== ts.SyntaxKind.FalseKeyword)
+    || (ts.isShorthandPropertyAssignment(p) && p.name.text === "source"));
   const out: SourceFetch[] = [];
   const walk = (n: ts.Node): void => {
     if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)
         && n.expression.expression.getText(sf) === "this.client" && n.expression.name.text === "fetch") {
       const arg = n.arguments[1];
+      const factory = arg && ts.isCallExpression(arg) && ts.isIdentifier(arg.expression) ? arg.expression.text : undefined;
       const lit = arg === undefined ? undefined
-        : ts.isObjectLiteralExpression(arg) ? arg : ts.isIdentifier(arg) ? consts.get(arg.text) : undefined;
+        : ts.isObjectLiteralExpression(arg) ? arg : ts.isIdentifier(arg) ? consts.get(arg.text)
+        : factory === undefined ? undefined : factories.get(factory);
       let fn = "<module>";
       for (let c: ts.Node | undefined = n.parent; c; c = c.parent) {
         if ((ts.isMethodDeclaration(c) || ts.isFunctionDeclaration(c)) && c.name) { fn = c.name.getText(sf); break; }
       }
       out.push({
         fn, line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1,
-        items: arg === undefined ? "<none>" : ts.isIdentifier(arg) ? arg.text : ts.isObjectLiteralExpression(arg) ? "<literal>" : "<unread>",
-        source: lit ? truthy(lit, "source") : false, bodyStructure: lit ? truthy(lit, "bodyStructure") : false,
+        items: arg === undefined ? "<none>" : ts.isIdentifier(arg) ? arg.text : ts.isObjectLiteralExpression(arg) ? "<literal>"
+          : factory !== undefined && lit !== undefined ? factory : "<unread>",
+        source: lit ? requestsSource(lit) : false, bodyStructure: lit ? truthy(lit, "bodyStructure") : false,
       });
     }
     ts.forEachChild(n, walk);
@@ -878,10 +907,24 @@ describe("every source fetch asks the server for the message's tree", () => {
     expect(withTree).toEqual(["fetchUnsized", "fetchUnsized", "fetchSized", "fetchSized", "fetchByUid", "fetchByUid"]);
   });
 
+  it("builds the sized history last resort from the named bare query and its literal limit", () => {
+    const sf = ts.createSourceFile(ADAPTER, readFileSync(ADAPTER, "utf8"), ts.ScriptTarget.Latest, true);
+    const factory = sf.statements.find((statement): statement is ts.FunctionDeclaration =>
+      ts.isFunctionDeclaration(statement) && statement.name?.text === "sizedHistoryLastResort");
+    expect(factory?.parameters.map((parameter) => parameter.name.getText(sf))).toEqual(["maxLength"]);
+    const returned = factory?.body?.statements[0];
+    expect(returned && ts.isReturnStatement(returned) && returned.expression?.getText(sf))
+      .toBe("{ ...STRUCTURE_FREE_LAST_RESORT, source: { start: 0, maxLength } }");
+  });
+
   it("EXACT: a source item set without bodyStructure is the named last resort, and only there", () => {
     const bare = sites.filter((s) => s.source && !s.bodyStructure);
     expect(bare.map((s) => `${s.fn}|${s.items}`)).toEqual([
-      "fetchUnsized|STRUCTURE_FREE_LAST_RESORT", "fetchSized|STRUCTURE_FREE_LAST_RESORT", "fetchByUid|STRUCTURE_FREE_LAST_RESORT",
+      "fetchUnsized|UNSIZED_HISTORY_LAST_RESORT",
+      "fetchUnsized|STRUCTURE_FREE_LAST_RESORT",
+      "fetchSized|sizedHistoryLastResort",
+      "fetchSized|STRUCTURE_FREE_LAST_RESORT",
+      "fetchByUid|STRUCTURE_FREE_LAST_RESORT",
     ]);
     // An item set the walk could not read is red, not skipped: it could be carrying `source`.
     expect(sites.filter((s) => s.items === "<unread>" || s.items === "<none>")).toEqual([]);

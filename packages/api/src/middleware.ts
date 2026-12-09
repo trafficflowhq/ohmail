@@ -290,7 +290,7 @@ export function isDbBusy(err: unknown): boolean {
  * matched the way the timeout above is. `test/db-busy.test.ts` imports the real classes and
  * asserts these strings still name them.
  */
-const ORGANIZER_REFUSAL_ERRORS = ["OrganizedElsewhereError", "MailboxNotFoundError"] as const;
+const ORGANIZER_REFUSAL_ERRORS = ["OrganizedElsewhereError", "OrganizerFoldersUnavailableError", "MailboxNotFoundError"] as const;
 
 /**
  * A refusal thrown by the organizer-role helper, structurally: it carries the same `code`,
@@ -419,8 +419,8 @@ export const withErrorEnvelope: Middleware = (next, route) => async (req, deps, 
      * asserting these strings are the classes' real names.
      */
     if (isOrganizerRefusal(err)) {
-      // The two classes' own codes (`packages/db/src/organizer-role.ts`).
-      const e = err as { code: "organized_elsewhere" | "not_found"; httpStatus: number; message: string; details?: unknown };
+      // The organizer refusals' own codes (`packages/db/src/organizer-role.ts`).
+      const e = err as { code: "organized_elsewhere" | "organizer_folders_unavailable" | "not_found"; httpStatus: number; message: string; details?: unknown };
       return errorResponse(e.code, e.httpStatus, e.message, e.details);
     }
     if (err instanceof ServiceError) {

@@ -14,4 +14,11 @@ export {
   type ExchangeInvitationEvent,
   type ExchangeInvitations,
 } from "./invitation.js";
-export { MS_GRAPH_BASE, MS_GRAPH_CALENDAR_SCOPE, MS_SIGN_IN_HOST, microsoftHosts } from "./graph.js";
+export {
+  MS_GRAPH_BASE,
+  MS_GRAPH_CALENDAR_SCOPE,
+  MS_GRAPH_SHARED_CALENDAR_PERMISSION,
+  MS_GRAPH_SHARED_CALENDAR_SCOPE,
+  MS_SIGN_IN_HOST,
+  microsoftHosts,
+} from "./graph.js";

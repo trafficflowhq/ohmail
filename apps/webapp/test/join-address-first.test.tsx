@@ -259,7 +259,9 @@ describe("the address comes first and chooses the tile", () => {
   it("a Proton address shows Proton's note, and so does a domain the lookup finds on Proton", async () => {
     discover["acme-proton.example"] = found(null, { proton: true });
     const ui = await mount();
-    const note = en.providerPicker.protonNote.replace("{other}", en.providerPicker.otherLabel);
+    /* The note quotes the generic entry by the name the chooser's tile wears. */
+    expect(ui.tiles().map((t) => (t.textContent ?? "").trim())).toContain(en.providerPicker.otherShort);
+    const note = en.providerPicker.protonNote.replace("{other}", en.providerPicker.otherShort);
     await ui.address(at("proton.me"));
     expect(ui.host.textContent).toContain(note);
     expect(ui.checked()).toEqual([]);

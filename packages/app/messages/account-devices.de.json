@@ -1,5 +1,6 @@
 {
   "accountDevices": {
+    "lastUsed": "Die letzte Aktivität war am {date}.",
     "notRead": "Nicht gelesen",
     "notDone": "Nicht ausgeführt",
     "notCopied": "Nicht kopiert",

@@ -1,14 +1,4 @@
-/**
- * THE FRAME: the rail, the columns or the wide pane, the stage, the one notice slot, the one report slot and
- * the connection states, laid out by one plan from the window. It imports no feature: the places it draws are
- * the host's registrations. It asks for no setting: everything comes from the host contract. Everything under
- * it is mounted again when the host's scope changes.
- *
- * Under the scope the order is: the key registry, the root, the room (with its own press seam where the host hands
- * a ground or a reader), what the host stands above every pane (`features.above`), then everything the root holds.
- * Nothing above the columns is mounted or unmounted by a place change; only another scope mounts it again, and
- * under a scope the frame refuses none of it mounts.
- */
+/** The host registers the places and surfaces the Frame draws. A change of account remounts the Frame. */
 import { ShortcutHints } from "./keyboard/ShortcutHints.js";
 import { useFrameStores } from "./frame-stores.js";
 import {
@@ -50,7 +40,7 @@ import { FrameRoot } from "./FrameRoot.js";
 import { ConnectionHost } from "./ConnectionHost.js";
 import { ReportHost } from "./ReportHost.js";
 import { useProductWindowTitle, useReaderWindowActions, useWindowHost, WindowKeys } from "./windows.js";
-import { layoutPlan } from "./layout-plan.js";
+import { detachedLayout, layoutPlan } from "./layout-plan.js";
 import { holdsItsReading, panesOf } from "./panes-of.js";
 import { RoomGate } from "./room.js";
 import type { RoomSeam } from "./room-store.js";
@@ -58,15 +48,15 @@ import type { ReportSlotApi } from "./report-slot.js";
 import { useFrameReportSlot } from "./WindowReports.js";
 import { attributesOf } from "./root-attributes.js";
 import { useArrivalPress } from "./arrival-press.js";
+import { MAIL_HOME, calendarOf, eventRefString, isCalendarPlace, productOf } from "./product.js";
 import {
-  CALENDAR_HOME,
-  MAIL_HOME,
-  calendarOf,
-  eventRefString,
-  isCalendarPlace,
-  productOf,
-} from "./product.js";
-import { calendarDraftHomeOf, routeSpot, useKeptReader, useRouteMemory } from "./route-memory.js";
+  calendarDraftHomeOf,
+  calendarHome,
+  routeSpot,
+  useKeptReader,
+  useListReturn,
+  useRouteMemory,
+} from "./route-memory.js";
 import { fragmentOf } from "./route.js";
 import { CalendarFileChooser, useCalendarFileOpen } from "./calendar-file-open.js";
 import { HOME, noticePlaceAt, useFrameAddress } from "./frame-address.js";
@@ -74,17 +64,13 @@ import { Scoped } from "./scope.js";
 import { useStageEntry } from "./stage-entry.js";
 import "./touch-keys.css";
 
-const calendarHome = (plan: LayoutPlan): Route => ({
-  ...HOME,
-  place: plan.device === "phone" ? "agenda" : CALENDAR_HOME,
-});
-
 function useCommands(
   host: FrameHost,
   route: Route,
   plan: LayoutPlan,
   draft: { current: LinkedDraft | null },
   entered: Feed<EnteredTarget | null>,
+  searchFocus: Feed<number>,
   report: ReportSlotApi["report"],
 ) {
   const [railOpen, setRailOpen] = useState(false);
@@ -99,6 +85,7 @@ function useCommands(
   const readerWindow = useReaderWindowActions(host, report);
   const keptReader = useKeptReader(route, host.features.places);
   const memory = useRouteMemory(route, HOME);
+  const carryList = useListReturn(host);
   const arrival = useArrivalPress();
   const go = useCallback(
     function go(to: RouteTarget, how?: GoHow) {
@@ -113,23 +100,23 @@ function useCommands(
       if (host.device.address.heldBefore(fragment, () => go(to, how))) return;
       if (next.place !== now.current.place || next.sub !== now.current.sub) beginSwitch(placeSwitchKey(next));
       arrival.moved(now.current, next);
+      if (next.place === "search" && next.open === null) searchFocus.set(searchFocus.read() + 1);
       entered.set(how?.entered === true && next.open !== null ? { fragment, letter: next.open } : null);
       if (how?.entered && next.open !== null && fragment === host.device.address.read()) {
         setReaderOpen((count) => count + 1);
       }
       if (fragment !== host.device.address.read()) {
-        host.device.address.write(
-          fragment,
-          how?.replace || how?.history === "dismiss-dialog" ? "replace" : "push",
-          how?.history,
-        );
+        const address = host.device.address;
+        const handoff = carryList(now.current, next, fragment);
+        const mode = how?.replace || how?.history === "dismiss-dialog" ? "replace" : "push";
+        if (handoff === undefined) address.write(fragment, mode, how?.history);
+        else address.write(fragment, mode, how?.history, handoff);
       }
       setRailOpen(false);
       setOver(null);
     },
-    [host, keptReader, entered, readerWindow, arrival],
+    [host, keptReader, entered, readerWindow, arrival, carryList, searchFocus],
   );
-  /* One object while the host stands: a feature that keeps a command in an effect's list is not run again for it. */
   const commands: FrameCommands = useMemo(
     () => ({
       go,
@@ -143,7 +130,6 @@ function useCommands(
       },
       closeAddress: () => go(memory.current.addressFrom, { replace: true }),
       closeSearch: () => go(memory.current.searchFrom),
-      /* A draft waits for the current composer to give way. */
       write: function write(letter?: LinkedDraft) {
         if (readerWindow?.write(letter)) return;
         if (host.device.address.heldBefore(fragmentOf({ ...HOME, place: "write" }), () => write(letter)))
@@ -244,15 +230,7 @@ function FrameBody({ host }: { host: FrameHost }) {
   const layout = product === "mail" ? look.layout : undefined;
   const plan: LayoutPlan = useMemo(() => {
     const plan = layoutPlan(facts, layout);
-    return detached
-      ? {
-          ...plan,
-          device: plan.device === "phone" ? "phone" : "desktop",
-          handles: false,
-          columns: 1,
-          ribbon: undefined,
-        }
-      : plan;
+    return detached ? detachedLayout(plan) : plan;
   }, [detached, facts, layout]);
   const stoodProduct = useRef(product);
   const previousProduct = stoodProduct.current;
@@ -269,6 +247,7 @@ function FrameBody({ host }: { host: FrameHost }) {
     plan,
     inner.draft,
     inner.entered,
+    inner.searchFocus,
     slot.report,
   );
   const calendarText = useText("calendar");

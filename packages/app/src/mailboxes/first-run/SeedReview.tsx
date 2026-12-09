@@ -122,7 +122,6 @@ export function SeedReview({
     if (!offer.reopened) return null;
     return (
       <Page
-        line={say("seed.nothingToDecide")}
         onKeyDown={dismissOnEscape}
         acts={
           <Button kind="two" onPress={offer.later}>

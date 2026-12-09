@@ -269,6 +269,7 @@ function SignedIn({ model, phone }: { readonly model: DevicesModel; readonly pho
         const description = [
           phone ? t(kind.word) : null,
           !device.plainWeb ? t("deviceId", { id: device.id }) : null,
+          !device.current && device.seen ? own("lastUsed", { date: device.seen }) : null,
         ]
           .filter(Boolean)
           .join(" · ");
@@ -301,7 +302,11 @@ function SignedIn({ model, phone }: { readonly model: DevicesModel; readonly pho
       })}
       {webGroup === null ? null : (
         <>
-          <SettingLine label={t("webGroup", { count: webGroup.count })} icon="desktop">
+          <SettingLine
+            label={t("webGroup", { count: webGroup.count })}
+            description={webGroup.seen ? own("lastUsed", { date: webGroup.seen }) : undefined}
+            icon="desktop"
+          >
             <Button kind={phone ? "quiet" : "two"} size="s" disabled={off} onPress={model.askSignOutWeb}>
               {working?.kind === "signOutWeb" ? t("working") : t("webGroupAction")}
             </Button>

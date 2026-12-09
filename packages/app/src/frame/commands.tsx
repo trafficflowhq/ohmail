@@ -130,7 +130,8 @@ export interface FrameInner {
   readonly readerPosition: { current: ReaderPosition | null };
   readonly searchQuery: { current: string };
   readonly searchPosition: { current: SearchPosition | null };
-  readonly ohboxSearchPosition: { current: { address: string; top: number } | null };
+  readonly searchFocus: Feed<number>;
+  readonly ohboxPosition: { current: { address: string; top: number } | null };
   /** Whether the whole rail stands over the app, and its setter (`commands.rail` is the same setter). */
   readonly railOpen: readonly [boolean, Dispatch<SetStateAction<boolean>>];
   /** The parts whose selection's bar stands now, by their own id. */
@@ -185,8 +186,12 @@ export function useSearchPosition() {
   return useInner().searchPosition;
 }
 
-export function useOhboxSearchPosition() {
-  return useInner().ohboxSearchPosition;
+export function useSearchFocus() {
+  return useInner().searchFocus;
+}
+
+export function useOhboxPosition() {
+  return useInner().ohboxPosition;
 }
 
 export function useCalendarInvitation() {

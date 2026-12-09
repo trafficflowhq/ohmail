@@ -1,0 +1,125 @@
+import {
+  accountSettings,
+  accounts,
+  contacts,
+  mailboxes,
+  messageInstances,
+  messages,
+  ruleRemovals,
+  rules,
+} from "@trafficflow/db";
+import { makeTestDb } from "@trafficflow/db/testing";
+import { eq } from "drizzle-orm";
+import { expect, it } from "vitest";
+import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
+
+const ownAddress = "reader@own.invalid";
+const connectedAt = new Date(Date.UTC(2024, 0, 1));
+const answeredAt = new Date(Date.UTC(2024, 0, 2));
+const importedLater = new Date(Date.UTC(2024, 0, 3));
+
+async function fixture() {
+  const db = await makeTestDb();
+  const [account] = await db.insert(accounts).values({ name: "Sent history" }).returning({ id: accounts.id });
+  const accountId = account!.id;
+  const [mailbox] = await db
+    .insert(mailboxes)
+    .values({ accountId, provider: "imap", address: ownAddress, createdAt: connectedAt })
+    .returning({ id: mailboxes.id });
+  return { db, accountId, mailboxId: mailbox!.id, repo: makeDrizzleRepo(db) };
+}
+
+it("learns only new correspondents after the Sent review was answered", async () => {
+  const { db, accountId, mailboxId, repo } = await fixture();
+  const letter = {
+    author: ownAddress,
+    recipients: [
+      "previous@people.invalid",
+      "copied@people.invalid",
+      "fresh@people.invalid",
+      "known@people.invalid",
+      "paused@people.invalid",
+      "person@removed.invalid",
+    ],
+  };
+  expect(await repo.learnHistoricCorrespondents(accountId, mailboxId, [letter])).toBe(0);
+
+  await db.insert(accountSettings).values({ accountId, seedConfirmedAt: answeredAt });
+  await db.insert(contacts).values({ accountId, address: "known@people.invalid", source: "inferred" });
+  await db.insert(rules).values({
+    accountId,
+    kind: "sender",
+    match: " PAUSED@PEOPLE.INVALID ",
+    destination: "INBOX",
+    enabled: false,
+  });
+  await db.insert(ruleRemovals).values({
+    accountId,
+    ruleKey: "removed-domain",
+    kind: "domain",
+    match: " REMOVED.INVALID ",
+    removedAt: answeredAt,
+  });
+  await db.insert(messages).values([
+    {
+      accountId,
+      mailboxId,
+      dedupKey: "previous",
+      bodyHash: "previous",
+      createdAt: answeredAt,
+      fromAddress: ` ${ownAddress.toUpperCase()} `,
+      toAddresses: [{ address: "PREVIOUS@PEOPLE.INVALID" }],
+      ccAddresses: [{ address: "copied@people.invalid" }],
+    },
+    {
+      accountId,
+      mailboxId,
+      dedupKey: "later",
+      bodyHash: "later",
+      createdAt: importedLater,
+      fromAddress: ownAddress,
+      toAddresses: [{ address: "fresh@people.invalid" }],
+    },
+  ]);
+
+  const accepted = await repo.learnHistoricCorrespondents(accountId, mailboxId, [letter]);
+  const stored = await db
+    .select({ address: contacts.address, source: contacts.source })
+    .from(contacts)
+    .where(eq(contacts.accountId, accountId))
+    .orderBy(contacts.address);
+  expect(stored).toEqual([
+    { address: "fresh@people.invalid", source: "person" },
+    { address: "known@people.invalid", source: "inferred" },
+  ]);
+  expect(accepted).toBe(1);
+});
+
+it("reads an inclusive Sent locator range in the exact server epoch", async () => {
+  const { db, accountId, mailboxId, repo } = await fixture();
+  const [message] = await db
+    .insert(messages)
+    .values({
+      accountId,
+      mailboxId,
+      dedupKey: "ranged",
+      bodyHash: "ranged",
+      unread: false,
+    })
+    .returning({ id: messages.id });
+  const epoch = BigInt(Number.MAX_SAFE_INTEGER) + 2n;
+  const sent = { accountId, mailboxId, messageId: message!.id, folder: "Sent", uidvalidity: epoch };
+  await db
+    .insert(messageInstances)
+    .values([
+      ...[4, 5, 7, 8].map((uid) => ({ ...sent, uid })),
+      { ...sent, uidvalidity: epoch - 1n, uid: 6 },
+      { ...sent, folder: "INBOX", uid: 6 },
+    ]);
+
+  const rows = await repo.listKnownLocatorRange(mailboxId, "Sent", String(epoch), 5, 7, 2);
+  expect(rows).toEqual([
+    { folder: "Sent", uidValidity: String(epoch), uid: 5, messageId: null, seen: true },
+    { folder: "Sent", uidValidity: String(epoch), uid: 7, messageId: null, seen: true },
+  ]);
+});

@@ -8,6 +8,15 @@ import type { Text } from "../../text/index.js";
 const BRIDGE = "the-bridge-provider";
 
 /**
+ * THE ONE NAME THE GENERIC ENTRY GOES BY ON A SURFACE. The chooser that connects on the press keeps its
+ * tiles short; the plain list says the entry out in full. The Proton note quotes this entry by name, so the
+ * name it quotes can only come from here — a sentence pointing at a label no tile wears tells the person
+ * nothing.
+ */
+export const otherTileName = (picker: Text, compact: boolean): string =>
+  picker(compact ? "otherShort" : "otherLabel");
+
+/**
  * THE PROVIDERS, one tile each, and among them the one whose mail reaches other apps only through its own bridge:
  * its tile connects nothing and says why. Choosing a tile is the form's first act: nothing is pre-chosen but what
  * the typed address chose, and a tile pressed by the person is never overridden.
@@ -35,6 +44,7 @@ export function ProviderTiles({
   const [bridge, setBridge] = useState(false);
   const open = bridge || form.bridged;
   const chosen = form.preset?.id ?? null;
+  const other = otherTileName(picker, Boolean(onPick));
   const presets = [
     ...form.presets.filter((preset) => !preset.manual),
     ...form.presets.filter((preset) => preset.manual),
@@ -46,16 +56,13 @@ export function ProviderTiles({
         options={[
           ...presets.map((preset) => ({
             value: preset.id,
-            label:
-              onPick && preset.manual
-                ? picker("otherShort")
-                : onPick && preset.id === "microsoft"
-                  ? picker("microsoftShort")
-                  : onPick && preset.id === "icloud"
-                    ? picker("icloudShort")
-                    : preset.manual
-                      ? picker("otherLabel")
-                      : preset.label,
+            label: preset.manual
+              ? other
+              : onPick && preset.id === "microsoft"
+                ? picker("microsoftShort")
+                : onPick && preset.id === "icloud"
+                  ? picker("icloudShort")
+                  : preset.label,
             dim: query !== "" && !preset.label.toLowerCase().includes(query),
           })),
           {
@@ -64,8 +71,7 @@ export function ProviderTiles({
             dim: !form.bridgeLabel.toLowerCase().includes(query),
           },
         ]}
-        /* The bridge provider's tile is held while its note stands and no provider is chosen. */
-        value={chosen ?? (open ? BRIDGE : null)}
+        value={bridge ? BRIDGE : (chosen ?? (open ? BRIDGE : null))}
         onChange={(value) => {
           if (value === BRIDGE) {
             if (onBridge) onBridge();
@@ -80,9 +86,7 @@ export function ProviderTiles({
         }}
       />
       {open ? (
-        <SettingNote>
-          {picker(bridgeHere ? "protonNoteDesktop" : "protonNote", { other: picker("otherLabel") })}
-        </SettingNote>
+        <SettingNote>{picker(bridgeHere ? "protonNoteDesktop" : "protonNote", { other })}</SettingNote>
       ) : null}
     </div>
   );

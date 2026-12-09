@@ -180,6 +180,7 @@ export function SideRail({
   phoneMore = false,
 }: Omit<RailHostProps, "plan"> & { readonly phoneMore?: boolean }) {
   const { host, plan } = useFrame();
+  const { go } = commands;
   const drawer = phoneMore && plan.device === "phone";
   const model = useSignal(feed);
   /* The way to write prints its key, and says it to a screen reader, while something binds it (the mail's own `c`). */
@@ -217,7 +218,7 @@ export function SideRail({
                 place={p}
                 current={p.id === route.place}
                 digit={digits.get(p.id)}
-                go={commands.go}
+                go={go}
                 refusal={phoneMore ? p.rail?.navigationRefusal?.(host) : undefined}
               />
             ))}

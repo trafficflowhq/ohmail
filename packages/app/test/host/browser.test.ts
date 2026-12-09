@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { browserLinkOut, browserWindowFacts, fragmentAddress, postureWindow } from "@ohmail/app/host/browser";
 import { NONE, type FoldFeature, type FoldReading } from "../../src/host/index.js";
@@ -27,6 +28,32 @@ describe("the fragment as the frame's address", () => {
     stop();
     address.write("#/triage", "replace");
     expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps list history state on the packaged file without changing its URL", async () => {
+    const url = "file:///desktop/index.html?mode=engine#/ohbox";
+    const dom = new JSDOM("", { url });
+    const desktop = dom.window as unknown as Window;
+    try {
+      const address = fragmentAddress(desktop);
+      const list = address.listPosition!;
+      const viewport = { key: "ohbox", id: "letter", offset: -7, top: 120, footerOffset: null };
+      const stop = list.watch(() => viewport);
+      expect(list.capture()).toEqual(viewport);
+      list.save(viewport);
+      expect(desktop.location.href).toBe(url);
+      expect(list.read()).toEqual(viewport);
+      stop();
+
+      address.write("#/history", "push");
+      expect(address.read()).toBe("#/history");
+      expect(list.read()).toBeUndefined();
+      desktop.history.back();
+      await vi.waitFor(() => expect(desktop.location.href).toBe(url));
+      expect(list.read()).toEqual(viewport);
+    } finally {
+      dom.window.close();
+    }
   });
 
   it("keeps the unload prompt while another frame still has an unsaved change", () => {

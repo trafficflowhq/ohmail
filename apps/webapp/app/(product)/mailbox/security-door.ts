@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useTranslations } from "next-intl";
 import type { Answer, SecurityDoor } from "@ohmail/app/account";
 import { ApiError, auth } from "../../api-client";
 import { useRefusalSentence } from "../refusal-sentence";
@@ -73,5 +74,12 @@ export function securityDoor(say: (err: unknown) => string, expectedOwner?: stri
 /** The web's Security door, its refusals said in the reader's language. */
 export function useSecurityDoor(expectedOwner?: string | null): SecurityDoor {
   const say = useRefusalSentence();
-  return useMemo(() => securityDoor(say, expectedOwner), [say, expectedOwner]);
+  const t = useTranslations("accountSecurity");
+  return useMemo(() => securityDoor((err) =>
+    err instanceof ApiError &&
+    err.status === 422 &&
+    err.code === "unprocessable" &&
+    err.message === "invalid TOTP code"
+      ? t("authenticatorCodeMismatch")
+      : say(err), expectedOwner), [say, t, expectedOwner]);
 }

@@ -427,6 +427,7 @@
     "phoneStateMailboxFull": "Not syncing — your mailbox on that mail server is full, and ohmail needs a little room there to organize it. Free up space in your provider's webmail or another mail app; ohmail starts again on its own.",
     "phoneStateMetaFolderFull": "Not syncing — the ohmail/_meta folder on that server holds more messages than ohmail can read. Move mail that was filed into it to another folder and leave the messages ohmail wrote (their subject starts with \"ohmail\"). ohmail starts again on its own.",
     "phoneStateMetaUndeletable": "Not syncing — the mail server will not let ohmail remove its own messages from ohmail/_meta. Give that folder delete permission, or ask your provider. ohmail starts again on its own.",
+    "phoneStateOrganizerFoldersUnavailable": "Mail keeps syncing. Filing and shared organizer settings are paused because your mail server does not allow the folders ohmail needs.",
     "pinChanged": "This computer’s identity has changed since you paired with it, so ohmail stopped rather than trusting it. If you reinstalled ohmail on that computer or restored it from a backup, open Settings › Devices there and pair this phone again with a fresh code. If you did not, something on your network is answering for it.",
     "serverSettingsHostHeld": "{0} organizes this mailbox on that server. Nothing on this phone changed.",
     "serverSettingsHostHeldUnnamed": "Another install organizes this mailbox on that server. Nothing on this phone changed.",

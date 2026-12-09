@@ -356,6 +356,8 @@ export const mailboxes = pgTable("mailboxes", {
   // `failed_at` does, so a mailbox blocked for three days reports three days instead of "just
   // now, again" on every roster pass.
   syncBlockedSince: timestamp("sync_blocked_since", { withTimezone: true }),
+  // Filing can stay blocked across a subscription closure, which takes precedence in the sync status.
+  organizerFolderBlockSince: timestamp("organizer_folder_block_since", { withTimezone: true }),
   // Mail 0049 — enforced sync: "the mailbox owes a reconcile RIGHT NOW", set by the API. The
   // worker's rhythm is a 60 s poll plus IDLE — fine for arriving mail, too slow for a change the
   // USER just made and is watching for: a send whose Sent copy must appear, a move the mirror
@@ -3044,6 +3046,8 @@ export const calEvents = pgTable("cal_events", {
   original: text("original"),
   portableCopy: boolean("portable_copy").notNull().default(false),
   googleDefaultEvent: boolean("google_default_event").notNull().default(false),
+  /** The provider identifies this calendar's copy as the meeting it organizes. */
+  calendarOrganizer: boolean("calendar_organizer").notNull().default(false),
   /** The generation that saw this row, or the separately stamped plan that selected it as absent. */
   seenInReading: uuid("seen_in_reading"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

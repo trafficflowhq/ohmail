@@ -341,6 +341,8 @@ export const KNOWN_SET_NEUTRAL: ReadonlySet<string> = new Set([
   /* `mailbox_folders`, two columns, mail 0115 — where a budgeted pass stopped. The same table
      `upsertMailboxFolder` writes and the same reason: this projection does not join it. */
   "setMailboxBudgetStop",
+  // The provider admission store writes only pass_progress. It leaves the locator projection valid.
+  "imapHistoryStore",
   "claimMessageFailures", "resolveMessageFailure", "upgradeDedupKey", "insertMessageBody",
   "insertAttachments", "upsertFolderState", "completeFolderState", "adoptFolderState",
   "setFolderConflict", "deferFolderReconcile",

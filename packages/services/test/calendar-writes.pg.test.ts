@@ -449,6 +449,9 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     const unknown = ["unrecognized", "example.test"].join("@");
     for (const access of ["owner", "writer"]) {
       const w = await world({ provider, access, organizer });
+      if (access === "writer" && provider !== "caldav") {
+        await db.update(calEvents).set({ calendarOrganizer: true }).where(eq(calEvents.id, w.eventId));
+      }
       await db.insert(calAttendees).values({ accountId: w.accountId, eventId: w.eventId, address: unknown, role: "required", answer: "none" });
       const c = ctx(w.accountId);
       const expected = access === "owner" ? "409 calendar_read_only" : "accepted";

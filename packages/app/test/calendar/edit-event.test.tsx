@@ -749,7 +749,7 @@ it.each([
 );
 
 it.each(["google", "microsoft"] as const)(
-  "on a %s calendar shared to write, offers Edit for the sharer's event and only the answer where the account is among its guests",
+  "on a %s calendar shared to write, offers Edit for the organizer copy",
   async (provider) => {
     const me = { ...guest, name: "Me", address: "me@example.invalid" };
     const attending = meeting({ organizer, invitees: [me, guest], myAnswer: "accepted" });
@@ -760,9 +760,15 @@ it.each(["google", "microsoft"] as const)(
     });
     const card = within(await screen.findByRole("dialog", { name: attending.title }));
     await act(async () => {});
-    // The provider keeps the account's own copy of an invitation to its answer: nothing else of it is offered.
     expect(card.queryByRole("button", { name: "Edit" })).toBeNull();
-    act(() => world.put("calendar_event", attending.id, { ...attending, invitees: [guest], myAnswer: null }));
+    act(() =>
+      world.put("calendar_event", attending.id, {
+        ...attending,
+        invitees: [guest],
+        myAnswer: null,
+        sharedOrganizer: true,
+      }),
+    );
     await waitFor(() => expect(card.getByRole("button", { name: "Edit" })).toBeTruthy());
   },
 );

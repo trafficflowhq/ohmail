@@ -717,6 +717,26 @@ describe("a quarantine outlives the process that set it (mail 0039)", () => {
     expect(row.retryAfter!.getTime() - Date.now()).toBeLessThanOrEqual(capMs);
   }, 30_000);
 
+  it.each([
+    { hint: 9_999_999_999, expected: 15 * 60 * 1000 },
+    { hint: 92_415, expected: 92_415 },
+  ])("persists a bounded provider wait of $expected ms", async ({ hint, expected }) => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const mb = await seedMailbox(db);
+    fleet.behave(mb.mailboxId, {
+      connectError: Object.assign(new Error("Provider throttled the connection"), { code: "ETHROTTLE", throttleReset: hint }),
+    });
+    const start = Date.now();
+    const worker = await startWorker(cfgFor(fleet, { mailboxRetryMs: 40 }));
+    closers.push(() => worker.stop());
+    await waitFor(async () => (await rowOf(db, mb.mailboxId)).retryAfter !== null, 5000, "the recorded provider wait");
+    const row = await rowOf(db, mb.mailboxId);
+    expect(row.syncBlockedReason).toBe("provider_unavailable");
+    expect(row.retryAfter!.getTime()).toBeGreaterThanOrEqual(start + expected);
+    expect(row.retryAfter!.getTime()).toBeLessThanOrEqual(Date.now() + expected);
+  }, 30_000);
+
   it("A NEW PROCESS HONOURS A BACKOFF IT NEVER SET — and an operator's release ends it", async () => {
     // The whole gap, in one test. Before the column, a fresh leader had an empty map: it
     // re-attached the mailbox immediately, which is why "restart the worker" WAS the release

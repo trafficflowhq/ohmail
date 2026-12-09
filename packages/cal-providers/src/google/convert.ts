@@ -277,5 +277,6 @@ export function convertEvent(raw: unknown, zones: ZoneSource, nowMs: number, def
   // The entity tag is what a change is made against. A record without one (a recorded exchange keeps none) is told apart by its last change.
   const version = text(raw.etag) ?? text(raw.updated) ?? "";
   const selfAttendee = googleSelfAttendee(raw.attendees);
-  return { kind: "item", item: { kind: "upsert", id, version: version.length > MAX_PROVIDER_ID_CHARS ? "" : version, event, text: null, ...(isDefaultGoogleEvent(raw) && { googleDefaultEvent: true as const }), ...(selfAttendee !== undefined && { selfAttendee }), ...(portableGoogle(raw) && { portableCopy: true as const }), ...(incompleteAudience(raw, event) && { audienceIncomplete: true }), ...(reminders === null && { remindersUnread: true as const }) } };
+  const calendarOrganizer = isRecord(raw.organizer) && raw.organizer.self === true && raw.locked !== true;
+  return { kind: "item", item: { kind: "upsert", id, version: version.length > MAX_PROVIDER_ID_CHARS ? "" : version, event, text: null, ...(isDefaultGoogleEvent(raw) && { googleDefaultEvent: true as const }), ...(selfAttendee !== undefined && { selfAttendee }), ...(calendarOrganizer && { calendarOrganizer: true as const }), ...(portableGoogle(raw) && { portableCopy: true as const }), ...(incompleteAudience(raw, event) && { audienceIncomplete: true }), ...(reminders === null && { remindersUnread: true as const }) } };
 }

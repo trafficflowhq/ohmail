@@ -21,7 +21,7 @@ export const REFUSAL_KEYS = [
   "pairKeyMismatch", "pairManagedDeferred", "pairNoAccountName", "pairNoPairing", "pairNotOhmail",
   "pairNotStoredClosed", "pairNotStoredOpen", "pairOwedDeletion", "pairRedeemUnreachable", "pairUnreachable",
   "pairUnreachableWhy", "pairingsUnreadable", "phoneStateClockOff", "phoneStateMailboxFull", "phoneStateMetaFolderFull",
-  "phoneStateMetaUndeletable", "pinChanged", "serverSettingsHostHeld", "serverSettingsHostHeldUnnamed",
+  "phoneStateMetaUndeletable", "phoneStateOrganizerFoldersUnavailable", "pinChanged", "serverSettingsHostHeld", "serverSettingsHostHeldUnnamed",
   "serverSettingsHostWhileOrganizing", "serverSettingsImapUnreachable", "serverSettingsRefused",
   "serversInstallUnknown", "serversPurgeRefused", "serversStopHereSettingsAnswer", "serversStopHereSettingsNewer",
   "serversStopHereSettingsUnknown", "serversStopHereSettingsUnsaved", "signInCancelled", "signInDenied",

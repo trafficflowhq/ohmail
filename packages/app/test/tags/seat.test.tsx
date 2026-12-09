@@ -215,6 +215,19 @@ describe("Tags' own seat, over the mail ground", () => {
     ).toBe("page");
   });
 
+  it("a tag entry's hover title gives its whole name with the count beside it", () => {
+    listSeat({ letters: LETTERS, more: MORE, first: "#/ohbox" });
+    const rail = screen.getByRole("navigation", { name: "Places" });
+    fireEvent.click(within(rail).getByRole("button", { name: "Tags", expanded: false }));
+    const two = within(rail).getByRole("button", { name: "Invoices 2" });
+    const one = within(rail).getByRole("button", { name: "Family 1" });
+    expect(
+      two.getAttribute("title"),
+      "the hover title carries the tag's whole name, not just the count",
+    ).toBe("Invoices: 2 messages");
+    expect(one.getAttribute("title")).toBe("Family: 1 message");
+  });
+
   it.each([false, true])(
     "keeps sidebar tags in creation order across mirror arrival orders (%s)",
     (reversed) => {

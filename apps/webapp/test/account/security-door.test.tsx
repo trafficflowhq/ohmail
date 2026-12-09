@@ -363,6 +363,16 @@ for (const verb of VERBS) {
   });
 }
 
+it("asks for the current authenticator code after a mistyped activation", async () => {
+  await opened();
+  await press(en.security.totpAdd);
+  await typeCode("123456");
+  server.answer(ACTIVATE, json({ error: { code: "unprocessable", message: "invalid TOTP code" } }, 422));
+  await press(en.security.totpActivate);
+  expect(screen.getByText("That code didn’t match. Enter the current code from your authenticator app.")).toBeTruthy();
+  expect(button(en.security.totpActivate)).toBeTruthy();
+});
+
 describe("what only the person may see", () => {
   const SECRETS = [...FRESH, KEY, SCAN];
 

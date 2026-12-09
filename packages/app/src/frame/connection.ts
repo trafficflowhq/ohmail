@@ -328,6 +328,7 @@ const ACTIONABLE_BLOCKS = new Set([
   "clock_off",
   "meta_folder_full",
   "meta_undeletable",
+  "organizer_folders_unavailable",
   "mailbox_full",
 ]);
 
@@ -372,6 +373,7 @@ export function useConnectionNotice(
   const countLine = useGatedWords(kind === "firstSync" ? (framed?.line ?? null) : null, progress);
   if (kind === null || framed === null) return null;
 
+  const foldersLimited = input.mail?.reason === "organizer_folders_unavailable";
   let notice = framed;
   if (said && details) {
     notice = {
@@ -384,7 +386,7 @@ export function useConnectionNotice(
     };
   } else if (countLine !== null) {
     notice = { ...framed, line: countLine };
-  } else if ((kind === "late" || kind === "behind") && said?.title) {
+  } else if ((kind === "late" || kind === "behind" || foldersLimited) && said?.title) {
     notice = { ...framed, title: said.title, ...(said.line ? { line: said.line } : {}) };
   } else if (said?.line && input.mail?.reason === "mailbox_full") {
     const where = input.mail.address ? `${input.mail.address}: ` : "";

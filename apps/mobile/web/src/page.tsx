@@ -73,6 +73,7 @@ function PhoneCalendarFrame({ host, openServers }: { readonly host: HostContract
 
 export interface PhonePageProps {
   readonly host: HostContract;
+  readonly readDrafting?: (signal: AbortSignal) => Promise<boolean | null>;
   readonly language: PhoneLanguageDoor;
   /** The page's catalogue in both languages; German is drawn filled over English. */
   readonly catalogue: { readonly en: Messages; readonly de: Messages };
@@ -90,15 +91,40 @@ export interface PhonePageProps {
   readonly openServers?: () => Promise<unknown>;
 }
 
-export function PhonePage({ host, language, catalogue, timeZone, sync, drawn, noticeChoices, widgets, widgetRefresh, sendMailWidget, wantsMailWidgetDetails, openServers }: PhonePageProps) {
+export function PhonePage({ host: initialHost, readDrafting, language, catalogue, timeZone, sync, drawn, noticeChoices, widgets, widgetRefresh, sendMailWidget, wantsMailWidgetDetails, openServers }: PhonePageProps) {
+  const [drafting, setDrafting] = useState<boolean | null>(null);
+  const host = useMemo(() => {
+    const draftReply = initialHost.wires.draftReply;
+    if (drafting === null || draftReply === NONE) return initialHost;
+    return {
+      ...initialHost,
+      wires: {
+        ...initialHost.wires,
+        draftReply: {
+          ...draftReply,
+          availability: drafting ? undefined : "needsSetup" as const,
+          configured: () => drafting,
+        },
+      },
+    };
+  }, [initialHost, drafting]);
   const widgetRevision = useSyncExternalStore(widgetRefresh?.subscribe ?? noAppearanceEvents, widgetRefresh?.read ?? zero);
   const previewRevision = useSyncExternalStore(widgetRefresh?.subscribe ?? noAppearanceEvents, widgetRefresh?.readCalendarPreview ?? zero);
   const calendarOnly = host.capabilities.products === "calendar";
   const calendarDevice = usePhoneCalendarDevice(calendarOnly ? host.session.scope : null);
   const zone = calendarDevice.settings.zone ?? timeZone;
   const [status, setStatus] = useState<SyncStatus>(SYNC_BOOTSTRAPPING);
+  const synced = !status.bootstrapping && status.failures === 0;
   const [pageReady, setPageReady] = useState(false);
   useEffect(() => sync(setStatus), [sync]);
+  useEffect(() => {
+    if (!readDrafting || drafting !== null) return;
+    const request = new AbortController();
+    void readDrafting(request.signal).then((available) => {
+      if (!request.signal.aborted) setDrafting(available);
+    }, () => undefined);
+    return () => request.abort();
+  }, [readDrafting, drafting, synced]);
   useEffect(() => applyTextSize(readTextSize(), document.documentElement), []);
   useEffect(() => {
     const port = host.wires.calendar;

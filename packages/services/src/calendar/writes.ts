@@ -507,7 +507,7 @@ const OP: Record<Exclude<CalendarEventAct["kind"], "calendar_event_create">, "up
 async function holdEventCopy(tx: Tx, accountId: string, calendarId: string, match: ReturnType<typeof and>) {
   const [held, second] = await dialect(tx).forUpdate(tx.select({
     id: calEvents.id, versionTag: calEvents.versionTag, updatedAt: calEvents.updatedAt,
-    organizer: calEvents.organizer, myAnswer: calEvents.myAnswer, status: calEvents.status, thisAndFuture: calEvents.thisAndFuture, providerId: calEvents.providerId, uid: calEvents.uid, sequence: calEvents.sequence,
+    organizer: calEvents.organizer, calendarOrganizer: calEvents.calendarOrganizer, myAnswer: calEvents.myAnswer, status: calEvents.status, thisAndFuture: calEvents.thisAndFuture, providerId: calEvents.providerId, uid: calEvents.uid, sequence: calEvents.sequence,
     repeatRule: calEvents.repeatRule, recurrenceId: calEvents.recurrenceId, addedDates: calEvents.addedDates, excludedDates: calEvents.excludedDates,
     startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone, startsAt: calEvents.startsAt,
     endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,
@@ -882,6 +882,12 @@ async function recordOnEvent(
   if (why !== null) throw why.word === "read_only" ? readOnly(why.why) : invalid(why.why);
   if (act.kind === "calendar_event_update" && cal.access === "writer") {
     if (event.partial || !event.versionTag) throw readOnly("this shared copy is incomplete");
+    if ((cal.provider === "google" || cal.provider === "microsoft") && !event.calendarOrganizer) {
+      const [guest] = await tx.select({ id: calAttendees.eventId }).from(calAttendees)
+        .where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, event.id),
+          sql`lower(trim(${calAttendees.address})) is distinct from ${event.organizer?.trim().toLowerCase() ?? null}`)).limit(1);
+      if (guest) throw readOnly("Only the organizer copy supports edits on this shared calendar.");
+    }
     if (cal.provider === "caldav" && event.original === null && event.organizer === null &&
         sharedCopyNeedsProtection(event, own, cal.access)) {
       const [guest] = await tx.select({ id: calAttendees.eventId }).from(calAttendees)

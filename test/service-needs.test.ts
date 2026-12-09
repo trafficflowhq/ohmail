@@ -116,6 +116,21 @@ describe("the classifier, on text it is handed", () => {
 });
 
 describe("the files the gate reads", () => {
+  it("runs browser sign-out deadlines and the pending marker without test services", () => {
+    const titles = [
+      "it is written with the refresh family's lifetime, not as a session cookie",
+      "a renewal holding the refresh lock: the sign-out door is still asked and confirms",
+      "a sign-out door that never answers: the press ends at its deadline, the local half done",
+    ];
+    const signOutFiles = FILES.filter((f) => f.startsWith("apps/webapp/test/sign-out-"));
+    for (const title of titles) {
+      const [file, ...duplicates] = signOutFiles.filter((f) => raw(f).includes(`it("${title}"`));
+      expect(file, title).toBeDefined();
+      expect(duplicates, title).toEqual([]);
+      expect(BY.get(file!)!.gate, title).toEqual([]);
+    }
+  });
+
   it("leaves no home-made probe: a file asks the run's one probe (serviceUp, realPgAvailable, probeCondstore)", () => {
     const left = [...FILES, ...helperFiles()].filter((f) => f !== SELF).map((f) => [f, homeMadeProbe(raw(f))] as const).filter(([, p]) => p !== null)
       .map(([f, p]) => `${f}: ${p}`);

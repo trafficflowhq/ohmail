@@ -24,37 +24,25 @@ function useResurfacePreview() {
   };
 }
 
-export function useOhboxOffers(live: ReturnType<typeof useOhboxLive>): void {
-  const { model, replacing, tags } = live;
-  const selected = model.selected;
+export function useOhboxReminderOffer(live: ReturnType<typeof useOhboxLive>): void {
+  const { model, replacing } = live;
   const { route } = useFrame();
   const palette = useText("palette");
   const preview = useResurfacePreview();
   const reminder = route.stage === null && !replacing && model.picked.size > 0 ? preview() : null;
   usePaletteOffers(
     "mail",
-    [
-      ...(reminder
-        ? [
-            {
-              id: "mail.resurface",
-              label: palette("resurfaceSelAt", { date: reminder.date, time: reminder.time }),
-              icon: "resurface" as const,
-              chord: "b",
-              run: () => model.runBulk("resurface", { resurfaceAt: reminder.resurfaceAt }),
-            },
-          ]
-        : []),
-      ...tags.map((tag) => ({
-        id: `mail.tag.${tag.id}`,
-        label: palette("tagToggle", { name: tag.name }),
-        icon: "tags" as const,
-        disabled: selected === null,
-        run: () => {
-          if (selected !== null) live.toggleTag(selected.id, tag.id, !selected.labels.includes(tag.id));
-        },
-      })),
-    ],
+    reminder
+      ? [
+          {
+            id: "mail.resurface",
+            label: palette("resurfaceSelAt", { date: reminder.date, time: reminder.time }),
+            icon: "resurface",
+            chord: "b",
+            run: () => model.runBulk("resurface", { resurfaceAt: reminder.resurfaceAt }),
+          },
+        ]
+      : [],
     true,
   );
 }

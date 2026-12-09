@@ -1,17 +1,17 @@
 import {
   planChange, commitChange, adoptExternalPlacement, canonicalDestination, isNewsFolder, isOrganizedFolder, signaturesForCycle, MAX_RAW_MESSAGE_BYTES,
-  LEGACY_NEWS_FOLDER, NEWS_FOLDER, normalizeMime, dedupKeysOf, newMessageInsertOf, threadKeyOf, dsnVerdict,
+  LEGACY_NEWS_FOLDER, NEWS_FOLDER, normalizeMime, dedupKeysOf, isFingerprintV2DedupKey, newMessageInsertOf, threadKeyOf, dsnVerdict,
   type NormalizedMessage, type InsertMessageInput,
-  type BlankRepairMode, type Change, type ChangePlan, type ClassifierPort, type CommitDeps, type CreditGate,
+  type BlankRepairMode, type Change, type ChangePlan, type ClassifierPort, type CommitDeps, type CreditGate, type PlanDeps,
   type CycleSignatures, type ImportHold, type Logger, type OhboxPolicy, type PlanSignatures, type ProcessResult,
   type StorageCap,
 } from "@trafficflow/core/mail";
 import {
-  WATCHED_FOLDERS, OHMAIL_FOLDERS, ImapAdapter, MessageGoneError, SameFolderMoveError, StoreRefusedError, StoreUnansweredError, WriteDeclinedError, parseRef, FILING_BATCH_MAX,
-  isDestinationMissing, isRefusedCommand, type MoveManyResult,
+  WATCHED_FOLDERS, OHMAIL_FOLDERS, ImapAdapter, MessageGoneError, EpochUnknownError, statesMailboxNonexistent, SameFolderMoveError, StoreRefusedError, StoreUnansweredError, WriteDeclinedError, parseRef, FILING_BATCH_MAX,
+  isDestinationMissing, isProviderRefusal, isRefusedCommand, type MoveManyResult,
   epochOf, epochOfRef, epochVerdict, sameEpoch, UNKNOWN_EPOCH, isImapBoundExceeded, makeRef, type Epoch,
   type BudgetStop, type NativeLocator, type ImapCursor, type KnownEntry, type MailboxAdapter, type PersistedFolderCursor,
-  type FindLettersAnswer, type FolderKeys, type LetterVerdict,
+  newImapTurnDiagnostics, type ImapTurnDiagnostics, type FindLettersAnswer, type FolderKeys, type LetterVerdict,
 } from "@trafficflow/core/adapters/imap";
 import { LeaseUnavailableError } from "@trafficflow/core/adapters/organizer-lease";
 // The role vocabulary lives in `@trafficflow/db` (mail 0083) because both the worker and the
@@ -53,7 +53,7 @@ import {
    that reads it off `sync.js`, and moving the definition may not move the name. */
 export { nextReconcileAttemptAfter };
 import {
-  assertMayWriteToMailbox, OrganizerStandDownError, writeDoorOf,
+  assertMayWriteToMailbox, cycleWriteAuthority, OrganizerStandDownError, organizerFoldersUnavailable, writeDoorOf,
   type MailboxWriteAuthority, type OrganizerWriteAuthority,
 } from "./lease.js";
 
@@ -137,6 +137,8 @@ export interface SyncDeps {
    * `reconcileFlags` (the reader's ONE IMAP write verb). REQUIRED: an omitted `role` reads as ORGANIZER, and an organizer that is not the organizer is two installs moving one person's mail.
    */
   role: OrganizerRole;
+  /** Close admission to new filing decisions before continuing the cycle as a reader. */
+  onOrganizerFoldersUnavailable?: () => Promise<void>;
   /**
    * FILE PENDING MOVES BEFORE THE FOLDER WALK. Set by the local door on the first cycle of a drain,
    * so a Move pressed on the phone or the desktop reaches the server before `buildCursor`,
@@ -267,6 +269,8 @@ export interface SyncDeps {
    * hosted worker steers it by turn length (`nextTurnMessages`); ABSENT ⇒ the adapter's default.
    */
   batchMessages?: number;
+  /** Internal per-turn measurements, created when a log sink is present. */
+  imapTurn?: ImapTurnDiagnostics & { commitMs: number; distinctCreates: number };
   /** Only a scheduled reconciliation starts a new historical sweep. */
   startHistorySweep?: boolean;
   /**
@@ -679,7 +683,7 @@ function siteOf(ch: Change): { folder: string; uidValidity: string; uid: number 
   return { folder: ch.locator.folder, uidValidity, uid };
 }
 
-type FenceScope = Pick<SyncDeps, "repo" | "fence" | "knownSet">;
+type FenceScope = Pick<SyncDeps, "repo" | "fence" | "knownSet" | "imapTurn">;
 
 /** {@link FenceScope} plus the mailbox the removal fence asks about — see {@link fencedLiveGroup}. */
 type LiveScope = FenceScope & Pick<SyncDeps, "mailboxId">;
@@ -689,8 +693,7 @@ type LiveScope = FenceScope & Pick<SyncDeps, "mailboxId">;
  * transaction, so the leadership verdict and the writes it authorizes commit or vanish together.
  */
 async function fencedIngest<T>(deps: FenceScope, fn: (repo: DrizzleRepo) => Promise<T>): Promise<T> {
-  if (!deps.fence) return deps.repo.transaction(fn);
-  return underFence(deps, fn);
+  return measureCommit(deps, () => deps.fence ? underFence(deps, fn) : deps.repo.transaction(fn));
 }
 
 /**
@@ -704,8 +707,15 @@ async function fencedIngest<T>(deps: FenceScope, fn: (repo: DrizzleRepo) => Prom
  * opposite order shows a message in a folder it is not in, for ever.
  */
 async function fencedGroup<T>(deps: FenceScope, fn: (repo: WorkerRepo) => Promise<T>): Promise<T> {
-  if (!deps.fence) return deps.repo.transaction(fn);
-  return underFence(deps, fn);
+  return measureCommit(deps, () => deps.fence ? underFence(deps, fn) : deps.repo.transaction(fn));
+}
+
+async function measureCommit<T>(deps: FenceScope, commit: () => Promise<T>): Promise<T> {
+  const turn = deps.imapTurn;
+  if (turn === undefined) return commit();
+  const start = performance.now();
+  try { return await commit(); }
+  finally { turn.commitMs += performance.now() - start; }
 }
 
 /**
@@ -771,13 +781,15 @@ async function fenceImapMutation(deps: Pick<SyncDeps, "fence">): Promise<void> {
  * Built per ask rather than once per cycle: `deps.fence` and `deps.writeAuthority` are read off the
  * deps object every time, so a re-dialled or re-gated cycle is served by what it now holds.
  */
-function writeAuthorityOf(deps: Pick<SyncDeps, "fence" | "writeAuthority">): MailboxWriteAuthority {
+function writeAuthorityOf(deps: Pick<SyncDeps, "fence" | "role" | "writeAuthority">): MailboxWriteAuthority {
   const { fence } = deps;
   return {
     ...(fence ? { fence: (): Promise<void> => fenceImapMutation({ fence }) } : {}),
     // The field is REQUIRED, so this coalesce is reached only by a composition that omitted it —
     // and `not_supplied` is refused at both guards, by name, so such a cycle writes nothing.
-    lease: deps.writeAuthority ?? { noLease: "not_supplied" },
+    lease: deps.writeAuthority === undefined
+      ? { noLease: "not_supplied" }
+      : cycleWriteAuthority(deps.role ?? "organizer", deps.writeAuthority),
   };
 }
 
@@ -909,7 +921,7 @@ interface OpenRun {
  */
 function runnable(plan: ChangePlan): boolean {
   const p = plan.outcome === "new" ? plan.new : undefined;
-  return p !== undefined && p.ai === undefined && p.correspondentAdmission === undefined
+  return p !== undefined && !isFingerprintV2DedupKey(p.dedupKey) && p.ai === undefined && p.correspondentAdmission === undefined
     && p.threadAdmission === undefined && p.ruleAdmission === undefined && p.bounceAdmission === undefined && p.awayBounceOf === undefined && p.learnCorrespondents === undefined
     && p.invitation === undefined;
 }
@@ -1082,9 +1094,16 @@ export interface SyncCycleOutcome {
 
 export async function runSyncCycle(input: SyncDeps): Promise<SyncCycleOutcome> {
   const at = freshCyclePages();
+  const started = performance.now();
+  const turn = input.adapter instanceof ImapAdapter && input.log !== undefined && input.seenOnly !== true
+    ? { ...newImapTurnDiagnostics(), commitMs: 0, distinctCreates: 0 }
+    : undefined;
+  let backlog = false;
   try {
     if (input.seenOnly === true) return await seenOnlyCycle(input, at);
-    return await cycleWithKnownSet(input, at);
+    const result = await cycleWithKnownSet(turn ? { ...input, imapTurn: turn } : input, at);
+    backlog = result.hasBacklog;
+    return result;
   } catch (err) {
     // ── THE CYCLE'S VERDICT WHEN THE MAILBOX CHANGED HANDS UNDER IT ────────────────────────────
     //
@@ -1123,6 +1142,13 @@ export async function runSyncCycle(input: SyncDeps): Promise<SyncCycleOutcome> {
       }
     }
     throw err;
+  } finally {
+    if (turn && input.adapter instanceof ImapAdapter) {
+      await input.adapter.recordSyncTurn(performance.now() - started, turn, backlog);
+      input.log?.info("imap_sync_turn", {
+        accountId: input.accountId, mailboxId: input.mailboxId, ...turn, commitMs: Math.round(turn.commitMs),
+      });
+    }
   }
 }
 
@@ -1203,7 +1229,7 @@ async function syncCycleWithin(
    * default; it is the census over product source, which is the only place a wrong role could
    * come from.
    */
-  const readerMode = deps.role === "reader";
+  let readerMode = deps.role === "reader";
   const deadLetters = deps.deadLetters ?? new DeadLetterLedger();
   const version = deps.buildVersion ?? UNLABELLED_BUILD;
   deadLetters.beginCycle();
@@ -1404,12 +1430,18 @@ async function syncCycleWithin(
     try {
       await reconcileFolders(deps, at, true, specialFoldersForCycle);
     } catch (err) {
-      rethrowRefusal(err);
-      log?.warn("filing_before_walk_failed", {
-        mailboxId, accountId, err,
-        reason: "the pending moves could not be filed before the folder walk; the walk runs and "
-          + "the reconcile pass after it files them",
-      });
+      if (organizerFoldersUnavailable(err)) {
+        await deps.onOrganizerFoldersUnavailable?.();
+        readerMode = true;
+        deps = { ...deps, role: "reader" };
+      } else {
+        rethrowRefusal(err);
+        log?.warn("filing_before_walk_failed", {
+          mailboxId, accountId, err,
+          reason: "the pending moves could not be filed before the folder walk; the walk runs and "
+            + "the reconcile pass after it files them",
+        });
+      }
     }
   }
 
@@ -1437,17 +1469,27 @@ async function syncCycleWithin(
   let cursor: ImapCursor;
   let batch: Awaited<ReturnType<typeof adapter.changesSince>>;
   try {
+    if (adapter instanceof ImapAdapter && repo.imapHistoryStore) {
+      await adapter.useHistoryStore(repo.imapHistoryStore(accountId, mailboxId));
+    }
     cursor = await buildCursor(repo, mailboxId, deadLetters, deps.census, memo, persistedFolders, boundedColdRead);
     // The bounded whole-projection probe is consumed before opening smaller pages.
     if (cursor.knownWindows) releaseProjection?.();
-    batch = deps.batchMessages === undefined && deps.startHistorySweep === undefined
+    batch = deps.batchMessages === undefined && deps.startHistorySweep === undefined && deps.imapTurn === undefined
       ? await adapter.changesSince(cursor)
       : await adapter.changesSince(cursor, {
         ...(deps.batchMessages === undefined ? {} : { messages: deps.batchMessages }),
+        ...(deps.imapTurn === undefined ? {} : { diagnostics: deps.imapTurn }),
         ...(deps.startHistorySweep === undefined ? {} : { startHistorySweep: deps.startHistorySweep }),
       });
   } finally {
     releaseProjection?.();
+  }
+  if (!readerMode && adapter.organizerFoldersNeedCheck?.()) {
+    // A helper disappeared during the walk. Use the reader's ingest plan for this batch too.
+    await deps.onOrganizerFoldersUnavailable?.();
+    readerMode = true;
+    deps = { ...deps, role: "reader" };
   }
   // A Sent folder made after the attach, written down before this batch's own copies are ingested.
   // Not after an overrun: the breach retired this connection, and the re-dial asks next cycle.
@@ -1545,6 +1587,7 @@ async function syncCycleWithin(
       out = null;
     }
     const stored = out?.persisted ?? 0;
+    if (deps.imapTurn) deps.imapTurn.distinctCreates += stored;
     for (const m of members.slice(0, stored)) noteCommitted(m.ch, m.plan);
     // The next run is planned from fresh reads: a rule made meanwhile applies from it.
     snapshot?.drop();
@@ -1804,7 +1847,7 @@ async function syncCycleWithin(
     .some((folder) => !unreadFolders.has(folder) && hasScan(
       batch.newCursor.folders[folder] ?? persistedFolders.get(folder),
     ));
-  const scanInterrupted = scansOpen || batch.hasBacklog === true || batch.budgetStop !== undefined
+  const scanInterrupted = batch.organizerFoldersUnread || scansOpen || batch.hasBacklog === true || batch.budgetStop !== undefined
     || batch.overrun !== undefined || batch.scanFailure !== undefined
     || !!batch.unanswered?.length || !!batch.oversize?.length;
   let reapAfterId = mark?.afterId;
@@ -1861,6 +1904,7 @@ async function syncCycleWithin(
         ...(deps.observedSince !== undefined ? { observedSince: deps.observedSince } : {}),
         ...(log !== undefined ? { log } : {}),
       }, deps.fence !== undefined));
+    if (deps.imapTurn && committed.outcome === "new") deps.imapTurn.distinctCreates++;
     if ((committed.outcome === "new" && (plan.new?.threadAdmission !== undefined || plan.new?.ruleAdmission !== undefined))
       || (committed.action.type === "adopt_external" && plan.existing?.state.desiredFolder === "INBOX")) {
       await recheckThreadConsent(deps, committed.messageId, plan.new?.ruleAdmission);
@@ -1870,14 +1914,16 @@ async function syncCycleWithin(
     // A letter committed alone may have taught a sender: the next plan reads them afresh.
     snapshot?.drop();
   };
+  const identityReader = imapIdentityProof(adapter);
   for (const ch of [...batch.creates, ...batch.moves]) {
     await attempt(ch, async () => {
       // With runs on, the letter is parsed first: its keys say whether the open run must commit before it is planned.
       const raw = ch.raw;
       const parsed = runs !== undefined && raw !== undefined && raw.length > 0 ? await normalizeMime(raw, { log }) : undefined;
       // A plan reads what the letters before it stored: a run they are in is committed first.
-      if (open !== null && (parsed === undefined || runMeets(open, parsed, raw!))) await flushRun();
-      const plan = await planChange(ch, { repo: planRepo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log, specialFolders: await specialFoldersForCycle(), ...(ownAddresses !== undefined ? { ownAddresses } : {}) }, parsed);
+      if (open !== null && (ch.fingerprintV2 !== undefined || parsed === undefined || runMeets(open, parsed, raw!))) await flushRun();
+      const plan = await planChange(ch, { repo: planRepo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log, specialFolders: await specialFoldersForCycle(), ...(ownAddresses !== undefined ? { ownAddresses } : {}),
+        ...identityReader }, parsed);
       if (runs !== undefined && parsed !== undefined && runnable(plan)) {
         const run = open ??= { members: [], keys: new Set(), ids: new Set(), bodyBytes: 0, openedAt: Date.now(), teaches: false };
         joinRun(run, ch, plan, parsed, newMessageInsertOf(plan.new!, accountId, mailboxId));
@@ -2337,8 +2383,8 @@ async function syncCycleWithin(
   }
   if (firstDeferredError !== null) throw firstDeferredError;
   return {
-    hasBacklog: (batch.hasBacklog ?? false) || deletesCapped || retirementOwesMore,
-    ...(batch.incompleteFolders?.length ? { importIncomplete: true as const } : {}),
+    hasBacklog: (batch.hasBacklog === true) || deletesCapped || retirementOwesMore,
+    ...(batch.incompleteFolders?.length || batch.historyRetryAt !== undefined ? { importIncomplete: true as const } : {}),
     owesFiling: owesMore || folderOpsOweMore || junkRescueOwesMore || sweepOwesMore || repairOwesMore,
   };
 }
@@ -2395,6 +2441,26 @@ async function consentPointFor(
   return (await deps.repo.correspondenceSince(deps.accountId, deps.mailboxId)) ?? undefined;
 }
 
+function imapIdentityProof(adapter: MailboxAdapter): Pick<PlanDeps, "readIdentitySource" | "proveServerMessageIdentity"> {
+  if (!(adapter instanceof ImapAdapter)) return {};
+  const withLiveIdentity = async <T>(read: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await read();
+    } catch (error) {
+      // A SELECT lock can report its failed lookup through imapflow's mailboxMissing marker.
+      const missing = (error as { mailboxMissing?: unknown } | null)?.mailboxMissing === true;
+      if (error instanceof MessageGoneError || error instanceof EpochUnknownError || statesMailboxNonexistent(error)
+        || (missing && !isProviderRefusal(error))) return null;
+      throw error;
+    }
+  };
+  return {
+    readIdentitySource: (locator) => withLiveIdentity(() => adapter.readIdentitySource(locator)),
+    proveServerMessageIdentity: (previous, current) =>
+      withLiveIdentity(() => adapter.proveServerMessageIdentity(previous, current)),
+  };
+}
+
 async function retryFailedMessages(
   deps: SyncDeps, deadLetters: DeadLetterLedger, version: string, signatures: CycleSignatures | null,
   specialFoldersForCycle: () => Promise<SpecialFolderMap>,
@@ -2429,6 +2495,7 @@ async function retryFailedMessages(
   }
   if (claimed.length === 0) return;
   const specialFolders = await specialFoldersForCycle();
+  const identityReader = imapIdentityProof(adapter);
   // Fold the claim's POST-INCREMENT attempt counts back into the ledger. Without this the
   // in-memory view lags the table by exactly one claim, so `escalated` — which is what `/health`
   // publishes — would report a message as fine on the very cycle that exhausted its third attempt.
@@ -2454,13 +2521,17 @@ async function retryFailedMessages(
       for (const row of rows) answers.set(row.uid, found);
     } catch (err) {
       // The folder is unselectable, or the connection died. The rows keep their claim's schedule.
+      if (organizerFoldersUnavailable(err)) continue;
       log?.warn("message_retry_fetch_failed", { mailboxId, accountId, folder, err });
       // One letter the server refuses fails the whole command: ask each row alone, so the others
       // are still read. A row that fails alone keeps its claim's schedule.
       if (rows.length < 2) continue;
       for (const row of rows) {
         try { answers.set(row.uid, await reread([row.uid])); }
-        catch (alone) { log?.warn("message_retry_fetch_failed", { mailboxId, accountId, folder, err: alone }); }
+        catch (alone) {
+          if (organizerFoldersUnavailable(alone)) break;
+          log?.warn("message_retry_fetch_failed", { mailboxId, accountId, folder, err: alone });
+        }
       }
     }
 
@@ -2528,7 +2599,7 @@ async function retryFailedMessages(
       // `own_copy` for a Sent twin of mail we hold.
       try {
         const correspondenceSince = await consentPointFor(deps, readerMode, [change]);
-        const plan = await planChange(change, { repo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log, specialFolders });
+        const plan = await planChange(change, { repo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log, specialFolders, ...identityReader });
         // THROUGH THE INGEST'S OWN COMMIT DOOR, and never a second fence. `planChange` above ran
         // outside every transaction exactly as the ordinary path's does, so a removal lands in the
         // same gap and this commit needs the same question asked inside the same transaction —
@@ -4105,7 +4176,8 @@ async function reconcileFlags(deps: SyncDeps, at: CyclePageCursor): Promise<bool
   const { repo, adapter, accountId, mailboxId, log } = deps;
   /* ONE MORE THAN THE BUDGET — the folder pass's shape: the extra row is how "there is more" is
    * known without a second COUNT, and it is never worked. See {@link RECONCILE_FLAGS_PER_CYCLE}. */
-  const due = await repo.listPendingFlagStates(mailboxId, RECONCILE_FLAGS_PER_CYCLE + 1);
+  const excluded = [...OHMAIL_FOLDERS, LEGACY_NEWS_FOLDER].filter((folder) => adapter.organizerFolderRefused?.(folder));
+  const due = await repo.listPendingFlagStates(mailboxId, RECONCILE_FLAGS_PER_CYCLE + 1, excluded);
   const owesMore = due.length > RECONCILE_FLAGS_PER_CYCLE;
   const pending = owesMore ? due.slice(0, RECONCILE_FLAGS_PER_CYCLE) : due;
   for (const p of pending) {
@@ -4117,6 +4189,7 @@ async function reconcileFlags(deps: SyncDeps, at: CyclePageCursor): Promise<bool
       continue;
     }
     if (!p.nativeLocator) { await retireLocatorlessFlag(deps, p); continue; }
+    if (adapter.organizerFolderRefused?.(p.nativeLocator.folder)) continue;
     try {
       // A READER pushes `\Seen` too and holds no lease, so its authority admits here by naming
       // itself — see `OrganizerWriteAuthority`. An ORGANIZER's `\Seen` is permit-checked like any
@@ -4125,6 +4198,7 @@ async function reconcileFlags(deps: SyncDeps, at: CyclePageCursor): Promise<bool
       await assertMayWriteToMailbox(writeAuthorityOf(deps), "seen");
       await adapter.setFlags(p.nativeLocator, { seen: p.desiredSeen }, writeDoorOf(writeAuthorityOf(deps)));
     } catch (err) {
+      if (organizerFoldersUnavailable(err)) continue;
       // A lost lease — this shard's or this mailbox's — is never evidence about this message. Those
       // are the throws that still leave this loop, and they must leave it unreclassified.
       rethrowRefusal(err);

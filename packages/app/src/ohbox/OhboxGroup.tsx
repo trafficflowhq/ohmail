@@ -14,6 +14,7 @@ import { useWalkedSquares, type OhboxListModel } from "@ohmail/app-logic/ohbox";
 import { claimFact, senderCheckSentence } from "@ohmail/app-logic/screener";
 import { Tag } from "@ohmail/ui/base";
 import { GroupHeading, ReadSquares, Row, Rows, type SquareKind } from "@ohmail/ui/mail";
+import { useMailboxWord } from "../frame/room.js";
 import { FrameContext } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import type { ContactOf } from "../reader/contact/Contact.js";
@@ -23,7 +24,7 @@ import type { OhboxBeside } from "./beside.js";
 import { OhboxRowMenu } from "./OhboxRowMenu.js";
 import { ohboxRowSides } from "./row-sides.js";
 import { peopleOf, spokenOf } from "./row-words.js";
-import { whoOf, type RowWho } from "@ohmail/app-logic/ohbox/people";
+import { receivedMailboxIds, whoOf, type RowWho } from "@ohmail/app-logic/ohbox/people";
 import { useSquaresRun } from "./squares-run.js";
 
 export interface OhboxGroupProps {
@@ -200,6 +201,21 @@ function squaresOnRow(
   );
 }
 
+function useDelivery(members: readonly EngineMessage[], locale: string, t: OhboxRowItemProps["words"]) {
+  const mailboxWord = useMailboxWord();
+  const rail = useText("rail");
+  const delivered = Array.from(receivedMailboxIds(members), (id) => mailboxWord(id, "short")).filter(
+    (label): label is string => label !== null,
+  );
+  const mailbox = delivered.length > 1 ? rail("mailboxCount", { count: delivered.length }) : delivered[0];
+  const delivery = delivered.length
+    ? t("row.delivery", {
+        mailboxes: delivered.length === 1 ? delivered[0]! : new Intl.ListFormat(locale).format(delivered),
+      })
+    : null;
+  return { delivery, mailbox };
+}
+
 function OhboxRowItem({
   model,
   newestFirst,
@@ -227,7 +243,6 @@ function OhboxRowItem({
     to === undefined ? -1 : all.findIndex((p) => !p.you && sameAddress(p.letter.from.address, to.address));
   const ordered = lead > 0 ? [all[lead]!, ...all.slice(0, lead), ...all.slice(lead + 1)] : all;
   const everybody = peopleOf(ordered, w.name, t("row.you"), locale);
-  const { more } = everybody;
   const alone = to !== undefined && everybody.count === 1 ? to : undefined;
   const people =
     alone === undefined ? everybody.people : [{ name: alone.name ?? alone.address, address: alone.address }];
@@ -240,6 +255,7 @@ function OhboxRowItem({
       : { ...who, byline: [{ letter: answered, name: w.name(answered), text: who.who }] };
   /* "Me → name" says the one it went to by address too, as a sender's row does; not for several. */
   const sentAddress = to?.name && face.to.length === 1 ? w.mailbox(to.address) : undefined;
+  const { delivery, mailbox } = useDelivery(row.members, locale, t);
   const subject = model.subjectOf(row);
   const unread = model.rowUnread(row);
   const own = model.marksOf(row);
@@ -261,8 +277,9 @@ function OhboxRowItem({
       who={who.who}
       address={sent === null ? who.address : sentAddress}
       senderCheck={senderCheck}
+      mailbox={mailbox}
       people={people}
-      peopleMore={more > 0 ? `+${more}` : undefined}
+      peopleMore={everybody.more > 0 ? `+${everybody.more}` : undefined}
       peopleLabel={
         everybody.names === null
           ? undefined
@@ -304,7 +321,7 @@ function OhboxRowItem({
           unread: unread ? t("row.unread") : t("row.read"),
           marks: marksWords,
           file,
-          identity: senderCheck?.title,
+          identity: [senderCheck?.title, delivery].filter(Boolean).join(" · "),
         }),
         selected: picked ?? open,
         place,

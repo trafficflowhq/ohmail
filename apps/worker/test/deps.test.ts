@@ -596,6 +596,8 @@ describe("worker dependency boundary", () => {
       // The impersonation filing is listed and put back through the same doors, and its claim that no
       // one-click request is sent is the unsubscribe drain's own. The import boundary still holds.
       "screener-impersonation.test.ts",
+      // Reply admission runs through the screener and the same move and rule-removal services as the app.
+      "screener-thread-replies.imap.pg.test.ts",
       "seed-release.test.ts",
       "send-multipart.e2e.test.ts", "send-warm-connection.e2e.test.ts", "send.e2e.test.ts",
       // Its press is `RulesService.update`, whose provenance write the ingest here then honours: a

@@ -101,9 +101,15 @@ describe.skipIf(!AVAILABLE)("shared calendar controls from published provider re
     };
   }
 
-  it("opens a delegate's stored Google calendar for editing and saves to the shared path", async () => {
+  it.each(["without guests", "with the delegate as a guest", "with an attendee copy"] as const)(
+    "shows the controls allowed on a delegate's Google calendar %s",
+    async (meeting) => {
     const delegate = address("delegate");
     const host = address("host");
+    const attendees = meeting === "without guests" ? [] : [
+      ...(meeting === "with the delegate as a guest" ? [{ email: delegate, responseStatus: "accepted" }] : []),
+      { email: address("guest"), responseStatus: "tentative" },
+    ];
     const g = google({
       calendarId, accessRole: "writer",
       refuse: ({ url }) => new URL(url).pathname.endsWith("/calendarList")
@@ -113,7 +119,7 @@ describe.skipIf(!AVAILABLE)("shared calendar controls from published provider re
         ] } } : null,
     });
     const initial = g.plant("workshop", {
-      summary: "Shared workshop", organizer: { email: host }, attendees: [],
+      summary: "Shared workshop", organizer: { email: host, self: meeting !== "with an attendee copy" }, attendees,
       start: { dateTime: date(9).toISOString() }, end: { dateTime: date(10).toISOString() },
     });
     const t = await seedConnection(w, {
@@ -128,9 +134,16 @@ describe.skipIf(!AVAILABLE)("shared calendar controls from published provider re
       clock, oauth, drainWrites: calendarWriteDrain({ clock, zones: ZONES, log: capturedLog().log }),
     });
     expect(await calendarSyncPass(deps, t.due, signal)).toMatchObject({ kind: "synced" });
+    if (meeting === "with the delegate as a guest") {
+      await w.db.update(calEvents).set({ calendarOrganizer: false }).where(eq(calEvents.accountId, t.accountId));
+      await w.db.update(calCalendars).set({ readerRevision: 2 }).where(eq(calCalendars.accountId, t.accountId));
+      await due(t.accountId);
+      expect(await calendarSyncPass(deps, t.due, signal)).toMatchObject({ kind: "synced" });
+    }
     const published = await loadPublishedCalendar(w, t.accountId);
     const [event] = published.events;
     if (!event) throw new Error("Shared event was not published");
+    expect(event.sharedOrganizer === true).toBe(meeting !== "with an attendee copy");
     const press = vi.fn(async (act: CalendarAct) => {
       const recorded = await recordCalendarWrite({
         db: dbFor(w.db, t.accountId), accountId: t.accountId, now: () => new Date(),
@@ -141,13 +154,27 @@ describe.skipIf(!AVAILABLE)("shared calendar controls from published provider re
     });
     const { screen, within, fireEvent, waitFor } = await mountPublishedCalendar(published, { opened: event.id, own: [delegate], press });
     const card = within(await screen.findByRole("dialog", { name: "Shared workshop" }));
+    if (meeting === "with an attendee copy") {
+      expect(card.queryByRole("button", { name: "Edit" })).toBeNull();
+      await expect(recordCalendarWrite({
+        db: dbFor(w.db, t.accountId), accountId: t.accountId, now: () => new Date(),
+        userId: null, requestId: "delegate-calendar",
+      }, "delegate-change", {
+        kind: "calendar_event_update", eventId: event.id, base: event.updatedAt, scope: { kind: "record" },
+        change: { title: "Updated workshop" }, audience: { organizer: host, guests: [address("guest")] },
+      })).rejects.toMatchObject({ code: "calendar_read_only" });
+      expect(press).not.toHaveBeenCalled();
+      expect(g.sent.some(({ method }) => method === "PATCH")).toBe(false);
+      return;
+    }
     fireEvent.click(await card.findByRole("button", { name: "Edit" }));
     const editor = within(await screen.findByRole("dialog", { name: "Edit event" }));
     fireEvent.change(editor.getByRole("textbox", { name: "Event title" }), { target: { value: "Updated workshop" } });
     fireEvent.click(editor.getByRole("button", { name: "Save" }));
     // Updating a meeting with guests can ask whether to notify them.
-    const send = screen.queryByRole("button", { name: "Send update" });
-    if (send) fireEvent.click(send);
+    if (meeting !== "without guests") {
+      fireEvent.click(await screen.findByRole("button", { name: "Send update" }));
+    }
     await waitFor(() => expect(press).toHaveBeenCalledTimes(1));
     await expect(press.mock.results[0]?.value).resolves.toEqual({ key: "delegate-change" });
     await due(t.accountId);
@@ -155,12 +182,15 @@ describe.skipIf(!AVAILABLE)("shared calendar controls from published provider re
     const writes = await w.db.select({ state: calWrites.state, refusal: calWrites.refusal, attempts: calWrites.attempts })
       .from(calWrites).where(eq(calWrites.accountId, t.accountId));
     expect(writes).toMatchObject([{ state: "applied", refusal: null }]);
-    expect(g.sent.filter(({ method }) => method === "PATCH").map(({ url }) => new URL(url).pathname))
-      .toEqual([`/calendar/v3/calendars/${calendarId}/events/${initial.id}`]);
+    const patches = g.sent.filter(({ method }) => method === "PATCH");
+    const path = `/calendar/v3/calendars/${calendarId}/events/${initial.id}`;
+    const updates = meeting === "without guests" ? "none" : "all";
+    expect(patches.map(({ url, ifMatch, body }) => [new URL(url).pathname + new URL(url).search, ifMatch, body]))
+      .toEqual([[`${path}?sendUpdates=${updates}`, initial.version, { summary: "Updated workshop" }]]);
     const saved = g.records.get(initial.id);
     expect(saved?.summary).toBe("Updated workshop");
-    expect(JSON.stringify(saved?.organizer) === JSON.stringify({ email: host })).toBe(true);
-    expect(saved?.attendees).toEqual([]);
+    expect(JSON.stringify(saved?.organizer) === JSON.stringify({ email: host, self: true })).toBe(true);
+    expect(saved?.attendees).toEqual(attendees);
   });
 
   it("shows the changed iCloud reply to the organizer and removes RSVP after the invitee syncs the cancellation", async () => {
