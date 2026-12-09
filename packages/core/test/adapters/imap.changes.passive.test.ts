@@ -283,7 +283,7 @@ describe("ImapAdapter.changesSince — the customer's own folders", () => {
 
     const at = (f: string) => batch.creates.find((c) => c.locator.folder === f);
     expect(at("INBOX")?.passive).toBeUndefined();
-    // The Sent folder is `ownAuthored`, never `passive` — it is watched on its own watermark. If both
+    // The Sent folder is `ownAuthored`, never `passive` — it is watched on its own. If both
     // flags were set the pipeline would take whichever branch came first and the customer's own sent
     // mail would stop being marked read.
     expect(at("Sent Messages")?.ownAuthored).toBe(true);

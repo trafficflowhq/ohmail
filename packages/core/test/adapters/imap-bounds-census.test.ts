@@ -111,10 +111,6 @@ const SINKS: Record<string, { how: Disposition; why: string }> = {
     how: "bounded_read",
     why: "boundedCollect stops PULLING at IMAP_ENUM_MAX_UIDS; the batch budget bounds bodies and is consulted long after this array exists",
   },
-  "enumerateNewestUids|fetch": {
-    how: "bounded_read",
-    why: "boundedCollect at IMAP_ENUM_MAX_UIDS — a sequence range asks for `count` and the server decides what it sends",
-  },
   "enumerateUidWindow|fetch": {
     how: "bounded_read",
     why: "boundedCollect charges every row against IMAP_ENUM_MAX_UIDS and the read deadline before checking the finite UID range",
@@ -138,10 +134,6 @@ const SINKS: Record<string, { how: Disposition; why: string }> = {
   "messageIdsHeld|fetch": {
     how: "bounded_read",
     why: "boundedFetch at IMAP_ENUM_MAX_UIDS on the count and MESSAGE_ID_FIELD_MAX_BYTES per enumerated UID on the header bytes, under the read clock; a breach refuses and retires the connection",
-  },
-  "enumerateUidsFrom|fetch": {
-    how: "bounded_read",
-    why: "boundedCollect counts what the server SENDS, not what survives the `uid >= fromUid` filter, or a reversed-range flood would stream while the array stayed empty",
   },
 
   // ── THE FLAG DRAIN: found by this census, not by the row ───────────────────────────────────

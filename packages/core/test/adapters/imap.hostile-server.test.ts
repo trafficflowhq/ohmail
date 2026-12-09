@@ -4,7 +4,7 @@ import {
   IMAP_LIST_MAX_FOLDERS, IMAP_FOLDER_PATH_MAX_CHARS, IMAP_FOLDER_PATH_MAX_BYTES, utf8ByteLength, IMAP_ENUM_MAX_UIDS,
   IMAP_SEARCH_MAX_UIDS, IMAP_CANDIDATE_BODY_PROBES_MAX,
   IMAP_READ_DEADLINE_MS, IMAP_CYCLE_DEADLINE_MS, IMAP_BODY_OVERRUN_FLOOR_BYTES, minOf,
-  IMAP_SAMPLE_MAX_ROWS,
+  IMAP_SAMPLE_MAX_ROWS, IMPORT_BANDWIDTH_BUDGET_BYTES,
 } from "../../src/adapters/imap.js";
 import type { ChangeBatch, ImapCursor } from "../../src/adapters/imap-types.js";
 import { MAX_RAW_MESSAGE_BYTES } from "../../src/mime.js";
@@ -1856,5 +1856,68 @@ describe("the hand-written stream loops read the clock too", () => {
     await adapter.connect();
     const err = await refusal(() => adapter!.listFolderPage("INBOX", { limit: 30 }));
     expect(err.bound).toBe("read_deadline");
+  });
+});
+
+/**
+ * THE HISTORICAL ALLOWANCE AND THE ARRIVALS THAT RIDE THE SAME PASS. A folder's history windows below
+ * its watermark spend the adapter's daily import allowance (Gmail refuses IMAP for a day past its own
+ * download limit). An arrival in the same folder used to make the whole pass free: the history UIDs
+ * of the window were fetched beside it, uncharged, and fetched even with the allowance spent. And a
+ * mailbox past its first import whose history waited only on the allowance asked to be run again at
+ * once, pass after pass, fetching nothing.
+ */
+describe("the historical allowance, with and without arrivals", () => {
+  let adapter: ImapAdapter | undefined;
+  afterEach(async () => { await adapter?.close(); adapter = undefined; });
+
+  type Window = { startedAt: number; used: number };
+  const allowance = (a: ImapAdapter): Window => (a as unknown as { importBudgetWindow: Window }).importBudgetWindow;
+  const spend = (a: ImapAdapter, used: number): void => {
+    (a as unknown as { importBudgetWindow: Window }).importBudgetWindow = { startedAt: Date.now(), used };
+  };
+  /** INBOX mid-sweep at UID 1, windows of three, its watermark at `uidNext`. */
+  const sweeping = (uidNext: number): ImapCursor => {
+    const cursor = emptyCursor(["INBOX"]);
+    cursor.folders.INBOX = { uidValidity: "100", uidNext, highestModseq: "0", scanNextUid: 1, known: [] };
+    cursor.knownWindows = { rows: 3, read: async () => ({ rows: [], release: () => undefined }) };
+    return cursor;
+  };
+  const uids = Array.from({ length: 10 }, (_, i) => i + 1);
+  const refs = (batch: ChangeBatch) => batch.creates.map((c) => c.locator.ref).sort();
+
+  it("an arrival does not make the history window free: with the allowance spent only the arrival is read", async () => {
+    adapter = new ImapAdapter(cfg, { client: hostileClient({ sparseUids: uids, honorUidRanges: true }) });
+    await adapter.connect();
+    spend(adapter, IMPORT_BANDWIDTH_BUDGET_BYTES);
+    // UID 10 arrived above the watermark; 1..3 are the history window, owed and unread.
+    const batch = await adapter.changesSince(sweeping(10));
+    expect(refs(batch)).toEqual(["100:10"]);
+    expect(batch.newCursor.folders.INBOX?.scanNextUid).toBe(1);
+  });
+
+  it("the history read beside an arrival is charged to the allowance, and the arrival is not", async () => {
+    adapter = new ImapAdapter(cfg, { client: hostileClient({ sparseUids: uids, honorUidRanges: true }) });
+    await adapter.connect();
+    spend(adapter, 0);
+    const batch = await adapter.changesSince(sweeping(10));
+    expect(refs(batch)).toEqual(["100:1", "100:10", "100:2", "100:3"]);
+    const historyBytes = batch.creates.filter((c) => c.locator.ref !== "100:10").reduce((n, c) => n + c.raw.length, 0);
+    expect(allowance(adapter).used).toBe(historyBytes);
+  });
+
+  it("history held by the allowance alone does not ask to be run again at once, past the first import", async () => {
+    adapter = new ImapAdapter(cfg, { client: hostileClient({ sparseUids: uids, honorUidRanges: true }) });
+    await adapter.connect();
+    spend(adapter, IMPORT_BANDWIDTH_BUDGET_BYTES);
+    const held = await adapter.changesSince(sweeping(11));
+    expect(held.creates).toEqual([]);
+    expect(held.hasBacklog).toBe(false);
+    // The window is held, not skipped: the next scheduled pass starts there again.
+    expect(held.newCursor.folders.INBOX?.scanNextUid).toBe(1);
+    // A first import still drives itself.
+    adapter.setFirstImportPending(true);
+    const importing = await adapter.changesSince(sweeping(11));
+    expect(importing.hasBacklog).toBe(true);
   });
 });

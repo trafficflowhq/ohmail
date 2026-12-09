@@ -26,6 +26,7 @@ import { authScreens } from "./sender-headers.js";
 import { isProviderBrand, providerBrand } from "./authserv-ids.js";
 import { isSharedProviderDomain, ruleMatchKey } from "./rule-order.js";
 import { ADDRESS_SHAPE, listPostAddresses } from "./list-address.js";
+import { HISTORIC_LETTER_MAX_RECIPIENTS, OUT_OF_OFFICE, hasMachineSentHeaders, isRobotAddress } from "./seed-filters.js";
 import { classifyDedup, type DedupOutcome } from "./dedup.js";
 // The leaf predicate, not `adapters/imap.js`: this module is the model layer and naming the
 // adapter here would pull `imapflow` into the desktop engine. `gone.ts` carries the rule this
@@ -473,6 +474,13 @@ export interface NewPlan {
    * PlanDeps.correspondenceSince} — which the commit teaches `contacts`. Absent for anything else.
    */
   learnCorrespondents?: readonly string[];
+  /**
+   * A Sent copy written BEFORE the consent point — older sent history: who wrote it and the people
+   * it was written to, robots and machine-sent letters already left out as the review leaves them.
+   * The commit (alone, or as a member of a run) hands it to `RepoPort.learnHistoricCorrespondents`,
+   * and the store decides whether this mailbox learns them. Absent for anything else.
+   */
+  learnHistoricCorrespondents?: HistoricLetter;
   /**
    * THE INVITATION THE LETTER CARRIES (mail 0204), as its calendar part said it at the parse, and
    * whether the person wrote it. Set in ONE place, {@link planChange}, whichever arm planned the
@@ -1160,6 +1168,23 @@ function sentCopyRecipients(
     .filter((a) => ADDRESS_SHAPE.test(a)))];
 }
 
+/** One older Sent copy offered to the store's rule for history ({@link NewPlan.learnHistoricCorrespondents}). */
+export interface HistoricLetter { author: string; recipients: readonly string[] }
+
+/**
+ * An older Sent copy as the silent acceptance may read it — never more than the sent-mail review
+ * would have offered. Both paths check the same machine-sent headers, out-of-office subject
+ * and robot addresses, and apply the same bulk limit. The store checks that the account wrote it.
+ */
+function historicLetterOf(msg: NormalizedMessage, internalDate: Date | null): HistoricLetter | null {
+  const author = msg.from.address.trim().toLowerCase();
+  if (author === "" || hasMachineSentHeaders(msg.headers) || OUT_OF_OFFICE.test(msg.subject)) return null;
+  const all = sentCopyRecipients(msg, internalDate, new Date(0));
+  if (all.length === 0 || all.length > HISTORIC_LETTER_MAX_RECIPIENTS) return null;
+  const recipients = all.filter((a) => !isRobotAddress(a));
+  return recipients.length === 0 ? null : { author, recipients };
+}
+
 /**
  * THE LIST ADDRESSES A STORED INBOUND MESSAGE NAMES (mail 0150): its `List-Post`, unless the
  * provider's own report says the message is not its author's, and never one of the account's own
@@ -1328,6 +1353,9 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
     // to Sent without `\Seen` would put their own outbox into the unread count.
     if (change.ownAuthored) {
       const learn = sentCopyRecipients(normalized, change.internalDate ?? null, deps.correspondenceSince);
+      // Older than the consent point: the same people, offered to the store's own rule for history.
+      const historic = learn.length === 0 && deps.correspondenceSince !== undefined
+        ? historicLetterOf(normalized, change.internalDate ?? null) : null;
       return {
         outcome: "new",
         new: {
@@ -1347,6 +1375,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
           // Outbound: a list address is what a list says it posts as, never what the person wrote to.
           listAddresses: [],
           ...(learn.length > 0 ? { learnCorrespondents: learn } : {}),
+          ...(historic !== null ? { learnHistoricCorrespondents: historic } : {}),
         },
       };
     }
@@ -2270,6 +2299,9 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
     // copy's own fact, found by index rather than by scan. An unnamed author is taught nothing.
     const learned = p.learnCorrespondents ?? [];
     if (learned.length > 0) await repo.upsertContacts(accountId, learned, "person");
+    if (p.learnHistoricCorrespondents && repo.learnHistoricCorrespondents) {
+      await repo.learnHistoricCorrespondents(accountId, mailboxId, [p.learnHistoricCorrespondents]);
+    }
     const author = p.correspondentAdmission?.named ? gateAuthor(p.normalized) : null;
     if (author) await repo.upsertContacts(accountId, [author], "person");
     if (p.correspondentAdmission) {

@@ -46,6 +46,12 @@
       "node": "./dist/screener-acknowledgements.js",
       "default": "./src/screener-acknowledgements.ts"
     },
+    "./seed-filters": {
+      "types": "./src/seed-filters.ts",
+      "ohmail-source": "./src/seed-filters.ts",
+      "node": "./dist/seed-filters.js",
+      "default": "./src/seed-filters.ts"
+    },
     "./away-scope": {
       "types": "./src/away-scope.ts",
       "ohmail-source": "./src/away-scope.ts",

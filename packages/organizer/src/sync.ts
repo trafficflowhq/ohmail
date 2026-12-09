@@ -1511,6 +1511,16 @@ async function syncCycleWithin(
         if (typeof persist !== "function") return null;
         const input = members.map((m) => ({ plan: m.plan.new!, insert: m.insert }));
         const ctx: IngestRunContext = { accountId, mailboxId, storageCap, ...(deps.observedSince !== undefined ? { observedSince: deps.observedSince } : {}) };
+        /* OLDER SENT HISTORY TEACHES IN THE RUN'S OWN TRANSACTION, as `commitChange` teaches it for a
+           letter alone — and FIRST, before the run's rows: `contacts` before the account's change-log
+           counter, which `persistNewRun` takes with its last statement and every writer takes LAST
+           (`commitChange`'s order). The learn reads none of the run's rows (only own letters stored by
+           the review's answer), and rolls back with the run; a member that then falls back to a commit
+           of its own learns again there, which writes nothing new. */
+        const letters = members
+          .flatMap((m) => (m.plan.new!.learnHistoricCorrespondents ? [m.plan.new!.learnHistoricCorrespondents] : []));
+        const learn = (txRepo as WorkerRepo).learnHistoricCorrespondents;
+        if (letters.length > 0 && typeof learn === "function") await learn.call(txRepo, accountId, mailboxId, letters);
         if (deps.fence !== undefined) return persist.call(txRepo, input, ctx);
         // Unfenced, the change-log allocation asks the mailbox, as {@link commitFenced}'s `new` arm.
         let asked: string | null | undefined;
