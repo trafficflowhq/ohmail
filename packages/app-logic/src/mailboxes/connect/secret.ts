@@ -10,10 +10,14 @@ import type { Refusal } from "./types.js";
 const held = new WeakMap<Secret, string>();
 const SHOWN = "[secret]";
 
-export class Secret {
-  /** Nominal: a string, or an object of the same shape, is not one. Declared only; it is no field of the object. */
-  declare private readonly sealed: true;
+declare const sealedBrand: unique symbol;
 
+export interface Secret {
+  /** Keep the type nominal without adding a field to the object. */
+  readonly [sealedBrand]: true;
+}
+
+export class Secret {
   toString(): string {
     return SHOWN;
   }
