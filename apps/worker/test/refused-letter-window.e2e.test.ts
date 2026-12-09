@@ -370,6 +370,73 @@ describe("a refused letter in a UID window (GreenMail + Postgres)", () => {
     expect(await m.failures()).toEqual([]);
   }, 90_000);
 
+  it.each(["healed history", "a second arrival"])("keeps a new arrival and returns to isolated history with %s", async (recovery) => {
+    const real = imapCfg();
+    const relay = await poisonRelay({ host: real.host, port: real.port });
+    closers.push(() => relay.close());
+    const cfg = { ...real, host: "127.0.0.1", port: relay.port };
+    const h = await makeHarness(cfg);
+    closers.push(() => h.adapter.close());
+    const writer = await rawClient(real);
+    const message = (name: string) => emlOf({
+      from: "anna@x.example", subject: name, messageId: name + "@x.example",
+    });
+    try {
+      await writer.append("INBOX", message("split-history"));
+      const gap = message("split-gap");
+      for (let n = 2; n < 519; n++) await writer.append("INBOX", gap);
+      await writer.append("INBOX", message("split-later-history"));
+      await writer.append("INBOX", message("split-stored"));
+      const lock = await writer.getMailboxLock("INBOX");
+      try { await writer.messageDelete("2:518", { uid: true }); } finally { lock.release(); }
+      relay.poison("INBOX", 1, "body");
+      const deps = {
+        repo: h.repo, accountId: h.accountId, mailboxId: h.mailboxId,
+        role: "reader" as const, storageCap: UNMETERED_STORAGE_CAP, writeAuthority: FIXTURE_LEASE,
+      };
+      await runSyncCycle({ ...deps, adapter: h.adapter, batchMessages: 1 });
+      await writer.append("INBOX", message("split-arrival"));
+      await h.db.execute(sql`
+        update mailbox_folders set uidnext = 521, scan_next_uid = 1
+        where mailbox_id = ${h.mailboxId} and folder = 'INBOX'`);
+
+      const adapter = new ImapAdapter(cfg);
+      await adapter.connect();
+      closers.push(() => adapter.close());
+      const cache = new KnownSetCache(h.mailboxId);
+      cache.paged = true;
+      closers.push(() => cache.drop("test completed"));
+      const cycle = () => runSyncCycle({ ...deps, adapter, knownSet: cache, startHistorySweep: false });
+      const held = async () => (await h.db.select({ uid: messageInstances.uid }).from(messageInstances)
+        .where(eq(messageInstances.mailboxId, h.mailboxId))).map(({ uid }) => Number(uid)).sort((a, b) => a - b);
+      expect(await held()).toEqual([520]);
+      const first = await cycle();
+      expect(await held()).toEqual([520, 521]);
+      expect(first.hasBacklog).toBe(false);
+      const readCursor = async () => (await h.db.select().from(mailboxFolders)
+        .where(and(eq(mailboxFolders.mailboxId, h.mailboxId), eq(mailboxFolders.folder, "INBOX"))))[0];
+      const cursor = await readCursor();
+      expect(Number(cursor?.uidnext)).toBe(522);
+      expect(Number(cursor?.scanNextUid)).toBe(1);
+      expect((await cycle()).hasBacklog).toBe(false);
+      const failures = () => h.db.select().from(messageFailures).where(eq(messageFailures.mailboxId, h.mailboxId));
+      expect(await failures()).toEqual([]);
+      if (recovery === "healed history") {
+        relay.heal();
+        await cycle();
+        expect(await held()).toEqual([1, 520, 521]);
+        return;
+      }
+      await writer.append("INBOX", message("split-next-arrival"));
+      await cycle();
+      expect(await held()).toEqual([520, 521, 522]);
+      expect((await failures()).map(({ folder, uid }) => [folder, Number(uid)])).toEqual([["INBOX", 1]]);
+      expect(Number((await readCursor())?.scanNextUid)).toBe(513);
+      await cycle();
+      expect(await held()).toEqual([519, 520, 521, 522]);
+    } finally { await writer.logout(); }
+  }, 90_000);
+
   /**
    * Letters received while the first window was owed sit above the letters already stored. When
    * that window completes they must arrive on the next pass, not at the end of the history sweep.

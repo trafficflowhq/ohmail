@@ -1906,6 +1906,19 @@ describe("the historical allowance, with and without arrivals", () => {
     expect(allowance(adapter).used).toBe(historyBytes);
   });
 
+  it("reads the last window after the historical allowance is spent", async () => {
+    adapter = new ImapAdapter(cfg, {
+      client: hostileClient({ sparseUids: uids.slice(0, 3), honorUidRanges: true }),
+    });
+    await adapter.connect();
+    spend(adapter, IMPORT_BANDWIDTH_BUDGET_BYTES);
+    const batch = await adapter.changesSince(sweeping(4));
+    expect(refs(batch)).toEqual(["100:1", "100:2", "100:3"]);
+    expect(batch.newCursor.folders.INBOX).toMatchObject({ uidNext: 4 });
+    expect(batch.newCursor.folders.INBOX?.scanNextUid).toBeUndefined();
+    expect(allowance(adapter).used).toBe(IMPORT_BANDWIDTH_BUDGET_BYTES);
+  });
+
   it("history held by the allowance alone does not ask to be run again at once, past the first import", async () => {
     adapter = new ImapAdapter(cfg, { client: hostileClient({ sparseUids: uids, honorUidRanges: true }) });
     await adapter.connect();

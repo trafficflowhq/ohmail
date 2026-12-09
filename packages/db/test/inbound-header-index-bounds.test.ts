@@ -185,6 +185,9 @@ function productSources(): Map<string, string> {
 const CLASSES: Record<string, { inbound: Bound } | { server: ServerBound } | { not: string } | { unwritten: string }> = {
   // The sparse-folder index stores only native_locator's folder, named by the mailbox server.
   "messages.native_locator": { server: "folderPath" },
+  // The admission indexes key on the product's action and extract two UUIDs.
+  "audit_log.action": { not: "a closed set of action names checked by auditAction" },
+  "audit_log.payload": { not: "the message and thread UUIDs the product assigns for admission" },
   "messages.from_address": { inbound: "address" },
   "contacts.address": { inbound: "contactAddress" },     // learned from From and recipients
   "list_addresses.address": { inbound: "listAddress" },   // a List-Post mailto (mail 0150), its primary key

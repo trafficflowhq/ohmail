@@ -24,6 +24,8 @@ import type { Tx } from "./change-log.js";
  * delete an account's or a mailbox's rows.
  */
 export const PASS_NAMES = [
+  /** Per mailbox: reserved IMAP history bytes and provider cooldown. */
+  "imap_history",
   /** Per mailbox: the organizer's confirmed Quarantine-to-Junk request. */
   "junk_sweep",
   /** Per mailbox: the once-per-mailbox inbox-shaping pass at connect ran. */

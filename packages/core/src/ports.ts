@@ -1,3 +1,4 @@
+import type { StoredPartIdentity } from "./mime-sections.js";
 import type { AuthVerdict, EmailAddress } from "@ohmail/wire";
 import type { MailboxMustBeLive, SearchSource, SpendOutcome, SpendPort } from "@trafficflow/db";
 import type { NormalizedMessage, Destination, AttachmentMeta, MimeStructure } from "./types.js";
@@ -453,6 +454,7 @@ export interface RepoPort {
    * attachment without its message). No-op when `rows` is empty.
    */
   insertAttachments(messageId: string, accountId: string, rows: AttachmentMeta[]): Promise<void>;
+  listStoredPartIdentity?(accountId: string, messageId: string): Promise<StoredPartIdentity[]>;
   /**
    * THE INVITATION A NEW LETTER CARRIES (mail 0204), written in the letter's transaction by the
    * winner of its insert, through the table's one door. Names the OTHER letters whose row the

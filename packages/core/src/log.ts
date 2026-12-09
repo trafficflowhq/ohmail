@@ -286,6 +286,9 @@ export const ALLOWED_FIELDS: readonly string[] = [
   // four booleans: woken, admitted past the revisit cap, owing a backlog, a due turn (`due`, already
   // allowed below) — so the lane that holds a pass open is named.
   "visitMs", "woken", "overCap", "heavy",
+  // The IMAP turn carries counts, timings, and a closed budget outcome.
+  "queueWaitMs", "selects", "selectMs", "uidRows", "flagRows", "metadataMs", "mimeBytes", "mimeMs",
+  "commitMs", "distinctCreates", "history", "capReason", "providerRefusal",
   // A WRITE THE CLOUD DOOR FORWARDED (`cloud_write_forwarded`, `cloud_write_refused`), added WITH
   // the call site: the matched route PATTERN (`:id` placeholders, never an id) and a sixteen-hex
   // prefix of the Idempotency-Key's sha256, which matches the account's record and replays nothing.

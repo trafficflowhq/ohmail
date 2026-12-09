@@ -1,3 +1,4 @@
+import type { ImapHistoryStore } from "./imap-history.js";
 // `../mail.js`, not `../index.js`: this module needs the mail vocabulary, and the default barrel
 // re-exports the model half beside it — so naming it here would put the classifier and the drafter
 // into the import graph of every artifact that opens a mailbox.
@@ -799,14 +800,41 @@ export const DEFAULT_SENT_SCAN_MESSAGES = 500;
  */
 export const DEFAULT_SYNC_BATCH_MAX_FLAGS = 500;
 
-/** One `changesSince` call's own limit, under {@link DEFAULT_SYNC_BATCH_MAX_MESSAGES}: at least one message. */
+/** Numeric timings and closed outcomes for one IMAP turn. */
+export interface ImapTurnDiagnostics {
+  /** Time from an observed wake or a completed backlogged turn to the start of the IMAP read. */
+  queueWaitMs: number | null;
+  selects: number;
+  selectMs: number;
+  uidRows: number;
+  flagRows: number;
+  metadataMs: number;
+  mimeBytes: number;
+  mimeMs: number;
+  history: boolean;
+  capReason: "none" | "candidates" | "bytes" | "daily_bytes" | "time" | "windows" | "flags" | "cooldown" | "read_bound";
+  providerRefusal: boolean;
+  cooldownMs: number;
+}
+
+export function newImapTurnDiagnostics(): ImapTurnDiagnostics {
+  return {
+    queueWaitMs: null, selects: 0, selectMs: 0, uidRows: 0, flagRows: 0, metadataMs: 0, mimeBytes: 0, mimeMs: 0,
+    history: false, capReason: "none", providerRefusal: false, cooldownMs: 0,
+  };
+}
+
 export interface ChangeBudget {
+  /** The host's requested batch size, subject to the adapter's limits. */
   messages?: number;
+  diagnostics?: ImapTurnDiagnostics;
   /** Open a new historical sweep when no previous sweep is still in progress. */
   startHistorySweep?: boolean;
 }
 
 export interface ImapAdapterOpts {
+  /** Durable mailbox-scoped admission for provider history and refusals. */
+  historyStore?: ImapHistoryStore;
   /** Inject a preconstructed (or fake) client for tests; when set, connect() does not dial. */
   client?: unknown;
   /** Force capability values (e.g. condstore:false to exercise the fallback path). */
@@ -938,6 +966,8 @@ export interface ChangeBatch {
   flagChanges: Change[];
   deletes: Change[];
   newCursor: { folders: Record<string, PersistedFolderCursor> };
+  /** The history cursor is held until this time. Arrivals can still have ready work. */
+  historyRetryAt?: number;
   /**
    * Folders whose PERSISTED cursor this build could not read, and which were therefore scanned
    * from cold. Reported rather than logged here because the adapter has no logger; the caller
