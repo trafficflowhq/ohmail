@@ -198,6 +198,8 @@ function run(block: string, world: World = {}): Result {
   const env: NodeJS.ProcessEnv = {
     PATH: `${bin}:${process.env.PATH ?? ""}`,
     HOME: dir,
+    // macOS mktemp must stay in this fixture's writable directory.
+    TMPDIR: dir,
     STUB: dir,
     GITHUB_REPOSITORY: "trafficflowhq/ohmail",
     GITHUB_OUTPUT: join(dir, "outputs"),

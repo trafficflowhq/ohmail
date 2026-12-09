@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * ══════════════════════════════════════════════════════════════════════════════════════════════
@@ -40,7 +41,8 @@ import { join, relative } from "node:path";
  * declares a message verb (`apps/webapp/app/` holds none after the switch's deletions).
  */
 
-const APP = new URL("../../../packages/app/src/", import.meta.url).pathname;
+const PACKAGES = fileURLToPath(new URL("../../../packages/", import.meta.url));
+const APP = join(PACKAGES, "app", "src");
 
 function sources(dir: string): string[] {
   const out: string[] = [];
@@ -52,7 +54,11 @@ function sources(dir: string): string[] {
   return out.sort();
 }
 
-const files = [...sources(APP), ...sources(new URL("../../../packages/app-logic/src/", import.meta.url).pathname), ...sources(new URL("../../../packages/letter-body/src/", import.meta.url).pathname)];
+const files = [
+  ...sources(APP),
+  ...sources(join(PACKAGES, "app-logic", "src")),
+  ...sources(join(PACKAGES, "letter-body", "src")),
+];
 const read = (p: string): string => readFileSync(p, "utf8");
 const name = (p: string): string => relative(APP, p);
 

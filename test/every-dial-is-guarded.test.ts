@@ -1,8 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { execFile } from "node:child_process";
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { bracketSpan, lineOf, withoutComments, withoutCommentsAndLiterals } from "../scripts/lib/source-scan.mjs";
 
 /**
@@ -482,34 +484,40 @@ describe("no structured log line names a mail server", () => {
  */
 const DECISION = ["clearMailDial", "MailDialRefusal", "MAIL_DIAL_PORTS", "port does not carry mail"];
 const ENGINE_ROOTS = ["apps/sidecar/src", "apps/mobile/src", "packages/client-engine/src"];
-type Meta = { inputs: Record<string, unknown>; outputs: Record<string, { inputs?: Record<string, { bytesInOutput: number }> }> };
-type Built = { text: string; meta: Meta };
+type Built = { text: string; inputs: string[] };
+const runNode = promisify(execFile);
 
 describe("the person's own engines never carry the managed dial decision", () => {
-  const built: Record<"desktop" | "phone", Built> = {} as Record<"desktop" | "phone", Built>;
+  let built: Record<"desktop" | "phone", Built>;
   beforeAll(async () => {
     const out = mkdtempSync(join(tmpdir(), "ohmail-every-dial-engine-"));
+    const report = join(out, "bundle-report.json");
     try {
-      const desktop = await import(join(REPO, "scripts", "engine-bundle.mjs")) as {
-        buildEngine: (o: { root: string; outRoot: string }) => Promise<{ bundleText: string; metafile: Meta }>;
-      };
-      const d = await desktop.buildEngine({ root: REPO, outRoot: out });
-      built.desktop = { text: d.bundleText, meta: d.metafile };
+      // Run the build entry points under Node so their own module loader resolves esbuild.
+      await runNode(process.execPath, ["--input-type=module", "--eval", `
+        import { writeFileSync } from "node:fs";
+        import { buildEngine } from "./scripts/engine-bundle.mjs";
+        import { buildPhoneEngine } from "./apps/mobile/scripts/bundle-engine.mjs";
+
+        const [out, report] = process.argv.slice(1);
+        const desktop = await buildEngine({ root: process.cwd(), outRoot: out });
+        const phone = await buildPhoneEngine({ write: false });
+        writeFileSync(report, JSON.stringify({
+          desktop: { text: desktop.bundleText, inputs: Object.keys(desktop.metafile.inputs) },
+          phone: { text: phone.text, inputs: Object.keys(phone.metafile.inputs) },
+        }));
+      `, out, report], { cwd: REPO, timeout: 115_000 });
+      built = JSON.parse(readFileSync(report, "utf8"));
     } finally {
       rmSync(out, { recursive: true, force: true });
     }
-    const phone = await import(join(REPO, "apps", "mobile", "scripts", "bundle-engine.mjs")) as {
-      buildPhoneEngine: (o: { write: boolean }) => Promise<{ text: string; metafile: Meta }>;
-    };
-    const p = await phone.buildPhoneEngine({ write: false });
-    built.phone = { text: p.text, meta: p.metafile };
   }, 120_000);
 
   for (const engine of ["desktop", "phone"] as const) {
     it(`the ${engine} engine's graph holds the module and its output holds none of the decision`, () => {
-      const { text, meta } = built[engine];
+      const { text, inputs } = built[engine];
       // As its built copy or its source, whichever the workspace's exports resolve the engine to.
-      expect(Object.keys(meta.inputs).some((k) => /net\/mail-dial\.(?:js|ts)$/.test(k)),
+      expect(inputs.some((k) => /net\/mail-dial\.(?:js|ts)$/.test(k)),
         "the module is not in the graph, so the absence below would prove nothing").toBe(true);
       expect(DECISION.filter((needle) => text.includes(needle)),
         `the ${engine} engine now carries the managed dial decision`).toEqual([]);
