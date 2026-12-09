@@ -80,7 +80,7 @@ afterAll(() => {
 interface Arm { carrier: "blob" | "data"; sandbox?: string; policyWithoutBlob?: boolean }
 type Rig = {
   mount: (png: number[], arm: Arm) => Promise<{ written: boolean; policy: string | null; sandbox: string; naturalWidth: number | null }>;
-  mountAsk: (arm: boolean) => Promise<{
+  mountAsk: (arm: boolean, hosted?: boolean) => Promise<{
     asks: string[]; href: string | null; marked: boolean; at: Record<"ask" | "honest", { x: number; y: number }>;
   }>;
   redPixels: (b64: string) => Promise<number>;
@@ -144,6 +144,44 @@ for (const [name, engine] of ENGINES) {
         await page.context().close();
       }, 60_000);
     }
+
+    it("Back restores the warning after its source letter closes", async () => {
+      const page = await open(browser!, POLICIES["the web app's"]!);
+      const context = page.context();
+      const destination = "https://evil.ohmail.test/x?n=1";
+      let visits = 0;
+      try {
+        await context.route(destination, (route) => {
+          visits += 1;
+          return route.fulfill({ contentType: "text/html", body: "<p>The destination.</p>" });
+        });
+        await context.route(`${ORIGIN}/link-warning`, (route) =>
+          route.fulfill({
+            contentType: "text/html",
+            body: '<!doctype html><meta charset="utf-8"><body></body><script src="/rig.js"></script>',
+          }),
+        );
+        await context.route(`${ORIGIN}/rig.js`, (route) =>
+          route.fulfill({ contentType: "application/javascript", body: bundle }),
+        );
+        const armed = await page.evaluate(() => (window as unknown as { rig: Rig }).rig.mountAsk(true, true));
+        const opened = context.waitForEvent("page");
+        await page.mouse.click(armed.at.ask.x, armed.at.ask.y);
+        const warning = await opened;
+        const approve = warning.frameLocator("iframe").getByRole("link", { name: "Open evil.ohmail.test" });
+        await approve.waitFor();
+        expect(visits).toBe(0);
+        await page.close();
+        await approve.click();
+        await warning.waitForURL(destination);
+        await warning.goBack();
+        await approve.waitFor();
+        expect(await warning.title()).toBe("Open this link?");
+        expect(visits).toBe(1);
+      } finally {
+        await context.close();
+      }
+    }, 60_000);
 
     /* THE WEB ASKS OUTSIDE THE LETTER (`link-ask.ts`). A marked link reaches the frame with no
        address; once armed, its press opens ohmail's own page in a new tab under the frame's sandbox,

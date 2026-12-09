@@ -1,6 +1,6 @@
 import { useKeyboardStays } from "./column-keyboard.js";
 import { cssRect } from "@ohmail/app-logic/geometry";
-import type { EngineMessage } from "@ohmail/wire";
+import type { EngineMessage, TagEntity } from "@ohmail/wire";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import {
   continuedReply,
@@ -8,6 +8,7 @@ import {
   markSeenOver,
   useColumnVisit,
   useConversationBodies,
+  useMirror,
   useStoreLetterBody,
   useOpenConversation,
   useStoreLetter,
@@ -28,10 +29,17 @@ import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-s
 import type { Route } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
 import type { FrameHost } from "../frame/contract.js";
-import { useEntered, useFrame, useReaderPosition, useResumingReader } from "../frame/commands.js";
+import {
+  useEntered,
+  useFrame,
+  usePaletteOffers,
+  useReaderPosition,
+  useResumingReader,
+} from "../frame/commands.js";
 import { useOwnGone } from "../frame/own-gone.js";
 import { fragmentOf } from "../frame/route.js";
 import { useWindowHost } from "../frame/windows.js";
+import { useText } from "../text/index.js";
 import { useMailboxWord, useOwnAddresses, usePress, useRoomHolds } from "../frame/room.js";
 import { useVerbs } from "./actions/use-verbs.js";
 import { useOpenCard } from "./contact/Contact.js";
@@ -107,6 +115,20 @@ export function useConversationColumn(
     messages.at(-1),
     route.wholeThread ? messages : undefined,
     route.place === "history" && active?.id !== shownId ? active : undefined,
+  );
+  const { mirror } = useMirror();
+  const palette = useText("palette");
+  const tag = route.place === "ohbox" ? null : verbs.tag;
+  const tags = tag === null ? [] : (mirror?.list<TagEntity>("tag") ?? []);
+  usePaletteOffers(
+    "mail",
+    tags.map(({ id, name }) => ({
+      id: `mail.tag.${id}`,
+      label: palette("tagToggle", { name }),
+      icon: "tags",
+      run: () => tag?.(id, name, !verbs.tagged.includes(id)),
+    })),
+    true,
   );
   useReaderKeys(keysHere && opened !== null, { verbs, visit });
   const screening = useScreening(host, opened, root, openId);

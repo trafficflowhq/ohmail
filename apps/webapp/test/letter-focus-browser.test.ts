@@ -44,7 +44,7 @@ afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
-async function open(browser: Browser): Promise<Page> {
+async function open(browser: Browser, content = LETTER): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 900, height: 700 } });
   const page = await context.newPage();
   await page.route(`${ORIGIN}/**`, (route) => {
@@ -70,7 +70,7 @@ async function open(browser: Browser): Promise<Page> {
     f.srcdoc = `<!doctype html><html><body>${letter}</body></html>`;
     document.getElementById("reader")!.append(f);
     w.rig.hold();
-  }, LETTER);
+  }, content);
   await page.waitForFunction(() => document.querySelector("iframe")?.contentDocument?.getElementById("code") != null);
   return page;
 }
@@ -156,6 +156,25 @@ for (const [name, engine] of ENGINES) {
         expect(await pasted(page)).toContain("Your parcel code is ZX12345");
         await page.keyboard.press("Escape");
         expect((await state(page)).keys).toContain("Escape");
+      } finally {
+        await page.context().close();
+      }
+    }, 60_000);
+
+    it("Tab reaches the links after clicking the heading inside the letter", async () => {
+      const page = await open(
+        browser!,
+        '<h2 id="code">Route notes</h2><p><a href="#ridge">Ridge</a> <a href="#marsh">Marsh</a></p>',
+      );
+      try {
+        const frame = page.frameLocator("iframe");
+        await frame.getByRole("heading", { name: "Route notes" }).click();
+        await expect.poll(async () => (await state(page)).inLetter).toBe(false);
+        for (const name of ["Ridge", "Marsh"]) {
+          await page.keyboard.press("Tab");
+          const link = frame.getByRole("link", { name });
+          expect(await link.evaluate((el) => el === el.ownerDocument.activeElement)).toBe(true);
+        }
       } finally {
         await page.context().close();
       }

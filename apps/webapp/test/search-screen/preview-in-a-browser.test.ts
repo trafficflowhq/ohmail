@@ -309,6 +309,22 @@ it("leaves the Ohbox scroll position alone", () => inBrowser(async (page) => {
   await expect.poll(() => ohbox.evaluate((el) => el.scrollTop)).toBe(before);
 }, "#/ohbox"));
 
+it.each([1440, 390])("keeps the sorted query on reload after browser Back at %i pixels", (width) =>
+  inBrowser(async (page) => {
+    await search(page);
+    await page.getByRole("button", { name: /^Sorted by / }).click();
+    await page.getByRole("menuitemradio", { name: "Mailbox", exact: true }).click();
+    await open(page, 2);
+    await page.goBack();
+    await expect.poll(() => hash(page)).toMatch(/^#\/search(?:\?|$)/);
+    expect(await field(page).inputValue()).toBe("glaze");
+    await page.reload();
+    await row(page, 2).waitFor();
+    expect(await field(page).inputValue()).toBe("glaze");
+    await page.getByRole("button", { name: "Sorted by Mailbox" }).waitFor();
+  }, "#/search", width),
+);
+
 it("restores the query and the reader from a Search link", () => inBrowser(async (page) => {
   await row(page, 2).waitFor();
   expect(await field(page).inputValue()).toBe("glaze");

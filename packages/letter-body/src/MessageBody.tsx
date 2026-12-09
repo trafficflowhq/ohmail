@@ -13,7 +13,7 @@
 
 import { cssRect } from "@ohmail/app-logic/geometry";
 import DOMPurify from "dompurify";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { BODY_PAGE_CHARS, useOptionalTheme, type TagHueName } from "@ohmail/ui/body-parts";
 import { decodeUnreservedEscapes } from "@trafficflow/core/url-escapes";
@@ -41,7 +41,7 @@ import { externalLinksEnabled } from "@ohmail/app-logic/session/open-external";
 import "./message-body.css";
 import "./message-body-sheet.css";
 import { bodyCopy, bodyFormatLocale } from "./words";
-import { ASK_ATTR, armAsks, askPage, type AskCopy } from "./link-ask";
+import { ASK_ATTR, armAsks, askPage, linkWarningHref, LinkWarningPathContext, type AskCopy } from "./link-ask";
 import { IDN_TLDS } from "./idn-tlds";
 import { CAPTION_KEY, type BlockNotice, type NoticeKind } from "./BlockNotice";
 import { treeWithin } from "@ohmail/client-engine/html-tree-budget";
@@ -4773,6 +4773,10 @@ export function MessageBody({
   /* Where a marked link asks before it opens: the desktop shell asks in its own window (its links
      interception is on), every other page in a tab of its own (`link-ask.ts`). */
   const askInPage = !externalLinksEnabled();
+  const linkWarningPath = useContext(LinkWarningPathContext);
+  const askHref = askInPage && linkWarningPath
+    ? (url: string) => linkWarningHref(linkWarningPath, url, bodyFormatLocale())
+    : undefined;
   const mail = useMemo(() => {
     if (!html) return null;
     // `historyAt`: the html's own reading of its quoted history, which the text part rendered instead follows.
@@ -5675,10 +5679,10 @@ export function MessageBody({
            mail had no structure worth keeping — the text part renders exactly as it always has.
            See `proseView` above. */
         mail.fold?.rich
-          ? <BodyText text={text} rich={mail.rich} richHistory={mail.fold.rich} onOpenEnvelope={onOpenEnvelope} ownImages={ownImages} foldKey={foldId} askPage={askInPage ? proseAskPage : undefined} />
+          ? <BodyText text={text} rich={mail.rich} richHistory={mail.fold.rich} onOpenEnvelope={onOpenEnvelope} ownImages={ownImages} foldKey={foldId} askPage={askInPage ? proseAskPage : undefined} askHref={askHref} />
           : mail.fold
             ? <BodyText text={text} foldKey={foldId} htmlFold={mail.fold.at} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} />
-            : <BodyText text={text} rich={mail.rich} ownImages={ownImages} htmlFold={mail.historyAt} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} askPage={askInPage ? proseAskPage : undefined} />
+            : <BodyText text={text} rich={mail.rich} ownImages={ownImages} htmlFold={mail.historyAt} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} askPage={askInPage ? proseAskPage : undefined} askHref={askHref} />
       ) : (
         /* `data-dark` themes the sheet the frame sits on — the chrome this file owns — to match
            the transform inside the frame, so a short mail's surround does not read as a light
@@ -5712,7 +5716,7 @@ export function MessageBody({
                  here, before anything else reads the document. */
               disarm.current?.();
               const copy = askCopy();
-              disarm.current = armAsks(frameRef.current?.contentDocument, (url) => askPage(url, copy));
+              disarm.current = armAsks(frameRef.current?.contentDocument, (url) => askPage(url, copy), askHref);
               setLoadedKey(shownKey);
               measure();
               const doc = frameRef.current?.contentDocument;

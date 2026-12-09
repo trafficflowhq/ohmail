@@ -14,6 +14,8 @@ export function useSearchOpen(
   return useStableCallback((hit, words, entered = true) => {
     const message = readerMessageFor(hit.message.id, fromMirror, hit.message, isGone);
     if (message === null || message === "gone") return;
+    // The result returns to the query that opened it, including after a reload of that list entry.
+    if (args.route.open === null) args.commands.go({ ...args.route, words }, { replace: true });
     carry(message);
     args.commands.go(
       { ...args.route, open: message.id, words },
