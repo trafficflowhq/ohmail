@@ -969,6 +969,8 @@ export interface ChangeBatch {
   hasBacklog?: boolean;
   /** Folders whose reads could not be completed. Their cursor is retried on the next poll. */
   incompleteFolders?: readonly string[];
+  /** A short fixed code per incomplete folder saying which read failed; never server text. */
+  incompleteReasons?: Readonly<Record<string, string>>;
   /** A read retired the transport after earlier folders had already answered. */
   scanFailure?: Error;
   /**
@@ -988,7 +990,11 @@ export interface ChangeBatch {
    * (`sync.ts`). iCloud omits the row for a quoted-string `Message-ID` under ENVELOPE;
    * `fetchCapped` re-asks without the suspect field. Optional; absent means nothing withheld.
    */
-  unanswered?: ReadonlyArray<{ folder: string; uidValidity: string; uid: number }>;
+  unanswered?: ReadonlyArray<{
+    folder: string; uidValidity: string; uid: number;
+    /** Set when the server or our reading failed on this one letter: a short fixed code, never server text. */
+    failure?: string;
+  }>;
   /**
    * UIDs over `MAX_RAW_MESSAGE_BYTES` (by RFC822.SIZE) whose header block did not come back whole
    * either — the caller owes each a durable `mime_too_large` row before writing the cursor, exactly

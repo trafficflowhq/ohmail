@@ -48,8 +48,13 @@ function rig(first: SyncChange[]) {
   const pages: SyncChange[][] = [first];
   let seq = 1000;
   const adapter = {
-    sync: async (): Promise<SyncResponse> => ({
-      changes: { creates: pages.shift() ?? [], updates: [], moves: [], deletes: [] },
+    // A peek (the stale resume's states-first read) reads the next page's states and consumes
+    // nothing, as the server's does; only the drain takes the page.
+    sync: async (req: { peek?: boolean }): Promise<SyncResponse> => ({
+      changes: {
+        creates: req.peek === true ? (pages[0] ?? []).filter((c) => c.type === "message_state") : pages.shift() ?? [],
+        updates: [], moves: [], deletes: [],
+      },
       cursor: `c${seq}`, hasMore: false, serverTime: new Date().toISOString(),
     }),
     mutate: async () => ({ ok: true as const, changes: [] }),
