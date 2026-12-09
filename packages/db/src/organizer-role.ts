@@ -268,6 +268,16 @@ export class OrganizedElsewhereError extends Error {
   }
 }
 
+/** Organizer actions wait for the mail server to allow the helper folders again. */
+export class OrganizerFoldersUnavailableError extends Error {
+  readonly code = "organizer_folders_unavailable";
+  readonly httpStatus = 409;
+  constructor() {
+    super("The mail server is refusing ohmail's organizer folders. Mail still syncs.");
+    this.name = "OrganizerFoldersUnavailableError";
+  }
+}
+
 /** A mailbox the caller's account does not hold. Distinct from the refusal above on purpose. */
 export class MailboxNotFoundError extends Error {
   readonly code = "not_found";
@@ -285,6 +295,7 @@ export interface OrganizerRoleRow {
   /** `organize_consented_at`, as the row holds it. NULL = nobody has asked this install to organize. */
   consentedAt: Date | null;
   status: string;
+  foldersUnavailable?: true;
 }
 
 /**
@@ -310,6 +321,8 @@ export async function readOrganizerRole(
     since: mailboxes.organizedSince,
     consentedAt: mailboxes.organizeConsentedAt,
     status: mailboxes.status,
+    syncBlockedReason: mailboxes.syncBlockedReason,
+    organizerFolderBlockSince: mailboxes.organizerFolderBlockSince,
   })
     .from(mailboxes)
     .where(and(eq(mailboxes.id, mailboxId), eq(mailboxes.accountId, accountId)))
@@ -332,6 +345,8 @@ export async function readOrganizerRole(
     },
     consentedAt: row.consentedAt ?? null,
     status: row.status,
+    ...(row.syncBlockedReason === "organizer_folders_unavailable" || row.organizerFolderBlockSince !== null
+      ? { foldersUnavailable: true as const } : {}),
   };
 }
 
@@ -347,9 +362,13 @@ export async function readOrganizerRole(
  */
 export async function assertOrganizerRole(
   tx: Tx, d: Dialect, accountId: string, mailboxId: string,
+  opts: { requireOrganizerFolders?: boolean } = {},
 ): Promise<OrganizerRoleRow> {
   const row = await readOrganizerRole(tx, d, accountId, mailboxId, { lock: true });
   if (!row) throw new MailboxNotFoundError(mailboxId);
+  if (opts.requireOrganizerFolders && row.foldersUnavailable && row.status !== "disabled") {
+    throw new OrganizerFoldersUnavailableError();
+  }
   if (row.role !== "organizer") throw new OrganizedElsewhereError(mailboxId, row.by);
   return row;
 }
@@ -430,6 +449,7 @@ export interface RequestEligibility {
    * and answers not-found instead.
    */
   status: string;
+  foldersUnavailable?: true;
   /**
    * THIS INSTALL WAS ASKED TO ORGANIZE THE MAILBOX AND THE CLAIM HAS NOT LANDED: a reader row whose
    * takeover stamp stands, pressed as a takeover, or as a join over a holder that stopped (a join
@@ -472,6 +492,8 @@ export async function readRequestEligibility(
     name: mailboxes.organizedByName,
     since: mailboxes.organizedSince,
     status: mailboxes.status,
+    syncBlockedReason: mailboxes.syncBlockedReason,
+    organizerFolderBlockSince: mailboxes.organizerFolderBlockSince,
     takeoverAt: mailboxes.takeoverAuthorizedAt,
     intent: mailboxes.takeoverIntent,
   })
@@ -490,6 +512,8 @@ export async function readRequestEligibility(
     state,
     capable,
     status: row.status,
+    ...(row.syncBlockedReason === "organizer_folders_unavailable" || row.organizerFolderBlockSince !== null
+      ? { foldersUnavailable: true as const } : {}),
     takeoverPending: row.status !== "disabled" && role === "reader" && row.takeoverAt !== null
       && (row.intent === "takeover" || state !== "held"),
     by: {

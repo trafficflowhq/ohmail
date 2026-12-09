@@ -338,10 +338,21 @@ describe("the add run asks for the address first", () => {
 
   it("a choice made by hand stays, and a Proton address says why it cannot connect", async () => {
     const ui = await form();
+    await act(async () => { within(ui.el).getByRole("button", { name: P.microsoftShort }).click(); });
+    await act(async () => { within(ui.el).getByRole("button", { name: O.back }).click(); });
+    expect(ui.chosen()).toBe("microsoft");
+    const proton = within(ui.el).getByRole("button", { name: P.protonShort });
+    await act(async () => { proton.click(); });
+    expect(proton.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { proton.click(); });
+    expect(ui.chosen()).toBe("microsoft");
+
     await ui.choose("infomaniak");
     await ui.address(personalAt("fixture.pat", "gmx.net"));
     await ui.address(personalAt("fixture.pat", "proton.me"));
-    expect(ui.el.textContent).toContain(messages.providerPicker.protonNote.replace("{other}", messages.providerPicker.otherLabel));
+    /* The name quoted is the one this chooser's generic tile wears, never the long label it drops. */
+    expect(ui.el.textContent).toContain(messages.providerPicker.protonNote.replace("{other}", messages.providerPicker.otherShort));
+    expect(ui.el.textContent).not.toContain(messages.providerPicker.protonNote.replace("{other}", messages.providerPicker.otherLabel));
     await act(async () => { within(ui.el).getByRole("button", { name: O.back }).click(); });
     expect(ui.chosen()).toBe("infomaniak");
   });
@@ -349,8 +360,14 @@ describe("the add run asks for the address first", () => {
   it("on this computer's own engine, a Proton address says how to reach Bridge here", async () => {
     const ui = await form(undefined, "local");
     await ui.address(personalAt("fixture.pat", "proton.me"));
-    const other = messages.providerPicker.otherLabel;
+    const tiles = [...ui.el.querySelectorAll<HTMLButtonElement>(".oh-choicetiles button")].map((b) => (b.textContent ?? "").trim());
+    const other = messages.providerPicker.otherShort;
+    expect(tiles, "the chooser shows the generic entry under the name the note quotes").toContain(other);
     expect(ui.el.textContent).toContain(messages.providerPicker.protonNoteDesktop.replace("{other}", other));
     expect(ui.el.textContent).not.toContain(messages.providerPicker.protonNote.replace("{other}", other));
+    expect(ui.el.textContent, "no tile on this chooser is called by the long label").not.toContain(
+      messages.providerPicker.protonNoteDesktop.replace("{other}", messages.providerPicker.otherLabel),
+    );
   });
+
 });

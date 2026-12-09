@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { UNMETERED_STORAGE_CAP } from "@trafficflow/core/mail";
+import { isFingerprintV2DedupKey, UNMETERED_STORAGE_CAP } from "@trafficflow/core/mail";
 import { makeDrizzleRepo, recipientsOfOwnWriting } from "@trafficflow/core/adapters/drizzle-repo";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { accounts, accountSettings, mailboxFolders, mailboxes, messageInstances, messages, type Tx } from "@trafficflow/db";
@@ -40,7 +40,7 @@ async function world() {
     { host: "h", port: 143, secure: false, auth: { user: "u", pass: "p" } },
     { accountId, mailboxId: mb!.id, onConnectionError: () => { /* nothing dials */ } },
   );
-  type Entry = { from: string; subject: string; messageId: string; raw: Buffer; folder?: string; ownAuthored?: boolean; internalDate?: Date };
+  type Entry = { from: string; subject: string; messageId: string; raw: Buffer; folder?: string; ownAuthored?: boolean; internalDate?: Date; fingerprintV2?: string; useFingerprintV2?: boolean };
   const queue: Entry[] = [];
   const deliver = async (e: Omit<Entry, "from" | "subject">) => {
     queue.push({ from: "-", subject: "-", ...e });
@@ -50,7 +50,7 @@ async function world() {
       mailboxId: mb!.id, storageCap: UNMETERED_STORAGE_CAP, role: "organizer", trustedAuthservIds: new Set<string>(),
     });
   };
-  const rowsOf = async (messageIdHeader: string) => db.select({ id: messages.id, from: messages.fromAddress })
+  const rowsOf = async (messageIdHeader: string) => db.select({ id: messages.id, from: messages.fromAddress, dedupKey: messages.dedupKey })
     .from(messages).where(and(eq(messages.accountId, accountId), eq(messages.messageIdHeader, messageIdHeader)));
   const foldersOf = async (messageId: string) => (await db.select({ folder: messageInstances.folder })
     .from(messageInstances).where(eq(messageInstances.messageId, messageId))).map((r) => r.folder).sort();
@@ -90,6 +90,31 @@ describe("the own-sent twin, through a sync cycle", () => {
     const rows = await w.rowsOf("y-1@own.invalid");
     expect(rows, "two Sent copies of one submission are one row").toHaveLength(1);
     expect((await w.foldersOf(rows[0]!.id)).every((f) => f === "Sent")).toBe(true);
+  });
+
+  it.each(["complete", "selective"] as const)("joins a large re-rendered Exchange Sent twin to its %s original", async (original) => {
+    const w = await world();
+    const mebibyte = 1024 * 1024;
+    const text = "Drawings for Thursday.\r\n".repeat(55_000);
+    const messageId = "large-exchange-twin" + String.fromCharCode(64) + "case.invalid";
+    const to = "anna" + String.fromCharCode(64) + "case.invalid";
+    const raw = mail({ id: messageId, from: w.me, to, body: "Thursday works.\r\n" + text });
+    const rendered = mail({ id: messageId, from: w.me, to, body: "Thursday\r\nworks.\r\n" + text });
+    expect(raw.byteLength).toBeGreaterThan(mebibyte);
+    expect(rendered.byteLength).toBeGreaterThan(mebibyte);
+    const sent = { messageId, folder: "Sent", ownAuthored: true, internalDate: WROTE };
+    await w.deliver({
+      ...sent,
+      raw,
+      ...(original === "selective" ? { fingerprintV2: "selective-exchange-copy", useFingerprintV2: true } : {}),
+    });
+    const [saved] = await w.rowsOf(messageId);
+    expect(isFingerprintV2DedupKey(saved!.dedupKey)).toBe(original === "selective");
+    // The adapter includes a selective lookup fingerprint even when it delivers complete bytes.
+    await w.deliver({ ...sent, raw: rendered, fingerprintV2: "complete-exchange-copy" });
+    const rows = await w.rowsOf(messageId);
+    expect(rows).toHaveLength(1);
+    expect(await w.foldersOf(rows[0]!.id)).toEqual(["Sent", "Sent"]);
   });
 
   it("refreshes the stored Sent folder on the next sync cycle", async () => {

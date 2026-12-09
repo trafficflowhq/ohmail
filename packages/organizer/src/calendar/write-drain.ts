@@ -289,6 +289,7 @@ async function drain(deps: WriteDrainDeps, input: CalendarWriteDrainInput): Retu
         ownAddresses: claim.owners,
         principal: claim.principal,
         ownCalendar: claim.write.calendarAccess === "owner",
+        sharedWritableCalendar: claim.write.calendarAccess === "writer",
       },
     };
     const step = await settle(ctx, claim, answer, tally, input.signal.aborted);
@@ -939,6 +940,7 @@ async function storedEventOf(
       status: calEvents.status,
       thisAndFuture: calEvents.thisAndFuture,
       organizer: calEvents.organizer,
+      calendarOrganizer: calEvents.calendarOrganizer,
       myAnswer: calEvents.myAnswer,
       repeatRule: calEvents.repeatRule,
       recurrenceId: calEvents.recurrenceId,

@@ -75,6 +75,7 @@ function Standing({
     <Report
       {...common}
       line={standing.line}
+      multiline={standing.multiline}
       undo={undo && standing.leaving ? { ...undo, keyHint: undefined } : undo}
     >
       {standing.message}

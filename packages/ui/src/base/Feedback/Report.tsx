@@ -8,6 +8,8 @@ import "./report.css";
 interface ReportCommon {
   /** What happened, in four words or fewer. It ends in the dot. */
   children: string;
+  /** Give a long sentence the same measure as a detailed report. */
+  multiline?: boolean;
   /**
    * It is on its way out: it fades, then says so once. The fade is for the eye alone: the way back takes a
    * press, by a pointer and by the keys, until what holds the report takes it away.
@@ -94,6 +96,7 @@ export function Report(props: ReportProps) {
       aria-label={held ? undefined : props.kind === undefined && detail ? `${children}. ${detail}` : children}
       data-report-action={press ? "" : undefined}
       data-kind={props.kind ?? (detail ? "detail" : undefined)}
+      data-multiline={props.multiline ? "" : undefined}
       data-leaving={leaving ? "" : undefined}
     >
       {detail !== undefined ? (
@@ -104,7 +107,11 @@ export function Report(props: ReportProps) {
           {detail}
         </p>
       ) : (
-        <span className="oh-report-said" aria-hidden={held}>
+        <span
+          className="oh-report-said"
+          aria-hidden={held}
+          tabIndex={props.multiline && !held ? 0 : undefined}
+        >
           <EndDot kind="ink">{children}</EndDot>
         </span>
       )}

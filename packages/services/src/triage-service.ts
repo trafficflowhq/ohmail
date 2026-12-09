@@ -113,7 +113,7 @@ export class TriageService {
        * roles — one organized here, one on somebody's laptop — and this door's question is about
        * the message in front of it.
        */
-      await assertOrganizerRole(bridgeTx(tx), dialect(ctx.db), ctx.accountId, msg.mailboxId);
+      await assertOrganizerRole(bridgeTx(tx), dialect(ctx.db), ctx.accountId, msg.mailboxId, { requireOrganizerFolders: true });
       // THE STALE PRESS, before any write: a triage decided after this press stands, silent.
       // Only an aged press is compared; a fresher one lands in arrival order, stamped with its floor.
       const floor = ctx.pressFloor ?? null;

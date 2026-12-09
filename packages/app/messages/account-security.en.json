@@ -1,5 +1,6 @@
 {
   "accountSecurity": {
+    "authenticatorCodeMismatch": "That code didn’t match. Enter the current code from your authenticator app.",
     "codesSuperseded": "These recovery codes are no longer current.",
     "setupQr": "Authenticator setup QR code",
     "notRead": "Not read",

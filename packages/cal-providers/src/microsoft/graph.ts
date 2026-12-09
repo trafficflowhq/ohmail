@@ -14,6 +14,8 @@ export const MS_GRAPH_BASE = "https://graph.microsoft.com/v1.0";
 export const MS_SIGN_IN_HOST = "login.microsoftonline.com";
 /** The calendar's permission and the one that keeps a sign-in. Mail's permissions are another list and are not asked for here. */
 export const MS_GRAPH_CALENDAR_SCOPE = "Calendars.ReadWrite offline_access";
+export const MS_GRAPH_SHARED_CALENDAR_PERMISSION = "Calendars.ReadWrite.Shared";
+export const MS_GRAPH_SHARED_CALENDAR_SCOPE = `Calendars.ReadWrite ${MS_GRAPH_SHARED_CALENDAR_PERMISSION} offline_access`;
 
 export interface GraphBase {
   /** The base as it is written into an address: no slash at its end. */

@@ -36,11 +36,13 @@ import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import net from "node:net";
 import { ImapFlow } from "imapflow";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImapConnectionClosedError } from "@trafficflow/core/adapters/imap";
 import { createSidecar, fetchRefusal, type Sidecar } from "../src/engine.js";
 import { grantOrganizeConsent } from "./_consent.js";
 import { freshDataDir } from "./_datadir.js";
+import { flagState, folderState, mailboxes, messageBodies, messageInstances, messages } from "@trafficflow/db";
+import { eq } from "drizzle-orm";
 import { serviceUp } from "@trafficflow/db/testing";
 
 /** The compose fixture, by `phone-first-sync-unreadable.imap.test.ts`'s variables and reasoning. */
@@ -51,6 +53,7 @@ const SERVER_UP = serviceUp("greenmail", `${HOST}:${PORT}`).up;
 
 /** What the relay does with one client command. */
 type Verdict = "pass" | "refuse" | "kill";
+type RestrictedFolders = "missing" | "unselectable" | "filing-missing" | "filing-unselectable";
 
 interface Relay {
   port: number;
@@ -58,8 +61,13 @@ interface Relay {
   readonly refused: number;
   /** How many LOGINs crossed this relay. ONE across a whole arm is "the session was kept". */
   readonly logins: number;
+  readonly refusedCreates: number;
+  readonly metaAppends: number;
+  readonly hiddenRows: number;
+  readonly refusedSelections: readonly string[];
   /** Stop refusing. Live connections honour it on their next command. */
   relent(): void;
+  restrict(): void;
   close(): Promise<void>;
 }
 
@@ -79,11 +87,18 @@ interface Relay {
  */
 async function startRelay(
   target: { host: string; port: number },
-  opts: { status: "NO" | "BAD" } | { kill: true },
+  opts:
+    | { status: "NO" | "BAD" }
+    | { kill: true }
+    | { folders: RestrictedFolders; startOpen?: boolean; hideScreener?: boolean; selectReply?: string },
 ): Promise<Relay> {
-  let refusing = true;
+  let refusing = !("folders" in opts && opts.startOpen);
   let refused = 0;
   let logins = 0;
+  let refusedCreates = 0;
+  let metaAppends = 0;
+  let hiddenRows = 0;
+  const refusedSelections: string[] = [];
   const sockets = new Set<net.Socket>();
 
   const server = net.createServer((client) => {
@@ -95,7 +110,27 @@ async function startRelay(
     /** The folder this connection last SELECTed — the `ohmail/*` exemption is keyed on it. */
     let selected = "";
 
-    upstream.on("data", (chunk: Buffer) => { if (!client.destroyed) client.write(chunk); });
+    let serverPending = Buffer.alloc(0);
+    upstream.on("data", (chunk: Buffer) => {
+      if (client.destroyed) return;
+      if (!("folders" in opts && opts.hideScreener && refusing)) {
+        client.write(chunk);
+        return;
+      }
+      serverPending = Buffer.concat([serverPending, chunk]);
+      for (;;) {
+        const end = serverPending.indexOf("\r\n");
+        if (end === -1) return;
+        const raw = serverPending.subarray(0, end + 2);
+        serverPending = serverPending.subarray(end + 2);
+        const line = raw.toString("latin1");
+        if (/^\* (LIST|STATUS)\b/i.test(line) && /ohmail[./]Screener\b/i.test(line)) {
+          hiddenRows++;
+          continue;
+        }
+        client.write(raw);
+      }
+    });
     upstream.on("close", () => client.destroy());
     upstream.on("error", () => client.destroy());
     client.on("close", () => upstream.destroy());
@@ -122,14 +157,32 @@ async function startRelay(
         const tag = parts[0] ?? "";
         const verb = (parts[1] ?? "").toUpperCase();
         if (verb === "LOGIN" || verb === "AUTHENTICATE") logins += 1;
-        if (verb === "SELECT" || verb === "EXAMINE") {
-          selected = parts.slice(2).join(" ").replace(/^"|"$/g, "");
+        const selecting = verb === "SELECT" || verb === "EXAMINE";
+        const path = (parts[2] ?? "").replace(/^"|"$/g, "");
+        if (selecting) selected = path;
+        if (verb === "APPEND" && /^ohmail[./]_meta$/i.test(path)) metaAppends++;
+        if (refusing && "folders" in opts && /^ohmail[./]/i.test(path)) {
+          const isMeta = /[./]_meta$/i.test(path);
+          const missing = opts.folders === "missing" || (opts.folders === "filing-missing" && !isMeta);
+          const unselectable = opts.folders === "unselectable"
+            || (opts.folders === "filing-unselectable" && /[./]Screener$/i.test(path));
+          if (verb === "CREATE" && missing) {
+            refusedCreates++;
+            client.write(`${tag} NO invalid mailbox name: operation not allowed\r\n`);
+            continue;
+          }
+          if (selecting && (missing || unselectable)) {
+            refused++;
+            refusedSelections.push(path);
+            client.write(`${tag} ${opts.selectReply ?? "NO no such mailbox"}\r\n`);
+            continue;
+          }
         }
         const isFetch = verb === "FETCH"
           || (verb === "UID" && (parts[2] ?? "").toUpperCase() === "FETCH");
         const wantsContent = /\b(BODY|BODYSTRUCTURE|RFC822|ENVELOPE|BINARY)\b/i.test(line);
         const verdict: Verdict =
-          refusing && isFetch && wantsContent && !selected.toLowerCase().startsWith("ohmail")
+          refusing && !("folders" in opts) && isFetch && wantsContent && !selected.toLowerCase().startsWith("ohmail")
             ? ("kill" in opts ? "kill" : "refuse")
             : "pass";
         if (verdict === "kill") {
@@ -159,7 +212,12 @@ async function startRelay(
     port: addr.port,
     get refused() { return refused; },
     get logins() { return logins; },
+    get refusedCreates() { return refusedCreates; },
+    get metaAppends() { return metaAppends; },
+    get hiddenRows() { return hiddenRows; },
+    refusedSelections,
     relent() { refusing = false; },
+    restrict() { refusing = true; },
     close: async () => {
       for (const s of sockets) s.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -174,6 +232,7 @@ const running: Sidecar[] = [];
 const relays: Relay[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const s of running.splice(0)) await s.stop().catch(() => undefined);
   for (const r of relays.splice(0)) await r.close().catch(() => undefined);
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
@@ -183,14 +242,17 @@ afterEach(async () => {
 const freshUser = (): string => `t-${randomUUID()}@trafficflow.test`;
 
 /** Put N messages in the account's INBOX, over a plain IMAP client this file owns. */
-async function seedInbox(user: string, n: number): Promise<void> {
+async function seedInbox(user: string, n: number, folder = "INBOX"): Promise<void> {
   const client = new ImapFlow({
     host: HOST, port: PORT, secure: false, auth: { user, pass: "test" }, logger: false,
   });
   await client.connect();
   try {
+    if (folder !== "INBOX" && !(await client.list()).some(({ path }) => path === folder)) {
+      await client.mailboxCreate(folder);
+    }
     for (let i = 0; i < n; i++) {
-      await client.append("INBOX", Buffer.from([
+      await client.append(folder, Buffer.from([
         `From: sender${i} <sender${i}@example.test>`,
         `To: <${user}>`,
         `Subject: fixture message ${i}`,
@@ -204,6 +266,18 @@ async function seedInbox(user: string, n: number): Promise<void> {
     }
   } finally {
     await client.logout().catch(() => undefined);
+  }
+}
+
+async function inboxCount(user: string): Promise<number | undefined> {
+  const client = new ImapFlow({
+    host: HOST, port: PORT, secure: false, auth: { user, pass: "test" }, logger: false,
+  });
+  await client.connect();
+  try {
+    return (await client.status("INBOX", { messages: true })).messages;
+  } finally {
+    await client.logout();
   }
 }
 
@@ -256,6 +330,165 @@ async function startRecording(s: Sidecar): Promise<string | null> {
 describe.skipIf(!SERVER_UP)(
   `a refused FETCH is not an outage — needs IMAP on ${HOST}:${PORT}`,
   () => {
+    it.each(["missing", "unselectable", "filing-missing", "filing-unselectable"] as const)(
+      "keeps importing Inbox, Sent and personal mail when helper folders are %s",
+      async (folders) => {
+        const user = freshUser();
+        const time = Date.now.bind(Date);
+        let advance = 0;
+        vi.spyOn(Date, "now").mockImplementation(() => time() + advance);
+        const mailFolders = ["INBOX", "Personal", "Sent"];
+        for (const folder of mailFolders) await seedInbox(user, 1, folder);
+        const relay = await startRelay({ host: HOST, port: PORT }, { folders });
+        relays.push(relay);
+        const lines: Line[] = [];
+        const sidecar = await boot(user, relay.port, lines);
+        expect(await startRecording(sidecar)).toBeNull();
+        const mirrored = async () => (await sidecar.db.select({ folder: messageInstances.folder })
+          .from(messageInstances)).map(({ folder }) => folder).sort();
+        expect(await mirrored()).toEqual(mailFolders);
+        const refusalSince = sidecar.organizerState().unreadableSince;
+        const appendsAfterRefusal = relay.metaAppends;
+        expect(refusalSince).not.toBeNull();
+
+        for (const folder of mailFolders) await seedInbox(user, 1, folder);
+        await sidecar.syncUntilQuiet();
+        await sidecar.syncUntilQuiet();
+
+        const allMail = mailFolders.flatMap((folder) => [folder, folder]);
+        expect(await mirrored()).toEqual(allMail);
+        expect(await inboxCount(user)).toBe(2);
+        expect(connectionOf(sidecar).reachable).toBe(true);
+        expect(relay.logins).toBe(1);
+        expect(relay.metaAppends).toBe(appendsAfterRefusal);
+        expect(relay.refusedCreates).toBe(folders.endsWith("missing") ? 1 : 0);
+        expect(relay.refusedSelections).toEqual(folders === "unselectable" ? ["ohmail._meta"]
+          : folders === "filing-unselectable" ? ["ohmail.Screener"] : []);
+        expect(sidecar.organizerState()).toMatchObject({
+          organizing: false, unreadableReason: "organizer_folders_unavailable", unreadableSince: refusalSince,
+        });
+
+        relay.relent();
+        advance = 6 * 60_000;
+        await sidecar.syncUntilQuiet();
+        expect(sidecar.organizerState()).toMatchObject({ organizing: true, unreadableReason: null });
+        expect(relay.logins).toBe(1);
+        expect(await mirrored()).toEqual(allMail);
+      }, 180_000,
+    );
+
+    it("keeps the initial mirror and imports later mail when the metadata folder vanishes", async () => {
+      const user = freshUser();
+      await seedInbox(user, 1);
+      const relay = await startRelay({ host: HOST, port: PORT }, { folders: "missing", startOpen: true });
+      relays.push(relay);
+      const sidecar = await boot(user, relay.port, []);
+      expect(await startRecording(sidecar)).toBeNull();
+      expect(sidecar.organizerState().organizing).toBe(true);
+
+      const client = new ImapFlow({
+        host: HOST, port: PORT, secure: false, auth: { user, pass: "test" }, logger: false,
+      });
+      await client.connect();
+      try {
+        await client.mailboxDelete("ohmail._meta");
+      } finally {
+        await client.logout();
+      }
+      relay.restrict();
+      await seedInbox(user, 1);
+      await sidecar.syncUntilQuiet();
+      await sidecar.syncUntilQuiet();
+
+      expect(await sidecar.db.select({ id: messages.id }).from(messages)).toHaveLength(2);
+      expect(sidecar.organizerState().organizing).toBe(false);
+      expect(relay.refusedCreates).toBe(1);
+      expect(relay.logins).toBe(1);
+    }, 180_000);
+
+    it.each(["NO no such mailbox", "NO [NONEXISTENT] Folder unavailable", "NO [TRYCREATE] Folder unavailable"])(
+      "keeps a mirrored body if a message moves into an unreadable helper folder (%s)",
+      async (selectReply) => {
+        const user = freshUser();
+        await seedInbox(user, 1, "Personal");
+        const relay = await startRelay({ host: HOST, port: PORT }, {
+          folders: "filing-unselectable", startOpen: true, selectReply,
+        });
+        relays.push(relay);
+        const sidecar = await boot(user, relay.port, []);
+        expect(await startRecording(sidecar)).toBeNull();
+
+        relay.restrict();
+        const client = new ImapFlow({
+          host: HOST, port: PORT, secure: false, auth: { user, pass: "test" }, logger: false,
+        });
+        await client.connect();
+        try {
+          await client.mailboxOpen("Personal");
+          const uids = await client.search({ all: true }, { uid: true });
+          expect(uids).toHaveLength(1);
+          if (!uids) throw new Error("Could not list the seeded message");
+          expect(await client.messageMove(uids, "ohmail.Screener", { uid: true })).toBeTruthy();
+          await sidecar.syncUntilQuiet();
+          await sidecar.syncUntilQuiet();
+          expect((await client.list()).map(({ path }) => path)).toContain("ohmail.Screener");
+          await client.mailboxOpen("ohmail.Screener");
+          expect(await client.search({ all: true }, { uid: true })).toHaveLength(1);
+        } finally {
+          await client.logout();
+        }
+
+        expect(relay.logins).toBe(1);
+        expect(sidecar.organizerState()).toMatchObject({
+          organizing: false, unreadableReason: "organizer_folders_unavailable",
+        });
+        expect(await sidecar.db.select({ reason: mailboxes.syncBlockedReason }).from(mailboxes))
+          .toEqual([{ reason: "organizer_folders_unavailable" }]);
+        expect(relay.refusedSelections).toEqual(["ohmail.Screener"]);
+        expect(await sidecar.db.select({ deletedAt: messages.deletedAt }).from(messages)).toEqual([{ deletedAt: null }]);
+        expect(await sidecar.db.select({ text: messageBodies.text }).from(messageBodies))
+          .toEqual([{ text: expect.stringContaining("body 0") }]);
+      },
+      180_000,
+    );
+
+    it("keeps a mirrored body if a message moves into a helper hidden by the server", async () => {
+      const user = freshUser();
+      await seedInbox(user, 1, "Personal");
+      await seedInbox(user, 0, "ohmail.Screener");
+      const relay = await startRelay({ host: HOST, port: PORT }, { folders: "missing", hideScreener: true });
+      relays.push(relay);
+      const sidecar = await boot(user, relay.port, []);
+      expect(await startRecording(sidecar)).toBeNull();
+
+      expect(await sidecar.db.select({ deletedAt: messages.deletedAt }).from(messages)).toEqual([{ deletedAt: null }]);
+      const client = new ImapFlow({
+        host: HOST, port: PORT, secure: false, auth: { user, pass: "test" }, logger: false,
+      });
+      await client.connect();
+      try {
+        await client.mailboxOpen("Personal");
+        const uids = await client.search({ all: true }, { uid: true });
+        expect(uids).toHaveLength(1);
+        if (!uids) throw new Error("Could not list the seeded message");
+        expect(await client.messageMove(uids, "ohmail.Screener", { uid: true })).toBeTruthy();
+        await client.mailboxOpen("ohmail.Screener");
+        expect(await client.search({ all: true }, { uid: true })).toHaveLength(1);
+      } finally {
+        await client.logout();
+      }
+      await sidecar.syncUntilQuiet();
+      await sidecar.syncUntilQuiet();
+
+      expect(relay.hiddenRows).toBeGreaterThan(0);
+      expect(relay.refusedCreates).toBe(1);
+      expect(relay.logins).toBe(1);
+      const [row] = await sidecar.db.select({ deletedAt: messages.deletedAt }).from(messages);
+      const [body] = await sidecar.db.select({ text: messageBodies.text }).from(messageBodies);
+      expect({ live: row?.deletedAt === null, hasBody: body?.text?.includes("body 0") === true })
+        .toEqual({ live: true, hasBody: true });
+    }, 180_000);
+
     it("leaves the mailbox reachable, keeps the login, and says so once per attempt", async () => {
       const lines: Line[] = [];
       const user = freshUser();
@@ -425,4 +658,126 @@ describe("what counts as a refused FETCH", () => {
     expect(fetchRefusal(null)).toBeNull();
     expect(fetchRefusal(undefined)).toBeNull();
   });
+});
+
+describe.runIf(SERVER_UP)("file, read and trash when organizer folders are unavailable", () => {
+  it.each(["open", "missing", "filing-missing"] as const)(
+    "files only when it can organize and keeps syncing and marking mail read (%s)",
+    async (mode) => {
+      const time = Date.now.bind(Date);
+      let advance = 0;
+      vi.spyOn(Date, "now").mockImplementation(() => time() + advance);
+      const user = freshUser();
+      await seedInbox(user, 1);
+      await seedInbox(user, 1, "Personal");
+      await seedInbox(user, 0, "Filed");
+      await seedInbox(user, 0, "Trash");
+      const relay = await startRelay({ host: HOST, port: PORT }, {
+        folders: mode === "filing-missing" ? "filing-missing" : "missing",
+        startOpen: mode === "open",
+      });
+      relays.push(relay);
+      const sidecar = await boot(user, relay.port, []);
+      expect(await startRecording(sidecar)).toBeNull();
+      const mirrored = () => sidecar.db.select().from(messages);
+      const first = await mirrored();
+      expect(first).toHaveLength(2);
+      const placed = first.find((row) => (row.nativeLocator as { folder?: string } | null)?.folder === "Personal");
+      expect(placed).toBeDefined();
+      const id = placed!.id;
+
+      const press = (method: string, suffix = "", body?: object) => sidecar.handle(
+        new Request(`http://sidecar/messages/${id}${suffix}`, {
+          method,
+          headers: {
+            authorization: `Bearer ${sidecar.sessionToken}`,
+            "content-type": "application/json",
+            "idempotency-key": randomUUID(),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }),
+      );
+      const serverContents = async (folder: string) => {
+        const imap = new ImapFlow({
+          host: HOST, port: PORT, secure: false, auth: { user, pass: "test" }, logger: false,
+        });
+        await imap.connect();
+        try {
+          await imap.mailboxOpen(folder, { readOnly: true });
+          const uids = await imap.search({ all: true }, { uid: true });
+          const seen = await imap.search({ seen: true }, { uid: true });
+          return { total: uids ? uids.length : 0, seen: seen ? seen.length : 0 };
+        } finally {
+          await imap.logout();
+        }
+      };
+
+      await seedInbox(user, 1);
+      await sidecar.syncUntilQuiet();
+      const initialArrivals = (await mirrored()).length;
+      const file = await press("POST", "/move", { folder: "Filed" });
+      const fileStatus = file.status;
+      await sidecar.syncUntilQuiet();
+      const afterFile = {
+        source: await serverContents("Personal"),
+        filed: await serverContents("Filed"),
+      };
+      const readStatus = (await press("PATCH", "", { unread: false })).status;
+      await sidecar.syncUntilQuiet();
+      const afterRead = {
+        source: await serverContents("Personal"),
+        filed: await serverContents("Filed"),
+      };
+      const trash = await press("DELETE");
+      const trashStatus = trash.status;
+      await sidecar.syncUntilQuiet();
+      await seedInbox(user, 1);
+      await sidecar.syncUntilQuiet();
+      const [row] = await sidecar.db.select({ deletedAt: messages.deletedAt }).from(messages).where(eq(messages.id, id));
+      const [folder] = await sidecar.db.select({
+        desired: folderState.desiredFolder,
+        observed: folderState.observedFolder,
+      }).from(folderState).where(eq(folderState.messageId, id));
+      const [flag] = await sidecar.db.select({ seen: flagState.observedSeen }).from(flagState).where(eq(flagState.messageId, id));
+      const receipt = {
+        initialArrivals, finalArrivals: (await mirrored()).length,
+        fileStatus, readStatus, trashStatus, afterFile, afterRead,
+        afterTrash: {
+          source: await serverContents("Personal"),
+          filed: await serverContents("Filed"),
+          trash: await serverContents("Trash"),
+        },
+        hidden: row?.deletedAt != null, desired: folder?.desired, observed: folder?.observed,
+        seen: flag?.seen,
+        refusedCreates: relay.refusedCreates, refusedSelections: relay.refusedSelections.length, logins: relay.logins,
+      };
+      expect(initialArrivals).toBe(3);
+      expect(receipt.finalArrivals).toBe(4);
+      expect(relay.logins).toBe(1);
+      expect(readStatus).toBe(200);
+      expect(receipt.seen).toBe(true);
+      if (mode === "open") {
+        expect(afterFile).toMatchObject({ source: { total: 0 }, filed: { total: 1 } });
+        expect(receipt.afterTrash).toMatchObject({ filed: { total: 0 }, trash: { total: 1, seen: 1 } });
+      } else {
+        expect({
+          fileStatus, trashStatus, hidden: receipt.hidden, desired: receipt.desired,
+          observed: receipt.observed, server: receipt.afterTrash,
+        }).toEqual({
+          fileStatus: 409, trashStatus: 409, hidden: false, desired: "Personal",
+          observed: "Personal",
+          server: { source: { total: 1, seen: 1 }, filed: { total: 0, seen: 0 }, trash: { total: 0, seen: 0 } },
+        });
+        expect(await file.json()).toMatchObject({ error: { code: "organizer_folders_unavailable" } });
+        expect(await trash.json()).toMatchObject({ error: { code: "organizer_folders_unavailable" } });
+
+        relay.relent();
+        advance = 6 * 60_000;
+        await sidecar.syncUntilQuiet();
+        expect((await press("POST", "/move", { folder: "Filed" })).status).toBe(200);
+        await sidecar.syncUntilQuiet();
+        expect(await serverContents("Filed")).toEqual({ total: 1, seen: 1 });
+      }
+    }, 180_000,
+  );
 });

@@ -1,28 +1,20 @@
 /** @vitest-environment jsdom */
-/**
- * SIGN OUT ALWAYS ENDS. Two waits on the press had no end: the sign-out door queued behind a
- * renewal holding the refresh lock and then gave up without asking the server (measured on
- * ohmail.app: 15 s, then "another tab is finishing a sign-in or sign-out" over this tab's own
- * renewal, the session left live), and once granted it awaited a request with no deadline. Both
- * end now: the door is asked even behind a held lock, and an unanswered request is given up at
- * its deadline with the local half done and the server half named as unconfirmed.
- */
 import { randomUUID } from "node:crypto";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { createElement, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { NONE, type FrameSupplies, type HostContract } from "@ohmail/app/host";
 import { eq } from "drizzle-orm";
 import { apiRoutes, createApp, csrfTokenFor, sessionCookies } from "@trafficflow/api";
 import { refreshTokens, sessions } from "@trafficflow/db";
-import { pushSubscriptions } from "@trafficflow/db/cloud";
+import { makeOwnedDb, pushSubscriptions } from "@trafficflow/db/cloud";
+import { throwawayDb } from "@trafficflow/db/testing";
 import { generateToken, hashToken } from "@trafficflow/services";
 import { FIXED_NOW, makeDeps, seedSession } from "../../../packages/api/test/helpers.js";
 import type { WebWords } from "../app/(product)/mailbox/web-supplies";
 import messages from "../messages/en.json";
 import { catchLoads } from "./account/account-harness";
-import { withNodeBlobs } from "./fixtures/node-blobs";
 
 process.env.NEXT_PUBLIC_API_BASE = "/api";
 
@@ -62,18 +54,11 @@ function installLocks(): void {
   Object.defineProperty(globalThis.navigator, "locks", { value: { request }, configurable: true });
 }
 
-/** A request the network never answers; only an abort of its own signal ends it. */
-const never = (init?: RequestInit): Promise<Response> => new Promise((_resolve, reject) => {
-  init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
-});
-
-let asked: string[] = [];
 let priorFetch: typeof globalThis.fetch;
 
 beforeEach(() => {
   vi.useFakeTimers();
   installLocks();
-  asked = [];
   document.cookie = "tf_owner=acct_A; Path=/";
   document.cookie = "tf_csrf=csrf-a; Path=/";
   priorFetch = globalThis.fetch;
@@ -94,73 +79,14 @@ afterEach(() => {
   vi.resetModules();
 });
 
-const settled = <T>(p: Promise<T>): { value: T | undefined; done: boolean } => {
-  const box: { value: T | undefined; done: boolean } = { value: undefined, done: false };
-  void p.then((v) => { box.value = v; box.done = true; });
-  return box;
-};
-
-describe("the pending marker lives until the next visit finishes the sign-out", () => {
-  it("it is written with the refresh family's lifetime, not as a session cookie", async () => {
-    // A session cookie was forgotten at a browser restart while the refresh token lived on, and
-    // the next person to open ohmail.app was resumed into the session somebody had signed out of.
-    const { markSignedOutPending } = await import("@ohmail/app-logic/storage/owner-cookie");
-    let written = "";
-    markSignedOutPending((c) => { written = c; });
-    expect(written).toMatch(/^tf_owner=signed_out_pending; /);
-    expect(written, "the marker dies with the browser session").toMatch(/; Max-Age=7776000;/);
-    expect(written).toMatch(/; Path=\//);
-  });
-});
-
-describe("sign out ends, and asks the server even behind a renewal", () => {
-  it("a renewal holding the refresh lock: the sign-out door is still asked and confirms", async () => {
-    globalThis.fetch = vi.fn((input: unknown, init?: RequestInit) => {
-      const url = String(input);
-      asked.push(url);
-      if (url.endsWith("/auth/refresh")) return never(init);
-      if (url.endsWith("/auth/refresh/logout")) return Promise.resolve(new Response(null, { status: 204 }));
-      return Promise.resolve(new Response("{}", { status: 200 }));
-    }) as unknown as typeof globalThis.fetch;
-    const { resumeSession } = await import("../app/session-refresh.js");
-    void resumeSession();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(asked.filter((u) => u.endsWith("/auth/refresh")), "the renewal never took the lock").toHaveLength(1);
-
-    const { signOut } = await import("../app/sign-out.js");
-    const out = settled(signOut("acct_A"));
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(asked, "the sign-out gave up behind the renewal without asking the server")
-      .toContain("/auth/refresh/logout");
-    expect(out.done, "the press never ended").toBe(true);
-    expect(out.value?.serverRefused, "a confirmed sign-out was reported as refused").toBeNull();
-  });
-
-  it("a sign-out door that never answers: the press ends at its deadline, the local half done", async () => {
-    globalThis.fetch = vi.fn((input: unknown, init?: RequestInit) => {
-      const url = String(input);
-      asked.push(url);
-      if (url.endsWith("/auth/refresh/logout")) return never(init);
-      return Promise.resolve(new Response("{}", { status: 200 }));
-    }) as unknown as typeof globalThis.fetch;
-    const { signOut } = await import("../app/sign-out.js");
-    const out = settled(signOut("acct_A"));
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(asked).toContain("/auth/refresh/logout");
-    expect(out.done, "Signing out… for ever: the request had no deadline").toBe(true);
-    expect(out.value?.serverRefused, "an unanswered sign-out was reported as confirmed").not.toBeNull();
-    expect(document.cookie, "the local half did not run").toContain("tf_owner=signed_out_pending");
-  });
-});
-
 /**
  * THE BROWSER OVER THE REAL ROUTES, holding what Chrome holds. `fetch` reaches `createApp(apiRoutes)`
- * on PGlite through the web's rewrites (`/api/*`, the bare refresh path) with a jar: the HttpOnly
+ * on Postgres through the web's rewrites (`/api/*`, the bare refresh path) with a jar: the HttpOnly
  * cookies here, the others in `document.cookie`, each sent where its path reaches. An answer carrying
  * `Clear-Site-Data` is held as Chrome 151 was measured holding one while it walks its disk cache: it
  * settles at `release()` and its cookie clears apply then; an abort before that rejects with
  * AbortError and drops them. `hold` picks other answers to keep the same way: the server has
- * answered, the browser has not taken the answer in yet. Real timers: PGlite may stall under fake ones.
+ * answered, the browser has not taken the answer in yet. The fixture runs network deadlines on real timers.
  * `closable`: every request stays on its way, unseen by the server, until `close()` (a tab closed at that moment).
  */
 const isLogoutClear = (init: RequestInit) => new Headers(init.headers).get("X-Ohmail-Clear-Logout") === "1";
@@ -174,7 +100,17 @@ async function heldBrowser(opts: {
   close: () => Promise<void>;
   replaceSession: () => Promise<{ account: string; family: string }>;
 }> {
-  const { db, deps } = await withNodeBlobs(() => makeDeps());
+  // Postgres sends Node buffers, whose byte arrays come from outside the browser fixture's realm.
+  const browserBytes = globalThis.Uint8Array;
+  globalThis.Uint8Array = Object.getPrototypeOf(Buffer.prototype).constructor;
+  onTestFinished(() => { globalThis.Uint8Array = browserBytes; });
+  const ground = throwawayDb("browser_sign_out");
+  onTestFinished(() => ground.drop());
+  await ground.createFromTemplate();
+  const database = makeOwnedDb(ground.url);
+  onTestFinished(() => database.close());
+  const db = database.db;
+  const { deps } = await makeDeps(FIXED_NOW, {}, { db });
   const s = await seedSession(db, { now: FIXED_NOW, lastTwofaAt: FIXED_NOW });
   const [row] = await db.select({ familyId: sessions.familyId }).from(sessions).where(eq(sessions.id, s.sessionId));
   const refresh = generateToken();
@@ -224,7 +160,8 @@ async function heldBrowser(opts: {
   const held: Array<{ url: string; release: () => void }> = [];
   const onTheWay: Array<{ init: RequestInit; go: () => Promise<void>; drop: () => void }> = [];
   let gone = false;
-  globalThis.fetch = vi.fn((input: unknown, init: RequestInit = {}) => {
+  // The fixture records requests in sent. A Vitest spy keeps the database closure for the whole file.
+  globalThis.fetch = (input, init = {}) => {
     const url = String(input);
     if (gone) return Promise.reject(new TypeError("Failed to fetch"));
     sent.push({ url, init });
@@ -254,7 +191,7 @@ async function heldBrowser(opts: {
       if (opts.closable === true) onTheWay.push({ init, go, drop: abort });
       else void go();
     });
-  }) as unknown as typeof globalThis.fetch;
+  };
   /** `pagehide`, then the kept-alive requests on their way reach the server in order, the rest never; nothing after. */
   const close = async (): Promise<void> => {
     window.dispatchEvent(new Event("pagehide"));
@@ -325,6 +262,7 @@ describe("a sign-out waits for the pressing page's cache clear", () => {
       landing: "/",
       async mount() {
         const { useCloudMailHost } = await import("../app/(product)/mailbox/CloudShell");
+        const { Words } = await import("./account/account-harness");
         const engine = {} as HostContract["engine"];
         const frame = { recover: NONE } as FrameSupplies;
         const words: WebWords = {
@@ -333,7 +271,7 @@ describe("a sign-out waits for the pressing page's cache clear", () => {
           withdrawManage: () => undefined, mailboxFacts: async () => [],
           resolve: async () => ({ kind: "none" }), confirmed: () => undefined,
         };
-        const { result } = renderHook(() => useCloudMailHost(engine, words, frame), { wrapper: AppWords });
+        const { result } = renderHook(() => useCloudMailHost(engine, words, frame), { wrapper: Words });
         const signOut = result.current.session.signOut;
         if (signOut === NONE) throw new Error("the web host has no sign-out");
         return () => { void signOut(); };

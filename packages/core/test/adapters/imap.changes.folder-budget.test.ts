@@ -1,3 +1,4 @@
+import { ImapFlow } from "imapflow";
 import { describe, it, expect, afterEach } from "vitest";
 import { ImapAdapter, parseRef } from "../../src/adapters/imap.js";
 import type { ImapCursor } from "../../src/adapters/imap-types.js";
@@ -341,4 +342,42 @@ describe("first-import folder shares", () => {
       await adapter.close();
     }
   });
+});
+
+
+it.each(["exchange", "gmail"] as const)("keeps first-import shares on a live %s-shaped connection", async (provider) => {
+  const cfg = greenmailConfig();
+  const wire = new ImapFlow({ host: cfg.host, port: cfg.port, secure: cfg.secure, auth: cfg.auth as { user: string; pass: string }, logger: false });
+  const adapter = new ImapAdapter({
+    ...cfg, host: provider === "exchange" ? "outlook.office365.com" : "imap.gmail.com",
+  }, { client: wire, capabilityOverrides: { condstore: provider === "gmail" } });
+  try {
+    await wire.connect();
+    const populate = async (folder: string, total: number): Promise<void> => {
+      if (folder !== "INBOX") await wire.mailboxCreate(folder);
+      for (let uid = 1; uid <= total; uid++) {
+        await wire.append(folder, "Message-ID: <" + folder + "-" + uid + ">\r\nSubject: Fixture\r\n\r\nBody.\r\n");
+      }
+    };
+    await populate("INBOX", 640);
+    await populate("Sent", 40);
+    await populate("Label", 40);
+    await adapter.connect();
+    adapter.setFirstImportPending(true);
+    let cursor = coldCursor();
+    const limit = 30;
+    for (let turn = 0; turn < 3; turn++) {
+      const batch = await adapter.changesSince(cursor, { messages: limit, startHistorySweep: false });
+      const folders = batch.creates.map((entry) => entry.locator.folder);
+      expect(folders).toContain("INBOX");
+      expect(folders).toContain("Sent");
+      expect(folders).toContain("Label");
+      expect(folders.length).toBeLessThanOrEqual(limit);
+      expect(batch.creates.reduce((bytes, item) => bytes + (item.raw?.length ?? 0), 0)).toBeLessThanOrEqual(32 * MiB);
+      cursor = carry(cursor, batch);
+    }
+  } finally {
+    await adapter.close();
+    wire.close();
+  }
 });

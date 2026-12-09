@@ -38,7 +38,7 @@ import type { EntityReader } from "./store.js";
    taking the predicate from it would close an import cycle. */
 import { ownAddressKeys, senderKey } from "./own-address.js";
 import { zonedDayNumber, zonedFields } from "./zone.js";
-import { daysAgo, messageStamp, named } from "./stamp.js";
+import { daysAgo, messageStamp, messageStampWithBand, named } from "./stamp.js";
 import { storeInstantOf } from "./store-pages.js";
 import {
   FOLDER_OF_VIEW,
@@ -2020,7 +2020,7 @@ export function screenerSegments(
       if (!rep) continue;
       const gatePhysical = (rep.physicalFolder ?? rep.folder) === FOLDER_OF_VIEW.screener;
       const name = rep.from.name || rep.from.address;
-      const repDate = rep.date ? new Date(rep.date) : null;
+      const screened = segment === "screened_out" ? messageStampWithBand(rep, now, zone, locale) : null;
       const dto: ScreenerSenderDTO = {
         id: rep.id,
         segment,
@@ -2031,7 +2031,7 @@ export function screenerSegments(
            plus or catch-all address (`shell/mailbox-label.ts`, which resolves it). */
         mailboxId: rep.mailboxId,
         initial: (name.trim()[0] ?? "?").toUpperCase(),
-        time: messageDisplayTime(rep, now, zone, locale),
+        time: screened?.text ?? messageDisplayTime(rep, now, zone, locale),
         scope: "sender",
         // The advice on record, off the mirror's `screener_suggestion` rows — `/sync` carries
         // the narrow verdict since the 2026-09-18 reversal of "no model output in /sync".
@@ -2045,14 +2045,7 @@ export function screenerSegments(
         ...checkedOf(newestFirst),
         // Oldest first — the order every preview renders, and ALL of them.
         held: [...newestFirst].reverse().map((m) => heldOf(reader, m, now, locale, zone, day)),
-        /* THROUGH {@link messageStamp}, like every row stamp on this screen. It used to mint
-           `${day} ${month}` of its own, which is a FOURTH band: no clock for today, no weekday
-           inside this week, and no year for a sender screened out last year — so one Screener
-           could show two stamp vocabularies, and a shape change to the row stamp reached the
-           messages and not the senders. Same inputs, same function, one vocabulary. */
-        ...(segment === "screened_out" && repDate
-          ? { screenedOn: messageDisplayTime(rep, now, zone, locale) }
-          : {}),
+        ...(screened?.text ? { screenedOn: screened.text, screenedOnBand: screened.band } : {}),
         derived: true,
         gatePhysical,
         updatedAt: rep.updatedAt,

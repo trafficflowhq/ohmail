@@ -6,8 +6,18 @@ import type { JoinDoor, JoinState } from "./door.js";
 import { SETUP_STAGES, setupStageIndex } from "../setup-progress.js";
 import { WayButton } from "../stage/way.js";
 
-export function JoinSignIn({ door, join, size }: { door: JoinDoor; join: Text; size?: "l" }): ReactNode {
-  if (door.signedIn) return null;
+export function JoinSignIn({
+  door,
+  join,
+  size,
+  credentialForm = false,
+}: {
+  door: JoinDoor;
+  join: Text;
+  size?: "l";
+  credentialForm?: boolean;
+}): ReactNode {
+  if (door.signedIn && !credentialForm) return null;
   return (
     <WayButton way={door.signIn} kind="quiet" size={size}>
       {join("signIn")}

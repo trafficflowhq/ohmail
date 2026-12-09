@@ -196,6 +196,10 @@ export function RichEditor({
       content: richToHtml(value),
       editable,
       immediatelyRender: false,
+      /* A draft put back through the default parser collapses runs of spaces and strips a leading
+         one, so an indent the author typed inside a paragraph vanishes on reload. Parsing keeps the
+         spaces as written (line breaks still read as breaks), which is what a letter's lines are. */
+      parseOptions: DRAFT_PARSE_OPTIONS,
       editorProps: {
         handleScrollToSelection: revealWritingSelection,
         handleDOMEvents: {
@@ -236,7 +240,11 @@ export function RichEditor({
     if (incoming === emitted.current) return;
     if (incoming === (editor.isEmpty ? "" : editor.getHTML())) return;
     emitted.current = incoming;
-    editor.chain().setContent(incoming, { emitUpdate: false }).command(readParagraphsAsLines).run();
+    editor
+      .chain()
+      .setContent(incoming, { emitUpdate: false, parseOptions: DRAFT_PARSE_OPTIONS })
+      .command(readParagraphsAsLines)
+      .run();
     if (original.current !== null && historyIn(editor.state.doc) === undefined) {
       appendHistory(editor, original.current);
     }
@@ -275,6 +283,8 @@ export function RichEditor({
   );
 }
 
+const DRAFT_PARSE_OPTIONS = { preserveWhitespace: true } as const;
+
 function useEditorHandle(editor: Editor | null, asks: Set<() => void>) {
   return useMemo<EditorHandle | null>(
     () =>
@@ -288,7 +298,7 @@ function useEditorHandle(editor: Editor | null, asks: Set<() => void>) {
                 const history = historyIn(editor.state.doc);
                 editor
                   .chain()
-                  .setContent(richToHtml(text), { emitUpdate: true })
+                  .setContent(richToHtml(text), { emitUpdate: true, parseOptions: DRAFT_PARSE_OPTIONS })
                   .command(({ tr }) => {
                     if (history !== undefined) tr.insert(tr.doc.content.size, history.node);
                     return true;

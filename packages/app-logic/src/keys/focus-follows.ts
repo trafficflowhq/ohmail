@@ -10,6 +10,7 @@
  * Surfaces call {@link useFocusFollows}; the shell mounts {@link FocusFollows} once.
  */
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { enterInto, pressTargetOf, showing, tabbables, tryFocus } from "./focus-dom.js";
 import { KEY_WRITING } from "./keymap.js";
 import { pageModal } from "../session/modal-gate.js";
 import { queryAllVisible, queryVisible } from "../lists/visible-dom.js";
@@ -29,11 +30,6 @@ const PLACE = ".view, section.fr-list";
 const LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"]';
 /** The surfaces that own the page while they stand: nothing behind one may take focus. */
 const MODAL = '[aria-modal="true"], .reader';
-const TABBABLE = [
-  "a[href]", "button:not([disabled])", "input:not([disabled]):not([type=\"hidden\"])",
-  "select:not([disabled])", "textarea:not([disabled])", "[tabindex]", "[contenteditable=\"true\"]",
-].join(", ");
-
 /** Where somebody was: the control, the row it stood in and the rows either side, and the list. */
 interface Place {
   /** The frame this control belonged to. Its replacement is another host scope, even if row ids repeat. */
@@ -53,7 +49,11 @@ interface Place {
   parent: Place | null;
 }
 
-interface Surface { root: HTMLElement; opener: Place; seq: number }
+interface Surface {
+  root: HTMLElement;
+  opener: Place;
+  seq: number;
+}
 
 const open: Surface[] = [];
 let seq = 0;
@@ -71,48 +71,12 @@ let watching = 0;
 let waiting: { place: Place; timer: ReturnType<typeof setTimeout> } | null = null;
 const LIST_WAIT_MS = 1000;
 
-function showing(el: HTMLElement): boolean {
-  if (el.hidden || el.getAttribute("aria-hidden") === "true") return false;
-  const style = el.ownerDocument.defaultView?.getComputedStyle(el);
-  return !style || (style.display !== "none" && style.visibility !== "hidden");
-}
-
-function tabbables(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(TABBABLE)]
-    .filter((el) => el.tabIndex >= 0 && showing(el));
-}
-
-/* An app focus move never scrolls: a scroll it caused would read as the person's in the reader. */
-function tryFocus(el: HTMLElement | null | undefined): boolean {
-  if (!el || !el.isConnected) return false;
-  el.focus({ preventScroll: true });
-  return document.activeElement === el;
-}
-
-/** A control a person types or chooses in — it outranks a surface's declared entry. */
-const FIELD = 'input:not([type="button"]):not([type="submit"]), select, textarea, [contenteditable="true"]';
-
-/**
- * Into a surface: its first control, else the surface itself. A surface may name the control ↵
- * belongs to (`data-focus-entry`), and with no field before it focus lands there: a setup step
- * whose body had no control landed on its first one, "Start over", while "Open ohmail" wore the
- * ↵ badge, so ↵ started setup over.
- */
-function enterInto(root: HTMLElement, atRoot = false): boolean {
-  if (!atRoot) {
-    const stops = tabbables(root);
-    const entry = stops.findIndex((el) => el.hasAttribute("data-focus-entry"));
-    const field = stops.findIndex((el) => el.matches(FIELD));
-    if (entry >= 0 && (field < 0 || field > entry) && tryFocus(stops[entry])) return true;
-    if (tryFocus(stops[0])) return true;
-  }
-  if (!root.hasAttribute("tabindex")) root.setAttribute("tabindex", "-1");
-  return tryFocus(root);
-}
-
 function rowOf(el: HTMLElement): HTMLElement | null {
-  return el.closest<HTMLElement>(ITEM)
-    ?? el.closest(".row-slot, .oh-row-slot")?.querySelector<HTMLElement>(".row[data-id], .oh-row[data-id]") ?? null;
+  return (
+    el.closest<HTMLElement>(ITEM) ??
+    el.closest(".row-slot, .oh-row-slot")?.querySelector<HTMLElement>(".row[data-id], .oh-row[data-id]") ??
+    null
+  );
 }
 
 function rowById(id: string | null): HTMLElement | null {
@@ -125,6 +89,8 @@ function rowById(id: string | null): HTMLElement | null {
 
 /** The row the list's cursor is on: in a view of today's, or in a seated place's list. */
 function cursorRow(): HTMLElement | null {
+  // Keep the selector on one line for the source census.
+  // prettier-ignore
   return queryVisible<HTMLElement>(".view .row.sel, .view .oh-row[data-open], section.fr-list .oh-row[data-open]");
 }
 
@@ -144,12 +110,16 @@ function placeOf(target: Element | null): Place {
   if (row && list) {
     const rows = [...list.querySelectorAll<HTMLElement>(ITEM)];
     const at = rows.indexOf(row);
-    next = at >= 0 ? rows[at + 1] ?? null : null;
-    prev = at > 0 ? rows[at - 1] ?? null : null;
+    next = at >= 0 ? (rows[at + 1] ?? null) : null;
+    prev = at > 0 ? (rows[at - 1] ?? null) : null;
   }
   return {
     frame: el?.closest(".fr-root") ?? null,
-    el, row, list, next, prev,
+    el,
+    row,
+    list,
+    next,
+    prev,
     id: row?.dataset.id ?? null,
     nextId: next?.dataset.id ?? null,
     prevId: prev?.dataset.id ?? null,
@@ -159,8 +129,8 @@ function placeOf(target: Element | null): Place {
   };
 }
 
-function standingModal(): HTMLElement | null {
-  const all = [...document.querySelectorAll<HTMLElement>(MODAL)].filter(showing);
+function standingModal(page: Document): HTMLElement | null {
+  const all = [...page.querySelectorAll<HTMLElement>(MODAL)].filter(showing);
   return all[all.length - 1] ?? null;
 }
 
@@ -173,7 +143,9 @@ function chainOf(p: Place): Place[] {
 
 /** The list a return in a row goes back to is in the document: that row, the cursor's row, or a list's own stop. */
 function listStands(p: Place): boolean {
-  return chainOf(p).some((q) => rowById(q.id) !== null) || cursorRow() !== null || queryVisible(LIST_STOP) !== null;
+  return (
+    chainOf(p).some((q) => rowById(q.id) !== null) || cursorRow() !== null || queryVisible(LIST_STOP) !== null
+  );
 }
 
 function stopWaiting(): Place | null {
@@ -194,10 +166,12 @@ function stopWaiting(): Place | null {
 function land(p: Place, returnTo: boolean, wait = false): boolean {
   // A document whose root has unmounted has no body: there is nowhere left to put focus.
   if (document.body === null || (p.frame !== null && !p.frame.isConnected)) return false;
-  const modal = standingModal();
+  const modal = standingModal(document);
   const take = (el: HTMLElement | null | undefined): boolean =>
-    el != null && el.isConnected && (modal === null || modal.contains(el))
-    && (tryFocus(el) || tryFocus(tabbables(el)[0]));
+    el != null &&
+    el.isConnected &&
+    (modal === null || modal.contains(el)) &&
+    (tryFocus(el) || tryFocus(tabbables(el)[0]));
   const chain = chainOf(p);
   if (returnTo) {
     for (const q of chain) {
@@ -207,8 +181,10 @@ function land(p: Place, returnTo: boolean, wait = false): boolean {
       if (q.el !== null && q.el === q.row && cursor !== null && cursor !== q.el && take(cursor)) return true;
       if (take(q.el) || take(rowById(q.id))) return true;
     }
-  } else if (p.writing?.isConnected
-    && take(p.writing.querySelector<HTMLElement>('[contenteditable="true"]') ?? p.writing)) {
+  } else if (
+    p.writing?.isConnected &&
+    take(p.writing.querySelector<HTMLElement>('[contenteditable="true"]') ?? p.writing)
+  ) {
     /* A CONTROL TAKEN AWAY WHILE WRITING (a file's remove): the list's row would turn the next
        letter into a mailbox verb on the message being answered. */
     return true;
@@ -223,8 +199,14 @@ function land(p: Place, returnTo: boolean, wait = false): boolean {
     if (take(q.next) || take(rowById(q.nextId)) || take(q.prev) || take(rowById(q.prevId))) return true;
   }
   if (take(cursorRow()) || take(queryVisible<HTMLElement>(LIST_STOP))) return true;
-  if (returnTo && wait && modal === null && watching > 0 && !listStands(p)
-    && (chain.some((q) => q.row !== null) || queryVisible(PLACE) === null)) {
+  if (
+    returnTo &&
+    wait &&
+    modal === null &&
+    watching > 0 &&
+    !listStands(p) &&
+    (chain.some((q) => q.row !== null) || queryVisible(PLACE) === null)
+  ) {
     stopWaiting();
     waiting = {
       place: p,
@@ -268,40 +250,57 @@ export function useFocusFollows(ref: RefObject<HTMLElement | null>, opts: FocusF
   useCommitEffect(() => {
     const root = ref.current;
     if (!active || root === null) return undefined;
+    const page = root.ownerDocument;
     const pressed = lastPress?.el && !root.contains(lastPress.el) ? lastPress : null;
-    const surface: Surface = { root, opener: pressed ?? placeOf(document.activeElement), seq: ++seq };
+    const surface: Surface = { root, opener: pressed ?? placeOf(page.activeElement), seq: ++seq };
     open.push(surface);
     if (enter) {
       queueMicrotask(() => {
-        if (root.isConnected && !root.contains(document.activeElement)) enterInto(root, enter === "root");
+        if (root.isConnected && !root.contains(page.activeElement)) enterInto(root, enter === "root");
       });
     }
     const onTab = (e: KeyboardEvent): void => {
       if (e.key !== "Tab" || (!trap && root.getAttribute("aria-modal") !== "true")) return;
       e.preventDefault();
       const stops = tabbables(root);
-      if (stops.length === 0) { tryFocus(root); return; }
-      const at = stops.indexOf(document.activeElement as HTMLElement);
-      const to = e.shiftKey ? (at <= 0 ? stops.length - 1 : at - 1) : (at < 0 || at === stops.length - 1 ? 0 : at + 1);
+      if (stops.length === 0) {
+        tryFocus(root);
+        return;
+      }
+      const at = stops.indexOf(page.activeElement as HTMLElement);
+      const to = e.shiftKey
+        ? at <= 0
+          ? stops.length - 1
+          : at - 1
+        : at < 0 || at === stops.length - 1
+          ? 0
+          : at + 1;
       tryFocus(stops[to]);
     };
     const onEscape = (e: KeyboardEvent): void => {
       if (e.key !== "Escape" || e.defaultPrevented || !(e.target instanceof Node)) return;
       // Read at the press: a windowed list can remount the surface while it stays open.
-      if (!(ref.current ?? root).contains(e.target) && e.target !== surface.opener.el) return;
+      const surfaceRoot = ref.current ?? root;
+      // A tap on the backdrop can leave focus on the page root while the sheet stands.
+      const at = e.target === page.body ? page.activeElement : e.target;
+      if (at === null || at === page.body) {
+        if (standingModal(page) !== surfaceRoot) return;
+      } else if (!surfaceRoot.contains(at) && at !== surface.opener.el) {
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       escape.current?.();
     };
     root.addEventListener("keydown", onTab);
-    if (closes) document.addEventListener("keydown", onEscape, true);
+    if (closes) page.addEventListener("keydown", onEscape, true);
     return () => {
       root.removeEventListener("keydown", onTab);
-      if (closes) document.removeEventListener("keydown", onEscape, true);
+      if (closes) page.removeEventListener("keydown", onEscape, true);
       open.splice(open.indexOf(surface), 1);
       // Focus somebody moved elsewhere was moved on purpose; only a close that took it is answered.
-      const had = document.activeElement;
-      if (had !== null && had !== document.body && !root.contains(had)) return;
+      const had = page.activeElement;
+      if (had !== null && had !== page.body && !root.contains(had)) return;
       const closedAt = seq;
       returning += 1;
       queueMicrotask(() => {
@@ -331,8 +330,7 @@ export function FocusFollows(): null {
       if (e.key === "Tab") e.preventDefault();
     };
     const onPress = (e: Event): void => {
-      const target = e.target instanceof Element ? e.target.closest<HTMLElement>(TABBABLE) : null;
-      lastPress = placeOf(target);
+      lastPress = placeOf(pressTargetOf(e.target));
     };
     const onFocusIn = (e: FocusEvent): void => {
       lastFocus = e.target instanceof HTMLElement ? placeOf(e.target) : null;
@@ -340,8 +338,13 @@ export function FocusFollows(): null {
     const onFocusOut = (e: FocusEvent): void => {
       const left = e.target;
       queueMicrotask(() => {
-        if (lastFocus?.el === left && left instanceof HTMLElement && left.isConnected
-          && document.activeElement !== left) lastFocus = null;
+        if (
+          lastFocus?.el === left &&
+          left instanceof HTMLElement &&
+          left.isConnected &&
+          document.activeElement !== left
+        )
+          lastFocus = null;
       });
     };
     let restoreTimer: ReturnType<typeof setTimeout> | null = null;

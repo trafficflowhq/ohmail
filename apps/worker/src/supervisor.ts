@@ -546,7 +546,9 @@ export async function runWorkerSupervised(
     let closingDeadline: ReturnType<typeof setTimeout> | undefined;
     let rejectDeadline!: (err: Error) => void;
     const deadline = new Promise<never>((_, reject) => { rejectDeadline = reject; });
-    const overdue = setTimeout(() => rejectDeadline(new TakeoverTimeoutError()), takeoverDeadlineMs);
+    const began = performance.now();
+    const expire = () => rejectDeadline(new TakeoverTimeoutError());
+    let overdue = setTimeout(expire, takeoverDeadlineMs);
 
     const takeoverLost = (code: string): void => {
       if (!takingOver || !isLive() || lossCode !== null) return;
@@ -581,7 +583,15 @@ export async function runWorkerSupervised(
         const code = databaseAwayCodeOf(err);
         if (code !== null) takeoverLost(code);
       },
-      onInitialRoster: (startingWorker) => { if (isLive()) takingOverWorker = startingWorker; },
+      onInitialRoster: (startingWorker) => {
+        if (!isLive() || lossCode !== null) return;
+        takingOverWorker = startingWorker;
+        if (config.entitlements == null) return;
+        const rosterBudget = takeoverDeadlineMsOf(config, startingWorker.stats().expected);
+        if (rosterBudget <= takeoverDeadlineMs) return;
+        clearTimeout(overdue);
+        overdue = setTimeout(expire, Math.max(0, rosterBudget - (performance.now() - began)));
+      },
     });
     try {
       started = await Promise.race([starting, deadline]);

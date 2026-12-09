@@ -22,7 +22,7 @@
   .oh-report-said {
     min-width: 0;
   }
-  .oh-report:has(> .oh-button) .oh-report-said {
+  .oh-report:not([data-multiline]):has(> .oh-button) .oh-report-said {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -50,10 +50,22 @@
   }
 
   /* With a sentence: a block, not a pill, on the same ground in the same place. */
-  .oh-report:is([data-kind="why"], [data-kind="detail"]) {
+  .oh-report:is([data-kind="why"], [data-kind="detail"], [data-multiline]) {
     --oh-report-pad: var(--s3) var(--s2) var(--s3) var(--s5);
     flex-wrap: wrap;
     border-radius: var(--r-sheet);
+  }
+  .oh-report[data-multiline] .oh-report-said {
+    flex: 1 1 18em;
+    max-block-size: 18dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    hyphens: auto;
+    overflow-wrap: break-word;
+    text-wrap: pretty;
+  }
+  :root[data-device="phone"] .oh-report[data-multiline] .oh-report-said {
+    flex-basis: 100%;
   }
   .oh-report-why {
     flex: 1 1 0;
@@ -65,7 +77,7 @@
   .oh-report-verdict {
     font-weight: var(--w-bold);
   }
-  :root[data-device="phone"] .oh-report:is([data-kind="why"], [data-kind="detail"]) {
+  :root[data-device="phone"] .oh-report:is([data-kind="why"], [data-kind="detail"], [data-multiline]) {
     --oh-report-pad: var(--s4) var(--s3) var(--s4) var(--s5);
   }
 
@@ -73,7 +85,7 @@
     min-height: var(--h-m);
     box-shadow: none;
   }
-  :root[data-face="mono"] .oh-report:not(:is([data-kind="why"], [data-kind="detail"])) {
+  :root[data-face="mono"] .oh-report:not(:is([data-kind="why"], [data-kind="detail"], [data-multiline])) {
     --oh-report-pad: 0 var(--s2) 0 var(--s4);
   }
   :root[data-face="mono"] .oh-report .oh-key {

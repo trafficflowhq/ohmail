@@ -1,5 +1,6 @@
 {
   "accountSecurity": {
+    "authenticatorCodeMismatch": "Dieser Code stimmt nicht. Gib den aktuellen Code aus deiner Authenticator-App ein.",
     "codesSuperseded": "Diese Wiederherstellungscodes sind nicht mehr gültig.",
     "setupQr": "QR-Code zum Einrichten der Authenticator-App",
     "notRead": "Nicht gelesen",

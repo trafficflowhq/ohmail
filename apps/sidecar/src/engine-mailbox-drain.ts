@@ -275,6 +275,7 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
             // `organizing` is the gate's own answer for THIS pass, handed down rather than read
             // back off the engine, so a demotion or a promotion applies to the very next PASS.
             role: organizing ? "organizer" : "reader",
+            onOrganizerFoldersUnavailable: () => box.noteOrganizerFoldersUnavailable(box.organizer),
             // The FIRST cycle of a drain files pending moves before its folder walk, so a Move
             // rung by a press reaches the server first. Later cycles follow the previous tail.
             fileBeforeWalk: cycles === 0,
@@ -324,6 +325,7 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
                next cycle edge decides anything. */
             await scope.opened.endIngestPage?.();
           }
+          if (conn.organizerFoldersNeedCheck?.()) organizing = false;
           cycleMs.push(Date.now() - cycleStart);
           cycles++;
           const { hasBacklog, owesFiling, importIncomplete } = outcome;
@@ -613,6 +615,11 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
           writeDrainLine();
         }
         if (drained) scope.searchWarmup?.settled();
+        if (inboundDrained && box.organizerFolderBlockPending
+          && !conn.organizerFoldersNeedCheck?.() && box.organizer.unreadableSince === null) {
+          box.assertSameConnection(gen, conn);
+          await box.setOrganizerFolderBlock(null);
+        }
         return cycles;
       };
       /* THE STORE'S SENTENCE, SETTLED AT EVERY DRAIN'S END (both doors drain through here): a store

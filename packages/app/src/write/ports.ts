@@ -233,7 +233,8 @@ export interface Writing {
   readonly composeSaveRefused: boolean;
   /** The letter came back from the last session. */
   readonly composeResumed: boolean;
-  readonly restoreClosedCompose?: () => void;
+  /** A closed tab's letter waiting to be taken back: the press, and the subject of the letter it holds. */
+  readonly restoreClosedCompose?: { readonly restore: () => void; readonly subject: string | null };
   readonly restoreDeletedDraft?: () => void;
   readonly composeWaitNote: string | null;
   readonly composeCloseRefusal: string | null;

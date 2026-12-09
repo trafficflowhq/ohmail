@@ -6,15 +6,33 @@
  * and `canSend` — so the parsing is testable one row at a time and cannot drift into a second copy
  * of the send rule.
  */
-import type { ComposeAttachment, DraftReplyAlternate, EmailAddress, EngineDraft, EngineMutation } from "@ohmail/wire";
+import type {
+  ComposeAttachment,
+  DraftReplyAlternate,
+  EmailAddress,
+  EngineDraft,
+  EngineMutation,
+} from "@ohmail/wire";
 import type { SignatureState } from "@ohmail/client-engine";
 import { fnv1a, sendFingerprint } from "@ohmail/client-engine/send-fingerprint";
 import { sha256Hex } from "@trafficflow/core/diagnostics";
 import { draftForwardSourceTuples, draftRevisionInput } from "@trafficflow/core/outbound-text";
-import { durableRemove, durableSessionRemove, durableSessionSet, durableSet, localStorageDoor, onLocalStorageChanged } from "../storage/durable.js";
+import {
+  durableRemove,
+  durableSessionRemove,
+  durableSessionSet,
+  durableSet,
+  localStorageDoor,
+  onLocalStorageChanged,
+} from "../storage/durable.js";
 import { isDemoOwned, retiredSignOutStorageHeld } from "../storage/storage-owner.js";
 import { scopeSuffix, type StorageScope } from "../storage/scope.js";
-import { forwardSourceOf, forwardSourcesForSave, sourcesFromDraft, type ForwardSource } from "./forward-selection.js";
+import {
+  forwardSourceOf,
+  forwardSourcesForSave,
+  sourcesFromDraft,
+  type ForwardSource,
+} from "./forward-selection.js";
 import type { DraftVersions } from "./draft-reply-control.js";
 import { hasEditedQuotedHistory, isRichEmpty, type RichValue } from "./rich-text.js";
 
@@ -121,7 +139,14 @@ export interface ComposeFields {
 }
 
 export const EMPTY_COMPOSE: ComposeFields = {
-  to: "", cc: "", bcc: "", subject: "", body: "", html: "", fromMailboxId: null, attachments: [],
+  to: "",
+  cc: "",
+  bcc: "",
+  subject: "",
+  body: "",
+  html: "",
+  fromMailboxId: null,
+  attachments: [],
   forwardOf: null,
 };
 
@@ -160,13 +185,24 @@ export { receiveComposeWindowFiles } from "./compose-window-files.js";
 
 /** Seed a fresh compose unit before opening the window that owns it. */
 export function stageComposeWindowDraft(
-  scope: StorageScope, id: string, letter: { to: string[]; cc: string[]; bcc: string[]; subject: string; body: string },
+  scope: StorageScope,
+  id: string,
+  letter: { to: string[]; cc: string[]; bcc: string[]; subject: string; body: string },
 ): (() => void) | null {
   const key = `${COMPOSE_DRAFT_PREFIX}${scopeSuffix(scope)}.${id}`;
   const { to, cc, bcc, subject, body } = letter;
-  const fields = { ...EMPTY_COMPOSE, to: to.join(", "), cc: cc.join(", "), bcc: bcc.join(", "), subject, body };
+  const fields = {
+    ...EMPTY_COMPOSE,
+    to: to.join(", "),
+    cc: cc.join(", "),
+    bcc: bcc.join(", "),
+    subject,
+    body,
+  };
   if (durableSet(key, JSON.stringify(fields), "compose.draft") !== "stored") return null;
-  return () => { durableRemove(key, "compose.draft"); };
+  return () => {
+    durableRemove(key, "compose.draft");
+  };
 }
 
 export function composeDraftKey(owner: StorageScope): string {
@@ -217,7 +253,11 @@ export function composerId(): string {
  * carries the text and its identity together, so a refused close-time write leaves the original
  * keys intact. The old account-wide slot can still be read after an upgrade.
  */
-const unitPrefixes = (): readonly string[] => [COMPOSE_SESSION_PREFIX, COMPOSE_ROW_PREFIX, COMPOSE_DRAFT_PREFIX];
+const unitPrefixes = (): readonly string[] => [
+  COMPOSE_SESSION_PREFIX,
+  COMPOSE_ROW_PREFIX,
+  COMPOSE_DRAFT_PREFIX,
+];
 const UNIT_STORES = ["compose.session", "compose.row", "compose.draft"] as const;
 const unitKeys = (suffix: string): string[] => unitPrefixes().map((prefix) => prefix + suffix);
 const handoffPrefix = (owner: string): string => `${COMPOSE_DRAFT_PREFIX}${owner}:handoff:`;
@@ -231,7 +271,8 @@ export function onComposeStorageChanged(owner: StorageScope, check: () => void):
   const scope = scopeSuffix(owner);
   const base = COMPOSE_DRAFT_PREFIX + scope;
   const stop = onLocalStorageChanged((key) => {
-    if (key === null || key === base || key.startsWith(`${base}.`) || key.startsWith(handoffPrefix(scope))) check();
+    if (key === null || key === base || key.startsWith(`${base}.`) || key.startsWith(handoffPrefix(scope)))
+      check();
   });
   composeRemovals.addEventListener(scope, check);
   return () => {
@@ -276,17 +317,25 @@ function hasDraftVersionWords(versions: DraftVersions | undefined): boolean {
 }
 
 function hasRecoveryContent(raw: string | null | undefined): boolean {
-  try { return worthSaving(decodeComposeDraft(raw)); }
-  catch { return false; }
+  try {
+    return worthSaving(decodeComposeDraft(raw));
+  } catch {
+    return false;
+  }
 }
 
 function decodeUnit(raw: string | null): (string | null)[] | null {
   if (raw === null) return null;
   try {
     const unit: unknown = JSON.parse(raw);
-    return Array.isArray(unit) && unit.length === UNIT_STORES.length
-      && unit.every((value) => value === null || typeof value === "string") ? unit : null;
-  } catch { return null; }
+    return Array.isArray(unit) &&
+      unit.length === UNIT_STORES.length &&
+      unit.every((value) => value === null || typeof value === "string")
+      ? unit
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function detachedUnit(owner: StorageScope): (string | null)[] | null {
@@ -314,11 +363,18 @@ export function storedComposeDraft(owner: StorageScope): boolean {
 
 function updateComposeBuffer(owner: StorageScope, update: (raw: string) => string): void {
   try {
-    if (updateDetachedUnit(owner, (unit) => { if (unit[2] != null) unit[2] = update(unit[2]); })) return;
+    if (
+      updateDetachedUnit(owner, (unit) => {
+        if (unit[2] != null) unit[2] = update(unit[2]);
+      })
+    )
+      return;
     const key = composeDraftKey(owner);
     const raw = window.localStorage.getItem(key);
     if (raw) durableSet(key, update(raw), "compose.draft");
-  } catch { /* the marker stays in this page's memory */ }
+  } catch {
+    /* the marker stays in this page's memory */
+  }
 }
 
 function storeUnitPart(key: string, value: string | null, index: number): boolean {
@@ -327,7 +383,11 @@ function storeUnitPart(key: string, value: string | null, index: number): boolea
 }
 
 /** Write the identity before the text, and put back any parts we changed on a refusal. */
-function acceptUnit(to: readonly string[], unit: readonly (string | null)[], consume: () => boolean): boolean {
+function acceptUnit(
+  to: readonly string[],
+  unit: readonly (string | null)[],
+  consume: () => boolean,
+): boolean {
   const previous = readUnit(to);
   const written: number[] = [];
   for (let i = 0; i < to.length; i += 1) {
@@ -379,12 +439,18 @@ function removeUnit(keys: readonly string[], unit: readonly (string | null)[]): 
   return true;
 }
 
-type OfferComposer = (restore: () => boolean, available: () => boolean, read: () => (string | null)[] | null) => void;
+type OfferComposer = (
+  restore: () => boolean,
+  available: () => boolean,
+  read: () => (string | null)[] | null,
+) => void;
 type RestoreOffer = {
   restore: () => Promise<boolean>;
   available: () => boolean;
   draftId: () => string | null;
   savedIn: (row: EngineDraft) => boolean;
+  /** The subject of the letter this offer holds, so the notice can name it; empty: no subject. */
+  subject: () => string | null;
 };
 
 type ClosedCompose = { key: string; raw: string; unit: (string | null)[]; ownTab: boolean };
@@ -393,11 +459,20 @@ function closedVersion({ unit }: ClosedCompose) {
   const [, row, raw] = unit;
   if (!row || !raw) return null;
   const { holds } = JSON.parse(raw) as { holds?: Partial<ComposeRowHolds> };
-  if (holds?.row !== row || typeof holds.rev !== "string" || !holds.rev
-    || typeof holds.sig !== "string" || holds.gone) return null;
+  if (
+    holds?.row !== row ||
+    typeof holds.rev !== "string" ||
+    !holds.rev ||
+    typeof holds.sig !== "string" ||
+    holds.gone
+  )
+    return null;
   const fields = decodeComposeDraft(raw);
-  const edited = holds.sig !== holdsSig(fields) || holds.pending !== undefined || hasComposeRecoveryDetails(fields)
-    || (holds.fromMailboxId !== undefined && holds.fromMailboxId !== fields.fromMailboxId);
+  const edited =
+    holds.sig !== holdsSig(fields) ||
+    holds.pending !== undefined ||
+    hasComposeRecoveryDetails(fields) ||
+    (holds.fromMailboxId !== undefined && holds.fromMailboxId !== fields.fromMailboxId);
   // Older markers lack the From choice. Their matching text can rank the copies,
   // but only the full saved proof lets recovery remove a duplicate.
   const saved = !edited && matchesSavedMarker(fields, holds, { id: row, contentRevision: holds.rev });
@@ -437,7 +512,11 @@ export function recoverClosedComposeRow(
   const scope = scopeSuffix(owner);
   const prefix = handoffPrefix(scope) + (source === "detached" ? DETACHED_COMPOSER : "");
   let hasHandoffs = false;
-  try { hasHandoffs = composerKeys(prefix).length > 0; } catch { /* Storage refused. */ }
+  try {
+    hasHandoffs = composerKeys(prefix).length > 0;
+  } catch {
+    /* Storage refused. */
+  }
   if (!hasHandoffs) {
     if (stillCurrent()) open(null);
     return;
@@ -447,18 +526,27 @@ export function recoverClosedComposeRow(
     ran = true;
     if (!stillCurrent()) return;
     let recovered = null;
-    try { recovered = takeClosedComposeRow(scope, row, prefix); } catch { /* A refused jar leaves the closed copy alone. */ }
+    try {
+      recovered = takeClosedComposeRow(scope, row, prefix);
+    } catch {
+      /* A refused jar leaves the closed copy alone. */
+    }
     open(recovered);
   };
   const locks = composerLocks();
   if (locks === null) recover();
-  else void locks.request(RECOVERY_LOCK, {}, recover).catch(() => {
-    if (!ran && stillCurrent()) open(null);
-  });
+  else
+    void locks.request(RECOVERY_LOCK, {}, recover).catch(() => {
+      if (!ran && stillCurrent()) open(null);
+    });
 }
 
 function adoptClosedComposer(
-  owner: string, own: readonly string[], live?: ReadonlySet<string>, offer?: OfferComposer, ownOnly = false,
+  owner: string,
+  own: readonly string[],
+  live?: ReadonlySet<string>,
+  offer?: OfferComposer,
+  ownOnly = false,
 ): boolean {
   const prefix = handoffPrefix(owner);
   const mine = prefix + composerId();
@@ -483,17 +571,25 @@ function adoptClosedComposer(
     // A fresh tab should recover edits made against the same saved revision before an
     // untouched copy of it. A reload still takes its own tab's work first.
     const version = closedVersion(first);
-    const siblings = version === null ? [] : candidates.filter((candidate) => candidate.unit[1] === version.row)
-      .map((candidate) => ({ candidate, version: closedVersion(candidate) }))
-      .filter((copy) => copy.version?.revision === version.revision);
-    const changed = !first.ownTab && version?.edited === false
-      ? siblings.find((copy) => copy.version?.edited === true)
-      : undefined;
+    const siblings =
+      version === null
+        ? []
+        : candidates
+            .filter((candidate) => candidate.unit[1] === version.row)
+            .map((candidate) => ({ candidate, version: closedVersion(candidate) }))
+            .filter((copy) => copy.version?.revision === version.revision);
+    const changed =
+      !first.ownTab && version?.edited === false
+        ? siblings.find((copy) => copy.version?.edited === true)
+        : undefined;
     const selected = changed?.candidate ?? first;
     const recoveringEdits = changed !== undefined || version?.edited === true;
     const take = (unit: (string | null)[], raw: string): boolean => {
-      const accepted = acceptUnit(own, unit, () =>
-        handoffs.get(selected.key) === raw && handoffs.remove(selected.key) === "stored");
+      const accepted = acceptUnit(
+        own,
+        unit,
+        () => handoffs.get(selected.key) === raw && handoffs.remove(selected.key) === "stored",
+      );
       if (accepted && recoveringEdits && selected.raw === raw) {
         // These copies hold only the base revision of the edits just recovered.
         for (const copy of siblings) {
@@ -505,16 +601,26 @@ function adoptClosedComposer(
       return accepted;
     };
     if (offer && !selected.ownTab) {
-      offer(() => {
-        const current = handoffs.get(selected.key);
-        const left = decodeUnit(current);
-        if (current === null || holdsMessage(readUnit(own)) || left === null || left[0] !== selected.unit[0]
-          || !hasRecoveryContent(left[2])) return false;
-        return take(left, current);
-      }, () => {
-        const left = decodeUnit(handoffs.get(selected.key));
-        return left !== null && left[0] === selected.unit[0] && hasRecoveryContent(left[2]);
-      }, () => decodeUnit(handoffs.get(selected.key)));
+      offer(
+        () => {
+          const current = handoffs.get(selected.key);
+          const left = decodeUnit(current);
+          if (
+            current === null ||
+            holdsMessage(readUnit(own)) ||
+            left === null ||
+            left[0] !== selected.unit[0] ||
+            !hasRecoveryContent(left[2])
+          )
+            return false;
+          return take(left, current);
+        },
+        () => {
+          const left = decodeUnit(handoffs.get(selected.key));
+          return left !== null && left[0] === selected.unit[0] && hasRecoveryContent(left[2]);
+        },
+        () => decodeUnit(handoffs.get(selected.key)),
+      );
       return true;
     }
     const accepted = take(selected.unit, selected.raw);
@@ -544,7 +650,9 @@ function adoptHandoff(owner: StorageScope): void {
   try {
     const own = unitKeys(`${o}.${composerId()}`);
     if (!holdsMessage(readUnit(own))) adoptClosedComposer(o, own, undefined, undefined, isolatedComposer);
-  } catch { /* the browser can refuse storage reads */ }
+  } catch {
+    /* the browser can refuse storage reads */
+  }
 }
 
 /** A closing tab leaves its message for the next composer; a page kept for back/forward does not. */
@@ -570,7 +678,9 @@ export function handOffComposer(): void {
       detachedUnits.set(owner, key);
       keys.forEach((part, index) => storeUnitPart(part, null, index));
     }
-  } catch { /* the browser can refuse storage reads */ }
+  } catch {
+    /* the browser can refuse storage reads */
+  }
 }
 
 function armHandoff(): void {
@@ -594,7 +704,9 @@ function armHandoff(): void {
  */
 interface ComposerLocks {
   request(
-    name: string, opts: { ifAvailable?: boolean; signal?: AbortSignal }, cb: (lock: unknown) => unknown,
+    name: string,
+    opts: { ifAvailable?: boolean; signal?: AbortSignal },
+    cb: (lock: unknown) => unknown,
   ): Promise<unknown>;
   query(): Promise<{ held?: ReadonlyArray<{ name?: string }>; pending?: ReadonlyArray<{ name?: string }> }>;
 }
@@ -635,8 +747,10 @@ export function composerLocks(): ComposerLocks | null {
   if ((hostComposer !== null && !isolatedComposer) || typeof navigator === "undefined") return null;
   try {
     const l = (navigator as { locks?: Partial<ComposerLocks> }).locks;
-    return typeof l?.request === "function" && typeof l.query === "function" ? l as ComposerLocks : null;
-  } catch { return null; }
+    return typeof l?.request === "function" && typeof l.query === "function" ? (l as ComposerLocks) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Take the id's lock at once, or (`waitMs`) wait that long for a leaving page to let it go. */
@@ -650,23 +764,34 @@ function holdComposer(locks: ComposerLocks, id: string, waitMs = 0): Promise<"he
       clearTimeout(timer);
       resolve(v);
     };
-    const timer = setTimeout(() => {
-      abort?.abort();
-      settle(abort === null ? "unknown" : "taken");
-    }, abort === null ? LOCK_ANSWER_MS : waitMs);
+    const timer = setTimeout(
+      () => {
+        abort?.abort();
+        settle(abort === null ? "unknown" : "taken");
+      },
+      abort === null ? LOCK_ANSWER_MS : waitMs,
+    );
     try {
-      locks.request(composerLockName(id), abort === null ? { ifAvailable: true } : { signal: abort.signal }, (lock) => {
-        // A grant arriving after the answer was given is let go at once: this page took another id.
-        if (done || lock === null) {
-          settle("taken");
-          return undefined;
-        }
-        settle("held");
-        return new Promise<never>(() => {});
-      }).catch((err: unknown) => {
-        settle((err as { name?: unknown } | null)?.name === "AbortError" ? "taken" : "unknown");
-      });
-    } catch { settle("unknown"); }
+      locks
+        .request(
+          composerLockName(id),
+          abort === null ? { ifAvailable: true } : { signal: abort.signal },
+          (lock) => {
+            // A grant arriving after the answer was given is let go at once: this page took another id.
+            if (done || lock === null) {
+              settle("taken");
+              return undefined;
+            }
+            settle("held");
+            return new Promise<never>(() => {});
+          },
+        )
+        .catch((err: unknown) => {
+          settle((err as { name?: unknown } | null)?.name === "AbortError" ? "taken" : "unknown");
+        });
+    } catch {
+      settle("unknown");
+    }
   });
 }
 
@@ -675,7 +800,11 @@ function claimComposer(locks: ComposerLocks): Promise<void> {
     try {
       const id = composerId();
       let left: string | null = null;
-      try { left = window.sessionStorage.getItem(COMPOSER_LEFT_KEY); } catch { /* no jar, no reload */ }
+      try {
+        left = window.sessionStorage.getItem(COMPOSER_LEFT_KEY);
+      } catch {
+        /* no jar, no reload */
+      }
       let got = await holdComposer(locks, id, left === id ? LEFT_LOCK_WAIT_MS : 0);
       if (got === "taken") {
         // A live page holds this id: this page is its duplicate, and takes its own.
@@ -693,8 +822,11 @@ function claimComposer(locks: ComposerLocks): Promise<void> {
 }
 
 const writtenUnderLock = (raw: string | null): boolean => {
-  try { return (JSON.parse(raw ?? "null") as { locked?: unknown } | null)?.locked === true; }
-  catch { return false; }
+  try {
+    return (JSON.parse(raw ?? "null") as { locked?: unknown } | null)?.locked === true;
+  } catch {
+    return false;
+  }
 };
 
 /** ONE dead tab's unit for this owner, into this composer — serialized across tabs by a lock. */
@@ -725,22 +857,38 @@ function recoverOrphan(locks: ComposerLocks, owner: string, offer?: OfferCompose
         }
         if (offer) {
           const [session] = unit;
-          offer(() => {
-            const left = readUnit(from);
-            return !holdsMessage(readUnit(own)) && left[0] === session && hasRecoveryContent(left[2]) && moveUnit(from, own, left);
-          }, () => {
-            const left = readUnit(from);
-            return left[0] === session && hasRecoveryContent(left[2]);
-          }, () => readUnit(from));
+          offer(
+            () => {
+              const left = readUnit(from);
+              return (
+                !holdsMessage(readUnit(own)) &&
+                left[0] === session &&
+                hasRecoveryContent(left[2]) &&
+                moveUnit(from, own, left)
+              );
+            },
+            () => {
+              const left = readUnit(from);
+              return left[0] === session && hasRecoveryContent(left[2]);
+            },
+            () => readUnit(from),
+          );
           return false;
         }
         return moveUnit(from, own, unit);
       }
-    } catch { /* a refused jar or manager: nothing is recovered */ }
+    } catch {
+      /* a refused jar or manager: nothing is recovered */
+    }
     return false;
   };
   const asked = (locks.request(RECOVERY_LOCK, {}, run) as Promise<boolean>).catch(() => false);
-  const bound = new Promise<boolean>((r) => { setTimeout(() => { late = true; r(false); }, LOCK_ANSWER_MS); });
+  const bound = new Promise<boolean>((r) => {
+    setTimeout(() => {
+      late = true;
+      r(false);
+    }, LOCK_ANSWER_MS);
+  });
   return Promise.race([asked, bound]);
 }
 
@@ -752,7 +900,9 @@ function recoverOrphan(locks: ComposerLocks, owner: string, offer?: OfferCompose
  * stays where it was until the action takes it, under the same lock as automatic recovery.
  */
 export function whenComposerReady(
-  ready: () => void, owner: StorageScope, offer?: (restore: RestoreOffer) => void,
+  ready: () => void,
+  owner: StorageScope,
+  offer?: (restore: RestoreOffer) => void,
 ): () => void {
   const locks = composerLocks();
   if (locks === null) {
@@ -763,46 +913,77 @@ export function whenComposerReady(
   if (isolatedComposer) {
     armHandoff();
     let live = true;
-    void claimComposer(locks).then(() => { if (live) ready(); });
-    return () => { live = false; };
+    void claimComposer(locks).then(() => {
+      if (live) ready();
+    });
+    return () => {
+      live = false;
+    };
   }
   let r = recoveries.get(o);
   if (r === undefined) {
-    const defer: OfferComposer | undefined = offer && ((restore, available, read) => {
-      recoveryOffers.set(o, {
-        available: () => { try { return available(); } catch { return false; } },
-        draftId: () => read()?.[1] ?? null,
-        savedIn: (row) => {
-          try {
-            const unit = read();
-            if (unit?.[1] !== row.id || !unit[2]) return false;
-            const { holds, creates, locked } = JSON.parse(unit[2]) as {
-              holds?: Partial<ComposeRowHolds>; creates?: string[]; locked?: boolean;
-            };
-            let closedHandoff = false;
-            if (locked === true) {
-              const prefix = handoffPrefix(o);
-              closedHandoff = composerKeys(prefix).some((key) => {
-                const candidate = decodeUnit(handoffs.get(key));
-                return candidate?.[0] === unit[0] && candidate?.[1] === unit[1];
-              });
+    const defer: OfferComposer | undefined =
+      offer &&
+      ((restore, available, read) => {
+        recoveryOffers.set(o, {
+          available: () => {
+            try {
+              return available();
+            } catch {
+              return false;
             }
-            return !closedHandoff && !creates?.length && composeBufferMatchesRevision(decodeComposeDraft(unit[2]), holds, row);
-          } catch { return false; }
-        },
-        restore: async () => {
-          try {
-            const restored = await locks.request(RECOVERY_LOCK, {}, restore) === true;
-            if (restored) recoveryOffers.delete(o);
-            return restored;
-          } catch { return false; }
-        },
+          },
+          draftId: () => read()?.[1] ?? null,
+          subject: () => {
+            try {
+              return decodeComposeDraft(read()?.[2]).subject || null;
+            } catch {
+              return null;
+            }
+          },
+          savedIn: (row) => {
+            try {
+              const unit = read();
+              if (unit?.[1] !== row.id || !unit[2]) return false;
+              const { holds, creates, locked } = JSON.parse(unit[2]) as {
+                holds?: Partial<ComposeRowHolds>;
+                creates?: string[];
+                locked?: boolean;
+              };
+              let closedHandoff = false;
+              if (locked === true) {
+                const prefix = handoffPrefix(o);
+                closedHandoff = composerKeys(prefix).some((key) => {
+                  const candidate = decodeUnit(handoffs.get(key));
+                  return candidate?.[0] === unit[0] && candidate?.[1] === unit[1];
+                });
+              }
+              return (
+                !closedHandoff &&
+                !creates?.length &&
+                composeBufferMatchesRevision(decodeComposeDraft(unit[2]), holds, row)
+              );
+            } catch {
+              return false;
+            }
+          },
+          restore: async () => {
+            try {
+              const restored = (await locks.request(RECOVERY_LOCK, {}, restore)) === true;
+              if (restored) recoveryOffers.delete(o);
+              return restored;
+            } catch {
+              return false;
+            }
+          },
+        });
       });
-    });
-    r = claimComposer(locks).then(() => recoverOrphan(locks, o, defer)).then((got) => {
-      if (got) unannounced.add(o);
-      return got;
-    });
+    r = claimComposer(locks)
+      .then(() => recoverOrphan(locks, o, defer))
+      .then((got) => {
+        if (got) unannounced.add(o);
+        return got;
+      });
     recoveries.set(o, r);
   }
   let live = true;
@@ -814,7 +995,9 @@ export function whenComposerReady(
       if (restore?.available()) offer?.(restore);
     }
   });
-  return () => { live = false; };
+  return () => {
+    live = false;
+  };
 }
 
 /** Did this composer take a dead tab's message? `true` once, for the one sentence that says so. */
@@ -856,7 +1039,9 @@ export function readComposeDraft(scope: StorageScope): ComposeFields {
   adoptHandoff(scope);
   const key = composeDraftKey(scope);
   try {
-    const raw = detachedUnits.has(scopeSuffix(scope)) ? detachedUnit(scope)?.[2] : window.localStorage.getItem(key);
+    const raw = detachedUnits.has(scopeSuffix(scope))
+      ? detachedUnit(scope)?.[2]
+      : window.localStorage.getItem(key);
     return decodeComposeDraft(raw);
   } catch {
     // Blocked storage, or a value some earlier version wrote in another shape. Either way an
@@ -867,7 +1052,11 @@ export function readComposeDraft(scope: StorageScope): ComposeFields {
 
 function readDraftVersion(value: Partial<RichValue> | undefined): RichValue | undefined {
   if (typeof value?.text !== "string" || typeof value.html !== "string") return undefined;
-  return { text: value.text, html: value.html, ...(typeof value.aiDraft === "boolean" ? { aiDraft: value.aiDraft } : {}) };
+  return {
+    text: value.text,
+    html: value.html,
+    ...(typeof value.aiDraft === "boolean" ? { aiDraft: value.aiDraft } : {}),
+  };
 }
 
 function readDraftVersions(value: Partial<DraftVersions> | undefined): DraftVersions | undefined {
@@ -877,23 +1066,32 @@ function readDraftVersions(value: Partial<DraftVersions> | undefined): DraftVers
   return yours && draft ? { yours, draft, shown: value.shown } : undefined;
 }
 
-export type ComposeDraftRecovery = Pick<ComposeFields, "draftVersions" | "missingAttachmentNames" | "holdMissingAttachments" | "aiDraft">;
+export type ComposeDraftRecovery = Pick<
+  ComposeFields,
+  "draftVersions" | "missingAttachmentNames" | "holdMissingAttachments" | "aiDraft"
+>;
 
-export function readComposeDraftRecovery(value: ComposeDraftRecovery | undefined): ComposeDraftRecovery | undefined {
+export function readComposeDraftRecovery(
+  value: ComposeDraftRecovery | undefined,
+): ComposeDraftRecovery | undefined {
   const draftVersions = readDraftVersions(value?.draftVersions);
   const names = Array.isArray(value?.missingAttachmentNames)
     ? value.missingAttachmentNames.filter((name) => typeof name === "string" && name !== "")
     : [];
   if (!draftVersions && names.length === 0) return undefined;
   return {
-    ...(draftVersions ? { draftVersions, aiDraft: typeof value?.aiDraft === "boolean" ? value.aiDraft : undefined } : {}),
+    ...(draftVersions
+      ? { draftVersions, aiDraft: typeof value?.aiDraft === "boolean" ? value.aiDraft : undefined }
+      : {}),
     ...(names.length ? { missingAttachmentNames: names } : {}),
-    ...(names.length && value?.holdMissingAttachments === true ? { holdMissingAttachments: true as const } : {}),
+    ...(names.length && value?.holdMissingAttachments === true
+      ? { holdMissingAttachments: true as const }
+      : {}),
   };
 }
 
 export function requiredMissingAttachments(fields: ComposeFields): readonly string[] {
-  return fields.holdMissingAttachments ? fields.missingAttachmentNames ?? [] : [];
+  return fields.holdMissingAttachments ? (fields.missingAttachmentNames ?? []) : [];
 }
 
 /** Picked file bytes stay in memory. Forwarded originals can be read again from their references. */
@@ -923,26 +1121,28 @@ function decodeComposeDraft(raw: string | null | undefined): ComposeFields {
     // pick" and one
     // written after it is still readable by a bundle that predates the field. Nothing here
     // versions the shape, and nothing needs to.
-    fromMailboxId: typeof parsed.fromMailboxId === "string" && parsed.fromMailboxId.length > 0
-      ? parsed.fromMailboxId
-      : null,
+    fromMailboxId:
+      typeof parsed.fromMailboxId === "string" && parsed.fromMailboxId.length > 0
+        ? parsed.fromMailboxId
+        : null,
     attachments: [],
     ...(forwardSources ? { forwardSources } : {}),
     // RESTORED, because it is an id rather than bytes and losing it would turn a half-written
     // forward back into an empty message titled "Fwd: …". Guarded field-wise like
     // `fromMailboxId`: a buffer written before this field existed reads back as a plain compose.
-    forwardOf: typeof parsed.forwardOf === "string" && parsed.forwardOf.length > 0
-      ? parsed.forwardOf
-      : null,
+    forwardOf: typeof parsed.forwardOf === "string" && parsed.forwardOf.length > 0 ? parsed.forwardOf : null,
     // The kept files: a list of at most 100 ids, else nothing removed.
-    forwardParts: Array.isArray(parsed.forwardParts) && parsed.forwardParts.length <= 100
-      && parsed.forwardParts.every((id) => typeof id === "string")
-      ? [...parsed.forwardParts]
-      : null,
+    forwardParts:
+      Array.isArray(parsed.forwardParts) &&
+      parsed.forwardParts.length <= 100 &&
+      parsed.forwardParts.every((id) => typeof id === "string")
+        ? [...parsed.forwardParts]
+        : null,
     // Guarded field-wise like its neighbours: only the three shapes the model names restore,
     // and anything else — a buffer from before the field, or a value some other version wrote
     // — reads back as `following`, which is the resting state.
-    ...(parsed.sig?.kind === "removed" ? { sig: { kind: "removed" as const } }
+    ...(parsed.sig?.kind === "removed"
+      ? { sig: { kind: "removed" as const } }
       : parsed.sig?.kind === "edited" && typeof parsed.sig.text === "string"
         ? { sig: { kind: "edited" as const, text: parsed.sig.text } }
         : {}),
@@ -968,19 +1168,31 @@ export function writeComposeDraft(f: ComposeFields, scope: StorageScope): boolea
    * every visit to Compose leave a stored buffer behind. `body` is the editor's plain rendering and is `""` for that
    * document, which is why it is the field that decides. Same rule as `isRichEmpty`.
    */
-  if (f.to === "" && f.cc === "" && f.bcc === "" && f.subject === "" && f.body === ""
-    && !hasDraftVersionWords(f.draftVersions) && f.forwardSources === undefined) {
+  if (
+    f.to === "" &&
+    f.cc === "" &&
+    f.bcc === "" &&
+    f.subject === "" &&
+    f.body === "" &&
+    !hasDraftVersionWords(f.draftVersions) &&
+    f.forwardSources === undefined
+  ) {
     return removeComposeBuffer(scope);
   }
   // Original forwarded files can be read again from their saved references. Picked files need a warning.
   const { attachments: _drop, missingAttachmentNames: _names, ...words } = f;
   const names = missingComposeFiles(f);
-  const persisted = names.length > 0 ? { ...words, missingAttachmentNames: names, holdMissingAttachments: true } : words;
+  const persisted =
+    names.length > 0 ? { ...words, missingAttachmentNames: names, holdMissingAttachments: true } : words;
   // `locked`: written while this page holds its composer, so a crash leaves a unit it may adopt.
   const locked = composerLocked ? { ...persisted, locked: true } : persisted;
   const holds = rowHoldsOf(composeDraftKey(scope));
   const creates = createsOf(composeDraftKey(scope));
-  const stored = { ...locked, ...(holds !== null ? { holds } : {}), ...(creates.length > 0 ? { creates } : {}) };
+  const stored = {
+    ...locked,
+    ...(holds !== null ? { holds } : {}),
+    ...(creates.length > 0 ? { creates } : {}),
+  };
   return durableSet(composeDraftKey(scope), JSON.stringify(stored), "compose.draft") === "stored";
 }
 
@@ -996,7 +1208,9 @@ function createsOf(key: string): string[] {
     const raw = window.localStorage.getItem(key);
     const c = raw ? (JSON.parse(raw) as { creates?: unknown }).creates : undefined;
     if (Array.isArray(c)) found = c.filter((k): k is string => typeof k === "string" && k !== "");
-  } catch { /* a refused jar or a foreign shape knows nothing */ }
+  } catch {
+    /* a refused jar or a foreign shape knows nothing */
+  }
   createsMem.set(key, found);
   return found;
 }
@@ -1048,15 +1262,20 @@ function rowHoldsOf(key: string): ComposeRowHolds | null {
     const h = raw ? (JSON.parse(raw) as { holds?: Partial<ComposeRowHolds> }).holds : undefined;
     if (typeof h?.row === "string" && h.row !== "" && typeof h.sig === "string") {
       found = {
-        row: h.row, sig: h.sig,
-        ...(h.fromMailboxId === null || typeof h.fromMailboxId === "string" ? { fromMailboxId: h.fromMailboxId } : {}),
+        row: h.row,
+        sig: h.sig,
+        ...(h.fromMailboxId === null || typeof h.fromMailboxId === "string"
+          ? { fromMailboxId: h.fromMailboxId }
+          : {}),
         ...(typeof h.pending === "string" ? { pending: h.pending } : {}),
         ...(h.gone === true ? { gone: true } : {}),
         ...(typeof h.rev === "string" && h.rev !== "" ? { rev: h.rev } : {}),
         ...(typeof h.seq === "number" && Number.isSafeInteger(h.seq) && h.seq > 0 ? { seq: h.seq } : {}),
       };
     }
-  } catch { /* a refused jar or a foreign shape knows nothing */ }
+  } catch {
+    /* a refused jar or a foreign shape knows nothing */
+  }
   rowHolds.set(key, found);
   return found;
 }
@@ -1069,15 +1288,21 @@ export function readComposeRowHolds(owner: StorageScope): ComposeRowHolds | null
 /** A queued edit may have reached the deleted row. Its local copy can still be reopened. */
 export function hasLocalDeletedDraftEdits(owner: StorageScope): boolean {
   const marker = readComposeRowHolds(owner);
-  return marker?.gone === true && marker.pending !== undefined && marker.pending !== marker.sig
-    && readComposeRow(owner) === null;
+  return (
+    marker?.gone === true &&
+    marker.pending !== undefined &&
+    marker.pending !== marker.sig &&
+    readComposeRow(owner) === null
+  );
 }
 
 /** Record what the row holds, and write it into the stored buffer now. */
 export function markComposeRowHolds(holds: ComposeRowHolds, owner: StorageScope): void {
   const key = composeDraftKey(owner);
   rowHolds.set(key, holds);
-  updateComposeBuffer(owner, (raw) => JSON.stringify({ ...(JSON.parse(raw) as Record<string, unknown>), holds }));
+  updateComposeBuffer(owner, (raw) =>
+    JSON.stringify({ ...(JSON.parse(raw) as Record<string, unknown>), holds }),
+  );
 }
 
 /**
@@ -1122,9 +1347,7 @@ export function composeSessionId(owner: StorageScope): string | null {
     // A MINT NOBODY COULD STORE IS NOT AN IDENTITY. `null` here is the same answer a refused READ
     // gives — "this browser cannot name the message" — because a session id held only in this
     // call frame names nothing on the next reload. The refusal now also reaches the shell.
-    return durableSet(composeSessionKey(owner), minted, "compose.session") === "stored"
-      ? minted
-      : null;
+    return durableSet(composeSessionKey(owner), minted, "compose.session") === "stored" ? minted : null;
   } catch {
     return null; // private mode, or a full quota — see the header on what `null` means
   }
@@ -1236,7 +1459,12 @@ export function writeComposeRow(id: string | null, owner: StorageScope): void {
   const key = composeRowKey(owner);
   if (id === null) composeRowInMemory.delete(key);
   else composeRowInMemory.set(key, id);
-  if (updateDetachedUnit(owner, (unit) => { unit[1] = id; })) return;
+  if (
+    updateDetachedUnit(owner, (unit) => {
+      unit[1] = id;
+    })
+  )
+    return;
   // The row stays as durable as the tab through `composeRowInMemory` above, which is why a
   // refusal is survivable here at all; it is no longer silent about being a tab's memory.
   if (id === null) durableRemove(key, "compose.row");
@@ -1266,7 +1494,8 @@ export function clearComposeDraft(owner: StorageScope): void {
   // NEVER FROM THE DEMO. This key carries no owner, so the demo's own partition does not reach
   // it — and the demo clears at every door that replaces the form. A shop window draining the one
   // buffer an upgraded browser still holds is the same lost message by a different route.
-  if (!isDemoOwned(owner) && !retiredSignOutStorageHeld()) durableRemove(LEGACY_COMPOSE_DRAFT_KEY, "compose.draft");
+  if (!isDemoOwned(owner) && !retiredSignOutStorageHeld())
+    durableRemove(LEGACY_COMPOSE_DRAFT_KEY, "compose.draft");
 }
 
 /**
@@ -1299,12 +1528,16 @@ export interface ComposeHeld {
 export function alternateOf(versions: DraftVersions | undefined): DraftReplyAlternate | null | undefined {
   if (versions === undefined) return undefined;
   const other = versions[versions.shown === "draft" ? "yours" : "draft"];
-  return isRichEmpty(other) && !hasEditedQuotedHistory(other.html) ? null
+  return isRichEmpty(other) && !hasEditedQuotedHistory(other.html)
+    ? null
     : { shown: versions.shown, text: other.text, html: other.html };
 }
 
 /** Rebuild both versions from one saved body and its alternate. */
-export function versionsOf(alternate: DraftReplyAlternate | null | undefined, body: RichValue): DraftVersions | undefined {
+export function versionsOf(
+  alternate: DraftReplyAlternate | null | undefined,
+  body: RichValue,
+): DraftVersions | undefined {
   if (!alternate) return undefined;
   const { shown, text, html } = alternate;
   const other = { text, html };
@@ -1314,7 +1547,13 @@ export function versionsOf(alternate: DraftReplyAlternate | null | undefined, bo
 export function signatureOf(f: ComposeFields, attachmentNames = missingComposeFiles(f)): string {
   const alternate = alternateOf(f.draftVersions);
   return JSON.stringify([
-    f.to, f.cc ?? "", f.bcc ?? "", f.subject, f.body, f.html ?? "", f.forwardOf ?? "",
+    f.to,
+    f.cc ?? "",
+    f.bcc ?? "",
+    f.subject,
+    f.body,
+    f.html ?? "",
+    f.forwardOf ?? "",
     // The kept files only when there is a list, so every older buffer keeps its signature.
     ...(f.forwardOf && f.forwardParts ? [[...f.forwardParts].sort()] : []),
     ...(f.forwardSources !== undefined ? [forwardSourceShape(f.forwardSources)] : []),
@@ -1348,8 +1587,12 @@ export function sigOf(s: string): string {
 }
 
 export function sameRecipientList(before: readonly EmailAddress[], after: readonly EmailAddress[]): boolean {
-  return before.length === after.length && before.every((entry, i) =>
-    entry.address === after[i]?.address && (entry.name ?? null) === (after[i]?.name ?? null));
+  return (
+    before.length === after.length &&
+    before.every(
+      (entry, i) => entry.address === after[i]?.address && (entry.name ?? null) === (after[i]?.name ?? null),
+    )
+  );
 }
 
 export type ComposeSavedRevision = Pick<EngineDraft, "id" | "contentRevision" | "mailboxId">;
@@ -1360,9 +1603,13 @@ export function hasComposeRecoveryDetails(fields: ComposeFields): boolean {
 }
 
 function hasLocalComposeDetails(fields: ComposeFields): boolean {
-  return !!fields.missingAttachmentNames?.length || !!fields.attachments?.length
-    || fields.diag !== undefined || (fields.sig !== undefined && fields.sig.kind !== "following")
-    || [fields.to, fields.cc, fields.bcc].some((line) => parseRecipients(line).invalid.length > 0);
+  return (
+    !!fields.missingAttachmentNames?.length ||
+    !!fields.attachments?.length ||
+    fields.diag !== undefined ||
+    (fields.sig !== undefined && fields.sig.kind !== "following") ||
+    [fields.to, fields.cc, fields.bcc].some((line) => parseRecipients(line).invalid.length > 0)
+  );
 }
 
 /** Recover the From proof of a saved copy when only its revision survived. */
@@ -1372,31 +1619,57 @@ function matchesDraftRevision(fields: ComposeFields, mailboxId: string, revision
   const cc = parseRecipients(fields.cc);
   const bcc = parseRecipients(fields.bcc);
   if (to.invalid.length || cc.invalid.length || bcc.invalid.length) return false;
-  return sha256Hex(draftRevisionInput({
-    mailboxId, inReplyToMessageId: null, subject: fields.subject, body: fields.body, html: fields.html || null,
-    to: to.addresses, cc: cc.addresses, bcc: bcc.addresses,
-    forwardOfMessageId: fields.forwardOf, forwardParts: fields.forwardParts,
-    forwardSources: forwardSourcesForSave(fields.forwardSources),
-    attachmentNames: missingComposeFiles(fields),
-    replyAlternate: alternateOf(fields.draftVersions),
-  })) === revision;
+  return (
+    sha256Hex(
+      draftRevisionInput({
+        mailboxId,
+        inReplyToMessageId: null,
+        subject: fields.subject,
+        body: fields.body,
+        html: fields.html || null,
+        to: to.addresses,
+        cc: cc.addresses,
+        bcc: bcc.addresses,
+        forwardOfMessageId: fields.forwardOf,
+        forwardParts: fields.forwardParts,
+        forwardSources: forwardSourcesForSave(fields.forwardSources),
+        attachmentNames: missingComposeFiles(fields),
+        replyAlternate: alternateOf(fields.draftVersions),
+      }),
+    ) === revision
+  );
 }
 
 function matchesSavedMarker(
-  fields: ComposeFields, marker: Partial<ComposeRowHolds> | null | undefined,
+  fields: ComposeFields,
+  marker: Partial<ComposeRowHolds> | null | undefined,
   row: Pick<ComposeSavedRevision, "id" | "contentRevision"> & { mailboxId?: string },
 ): boolean {
-  return !!row.contentRevision && marker?.row === row.id && marker.rev === row.contentRevision
-    && marker.pending === undefined && marker.gone !== true && marker.sig === holdsSig(fields)
-    && !hasComposeRecoveryDetails(fields)
-    && (marker.fromMailboxId !== undefined ? marker.fromMailboxId === fields.fromMailboxId
-      : fields.fromMailboxId === null || fields.fromMailboxId === row.mailboxId
-        || matchesDraftRevision(fields, fields.fromMailboxId, row.contentRevision));
+  return (
+    !!row.contentRevision &&
+    marker?.row === row.id &&
+    marker.rev === row.contentRevision &&
+    marker.pending === undefined &&
+    marker.gone !== true &&
+    marker.sig === holdsSig(fields) &&
+    !hasComposeRecoveryDetails(fields) &&
+    (marker.fromMailboxId !== undefined
+      ? marker.fromMailboxId === fields.fromMailboxId
+      : fields.fromMailboxId === null ||
+        fields.fromMailboxId === row.mailboxId ||
+        matchesDraftRevision(fields, fields.fromMailboxId, row.contentRevision))
+  );
 }
 
 export function composeWordsFingerprint(fields: ComposeFields): string | null {
-  if (!fields.forwardSources?.length && [fields.to, fields.subject, fields.body].every((text) => text.trim() === "")) return null;
-  const fingerprint = sendFingerprint(composePlan(fields, fields.fromMailboxId).mutation as unknown as MailSend);
+  if (
+    !fields.forwardSources?.length &&
+    [fields.to, fields.subject, fields.body].every((text) => text.trim() === "")
+  )
+    return null;
+  const fingerprint = sendFingerprint(
+    composePlan(fields, fields.fromMailboxId).mutation as unknown as MailSend,
+  );
   return fields.forwardSources?.length
     ? fnv1a(JSON.stringify([fingerprint, draftForwardSourceTuples(fields.forwardSources)]))
     : fingerprint;
@@ -1404,7 +1677,9 @@ export function composeWordsFingerprint(fields: ComposeFields): string | null {
 
 /** Check both the recorded revision and the words still present in this recovery copy. */
 export function composeBufferMatchesRevision(
-  fields: ComposeFields, marker: Partial<ComposeRowHolds> | null | undefined, row: EngineDraft,
+  fields: ComposeFields,
+  marker: Partial<ComposeRowHolds> | null | undefined,
+  row: EngineDraft,
 ): boolean {
   return matchesSavedMarker(fields, marker, row) && sameSavedComposeFields(fields, row);
 }
@@ -1412,21 +1687,33 @@ export function composeBufferMatchesRevision(
 function matchesSavedAlternate(fields: ComposeFields, saved: EngineDraft["replyAlternate"]): boolean {
   if (fields.draftVersions === undefined) return saved == null;
   const alternate = alternateOf(fields.draftVersions);
-  return alternate != null && saved != null
-    && alternate.shown === saved.shown && alternate.text === saved.text && alternate.html === saved.html;
+  return (
+    alternate != null &&
+    saved != null &&
+    alternate.shown === saved.shown &&
+    alternate.text === saved.text &&
+    alternate.html === saved.html
+  );
 }
 
 function sameSavedComposeFields(
-  fields: ComposeFields, row: EngineDraft, { awaitingSave = false } = {},
+  fields: ComposeFields,
+  row: EngineDraft,
+  { awaitingSave = false } = {},
 ): boolean {
-  if (fields.subject !== row.subject || fields.body !== row.body || (fields.html || null) !== (row.html ?? null)
-    || (fields.fromMailboxId !== null && fields.fromMailboxId !== row.mailboxId)
-    || (awaitingSave && row.inReplyToMessageId != null)
-    || (fields.forwardOf ?? null) !== (row.forwardOfMessageId ?? null)
-    || JSON.stringify(fields.forwardParts ?? null) !== JSON.stringify(row.forwardParts ?? null)
-    || JSON.stringify(missingComposeFiles(fields)) !== JSON.stringify(row.attachmentNames ?? [])
-    || JSON.stringify(draftForwardSourceTuples(fields.forwardSources ?? []))
-      !== JSON.stringify(draftForwardSourceTuples(row.forwardSources ?? []))) return false;
+  if (
+    fields.subject !== row.subject ||
+    fields.body !== row.body ||
+    (fields.html || null) !== (row.html ?? null) ||
+    (fields.fromMailboxId !== null && fields.fromMailboxId !== row.mailboxId) ||
+    (awaitingSave && row.inReplyToMessageId != null) ||
+    (fields.forwardOf ?? null) !== (row.forwardOfMessageId ?? null) ||
+    JSON.stringify(fields.forwardParts ?? null) !== JSON.stringify(row.forwardParts ?? null) ||
+    JSON.stringify(missingComposeFiles(fields)) !== JSON.stringify(row.attachmentNames ?? []) ||
+    JSON.stringify(draftForwardSourceTuples(fields.forwardSources ?? [])) !==
+      JSON.stringify(draftForwardSourceTuples(row.forwardSources ?? []))
+  )
+    return false;
   return (["to", "cc", "bcc"] as const).every((line) => {
     const parsed = parseRecipients(fields[line]);
     return parsed.invalid.length === 0 && sameRecipientList(parsed.addresses, row[line]);
@@ -1434,18 +1721,29 @@ function sameSavedComposeFields(
 }
 
 /** A completed send or discard spends the recovery units named by its durable identity. */
-export function clearEndedComposeCopies(held: ComposeHeld, owner: StorageScope, saved?: ComposeSavedRevision | EngineDraft): void {
+export function clearEndedComposeCopies(
+  held: ComposeHeld,
+  owner: StorageScope,
+  saved?: ComposeSavedRevision | EngineDraft,
+): void {
   if (held.session === null && saved === undefined) return;
   reconcileComposeCopies(owner, () => ({ session: held.session, saved }));
 }
 
 /** A confirmed ending can spend the saved revision even when a different composer made the copy. */
-export function clearSavedComposeCopies(row: ComposeSavedRevision | EngineDraft | undefined, owner: StorageScope): void {
+export function clearSavedComposeCopies(
+  row: ComposeSavedRevision | EngineDraft | undefined,
+  owner: StorageScope,
+): void {
   if (row?.contentRevision) clearEndedComposeCopies({ draftId: null, session: null }, owner, row);
 }
 
 type ObservedDraftEnd = { mailboxId?: string; fingerprint?: string };
-type ComposeEnd = { session?: string | null; saved?: ComposeSavedRevision | EngineDraft; observed?: ObservedDraftEnd };
+type ComposeEnd = {
+  session?: string | null;
+  saved?: ComposeSavedRevision | EngineDraft;
+  observed?: ObservedDraftEnd;
+};
 
 /** An authoritative row ending spends its confirmed saved versions and the exact words pressed Send on. */
 export function clearKnownComposeCopies(
@@ -1453,43 +1751,68 @@ export function clearKnownComposeCopies(
   ended: (row: string, session: string | null) => ObservedDraftEnd | undefined,
   includeCurrent = false,
 ): void {
-  reconcileComposeCopies(owner, (held) => {
-    const observed = held.draftId === null ? undefined : ended(held.draftId, held.session);
-    return observed === undefined ? undefined : { observed };
-  }, includeCurrent);
+  reconcileComposeCopies(
+    owner,
+    (held) => {
+      const observed = held.draftId === null ? undefined : ended(held.draftId, held.session);
+      return observed === undefined ? undefined : { observed };
+    },
+    includeCurrent,
+  );
 }
 
-function reconcileComposeCopies(owner: StorageScope, ended: (held: ComposeHeld) => ComposeEnd | undefined, includeCurrent = false): void {
-  clearComposeCopies(owner, ([session, draftId, raw]) => {
-    const ending = ended({ session: session ?? null, draftId: draftId ?? null });
-    if (ending === undefined) return false;
-    if (ending.session && session === ending.session) return true;
-    if (!draftId || (ending.observed === undefined && ending.saved?.id !== draftId)) return false;
-    if (!raw) return ending.observed !== undefined;
-    try {
-      const marker = (JSON.parse(raw) as { holds?: Partial<ComposeRowHolds> }).holds;
-      const fields = decodeComposeDraft(raw);
-      if (hasComposeRecoveryDetails(fields)) return false;
-      const observed = ending.observed;
-      if (observed !== undefined && !worthSaving(fields)) return true;
-      if (observed?.fingerprint !== undefined && observed.fingerprint === composeWordsFingerprint(fields)) return true;
-      const saved = ending.saved;
-      if (saved && "body" in saved) return composeBufferMatchesRevision(fields, marker, saved);
-      return matchesSavedMarker(fields, marker, saved ?? { id: draftId, mailboxId: observed?.mailboxId, contentRevision: marker?.rev });
-    } catch { return false; }
-  }, includeCurrent);
+function reconcileComposeCopies(
+  owner: StorageScope,
+  ended: (held: ComposeHeld) => ComposeEnd | undefined,
+  includeCurrent = false,
+): void {
+  clearComposeCopies(
+    owner,
+    ([session, draftId, raw]) => {
+      const ending = ended({ session: session ?? null, draftId: draftId ?? null });
+      if (ending === undefined) return false;
+      if (ending.session && session === ending.session) return true;
+      if (!draftId || (ending.observed === undefined && ending.saved?.id !== draftId)) return false;
+      if (!raw) return ending.observed !== undefined;
+      try {
+        const marker = (JSON.parse(raw) as { holds?: Partial<ComposeRowHolds> }).holds;
+        const fields = decodeComposeDraft(raw);
+        if (hasComposeRecoveryDetails(fields)) return false;
+        const observed = ending.observed;
+        if (observed !== undefined && !worthSaving(fields)) return true;
+        if (observed?.fingerprint !== undefined && observed.fingerprint === composeWordsFingerprint(fields))
+          return true;
+        const saved = ending.saved;
+        if (saved && "body" in saved) return composeBufferMatchesRevision(fields, marker, saved);
+        return matchesSavedMarker(
+          fields,
+          marker,
+          saved ?? { id: draftId, mailboxId: observed?.mailboxId, contentRevision: marker?.rev },
+        );
+      } catch {
+        return false;
+      }
+    },
+    includeCurrent,
+  );
 }
 
 /**
  * Drop a closed copy once Drafts holds the same saved version or a version known to follow it.
  * A different revision hash by itself says nothing about which version was saved first.
  */
-export type ReadSavedDraftBody = (row: string, revision: string) =>
-  ({ body: string; html: string | null } & Partial<Pick<EngineDraft, "replyAlternate" | "rationale">>) | undefined;
+export type ReadSavedDraftBody = (
+  row: string,
+  revision: string,
+) =>
+  | ({ body: string; html: string | null } & Partial<Pick<EngineDraft, "replyAlternate" | "rationale">>)
+  | undefined;
 
 export function clearSupersededComposeCopies(
-  owner: StorageScope, current: (row: string) => (EngineDraft & { seq?: number }) | undefined,
-  includeCurrent = false, recoveredSession: string | null = null,
+  owner: StorageScope,
+  current: (row: string) => (EngineDraft & { seq?: number }) | undefined,
+  includeCurrent = false,
+  recoveredSession: string | null = null,
   readSavedDraftBody?: ReadSavedDraftBody,
 ): boolean {
   const superseded = ([, row, buffer]: readonly (string | null)[], preserveLocked = false): boolean => {
@@ -1498,19 +1821,29 @@ export function clearSupersededComposeCopies(
     if (!now?.contentRevision) return false;
     try {
       const { holds, creates, locked } = JSON.parse(buffer) as {
-        holds?: Partial<ComposeRowHolds>; creates?: string[]; locked?: boolean;
+        holds?: Partial<ComposeRowHolds>;
+        creates?: string[];
+        locked?: boolean;
       };
       if (!holds?.rev || creates?.length) return false;
       const fields = decodeComposeDraft(buffer);
       if (holds.pending !== undefined) {
         // The confirmed row can prove this exact copy even if the save never answered.
-        if (holds.row !== now.id || holds.gone || (preserveLocked && locked === true)
-          || hasLocalComposeDetails(fields)
-          || (holds.fromMailboxId !== undefined && holds.fromMailboxId !== fields.fromMailboxId)) return false;
+        if (
+          holds.row !== now.id ||
+          holds.gone ||
+          (preserveLocked && locked === true) ||
+          hasLocalComposeDetails(fields) ||
+          (holds.fromMailboxId !== undefined && holds.fromMailboxId !== fields.fromMailboxId)
+        )
+          return false;
         const saved = typeof now.body === "string" ? now : readSavedDraftBody?.(row, now.contentRevision);
-        return saved !== undefined && matchesSavedAlternate(fields, saved.replyAlternate)
-          && (fields.aiDraft !== true || typeof saved.rationale === "string")
-          && sameSavedComposeFields(fields, { ...now, ...saved }, { awaitingSave: true });
+        return (
+          saved !== undefined &&
+          matchesSavedAlternate(fields, saved.replyAlternate) &&
+          (fields.aiDraft !== true || typeof saved.rationale === "string") &&
+          sameSavedComposeFields(fields, { ...now, ...saved }, { awaitingSave: true })
+        );
       }
       if (holds.rev === now.contentRevision) {
         if (preserveLocked && locked === true) return false;
@@ -1518,16 +1851,23 @@ export function clearSupersededComposeCopies(
         const body = readSavedDraftBody?.(row, holds.rev);
         return body !== undefined && composeBufferMatchesRevision(fields, holds, { ...now, ...body });
       }
-      if (!matchesSavedMarker(fields, holds, { id: row, mailboxId: now.mailboxId, contentRevision: holds.rev })) return false;
+      if (
+        !matchesSavedMarker(fields, holds, { id: row, mailboxId: now.mailboxId, contentRevision: holds.rev })
+      )
+        return false;
       if (typeof holds.seq === "number" && Number.isSafeInteger(holds.seq) && holds.seq > 0) {
         return (now.seq ?? 0) > holds.seq;
       }
       // An older buffer has no sequence. A fresh server read can confirm the mirror's
       // different version. If the read cannot prove it, leave the recovery copy intact.
-      return (typeof now.body !== "string"
-        || !composeBufferMatchesRevision(fields, { ...holds, rev: now.contentRevision }, now))
-        && readSavedDraftBody?.(row, now.contentRevision) !== undefined;
-    } catch { return false; }
+      return (
+        (typeof now.body !== "string" ||
+          !composeBufferMatchesRevision(fields, { ...holds, rev: now.contentRevision }, now)) &&
+        readSavedDraftBody?.(row, now.contentRevision) !== undefined
+      );
+    } catch {
+      return false;
+    }
   };
   const scope = scopeSuffix(owner);
   const prefix = handoffPrefix(scope);
@@ -1537,19 +1877,32 @@ export function clearSupersededComposeCopies(
       const unit = decodeUnit(raw);
       if (unit !== null && superseded(unit, true) && handoffs.get(key) === raw) handoffs.remove(key);
     }
-    if ((!includeCurrent && recoveredSession === null) || isolatedComposer || detachedUnits.has(scope)) return false;
+    if ((!includeCurrent && recoveredSession === null) || isolatedComposer || detachedUnits.has(scope))
+      return false;
     const own = unitKeys(`${scope}.${composerId()}`);
     const unit = readUnit(own);
-    const recovered = (includeCurrent && unannounced.has(scope)) || (recoveredSession !== null && unit[0] === recoveredSession);
-    if (recovered && superseded(unit, unannounced.has(scope) || recoveredSession !== null) && removeUnit(own, unit)) {
+    const recovered =
+      (includeCurrent && unannounced.has(scope)) ||
+      (recoveredSession !== null && unit[0] === recoveredSession);
+    if (
+      recovered &&
+      superseded(unit, unannounced.has(scope) || recoveredSession !== null) &&
+      removeUnit(own, unit)
+    ) {
       unannounced.delete(scope);
       return true;
     }
-  } catch { /* a refused jar leaves the copies for the next recovery */ }
+  } catch {
+    /* a refused jar leaves the copies for the next recovery */
+  }
   return false;
 }
 
-function clearComposeCopies(owner: StorageScope, matches: (unit: readonly (string | null)[]) => boolean, includeCurrent = false): void {
+function clearComposeCopies(
+  owner: StorageScope,
+  matches: (unit: readonly (string | null)[]) => boolean,
+  includeCurrent = false,
+): void {
   const scope = scopeSuffix(owner);
   const prefix = handoffPrefix(scope);
   const own = composerId();
@@ -1558,7 +1911,8 @@ function clearComposeCopies(owner: StorageScope, matches: (unit: readonly (strin
   try {
     const sweep = (keys: readonly string[]): void => {
       const unit = readUnit(keys);
-      if (matches(unit) && readUnit(keys).every((value, index) => value === unit[index])) removeUnit(keys, unit);
+      if (matches(unit) && readUnit(keys).every((value, index) => value === unit[index]))
+        removeUnit(keys, unit);
     };
     for (const key of Object.keys(window.localStorage)) {
       if (key.startsWith(prefix)) {
@@ -1569,11 +1923,14 @@ function clearComposeCopies(owner: StorageScope, matches: (unit: readonly (strin
         const unitPrefix = key.startsWith(scratch) ? scratch : key.startsWith(rows) ? rows : undefined;
         if (unitPrefix === undefined) continue;
         const id = key.slice(unitPrefix.length);
-        if ((id !== own || includeCurrent) && /^[A-Za-z0-9_-]{1,64}$/.test(id)) sweep(unitKeys(`${scope}.${id}`));
+        if ((id !== own || includeCurrent) && /^[A-Za-z0-9_-]{1,64}$/.test(id))
+          sweep(unitKeys(`${scope}.${id}`));
       }
     }
     sweep(unitKeys(scope));
-  } catch { /* a refused jar leaves the units for the next recovery */ }
+  } catch {
+    /* a refused jar leaves the units for the next recovery */
+  }
 }
 
 /**
@@ -1585,7 +1942,9 @@ function clearComposeCopies(owner: StorageScope, matches: (unit: readonly (strin
  * composer owns — so a second owner is refused by asking it, not by a registry beside it.
  */
 export function composeStillHolds(
-  held: ComposeHeld, owner: StorageScope, mountedRow?: () => string | null,
+  held: ComposeHeld,
+  owner: StorageScope,
+  mountedRow?: () => string | null,
 ): boolean {
   // Another tab can clear the delivered recovery copy before the sending editor gets its answer.
   // The mounted editor still owns that row until it releases its binding.
@@ -1662,7 +2021,12 @@ export function parseRecipients(raw: string): RecipientParse {
     if (entry === "") continue;
     const angled = /^(.*?)<([^<>]*)>$/.exec(entry);
     const address = (angled ? angled[2]! : entry).trim();
-    const name = angled ? angled[1]!.trim().replace(/^"(.*)"$/, "$1").trim() : "";
+    const name = angled
+      ? angled[1]!
+          .trim()
+          .replace(/^"(.*)"$/, "$1")
+          .trim()
+      : "";
     if (!isEmailAddress(address)) {
       invalid.push(entry);
       continue;
@@ -1720,7 +2084,9 @@ export interface ComposePlan extends RecipientParse {
  * an engine), which is exactly the behaviour this had before autosave existed.
  */
 export function composePlan(
-  fields: ComposeFields, mailboxId: string | null, draftId?: string | null,
+  fields: ComposeFields,
+  mailboxId: string | null,
+  draftId?: string | null,
 ): ComposePlan {
   const parsed = parseRecipients(fields.to);
   // `?? ""` because `composePlan` is called directly by tests with a bare `{to,subject,body,html}`
@@ -1769,7 +2135,9 @@ export function composePlan(
       ...(fields.forwardOf ? { forwardOf: fields.forwardOf } : {}),
       // The kept files ride only a forward that has a list: absent, the server sends every one.
       ...(fields.forwardOf && fields.forwardParts ? { forwardParts: [...fields.forwardParts] } : {}),
-      ...(fields.forwardSources !== undefined ? { forwardSources: forwardSourcesForSave(fields.forwardSources) } : {}),
+      ...(fields.forwardSources !== undefined
+        ? { forwardSources: forwardSourcesForSave(fields.forwardSources) }
+        : {}),
       ...(mailboxId ? { mailboxId } : {}),
       ...(draftId ? { draftId } : {}),
       threadId: null,

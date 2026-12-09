@@ -13,6 +13,7 @@ import {
 import { useOhboxModel } from "@ohmail/app-logic/ohbox";
 import { JumpBack } from "@ohmail/ui/base";
 import { ListTail, Sheet } from "@ohmail/ui/mail";
+import { useListPosition } from "../frame/list-position.js";
 import type { PaneProps } from "../frame/contract.js";
 import { useMovingRows } from "../place-list/use-moving-rows.js";
 import { SelectionStatus } from "../place-list/SelectionFoot.js";
@@ -220,6 +221,21 @@ function OhboxPresentation({
   const scroller = model.listScrollerRef;
   const far = useJumpBack(scroller);
   useMovingRows(scroller, held ? "" : rowVersion(model));
+  useListPosition({
+    name: "ohbox",
+    scroller,
+    rowSelector: ".oh-row[data-id]",
+    footerSelector: ".oh-listtail",
+    ready: !held && !replacing && model.surface === "content" && model.navRows.length > 0,
+    seek(id) {
+      const index = positionOf(model, id) - model.groupedResurfaced.length;
+      if (index < 0) return false;
+      model.win.scrollTo(
+        index < model.newCount ? model.newBase + index : model.prevBase + index - model.newCount,
+      );
+      return true;
+    },
+  });
   const room = useSquaresRoom(scroller);
   const rows = <OhboxRows {...{ model, beside, replacing, counts }} />;
   const waiting = held && !preparing;

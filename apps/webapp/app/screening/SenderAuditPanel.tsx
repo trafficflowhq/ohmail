@@ -26,7 +26,8 @@ export function SenderAuditPanel({ state, onClose, onBack }: {
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { closeRef.current?.focus(); }, []);
-  useFocusFollows(panelRef, { onEscape: onClose });
+  // Escape closes one level: back to the card that opened the history, or out if there is none.
+  useFocusFollows(panelRef, { onEscape: () => (onBack ?? onClose)() });
 
   return (
     <>

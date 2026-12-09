@@ -56,6 +56,8 @@ const own = (key: string, lang?: Lang) => said(DEVICES_NAMESPACE, key, {}, lang)
 const seen = (words: string): boolean => (document.body.textContent ?? "").includes(words);
 const button = (name: string) => screen.queryByRole("button", { name });
 const line = (name: string) => screen.getByRole("group", { name });
+const descriptionOf = (row: HTMLElement) =>
+  document.getElementById(row.getAttribute("aria-describedby") ?? "")?.textContent;
 
 /* The page's own fixtures: no source file holds a link. Its last part is what only the person may see. */
 const PART = createHash("sha256").update("devices-pane fixture").digest("base64url");
@@ -74,10 +76,10 @@ const qr: QrSlot = (value, label) => {
 afterEach(() => {
   pictured.length = 0;
 });
-function drawn(model: DevicesModel, { factor = noFactor, lang = "en" as Lang } = {}) {
+function drawn(model: DevicesModel, { factor = noFactor, lang = "en" as Lang, phone = false } = {}) {
   return render(
     <TextProvider locale={lang} messages={WORDS[lang]} timeZone="Europe/Zurich">
-      <DevicesPane model={model} factor={factor} qr={qr} />
+      <DevicesPane model={model} factor={factor} qr={qr} phone={phone} />
     </TextProvider>,
   );
 }
@@ -129,13 +131,26 @@ describe("what the pane lists", () => {
       askRemove: remove,
     });
     const lines = screen.getAllByRole("group", { name: "Mila's phone" });
-    const descriptionOf = (row: HTMLElement) =>
-      document.getElementById(row.getAttribute("aria-describedby") ?? "")?.textContent;
-    expect(descriptionOf(lines[0]!)).toBe(dev("deviceId", { id: PHONE.id }));
-    expect(descriptionOf(lines[1]!)).toBe(dev("deviceId", { id: other.id }));
+    expect(descriptionOf(lines[0]!)).toBe(
+      dev("deviceId", { id: PHONE.id }) + ` · The last activity was on ${PHONE.seen}.`,
+    );
+    expect(descriptionOf(lines[1]!)).toBe(
+      dev("deviceId", { id: other.id }) + ` · The last activity was on ${other.seen}.`,
+    );
     press(within(lines[1]!).getByRole("button", { name: dev("remove") }));
     expect(remove.mock.calls).toEqual([[other.id]]);
   });
+
+  it.each([false, true])(
+    "shows the last activity of devices and grouped browser sessions (phone=%s)",
+    (phone) => {
+      drawn(STATES.rest.model, { phone });
+      expect(descriptionOf(line("Mila's phone"))).toContain(`The last activity was on ${PHONE.seen}.`);
+      expect(descriptionOf(line(dev("webGroup", { count: 2 })))).toContain(
+        `The last activity was on ${plain(3).seen}.`,
+      );
+    },
+  );
 
   it("a device that paired without a name is named by ohmail, in the reader's language", () => {
     drawn(STATES.rest.model);

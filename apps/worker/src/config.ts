@@ -24,7 +24,7 @@ import type { PlatformSignalConfig } from "./platform-signal-poll.js";
 import type { ApiCronTarget } from "./api-cron.js";
 import type { IngestRunBounds } from "@ohmail/organizer/sync";
 
-/** One IMAP IDLE connection per mailbox lives in this process — cap it. */
+/** Default self-hosted limit on this process's mailbox connections. */
 export const DEFAULT_MAX_MAILBOXES = 64;
 /** Shipped shard configuration: ONE shard (the seam exists, it is not used yet). */
 export const DEFAULT_SHARDS = 1;
@@ -262,14 +262,15 @@ export function timerMs(ms: number): number {
  * hangs every dial makes an honest takeover longer than twenty minutes, and ending it there would
  * leave nobody's mail fetched for as long as that host is down. The bound is the floor plus that
  * worst case, so no honest takeover reaches it; one that waits on a statement its database never
- * answers no longer holds the lock for good. The sum grows with `TF_MAX_MAILBOXES` and passes what a
- * timer holds at 11,924 mailboxes ({@link timerMs}).
+ * answers no longer holds the lock for good. Managed workers can budget for their actual initial
+ * roster once it is known.
  */
 export function takeoverDeadlineMsOf(
   config: Pick<WorkerConfig, "takeoverDeadlineMs" | "stuckCycleMaxMs" | "maxMailboxes" | "attachDeadlineMs">,
+  rosterSize = config.maxMailboxes ?? DEFAULT_MAX_MAILBOXES,
 ): number {
   return timerMs(config.takeoverDeadlineMs ?? (config.stuckCycleMaxMs ?? DEFAULT_STUCK_CYCLE_MAX_MS)
-    + (config.maxMailboxes ?? DEFAULT_MAX_MAILBOXES) * (config.attachDeadlineMs ?? ATTACH_DEADLINE_MS));
+    + rosterSize * (config.attachDeadlineMs ?? ATTACH_DEADLINE_MS));
 }
 /**
  * `POLL_INTERVAL_MS`'s default and its band. Below the floor the shard's cycle is queued
@@ -383,7 +384,7 @@ export interface WorkerConfig {
   kekRetiredThrough?: number;
   pollIntervalMs: number;
   sentDomain: string;
-  /** Max mailboxes this process serves; the rest are logged LOUDLY and left unsynced. */
+  /** Self-hosted roster limit. Also used to estimate the supervisor's takeover deadline. */
   maxMailboxes?: number;
   /**
    * How many mailboxes one `cycle()` may be visiting AT ONCE. Default

@@ -1,4 +1,4 @@
-import { isImapBoundExceeded, type MailboxAdapter, ImapConnectionClosedError } from "@trafficflow/core/adapters/imap";
+import { isImapBoundExceeded, type MailboxAdapter, ImapConnectionClosedError, MAX_PROVIDER_WAIT_MS, providerRefusal } from "@trafficflow/core/adapters/imap";
 import { breachSetAside } from "@ohmail/organizer/dead-letter";
 import {
   type MailboxErrorPhase, classifyMailboxError, isProviderRefusal, markMailboxReadLimited,
@@ -18,13 +18,16 @@ export function quarantineSection(scope: WorkerScope): void {
       const bounded = isImapBoundExceeded(reason);
       const soft = bounded ? "read_limited" as const
         : isProviderRefusal(reason) ? "provider_unavailable" as const : null;
-      // A server's hint can lengthen its wait. Throttled connections and read limits keep
-      // their shorter ladder. Outages without a hint can back off to the full cap.
+      // A provider's valid wait is a floor. The shorter retry ladder still applies to the
+      // worker's own throttled and read-limited retries.
       const raw = (reason as { throttleReset?: unknown } | null | undefined)?.throttleReset;
-      const hint = Number.isFinite(raw) ? (raw as number) : 0;
+      const refusal = providerRefusal(reason);
+      const hint = typeof raw === "number" && Number.isSafeInteger(raw) && raw > 0
+        ? Math.min(raw, MAX_PROVIDER_WAIT_MS) : refusal?.alert ? refusal.wait : 0;
       const limit = bounded || hint > 0
         ? Math.min(scope.retryBaseMs * 16, scope.retryMaxMs) : scope.retryMaxMs;
-      const wait = Math.min(Math.max(scope.backoffFor(attempts), hint), limit);
+      const wait = Math.max(Math.min(scope.backoffFor(attempts), limit),
+        soft === "provider_unavailable" ? Math.min(hint, scope.retryMaxMs) : Math.min(hint, limit));
       const retryAt = Date.now() + wait;
       scope.quarantine.set(mailboxId, {
         attempts, retryAt,
@@ -35,7 +38,7 @@ export function quarantineSection(scope: WorkerScope): void {
         // Mail migration 0039: the same statement now also records WHEN. That is what makes this backoff
         // survive a restart and — the point of the column — releasable by an operator, because
         // until now the only exits from quarantine were the ladder expiring and a redeploy.
-        const opts = { fence: scope.fence, retryAfter: new Date(retryAt), kickAsRead };
+        const opts = { fence: scope.fence, retryAfter: new Date(retryAt), kickAsRead, preserveOrganizerFolderBlock: true };
         const written = soft === "read_limited"
           ? await markMailboxReadLimited(scope.forAccount(accountId).db, mailboxId, opts)
           : soft === "provider_unavailable"
@@ -90,7 +93,7 @@ export function quarantineSection(scope: WorkerScope): void {
     ): Promise<void> {
       try {
         const written = await markMailboxConnected(
-          scope.forAccount(mb.accountId).db, mb.mailboxId, { fence: scope.fence, authKickAsRead },
+          scope.forAccount(mb.accountId).db, mb.mailboxId, { fence: scope.fence, authKickAsRead, preserveOrganizerFolderBlock: true },
         );
         if (!written) {
           // The disconnect case is the one that matters here: a recovery that began from an

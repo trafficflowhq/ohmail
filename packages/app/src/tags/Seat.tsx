@@ -9,11 +9,15 @@ import type { ReactNode } from "react";
 import { useTagsLive } from "@ohmail/app-logic/tags";
 import { usePlaceLiveArgs } from "../frame/place-live.js";
 import { usePlaceListOwn } from "../place-list/own.js";
+import { useLetterTagOffers } from "../reader/use-letter-tag-offers.js";
 import { TagsAbove } from "./TagsAbove.js";
 
 export function TagsSeat({ children }: { readonly children: ReactNode }): ReactNode {
   const args = usePlaceLiveArgs();
   const model = useTagsLive(args, usePlaceListOwn());
+  const { list, tags } = model;
+  const opened = list.rows.find((row) => row.id === list.openId) ?? null;
+  useLetterTagOffers(tags, opened, list.verbs?.toggleTag);
   useSwitchEnded(args.route, model.list.rows.length > 0 || model.empty);
   return <TagsAbove model={model}>{children}</TagsAbove>;
 }

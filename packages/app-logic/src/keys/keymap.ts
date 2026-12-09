@@ -51,7 +51,10 @@ export type CursorPlacer = (label: string) => boolean;
 export const CURSOR_HINT_MS = 2400;
 
 /** The hint every list gives after the first press places its cursor. */
-export function cursorPlacementText(cursor: (key: string, values: { label: string }) => string, label: string): string {
+export function cursorPlacementText(
+  cursor: (key: string, values: { label: string }) => string,
+  label: string,
+): string {
   return cursor("placed", { label });
 }
 
@@ -143,6 +146,8 @@ interface Registry {
  * re-rendered when another layer reshapes (a focus move between zones reshapes the zone layer).
  */
 interface Store extends Omit<Registry, "bindings"> {
+  /** Handle a key inside a surface that stops propagation at its boundary. */
+  dispatchInModal: (event: KeyboardEvent) => boolean;
   subscribe: (notify: () => void) => () => void;
   snapshot: () => BoundKey[];
   /** A layer's shape changed without re-registering (its `get` reads live state). */
@@ -213,8 +218,9 @@ const EDITING_KEYS = new Set(["Backspace", "Delete"]);
  */
 function chordBelongsToWriting(chord: string): boolean {
   const parts = chord.split(" ")[0]!.split("+");
-  return chordSpellsCharacter(chord)
-    || (!parts.includes("mod") && EDITING_KEYS.has(parts[parts.length - 1]!));
+  return (
+    chordSpellsCharacter(chord) || (!parts.includes("mod") && EDITING_KEYS.has(parts[parts.length - 1]!))
+  );
 }
 
 /**
@@ -244,9 +250,7 @@ export function chordMatches(chord: string, e: KeyboardEvent): boolean {
      AltGr+Enter or AltGr+arrows produce no character — those stay refused as the Alt
      chords they are (review finding, round 2). */
   const altGr =
-    key.length === 1
-    && typeof e.getModifierState === "function"
-    && e.getModifierState("AltGraph");
+    key.length === 1 && typeof e.getModifierState === "function" && e.getModifierState("AltGraph");
   if (e.altKey && !altGr) return false;
   if (wantMod !== (e.metaKey || (e.ctrlKey && !altGr))) return false;
   if (wantShift && !e.shiftKey) return false;
@@ -331,15 +335,18 @@ export function useKeymapStore(): Store {
     for (const notify of notifiers.current) notify();
   }, []);
 
-  const register = useCallback((layer: Omit<Layer, "id">) => {
-    const entry: Layer = { ...layer, id: nextId.current++ };
-    layers.current = [...layers.current, entry];
-    reshaped();
-    return () => {
-      layers.current = layers.current.filter((l) => l.id !== entry.id);
+  const register = useCallback(
+    (layer: Omit<Layer, "id">) => {
+      const entry: Layer = { ...layer, id: nextId.current++ };
+      layers.current = [...layers.current, entry];
       reshaped();
-    };
-  }, [reshaped]);
+      return () => {
+        layers.current = layers.current.filter((l) => l.id !== entry.id);
+        reshaped();
+      };
+    },
+    [reshaped],
+  );
 
   const subscribe = useCallback((notify: () => void) => {
     notifiers.current.add(notify);
@@ -360,7 +367,10 @@ export function useKeymapStore(): Store {
    */
   const ordered = useCallback((): KeyBinding[] => {
     const of = (scope: BindingScope) =>
-      layers.current.filter((l) => l.scope === scope).reverse().flatMap((l) => l.get());
+      layers.current
+        .filter((l) => l.scope === scope)
+        .reverse()
+        .flatMap((l) => l.get());
     return [...of("overlay"), ...of("view"), ...of("global")];
   }, []);
 
@@ -411,8 +421,8 @@ export function useKeymapStore(): Store {
     return null;
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+  const dispatch = useCallback(
+    (e: KeyboardEvent, inModalOnly = false) => {
       /*
        * A blocking dialog suspends every binding — asked as a fact about the app, not read off the
        * DOM. The session dialogs mark the mailbox `inert`, which stops focus and hit-testing inside
@@ -440,7 +450,8 @@ export function useKeymapStore(): Store {
          of its answers are read here instead. Prevented or stopped, no binding runs and a chord
          in flight ends. One rule for every key: Escape closes the innermost open thing (the
          address suggestions, a popover) and only the next Escape reaches the view. */
-      if (e.defaultPrevented || e.cancelBubble) {
+      // The modal boundary has already stopped an event it passes here directly.
+      if (e.defaultPrevented || (!inModalOnly && e.cancelBubble)) {
         pending.current = null;
         return;
       }
@@ -459,21 +470,29 @@ export function useKeymapStore(): Store {
        * the editing keys are refused (`chordBelongsToWriting`); Escape, Enter, Tab and `mod`
        * chords keep working, and a writing surface opts back in with `inWriting`.
        */
-      const writing = writingSurfaces.current > 0
-        || (e.target instanceof Element && e.target.closest(`[${KEY_WRITING}]`) !== null);
+      const writing =
+        writingSurfaces.current > 0 ||
+        (e.target instanceof Element && e.target.closest(`[${KEY_WRITING}]`) !== null);
       /* A PAGE MODAL KEEPS THE KEYS. Asked of the app, never of focus: a step that took its own
          button away left focus on the page root, and ↵ there opened the letter behind setup. */
-      const modal = typeof document === "undefined" ? null : pageModal(document);
-      const front = modal === null ? null
-        : new Set(layers.current.filter((l) => l.scope === "overlay").flatMap((l) => l.get()));
-      const all = front === null ? ordered() : ordered().filter((b) => b.inModal === true || front.has(b));
+      const modal = inModalOnly ? null : pageModal(document);
+      const front =
+        modal === null
+          ? null
+          : new Set(layers.current.filter((l) => l.scope === "overlay").flatMap((l) => l.get()));
+      const bindings = ordered();
+      const all =
+        inModalOnly || front !== null
+          ? bindings.filter((b) => b.inModal === true || front?.has(b))
+          : bindings;
       /* The two focus rules, factored out because the parked walk at the bottom of this handler
          has to apply exactly the same ones: a message verb pressed inside a text field is a
          character, and one pressed behind a mounted composer is prose. Neither may place a
          cursor either, so the filter is shared rather than restated. */
       const reachable = (b: KeyBinding) =>
-        !b.helpOnly && (b.inInput || !typing)
-        && !(writing && !typing && !b.inWriting && chordBelongsToWriting(b.chord));
+        !b.helpOnly &&
+        (b.inInput || !typing) &&
+        !(writing && !typing && !b.inWriting && chordBelongsToWriting(b.chord));
       const live = all.filter((b) => !b.disabled && reachable(b));
       /**
        * THE MESSAGE VERBS RESTING FOR WANT OF A CURSOR — see {@link DisabledReason}.
@@ -483,11 +502,10 @@ export function useKeymapStore(): Store {
        * something today changes behaviour — the only presses this can reach are the ones that
        * were silently doing nothing at all.
        */
-      const parked = all.filter((b) =>
-        b.disabled === true
-        && b.disabledReason === "no_cursor"
-        && b.group === "message"
-        && reachable(b));
+      const parked = all.filter(
+        (b) =>
+          b.disabled === true && b.disabledReason === "no_cursor" && b.group === "message" && reachable(b),
+      );
       const eligible = (b: KeyBinding) => !b.when || b.when(e);
 
       // A sequence in flight wins outright: after `g`, the `o` belongs to "go to Ohbox"
@@ -549,10 +567,24 @@ export function useKeymapStore(): Store {
         e.preventDefault();
         return;
       }
-    };
+    },
+    [ordered, placerNow],
+  );
+
+  const dispatchInModal = useCallback(
+    (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.key === "Escape" || event.key === "Tab") return false;
+      dispatch(event, true);
+      return event.defaultPrevented;
+    },
+    [dispatch],
+  );
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => dispatch(event);
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [ordered, placerNow]);
+  }, [dispatch]);
 
   /**
    * The dispatcher's own walk, reachable from a click. See {@link Registry.press}.
@@ -562,20 +594,25 @@ export function useKeymapStore(): Store {
    * A disabled binding is skipped exactly as the dispatcher skips it, so a button driven by
    * this can never do what the key refuses to do.
    */
-  const press = useCallback((chord: string): boolean => {
-    for (const b of ordered()) {
-      if (b.chord !== chord || b.disabled || b.helpOnly) continue;
-      b.run(new KeyboardEvent("keydown", { key: chord }));
-      return true;
-    }
-    return false;
-  }, [ordered]);
+  const press = useCallback(
+    (chord: string): boolean => {
+      for (const b of ordered()) {
+        if (b.chord !== chord || b.disabled || b.helpOnly) continue;
+        b.run(new KeyboardEvent("keydown", { key: chord }));
+        return true;
+      }
+      return false;
+    },
+    [ordered],
+  );
 
   /* The published list, rebuilt once per shape version. An unchanged binding keeps its object, so a
      hook selecting one chord re-renders only when that chord's shape moves. `press` is NOT subject
      to it — it resolves its handler when it is called. */
   const snap = useRef<{ v: number; list: BoundKey[]; byShape: Map<string, BoundKey> }>({
-    v: -1, list: [], byShape: new Map(),
+    v: -1,
+    list: [],
+    byShape: new Map(),
   });
   const snapshot = useCallback((): BoundKey[] => {
     const prev = snap.current;
@@ -595,8 +632,18 @@ export function useKeymapStore(): Store {
 
   const mod = useModGlyph();
   const value = useMemo<Store>(
-    () => ({ register, press, mod, claimWriting, claimCursorPlacer, subscribe, snapshot, reshaped }),
-    [register, press, mod, claimWriting, claimCursorPlacer, subscribe, snapshot, reshaped],
+    () => ({
+      register,
+      press,
+      mod,
+      claimWriting,
+      claimCursorPlacer,
+      subscribe,
+      snapshot,
+      reshaped,
+      dispatchInModal,
+    }),
+    [register, press, mod, claimWriting, claimCursorPlacer, subscribe, snapshot, reshaped, dispatchInModal],
   );
 
   return value;
@@ -655,10 +702,7 @@ export function useCursorPlacer(place: CursorPlacer, scope: PlacerScope = "globa
   const { claimCursorPlacer } = useStore();
   const latest = useRef(place);
   latest.current = place;
-  useEffect(
-    () => claimCursorPlacer((label) => latest.current(label), scope),
-    [claimCursorPlacer, scope],
-  );
+  useEffect(() => claimCursorPlacer((label) => latest.current(label), scope), [claimCursorPlacer, scope]);
 }
 
 /**
@@ -686,13 +730,19 @@ export function useKeyBindings(bindings: KeyBinding[], scope: BindingScope = "vi
        cursor carries the sentence that says so), and it can move while `disabled` stays true —
        `⇧R` on a 1:1 message is disabled before AND after the cursor arrives, for two different
        reasons. Without it here the layer never re-registers and the sheet keeps the old title. */
-    bindings.map((b) => [b.chord, b.group, b.place, b.label, b.disabled === true, b.inInput === true, b.disabledReason ?? "", b.helpOnly === true]),
+    bindings.map((b) => [
+      b.chord,
+      b.group,
+      b.place,
+      b.label,
+      b.disabled === true,
+      b.inInput === true,
+      b.disabledReason ?? "",
+      b.helpOnly === true,
+    ]),
   );
 
-  useEffect(
-    () => register({ scope, get: () => latest.current }),
-    [register, scope, shape],
-  );
+  useEffect(() => register({ scope, get: () => latest.current }), [register, scope, shape]);
 }
 
 /**
@@ -721,7 +771,16 @@ export function useOptionalKeyBindings(
   // The same JSON shape key as `useKeyBindings`, `disabledReason` included, for the same
   // collision argument and the same staleness one.
   const shape = JSON.stringify(
-    now.map((b) => [b.chord, b.group, b.place, b.label, b.disabled === true, b.inInput === true, b.disabledReason ?? "", b.helpOnly === true]),
+    now.map((b) => [
+      b.chord,
+      b.group,
+      b.place,
+      b.label,
+      b.disabled === true,
+      b.inInput === true,
+      b.disabledReason ?? "",
+      b.helpOnly === true,
+    ]),
   );
   const register = ctx ? ctx.register : null;
   const reshaped = ctx ? ctx.reshaped : null;
@@ -793,7 +852,9 @@ const NO_PRESS = (): boolean => false;
  * that exists somewhere in the app. Disabled bindings survive the dedup as themselves but
  * never shadow an enabled one below them.
  */
-export function groupedBindings<B extends BoundKey>(bindings: B[]): Array<{ group: BindingGroup; items: B[] }> {
+export function groupedBindings<B extends BoundKey>(
+  bindings: B[],
+): Array<{ group: BindingGroup; items: B[] }> {
   const winner = new Map<string, B>();
   for (const b of bindings) {
     const key = b.helpOnly ? JSON.stringify([b.chord, b.label]) : b.chord;

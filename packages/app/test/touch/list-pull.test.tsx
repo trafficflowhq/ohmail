@@ -200,11 +200,15 @@ describe("a pull at a list place's top", () => {
       vi.advanceTimersByTime(1);
     });
     expect(pulledDistance(world.scroller())).toBe(PULL_HOLD);
+    const list = within(world.scroller());
+    const checking = list.getByRole("status").textContent!;
+    expect(list.queryByRole("button", { name: checking })).toBeNull();
     act(() => {
       vi.advanceTimersByTime(PULL_HOLD_CAP_MS);
     });
     expect(pulledDistance(world.scroller())).toBe(0);
     expect(world.ground.pulls).toBe(1);
+    expect(list.getByRole<HTMLButtonElement>("button", { name: checking }).disabled).toBe(true);
   });
 
   it("shows inline progress after the gesture mark reaches its cap and clears it when the check ends", () => {

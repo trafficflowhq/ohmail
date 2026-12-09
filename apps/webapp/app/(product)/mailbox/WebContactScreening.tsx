@@ -422,7 +422,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
       domain: audit === "domain",
       name: sender.name ?? undefined,
       rows,
-    }} onClose={onClose} />;
+    }} onClose={onClose} onBack={() => setAudit(null)} />;
   }
   if (subjectRule.sheet) return subjectRule.sheet;
   return <SenderMenu

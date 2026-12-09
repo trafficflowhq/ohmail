@@ -80,7 +80,7 @@ import {
   MS_WINDOW_SLIDE_DAYS,
   MS_TOKEN_UPGRADE_INTERVAL_MS,
   pollAfterRead,
-  READER_REVISION,
+  readerRevisionFor,
   REREAD_WINDOW_MS,
   REREADS_PER_WINDOW,
   turnOverdue,
@@ -242,7 +242,7 @@ async function readOnce(
   };
 
   // Read whole under an older reader, paced. A resumed re-read already took its start.
-  const newerReader = tracksWholeWait && cal.readerRevision !== READER_REVISION;
+  const newerReader = tracksWholeWait && cal.readerRevision !== readerRevisionFor(cal.access);
   const revise =
     newerReader &&
     since !== null &&
@@ -954,7 +954,7 @@ async function finishReading(
         lastReadAt: sql`now()`,
         // A whole reading by this program's readers needs no other.
         ...(reading.mode === "whole" && (ctx.word === "google" || ctx.word === "microsoft")
-          ? { readerRevision: READER_REVISION, wholeReadWait: null }
+          ? { readerRevision: readerRevisionFor(cal.access), wholeReadWait: null }
           : {}),
         ...(wrote || cleared ? { errorCode: null, lastSyncedAt: sql`now()`, updatedAt: sql`now()` } : {}),
       })

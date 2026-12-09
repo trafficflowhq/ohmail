@@ -439,12 +439,10 @@ packages/app-logic/src/doors/wall-lift.ts	prettier	1	lift-a
 packages/app-logic/src/engine/context.ts	prettier	1	lift-a
 packages/app-logic/src/geometry/ui-zoom.ts	no-restricted-properties	2	ruling:scope-switch-global-this
 packages/app-logic/src/geometry/ui-zoom.ts	prettier	1	lift-a
-packages/app-logic/src/keys/focus-follows.ts	no-restricted-globals	30	ruling:lift-b-search
-packages/app-logic/src/keys/focus-follows.ts	prettier	1	ruling:lift-b-removals
+packages/app-logic/src/keys/focus-follows.ts	no-restricted-globals	22	ruling:lift-b-search
 packages/app-logic/src/keys/keymap.ts	max-lines	1	ruling:lift-b-search
-packages/app-logic/src/keys/keymap.ts	max-lines-per-function	3	ruling:lift-b-search
-packages/app-logic/src/keys/keymap.ts	no-restricted-globals	4	ruling:lift-b-search
-packages/app-logic/src/keys/keymap.ts	prettier	1	ruling:lift-b-removals
+packages/app-logic/src/keys/keymap.ts	max-lines-per-function	2	ruling:lift-b-search
+packages/app-logic/src/keys/keymap.ts	no-restricted-globals	3	ruling:lift-b-search
 packages/app-logic/src/keys/mod-glyph.ts	no-restricted-globals	3	ruling:lift-b-search
 packages/app-logic/src/keys/zone-nav.ts	max-lines	1	ruling:lift-b-search
 packages/app-logic/src/keys/zone-nav.ts	max-lines-per-function	2	ruling:lift-b-search
@@ -624,7 +622,6 @@ packages/app-logic/src/writing/compose-from.ts	max-lines	1	ruling:composition-li
 packages/app-logic/src/writing/compose-from.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/writing/compose.ts	max-lines	1	ruling:lift-b-write
 packages/app-logic/src/writing/compose.ts	no-restricted-globals	20	ruling:lift-b-write
-packages/app-logic/src/writing/compose.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/writing/draft-reply.ts	max-lines-per-function	1	ruling:composition-lift
 packages/app-logic/src/writing/draft-reply.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/writing/forward-files.ts	ohmail/no-inline-config	2	ruling:composition-lift

@@ -173,6 +173,7 @@ function OpenInvites({ model }: { readonly model: InvitesModel }) {
           icon="invite"
           description={t("reference", { id: invite.id })}
           value={t("rowMeta", { created: invite.made, expires: invite.expires })}
+          wrapValue
         >
           <Button kind="two" size="s" disabled={working !== null} onPress={() => model.revoke(invite.id)}>
             {working?.kind === "revoke" && working.id === invite.id ? t("working") : t("revoke")}

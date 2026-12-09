@@ -6,7 +6,7 @@ import type { Logger } from "./log.js";
 import { prepareHtmlForStorage } from "./html-storage.js";
 import { searchBodyOf, type MessageSearchInput } from "./message-search.js";
 import {
-  fingerprintDedupKey, fingerprintV2DedupKey, isStorableMessageId, legacyDedupKey, messageFingerprint, runtimeDedupKey, sameLetterBesideDate,
+  fingerprintDedupKey, fingerprintV2DedupKey, isFingerprintV2DedupKey, isStorableMessageId, legacyDedupKey, messageFingerprint, runtimeDedupKey, sameLetterBesideDate,
   verifiesLegacyIdentity,
 } from "./identity.js";
 import { classifySensitivity, type SensitivityResult } from "./sensitive.js";
@@ -71,7 +71,7 @@ import type { NormalizedMessage } from "./types.js";
 // that module's entry point carries `imapflow`, and this predicate is deliberately kept in a module
 // with no imports at all so every caller can reach it. See {@link isOrganizedFolder}.
 import { canonicalDestination, isOrganizedFolder, isSentFolderPath } from "./types.js";
-import { attachmentSections } from "./mime-sections.js";
+import { attachmentSections, matchesUnfetchedSections } from "./mime-sections.js";
 
 /** Confidence a graduated pattern must meet before the AI branch auto-applies. */
 export const AUTO_APPLY_CONFIDENCE_BAR = 0.7;
@@ -624,6 +624,10 @@ export interface PlanDeps {
   repo: RepoPort;
   accountId: string;
   mailboxId: string;
+  /** Complete source from a still-valid IMAP locator, for proving a legacy selective identity. */
+  readIdentitySource?: (locator: NativeLocator) => Promise<Buffer | null>;
+  /** A provider-issued immutable ID compared at two epoch-verified locators. */
+  proveServerMessageIdentity?: (previous: NativeLocator, current: NativeLocator) => Promise<boolean | null>;
   /**
    * The caller's log: each message's parse time as `mime_parse_ms` at debug (a parse over 2 s
    * at warn), and an unmatched file as `attachment_section_unmatched` (ids and a reason, never a
@@ -924,37 +928,48 @@ async function filedOnArrivalBound(p: NewPlan, deps: Pick<CommitDeps, "repo" | "
 async function resolveExisting(
   repo: RepoPort, accountId: string, mailboxId: string, normalized: NormalizedMessage,
   ownAuthored: boolean, ownAddresses: ReadonlySet<string> | undefined, lookupV2: string | null = null,
-  storeV2 = false, fallback?: { size?: number; internalDate?: Date },
+  storeV2 = false,
+  proof?: Pick<Change, "locator" | "internalDate" | "raw" | "structure"> & Pick<PlanDeps, "readIdentitySource" | "proveServerMessageIdentity">,
 ): Promise<{ key: string; existing: StoredMessage | null; upgrade?: DedupKeyUpgrade }> {
   const { fp: fpKey, prior: priorKey, legacy: legacyKey } = dedupKeysOf(normalized);
-  const lookupFingerprint = lookupV2 === null ? fpKey : fingerprintV2DedupKey(lookupV2);
-  // All three keys in one statement where the store can; the priority below is the same either way.
-  const found = repo.findByDedupKeys === undefined ? null
-    : await repo.findByDedupKeys(mailboxId, priorKey === null ? [lookupFingerprint, fpKey, legacyKey] : [lookupFingerprint, fpKey, priorKey, legacyKey]);
+  const weakKey = lookupV2 === null ? null : fingerprintV2DedupKey(lookupV2);
+  // Planning already tried to read the complete source. A selective copy cannot settle another row.
+  if (storeV2 && weakKey !== null) return { key: weakKey, existing: null };
+  const keys = [fpKey, weakKey, priorKey, legacyKey].filter((key): key is string => key !== null);
+  const found = repo.findByDedupKeys === undefined ? null : await repo.findByDedupKeys(mailboxId, keys);
   const lookup = async (k: string): Promise<StoredMessage | null> =>
     found !== null ? found.get(k) ?? null : repo.findByDedupKey(mailboxId, k);
-  const onFingerprint = await lookup(lookupFingerprint);
-  if (onFingerprint) return { key: lookupFingerprint, existing: onFingerprint };
-  const onFp1 = lookupFingerprint === fpKey ? null : await lookup(fpKey);
-  if (onFp1) return storeV2 && lookupV2 !== null
-    ? { key: lookupFingerprint, existing: onFp1, upgrade: { messageId: onFp1.id, from: fpKey, to: lookupFingerprint } }
-    : { key: fpKey, existing: onFp1 };
+  const complete = await lookup(fpKey);
+  if (complete) return { key: fpKey, existing: complete };
 
-  const mid = normalized.canonical.messageIdHeader;
-  if (storeV2 && lookupV2 !== null && mid !== null && isStorableMessageId(mid)
-    && fallback?.size !== undefined && fallback.internalDate !== undefined) {
-    const arrivedAt = fallback.internalDate.getTime();
-    const candidates = await repo.findByMessageIdHeader(accountId, mailboxId, mid);
-    const matches = candidates.filter(({ row }) => row.nativeLocator.rfc822Size === fallback.size
-      && row.arrivedAt instanceof Date && row.arrivedAt.getTime() === arrivedAt
-      && verifiesLegacyIdentity(row, normalized));
-    const match = matches.length === 1 ? matches[0] : undefined;
-    if (match) return {
-      key: lookupFingerprint, existing: match.row,
-      upgrade: { messageId: match.row.id, from: match.row.dedupKey, to: lookupFingerprint },
-    };
+  const candidateV2 = weakKey === null ? null : await lookup(weakKey);
+  if (candidateV2 && proof && verifiesLegacyIdentity(candidateV2, normalized)) {
+    const old = candidateV2.nativeLocator;
+    const current = proof.locator;
+    const agreesOnSize = old.rfc822Size === undefined || current.rfc822Size === undefined
+      || old.rfc822Size === current.rfc822Size;
+    const agreesOnArrival = candidateV2.arrivedAt == null || proof.internalDate === undefined
+      || candidateV2.arrivedAt.getTime() === proof.internalDate.getTime();
+    if (agreesOnSize && agreesOnArrival) {
+      const sameCopy = old.folder === current.folder && old.ref === current.ref
+        && epochOfRef(current.ref).known;
+      // The old key omits files. Prove the copy by its live provider ID or the complete source.
+      const parts = !sameCopy && proof.raw && proof.structure
+        ? await repo.listStoredPartIdentity?.(accountId, candidateV2.id) : undefined;
+      const digestsMatch = parts && proof.raw && proof.structure
+        && matchesUnfetchedSections(proof.raw, proof.structure, parts);
+      const serverMatch = sameCopy || digestsMatch ? true : await proof.proveServerMessageIdentity?.(old, current);
+      const original = serverMatch == null ? await proof.readIdentitySource?.(old) : null;
+      if (serverMatch === true || (original && fpKey === dedupKeysOf(await normalizeMime(original)).fp)) {
+        return {
+          key: fpKey, existing: candidateV2,
+          upgrade: { messageId: candidateV2.id, from: candidateV2.dedupKey, to: fpKey },
+        };
+      }
+    }
   }
 
+  const mid = normalized.canonical.messageIdHeader;
   // Step 1b: the key a row stored before mail-date.ts carries, its Date line read by the runtime.
   const prior = priorKey === null ? null : await lookup(priorKey);
   if (prior) return { key: priorKey!, existing: prior, upgrade: { messageId: prior.id, from: priorKey!, to: fpKey } };
@@ -995,7 +1010,7 @@ async function resolveExisting(
   // Either nothing was stored under the legacy key, or a row was and it is NOT this message. Both
   // are "new", and both are stored under the NEW key — so a forged `mid:` gets its own row rather
   // than joining somebody else's.
-  return { key: storeV2 && lookupV2 !== null ? lookupFingerprint : fpKey, existing: null };
+  return { key: fpKey, existing: null };
 }
 
 /** The three keys {@link resolveExisting} looks a message up by: fingerprint, the pre-mail-date key, legacy. */
@@ -1272,14 +1287,39 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
   // the resolved value as REQUIRED so no call site is silently on the wrong side of it.
   const ohboxPolicy: OhboxPolicy = deps.ohboxPolicy ?? DEFAULT_OHBOX_POLICY;
 
-  // `parsed` is this same source already parsed by a caller that needed its keys first.
-  const normalized = parsed ?? await normalizeMime(change.raw, { log: deps.log });
+  // Read the files when a selective copy might already exist. The metadata lookup nominates
+  // candidates and the full fingerprint decides whether an existing whole row may be joined.
+  let normalized = parsed ?? await normalizeMime(change.raw, { log: deps.log });
+  if (change.useFingerprintV2 && change.fingerprintV2) {
+    const weak = await repo.findByDedupKey(mailboxId, fingerprintV2DedupKey(change.fingerprintV2));
+    const mid = normalized.canonical.messageIdHeader;
+    const observedMessageId = !weak && deps.readIdentitySource !== undefined && mid !== null && isStorableMessageId(mid)
+      && (await repo.findByMessageIdHeader(accountId, mailboxId, mid)).length > 0;
+    if (weak || observedMessageId) {
+      const complete = await deps.readIdentitySource?.(change.locator);
+      if (complete) {
+        const { attachments: _estimated, ...original } = change;
+        change = { ...original, raw: complete, useFingerprintV2: false };
+        normalized = await normalizeMime(complete, { log: deps.log });
+      } else if (weak) {
+        // A shared Message-ID only suggested a candidate. An occupied fingerprint needs proof.
+        throw new EmptySourceError(Number(change.locator.ref.split(":").pop()));
+      }
+    }
+  }
   const lookupV2 = change.fingerprintV2 ?? null;
   const { key, existing, upgrade } =
     await resolveExisting(
       repo, accountId, mailboxId, normalized, change.ownAuthored === true, deps.ownAddresses,
       lookupV2, change.useFingerprintV2 === true,
-      { size: change.locator.rfc822Size, internalDate: change.internalDate },
+      {
+        locator: change.locator,
+        ...(change.raw === undefined ? {} : { raw: change.raw }),
+        ...(change.structure === undefined ? {} : { structure: change.structure }),
+        ...(change.internalDate === undefined ? {} : { internalDate: change.internalDate }),
+        ...(deps.readIdentitySource === undefined ? {} : { readIdentitySource: deps.readIdentitySource }),
+        ...(deps.proveServerMessageIdentity === undefined ? {} : { proveServerMessageIdentity: deps.proveServerMessageIdentity }),
+      },
     );
 
   // Correlate against any outstanding move we issued for this message.
@@ -1507,7 +1547,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
     // pass the GATE, never overrule the USER (a rule id stands), and never carries a failed
     // authentication, nor a brand claim other than its own provider's or organisation's, past it, nor a
     // company's own address nothing confirmed but for the daemon of the person's own hoster.
-    const dsn = dsnVerdict(normalized, change.raw);
+    const dsn = dsnVerdict(normalized, change.raw!);
     let ownBounce = false;
     let citedOwnCopy: string | null = null;
     /**
@@ -2192,6 +2232,9 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
     // verdict away. A loser that observed a DIFFERENT locator writes nothing either: the next
     // cycle re-presents it and `external_copy` records it with the evidence machinery intact.
     if (!stored.created) {
+      // The competing row appeared after planning. A weak key cannot settle this locator until
+      // the next read can compare the complete copies.
+      if (isFingerprintV2DedupKey(p.dedupKey)) throw new EmptySourceError(Number(p.arrivalLocator.ref.split(":").pop()));
       return { outcome: "duplicate", messageId: stored.id, action: { type: "none" } };
     }
 

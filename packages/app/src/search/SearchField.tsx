@@ -9,6 +9,8 @@ import { useEffect, useRef, type KeyboardEvent } from "react";
 import type { SearchListModel } from "@ohmail/app-logic/search";
 import { FindField } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
+import { useSearchFocus } from "../frame/commands.js";
+import { useSignal } from "../frame/feeds.js";
 
 export function SearchField({
   model,
@@ -28,9 +30,14 @@ export function SearchField({
   const t = useText("search");
   const { boxRef, person } = model;
   const focusInitially = useRef(focusOnMount);
+  const searchFocus = useSignal(useSearchFocus());
+  const seenFocus = useRef(searchFocus);
   useEffect(() => {
-    if (focusInitially.current) boxRef.current?.focus({ preventScroll: true });
-  }, [boxRef]);
+    if (focusInitially.current || searchFocus !== seenFocus.current) {
+      boxRef.current?.focus({ preventScroll: true });
+    }
+    seenFocus.current = searchFocus;
+  }, [boxRef, searchFocus]);
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
     /* A held Enter asks once: its repeats are not new questions. */

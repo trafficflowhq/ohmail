@@ -78,6 +78,28 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.8" date="2026-12-09">
+      <description>
+        <ul>
+          <li>See device activity and keep your place in Mail</li>
+          <li>Keep Cloud mail syncing as a worker shard fills</li>
+          <li>Open Ohbox in the desktop app</li>
+          <li>The Screener's place menu hyphenates, and German names an hour as an hour</li>
+          <li>Keep older mail and its attachments together</li>
+          <li>IMAP history imports can continue past an isolated refusal</li>
+          <li>Keep new mail moving while older mail imports</li>
+          <li>Faster Gmail and Exchange history imports</li>
+          <li>New mail keeps arriving during IMAP history imports</li>
+          <li>Keep your place as you move through mail</li>
+          <li>Mail keeps syncing when the server refuses organizer folders</li>
+          <li>Show when AI drafting needs setup on a paired phone</li>
+          <li>Older Sent mail on phones</li>
+          <li>Sent review finds correspondence across folders</li>
+          <li>Edit meetings on shared Google and Outlook calendars</li>
+          <li>Clearer small details across mail and settings</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.7" date="2026-12-09">
       <description>
         <ul>
@@ -176,24 +198,6 @@
       <description>
         <ul>
           <li>Answering one day of a repeating Outlook invitation reaches the organizer</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.3" date="2026-12-07">
-      <description>
-        <ul>
-          <li>Organizing notices reset when you sign out</li>
-          <li>Cloud upgrades check the key ring before changing the database</li>
-          <li>Compact invitation dates match the selected look</li>
-          <li>Folders open when older folder data is incomplete</li>
-          <li>Inline pictures use less memory on paired phones</li>
-          <li>Junk mail reaches Spam after a sync retry</li>
-          <li>Late mail deliveries are confirmed</li>
-          <li>Setup asks each mailbox its own organizing question</li>
-          <li>Sign in with Microsoft when adding an Outlook or Microsoft 365 mailbox</li>
-          <li>Ohbox follows moves made in another mail app</li>
-          <li>Faster search in large mailboxes</li>
-          <li>Write keeps drafts reachable after a send stops</li>
         </ul>
       </description>
     </release>

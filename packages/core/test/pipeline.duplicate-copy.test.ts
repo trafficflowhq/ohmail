@@ -79,6 +79,64 @@ it("keeps different messages apart when an import fingerprint upgrade finds the 
   expect(repo.rows.size).toBe(2);
 });
 
+it("imports a slim letter when a shared Message-ID suggests a complete read the server cannot supply", async () => {
+  const repo = new FakeRepo();
+  const original = eml("reused-header");
+  const first = await ingest(create(original, "42:400"), repo);
+  const other = Buffer.from(original.toString().replace("Anbei", "Siehe"));
+  const plan = await planChange({
+    ...create(other, "42:900"),
+    fingerprintV2: "unmatched-slim-copy",
+    useFingerprintV2: true,
+  }, { ...deps(repo), readIdentitySource: async () => null });
+  const second = await commitChange(plan, { ...deps(repo), storageCap: UNMETERED_STORAGE_CAP });
+  expect(second.outcome).toBe("new");
+  expect(second.messageId).not.toBe(first.messageId);
+  expect(repo.rows.size).toBe(2);
+});
+
+it.each([
+  { copy: "stored", outcome: "duplicate" },
+  { copy: "arriving", outcome: "new" },
+] as const)(
+  "handles Sent twins with a selective $copy copy as $outcome", async ({ copy, outcome }) => {
+    const repo = new FakeRepo();
+    const original = eml("reused-sent-header");
+    const different = Buffer.from(original.toString().replace("Anbei", "Siehe"));
+    const selective = { fingerprintV2: "selective-sent-copy", useFingerprintV2: true };
+    const first = await ingest({
+      ...create(original, "42:400", "Sent"),
+      ownAuthored: true,
+      ...(copy === "stored" ? selective : {}),
+    }, repo);
+    const plan = await planChange({
+      ...create(different, "42:900", "Sent"),
+      ownAuthored: true,
+      ...(copy === "arriving" ? selective : {}),
+    }, { ...deps(repo), readIdentitySource: async () => null });
+    const second = await commitChange(plan, { ...deps(repo), storageCap: UNMETERED_STORAGE_CAP });
+    expect(second.outcome).toBe(outcome);
+    expect(second.messageId === first.messageId).toBe(outcome === "duplicate");
+    expect(repo.rows.size).toBe(outcome === "duplicate" ? 1 : 2);
+  },
+);
+
+it("joins an arriving complete Sent copy to the complete row for the same submission", async () => {
+  const repo = new FakeRepo();
+  const messageId = "complete-sent-twin";
+  const raw = eml(messageId);
+  const first = await ingest({ ...create(raw, "42:400", "Sent"), ownAuthored: true }, repo);
+  const rendered = Buffer.from(raw.toString().replace("Anbei", "Siehe"));
+  const second = await ingest({
+    ...create(rendered, "42:900", "Sent"),
+    ownAuthored: true,
+    fingerprintV2: "complete-sent-candidate",
+  }, repo);
+  expect(second.outcome).toBe("duplicate");
+  expect(second.messageId).toBe(first.messageId);
+  expect(repo.rows.size).toBe(1);
+});
+
 describe("a second physical copy in the SAME folder", () => {
   it("becomes KNOWN instead of displacing the first — no oscillation", async () => {
     // Restore the unconditional `updateLocator` and `knownRefs` holds ONE ref after the second

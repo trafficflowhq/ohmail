@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { HISTORIC_LETTER_MAX_RECIPIENTS, OUT_OF_OFFICE, SEED_SCAN_LIMIT, hasMachineSentHeaders, isRobotAddress } from "@trafficflow/core/seed-filters";
 import { SCREENER_ACKNOWLEDGEMENTS, type ScreenerAcknowledgement } from "@trafficflow/core/screener-acknowledgements";
 import { dialect } from "@trafficflow/db/dialect";
@@ -6,7 +6,7 @@ import { ruleMatchKey } from "@trafficflow/core/rule-order";
 import { isSubjectHeading, subjectHeadingOf, type SubjectHeading } from "@trafficflow/core/adapters/organizer-profile";
 import {
   accountSettings, carryBinding, clearRuleRemovals, clearScreenerSuggestionRetries, contacts, mailboxes, mailboxProfileMirror, messageBodies,
-  messages, lockAccountRuleKeys, knownOrDecidedCorrespondents, readAccountSettings, recordChanges, recordRuleDelta, ruleMatchKeySql, rules, statePreference,
+  messageInstances, messages, lockAccountRuleKeys, knownOrDecidedCorrespondents, readAccountSettings, recordChanges, recordRuleDelta, ruleMatchKeySql, rules, statePreference,
   PROFILE_SIGNATURE_MAX,
   TRAVELLING_SIGNATURE_HTML_MAX_BYTES, type LedgerTx, type OrganizedBy, type Tx, upgradeContactsToPerson,
 } from "@trafficflow/db";
@@ -290,27 +290,44 @@ export function repairLatin1Mojibake(s: string): string {
 /* ── the review list ──────────────────────────────────────────────────────────────────── */
 
 /**
- * Everyone this account has written to, robot-filtered, newest correspondence first. "Written by
- * the user" is `from_address` matching one of the account's own mailbox addresses, NOT "sits in a
- * folder called Sent": Sent folders are named a dozen ways, and a folder-shaped test would also
- * sweep an Archive folder, whose messages were RECEIVED — harvesting their `To`/`Cc` would seed
- * consent for everyone the user was once copied alongside. The known limitation: mail sent from
- * an alias the account does not list is not read — the safe direction: a missing candidate is one
- * row the user does not see, an extra one is consent nobody gave.
+ * Everyone this account has written to, robot-filtered, newest correspondence first. A sender
+ * address belonging to the account qualifies on its own. For aliases, use the actual Sent folder
+ * resolved for the message's mailbox, since received mail in other folders can name unrelated people.
  */
 export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIMIT): Promise<SeedReview> {
-  const own = await ownAddresses(ctx);
+  const ownMailboxes = await seedMailboxes(ctx);
   /* Read BEFORE the scan: whatever is stored while the scan runs is later than this instant. */
   const readAt = ctx.now().toISOString();
-  if (own.size === 0) return { candidates: [], excluded: [], scannedMessages: 0, truncated: false, readAt };
+  if (ownMailboxes.length === 0)
+    return { candidates: [], excluded: [], scannedMessages: 0, truncated: false, readAt };
   const answeredAt = await seedAnsweredAt(ctx);
-  const connectedAt = answeredAt === null ? new Map<string, number>() : await mailboxConnects(ctx);
+  const connectedAt = new Map<string, number>();
+  const own = new Map<string, number>();
+  for (const mailbox of ownMailboxes) {
+    const at = instantOf(mailbox.connectedAt);
+    const address = mailbox.address.trim().toLowerCase();
+    connectedAt.set(mailbox.id, at);
+    own.set(address, Math.min(own.get(address) ?? at, at));
+  }
+  // The primary locator also covers older messages without instance rows.
+  const inResolvedSent = sql<boolean>`(
+    coalesce(${messages.nativeLocator}->>'folder' = ${mailboxes.sentFolder}, false)
+    or exists (
+      select 1 from ${messageInstances}
+      where ${messageInstances.messageId} = ${messages.id}
+        and ${messageInstances.accountId} = ${messages.accountId}
+        and ${messageInstances.mailboxId} = ${messages.mailboxId}
+        and ${messageInstances.folder} = ${mailboxes.sentFolder}
+    )
+  )`;
 
   const rows = await ctx.db
     .select({
       id: messages.id,
       date: messages.date,
       subject: messages.subject,
+      from: messages.fromAddress,
+      inResolvedSent,
       mailboxId: messages.mailboxId,
       arrivedAt: messages.arrivedAt,
       createdAt: messages.createdAt,
@@ -335,10 +352,14 @@ export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIM
       ))`,
     })
     .from(messages)
+    .innerJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, messages.accountId)))
     .leftJoin(messageBodies, eq(messageBodies.messageId, messages.id))
     .where(and(
       eq(messages.accountId, ctx.accountId),
-      sql`lower(${messages.fromAddress}) in ${ownList(own)}`,
+      or(
+        sql`lower(${messages.fromAddress}) in ${ownList(own.keys())}`,
+        inResolvedSent,
+      ),
     ))
     .orderBy(desc(messages.date))
     .limit(limit + 1);
@@ -351,11 +372,13 @@ export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIM
 
   for (const r of scanned) {
     const headers = (r.headers as Record<string, unknown> | null) ?? {};
-    /* ASKED ABOUT ALREADY, or nothing to ask: stored when the review was answered, so the answer
-       covered it; or written after its mailbox's consent point, which counts by itself. */
+    /* A copy that existed before the review can be new to it if the sender was connected later. */
+    const senderConnected = own.get(r.from.toLowerCase()) ?? Infinity;
+    const mailboxConnected = connectedAt.get(r.mailboxId) ?? Infinity;
+    const knownAt = r.inResolvedSent ? Math.min(mailboxConnected, senderConnected) : senderConnected;
     const settled = answeredAt !== null && (
-      instantOf(r.createdAt) <= answeredAt
-      || instantOf(r.arrivedAt ?? r.date ?? r.createdAt) > Math.max(connectedAt.get(r.mailboxId) ?? answeredAt, answeredAt)
+      (knownAt <= answeredAt && instantOf(r.createdAt) <= answeredAt)
+      || instantOf(r.arrivedAt ?? r.date ?? r.createdAt) > Math.max(mailboxConnected, knownAt, answeredAt)
     );
     if (isMachineSent(headers, r.subject ?? "")) {
       for (const rec of recipientsOf(headers)) {
@@ -367,7 +390,11 @@ export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIM
        letter this wide (HISTORIC_LETTER_MAX_RECIPIENTS), so after an answer it makes nobody new here
        either. Its people are still offered when the review is opened whole. */
     const recipients = recipientsOf(headers);
-    const notNew = settled || (answeredAt !== null && recipients.length > HISTORIC_LETTER_MAX_RECIPIENTS);
+    // Sent placement alone cannot make backfill from an answered mailbox ask about a new person.
+    const notNew = settled || (answeredAt !== null && (
+      recipients.length > HISTORIC_LETTER_MAX_RECIPIENTS
+      || (senderConnected === Infinity && mailboxConnected <= answeredAt)
+    ));
     for (const rec of recipients) {
       if (own.has(rec.address)) { excluded.set(rec.address, "own-address"); continue; }
       if (isRobotAddress(rec.address)) { excluded.set(rec.address, "robot-recipient"); continue; }
@@ -416,13 +443,6 @@ async function seedAnsweredAt(ctx: ServiceContext): Promise<number | null> {
   return row?.at ? instantOf(row.at) : null;
 }
 
-/** When each of the account's mailboxes was connected: half of its consent point for writing. */
-async function mailboxConnects(ctx: ServiceContext): Promise<Map<string, number>> {
-  const rows = await ctx.db.select({ id: mailboxes.id, at: mailboxes.createdAt }).from(mailboxes)
-    .where(eq(mailboxes.accountId, ctx.accountId));
-  return new Map(rows.map((r) => [r.id, instantOf(r.at)]));
-}
-
 /** A stored instant in milliseconds, whatever the store decoded it as. */
 const instantOf = (v: Date | string | number): number =>
   v instanceof Date ? v.getTime() : typeof v === "number" ? v : Date.parse(v);
@@ -438,13 +458,12 @@ function recipientsOf(headers: Record<string, unknown>): Array<{ address: string
   return out;
 }
 
-async function ownAddresses(ctx: ServiceContext): Promise<Set<string>> {
-  const rows = await ctx.db.select({ address: mailboxes.address }).from(mailboxes)
+async function seedMailboxes(ctx: ServiceContext) {
+  return ctx.db.select({ id: mailboxes.id, address: mailboxes.address, connectedAt: mailboxes.createdAt }).from(mailboxes)
     .where(eq(mailboxes.accountId, ctx.accountId));
-  return new Set(rows.map((r) => r.address.trim().toLowerCase()));
 }
 
-const ownList = (own: Set<string>) => sql`(${sql.join([...own].map((a) => sql`${a}`), sql`, `)})`;
+const ownList = (own: Iterable<string>) => sql`(${sql.join([...own].map((a) => sql`${a}`), sql`, `)})`;
 
 /**
  * Addresses whose bare sender key already has a rule — a decision the seed must not write beside,
@@ -543,7 +562,8 @@ export async function confirmSeed(
     );
   }
   const review = await buildSeedReview(ctx);
-  const own = await ownAddresses(ctx);
+  const ownMailboxes = await seedMailboxes(ctx);
+  const own = new Set(ownMailboxes.map((mailbox) => mailbox.address.trim().toLowerCase()));
   const offered = new Map(review.candidates.map((c) => [c.address, c]));
   const asked = new Set(addresses.map((a) => a.trim().toLowerCase()).filter((a) => a.length > 0));
 

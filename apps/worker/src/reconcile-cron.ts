@@ -194,7 +194,7 @@ export async function runReconcileCron(
       host: config.imap.host, port: config.imap.port, secure: config.imap.secure,
       ...(await checkedDial(config.dialHostGuard ?? dialHostGuardFromEnv(), config.imap.host, config.imap.port, "imap")),
       auth: { user: config.imap.user, pass: config.imap.pass }, sentDomain: config.sentDomain,
-    });
+    }, { historyStore: own.repo.imapHistoryStore(accountId, mailboxId) });
     await adapter.connect();
 
     // ── THE ORGANIZER LEASE, BEFORE ANYTHING WRITES ──────────────────────────────────────────

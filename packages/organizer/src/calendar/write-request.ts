@@ -30,6 +30,7 @@ export type WriteWord = ProviderRefusal | WriteRefusal | "content_refused";
  */
 export interface StoredEvent extends CalendarWriteRowFacts {
   readonly providerId: string;
+  readonly calendarOrganizer?: boolean;
   readonly uid?: string;
   readonly startsAt?: Date;
   readonly endsAt?: Date | null;
@@ -424,10 +425,17 @@ export function writeCallOf(o: {
       const sharedCopy = !unscheduled && sharedCopyNeedsProtection(event, o.owners, o.access);
       const existingAddress = event.organizer?.trim().toLowerCase();
       const noGuests = event.deleteGuests?.every(({ address }) => address.trim().toLowerCase() === existingAddress);
+      const cloud = o.place === "google" || o.place === "microsoft";
+      if (cloud && o.access === "writer" && !noGuests && !event.calendarOrganizer)
+        return { kind: "refuse", reason: "read_only" };
+      const audience = sharedCopy ? (cloud && !noGuests ? act.audience : undefined) : act.audience;
       if (sharedCopy) {
         if (event.partial || !event.deleteGuests) return { kind: "refuse", reason: "read_only" };
         const dav = o.place?.startsWith("caldav:") === true;
-        if ((dav && event.original === null && (!noGuests || event.organizer !== null)) || (!dav && !noGuests))
+        if (
+          (dav && event.original === null && (!noGuests || event.organizer !== null)) ||
+          (!dav && !noGuests && !audience?.guests.length)
+        )
           return { kind: "refuse", reason: "read_only" };
         if (event.original !== null && event.versionTag !== o.base) return { kind: "refuse", reason: "version_stale" };
       }
@@ -450,8 +458,11 @@ export function writeCallOf(o: {
         (unproven(change.rule === undefined ? stored : change.rule, newStart) || ambiguousEnd(change.rule, newStart))) {
         return { kind: "refuse", reason: "repeat_unsupported" };
       }
-      return { kind: "change", target: sharedCopy ? { ...target, sharedCopy: true } :
-        act.audience ? { ...target, audience: act.audience } : target, change };
+      return {
+        kind: "change",
+        target: { ...target, ...(sharedCopy && { sharedCopy: true }), ...(audience && { audience }) },
+        change,
+      };
     }
     case "calendar_event_delete":
       // Cloud writers compare the live audience under this same provider version before deleting.

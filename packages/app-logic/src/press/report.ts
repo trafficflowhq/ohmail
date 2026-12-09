@@ -6,6 +6,8 @@
 export interface ToastOptions {
   /** A short detail after a successful report’s title. */
   line?: string;
+  /** Give a long report sentence room to wrap beside its action. */
+  multiline?: boolean;
   /** Action label (e.g. "Undo"). */
   action?: string;
   /** Fired at most once, when the action is pressed. */

@@ -157,6 +157,7 @@ export interface StoredRow {
   readonly partial: boolean;
   readonly portableCopy: boolean;
   readonly googleDefaultEvent: boolean;
+  readonly calendarOrganizer: boolean;
   readonly myAnswer: string | null;
   /** Whether the row is a series with a repeat rule. */
   readonly repeats: boolean;
@@ -269,7 +270,7 @@ function united(a: readonly StoredTime[], b: readonly StoredTime[], zones: ZoneS
  * Is an object as a page names it already stored as it is? Every stored row carries the
  * provider's same version, which is not empty, and the rows are the same occurrences.
  */
-export function storedAsIs(rows: readonly MappedRow[], stored: readonly Pick<StoredRow, "versionTag" | "providerModifiedAt" | "recurrenceId" | "partial" | "portableCopy" | "googleDefaultEvent" | "myAnswer" | "alarms" | "invitees" | "times">[], keepOutlookRevision = false): boolean {
+export function storedAsIs(rows: readonly MappedRow[], stored: readonly Pick<StoredRow, "versionTag" | "providerModifiedAt" | "recurrenceId" | "partial" | "portableCopy" | "googleDefaultEvent" | "calendarOrganizer" | "myAnswer" | "alarms" | "invitees" | "times">[], keepOutlookRevision = false): boolean {
   const version = rows[0]?.values.versionTag ?? null;
   if (version === null || stored.length !== rows.length) return false;
   const byDay = new Map(rows.map((mapped) => [mapped.values.recurrenceId, mapped]));
@@ -277,7 +278,7 @@ export function storedAsIs(rows: readonly MappedRow[], stored: readonly Pick<Sto
     const mapped = byDay.get(s.recurrenceId);
     const row = mapped?.values;
     return s.versionTag === version && row?.partial === s.partial && row.portableCopy === s.portableCopy &&
-      row.googleDefaultEvent === s.googleDefaultEvent && row.myAnswer === s.myAnswer &&
+      row.googleDefaultEvent === s.googleDefaultEvent && row.calendarOrganizer === s.calendarOrganizer && row.myAnswer === s.myAnswer &&
       // A provider's version need not move with a reminder (Google's does not): the reminders are compared too.
       (mapped!.keepAlarms === true || alarmKey(mapped!.alarms) === s.alarms) &&
       // Nor need it move when this program reads the same record better (a room, a calendar's zone): what it reads is compared.
@@ -522,7 +523,7 @@ export async function storedRowsOf(
     const pick = {
       id: calEvents.id, providerId: calEvents.providerId, recurrenceId: calEvents.recurrenceId,
       providerModifiedAt: calEvents.providerModifiedAt,
-      versionTag: calEvents.versionTag, uid: calEvents.uid, myAnswer: calEvents.myAnswer, repeats: sql<boolean>`${calEvents.repeatRule} is not null`, partial: calEvents.partial, portableCopy: calEvents.portableCopy, googleDefaultEvent: calEvents.googleDefaultEvent, excludes: sql<boolean>`${calEvents.excludedDates} is not null`, unknownGoogleExclusions,
+      versionTag: calEvents.versionTag, uid: calEvents.uid, myAnswer: calEvents.myAnswer, repeats: sql<boolean>`${calEvents.repeatRule} is not null`, partial: calEvents.partial, portableCopy: calEvents.portableCopy, googleDefaultEvent: calEvents.googleDefaultEvent, calendarOrganizer: calEvents.calendarOrganizer, excludes: sql<boolean>`${calEvents.excludedDates} is not null`, unknownGoogleExclusions,
       startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone,
       endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,
     };
@@ -679,7 +680,7 @@ function columnsOf(row: MappedRow, excluded: readonly StoredTime[]) {
     repeatRule: v.repeatRule, excludedDates: excluded.length > 0 ? [...excluded] : null,
     addedDates: v.addedDates === null ? null : [...v.addedDates],
     busy: v.busy, private: v.private, organizer: v.organizer, organizerName: v.organizerName,
-    myAnswer: v.myAnswer, original: v.original, partial: v.partial, portableCopy: v.portableCopy, googleDefaultEvent: v.googleDefaultEvent,
+    myAnswer: v.myAnswer, original: v.original, partial: v.partial, portableCopy: v.portableCopy, googleDefaultEvent: v.googleDefaultEvent, calendarOrganizer: v.calendarOrganizer,
   };
 }
 
@@ -704,7 +705,7 @@ async function lockedRows(tx: Tx, ctx: ApplyContext, where: ReturnType<typeof an
   const query = tx.select({
     id: calEvents.id, providerId: calEvents.providerId, recurrenceId: calEvents.recurrenceId,
     providerModifiedAt: calEvents.providerModifiedAt,
-    versionTag: calEvents.versionTag, uid: calEvents.uid, myAnswer: calEvents.myAnswer, partial: calEvents.partial, portableCopy: calEvents.portableCopy, googleDefaultEvent: calEvents.googleDefaultEvent, excludedDates: calEvents.excludedDates,
+    versionTag: calEvents.versionTag, uid: calEvents.uid, myAnswer: calEvents.myAnswer, partial: calEvents.partial, portableCopy: calEvents.portableCopy, googleDefaultEvent: calEvents.googleDefaultEvent, calendarOrganizer: calEvents.calendarOrganizer, excludedDates: calEvents.excludedDates,
     startsAt: calEvents.startsAt, endsAt: calEvents.endsAt, repeatRule: calEvents.repeatRule,
     startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone,
     endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,

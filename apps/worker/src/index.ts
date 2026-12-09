@@ -844,7 +844,9 @@ export async function startWorkerWithLock(
 
     const shards = config.shards ?? DEFAULT_SHARDS;
     const shardIndex = config.shardIndex ?? 0;
-    const maxMailboxes = config.maxMailboxes ?? DEFAULT_MAX_MAILBOXES;
+    const maxMailboxes = config.entitlements == null
+      ? config.maxMailboxes ?? DEFAULT_MAX_MAILBOXES
+      : null;
     // Resolved through the clamp on BOTH paths — see `resolveCycleLanes` for why a
     // programmatic value is not honoured verbatim the way the millisecond knobs are.
     const cycleLanes = resolveCycleLanes(config.cycleLanes);
@@ -878,6 +880,7 @@ export async function startWorkerWithLock(
     const makeAdapter = config.adapterFactory
       ?? ((cfg, ctx) => new ImapAdapter(cfg, {
         onConnectionError: ctx.onConnectionError,
+        historyStore: binding.forAccount(ctx.accountId).repo.imapHistoryStore(ctx.accountId, ctx.mailboxId),
         log: (event, detail) => { log.info(event, { ...detail, mailboxId: ctx.mailboxId, accountId: ctx.accountId }); },
       }));
     /**

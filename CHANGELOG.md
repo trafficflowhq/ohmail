@@ -21,6 +21,89 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.8] — 2026-12-09
+
+### See device activity and keep your place in Mail
+
+Devices shows when other devices and browsers last used your account. Sign-in explains how to retry a recovery code or an authenticator setup code. Ohbox keeps your place when you visit Screener or Calendar and shows when a phone mail check is still running. Choosing Search again focuses the existing query, and More counts active mailboxes. Mailbox setup highlights Proton while its help is open. The Sent review includes people you wrote to from an alias in your mailbox’s Sent folder.
+
+### Keep Cloud mail syncing as a worker shard fills
+
+Cloud continues syncing mailboxes above its former per-shard limit and warns operators when a shard reaches sixty mailboxes so they can add capacity.
+
+### Open Ohbox in the desktop app
+
+Ohbox opens normally in the installed desktop app and restores your place when you return from History or Screener.
+
+### The Screener's place menu hyphenates, and German names an hour as an hour
+
+In the Screener's place menu, a choice too long for the menu no longer cut through the middle of a word: it
+breaks where the language breaks it, hyphen and all, and only falls back to a bare break as a last resort. In
+German, a sender screened out today now reads "Aussortiert um 23:40"; a sender screened out on an earlier day
+keeps "Aussortiert am 2 Aug", and English says "Screened at 23:40". Desktop, web and phone all use the same
+menu and the same label.
+
+### Keep older mail and its attachments together
+
+Gmail keeps verified copies of older messages together, and new mail can arrive while history imports continue.
+
+### IMAP history imports can continue past an isolated refusal
+
+Older messages keep importing after the server confirms that an isolated refusal affects only one message. New Exchange mail keeps arriving when the first history window reaches its download limit.
+
+Ältere Nachrichten werden weiter importiert, sobald der Server bestätigt, dass die Ablehnung nur eine Nachricht betrifft. Neue Exchange-Nachrichten kommen weiterhin an, wenn das erste Importfenster für ältere Nachrichten sein Downloadlimit erreicht.
+
+### Keep new mail moving while older mail imports
+
+New mail and folder changes keep syncing while history reads reach their limit. When a mailbox folder is reset, copies of older text-only messages keep their existing message and conversation if their contents match.
+
+Neue Nachrichten und Ordneränderungen werden weiterhin synchronisiert, wenn der Abruf älterer Nachrichten sein Limit erreicht. Wird ein Postfachordner zurückgesetzt, bleiben bei Kopien älterer reiner Textnachrichten die vorhandene Nachricht und ihre Unterhaltung erhalten, wenn der Inhalt übereinstimmt.
+
+### Faster Gmail and Exchange history imports
+
+Gmail and Exchange import older mail faster while continuing to check for new messages, including in Sent.
+
+Gmail und Exchange importieren ältere Nachrichten schneller und prüfen dabei weiterhin auch im Gesendet-Ordner auf neue Nachrichten.
+
+### New mail keeps arriving during IMAP history imports
+
+New mail keeps arriving when the server refuses an older message or the Exchange history import reaches its daily download allowance.
+
+Neue Nachrichten kommen weiterhin an, wenn der Server eine ältere Nachricht verweigert oder der Exchange-Import älterer Nachrichten sein tägliches Downloadlimit erreicht.
+
+### Keep your place as you move through mail
+
+Ohbox keeps your place when you return from History, Screener, Search, or Calendar. Receipts takes you back to the Older in Search footer. Search keeps its query and order when you go back from a letter and reload. Back returns to the previous tag even when a letter opened automatically. You can toggle tags from the command palette in either Ohbox or a tag, and Ohbox names the receiving mailboxes when several are connected.
+
+### Mail keeps syncing when the server refuses organizer folders
+
+On Proton Mail Bridge and other servers that restrict folders, ohmail keeps syncing your inbox, Sent mail, and other available folders. Automatic filing and shared organizer settings pause until the server allows the folders they need.
+
+### Show when AI drafting needs setup on a paired phone
+
+When a paired self-hosted server has no AI model, the phone explains how to get drafting set up.
+
+### Older Sent mail on phones
+
+Phones can import older Sent mail while preserving your existing decisions about correspondents.
+
+### Sent review finds correspondence across folders
+
+If you wrote to someone from an alias, Sent review can find that person when a copy of your message is in Sent and the message also appears in another folder.
+
+### Edit meetings on shared Google and Outlook calendars
+
+If you can edit a shared calendar, you can update a meeting organized on that calendar even when you are invited as a guest. Calendar asks before sending the update and keeps the guest list intact. Reconnect Outlook if you need to grant access to shared calendars.
+
+### Clearer small details across mail and settings
+
+- The command palette opens from More, Search takes focus when chosen again, and open tabs follow appearance changes.
+- Reopened drafts keep their indentation. Recovery notices name the draft when it has a subject and let you scroll long subjects above the dock. Closing an empty draft returns to the previous mail view.
+- Signup links back to sign-in from mailbox setup. The first sender decision has no misleading count. The arrow and Escape return from sender history to the sender card.
+- Tag tooltips include the full name, and the Tags menu offers Open or Close as appropriate.
+- Devices show when sessions were last used. Invite expiry dates wrap on phones, and the copy warning disappears when the invite disappears.
+- Sign-in gives advice for recovery codes, the Proton instructions name the tile on screen, and the emoji picker uses German names in German.
+
 ## [2.1.7] — 2026-12-09
 
 ### Invitations, device pairing, and password reset
@@ -22928,7 +23011,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.7...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.8...HEAD
+[2.1.8]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.8
 [2.1.7]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.7
 [2.1.6]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.6
 [2.1.5]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.5

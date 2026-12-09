@@ -19,7 +19,7 @@ import type { Drawn } from "./drawn.js";
 import { PasswordField } from "./PasswordField.js";
 import { helpFacts } from "@ohmail/app-logic/mailboxes/connect/use-connect-form";
 import { GmailPasswordGuide, ProviderNote } from "./ProviderNote.js";
-import { ProviderTiles } from "./ProviderTiles.js";
+import { otherTileName, ProviderTiles } from "./ProviderTiles.js";
 import { ServerFields } from "./ServerFields.js";
 import { SignInWay } from "./SignInWay.js";
 import { EDIT_WORDS } from "./words.js";
@@ -208,7 +208,7 @@ export function Head({
       {hideProviders && form.bridged ? (
         <SettingNote>
           {picker(d.door.localServerWait ? "protonNoteDesktop" : "protonNote", {
-            other: picker("otherLabel"),
+            other: otherTileName(picker, true),
           })}
         </SettingNote>
       ) : null}

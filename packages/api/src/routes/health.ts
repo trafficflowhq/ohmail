@@ -3,15 +3,13 @@ import { sql } from "drizzle-orm";
    handle's own brand rather than on a `typeof` probe or an environment variable — the same rule
    every other reader of the two stores follows, and the only one a caller cannot get wrong by
    forgetting to set something. */
-import { dialect, dialectOf, pgOnly } from "@trafficflow/db/dialect";
+import { dialect, dialectOf } from "@trafficflow/db/dialect";
 import { staffChannelWord } from "@trafficflow/db";
 import { kekEnvIdentity } from "@trafficflow/core/mail";
 import { fullSchemaCensus, type SchemaCensus } from "./health-census.js";
-/* The mail tier through ONE door, never a list by name: the phone engine substitutes a twin that
-   exports only a throwing `mailTierMarkers`, so a list read here would fail the phone's build. */
-import { mailTierMarkers } from "./health-markers.js";
+import { hostHealthDetails, mailTierMarkers, probePostgres, postgresHealthResponse } from "./health-markers.js";
 import { API_VERSION } from "../version.js";
-import type { ApiDeps, LockHealthLine } from "../deps.js";
+import type { ApiDeps } from "../deps.js";
 import type { Route } from "../router.js";
 
 /**
@@ -119,7 +117,7 @@ export async function probeDatabase(
        * named question of an unnamed answer. The object arm is kept as the fallback so this stays
        * correct if it is ever reached with a handle whose `exec` answers rows by name.
        */
-      const first = rowsOf<unknown>(alive)[0];
+      const first = alive[0];
       const one = Array.isArray(first) ? first[0] : (first as { one?: unknown } | undefined)?.one;
       if (Number(one) !== 1) return { kind: "empty", dbLatencyMs };
       return { kind: "live", dbLatencyMs };
@@ -131,152 +129,7 @@ export async function probeDatabase(
       };
     }
   }
-  /* The tier is read HERE: after the device arm has returned, and outside the `try` below, so a
-     phone that ever reaches this arm throws its twin's refusal out of this function by name rather
-     than reporting the store `unreachable`. */
-  const tier = mailTierMarkers();
-  const columnMarkers = census?.markers ?? tier.columns;
-  const checkDefinitionMarkers = census?.checkDefinitions ?? tier.checkDefinitions;
-  const functionDefinitionMarkers = census?.functionDefinitions ?? tier.functions;
-  const indexMarkers = [...tier.indexes, ...(census?.indexMarkers ?? [])];
-  const fkMarkers = [...tier.foreignKeys, ...(census?.foreignKeys ?? [])];
-  const expected =
-    columnMarkers.length + indexMarkers.length + tier.checks.length +
-    checkDefinitionMarkers.length + functionDefinitionMarkers.length + fkMarkers.length +
-    tier.columnTypes.length;
-  try {
-    /* A DECLARED POSTGRES-ONLY ARM, and the declaration is the honest form of what this already
-       was. The whole statement asks four Postgres CATALOGS in seven subselects —
-       `information_schema.columns`, `pg_indexes`, `pg_constraint`, `pg_proc` — whether this deployment's schema and its
-       extension are what the code expects. There is no second spelling of that question: the
-       device store's catalog is `sqlite_master` and `pragma table_info`, which is a different
-       question, and the branch above answers it and RETURNS on every path, so nothing reaches
-       here except a server. Marking it says so at the site instead of leaving a reader to derive
-       it, and the census pins how many such arms this file has. */
-    // scoped-by: reads Postgres catalogs only — schema facts, no account rows
-    const result = await db.execute(
-      pgOnly(sql`select 1 as one,
-                 to_regprocedure('word_similarity(text,text)') is not null as pg_trgm,
-                 (select count(*) from information_schema.columns
-                   where table_schema = 'public'
-                     and (table_name, column_name) in (${sql.join(
-                       columnMarkers.map(([t, c]) => sql`(${t}, ${c})`),
-                       sql`, `,
-                     )})) as schema_markers,
-                 -- The TYPE half: the same view, asked for udt_name too, because a pair cannot
-                 -- tell int4 from int8 (mail 0131). Mail tables only, so always asked.
-                 (select count(*) from information_schema.columns
-                   where table_schema = 'public'
-                     and (table_name, column_name, udt_name) in (${sql.join(
-                       tier.columnTypes.map(([t, c, u]) => sql`(${t}, ${c}, ${u})`),
-                       sql`, `,
-                     )})) as type_markers,
-                 -- The index half: pg_indexes, because information_schema has no view of
-                 -- indexes at all. Scoped to public, like the column probe above. The list is
-                 -- the shared mail markers plus whatever the host registered (see the
-                 -- census's indexMarkers). By DEFINITION: the name alone certified a
-                 -- same-named index over other columns.
-                 (select count(*) from pg_indexes
-                   where schemaname = 'public'
-                     and (${sql.join(
-                       indexMarkers.map(([name, needle]) =>
-                         pgOnly(sql`(indexname = ${name} and position(${needle} in indexdef) > 0)`)),
-                       sql` or `,
-                     )})) as index_markers,
-                 -- The CHECK half: a third catalog again, because neither view above can see a
-                 -- constraint. contype = 'c' excludes FK/unique/PK constraints, whose names
-                 -- share the same namespace, and the join to pg_namespace scopes it to public
-                 -- exactly like the other two.
-                 (select count(*) from pg_constraint c
-                    join pg_class t on t.oid = c.conrelid
-                    join pg_namespace n on n.oid = t.relnamespace
-                   where n.nspname = 'public' and c.contype = 'c'
-                     and c.conname in (${sql.join(
-                       tier.checks.map((n) => sql`${n}`),
-                       sql`, `,
-                     )})) as check_markers,
-                 -- The CHECK-DEFINITION half: the same catalog again, asking a different
-                 -- question. A migration that REPLACES a constraint under its existing name is
-                 -- invisible to the name probe above — both names are present on a database that
-                 -- never ran it — so this reads the rendered definition and looks for the
-                 -- vocabulary the migration added. A literal FALSE when the list is empty keeps
-                 -- the subselect valid and its count at 0 for a host that passes none.
-                 (select count(*) from pg_constraint c
-                    join pg_class t on t.oid = c.conrelid
-                    join pg_namespace n on n.oid = t.relnamespace
-                   where n.nspname = 'public' and c.contype = 'c'
-                     and (${checkDefinitionMarkers.length > 0
-                       ? sql.join(
-                         checkDefinitionMarkers.map(([name, needle]) =>
-                           pgOnly(sql`(c.conname = ${name} and position(${needle} in pg_get_constraintdef(c.oid)) > 0)`)),
-                         sql` or `,
-                       )
-                       : sql`false`
-                     })) as check_def_markers,
-                 -- The FUNCTION-BODY half: the FIFTH probe and a fourth catalog, because one whose
-                 -- content is a CREATE OR REPLACE FUNCTION changes nothing the four probes
-                 -- above can see — not a column, not an index, not a constraint name, and not
-                 -- a constraint DEFINITION (a function is pg_proc). prosrc is the body as
-                 -- written. Scoped to public like the rest; a literal FALSE when the list is
-                 -- empty keeps the subselect valid at 0 for a host that passes none.
-                 (select count(*) from pg_proc p
-                    join pg_namespace n on n.oid = p.pronamespace
-                   where n.nspname = 'public'
-                     and (${functionDefinitionMarkers.length > 0
-                       ? sql.join(
-                         functionDefinitionMarkers.map(([name, needle]) =>
-                           pgOnly(sql`(p.proname = ${name} and position(${needle} in p.prosrc) > 0)`)),
-                         sql` or `,
-                       )
-                       : sql`false`
-                     })) as function_def_markers,
-                 -- The FOREIGN-KEY half: a SIXTH question, and the same catalog as the two CHECK
-                 -- probes above, which are scoped contype = 'c' and so cannot see a key at all —
-                 -- a migration whose whole DDL is foreign keys was invisible to every other
-                 -- class. Read by DEFINITION, never by name: a key recreated under its own name
-                 -- over fewer columns is the account scope gone with the name still present.
-                 -- A literal FALSE when the list is empty, like the two probes above.
-                 (select count(*) from pg_constraint c
-                    join pg_class t on t.oid = c.conrelid
-                    join pg_namespace n on n.oid = t.relnamespace
-                   where n.nspname = 'public' and c.contype = 'f'
-                     and (${fkMarkers.length > 0
-                       ? sql.join(
-                         fkMarkers.map(([name, needle]) =>
-                           pgOnly(sql`(c.conname = ${name} and position(${needle} in pg_get_constraintdef(c.oid)) > 0)`)),
-                         sql` or `,
-                       )
-                       : sql`false`
-                     })) as fk_markers`),
-    );
-    const dbLatencyMs = Date.now() - started;
-    const row = rowsOf<{
-      one: number; pg_trgm: boolean; schema_markers: number | string; index_markers: number | string;
-      type_markers: number | string;
-      check_markers: number | string; check_def_markers: number | string;
-      function_def_markers: number | string; fk_markers: number | string;
-    }>(result)[0];
-    if (!row || Number(row.one) !== 1) return { kind: "empty", dbLatencyMs };
-    // One total across all seven probes — see `SCHEMA_INDEX_MARKERS` (`health-markers.ts`) for why
-    // they are not seven.
-    const markersFound =
-      Number(row.schema_markers) + Number(row.index_markers) + Number(row.check_markers) +
-      Number(row.check_def_markers) + Number(row.function_def_markers) + Number(row.fk_markers) +
-      Number(row.type_markers);
-    return {
-      kind: "probed",
-      dbLatencyMs,
-      pgTrgm: Boolean(row.pg_trgm),
-      schemaOk: markersFound === expected,
-      markersFound,
-    };
-  } catch (err) {
-    return {
-      kind: "unreachable",
-      dbLatencyMs: Date.now() - started,
-      errorCode: probeErrorCode(err),
-    };
-  }
+  return probePostgres(db, census, started);
 }
 
 /**
@@ -352,90 +205,12 @@ export const healthRoutes: Route[] = [
       // different state from one nobody asked.
       const buildCommit = injected?.buildCommit?.trim() || null;
       const artifact = buildCommit ? { buildCommit } : {};
-      // NOT a `healthFault` — see `HealthConfig.adminError` for why an unarmed staff
-      // console must not darken the product host. It is published because with the surface
-      // unarmed there is no `/admin/*` endpoint left that could report its own absence.
-      const adminError = injected?.adminError ?? null;
-      // A SECOND, SEPARATE key, and the separation is the finding. `adminFault` says
-      // "the staff console is unarmed"; this says "the pager is configured and has no database,
-      // so nothing is watching the worker". The old code could only say the first, and said it
-      // about hosts whose real problem was the second. Also 200: an observability fault must
-      // never darken the product — see `HealthConfig.alertsError`.
-      const alertsError = injected?.alertsError ?? null;
-      // RUN THE CONTENT-BLIND ATTESTATION, non-fatally. `adminFault` names the static
-      // console refusals; this names the one they cannot see — a plausible over-privileged
-      // `DATABASE_URL_ADMIN` — which otherwise surfaced only as a per-request 503. Awaited (the
-      // memoised factory pays the round trips once per cold instance), never allowed to throw:
-      // a dark console must not take the product host out of rotation. Absent on hosts with no
-      // blind connection, so this is a no-op for desktop and unarmed deployments.
-      let staffDbFault: string | null = null;
-      if (injected?.staffDbAttestation) {
-        try {
-          staffDbFault = await injected.staffDbAttestation();
-        } catch {
-          // The capability itself is contracted not to throw; this is belt-and-braces so a
-          // future edit to it can never darken `/health`.
-          staffDbFault = null;
-        }
-      }
-      // THE LOCK'S LINE, beside the staff faults and on the same terms: published where the host
-      // injects a reader, never a reason for 503, and a reading that throws publishes nothing.
-      let lock: LockHealthLine | null = null;
-      if (injected?.lock) {
-        try {
-          lock = await injected.lock();
-        } catch {
-          // A reading that fails is no reading: the line is left out, and /health is not darkened by it.
-          lock = null;
-        }
-      }
-      const staffFaults = {
-        ...(adminError ? { adminFault: adminError } : {}),
-        ...(alertsError ? { alertsFault: alertsError } : {}),
-        ...(staffDbFault ? { staffDbFault } : {}),
-        ...(lock ? { lock } : {}),
-      };
       // Not a fault, and never 503: it is the tripwire for the NEXT provider migration.
       // `unrecognized` here means the connection guards have gone silent again. Emitted beside
       // `kek` on every branch, including the unhealthy ones, because a host that cannot reach its
       // database is exactly when knowing which family it dialled is worth most.
       const dbProvider = injected?.dbProvider ?? null;
-      // THE ENTITLEMENTS COMPOSITION MARKER, on dbProvider's exact pattern: a fixed string,
-      // injected by the host, never a fault. It is the tripwire for a configuration change whose
-      // failure mode is camouflaged — a host that lost its entitlements URL reads as a
-      // legitimately unmetered one. Emitted on every branch, like dbProvider and for its reason.
-      const entitlements = injected?.entitlements ?? null;
-      // The price's source, on the same every-branch terms: a deploy gate reads it, and a host
-      // whose database is down is still a host that may or may not be able to quote.
-      let aiPricing: "plane" | "unpriced" | "unmetered" | null = null;
-      if (injected?.aiPricing) {
-        try {
-          aiPricing = await injected.aiPricing();
-        } catch {
-          // Contracted not to throw; a reading that faults is published as no reading, never a 503.
-          aiPricing = null;
-        }
-      }
-
-      // The pager's arms — the worker's boot announcement, in the idiom a serverless host has. A
-      // memory read (`HealthConfig.alertSinks` says why it is a capability), so it costs no round
-      // trip and is published on every branch below, beside `dbProvider` and `entitlements`: a
-      // host that cannot reach its database is exactly when "can this deployment still page
-      // anybody?" is worth most. Two keys from one call: `alertSinks` is the same key, shape and
-      // closed codes the worker publishes, so the two are a literal JSON diff; `alertPasses` is
-      // what stops the counters lying on a cold instance.
-      let pager: Record<string, unknown> = {};
-      if (injected?.alertSinks) {
-        try {
-          const summary = injected.alertSinks();
-          pager = { alertSinks: summary.arms, alertPasses: summary.passes, pager: summary.pager };
-        } catch {
-          // Contracted not to throw — it reads memory. Belt-and-braces for the same reason
-          // `staffDbAttestation`'s catch exists: an observability surface may never darken the
-          // host it reports on, and `raw` means there is no error envelope above this handler.
-          pager = {};
-        }
-      }
+      const { entitlements, aiPricing, pager, staffFaults } = await hostHealthDetails(injected);
 
       // WHICH SCHEMA THIS HOST IS SUPPOSED TO HAVE. A desktop install ran the mail journal alone
       // and has no billing ledger to find; probed against both, it would answer
@@ -462,143 +237,53 @@ export const healthRoutes: Route[] = [
           transport = {};
         }
       }
+      const identity = { version, buildSource, ...artifact, dbLatencyMs: probe.dbLatencyMs };
+      const database = { kek, dbProvider, ...transport };
+      const host = { entitlements, aiPricing, ...pager, ...staffFaults };
       if (probe.kind === "unreachable") {
         return healthResponse(503, {
           ok: false,
-          version,
-          buildSource,
-          ...artifact,
-          dbLatencyMs: probe.dbLatencyMs,
+          ...identity,
           error: "database_unreachable",
           errorCode: probe.errorCode,
-          kek,
-          dbProvider,
-          ...transport,
-          entitlements,
-          aiPricing,
-          ...pager,
-          ...staffFaults,
+          ...database,
+          ...host,
         });
       }
       if (probe.kind === "empty") {
         return healthResponse(503, {
-          ok: false, version, buildSource, ...artifact, dbLatencyMs: probe.dbLatencyMs, error: "database_probe_empty", kek,
-          dbProvider,
-          ...transport,
-          entitlements,
-          aiPricing,
-          ...pager,
-          ...staffFaults,
+          ok: false,
+          ...identity,
+          error: "database_probe_empty",
+          ...database,
+          ...host,
         });
       }
 
-      /**
-       * The device store answered, and there is no schema census to report for it. `schemaOk` and
-       * the marker counts are Postgres-catalog readings, so they are absent rather than zero — a
-       * `found: 0, expected: 47` body would read as a broken schema on a store whose schema is
-       * fine, the false state this arm exists to stop being shown; `pgTrgm` is absent for the
-       * same reason. The key faults that are not store-shaped still apply, which is why this goes
-       * through `healthFault` rather than returning 200 flat: a missing install key or a broken
-       * build is as wrong on a phone as anywhere else.
-       */
+      const cookieAuth = deps.allowCookieAuth !== false;
+      // The device store reports liveness and key faults. Its schema has no Postgres markers.
       if (probe.kind === "live") {
-        const liveFault = healthFault({
+        const fault = healthFault({
           schemaOk: true, markersFound: 0, kekError, buildError, expected: 0,
         });
-        return healthResponse(liveFault ? 503 : 200, {
-          ok: liveFault === null,
-          version,
-          buildSource,
-          ...artifact,
-          dbLatencyMs: probe.dbLatencyMs,
-          cookieAuth: deps.allowCookieAuth !== false,
-          kek,
-          dbProvider,
-          ...transport,
+        return healthResponse(fault ? 503 : 200, {
+          ok: fault === null,
+          ...identity,
+          cookieAuth,
+          ...database,
           ...pager,
           ...staffFaults,
-          ...(liveFault ?? {}),
+          ...(fault ?? {}),
         });
       }
 
-      // A FRESH CONNECTION (`HealthConfig.freshConnect`), asked only now the probe answered on
-      // Postgres: the probe rode a held connection, and a pooler at its cap refuses only new ones.
-      let fresh: { ok: boolean; ms: number; code: string | null } | null = null;
-      if (injected?.freshConnect) {
-        try {
-          fresh = await injected.freshConnect();
-        } catch {
-          // Contracted not to throw; a throw anyway is no reading, never a darkened host.
-          fresh = null;
-        }
-      }
-      if (fresh && !fresh.ok) {
-        return healthResponse(503, {
-          ok: false, version, buildSource, ...artifact, dbLatencyMs: probe.dbLatencyMs,
-          error: "database_refusing_new_connections",
-          errorCode: staffChannelWord("api_health.error_code", fresh.code),
-          kek, dbProvider, ...transport, entitlements, aiPricing, ...pager, ...staffFaults,
-        });
-      }
-
-      // The counts this host is held to, read only now that the probe was a Postgres one.
-      const through = fullCensus?.through ?? mailTierMarkers().through;
-      const expectedMarkers = fullCensus?.expected ?? mailTierMarkers().expected;
-      // A RETIRED KEY VERSION STILL NAMED — asked only here, where the database answered, and only on a
-      // host that retired one (`HealthConfig.kekRetirement`). Contracted not to throw; a throw anyway is
-      // no reading, never a darkened host.
-      let kekRetiredFault: { error: string; detail: string } | null = null;
-      if (injected?.kekRetirement) {
-        try {
-          kekRetiredFault = await injected.kekRetirement();
-        } catch {
-          // Contracted not to throw (the host's own failed reading is a fault it returns); a throw
-          // anyway is no reading, and `/health` must never darken on its own capability.
-          kekRetiredFault = null;
-        }
-      }
-      const fault = healthFault({
-        schemaOk: probe.schemaOk, markersFound: probe.markersFound, kekError, kekRetiredFault, buildError,
-        expected: expectedMarkers, through,
+      const report = await postgresHealthResponse({
+        probe, fullCensus, injected, healthFault, identity, database, host, cookieAuth, kekError, buildError,
       });
-      return healthResponse(fault ? 503 : 200, {
-        ok: fault === null,
-        version,
-        buildSource,
-        ...artifact,
-        dbLatencyMs: probe.dbLatencyMs,
-        ...(fresh ? { dbFreshConnectMs: fresh.ms } : {}),
-        pgTrgm: probe.pgTrgm,
-        schemaOk: probe.schemaOk,
-        schemaMarkers: {
-          found: probe.markersFound, expected: expectedMarkers, through,
-        },
-        // Same default as `withSession`: absent means the historical "cookies allowed".
-        cookieAuth: deps.allowCookieAuth !== false,
-        kek,
-        dbProvider,
-        ...transport,
-        entitlements,
-        aiPricing,
-        ...pager,
-        ...staffFaults,
-        ...(fault ?? {}),
-      });
+      return healthResponse(report.status, report.body);
     },
   },
 ];
-
-/**
- * Normalize the driver-specific `execute` shape: postgres-js returns an ARRAY, PGlite
- * returns `{ rows }`. Same helper as `search-service.ts` / `kb-service.ts` — and it is
- * not optional here: reading `result[0]` directly makes `/health` report
- * `database_probe_empty` against PGlite, i.e. the endpoint would answer 503 in the very
- * harness that is supposed to prove it answers 200.
- */
-function rowsOf<T>(result: unknown): T[] {
-  if (Array.isArray(result)) return result as T[];
-  return ((result as { rows?: T[] }).rows ?? []) as T[];
-}
 
 /** Always `no-store`: a cached health response is a lie about the present. */
 function healthResponse(status: number, body: Record<string, unknown>): Response {

@@ -19,6 +19,7 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const L = messages.login;
+let refusal: Error | null = null;
 const verified: Array<{ how: string; body: unknown }> = [];
 /** Every sign-in that left for the server, with what it carried. */
 const logins: Array<{ email: string; password: string }> = [];
@@ -26,11 +27,15 @@ const logins: Array<{ email: string; password: string }> = [];
 const ENROLLING = "enrolling@example.test";
 
 let sessionAccount: string | null = null;
+class ApiError extends Error {
+  readonly status = 401;
+}
 const accountFor = (email: string) => email === "mila@example.test" ? "account-a" : "account-b";
 const router = { push: vi.fn(), replace: vi.fn() };
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 vi.mock("../app/api-client", () => ({
+  ApiError,
   apiConfigured: () => true,
   assertPasskey: async () => ({}),
   webauthnAvailable: () => false,
@@ -48,10 +53,12 @@ vi.mock("../app/api-client", () => ({
     },
     totpVerify: async (body: unknown) => {
       verified.push({ how: "totp", body });
+      if (refusal) throw refusal;
       sessionAccount = accountFor(logins.at(-1)!.email);
     },
     recoveryVerify: async (body: unknown) => {
       verified.push({ how: "recovery", body });
+      throw new ApiError("Invalid recovery code");
     },
     webauthnAssertOptions: async () => ({ options: {} }),
     webauthnAssertVerify: async () => undefined,
@@ -67,6 +74,7 @@ beforeEach(() => {
   router.push.mockClear();
   router.replace.mockClear();
   document.cookie = "tf_owner=; Path=/; Max-Age=0";
+  refusal = null;
   logins.length = 0;
   Element.prototype.animate ??= () => ({ cancel() {} }) as unknown as Animation;
 });
@@ -193,6 +201,35 @@ describe("/login draws the sign-in's page over its ceremony", () => {
     await act(async () => { button(c, L.factorRecovery)!.click(); });
     await waitFor(() => blank(c, L.recoveryLabel) !== null, "the recovery code's blank");
     expect(c.querySelector<HTMLInputElement>("#login-code")!.inputMode).toBe("text");
+  }, 20000);
+
+  it("advises trying another saved recovery code when one is refused", async () => {
+    const c = await mount();
+    await toCode(c);
+    await act(async () => { button(c, L.factorCode)!.click(); });
+    await act(async () => { button(c, L.factorRecovery)!.click(); });
+    await type(c.querySelector<HTMLInputElement>("#login-code")!, "unused-code");
+    await submit(c);
+    expect(c.textContent).toContain("Each recovery code works once");
+    expect(c.textContent).not.toContain(L.badCode);
+    await act(async () => { button(c, L.factorRecovery)!.click(); });
+    await act(async () => { button(c, L.factorCode)!.click(); });
+    expect(c.textContent).not.toContain("Each recovery code works once");
+  }, 20000);
+
+  it("switching factors clears the refusal from the code just tried", async () => {
+    refusal = new ApiError("Invalid authenticator code");
+    const c = await mount();
+    const code = await toCode(c);
+    await type(code, "123456");
+    await submit(c);
+    expect(c.textContent).toContain(L.badCode);
+    await act(async () => { button(c, L.factorCode)!.click(); });
+    await act(async () => { button(c, L.factorRecovery)!.click(); });
+    expect(blank(c, L.recoveryLabel)).toBeTruthy();
+    expect(c.textContent).not.toContain(L.badRecovery);
+    expect(c.textContent).not.toContain(L.badCode);
+    expect(verified.map(({ how }) => how)).toEqual(["totp"]);
   }, 20000);
 
   it("a code sent goes through the ceremony once, with the code as typed", async () => {

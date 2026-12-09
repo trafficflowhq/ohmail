@@ -142,6 +142,7 @@ export function messageStamp(
   zone: string,
   /** Which language to name the day and month in. English by default — see {@link named}. */
   locale = "en",
+  selectBand?: (band: MessageStampBand) => void,
 ): string {
   if (m.time) return m.time;
   const shown = shownDateOf(m);
@@ -150,12 +151,29 @@ export function messageStamp(
   if (Number.isNaN(d.getTime())) return "";
 
   const ago = daysAgo(d, now, zone);
+  selectBand?.(ago === 0 ? "clock" : "day");
   if (ago === 0) return clock(d, zone);
   if (ago >= 1 && ago <= 6) return weekdayClock(d, zone, locale);
 
   const f = zonedFields(d, zone);
   const stamp = `${f.day} ${named(locale, { month: "short" }, d, zone)}`;
   return f.year === zonedFields(now, zone).year ? stamp : `${stamp} ${f.year}`;
+}
+
+type MessageStampBand = "clock" | "day";
+
+/** Use the stamp's chosen band when a sentence needs to name its time or day. */
+export function messageStampWithBand(
+  m: Pick<EngineMessage, "time" | "date" | "sortAt">,
+  now: Date,
+  zone: string,
+  locale: string,
+): { text: string; band?: MessageStampBand } {
+  let band: MessageStampBand | undefined;
+  const text = messageStamp(m, now, zone, locale, (selected) => {
+    band = selected;
+  });
+  return { text, band };
 }
 
 /** The instant every stamp of a message dates: the header while it is at or before the sort instant, else that. */

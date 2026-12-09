@@ -27,6 +27,7 @@ export interface SlotReport {
   readonly id: number;
   readonly message: string;
   readonly line?: string;
+  readonly multiline?: boolean;
   readonly kind: ReportClass;
   /** `undo`: the way back. `why`: the one press that closes it. */
   readonly press: { readonly label: string; readonly keyHint?: string; readonly onPress: () => void } | null;
@@ -88,6 +89,7 @@ export function reportOf(
       message,
       kind: "undo",
       ...(options.line === undefined ? {} : { line: options.line }),
+      ...(options.multiline ? { multiline: true } : {}),
       press: { label: options.action, keyHint: options.actionKey, onPress: onAction },
       stands: options.actionUntilPressed ? null : UNDO_MS,
       ...(options.actionDeadline !== undefined ? { actionDeadline: options.actionDeadline } : {}),

@@ -21,7 +21,7 @@ export {
 /* The catch-up after a reopening: the worker plants it before its roster pass spends the anchor,
  * and `GET /account/access` tells it once. CLOUD-ONLY: the table is a cloud table. */
 export {
-  dropUntoldCatchUps, plantReopenedCatchUp, reopenAnchorOf, untoldCatchUpOf, untoldCatchUpWhere,
+  dropUntoldCatchUps, plantReopenedCatchUp, reopenAnchorOf, reopenedSyncBlockSet, untoldCatchUpOf, untoldCatchUpWhere,
 } from "./reopen-catch-up.js";
 
 /**

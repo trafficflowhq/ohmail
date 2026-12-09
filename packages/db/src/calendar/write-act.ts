@@ -505,8 +505,8 @@ export interface CalendarWriteActRefusal {
  * - An attendee copy (someone else's event on the account's own calendar) takes only the account's
  *   answer. On a shared CalDAV calendar the account writes, the calendar's access decides: every
  *   event can be changed in its own details and removed, whoever organized it; a line that names
- *   the account still takes its answer. Google and Microsoft keep an event with guests on a shared
- *   calendar from such a change.
+ *   the account still takes its answer. Google and Microsoft verify the organizer and reviewed audience
+ *   before changing a shared meeting.
  * - A series' listed days, or a series of more than one rule, are written by no act.
  * - One day of a series is named through its series (scope `occurrence` on the series' own row),
  *   never as a record of its own: a record's act on it would reach the series it stands in.

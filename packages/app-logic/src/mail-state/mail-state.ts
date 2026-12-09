@@ -51,6 +51,7 @@ export const SYNC_BLOCK_REASONS = [
   "provider_unavailable",
   "meta_folder_full",
   "meta_undeletable",
+  "organizer_folders_unavailable",
   "mailbox_full",
 ] as const;
 export type SyncBlockReason = (typeof SYNC_BLOCK_REASONS)[number];
@@ -2316,6 +2317,20 @@ function climb(input: MailStateInputs): MailState {
     };
   }
 
+  // ── 5. MAILBOX ERROR — the mailbox itself refused us ───────────────────────────────────
+  //
+  // Above the progress states because a mailbox in `error` is quarantined and earning a
+  // backoff: whatever the mirror is doing, THIS mailbox is contributing nothing to it.
+  // A server this install cannot reach is the same arm from its first observation, said as the
+  // Settings pane says it; a mailbox in error for another reason is named first.
+  const failed = live
+    .filter((m) => m.status === "error" || typeof m.unreachableSince === "string")
+    .map((m) => mailboxFailureState(m, now, mirrored))
+    .reduce<MailState | null>(
+      (oldest, issue) => oldest === null || (issue.minutes ?? -1) > (oldest.minutes ?? -1) ? issue : oldest,
+      null,
+    );
+
   // 4. BLOCKED — our own infrastructure declining to serve it (mail 0029).
   // Above the error and progress states: the mailbox is `connected` with no
   // `errorCode` (the design of the column), so nothing else on the ladder
@@ -2330,7 +2345,10 @@ function climb(input: MailStateInputs): MailState {
   // …except the WALL's own block inside the minute after the service said open (mail 0135): the
   // reopening has just cleared it, and a list read a moment before still carries it.
   const blocked = live.find((m) => m.syncBlockedSince !== null
-    && !(reopened && m.syncBlockedReason === "account_closed"));
+    && m.syncBlockedReason !== "organizer_folders_unavailable"
+    && !(reopened && m.syncBlockedReason === "account_closed"))
+    ?? (failed ? undefined : live.find((m) => m.syncBlockedSince !== null
+      && m.syncBlockedReason === "organizer_folders_unavailable"));
   if (blocked) {
     return {
       ...QUIET,
@@ -2344,19 +2362,6 @@ function climb(input: MailStateInputs): MailState {
     };
   }
 
-  // ── 5. MAILBOX ERROR — the mailbox itself refused us ───────────────────────────────────
-  //
-  // Above the progress states because a mailbox in `error` is quarantined and earning a
-  // backoff: whatever the mirror is doing, THIS mailbox is contributing nothing to it.
-  // A server this install cannot reach is the same arm from its first observation, said as the
-  // Settings pane says it; a mailbox in error for another reason is named first.
-  const failed = live
-    .filter((m) => m.status === "error" || typeof m.unreachableSince === "string")
-    .map((m) => mailboxFailureState(m, now, mirrored))
-    .reduce<MailState | null>(
-      (oldest, issue) => oldest === null || (issue.minutes ?? -1) > (oldest.minutes ?? -1) ? issue : oldest,
-      null,
-    );
   if (failed) return failed;
 
   // 5a. FILING — we have filed the mail and the server has not. The API

@@ -1962,7 +1962,7 @@ export function makeLeasePeekIo(
    * readMetaFolderWindow}'s is: a case drives the SHIPPING ceiling rather than a lowered one,
    * because a test that has to shorten the bound is not testing the bound.
    */
-  limits?: { now?: () => number },
+  limits?: { now?: () => number; folderAccess?: OrganizerFolderAccess },
 ): LeasePeekIo {
   const now = limits?.now ?? Date.now;
   const meta = makeMetaFolderRef(client, toServerPath);
@@ -1977,6 +1977,7 @@ export function makeLeasePeekIo(
        * renders as "could not look" and never as "nobody holds it".
        */
       const budget = metaReadBudget(now);
+      limits?.folderAccess?.check();
       const at = await meta.locate(budget);
       // An ABSENT folder is zero claims — the truth, and the semantics this object's docblock
       // promises. A folder that could not be RESOLVED is a throw, which `readLeasePeek` turns
@@ -1984,7 +1985,8 @@ export function makeLeasePeekIo(
       // unreachable from one another.
       if (at.row === null) return [];
 
-      const lock = await lockWithin(client, at.path, budget);
+      const select = () => lockWithin(client, at.path, budget);
+      const lock = await (limits?.folderAccess ? limits.folderAccess.select(select) : select());
       try {
         /* The gate's own read, so the person is shown the holder the gate elects. Past the window
            it enumerates the folder; a read that cannot prove itself complete refuses, which
@@ -2205,6 +2207,7 @@ export async function answerLeasePeek(input: AnswerLeasePeekInput): Promise<Leas
 export type LeaseOp =
   /** CREATE + UNSUBSCRIBE `ohmail/_meta`. */
   | "ensure_meta"
+  | "organizer_folders_unavailable"
   /** FETCH the claim messages out of it. */
   | "list_claims"
   /** APPEND our renewed claim. */
@@ -3288,18 +3291,25 @@ function generationOf(client: { readonly mailbox?: { uidValidity?: number | bigi
 /** What a bounded uid walk covered: every window answered, or it could not say. */
 type DescendingWalk = { kind: "covered"; uids: number[] } | { kind: "refused" };
 
+export interface OrganizerFolderAccess {
+  check(): void;
+  create<T>(command: () => Promise<T>): Promise<T>;
+  select<T>(command: () => Promise<T>): Promise<T>;
+}
+
 export function makeLeaseIo(
   client: LeaseImapClient,
   toServerPath: (canonical: string) => string,
   identity: MetaIdentity,
   /** The clock the reads' budgets read — see {@link makeLeasePeekIo}. */
-  limits?: { now?: () => number },
+  limits?: { now?: () => number; folderAccess?: OrganizerFolderAccess },
 ): LeaseIo {
   // The seam's own check: this package's tests are not typechecked, so a construction site that
   // omits an identity would bind `undefined` and every mailbox in the process would share one
   // memory under that key. Silent, and the exact defect the key exists to prevent.
   assertMetaIdentity("makeLeaseIo", identity);
   const now = limits?.now ?? Date.now;
+  const access = limits?.folderAccess;
   // ONE resolution, shared with the APPEND-less peek. A writer and a reader that spell "where is
   // `_meta`" differently is exactly how each ends up renewing a claim the other cannot see.
   const meta = makeMetaFolderRef(client, toServerPath);
@@ -3357,20 +3367,24 @@ export function makeLeaseIo(
 
   return {
     async ensureMetaFolder(): Promise<void> {
+      access?.check();
       const at = await meta.locate();
       const found = at.row;
       if (!found) {
-        await createParentFirst(client, at.parent, "path");
-        try {
-          const info = await client.mailboxCreate(at.path);
-          // THE SERVER'S OWN ANSWER, where it gives one — `ImapAdapter.createFolder` follows the
-          // same rule for the same measured reason: a root-named CREATE lands under the personal
-          // namespace on some servers, and the path the server reports is the one LIST will show.
-          const landed = (info as { path?: string } | undefined)?.path;
-          if (typeof landed === "string" && landed !== "") meta.adopt(landed);
-        } catch (err) {
-          if (!/already exists/i.test(String((err as Error).message))) throw err;
-        }
+        const create = async () => {
+          await createParentFirst(client, at.parent, "path");
+          try {
+            const info = await client.mailboxCreate(at.path);
+            // THE SERVER'S OWN ANSWER, where it gives one — `ImapAdapter.createFolder` follows the
+            // same rule for the same measured reason: a root-named CREATE lands under the personal
+            // namespace on some servers, and the path the server reports is the one LIST will show.
+            const landed = (info as { path?: string } | undefined)?.path;
+            if (typeof landed === "string" && landed !== "") meta.adopt(landed);
+          } catch (err) {
+            if (!/already exists/i.test(String((err as Error).message))) throw err;
+          }
+        };
+        await (access ? access.create(create) : create());
       }
       // UNSUBSCRIBED, always — a subscribed `_meta` shows up in every other mail client the user
       // owns, as a folder of machine bookkeeping they did not ask for. `ListResponse.subscribed`
@@ -3384,7 +3398,8 @@ export function makeLeaseIo(
          saw every claim refuses ({@link readLeaseRecords}); nothing is decided from part of it. */
       const budget = metaReadBudget(now);
       const metaPath = await meta.path(budget);
-      const lock = await lockWithin(client, metaPath, budget);
+      const select = () => lockWithin(client, metaPath, budget);
+      const lock = await (access ? access.select(select) : select());
       try {
         return await readClaimsLocked(metaPath, budget);
       } finally {
@@ -3477,7 +3492,8 @@ export function makeLeaseIo(
          is `over_ceiling`, every other refusal `unreadable` with the read's error in `cause`. */
       const budget = metaReadBudget(now);
       const metaPath = await meta.path(budget);
-      const lock = await lockWithin(client, metaPath, budget);
+      const select = () => lockWithin(client, metaPath, budget);
+      const lock = await (access ? access.select(select) : select());
       try {
         let records: RawClaimMessage[];
         try {
@@ -3921,6 +3937,7 @@ export async function runLeaseGate(input: LeaseGateInput): Promise<LeaseGateResu
   try {
     await io.ensureMetaFolder();
   } catch (err) {
+    if (err instanceof LeaseUnavailableError && err.op === "organizer_folders_unavailable") throw err;
     throw new LeaseUnavailableError(
       `the organizer lease folder ${META_FOLDER} could not be created; this mailbox cannot be ` +
       `organized safely`,
