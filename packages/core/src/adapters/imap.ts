@@ -69,7 +69,7 @@ import {
 import { structureOf } from "./imap-structure.js";
 import { enumerateSections, isFileNode, locateSections, nonFileSections, transferDecoded } from "../mime-sections.js";
 import { googleAppPassword } from "./google-auth.js";
-import { HISTORY_TURN_MS, HISTORY_DAILY_BYTES, MAX_PROVIDER_WAIT_MS, HistoryMembership, HistoryPace, historyExpiry, historyPace, historyPolicy, membershipWindow, providerRefusal, type ImapHistoryStore } from "./imap-history.js";
+import { HISTORY_TURN_MS, HISTORY_DAILY_BYTES, HISTORY_DAY_MS, MAX_PROVIDER_WAIT_MS, HistoryMembership, HistoryPace, historyExpiry, historyPace, historyPolicy, membershipWindow, providerRefusal, type ImapHistoryState, type ImapHistoryStore } from "./imap-history.js";
 import {
   WATCHED_FOLDERS, OHMAIL_FOLDERS, DEFAULT_NET_TIMEOUTS, DEFAULT_SENT_SCAN_MESSAGES,
   DEFAULT_SYNC_BATCH_MAX_MESSAGES, DEFAULT_SYNC_BATCH_MAX_BYTES, DEFAULT_SYNC_BATCH_MAX_FLAGS,
@@ -1071,7 +1071,7 @@ interface InternalCreate {
 /** Messages above this size use the header/structure slim path only when their Message-ID is new. */
 export const SLIM_IMPORT_THRESHOLD_BYTES = 1024 * 1024;
 export const IMPORT_INLINE_IMAGE_MAX_BYTES = 128 * 1024;
-/** Rolling provider allowance for historical import. */
+/** Daily byte allowance for metered history imports. */
 export const IMPORT_BANDWIDTH_BUDGET_BYTES = HISTORY_DAILY_BYTES;
 
 function contentIdOf(node: MimeStructure): string | null {
@@ -1906,6 +1906,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   private chargeHistoryMIME = false;
   private historyStore: ImapHistoryStore | undefined;
   private historyGrant: { expiry: number; reserved: number; spent: number; pace: HistoryPace } | undefined;
+  private genericHistoryGrant?: { startedAt: number; reserved: number; spent: number };
   private historyRetryAt = 0;
   private historyWake: ReturnType<typeof setTimeout> | undefined;
   private readonly gmail: boolean;
@@ -1922,8 +1923,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * queue position is a migration and a write per cycle for something a counter answers.
    */
   private flagCycle = 0;
-  /** Import bytes are in memory because no existing mailbox-state slot can hold this without DDL. */
-  private importBudgetWindow?: { startedAt: number; used: number };
+  /** The generic window for adapters without a history store. */
+  private importBudgetWindow?: ImapHistoryState["genericWindow"];
   /**
    * Folder → the arrival dates this drain has learned, and the epoch they belong to. See {@link
    * ImapAdapter.arrivalDatesFor}; the ordering rule is {@link arrivalKey}. Keyed by `uidValidity`
@@ -2176,10 +2177,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       const grant = this.historyGrant;
       return grant ? Math.max(0, grant.reserved - grant.spent) : this.pace.remaining(now);
     }
-    this.importBudgetWindow ??= { startedAt: now, used: IMPORT_BANDWIDTH_BUDGET_BYTES / 2 };
-    if (now - this.importBudgetWindow.startedAt >= 24 * 60 * 60 * 1000) {
-      this.importBudgetWindow = { startedAt: now, used: 0 };
-    }
+    if (this.chargeHistoryMIME && !this.gmail) return Infinity;
+    const grant = this.genericHistoryGrant;
+    if (grant) return Math.max(0, grant.reserved - grant.spent);
+    this.importBudgetWindow = this.currentGenericWindow(this.importBudgetWindow, now);
     return Math.max(0, IMPORT_BANDWIDTH_BUDGET_BYTES - this.importBudgetWindow.used);
   }
 
@@ -2189,9 +2190,48 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       else this.pace.charge(this.now(), bytes);
       return;
     }
-    this.historicalImportRemaining();
-    const available = this.importBudgetWindow!;
-    available.used += bytes;
+    if (this.chargeHistoryMIME && !this.gmail) return;
+    if (this.genericHistoryGrant) this.genericHistoryGrant.spent += bytes;
+    else {
+      this.historicalImportRemaining();
+      this.importBudgetWindow!.used += bytes;
+    }
+  }
+
+  private currentGenericWindow(window: ImapHistoryState["genericWindow"], now: number) {
+    return window && now - window.startedAt < HISTORY_DAY_MS ? window : { startedAt: now, used: 0 };
+  }
+
+  private async reserveGenericHistoryBytes(maximum: number): Promise<void> {
+    if (!this.historyStore || this.genericHistoryGrant) return;
+    const now = this.now();
+    let grant: ImapAdapter["genericHistoryGrant"];
+    // Reserve before reading so another adapter sees the same mailbox allowance.
+    await this.historyStore.update((state) => {
+      const window = this.currentGenericWindow(state?.genericWindow, now);
+      const reserved = Math.min(maximum, Math.max(0, IMPORT_BANDWIDTH_BUDGET_BYTES - window.used));
+      grant = { startedAt: window.startedAt, reserved, spent: 0 };
+      return {
+        ...(state ?? { cooldownUntil: 0, rate: 1, buckets: [] }),
+        genericWindow: { ...window, used: window.used + reserved },
+      };
+    });
+    this.genericHistoryGrant = grant;
+  }
+
+  private async settleGenericHistoryBytes(): Promise<void> {
+    const grant = this.genericHistoryGrant;
+    this.genericHistoryGrant = undefined;
+    if (!grant || grant.reserved === grant.spent || !this.historyStore) return;
+    await this.historyStore.update((state) => {
+      if (!state?.genericWindow || state.genericWindow.startedAt !== grant.startedAt) {
+        return state ?? { cooldownUntil: 0, rate: 1, buckets: [] };
+      }
+      return {
+        ...state,
+        genericWindow: { startedAt: grant.startedAt, used: state.genericWindow.used + grant.spent - grant.reserved },
+      };
+    });
   }
 
   constructor(private readonly config: ImapConfig, private readonly opts: ImapAdapterOpts = {}) {
@@ -2201,8 +2241,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
 
   /** Bind stores supplied by the sync host even when it did not construct the adapter. */
   async useHistoryStore(store: ImapHistoryStore): Promise<void> {
-    if (this.historyStore || !this.pace) return;
+    if (this.historyStore || (this.gmail && !this.pace)) return;
     this.historyStore = store;
+    if (!this.pace) return;
     const state = await this.readHistoryPace(store);
     if (state) this.pace = state;
   }
@@ -2262,9 +2303,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     if (!this.chargeHistoryMIME || bytes <= this.historicalImportRemaining()) return true;
     const now = this.now();
     const credit = this.historyGrant ? this.historicalImportRemaining() : 0;
-    const eligible = this.gmail
-      ? (this.historyGrant?.pace ?? this.pace!).eligible(now, Math.max(0, bytes - credit))
-      : this.importBudgetWindow!.startedAt + 24 * 60 * 60 * 1000;
+    const eligible = (this.historyGrant?.pace ?? this.pace!).eligible(now, Math.max(0, bytes - credit));
     if (eligible > now) {
       this.historyRetryAt = this.historyRetryAt > now ? Math.min(this.historyRetryAt, eligible) : eligible;
       if (this.turn) this.turn.capReason = "daily_bytes";
@@ -5543,6 +5582,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       } finally {
         try {
           await this.settleHistoryBytes();
+          await this.settleGenericHistoryBytes();
         } finally {
           this.armHistoryWake();
           await this.finishHistoryTurn(asked, turn, started, backlog);
@@ -5631,9 +5671,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
 
   private async changesSinceInner(cursor: ImapCursor, asked?: ChangeBudget): Promise<ChangeBatch> {
     const caps = await this.capabilities();
+    const providerPolicy = historyPolicy(this.config.host, caps.condstore);
     // Gmail also uses this path on hosts that do not distinguish polls from wakes.
     const policy = this.gmail || asked?.startHistorySweep !== undefined
-      ? historyPolicy(this.config.host, caps.condstore) : undefined;
+      ? providerPolicy : undefined;
     // ── THE PERSISTED CURSOR IS VALIDATED HERE, NEVER TRUSTED FROM ITS TYPE ─────────────────
     //
     // `ImapCursor` says `known` is always present; the STORED value is JSON written by another
@@ -6205,8 +6246,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           }
         };
         // Budget every history window separately from the live arrival batch.
-        const genericHistory = !meteredHistory && !gmail && windowed && !historyDone && moreWindows;
-        const importRemaining = genericHistory ? this.historicalImportRemaining() : Infinity;
+        const genericHistory = !gmail && providerPolicy?.provider !== "exchange" && moreWindows;
         const knownIds = uidValidityChanged ? undefined : accountKnownMessageIds;
         const unpagedExchange = !windowed && exchangeBackfill;
         const createArrivalFrom = !windowed && (gmail || unpagedExchange) && savedWatermark > 0 ? savedWatermark : arrivalFrom;
@@ -6256,13 +6296,19 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const remainingMessages = Math.max(0, folderMessages - reserve - arrivalCount);
         const reservedCandidates = folderIndex < sentIndex ? sentHistoryShare : 0;
         const availableCandidates = this.historyCandidates - reservedCandidates;
+        const historyUnknown = arrivalBatch ? unknownUids.filter((uid) => uid < createArrivalFrom!) : unknownUids;
+        if (genericHistory && historyUnknown.length > 0 && !arrivalBatch?.overrun) {
+          readingLocators = true;
+          await this.reserveGenericHistoryBytes(Math.max(passBytes, MAX_RAW_MESSAGE_BYTES + 1));
+          readingLocators = false;
+        }
+        const importRemaining = genericHistory ? this.historicalImportRemaining() : Infinity;
         const fetchBudget = {
           messages: providerHistory ? Math.min(availableCandidates, remainingMessages) : remainingMessages,
           bytes: Math.min(folderBytes - arrivalBytes, importRemaining),
           // The first retained literal alone may borrow beyond a folder's share.
           allowLargeFirst: budget.bytes === passBytes && arrivalBytes === 0,
         };
-        const historyUnknown = arrivalBatch ? unknownUids.filter((uid) => uid < createArrivalFrom!) : unknownUids;
         const emptyCapped: CappedFetch = { fetched: [], truncated: historyUnknown.length > 0, unanswered: [],
           oversize: [], budgetSpent: false };
         const candidatesSpent = providerHistory && availableCandidates <= 0;
