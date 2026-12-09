@@ -575,6 +575,7 @@ export default defineConfig({
       // clear and an upsert on `(mailbox_id, folder)` — run here too. `sqlite-baseline.test.ts`
       // proves the columns arrive; without this file nothing proved anything could write them.
       "packages/core/test/first-sync-budget-stop-dialect.test.ts",
+      "packages/services/test/sent-history-dialect.test.ts",
       // THE STAND-DOWN'S HANDOVER, which runs inside the demotion transaction a phone makes
       // when another machine takes its mailbox — so a statement this store cannot parse rolls
       // the ROLE write back with it and the row goes on saying this install organizes. Its
