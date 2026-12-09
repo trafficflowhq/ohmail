@@ -554,7 +554,6 @@ describe("the readers of this tree", () => {
       ["packages/services/src/mailbox-service.ts", ["packages/services/test/organizer-role-census.test.ts", "packages/db/test/organizer-event-census.test.ts"]],
       ["packages/services/src/consent-reset.ts", ["packages/services/test/organizer-role-census.test.ts"]],
       ["packages/organizer/src/sync.ts", ["apps/worker/test/sync-role-census.test.ts"]],
-      ["apps/mobile/app/compose.tsx", ["apps/mobile/test/privacy.test.ts", "apps/mobile/test/bearer-construction-census.test.ts"]],
       ["apps/webapp/app/views/HistoryView.tsx", ["apps/webapp/test/row-participants-wiring.test.ts", "apps/webapp/test/row-stamp-wiring.test.ts"]],
       ["apps/webapp/app/shell/browser-mail.tsx", ["apps/webapp/test/send-hold-census.test.ts"]],
       ["packages/app/src/history/HistoryList.tsx", ["apps/webapp/test/row-participants-wiring.test.ts"]],
@@ -569,7 +568,6 @@ describe("the readers of this tree", () => {
   });
 
   it("select the readers that name a file in a route group", () => {
-    expect(hit("apps/mobile/app/(tabs)/screener.tsx").has("apps/mobile/test/screener-row-names-the-claim.test.ts")).toBe(true);
     expect(hit("apps/webapp/app/(product)/mailbox/CloudShell.tsx").has("apps/webapp/test/session-verdict-guard.test.ts")).toBe(true);
   });
 

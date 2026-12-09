@@ -1,11 +1,14 @@
 import { useKeyboardStays } from "./column-keyboard.js";
-import type { EngineMessage } from "@ohmail/wire";
+import { cssRect } from "@ohmail/app-logic/geometry";
+import type { EngineMessage, TagEntity } from "@ohmail/wire";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import {
   continuedReply,
+  landsOnFiledIn,
   markSeenOver,
   useColumnVisit,
   useConversationBodies,
+  useMirror,
   useStoreLetterBody,
   useOpenConversation,
   useStoreLetter,
@@ -25,10 +28,18 @@ import type { ThreadWalkChannel } from "@ohmail/app-logic/reading/thread-walk-ch
 import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
 import type { Route } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
-import { useEntered, useFrame, useReaderPosition, useResumingReader } from "../frame/commands.js";
+import type { FrameHost } from "../frame/contract.js";
+import {
+  useEntered,
+  useFrame,
+  usePaletteOffers,
+  useReaderPosition,
+  useResumingReader,
+} from "../frame/commands.js";
 import { useOwnGone } from "../frame/own-gone.js";
 import { fragmentOf } from "../frame/route.js";
 import { useWindowHost } from "../frame/windows.js";
+import { useText } from "../text/index.js";
 import { useMailboxWord, useOwnAddresses, usePress, useRoomHolds } from "../frame/room.js";
 import { useVerbs } from "./actions/use-verbs.js";
 import { useOpenCard } from "./contact/Contact.js";
@@ -63,6 +74,8 @@ export function useConversationColumn(
   const [columnRoot, columnEl] = useKeyboardStays(setRoot, keyboard);
   const scroller = useMemo(() => ({ current: scrollerOf(root) }), [root]);
   const resumed = useReadingPosition(route, scroller.current, column.wiring?.walk);
+  const entry = useReaderEntry(host, route);
+  const saved = resumed ? undefined : entry.saved;
   const under = useContentUnderHead(scroller.current, phone);
   useThreadRead({ scroller, wiring: column.wiring ?? undefined, active: opened !== null, names: READER_DOM });
   useOwnOpen(opened !== null, column);
@@ -75,21 +88,26 @@ export function useConversationColumn(
   const replyVerbs = useReplyVerbs();
   const replyTarget = useReplyTarget(reply);
   const run = useReplyRunState();
-  const step = run?.at === openId ? run : null;
   const sentJoined = useSentInView({ openId, messages, replying: replyVerbs !== null, column: columnEl });
   const walk = useThreadWalk({
     scroller: scroller.current,
     messages: ordered,
     newestFirst,
     openedId: shownId,
-    initialId: route.place === "search" || route.place === "parked" ? shownId : undefined,
+    initialId:
+      saved?.square ??
+      (route.place === "search" || route.place === "parked" || landsOnFiledIn(opened, messages)
+        ? shownId
+        : undefined),
     channel: column.wiring?.walk,
     onEnter: column.enter,
     names: READER_DOM,
     anchor: !resumed,
+    resume: saved,
     standsDown: () => ordered.some((message) => message.id === replyTarget) || sentJoined(),
   });
   const active = ordered[walk.here];
+  useKeepReaderEntry(entry, scroller.current, active?.id);
   const verbs = useVerbs(
     opened,
     visit,
@@ -98,7 +116,57 @@ export function useConversationColumn(
     route.wholeThread ? messages : undefined,
     route.place === "history" && active?.id !== shownId ? active : undefined,
   );
+  const { mirror } = useMirror();
+  const palette = useText("palette");
+  const tag = route.place === "ohbox" ? null : verbs.tag;
+  const tags = tag === null ? [] : (mirror?.list<TagEntity>("tag") ?? []);
+  usePaletteOffers(
+    "mail",
+    tags.map(({ id, name }) => ({
+      id: `mail.tag.${id}`,
+      label: palette("tagToggle", { name }),
+      icon: "tags",
+      run: () => tag?.(id, name, !verbs.tagged.includes(id)),
+    })),
+    true,
+  );
   useReaderKeys(keysHere && opened !== null, { verbs, visit });
+  const screening = useScreening(host, opened, root, openId);
+  const mailboxWord = useMailboxWord();
+  const people = usePeople(messages);
+  return {
+    commands,
+    host,
+    shown,
+    opened,
+    state,
+    offMirrorRow,
+    storeBody,
+    messages: ordered,
+    newestFirst,
+    presentedIds,
+    visit,
+    column,
+    reply,
+    replyVerbs,
+    step: run?.at === openId ? run : null,
+    walk,
+    verbs,
+    ...screening,
+    mailboxWord,
+    people,
+    columnRoot,
+    scroller,
+    under,
+  };
+}
+
+function useScreening(
+  host: FrameHost,
+  opened: EngineMessage | null,
+  root: HTMLElement | null,
+  openId: string,
+) {
   const [person, onPerson, closeCard] = useOpenCard();
   const screeningId = useId();
   const canScreen =
@@ -124,39 +192,67 @@ export function useConversationColumn(
     );
     letter?.querySelector<HTMLButtonElement>("button[data-sender-line]")?.click();
   };
-  const mailboxWord = useMailboxWord();
-  const people = usePeople(messages);
   return {
-    commands,
-    host,
-    shown,
-    opened,
-    state,
-    offMirrorRow,
-    storeBody,
-    messages: ordered,
-    newestFirst,
-    presentedIds,
-    visit,
-    column,
-    reply,
-    replyVerbs,
-    step,
-    walk,
-    verbs,
     person,
     onPerson,
     closeCard,
-    screeningDialog: canScreen ? { id: screeningId, open: person?.cardId === screeningId } : undefined,
     canScreen,
     screenSender,
     screenByKey,
-    mailboxWord,
-    people,
-    columnRoot,
-    scroller,
-    under,
+    screeningDialog: canScreen ? { id: screeningId, open: person?.cardId === screeningId } : undefined,
   };
+}
+
+function useReaderEntry(host: FrameHost, route: Route) {
+  const { address: browser } = host.device;
+  const { scope } = host.session;
+  const fragment = fragmentOf(route);
+  const [entry] = useState(() => ({
+    fragment,
+    scope,
+    position: scope === null ? undefined : (browser.readReaderPosition?.(scope, fragment) ?? undefined),
+  }));
+  const saved = entry.fragment === fragment && entry.scope === scope ? entry.position : undefined;
+  return { browser, scope, fragment, saved };
+}
+
+function useKeepReaderEntry(
+  { browser, scope, fragment }: ReturnType<typeof useReaderEntry>,
+  port: HTMLElement | null,
+  square: string | undefined,
+): void {
+  useLayoutEffect(() => {
+    if (scope === null || !port || !square || !browser.keepReaderPosition) return;
+    const win = port.ownerDocument.defaultView;
+    if (!win) return;
+    const letter = Array.from(port.querySelectorAll<HTMLElement>("[data-conv-id]")).find(
+      (el) => el.dataset.convId === square,
+    );
+    if (!letter) return;
+    let last = 0;
+    let timer: number | undefined;
+    const keep = () => {
+      if (!letter.isConnected || port.clientHeight === 0) return;
+      last = win.performance.now();
+      const offset = Math.round(cssRect(letter).top - cssRect(port).top);
+      browser.keepReaderPosition?.(scope, fragment, { square, offset });
+    };
+    const remember = () => {
+      win.clearTimeout(timer);
+      if (win.performance.now() - last >= 300) keep();
+      else timer = win.setTimeout(keep, 300);
+    };
+    keep();
+    port.addEventListener("scroll", remember, { passive: true });
+    port.addEventListener("scrollend", keep);
+    win.addEventListener("pagehide", keep);
+    return () => {
+      win.clearTimeout(timer);
+      port.removeEventListener("scroll", remember);
+      port.removeEventListener("scrollend", keep);
+      win.removeEventListener("pagehide", keep);
+    };
+  }, [browser, fragment, scope, port, square]);
 }
 
 /** Remember just the last reader's position for this frame and restore it before measuring the thread. */

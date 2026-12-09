@@ -2,6 +2,7 @@ import type { EngineMessage, MessageStateDTO } from "@ohmail/wire";
 import { describe, expect, it } from "vitest";
 import {
   FOLDER_OF_VIEW,
+  mutationEffects,
   ohboxRows,
   rowOpenTarget,
   type EntityReader,
@@ -175,5 +176,90 @@ describe("the row opens at its newest letter, read or unread", () => {
     const pin: MessageStateDTO = { messageId: "t1", state: "resurfaced", bubbleUpAt: null, setAt: at(5), updatedAt: at(5) };
     const ms = [msg({ id: "t1", at: at(1), triage: pin }), msg({ id: "r2", at: at(2), folder: SENT, from: ME })];
     expect(rowTargetOf(readerOf(ms))).toBe("t1");
+  });
+});
+
+/**
+ * A LETTER FILED IN AFTER THE CONVERSATION WAS READ is where the row opens: `f2` is older than the read newest `t3`
+ * and came into the Ohbox (`filedInAt`) after `t3` was read. Controls: filed in before that read (the c3 reopen
+ * shape: the newest), no read known (the newest), the newest unread itself (the newest), two filed letters (the newer).
+ * MUTATION WATCHED: drop the filed-since arm in `waitingTarget` and the first case answers `t3`.
+ */
+describe("a letter filed into a conversation already read", () => {
+  const stamp = (h: number, m = 0, s = 0) => new Date(Date.UTC(2026, 11, 7, h, m, s)).toISOString();
+  const FIRST_AT = stamp(8);
+  const FILED_AT = stamp(9);
+  const LAST_AT = stamp(10);
+  const READ = stamp(12);
+  const DANNY = { name: "Danny", address: "danny@elsewhere.invalid" };
+  const t1 = msg({ id: "t1", at: FIRST_AT, lastReadAt: stamp(8, 30) });
+  const t3 = msg({ id: "t3", at: LAST_AT, lastReadAt: READ });
+  const filed = (filedInAt?: string, id = "f2", at = FILED_AT) =>
+    msg({ id, at, from: DANNY, unread: true, ...(filedInAt ? { filedInAt } : {}) });
+
+  it("opens on the filed letter", () => {
+    expect(rowTargetOf(readerOf([t1, filed(stamp(18, 23, 8)), t3]))).toBe("f2");
+  });
+
+  it("control: filed in before the newest was read opens on the newest", () => {
+    expect(rowTargetOf(readerOf([t1, filed(stamp(11)), t3]))).toBe("t3");
+  });
+
+  it("keeps the ordinary target when a later read was in another folder", () => {
+    const readElsewhere = msg({
+      id: "read-elsewhere", at: stamp(7), lastReadAt: stamp(19), folder: FOLDER_OF_VIEW.reads,
+    });
+    expect(rowTargetOf(readerOf([t1, filed(stamp(18)), t3, readElsewhere]))).toBe("t3");
+  });
+
+  it("control: no filing, or no read known, opens on the newest", () => {
+    expect(rowTargetOf(readerOf([t1, filed(), t3]))).toBe("t3");
+    const unknownRead = msg({ id: "t3", at: LAST_AT, lastReadAt: null });
+    const t1Unknown = msg({ id: "t1", at: FIRST_AT, lastReadAt: null });
+    expect(rowTargetOf(readerOf([t1Unknown, filed(stamp(18, 23, 8)), unknownRead]))).toBe("t3");
+  });
+
+  it("control: the newest unread is where it opens when the filing predates the read", () => {
+    const unreadT3 = msg({ id: "t3", at: LAST_AT, unread: true });
+    expect(rowTargetOf(readerOf([t1, filed(stamp(8, 15)), unreadT3]))).toBe("t3");
+  });
+
+  it("opens on a fresh filing while a newer unread reply waits", () => {
+    const reply = msg({ id: "t4", at: stamp(13), unread: true });
+    expect(rowTargetOf(readerOf([t1, filed(stamp(18)), t3, reply]))).toBe("f2");
+  });
+
+  it("prioritizes the last filing even when it is the older letter", () => {
+    const firstFiling = filed(stamp(17), "g2", stamp(9, 30));
+    const lastFiling = filed(stamp(18));
+    expect(rowTargetOf(readerOf([t1, lastFiling, firstFiling, t3]))).toBe("f2");
+  });
+
+  it("two letters filed in since: the newer of them", () => {
+    const g = filed(stamp(18, 24), "g2", stamp(9, 30));
+    expect(rowTargetOf(readerOf([t1, filed(stamp(18, 23, 8)), g, t3]))).toBe("g2");
+  });
+});
+
+/**
+ * THE ENGINE'S OWN PRESS SAYS IT TOO: a move into the Ohbox paints `filedInAt` at the press, as the server's
+ * move-to-INBOX change row will, so a row opened before the echo already lands on the letter. A move elsewhere
+ * paints none. MUTATION WATCHED: drop `filedIn` from the move overlay and the first case reads undefined.
+ */
+describe("a move into the Ohbox paints when it filed the letter", () => {
+  const NOW = new Date(Date.UTC(2026, 11, 7, 18, 23, 8));
+  const ctx = { now: () => NOW, uuid: () => "u" };
+  const held = msg({ id: "h", at: "2026-12-07T09:00:00.000Z", folder: FOLDER_OF_VIEW.screener, unread: true });
+  const painted = (folder: string) => {
+    const effects = mutationEffects(readerOf([held]), { kind: "move", messageId: "h", folder } as never, ctx);
+    return (effects[0]?.entity as EngineMessage | undefined)?.filedInAt;
+  };
+
+  it("into the Ohbox: the press's instant", () => {
+    expect(painted("INBOX")).toBe(NOW.toISOString());
+  });
+
+  it("control: elsewhere, none", () => {
+    expect(painted("ohmail/News")).toBeUndefined();
   });
 });

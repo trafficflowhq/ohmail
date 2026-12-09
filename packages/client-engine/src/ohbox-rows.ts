@@ -2,6 +2,7 @@ import type { EngineMessage, EngineMutation } from "@ohmail/wire";
 import {
   arrivalMs,
   conversationKeyOf,
+  heldUnpinned,
   isFromSomeone,
   isItipAcknowledgement,
   isOwnSent,
@@ -47,9 +48,9 @@ export interface OhboxRow {
   /** Whose words and stamp the row shows: the newest member a person wrote (Resurfaced: the focus). */
   face: EngineMessage;
   /**
-   * What a click, ↵ and the row's verbs act on. While an unread letter waits (not our own Sent
-   * copy): the newest letter, read or unread, so a conversation opens on its newest (c3) and an
-   * older unread member never pulls the open back; an unread acknowledgement somebody sent counts.
+   * What a click, ↵ and the row's verbs act on. While an unread letter waits: the letter filed in
+   * most recently since the last read, else the newest incoming letter, read or unread.
+   * An unread acknowledgement somebody sent counts.
    * Else the face when somebody else wrote it; else the newest member somebody else wrote (an
    * answered conversation stands for the letter, not our reply); else, our own mail alone, its
    * latest unread, else the face.
@@ -97,6 +98,7 @@ const isUnreadLetter = (m: EngineMessage): boolean => m.unread && !isOwnSent(m);
 function rowOf(
   key: string, section: OhboxRowSection, members: EngineMessage[], placing: EngineMessage[],
   engineRow: ResurfacedThreadRow | undefined,
+  lastReadOf: (key: string, members: readonly EngineMessage[]) => number,
 ): OhboxRow {
   const unread = members.filter((m) => m.unread);
   if (section === "resurfaced" && engineRow) {
@@ -117,10 +119,72 @@ function rowOf(
   return {
     key, section, members, placing, face,
     openTarget: letters.length > 0
-      ? latestOf(members.filter((m) => isUnreadLetter(m) || isFromSomeone(m)))
+      ? waitingTarget(members, letters, () => lastReadOf(key, members))
       : isFromSomeone(face) ? face : newestFromSomeone(members) ?? (unread.length > 0 ? latestOf(unread) : face),
     unreadCount: unread.length,
   };
+}
+
+function readAt(m: EngineMessage): number {
+  return !m.unread && isFromSomeone(m) ? Date.parse(m.lastReadAt ?? "") : Number.NaN;
+}
+
+function lastConversationRead(members: readonly EngineMessage[]): number {
+  let latest = Number.NEGATIVE_INFINITY;
+  for (const member of members) {
+    const at = readAt(member);
+    if (at > latest) latest = at;
+  }
+  return latest;
+}
+
+/** Read history can include letters in other folders. Index it once for the whole list. */
+function lastConversationReads(reader: EntityReader): ReadonlyMap<string, number> {
+  const claims = winningStates(reader);
+  const reads = new Map<string, number>();
+  for (const m of reader.list<EngineMessage>("message")) {
+    const at = readAt(m);
+    if (!Number.isFinite(at) || heldUnpinned(m.folder, claims.get(m.id)?.state)) continue;
+    const key = conversationKeyOf(m);
+    if (at > (reads.get(key) ?? Number.NEGATIVE_INFINITY)) reads.set(key, at);
+  }
+  return reads;
+}
+
+/** The filing instant that can move the open, or -Infinity if the ordinary open applies. */
+function filingAfterRead(m: EngineMessage, lastRead: number): number {
+  if (!isUnreadLetter(m) || m.folder !== FOLDER_OF_VIEW.ohbox || !Number.isFinite(lastRead)) {
+    return Number.NEGATIVE_INFINITY;
+  }
+  const filedAt = Date.parse(m.filedInAt ?? "");
+  return filedAt > lastRead ? filedAt : Number.NEGATIVE_INFINITY;
+}
+
+/** Land on the opened letter if it was filed into the Ohbox since the conversation was read. */
+export function landsOnFiledIn(m: EngineMessage | null, members: readonly EngineMessage[]): boolean {
+  return m !== null && m.filedInAt !== undefined && Number.isFinite(filingAfterRead(m, lastConversationRead(members)));
+}
+
+function waitingTarget(
+  members: readonly EngineMessage[],
+  letters: readonly EngineMessage[],
+  lastReadOf: () => number,
+): EngineMessage {
+  const newest = latestOf(members.filter((m) => isUnreadLetter(m) || isFromSomeone(m)));
+  const filed = letters.filter((m) => m.filedInAt !== undefined);
+  if (filed.length === 0) return newest;
+
+  const lastRead = lastReadOf();
+  let target = newest;
+  let lastFiling = Number.NEGATIVE_INFINITY;
+  for (const m of filed) {
+    const at = filingAfterRead(m, lastRead);
+    if (at > lastFiling || (Number.isFinite(at) && at === lastFiling && timeOf(m) > timeOf(target))) {
+      target = m;
+      lastFiling = at;
+    }
+  }
+  return target;
 }
 
 /**
@@ -132,6 +196,7 @@ function rowOf(
 export function foldOhboxRows(
   lists: OhboxRowLists,
   engineRows: readonly ResurfacedThreadRow[],
+  reader?: EntityReader,
 ): Record<OhboxRowSection, OhboxRow[]> {
   const claims = new Map<string, { section: OhboxRowSection; members: EngineMessage[]; placing: EngineMessage[] }>();
   const order: Record<OhboxRowSection, string[]> = { resurfaced: [], new: [], earlier: [], older: [] };
@@ -151,11 +216,17 @@ export function foldOhboxRows(
     }
   }
   const engineRowOf = new Map(engineRows.map((r) => [r.key, r]));
+  let reads: ReadonlyMap<string, number> | undefined;
+  const lastReadOf = (key: string, members: readonly EngineMessage[]): number => {
+    if (!reader) return lastConversationRead(members);
+    reads ??= lastConversationReads(reader);
+    return reads.get(key) ?? Number.NEGATIVE_INFINITY;
+  };
   const out = { resurfaced: [], new: [], earlier: [], older: [] } as Record<OhboxRowSection, OhboxRow[]>;
   for (const section of SECTIONS) {
     for (const key of order[section]) {
       const c = claims.get(key)!;
-      out[section].push(rowOf(key, section, c.members, c.placing, engineRowOf.get(key)));
+      out[section].push(rowOf(key, section, c.members, c.placing, engineRowOf.get(key), lastReadOf));
     }
   }
   return out;
@@ -345,6 +416,7 @@ export function ohboxRows(
   const rows = foldOhboxRows(
     { resurfaced: engineRows.flatMap((r) => r.members), new: view.newForYou, earlier: view.previouslySeen },
     engineRows,
+    reader,
   );
   rowsCache.set(reader, { v, openHeld, rows });
   return rows;

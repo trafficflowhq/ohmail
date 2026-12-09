@@ -3,7 +3,7 @@
  * be looked at opens the shell's one look, any other press saves. A file that did not arrive says one whole sentence
  * and offers what helps, on its tile, or nothing where nothing helps.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileNotArrived, FileTile, Files as KitFiles } from "@ohmail/ui/mail";
 import {
   faultOf,
@@ -48,25 +48,52 @@ function sizeOf(bytes: number, locale: string): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: n < 10 && u > 0 ? 1 : 0 }).format(n)} ${units[u]}`;
 }
 
+type Preview = (id: string, returnFocus: () => HTMLElement | null) => void | Promise<boolean>;
+
+function useFilePreview(look: Preview | null, id: string) {
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const start = (anchor: HTMLElement) => {
+    if (look === null || busy) return;
+    const result = look(id, () => (anchor.isConnected ? anchor : trigger.current));
+    if (!(result instanceof Promise)) return;
+    setBusy(true);
+    void result
+      .then(
+        (shown) => {
+          if (shown === false) setFailed(true);
+        },
+        () => setFailed(true),
+      )
+      .finally(() => setBusy(false));
+  };
+  return { failed, busy, start, trigger };
+}
+
 function Tile({
   messageId,
   item,
   files,
   preview,
+  shows,
 }: {
   messageId: string;
   item: ReaderFile;
   files: ReaderFiles;
-  preview: ((id: string) => void) | null;
+  preview: Preview | null;
+  /** The host viewer's types, where it names them. */
+  shows?: ((mimeType: string) => boolean) | undefined;
 }) {
   const t = useText("attachments");
   const tb = useText("body");
   const { host } = useFrame();
-  const locale = useLocale();
+  const look = fileLookOf(item.mimeType) !== "other" && (shows?.(item.mimeType) ?? true) ? preview : null;
+  const { failed, busy, start, trigger } = useFilePreview(look, item.id);
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const openMenu = (at: MenuTarget["at"], anchor: HTMLElement) => setMenu({ at, anchor });
   const kind = kindOf(item);
-  const size = sizeOf(item.sizeBytes, locale);
+  const size = sizeOf(item.sizeBytes, useLocale());
   if (item.state === "loading")
     return <FileNotArrived state="fetching" kind={kind} name={item.filename} line={t("loading")} />;
   if (item.state === "too_large")
@@ -108,16 +135,33 @@ function Tile({
     );
   }
   const thumb = thumbnailOf(item);
-  const look = fileLookOf(item.mimeType) !== "other" ? preview : null;
   const download = {
     label: t("download", { name: item.filename }),
     busy: item.saving,
     onPress: () => files.open(messageId, item.id),
   };
+  if (failed) {
+    return (
+      <FileNotArrived
+        state="failed"
+        kind={kind}
+        name={item.filename}
+        line={t("previewFailed")}
+        way={{
+          label: t("previewSave"),
+          full: t("previewSaveFile", { name: item.filename }),
+          busy: download.busy,
+          onPress: download.onPress,
+        }}
+      />
+    );
+  }
   const inspect = look
     ? {
         label: t("preview", { name: item.filename }),
-        onPress: () => look(item.id),
+        busy,
+        ref: trigger,
+        onPress: (event: React.MouseEvent<HTMLButtonElement>) => start(event.currentTarget),
       }
     : null;
   return (
@@ -137,7 +181,9 @@ function Tile({
           label={item.filename}
           onClose={() => setMenu(null)}
           items={[
-            ...(inspect ? [{ ...inspect, icon: "clip" as const }] : []),
+            ...(inspect
+              ? [{ label: inspect.label, icon: "clip" as const, onPress: () => start(menu.anchor) }]
+              : []),
             { label: download.label, icon: "download", disabled: item.saving, onPress: download.onPress },
           ]}
         />
@@ -180,12 +226,20 @@ export function LetterFiles({
   const t = useText("attachments");
   const locale = useLocale();
   const { files, look } = parts;
-  const [picked, setPicked] = useState<{ id: string; selection: string | undefined } | null>(null);
-  const activeId = picked?.selection === selection ? picked?.id : undefined;
-  useEffect(() => setPicked(null), [selection]);
-  const select = (id: string) => setPicked({ id, selection });
+  const [picked, setPicked] = useState<{
+    id: string;
+    messageId: string;
+    selection: string | undefined;
+    returnFocus: () => HTMLElement | null;
+  } | null>(null);
+  const active = picked?.messageId === messageId && picked.selection === selection ? picked : null;
+  useEffect(() => setPicked(null), [messageId, selection]);
+  const select = (id: string, returnFocus: () => HTMLElement | null) =>
+    setPicked({ id, returnFocus, messageId, selection });
   const preview =
     look === NONE ? null : typeof look === "function" ? (id: string) => look(messageId, id) : select;
+  /* A host's own viewer may open fewer types than the reader looks at: a file of another type is saved. */
+  const shows = typeof look === "function" ? look.shows : undefined;
   /* Keyed on the hold alone: the door changes identity while it fetches (Download all), a hold must not. */
   const hold = files === NONE ? undefined : files.hold;
   useEffect(() => hold?.(messageId), [hold, messageId]);
@@ -223,14 +277,22 @@ export function LetterFiles({
       }
     >
       {items.map((item) => (
-        <Tile key={item.id} messageId={messageId} item={item} files={files} preview={preview} />
+        <Tile
+          key={JSON.stringify([messageId, item.id])}
+          messageId={messageId}
+          item={item}
+          files={files}
+          preview={preview}
+          shows={shows}
+        />
       ))}
-      {activeId && typeof look === "object" && items.some((item) => item.id === activeId) ? (
+      {active && typeof look === "object" && items.some((item) => item.id === active.id) ? (
         <LetterPreview
           messageId={messageId}
           items={items}
-          activeId={activeId}
-          select={select}
+          activeId={active.id}
+          select={(id) => select(id, active.returnFocus)}
+          returnFocus={active.returnFocus}
           close={() => setPicked(null)}
           files={files}
           usePdf={look.usePdf}
@@ -241,12 +303,13 @@ export function LetterFiles({
   );
 }
 
-function LetterPreview({
+export function LetterPreview({
   messageId,
   items,
   activeId,
   select,
   close,
+  returnFocus,
   files,
   usePdf,
   omit,
@@ -254,10 +317,11 @@ function LetterPreview({
   messageId: string;
   items: readonly ReaderFile[];
   activeId: string;
-  select: (id: string) => void;
+  select?: (id: string) => void;
   close: () => void;
+  returnFocus: () => HTMLElement | null;
   files: ReaderFiles;
-  usePdf: PdfLook;
+  usePdf: PdfLook | null;
   omit?: string | undefined;
 }) {
   const t = useText("attachmentPreview");
@@ -282,8 +346,9 @@ function LetterPreview({
       blob={files.blobOf?.(messageId, activeId)}
       usePdf={usePdf}
       onClose={close}
+      returnFocus={returnFocus}
       step={
-        items.length > 1
+        select && items.length > 1
           ? (delta) => select(items[(index + delta + items.length) % items.length]!.id)
           : undefined
       }

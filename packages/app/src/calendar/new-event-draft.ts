@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { durableRemove, durableSet, localStorageDoor } from "@ohmail/app-logic/storage/durable";
-import { CALENDAR_EVENT_DRAFT_PREFIX } from "@ohmail/app-logic/storage/persisted-ui";
+import { calendarEventDraftKey, legacyLetterEventDraftKey } from "@ohmail/app-logic/storage/persisted-ui";
 import { scopeSuffix, type StorageScope } from "@ohmail/app-logic/storage/scope";
 import { dayOfIso, isoOfDay, nowIn, readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { useCalendarDraftSeed, useFrame } from "../frame/commands.js";
@@ -11,14 +11,33 @@ import type { Props } from "./NewEvent.js";
 
 const storage = localStorageDoor("calendar.new-event-draft");
 
-export function newEventDraftKey(scope: StorageScope): string {
-  return `${CALENDAR_EVENT_DRAFT_PREFIX}${scopeSuffix(scope)}`;
+export function newEventDraftKey(scope: StorageScope, sourceLetter?: string): string {
+  return calendarEventDraftKey(scopeSuffix(scope), sourceLetter);
 }
 
-export function useNewDraft(port: CalendarPort, now: Props["now"], zone: string, initialTitle?: string) {
+function readStoredDraft(key: string, legacy: string | undefined): string | null {
+  const current = storage.get(key);
+  if (legacy === undefined) return current;
+  const previous = storage.get(legacy);
+  if (previous === null) return current;
+  if (current !== null || durableSet(key, previous, "calendar.draft") === "stored") {
+    durableRemove(legacy, "calendar.draft");
+  }
+  return current ?? previous;
+}
+
+export function useNewDraft(
+  port: CalendarPort,
+  now: Props["now"],
+  zone: string,
+  initialTitle?: string,
+  sourceLetter?: string,
+) {
   const { route, host } = useFrame();
   const seed = useCalendarDraftSeed();
-  const storageKey = newEventDraftKey(host.session.scope);
+  const owner = scopeSuffix(host.session.scope);
+  const storageKey = calendarEventDraftKey(owner, sourceLetter);
+  const legacyKey = sourceLetter === undefined ? undefined : legacyLetterEventDraftKey(owner, sourceLetter);
   const hydrated = useRef(false);
   const [written, setDraft] = useState<NewEventDraft>(() => {
     const clock = nowIn(Date.now(), zone, readerZones()) ?? now;
@@ -54,7 +73,7 @@ export function useNewDraft(port: CalendarPort, now: Props["now"], zone: string,
       return;
     }
     try {
-      const raw = storage.get(storageKey);
+      const raw = readStoredDraft(storageKey, legacyKey);
       if (raw) {
         const saved = JSON.parse(raw) as { draft?: NewEventDraft; calendar?: string | null };
         if (saved.draft?.day && saved.draft.from && saved.draft.to) {
@@ -66,7 +85,7 @@ export function useNewDraft(port: CalendarPort, now: Props["now"], zone: string,
       // A blocked or malformed local draft does not prevent opening a new event.
     }
     hydrated.current = true;
-  }, [seed, storageKey]);
+  }, [seed, storageKey, legacyKey]);
   useEffect(() => {
     if (!hydrated.current) return;
     durableSet(storageKey, JSON.stringify({ draft: written, calendar: chosen }), "calendar.draft");
@@ -76,9 +95,13 @@ export function useNewDraft(port: CalendarPort, now: Props["now"], zone: string,
     choose(calendar);
     recover(failure);
   });
-  return { seed, written, setDraft, chosen, choose, recovered };
+  const clear = () => clearNewEventDraft(host.session.scope, sourceLetter);
+  return { seed, written, setDraft, chosen, choose, recovered, clear };
 }
 
-export function clearNewEventDraft(scope: StorageScope): void {
-  durableRemove(newEventDraftKey(scope), "calendar.draft");
+export function clearNewEventDraft(scope: StorageScope, sourceLetter?: string): void {
+  const owner = scopeSuffix(scope);
+  if (sourceLetter !== undefined)
+    durableRemove(legacyLetterEventDraftKey(owner, sourceLetter), "calendar.draft");
+  durableRemove(calendarEventDraftKey(owner, sourceLetter), "calendar.draft");
 }

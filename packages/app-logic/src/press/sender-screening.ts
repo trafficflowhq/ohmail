@@ -931,7 +931,7 @@ export function holdingRules(reader: EntityReader, address: string, folder: Fold
  * are retargeted: a new allow beside one loses to it (deny over allow within a kind). A DOMAIN rule holding them
  * stays; an address rule at `wanted` is written instead, which outranks it by kind — retargeting it would release
  * everyone at the domain. `stands` is a domain rule the address rule cannot outrank (a higher priority), asked of the
- * one order rather than restated. Mirrored by `apps/mobile/src/state/live.ts#releaseRules`.
+ * one order rather than restated.
  */
 export type ReleaseRules =
   | { kind: "retarget" | "none"; mutations: EngineMutation[] }

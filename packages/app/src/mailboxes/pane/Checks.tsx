@@ -62,7 +62,9 @@ export function Checks(
     ? waiting > 0
       ? t("selfCheckWaiting", { count: waiting })
       : null
-    : selfCheckPressSentence((key, values) => t(key, values), press, waiting);
+    : press.k === "rest"
+      ? t("checkFreshView")
+      : selfCheckPressSentence((key, values) => t(key, values), press, waiting);
   // A block shown in this visit stays to say what its press did, after its filings have cleared.
   const waits = filingWaits(m);
   const [kept, setKept] = useState(false);

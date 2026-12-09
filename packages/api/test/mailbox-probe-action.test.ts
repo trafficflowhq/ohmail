@@ -271,6 +271,56 @@ describe("the outgoing server, on Test connection", () => {
 });
 
 describe("the route is gated", () => {
+  it("shares recent factor verification across consecutive adds and refuses the next add after expiry", async () => {
+    const freshness = 180_000;
+    const { db, deps, clock } = await makeDeps(FIXED_NOW, { stepUpWindowMs: freshness });
+    const { token } = await seedSession(db, { now: clock.now(), lastTwofaAt: clock.now() });
+    const dial = spyDial(ok);
+    const add = (name: string) => H(req("POST", "/mailboxes", {
+      bearer: token,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ address: `${name}@example.invalid`, provider: "other", imap: IMAP }),
+    }), deps);
+
+    expect((await add("one")).status).toBe(201);
+    clock.advance(freshness);
+    expect((await add("two")).status).toBe(201);
+    clock.advance(1);
+    const refused = await add("three");
+    expect(refused.status).toBe(403);
+    expect((await refused.json()).error.code).toBe("step_up_required");
+    expect(dial.dialed()).toBe(2);
+    expect(await db.select().from(mailboxes)).toHaveLength(2);
+  });
+
+  it("reuses one factor across seven mailbox adds and keeps other writes on the ordinary window", async () => {
+    const { db, deps, clock } = await makeDeps();
+    const { token } = await seedSession(db, { now: clock.now(), lastTwofaAt: clock.now() });
+    const dial = spyDial(ok);
+    const add = (n: number) => H(req("POST", "/mailboxes", {
+      bearer: token,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ address: `mailbox-${n}@example.invalid`, provider: "other", imap: IMAP }),
+    }), deps);
+
+    for (let n = 0; n < 7; n++) {
+      if (n > 0) clock.advance(120_000);
+      expect((await add(n)).status, `mailbox ${n + 1}`).toBe(201);
+    }
+    expect((await H(post(token), deps)).status).toBe(200);
+    const [mailbox] = await db.select({ id: mailboxes.id }).from(mailboxes).limit(1);
+    const remove = await H(req("DELETE", `/mailboxes/${mailbox!.id}`, { bearer: token }), deps);
+    expect(remove.status).toBe(403);
+    expect((await remove.json()).error.code).toBe("step_up_required");
+
+    clock.advance(180_001);
+    const expired = await add(7);
+    expect(expired.status).toBe(403);
+    expect((await expired.json()).error.code).toBe("step_up_required");
+    expect((await H(post(token), deps)).status).toBe(403);
+    expect(dial.dialed()).toBe(8);
+  });
+
   it("is mounted as `connection`, with step-up", async () => {
     // Read off the table rather than exercised: `connection` is what keeps a mail-server dial out
     // of the set an account with an unproven address may reach, and the step-up is there because

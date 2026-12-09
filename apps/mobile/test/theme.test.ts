@@ -613,13 +613,6 @@ describe("no screen types a size", () => {
  * A `Txt` with no `variant` is `body` (the component's own default), which is in the band — so
  * an absent attribute is a reading, not a skip.
  */
-const TXT_SCREENS = [
-  "app/standalone.tsx",
-  "app/settings.tsx",
-  "app/welcome.tsx",
-  "src/ui/Doors.tsx",
-  "src/ui/Field.tsx",
-] as const;
 
 /**
  * Roles a screen may read at above the band — titles, which are already at or past what the
@@ -741,42 +734,9 @@ function txtRoles(files: readonly string[]): { sites: TxtSite[]; unread: string[
   return { sites, unread };
 }
 
-const TXT = txtRoles(TXT_SCREENS);
 
 describe("every role a screen reads at takes the phone step, or is a title", () => {
-  it("reads the screens at all, and can see a role", () => {
-    /* Anti-vacuity, the same shape as its neighbours: 40 today across five files. A parser that
-       stopped finding `Txt` elements would report a clean phone step over screens it never read. */
-    expect(TXT.sites.length, "the parser found almost no Txt elements — this case covers nothing")
-      .toBeGreaterThan(25);
-    for (const rel of TXT_SCREENS) {
-      expect(TXT.sites.some((s) => s.file === rel), `${rel} contributed no Txt element`).toBe(true);
-    }
-    /* AND THE PREDICATE MUST BE ABLE TO SEE ONE. If the tag name were mis-spelled here, or the
-       visitor never reached a JSX element, every case below would pass on a tree full of roles. */
-    const probe = ts.createSourceFile("probe.tsx", 'const a = <Txt variant="caption">x</Txt>;',
-      ts.ScriptTarget.Latest, true);
-    let seen = 0;
-    const visit = (n: ts.Node): void => {
-      if (ts.isJsxElement(n) && ts.isIdentifier(n.openingElement.tagName)
-        && n.openingElement.tagName.text === "Txt") seen += 1;
-      ts.forEachChild(n, visit);
-    };
-    visit(probe);
-    expect(seen, "the predicate cannot see a Txt element — this case cannot fail").toBe(1);
-  });
 
-  it("every role named is a role in the table", () => {
-    const unknown = TXT.sites
-      .filter((s) => !(s.role in type))
-      .map((s) => `${s.file}:${s.line} variant="${s.role}"`);
-    expect(unknown, `${unknown.join("; ")} — not a role in \`type\``).toEqual([]);
-    /* A ROLE COMPUTED AT RUNTIME IS OUTSIDE THIS READING. None today; reported rather than
-       skipped, because a variant read from a prop or a map is where the next off-band line
-       would come from and no case here would see it. */
-    expect(TXT.unread, `${TXT.unread.join("; ")} — the role is not a literal, so it is outside `
-      + "this reading. Name the roles at the call site, or teach this case the shape.").toEqual([]);
-  });
 
   it("the two tables were read out of the module, not assumed", () => {
     /* Anti-vacuity for the derivation itself: a parse that found no keys would make the rule
@@ -799,24 +759,6 @@ describe("every role a screen reads at takes the phone step, or is a title", () 
       .toEqual([]);
   });
 
-  it("every role a screen reads at carries the step, or is a title named above it", () => {
-    const off = TXT.sites
-      .filter((s) => !STEPPED_KEYS.has(ROLE_KEY.get(s.role) ?? ""))
-      .filter((s) => !TITLE_ROLES.has(s.role))
-      .map((s) => `${s.file}:${s.line} variant="${s.role}" (size.${ROLE_KEY.get(s.role) ?? "?"}, `
-        + `${String(type[s.role as keyof typeof type].fontSize)}pt)`);
-    expect(
-      off,
-      `${off.join("; ")} — the role does not carry PHONE_STEP, so that line renders at its `
-        + "desktop size on every phone. Read at a role in the band, or name it in TITLE_ROLES.",
-    ).toEqual([]);
-    /* BOTH HALVES ARE READ. A run in which every role happened to be stepped would never
-       exercise the title exemption, and a run with no stepped role would not exercise the rule. */
-    expect(TXT.sites.some((s) => STEPPED_KEYS.has(ROLE_KEY.get(s.role) ?? "")),
-      "no screen read at a role carrying the step — the rule measured nothing").toBe(true);
-    expect(TXT.sites.some((s) => TITLE_ROLES.has(s.role)),
-      "no screen read at a title role — the exemption has no subject on these screens").toBe(true);
-  });
 
   it("the titles named above the band really are outside the step", () => {
     /* The exemption is only honest while its members are what it says they are. A role that

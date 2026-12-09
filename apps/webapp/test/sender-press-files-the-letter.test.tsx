@@ -12,6 +12,7 @@ import {
 import { ISO, act, installShellEnv, mailbox, mountShell, teardownShellEnv, tick } from "./fixtures/live-walk-shell";
 import { COMMIT_MS, UNDO_MS } from "@ohmail/app-logic/screener/screener-state";
 import en from "../messages/en.json";
+import { typeSearch } from "./search-registered-fixture";
 import { reportSays } from "./ohbox/_finders.js";
 
 /**
@@ -147,13 +148,14 @@ async function press(r: Rig, o: { retroOff?: boolean; domain?: boolean } = {}): 
   await tick(20);
 }
 
-beforeEach(() => {
+function setUp() {
   installShellEnv();
   setStorageOwner(ACCOUNT);
   document.cookie = `tf_owner=${ACCOUNT}; Path=/`;
   process.env.NEXT_PUBLIC_API_BASE = "";
   seq = 0;
-});
+}
+beforeEach(setUp);
 afterEach(async () => {
   await teardownShellEnv();
   resetStorageOwnerForTest();
@@ -260,6 +262,54 @@ describe("the sender sheet's rule press files the letter it was made on", () => 
      letter pressed on moves once the decision stands, and only while it is where it was pressed. */
   const atTheGate = () => rig([], [{ ...letter("held", "2026-08-05T08:00:00.000Z", true), folder: "ohmail/Screener" as Folder }], { placeDecided: true });
 
+  async function expectSearchDecision() {
+    await teardownShellEnv();
+    setUp();
+    const r = await rig([], [], { folder: "ohmail/Screener", sensitivity: {
+      sensitive: false, category: null, no_ai: false, no_forward: false, no_kb: false, priority: false,
+    } });
+    window.location.hash = "#/search";
+    const host = await mountShell([mailbox({
+      id: "mb_1", address: ME, organizerRole: "organizer", organizerChecked: true, lastSyncAt: ISO,
+    })], { engine: r.engine, contactScreening: WebContactScreening });
+    await tick(100);
+    await act(async () => { typeSearch(host, "Login notice seed"); });
+    await tick(1000);
+    const row = () => screen.getByRole("listitem").textContent;
+    expect(row()).toContain("Screener");
+    await act(async () => { screen.getByRole("button", { name: /Login notice seed/ }).click(); });
+    await tick(100);
+    const news = async () => {
+      const actions = within(screen.getByRole("toolbar", { name: "Actions" }));
+      const screening = actions.queryByRole("button", { name: "Screening" });
+      if (screening) {
+        await act(async () => { screening.click(); });
+      } else {
+        await act(async () => { actions.getByRole("button", { name: "More" }).click(); });
+        await act(async () => { screen.getByRole("menuitem", { name: "Screening" }).click(); });
+      }
+      const sheet = within(screen.getByRole("dialog", { name: /^Screening for / }));
+      await act(async () => { sheet.getByRole("radio", { name: "News" }).click(); });
+      await tick(100);
+    };
+    const pending = "This decision will file mail in News when Undo ends";
+    await news();
+    expect(row()).toContain("Screener");
+    expect(reportSays()).toContain(pending);
+    await act(async () => { screen.getByRole("button", { name: UNDO }).click(); });
+    await tick(100);
+    expect(row()).toContain("Screener");
+    expect(reportSays()).toContain("Undone");
+    expect(r.wire.filter(({ kind }) => kind === "screener_decide" || kind === "move")).toEqual([]);
+
+    await news();
+    await tick(COMMIT_MS + 1000);
+    expect(row()).toContain("News");
+    expect(reportSays()).not.toContain(pending);
+    expect(r.wire.filter(({ kind }) => kind === "screener_decide" || kind === "move").map(({ kind }) => kind))
+      .toEqual(["screener_decide"]);
+  }
+
   it("the gate path: the letter pressed on is filed once the decision stands", async () => {
     const r = await atTheGate();
     await press(r);
@@ -282,6 +332,7 @@ describe("the sender sheet's rule press files the letter it was made on", () => 
     await tick(COMMIT_MS + 1000);
     expect(r.wire).toEqual([]);
     expect(folderOf(r)).toBe("INBOX");
+    await expectSearchDecision();
   });
 
   it("a domain-scope press moves exactly the letter pressed on", async () => {

@@ -5,13 +5,19 @@
  * A form makes one at the press ({@link secretOf}) and hands it to the wire inside the body. Only a host's wire
  * adapter opens it ({@link reveal}), where the request is written.
  */
+import type { Refusal } from "./types.js";
+
 const held = new WeakMap<Secret, string>();
 const SHOWN = "[secret]";
 
-export class Secret {
-  /** Nominal: a string, or an object of the same shape, is not one. Declared only; it is no field of the object. */
-  declare private readonly sealed: true;
+declare const sealedBrand: unique symbol;
 
+export interface Secret {
+  /** Keep the type nominal without adding a field to the object. */
+  readonly [sealedBrand]: true;
+}
+
+export class Secret {
   toString(): string {
     return SHOWN;
   }
@@ -53,4 +59,30 @@ export function secretIsEmpty(secret: Secret): boolean {
 export function echoes(secret: Secret, text: string): boolean {
   const value = held.get(secret) ?? "";
   return value !== "" && text.includes(value);
+}
+
+/**
+ * A refusal with everything taken out that repeats what the press sent: a server's sentence or a name it echoes the
+ * request in is never drawn. `repeats` asks the sealed password, which stays sealed.
+ */
+export function withoutEcho(r: Refusal, repeats: (text: string) => boolean): Refusal {
+  const clean = (value: string | null): string | null => (value !== null && repeats(value) ? null : value);
+  const tls = r.details.tls;
+  return {
+    ...r,
+    message: repeats(r.message) ? "" : r.message,
+    details: {
+      ...r.details,
+      tls:
+        tls === null
+          ? null
+          : {
+              ...tls,
+              certHost: clean(tls.certHost),
+              expectedHost: clean(tls.expectedHost),
+              suggestedHost: clean(tls.suggestedHost),
+              trustVariable: clean(tls.trustVariable),
+            },
+    },
+  };
 }

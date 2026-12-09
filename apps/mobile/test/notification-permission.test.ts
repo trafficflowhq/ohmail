@@ -357,26 +357,19 @@ describe("one answer on every Android level — the sentence, the press and the 
 /* ── where the ask is wired, read as source ───────────────────────────────────────────────── */
 
 describe("the two presses, and the launch that is not one", () => {
-  it("the door asks AFTER the mailbox is open and BEFORE the Ohbox", () => {
+  it("the door page asks AFTER the mailbox is open, and its sheet stands over the door", () => {
     /**
-     * Before the dial it would spend the one ask on a press the mail server may still refuse;
-     * after the navigation there would be no screen left to carry the sheet. Ordered against the
-     * adopt, which is the moment organizing has actually begun on this phone.
+     * Before the dial it would spend the one ask on a press the mail server may still refuse.
+     * Ordered against the adopt, which is the moment organizing has actually begun on this phone.
      */
-    const src = read("app/standalone.tsx");
-    const adopted = src.indexOf("const adopted = await conn.openStandalone(outcome.door);");
-    const gate = src.indexOf("await notify.gate();");
-    const nav = src.indexOf('router.replace("/");');
+    const host = read("src/shell/door-host.ts");
+    const adopted = host.indexOf("const adopted = await this.deps.conn().openStandalone(outcome.door);");
+    const gate = host.indexOf("await this.deps.standalone.noticeGate();");
     expect(adopted).toBeGreaterThan(-1);
     expect(gate, "the door never asks for the notification").toBeGreaterThan(adopted);
-    expect(gate, "the ask is after the screen is replaced").toBeLessThan(nav);
-    expect(src).toContain("<NotifyPermission open={notify.open} onAnswer={notify.answer} />");
-  });
-
-  it("the panel asks only where the start actually started", () => {
-    const src = read("app/settings.tsx");
-    expect(src).toContain('if (outcome === "started") await notify.gate();');
-    expect(src).toContain("<NotifyPermission open={notify.open} onAnswer={notify.answer} />");
+    const screen = read("src/shell/DoorScreen.tsx");
+    expect(screen).toContain("noticeGate: () => now.current.notify.gate(),");
+    expect(screen).toContain("<NotifyPermission open={notify.open} onAnswer={notify.answer} />");
   });
 
   it("NOTHING on the launch path asks — a relaunch raises a session with no press behind it", () => {

@@ -131,6 +131,49 @@ describe.skipIf(!AVAILABLE)("per-mailbox message counts", () => {
     expect(countOf(dtos, acct.mailboxIds[2]!), "an empty mailbox must say 0, not say nothing").toBe(0);
   });
 
+  it("counts only live stored mail in the first-read mailbox at the chosen cutoff", async () => {
+    const account = await seedAccount("first-read", ["opening", "sibling"]);
+    const other = await seedAccount("other-reader", ["opening"]);
+    const [mailboxId, siblingId] = account.mailboxIds as [string, string];
+    const before = new Date(Date.UTC(2026, 0, 1));
+    const oldest = new Date(Date.UTC(2025, 11, 31));
+    await db.update(mailboxes).set({ sentFolder: "Envoyés" }).where(eq(mailboxes.id, mailboxId));
+    await db.insert(messages).values([
+      { mailboxId, date: oldest, fromAddress: "older@example.test" },
+      { mailboxId, date: before, fromAddress: "recent@example.test" },
+      { mailboxId, date: before, nativeLocator: { folder: "Envoyés", ref: "1" } },
+      { mailboxId, date: oldest, deletedAt: before },
+      { mailboxId: siblingId, date: oldest, fromAddress: "sibling@example.test" },
+    ].map((row) => ({
+      ...row, accountId: account.id, bodyHash: randomUUID(), dedupKey: randomUUID(),
+    })));
+    await seedMessages(other.id, other.mailboxIds[0]!, 2);
+    const rows = await service.list({
+      ...ctxFor(account.id),
+      now: () => new Date(before.getTime() + 90 * 86_400_000),
+    }, { firstRead: "90" });
+    expect(rows.find((row) => row.id === mailboxId)).toMatchObject({
+      firstReadCounts: { imported: 3, screened: 1, history: 1 },
+    });
+    expect(rows.find((row) => row.id === siblingId)).toMatchObject({
+      firstReadCounts: { imported: 1, screened: 0, history: 1 },
+    });
+    expect(rows.some((row) => row.id === other.mailboxIds[0])).toBe(false);
+  });
+
+  it("keeps older inbox mail outside History when its sender has recent mail", async () => {
+    const account = await seedAccount("first-read-activity", ["opening"]);
+    const [mailboxId] = account.mailboxIds;
+    const now = new Date(Date.UTC(2026, 10, 1, 12));
+    await db.insert(messages).values([1, 100].map((age) => ({
+      accountId: account.id, mailboxId: mailboxId!, bodyHash: randomUUID(), dedupKey: randomUUID(),
+      date: new Date(now.getTime() - age * 86_400_000),
+      fromAddress: "shared@example.test", unread: false,
+    })));
+    const [row] = await service.list({ ...ctxFor(account.id), now: () => now }, { firstRead: "90" });
+    expect(row?.firstReadCounts).toEqual({ imported: 2, screened: 2, history: 0 });
+  });
+
   it("the DEFAULT list carries no count at all — an absent field, never a zero", async () => {
     const acct = await seedAccount("m5-b", ["one"]);
     await seedMessages(acct.id, acct.mailboxIds[0]!, 3);

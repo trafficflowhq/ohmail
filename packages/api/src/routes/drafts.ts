@@ -18,6 +18,8 @@ import type {
   UntrustedBody,
 } from "@ohmail/wire";
 
+const UNDO_CREATE_LOOKUP_MAX = 8;
+
 /** One file of a send as the request carries it, declared with the wire's vocabulary beside the send's body. */
 
 /** A parsed value, or `undefined` where the parser refused it. */
@@ -186,7 +188,8 @@ export const draftsRoutes: Route[] = [
     cost: "read",
     handler: async (req, deps, params) => {
       const ctx = serviceContext(deps, req);
-      if (new URL(req.url).searchParams.get("by") === "create-key") {
+      const query = new URL(req.url).searchParams;
+      if (query.get("by") === "create-key") {
         const key = params.id!;
         const receipt = key.length <= SEND_KEY_MAX ? await lookupIdempotent(deps.db, ctx.accountId, key, ctx.now()) : null;
         if (key.length <= SEND_KEY_MAX && receipt === null) {
@@ -199,7 +202,22 @@ export const draftsRoutes: Route[] = [
         const dto = await drafts(deps).get(ctx, created.id);
         return answer<"GET /drafts/:id">()({ ...dto, createdRevision: created.contentRevision });
       }
-      return answer<"GET /drafts/:id">()(await drafts(deps).get(ctx, params.id!));
+      const undoCreate = query.get("undoCreate");
+      const candidates = undoCreate?.split(",", UNDO_CREATE_LOOKUP_MAX + 1);
+      if (candidates && (
+        candidates.length > UNDO_CREATE_LOOKUP_MAX || candidates.some((key) => !key || key.length > SEND_KEY_MAX)
+      )) {
+        throw new ServiceError("validation_failed", 400, "invalid draft create keys");
+      }
+      const dto = await drafts(deps).get(ctx, params.id!);
+      if (!candidates) return answer<"GET /drafts/:id">()(dto);
+      for (const key of new Set(candidates)) {
+        const created = draftCreateOf(await lookupIdempotent(deps.db, ctx.accountId, key, ctx.now()));
+        if (created?.id === dto.id) {
+          return answer<"GET /drafts/:id">()({ ...dto, undoCreate: { key, revision: created.contentRevision } });
+        }
+      }
+      return answer<"GET /drafts/:id">()({ ...dto, undoCreate: null });
     },
   },
   {

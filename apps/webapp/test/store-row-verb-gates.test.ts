@@ -25,7 +25,6 @@ const GATES: Array<{ file: string; name: string }> = [
   { file: "../../../packages/app-logic/src/press/shell-dispatch.ts", name: "mutateAndReport" },
   { file: "../../../packages/app-logic/src/press/shell-dispatch.ts", name: "mutateSetAndReport" },
   { file: "../../../packages/app-logic/src/press/shell-dispatch.ts", name: "routing" },
-  { file: "../../mobile/src/state/live.ts", name: "messageOf" },
 ];
 
 /** A gate's code, its comments dropped: a docblock may name the mirror while explaining why not. */

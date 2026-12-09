@@ -441,6 +441,24 @@ export function partWordTails(part: string): readonly string[] {
   return PART_WORD_TAILS_BY_ENDING[part.toLowerCase().slice(-2)] ?? [];
 }
 
+/** A typed path, filename, domain, or address prefix. A period on a single word is sentence punctuation. */
+export function compoundPrefixOf(text: string): { text: string; first: string } | null {
+  if (!/^\/?[\p{L}\p{N}][\p{L}\p{N}./@+_-]*$/u.test(text)) return null;
+  const first = /^\/?([\p{L}\p{N}]+)/u.exec(text)?.[1];
+  if (first === undefined || first.length < 2) return null;
+  const shape = text.endsWith(".") ? text.slice(0, -1) : text;
+  if (!/[./@+]/u.test(shape)) return null;
+  // The existing lexical arm owns decimals and other digit-only compounds.
+  if (!/\p{L}/u.test(shape)) return null;
+  return { text: text.toLowerCase(), first: first.toLowerCase() };
+}
+
+/** Bounded, unquoted positive operands that keep the typed separators. */
+export function compoundOperandsOf(ops: QueryOperands, reads = compoundPrefixOf): boolean {
+  const terms = ops.any.flat();
+  return terms.length <= PART_MAX_WORDS && terms.some((o) => !o.quoted && reads(o.text) !== null);
+}
+
 /**
  * The words of a query as the part-word arm reads them — letter and digit runs, as typed — or
  * `null` when the arm has nothing to add: no word reaches {@link PART_PREFIX_MIN_CHARS}, or there

@@ -69,7 +69,7 @@ export interface ScreenerJunkItem {
 export interface ScreenerJunkMailbox {
   readonly id: string;
   readonly address: string;
-  readonly window: "ok" | "no_junk_folder" | "unreachable";
+  readonly window: "ok" | "no_junk_folder" | "unreachable" | "pending";
 }
 
 /** A letter's text, read from the mail server when it opens. */
@@ -90,6 +90,7 @@ export interface ScreenerJunkSearch {
   readonly localCount: number;
   readonly mailboxes: readonly ScreenerJunkMailbox[];
   readonly truncated: boolean;
+  readonly nextCursor?: string | null;
   searchServer(): void;
 }
 

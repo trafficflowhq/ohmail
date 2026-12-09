@@ -1100,3 +1100,115 @@ readerHeadingCases(
   () => ({ browser: browser!, html, baseCss: readFileSync(resolve("packages/ui/src/base.css"), "utf8") }),
   ORIGIN,
 );
+
+const actionOrigin = "http://localhost:49151";
+let actionsHtml: string | undefined;
+
+async function actionReader(phone: boolean, query = "") {
+  const { readerStatesPage } = await import("./reader-states.mjs");
+  actionsHtml ??= await readerStatesPage("packages/app/test/states/reader-action-page.tsx");
+  const context = await browser!.newContext({
+    viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
+    hasTouch: phone,
+    isMobile: phone,
+  });
+  await context.route(`${actionOrigin}/**`, (route) =>
+    route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: actionsHtml }),
+  );
+  const page = await context.newPage();
+  await page.goto(actionOrigin + query);
+  return { context, page };
+}
+
+it.each([false, true])("keeps the contact open for a browser clipboard refusal (touch=%s)", async (phone) => {
+  const { context, page } = await actionReader(phone);
+  try {
+    // Chromium denies every permission outside this explicit grant for the origin.
+    await context.grantPermissions(["geolocation"], { origin: actionOrigin });
+    expect(
+      await page.evaluate(
+        async () => (await navigator.permissions.query({ name: "clipboard-write" as PermissionName })).state,
+      ),
+    ).toBe("denied");
+    const sender = page.getByRole("button", { name: /^Robin / });
+    await (phone ? sender.tap() : sender.click());
+    const card = page.getByRole("dialog", { name: "Options for Robin" });
+    const copy = card.getByRole("button", { name: "Copy address" });
+    await (phone ? copy.tap() : copy.click());
+    await card.getByText("The address could not be copied. Try again.").waitFor({ timeout: 3000 });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: actionOrigin });
+    await (phone ? copy.tap() : copy.click());
+    await card.waitFor({ state: "hidden", timeout: 3000 });
+    expect(
+      await page.evaluate(async () => (await navigator.clipboard.readText()) === "robin@sample.invalid"),
+    ).toBe(true);
+  } finally {
+    await context.close();
+  }
+});
+
+it("keeps the next Tab in the desktop reader after the forwarding warning is dismissed", async () => {
+  const { context, page } = await actionReader(false);
+  try {
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    const column = page.locator("[data-read-column]");
+    const forward = column.getByRole("button", { name: "Forward" });
+    // A pointer can activate a reader control without giving it keyboard focus.
+    await forward.evaluate((button) =>
+      button.addEventListener("mousedown", (event) => event.preventDefault()),
+    );
+    await forward.click();
+    const warning = page.getByRole("alertdialog", { name: "Forward this message" });
+    await expect
+      .poll(async () => ({ visible: await warning.isVisible(), pageErrors }), { timeout: 3000 })
+      .toEqual({ visible: true, pageErrors: [] });
+    await page.mouse.click(10, 10);
+    await warning.waitFor({ state: "hidden", timeout: 3000 });
+    expect(await forward.evaluate((button) => button === document.activeElement)).toBe(true);
+    await page.keyboard.press("Tab");
+    expect(await column.evaluate((reader) => reader.contains(document.activeElement))).toBe(true);
+  } finally {
+    await context.close();
+  }
+});
+
+it.each([false, true])(
+  "shows the newest sender to a sighted reader before Reply (touch=%s)",
+  async (phone) => {
+    const { readerStatesPage } = await import("./reader-states.mjs");
+    const thread = await readerStatesPage("packages/app/test/states/squares-reader-1-page.tsx");
+    const page = await browser!.newPage({
+      viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
+      hasTouch: phone,
+      isMobile: phone,
+    });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) =>
+        route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: thread }),
+      );
+      await page.goto(`${ORIGIN}/?n=3&device=${phone ? "phone" : "desktop"}`);
+      const middle = page.getByRole("button", { name: /^Message 2 of 3/ });
+      await (phone ? middle.tap() : middle.click());
+      await expect.poll(() => middle.getAttribute("aria-current")).toBe("true");
+      const reply = page.getByRole("button", { name: "Reply to the latest message from Sender 2" });
+      await reply.waitFor({ state: "visible", timeout: 3000 });
+      const label = reply.locator(".oh-actionpanel-label");
+      expect(await label.isVisible()).toBe(true);
+      expect(await label.innerText()).toContain("Sender 2");
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+it("wraps a long sent-forward audience within the phone reader", async () => {
+  const { context, page } = await actionReader(true, "/?longAudience");
+  try {
+    const audience = page.getByText(/^Forwarded to W/, { exact: false });
+    await audience.waitFor({ timeout: 5000 });
+    expect(await audience.evaluate((line) => line.scrollWidth - line.clientWidth)).toBeLessThanOrEqual(1);
+  } finally {
+    await context.close();
+  }
+});

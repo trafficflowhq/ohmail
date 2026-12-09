@@ -9,6 +9,8 @@
  * alone (`net/pairing.ts`) and can never raise one.
  */
 
+import { recordVerdict, storedVerdict, verdictsReady, verdictsSettled } from "../state/access-verdict";
+
 /** What the entitlements gate answers, and the one code that means this ACCOUNT, not this request. */
 export const ACCESS_REFUSED_STATUS = 402;
 export const ACCESS_REFUSED_CODE = "subscription_required";
@@ -135,7 +137,53 @@ export function refusalFactsOf(status: number, bodyText: string): AccessRefusedF
 
 /* ── the one slot the shell reads ─────────────────────────────────────────────────────────── */
 
+type ShellAccess = {
+  readonly profile: { readonly id: string };
+  readonly lifetime: AbortSignal;
+  readonly standalone: boolean;
+};
+
+let entered: ShellAccess | null = null;
 let locked: AccessRefusedFacts | null = null;
+let accessSequence = 0;
+
+/** Access reads and independently published wall decisions share this order. */
+export function nextAccessSequence(): number {
+  return ++accessSequence;
+}
+
+export function isCurrentAccessSequence(sequence: number): boolean {
+  return sequence === accessSequence;
+}
+
+/** The legacy transport has no lifetime. Each shell transport belongs to one entered session. */
+export function accessSessionIsCurrent(lifetime?: AbortSignal): boolean {
+  return entered?.lifetime === lifetime && lifetime?.aborted !== true;
+}
+
+export function enterShellAccess(session: ShellAccess): void {
+  nextAccessSequence();
+  entered = session;
+  openAt = null;
+  const restore = () => {
+    if (accessSessionIsCurrent(session.lifetime) && locked === null &&
+        storedVerdict(session.profile.id) === "closed") {
+      raiseAccessLock({ reason: reasonOf(undefined) });
+    }
+  };
+  const previous = locked;
+  locked = null;
+  if (!session.standalone && verdictsReady()) restore();
+  if (previous !== null && locked === null) tell();
+  if (!session.standalone && !verdictsReady()) void verdictsSettled().then(restore);
+}
+
+export function leaveShellAccess(session: ShellAccess): void {
+  if (entered !== session) return;
+  entered = null;
+  openAt = null;
+  clearAccessLock();
+}
 const watchers = new Set<(facts: AccessRefusedFacts | null) => void>();
 
 /** What the wall is rendering, or `null` while the app is the app. */
@@ -167,7 +215,10 @@ function tell(): void {
  *
  * The NEWEST facts win while it stands: a later closure's date replaces the first one heard.
  */
-export function raiseAccessLock(facts: AccessRefusedFacts): void {
+export function raiseAccessLock(facts: AccessRefusedFacts, sequence = nextAccessSequence()): void {
+  if (!isCurrentAccessSequence(sequence)) return;
+  openAt = null;
+  if (entered !== null && !entered.standalone) recordVerdict(entered.profile.id, "closed");
   locked = facts;
   tell();
 }
@@ -177,6 +228,7 @@ export function raiseAccessLock(facts: AccessRefusedFacts): void {
  * established — on this surface, signing in again is the gesture that clears it.
  */
 export function clearAccessLock(): void {
+  nextAccessSequence();
   if (locked === null) return;
   locked = null;
   tell();
@@ -196,16 +248,12 @@ let openAt: number | null = null;
  * that takes the wall down (ruled 2026-09-26; `net/account.ts` is the only caller). It also
  * opens the window in which a 402 is a stale cache rather than a closure.
  */
-export function liftAccessLock(now: number = Date.now()): void {
+export function liftAccessLock(now: number = Date.now(), sequence = nextAccessSequence()): void {
+  if (!isCurrentAccessSequence(sequence)) return;
   openAt = now;
   if (locked === null) return;
   locked = null;
   tell();
-}
-
-/** A fresh `refused` answer is the service's own word: the stale window closes at once. */
-export function closeStaleWindow(): void {
-  openAt = null;
 }
 
 /** Is a 402 heard now inside the window an open verdict opened? */
@@ -215,12 +263,17 @@ export function refusalIsStale(now: number = Date.now()): boolean {
 
 /** Tests only: forget the slot AND every watcher, so one case cannot see another's. */
 export function resetAccessLockForTests(): void {
+  nextAccessSequence();
+  entered = null;
   locked = null;
   openAt = null;
   watchers.clear();
 }
 
 /* ── the wrap ─────────────────────────────────────────────────────────────────────────────── */
+
+/** A fresh access read can be superseded while its authenticated request is in flight. */
+export const ACCESS_READ_CURRENT = Symbol("accessReadCurrent");
 
 /** The loose-init fetch shape this app's transports all have (`net/bearer.ts#FetchLike`). */
 type FetchLike = (url: string, init?: unknown) => Promise<Response>;
@@ -235,10 +288,24 @@ type FetchLike = (url: string, init?: unknown) => Promise<Response>;
  * A read that throws says NOTHING — no wall, the original response returned, the caller's own
  * handling of the 402 intact.
  */
-export function withAccessLock(inner: FetchLike): FetchLike {
+export function withAccessLock(
+  inner: FetchLike,
+  mayPublish: (url: string) => boolean = () => accessSessionIsCurrent(),
+): FetchLike {
   return async (url, init) => {
-    const res = await inner(url, init);
-    if (res.status !== ACCESS_REFUSED_STATUS) return res;
+    const options = init as (RequestInit & { [ACCESS_READ_CURRENT]?: () => boolean }) | undefined;
+    const readCurrent = options?.[ACCESS_READ_CURRENT];
+    let request = init;
+    if (readCurrent !== undefined) {
+      const { [ACCESS_READ_CURRENT]: _, ...transportInit } = options!;
+      request = transportInit;
+    }
+    const belongsHere = () => options?.signal?.aborted !== true && mayPublish(url);
+    const res = await inner(url, request);
+    if (res.status !== ACCESS_REFUSED_STATUS || !belongsHere() || readCurrent?.() === false) return res;
+    // Order the status before decoding its body, which can take another native turn.
+    const stale = refusalIsStale();
+    const sequence = nextAccessSequence();
     let text: string;
     try {
       text = await res.text();
@@ -247,7 +314,7 @@ export function withAccessLock(inner: FetchLike): FetchLike {
     }
     const facts = refusalFactsOf(res.status, text);
     // Inside the stale window the 402 is another instance's cached refusal, not a closure.
-    if (facts !== null && !refusalIsStale()) raiseAccessLock(facts);
+    if (facts !== null && !stale && belongsHere()) raiseAccessLock(facts, sequence);
     return new Response(text, {
       status: res.status,
       statusText: res.statusText,

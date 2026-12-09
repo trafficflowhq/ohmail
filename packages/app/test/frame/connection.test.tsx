@@ -22,7 +22,9 @@ import { Frame } from "../../src/frame/Frame.js";
 import { useConnectionFeed } from "../../src/frame/commands.js";
 import type { PaneProps } from "../../src/frame/contract.js";
 import { fakeHost, NO_ENGINE } from "../support/fake-host.js";
-import { fakeAddress } from "../support/fake-window.js";
+import { OhboxEmpty } from "../../src/ohbox/OhboxEmpty.js";
+import type { OhboxBeside } from "../../src/ohbox/beside.js";
+import { fakeAddress, fakeWindow } from "../support/fake-window.js";
 
 afterEach(() => {
   cleanup();
@@ -141,8 +143,8 @@ describe("the connection states: one closed set", () => {
     [
       "mailboxPassword",
       input(ladder("mailboxError", { errorCode: "auth" })),
-      "Mailbox sign-in neededOpen Mailboxes",
-      "Das Passwort wurde abgelehntPostfächer öffnen",
+      "Sign in again to resume syncing this mailboxOpen Mailboxes",
+      "Melde dich erneut an, damit dieses Postfach wieder synchronisiert wirdPostfächer öffnen",
     ],
     [
       "mailboxSync",
@@ -310,25 +312,42 @@ describe("a filing's arm, and the shell's own why", () => {
 
   const reasoned: {
     mail: MailState;
+    roster?: boolean;
     reason: { title?: string; line?: string; href?: string } | null;
     follow: (href: string) => void;
   } = { mail: ladder("quiet"), reason: null, follow: assign };
   function Feeding(_: PaneProps) {
+    const empty = reasoned.mail.key === "noMailbox";
     useConnectionFeed({
       mail: reasoned.mail,
+      hasMailbox: reasoned.roster ?? !empty,
       online: true,
-      setupHref: null,
+      setupHref: "#/first-run",
       reason: reasoned.reason,
       follow: reasoned.follow,
     });
-    return <p>today</p>;
+    const go: OhboxBeside["go"] = {
+      screener: () => {},
+      history: () => {},
+      mailboxes: () => reasoned.follow("#/first-run"),
+      organize: () => {},
+    };
+    return empty ? (
+      <OhboxEmpty
+        model={{ surface: "empty" } as Parameters<typeof OhboxEmpty>[0]["model"]}
+        beside={{ mail: { mailboxes: 0, screenerCandidate: false, arrived: 0 }, go } as OhboxBeside}
+      />
+    ) : (
+      <p>today</p>
+    );
   }
   const others = (_: PaneProps) => <p>elsewhere</p>;
-  function mount() {
+  function mount(room: "desktop" | "phone" = "desktop", scope = "acct-1") {
     const made = fakeHost({
       engine: NO_ENGINE,
       service: "self",
-      scope: "acct-1",
+      scope,
+      window: fakeWindow(room),
       address: fakeAddress("#/reads"),
       places: {
         news: { id: "news", body: "today", rail: null, panes: { kind: "wide", Wide: Feeding } },
@@ -343,6 +362,10 @@ describe("a filing's arm, and the shell's own why", () => {
     const { rerender } = render(view());
     return {
       ...made,
+      publishRoster: (hasMailbox: boolean) => {
+        reasoned.roster = hasMailbox;
+        rerender(view());
+      },
       refresh: (mail: MailState) => {
         reasoned.mail = mail;
         rerender(view());
@@ -393,6 +416,57 @@ describe("a filing's arm, and the shell's own why", () => {
     expect(status()).toEqual(["Signed out Start ohmail again to sign in.Hide"]);
   });
 
+  it.each(["desktop", "phone"] as const)(
+    "remembers Hide for the empty mailbox notice at %s width until mailbox state changes",
+    (room) => {
+      localStorage.clear();
+      try {
+        reasoned.mail = ladder("noMailbox");
+        reasoned.reason = null;
+        mount(room);
+        expect(status()[0]).toContain("No mailbox connected");
+        fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+        expect(status()).toEqual([]);
+        cleanup();
+
+        mount(room);
+        expect(status()).toEqual([]);
+        expect(screen.getByRole("button", { name: "Connect a mailbox", exact: true })).toBeTruthy();
+
+        cleanup();
+        mount(room, "another-account");
+        expect(status()[0]).toContain("No mailbox connected");
+        cleanup();
+
+        const original = mount(room);
+        expect(status()).toEqual([]);
+        original.refresh(ladder("quiet"));
+        original.refresh(ladder("noMailbox"));
+        expect(status()[0]).toContain("No mailbox connected");
+      } finally {
+        localStorage.clear();
+      }
+    },
+  );
+
+  it("resets the empty notice dismissal when the roster changes before the connection state", () => {
+    localStorage.clear();
+    try {
+      reasoned.mail = ladder("noMailbox");
+      reasoned.reason = null;
+      const frame = mount();
+      fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+      expect(status()).toEqual([]);
+      frame.publishRoster(true);
+      expect(status()).toEqual([]);
+      frame.publishRoster(false);
+      expect(status()[0]).toContain("No mailbox connected");
+    } finally {
+      reasoned.roster = undefined;
+      localStorage.clear();
+    }
+  });
+
   it("keeps a calm connection notice hidden across places that do not feed it", () => {
     reasoned.mail = ladder("behind", { asOf: "2026-11-14T08:10:00Z" });
     reasoned.reason = null;
@@ -416,7 +490,7 @@ describe("a filing's arm, and the shell's own why", () => {
     expect(status()).toEqual([]);
 
     made.refresh(ladder("mailboxError", { errorCode: "auth", mailboxId: "mb2" }));
-    expect(status()[0]).toContain("Mailbox sign-in needed");
+    expect(status()[0]).toContain("Sign in again to resume syncing this mailbox");
     expect(screen.getByRole("button", { name: "Open Mailboxes" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Hide" })).toBeTruthy();
 
@@ -477,6 +551,15 @@ describe("quiet connection notices", () => {
     view.again(failed(31));
     fireEvent.click(screen.getByRole("button", { name: "Open Mailboxes" }));
     expect(view.acts.mailboxes).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["en", "Sign in again to resume syncing {address}"],
+    ["de", "Melde dich erneut an, damit {address} wieder synchronisiert wird"],
+  ] as const)("tells the person how to resume mailbox sync in %s", (locale, sentence) => {
+    const address = "test mailbox";
+    said(input(ladder("mailboxError", { address, errorCode: "auth", minutes: 24 * 60 })), locale);
+    expect(screen.getByRole("status").textContent).toContain(sentence.replace("{address}", address));
   });
 
   it("offers a mailbox sign-in immediately with an action", () => {

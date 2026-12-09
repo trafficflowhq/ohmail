@@ -56,7 +56,7 @@ async function pressedAsABodyPresses(messageId: string): Promise<string[]> {
     const address = door?.proxyFor(messageId)(PICTURE);
     if (address !== undefined && address !== "") minted.push(address);
     door?.consent(messageId);
-    door?.needRemote(messageId, [PICTURE]);
+    door?.needRemote?.(messageId, [PICTURE]);
   });
   await act(async () => {});
   return minted;

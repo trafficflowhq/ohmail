@@ -14,6 +14,7 @@ export function fitPanel(wrap: HTMLElement): string[] {
   const verbs = [...bar.querySelectorAll<HTMLElement>("[data-rank]")];
   const notes = [...bar.querySelectorAll<HTMLElement>("[data-note]")];
   const more = bar.querySelector<HTMLElement>("[data-more]");
+  const moreHadFocus = more !== null && bar.ownerDocument.activeElement === more;
   for (const verb of verbs) {
     verb.hidden = false;
     delete verb.dataset.short;
@@ -26,7 +27,8 @@ export function fitPanel(wrap: HTMLElement): string[] {
 
   const folded: string[] = [];
   const shown = (verb: HTMLElement) => !verb.hidden;
-  const worded = (verb: HTMLElement) => verb.dataset.short === undefined;
+  const worded = (verb: HTMLElement) =>
+    verb.dataset.short === undefined && verb.dataset.keepLabel === undefined;
   const signed = (verb: HTMLElement) => verb.dataset.signed !== undefined;
   /* Over by a whole pixel is over: the two widths are the browser's own rounding of each, so a part of a pixel is not. */
   const over = () => bar.scrollWidth > wrap.clientWidth;
@@ -74,6 +76,11 @@ export function fitPanel(wrap: HTMLElement): string[] {
     const kept = notes.find((n) => !n.hidden && n.dataset.fold === undefined);
     if (!kept) break;
     kept.dataset.fold = "";
+  }
+  // Measuring can temporarily hide More even when it still belongs on the toolbar.
+  if (moreHadFocus && more) {
+    const back = more.hidden ? verbs.find((verb) => !verb.hidden && !verb.matches(":disabled")) : more;
+    back?.focus({ preventScroll: true });
   }
   return folded;
 }

@@ -72,7 +72,7 @@ function useLearningNotice(waiting: boolean): SlotNotice | null {
 export function Notices({ view }: { view: ScreenerView }) {
   const t = useText("screener");
   const frame = useText("frame");
-  const { windowNotice } = useScreenerBeside();
+  const { windowNotice, mailboxWord } = useScreenerBeside();
   const { impersonationFiled: claimed, unscreened, role } = useScreener();
   const { commands } = useFrame();
   const [front, setFront] = useState<string | undefined>(undefined);
@@ -95,16 +95,20 @@ export function Notices({ view }: { view: ScreenerView }) {
     });
   }
   if (waiting && windowNotice) {
-    const { state, holderName } = windowNotice;
-    const key = state === "unread" ? "unread" : "unstated";
+    const { state, mailboxId, holderName } = windowNotice;
+    const mailbox = mailboxWord(mailboxId);
+    const key = mailbox
+      ? holderName === null
+        ? `${state}MailboxUnknown`
+        : `${state}Mailbox`
+      : holderName === null
+        ? `${state}Unknown`
+        : state;
     notices.push({
       id: "screening-window",
       rank: 2,
       title: t("place.windowNotice.title"),
-      line:
-        holderName === null
-          ? t(`place.windowNotice.${key}Unknown`)
-          : t(`place.windowNotice.${key}`, { holder: holderName }),
+      line: t(`place.windowNotice.${key}`, { mailbox: mailbox ?? "", holder: holderName ?? "" }),
     });
   }
   if (waiting && unscreened) {

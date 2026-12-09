@@ -127,3 +127,27 @@
 .rd-invitation-compact-slot:empty {
   display: none;
 }
+
+@media print {
+  :root:has(.rd-column .rd-letter[aria-current="true"]),
+  :root:has(.rd-column .rd-letter[aria-current="true"]) > :has(.fr-root),
+  :root:has(.rd-column .rd-letter[aria-current="true"]) :is(.app-root, #root, .fr-root) {
+    height: auto;
+    overflow: visible;
+  }
+
+  :is(.fr-frame, .fr-columns, .fr-main, .fr-reading, .rd-column):has(.rd-letter[aria-current="true"]) {
+    display: block;
+    position: static;
+    height: auto;
+    overflow: visible;
+    padding: 0;
+  }
+
+  .fr-frame:has(.rd-letter[aria-current="true"])
+    :is(.fr-railzone, .fr-dockbox, .fr-list, .fr-handle, .fr-report),
+  .rd-column .rd-letter:not([aria-current="true"]),
+  .rd-column :is(.rd-reply, .rd-stop, .thread-marks, [type="button"]:not([data-sender-line])) {
+    display: none;
+  }
+}

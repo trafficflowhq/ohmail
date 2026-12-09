@@ -82,7 +82,6 @@ const DOORS: Array<[string, RegExp]> = [
     "packages/app/src/reader/keys.ts",
     /FORWARD_KEY = "shift\+f";[\s\S]*if \(open && open\.canAnswerKey\?\.\(open\.letter\.id\) !== false\) open\.verbs\.act\(action\);[\s\S]*\.\.\.\(open === null \? \{ disabled: true, disabledReason: "no_cursor" \} : \{\}\),[\s\S]*answer\(FORWARD_KEY, "key\.forward", "forward"\)/,
   ],
-  ["apps/mobile/src/ui/MessageActions.tsx", /forwardOffered: forwardOffered\(m\)/],
 ];
 const code = (rel: string) => scan.withoutCommentsAndLiterals(source(rel));
 const producer = (rel: string): string => rel === "packages/app/src/reader/actions/ActionBar.tsx"
@@ -100,9 +99,9 @@ describe("census: every Forward door reads the one helper", () => {
     expect(src, `${rel} still gates on the mirror`).not.toMatch(/mirrorHolds\??\.?\(/);
   });
 
+
   it("the press decides in forwardPress — the shell's openForward and the phone's reader model", () => {
     const shell = code("packages/app-logic/src/writing/shell-compose.ts");
     expect(shell).toMatch(/const press = forwardPress\(m, held != null\)/);
-    expect(code("apps/mobile/src/state/live.ts")).toMatch(/forwardAsk: forwardPress\(m\)\.ask/);
   });
 });

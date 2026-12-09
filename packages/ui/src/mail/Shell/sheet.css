@@ -715,3 +715,28 @@
 :root[data-device="phone"] .oh-sheet[data-writing-compact] .oh-sheet-top > .oh-readsquares {
   display: none;
 }
+
+@media print {
+  .oh-sheet[data-kind="reading"],
+  .oh-sheet[data-kind="reading"] :is(.oh-sheet-body, .oh-sheet-scroll, .oh-sheet-run) {
+    display: block;
+    position: static;
+    height: auto;
+    overflow: visible;
+    margin: 0;
+    padding: 0;
+    mask-image: none;
+  }
+
+  .oh-sheet[data-kind="reading"]
+    :is(
+      .oh-sheet-fixed-head,
+      .oh-sheet-top,
+      .oh-sheet-gutter,
+      .oh-sheet-foot,
+      .oh-readinghead,
+      .oh-letterviews
+    ) {
+    display: none;
+  }
+}

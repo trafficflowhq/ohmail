@@ -29,6 +29,8 @@
     },
     "verb": {
       "reply": "Reply",
+      "replyLatest": "Reply to latest from {name}",
+      "replyTo": "Reply to the latest message from {name}",
       "replyAll": "Reply all",
       "markUnread": "Mark unread",
       "markRead": "Mark read",
@@ -71,6 +73,7 @@
     "detail": {
       "to": "To",
       "cc": "Cc",
+      "bcc": "Bcc",
       "in": "In",
       "where": "{place} · {mailbox}"
     },
@@ -78,12 +81,19 @@
     "head": {
       "to": "to",
       "cc": "cc",
+      "bcc": "bcc",
       "you": "you",
       "youAt": "you ({address})",
       "youSender": "You",
       "yesterday": "yesterday {time}",
       "menu": "Message",
-      "sensitive": "Verification code"
+      "sensitivity": {
+        "otp": "Verification code",
+        "verification": "Account verification",
+        "password_reset": "Password reset",
+        "security_alert": "Security alert",
+        "unknown": "Protected message"
+      }
     }
   },
   "body": {
@@ -150,6 +160,7 @@
     "moreRecipientsAriaFolder": "Show every recipient and where this message sits",
     "contactAria": "Options for {who}",
     "copyAddress": "Copy address",
+    "copyAddressFailed": "The address could not be copied. Try again.",
     "addressOpen": "Everything from and to this address",
     "write": "Write",
     "screenerSettings": "Screener settings",
@@ -198,6 +209,7 @@
     "imagesCaption": "Images blocked",
     "sheetCaption": "Stylesheet blocked",
     "show": "Show images",
+    "retryImages": "Retry images.",
     "frameTitle": "Message content",
     "unsupported": "You are reading this message's plain text.",
     "sheetOne": "A remote stylesheet was blocked, so this message may look plain.",
@@ -233,6 +245,9 @@
     "downloadAll": "Download all",
     "downloadingAll": "Fetching…",
     "preview": "Preview {name}",
+    "previewFailed": "This file could not be previewed.",
+    "previewSave": "Save",
+    "previewSaveFile": "Save {name}",
     "download": "Download {name}",
     "embedded": "embedded",
     "idle": "{size} · in your mailbox",

@@ -13,6 +13,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Frame, secondaryWindowAt, WindowHostProvider, type FocusComposer, type ReserveWindow, type SecondaryWindow } from "@ohmail/app/frame";
+import { ohboxPicksKey } from "@ohmail/app-logic/ohbox";
 import { OhboxShapeContext } from "@ohmail/app/ohbox";
 import { PdfLookContext } from "@ohmail/app/reader";
 import { usePdfLook } from "@ohmail/app/host/browser";
@@ -150,6 +151,7 @@ const reserveBrowserWindow: ReserveWindow = (target) => {
     popup = window.open(name === "_blank" ? "about:blank" : "", name, features);
     if (popup === null) return null;
     if (popup.location.href === address) return raise(popup);
+    if (popup.opener === window) clearClonedPicks(popup, target.owner);
     popup.opener = null;
   } catch {
     return null;
@@ -166,6 +168,15 @@ const reserveBrowserWindow: ReserveWindow = (target) => {
     cancel: () => popup.close(),
   };
 };
+
+function clearClonedPicks(popup: Window, scope: string): void {
+  try {
+    // The browser clones session storage when it creates the window, before we detach the opener.
+    popup.sessionStorage.removeItem(ohboxPicksKey(scope));
+  } catch {
+    // A browser that blocks storage can still open the window.
+  }
+}
 
 function matchesWindow(popup: Window, target: SecondaryWindow, address: string): boolean {
   if (target.kind !== "mail" && target.kind !== "cal") return true;

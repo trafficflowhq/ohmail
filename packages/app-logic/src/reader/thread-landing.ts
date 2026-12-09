@@ -97,6 +97,35 @@ export function threadLayout(scroller: HTMLElement, scope: HTMLElement, names: T
   };
 }
 
+export function threadOpeningAt(
+  { at, line, view }: Pick<ReturnType<typeof threadLayout>, "at" | "line" | "view">,
+  ids: readonly string[],
+  pin: { current: string | null },
+  landingTop: { current: number | null },
+  {
+    anchored,
+    resume,
+    newestFirst,
+  }: {
+    anchored: boolean;
+    resume?: { readonly square: string; readonly offset: number };
+    newestFirst: boolean;
+  },
+) {
+  const saved = anchored && resume && ids.includes(resume.square) ? at.get(resume.square) : undefined;
+  const aiming = anchored && (ids.length > 1 || saved !== undefined) && view > 0;
+  if (aiming && resume && saved) pin.current = resume.square;
+  else if (aiming && (pin.current === null || !ids.includes(pin.current))) {
+    pin.current = ids.at(newestFirst ? 0 : -1) ?? null;
+    landingTop.current = null;
+  }
+  const pinned = pin.current === null ? -1 : ids.indexOf(pin.current);
+  const landing = aiming && pinned >= 0 ? at.get(pin.current ?? "") : undefined;
+  const restoredOffset =
+    aiming && resume && saved ? Math.max(resume.offset, line - (saved.bottom - saved.top) + 1) : undefined;
+  return { pinned, landing, restoredOffset };
+}
+
 function conversationTops(scope: HTMLElement, top0: number, scrollTop: number) {
   const at = new Map<string, { top: number; bottom: number; letter: HTMLElement }>();
   const offset = scrollTop - top0;

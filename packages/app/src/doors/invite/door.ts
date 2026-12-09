@@ -14,6 +14,8 @@ export type InviteState =
   | { readonly at: "missing" }
   /** The page was reopened after it removed the fragment from this history entry. */
   | { readonly at: "reopen" }
+  /** The link has no live invitation. */
+  | { readonly at: "unusable" }
   /** This build has no server behind it. */
   | { readonly at: "unavailable" }
   /** The account's blanks; while they are sent, and a refusal said as the shell's sentence. */

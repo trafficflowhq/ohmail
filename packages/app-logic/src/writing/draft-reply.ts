@@ -8,69 +8,20 @@
  * is 15 credits ({@link DRAFT_REPLY_COST_CREDITS}), the figure the route charges, not one computed from a balance.
  */
 
-/** Read saved drafts directly and accept proposals in the final receipt. Progress is provisional. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AnswerOf, DraftProposalAnswer, DraftWrittenAnswer, ParamsOf, RequestOf } from "@ohmail/wire";
 import { repairLegacyDraftHtml } from "@trafficflow/core/outbound-text";
-import { isRichEmpty, type RichValue } from "./rich-text.js";
+import type { RichValue } from "./rich-text.js";
+import type { MirrorStore } from "@ohmail/client-engine";
+import {
+  buyRecordedReply, purchaseVersions, readPaidReply, replyPurchaseJournal, settlePaidReply, useReplayReplyPurchase, type ReplyPurchase,
+} from "./draft-reply-purchase.js";
+import type { DraftedReply, DraftPreview, DraftPurchase, DraftReplyRead, DraftReplyWire } from "./draft-reply-wire.js";
 import type { Translator } from "../text/translator.js";
 import { aiRefusalKey, draftFailureKey } from "../text/ai-refusal-copy.js";
 import type { DraftReplyControl, DraftReplyPhase, DraftVersions, OwnText } from "./draft-reply-control.js";
 
 export type { DraftReplyControl, DraftReplyPhase, OwnText } from "./draft-reply-control.js";
-
-/** One draft, in the shape the editor holds. */
-export type DraftedReply = RichValue;
-
-/** What `GET /drafts/:id` answers, in the members this flow reads. */
-export interface DraftReplyRead {
-  body?: string;
-  html?: string | null;
-}
-
-/**
- * The calls a draft makes, gathered into something a host can hand in, the way
- * `SuggestWire` gathers the Screener's. What varies between the doors is only how the bytes
- * travel: the browser asks the API, the desktop its engine over the private pipe, a paired
- * browser the host computer over its bearer. When to spend, the press's key and what lands in the
- * editor stay here and cannot be forked.
- *
- * Named calls keep the routes inside the host transport.
- */
-type DraftPreview = (body: string) => void;
-type DraftPurchase = DraftWrittenAnswer | (DraftProposalAnswer & { park?: () => Promise<void> });
-
-export interface DraftReplyWire {
-  /** Is there anything to ask at all? False shows the unavailable notice and spends nothing. */
-  configured: () => boolean;
-  /**
-   * `POST /messages/:id/draft`, the purchase. The key is the caller's, minted once per press and
-   * reused on a retry of that press, so a lost answer is replayed instead of bought twice.
-   */
-  create: (
-    messageId: ParamsOf<"POST /messages/:id/draft">["id"], idempotencyKey: string, onPreview?: DraftPreview, fullConversation?: boolean,
-  ) => Promise<AnswerOf<"POST /messages/:id/draft">>;
-  /** `GET /drafts/:id`, the draft that purchase wrote. A read; it spends nothing. */
-  read: (draftId: string) => Promise<DraftReplyRead>;
-  /** Take a stored proposal while its editor still owns the purchase. Otherwise leave it in Drafts. */
-  takeStoredProposal?: (draftId: string, current: () => boolean) => Promise<DraftReplyRead | null>;
-  /**
-   * `POST /drafts/from-text`, a purchase made of the person's own words, under the caller's key as {@link create}.
-   * `none`: this host has no door for it.
-   */
-  fromText:
-    | ((body: RequestOf<"POST /drafts/from-text">, idempotencyKey: string, onPreview?: DraftPreview,
-      owner?: string | null) => Promise<DraftPurchase>)
-    | "none";
-  /** `DELETE /drafts/:id`: the purchase's own row, let go once its words stand in a composer's draft. */
-  discard?: (draftId: string) => Promise<unknown>;
-  /**
-   * The `draftReply` sentence for 503 `drafter_unconfigured` on a door where the person can fix
-   * it: a desktop install's model is chosen in its own settings. Absent (the web, a desktop on an
-   * account): the server's sentence, since only its operator can connect a drafter.
-   */
-  noModel?: "noModelHere" | "noModelHost";
-}
+export type { DraftedReply, DraftReplyRead, DraftReplyWire } from "./draft-reply-wire.js";
 
 /**
  * What one draft costs: 15 credits. The plan is sold in CREDITS and an action has its own price
@@ -91,26 +42,29 @@ export function useDraftReply(opts: {
    * letter's draft, under the id its press named. `true`: the words stand in its composer, whose draft keeps them.
    */
   onDraft: (draft: DraftedReply, messageId: string, of: "reply" | "letter", versions: DraftVersions | undefined) => boolean | void;
-  /**
-   * The host's draft wire, as its contract answers `draftReply`: the web hands the server client's, the desktop its
-   * engine's, a paired browser its host computer's. `none`: this host has no drafter. The hook then answers no
-   * control (`null`), so nothing can open an offer, and no request is ever made. There is no fallback: a wire is
-   * never assumed for a host that named none.
-   */
+  /** The host's draft transport. A host that answers `none` exposes no control. */
   wire: DraftReplyWire | "none";
   /** The mounted composer’s account, for a proposal saved after leaving that letter. */
   owner?: string | null;
   workingBody?: (messageId: string, of: "reply" | "letter") => RichValue;
   canTakeStoredProposal?: (messageId: string) => boolean;
+  recovery?: {
+    store: MirrorStore;
+    activeReply: string | null;
+    rowOf: (messageId: string) => string | null;
+    isActive: (messageId: string) => boolean;
+  };
   /** The whole catalogue's reader, as the host's text package answers it: the `draftReply` and `aiRefusal` sentences. */
   t: Translator;
 }): DraftReplyControl | null {
-  const { onDraft, owner, wire, t, workingBody, canTakeStoredProposal } = opts;
+  const { onDraft, owner, wire, t, workingBody, canTakeStoredProposal, recovery } = opts;
+  const { store, activeReply, rowOf, isActive } = recovery ?? {};
 
   const [phase, setPhase] = useState<DraftReplyPhase>("closed");
   const [messageId, setMessageId] = useState<string | null>(null);
   const [preview, setPreview] = useState<string>();
   const [notice, setNotice] = useState<string | null>(null);
+  const triedRecovery = useRef<string | undefined>(undefined);
   const [own, setOwn] = useState<ReadonlyMap<string, OwnText>>(() => new Map());
 
   /**
@@ -133,13 +87,14 @@ export function useDraftReply(opts: {
 
   /* Neither `open` nor `cancel` clears `busy`: only the answer of the request in flight does (a purchase is out). */
   const open = useCallback((id: string) => {
+    if (wire === "none" || wire.availability !== undefined) return;
     io.current.run += 1;
     io.current.key = null;
     setPreview(undefined);
     setMessageId(id);
     setNotice(null);
     setPhase("offered");
-  }, []);
+  }, [wire]);
 
   const cancel = useCallback(() => {
     io.current.run += 1;
@@ -156,7 +111,7 @@ export function useDraftReply(opts: {
    */
   const spend = useCallback((
     id: string, of: string, buy: (key: string, onPreview: DraftPreview) => Promise<DraftPurchase>, typed: RichValue | null,
-    lands: "reply" | "letter",
+    lands: "reply" | "letter", replyPurchase?: ReplyPurchase, retryKey?: string,
   ) => {
     if (wire === "none" || io.current.busy) return false;
     if (!wire.configured()) {
@@ -168,8 +123,17 @@ export function useDraftReply(opts: {
     io.current.of = of;
     const startedBody = workingBody?.(id, lands);
     const run = ++io.current.run;
-    io.current.key ??= newKey();
-    const key = io.current.key;
+    io.current.key = retryKey ?? io.current.key ?? newKey();
+    let key = io.current.key;
+    const row = rowOf?.(id) ?? null;
+    const startedInReply = isActive?.(id) === true;
+    const editorStillOwns = () => (!startedInReply || isActive?.(id) === true)
+      && (row === null || row === rowOf?.(id));
+    const journal = replyPurchase && store && wire.discardStoredProposal
+      ? replyPurchaseJournal(store, owner ?? null, id, row)
+      : null;
+    let replayed = false;
+    triedRecovery.current = key;
     io.current.busy = true;
     io.current.flight = id;
     io.current.letGo = false;
@@ -183,23 +147,35 @@ export function useDraftReply(opts: {
       // when the subsequent read fails.
       let bought = false;
       try {
-        const purchase = await buy(key, (text) => {
+        const preview = (text: string) => {
           if (io.current.run === run && !io.current.letGo && !io.current.away) setPreview(text);
-        });
+        };
+        let purchase: DraftPurchase;
+        if (journal && replyPurchase) {
+          const receipt = await journal.begin(replyPurchase, key);
+          replayed = retryKey !== undefined || receipt.key !== key;
+          key = receipt.key;
+          triedRecovery.current = key;
+          if (io.current.run !== run || io.current.letGo) return;
+          io.current.key = key;
+          purchase = await buyRecordedReply(wire, id, receipt, preview, owner);
+        } else {
+          purchase = await buy(key, preview);
+        }
         bought = "draftId" in purchase;
         let draft: DraftReplyRead | null;
         if ("proposal" in purchase) draft = purchase.proposal;
-        else if (!wire.takeStoredProposal) draft = await wire.read(purchase.draftId);
-        else {
+        else if (!journal && wire.takeStoredProposal) {
           const current = () => io.current.run === run && !io.current.letGo && !io.current.away
             && (canTakeStoredProposal?.(id) ?? true);
           draft = current() ? await wire.takeStoredProposal(purchase.draftId, current) : null;
-        }
+        } else if (!journal) draft = await wire.read(purchase.draftId);
+        else if (!editorStillOwns() || purchase.draftId === rowOf?.(id)) draft = null;
+        else draft = await readPaidReply(wire, purchase.draftId, () => journal.clear(key), editorStillOwns);
         const letGo = io.current.letGo;
         const away = io.current.away;
         // An explicit departure can still park the purchased words. A reload has no live composer to park them.
         if (lands === "letter" && away && io.current.run === run && "proposal" in purchase) await purchase.park?.();
-        io.current.busy = false;
         if (io.current.run !== run) return;
         setPreview(undefined);
         io.current.key = null;
@@ -210,27 +186,29 @@ export function useDraftReply(opts: {
           return;
         }
         setNotice(null);
-        if (letGo || draft === null) return;
+        if (letGo || draft === null || (journal && !editorStillOwns())) return;
         const text = draft.body ?? "";
         const landed: DraftedReply = {
           text,
           html: repairLegacyDraftHtml(draft.html ?? "", text),
           ...(lands === "letter" ? { aiDraft: true } : {}),
         };
-        // Only the editor knows what changed since this purchase started.
         const current = workingBody?.(id, lands);
-        const edited = current && (current.text !== startedBody?.text || current.html !== startedBody?.html);
-        const versions: DraftVersions | undefined = edited
-          ? { yours: current, draft: landed, shown: "yours" }
-          : typed === null ? undefined : { yours: isRichEmpty(typed) ? NO_TEXT : typed, draft: landed, shown: "draft" };
+        const versions = purchaseVersions({ id, owner: owner ?? null, current, startedBody, landed, typed, replayed });
         if (lands === "reply") {
           setOwn((all) => versions === undefined ? without(all, id) : withEntry(all, { ...versions, messageId: id }));
         }
-        // An older server's stored row leaves Drafts once its words stand in the composer (a taken one already left).
-        if (onDraft(landed, id, lands, versions) === true && "draftId" in purchase && !wire.takeStoredProposal) {
+        const kept = onDraft(landed, id, lands, versions) === true;
+        if (journal) {
+          if (kept) await settlePaidReply(wire, purchase, draft, id, owner ?? null, () => journal.clear(key));
+        } else if (kept && "draftId" in purchase && !wire.takeStoredProposal) {
           void wire.discard?.(purchase.draftId).catch(() => undefined);
         }
       } catch (err) {
+        const status = (err as { status?: number } | null)?.status;
+        if (!bought && status !== undefined && status >= 400 && status < 500 && ![408, 409, 425, 429].includes(status)) {
+          await journal?.clear(key).catch(() => undefined);
+        }
         io.current.busy = false;
         if (io.current.run !== run) return;
         setPreview(undefined);
@@ -244,45 +222,33 @@ export function useDraftReply(opts: {
         // The server settled this key. A deliberate new press can buy a fresh attempt.
         // An opaque failure keeps the key so a lost response can still be recovered.
         if (paid === "creditsUsed") io.current.key = null;
-        const noModel = wire.noModel !== undefined
-          && (err as { code?: unknown } | null)?.code === "drafter_unconfigured" ? wire.noModel : null;
-        const key = aiRefusalKey(err);
-        /* The three AI refusals both surfaces share (`ai-refusal-copy.ts`) are the `aiRefusal` sentences. */
-        setNotice(paid !== null
-          ? t(`draftReply.${paid}`)
-          : noModel !== null
-            ? t(`draftReply.${noModel}`)
-            : key === null
-              ? messageFor(
-                  err,
-                  t("draftReply.failed"),
-                  bought ? t("draftReply.failedOpaque") : t("draftReply.failedOpaqueEarly"),
-                )
-              : t(`aiRefusal.${key}`));
+        setNotice(purchaseFailureNotice(err, t, bought, paid, wire.noModel));
+      } finally {
+        io.current.busy = false;
       }
     })();
     return true;
-  }, [canTakeStoredProposal, onDraft, t, wire, workingBody]);
+  }, [canTakeStoredProposal, isActive, onDraft, owner, rowOf, store, t, wire, workingBody]);
 
   const confirm = useCallback(() => {
     if (wire === "none" || !messageId || phase === "running") return;
-    spend(messageId, messageId, (key, progress) => wire.create(messageId, key, progress), null, "reply");
+    spend(messageId, messageId, (key, progress) => wire.create(messageId, key, progress), null, "reply", { fullConversation: false });
   }, [messageId, phase, spend, wire]);
 
-  const press = useCallback((id: string, typed: RichValue, fullConversation = false) => {
+  const press = useCallback((id: string, typed: RichValue, fullConversation = false, retryKey?: string) => {
     if (wire === "none" || phase === "running" || io.current.busy) return false;
     setMessageId(id);
     return spend(id, fullConversation ? `${id}\nfull` : id, (key, progress) => fullConversation
-      ? wire.create(id, key, progress, true) : wire.create(id, key, progress), typed, "reply");
+      ? wire.create(id, key, progress, true) : wire.create(id, key, progress), typed, "reply", { fullConversation }, retryKey);
   }, [phase, spend, wire]);
 
   /* The door for a draft made of the person's own words: the host's, or `none` (also where the host has no drafter). */
   const textWire = wire === "none" ? "none" : wire.fromText;
-  const pressText = useCallback((id: string, text: string, typed: RichValue, fullConversation = false) => {
+  const pressText = useCallback((id: string, text: string, typed: RichValue, fullConversation = false, retryKey?: string) => {
     if (textWire === "none" || io.current.busy) return false;
     setMessageId(id);
     const body = { text, inReplyToMessageId: id, proposalOnly: true, ...(fullConversation ? { fullConversation: true } : {}) };
-    return spend(id, JSON.stringify(body), (key, progress) => textWire(body, key, progress), typed, "reply");
+    return spend(id, JSON.stringify(body), (key, progress) => textWire(body, key, progress), typed, "reply", { words: body }, retryKey);
   }, [spend, textWire]);
 
   const pressLetter = useCallback((
@@ -300,6 +266,10 @@ export function useDraftReply(opts: {
     return spend(id, `${id}\n${words.mailboxId ?? ""}\n${words.subject}\n${words.text}`,
       (key, progress) => textWire(body, key, progress, owner), typed, "letter");
   }, [owner, spend, textWire]);
+
+  useReplayReplyPurchase({
+    activeReply, store, owner, wire, phase, rowOf, isActive, io, triedRecovery, workingBody, press, pressText,
+  });
 
   const keep = useCallback((o: OwnText) => setOwn((all) => withEntry(all, o)), []);
   const forget = useCallback((id: string) => {
@@ -327,7 +297,8 @@ export function useDraftReply(opts: {
   /* No drafter on this host: no control. Said after the hooks, which a mounted hook may not skip. */
   if (wire === "none") return null;
   return {
-    offered: true,
+    offered: wire.availability === undefined,
+    setupNotice: wire.availability === "needsSetup" ? t("draftReply.setupServer") : undefined,
     phase,
     preview,
     messageId,
@@ -377,7 +348,18 @@ function isRefusal(err: unknown): err is Error & { status: number; code: string 
   return err instanceof Error && typeof e?.status === "number" && typeof e.code === "string" && e.code !== "";
 }
 
-const NO_TEXT: RichValue = { text: "", html: "" };
+function purchaseFailureNotice(
+  err: unknown, t: Translator, bought: boolean, paid: ReturnType<typeof draftFailureKey>, model: DraftReplyWire["noModel"],
+): string {
+  if (paid !== null) return t(`draftReply.${paid}`);
+  if (model !== undefined && (err as { code?: unknown } | null)?.code === "drafter_unconfigured") {
+    return model === "noModelHere" ? t("draftReply.noModelHere") : t("draftReply.noModelHost");
+  }
+  const refusal = aiRefusalKey(err);
+  return refusal === null
+    ? messageFor(err, t("draftReply.failed"), bought ? t("draftReply.failedOpaque") : t("draftReply.failedOpaqueEarly"))
+    : t(`aiRefusal.${refusal}`);
+}
 
 /** The kept texts with `o` for its letter; no other letter's entry changes. */
 function withEntry(all: ReadonlyMap<string, OwnText>, o: OwnText): ReadonlyMap<string, OwnText> {

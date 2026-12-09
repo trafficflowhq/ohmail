@@ -525,3 +525,49 @@ it("keeps the account's Remove question clear of the report", async () => {
     await clearOfReport(page, page.getByRole("menuitem", { name: "Remove" }), "Remove");
   });
 }, 30_000);
+
+it.each([
+  [360, 780],
+  [390, 780],
+  [390, 920],
+])("keeps a partly visible Day event tappable at %i × %i", async (width, height) => {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
+  try {
+    await openCalRestPage(page, "screen=day&device=phone&viewport&state=crowded-day");
+    await page.getByRole("button", { name: "1 more notice" }).waitFor({ timeout: 2500 });
+    const grid = page.locator(".oh-tg-scroll");
+    const event = grid.getByRole("button", { name: /^Timed visit/ });
+    await event.waitFor();
+    const scrollTop = () => grid.evaluate((node) => node.scrollTop);
+    await event.evaluate((node) => {
+      const scroll = node.closest(".oh-tg-scroll")!;
+      scroll.scrollTop += node.getBoundingClientRect().top - scroll.getBoundingClientRect().top + 8;
+    });
+    const jump = page.locator('.oh-tg-edge[data-side="above"] .oh-oos').first();
+    await jump.waitFor({ timeout: 2500 });
+    const before = await scrollTop();
+    const box = (await event.boundingBox())!;
+    const strip = (await grid.boundingBox())!;
+    const point = { x: box.x + box.width * 0.86, y: strip.y + 10 };
+    expect(box.y).toBeLessThan(strip.y);
+    expect(box.y + box.height).toBeGreaterThan(point.y);
+    const targetsEvent = await event.evaluate(
+      (node, { x, y }) => node.contains(document.elementFromPoint(x, y)),
+      point,
+    );
+    expect(targetsEvent, "the event must be the control at the tap point").toBe(true);
+    await page.touchscreen.tap(point.x, point.y);
+    const details = page.getByRole("dialog", { name: "Timed visit" });
+    await details.waitFor({ timeout: 2500 });
+    expect(await scrollTop()).toBe(before);
+    await page.keyboard.press("Escape");
+    await details.waitFor({ state: "hidden", timeout: 2500 });
+    await grid.evaluate((node, offset) => {
+      node.scrollTop = offset;
+    }, before);
+    await jump.tap({ timeout: 2500 });
+    await expect.poll(scrollTop).toBeLessThan(before);
+  } finally {
+    await page.close();
+  }
+});

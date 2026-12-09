@@ -4,7 +4,12 @@
  * policy without `blob:`. And the web's ask: a marked link and an honest one in the reader's
  * frame, armed (`link-ask.ts`) or not. Bundled by the test; nothing here is product code. */
 import { buildMailDocument, COPY, FRAME_SANDBOX, sanitizeMailHtml } from "../../../../packages/letter-body/src/MessageBody";
-import { armAsks, askPage } from "../../../../packages/letter-body/src/link-ask";
+import { createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { LinkWarning } from "../../app/(product)/link-warning/warning";
+import en from "../../messages/en.json";
+import de from "../../messages/de.json";
+import { armAsks, askPage, linkWarningHref } from "../../../../packages/letter-body/src/link-ask";
 
 const LETTER = `<p>A picture.</p><p><img src="cid:pic@rig" width="32" height="32" alt="pic"></p>`;
 
@@ -74,7 +79,7 @@ const ASK_LETTER = `<table width="600"><tr><td>` +
   `<p><a id="honest" href="https://elsewhere.ohmail.test/page">elsewhere.ohmail.test</a></p></td></tr></table>`;
 
 /** The letter in the reader's frame as the web builds it, armed once loaded as the reader arms it, or not. */
-async function mountAsk(arm: boolean): Promise<Record<string, unknown>> {
+async function mountAsk(arm: boolean, hosted = false): Promise<Record<string, unknown>> {
   const { html, asks } = sanitizeMailHtml(ASK_LETTER, { askInPage: true });
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", FRAME_SANDBOX);
@@ -87,7 +92,10 @@ async function mountAsk(arm: boolean): Promise<Record<string, unknown>> {
     lang: "en", title: COPY.linkAskTitle, elsewhere: COPY.linkAskElsewhere, goes: COPY.linkAskGoes, open: COPY.linkAskOpen,
     stay: COPY.linkAskStay,
   };
-  if (arm) armAsks(frame.contentDocument, (url) => askPage(url, copy));
+  if (arm) {
+    const route = hosted ? (url: string) => linkWarningHref("/link-warning", url, "en") : undefined;
+    armAsks(frame.contentDocument, (url) => askPage(url, copy), route);
+  }
   const ask = frame.contentDocument?.getElementById("ask");
   // Where each link stands on the page, read from here: the test presses there with the mouse and
   // runs nothing inside the frame, which has no scripts.
@@ -102,4 +110,8 @@ async function mountAsk(arm: boolean): Promise<Record<string, unknown>> {
   };
 }
 
-(window as unknown as { rig: unknown }).rig = { mount, mountAsk, redPixels, FRAME_SANDBOX };
+if (location.pathname === "/link-warning") {
+  createRoot(document.body).render(createElement(LinkWarning, { copy: { en: en.mailBody, de: de.mailBody } }));
+} else {
+  (window as unknown as { rig: unknown }).rig = { mount, mountAsk, redPixels, FRAME_SANDBOX };
+}

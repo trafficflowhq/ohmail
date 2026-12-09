@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button, Dialog, EndDot, Menu, MenuItem, Slot } from "@ohmail/ui/base";
 import { SettingActs, SettingLine, SettingNote } from "@ohmail/ui/mail";
 import type { ScreenerLearningEdit, ScreenerLearningView } from "@ohmail/wire";
@@ -118,6 +118,52 @@ function LearningMailboxPicker({
   );
 }
 
+function LearningSwitch({
+  active,
+  unavailable,
+  busy,
+  enable,
+  openAiSettings,
+}: {
+  active: boolean;
+  unavailable: NonNullable<ScreenerLearningView["aiUnavailable"]> | null;
+  busy: boolean;
+  enable: (enabled: boolean) => void;
+  openAiSettings?: () => void;
+}) {
+  const t = useText("settingsScreener");
+  const descriptionId = useId();
+  return (
+    <>
+      <SettingLine
+        label={t("learning.switch")}
+        describedBy={descriptionId}
+        toggle={{
+          on: active,
+          onChange: enable,
+        }}
+        off={busy || unavailable !== null}
+      />
+      <SettingNote id={descriptionId}>
+        {t(
+          unavailable === "no_model"
+            ? "learning.noModel"
+            : unavailable === "disabled"
+              ? "learning.aiDisabled"
+              : "learning.description",
+        )}
+      </SettingNote>
+      {unavailable === "disabled" && openAiSettings ? (
+        <SettingActs>
+          <Button kind="quiet" size="s" onPress={openAiSettings}>
+            {t("learning.openAiSettings")}
+          </Button>
+        </SettingActs>
+      ) : null}
+    </>
+  );
+}
+
 export function LearningControls({ learning }: { readonly learning: ScreenerLearner }) {
   const t = useText("settingsScreener");
   const [selected, setSelected] = useState("");
@@ -149,6 +195,8 @@ export function LearningControls({ learning }: { readonly learning: ScreenerLear
     };
   }, [id, learning.read]);
   const state = loaded?.id === id && loaded?.read === learning.read ? loaded?.view : undefined;
+  const unavailable = state?.aiUnavailable ?? (state?.aiEnabled === false ? "disabled" : null);
+  const active = state?.enabled === true && unavailable === null;
   const change = (edit: ScreenerLearningEdit) => {
     if (!id || !state || busy) return;
     setBusy(true);
@@ -177,26 +225,22 @@ export function LearningControls({ learning }: { readonly learning: ScreenerLear
       {failed ? <SettingNote warn>{t("learning.failed")}</SettingNote> : null}
       {state ? (
         <>
-          <SettingLine
-            label={t("learning.switch")}
-            toggle={{
-              on: state.enabled && state.aiEnabled,
-              onChange: (enabled) => change({ kind: "enable", enabled }),
-            }}
-            off={busy || !state.aiEnabled}
+          <LearningSwitch
+            active={active}
+            unavailable={unavailable}
+            busy={busy}
+            enable={(enabled) => change({ kind: "enable", enabled })}
+            openAiSettings={learning.openAiSettings}
           />
-          <SettingNote>{t("learning.description")}</SettingNote>
-          {state.enabled && state.aiEnabled && state.notice ? (
+          {active && state.notice ? (
             <SettingLine label={t("learning.notice")}>
               <Button kind="quiet" size="s" disabled={busy} onPress={() => change({ kind: "notice" })}>
                 {t("learning.ok")}
               </Button>
             </SettingLine>
           ) : null}
-          {state.enabled && state.aiEnabled && learning.metered ? (
-            <SettingNote>{t("learning.price")}</SettingNote>
-          ) : null}
-          {state.enabled && state.aiEnabled ? (
+          {active && learning.metered ? <SettingNote>{t("learning.price")}</SettingNote> : null}
+          {active ? (
             <LearnedCard
               state={state}
               busy={busy}

@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  ISO, act, answerSyncWith, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
+  ISO, act, answerSyncWith, installShellEnv, liveAccountFetch, mailbox, mountShell, teardownShellEnv, tick,
 } from "./fixtures/live-walk-shell.js";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { typeInto } from "./fixtures/rich-editor-driver";
@@ -163,6 +163,48 @@ describe("the bar's Forward in a conversation opened from its Ohbox row", () => 
     await clickAt(rowOf(host, "other-letter"), 520);
     await tick(50);
     expect(letterShown(host, "other-letter")).not.toBeNull();
+  }, 30_000);
+
+  it("sends an inline forward addressed only in Bcc", async () => {
+    answerSyncWith(pageOf([consent(LENA.address), rowA1(), thread(["a1"])]));
+    const fetch = vi.mocked(globalThis.fetch);
+    const respond = fetch.getMockImplementation()!;
+    let stored: { to: unknown[]; bcc: unknown[]; forwardOfMessageId: string } | undefined;
+    const deliveries: (typeof stored)[] = [];
+    fetch.mockImplementation(liveAccountFetch((input, init) => {
+      const url = String(input);
+      if (init?.method === "POST" && url.endsWith("/drafts") ||
+          init?.method === "PUT" && url.endsWith("/drafts/forward-draft")) {
+        const draft = JSON.parse(String(init?.body)) as NonNullable<typeof stored>;
+        stored = { ...stored, ...draft };
+        return Response.json({ ...stored, id: "forward-draft", status: "draft" });
+      }
+      if (init?.method === "POST" && url.endsWith("/drafts/forward-draft/send")) {
+        deliveries.push(stored);
+        return Response.json({ status: "sent" });
+      }
+      return respond(input, init);
+    }));
+
+    const host = await mountShell([mailbox({ address: ME, lastSyncAt: ISO })]);
+    await settle();
+    await openRow(host, "a1");
+    await pressBarForward(host);
+    const sheet = within(readingColumn(host)!).getByRole("region", { name: "Forward" });
+    const bcc = within(sheet).getByRole("combobox", { name: "Bcc" });
+    await act(async () => { fireEvent.change(bcc, { target: { value: "mila@example.invalid, " } }); });
+    const send = barVerb(host, "Send");
+    expect(send?.disabled).toBe(false);
+    await click(send!);
+    for (let i = 0; i < 40 && deliveries.length === 0; i++) await tick(50);
+
+    expect(deliveries).toEqual([
+      expect.objectContaining({
+        forwardOfMessageId: "a1",
+        to: [],
+        bcc: [expect.objectContaining({ address: "mila@example.invalid" })],
+      }),
+    ]);
   }, 30_000);
 
   for (const [label, over] of Object.entries(laterX2)) {

@@ -80,198 +80,308 @@ apps/desktop/test/window-fits-short-screens.test.ts	data	reads data files (json)
 apps/desktop/test/window-pdf-preview.test.ts	source-text	reads source as text (js, mjs, rs, ts)	layer 2	desktop-layer	
 apps/desktop/test/window-pdfjs.test.ts	source-text	an import census: reads source as text (mjs, ts, tsx)	ohmail/package-borders	tools	
 apps/mobile/test/a-disarmed-verb-still-says-so.test.ts	source-text	reads source as text (mjs, tsx)	layer 2	phone-screens	
-apps/mobile/test/a11y-role-ios.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/a11y-role-ios.test.ts	source-text	reads source as text (ts): a pressable control advertises a role iOS carries	none	phone-web-views	gone:apps/mobile/src/ui/Segmented.tsx
+apps/mobile/test/abandoned-retry.test.ts	behaviour	abandoned outbox work	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/about-states-what-ships.test.ts	source-text	reads source as text (mjs, tsx)	layer 2	phone-screens	
 apps/mobile/test/absent-shim-survives-interop.test.ts	source-text	reads source as text (js)	layer 2	phone-screens	
+apps/mobile/test/account-notices-clear-the-rail.test.tsx	behaviour	%s on a 7.6in foldable	none	phone-web-views	gone:apps/mobile/src/state/world.tsx
 apps/mobile/test/account-wall-renew.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/account-wall.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/action-bar-fits.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/action-parity.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/actionbar-pane-admission.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/action-parity.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/ui/MessageActions.tsx
+apps/mobile/test/actionbar-pane-admission.test.ts	source-text	reads source as text (ts): the phone	none	phone-web-views	gone:apps/mobile/src/ui/action-bar-layout.ts
 apps/mobile/test/app-permissions.test.ts	data	reads data files (json)	none	phone-shell	
 apps/mobile/test/app-release.test.ts	data	reads data files (json): a manifest's version	none	phone-shell	
-apps/mobile/test/attachment-release.test.ts	source-text	reads source as text (mjs, tsx)	layer 2	phone-screens	
+apps/mobile/test/attachment-fault-note.test.ts	behaviour	one sentence per side, English and German, the tap only where it can help	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/attachment-preview-tiles.test.tsx	behaviour	a tap on an attachment	none	phone-web-views	gone:apps/mobile/src/mail/frame-ceiling-native.ts
+apps/mobile/test/attachment-preview.test.ts	behaviour	which parts preview	none	phone-web-views	gone:apps/mobile/src/mail/attachment-preview.ts
+apps/mobile/test/attachment-release.test.ts	source-text	reads source as text (mjs, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/auto-act-panel.test.ts	source-text	reads source as text (ts)	layer 2	phone-screens	
+apps/mobile/test/away-phone-layout.test.tsx	behaviour	keeps the away form inside the phone Settings appearance in either presentation	none	phone-web-views	gone:apps/mobile/app/away.tsx
 apps/mobile/test/away-says-what-is-saved.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/ax-state-is-explicit.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/background-organizing.test.ts	source-text	reads source as text (ts)	layer 2	phone-screens	
 apps/mobile/test/backup-exclusion.test.ts	source-text	reads source as text (js, kt, swift, ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/backup-exclusions.test.ts	source-text	reads source as text (js)	layer 2	phone-screens	
 apps/mobile/test/bearer-construction-census.test.ts	source-text	an import census: reads source as text (ts, tsx)	ohmail/package-borders	tools	
-apps/mobile/test/body-drawn-under-its-stamp.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/body-note.test.ts	source-text	reads source as text (ts)	layer 2	phone-screens	
+apps/mobile/test/body-drawn-under-its-stamp.test.ts	source-text	reads source as text (ts): a body is drawn under its own stamp	none	phone-web-views	gone:apps/mobile/app/(tabs)/reads.tsx
+apps/mobile/test/body-hydration.test.ts	behaviour	an UNREAD message hydrates to 	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/body-note.test.ts	source-text	reads source as text (ts): the phone	none	phone-web-views	gone:apps/mobile/src/ui/body-note.ts
+apps/mobile/test/body-withheld-junk.test.ts	behaviour	a spam verdict	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/boot-surface.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/build-info.test.ts	source-text	reads source as text (gradle, tsx)	layer 2	phone-screens	
 apps/mobile/test/calendar-native.test.ts	source-text	reads source as text (json, kt, swift, xml): the calendar's native module, its declarations and its words held to the catalogue's	layer 2	unassigned	
+apps/mobile/test/calendar-switch-attention.test.tsx	behaviour	keeps only the drawer wordmark period when the native calendar cannot say	none	phone-web-views	gone:apps/mobile/src/state/mail-event-port.ts
 apps/mobile/test/calendar-variants.test.ts	source-text	reads source as text (pbxproj, plist, swift): the app template's Xcode project the widget's extension is added to, and the files a prebuild writes for it	layer 2	unassigned	
 apps/mobile/test/certificate-refusal-named.test.ts	source-text	reads source as text (js, ts)	layer 2	phone-screens	
+apps/mobile/test/compact-mail-navigation.test.tsx	behaviour	compact mail navigation	none	phone-web-views	gone:apps/mobile/src/state/store.tsx
 apps/mobile/test/compose-attach-photo-crash.test.ts	source-text	reads source as text (mjs, swift, ts)	layer 2	phone-screens	
 apps/mobile/test/compose-attach-shrinks-photos.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/compose-attach.test.ts	source-text	reads source as text (mjs, ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/compose-keeps-a-draft.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/compose-keeps-the-caret.test.tsx	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/compose-new-live.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/compose-offline-send.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/compose-one-title.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/compose-route-holds-the-reader.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/compose-unmount-keeps-copies.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/compose-ceiling-said.test.ts	behaviour	a phone send past the draft limit	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/compose-from-and-copies-rendered.test.tsx	behaviour	the phone letter while writing	none	phone-web-views	gone:apps/mobile/src/compose/attach-native.ts
+apps/mobile/test/compose-keeps-a-draft.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/compose-keeps-the-caret.test.tsx	source-text	reads source as text (ts): which show gives the caret back	none	phone-web-views	gone:apps/mobile/src/ui/keep-focus.ts
+apps/mobile/test/compose-new-live.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/compose-offline-send.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/compose-one-title.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/app/compose.tsx
+apps/mobile/test/compose-route-holds-the-reader.test.ts	source-text	reads source as text (ts): the composer holds the reader	none	phone-web-views	gone:apps/mobile/src/ui/compose-keep.ts
+apps/mobile/test/compose-survives-a-kill.test.ts	behaviour	a letter being written survives a hard stop	none	phone-web-views	gone:apps/mobile/src/compose/letter-keeper.ts
+apps/mobile/test/compose-unmount-keeps-copies.test.ts	source-text	reads source as text (ts): the unmount keep builds the close keep	none	phone-web-views	gone:apps/mobile/src/ui/compose-copies.ts
 apps/mobile/test/connection-decided-state.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/copy-census.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/copy-parity.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/cutline-unanswered.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/death-is-the-managers-fact.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/death-nobody-heard.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/delete-ceremony.test.ts	behaviour	the pill opens at the press and holds the whole window	none	phone-web-views	gone:apps/mobile/src/state/held-delete.ts
+apps/mobile/test/delete-opts-forwarding.test.ts	behaviour	stableActions forwards deleteMessage	none	phone-web-views	gone:apps/mobile/src/state/world.tsx
+apps/mobile/test/delete-replay-reads-the-outbox.test.ts	behaviour	a delete killed after its commit reached the outbox	none	phone-web-views	gone:apps/mobile/src/state/held-delete.ts
+apps/mobile/test/delete-window-survives-a-kill.test.ts	behaviour	a delete killed inside its window	none	phone-web-views	gone:apps/mobile/src/state/held-delete.ts
 apps/mobile/test/diagnostic-file.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/disabled-control-dims.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/domain-card-files-the-domain.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/done-folded-row-same-everywhere.test.ts	behaviour	Done on a folded Resurfaced row, phone against web and desktop	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/door-keyboard-room.test.ts	source-text	reads source as text (css, tsx)	layer 2	phone-web-views	
 apps/mobile/test/door-page.test.ts	artifact	reads what was built: the door's page, its policy, its manifest and its bundle's inputs	layer 5	phone-screens	
 apps/mobile/test/doorbell-cap.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/doorbell-large-text.test.tsx	behaviour	the doorbell at large text	none	phone-web-views	gone:apps/mobile/src/state/toast-one.ts
 apps/mobile/test/doors-answer-under-its-option.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/doors.test.ts	source-text	reads source as text (js, mjs, ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/drafts-card.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/draft-phone-layout.test.tsx	behaviour	places the mailbox avatar beside the recipient, time, subject and preview of a draft	none	phone-web-views	gone:apps/mobile/app/drafts/index.tsx
+apps/mobile/test/draft-reader-waiting.test.tsx	behaviour	DraftReader over a waiting send	none	phone-web-views	gone:apps/mobile/app/drafts/index.tsx
+apps/mobile/test/drafts-card.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/drafts-live.test.ts	source-text	reads source as text (ts)	layer 2	phone-screens	
+apps/mobile/test/drafts-sent-leaves-at-once.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/drain-reads.test.ts	behaviour	the drain read	none	phone-web-views	gone:apps/mobile/src/state/drain-reads.ts
 apps/mobile/test/duo-pane-search-once.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/empty-state-shape.test.ts	source-text	reads source as text (mjs, tsx)	layer 2	phone-screens	
 apps/mobile/test/engine-bundle-loads.test.ts	source-text	reads source as text (js, ts)	layer 2	phone-shell	
 apps/mobile/test/engine-log-sink.test.ts	source-text	reads source as text (mjs, ts, tsx)	layer 2	phone-shell	
 apps/mobile/test/engine-packaging.test.ts	source-text	reads source as text (js, mjs, ts, tsx)	layer 2	phone-shell	
 apps/mobile/test/erased-account-forgets-the-pairing.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/files-on-every-card.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/every-file-is-shown.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/files-on-every-card.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/first-sync-said.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/foldable-layout-laws.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/foldable-postures-keep-the-reply.test.tsx	behaviour	a posture change keeps the open reply (R4-02, R4-03)	none	phone-web-views	gone:apps/mobile/src/state/world.tsx
 apps/mobile/test/foldable-screens-fit.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/foldable-sheet-over-the-detail-pane.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/folded-row-verbs.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/folded-row-verbs.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
 apps/mobile/test/folders-flag.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/folders-parity.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/forget.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/forward-off-mirror-fetched.test.ts	source-text	reads source as text (mjs, tsx)	layer 2	phone-screens	
+apps/mobile/test/forward-off-mirror-fetched.test.ts	source-text	reads source as text (mjs, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/fourth-door.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/frame-ceiling-by-heap.test.ts	source-text	reads source as text (kt, swift, ts)	layer 2	phone-screens	
 apps/mobile/test/frame-height.test.ts	source-text	reads source as text (mjs, ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/frame-length-ceiling.test.ts	behaviour	the reading is the built length, written or not	none	phone-web-views	gone:apps/mobile/src/mail/frame-budget.ts
+apps/mobile/test/frame-tree-bounded.test.ts	behaviour	the frame	none	phone-web-views	gone:apps/mobile/src/mail/frame-budget.ts
+apps/mobile/test/glass-fold.test.ts	behaviour	the rail budget	none	phone-web-views	gone:apps/mobile/src/ui/glass/fold.ts
 apps/mobile/test/glass-nav-structure.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/held-delete.test.ts	behaviour	the window commits once, on close	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/held-member-asks-no-list.test.ts	behaviour	the open asks the lists of the conversation the panel shows	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/held-places-publish.test.ts	behaviour	the held places	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
+apps/mobile/test/help-contact.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/ui/help-contact.ts
 apps/mobile/test/hermes-intl-census.test.ts	source-text	reads source as text (ts)	layer 2	phone-screens	
-apps/mobile/test/hidden-list-derives-nothing.test.ts	source-text	reads source as text (tsx): the tab screen	layer 2	phone-screens	
-apps/mobile/test/history-head-beside-rail.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/history-item-layout.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/history-jump-fills.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/history-open-arrival.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/history-slot-rows.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/history-slot.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/history-store.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/hidden-list-derives-nothing.test.ts	source-text	reads source as text (ts): a hidden list keeps what it showed	none	phone-web-views	gone:apps/mobile/src/state/held-while-hidden.ts
+apps/mobile/test/history-head-beside-rail.test.ts	source-text	reads source as text (ts): the list	none	phone-web-views	gone:apps/mobile/src/ui/history-rail.ts
+apps/mobile/test/history-item-layout.test.ts	source-text	reads source as text (ts): the header cell stands under the head, each row at its ledger offset, the footer at the end	none	phone-web-views	gone:apps/mobile/src/ui/history-slot.ts
+apps/mobile/test/history-jump-fills.test.ts	source-text	reads source as text (ts): a rail press on the phone fills around its landing	none	phone-web-views	gone:apps/mobile/src/ui/history-asks.ts
+apps/mobile/test/history-open-arrival.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/history-phone-layout.test.tsx	behaviour	marks the visible year and moves the mark when a different year is pressed	none	phone-web-views	gone:apps/mobile/app/history.tsx
+apps/mobile/test/history-slot-rows.test.ts	source-text	reads source as text (ts): each row keeps its own height	none	phone-web-views	gone:apps/mobile/src/ui/history-slot.ts
+apps/mobile/test/history-slot.test.ts	source-text	reads source as text (ts): the slot holds the row it clips	none	phone-web-views	gone:apps/mobile/app/history.tsx
+apps/mobile/test/history-store.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/history-surface.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/host-pinning.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/html-tree-budget-held-text.test.ts	source-text	reads source as text (js)	layer 1	engine	
 apps/mobile/test/huge-body-bounded.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/identity-fact-on-the-phone.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/imapflow-close-behind-connect.test.ts	source-text	reads source as text (js)	layer 2	phone-screens	
+apps/mobile/test/impersonation-notice-live.test.tsx	behaviour	the impersonation line on the Screener tab	none	phone-web-views	gone:apps/mobile/src/state/store.tsx
+apps/mobile/test/inline-picture-heals.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/invitation-event-card-bounded.test.tsx	behaviour	a crafted invitation draws a bounded card on the phone	none	phone-web-views	gone:apps/mobile/src/ui/EventCard.tsx
 apps/mobile/test/invitation-event-card-on-the-phone.test.tsx	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/invitation-note-on-the-phone.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/invite-alternative-tile-on-the-phone.test.tsx	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/ios-cookie-jar-sealed.test.ts	source-text	reads source as text (swift)	layer 2	phone-web-views	
 apps/mobile/test/ios-scene-lifecycle.test.ts	source-text	reads source as text (js, swift)	layer 2	phone-screens	
+apps/mobile/test/item-unsaved-change.test.tsx	behaviour	shows both answers at the refused letter and sends one retry across two presses	none	phone-web-views	gone:apps/mobile/src/ui/ItemChangeNotice.tsx
 apps/mobile/test/junk-folder-said.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/kept-draft-edited-on-the-phone.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/layout-sizes-r2-ipad-and-sheets.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/layout-sizes-r3.test.ts	source-text	reads source as text (gradle, kt, swift, ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/list-address-sentence-on-the-phone.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/list-detail-continuity.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/list-detail-continuity.test.ts	source-text	reads source as text (ts): pane-memory: the offset survives what a posture change does to the tree	none	phone-web-views	gone:apps/mobile/src/ui/pane-memory.ts
 apps/mobile/test/list-insets-shared.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/live-instance.test.ts	source-text	reads source as text (kt): the notices' module's copy of the gate, held equal to the text the wake plugin writes	layer 2	notices	
+apps/mobile/test/live-screens.test.ts	behaviour	the world reads the engine	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/locale.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/locked-composer-takes-no-edit.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/mail-frame-pictures-bounded.test.tsx	data	through packages/client-engine/test/fixtures/letter-paper-corpus.ts: reads recorded newsletters	none	phone-shell	
+apps/mobile/test/locked-composer-takes-no-edit.test.ts	source-text	reads source as text (ts): the locked composer takes no edit	none	phone-web-views	gone:apps/mobile/src/ui/compose-edit.ts
+apps/mobile/test/mail-app-keeps-its-welcome.test.tsx	behaviour	the mail app as it ships	layer 2: red with the root sending a phone with nothing paired anywhere but the door's welcome	phone-web-views	held:apps/mobile/test/mail-app-opens-the-door.test.tsx#opens the door's page for the welcome, the list of servers, a connect in flight and a refusal
+apps/mobile/test/mail-found-event-actions.test.tsx	behaviour	adds the matched date through the calendar write once, even on a double press	none	phone-web-views	gone:apps/mobile/src/state/world.tsx
+apps/mobile/test/mail-frame-pictures-bounded.test.tsx	behaviour	the frame	none	phone-web-views	gone:apps/mobile/src/mail/frame-ceiling-native.ts
 apps/mobile/test/mail-frame-wiring.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/mail-list-census.test.ts	source-text	an import census: reads source as text (mjs, tsx)	ohmail/package-borders	tools	
-apps/mobile/test/mail-list-window.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/mail-row-actions.test.ts	source-text	reads source as text (mjs, ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/mail-row-badges-spoken.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/mail-row-no-blank-subject.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/mail-row-swipe-surface.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/mail-list-window.test.ts	source-text	reads source as text (ts): thousands of rows in one section	none	phone-web-views	gone:apps/mobile/src/ui/mail-list-plan.ts
+apps/mobile/test/mail-pull-rendered.test.tsx	behaviour	pulling on native mail lists	none	phone-web-views	gone:apps/mobile/src/ui/PullScroll.tsx
+apps/mobile/test/mail-row-actions.test.ts	source-text	reads source as text (ts): §1 the verbs the row publishes	none	phone-web-views	gone:apps/mobile/src/ui/row-actions.ts
+apps/mobile/test/mail-row-badges-spoken.test.ts	source-text	reads source as text (ts): the phone	none	phone-web-views	gone:apps/mobile/src/ui/row-spoken.ts
+apps/mobile/test/mail-row-strip.test.tsx	behaviour	keeps the mailbox visible and spoken beside a long sender address	none	phone-web-views	gone:apps/mobile/app/(tabs)/index.tsx
+apps/mobile/test/mail-row-swipe-surface.test.ts	source-text	reads source as text (ts): a swiped row is a clipped, opaque surface	none	phone-web-views	gone:apps/mobile/app/(tabs)/index.tsx
+apps/mobile/test/mail-sanitize.test.ts	behaviour	cid images: this message	none	phone-web-views	gone:apps/mobile/src/mail/frame-nav.ts
+apps/mobile/test/mail-stream-cards.test.tsx	behaviour	keeps the Ohbox list when returning and leaves queue reads to the session	none	phone-web-views	gone:apps/mobile/app/(tabs)/index.tsx
+apps/mobile/test/mailbox-address-field.test.tsx	behaviour	the long mailbox address can remain visible after focus leaves the sign-in field	none	phone-web-views	gone:apps/mobile/src/ui/Field.tsx
 apps/mobile/test/mailbox-read.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/mark-all-read-live.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/mailbox-roster-follows-account.test.tsx	behaviour	starts the next account with an unknown roster on the first committed frame	none	phone-web-views	gone:apps/mobile/src/state/mail-event-port.ts
+apps/mobile/test/mailto.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/mail/frame-nav.ts
+apps/mobile/test/mark-all-read-live.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/message-actions.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/mono-face.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/narrow-cover-attach-hint-and-more.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/more-is-list-detail.test.tsx	behaviour	a More destination as a pane key, both ways	none	phone-web-views	gone:apps/mobile/app/(tabs)/more.tsx
+apps/mobile/test/move-asks-for-the-wire.test.ts	behaviour	a Move asks for the wire	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
+apps/mobile/test/move-killed-in-its-window.test.ts	behaviour	a Move killed inside its window	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/move-own-letter-writes-no-own-rule.test.ts	behaviour	Move on our own letter, on the phone	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
+apps/mobile/test/move-says-it-decides-the-sender.test.ts	behaviour	the pill says what the press decides	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
+apps/mobile/test/move-second-press-of-a-sender.test.ts	behaviour	two Moves about one sender inside the window	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
+apps/mobile/test/narrow-cover-attach-hint-and-more.test.ts	source-text	reads source as text (ts): the attach hint	none	phone-web-views	gone:apps/mobile/src/ui/attach-hint.ts
 apps/mobile/test/narrow-reader-and-sheets.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/network-readers-shape.test.ts	source-text	reads source as text (kt, swift, ts)	layer 2	phone-screens	
+apps/mobile/test/news-rule-either-spelling.test.ts	behaviour	releasing a sender reads the rule	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/no-collapse.test.ts	behaviour	every seeded identity is reachable on some screen	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/no-global-crypto.test.ts	source-text	reads source as text (mjs, ts)	layer 2	phone-screens	
 apps/mobile/test/no-host-census.test.ts	source-text	the phone app's imports reach no host module	ohmail/package-borders	tools	
 apps/mobile/test/no-node-builtins.test.ts	source-text	reads source as text (js, mjs, ts)	layer 2	phone-screens	
+apps/mobile/test/not-organizing-yet-parity.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/ui/not-organizing.ts
 apps/mobile/test/notice-emitter.test.ts	source-text	reads source as text (tsx): the phone page's mount, which counts no Devices list as read	layer 2	notices	
-apps/mobile/test/notice-logged.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/notices-module.test.ts	source-text	reads source as text (json, kt, xml): the notices' native module, its words held to the catalogue's	layer 2	notices	
 apps/mobile/test/notification-permission.test.ts	source-text	reads source as text (kt, ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/offline-is-said.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/offline-send-waits.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/ohbox-delete-undo-keeps-the-open-row.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/ohbox-open-row-keeps-its-place.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/ohbox-delete-undo-keeps-the-open-row.test.ts	source-text	reads source as text (ts): the phone	none	phone-web-views	gone:apps/mobile/src/state/held-delete.ts
+apps/mobile/test/ohbox-offers-to-screen-undecided-senders.test.ts	behaviour	the Ohbox offers to screen senders already in the Inbox	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/ohbox-open-row-keeps-its-place.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/ohbox-resurfaced-row-faces-inbound.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/ohbox-thread-read.test.ts	behaviour	the reported case: an unread conversation opened from the Ohbox	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/ohbox-where.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/onboarding-recovery.test.tsx	behaviour	leaving phone setup	none	phone-web-views	gone:apps/mobile/app/scan.tsx
 apps/mobile/test/organizer-session.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/organizer-state-every-phone-line.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/paired-claim-stopped-holder.test.ts	source-text	reads source as text (mjs, tsx)	layer 2	phone-screens	
-apps/mobile/test/pairing-confirm-lands-in-the-mailbox.test.ts	source-text	reads source as text (mjs, ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/pairing-ended-one-sentence.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/own-mail-never-in-the-screener.test.ts	behaviour	own mail held at the gate, on the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/own-sent-face.test.ts	behaviour	the face of an own-sent row	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
+apps/mobile/test/paired-move-survives-a-close.test.ts	behaviour	a paired Move killed at the first frame that shows it	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/pairing-confirm-lands-in-the-mailbox.test.ts	source-text	reads source as text (ts): §1 the route a confirmed pairing takes, read off each door	none	phone-web-views	gone:apps/mobile/app/connect.tsx
 apps/mobile/test/pairing.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/phone-draft-edit.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/phone-draft-left-elsewhere-editor-stays.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/phone-draft-sent-elsewhere.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/pane-drawer-and-foot.test.tsx	behaviour	the drawer pins Settings and the pairing door at its foot	none	phone-web-views	gone:apps/mobile/src/state/world.tsx
+apps/mobile/test/phone-compose-formatting.test.ts	behaviour	formats only the selected words and escapes typed tags	none	phone-web-views	gone:apps/mobile/src/compose/formatting.ts
+apps/mobile/test/phone-copy-notice.test.ts	behaviour	keeps the mailbox-full notice for a pending Sent copy and preserves a stated retry limit	none	phone-web-views	gone:apps/mobile/src/state/toast-one.ts
+apps/mobile/test/phone-draft-edit.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/phone-draft-left-elsewhere-editor-stays.test.ts	source-text	reads source as text (ts): the editor stays, says so, keeps what is typed as a new row, and Send offers a new letter	none	phone-web-views	gone:apps/mobile/src/ui/compose-route.ts
+apps/mobile/test/phone-draft-reply-rendered.test.tsx	behaviour	uses the compact priced web offer without an ordinary sharing paragraph	none	phone-web-views	gone:apps/mobile/src/state/world.tsx
+apps/mobile/test/phone-draft-sent-elsewhere.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/phone-engine-bundler-doors.test.ts	artifact	reads what was built (mjs)	layer 5	phone-shell	
 apps/mobile/test/phone-engine-entities-escape-only.test.ts	source-text	an import census: reads source as text (js)	bundle contents	tools	
 apps/mobile/test/phone-engine-leaves-out-blank-repair.test.ts	source-text	reads source as text (js, ts)	layer 2	phone-shell	
 apps/mobile/test/phone-engine-leaves-out-postgres.test.ts	source-text	reads source as text (js, ts)	layer 2	phone-shell	
 apps/mobile/test/phone-engine-sends-over-smtp-only.test.ts	source-text	reads source as text (ts)	layer 2	phone-shell	
-apps/mobile/test/phone-send-answers.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/phone-screener-batch.test.ts	behaviour	applying suggestions on the phone	none	phone-web-views	gone:apps/mobile/src/ui/screener-batch.ts
+apps/mobile/test/phone-search-facets.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/search-facets.ts
+apps/mobile/test/phone-send-answers.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/phone-state-is-the-accounts.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/posture-derived-logged.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/posture-native-duo.test.ts	source-text	reads source as text (swift)	layer 2	phone-shell	
 apps/mobile/test/posture-relayout-on-every-window.test.tsx	source-text	reads source as text (kt)	layer 2	phone-screens	
 apps/mobile/test/press-reader-census.test.ts	source-text	reads source as text (ts)	layer 2	phone-screens	
+apps/mobile/test/press-says-what-it-changed.test.ts	behaviour	Later on a conversation faced by my own reply	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
 apps/mobile/test/privacy.test.ts	source-text	an import census: reads source as text (js, ts, tsx)	bundle contents	tools	
 apps/mobile/test/process-standin-covers-the-bundle.test.ts	source-text	reads source as text (mjs)	layer 2	phone-screens	
 apps/mobile/test/profile-import-card.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/pull-spinner-ends.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/pull-spinner-ends.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/pull-round.ts
 apps/mobile/test/push.test.ts	source-text	reads source as text (ts)	layer 2	phone-shell	
+apps/mobile/test/queued-is-said-on-the-phone.test.ts	behaviour	the phone says queued for every verb that can be queued	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/queued-move-sends-the-rule.test.ts	behaviour	a Move whose letter waits on the organizer	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
 apps/mobile/test/quoted-history-fold.test.tsx	data	reads data files (json): the message catalogue	none	phone-shell	
-apps/mobile/test/quoted-history-parity.test.ts	data	through packages/client-engine/test/quoted-history-fixtures.ts: reads recorded letters	none	phone-shell	
-apps/mobile/test/reader-acts-on-the-row-target.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/reader-open-anchor.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/quoted-history-parity.test.ts	data	through packages/client-engine/test/quoted-history-fixtures.ts: reads recorded letters	none	phone-web-views	gone:apps/mobile/src/mail/quoted-tree.ts
+apps/mobile/test/reader-acts-on-the-row-target.test.ts	source-text	reads source as text (ts): keeps the selected phone reply open across an engine restart and sync	none	phone-web-views	gone:apps/mobile/src/state/world-projection.ts
+apps/mobile/test/reader-open-anchor.test.ts	source-text	reads source as text (ts): the open anchor on a fresh start	none	phone-web-views	gone:apps/mobile/src/ui/open-anchor.ts
+apps/mobile/test/reader-pile-press-waits-for-the-answer.test.ts	behaviour	a reader	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/reader-press-is-told.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/reader-read-slot-covers-the-conversation.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/reader-rail-press.test.tsx	behaviour	shows known delivery below the reader title and before the letter	none	phone-web-views	gone:apps/mobile/src/mail/frame-nav.ts
+apps/mobile/test/reader-read-slot-covers-the-conversation.test.ts	source-text	reads source as text (ts): the phone reader	none	phone-web-views	gone:apps/mobile/src/ui/read-slot.ts
 apps/mobile/test/reader-seen.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/reader-thread-heading.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/reader-verbs-census.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/reader-thread-heading.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/reader-verbs-census.test.ts	source-text	reads source as text (ts): every admissible verb is reachable on every posture preset	none	phone-web-views	gone:apps/mobile/src/ui/glass/fold.ts
+apps/mobile/test/recipient-suggestions.test.tsx	behaviour	a recipient field suggests the people the mirror knows	none	phone-web-views	gone:apps/mobile/src/ui/MailAvatar.tsx
 apps/mobile/test/refusal.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/release-keeps-the-domain-rule.test.ts	behaviour	Not spam on the phone	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
 apps/mobile/test/release-minification.test.ts	source-text	reads source as text (gradle, js, kt)	layer 2	phone-screens	
+apps/mobile/test/release-over-twins-is-one-write.test.ts	behaviour	the phone over two twins holding the sender at Screened	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/remote-images-route.test.ts	behaviour	a paired phone	none	phone-web-views	gone:apps/mobile/src/mail/remote-images.ts
+apps/mobile/test/removal-asks-after-the-hand-back.test.tsx	behaviour	a removal whose hand-back could not save the settings	none	phone-web-views	gone:apps/mobile/app/servers.tsx
 apps/mobile/test/render-error-boundary.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/reply-forward-one-target.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/resurface-chooser-built-when-open.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/reply-forward-one-target.test.ts	source-text	reads source as text (ts): Reply and Forward keep their composer target	none	phone-web-views	gone:apps/mobile/src/ui/reader-marks.ts
+apps/mobile/test/repress-never-sends-twice.test.ts	behaviour	a re-press while a flush carries the reply	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/resurface-chooser-built-when-open.test.ts	source-text	reads source as text (ts): the reader	none	phone-web-views	gone:apps/mobile/src/ui/MessageActions.tsx
 apps/mobile/test/resurface-time.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/routing-undo.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/retro-moves-match-the-pass.test.ts	behaviour	the phone leaves a rule	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/routing-undo-keeps-provenance.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/routing-undo.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
+apps/mobile/test/routing-window-survives-a-kill.test.ts	behaviour	a routing press killed inside its window	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/row-read-is-an-open-read.test.ts	behaviour	a phone row	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/row-swipe.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/safe-area-census.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/screen-out-says-the-unsubscribe-before-the-press.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/sanitize-walk-iterative.test.ts	behaviour	the looped walk writes what the recursive walk wrote	none	phone-web-views	gone:apps/mobile/src/mail/sanitize.ts
+apps/mobile/test/scheduled-reader-zone.test.tsx	behaviour	shows the scheduled send in the reader	none	phone-web-views	gone:apps/mobile/app/scheduled.tsx
+apps/mobile/test/screen-out-says-it-unsubscribes.test.ts	behaviour	a screen-out on the phone says it unsubscribes, as the web does	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/screen-out-says-the-unsubscribe-before-the-press.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
+apps/mobile/test/screen-sender-reads-back.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/screen-sender-resolve-step.test.ts	behaviour	a held sheet press commits with its resolution	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
+apps/mobile/test/screen-sender-twin-winner.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/screener-card-files-what-it-shows.test.ts	behaviour	the phone card	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/screener-card-layout.test.tsx	behaviour	native Screener mail cards	none	phone-web-views	gone:apps/mobile/app/(tabs)/screener.tsx
+apps/mobile/test/screener-decide-twin-winner.test.ts	behaviour	admitting a held sender beside a deny twin	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/screener-decisions-offer-undo.test.ts	behaviour	a Screener decision on the phone is held with Undo	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
 apps/mobile/test/screener-gate-partition.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/screener-row-names-the-claim.test.ts	source-text	reads source as text (tsx): the screener screen	layer 2	phone-screens	
+apps/mobile/test/screener-presents-what-the-store-lists.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/screener-says-whose-window.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/screener-server-parity.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/screener-store-row-presses.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/screener-store-row-presses.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/screening-count-is-what-you-gain.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/screening-own-mail-refused.test.ts	behaviour	a Screening press on the account	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/screening-pass-finished-is-said.test.ts	behaviour	the pass a press waited on is said once it finished	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/screening-retro-switch.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/search-estimate.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/search-estimate.test.ts	source-text	reads source as text (ts): the phone	none	phone-web-views	gone:apps/mobile/src/state/search-count.ts
 apps/mobile/test/search-first-sync-said.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/search-live.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/search-opens-at-the-top.test.tsx	behaviour	opens the resting people view before querying the device index	none	phone-web-views	gone:apps/mobile/app/search.tsx
 apps/mobile/test/search-part-reach.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/segment-contrast.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/segment-face-renders.test.ts	behaviour	each face lays the segments out by its own rule	none	phone-web-views	gone:apps/mobile/src/ui/Segmented.tsx
 apps/mobile/test/self-check.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/send-and-done.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/send-cancel-says-it-went.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/send-and-done-keeps-its-plan.test.ts	behaviour	a Send + Done confirmed by another press	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/send-and-done.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/send-cancel-says-it-went.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/send-later-not-on-this-phone.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/send-later.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/send-once-through-cancel.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/sender-page-fits-compact-height.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/sender-sheet-allowed-list-address.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/sender-sheet-first-contact-is-true.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/send-once-through-cancel.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/sender-decision-bar-rendered.test.tsx	behaviour	the hint lines under the decision bar keep a side inset	none	phone-web-views	gone:apps/mobile/src/state/world.tsx
+apps/mobile/test/sender-page-fits-compact-height.test.ts	source-text	reads source as text (ts): the decision panel at compact height (DECISION_PANEL_TALL)	none	phone-web-views	gone:apps/mobile/src/ui/sender-fit.ts
+apps/mobile/test/sender-sheet-allowed-list-address.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/sender-sheet-counts-another-apps-filing.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/sender-sheet-first-contact-is-true.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/sender-sheet-names-why-a-row-stayed.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/sent-reveal.test.ts	behaviour	where the view goes	none	phone-web-views	gone:apps/mobile/src/ui/sent-reveal.ts
 apps/mobile/test/server-settings-sheet.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/servers-pane-under-the-shell.test.tsx	behaviour	keeps a remembered server visible after disconnect without calling it connected	none	phone-web-views	gone:apps/mobile/app/servers.tsx
+apps/mobile/test/settings-filings-per-account.test.tsx	behaviour	chooses the local look or sends it to the account from the General scope control	none	phone-web-views	gone:apps/mobile/app/settings.tsx
 apps/mobile/test/sheet-fits-the-window.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/sheet-has-a-cancel.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/sheet-press-files-the-letter.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/held-routing.ts
+apps/mobile/test/shell-file-show.test.ts	source-text	reads source as text (ts)	layer 2	phone-web-views	
 apps/mobile/test/shell-page-build.test.ts	artifact	reads what was built: the shell's page, its policy and its manifest	layer 5	phone-shell	
+apps/mobile/test/signature-and-name-panels.test.tsx	behaviour	the Signatures pane	none	phone-web-views	gone:apps/mobile/src/state/world.tsx
+apps/mobile/test/stamp-labels.test.ts	behaviour	the stale 	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/standalone-adopt.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/standalone-app-password-note.test.ts	data	reads data files (json): the message catalogue	none	phone-shell	
 apps/mobile/test/standalone-door.test.ts	source-text	reads source as text (js)	layer 2	phone-screens	
@@ -279,29 +389,46 @@ apps/mobile/test/standalone-form-above-keyboard.test.ts	source-text	walks source
 apps/mobile/test/standalone-server-fields.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/standalone-starttls-certificate.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
 apps/mobile/test/starttls-upgrade-arrives.test.ts	source-text	reads source as text (js)	layer 2	phone-screens	
+apps/mobile/test/storage-card.test.tsx	behaviour	the card atop the Ohbox, store face	none	phone-web-views	gone:apps/mobile/app/storage.tsx
 apps/mobile/test/store-copy-sqlite-jsi-patches.test.ts	data	reads data files (patch)	none	phone-shell	
 apps/mobile/test/store-copy.test.ts	data	lists a folder it made: the store's file and the copy taken of it	none	phone-shell	
+apps/mobile/test/store-reads-over-renewal.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/strip-follows-payment.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/surfaces-structure.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/surfaces-structure.test.ts	source-text	reads source as text (ts): every mail list mounts the list-detail pair	none	phone-web-views	gone:apps/mobile/app/(tabs)/_layout.tsx
 apps/mobile/test/synthetic-event-read-is-synchronous.test.ts	source-text	walks source files	layer 2	phone-screens	
+apps/mobile/test/tab-view-cache.test.tsx	behaviour	paints retained rows on navigation, refreshes them off the press, and drops them across accounts	none	phone-web-views	gone:apps/mobile/src/state/tab-views.tsx
+apps/mobile/test/tag-phone-layout.test.tsx	behaviour	puts the tag heading and count before its rows and keeps one place dock	none	phone-web-views	gone:apps/mobile/app/tag/[id].tsx
 apps/mobile/test/tags-shown.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/text-size-changes-live.test.ts	source-text	reads source as text (js, tsx)	layer 2	phone-screens	
 apps/mobile/test/theme.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/tls-upgrade-reason-on-close.test.ts	source-text	reads source as text (js, mjs)	layer 2	phone-screens	
-apps/mobile/test/toast-before-the-mirror-moves.test.ts	source-text	reads source as text (ts)	layer 2	phone-screens	
+apps/mobile/test/toast-before-the-mirror-moves.test.ts	source-text	reads source as text (ts)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/toast-newest-wins.test.ts	behaviour	the pill shows the press you just made	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/toast-pill-placement.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
-apps/mobile/test/toast-undo-kept.test.ts	source-text	reads source as text (tsx)	layer 2	phone-screens	
+apps/mobile/test/toast-undo-kept.test.ts	source-text	reads source as text (tsx)	none	phone-web-views	gone:apps/mobile/src/state/toast-one.ts
+apps/mobile/test/trash-confirmation.test.tsx	behaviour	the Paper reader opens its More verbs in the phone menu	none	phone-web-views	gone:apps/mobile/src/compose/attach-native.ts
+apps/mobile/test/trash-lists-a-late-delete.test.tsx	behaviour	a letter deleted just before Trash opened	none	phone-web-views	gone:apps/mobile/app/trash/[id].tsx
+apps/mobile/test/trash-live.test.ts	behaviour	the capability pair reaches the engine through the guarded adapter	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/trash-reader-stays-open.test.tsx	behaviour	two panes: a letter chosen in Trash stays open	none	phone-web-views	gone:apps/mobile/app/message/[id].tsx
+apps/mobile/test/triage-pile-order.test.ts	behaviour	the phone	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/mobile/test/ui-marks-logged.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/undo-said-after-it-is-saved.test.ts	behaviour	Undo says Not deleted only once the undo is saved	none	phone-web-views	gone:apps/mobile/src/state/held-delete.ts
 apps/mobile/test/unified-push.test.ts	source-text	reads source as text (js, ts, tsx)	layer 2	phone-shell	
 apps/mobile/test/unsaved-changes.test.ts	source-text	reads source as text (tsx)	none	removals	gone:apps/mobile/src/ui/UnsavedChanges.tsx
 apps/mobile/test/update-verbs.test.ts	data	reads data files (json): the app's manifest and the message catalogue	none	phone-shell	
-apps/mobile/test/use-lists-clock.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/use-lists-clock.test.ts	source-text	reads source as text (ts): the provider	none	phone-web-views	gone:apps/mobile/src/state/use-lists-clock.ts
 apps/mobile/test/variant-config.test.ts	data	reads data files (json): the app's configuration, which the variants resolve	none	phone-apps	
 apps/mobile/test/variant-table.test.ts	data	reads data files (json): today's identifiers in the app's configuration	none	phone-apps	
-apps/mobile/test/verbs-announce.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/waiting-on-the-organizer.test.ts	data	reads data files (json): the message catalogue	none	phone-shell	
-apps/mobile/test/world-memo-owner.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
-apps/mobile/test/world-placement-body.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
+apps/mobile/test/verb-undo-live.test.ts	behaviour	the pill	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/verbs-announce.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/waiting-on-the-organizer.test.ts	data	reads data files (json): the message catalogue	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/waterline-moved-in.test.ts	behaviour	the phone: a read letter moved in on top of a pile it never visited	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/welcome-landscape.test.tsx	behaviour	keeps all welcome actions above the home indicator after rotating to the short phone window	none	phone-web-views	gone:apps/mobile/app/welcome.tsx
+apps/mobile/test/world-clock.test.ts	behaviour	a send that died mid-flight reaches Drafts as interrupted	none	phone-web-views	gone:apps/mobile/src/state/world-clock.ts
+apps/mobile/test/world-derivation-ratchet.test.ts	behaviour	the world	none	phone-web-views	gone:apps/mobile/src/state/drain-reads.ts
+apps/mobile/test/world-memo-owner.test.ts	source-text	reads source as text (ts): the phone	none	phone-web-views	gone:apps/mobile/src/state/world-projection.ts
+apps/mobile/test/world-placement-body.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/mobile/test/world-shows-changes.test.ts	behaviour	every change reaches the rows through one kept projector	none	phone-web-views	gone:apps/mobile/src/state/world-projection.ts
 apps/server/test/ai-provider.test.ts	source-text	reads source as text (ts)	layer 1	server-wiring	
 apps/server/test/alert-last-resort.test.ts	source-text	reads source as text (ts)	layer 1	server-wiring	
 apps/server/test/boot-ceremony.pg.test.ts	data	reads data files (json): a manifest's version	none	server-wiring	
@@ -501,7 +628,10 @@ apps/sidecar/test/pglite-plans.test.ts	data	through apps/sidecar/test/_datadir.t
 apps/sidecar/test/pglite-transport.test.ts	data	reads data files (out, wasm)	none	desktop-engine	
 apps/sidecar/test/phone-engine-boot.test.ts	data	through packages/core/test/adapters/_providershape.ts: reads recorded provider shapes	none	desktop-engine	
 apps/sidecar/test/phone-engine-substitutes.test.ts	source-text	an import census: reads source as text (js, mjs, ts)	bundle contents	tools	
+apps/sidecar/test/phone-forward-draft-is-a-forward.imap.test.ts	behaviour	states the premise, so this file cannot pass here by contributing nothing	none	phone-web-views	gone:apps/mobile/src/state/live.ts
+apps/sidecar/test/phone-offline-send-waits.imap.test.ts	behaviour	states the premise, so this file cannot pass here by contributing nothing	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/sidecar/test/phone-reads-the-holder-state.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
+apps/sidecar/test/phone-send-is-one-row.imap.test.ts	behaviour	states the premise, so this file cannot pass here by contributing nothing	none	phone-web-views	gone:apps/mobile/src/state/live.ts
 apps/sidecar/test/poll-arm-meta-refused.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/profile-import-card-no-door-clock.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/quit-within-grace.imap.test.ts	source-text	reads source as text (ts)	layer 1	desktop-engine	
@@ -1005,6 +1135,7 @@ apps/worker/test/imap-bounds-isolation.test.ts	source-text	reads source as text 
 apps/worker/test/isolated-db-hook-budget.test.ts	source-text	reads source as text (ts)	layer 1	worker	
 apps/worker/test/isolated-db-naming.test.ts	source-text	reads source as text (mjs, ts)	layer 1	worker	
 apps/worker/test/isolated-db-run-slot.pg.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
+apps/worker/test/junk-mirror.pg.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/kek-retirement-gate.pg.test.ts	data	through apps/worker/test/_isolateddb-name.ts: reads the workspace's manifest	none	worker	
 apps/worker/test/known-set-budget.test.ts	source-text	reads source as text (mjs, ts)	layer 1	worker	
 apps/worker/test/known-set-cache.test.ts	source-text	reads source as text (ts)	layer 1	worker	

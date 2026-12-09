@@ -1,3 +1,4 @@
+import { undoWithdrawnThreadAdmissions } from "@trafficflow/core/adapters/drizzle-repo";
 import { accountOfMessage } from "@trafficflow/db";
 import { BODY_PRELOAD_IDS_MAX } from "@trafficflow/core/drain-policy";
 import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, max, ne, notExists, or, sql, type SQL } from "drizzle-orm";
@@ -543,6 +544,9 @@ export function ownedMessages(accountId: string, from: "messages" | "n" | "m" = 
   return sql`${t}.account_id = ${accountId} and ${t}.deleted_at is null`;
 }
 
+/** Read at most this many folder members before choosing the account's arrival walk. */
+const FOLDER_CANDIDATE_LIMIT = 512;
+
 /**
  * MessageService — the read/patch/move surface over `messages`.
  * Reads are account-scoped (a cross-account id is a 404). Every client-visible
@@ -571,9 +575,14 @@ export class MessageService {
       const filters = [
         eq(messages.accountId, ctx.accountId),
         eq(messages.mailboxId, uf.mailboxId),
-        eq(folderState.desiredFolder, uf.folder),
         isNull(messages.deletedAt),
       ];
+      const folder = and(
+        eq(folderState.accountId, ctx.accountId),
+        eq(folderState.desiredFolder, uf.folder),
+        // User folders exclude the primary Inbox, the partial index's predicate.
+        sql`${folderState.desiredFolder} <> 'INBOX'`,
+      )!;
       // The caller's mirror boundary, page one only — the same keyset predicate the cursor
       // builds, from a client-named position instead of a server-minted cursor. VALIDATED at
       // the wire: a non-UUID id would bind against the uuid column and surface as a Postgres
@@ -584,6 +593,9 @@ export class MessageService {
         limit: clampLimit(opts.limit),
         cursor: opts.cursor,
         filters,
+        folder,
+        folderName: uf.folder,
+        mailboxId: uf.mailboxId,
       });
     }
     /**
@@ -898,21 +910,57 @@ export class MessageService {
   }
 
   /**
-   * One keyset page over `messages ⋈ folder_state` — the view walk's exact body, shared with
-   * the folder branch so the two cannot fork on ordering, cursor shape or tombstone handling.
+   * Page a user folder by arrival. A sparse folder supplies its member IDs first. A dense
+   * folder seeks by the arrival index so it can stop once the page is full.
    */
   private async pageOf(
     ctx: ServiceContext,
-    args: { limit: number; cursor?: string; filters: SQL[] },
+    args: { limit: number; cursor?: string; filters: SQL[]; folder: SQL; folderName: string; mailboxId: string },
   ): Promise<Page<MessageDTO>> {
     const filters = [...args.filters];
     if (args.cursor) filters.push(afterKeyset(ctx.db, decodeMsgCursor(args.cursor)));
-    // scoped-by: the caller's filters pin messages.mailboxId to a mailbox proved this account's (uf)
-    const rows = await ctx.db.select({ id: messages.id, key: arrivalKeyOf(ctx.db) }).from(messages)
-      .innerJoin(folderState, eq(folderState.messageId, messages.id))
-      .where(and(...filters))
-      .orderBy(...msgOrder(ctx.db))
-      .limit(args.limit + 1);
+    const messageWhere = and(...filters)!;
+    const d = dialect(ctx.db);
+    const key = arrivalKeyOf(ctx.db);
+    const limit = args.limit + 1;
+    // Equal tuple bounds seek the account and folder together. Independent predicates let the
+    // planner price a deployment-wide folder scan and discard another account's rows afterwards.
+    const folderKey = sql`(${ctx.accountId}, ${args.folderName})`;
+    const folderScope = sql`(${folderState.accountId}, ${folderState.desiredFolder}) between ${folderKey} and ${folderKey}
+      and ${folderState.desiredFolder} <> 'INBOX'`;
+    // scoped-by: both scopes pin their table to this account. The message scope also pins the mailbox.
+    const rows = d.name === "pg"
+      ? (await d.exec(ctx.db, sql`
+        with folder_ids as materialized (
+          select folder_state.message_id from folder_state
+          join messages scoped on scoped.id = folder_state.message_id and scoped.account_id = folder_state.account_id
+          where ${folderScope}
+            and scoped.account_id = ${ctx.accountId} and scoped.mailbox_id = ${args.mailboxId}
+            and scoped.deleted_at is null
+          order by folder_state.account_id, folder_state.desired_folder, folder_state.message_id limit ${FOLDER_CANDIDATE_LIMIT + 1}
+        ), small as (select count(*) <= ${FOLDER_CANDIDATE_LIMIT} as ok from folder_ids)
+        select id, key from (
+          (select page.id, page.key from folder_ids f
+            cross join lateral (
+              select messages.id, ${key} as key from messages
+              where messages.id = f.message_id and ${messageWhere} offset 0
+            ) page
+            where (select ok from small)
+            order by page.key desc, page.id desc limit ${limit})
+          union all
+          (select messages.id, ${key} as key from messages
+            join folder_state on folder_state.message_id = messages.id
+            where not (select ok from small) and ${messageWhere} and ${args.folder}
+            order by ${key} desc, messages.id desc limit ${limit})
+        ) page order by key desc, id desc
+      `)).map(([id, date]) => ({ id: String(id), key: new Date(instantText(date)) }))
+      // scoped-by: messageWhere binds the account and mailbox, and folderScope binds the folder account.
+      : await ctx.db.select({ id: messages.id, key }).from(messages)
+        .innerJoin(folderState, eq(folderState.messageId, messages.id))
+        // The folder-only index on SQLite needs the name as a separate equality.
+        .where(and(messageWhere, eq(folderState.desiredFolder, args.folderName), folderScope))
+        .orderBy(...msgOrder(ctx.db))
+        .limit(limit);
     const pageRows = rows.slice(0, args.limit);
     // The batch, for the reason written at `list`'s own page: round-trips constant in the page
     // size, and `deleted: "include"` so only the round-trips change.
@@ -1129,6 +1177,7 @@ export class MessageService {
        a request whose every half is stale answers `409 stale_press`. Read before any write. */
     const floor = ctx.pressFloor ?? null;
     const aged = floor !== null && ctx.pressAged === true;
+    let withdrewConsent = false;
     const seq = await withAccountTx(ctx, async (tx) => {
       const [msg] = await tx.select({
         id: messages.id, unread: messages.unread, nativeLocator: messages.nativeLocator,
@@ -1208,14 +1257,15 @@ export class MessageService {
           staleFolder = aged && await placementDecidedAfter(bridgeTx(tx), id, floor!);
         }
         if (route.route !== "request" && !staleFolder) {
-          const observed = await this.observedFolder(tx, id, msg.nativeLocator);
+          const { observed, desired } = await this.placement(tx, id, msg.nativeLocator, true);
+          withdrewConsent = (desired ?? observed) === "INBOX" && folder !== "INBOX";
           // The mailbox that now owes a move, rung AFTER this transaction commits.
           filed = msg.mailboxId;
           // `null` — a filing is not a delete, and this write CLEARS any origin the row carried
           // from an earlier delete. See `upsertDesired`'s own parameter block. The request branch
           // above writes no `folder_state` row, so there is nothing there to clear.
           await this.upsertDesired(tx, id, observed, folder, ctx.now(), null, decisionInstant(floor, ctx.now()));
-          movedFrom = observed;
+          movedFrom = desired ?? observed;
         }
       }
       // Every half this request asked for was decided after its press: nothing was written.
@@ -1259,6 +1309,7 @@ export class MessageService {
     /* THE DOORBELL, AFTER THE COMMIT. See {@link MessageService.ringFiledMailbox}: inside the
        transaction this deadlocked against every other writer of the mailbox row — measured on
        real Postgres as `40P01`, with a 500 to one of two concurrent decisions. */
+    if (withdrewConsent) await undoWithdrawnThreadAdmissions(bridgeTx(ctx.db), ctx.accountId, { messageId: id });
     const owed = filed ?? seenOwed;
     if (owed !== null) await this.ringFiledMailbox(ctx, owed);
 
@@ -1450,6 +1501,7 @@ export class MessageService {
     let filed: string | null = null;
     /** The route this move's override demoted: switched off after the commit, never inside it. */
     let owedDemotion: string | null = null;
+    let withdrewConsent = false;
     const floor = ctx.pressFloor ?? null;
     const aged = floor !== null && ctx.pressAged === true;
     // Fenced at the top, as every writer under a sender's key opens.
@@ -1513,7 +1565,9 @@ export class MessageService {
       // Write DESIRED state only. observedFolder is the worker's truth — read
       // and PRESERVE it (never overwrite on conflict); the worker flips it when the
       // physical IMAP move lands. NO adapter, NO IMAP here.
-      const { observed, desired } = await this.placement(tx, id, msg.nativeLocator);
+      const { observed, desired } = await this.placement(tx, id, msg.nativeLocator, true);
+      if (from !== null && (desired ?? observed) !== from) return this.stalePress(tx, ctx, id);
+      withdrewConsent = (desired ?? observed) === "INBOX" && folder !== "INBOX";
       filed = msg.mailboxId;
       // `null` — see the `patch` arm above and `upsertDesired`'s parameter block: a move CLEARS
       // the delete origin, which is what makes a second delete from a new folder honest.
@@ -1526,7 +1580,8 @@ export class MessageService {
       }
       let seqBig = await recordChange(tx, {
         accountId: ctx.accountId, entityType: "message", entityId: id, op: "move",
-        meta: { from: observed, to: folder },
+        // An Undo can change placement before the physical move reaches the mailbox.
+        meta: { from: desired ?? observed, to: folder },
       });
       /* ── THE MOVE MADE IN OHMAIL FEEDS THE ROUTE THAT FILED IT ────────────────────────────
        * The commonest way a person corrects a rule is this press, and it used to teach the
@@ -1582,6 +1637,7 @@ export class MessageService {
       return { dto, seq };
     });
 
+    if (withdrewConsent) await undoWithdrawnThreadAdmissions(bridgeTx(ctx.db), ctx.accountId, { messageId: id });
     // The owed switch-off, after the commit: a person's pause meeting it queues, never deadlocks.
     if (owedDemotion !== null) await this.switchOffOwedRoute(ctx, owedDemotion);
 
@@ -1714,6 +1770,8 @@ export class MessageService {
 
       return { dto, seq };
     });
+
+    if (filed !== null) await undoWithdrawnThreadAdmissions(bridgeTx(ctx.db), ctx.accountId, { messageId: id });
 
     /* THE DOORBELL, AFTER THE COMMIT. See {@link MessageService.ringFiledMailbox}: inside the
        transaction this deadlocked against every other writer of the mailbox row — measured on
@@ -1923,11 +1981,6 @@ export class MessageService {
     return seqs[seqs.length - 1]!;
   }
 
-  /** The observed folder: the folder_state truth, else the message's native locator, else INBOX. */
-  private async observedFolder(tx: Tx, id: string, nativeLocator: unknown): Promise<string> {
-    return (await this.placement(tx, id, nativeLocator)).observed;
-  }
-
   /**
    * Where this message IS and where it was last DESIRED — one statement, because the move door
    * needs both and they are one row.
@@ -1938,15 +1991,17 @@ export class MessageService {
    * arrival folder as though a route had chosen it.
    */
   private async placement(
-    tx: Tx, id: string, nativeLocator: unknown,
+    tx: Tx, id: string, nativeLocator: unknown, forWrite = false,
   ): Promise<{ observed: string; desired: string | null; trashedFrom: string | null }> {
     // scoped-by: every caller passes an id it loaded by (id, accountId) in this transaction
-    const [fs] = await tx
+    const placement = tx
       .select({
         observedFolder: folderState.observedFolder, desiredFolder: folderState.desiredFolder,
         trashedFrom: folderState.trashedFrom,
       })
       .from(folderState).where(eq(folderState.messageId, id)).limit(1);
+    // Repeated moves must read the placement that the previous writer committed.
+    const [fs] = await (forWrite ? dialect(tx).forUpdate(placement) : placement);
     if (fs) return { observed: fs.observedFolder, desired: fs.desiredFolder, trashedFrom: fs.trashedFrom };
     const loc = (nativeLocator as NativeLocator | null) ?? null;
     return { observed: loc?.folder ?? "INBOX", desired: null, trashedFrom: null };

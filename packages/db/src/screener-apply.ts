@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import {
   accountSettings, auditLog, contacts, folderState, messageInstances, messages, rules as rulesTbl,
 } from "./schema-mail.js";
@@ -13,7 +13,7 @@ import { recordScreenerChoice } from "./screener-learning-choice.js";
 import { recordLearningSignal } from "./learning-signal.js";
 import { ruleMatchKey, ruleMatchKeySql, sharedProviderAllowRefusal, SharedProviderDomainError } from "./rule-match-sql.js";
 import { endOwedWalk, findRulesByKey, keptProvenance, lockAccountRuleKeys, writeRuleUnderKey, type RuleRowWrite } from "./rule-key.js";
-import { hasQuarantinePattern } from "./screener-suggestion.js";
+import { automaticThreadAdmissionRule, hasScreenerReason, hasQuarantinePattern } from "./screener-suggestion.js";
 import { authScreensSql, storedAuthScreens, unconfirmedSql } from "./screening-verdicts.js";
 import { auditAction } from "./staff-channels.js";
 
@@ -230,6 +230,9 @@ export interface AppliedScreenerRow {
   dedupKey: string;
   /** `messages.unconfirmed_hold` (mail 0176): held as a claim is, though it names no other company. */
   unconfirmedHold: boolean;
+  /** Marks evidence that belongs to this one letter, even when it has no stored advice. */
+  billingFiling?: "urgent" | "advisory";
+  independentQuarantineEvidence?: boolean;
 }
 
 const HELD_COLUMNS = {
@@ -263,6 +266,13 @@ function toAppliedScreenerRow(r: {
   };
 }
 
+type BillingFilingPolicy = (letter: {
+  fromAddress: string;
+  fromName: string | null;
+  subject: string;
+  legacyImpersonation: boolean;
+}) => AppliedScreenerRow["billingFiling"];
+
 /**
  * All held mail for the account, optionally narrowed by `extra` and by `mailboxId`. Mirrors
  * `ScreenerReadService.heldRows`. `mailboxId` is OPTIONAL everywhere since the account-wide
@@ -272,7 +282,7 @@ function toAppliedScreenerRow(r: {
  * `heldElsewhere`, never written.
  */
 async function heldRows(
-  tx: Tx, accountId: string, extra?: SQL, mailboxId?: string,
+  tx: Tx, accountId: string, extra?: SQL, mailboxId?: string, billingPolicy?: BillingFilingPolicy,
 ): Promise<AppliedScreenerRow[]> {
   const filters: SQL[] = [
     eq(messages.accountId, accountId),
@@ -281,11 +291,24 @@ async function heldRows(
   ];
   if (mailboxId !== undefined) filters.push(eq(messages.mailboxId, mailboxId));
   if (extra) filters.push(extra);
-  const rows = await tx.select(HELD_COLUMNS).from(messages)
+  const rows = await tx.select({
+    ...HELD_COLUMNS,
+    fromName: billingPolicy ? messages.fromName : sql<null>`null`.as("filing_from_name"),
+    legacyImpersonation: (billingPolicy ? hasScreenerReason("impersonation") : sql<boolean>`false`).as("legacy_impersonation"),
+    billingAdvisory: (billingPolicy ? hasScreenerReason("billing_advisory") : sql<boolean>`false`).as("billing_advisory"),
+    independentEvidence: (billingPolicy
+      ? sql<boolean>`(${quarantineEvidence(false)}) is true` : sql<boolean>`true`).as("independent_quarantine_evidence"),
+  }).from(messages)
     .innerJoin(folderState, eq(folderState.messageId, messages.id))
     .where(and(...filters))
     .orderBy(desc(messages.date));
-  return rows.map(toAppliedScreenerRow);
+  return rows.map((r) => ({
+    ...toAppliedScreenerRow(r),
+    ...(billingPolicy ? {
+      billingFiling: r.billingAdvisory ? "advisory" as const : billingPolicy(r),
+      independentQuarantineEvidence: Boolean(r.independentEvidence),
+    } : {}),
+  }));
 }
 
 /** A held row's author is this address (lower-cased by the caller). */
@@ -347,7 +370,7 @@ async function rerouteHeldBag(
 
     const changes: ChangeInput[] = moved.map((m) => ({
       accountId, entityType: "message", entityId: m.messageId, op: "move",
-      meta: { from: m.observedFolder, to: appliedFolder },
+      meta: { from: SCREENER_FOLDER, to: appliedFolder },
     }));
     const seqs = await recordChanges(ledger(tx), changes);
     lastSeq = seqs[seqs.length - 1]!;
@@ -364,29 +387,30 @@ async function rerouteHeldBag(
  * the letter as screened out while the mailbox keeps it at the gate.
  */
 export async function rerouteOwnHeldBag(
-  tx: Tx, input: { accountId: string; kind: "sender" | "domain"; match: string; appliedFolder: string; now: Date; automatic?: boolean },
+  tx: Tx, input: { accountId: string; kind: "sender" | "domain"; match: string; appliedFolder: string; now: Date; automatic?: boolean; billingPolicy?: BillingFilingPolicy },
 ): Promise<{ rerouted: number; lastSeq: bigint | null }> {
   const key = ruleMatchKey(input.match);
   const claims = input.kind === "domain" ? domainIs(tx, key) : senderIs(key);
   const held = await heldRows(tx, input.accountId, and(
     claims, eq(folderState.lastSetBy, "us"),
     input.automatic ? and(isNull(folderState.autoFilingUndoneAt), automaticFilingAdmits(input.appliedFolder)) : undefined,
-  ));
-  const moved = await rerouteHeldBag(tx, input.accountId, held, input.appliedFolder, input.now);
+  ), undefined, input.automatic ? input.billingPolicy : undefined);
+  const moved = await rerouteHeldBag(tx, input.accountId, held.filter((r) => !r.billingFiling), input.appliedFolder, input.now);
   return { rerouted: moved.rerouted.length, lastSeq: moved.lastSeq };
 }
 
 /** Require evidence belonging to this letter before automatically moving it to Quarantine. */
-function quarantineEvidence(): SQL {
+function quarantineEvidence(includeIdentity: boolean): SQL {
   const auth = sql`${messages.authVerdict}`;
   return sql`(not ${unconfirmedSql(auth)} or ${authScreensSql(auth)}
-    or coalesce(${messages.senderCheck}, '') = 'impersonation' or ${hasQuarantinePattern()})`;
+    or ${hasQuarantinePattern()}${includeIdentity ? sql` or coalesce(${messages.senderCheck}, '') = 'impersonation'` : sql``})`;
 }
 
 /** Every automatic filing respects sensitivity. Quarantine also checks the candidate’s evidence. */
-export function automaticFilingAdmits(destination?: string): SQL {
+export function automaticFilingAdmits(destination?: string, includeIdentity = false): SQL {
   return and(eq(messages.noAi, false), isNull(messages.sensitivityCategory),
-    destination === "ohmail/Quarantine" ? quarantineEvidence() : undefined)!;
+    destination === undefined ? undefined : sql`not ${hasScreenerReason("billing_advisory")}`,
+    destination === "ohmail/Quarantine" ? quarantineEvidence(includeIdentity) : undefined)!;
 }
 
 /** What {@link rerouteUnconfirmedHeld} or {@link rerouteAdvisedLetter} did. */
@@ -411,11 +435,15 @@ export interface UnconfirmedRerouteResult {
  * locks. Files only to a deny destination; anything else throws before a statement.
  */
 export async function rerouteUnconfirmedHeld(
-  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; only?: string },
+  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; only?: string; admissionRuleId?: string; billingPolicy?: BillingFilingPolicy },
 ): Promise<UnconfirmedRerouteResult> {
+  if (input.admissionRuleId !== undefined && input.only === undefined) {
+    throw new Error("Advice after a thread admission must name one letter");
+  }
   const unconfirmed = unconfirmedSql(sql`${messages.authVerdict}`);
   return actFiling(tx, input, "rerouteUnconfirmedHeld",
-    input.only === undefined ? unconfirmed : and(unconfirmed, eq(messages.id, input.only))!);
+    input.only === undefined ? unconfirmed : and(unconfirmed, eq(messages.id, input.only))!,
+    input.only !== undefined);
 }
 
 /**
@@ -426,21 +454,39 @@ export async function rerouteUnconfirmedHeld(
  * its undo, as {@link rerouteUnconfirmedHeld}. Leaves deleted letters, put-back letters, and sensitive mail in place.
  */
 export async function rerouteAdvisedLetter(
-  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; messageId: string },
+  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; messageId: string; admissionRuleId?: string; billingPolicy?: BillingFilingPolicy },
 ): Promise<UnconfirmedRerouteResult> {
   return actFiling(tx, input, "rerouteAdvisedLetter",
-    eq(messages.id, input.messageId));
+    eq(messages.id, input.messageId), true);
 }
 
 /** The act's two doors: a standing sender rule decides the address, and sensitive mail stays in place. */
 async function actFiling(
-  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date }, name: string, within: SQL,
+  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date; admissionRuleId?: string; billingPolicy?: BillingFilingPolicy },
+  name: string, within: SQL, allowUrgentBilling: boolean,
 ): Promise<UnconfirmedRerouteResult> {
   const filed = await fileWithoutRule(tx, input, {
-    name, within, admits: automaticFilingAdmits(input.appliedFolder),
-    decided: async (address) => (await findRulesByKey(tx, input.accountId, {
-      kind: "sender", match: ruleMatchKey(address), subjectContains: null, bodyContains: null,
-    })).length > 0,
+    name,
+    within: input.admissionRuleId === undefined ? within : and(within, or(
+      eq(messages.senderCheck, "impersonation"),
+      sql`not exists (
+        select 1 from ${rulesTbl} where ${rulesTbl.id} = ${input.admissionRuleId}
+          and ${rulesTbl.admittedThreadId} = ${messages.threadId}
+      )`,
+    ))!,
+    admits: automaticFilingAdmits(input.appliedFolder, allowUrgentBilling || !input.billingPolicy),
+    billingPolicy: input.billingPolicy,
+    allowUrgentBilling,
+    decided: async (address) => {
+      const existing = await findRulesByKey(tx, input.accountId, {
+        kind: "sender", match: ruleMatchKey(address), subjectContains: null, bodyContains: null,
+      });
+      if (input.admissionRuleId === undefined) return existing.length > 0;
+      if (existing.length !== 1 || existing[0]!.id !== input.admissionRuleId) return true;
+      const [admission] = await tx.select({ id: rulesTbl.id }).from(rulesTbl)
+        .where(and(eq(rulesTbl.id, input.admissionRuleId), automaticThreadAdmissionRule(input.accountId)));
+      return admission === undefined;
+    },
   });
   return filed === "decided" ? { skipped: "ruled", rerouted: [], heldElsewhere: [], lastSeq: null } : filed;
 }
@@ -452,6 +498,8 @@ interface WithoutRuleDoor {
   within: SQL;
   /** Which letters this path may file. */
   admits: SQL;
+  billingPolicy?: BillingFilingPolicy;
+  allowUrgentBilling?: boolean;
   /** The address is not this door's; asked under the rule-key lock, before anything is read. */
   decided: (address: string) => Promise<boolean>;
   /** Said on each audit row beside the move, so a surface can tell this door's filings apart. */
@@ -466,7 +514,7 @@ interface WithoutRuleDoor {
 async function fileWithoutRule(
   tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date }, door: WithoutRuleDoor,
 ): Promise<Omit<UnconfirmedRerouteResult, "skipped"> | "decided"> {
-  const { accountId, appliedFolder, now } = input;
+  const { accountId, appliedFolder } = input;
   if (!DECIDABLE_FOLDERS.has(appliedFolder) || admitsDestination(appliedFolder)) {
     throw new Error(`${door.name} files only to a deny destination, not ${appliedFolder}`);
   }
@@ -474,19 +522,41 @@ async function fileWithoutRule(
   if (await readAccountErasedAt(tx, dialect(tx), accountId) != null) throw new AccountErasedError(accountId);
   await lockAccountRuleKeys(tx, accountId);
   if (await door.decided(address)) return "decided";
+  const filed = await rerouteWithoutRuleLocked(tx, { ...input, address }, door);
+  for (const batch of automaticFilingAudits(accountId, appliedFolder, filed.rerouted, door.why)) {
+    await tx.insert(auditLog).values(batch);
+  }
+  return filed;
+}
+
+/** Move the selected held letters after the account and sender-key locks have been taken. */
+async function rerouteWithoutRuleLocked(
+  tx: Tx, input: { accountId: string; address: string; appliedFolder: string; now: Date },
+  door: Omit<WithoutRuleDoor, "name" | "decided" | "why">,
+): Promise<Omit<UnconfirmedRerouteResult, "skipped">> {
+  const { accountId, address, appliedFolder, now } = input;
   const held = await heldRowsForSender(tx, accountId, address, undefined, {
-    skipPutBack: true, within: and(door.within, door.admits)!,
+    skipPutBack: true, within: and(door.within, door.admits)!, billingPolicy: door.billingPolicy,
   });
-  const { rerouted, heldElsewhere, lastSeq } = await rerouteHeldBag(tx, accountId, held, appliedFolder, now);
-  const why = door.why === undefined ? {} : { why: door.why };
+  const fileable = held.filter((r) => {
+    if (r.billingFiling === "advisory") return false;
+    if (r.billingFiling === "urgent") return door.allowUrgentBilling === true;
+    return appliedFolder !== IMPERSONATION_FILING_FOLDER || r.independentQuarantineEvidence !== false;
+  });
+  return rerouteHeldBag(tx, accountId, fileable, appliedFolder, now);
+}
+
+function* automaticFilingAudits(
+  accountId: string, appliedFolder: string, rerouted: readonly AppliedScreenerRow[], reason?: "impersonation",
+) {
+  const why = reason === undefined ? {} : { why: reason };
   for (let i = 0; i < rerouted.length; i += DECISION_BATCH_MAX) {
-    await tx.insert(auditLog).values(rerouted.slice(i, i + DECISION_BATCH_MAX).map((m) => ({
+    yield rerouted.slice(i, i + DECISION_BATCH_MAX).map((m) => ({
       accountId, action: auditAction("screener_auto_apply_move"),
       payload: { mailboxId: m.mailboxId, messageId: m.messageId, from: SCREENER_FOLDER, to: appliedFolder, ...why },
       inverse: { messageId: m.messageId, from: appliedFolder, to: SCREENER_FOLDER },
-    })));
+    }));
   }
-  return { rerouted, heldElsewhere, lastSeq };
 }
 
 /** Where the organizer's pass files a held letter that impersonates a company: Spam, never Screened. */
@@ -546,7 +616,7 @@ export async function fileImpersonationLetters(
       sql`${messages.unconfirmedHold} is not true`,
       sql`exists (select 1 from ${messageInstances} ci where ci.message_id = ${messages.id})`,
     )!,
-    admits: isNull(messages.sensitivityCategory),
+    admits: and(isNull(messages.sensitivityCategory), sql`not ${hasScreenerReason("billing_advisory")}`)!,
     why: "impersonation",
     decided: async (address) => {
       const named = sql`${ruleMatchKeySql(rulesTbl.match)}`;
@@ -582,14 +652,15 @@ export async function heldRowById(tx: Tx, accountId: string, id: string): Promis
 export async function heldRowsForSender(
   tx: Tx, accountId: string, address: string, mailboxId?: string, o: HeldRowsOptions = {},
 ): Promise<AppliedScreenerRow[]> {
-  return heldRows(tx, accountId, withPutBack(senderIs(address), o), mailboxId);
+  return heldRows(tx, accountId, withPutBack(senderIs(address), o), mailboxId, o.billingPolicy);
 }
 
 /**
  * `skipPutBack` — leave out a message the person put back from automatic filing (mail 0138).
  * `within` — the caller's own bag over `messages` and `folder_state`: only rows it admits are read.
+ * `billingPolicy` — classify each letter before automatic filing.
  */
-export interface HeldRowsOptions { skipPutBack?: boolean; within?: SQL }
+export interface HeldRowsOptions { skipPutBack?: boolean; within?: SQL; billingPolicy?: BillingFilingPolicy }
 
 /* AN AUTOMATIC DECISION NEVER FILES WHAT THE PERSON PUT BACK: the auto-apply pass reads the column
    as its sixth exclusion, and the act on suggestions decides through this door, so its held bag
@@ -606,7 +677,7 @@ const withPutBack = (extra: SQL, o: HeldRowsOptions): SQL => {
 export async function heldRowsForDomain(
   tx: Tx, accountId: string, domain: string, mailboxId?: string, o: HeldRowsOptions = {},
 ): Promise<AppliedScreenerRow[]> {
-  return heldRows(tx, accountId, withPutBack(domainIs(tx, domain), o), mailboxId);
+  return heldRows(tx, accountId, withPutBack(domainIs(tx, domain), o), mailboxId, o.billingPolicy);
 }
 
 function domainIs(tx: Tx, domain: string): SQL {
@@ -699,6 +770,9 @@ export interface ApplyScreenerDecisionInput {
   learning?: { messageId: string; shownSuggestionId?: string; pressedAt?: Date };
   triggeringActionId: string;
   now: Date;
+  billingPolicy?: BillingFilingPolicy;
+  /** May file this independently advised letter when billing mail prevents a standing rule. */
+  advisedMessageId?: string;
   /**
    * Defaults `true`. The organizer's request drain never stamps `screening_baseline_at`, so it
    * passes `false`. `screening_baseline_at` gates which of an account's ALREADY-HELD mail counts
@@ -796,8 +870,9 @@ export interface ApplyScreenerDecisionResult {
    * `sensitive`: a pass's decision met sensitive held mail, such as a code or a reset,
    * and nothing was written or filed — the person decides that sender.
    * `unconfirmed`: a held letter lacked the evidence needed to promote an automatic Spam rule.
+   * `billing_review`: a billing letter requires an individual decision. The sender stays in review.
    */
-  skipped?: "ruled" | "identity" | "sensitive" | "unconfirmed";
+  skipped?: "ruled" | "identity" | "sensitive" | "unconfirmed" | "billing_review";
   /** The subset of the held bag this decision ACTUALLY re-routed — see `decide`'s own `desired=Screener` guard. */
   rerouted: AppliedScreenerRow[];
   /** The LAST `change_log` seq this call emitted — an HTTP caller re-emits it as `X-Sync-Seq` on an idempotent replay. `null` when it emitted none. */
@@ -893,8 +968,8 @@ export async function applyScreenerDecision(
      confirmation (mail 0176) is marked here too. A person's press stands; the row told them. The
      act stamps no baseline (`stampBaseline: false`). */
   const automatic = decidedBy === "pass";
-  const readHeld = (within?: SQL) => {
-    const held = { skipPutBack: automatic, within };
+  const readHeld = (within?: SQL, billingPolicy?: BillingFilingPolicy) => {
+    const held = { skipPutBack: automatic, within, billingPolicy };
     return scope === "domain"
       ? heldRowsForDomain(tx, accountId, domain, undefined, held)
       : heldRowsForSender(tx, accountId, address, undefined, held);
@@ -916,14 +991,48 @@ export async function applyScreenerDecision(
   }
 
   // Recheck the promotion under the mailbox locks. A neighbour may have arrived after planning.
-  if (automatic && appliedFolder === "ohmail/Quarantine") {
-    const unsupported = await readHeld(sql`not ${quarantineEvidence()}`);
-    if (unsupported.length > 0) {
+  if (automatic) {
+    const checked = input.billingPolicy ? await readHeld(undefined, input.billingPolicy) : undefined;
+    if (checked?.some((r) => r.billingFiling)) {
+      const withheld: ApplyScreenerDecisionResult = {
+        createdRuleId: null, retargetedRuleIds: [], rerouted: [], lastSeq: null, heldElsewhere: [], skipped: "billing_review",
+      };
+      if (input.advisedMessageId === undefined || scope !== "sender") return withheld;
+      const existing = await findRulesByKey(tx, accountId, {
+        kind: "sender", match: ruleMatchKey(pressed), subjectContains: null, bodyContains: null,
+      });
+      if (existing.length !== 0) return { ...withheld, skipped: "ruled" };
+      // Both locks are already held. File only the advised copy in this transaction.
+      const filed = await rerouteWithoutRuleLocked(tx, { accountId, address: pressed, appliedFolder, now }, {
+        within: and(
+          eq(messages.id, input.advisedMessageId),
+          eq(messages.authVerdict, "pass"),
+          sql`exists (select 1 from ${messageInstances} ci where ci.message_id = ${messages.id})`,
+        )!,
+        admits: automaticFilingAdmits(appliedFolder),
+        billingPolicy: input.billingPolicy,
+      });
+      for (const batch of automaticFilingAudits(accountId, appliedFolder, filed.rerouted)) {
+        await tx.insert(auditLog).values(batch);
+      }
+      return { ...withheld, ...filed };
+    }
+    const unsupported = checked
+      ? appliedFolder === IMPERSONATION_FILING_FOLDER && checked.some((r) => !r.independentQuarantineEvidence)
+      : (await readHeld(or(
+        hasScreenerReason("billing_advisory"),
+        appliedFolder === IMPERSONATION_FILING_FOLDER ? sql`not ${quarantineEvidence(false)}` : undefined,
+      ))).length > 0;
+    if (unsupported) {
       return { createdRuleId: null, retargetedRuleIds: [], rerouted: [], lastSeq: null, heldElsewhere: [], skipped: "unconfirmed" };
     }
   }
 
-  const readBag = () => readHeld(automatic ? and(input.within, automaticFilingAdmits(appliedFolder)) : input.within);
+  const readBag = async () => {
+    if (!automatic) return readHeld(input.within);
+    const bag = await readHeld(and(input.within, automaticFilingAdmits(appliedFolder)), input.billingPolicy);
+    return bag.filter((r) => !r.billingFiling);
+  };
   /* A CALLER'S BAG IS READ BEFORE THIS DECISION WRITES ANYTHING (FIX-026): the rule and the contact
      written below change what it admits, and the press moves what its offer counted. Its unchecked
      rows are checked first and the bag is asked again over the facts just written. */

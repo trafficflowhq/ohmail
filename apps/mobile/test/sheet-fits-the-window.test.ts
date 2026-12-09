@@ -83,14 +83,3 @@ function nestedScrollEnabled(node: ts.JsxOpeningElement | ts.JsxSelfClosingEleme
     (ts.isJsxExpression(attr.initializer) && attr.initializer.expression?.kind === ts.SyntaxKind.TrueKeyword));
 }
 
-describe("the scrollers inside the reader's sheets", () => {
-  const ACTIONS = readFileSync(fileURLToPath(new URL("../src/ui/MessageActions.tsx", import.meta.url)), "utf8");
-  it("every ScrollView in the sheets passes nestedScrollEnabled", () => {
-    const control = scrollViews(`<>\n      <ScrollView ref={ref as Ref<ScrollView>} nestedScrollEnabled />\n      <ScrollView accessibilityLabel="nestedScrollEnabled" />\n      <ScrollView nestedScrollEnabled={false} />\n    </>`);
-    expect(control.map(nestedScrollEnabled)).toEqual([true, false, false]);
-    const opens = scrollViews(ACTIONS);
-    expect(opens.length, "the sheets' scrollers moved; this census reads nothing").toBeGreaterThanOrEqual(5);
-    expect(opens.filter((node) => !nestedScrollEnabled(node)).map((node) => node.getText()),
-      "an inner list that stops scrolling on Android").toEqual([]);
-  });
-});

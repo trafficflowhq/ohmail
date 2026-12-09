@@ -12,7 +12,7 @@ export const cloudWire: JunkWire = {
   body: (m, u, v) => screenerApi.junkBody(m, u, v),
   rescue: (m, u, v, opts) => screenerApi.junkRescue(m, u, v, opts),
   dismissRescue: (id) => screenerApi.junkRescueDismiss(id),
-  search: (q) => screenerApi.junkSearch(q),
+  search: (q, cursor) => screenerApi.junkSearch(q, cursor),
   sweepPreview: () => screenerApi.junkSweepPreview(),
   sweepRequest: (confirmation) => screenerApi.junkSweepRequest(confirmation),
   isGone: (err) => err instanceof ApiError && err.status === 410,

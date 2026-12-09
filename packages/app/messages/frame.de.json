@@ -392,7 +392,7 @@
       "dayToday": "heute",
       "dayTomorrow": "morgen",
       "dayDate": "{dow, select, 0 {So.} 1 {Mo.} 2 {Di.} 3 {Mi.} 4 {Do.} 5 {Fr.} other {Sa.}}, {dom}. {month, select, 1 {Jan.} 2 {Feb.} 3 {März} 4 {Apr.} 5 {Mai} 6 {Juni} 7 {Juli} 8 {Aug.} 9 {Sept.} 10 {Okt.} 11 {Nov.} other {Dez.}}",
-      "invitationBody": "Einladung · {when}",
+      "invitationBody": "Du bist zu einem Termin eingeladen ({when}).",
       "movedBody": "Jetzt {when} · vorher {was}",
       "movedBodyNoWas": "Jetzt {when}",
       "cancelledBody": "Abgesagt · {when}",
@@ -440,8 +440,8 @@
         "named": "{address} nicht erreicht"
       },
       "mailboxPassword": {
-        "title": "Das Passwort wurde abgelehnt",
-        "named": "{address} lehnt das Passwort ab"
+        "title": "Melde dich erneut an, damit dieses Postfach wieder synchronisiert wird",
+        "named": "Melde dich erneut an, damit {address} wieder synchronisiert wird"
       },
       "mailboxSync": {
         "title": "Ein Postfach synchronisiert nicht",
@@ -471,6 +471,7 @@
         "line": "Wir sind dran. Deine Mail wartet bei deinem Anbieter."
       },
       "firstSync": {
+        "waiting": "Wir warten auf E-Mails von deinem Anbieter.",
         "title": "Erste Synchronisierung",
         "count": "{count, number} bisher",
         "of": "{count, number} von {total, number}"

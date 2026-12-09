@@ -100,6 +100,7 @@ type Occurrence = {
 };
 type ListedDay = { readonly id: string; readonly seriesId: string | null; readonly exact?: Json };
 type AnswerSeries = { readonly series: SeriesClock; readonly item: Upsert; readonly raw: Json };
+type SentAnswer = Exclude<AnswerDispatch, { phase: "ready" }>;
 type Instance = Occurrence & { readonly pre: MatchTag };
 
 const carriedFields = [
@@ -184,6 +185,10 @@ const exceptionContentFields = [
   "isDraft",
 ] as const;
 
+// Outlook can change availability and reminder settings on the attendee's copy when it records a reply.
+const personalAnswerFields = new Set(["showAs", "isReminderOn", "reminderMinutesBeforeStart", "categories"]);
+const answerContentFields = exceptionContentFields.filter((field) => !personalAnswerFields.has(field));
+
 // The exact record also becomes the stored event when it confirms an answer.
 const dayFields = [
   "id",
@@ -217,6 +222,11 @@ function recurrenceOf(raw: Json): { readonly pattern: Json; readonly range: Json
 function preconditionOf(raw: Json, header: string | null = null): MatchTag | null {
   const tag = filled(raw["@odata.etag"]) ?? header;
   return tag !== null && sendableTag(tag) ? { kind: "unchanged", tag } : null;
+}
+
+function matchesAnswerVersion(expected: string, item: Upsert, raw: Json): boolean {
+  const key = filled(raw.changeKey);
+  return item.version === expected || (key !== undefined && (expected === key || expected === `W/"${key}"`));
 }
 
 /** Graph may add defaults to a recurrence or an attendee when it returns the record. */
@@ -311,7 +321,11 @@ function exceptionSnapshotOf(day: Instance, body: Json): string {
   for (const field of Object.keys(body)) if (!protectedFields.has(field)) ignored.add(field);
   if ("body" in body) ignored.add("bodyPreview");
   const unchanged = Object.fromEntries(Object.entries(day.raw).filter(([key]) => !ignored.has(key)));
-  const canon = JSON.stringify(unchanged, (_key, value: unknown) =>
+  return snapshotOf(unchanged);
+}
+
+function snapshotOf(value: unknown): string {
+  const canon = JSON.stringify(value, (_key, value: unknown) =>
     isRecord(value)
       ? Object.fromEntries(
           Object.keys(value)
@@ -321,6 +335,21 @@ function exceptionSnapshotOf(day: Instance, body: Json): string {
       : value,
   );
   return createHash("sha256").update(canon).digest("hex");
+}
+
+function answerSnapshotOf(day: Occurrence): string {
+  const { event } = day.item;
+  return snapshotOf([
+    event.start,
+    event.end,
+    event.status,
+    event.organizer,
+    day.raw.hasAttachments === true,
+    answerContentFields.map((field) => day.raw[field] ?? null),
+    event.attendees
+      .map(({ email, uri, name, kind, role }) => JSON.stringify([email, uri, name, kind, role]))
+      .sort(),
+  ]);
 }
 
 function onlyConfirmedGuests(expected: WriteTarget["audience"], change: EventChange): boolean {
@@ -640,7 +669,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       if (
         !day.isException ||
         day.item.id !== reviewed.id ||
-        (day.item.version !== reviewed.version && day.raw.changeKey !== reviewed.version)
+        !matchesAnswerVersion(reviewed.version, day.item, day.raw)
       )
         return refused("version_stale");
     } else if (
@@ -802,8 +831,9 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     signal: AbortSignal,
     match: (raw: unknown) => T | Refusal | null | Promise<T | Refusal | null>,
     missing?: "version_stale" | "event_gone",
+    startsAt?: number,
   ): Promise<T | Refusal> {
-    const at = target.occurrence === null ? NaN : momentOrUtc(target.occurrence, deps.zones);
+    const at = startsAt ?? (target.occurrence === null ? NaN : momentOrUtc(target.occurrence, deps.zones));
     if (!Number.isFinite(at)) return Promise.resolve(refused("version_stale"));
     const url = new URL(`${eventUrl(id)}/instances`);
     // Include nearby UTC times for all-day events whose original start is midnight on their own clock.
@@ -830,12 +860,17 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     source: string,
     req: WriteAnswerRequest,
     signal: AbortSignal,
-    seriesAlias?: string,
-  ): Promise<Exclude<AnswerDispatch, { phase: "ready" }> | Refusal> {
+    review?: Pick<SentAnswer, "seriesAlias" | "startsAt" | "answerSnapshot">,
+  ): Promise<SentAnswer | Refusal> {
     const uri = segment(id);
     if (uri === null) return refused("not_found");
     if (signal.aborted) return refused("timeout");
-    const sending = { phase: "sending", id, source, ...(seriesAlias && { seriesAlias }) } as const;
+    const sending = {
+      phase: "sending",
+      id,
+      source,
+      ...review,
+    } as const;
     // Earlier builds could dispatch without a receipt. Reconcile their retries without sending again.
     if (req.retry && req.dispatch?.phase !== "ready") {
       await req.rememberDispatch?.(sending);
@@ -878,7 +913,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
   async function confirmAnswer(
     token: string,
     target: WriteTarget,
-    dispatch: Exclude<AnswerDispatch, { phase: "ready" }>,
+    dispatch: SentAnswer,
     master: AnswerSeries | null,
     reply: WriteReply,
     signal: AbortSignal,
@@ -894,7 +929,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       const replacement = await confirmReplacementAnswer(
         token,
         target,
-        dispatch.id,
+        dispatch,
         master,
         reply,
         signal,
@@ -911,35 +946,47 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       }
     }
     if (after.status !== 200) return observe ? refusalOf(after, "event_gone") : awaitingAnswer;
-    const item = master
-      ? await answerableInstanceOf(
-          token,
-          jsonOf(after.body),
-          target,
-          master,
-          dispatch.id,
-          dispatch.seriesAlias ?? null,
-          true,
-          signal,
-        )
-      : itemOf(after);
-    if (item && "ok" in item) return observe ? item : awaitingAnswer;
-    const found = item?.item ?? null;
-    if (
-      found?.kind !== "upsert" ||
-      found.id !== dispatch.id ||
-      (master && !sameOrganizer(found, master.item))
-    )
+    if (master) {
+      const day = await answerableInstanceOf(
+        token,
+        jsonOf(after.body),
+        target,
+        master,
+        dispatch.id,
+        dispatch.seriesAlias ?? null,
+        true,
+        signal,
+      );
+      if ("ok" in day) return observe ? day : awaitingAnswer;
+      return confirmDayAnswer(day, dispatch, master, reply, observe);
+    }
+    const found = itemOf(after)?.item ?? null;
+    if (found?.kind !== "upsert" || found.id !== dispatch.id)
       return observe ? refused("unreadable") : awaitingAnswer;
     if (observe && found.selfResponse === undefined) return refused("unreadable");
     return found.selfResponse === reply ? answered([found]) : awaitingAnswer;
+  }
+
+  function confirmDayAnswer(
+    day: Occurrence,
+    dispatch: SentAnswer,
+    master: AnswerSeries,
+    reply: WriteReply,
+    observe?: true,
+  ): WriteAnswer {
+    if (dispatch.answerSnapshot !== undefined && dispatch.answerSnapshot !== answerSnapshotOf(day)) {
+      return { ok: true, items: [day.item], answerChanged: true };
+    }
+    if (!sameOrganizer(day.item, master.item) || (observe && day.item.selfResponse === undefined))
+      return observe ? refused("unreadable") : awaitingAnswer;
+    return day.item.selfResponse === reply ? answered([day.item]) : awaitingAnswer;
   }
 
   /** A replaced Graph instance is the same occurrence only if the exact new copy proves it. */
   async function confirmReplacementAnswer(
     token: string,
     target: WriteTarget,
-    previous: string,
+    dispatch: SentAnswer,
     master: AnswerSeries,
     reply: WriteReply,
     signal: AbortSignal,
@@ -956,16 +1003,63 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       // The list names the day; the day read whole below is what is checked.
       async (raw) => {
         const found = await listedDayOf(token, raw, target, master.series, signal);
-        return found && !("ok" in found) && found.id === previous ? null : found;
+        return found && !("ok" in found) && found.id === dispatch.id ? null : found;
       },
       "event_gone",
+      dispatch.startsAt,
     );
     if ("ok" in listed) return listed.reason === "event_gone" ? null : observe ? listed : awaitingAnswer;
     const exact = await answerableDay(token, listed, target, master, true, signal);
     if ("ok" in exact) return observe ? exact : awaitingAnswer;
-    if (exact.item.event.organizer?.email !== organizer || (observe && exact.item.selfResponse === undefined))
+    if (dispatch.answerSnapshot === undefined && exact.item.event.organizer?.email !== organizer)
       return observe ? refused("unreadable") : awaitingAnswer;
-    return exact.item.selfResponse === reply ? answered([exact.item]) : awaitingAnswer;
+    return confirmDayAnswer(exact, dispatch, master, reply, observe);
+  }
+
+  async function reviewedAnswerDay(
+    token: string,
+    id: string,
+    reviewedId: string,
+    target: WriteTarget,
+    master: AnswerSeries,
+    alreadySent: boolean,
+    signal: AbortSignal,
+  ): Promise<Occurrence | Refusal> {
+    const point = await readDay(token, reviewedId, signal);
+    if ("ok" in point) return point;
+    if (point.status !== 200) return refusalOf(point, "version_stale");
+    const exact = jsonOf(point.body);
+    const day = occurrenceOf(exact, target, master.series, false);
+    if (!day || "ok" in day || day.item.id !== reviewedId || day.seriesId === target.id) {
+      return answerableInstanceOf(token, exact, target, master, reviewedId, null, alreadySent, signal);
+    }
+    const startsAt = day.item.event.start ? momentOrUtc(day.item.event.start, deps.zones) : NaN;
+    const listed = await findInstance(
+      token,
+      id,
+      target,
+      signal,
+      (raw) => {
+        if (!isRecord(raw) || raw.id !== reviewedId) return null;
+        return listedDayOf(token, raw, target, master.series, signal);
+      },
+      "event_gone",
+      Number.isFinite(startsAt) ? startsAt : undefined,
+    );
+    if ("ok" in listed && listed.reason !== "event_gone") return listed;
+    // Read the verified ID again after the list so the revision check is next to dispatch.
+    return answerableDay(
+      token,
+      {
+        id: reviewedId,
+        seriesId: "ok" in listed ? null : listed.seriesId,
+        ...(!("ok" in listed) && listed.exact && { exact: listed.exact }),
+      },
+      target,
+      master,
+      alreadySent,
+      signal,
+    );
   }
 
   async function answerInstance(
@@ -983,8 +1077,14 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     const master = { ...parsed, raw };
     if (req.dispatch && req.dispatch.phase !== "ready")
       return confirmAnswer(token, target, req.dispatch, master, req.reply, signal, req.observeReply);
-    // The series' list of days names the day; the day read whole is what the answer checks.
+    // A reviewed exception already names the event, even if it moved outside the original slot's range.
     const instance = async (alreadySent: boolean): Promise<Occurrence | Refusal> => {
+      if (target.exception) {
+        const { id: reviewedId, occurrence } = target.exception;
+        if (target.occurrence === null || keyOf(occurrence) !== keyOf(target.occurrence))
+          return refused("version_stale");
+        return reviewedAnswerDay(token, id, reviewedId, target, master, alreadySent, signal);
+      }
       const listed = await findInstance(token, id, target, signal, (raw) =>
         listedDayOf(token, raw, target, master.series, signal),
       );
@@ -1014,7 +1114,13 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     if (!sameOrganizer(day.item, master.item)) return refused("version_stale");
     if (day.item.selfResponse === req.reply) return answered([day.item]);
     const alias = day.seriesId === target.id ? undefined : day.seriesId;
-    const sent = await sendAnswer(token, day.item.id, target.id, req, signal, alias);
+    const start = target.exception && day.item.event.start;
+    const startsAt = start ? momentOrUtc(start, deps.zones) : NaN;
+    const sent = await sendAnswer(token, day.item.id, target.id, req, signal, {
+      ...(alias && { seriesAlias: alias }),
+      ...(Number.isFinite(startsAt) && { startsAt }),
+      answerSnapshot: answerSnapshotOf(day),
+    });
     return "ok" in sent ? sent : confirmAnswer(token, target, sent, master, req.reply, signal);
   }
 
@@ -1928,8 +2034,9 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       if (target.occurrence !== null) return answerInstance(token, id, held?.raw, target, req, signal);
       if (!held?.item || held.item.kind !== "upsert") return refused("unreadable");
       if (held.item.id !== target.id) return refused("version_stale");
+      if (held.raw.isCancelled === true) return refused("version_stale");
       if (held.item.selfResponse === req.reply) return answered([held.item]);
-      if (held.item.version !== target.version) return refused("version_stale");
+      if (!matchesAnswerVersion(target.version, held.item, held.raw)) return refused("version_stale");
       const sent = await sendAnswer(token, target.id, target.id, req, signal);
       return "ok" in sent ? sent : confirmAnswer(token, target, sent, null, req.reply, signal);
     },

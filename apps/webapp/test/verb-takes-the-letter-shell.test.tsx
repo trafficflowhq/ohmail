@@ -349,6 +349,14 @@ describe("an answered conversation's row draws the tags of what its verbs act on
     await paletteTag();
     expect(tagPosts()[1]).toBe('a1 {"tagId":"tag_1","assigned":false}');
     expect(chips(theRow(host))).toEqual([]);
+
+    await teardownShellEnv();
+    installShellEnv();
+    seq = 0;
+    window.location.hash = "#/tag/tag_1/m/a1";
+    await mount([TAG, ...answered({ labels: ["tag_1"] })]);
+    await paletteTag();
+    expect(tagPosts()).toEqual(['a1 {"tagId":"tag_1","assigned":false}']);
   }, 60_000);
 
   it("the letter's tag is drawn and our reply's is not, as on the phone's row", async () => {

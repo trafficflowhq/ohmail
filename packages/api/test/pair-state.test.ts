@@ -62,6 +62,20 @@ describe("POST /pair/state — a link's state by its hash, spending nothing", ()
     expect((await state(deps, { tokenHash: hashOf("never-minted") })).body).toEqual({ state: "unknown" });
   });
 
+  it("checks only an invitation when asked, leaving it available to revoke", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW, lastTwofaAt: FIXED_NOW });
+    const invite = await mint(deps, s.token, { grant: "invite" });
+    const device = await mint(deps, s.token, { grant: "device-pair" });
+    const check = (token: string) => state(deps, { tokenHash: hashOf(token), grant: "invite" });
+
+    expect((await check(invite.token)).body).toEqual({ state: "live" });
+    expect((await check(invite.token)).body).toEqual({ state: "live" });
+    expect((await check(device.token)).body).toEqual({ state: "unknown" });
+    expect((await H(req("DELETE", `/pair/${invite.id}`, { bearer: s.token }), deps)).status).toBe(204);
+    expect((await check(invite.token)).body).toEqual({ state: "revoked" });
+  });
+
   it("takes the hash and never the token: a raw token or a malformed hash is refused 400", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW, lastTwofaAt: FIXED_NOW });

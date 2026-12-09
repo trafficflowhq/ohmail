@@ -50,12 +50,14 @@
  * contribute nothing to a run is how a suite ends up green with the thing it tests unexercised.
  */
 import { randomUUID } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { eq, getTableColumns } from "drizzle-orm";
 import type { MailboxAdapter } from "@trafficflow/core/adapters/imap";
+import { outboundSends } from "@trafficflow/db/mail";
 import {
   TRANSACTION_WAIT_MS,
   loggerOver,
@@ -1267,6 +1269,84 @@ describe.runIf(ON_DEVICE_STORE)("the engine, composed for a phone", () => {
    * slow relaunch. Mutation: `migrations: null` restored reddens the first and third cases.
    */
   describe("the store's upgrade, counted", () => {
+    it.each([
+      "fresh install",
+      "in-place upgrade from 0241 to 0242",
+      "2.1.5 store copy",
+    ])("opens outbound sends after a %s", async (pathKind) => {
+      const directory = mkdtempSync(join(tmpdir(), "ohmail-outbound-upgrade-"));
+      const originalPath = join(directory, "engine.db");
+      const path = pathKind === "2.1.5 store copy" ? join(directory, "copy.db") : originalPath;
+      const migration = "0242_outbound_sent_bcc.sql";
+      const previousJournal = SQLITE_JOURNAL.filter(({ name }) => name <= "0237_rule_automatic_provenance.sql");
+      const journal = pathKind === "in-place upgrade from 0241 to 0242"
+        ? SQLITE_JOURNAL.filter(({ name }) => name <= migration)
+        : undefined;
+      const id = randomUUID();
+      const accountId = randomUUID();
+      const createdAt = new Date(Date.UTC(2026, 10, 20));
+      const seed = async (exec: PhoneSqlExecutor) => {
+        await exec.run(
+          `INSERT INTO outbound_sends
+            (id, account_id, idempotency_key, minted_message_id, status, created_at, offer_state)
+            VALUES (?, ?, ?, ?, 'sent', ?, 'complete')`,
+          [id, accountId, "test-send", "test-message", createdAt.getTime()],
+        );
+      };
+
+      try {
+        if (pathKind !== "fresh install") {
+          // The SQLite head shipped in 2.1.5 and used through shared migration 0241.
+          const previousExec = nodeExecutor(recorder(), originalPath);
+          const previous = await openPhoneStore(previousExec, undefined, undefined, previousJournal);
+          try {
+            await seed(previousExec);
+          } finally {
+            await previous.close();
+          }
+          if (path !== originalPath) copyFileSync(originalPath, path);
+        }
+
+        const exec = nodeExecutor(recorder(), path);
+        const store = await openPhoneStore(exec, undefined, undefined, journal);
+        try {
+          if (pathKind === "fresh install") {
+            await seed(exec);
+          } else if (pathKind === "in-place upgrade from 0241 to 0242") {
+            expect(store.migrations).toMatchObject({ applied: 1, slowest: { migration } });
+          }
+          const sentBcc = {
+            mailboxId: randomUUID(),
+            recipients: [{ name: "Blind recipient", address: "blind@example.invalid" }],
+          };
+          const send = eq(outboundSends.id, id);
+          const readSend = () => store.db.select({
+            sentBcc: outboundSends.sentBcc,
+            offerState: outboundSends.offerState,
+            createdAt: outboundSends.createdAt,
+            status: outboundSends.status,
+          }).from(outboundSends).where(send);
+          const existing = { offerState: "complete", createdAt, status: "sent" };
+          expect(await readSend()).toEqual([{ ...existing, sentBcc: null }]);
+          await store.db.update(outboundSends).set({ sentBcc }).where(send);
+          expect(await readSend()).toEqual([{ ...existing, sentBcc }]);
+
+          const catalog = new sqlite.DatabaseSync(path);
+          try {
+            const columns = catalog.prepare("PRAGMA table_info(outbound_sends)").all() as { name: string }[];
+            expect(columns.map(({ name }) => name), "outbound_sends column declaration")
+              .toEqual(Object.values(getTableColumns(outboundSends)).map(({ name }) => name));
+          } finally {
+            catalog.close();
+          }
+        } finally {
+          await store.close();
+        }
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    }, 120_000);
+
     /** A file store brought up to the journal minus `owed`, the shape an app update leaves. */
     async function storeOwing(owed: number): Promise<string> {
       const path = join(mkdtempSync(join(tmpdir(), "ohmail-phone-upgrade-")), "engine.db");

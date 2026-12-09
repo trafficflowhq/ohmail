@@ -6,6 +6,7 @@ export interface TwofaEnrolled {
   webauthn: boolean;
   totp: boolean;
   recoveryCodes: boolean;
+  recoveryGeneration?: string;
 }
 
 export interface SessionUser {
@@ -27,6 +28,7 @@ export interface SessionUser {
 
 export interface LoginChallenge {
   status: "twofa_required";
+  accountId: string;
   loginToken: string;
   methods: Array<"webauthn" | "totp" | "recovery_code">;
 }
@@ -120,6 +122,7 @@ export interface SessionEstablished {
 
 export interface RecoveryCodesResp {
   codes: string[];
+  generation: string;
   generatedAt: string;
 }
 

@@ -3,17 +3,27 @@
  * shell's helpers beside it. Nothing standing above is a mistake, said at once: a default would send nothing, keep
  * nothing, or keep it under nobody's scope.
  */
-import { createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { PanelVerb } from "@ohmail/ui/mail";
 import type { WriteBeside, Writing } from "./ports.js";
 
 const WritingContext = createContext<Writing | null>(null);
 const BesideContext = createContext<WriteBeside | null>(null);
 
-/** The open reply's verbs, handed from its sheet to the reading sheet's one panel (`ReaderReply.useVerbs`). */
+/** The open reply shares its panel verbs and forwarding-warning opener with the reader. */
 interface ReplyVerbs {
   readonly verbs: readonly PanelVerb[] | null;
   readonly publish: (verbs: readonly PanelVerb[] | null) => void;
+  readonly forwardOpener: RefObject<HTMLElement | null>;
 }
 const VerbsContext = createContext<ReplyVerbs | null>(null);
 
@@ -27,7 +37,8 @@ export function WriteAbove({
   children: ReactNode;
 }) {
   const [verbs, publish] = useState<readonly PanelVerb[] | null>(null);
-  const said = useMemo(() => ({ verbs, publish }), [verbs]);
+  const forwardOpener = useRef<HTMLElement | null>(null);
+  const said = useMemo(() => ({ verbs, publish, forwardOpener }), [verbs]);
   return (
     <WritingContext.Provider value={writing}>
       <BesideContext.Provider value={beside}>
@@ -35,6 +46,10 @@ export function WriteAbove({
       </BesideContext.Provider>
     </WritingContext.Provider>
   );
+}
+
+export function useForwardOpener(): RefObject<HTMLElement | null> {
+  return useVerbsChannel().forwardOpener;
 }
 
 function useVerbsChannel(): ReplyVerbs {

@@ -47,6 +47,16 @@ async function search(page: Page) {
   await row(page, 1).waitFor();
 }
 
+it.each([1_440, 390])("shows offline dotted typo suggestions at %i pixels", (width) => inBrowser(async (page) => {
+  await page.context().setOffline(true);
+  await field(page).fill("/usr/bi");
+  await row(page, 1).waitFor();
+  await field(page).fill("billing.example");
+  await row(page, 1).waitFor();
+  await field(page).fill("billiing.example");
+  await page.locator('[data-hit="sample-1"][data-similar="hit"]').waitFor();
+}, "?punctuation=1#/search", width));
+
 async function open(page: Page, n: number) {
   await row(page, n).click();
   await expect.poll(() => hash(page)).toMatch(new RegExp(`/m/sample-${n}(?:\\?|$)`));
@@ -298,6 +308,22 @@ it("leaves the Ohbox scroll position alone", () => inBrowser(async (page) => {
   await page.getByRole("navigation", { name: "Places", exact: true }).getByRole("button", { name: /^Ohbox/ }).click();
   await expect.poll(() => ohbox.evaluate((el) => el.scrollTop)).toBe(before);
 }, "#/ohbox"));
+
+it.each([1440, 390])("keeps the sorted query on reload after browser Back at %i pixels", (width) =>
+  inBrowser(async (page) => {
+    await search(page);
+    await page.getByRole("button", { name: /^Sorted by / }).click();
+    await page.getByRole("menuitemradio", { name: "Mailbox", exact: true }).click();
+    await open(page, 2);
+    await page.goBack();
+    await expect.poll(() => hash(page)).toMatch(/^#\/search(?:\?|$)/);
+    expect(await field(page).inputValue()).toBe("glaze");
+    await page.reload();
+    await row(page, 2).waitFor();
+    expect(await field(page).inputValue()).toBe("glaze");
+    await page.getByRole("button", { name: "Sorted by Mailbox" }).waitFor();
+  }, "#/search", width),
+);
 
 it("restores the query and the reader from a Search link", () => inBrowser(async (page) => {
   await row(page, 2).waitFor();

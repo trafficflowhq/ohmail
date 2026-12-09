@@ -105,6 +105,8 @@ export interface Mail {
   mailboxLabel?: string;
   mailbox?: Address;
   unread: boolean;
+  /** A filing after the last read (`landsOnFiledIn`) takes the reading line. */
+  filedIn?: true;
   rationale?: string;
   trackerNote?: string;
   amount?: string;

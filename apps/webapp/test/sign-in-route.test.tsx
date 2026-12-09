@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
+import { SESSION_MINTED_KEY } from "../app/session-refresh";
 import messages from "../messages/en.json";
 
 /**
@@ -24,9 +25,10 @@ const logins: Array<{ email: string; password: string }> = [];
 /** An account that never finished its second factor: the server answers it with the enrollment session. */
 const ENROLLING = "enrolling@example.test";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: () => {}, replace: () => {} }),
-}));
+let sessionAccount: string | null = null;
+const accountFor = (email: string) => email === "mila@example.test" ? "account-a" : "account-b";
+const router = { push: vi.fn(), replace: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 vi.mock("../app/api-client", () => ({
   apiConfigured: () => true,
@@ -35,16 +37,18 @@ vi.mock("../app/api-client", () => ({
   messageOf: (e: unknown) => (e as { message?: string }).message ?? String(e),
   auth: {
     session: async () => {
-      throw new Error("no session");
+      if (sessionAccount === null) throw new Error("no session");
+      return { scope: "full", user: { accountId: sessionAccount } };
     },
     // A password answered by a challenge: an authenticator, recovery codes, and a passkey this browser cannot use.
     login: async (body: { email: string; password: string }) => {
       logins.push(body);
       if (body.email === ENROLLING) return { status: "enrollment" };
-      return { status: "twofa_required", loginToken: "tok", methods: ["totp", "recovery_code", "webauthn"] };
+      return { status: "twofa_required", loginToken: "tok", accountId: accountFor(body.email), methods: ["totp", "recovery_code", "webauthn"] };
     },
     totpVerify: async (body: unknown) => {
       verified.push({ how: "totp", body });
+      sessionAccount = accountFor(logins.at(-1)!.email);
     },
     recoveryVerify: async (body: unknown) => {
       verified.push({ how: "recovery", body });
@@ -59,6 +63,10 @@ let roots: Root[] = [];
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   verified.length = 0;
+  sessionAccount = null;
+  router.push.mockClear();
+  router.replace.mockClear();
+  document.cookie = "tf_owner=; Path=/; Max-Age=0";
   logins.length = 0;
   Element.prototype.animate ??= () => ({ cancel() {} }) as unknown as Animation;
 });
@@ -71,6 +79,7 @@ afterEach(async () => {
   }
   roots = [];
   document.body.innerHTML = "";
+  window.history.replaceState(null, "", "/");
   vi.restoreAllMocks();
 });
 
@@ -120,9 +129,9 @@ const button = (c: HTMLElement, name: string): HTMLButtonElement | undefined =>
   [...c.querySelectorAll("button")].find((b) => b.textContent?.startsWith(name));
 
 /** Signs in with a password, to the code step. */
-async function toCode(c: HTMLElement): Promise<HTMLInputElement> {
+async function toCode(c: HTMLElement, email = "mila@example.test"): Promise<HTMLInputElement> {
   await waitFor(() => blank(c, L.emailLabel) !== null, "the password step");
-  await type(blank(c, L.emailLabel)!, "mila@example.test");
+  await type(blank(c, L.emailLabel)!, email);
   await type(blank(c, L.passwordLabel)!, "Correct horse battery");
   await submit(c);
   await waitFor(() => c.querySelector<HTMLInputElement>("#login-code") !== null, "the code step");
@@ -130,6 +139,32 @@ async function toCode(c: HTMLElement): Promise<HTMLInputElement> {
 }
 
 describe("/login draws the sign-in's page over its ceremony", () => {
+  it("reconciles a parallel password sign-in only when the same account finishes", async () => {
+    window.history.replaceState(null, "", "/login#/settings/account");
+    const pending = await mount();
+    await toCode(pending);
+    const other = await mount();
+    const otherCode = await toCode(other, "another@example.test");
+    await type(otherCode, "123456");
+    await submit(other);
+    const notify = () => act(async () => {
+      window.dispatchEvent(new StorageEvent("storage", { key: SESSION_MINTED_KEY, newValue: "minted" }));
+    });
+    await notify();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(pending.querySelector("#login-code")).not.toBeNull();
+
+    sessionAccount = null;
+    const same = await mount();
+    const sameCode = await toCode(same);
+    await type(sameCode, "123456");
+    await submit(same);
+    await notify();
+    expect(router.replace.mock.calls).toEqual([["/#/settings/account"]]);
+    expect(pending.querySelector("#login-code")).toBeNull();
+    expect(verified).toHaveLength(2);
+  });
+
   it("the password step: the heading the journeys find, the two blanks by their names, ids and fill names", async () => {
     const c = await mount();
     await waitFor(() => blank(c, L.emailLabel) !== null, "the password step");

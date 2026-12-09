@@ -4,7 +4,6 @@ import {
   standaloneHere,
 } from "../src/engine/organizer-session";
 import type { ClaimHereOutcome, StandaloneEngine } from "../src/engine/standalone-door";
-import { organizerStripOf } from "../src/ui/organizer-strip";
 import {
   claimChipLabel, claimHere, claimNoteLine, mayStartHere, pressSaidLine, pressSaidOf, readingAtConnectLine,
   readingAtConnectNow,
@@ -108,19 +107,6 @@ describe("a never-consented reader's card follows the look", () => {
   const NAME = "ohmail on omarchy";
   const PRE_CONSENT = { organizing: false, heldBy: NAME, reason: null, releaseRequestedAt: null, claimed: false };
 
-  it("a look reading `held` names the holder, and Start is not offered", () => {
-    expect(holdStandaloneDoor(door({ ...PRE_CONSENT, holderState: "held" }))).toBe(true);
-    const here = standaloneHere()!;
-    expect(here.heldBy, "the look's holder never reached the card").toEqual({
-      name: NAME, standDownReason: null, holderState: "held",
-    });
-    const claim = claimHere(here);
-    expect(claim).toEqual({ k: "theirs", name: NAME, kind: "unknown" });
-    expect(claimChipLabel(claim)).toBe(EN.phoneStateReader(NAME));
-    expect(claimNoteLine(claim, "android")).toBe(EN.phoneStateReaderWhy(NAME));
-    expect(mayStartHere(claim), "Start was offered over a mailbox a laptop organizes").toBe(false);
-    expect(organizerStripOf(claim, { stoppedHere: true, late: false, os: "android" })?.start).toBe(false);
-  });
 
   it.each([
     ["none", "the look found no claim"],

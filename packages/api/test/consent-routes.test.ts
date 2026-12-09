@@ -889,7 +889,7 @@ describe("the onboarding-consent routes", () => {
     expect(over.status).toBe(413);
   });
 
-  it("PATCH /consent/settings stores the interface language, and the DEFAULT stores NULL", async () => {
+  it("PATCH /consent/settings stores the interface language, including explicit English", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedAccount(db, FIXED_NOW);
 
@@ -911,21 +911,17 @@ describe("the onboarding-consent routes", () => {
     expect((await (await H(req("GET", "/consent", { bearer: s.token }), deps)).json()).locale)
       .toBe("de");
 
-    // ASKING FOR ENGLISH IS ASKING FOR THE DEFAULT, and the default is never stored.
     const en = await H(req("PATCH", "/consent/settings", {
       bearer: s.token, body: JSON.stringify({ locale: "en" }),
     }), deps);
-    expect(await en.json(), "the echo must be the STORED value, not the argument")
-      .toEqual({ locale: null });
+    expect(await en.json()).toEqual({ locale: "en" });
     const [afterEn] = await db.select().from(accountSettings)
       .where(eq(accountSettings.accountId, s.accountId));
-    expect(afterEn!.locale,
-      "asking for the default stored 'en', so the account now OVERRIDES every device").toBeNull();
+    expect(afterEn!.locale).toBe("en");
+    expect((await (await H(req("GET", "/consent", { bearer: s.token }), deps)).json()).locale)
+      .toBe("en");
 
-    // An explicit null is the same request said the other way, and is legal.
-    await H(req("PATCH", "/consent/settings", {
-      bearer: s.token, body: JSON.stringify({ locale: "de" }),
-    }), deps);
+    // Clearing the preference leaves the device's language in use.
     const cleared = await H(req("PATCH", "/consent/settings", {
       bearer: s.token, body: JSON.stringify({ locale: null }),
     }), deps);

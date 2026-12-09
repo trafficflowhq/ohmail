@@ -7,9 +7,14 @@
  */
 import type { CalendarPort } from "@ohmail/app-logic/calendar";
 import {
-  CANNOT, NONE, screeningVia,
+  autoFiledVia, CANNOT, draftReplyVia, folderSummaryVia, gapLettersVia, imagePipeVia, junkVia, NONE,
+  organizerNoticeVia, screeningVia, seedReviewVia, trashVia,
   type DeviceNotifications, type FrameSupplies, type HostContract, type HostSignals,
 } from "@ohmail/app/host";
+import { browserLinkOut } from "@ohmail/app/host/browser";
+import type { FileShell } from "@ohmail/app-logic/reader/attachments";
+import { liveBodyVia } from "@ohmail/app-logic/reading/live-body";
+import { olderBodyVia } from "./engine-package";
 import { consentVia } from "@ohmail/app-logic/consent/consent-wire";
 import type { ShellSetting } from "../../src/shell/bridge-kinds";
 import { accountFetch } from "./account-fetch";
@@ -36,11 +41,14 @@ export interface PhoneSupplies {
   /** Native's sign-out ceremony. Never the page's own: the credential is not the page's. */
   readonly signOut: () => Promise<void>;
   readonly notifications: DeviceNotifications;
+  /** Native's own saving of a letter's file (`file-shell.ts`): the bytes go from the door to the system's picker. */
+  readonly files?: FileShell;
   readonly calendar?: CalendarPort;
   /** What every shell hands the frame: the places it mounts, the address, the window, the look, the way back. */
   readonly frame: FrameSupplies;
   /** The page's existing scoped transport, to the phone's own engine or its paired server. */
   readonly mailFetch?: ReturnType<typeof bridgeFetch>;
+  readonly confirmReplyWords?: (storageKey: string) => Promise<boolean>;
   readonly accountFetch?: ReturnType<typeof accountFetch>;
   readonly mailboxWires?: Pick<HostContract["wires"], "mailboxes" | "connect">;
   readonly search?: HostContract["capabilities"]["searchBy"];
@@ -64,6 +72,21 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
   const calendar = has.frame.calendar !== NONE;
   const settings = mailboxWires !== undefined || calendar;
   const managesAccount = settings && (setting === "managed" || setting === "selfHosted");
+  /*
+   * A paired phone's pictures come through its server's own proxy (`GET /img`, the hosted door's gate), or the paired
+   * desktop's engine. The phone's own engine fetches none in this release: no gate of the server's stands on the phone.
+   */
+  const pictures = mailFetch !== undefined && !own;
+  // A paired phone drafts through its server's or its desktop's model; its own engine carries none.
+  const draftReply = mailFetch && !own
+    ? {
+        ...draftReplyVia(mailFetch, () => true, setting === "desktopHost" ? "noModelHost" : undefined, {
+          recoverStored: true,
+          fromText: setting !== "desktopHost",
+        }),
+        confirmReplyWords: has.confirmReplyWords,
+      }
+    : NONE;
   return {
     engine,
     session: {
@@ -86,10 +109,23 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
       access: NONE,
     },
     wires: {
-      organizerNotice: NONE, gapLetters: NONE, liveBody: NONE, away: accountFetch ? phoneAwayWire(accountFetch) : NONE, profileImport: NONE,
+      organizerNotice: mailFetch ? organizerNoticeVia(mailFetch) : NONE,
+      gapLetters: mailFetch ? gapLettersVia(mailFetch) : NONE,
+      liveBody: mailFetch ? liveBodyVia(mailFetch) : NONE,
+      away: accountFetch ? phoneAwayWire(accountFetch) : NONE, profileImport: NONE,
       consent: mailFetch ? consentVia(mailFetch) : NONE,
-      images: NONE, olderBody: NONE, junk: NONE, trash: NONE, suggest: NONE, draftReply: NONE, firstRun: NONE,
-      screening: mailFetch ? screeningVia(mailFetch) : NONE, autoFiled: NONE, seedReview: NONE, folderSummary: NONE, ownModelAutoSuggest: NONE,
+      images: pictures ? imagePipeVia(mailFetch) : NONE,
+      olderBody: mailFetch ? olderBodyVia(mailFetch) : NONE,
+      junk: mailFetch ? junkVia(mailFetch) : NONE,
+      trash: mailFetch ? trashVia(mailFetch) : NONE,
+      suggest: NONE,
+      draftReply,
+      firstRun: NONE,
+      screening: mailFetch ? screeningVia(mailFetch) : NONE,
+      autoFiled: mailFetch ? autoFiledVia(mailFetch) : NONE,
+      seedReview: mailFetch ? seedReviewVia(mailFetch) : NONE,
+      folderSummary: mailFetch ? folderSummaryVia(mailFetch) : NONE,
+      ownModelAutoSuggest: NONE,
       connect: mailboxWires?.connect ?? NONE, mailboxes: mailboxWires?.mailboxes ?? NONE,
       calendar: has.calendar ?? NONE,
     },
@@ -102,7 +138,7 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
         : setting === "desktopHost" ? facts.serverName ? { host: facts.serverName } : CANNOT.awayRunsOn
         : own ? "thisPhone" : "service",
       rulesMarked: true,
-      imagesFrom: CANNOT.imagesFrom,
+      imagesFrom: !pictures ? CANNOT.imagesFrom : setting === "desktopHost" ? "computer" : "service",
       unsubscribeFrom: setting === "managed" || setting === "selfHosted" ? "service" : "computer",
       foldersStorable: mailboxWires !== undefined && mailFetch !== undefined,
       suggest: CANNOT.suggest,
@@ -147,9 +183,10 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
       notifications: has.notifications,
       badge: NONE,
       language: NONE,
-      openLink: NONE,
+      // Called inside the person's press: the web view's own window door holds it and asks before it leaves.
+      openLink: (href: string) => browserLinkOut(window)(href),
       pickFile: NONE,
-      saveFile: NONE,
+      saveFile: !calendarOnly && has.files ? has.files : NONE,
       defaultMail: NONE,
       address: has.frame.address,
       window: has.frame.window,

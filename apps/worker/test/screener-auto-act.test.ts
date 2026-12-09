@@ -1,3 +1,4 @@
+import { readScreenerAdvice } from "@trafficflow/db";
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -109,6 +110,11 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
   async function suggest(
     w: World, messageId: string, destination: string, confidence: number, reason: string | null = "none",
   ): Promise<void> {
+    if (reason === "impersonation") {
+      await db.update(messages).set({
+        fromName: "PostFinance", subject: "Your payment method expired",
+      }).where(eq(messages.id, messageId));
+    }
     await db.insert(routingDecisions).values({
       accountId: w.accountId, messageId,
       inputProvenance: SCREENER_SUGGESTION_PROVENANCE,
@@ -449,15 +455,16 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     expect(deltas.map((d) => d.op)).toContain("update");
   });
 
-  it("(g) a denying plan on a marked sender still files", async () => {
+  it("(g) a denying plan on an urgent marked letter files that letter alone", async () => {
     const w = await newWorld();
     await settingsRow(w);
     const sender = "postfinance-alerts@gmail.test";
     const m = await marked(w, sender, "PostFinance");
-    await suggest(w, m, SPAM, 0.97);
+    await suggest(w, m, SPAM, 0.97, "impersonation");
     const r = await screenerAutoActPass(db, { accountId: w.accountId, consent: GIVEN });
-    expect(r).toMatchObject({ filed: 1 });
+    expect(r).toMatchObject({ filed: 0, kept: 1, failed: 0 });
     expect(await desiredOf(m)).toBe(SPAM);
+    expect(await accountRules(w)).toEqual([]);
   });
 
   // ══════════════════════════════════════════════════════════════════════════════════════════
@@ -638,32 +645,28 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     expect(await accountRules(w)).toEqual([]);
   });
 
-  it.each(["none", "impersonation"] as const)("checks each unconfirmed neighbour before promoting confirmed advice (%s)", async (reason) => {
+  it.each(["none", "non-urgent claim", "impersonation"] as const)("checks each unconfirmed neighbour before promoting confirmed advice (%s)", async (reason) => {
     const w = await newWorld();
     await settingsRow(w);
     const sender = "help@letters.example";
     const advised = await held(w, sender);
     const neighbours = [await heldWithVerdict(w, sender, null), await heldWithVerdict(w, sender, "unavailable")];
-    if (reason === "impersonation") {
+    if (reason !== "none") {
       // Ingest's identity check runs on each letter's own display name before the act.
-      for (const id of neighbours) await db.update(messages).set({ fromName: "PostFinance" }).where(eq(messages.id, id));
+      for (const id of neighbours) await db.update(messages).set({
+        fromName: "PostFinance",
+        subject: reason === "impersonation" ? "Your payment method expired" : "Our latest newsletter",
+      }).where(eq(messages.id, id));
     }
     await suggest(w, advised, SPAM, 0.95);
     expect(await act(w)).toMatchObject({ filed: 0, kept: 1, unconfirmedDenies: 1, failed: 0 });
     expect(await desiredOf(advised)).toBe(SCREENER);
     expect(await accountRules(w)).toEqual([]);
-    for (const id of neighbours) expect(await desiredOf(id)).toBe(reason === "none" ? SCREENER : SPAM);
-    const second = await act(w);
-    if (reason === "none") {
-      expect(second).toMatchObject({ filed: 0, kept: 1, failed: 0 });
-      for (const id of neighbours) expect(await desiredOf(id)).toBe(SCREENER);
-      expect(await movedIds(w)).toEqual([]);
-      expect(await accountRules(w)).toEqual([]);
-    } else {
-      expect(second).toMatchObject({ filed: 1, unconfirmedDenies: 0, failed: 0 });
-      expect(await desiredOf(advised)).toBe(SPAM);
-      expect(await accountRules(w)).toMatchObject([{ kind: "sender", match: sender, destination: SPAM, provenance: "promoted" }]);
-    }
+    for (const id of neighbours) expect(await desiredOf(id)).toBe(SCREENER);
+    expect(await act(w)).toMatchObject({ filed: 0, kept: 1, unconfirmedDenies: 1, failed: 0 });
+    for (const id of neighbours) expect(await desiredOf(id)).toBe(SCREENER);
+    expect(await movedIds(w)).toEqual([]);
+    expect(await accountRules(w)).toEqual([]);
   });
 
   it("MUTATION-WATCH (j): a letter filed with no rule is listed under Filed automatically, and put back it is never filed again", async () => {
@@ -894,7 +897,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     expect(await accountSignals(w), "the act taught a pattern from the crowd's cap").toEqual([]);
     expect(r).toMatchObject({ examined: 3, filed: 0, kept: 3, failed: 0, crowdDenies: 3, unconfirmedDenies: 0 });
     // Why: each row says the crowd capped it.
-    for (const id of advised) expect((await storedFor(id)).senderReason).toBe("campaign");
+    for (const id of advised) expect(readScreenerAdvice((await storedFor(id)).senderReason).senderReason).toBe("campaign");
 
     // Each filing is listed under Filed automatically, and Put back returns it for good.
     expect((await autoFiledSummary(db, w.accountId)).items.map((i) => [i.messageId, i.to]).sort())
@@ -925,7 +928,11 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
     ];
     expect(await buy(w, answering({ destination: SPAM, confidence: 0.95, rationale: "bulk", spam: true })))
       .toMatchObject({ bought: 3 });
-    for (const id of letters) expect(await storedFor(id)).toMatchObject({ destination: SPAM, senderReason: "none" });
+    for (const id of letters) {
+      const stored = await storedFor(id);
+      expect(stored.destination).toBe(SPAM);
+      expect(readScreenerAdvice(stored.senderReason).senderReason).toBe("none");
+    }
     const r = await act(w);
     for (const id of letters) expect(await desiredOf(id)).toBe(SPAM);
     expect((await accountRules(w)).map((x) => [x.match, x.destination, x.provenance, x.enabled]).sort()).toEqual([
@@ -953,7 +960,7 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
   });
 
   for (const [reason, rules] of [
-    ["none", 1], ["impersonation", 1], ["brand_mismatch", 1],
+    ["none", 1], ["impersonation", 0], ["brand_mismatch", 1],
     ["campaign", 0], ["auth_fail", 0], ["correspondent", 0], [null, 0], ["no_such_reason", 0],
   ] as const) {
     it(`(k) a confident deny on a confirmed letter, stored under ${String(reason)}, ${rules ? "writes the sender's rule" : "files that letter alone"}`, async () => {
@@ -1175,7 +1182,10 @@ describe("plannedDecision — advice becomes the decision a press would make, or
   const plan = (
     destination: string, confidence: number | null, authVerdict: string | null = "pass", senderReason: string | null = "none",
     letInList = false, personalized = false,
-  ) => plannedDecision("who@x.test", { id: "s1", messageId: "m1", destination, confidence, authVerdict, senderReason, personalized }, bars, letInList);
+  ) => plannedDecision("who@x.test", {
+    id: "s1", messageId: "m1", destination, confidence, authVerdict, senderReason, personalized,
+    ...(senderReason === "impersonation" ? { fromName: "PostFinance", subject: "Your payment method expired" } : {}),
+  }, bars, letInList);
 
   it("the advice is confirmed only when its letter's provider said pass", () => {
     expect(plan(SPAM, 0.95)).toMatchObject({ decision: "no", confirmed: true });
@@ -1187,7 +1197,8 @@ describe("plannedDecision — advice becomes the decision a press would make, or
 
   it("a deny stands as a rule only on a confirmed letter and a reason about that letter", () => {
     for (const reason of ["none", "impersonation", "brand_mismatch"]) {
-      expect(plan(SPAM, 0.95, "pass", reason), reason).toMatchObject({ decision: "no", standing: true });
+      expect(plan(SPAM, 0.95, "pass", reason), reason)
+        .toMatchObject({ decision: "no", standing: reason !== "impersonation" });
       const result = plan(SPAM, 0.95, "unavailable", reason);
       if (reason === "impersonation") expect(result, reason).toMatchObject({ decision: "no", standing: false });
       else expect(result, reason).toBeNull();

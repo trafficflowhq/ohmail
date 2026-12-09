@@ -11,14 +11,13 @@ import { WATCHED_FOLDERS, type ImapCursor } from "../../src/adapters/imap-types.
  *  1. **Tagging.** Creates out of the resolved Sent folder carry `ownAuthored`; creates out of
  *     every other folder do not. That flag is what turns the whole routing pipeline off for
  *     outbound mail, so a leak into INBOX would silently stop screening the user's inbound mail.
- *  2. **The history bound.** A first scan reads the newest N by sequence number and no more, so
- *     a fifteen-year Sent folder cannot be copied into the database.
- *  3. **The watermark.** After the first drain the folder is read from its persisted `uidNext`
- *     forward, with an explicit `uid >= watermark` filter. Both halves are load-bearing and
- *     both are mutation-tested below: without the watermark, `own_copy`'s deliberate
- *     write-nothing means every self-CC'd message's BODY is re-fetched on every cycle for
- *     ever; without the filter, IMAP's reversed-range rule re-serves the newest sent message
- *     on every poll of every idle mailbox.
+ *  2. **The whole folder.** Sent is read like every other watched folder: every UID it holds is
+ *     enumerated and every one the known-set lacks is a create. It used to be bounded to the
+ *     newest 2 000 behind a UID watermark; Sent now imports the full folder, so a
+ *     mailbox imported under that bound reads its older sent letters on the next pass.
+ *  3. **Nothing is fetched twice.** A Sent UID the known-set holds is never a create. `own_copy`
+ *     records its instance now (`pipeline.ts`), so a twin of a letter we hold joins the
+ *     known-set after one read, exactly as in INBOX.
  *
  * A fake client rather than GreenMail on purpose: these are claims about which IMAP RANGES are
  * issued and how often, and only a recording fake can answer "exactly once across two cycles".
@@ -114,10 +113,10 @@ function emptyCursor(): ImapCursor {
   return { folders };
 }
 
-function adapterFor(client: unknown, sentHistoryMessages?: number) {
+function adapterFor(client: unknown) {
   return new ImapAdapter(
     { host: "x", port: 0, secure: false, auth: { user: "u", pass: "p" } },
-    { client, ...(sentHistoryMessages !== undefined ? { sentHistoryMessages } : {}) },
+    { client },
   );
 }
 
@@ -149,28 +148,46 @@ describe("ImapAdapter.changesSince — the Sent folder (fake client)", () => {
     expect(fake.calls.some((c) => c.path === "Sent")).toBe(false);
   });
 
-  it("the FIRST scan reads only the newest N of Sent, by sequence number", async () => {
-    // 12 messages in Sent, a history depth of 3: only uids 60,70,80 are eligible, and the
-    // enumeration itself must be the bounded one (`10:*`, not `1:*`) — the per-cycle cost, not
-    // just the ingest, is what `DEFAULT_SENT_HISTORY_MESSAGES` bounds.
+  it("the FIRST scan reads the WHOLE Sent folder, not its newest letters", async () => {
+    // This replaces the old assertion that a first scan read only the newest N (2 000 in
+    // production) by sequence number. That assertion encoded the old policy; the rule now is
+    // every sent letter. Mutation: restore the newest-N enumeration and this reads [60, 70, 80].
     const sentUids = [5, 6, 7, 8, 9, 20, 21, 22, 30, 60, 70, 80];
     const fake = makeFakeClient({ sentUids });
-    const adapter = adapterFor(fake, 3);
+    const adapter = adapterFor(fake);
     await adapter.connect();
 
     const batch = await adapter.changesSince(emptyCursor());
 
     const sentCreates = batch.creates.filter((c) => c.locator.folder === "Sent").map((c) => parseRef(c.locator.ref).uid);
-    expect(sentCreates.sort((a, b) => a - b)).toEqual([60, 70, 80]);
-    const enumerate = fake.calls.find((c) => c.path === "Sent" && !(c.query as { source?: boolean; size?: boolean }).source && !(c.query as { size?: boolean }).size);
-    expect(enumerate!.range).toBe("10:*");   // exists(12) - 3 + 1
-    expect(fake.bodyFetches.filter((b) => b.path === "Sent").map((b) => b.uid).sort((a, b) => a - b)).toEqual([60, 70, 80]);
+    expect(sentCreates.sort((a, b) => a - b)).toEqual(sentUids);
+    expect(fake.bodyFetches.filter((b) => b.path === "Sent").map((b) => b.uid).sort((a, b) => a - b)).toEqual(sentUids);
   });
 
-  it("the watermark makes a Sent UID that produced NO row cost exactly one body fetch, ever", async () => {
-    // The `own_copy` shape: this Sent UID is the twin of a message already stored in INBOX, so
-    // `commitChange` deliberately writes nothing for it and it NEVER joins the known-set. Under
-    // a plain known-set diff it would be "unknown" on every cycle for the life of the account.
+  it("a mailbox imported under the old 2 000 bound reads its OLDER sent letters, and only those", async () => {
+    // The cursor exactly as the bound left it: the newest letters known, the watermark at the top
+    // of the folder, the older letters never read. They are creates now; the known ones are not
+    // fetched again. Mutation: put back the create floor at the watermark and this reads [].
+    const fake = makeFakeClient({ sentUids: [3, 4, 80, 85, 90] });
+    const adapter = adapterFor(fake);
+    await adapter.connect();
+
+    const cursor = emptyCursor();
+    cursor.folders["Sent"] = {
+      uidValidity: "100", uidNext: 91, highestModseq: "0",
+      known: [{ uid: 80, messageId: "u80@x" }, { uid: 85, messageId: "u85@x" }, { uid: 90, messageId: "u90@x" }],
+    };
+    const batch = await adapter.changesSince(cursor);
+
+    expect(batch.creates.filter((c) => c.locator.folder === "Sent").map((c) => parseRef(c.locator.ref).uid).sort((a, b) => a - b))
+      .toEqual([3, 4]);
+    expect(fake.bodyFetches.filter((b) => b.path === "Sent").map((b) => b.uid).sort((a, b) => a - b)).toEqual([3, 4]);
+    expect(batch.deletes.filter((d) => d.locator.folder === "Sent")).toEqual([]);
+  });
+
+  it("a Sent folder whose every letter is known fetches no body, cycle after cycle", async () => {
+    // The steady state. A Sent UID that produced a row (or an `own_copy` instance) is known, so the
+    // known-set diff names no create and no body crosses the wire.
     const fake = makeFakeClient({ sentUids: [80] });
     const adapter = adapterFor(fake);
     await adapter.connect();
@@ -178,46 +195,18 @@ describe("ImapAdapter.changesSince — the Sent folder (fake client)", () => {
     const first = await adapter.changesSince(emptyCursor());
     expect(fake.bodyFetches.filter((b) => b.path === "Sent")).toHaveLength(1);
 
-    // Cycle two, with the cursor the worker persisted and an EMPTY known-set for Sent — exactly
-    // what `buildCursor` rebuilds when the ingest stored no row.
     const next = emptyCursor();
     const c = first.newCursor.folders["Sent"]!;
-    next.folders["Sent"] = { ...c, known: [] };
+    next.folders["Sent"] = { ...c, known: [{ uid: 80, messageId: "u80@x" }] };
+    await adapter.changesSince(next);
     await adapter.changesSince(next);
 
-    // Mutation: delete the `enumerateUidsFrom` branch (fall back to the known-set diff) and
-    // this reads 2 — and 3 on the next cycle, and so on for ever. Observed:
-    //   AssertionError: expected [ { path: 'Sent', uid: 80 }, { path: 'Sent', uid: 80 } ]
-    //   to have a length of 1 but got 2
     expect(fake.bodyFetches.filter((b) => b.path === "Sent")).toHaveLength(1);
   });
 
-  it("filters `uid >= watermark`, because IMAP reverses a range whose start is past the end", async () => {
-    const fake = makeFakeClient({ sentUids: [80] });
-    const adapter = adapterFor(fake);
-    await adapter.connect();
-
-    const first = await adapter.changesSince(emptyCursor());
-    const c = first.newCursor.folders["Sent"]!;
-    expect(c.uidNext).toBe(81);
-
-    const next = emptyCursor();
-    next.folders["Sent"] = { ...c, known: [] };
-    const second = await adapter.changesSince(next);
-
-    // The fake serves `81:*` the way a real server does — by returning uid 80. Remove the
-    // `if (m.uid >= fromUid)` filter in `enumerateUidsFrom` and this reads 1. Observed:
-    //   AssertionError: expected 1 to be +0
-    expect(second.creates.filter((x) => x.locator.folder === "Sent")).toHaveLength(0);
-  });
-
-  it("does not report a Sent message as DELETED merely because this pass did not enumerate it", async () => {
-    // A first scan that has not published a watermark reads the newest N only. A remembered UID
-    // below that window was not asked about, so its absence is silence, not an expunge.
-    // Mutation: drop the `uid < enumFloorUid` guard in the deletes loop and this reports 100:5,
-    // a message the server still holds.
+  it("a held Sent letter still on the server is not reported deleted", async () => {
     const fake = makeFakeClient({ sentUids: [5, 6, 7, 8] });
-    const adapter = adapterFor(fake, 2);
+    const adapter = adapterFor(fake);
     await adapter.connect();
 
     const cursor = emptyCursor();
@@ -227,10 +216,9 @@ describe("ImapAdapter.changesSince — the Sent folder (fake client)", () => {
     expect(batch.deletes.filter((d) => d.locator.folder === "Sent")).toEqual([]);
   });
 
-  it("reports a Sent message deleted on the server even though its UID is behind the watermark", async () => {
-    // A reply deleted from Sent in another mail app stayed in History and Search.
-    // The watermark only bounds what is FETCHED; the known Sent UIDs are asked for too, so an
-    // absent one is an expunge. Mutation: enumerate Sent from the watermark again and this is [].
+  it("reports a Sent message deleted on the server, wherever its UID sits", async () => {
+    // A reply deleted from Sent in another mail app stayed in History and Search. The whole folder
+    // is enumerated, so an absent known UID is an expunge.
     const fake = makeFakeClient({ sentUids: [90] });
     const adapter = adapterFor(fake);
     await adapter.connect();
@@ -240,28 +228,6 @@ describe("ImapAdapter.changesSince — the Sent folder (fake client)", () => {
     const batch = await adapter.changesSince(cursor);
 
     expect(batch.deletes.filter((d) => d.locator.folder === "Sent").map((d) => d.locator.ref)).toEqual(["100:80"]);
-    // One enumeration, from the oldest remembered Sent UID — not the whole folder.
-    const enumerate = fake.calls.filter((c) => c.path === "Sent"
-      && !(c.query as { source?: boolean }).source && !(c.query as { size?: boolean }).size);
-    expect(enumerate.map((c) => c.range)).toEqual(["80:*"]);
-  });
-
-  it("an unknown Sent UID behind the watermark is never fetched: the delete scan is not a create scan", async () => {
-    // 85 sits between the oldest known UID and the watermark and produced no row (the history
-    // bound or a skip already recorded elsewhere). Widening the enumeration for deletes must not
-    // make it a create, or its body is fetched on every cycle. Mutation: drop the create floor.
-    const fake = makeFakeClient({ sentUids: [80, 85, 90] });
-    const adapter = adapterFor(fake);
-    await adapter.connect();
-
-    const cursor = emptyCursor();
-    cursor.folders["Sent"] = { uidValidity: "100", uidNext: 91, highestModseq: "0", known: [{ uid: 80, messageId: "u80@x" }] };
-    const batch = await adapter.changesSince(cursor);
-
-    expect(batch.creates.filter((c) => c.locator.folder === "Sent")).toEqual([]);
-    expect(fake.bodyFetches.filter((b) => b.path === "Sent")).toEqual([]);
-    expect(batch.deletes.filter((d) => d.locator.folder === "Sent")).toEqual([]);
-    expect(batch.newCursor.folders["Sent"]!.uidNext).toBe(91);
   });
 
   it("positive control: an INBOX message deleted on the server is reported, as before", async () => {

@@ -39,6 +39,7 @@ export function useTagsLive(args: PlaceLiveArgs, own: TagsLiveOwn): TagsModel {
   const cx = { press, t: own.words, tags: feed.tags };
   const model = useTagsList({
     ...feed.list,
+    walk: { ...feed.list.walk, replacePreview: (id) => args.commands.open(id, "replace") },
     arrival: args.route.sub === null ? "rest" : "first",
     tags: feed.tags,
     messages,

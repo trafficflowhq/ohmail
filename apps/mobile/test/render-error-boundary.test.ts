@@ -71,7 +71,7 @@ describe("what the line carries", () => {
     const props = { subject: "the whole body of a message", to: address };
     const fromObject = describeCaught(props, undefined);
     expect(fromObject).toEqual({ errorClass: "Object", errorText: "[object]", frame: null });
-    const line = renderErrorLine("reader", fromObject);
+    const line = renderErrorLine("shell", fromObject);
     expect(line).not.toContain("subject");
     expect(line).not.toContain("props");
     expect(describeCaught("a thrown string", undefined).errorClass).toBe("String");
@@ -82,7 +82,7 @@ describe("what the line carries", () => {
 
   it("is the engine's shape: ts, level, service, event, then exactly the payload keys", () => {
     const now = () => new Date("2026-09-22T05:00:00.000Z");
-    const line = renderErrorLine("reader", describeCaught(new RangeError("too deep"), REACT18_STACK), now);
+    const line = renderErrorLine("shell", describeCaught(new RangeError("too deep"), REACT18_STACK), now);
     const parsed = JSON.parse(line) as Record<string, unknown>;
     expect(Object.keys(parsed)).toEqual(["ts", "level", "service", "event", "surface", "errorClass", "errorText", "frame"]);
     expect(parsed).toMatchObject({
@@ -90,7 +90,7 @@ describe("what the line carries", () => {
       level: "error",
       service: RENDER_ERROR_SERVICE,
       event: RENDER_ERROR_EVENT,
-      surface: "reader",
+      surface: "shell",
       errorClass: "RangeError",
       errorText: "too deep",
       frame: "GlassActionBar",
@@ -101,9 +101,9 @@ describe("what the line carries", () => {
 
   it("reaches the sink exactly once", () => {
     const lines: string[] = [];
-    noteRenderError("composer", new Error("once"), REACT18_STACK, (l) => lines.push(l));
+    noteRenderError("shell", new Error("once"), REACT18_STACK, (l) => lines.push(l));
     expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0])).toMatchObject({ event: RENDER_ERROR_EVENT, surface: "composer", errorClass: "Error" });
+    expect(JSON.parse(lines[0])).toMatchObject({ event: RENDER_ERROR_EVENT, surface: "shell", errorClass: "Error" });
   });
 });
 
@@ -112,7 +112,7 @@ describe("what the line carries", () => {
 function boundary(sink: (l: string) => void) {
   const fallbacks: FallbackProps[] = [];
   const b = new ErrorBoundary({
-    surface: "reader",
+    surface: "shell",
     children: "the guarded child",
     renderFallback: (p) => { fallbacks.push(p); return "the fallback"; },
     sink,
@@ -138,7 +138,7 @@ describe("the class, driven as functions", () => {
     b.state = { failed: true, generation: 0 };
     expect(b.render()).toBe("the fallback");
     expect(fallbacks).toHaveLength(1);
-    expect(fallbacks[0].surface).toBe("reader");
+    expect(fallbacks[0].surface).toBe("shell");
     expect(fallbacks[0].onRetry).toBe(b.retry);
   });
 
@@ -147,7 +147,7 @@ describe("the class, driven as functions", () => {
     const { b } = boundary((l) => lines.push(l));
     b.componentDidCatch(new TypeError("boom"), { componentStack: REACT19_STACK });
     expect(lines).toHaveLength(1);
-    expect(JSON.parse(lines[0])).toMatchObject({ surface: "reader", errorClass: "TypeError", errorText: "boom", frame: "GlassActionBar" });
+    expect(JSON.parse(lines[0])).toMatchObject({ surface: "shell", errorClass: "TypeError", errorText: "boom", frame: "GlassActionBar" });
   });
 
   it("Retry clears the failure and moves the key — the remount", () => {
@@ -186,9 +186,9 @@ describe("the copy", () => {
         }
       }
       setActiveLocale("de");
-      expect(surfaceLabel("reader")).toBe(DECKS.de.renderErrorSurfaceReader);
+      expect(surfaceLabel("shell")).toBe(DECKS.de.renderErrorSurfaceShell);
       setActiveLocale("en");
-      expect(surfaceLabel("reader")).toBe(DECKS.en.renderErrorSurfaceReader);
+      expect(surfaceLabel("shell")).toBe(DECKS.en.renderErrorSurfaceShell);
     } finally {
       resetLocaleRegisterForTests();
     }
@@ -285,7 +285,7 @@ function findAll(sf: ts.SourceFile, pick: (n: ts.Node) => boolean): ts.Node[] {
 describe("the census: every surface stands under a boundary", () => {
   it("the route rule refuses the fixtures it exists for, and admits the shape the tree uses", () => {
     const admit = `import { SurfaceBoundary } from "../src/ui/ErrorBoundary";
-export default function AScreen() { useLocale(); return (<SurfaceBoundary surface="away"><Gated><ABody /></Gated></SurfaceBoundary>); }
+export default function AScreen() { useLocale(); return (<SurfaceBoundary surface="shell"><Gated><ABody /></Gated></SurfaceBoundary>); }
 function ABody() { return <View />; }`;
     expect(routeVerdict(parse("a.tsx", admit))).toBeNull();
     const bare = `export default function AScreen() { return (<Gated><ABody /></Gated>); }`;
@@ -294,15 +294,16 @@ function ABody() { return <View />; }`;
     expect(routeVerdict(parse("a.tsx", unknown))).toContain('unknown surface "kitchen"');
     const dynamic = `export default function AScreen() { return <SurfaceBoundary surface={s}><A /></SurfaceBoundary>; }`;
     expect(routeVerdict(parse("a.tsx", dynamic))).toContain("names no surface");
-    const twoReturns = `export default function AScreen() { if (x) return <Redirect href="/" />; return <SurfaceBoundary surface="away"><A /></SurfaceBoundary>; }`;
+    const twoReturns = `export default function AScreen() { if (x) return <Redirect href="/" />; return <SurfaceBoundary surface="shell"><A /></SurfaceBoundary>; }`;
     expect(routeVerdict(parse("a.tsx", twoReturns))).toContain("rooted at <Redirect>");
-    const none = `export function AScreen() { return <SurfaceBoundary surface="away"><A /></SurfaceBoundary>; }`;
+    const none = `export function AScreen() { return <SurfaceBoundary surface="shell"><A /></SurfaceBoundary>; }`;
     expect(routeVerdict(parse("a.tsx", none))).toBe("no default export function");
   });
 
   it("every route file's default export is rooted at a SurfaceBoundary naming a known surface", () => {
     const files = routeFiles();
-    expect(files.length, "the route census parsed nothing").toBeGreaterThanOrEqual(20);
+    /* Three routes since the shared views took the mail: the root, the shell and the door. */
+    expect(files.length, "the route census parsed nothing").toBeGreaterThanOrEqual(3);
     const offenders: string[] = [];
     for (const f of files) {
       const why = routeVerdict(parse(f));
@@ -311,69 +312,17 @@ function ABody() { return <View />; }`;
     expect(offenders).toEqual([]);
   });
 
-  it("the shell root wraps the navigator, and the toast stays outside to keep drawing", () => {
+  it("the shell root wraps the navigator", () => {
     const sf = parse(path.join(APP, "app", "_layout.tsx"));
     const shells = findAll(sf, (n) => tagOf(n) === "SurfaceBoundary" && attr(n, "surface") === "shell");
     expect(shells).toHaveLength(1);
     const stacks = findAll(sf, (n) => tagOf(n) === "Stack");
     expect(stacks.length).toBeGreaterThanOrEqual(1);
     for (const s of stacks) expect(ancestorsTagged(s, "SurfaceBoundary")).toHaveLength(1);
-    const toasts = findAll(sf, (n) => tagOf(n) === "Toast");
-    expect(toasts).toHaveLength(1);
-    expect(ancestorsTagged(toasts[0], "SurfaceBoundary")).toHaveLength(0);
   });
 
-  it("the one renderDetail slot sits under the reader's boundary, keyed on the selection", () => {
-    /* One slot on every posture since the pair became one tree (the reader no longer renders in a
-       second, full-window branch that a fold swapped it into). */
-    const sf = parse(path.join(APP, "src", "ui", "list-detail.tsx"));
-    const calls = findAll(sf, (n) => ts.isCallExpression(n) && n.expression.getText() === "renderDetail");
-    expect(calls).toHaveLength(1);
-    for (const c of calls) {
-      const b = ancestorsTagged(c, "SurfaceBoundary");
-      expect(b.length, c.getText()).toBeGreaterThanOrEqual(1);
-      expect(attr(b[0], "surface")).toBe("reader");
-      const hasKey = (ts.isJsxElement(b[0]) ? b[0].openingElement.attributes : (b[0] as ts.JsxSelfClosingElement).attributes)
-        .properties.some((p) => ts.isJsxAttribute(p) && p.name.getText() === "key");
-      expect(hasKey, "the reader boundary is keyed on the open selection").toBe(true);
-    }
-  });
 
-  it("the composer sheet sits under the composer's boundary, in the sheet frame", () => {
-    const sf = parse(path.join(APP, "src", "ui", "MessageActions.tsx"));
-    const sheets = findAll(sf, (n) => tagOf(n) === "ComposeSheet");
-    expect(sheets).toHaveLength(1);
-    const b = ancestorsTagged(sheets[0], "SurfaceBoundary");
-    expect(b).toHaveLength(1);
-    expect(attr(b[0], "surface")).toBe("composer");
-    expect(attr(b[0], "frame")).toBe("sheet");
-  });
 
-  it("the development trigger is reached only through the __DEV__ door", () => {
-    const door = path.join(APP, "src", "dev", "render-error-trigger-door.ts");
-    const sf = parse(door);
-    const requires = findAll(sf, (n) => ts.isCallExpression(n) && n.expression.getText() === "require");
-    expect(requires).toHaveLength(1);
-    let guard: ts.IfStatement | null = null;
-    for (let p: ts.Node | undefined = requires[0].parent; p; p = p.parent) if (ts.isIfStatement(p)) { guard = p; break; }
-    expect(guard, "the require stands in no if statement").not.toBeNull();
-    const cond = (guard as ts.IfStatement).expression;
-    const bare = findAll(cond as unknown as ts.SourceFile, (n) => ts.isIdentifier(n) && n.text === "__DEV__"
-      && !(n.parent && ts.isPropertyAccessExpression(n.parent) && n.parent.name === n));
-    expect(bare.length, "the guard reads the bare __DEV__ identifier Metro inlines").toBeGreaterThanOrEqual(1);
-    // Nobody else imports the trigger module: the reader route imports the DOOR.
-    const all = [...walkFiles(path.join(APP, "src")), ...walkFiles(path.join(APP, "app")),
-      ...fs.readdirSync(path.join(APP, "src", "dev")).map((f) => path.join(APP, "src", "dev", f))]
-      .filter((f) => /\.tsx?$/.test(f));
-    const importers: string[] = [];
-    for (const f of new Set(all)) {
-      const text = fs.readFileSync(f, "utf8");
-      if (/render-error-trigger"/.test(text) && path.resolve(f) !== path.resolve(door)) importers.push(path.relative(APP, f));
-    }
-    expect(importers).toEqual([]);
-    const reader = fs.readFileSync(path.join(APP, "app", "message", "[id].tsx"), "utf8");
-    expect(reader).toContain('from "../../src/dev/render-error-trigger-door"');
-  });
 
   it("the closed set of surfaces is what the routes use", () => {
     const used = new Set<string>();
@@ -384,7 +333,7 @@ function ABody() { return <View />; }`;
       }
     }
     for (const s of used) expect(SURFACES as readonly string[]).toContain(s);
-    const unused = (SURFACES as readonly Surface[]).filter((s) => !used.has(s) && !["shell", "composer"].includes(s));
+    const unused = (SURFACES as readonly Surface[]).filter((s) => !used.has(s) && !["shell"].includes(s));
     expect(unused, "a surface named in the set but wrapped nowhere").toEqual([]);
   });
 });

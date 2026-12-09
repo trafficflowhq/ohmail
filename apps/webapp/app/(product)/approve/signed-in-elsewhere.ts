@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * A SIGN-IN IN ANOTHER TAB OF THIS BROWSER, heard by a tab that still keeps an approval's way back.
+ * A sign-in in another tab of this browser, heard by a tab waiting for a session.
  * Every session mint stamps `SESSION_MINTED_KEY` (`session-refresh.ts`), which every other tab hears
  * as a `storage` event; where that write was refused, the sign-in still rewrote `tf_owner`, read
  * again when this tab is looked at. Either is a nudge to ASK, never an answer: it carries no
@@ -23,14 +23,17 @@ function jarReading(): string {
  * Each nudge asks again on the confirm ladder, a newer one replacing the ask an older one began.
  * The stop ends the listening AND aborts the ask in flight, whose answer then acts on nothing.
  */
-export function whenSignedInElsewhere(onFull: () => void): () => void {
+export function whenSignedInElsewhere(
+  onFull: (accountId: string) => void,
+  { checkNow = false, noRefresh }: { checkNow?: boolean; noRefresh?: true } = {},
+): () => void {
   let seen = jarReading();
   let asking: AbortController | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const ask = async (ctl: AbortController, attempt: number): Promise<void> => {
-    const outcome = await resolveOwnerOutcome({ signal: ctl.signal }).catch(() => null);
+    const outcome = await resolveOwnerOutcome({ signal: ctl.signal, noRefresh }).catch(() => null);
     if (ctl.signal.aborted || outcome === null) return;
-    if (outcome.kind === "owner") { onFull(); return; }
+    if (outcome.kind === "owner") { onFull(outcome.accountId); return; }
     if (outcome.kind === "none" || attempt >= CONFIRM_ATTEMPTS) return;
     timer = setTimeout(() => void ask(ctl, attempt + 1), nextConfirmDelay(attempt, outcome.retryAfterMs));
   };
@@ -51,6 +54,7 @@ export function whenSignedInElsewhere(onFull: () => void): () => void {
   window.addEventListener("focus", onBack);
   window.addEventListener("pageshow", onBack);
   document.addEventListener("visibilitychange", onBack);
+  if (checkNow) nudge();
   return () => {
     window.removeEventListener("storage", onStorage);
     window.removeEventListener("focus", onBack);

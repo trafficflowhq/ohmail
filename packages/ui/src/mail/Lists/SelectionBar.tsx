@@ -1,4 +1,4 @@
-import { ActionPanel, type PanelVerb } from "../Reading/ActionPanel.js";
+import { ActionPanel, type ActionPanelProps, type PanelVerb } from "../Reading/ActionPanel.js";
 
 export interface SelectionBarProps {
   /** The toolbar's name. */
@@ -10,7 +10,7 @@ export interface SelectionBarProps {
   /** The verbs over the picked rows, in the app's order. */
   verbs: readonly PanelVerb[];
   /** What stands behind the bar: Delete. */
-  more?: { label: string; behind: boolean; expanded?: boolean; onPress?: () => void };
+  more?: ActionPanelProps["more"];
   keysShown?: boolean;
   /** How it stands before it has measured its room. */
   folded?: readonly string[];

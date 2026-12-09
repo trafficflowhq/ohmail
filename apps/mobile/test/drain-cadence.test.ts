@@ -7,7 +7,7 @@
  * arrival absent; dropping the re-arm after a settle fails the second-arrival case.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { MemoryMirrorStore, OhmailEngine, classifyWindowSyncFailure, lastCheckedAt } from "@ohmail/client-engine";
+import { MemoryMirrorStore, OhmailEngine, classifyWindowSyncFailure, createResurfaceWatch, lastCheckedAt } from "@ohmail/client-engine";
 import { bootEngine, type MobileEngineDeps } from "../src/engine/boot";
 import { SyncRunner, drainLine } from "../src/net/drain";
 import {
@@ -19,7 +19,6 @@ import { readFoldersEnabled } from "../src/net/consent";
 import { readMailboxes } from "../src/net/mailboxes";
 import type { ConnectedSession } from "../src/net/pairing";
 import { readScreenerQueue } from "../src/net/screener";
-import { FACTS_REREAD_MS, drainReads, readOnSentFolderAsk } from "../src/state/drain-reads";
 import { dto, listen, mailServer } from "./helpers/mail-server";
 import { sqlWorld } from "./helpers/pair-server";
 
@@ -130,60 +129,6 @@ function simClock() {
  * the drain read the world fires when the round settles (the queue every round; the mailboxes and
  * the consent answer when due), on the mirror's stamp and the clock.
  */
-async function idlePhone() {
-  const phone = await pairedPhone();
-  const clock = simClock();
-  const session = {
-    profile: { origin: phone.origin },
-    engine: phone.boot.engine,
-    store: phone.boot.store,
-    fetch: (url: string, init?: RequestInit) => globalThis.fetch(url, init),
-  } as unknown as ConnectedSession;
-  const reading = new Set<Promise<unknown>>();
-  const track = (p: Promise<unknown>): void => { reading.add(p); void p.finally(() => reading.delete(p)); };
-  const reads = drainReads({
-    rest: [() => track(readScreenerQueue(session))],
-    facts: [() => track(readMailboxes(session))],
-    consent: () => readFoldersEnabled(session),
-    engine: phone.boot.engine,
-    stamp: () => phone.boot.store.version(),
-    now: clock.now,
-  });
-  /** Where each round began in the server's request log. */
-  const starts: number[] = [];
-  const round = (): Promise<number> => {
-    starts.push(phone.fake.seen.length);
-    return phone.runner.request(phone.boot.engine).then(async () => {
-      track(reads());
-      return phone.runner.failures();
-    });
-  };
-  const landed = async (): Promise<void> => {
-    await phone.landed();
-    while (reading.size > 0) await Promise.all([...reading]);
-    await settle();
-  };
-  // The session's own reads before the cadence: at adoption, and as the adoption's drain settles
-  // (the queue page it asked the engine for moves the mirror once). Settled = a read moved nothing.
-  for (let i = 0, was = -1; i < 5 && was !== phone.boot.store.version(); i++) {
-    was = phone.boot.store.version();
-    track(reads());
-    await landed();
-  }
-  const route = (r: { method: string; url: string }): string => `${r.method} ${r.url}`;
-  /** Requests per route in each round so far. */
-  const perRound = (): Array<Record<string, number>> => starts.map((from, i) => {
-    const out: Record<string, number> = {};
-    for (const r of phone.fake.seen.slice(from, starts[i + 1] ?? phone.fake.seen.length)) out[route(r)] = (out[route(r)] ?? 0) + 1;
-    return out;
-  });
-  const asked = (key: string, from = 0): number => phone.fake.seen.slice(from).filter((r) => route(r) === key).length;
-  /** Run the cadence on the clock until `until`, letting each round land. */
-  const runTo = async (until: number): Promise<void> => {
-    while (clock.step(until)) await landed();
-  };
-  return { ...phone, clock, round, landed, perRound, asked, runTo };
-}
 
 const arrival = (id: string) => dto(id, { date: new Date().toISOString() });
 
@@ -316,83 +261,8 @@ describe("an idle foreground phone asks the server less, and a touch brings it b
     ]);
   });
 
-  it("an idle minute: at most one request per route per round, the consent not re-asked, rounds spacing out", async () => {
-    const phone = await idlePhone();
-    const app = lifecycle("active");
-    cleanups.push(keepDraining({
-      round: phone.round, lifecycle: app.source, timers: phone.clock.timers, clock: phone.clock.now,
-      changes: () => phone.boot.store.version(), activity: appActivity,
-    }));
-    const from = phone.fake.seen.length;
-    await phone.runTo(60_000);
-    const rounds = phone.perRound();
-    for (const [i, r] of rounds.entries()) {
-      for (const [key, n] of Object.entries(r)) expect(n, `round ${i} asked ${key} ${n} times`).toBe(1);
-    }
-    // 8 s, 16 s, 32 s: the fourth would be at 64 s. The 8 s cadence asked seven times.
-    expect(phone.asked("GET /sync", from)).toBe(3);
-    expect(phone.asked("GET /screener", from)).toBe(3);
-    // Once, at 32 s: the Ohbox's "Checked" line needs the mailboxes younger than 90 s.
-    expect(phone.asked("GET /mailboxes", from)).toBe(1);
-    expect(phone.asked("GET /consent", from), "an idle mirror re-asked the consent answer").toBe(0);
-    expect(phone.clock.next()).toBe(64_000 - 60_000);
-  });
 
-  it("a change shows within one round of a touch, where the idle spacing alone would not", async () => {
-    const phone = await idlePhone();
-    const app = lifecycle("active");
-    cleanups.push(keepDraining({
-      round: phone.round, lifecycle: app.source, timers: phone.clock.timers, clock: phone.clock.now,
-      changes: () => phone.boot.store.version(), activity: appActivity,
-    }));
-    await phone.runTo(64_000);
-    expect(phone.clock.next(), "the spacing did not reach the idle cap").toBe(IDLE_DRAIN_CAP_MS);
 
-    phone.fake.addMessage(arrival("m-touch"));
-    await phone.runTo(64_000 + FOREGROUND_DRAIN_MS);
-    expect(phone.has("m-touch"), "an idle round came early").toBe(false);
-    noteActivity();
-    expect(phone.clock.next(), "the touch did not end the idle spacing").toBe(FOREGROUND_DRAIN_MS);
-    const before = phone.fake.seen.length;
-    await phone.runTo(64_000 + 2 * FOREGROUND_DRAIN_MS);
-    expect(phone.has("m-touch"), "the change did not show within one round of the touch").toBe(true);
-    // The change moved the mirror: the facts are asked once, and the cadence stays at its pace.
-    expect(phone.asked("GET /consent", before)).toBe(1);
-    expect(phone.asked("GET /mailboxes", before)).toBe(1);
-    expect(phone.clock.next()).toBe(FOREGROUND_DRAIN_MS);
-    // A touch at the plain cadence moves nothing.
-    noteActivity();
-    expect(phone.clock.next()).toBe(FOREGROUND_DRAIN_MS);
-  });
-
-  it("the Ohbox's Checked line holds through an idle five minutes; the consent answer keeps its minutes", async () => {
-    const clock = simClock();
-    const asks = { rounds: 0, mailboxes: 0, consent: 0 };
-    let readAt: number | null = null;
-    const reads = drainReads({
-      rest: [],
-      facts: [() => { asks.mailboxes += 1; readAt = clock.now(); }],
-      consent: async () => { asks.consent += 1; return { on: false }; },
-      engine: { refreshScreenerWaiting: async () => undefined, refreshUnscreened: async () => undefined },
-      stamp: () => 1,
-      now: clock.now,
-    });
-    await reads();
-    const app = lifecycle("active");
-    cleanups.push(keepDraining({
-      round: async () => { asks.rounds += 1; await reads(); return 0; },
-      lifecycle: app.source, timers: clock.timers, clock: clock.now, changes: () => 1, activity: appActivity,
-    }));
-    const rows = [{ status: "connected", lastSyncAt: new Date(0).toISOString() }];
-    const lapsed: number[] = [];
-    for (let s = 1; s <= FACTS_REREAD_MS / 1000; s++) {
-      while (clock.step(s * 1000)) await settle();
-      if (lastCheckedAt(rows, readAt, clock.now()) === null) lapsed.push(s);
-    }
-    expect(lapsed, "the Checked line lapsed at these seconds").toEqual([]);
-    // Rounds at 8, 16, 32, 64, 124, 184 and 244 s; the mailboxes from 32 s on, one per round.
-    expect(asks).toEqual({ rounds: 7, mailboxes: 6, consent: 1 });
-  });
 
   it("the standalone phone keeps the plain cadence: no server to spare, and its organizer files on its own timer", async () => {
     const ticks = async (standalone: boolean): Promise<number[]> => {
@@ -409,63 +279,6 @@ describe("an idle foreground phone asks the server less, and a touch brings it b
     };
     expect(await ticks(true)).toEqual([8, 16, 24, 32, 40, 48, 56]);
     expect(await ticks(false)).toEqual([8, 16, 32]);
-  });
-
-  it("coming back to the front resets the spacing as well", async () => {
-    const phone = await idlePhone();
-    const app = lifecycle("active");
-    cleanups.push(keepDraining({
-      round: phone.round, lifecycle: app.source, timers: phone.clock.timers, clock: phone.clock.now,
-      changes: () => phone.boot.store.version(),
-    }));
-    await phone.runTo(64_000);
-    app.move("background");
-    app.move("active");
-    await phone.landed();
-    expect(phone.clock.next()).toBe(FOREGROUND_DRAIN_MS);
-  });
-});
-
-describe("a sent copy in a folder the phone does not know as Sent asks the mailboxes at once", () => {
-  async function sendAndLand(folder: string): Promise<number> {
-    const at = "2026-11-05T09:14:00.000Z";
-    const theirs = {
-      id: "theirs", accountId: "a", mailboxId: "mb", threadId: "t", messageIdHeader: "theirs@x.test", subject: "Q3 plan",
-      from: { name: "Ben", address: "ben@x.test" }, to: [{ name: null, address: "me@x.test" }], cc: [], date: at,
-      folder: "INBOX", snippet: "", unread: false, hasAttachments: false, attachmentCount: 0,
-      sensitivity: { sensitive: false, category: null, no_ai: false, no_forward: false, no_kb: false, priority: false },
-      triage: null, labels: [], remoteContent: "none", updatedAt: at,
-    };
-    const pages: unknown[][] = [[{ type: "message", op: "create", id: "theirs", seq: 1, updatedAt: at, entity: theirs }]];
-    const engine = new OhmailEngine({
-      store: new MemoryMirrorStore(), now: () => new Date(at),
-      adapter: {
-        sync: async () => ({ changes: { creates: pages.shift() ?? [], updates: [], moves: [], deletes: [] }, cursor: "c", hasMore: false, serverTime: at }),
-        mutate: async (m: { kind: string }) => (m.kind === "mail_send" ? { changes: [], seq: null, providerMessageId: "<minted@x.test>" } : { changes: [], seq: null }),
-        fetchBody: async () => null,
-      } as never,
-    });
-    await engine.start();
-    let facts = 0;
-    const reads = drainReads({ rest: [], facts: [() => { facts += 1; }], consent: async () => null, engine: engine as never, stamp: () => 1 });
-    await reads();
-    const off = readOnSentFolderAsk(engine, reads, () => { void reads(); });
-    await engine.mutate({ kind: "mail_send", inReplyTo: "theirs", body: "Gerne." } as never);
-    const before = facts;
-    pages.push([{ type: "message", op: "create", id: "real", seq: 2, updatedAt: at,
-      entity: { ...theirs, id: "real", folder, from: { name: null, address: "me@x.test" }, messageIdHeader: "minted@x.test" } }]);
-    await engine.syncOnce();
-    off();
-    engine.dispose();
-    return facts - before;
-  }
-
-  it("a copy landing in 'Envoyés' reads the mailboxes once, at once", async () => {
-    expect(await sendAndLand("Envoyés")).toBe(1);
-  });
-
-  it("control: a copy landing in Sent reads nothing extra", async () => {
-    expect(await sendAndLand("Sent")).toBe(0);
   });
 });
 
@@ -485,6 +298,7 @@ describe("an idle phone with a letter booked for a time", () => {
     const nine = w0 + 84_000;
     let wall = w0;
     let booked: number[] = [nine];
+    const watch = createResurfaceWatch();
     let stamp = 1;
     let flipAt: number | null = null;
     cleanups.push(keepDraining({
@@ -494,7 +308,8 @@ describe("an idle phone with a letter booked for a time", () => {
         if (flipAt === null && wall >= nine + 1) { flipAt = wall; booked = []; stamp += 1; }
         return 0;
       },
-      changes: () => stamp, booked: () => booked, wallClock: () => wall,
+      changes: () => stamp,
+      idleDelay: (spaced, every) => watch.delay(spaced, booked, wall, every),
     }));
     // The clock moves to the armed time, then the round runs.
     const turn = async (): Promise<void> => { wall += hand.pending()[0]!; hand.fireNext(); await settle(); };
@@ -511,9 +326,11 @@ describe("an idle phone with a letter booked for a time", () => {
   it("a phone with no booking keeps its rest", async () => {
     const hand = handClock();
     const app = lifecycle("active");
+    const watch = createResurfaceWatch();
     cleanups.push(keepDraining({
       lifecycle: app.source, timers: hand.timers, round: async () => 0,
-      changes: () => 1, booked: () => [], wallClock: () => Date.UTC(2026, 11, 7, 9, 0),
+      changes: () => 1,
+      idleDelay: (spaced, every) => watch.delay(spaced, [], Date.UTC(2026, 11, 7, 9, 0), every),
     }));
     for (let i = 0; i < 5; i++) { hand.fireNext(); await settle(); }
     expect(hand.pending()).toEqual([IDLE_DRAIN_CAP_MS]);

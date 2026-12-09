@@ -2513,7 +2513,7 @@ describe.skipIf(!AVAILABLE)("a press on a series, from the door to the server", 
           const waits = Object.hasOwn(WORD_PLAN, word) && WORD_PLAN[word as keyof typeof WORD_PLAN] === "retry";
           // A row reaches a second attempt only after one that ended unheard (a word that waits for time) or was cut: one of its
           // attempts may have landed, whatever its last word. On its only attempt, an answered word says nothing of it landed.
-          want[name] = word === "version_stale"
+          want[name] = word === "version_stale" || word === "answer_changed"
             // Refused for the copy it was made on: never retried.
             ? `409 calendar_write_left: k refused ${word} attempts=${attempts}, k:2 refused earlier_refused attempts=0`
             : `pending: k pending attempts=${attempts > 1 || waits || word === "expired" ? 1 : 0}, k:2 pending attempts=0`;

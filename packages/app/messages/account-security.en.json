@@ -1,5 +1,6 @@
 {
   "accountSecurity": {
+    "codesSuperseded": "These recovery codes are no longer current.",
     "setupQr": "Authenticator setup QR code",
     "notRead": "Not read",
     "notDone": "Not done",

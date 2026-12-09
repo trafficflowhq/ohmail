@@ -24,7 +24,7 @@ const DIRS = [`${ROOT}src`, `${ROOT}app`];
  * The one exception, named: `Button` ITSELF implements `disabled` by withholding the handler,
  * and `GlassActionBar` withholds it during the offscreen MEASURING pass, which no person sees.
  */
-const ALLOWED = ["src/ui/base.tsx", "src/ui/glass/GlassActionBar.tsx"];
+const ALLOWED = ["src/ui/base.tsx", ];
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -72,7 +72,8 @@ describe("a disarmed verb is disabled, not handler-less", () => {
   const files = DIRS.flatMap((d) => walk(d));
 
   it("the census reads both directories", () => {
-    expect(files.length).toBeGreaterThan(30);
+    /* The phone's own native files are few since the shared views took the mail: the floor is what they hold. */
+    expect(files.length).toBeGreaterThan(20);
     for (const d of DIRS) expect(files.some((f) => f.startsWith(d)), d).toBe(true);
   });
 

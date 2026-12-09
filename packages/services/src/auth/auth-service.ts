@@ -435,6 +435,11 @@ const invalidVerification = (): ServiceError => new ServiceError(
   "sign in and we will send you a fresh one.",
 );
 
+const livePasswordReset = (digest: string, now: Date) => and(
+  eq(loginTokens.tokenHash, digest), eq(loginTokens.purpose, PASSWORD_RESET_PURPOSE),
+  isNull(loginTokens.consumedAt), gt(loginTokens.expiresAt, now),
+);
+
 const invalidPasswordReset = (): ServiceError => new ServiceError(
   "invalid_token", 400, "This link has expired or was already used. Ask for a new one.",
 );
@@ -1248,21 +1253,26 @@ export class AuthService extends SessionLifecycle {
       }, this.deps.afterAnswer);
   }
 
-  /** Burn the link and replace the password together. A reset never establishes a session. */
-  async completePasswordReset(ctx: ServiceContext, b: { token?: unknown; password?: unknown }): Promise<void> {
-    const token = typeof b.token === "string" ? b.token.trim() : "";
+  /** Check that a reset can start without changing the link or credentials. */
+  async checkPasswordReset(ctx: ServiceContext, token: unknown): Promise<void> {
+    await this.findPasswordReset(ctx, token);
+  }
+
+  private async findPasswordReset(ctx: ServiceContext, input: unknown) {
+    const token = typeof input === "string" ? input.trim() : "";
     if (token.length === 0 || token.length > BINDING_KEY_MAX) throw invalidPasswordReset();
     const digest = hashToken(token);
-    const live = (now: Date) => and(
-      eq(loginTokens.tokenHash, digest), eq(loginTokens.purpose, PASSWORD_RESET_PURPOSE),
-      isNull(loginTokens.consumedAt), gt(loginTokens.expiresAt, now),
-    );
     const [row] = await bridgeTx(keyedCredentialDb(ctx, digest))
       .select({ userId: loginTokens.userId, accountId: loginTokens.accountId })
-      .from(loginTokens).where(live(ctx.now())).limit(1);
+      .from(loginTokens).where(livePasswordReset(digest, ctx.now())).limit(1);
     if (!row?.accountId || !row.userId) throw invalidPasswordReset();
-    const { accountId, userId } = row;
-    refuseCrossAccountCredential(ctx, accountId);
+    refuseCrossAccountCredential(ctx, row.accountId);
+    return { digest, accountId: row.accountId, userId: row.userId };
+  }
+
+  /** Burn the link and replace the password together. A reset never establishes a session. */
+  async completePasswordReset(ctx: ServiceContext, b: { token?: unknown; password?: unknown }): Promise<void> {
+    const { digest, accountId, userId } = await this.findPasswordReset(ctx, b.token);
     const subject = { ...credentialContext(ctx, accountId), sessionId: undefined };
     const passwordHash = await this.deps.passwordHasher.hash(requirePassword(b.password));
 
@@ -1271,7 +1281,7 @@ export class AuthService extends SessionLifecycle {
       await lockUserRow(tx, userId);
       const now = txCtx.now();
       const [burned] = await tx.update(loginTokens).set({ consumedAt: now })
-        .where(live(now)).returning({ id: loginTokens.id });
+        .where(livePasswordReset(digest, now)).returning({ id: loginTokens.id });
       if (!burned) throw invalidPasswordReset();
       const [swapped] = await tx.update(credentials).set({ passwordHash, algo: "scrypt", updatedAt: now })
         .where(eq(credentials.userId, userId)).returning({ id: credentials.id });
@@ -1374,7 +1384,7 @@ export class AuthService extends SessionLifecycle {
         purpose: "login",
         expiresAt: new Date(ctx.now().getTime() + this.cfg.loginTokenTtlMs),
       });
-      return { status: "twofa_required", loginToken: rawToken, methods };
+      return { status: "twofa_required", accountId: user.accountId, loginToken: rawToken, methods };
     }, { fence: { accountId: user.accountId, onErased: refusedSignIn } });
     if (!minted) {
       // What this sign-in checked is a wrong password now, and it is answered as one: counted (the
@@ -2701,17 +2711,17 @@ export class AuthService extends SessionLifecycle {
     const userId = this.requireUser(ctx);
     await this.requireStepUp(ctx);
     const codes: string[] = [];
+    const batchId = randomUUID();
     await this.inTransaction(ctx, async (txCtx) => {
       const db = asTx(txCtx);
       // Serializes regeneration per user. See the note above for why it is this row.
       await lockUserRow(db, userId);
       await this.holdCredentialSession(txCtx, userId);
-      if (ifMissing && await this.hasUnusedRecoveryCodes(db, userId)) {
+      if (ifMissing && (await this.unusedRecoveryGeneration(db, userId)) !== undefined) {
         throw new ServiceError("recovery_codes_exist", 409, "this account already has unused recovery codes");
       }
       // Regenerating invalidates the prior set.
       await db.delete(recoveryCodes).where(eq(recoveryCodes.userId, userId));
-      const batchId = randomUUID();
       const values = [] as Array<Omit<typeof recoveryCodes.$inferInsert, "accountId">>;
       for (let i = 0; i < 10; i++) {
         const code = `${rand4()}-${rand4()}-${rand4()}`;
@@ -2720,7 +2730,7 @@ export class AuthService extends SessionLifecycle {
       }
       await db.insert(recoveryCodes).values(values.map((v) => ({ ...v, accountId: accountOfUser(userId) })));
     }, { fence: { accountId: ctx.accountId } });
-    return { codes, generatedAt: ctx.now().toISOString() };
+    return { codes, generation: batchId, generatedAt: ctx.now().toISOString() };
   }
 
   /**
@@ -2740,15 +2750,15 @@ export class AuthService extends SessionLifecycle {
       .limit(1);
   }
 
-  private async hasUnusedRecoveryCodes(db: Tx, userId: string): Promise<boolean> {
-    const rows = await db.select({ id: recoveryCodes.id }).from(recoveryCodes)
+  private async unusedRecoveryGeneration(db: Tx, userId: string): Promise<string | undefined> {
+    const [row] = await db.select({ batchId: recoveryCodes.batchId }).from(recoveryCodes)
       .where(and(
         eq(recoveryCodes.userId, userId),
         eq(recoveryCodes.batchId, this.liveRecoveryBatch(db, userId)),
         isNull(recoveryCodes.usedAt),
       ))
       .limit(1);
-    return rows.length > 0;
+    return row?.batchId;
   }
 
   /**
@@ -3873,8 +3883,9 @@ export class AuthService extends SessionLifecycle {
       .where(eq(webauthnCredentials.userId, userId)).limit(1)).length > 0;
     const totp = (await db.select({ id: totpSecrets.id }).from(totpSecrets)
       .where(and(eq(totpSecrets.userId, userId), eq(totpSecrets.activated, true))).limit(1)).length > 0;
-    const rc = await this.hasUnusedRecoveryCodes(db, userId);
-    return { webauthn: wa, totp, recoveryCodes: rc };
+    const generation = await this.unusedRecoveryGeneration(db, userId);
+    return { webauthn: wa, totp, recoveryCodes: generation !== undefined,
+      ...(generation === undefined ? {} : { recoveryGeneration: generation }) };
   }
 
   protected override async audit(

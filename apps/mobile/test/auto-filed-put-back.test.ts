@@ -8,9 +8,6 @@ import { createServer, type Server } from "node:http";
 import { describe, expect, it } from "vitest";
 import { putBackAutoFiled, readAutoFiled, readImpersonationFiling, saveImpersonationFiling } from "../src/net/auto-filed";
 import type { ConnectedSession } from "../src/net/pairing";
-import { autoFiledSaid } from "../src/ui/auto-filed-said";
-import { impersonationWhy, newestSeen, unseenImpersonations } from "../src/ui/impersonation-notice";
-import { impersonationSeenStore, IMPERSONATION_SEEN_KEY } from "../src/state/impersonation-seen-store";
 import { DECKS } from "../src/copy";
 
 function server(answer: { get: number; getBody: unknown }) {
@@ -71,14 +68,6 @@ describe("the route pair", () => {
   });
 });
 
-describe("the sentence after a press", () => {
-  it("says where the mail goes, and names a request as a request", () => {
-    expect(autoFiledSaid({ k: "done", n: 2 })).toContain("2 messages go back to your Screener");
-    expect(autoFiledSaid({ k: "requested" })).toContain("install that organizes");
-    expect(autoFiledSaid(null)).toBeNull();
-    expect(DECKS.de.autoFiledPutBackDone(1)).toContain("1 Nachricht kommt");
-  });
-});
 
 /* A HELD IMPERSONATION FILED TO SPAM (owner, 2026-11-09): the Screener tab's line and the Settings switch. */
 describe("the impersonation filings and their switch", () => {
@@ -102,36 +91,7 @@ describe("the impersonation filings and their switch", () => {
     } finally { s.close(); }
   });
 
-  it("the line counts impersonations newer than this phone's mark, and OK records the newest", () => {
-    const older = { ...PHISH, messageId: "p0", filedAt: "2026-11-09T09:00:00.000Z" };
-    const other = { ...PHISH, messageId: "a1", why: null, brand: null };
-    expect(unseenImpersonations([PHISH, older, other], "").map((i) => i.messageId)).toEqual(["p1", "p0"]);
-    expect(unseenImpersonations([PHISH, older, other], older.filedAt).map((i) => i.messageId)).toEqual(["p1"]);
-    expect(newestSeen([older, PHISH], "")).toBe(PHISH.filedAt);
-    expect(newestSeen([], older.filedAt)).toBe(older.filedAt);
-    expect(impersonationWhy(PHISH)).toBe(
-      "This message claims to be from Metanet, but hosting-renewals.example isn't one of Metanet's addresses.");
-    expect(DECKS.de.impersonationFiled(2)).toBe("2 Nachrichten, die sich als Firma ausgaben, sind in Spam");
-    expect(DECKS.en.impersonationFiled(1)).toBe("1 letter that claimed to be a company went to Spam");
-  });
 
-  it("the mark is kept on this phone, and a late boot read never takes back a newer OK", async () => {
-    const kept = new Map<string, string>();
-    let release: (v: string | null) => void = () => {};
-    const kv = {
-      get: (k: string) => (k === IMPERSONATION_SEEN_KEY ? new Promise<string | null>((r) => { release = r; }) : Promise.resolve(null)),
-      set: async (k: string, v: string) => { kept.set(k, v); },
-      remove: async () => {},
-    };
-    const seen: string[] = [];
-    const store = impersonationSeenStore(kv, (iso) => seen.push(iso));
-    const boot = store.boot();
-    store.set(PHISH.filedAt);
-    release("2026-11-01T00:00:00.000Z");
-    await boot;
-    expect(seen).toEqual([PHISH.filedAt]);
-    expect(kept.get(IMPERSONATION_SEEN_KEY)).toBe(PHISH.filedAt);
-  });
 
   it("the switch reads and writes /account/screening, and a server without it answers null", async () => {
     let stored: boolean | undefined = true;

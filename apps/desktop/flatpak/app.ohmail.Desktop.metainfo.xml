@@ -78,6 +78,54 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.7" date="2026-12-09">
+      <description>
+        <ul>
+          <li>Invitations, device pairing, and password reset</li>
+          <li>Account settings and sign-in now pick up changes across tabs and browsers</li>
+          <li>Fixed</li>
+          <li>Attachment previews and draft files</li>
+          <li>Keep event drafts from letters separate</li>
+          <li>Clearer calendar proposal emails</li>
+          <li>Calendar navigation stays in place when dates change</li>
+          <li>Use the composer’s links, emoji, and sending controls with the keyboard</li>
+          <li>Clearer recipients and keyboard navigation in Write</li>
+          <li>Drafts and Undo work across reloads</li>
+          <li>Clearer writing and draft recovery</li>
+          <li>Imports bring in every sent letter, not only the most recent ones</li>
+          <li>Letters you let into the Ohbox open in place</li>
+          <li>Search and Junk respond better across large mailboxes</li>
+          <li>Clearer feedback for reminders and screening</li>
+          <li>See when a mailbox needs a fresh sign-in</li>
+          <li>Mailbox checks and first-sync progress</li>
+          <li>Phone account access during service interruptions</li>
+          <li>Phone account access during reconnects and updates</li>
+          <li>Phone account access and attachment previews</li>
+          <li>Keep standalone mail available in phone builds</li>
+          <li>Phone menus leave room for draft recovery</li>
+          <li>Phone navigation and Calendar notices respond reliably</li>
+          <li>The phone app shows mail in the same views as the web app on a phone</li>
+          <li>Clearer reader actions and recipient details</li>
+          <li>Keep your place in Search, Tags, and the reader</li>
+          <li>Keep your place while reading mail</li>
+          <li>Keep calendar edits and restored forwards across restarts</li>
+          <li>Reply controls stay reachable above the phone keyboard</li>
+          <li>Answer rescheduled Outlook meetings</li>
+          <li>The Screener keeps uncertain billing messages in review</li>
+          <li>The Screener leaves uncertain billing mail for you to review</li>
+          <li>The Screener catches more billing phishing</li>
+          <li>Keep billing warnings visible in accepted conversations</li>
+          <li>Keep the Screener updating on a phone</li>
+          <li>Keep replies to accepted conversations out of Spam</li>
+          <li>Replies return to the Screener when you take back a conversation’s acceptance</li>
+          <li>Replies in a conversation you accepted reach your Ohbox</li>
+          <li>Sent blind recipients work with new and upgraded phone databases</li>
+          <li>Announce a sealed message as read-only</li>
+          <li>Mailbox setup keeps your place and shows what comes next</li>
+          <li>New IMAP mailboxes import history without long pauses</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.6" date="2026-12-09">
       <description>
         <ul>
@@ -146,64 +194,6 @@
           <li>Ohbox follows moves made in another mail app</li>
           <li>Faster search in large mailboxes</li>
           <li>Write keeps drafts reachable after a send stops</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.2" date="2026-12-05">
-      <description>
-        <ul>
-          <li>Ask me again has a shortcut label</li>
-          <li>Open attachments up to the download limit</li>
-          <li>Keep ordinary letters out of Spam when importing profiles or learning filing rules</li>
-          <li>Calendar account repair keeps the selected default and opens the affected account</li>
-          <li>Signing out clears unsaved calendar events from the browser</li>
-          <li>Calendar files open as unsaved event proposals</li>
-          <li>Desktop calendar files stay within the size limit</li>
-          <li>Calendar returns to the invitation letter after a reload</li>
-          <li>Calendar reading resumes after a temporary provider failure</li>
-          <li>Calendar Undo stays clear of the phone event controls</li>
-          <li>Calendar events settle into place when saved</li>
-          <li>Choose start and end times in the calendar</li>
-          <li>A guide for connecting iCloud</li>
-          <li>Open mail provider help from desktop setup</li>
-          <li>Paper is the default look and first-run setup stays clear</li>
-          <li>Reveal nested folders when you navigate back to them</li>
-          <li>Folders work on every ohmail door</li>
-          <li>Update saved forwards when their original mailbox is erased</li>
-          <li>Forward sends finish instead of staying stuck</li>
-          <li>German account wording is consistent</li>
-          <li>Choose how to connect Gmail</li>
-          <li>Import large messages without downloading file attachments</li>
-          <li>Calendar invitations save Exchange updates reliably</li>
-          <li>Calendar actions stay within reach in long letters</li>
-          <li>Large messages load without downloading attachments</li>
-          <li>Keep mail links and calendar files associated on Linux</li>
-          <li>Use the standard timeout when renaming a local mailbox</li>
-          <li>Language choices and send status use the selected look</li>
-          <li>Cancel pending repaints when a mail view closes</li>
-          <li>Transactional mail uses the ohmail 2.0 design</li>
-          <li>Respect mailbox sign-out during credential repair</li>
-          <li>Keep mailbox status wording consistent</li>
-          <li>Finish an older offline send when its delivery is confirmed</li>
-          <li>The organizing notice respects your setup choice</li>
-          <li>Phone Ohbox stays quiet and current</li>
-          <li>Clearer free trial choice</li>
-          <li>Keep the waiting status visible when reopening a conversation</li>
-          <li>Reply drafts keep their conversation open</li>
-          <li>Undo follows the latest reply draft write</li>
-          <li>Keep the confirmed reply selected until its Sent copy arrives</li>
-          <li>Ask me again has a label in the Screener</li>
-          <li>The Screener keeps ordinary first-contact mail visible when provider authentication is unavailable</li>
-          <li>Safer, deeper Screener learning</li>
-          <li>Search can continue from an empty result at its limit</li>
-          <li>Search finds mail from automated senders</li>
-          <li>Mailbox passwords stay with their connection</li>
-          <li>New letters open in the Ohbox after Send</li>
-          <li>Keep the mailbox language when returning to a session</li>
-          <li>A signature cannot send an empty message</li>
-          <li>The reading marker follows the selected card immediately</li>
-          <li>Undo keeps a sender in Spam</li>
-          <li>Explain what widening the Screener window does</li>
         </ul>
       </description>
     </release>

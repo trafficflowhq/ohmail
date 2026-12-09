@@ -297,11 +297,12 @@ describe("the suite workflow", () => {
   });
 
   it.each([
-    ["12", "self-hosted", "", true],
-    ["11", "self-hosted", "", false],
-    ["12", "github-hosted", "", false],
-    ["12", "self-hosted", "test/selected.test.ts", false],
-  ] as const)("records resources for the full VM shard (shard %s, %s, selected files %s)", (shard, runner, files, diagnostic) => {
+    ["12", "a", "self-hosted", "", true],
+    ["12", "b", "self-hosted", "", true],
+    ["11", "", "self-hosted", "", false],
+    ["12", "b", "github-hosted", "", false],
+    ["12", "", "self-hosted", "test/selected.test.ts", false],
+  ] as const)("records resources for the full VM shard (shard %s, part %s, %s, selected files %s)", (shard, part, runner, files, diagnostic) => {
     const run = wf.jobs.suite.steps.find((s) => s.name?.startsWith("Test shard "))!.run!;
     const script = [
       'node() { printf "%s\\n" test/first.test.ts test/second.test.ts; }',
@@ -313,13 +314,13 @@ describe("the suite workflow", () => {
     ].join("\n");
     const output = execFileSync("bash", ["-c", script], {
       encoding: "utf8",
-      env: { ...process.env, SHARD: shard, RUNNER_ENVIRONMENT: runner, FILES: files },
+      env: { ...process.env, SHARD: shard, SHARD_PART: part, RUNNER_ENVIRONMENT: runner, FILES: files },
     });
     expect(output.includes("guest memory\n")).toBe(diagnostic);
     expect(output.includes("guest disk\n")).toBe(diagnostic);
     const args = output.split("\n").filter((line) => line.startsWith("arg=")).map((line) => line.slice(4));
     expect(args).toEqual([
-      "vitest", "run", "--reporter=default", "--reporter=json", `--outputFile=build/ci-suite-${shard}.json`,
+      "vitest", "run", "--reporter=default", "--reporter=json", `--outputFile=build/ci-suite-${shard}${part}.json`,
       ...(files ? [files] : ["test/first.test.ts", "test/second.test.ts"]),
     ]);
   });

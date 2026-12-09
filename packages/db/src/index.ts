@@ -42,6 +42,8 @@ export {
 } from "./gone-letter-headers.js";
 export { goneEverywhereWhere } from "./gone-everywhere.js";
 // A rule's `match` as SQL keys it, and whether it names a sender: ONE spelling for every reader.
+/** Who a rule or a removed rule already decides about: the review and the silent acceptance agree on it. */
+export { knownOrDecidedCorrespondents } from "./person-decided.js";
 export {
   ruleMatchKeySql, ruleNamesSenderSql, ruleSetNamesSenderSql, ruleCanNameDomainSql, sharedProviderAllowRefusal, SHARED_PROVIDER_DOMAINS, SharedProviderDomainError,
 } from "./rule-match-sql.js";
@@ -285,7 +287,8 @@ export {
   readPreferences, statePreference, adoptPreferences, type HeldPreferences, type StoredPreferences,
 } from "./preferences.js";
 export {
-  convergeRuleKey, writeRuleUnderKey, lockAccountRuleKeys, deleteRulesById, keptProvenance, endOwedWalk,
+  convergeRuleKey, writeRuleUnderKey, lockAccountRuleKeys, deleteRulesById, deleteUntouchedThreadAdmissionRule,
+  keptProvenance, endOwedWalk,
   isRefileRun, owesWholeWalk, pendingRefileFrom, refileOwed, isParkedFence, PARKED_FENCE_PREFIX,
   type ConvergedKey, type FoundRule, type KeyWriteResult, type RefileState, type RuleRowWrite,
 } from "./rule-key.js";
@@ -476,11 +479,13 @@ export {
   // The SENDER identity of a suggestion — the automatic path's entitlement, and the read that
   // shows a sender's advice whichever of their messages it was bought about. Same barrel and the
   // same closure rule: these name `messages` and `routing_decisions` and nothing else.
-  screenerSuggestedSenderExists, screenerSuggestionsBySender, hasScreenerSuggestionForSender,
+  screenerSuggestedSenderExists, screenerSuggestionsBySender, hasScreenerSuggestionForSender, pendingFilingSuggestionsForSender,
+  automaticThreadAdmissionRule, pendingAdviceAfterThreadAdmission,
   screenerSuggestionExhausted, screenerSuggestionRetryDue,
   recordScreenerSuggestionRetry, clearScreenerSuggestionRetries,
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS, SCREENER_SUGGESTION_FAILED,
   SCREENER_LEARNED_SUGGESTION_STATUS,
+  hasScreenerReason, readScreenerAdvice, type ScreenerAdviceSnapshot,
   type ScreenerSuggestionRow, type StoredSenderSuggestion,
 } from "./screener-suggestion.js";
 
@@ -505,7 +510,7 @@ export {
 
 /** The account's own addresses, read whole for the router's gate, and the one-time release of own mail it filed there. */
 export {
-  readOwnAddresses, readGoneMailboxIds, ruleKeyIsOwnAddress, releaseOwnMailAtGate, OWN_MAIL_RELEASE_BATCH, notFailedAuthSql,
+  readOwnAddresses, readHistoricalOwnAddresses, readGoneMailboxIds, ruleKeyIsOwnAddress, releaseOwnMailAtGate, OWN_MAIL_RELEASE_BATCH, notFailedAuthSql,
   OwnAddressesPerPass, type OwnMailboxRow,
 } from "./own-mail.js";
 

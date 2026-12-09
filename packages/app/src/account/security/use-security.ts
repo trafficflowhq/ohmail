@@ -48,7 +48,7 @@ export function useSecurity(door: SecurityDoor): SecurityModel {
           case "newCodes": {
             const made = await door.newCodes();
             if (!made.ok) return made;
-            step({ kind: "made", codes: made.value });
+            step({ kind: "made", ...made.value });
             await readAgain();
             return TAKEN;
           }
@@ -92,6 +92,26 @@ export function useSecurity(door: SecurityDoor): SecurityModel {
     };
   }, [door, send]);
 
+  const checkCodes = useCallback(
+    async (shown: SecurityModel["codes"]): Promise<boolean> => {
+      if (!alive.current || held.current.codes !== shown || shown.at !== "shown") return false;
+      const result = await door.read().catch(() => UNANSWERED);
+      if (!alive.current || held.current.codes !== shown || !result.ok) return false;
+      send({ kind: "read", answer: result });
+      const { recoveryCodes, recoveryGeneration } = result.value;
+      // Older servers omit the generation from both replies and confirm only that unused codes remain.
+      return (
+        recoveryCodes &&
+        recoveryGeneration === shown.generation &&
+        (recoveryGeneration === undefined || Boolean(recoveryGeneration))
+      );
+    },
+    [door, send],
+  );
+
   const ask = useMemo(() => gatedAsk(state.gate, send), [state.gate, send]);
-  return useMemo(() => securityModelOf(state, ask, send), [state, ask, send]);
+  return useMemo(
+    () => securityModelOf(state, ask, send, () => checkCodes(state.codes)),
+    [state, ask, send, checkCodes],
+  );
 }

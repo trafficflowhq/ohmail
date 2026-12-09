@@ -178,6 +178,8 @@ export default defineConfig({
       // clamped `sortAt`, whose device arm is the `timestamp_ms` round trip through this store's
       // own binder — the sidecar and the standalone phone ingest through exactly this dialect.
       "packages/services/test/ohbox-sort-instant.test.ts",
+      // When a move filed a letter into the Ohbox: a change-log read the device store answers too.
+      "packages/services/test/dto-filed-in-at-dialect.test.ts",
       // History's month rail by the reader's zone: the window arithmetic over `ts()` literals and a
       // VALUES table, which the phone's standalone engine serves from this store.
       "packages/services/test/history-timeline-zone.test.ts",
@@ -285,6 +287,7 @@ export default defineConfig({
       /* The Screener cutline probe's range on mail 0157's index, with no planner statistics. */
       "packages/db/test/sqlite-sender-date-index.test.ts",
       "packages/services/test/search-page-fused-date.test.ts",
+      "packages/services/test/search-arrival-date.test.ts",
       "packages/services/test/search-eszett-fold.test.ts",
       "packages/api/test/search.test.ts",
       "packages/api/test/search-date-bounds.test.ts",
@@ -405,14 +408,8 @@ export default defineConfig({
       // MAIL THAT ARRIVED WHILE THE PHONE WAS OFFLINE, filed on the server after the return — the
       // same rig and reasons as the three lines above, with a cable the file cuts and mends.
       "apps/sidecar/test/phone-offline-arrivals-filed.imap.test.ts",
-      // …and a send pressed during the outage, through the app's own client over that engine.
-      "apps/sidecar/test/phone-offline-send-waits.imap.test.ts",
-      // …and a send's late or accepted answer and a relaunch mid-send, one row per letter.
-      "apps/sidecar/test/phone-send-is-one-row.imap.test.ts",
       // …and an outgoing server's "not now" once: the press waits under its key and goes once.
       "apps/sidecar/test/phone-send-rearm.imap.test.ts",
-      // …and a forward kept as a draft, closed, reopened and sent as a forward.
-      "apps/sidecar/test/phone-forward-draft-is-a-forward.imap.test.ts",
       // …and a relaunch whose login is slow, through the app's own connect over that engine.
       "apps/sidecar/test/phone-relaunch-shows-its-mail.imap.test.ts",
       // A MAILBOX CARRYING ANOTHER INSTALL'S SETTINGS DOCUMENT, organized by the phone: the gate, the

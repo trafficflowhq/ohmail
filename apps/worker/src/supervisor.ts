@@ -202,6 +202,7 @@ export async function runWorkerSupervised(
       watchIdleCycle: stats !== undefined,
       hasAttachedMailbox: stats?.hasAttachedMailbox ?? false,
       quarantined: stats?.unserved.quarantined ?? 0,
+      awaitingSignIn: stats?.awaitingSignIn ?? 0,
       ...causes,
     };
   }
@@ -222,7 +223,7 @@ export async function runWorkerSupervised(
       const quarantined = stats?.quarantined ?? 0;
       const databaseFaultSince = stats?.databaseFaultSince ?? null;
       const unserved = stats?.unserved
-        ?? { total: 0, quarantined: 0, awaitingCredentials: 0, standDown: 0, leaseUnreadable: 0, unaccounted: 0 };
+        ?? { total: 0, quarantined: 0, awaitingCredentials: 0, awaitingSignIn: 0, standDown: 0, leaseUnreadable: 0, unaccounted: 0 };
       // THE VERDICT LIVES IN `health.ts` and not in this closure. It used to be one
       // expression here — `leader && expected > 0 && connected === 0 && quarantined > 0` — and
       // the two states it missed cost an eight-minute unannounced outage. A rule that decides
@@ -246,6 +247,7 @@ export async function runWorkerSupervised(
         accounts: stats?.accounts ?? 0,
         expected,
         quarantined,
+        awaitingSignIn: input.awaitingSignIn ?? 0,
         awaitingCredentials: stats?.awaitingCredentials ?? 0,
         truncated: stats?.truncated ?? 0,
         // Deliberately NOT in `evaluateHealth`'s input: a message the product cannot parse is not a

@@ -22,7 +22,7 @@ const letters = Array.from({ length: olderCase ? 6 : 48 }, (_, i) => letter(`sam
   subject: `Glaze sample ${i + 1}`,
   date: new Date(Date.UTC(2026, 10, olderCase && i === 2 ? 21 : 20, 19, olderCase && i === 1 ? -10 : -i)).toISOString(),
   from: { name: "Ben Arnold", address: "ben@studio.example" },
-  snippet: "Can we add the celadon to the next firing?",
+  snippet: options.has("punctuation") && i === 0 ? "Read /usr/bin or contact billing.example." : "Can we add the celadon to the next firing?",
   body: (
     "The celadon trials came out of the kiln this morning. Could we add another batch to the next firing?\n\n"
   ).repeat(options.has("long") ? 100 : 1).trimEnd(),

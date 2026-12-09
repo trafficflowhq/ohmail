@@ -38,30 +38,8 @@ describe("R5-05: a screen with no navigation drawn pays no rail", () => {
     expect(listNavClearance(phone, 90).bottom, "the dock's clearance once a mailbox is open").toBe(90);
   });
 
-  it("the root decides once, and the rail, every Screen and every list read that one decision", () => {
-    expect(code("app/_layout.tsx")).toMatch(/<NavDrawnContext\.Provider value=\{navDrawn\}>/);
-    const base = code("src/ui/base.tsx");
-    expect(base).toContain("screenRailClearance(plan, fills, inPane, useNavDrawn())");
-    expect(base).toContain("listNavClearance(plan, t.space.tabClearance, useNavDrawn())");
-    expect(code("src/ui/nav-rail.tsx")).toContain("if (!drawn) return null;");
-  });
 });
 
-describe("R5-06: the list heads wrap Mark all read instead of running it off the screen", () => {
-  it("the row wraps and the control keeps to the trailing edge, shrinking on a line of its own", () => {
-    const m = code("src/ui/MarkAllRead.tsx");
-    expect(m).toMatch(/VIEW_HEAD_ROW = \{ flexDirection: "row", alignItems: "center", flexWrap: "wrap"/);
-    expect(m).toMatch(/marginLeft: "auto",\s*flexShrink: 1,\s*maxWidth: "100%"/);
-  });
-
-  /* The head's row is `ViewHead`'s (wrapping on a tall window, rendered in list-head-one-line-at-compact-height). */
-  for (const route of ["app/(tabs)/index.tsx", "app/(tabs)/reads.tsx", "app/(tabs)/receipts.tsx"]) {
-    it(`${route}: the head is ViewHead, Mark all read its trailing control`, () => {
-      expect(code(route)).toMatch(/<ViewHead\s[\s\S]*?right=\{(?:t|theme)\.mail \? \([\s\S]*?<MailListMenu[\s\S]*?:\s*\(?\s*<MarkAllRead/);
-      expect(code("src/ui/MailListMenu.tsx")).toMatch(/unread > 0 \|\| fresh > 0[\s\S]*?<SheetRow label=\{Copy\.markAll\}[^\n]*onMarkAll\(\)/);
-    });
-  }
-});
 
 describe("R5-07: the toast keeps to the reading side of a book fold", () => {
   for (const [w, h] of [[674, 841], [718, 897], [580, 760]] as const) {
@@ -77,11 +55,6 @@ describe("R5-07: the toast keeps to the reading side of a book fold", () => {
     });
   }
 
-  it("the pill is placed by that span", () => {
-    const s = code("src/ui/chrome.tsx");
-    expect(s).toMatch(/const span = toastSpan\(\s*screenHingeClearance\(posture, scaffoldPlan\(posture,/);
-    expect(s).toMatch(/left: span\.left,\s*right: span\.right,/);
-  });
 });
 
 describe("R5-04: an iPad window clears its controls where the system says they end", () => {
@@ -182,17 +155,5 @@ describe("R5-02: the keyboard comes back once the redrawn dialog has input focus
     expect(ask, "asked again only while the window reads the keyboard as down").toMatch(/isVisible\(WindowInsets\.Type\.ime\(\)\) != true\) askForKeyboard\(view, attempt \+ 1\)/);
   });
 
-  it("every native door is called on the module, never read off it and called bare", () => {
-    expect(code("src/ui/keyboard-native.ts")).toContain("posture.showKeyboardWhenFocused(tag)");
-    const p = code("src/ui/posture/index.tsx");
-    expect(p).toContain("posture.getWindowControlsInset().then(");
-    expect(p).toContain("posture.refreshTextScale().then(");
-    for (const f of ["src/ui/keyboard-native.ts", "src/ui/posture/index.tsx"]) {
-      expect(code(f), f).not.toMatch(/const \w+ = (?:isPad \? )?nativePosture\(\)\?\.\w+(?: : undefined)?;/);
-    }
-  });
 
-  it("the composer asks for it after it gives the caret back", () => {
-    expect(code("src/ui/MessageActions.tsx")).toContain("useFocusKeeper(Date.now, showKeyboardWhenFocused)");
-  });
 });

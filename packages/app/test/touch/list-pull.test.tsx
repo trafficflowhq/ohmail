@@ -207,6 +207,20 @@ describe("a pull at a list place's top", () => {
     expect(world.ground.pulls).toBe(1);
   });
 
+  it("shows inline progress after the gesture mark reaches its cap and clears it when the check ends", () => {
+    vi.useFakeTimers();
+    const world = listWorld();
+    pullDown(world.row(), 150);
+    expect(mark()).not.toBeNull();
+    act(() => vi.advanceTimersByTime(PULL_HOLD_CAP_MS));
+    expect(mark()).toBeNull();
+    const list = within(world.scroller());
+    expect(list.getByRole("button", { name: frameEn.sync.pulling })).toBeTruthy();
+    expect(world.ground.pulls).toBe(1);
+    act(() => world.ground.finish());
+    expect(list.queryByRole("button", { name: frameEn.sync.pulling })).toBeNull();
+  });
+
   it("does not pull short of the mark, or from below the top", () => {
     const world = listWorld();
     pullDown(world.row(), 120);

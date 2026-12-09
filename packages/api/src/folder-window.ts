@@ -16,8 +16,8 @@ import type { ApiDeps } from "./deps.js";
  * A shared test reads every rule below through both doors.
  */
 
-/** One mailbox's cursor entry: the UIDVALIDITY the watermark belongs to, and the seq below. */
-export interface CursorEntry { v: string; s: number }
+/** One mailbox's watermark and epoch. Junk also records deferred and interrupted reads. */
+export interface CursorEntry { v: string; s: number; pending?: true; timedOut?: true }
 
 /**
  * How large a window cursor may be on the wire. The cursor is a caller-supplied base64 JSON
@@ -36,7 +36,7 @@ export const WINDOW_CURSOR_MAX_CHARS = 128 * 1024;
  * the user's own mail server.
  */
 export function parseWindowCursor(
-  raw: string | undefined, noun: string, maxChars: number = WINDOW_CURSOR_MAX_CHARS,
+  raw: string | undefined, noun: string, maxChars: number = WINDOW_CURSOR_MAX_CHARS, allowPending = false,
 ): Record<string, CursorEntry> {
   if (!raw) return {};
   if (raw.length > maxChars) {
@@ -48,12 +48,17 @@ export function parseWindowCursor(
     const out: Record<string, CursorEntry> = {};
     for (const [k, v] of Object.entries(parsed)) {
       if (!isUuid(k)) throw new Error("shape");
-      const e = v as { v?: unknown; s?: unknown };
+      const e = v as { v?: unknown; s?: unknown; pending?: unknown; timedOut?: unknown };
+      const pending = allowPending && e?.pending === true;
       if (typeof e?.v !== "string" || !/^[1-9][0-9]{0,9}$/.test(e.v) || Number(e.v) > IMAP_UINT32_MAX) {
         throw new Error("shape");
       }
-      if (typeof e?.s !== "number" || !Number.isInteger(e.s) || e.s <= 0) throw new Error("shape");
-      out[k] = { v: e.v, s: e.s };
+      if (typeof e?.s !== "number" || !Number.isInteger(e.s) || e.s < (pending ? 0 : 1)) throw new Error("shape");
+      out[k] = {
+        v: e.v, s: e.s,
+        ...(pending ? { pending: true } : {}),
+        ...(pending && e.timedOut === true ? { timedOut: true } : {}),
+      };
     }
     return out;
   } catch {
@@ -157,7 +162,7 @@ export interface TakenWindowRow { boxId: string; uidValidity: string; row: Folde
  * cursorless, and a folder recreated meanwhile serves its new-epoch top page with NO reset stated.
  */
 export function mergeWindowLanes(
-  pages: WindowLanePage[], before: Record<string, CursorEntry>,
+  pages: WindowLanePage[], before: Record<string, CursorEntry>, retainDrained = false,
 ): { taken: TakenWindowRow[]; nextBefore: Record<string, CursorEntry> } {
   const nextBefore: Record<string, CursorEntry> = {};
   const lanes = pages.map(({ boxId, page }) => ({
@@ -201,7 +206,7 @@ export function mergeWindowLanes(
       nextBefore[lane.boxId] = { v: lane.uidValidity, s: lane.adapterNext };
     }
   }
-  if (Object.keys(nextBefore).length > 0) {
+  if (retainDrained || Object.keys(nextBefore).length > 0) {
     for (const lane of lanes) {
       if (nextBefore[lane.boxId] !== undefined) continue;
       const held = before[lane.boxId];

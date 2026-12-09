@@ -65,6 +65,7 @@ describe("the search ranking rule is shared, not copied", () => {
    * character, so the two look nothing like each other and are one decision. Written out twice
    * they would agree until somebody widened one separator set.
    */
+
   it("both doors take the punctuation rule from the shared module", () => {
     const client = read("packages/client-engine/src/search.ts");
     const service = read("packages/services/src/search-service.ts");
@@ -73,11 +74,10 @@ describe("the search ranking rule is shared, not copied", () => {
     // …and never re-derives the separator set for itself.
     expect(client).not.toMatch(/\[-\.\]\+?\)\+/);
     // The SQL door's substring arm is gated by the shared predicate, not by a local regex, and the
-    // web and the phone say that arm's reach through the same function.
+    // shared views (the web's and the phone app's) say that arm's reach through the same function.
     expect(service).toContain("substringOpen(");
     expect(service).not.toMatch(/function (substringOpen|exactAsked)\(/);
     expect(read("packages/app-logic/src/search/search-list.ts")).toContain("substringOpen(");
-    expect(read("apps/mobile/src/state/search-count.ts")).toContain("substringOpen(");
   });
 
   it("the SQL order clause is the comparator's key sequence", () => {
@@ -112,7 +112,7 @@ describe("the search ranking rule is shared, not copied", () => {
       }
     };
     for (const root of ["apps", "packages", "scripts"]) walk(root);
-    expect(callers.sort()).toEqual(["apps/mobile/src/state/live.ts", "packages/app-logic/src/search/local-pass.ts"]);
+    expect(callers.sort()).toEqual([ "packages/app-logic/src/search/local-pass.ts"]);
     /* AND NEITHER RE-ORDERS WHAT IT WAS GIVEN. The engine's answer is already ranked; a caller
        that sorted it would be the third ordering this file exists to prevent, and it would be
        invisible to the arm above. Asked over the call's own function body, not the whole file:
@@ -158,19 +158,16 @@ describe("the search ranking rule is shared, not copied", () => {
        other names are tests' fake stores answering the capability the walker reaches. */
     const calendarOnly = "apps/mobile/test/calendar-only-sync.test.ts";
     expect(seam.sort()).toEqual([
-      FORWARDER, calendarOnly, "apps/mobile/test/search-estimate.test.ts", CATALOGUE_READER,
+      FORWARDER, calendarOnly, CATALOGUE_READER,
     ]);
     expect(readFileSync(join(ROOT, calendarOnly), "utf8"))
       .toMatch(/expect\(first\.engine\.serverSearchAvailable\(\)\)\.toBe\(false\)/);
     expect(catalogueReaders).toEqual([CATALOGUE_READER]);
     /* THE LIST ARRIVED, WHICH THIS ROW SAID IT WOULD. What is forbidden is not reading the result
        shapes — a screen that shows results must — but ORDERING them: the engine ranks, the phone
-       renders. So the renderers are named, and each is asked whether it sorts. */
-    expect(renderers.sort()).toEqual([
-      "apps/mobile/app/search.tsx",
-      "apps/mobile/src/state/live.ts",
-      "apps/mobile/test/search-live.test.ts",
-    ]);
+       renders. So the renderers are named, and each is asked whether it sorts. The phone app draws its results in
+       the shared views now, so no native file renders a result list: one that appears here is new. */
+    expect(renderers.sort()).toEqual([]);
     for (const r of renderers) {
       const src = readFileSync(join(ROOT, r), "utf8");
       expect(/\bLocalSearchResult\b[\s\S]{0,400}?\.sort\(/.test(src), `${r} sorts a result list`).toBe(false);

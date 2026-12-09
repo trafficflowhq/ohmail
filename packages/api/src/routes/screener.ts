@@ -35,6 +35,16 @@ import type { RequestOf, ScreenBody, UntrustedBody } from "@ohmail/wire";
  */
 interface SuggestBody { senders?: unknown; dryRun?: unknown; automatic?: unknown }
 
+function junkPageHandler(search: boolean): Route["handler"] {
+  return async (req, deps) => {
+    const ctx = serviceContext(deps, req);
+    const url = new URL(req.url);
+    const cursor = url.searchParams.get("cursor") ?? undefined;
+    if (search) return jsonResponse(await searchJunk(deps, ctx.accountId, url.searchParams.get("q") ?? "", { cursor }));
+    return jsonResponse(await listJunk(deps, ctx.accountId, { cursor }));
+  };
+}
+
 export const screenerRoutes: Route[] = [
   {
     /**
@@ -366,11 +376,7 @@ export const screenerRoutes: Route[] = [
     pattern: "/screener/junk",
     relay: true,
     cost: "connection",
-    handler: async (req, deps) => {
-      const ctx = serviceContext(deps, req);
-      const cursor = new URL(req.url).searchParams.get("cursor") ?? undefined;
-      return jsonResponse(await listJunk(deps, ctx.accountId, { cursor }));
-    },
+    handler: junkPageHandler(false),
   },
   {
     // Body-on-open: live fetch, parsed to TEXT (junk renders no HTML — no remote content, no
@@ -402,11 +408,7 @@ export const screenerRoutes: Route[] = [
     pattern: "/screener/junk/search",
     relay: true,
     cost: "connection",
-    handler: async (req, deps) => {
-      const ctx = serviceContext(deps, req);
-      const q = new URL(req.url).searchParams.get("q") ?? "";
-      return jsonResponse(await searchJunk(deps, ctx.accountId, q));
-    },
+    handler: junkPageHandler(true),
   },
   {
     // The one-time sweep offer's DRY RUN (§16.1): how much still sits in ohmail/Quarantine

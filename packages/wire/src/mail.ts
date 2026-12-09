@@ -15,8 +15,7 @@ import type { MessageInvitationDTO } from "./invitations.js";
  * pass runs, gated at 60s in the worker and never run on a standalone desktop. `bubbleUpAt` is
  * null on it in both directions: there is no schedule to spend.
  */
-export type TriageState =
-  | "none" | "reply_later" | "set_aside" | "bubbled_up" | "muted" | "resurfaced";
+export type TriageState = "none" | "reply_later" | "set_aside" | "bubbled_up" | "muted" | "resurfaced";
 
 export interface MessageStateDTO {
   messageId: string;
@@ -40,6 +39,8 @@ export interface MessageDTO {
   from: EmailAddress;
   to: EmailAddress[];
   cc: EmailAddress[];
+  /** The blind audience from this mailbox’s own completed send, available only on its Sent copy. */
+  sentBcc?: EmailAddress[];
   date: ISODateTime | null;
   /**
    * WHEN THE MAILBOX RECORDED THIS MESSAGE — `messages.created_at`, never null.
@@ -79,6 +80,12 @@ export interface MessageDTO {
    * takes `undefined` as `null` — arrival, the order before the field.
    */
   openReadAt?: ISODateTime | null;
+  /**
+   * When a move last filed this letter into the Ohbox: a Screener answer, a held reply let through, a move from
+   * another place. ABSENT when nothing moved it there (it arrived there), and on a server older than the field. A
+   * letter filed in after its conversation was read is what opening the conversation lands on.
+   */
+  filedInAt?: ISODateTime;
   /**
    * The mail server holds no copy of this letter that ohmail knows of (mail 0164), and the mirror
    * keeps its only one; a reader can say so. ABSENT when held, and on a server older than the field.
@@ -148,6 +155,8 @@ export interface MessageDTO {
    * read off `authVerdict` beside it: see {@link SenderCheckDTO.reason}.
    */
   senderCheck?: SenderCheckDTO | null;
+  /** A letter held for individual review without a sender identity flag. */
+  unconfirmedHold?: true;
   /**
    * THIS LETTER'S PLACE IS DECIDED (`folder_state.decided_at`, mail 0145): a person placed it — a
    * press here, a move adopted from another client — or the gate admitted it as an answer to the

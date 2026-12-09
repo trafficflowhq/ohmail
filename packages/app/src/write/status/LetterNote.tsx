@@ -27,7 +27,7 @@ export function letterNote(
   went: WentElsewhere,
 ): ReactNode {
   const kept = [...saving.before, ...saving.after];
-  const { recovery } = saving;
+  const { recovery, scheduleRefusal } = saving;
   if (
     went.note === null &&
     wait === null &&
@@ -37,12 +37,20 @@ export function letterNote(
     long === null &&
     notice === null &&
     refusal === null &&
-    files === null
+    files === null &&
+    scheduleRefusal === null
   )
     return undefined;
   return (
     <>
-      {went.note !== null ? <SendStatus place="start">{went.note}</SendStatus> : null}
+      {went.note !== null ? (
+        <SendStatus
+          place={went.offers ? "foot" : "start"}
+          acts={went.offers ? [{ label: went.offerLabel, onPress: went.sendAsNew }] : undefined}
+        >
+          {went.note}
+        </SendStatus>
+      ) : null}
       {wait !== null ? <SendStatus place="start">{wait}</SendStatus> : null}
       {send}
       {saving.before.map((line) => (
@@ -51,14 +59,7 @@ export function letterNote(
         </SendStatus>
       ))}
       {long !== null ? <SendStatus place="start">{long}</SendStatus> : null}
-      {went.told && went.refusal !== null ? (
-        <SendStatus
-          place="foot"
-          acts={went.offers ? [{ label: went.offerLabel, onPress: went.sendAsNew }] : undefined}
-        >
-          {went.refusal}
-        </SendStatus>
-      ) : null}
+      {went.told && went.refusal !== null ? <SendStatus place="foot">{went.refusal}</SendStatus> : null}
       {saving.after.map((line) => (
         <SendStatus key={line} place="start">
           {line}
@@ -71,6 +72,11 @@ export function letterNote(
       ) : null}
       {refusal !== null ? <ForwardRefusal sentence={refusal} /> : null}
       {files !== null ? <FilesNote sentence={files} /> : null}
+      {scheduleRefusal !== null ? (
+        <SendStatus place="start" sign="clock">
+          {scheduleRefusal}
+        </SendStatus>
+      ) : null}
       {recovery}
     </>
   );
@@ -105,6 +111,7 @@ export function useLetterSaveLines(ceiling: boolean, hasFrom: boolean) {
             ? tc("reattachAfterRecovery", { filenames })
             : undefined,
       }),
+      scheduleRefusal: w.compose.forwardOf ? tc("sendLaterNoForwards") : null,
       recovery:
         needFiles.length === 0 ? null : (
           <MissingFilesNote

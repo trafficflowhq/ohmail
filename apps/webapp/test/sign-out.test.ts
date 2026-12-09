@@ -727,6 +727,19 @@ describe("a one-account wipe takes only what its reach allows", () => {
       .toEqual([[0, "advance"], [4, "stay"], []]);
   });
 
+  it("erases Calendar drafts by their mailbox when another letter has the erased account's id", async () => {
+    const { newEventDraftKey } = await import("../../../packages/app/src/calendar/new-event-draft.js");
+    const legacy = (owner: string, id: string) => `${newEventDraftKey(owner)}:letter:${id}`;
+    const other = `${A}.other`;
+    const removed = [newEventDraftKey(A), newEventDraftKey(A, "source"), legacy(A, "older")];
+    const retained = [newEventDraftKey(other), newEventDraftKey(other, A), legacy(other, A)];
+    for (const key of [...removed, ...retained]) localStorage.setItem(key, "Held event");
+    const { forgetThisBrowser } = await import("../app/sign-out");
+    await forgetThisBrowser(A, { only: true, erased: true, revokeWake: false });
+    expect(left(removed)).toEqual([]);
+    expect(left(retained)).toEqual(retained);
+  });
+
   /* The jar's items that name an account: reply text under its owner, the face mirror and the push id beside one. */
   const FACE = ["ohmail.face.account", "ohmail.face.account.owner"];
   const PUSH = ["Id", "Endpoint", "Owner"].map((k) => `ohmail.notifications.subscription${k}`);

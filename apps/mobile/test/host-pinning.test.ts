@@ -444,15 +444,6 @@ describe("an address that answers WITHOUT TLS gets a sentence, not the platform'
     }
   });
 
-  it("the door's unreachable arm consults the classifier — it is the second producer", () => {
-    /* A SHAPE CHECK, and it is the only kind available here: `sentenceFor` lives in `Doors.tsx`,
-       which imports react-native, and an Expo package's Flow-typed JavaScript cannot be loaded by
-       this runner at all. `unsaved-changes.test.ts` reads a `.tsx` for the same reason. */
-    const src = readFileSync(new URL("../src/ui/Doors.tsx", import.meta.url), "utf8");
-    expect(src).toContain("isNotTls(n.detail)");
-    expect(src).toContain('refuse("notEncrypted")');
-    expect(src).toContain('isNotTls } from "../net/host-pinning"');
-  });
 });
 
 /**
@@ -609,18 +600,6 @@ describe("an unreachable address is classified, never quoted", () => {
     }
   });
 
-  it("the door's unreachable arm consults the classifier too — it is the second producer", () => {
-    /* A SHAPE CHECK, for the reason the cleartext case states: `sentenceFor` lives in `Doors.tsx`,
-       which imports react-native, and an Expo package's Flow-typed JavaScript cannot be loaded by
-       this runner at all. The probe above is the driven half of the same pair. */
-    const src = readFileSync(new URL("../src/ui/Doors.tsx", import.meta.url), "utf8");
-    expect(src).toContain("const clause = unreachableSaid(n.detail);");
-    expect(src).toContain('return clause === null ? refuse("unreachable") : refuse("unreachableWhy", clause);');
-    expect(src, "the door quotes the transport into the sentence again")
-      .not.toContain('refuse("unreachable", n.detail)');
-    /* AND THE MAPPER IS THE ONE THE PROBE ABOVE DROVE — one table of clauses, two producers. */
-    expect(src).toContain('unreachableSaid } from "../net/pairing"');
-  });
 });
 
 /**

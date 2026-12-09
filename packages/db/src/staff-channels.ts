@@ -133,6 +133,11 @@ export const AUDIT_LOG_ACTIONS: readonly string[] = [
   "screener.act_admission_retired",
   // ── a delivery report let through at ingest (`pipeline.ts`): it cited the account's own Sent copy ─
   "screener.bounce_admitted",
+  // ── a reply into a conversation the person accepted, let through at ingest (`pipeline.ts`) and by
+  //    the thread-admission pass, which writes the sender's own rule and undoes it with the acceptance ─
+  "screener.thread_admitted", "screener.thread_admission_undone",
+  // A later letter filed by the automatic rule has placement provenance but supplies no consent evidence.
+  "screener.thread_rule_routed",
   // ── Settings → Mailboxes' two presses on waiting filings (`packages/services/src/mailbox-filings.ts`) ─
   "filing.retry", "filing.leave",
 ];

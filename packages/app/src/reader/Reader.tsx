@@ -11,6 +11,7 @@ import { memo, useEffect, useRef, type MutableRefObject, type ReactNode, type Wh
 import { JumpBack } from "@ohmail/ui/base";
 import { Sheet } from "@ohmail/ui/mail";
 import { baseSubject, isForwardedByUs, isProtected, type ThreadWalk } from "@ohmail/app-logic/reader";
+import { senderName } from "@ohmail/app-logic/text/format";
 import { usePlaceVerbs } from "@ohmail/app-logic/place-list";
 import { ListMoveContext } from "@ohmail/app-logic/reading";
 import { scrollByHand } from "@ohmail/app-logic/session/programmatic-scroll";
@@ -138,8 +139,6 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
   const text = useTextLookup();
   const view = useConversationColumn(route, openId, keysHere, keyboard, phone);
   const {
-    commands,
-    host,
     shown: { subject: shownSubject },
     messages,
     newestFirst,
@@ -154,11 +153,11 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
     closeCard,
     scroller,
   } = view;
-  const back = phone ? readerBack(from, text("reader")("back"), commands) : undefined;
+  const back = phone ? readerBack(from, text("reader")("back"), view.commands) : undefined;
   /* A message still drawn as on its way stands for its own copy until it has said that it went. */
   const letters = messages.map((m) => m.id);
   const copies = useSentCopies(reply, messages);
-  const calendarAction = useCalendarAction(opened, host.features.calendar !== NONE);
+  const calendarAction = useCalendarAction(opened, view.host.features.calendar !== NONE);
   const readerWindow = useReaderWindow(opened);
   if (opened === null && state === "gone") return <GoneLetter back={back} />;
   if (opened === null) return <Sheet kind="reading" label={text("reader")("pane")} back={back} />;
@@ -166,9 +165,10 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
   const threaded = messages.length > 1;
   const squares = threadSquares(messages, walk, scroller.current, phone, narrow);
   const latest = newestFirst ? 0 : messages.length - 1;
-  const eachSubject = readSubjectDisplay(host.session.scope) === "each";
+  const eachSubject = readSubjectDisplay(view.host.session.scope) === "each";
   const subject = baseSubject(shownSubject);
   const current = walk.here < 0 ? latest : walk.here;
+  const newest = messages[latest];
   /* On a phone the subject stands in the bar, beside the way back, so the letter has the height under it. */
   const barSubject = phone && !eachSubject && shownSubject ? shownSubject : undefined;
   const people = facesOf(threaded ? view.people : []);
@@ -220,6 +220,7 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
             key={openId}
             verbs={verbs}
             conversation={threaded}
+            replyToNewest={current !== latest && newest ? senderName(newest) : undefined}
             outgoingLetters={letters}
             room={room}
             keys={keysHere ? opened : null}

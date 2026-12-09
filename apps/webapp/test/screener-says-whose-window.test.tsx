@@ -78,6 +78,7 @@ async function mount(
   degrade: { state: "unread" | "unstated"; holderName: string | null } | null = null,
   locale: "en" | "de" = "en",
   over?: Over,
+  roster?: ReturnType<typeof mailbox>[],
 ) {
   const windowFacts = over?.consent;
   answerConsentWith({
@@ -93,7 +94,7 @@ async function mount(
   });
   window.location.hash = "#/screener";
   const engine = await engineWith(door, over?.store);
-  host = await mountShell([mailbox({
+  host = await mountShell(roster ?? [mailbox({
     id: "mb", lastSyncAt: ISO,
     organizerRole: degrade ? "reader" : "organizer",
     organizeConsentedAt: ISO,
@@ -139,13 +140,49 @@ describe("the Screener head says why its count is the folder whole", () => {
     await mount("answers", { state: "unread", holderName: null });
     expectWaiting();
     await expectNotice("The ohmail that organizes this mailbox has not shared its screening settings yet.");
+    await expectNamedMailbox("en", "unread", "cedar", "Cedar");
   });
 
   it("in German", async () => {
     await mount("answers", { state: "unstated", holderName: "Studio Mac" }, "de");
     expectWaiting("de");
     await expectNotice("Auf Studio Mac läuft ein älteres ohmail, das seine Screening-Einstellungen nicht teilt.", "Alle Absender im Screener-Ordner werden angezeigt", "Mehr, das dich hier braucht");
+    await expectNamedMailbox("de", "unstated", "maple", "Maple");
   });
+
+  async function expectNamedMailbox(locale: "en" | "de", state: "unread" | "unstated", mailboxId: string, label: string) {
+    await teardownShellEnv();
+    window.localStorage.clear();
+    setUp();
+    const roster = [
+      mailbox({ id: "mb", displayName: "Birch", address: ["birch", "example.invalid"].join("@"), lastSyncAt: ISO }),
+      mailbox({ id: "cedar", displayName: "Cedar", address: ["cedar", "example.invalid"].join("@"), lastSyncAt: ISO }),
+      mailbox({ id: "maple", displayName: "Maple", address: ["maple", "example.invalid"].join("@"), lastSyncAt: ISO }),
+    ];
+    const store = new MemoryMirrorStore();
+    await store.load();
+    const screeningWindow = { baselineAt: null, dormancyDays: 60, scope: "window" as const, holderName: null };
+    await mount("answers", null, locale, {
+      store,
+      consent: {
+        known: true, standalone: false, dormancyDays: 60, screeningBaselineAt: null,
+        screeningScope: "window", foldersEnabled: true,
+        screeningByMailbox: Object.fromEntries(roster.map(({ id }) =>
+          [id, { ...screeningWindow, source: id === mailboxId ? state : "organizer" }],
+        )),
+      },
+    }, roster);
+    expectWaiting(locale);
+    if (locale === "en") {
+      await expectNotice(`The ohmail that organizes ${label} has not shared its screening settings yet.`);
+    } else {
+      await expectNotice(
+        `Das ohmail, das ${label} organisiert, ist eine ältere Version, die ihre Screening-Einstellungen nicht teilt.`,
+        "Alle Absender im Screener-Ordner werden angezeigt",
+        "Mehr, das dich hier braucht",
+      );
+    }
+  }
 
   it("CONTROL: every window stated — the count alone", async () => {
     await mount("answers", null);

@@ -13,7 +13,7 @@ import { calendarLifecycle, refreshWidgetViews, setWidgetAccounts, setWidgetsLoc
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, AppState, Platform } from "react-native";
 import {
-  bookedResurfaceTimes, classifyWindowSyncFailure, unsentDraftsOf, winningStates, type PullRing,
+  bookedResurfaceTimes, classifyWindowSyncFailure, createResurfaceWatch, unsentDraftsOf, winningStates,
 } from "@ohmail/client-engine";
 import { Copy } from "../copy";
 import { PAIRING_DEVICE_NAMES } from "../copy.en";
@@ -27,8 +27,8 @@ import {
   type SettingsKeptHere,
 } from "../engine/organizer-session";
 import { engineLogSink, logNetwork } from "../engine/engine-log";
-import { accessLock, clearAccessLock, onAccessLock } from "./access-lock";
-import { clearUpdateAnswer } from "./update-answer";
+import { accessLock, clearAccessLock, enterShellAccess, leaveShellAccess, onAccessLock } from "./access-lock";
+import { clearUpdateAnswer, keepCheckingUpdate, updateAnswer } from "./update-answer";
 import { decidedState, type DecidedState } from "./decided";
 import { deathRefusal } from "./session-death";
 import {
@@ -38,7 +38,8 @@ import {
 import { migratingState, type BootMigrating } from "../ui/boot-migrating";
 import { phoneEngineReopen } from "../engine/engine-artifact";
 import { installGeneration, settleInstallGeneration } from "../state/install-marker";
-import { nativeFamilyDigest, nativeServerProfiles } from "../state/servers-native";
+import { bindAccessVerdicts } from "../state/access-verdict";
+import { nativeFamilyDigest, nativeServerProfiles, secureKV } from "../state/servers-native";
 import { installPinning } from "./host-pinning";
 import { nativeHostPinning } from "./host-pinning-native";
 import { unifiedPushDistributor } from "./unified-push";
@@ -87,7 +88,6 @@ import { resolveApiBase, type BaseVerdict } from "./server-base.js";
 import { TransitionGate } from "./transitions";
 import { buildCommit } from "../build-info";
 import { appRelease } from "./app-release";
-import { mailSurfaceOf } from "../shell/mail-surface";
 import { pairingDigest } from "../switch/digest";
 import { notePairings, switchIntake, switchPlaces, takeUpArrival, type ReceiveDeps } from "../switch/receive";
 import { switchNative } from "../switch/switch-native";
@@ -97,8 +97,10 @@ import { settleLaunchVerdict } from "../shell/old-copy";
 import { nativeShellStores } from "../shell/shell-stores-native";
 import { keeperRemembers, purgingShellToo } from "../shell/take-back";
 
-/** The surface this app shows mail in, chosen once by the build and the app it is (`mail-surface.ts`). */
-export const MAIL_SURFACE = mailSurfaceOf(process.env.EXPO_PUBLIC_OHMAIL_MAIL_SURFACE, APP);
+
+/** The first wait before a shell session whose server did not answer asks again, and the longest between asks. */
+const IDENTITY_ASK_FIRST_MS = 1_000;
+const IDENTITY_ASK_MAX_MS = 30_000;
 
 export type ConnectionState =
   /** The launch instant, before the keystore has answered whether a pairing exists. */
@@ -196,17 +198,11 @@ export interface Connection {
   unsentDraftsHere(profileId: string): number | null;
   /** End the session without forgetting the pairing. The mirror stays on disk — that is the point. */
   disconnect(): Promise<void>;
-  /**
-   * The sync doorbell — the wake channel, the Servers screen and pull-to-refresh all ring
-   * this one. The round settles quietly, with a failure's sentence in `syncError`.
-   * A caller with a listener hears the server's answer as soon as it arrives and waits for
-   * both the answer and the drain. Concurrent calls on one session share the same request.
-   */
-  syncNow(heard?: RingHeard): Promise<void>;
+  /** The sync doorbell the wake channel and the door page ring: the page's engine runs the round itself. */
+  syncNow(): Promise<void>;
+  /** Ask again while this session is waiting for its server to finish updating. */
+  retryUpdate(): void;
 }
-
-/** What a ring's answer is heard by: `null` is a ring that was refused or has no doorbell. */
-export type RingHeard = (ring: PullRing | null) => void;
 
 const ConnectionContext = createContext<Connection | null>(null);
 
@@ -280,6 +276,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       // at all, and its absence is a refusal rather than an unpinned connection. `useMemo`'s
       // factory runs during the provider's first render, before any child can call a verb.
       installPinning(nativeHostPinning());
+      void bindAccessVerdicts(secureKV());
       // THE NETWORK DOOR'S ONE READER, before any surface asks it (`network-door.ts`), and a
       // line per reading so a device run can see the platform speak.
       installNetworkReader(nativeNetworkReader());
@@ -299,7 +296,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         familyDigest: nativeFamilyDigest,
         /* THE SHELL'S STORES (its keeper and the web view's copy), paid with every mirror's wipe. Only where the
            shell shows the mail: a build on its own screens never wrote either. */
-        ...(MAIL_SURFACE === "shell" ? { shell: nativeShellStores(calendarOnly) } : {}),
+        shell: nativeShellStores(calendarOnly),
         /* THE CONNECTOR, so a forget takes down the wake registration of the pairing it is
            forgetting. Registrations became per-pairing in this slice, so an orphan is now a real
            thing to leave behind — `wake.tsx` sweeps only when the LAST pairing goes, because the
@@ -410,11 +407,6 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       engineLogSink()(drainLine(outcome, door, classifyWindowSyncFailure));
     },
   }));
-  const pullFlights = useRef(new WeakMap<ConnectedSession, {
-    rang: Promise<PullRing | null>;
-    round: Promise<void>;
-    complete: Promise<void>;
-  }>());
   /** The live session's drain cadence and whose it is — stopped by that session's teardown. */
   const cadence = useRef<{ session: ConnectedSession; stop: () => void } | null>(null);
   /** Unsubscribe from the current session's dead signal on teardown. */
@@ -441,6 +433,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
    * next session's, and the disowned round's own landing reports nothing.
    */
   const verifyWidgets = useRef<(() => void) | null>(null);
+  const retryUpdate = useRef<(() => void) | null>(null);
   const admitWidgets = useCallback(async (session: ConnectedSession | ShellSession, verdict: Awaited<ReturnType<ShellSession["verifyIdentity"]>>) => {
     const current = () => {
       const at = live.now();
@@ -615,6 +608,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         const atCadence = live.now();
         if (!ok || atCadence.k !== "live" || atCadence.session !== session) return;
         cadence.current?.stop();
+        const resurfaceWatch = createResurfaceWatch();
         cadence.current = {
           session,
           stop: keepDraining({
@@ -622,7 +616,9 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
             network: networkDoor,
             // An idle paired phone spaces its rounds out; a touch, a wake or a pull brings them back.
             // …and a letter booked for a time comes back within a round of its flip, not on the rest.
-            ...idleSpacing(session, appActivity, () => bookedResurfaceTimes(winningStates(session.engine.read()).values())),
+            ...idleSpacing(session, appActivity, (spaced, every) => resurfaceWatch.delay(
+              spaced, bookedResurfaceTimes(winningStates(session.engine.read()).values()), Date.now(), every,
+            )),
             round: () => {
               const atRound = live.now();
               if (atRound.k !== "live" || atRound.session !== session) return Promise.resolve(0);
@@ -643,7 +639,10 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const leaveShell = useCallback(async (revokeCalendar = true) => {
     const at = live.now();
     verifyWidgets.current = null;
-    if (at.k === "shell") at.session.leave();
+    if (at.k === "shell") {
+      at.session.leave();
+      leaveShellAccess(at.session);
+    }
     offDead.current?.();
     offDead.current = null;
     return at.k !== "shell" || !revokeCalendar || !env.calendar ||
@@ -653,9 +652,9 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const adoptShell = useCallback(
     async (session: ShellSession, stillCurrent: () => boolean) => {
       runner.disown();
-      clearAccessLock();
-      clearUpdateAnswer();
       offDead.current?.();
+      enterShellAccess(session);
+      clearUpdateAnswer();
       const reviewIdentity = async () => {
         const verdict = await session.verifyIdentity();
         if (verdict.kind === "mismatch") {
@@ -668,8 +667,15 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         }
         return verdict;
       };
+      const updateHere = () => {
+        const heard = updateAnswer();
+        return !session.lifetime.aborted && heard?.origin === session.profile.origin ? heard.answer : null;
+      };
+      const checkIdentity = async () => { await admitWidgets(session, await reviewIdentity()); };
+      const recovery = keepCheckingUpdate(appLifecycle, () => updateHere() === "serverUpdating", checkIdentity);
+      retryUpdate.current = recovery.retry;
       const reviewWidgetIdentity = () => {
-        void reviewIdentity().then((answer) => admitWidgets(session, answer)).catch(() => undefined);
+        if (updateHere() === null) void checkIdentity().catch(() => undefined);
       };
       const offRenewed = session.bearer?.onRenewed(reviewWidgetIdentity);
       const offSessionDead = session.bearer?.onSessionDead((why) => {
@@ -685,13 +691,40 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
           await refreshProfiles();
         });
       });
-      const unsubscribe = () => { offRenewed?.(); offSessionDead?.(); };
+      const unsubscribe = () => {
+        recovery.stop();
+        if (retryUpdate.current === recovery.retry) retryUpdate.current = null;
+        offRenewed?.();
+        offSessionDead?.();
+      };
       offDead.current = unsubscribe;
       const identity = reviewIdentity();
+      /* A SERVER THAT DID NOT ANSWER IS ASKED AGAIN, spaced out, while this session stands: until its account is bound,
+         the HTTP door holds every account read and act (a queued send included), and a server that comes back while
+         the phone's own network never changed would otherwise be noticed only by a restart. */
+      const askAgain = (verdict: Awaited<ReturnType<typeof reviewIdentity>>, wait: number): void => {
+        if (verdict.kind !== "unverified") return;
+        setTimeout(() => {
+          const at = live.now();
+          if (session.lifetime.aborted || (at.k === "shell" && at.session !== session)) return;
+          const update = updateHere();
+          if (update === "tooOld") return;
+          if (update === "serverUpdating") {
+            askAgain(verdict, Math.min(wait * 2, IDENTITY_ASK_MAX_MS));
+            return;
+          }
+          void reviewIdentity().then((next) => {
+            if (next.kind !== "unverified") void admitWidgets(session, next).catch(() => undefined);
+            askAgain(next, Math.min(wait * 2, IDENTITY_ASK_MAX_MS));
+          }).catch(() => undefined);
+        }, wait);
+      };
+      void identity.then((verdict) => askAgain(verdict, IDENTITY_ASK_FIRST_MS)).catch(() => undefined);
       if (env.calendarOnly && env.calendar?.open) {
         const verdict = await identity;
         if (verdict.kind === "calendarUnavailable" && stillCurrent()) {
           session.leave();
+          leaveShellAccess(session);
           unsubscribe();
           if (offDead.current === unsubscribe) offDead.current = null;
           await env.calendar.close?.().catch(() => false);
@@ -708,6 +741,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         }
         if (!stillCurrent()) {
           session.leave();
+          leaveShellAccess(session);
           unsubscribe();
           if (offDead.current === unsubscribe) offDead.current = null;
           await env.calendar.revoke(session.profile.id).catch(() => false);
@@ -778,18 +812,15 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         if (next !== null) enter(next);
       };
       migratingSink.current = sink;
-      let outcome: Awaited<ReturnType<typeof connectProfileById>> | ShellOutcome;
+      let outcome: ShellOutcome;
       try {
-        /* THE SHELL'S OWN WAY IN, chosen once by the build: no engine is booted on this side. */
-        outcome = MAIL_SURFACE === "shell" ? await connectShellById(env, id) : await connectProfileById(env, id);
+        /* THE SHELL'S OWN WAY IN: no engine is booted on this side. */
+        outcome = await connectShellById(env, id);
       } finally {
         if (migratingSink.current === sink) migratingSink.current = null;
       }
       await refreshProfiles();
-      if (!stillCurrent()) {
-        if (outcome.kind === "connected") outcome.session.store.close();
-        return { ok: false, reason: SUPERSEDED() };
-      }
+      if (!stillCurrent()) return { ok: false, reason: SUPERSEDED() };
       if (outcome.kind === "refused" && outcome.died !== "erased" && env.calendar) {
         await env.calendar.revoke(id).catch(() => false);
         if (!stillCurrent()) return { ok: false, reason: SUPERSEDED() };
@@ -810,9 +841,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         enter({ k: "refused", reason: outcome.reason });
         return { ok: false, reason: outcome.reason };
       }
-      if (outcome.kind === "shell") {
-        if (!await adoptShell(outcome.session, stillCurrent)) return { ok: false, reason: SUPERSEDED() };
-      } else adopt(outcome.session);
+      if (!await adoptShell(outcome.session, stillCurrent)) return { ok: false, reason: SUPERSEDED() };
       /**
        * The consent a person gave in this run is made into the request that records it. A mailbox
        * nobody consented to organizing is READ and nothing else — no claim, no `ohmail/*` tree.
@@ -851,7 +880,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       env,
       native: switcher,
       from: siblingOf(APP).app,
-      surface: MAIL_SURFACE,
+      surface: "shell",
       sha256: nativeFamilyDigest,
       transition: (op) => gate.run(op),
       liveDigest: async () => {
@@ -1024,7 +1053,9 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         }
       });
     return () => {
-      { const at = live.now(); if (at.k === "live") teardown(at.session); }
+      const at = live.now();
+      if (at.k === "live") teardown(at.session);
+      if (at.k === "shell") void leaveShell(false);
     };
     // Mount-only, per provider — and the provider does NOT outlive an activity recreate: the tree
     // is rebuilt in the same runtime and this runs again while the old tree's rotation may still
@@ -1109,7 +1140,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       }
       return finishPair(admission, (persisting) => pairApproved(
         env, { admission, approved: approved.approved, scope: approved.scope },
-        MAIL_SURFACE, { signal, current, persisting, fetchImpl },
+        "shell", { signal, current, persisting, fetchImpl },
       ), current, true);
     });
   }, [env, finishPair, gate]);
@@ -1145,9 +1176,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
          exactly where they were, still paired with whatever they were paired with. */
       probePair: (origin, pin) => probePairing(env, { origin, pin: pin ?? null }),
       pairConfirmed: (admission, token) =>
-        gate.run((stillCurrent) => finishPair(admission, () => MAIL_SURFACE === "shell"
-          ? pairForShell(env, { admission, token })
-          : pairWithServer(env, { admission, token }), stillCurrent)),
+        gate.run((stillCurrent) => finishPair(admission, () => pairForShell(env, { admission, token }), stillCurrent)),
       signIn,
       openStandalone: (door) =>
         gate.run(async (stillCurrent) => {
@@ -1288,47 +1317,11 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
           enter(cleared ? { k: "idle" } : { k: "refused", reason: refuse("calendarCopyRemains") });
           setSyncError(null);
         }),
-      syncNow: (heard) => {
-        // Pull behind the same identity verdict as the first drain, and join a pull
-        // the drawer, list or wake already asked this session to run.
+      retryUpdate: () => retryUpdate.current?.(),
+      /* The shell's page runs its own engine and its own rounds; the native side only notes the activity. */
+      syncNow: () => {
         noteActivity();
-        const atSync = live.now();
-        if (atSync.k !== "live") return Promise.resolve();
-        const session = atSync.session;
-        const gate = clearance.current.get(session) ?? Promise.resolve(false);
-        return gate.then((ok) => {
-          const atDrain = live.now();
-          if (!ok || atDrain.k !== "live" || atDrain.session !== session) return;
-          const existing = pullFlights.current.get(session);
-          let flight = existing;
-          if (flight === undefined) {
-            const rang = session.engine.requestPull();
-            const round = runner.request(session.engine);
-            const complete = Promise.allSettled([rang, round]).then(() => { pullFlights.current.delete(session); });
-            flight = { rang, round, complete };
-            pullFlights.current.set(session, flight);
-            // Two quiet follow-up rounds pick up what the worker's requested scan writes.
-            void rang.then((r) => {
-              if (!r || r.requested === 0) return;
-              for (const delayMs of [4_000, 10_000]) {
-                setTimeout(() => {
-                  const atRound = live.now();
-                  if (atRound.k === "live" && atRound.session === session) {
-                    void runner.request(session.engine);
-                  }
-                }, delayMs);
-              }
-            }, () => undefined);
-          }
-          // A button can hand its press event in this place. For the pull listener, the
-          // waiting mark stands until both the real request and the joined drain settle.
-          if (typeof heard !== "function") return existing ? runner.request(session.engine) : flight.round;
-          const answered = flight.rang.then((answer) => {
-            const atAnswer = live.now();
-            if (atAnswer.k === "live" && atAnswer.session === session) heard(answer);
-          }).catch(() => undefined);
-          return flight.complete.then(() => answered);
-        });
+        return Promise.resolve();
       },
     }),
     [

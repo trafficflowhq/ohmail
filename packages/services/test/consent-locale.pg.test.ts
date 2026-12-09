@@ -22,8 +22,7 @@ import type { ServiceContext } from "../src/context.js";
  *  2. **THE WRITE IS COLUMN-SCOPED UNDER A REAL CONFLICT.** `setLocale` upserts on the primary key
  *     alongside three other knobs that onboarding writes within the same minute. PGlite serialises
  *     these by construction and would report green for a writer that clobbered the row.
- *  3. **NULL IS WHAT IS STORED FOR THE DEFAULT.** Asserted against the column rather than against
- *     the echo, because the echo is code and the column is the fact every other device reads.
+ *  3. **ENGLISH AND UNSET ARE DISTINCT.** The next device reads the stored override.
  */
 
 const AVAILABLE = await realPgAvailable();
@@ -47,7 +46,7 @@ describe.skipIf(!AVAILABLE)("account_settings.locale against real Postgres", () 
   const ctxFor = (accountId: string): ServiceContext =>
     ({ db: owned.db, accountId, now: () => new Date() } as unknown as ServiceContext);
 
-  it("the column exists, round-trips German, and the DEFAULT is stored as NULL", async () => {
+  it("a second reader sees German and English, and can distinguish an unset preference", async () => {
     const accountId = await freshAccount();
     const ctx = ctxFor(accountId);
 
@@ -60,13 +59,14 @@ describe.skipIf(!AVAILABLE)("account_settings.locale against real Postgres", () 
     expect(row!.locale).toBe("de");
     expect((await consentSettings(ctx)).locale).toBe("de");
 
-    // Asking for the default stores NOTHING — the column, not the echo, is what other devices read.
-    expect(await setLocale(ctx, "en")).toEqual({ locale: null });
+    expect(await setLocale(ctx, "en")).toEqual({ locale: "en" });
     const [afterEn] = await owned.db.select().from(accountSettings)
       .where(eq(accountSettings.accountId, accountId));
-    expect(afterEn!.locale,
-      "storing 'en' would make this account OVERRIDE every device with the product default")
-      .toBeNull();
+    expect(afterEn!.locale).toBe("en");
+    expect((await consentSettings(ctxFor(accountId))).locale).toBe("en");
+
+    expect(await setLocale(ctx, null)).toEqual({ locale: null });
+    expect((await consentSettings(ctxFor(accountId))).locale).toBeNull();
   });
 
   it("the CHECK is real — the database refuses a locale nothing can load", async () => {

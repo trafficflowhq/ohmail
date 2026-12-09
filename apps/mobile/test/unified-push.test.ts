@@ -134,7 +134,6 @@ describe("the wake listener's lifetime is the APP's, not a screen's", () => {
    */
   const ROOT = fileURLToPath(new URL("../app/_layout.tsx", import.meta.url));
   const PROVIDER = fileURLToPath(new URL("../src/state/wake.tsx", import.meta.url));
-  const SETTINGS = fileURLToPath(new URL("../app/settings.tsx", import.meta.url));
 
   it("the provider is mounted in the ROOT layout", () => {
     const root = readFileSync(ROOT, "utf8");
@@ -144,7 +143,7 @@ describe("the wake listener's lifetime is the APP's, not a screen's", () => {
     // because that is the whole point.
     const conn = root.indexOf("<ConnectionProvider>");
     const wake = root.indexOf("<WakeProvider>");
-    const shell = root.indexOf("<Shell />");
+    const shell = root.indexOf("<Routes />");
     expect(conn).toBeGreaterThan(-1);
     expect(wake).toBeGreaterThan(conn);
     expect(shell).toBeGreaterThan(wake);
@@ -197,14 +196,6 @@ describe("the wake listener's lifetime is the APP's, not a screen's", () => {
     ]);
   });
 
-  it("Settings CONSUMES the provider and owns no lifecycle of its own", () => {
-    const settings = readFileSync(SETTINGS, "utf8");
-    expect(settings).toMatch(/useWake\(\)/);
-    // No subscription, no registration call, no distributor handling: the screen renders.
-    for (const owned of ["onWake", "registerWake", "forgetWake", "chooseDistributor", "useEffect"]) {
-      expect(settings, `settings.tsx should not own ${owned}`).not.toMatch(new RegExp(`\\b${owned}\\b`));
-    }
-  });
 
   it("a SUPERSEDED registration cannot overwrite the new session's state or id", () => {
     /**

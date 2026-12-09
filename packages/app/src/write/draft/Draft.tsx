@@ -151,7 +151,14 @@ export function useDraftOffer(messageId: string, forward: boolean, keysHere: boo
         ]
       : [],
   );
-  if (!offered) return null;
+  if (forward) return null;
+  const tabs = ownTabs(t, texts, w.replyBody, w.onReplyBody);
+  if (!offered) {
+    const setup = control.setupNotice;
+    return setup === undefined && tabs === undefined
+      ? null
+      : { control: null, notice: setup ?? null, tabs, drafting: false };
+  }
   return {
     control: (
       <>
@@ -196,7 +203,7 @@ export function useDraftOffer(messageId: string, forward: boolean, keysHere: boo
     ),
     notice:
       here && control.notice !== null ? control.notice : noCredits === true ? t("draft.noCredits") : null,
-    tabs: ownTabs(t, texts, w.replyBody, w.onReplyBody),
+    tabs,
     drafting,
     preview: drafting ? control.preview : undefined,
   };
@@ -237,7 +244,10 @@ export function useLetterDraftOffer(): DraftOffer | null {
   const priced = beside.metered && noCredits !== true;
   if (compose.forwardOf) return null;
   if (!control.offered || letter === "none") {
-    return tabs === undefined ? null : { control: null, notice: null, tabs, drafting: false };
+    const setup = control.setupNotice;
+    return setup === undefined && tabs === undefined
+      ? null
+      : { control: null, notice: setup ?? null, tabs, drafting: false };
   }
   const fromText = !drafting && !waiting && !untouched;
   const word = drafting

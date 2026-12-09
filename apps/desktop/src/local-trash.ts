@@ -11,8 +11,9 @@
 
 import { bridgeFetch } from "./bridge-fetch.js";
 import type { TrashWire } from "../../webapp/app/shell/trash-window";
-import { trashVia } from "./trash-wire.js";
+import { trashVia } from "@ohmail/app/host";
 
-export { TrashBridgeError, trashVia } from "./trash-wire.js";
+export { TrashBridgeError, trashVia } from "@ohmail/app/host";
 
-export const trashOverBridge: TrashWire = trashVia(bridgeFetch);
+/* The window reads its own page shape; the shared factory answers the contract's. */
+export const trashOverBridge = trashVia(bridgeFetch) as TrashWire;

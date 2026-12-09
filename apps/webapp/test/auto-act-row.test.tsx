@@ -86,8 +86,11 @@ async function mount({
 
   window.location.hash = "#/settings/screener";
   const messages = locale === "de" ? de : en;
+  const { TextProvider } = await import("@ohmail/app/text");
   const host = await mountCloudShell((shell) => (
-    <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">{shell}</NextIntlClientProvider>
+    <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
+      <TextProvider locale={locale} messages={messages} timeZone="UTC">{shell}</TextProvider>
+    </NextIntlClientProvider>
   ));
   await tick(3000);
   const pane = within(host).getByRole("region", { name: messages.settings.screener });

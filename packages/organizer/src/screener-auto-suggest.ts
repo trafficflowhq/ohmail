@@ -44,7 +44,12 @@ import {
 } from "@trafficflow/db";
 import { screenerUsageHook, type UsageHook } from "./ai-usage-line.js";
 import { capabilityForKind } from "@trafficflow/core/adapters/organizer-lease";
-import { correspondentsAmong } from "@trafficflow/core/adapters/drizzle-repo";
+import {
+  correspondentsAmong,
+  heldLettersReplyingIntoAccepted,
+  makeDrizzleRepo,
+  readScreeningHeaderFacts,
+} from "@trafficflow/core/adapters/drizzle-repo";
 import {
   askScreeningQuestion,
   prepareScreeningQuestion,
@@ -55,6 +60,9 @@ import {
   senderCheckAll,
   senderFacts,
   silentLogger,
+  storedSuggestionReason,
+  screenerAdviceSnapshot,
+  resolveOhboxPolicy,
   type ClassifierPort,
   type Logger,
   type SenderSignals,
@@ -258,6 +266,8 @@ interface Candidate {
   snippet: string;
   /** `messages.auth_verdict` — NULL on every row until the column is wired; permissive there. */
   authVerdict: string | null;
+  /** The conversation the letter belongs to: several of one in a set are people answering one another. */
+  threadId: string | null;
 }
 
 const EMPTY = (): ScreenerAutoSuggestResult => ({
@@ -357,7 +367,22 @@ export async function screenerAutoSuggestPass(
           senders: organized.map((c) => c.fromAddress),
           references: "held",
         });
-  const candidates = organized.filter((c) => !written.has(c.fromAddress.trim().toLowerCase()));
+  /* …NOR A LETTER THE GATE'S THREAD ARM WOULD LET IN (owner, 7 Dec 2026): judged letter by letter, the
+     representative's own evidence, so a sender's other held mail never hides this one from advice; the
+     thread-admission pass lets such a letter in. */
+  const threaded = organized.filter((c) => c.threadId !== null);
+  const conversations =
+    threaded.length === 0
+      ? new Map()
+      : await heldLettersReplyingIntoAccepted(
+          db,
+          accountId,
+          threaded.map((c) => c.messageId),
+          await makeDrizzleRepo(db as unknown as Parameters<typeof makeDrizzleRepo>[0]).listRules(accountId),
+        );
+  const candidates = organized.filter(
+    (c) => !written.has(c.fromAddress.trim().toLowerCase()) && !conversations.has(c.messageId),
+  );
   if (candidates.length < organized.length) {
     log.info("screener_auto_suggest_correspondent", {
       accountId,
@@ -386,7 +411,14 @@ export async function screenerAutoSuggestPass(
       subject: c.subject,
       snippet: c.snippet,
       authVerdict: c.authVerdict,
+      conversation: c.threadId,
     })),
+  );
+
+  const headerFacts = await readScreeningHeaderFacts(
+    db,
+    accountId,
+    candidates.map((c) => c.messageId),
   );
 
   const exhaustIfNeeded = async (c: Candidate): Promise<boolean> => {
@@ -470,6 +502,7 @@ export async function screenerAutoSuggestPass(
       fromName: c.fromName,
       subject: c.subject,
       snippet: c.snippet,
+      headerFacts: headerFacts.get(c.messageId),
       ...(deps.ohboxBar ? { ohboxBar: deps.ohboxBar } : {}),
       ...(facts ? { senderFacts: facts } : {}),
     };
@@ -668,22 +701,28 @@ export async function screenerAutoSuggestPass(
               capped.destination,
             )
           : undefined;
+      const rationale = reason
+        ? SCREENER_WEBINAR_REASON
+        : capped.rationale === SCREENER_WEBINAR_REASON
+          ? ""
+          : capped.rationale;
       await storeScreenerSuggestion(db, {
         accountId,
         messageId: c.messageId,
         destination: capped.destination,
         confidence: capped.confidence,
-        rationale: reason
-          ? SCREENER_WEBINAR_REASON
-          : capped.rationale === SCREENER_WEBINAR_REASON
-            ? ""
-            : capped.rationale,
+        rationale,
         spam: capped.spam,
         // Which fact capped it: the act writes no rule on the address from the crowd's cap.
-        senderReason: capped.reasonCode ?? "none",
+        senderReason: storedSuggestionReason(capped),
+        snapshot: screenerAdviceSnapshot(
+          { ...capped, rationale },
+          checked,
+          resolveOhboxPolicy(settings?.ohboxPolicy ?? null),
+        ),
         personalized,
         ...(verdict.topic ? { topic: verdict.topic } : {}),
-        ...(filing ? { filing: { ...filing, senderReason: filing.reasonCode ?? "none" } } : {}),
+        ...(filing ? { filing: { ...filing, senderReason: storedSuggestionReason(filing) } } : {}),
       });
       refundOnRelease = null;
       result.bought++;
@@ -781,6 +820,7 @@ async function selectCandidates(
       messageId: messages.id,
       mailboxId: messages.mailboxId,
       fromAddress: messages.fromAddress,
+      threadId: messages.threadId,
       // THE TWO THE SENDER CHECK READS BESIDE THE SUBJECT. `from_name` is the identity the sender
       // asserted; `auth_verdict` is the one fact here nobody outside could write — NULL on every
       // row until that column is wired, and NULL is permissive, so reading it changes nothing today
@@ -840,6 +880,7 @@ async function selectCandidates(
       authVerdict: reps.authVerdict,
       subject: reps.subject,
       snippet: reps.snippet,
+      threadId: reps.threadId,
     })
     .from(reps)
     .where(
@@ -896,5 +937,6 @@ async function selectCandidates(
     authVerdict: r.authVerdict,
     subject: r.subject,
     snippet: r.snippet,
+    threadId: r.threadId ?? null,
   }));
 }

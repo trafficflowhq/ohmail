@@ -35,6 +35,12 @@ export function InvitePage({ door }: { door: InviteDoor | None }): ReactNode {
           </Page>
         </div>
       );
+    case "unusable":
+      return (
+        <Page back={<ColdMark />} acts={null}>
+          <Said text={invite("badToken")} />
+        </Page>
+      );
     case "missing":
     case "reopen": {
       const { pending } = door as InviteDoor;

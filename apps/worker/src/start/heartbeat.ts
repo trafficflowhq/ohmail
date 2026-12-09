@@ -76,24 +76,20 @@ export function heartbeatSection(scope: WorkerScope): void {
 
     /**
      * Why the duty is not fully served, right now — the count and its decomposition. Set arithmetic
-     * over `servedIds` against the rotation and the three block maps, bounded by `maxMailboxes` (64),
-     * so it runs on every `/health` probe and beat and touches no database (which `/health` may never
-     * do). THE BUCKET ORDER IS A PRECEDENCE, because the maps are not disjoint: the reachable overlap
-     * is quarantine + stand-down (a mailbox whose backoff expires is offered to `attach`, `mayOrganize`
-     * declines it, and the quarantine entry is deliberately NOT deleted). QUARANTINE WINS, from the
-     * asymmetry of being wrong: calling a stood-down mailbox quarantined costs an arguably-false
-     * degraded reading, while calling a quarantined mailbox stood down HIDES a real fault (`standDown` is excluded from the calculus). A conservative error stays visible; the other quietly weakens an assertion.
+     * over the roster and its block maps. The terminal auth state takes precedence over its old
+     * backoff. For other quarantines, the quarantine still takes precedence over a lease stand-down.
      */
     function unservedBreakdown(): UnservedBreakdown {
       const b = {
-        total: 0, quarantined: 0, awaitingCredentials: 0,
+        total: 0, quarantined: 0, awaitingCredentials: 0, awaitingSignIn: 0,
         standDown: 0, leaseUnreadable: 0, unaccounted: 0,
       };
       for (const id of scope.servedIds) {
         if (scope.runtimes.has(id)) continue;
         b.total++;
         const lease = scope.leaseBlocked.get(id);
-        if (scope.quarantine.has(id)) b.quarantined++;
+        if (scope.awaitingSignIn.has(id)) b.awaitingSignIn++;
+        else if (scope.quarantine.has(id)) b.quarantined++;
         else if (scope.awaitingCreds.has(id)) b.awaitingCredentials++;
         // `reason === null` is the STAND-DOWN and only that — `SyncBlock` above records why the
         // nullable reason means "the row already explains itself": `markMailboxStoodDown` wrote
@@ -112,8 +108,12 @@ export function heartbeatSection(scope: WorkerScope): void {
      * disagree with — see `DegradedCauses` in `health.ts` for why the boolean it replaces was the
      * thing that made an unnamed `degraded: true` reachable at all.
      */
-    function degradedCauses(): DegradedCauses {
-      const u = unservedBreakdown();
+    function degradedCauses(u = unservedBreakdown()): DegradedCauses {
+      // A small sign-in backlog is expected only once another mailbox has synced.
+      const manyMailboxesNeedSignIn = u.awaitingSignIn > 0 && (
+        u.awaitingSignIn > 3 || u.awaitingSignIn * 5 >= scope.expected
+        || ![...scope.runtimes.values()].some((mailbox) => mailbox.lastSuccessAt !== null)
+      );
       return {
         // `dbFaultSince !== null` is a cause in its own right because a shared-database fault is
         // invisible in every counter here — the mailboxes stay attached and the shortfall is zero
@@ -121,9 +121,8 @@ export function heartbeatSection(scope: WorkerScope): void {
         // perfectly healthy worker that is silently syncing nothing.
         databaseFault: scope.dbFaultSince !== null,
         dutyGap: scope.dutyGap,
-        // Stand-downs subtracted: a mailbox another organizer holds is not a shortfall of this
-        // worker's. `UnservedBreakdown.standDown` carries the ruling and the measurement.
-        unserved: u.total - u.standDown,
+        unserved: u.total - u.standDown - u.awaitingSignIn,
+        manyMailboxesNeedSignIn,
         standDown: u.standDown,
         capacityDropped: scope.truncated,
       };
@@ -131,11 +130,12 @@ export function heartbeatSection(scope: WorkerScope): void {
 
     /** The live scheduling numbers, shared by `beat`, `pulse` and `stats`. */
     function counters(): {
-      mailboxes: number; expected: number; accounts: number; quarantined: number;
+      mailboxes: number; expected: number; accounts: number; quarantined: number; awaitingSignIn: number;
       degraded: boolean; lastCycleAt: Date | null; aiCircuitOpenSince: Date | null;
       aiProviderOkAt: Date | null;
     } {
       const connected = scope.runtimes.size;
+      const unserved = unservedBreakdown();
       return {
         mailboxes: connected,
         expected: scope.expected,
@@ -147,12 +147,14 @@ export function heartbeatSection(scope: WorkerScope): void {
         // whole cycle wide instead of a few statements. Without the filter, `degraded` would read
         // as a fault during every perfectly good re-attach — and `/health`'s `quarantined` is
         // read by the deploy gate, so that would be a self-inflicted 503.
-        quarantined: [...scope.quarantine.keys()].filter((id) => !scope.runtimes.has(id)).length,
+        quarantined: [...scope.quarantine.keys()].filter((id) =>
+          !scope.runtimes.has(id) && !scope.awaitingSignIn.has(id)).length,
+        awaitingSignIn: unserved.awaitingSignIn,
         // DERIVED from the named causes, never ORed separately. This used to read
         // `dutyGap || truncated > 0 || connected < expected || dbFaultSince !== null` — four
         // conditions, one boolean, and by the time `/health` saw it there was no name left to
         // publish. `anyDegradedCause` is the same predicate over the struct that carries the names.
-        degraded: anyDegradedCause(degradedCauses()),
+        degraded: anyDegradedCause(degradedCauses(unserved)),
         lastCycleAt: scope.lastCycleAt,
         // The classifier circuit's age, published so something outside this process can see it. The
         // breaker is in-process by design (one circuit per process, sharing one API key), so an outage

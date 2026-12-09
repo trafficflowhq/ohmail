@@ -421,7 +421,9 @@ const generation = "00000001-0000-4000-8000-000000000000";
 
 describe("phone widget review regressions", () => {
   it("wires the snapshot and shortcut into the native mail surface", () => {
-    expect(read("app/_layout.tsx")).toContain("<NativeMailWidgets");
+    /* The shared views publish the mail widget's snapshot through the shell, and its taps come back to the page. */
+    expect(read("src/shell/ShellScreen.tsx")).toContain("publishMailWidget(session.profile.id, a.snapshot)");
+    expect(read("src/shell/ShellScreen.tsx")).toContain("watchMailWidgetLinks(");
     expect(read("src/net/connection.tsx")).toContain("calendar: calendarLifecycle()");
   });
 
@@ -509,13 +511,6 @@ it("makes the widget intent current before dispatching it into a restored Androi
   expect(recovery).toContain("calendarNative()?.widgetLaunchUrl?.() ?? linking?.getLinkingURL()");
 });
 
-it("holds a cold mail row until its message or the finished local sync can answer", () => {
-  const mail = read("src/calendar/NativeMailWidgets.tsx");
-  const listener = mail.slice(mail.indexOf("return watchMailWidgetLinks"), mail.indexOf("let stillHere"));
-  expect(listener).toContain('session.engine.read().get("message", target)');
-  expect(listener).toContain("else if (!settled) return false;");
-  expect(listener).toContain("[instance, native, navigation, revision, session, settled]");
-});
 
 it("keeps Android previews neutral while the app lock is enabled, including after restart", () => {
   const profile = kotlin("WidgetConfigurationActivity.kt");

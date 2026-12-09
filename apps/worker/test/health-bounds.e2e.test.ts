@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { mailboxes, mailboxCredentials } from "@trafficflow/db";
-import { makeDb } from "@trafficflow/db/cloud";
+import { evaluateAlerts, makeDb, runAlertPass, workerHeartbeats } from "@trafficflow/db/cloud";
+import { eq } from "drizzle-orm";
 import { StaticKeyProvider } from "@trafficflow/core";
 import { randomUUID } from "node:crypto";
 import { runWorkerSupervised } from "../src/supervisor.js";
@@ -30,13 +31,13 @@ type Db = ReturnType<typeof makeDb>;
 
 interface Body {
   ok: boolean; healthy: boolean; leader: boolean; standby: boolean; takingOver: boolean;
-  mailboxes: number; expected: number; quarantined: number; awaitingCredentials: number;
+  mailboxes: number; expected: number; quarantined: number; awaitingSignIn: number; awaitingCredentials: number;
   unhealthyReason: string | null; waitingForLockSeconds: number | null;
   waitingForDatabaseSeconds: number | null; lastCycleAt: string | null;
   version: string; buildError: string | null;
   degraded: boolean; degradedReason: string | null;
   unserved: {
-    total: number; quarantined: number; awaitingCredentials: number;
+    total: number; quarantined: number; awaitingSignIn: number; awaitingCredentials: number;
     standDown: number; leaseUnreadable: number; unaccounted: number;
   };
 }
@@ -109,6 +110,152 @@ describe("/health bounds", () => {
 
   const closers: Array<() => Promise<void>> = [];
   afterEach(async () => { for (const c of closers.splice(0)) { try { await c(); } catch { /* ignore */ } } }, ISOLATED_DB_RESET_BUDGET_MS);
+
+  async function failedSignIn(db: Db): Promise<string> {
+    const { mailboxId } = await seedMailbox(db);
+    const dayMs = 24 * 60 * 60_000;
+    await db.update(mailboxes).set({
+      status: "error", errorCode: "auth", failedAt: new Date(Date.now() - 2 * dayMs),
+      retryAfter: new Date(Date.now() - dayMs), retryCount: 12,
+    }).where(eq(mailboxes.id, mailboxId));
+    return mailboxId;
+  }
+
+  async function degradedAlerts(db: Db) {
+    const alerts = await evaluateAlerts(db, {
+      now: new Date(Date.now() + 2_000), thresholds: { workerDegradedMs: 0 },
+    });
+    return alerts.filter((alert) => alert.kind === "worker_degraded");
+  }
+
+  it("degrades when every mailbox is waiting for sign-in", async () => {
+    const db = makeDb(DB);
+    await failedSignIn(db);
+    const fleet = new FakeAdapterFleet();
+    const sup = await runWorkerSupervised(cfgFor(fleet, { servingNothingMaxMs: 600 }));
+    closers.push(() => sup.stop());
+    await waitForBody(sup.healthPort, (b) => b.leader && b.expected === 1, 10_000, "the selected mailbox");
+
+    const [beat] = await db.select().from(workerHeartbeats);
+    expect(beat).toMatchObject({ degraded: true, awaitingSignIn: 1, quarantined: 0 });
+    expect(await degradedAlerts(db)).toHaveLength(1);
+    const body = await waitForStatus(sup.healthPort, 503, 10_000);
+    expect(body).toMatchObject({
+      degradedReason: "many_mailboxes_need_sign_in", unhealthyReason: "serving_nothing",
+      mailboxes: 0, awaitingSignIn: 1, unserved: { awaitingSignIn: 1 },
+    });
+    expect(fleet.created).toBe(0);
+  });
+
+  it.each([
+    { waiting: 1, attached: 4 },
+    { waiting: 2, attached: 1 },
+  ])("degrades with $waiting waiting for sign-in and $attached attached", async ({ waiting, attached }) => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    for (let i = 0; i < attached; i++) await seedMailbox(db);
+    for (let i = 0; i < waiting; i++) await failedSignIn(db);
+    const sup = await runWorkerSupervised(cfgFor(fleet));
+    closers.push(() => sup.stop());
+
+    const body = await waitForBody(sup.healthPort, (b) => b.mailboxes === attached, 10_000, "the attached mailboxes");
+    expect(body).toMatchObject({
+      healthy: true, degraded: true, degradedReason: "many_mailboxes_need_sign_in", awaitingSignIn: waiting,
+    });
+    expect(await degradedAlerts(db)).toHaveLength(1);
+  });
+
+  it("keeps the heartbeat healthy when one of six mailboxes needs sign-in", async () => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    for (let i = 0; i < 5; i++) await seedMailbox(db);
+    await failedSignIn(db);
+    const sup = await runWorkerSupervised(cfgFor(fleet, { lockHeartbeatMs: 150 }));
+    closers.push(() => sup.stop());
+
+    const body = await waitForBody(sup.healthPort, (b) => b.mailboxes === 5 && b.lastCycleAt !== null, 10_000, "the five attachments and a completed sync");
+    expect(body).toMatchObject({ healthy: true, degraded: false, awaitingSignIn: 1 });
+    await vi.waitFor(async () => {
+      const [beat] = await db.select().from(workerHeartbeats);
+      expect(beat).toMatchObject({ degraded: false, degradedSince: null, awaitingSignIn: 1, quarantined: 0 });
+    });
+    expect(await degradedAlerts(db)).toEqual([]);
+  });
+
+  it("still pages for an attach fault alongside a mailbox waiting for sign-in", async () => {
+    const db = makeDb(DB);
+    await failedSignIn(db);
+    for (let i = 0; i < 4; i++) await seedMailbox(db);
+    const { mailboxId } = await seedMailbox(db);
+    const fleet = new FakeAdapterFleet();
+    fleet.behave(mailboxId, { connectError: Object.assign(new Error("dial failed"), { code: "ECONNREFUSED" }) });
+    const sup = await runWorkerSupervised(cfgFor(fleet, { lockHeartbeatMs: 150 }));
+    closers.push(() => sup.stop());
+    await waitForBody(sup.healthPort, (b) => b.leader && b.mailboxes === 4 && b.lastCycleAt !== null && b.unserved.quarantined > 0, 10_000, "the attach failure");
+    expect(await degradedAlerts(db)).toHaveLength(1);
+    expect(await health(sup.healthPort)).toMatchObject({
+      body: { degraded: true, degradedReason: "roster_shortfall", awaitingSignIn: 1, quarantined: 1 },
+    });
+  });
+
+  it("reattaches after a fresh sign-in and clears the heartbeat count", async () => {
+    const db = makeDb(DB);
+    const mailboxId = await failedSignIn(db);
+    const fleet = new FakeAdapterFleet();
+    const sup = await runWorkerSupervised(cfgFor(fleet, { lockHeartbeatMs: 150 }));
+    closers.push(() => sup.stop());
+    await waitForBody(sup.healthPort, (b) => b.leader && b.expected === 1, 10_000, "the selected mailbox");
+    const [before] = await db.select().from(workerHeartbeats);
+    await db.update(mailboxes).set({
+      status: "connected", errorCode: null, failedAt: null, retryAfter: null, retryCount: 0, syncRequestedAt: new Date(),
+    }).where(eq(mailboxes.id, mailboxId));
+
+    await waitForBody(sup.healthPort, (b) => b.mailboxes === 1, 10_000, "the mailbox to reattach");
+    expect(fleet.openFor(mailboxId)).toBe(1);
+    expect(before).toMatchObject({ awaitingSignIn: 1, degraded: true });
+    const after = await waitForBody(sup.healthPort, (b) => !b.degraded, 10_000, "the healthy worker");
+    expect(after).toMatchObject({ awaitingSignIn: 0 });
+    await vi.waitFor(async () => {
+      const [beat] = await db.select().from(workerHeartbeats);
+      expect(beat).toMatchObject({ awaitingSignIn: 0, degraded: false });
+    }, { timeout: 10_000 });
+  });
+
+  it("keeps an open degradation through graceful replacement and resolves it on recovery", async () => {
+    const db = makeDb(DB);
+    const { mailboxId } = await seedMailbox(db);
+    const fleet = new FakeAdapterFleet();
+    fleet.behave(mailboxId, { connectError: Object.assign(new Error("dial failed"), { code: "ECONNREFUSED" }) });
+    const first = await runWorkerSupervised(cfgFor(fleet, { instanceId: "first-worker", mailboxRetryMs: 300 }));
+    closers.push(() => first.stop());
+    await waitForBody(first.healthPort, (b) => b.leader && b.unserved.quarantined === 1, 10_000, "the first worker's fault");
+    const since = new Date(Date.now() - 11 * 60_000);
+    await db.update(workerHeartbeats).set({ degradedSince: since }).where(eq(workerHeartbeats.shardIndex, 0));
+
+    const key = "worker_degraded:0";
+    const pass = () => runAlertPass(db, { sinks: [], shards: [0] });
+    expect((await pass()).firing.map((alert) => alert.key)).toContain(key);
+    await first.stop();
+
+    const whileStopping = await pass();
+    expect(whileStopping.resolved).not.toContain(key);
+    expect(whileStopping.firing.map((alert) => alert.key)).toContain(key);
+
+    const second = await runWorkerSupervised(cfgFor(fleet, { instanceId: "second-worker", mailboxRetryMs: 300 }));
+    closers.push(() => second.stop());
+    await waitForBody(second.healthPort, (b) => b.leader && b.unserved.quarantined === 1, 10_000, "the successor's fault");
+    const [beat] = await db.select().from(workerHeartbeats);
+    expect(beat).toMatchObject({ degraded: true, degradedSince: since });
+    expect((await pass()).firing.map((alert) => alert.key)).toContain(key);
+
+    fleet.behave(mailboxId, { connectError: undefined });
+    await waitForBody(second.healthPort, (b) => b.mailboxes === 1, 10_000, "the successor to reconnect");
+    await vi.waitFor(async () => {
+      const [beat] = await db.select().from(workerHeartbeats);
+      expect(beat).toMatchObject({ degraded: false, degradedSince: null });
+    });
+    expect((await pass()).resolved).toContain(key);
+  }, 60_000);
 
   it("a standby that cannot take the lock goes 503 once it is past the bound", async () => {
     // The state that hid the 2026-08-02 outage, and the storage wedge before it: `leader:false,
@@ -289,7 +436,7 @@ describe("/health bounds", () => {
       degraded: true, degradedReason: "roster_shortfall",
     });
     expect(body.unserved).toEqual({
-      total: 2, quarantined: 0, awaitingCredentials: 2,
+      total: 2, quarantined: 0, awaitingCredentials: 2, awaitingSignIn: 0,
       standDown: 0, leaseUnreadable: 0, unaccounted: 0,
     });
   }, 60_000);
@@ -315,7 +462,7 @@ describe("/health bounds", () => {
       degraded: true, degradedReason: "roster_shortfall",
     });
     expect(body.unserved).toEqual({
-      total: 1, quarantined: 0, awaitingCredentials: 1,
+      total: 1, quarantined: 0, awaitingCredentials: 1, awaitingSignIn: 0,
       standDown: 0, leaseUnreadable: 0, unaccounted: 0,
     });
   }, 60_000);

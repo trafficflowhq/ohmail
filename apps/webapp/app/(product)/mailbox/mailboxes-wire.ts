@@ -101,7 +101,10 @@ export function webMailboxesWire(): MailboxesWire {
     allowance: () => answered(allowance),
     resync: (id) => byId(id, async (): Promise<ResyncReceipt> => {
       const receipt = await mailboxApi.resync(id);
-      return receipt?.readOnlyCheck === true ? { readOnlyCheck: true } : null;
+      return {
+        ...(receipt?.readOnlyCheck === true ? { readOnlyCheck: true } : {}),
+        ...(typeof receipt?.requestedAt === "string" ? { requestedAt: receipt.requestedAt } : {}),
+      };
     }),
     remove: (id) => byId(id, async () => (await mailboxApi.remove(id), null)),
     erase: (id, typed) => byId(id, async () => erasedOf(id, await mailboxApi.erase(id, typed))),

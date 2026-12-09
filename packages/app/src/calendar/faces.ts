@@ -15,11 +15,14 @@ import type { CalendarEventView } from "./view.js";
 /** An event as every view takes it: the time grid's face, and the words Search finds it by. */
 export interface CalendarEventFace extends CalendarEventView {
   readonly recordId: string;
+  readonly updatedAt?: string;
+  readonly seriesUpdatedAt?: string;
   readonly people: readonly string[];
   readonly notes: string | null;
   readonly viewOnlyReason?: "busy" | "subscription" | "permission";
   readonly conflict?: boolean;
   readonly replyUnconfirmed?: boolean;
+  readonly answerRefusal?: NonNullable<ShownOccurrence["writes"]["refusal"]>;
   readonly retryWriteId?: string;
   readonly failedCreate?: NonNullable<ShownOccurrence["writes"]["refusal"]>;
   /** A local CalDAV create is still settling and may receive an immediate move. */
@@ -76,6 +79,8 @@ export function faceOf(
   const time = {
     id,
     recordId: o.record.id,
+    updatedAt: o.record.updatedAt,
+    ...(o.series && { seriesUpdatedAt: o.series.updatedAt }),
     start: o.occurrence.start,
     end: o.occurrence.end,
     tone,
@@ -105,7 +110,7 @@ export function faceOf(
         ? "permission"
         : undefined;
   const { waiting, refusal, refusedWriteId } = o.writes;
-  const conflict = refusal === "version_stale";
+  const conflict = refusal === "version_stale" || refusal === "answer_changed";
   const replyUnconfirmed = refusal === "answer_unconfirmed";
   const checkingReply = o.writes.replyUnconfirmed === true;
   const invited = invitedByOthers(
@@ -155,9 +160,10 @@ export function faceOf(
       o.record.end !== null &&
       (canEditRecord(o.record, connection, own, o.calendar.access, o.series) ||
         (proposals && canProposeRecord(o.record, own, sharedCalDav(o.calendar.access, connection)))),
-    waits: invited && answer === "none",
+    waits: invited && o.record.status !== "cancelled" && answer === "none",
     ...(answered ? saidOf(o, answer) : {}),
     status,
+    ...(invited && refusal !== null && { answerRefusal: refusal }),
     ...(replyUnconfirmed && { replyUnconfirmed }),
     ...(failedCreate && { failedCreate }),
     ...(pendingCreate && { pendingCreate: true as const }),

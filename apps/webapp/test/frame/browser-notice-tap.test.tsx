@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { TextProvider } from "@ohmail/app/text";
 import { afterEach, expect, it, vi } from "vitest";
 import { NONE, type Appearance } from "@ohmail/app/host";
 import { useMailSupplies } from "@ohmail/app/mail";
@@ -26,7 +27,9 @@ const words: WebWords = {
   resolve: async () => ({ kind: "none" }), confirmed: () => {},
 };
 const Words = ({ children }: { children: ReactNode }) => (
-  <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">{children}</NextIntlClientProvider>
+  <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+    <TextProvider locale="en" messages={messages} timeZone="UTC">{children}</TextProvider>
+  </NextIntlClientProvider>
 );
 
 afterEach(() => {

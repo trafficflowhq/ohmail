@@ -380,8 +380,8 @@ export interface ReplyEnvelopePlan {
  * null`): exactly the derivation `sendReply` always made — `replyAllRecipients`, `replyRecipients`
  * for the self-authored plain case, else `null` so `Engine.enrich` keeps deriving `[parent.from]`;
  * `bcc` is NEVER derived — a blind recipient exists only when somebody typed one. Edited: parsed
- * with the compose form's own parser and rule — a typo in any row empties the whole envelope, and
- * the emptied `to` is what `canSend` refuses.
+ * with the compose form's own parser and rule. A typo in any row empties the whole envelope, so
+ * `canSend` refuses the send.
  */
 export function replyEnvelopePlan(
   parent: { from: EmailAddress; to: readonly EmailAddress[]; cc?: readonly EmailAddress[] } | null,

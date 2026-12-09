@@ -13,11 +13,10 @@ import type { RichValue } from "./rich-text.js";
 export type DraftReplyPhase = "closed" | "offered" | "running";
 
 export interface DraftReplyControl {
-  /**
-   * The host handed a draft wire: the reply's draft control is drawn. Always true here: a host that answers `none`
-   * is answered no control at all (`null`), so nothing is drawn, nothing is offered and nothing can be asked.
-   */
-  offered: true;
+  /** The host can offer a purchase. */
+  offered: boolean;
+  /** Setup guidance for a deployment without its drafter. */
+  setupNotice?: string;
   phase: DraftReplyPhase;
   /** Provisional text for this message while the draft is being written. */
   preview?: string;
@@ -38,14 +37,21 @@ export interface DraftReplyControl {
    * the person's own text in that reply as the press found it: kept as {@link own} once the draft lands over it.
    * Returns whether the purchase started, as do {@link fromText} and {@link letter}.
    */
-  press: (messageId: string, own: RichValue, fullConversation?: boolean) => boolean;
+  press: (messageId: string, own: RichValue, fullConversation?: boolean, retryKey?: string) => boolean;
   /**
    * A draft made of the person's own words in the reply to this message, in one press, as {@link press} is: one key
    * per press, the same words pressed again after a failure retry that purchase, a press while one runs does nothing.
    * `none` where the host has no door for it: the control does not offer it.
    */
   fromText:
-    ((messageId: string, text: string, own: RichValue, fullConversation?: boolean) => boolean) | "none";
+    | ((
+        messageId: string,
+        text: string,
+        own: RichValue,
+        fullConversation?: boolean,
+        retryKey?: string,
+      ) => boolean)
+    | "none";
   /**
    * A new letter drafted from the person's own words: the words, the address it goes from and its subject, as
    * {@link fromText} is pressed. `none` exactly when {@link fromText} is.

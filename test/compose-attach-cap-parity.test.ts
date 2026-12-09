@@ -11,7 +11,6 @@ import {
   COMPOSE_ATTACH_STAGED_SURFACE_BYTES,
   COMPOSE_ATTACH_UNMEASURED_MESSAGE_BYTES,
 } from "@ohmail/client-engine";
-import { PHONE_SEND_MAX_TOTAL_BYTES } from "../apps/mobile/src/compose/attach";
 import { HOST_SEND_MAX_TOTAL_BYTES } from "../apps/sidecar/src/host-listener";
 import { SELF_HOST_SEND_MAX_TOTAL_BYTES } from "../apps/server/src/config";
 
@@ -143,19 +142,6 @@ describe("the staged surface states the storage object ceiling", () => {
   });
 });
 
-describe("the phone's surface fits every door it rides", () => {
-  it("is at most what a desktop host, a self-host server and Cloud's staging carry", () => {
-    expect(PHONE_SEND_MAX_TOTAL_BYTES).toBeLessThanOrEqual(HOST_SEND_MAX_TOTAL_BYTES);
-    expect(PHONE_SEND_MAX_TOTAL_BYTES).toBeLessThanOrEqual(SELF_HOST_SEND_MAX_TOTAL_BYTES);
-    expect(PHONE_SEND_MAX_TOTAL_BYTES).toBeLessThanOrEqual(SEND_STAGED_OBJECT_MAX_BYTES);
-  });
-
-  it("under a large provider's announced SIZE the mailbox binds, as on the web", () => {
-    const announced = 35_882_577;
-    expect(attachmentBudgetFor(announced)).toBeLessThanOrEqual(PHONE_SEND_MAX_TOTAL_BYTES);
-    expect(composeAttachCap(announced, PHONE_SEND_MAX_TOTAL_BYTES)).toBe(attachmentBudgetFor(announced));
-  });
-});
 
 describe("the two cap rules are the same rule", () => {
   it("the THREE constants are the same number — the mirror's premise", () => {

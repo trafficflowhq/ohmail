@@ -798,7 +798,16 @@ export const folderState = sqliteTable("folder_state", {
    * the row was pending. Nullable here: NOT NULL is a table rebuild on this store.
    */
   accountId: text("account_id"),
+  /** Consent source for a placement made through a thread or its generated sender rule. */
+  admissionThreadId: text("admission_thread_id"),
+  admissionRuleId: text("admission_rule_id"),
 }, (t) => ({
+  ixOpenAdmissionThread: index("folder_state_open_admission_thread_idx")
+    .on(t.accountId, t.admissionThreadId, t.messageId)
+    .where(sql`${t.admissionThreadId} is not null and ${t.desiredFolder} = 'INBOX' and ${t.lastSetBy} = 'us' and ${t.decidedAt} is null`),
+  ixOpenAdmissionRule: index("folder_state_open_admission_rule_idx")
+    .on(t.accountId, t.admissionRuleId, t.messageId)
+    .where(sql`${t.admissionRuleId} is not null and ${t.desiredFolder} = 'INBOX' and ${t.lastSetBy} = 'us' and ${t.decidedAt} is null`),
   uqMessage: unique().on(t.messageId),
   // THE DRAIN'S WINDOW, INDEXED (UD-R4-02 / DB-R10-01). Its walk asks `desired_folder IN (…)` and
   // `updated_at >= since` and orders by `(updated_at, message_id)` — the cursor pair. With no
@@ -923,6 +932,8 @@ export const rules = sqliteTable("rules", {
   refileFrom: text("refile_from"),
   refileAt: integer("refile_at", { mode: "timestamp_ms" }),
   byOhmail: integer("by_ohmail", { mode: "boolean" }),
+  // Mail 0243: the conversation the thread-admission pass let this sender in through; see the pg twin. LAST.
+  admittedThreadId: text("admitted_thread_id"),
 }, (t) => ({
   /**
    * The owed-work probe, run once per account per worker cycle. Without it that is a full scan
@@ -933,6 +944,8 @@ export const rules = sqliteTable("rules", {
     .where(sql`${t.retroRequestedAt} is not null and ${t.retroDoneAt} is null`),
   // Mail 0144 — the same key over every row, paused included, as the server twin declares it.
   ixAccountKey: index("rules_account_key_idx").on(t.accountId, ruleMatchKeySql(t.match)),
+  ixAdmittedThread: index("rules_account_admitted_thread_idx").on(t.accountId, t.admittedThreadId)
+    .where(sql`${t.admittedThreadId} is not null`),
 }));
 
 export const contacts = sqliteTable("contacts", {
@@ -965,7 +978,12 @@ export const auditLog = sqliteTable("audit_log", {
   payload: text("payload", { mode: "json" }),
   inverse: text("inverse", { mode: "json" }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).default(NOW_MS).notNull(),
-});
+}, (t) => ({
+  ixAdmissionThread: index("audit_log_account_action_thread_idx")
+    .on(t.accountId, t.action, sql`(${t.payload} ->> 'threadId')`),
+  ixAdmissionLetter: index("audit_log_account_action_letter_idx")
+    .on(t.accountId, t.action, sql`(${t.payload} ->> 'messageId')`),
+}));
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Delta change-log. The single mechanism every client-visible
@@ -1077,6 +1095,8 @@ export const messageBodies = sqliteTable("message_bodies", {
   // the reader's own mail. DB-generated; the app never writes it. ──
   /** The message's account (mail 0201): `folder_state.account_id`'s pair. Nullable here: NOT NULL is a table rebuild on this store. */
   accountId: text("account_id"),
+  /** Whether the account’s consent has been published to its cached mirrors. */
+  remoteContentPublished: integer("remote_content_published", { mode: "boolean" }).notNull().default(false),
 }, (t) => ({
   uqMessage: unique().on(t.messageId),
   /**
@@ -1904,6 +1924,8 @@ export const outboundSends = sqliteTable("outbound_sends", {
   retryRefusal: text("retry_refusal"),
   // Mail 0162: how far this attempt's upload got — unoffered|uploading|complete, older offered|unknown (see the server twin).
   offerState: text("offer_state").notNull().default("unknown"),
+  // The migration appends the sender-private audience to the completed attempt.
+  sentBcc: text("sent_bcc", { mode: "json" }),
 }, (t) => ({
   ixIdAccount: uniqueIndex("outbound_sends_id_account_uq").on(t.id, t.accountId),
   uqKey: unique().on(t.accountId, t.idempotencyKey),         // the per-account idempotency reservation gate
@@ -2259,19 +2281,13 @@ export const accountSettings = sqliteTable("account_settings", {
    */
   blockAutoUnsubscribeAt: integer("block_auto_unsubscribe_at", { mode: "timestamp_ms" }),
   /**
-   * The interface language — `'en' | 'de'`, or NULL for "nobody has chosen" (mail 0053). The only
-   * column here a CLIENT resolves: `GET /consent` sends it and the client adopts it at boot — "my
-   * account is in German" has to hold on a machine that has never seen this account. NULL is not
-   * `'en'`: a device remembers its own language in `localStorage`, an account preference WINS
-   * over the device's, and an account with no preference LEAVES THE DEVICE ALONE. Storing `'en'`
-   * for everyone would make every boot on a German-set browser silently reset to English — the
-   * default is never stored, and `setLocale` maps a request for the default back to NULL. A
-   * FAILED read is not "English": the field stays null, meaning "keep the device's language".
+   * The account's chosen interface language, including explicit English. The client adopts the
+   * preference from `GET /consent`. NULL leaves each device's language in use.
    */
   locale: text("locale"),
   /**
    * The appearance FACE — `'paper' | 'ohmarchy'`, or NULL for "nobody has chosen" (mail 0082);
-   * light/dark stays device-local. As {@link locale}, with ONE inversion: the default IS stored.
+   * light/dark stays device-local. Like {@link locale}, an explicit default choice is stored.
    * `setThemeFace('paper')` persists `'paper'`, because NULL and "asked for paper" remain
    * distinguishable for wire compatibility. This column is the "apply for
    * all devices" half; "only this device" never reaches the server — it is the device's

@@ -17,6 +17,12 @@ export interface SuggestionWords {
   readonly sure: number | null;
   readonly badge: "aiHoldChip" | "aiNoAnswerChip" | null;
   readonly reason: WordsLine | null;
+  /**
+   * THE PLAIN LINE BESIDE A CHECK'S CHIP: the model's own reason where it gave one, else the check's
+   * whole sentence. A chip and a percentage are never the only explanation. Null without a chip, where
+   * {@link reason} already is the model's own sentence.
+   */
+  readonly why: WordsLine | null;
   /** A standing refusal or a failed automatic decision. */
   readonly lines: readonly WordsLine[];
 }
@@ -42,9 +48,18 @@ const reasonValues = (ai: Ai): Record<string, string | number> => ({
 });
 
 function reasonOf(ai: Ai): WordsLine | null {
-  if (ai.reasonCode === "impersonation") return null;
+  if (ai.reasonCode === "impersonation") {
+    return ai.reasonBrand ? null : { key: "senderCheck.billingClaim" };
+  }
   if (ai.reasonCode) return { key: `aiReasonChip.${ai.reasonCode}`, values: reasonValues(ai) };
   return ai.rationale.trim() ? { key: "aiWhy", values: { why: ai.rationale } } : null;
+}
+
+/** The line under a check's chip: the model's own words, else the check's sentence. */
+function whyOf(ai: Ai): WordsLine | null {
+  if (!ai.reasonCode || ai.reasonCode === "impersonation") return null;
+  if (ai.rationale.trim()) return { key: "aiWhy", values: { why: ai.rationale } };
+  return { key: `aiReasonLine.${ai.reasonCode}`, values: reasonValues(ai) };
 }
 
 export function suggestionWords(sender: ScreenerSenderDTO, why: NoAdvice): SuggestionWords {
@@ -63,6 +78,7 @@ export function suggestionWords(sender: ScreenerSenderDTO, why: NoAdvice): Sugge
     sure: dest !== null && ai ? ai.confidence : null,
     badge,
     reason: ai && badge === null && sender.checked?.reason !== "impersonation" ? reasonOf(ai) : null,
+    why: ai && badge === null && sender.checked?.reason !== "impersonation" ? whyOf(ai) : null,
     lines,
   };
 }

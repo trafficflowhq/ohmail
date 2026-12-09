@@ -12,7 +12,7 @@ import { useHold } from "./hold.js";
 import { ohboxKeys } from "./keys.js";
 import { useAfterVerbLanding } from "./landing.js";
 import { useMarks } from "./marks.js";
-import { useExtendPick, usePickSet, usePickVerbs } from "./picks.js";
+import { useExtendPick, usePickSet, usePickVerbs, useVisitPicks } from "./picks.js";
 import { useSessionPlacement } from "./placement.js";
 import { useOhboxPointer } from "./pointer.js";
 import { useReadWiring } from "./read-wiring.js";
@@ -73,6 +73,7 @@ export function useOhboxList(input: OhboxListInput): OhboxListModel {
   });
   const pickSet = usePickSet(navRows, rowIndexOf);
   const pickVerbs = usePickVerbs(input, pickSet, shown, navRows, returnToNew, landing.verbTook);
+  useVisitPicks(input, view.model.listScrollerRef, shown, pickSet, pickVerbs.pickedIds);
   const { enter, readByRule } = useEnter(navRows, rowIndexOf, held);
   const visit = useVisit(input, held, pickSet.picked, selected, enter, undo.suspended);
   const { selectByUser, open } = visit;

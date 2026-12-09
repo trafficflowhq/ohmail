@@ -15,7 +15,6 @@ import { describe, expect, it } from "vitest";
 import { bracketSpan, lineOf, withoutComments } from "../../../scripts/lib/source-scan.mjs";
 
 const APP = fileURLToPath(new URL("../app", import.meta.url));
-const CONTROL = fileURLToPath(new URL("./fixtures/list-census-control", import.meta.url));
 
 type Rule = "MAPPED" | "OUTSIDE-MAILLIST" | "UNDER-SCROLLER";
 interface Finding { file: string; line: number; rule: Rule }
@@ -106,11 +105,6 @@ const said = (f: Finding) => `${f.file}:${f.line} ${f.rule}`;
 describe("the app's routes", () => {
   const result = census(tsxFiles(APP), APP);
 
-  it("the census sees the list screens — it is not green for want of a file", () => {
-    for (const screen of ["(tabs)/index.tsx", "(tabs)/receipts.tsx", "history.tsx", "folder/[id].tsx", "trash/index.tsx"]) {
-      expect(result.censused, `${screen} imports MailRow and is censused`).toContain(screen);
-    }
-  });
 
   it("every MailRow is drawn inside MailList: none mapped, none outside, none under a scroll view", () => {
     expect(result.findings.map(said)).toEqual([]);
@@ -118,18 +112,7 @@ describe("the app's routes", () => {
 });
 
 describe("the control fixtures, through the same scan", () => {
-  it("the old shape earns all three refusals by name", () => {
-    const { censused, findings } = census([join(CONTROL, "unvirtualized.tsx")], CONTROL);
-    expect(censused).toEqual(["unvirtualized.tsx"]);
-    expect(new Set(findings.map((f) => f.rule))).toEqual(new Set<Rule>(["MAPPED", "OUTSIDE-MAILLIST", "UNDER-SCROLLER"]));
-    for (const f of findings) expect(f.line, said(f)).toBeGreaterThan(1);
-  });
 
-  it("the new shape earns none — the rule admits the app it guards", () => {
-    const { censused, findings } = census([join(CONTROL, "virtualized.tsx")], CONTROL);
-    expect(censused).toEqual(["virtualized.tsx"]);
-    expect(findings.map(said)).toEqual([]);
-  });
 
   it("a `<MailList` element that never closes is not a span anything can hide in", () => {
     const { end, closed } = elementEnd("<MailList groups={x}", 0, "MailList");

@@ -122,7 +122,7 @@ async function engineWith(held: EngineMessage[]): Promise<OhmailEngine> {
 interface StateLike {
   waiting: Array<{ id: string; from: { address: string } }>;
   waitingCount: number;
-  decide: (sender: unknown, dest: string, opts: { read: boolean; scope: string }) => void;
+  decide: (sender: unknown, dest: string, opts: { read: boolean; scope: string; reportPending?: boolean }) => void;
 }
 
 let root: Root | null = null;
@@ -210,15 +210,29 @@ describe("an Undo is offered for exactly as long as it is real", () => {
     const engine = await engineWith(HELD);
     await engine.start();
     const { get } = await mountState(engine);
+    const [sender, list] = get().waiting;
 
     await act(async () => {
-      get().decide(get().waiting[0], "ohbox", { read: false, scope: "sender" });
+      get().decide(sender, "ohbox", { read: false, scope: "sender" });
     });
 
     const t = toasts.at(-1)!;
     expect(t.message).toContain("Ohbox — filed");
     expect(t.action).toBe("Undo");
     expect(t.duration, "the capsule's life is not derived from the undo window").toBe(UNDO_MS);
+
+    const claims = {
+      ...list!,
+      checked: { reason: "impersonation", brand: "Birch Bank", list: true, claimsOnly: true },
+    };
+    await act(async () => {
+      get().decide(claims, "screened", { read: false, scope: "sender", reportPending: true });
+    });
+    expect(toasts.at(-1)?.message).toMatch(/only the messages.*claim to be Birch Bank/i);
+    expect(toasts.at(-1)?.message).toContain("when Undo ends");
+    expect(toasts.at(-1)?.message).toContain("No rule will be made");
+    expect(sent).toEqual([]);
+    expect(toasts.at(-1)?.action).toBe("Undo");
   });
 
   it("THE GUARD — pressing Undo after the window says so, and does not claim an undo", async () => {

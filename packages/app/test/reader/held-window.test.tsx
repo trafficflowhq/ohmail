@@ -132,6 +132,13 @@ describe("an opened letter inside the room's delete window", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     });
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("dialog", { name: /Move to Trash/ })).getByRole("button", {
+          name: "Move",
+        }),
+      );
+    });
     await waitFor(() => expect(address.read()).toBe("#/ohbox"));
     drawn.length = 0;
     /* The browser's Back, to the letter while it is inside its delete window. */
@@ -223,6 +230,13 @@ describe("the presented mirror and the report of a delete", () => {
     });
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    });
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("dialog", { name: /Move to Trash/ })).getByRole("button", {
+          name: "Move",
+        }),
+      );
     });
     await waitFor(() => expect(row()).toBe(false));
     expect(said()).toBe(true);

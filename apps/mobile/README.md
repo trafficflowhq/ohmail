@@ -1,41 +1,23 @@
 # ohmail — iOS & Android
 
-**Status: pairs with your own server, reads and triages real mail.** The app
+**Status: pairs with your own server, or organizes one mailbox on the phone itself.** The app
 opens empty and connects — there is no sample data and no demo account. First
-run is a single welcome screen and then the pairing flow: scan the QR from a
-desktop install's Devices screen or a self-hosted server's setup page, paste
-the pairing link, or type the address by hand (over the LAN or a tailnet).
-Once paired, the same `@ohmail/client-engine` every other client runs syncs
-your mail into an on-device, per-account sqlite mirror, and the Ohbox, Reads,
-Receipts and Screener screens read and triage it — mark-read, screening
-decisions, releases and piles all round-trip to the server and survive an app
-kill. Disconnecting keeps the pairing; forgetting the last pairing returns the
-app to the welcome screen.
+run is the door page: scan the QR from a desktop install's Devices screen or a
+self-hosted server's setup page, paste the pairing link, type the address by
+hand (over the LAN or a tailnet), or open one mailbox on this phone alone.
+
+Once a mailbox is open, the app draws your mail with the same views the web
+app uses at phone width (`packages/app`), from a page the app carries in its
+own files (`web/`, built by `scripts/build-shell.mjs`) inside a system web view
+(`modules/ohmail-shell`). The Ohbox, Reads, Receipts, the Screener, the reader,
+Write, Search, folders, Junk, Trash and Settings are the web's own, and they
+work the same on the phone. Native code keeps only what a web view cannot do:
+notifications and the new-mail wake, widgets, links and sharing, background
+sync, the keychain, the app lock, picking and saving files, and the phone's own
+mail engine for a mailbox opened on the phone alone.
 
 Honest edges, stated here and on the screens themselves:
 
-- **Reply, forward and tags are live on an open message** — the same verbs the
-  web and desktop clients offer (reply, reply all, forward, the three triage
-  horizons with the resurface chooser, tag, screening, move, the read switch),
-  named the same and dispatched through the same engine mutations. With
-  "Use folders" on, the message sheet also carries **Delete**, behind its own
-  confirm: it files the message to the Trash folder on your own mail server —
-  never an expunge, and ohmail never erases mail. With the switch off, the
-  reader is the previous reader, with no Delete verb.
-- **Your mail server's own folders show when you turn them on.** Off by
-  default; the switch in Settings reads and writes your account's consent on
-  the paired server. On, the More screen lists the folders as the tree they
-  already are on the server — first level by default, unread counts that roll
-  up into a collapsed branch — and each folder opens as its own list. The tree
-  carries the web client's own folder commands: New folder and New subfolder,
-  Rename, and Delete… behind a confirm that first asks the server how much
-  moves to the Trash. What it has no verb for is moving a message into a folder
-  you pick, so a folder's own list is read-only, and the folder screens say
-  plainly that they show what is on this phone's mirror rather than claiming a
-  folder is empty.
-- **New mail, whole-mailbox search and attachments are live.** New mail opens
-  the reply's own editor with no message to answer, and an attachment opens
-  from the reader.
 - **The picker never claims a door works — it asks.** Each card negotiates
   `GET /hello` against the real server and offers a pairing step only where that
   server answers `features.pairing: true`. The managed service answers that it
@@ -396,7 +378,7 @@ edge — the desktop dock's shape, at thumb height.
 | `/more` | The desktop rail's lower half: piles, the Folders group while "Use folders" is on, settings, the pairing door — and one honest sentence about search arriving later. |
 | `/folder/[id]` | One of the mailbox's own folders: New / Earlier over the mirror's rows, with a tail that states what is on this phone rather than claiming the folder is empty. |
 | `/triage` **Piles** | Answer Later · Parked · Resurface, counts derived from the items. |
-| `/settings` | Appearance, the Use-folders switch (the server-confirmed answer, never an optimistic one), and an About block that names the build — `Version 2.1.6 (146)`, read from the app config the artifact embeds — then states what is live on this build and what is not. |
+| `/settings` | Appearance, the Use-folders switch (the server-confirmed answer, never an optimistic one), and an About block that names the build — `Version 2.1.7 (147)`, read from the app config the artifact embeds — then states what is live on this build and what is not. |
 
 Light and dark throughout; reduced motion honoured; 44/48 pt touch targets;
 every row and control carries an accessibility label.

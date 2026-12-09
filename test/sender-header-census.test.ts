@@ -111,8 +111,9 @@ const CLASSIFIED: Record<string, Row> = {
     why: "the fingerprint hashes the id as ONE length-prefixed field beside from/to/cc/subject/body",
   },
   "packages/core/src/pipeline.ts": {
-    terms: ["messageIdHeader"], classes: ["dedup-content", "thread-key-at-ingest"],
-    why: "the dual-key lookup verifies stored CONTENT before collapsing; the own-authored twin arm is gated on `Change.ownAuthored` and adopts only a row with a Sent instance; a copy dated apart joins only when every other fingerprinted field agrees and the arrival or the row is from Sent; the same value goes to `resolveThread`; a delivery report is lifted only by `citesOwnWriting`",
+    terms: ["messageIdHeader", "references"], classes: ["dedup-content", "thread-key-at-ingest", "threading-corroborated"],
+    why: "the dual-key lookup verifies stored CONTENT before collapsing; the own-authored twin arm is gated on `Change.ownAuthored` and adopts only a row with a Sent instance; a copy dated apart joins only when every other fingerprinted field agrees and the arrival or the row is from Sent; the same value goes to `resolveThread`; a delivery report is lifted only by `citesOwnWriting`; "
+      + "the gate's thread arm hands a reply's references to the one predicate (`correspondent.ts#acceptedConversations`), which admits only a conversation of this account the person accepted and a newcomer its accepted letters name or who writes beside an accepted participant",
   },
   "packages/core/src/message-search.ts": {
     terms: ["ccAddresses", "toAddresses"], classes: ["display"],
@@ -164,7 +165,8 @@ const CLASSIFIED: Record<string, Row> = {
   "packages/core/src/correspondent.ts": {
     terms: ["ccAddresses", "in-reply-to", "inReplyTo", "messageIdHeader", "references", "toAddresses"],
     classes: ["threading-corroborated"],
-    why: "a sender is a correspondent only against a copy in the mailbox's own Sent folder — the server's locator: its To/Cc (our writing), or its id named by their references, for that message, and taught only when its To/Cc names them; never their From",
+    why: "a sender is a correspondent only against a copy in the mailbox's own Sent folder — the server's locator: its To/Cc (our writing), or its id named by their references, for that message, and taught only when its To/Cc names them; never their From. "
+      + "The thread arm (`acceptedConversations`) reads a reply's references only against letters of this account, in a conversation the person accepted (their own Sent copy, a letter they kept, a sender they screened in), and ties the newcomer by the To/Cc of those letters or by writing beside an accepted participant",
   },
   "packages/organizer/src/screener-auto-act.ts": {
     terms: ["references"], classes: ["threading-corroborated"],
@@ -181,6 +183,10 @@ const CLASSIFIED: Record<string, Row> = {
   "packages/organizer/src/act-admission-retire.ts": {
     terms: ["references"], classes: ["threading-corroborated"],
     why: "asks the correspondent predicate, with no references of its own, before retiring what the act wrote for a sender",
+  },
+  "packages/organizer/src/screener-thread-admission.ts": {
+    terms: ["ccAddresses", "messageIdHeader", "references", "toAddresses"], classes: ["threading-corroborated"],
+    why: "the rules a person wrote since are asked of each held letter as the evaluator reads it at ingest (its recipients, headers and text), never to admit; and a held reply is let in only on the thread arm's own predicate (`correspondent.ts#acceptedConversations`): a conversation of this account the person accepted, and a newcomer tied to it; its undo asks the correspondent predicate before it removes a contact",
   },
   "packages/organizer/src/screener-correspondent-retro.ts": {
     terms: ["references"], classes: ["threading-corroborated"],
@@ -199,6 +205,10 @@ const CLASSIFIED: Record<string, Row> = {
   "packages/services/src/send-service.ts": {
     terms: ["inReplyTo", "messageIdHeader", "references"], classes: ["display"],
     why: "a reply's outgoing chain is written from the parent WE hold, and the minted id is recorded",
+  },
+  "packages/services/src/sent-reader-audience.ts": {
+    terms: ["messageIdHeader"], classes: ["display"],
+    why: "refreshes a reader only for the completed ledger's minted id in the same mailbox's own Sent copy",
   },
   "packages/services/src/invitation-answer-draft.ts": {
     terms: ["inReplyTo", "references"], classes: ["display"],
@@ -438,6 +448,8 @@ const CALL_SITES: Record<string, Record<string, number>> = {
     "packages/services/src/screener-service.ts#workerRetryCandidates": 1,
     // The impersonation filing's ties, read once per page: a sender the account wrote to keeps its claims held.
     "packages/organizer/src/screener-impersonation.ts#readTies": 1,
+    // The thread admission's undo, one sender a transaction: somebody the account wrote to keeps their contact.
+    "packages/organizer/src/screener-thread-admission.ts#undoOne": 1,
   },
 };
 

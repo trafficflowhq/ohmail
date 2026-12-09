@@ -26,12 +26,13 @@ type HttpAnswer = Requests["http"]["answer"];
  * The routes only the native side calls: the session's end, the pairing ceremony, the wake registration, and the two
  * second-factor steps that answer session tokens in their body to a session that is still enrolling. The page's
  * session is a pairing's full one and never enrolling, but a route that hands out session tokens has no place at the
- * page's door in any state.
+ * page's door in any state. The billing mints hand a one-use sign-in link straight to the system browser.
  */
 export const NATIVE_ONLY = [
   "POST /auth/logout", "GET /pair", "POST /pair", "DELETE /pair/:id",
   "GET /push/vapid-key", "POST /push/subscriptions", "DELETE /push/subscriptions/:id",
   "POST /auth/2fa/totp/activate", "POST /auth/2fa/webauthn/register/verify",
+  "POST /account/manage-link", "POST /account/manage-link/change",
 ] as const;
 
 /** Keep the engine's existing retry code for the two feed reads. */
@@ -50,7 +51,7 @@ const CALENDAR_PAGE_ROUTES = [
 ] as const;
 
 /** Header names the page may set. `x-ohmail-*` too, but never the two native stamps. */
-const HEADERS_IN = new Set(["content-type", "accept", "idempotency-key", "if-none-match"]);
+const HEADERS_IN = new Set(["content-type", "accept", "idempotency-key", "if-none-match", "if-match"]);
 const NATIVE_STAMPS = new Set(["x-ohmail-client", "x-ohmail-accepts"]);
 const HEADERS_OUT = new Set(["content-type", "retry-after", "x-sync-seq", "x-ohmail-account", "content-disposition"]);
 
@@ -68,12 +69,19 @@ export interface HttpDoorDeps {
   readonly count?: (what: string) => void;
 }
 
+/**
+ * A parameter's value is one segment and only one: never a step (`.`, `..`) and never a spelling a URL parser or
+ * the server would decode into a step or a separator, so a listed pattern cannot reach a path the list does not hold.
+ */
+const paramSegment = (seg: string | undefined): boolean =>
+  seg !== undefined && seg !== "" && seg !== "." && seg !== ".." && !seg.includes("\\") && !/%(2e|2f|5c)/i.test(seg);
+
 function matches(spec: string, method: string, path: string): boolean {
   const [m, pattern] = spec.split(" ") as [string, string];
   if (m !== method) return false;
   const want = pattern.split("/");
   const got = path.split("/");
-  return want.length === got.length && want.every((seg, i) => (seg.startsWith(":") ? got[i] !== "" : seg === got[i]));
+  return want.length === got.length && want.every((seg, i) => (seg.startsWith(":") ? paramSegment(got[i]) : seg === got[i]));
 }
 
 const answerOf = (status: number, code: string): HttpAnswer => ({
@@ -127,6 +135,29 @@ async function answerBody(res: Response): Promise<Body | null> {
   if (bytes.length === 0) return null;
   if (bytes.length > BODY_MAX) throw new RangeError("answer too large");
   if (TEXTUAL.test(type) || JSON_TYPE.test(type)) return { as: "text", text: new TextDecoder().decode(bytes) };
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return { as: "b64", b64: btoa(bin) };
+}
+
+/** The name a `Content-Disposition` gives a file (`filename*` first, then `filename`), as words; null without one. */
+function nameIn(disposition: string | undefined): string | null {
+  if (disposition === undefined) return null;
+  const extended = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  if (extended !== undefined) {
+    try {
+      return decodeURIComponent(extended.trim());
+    } catch {
+      /* A malformed escape: the plain spelling below, if any. */
+    }
+  }
+  return /filename\s*=\s*"([^"]*)"/i.exec(disposition)?.[1] ?? null;
+}
+
+/** A file's own bytes, never read as text: the part a sender attached, exactly as the server sent it. */
+async function opaqueBody(res: Response): Promise<Body> {
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length > BODY_MAX) throw new RangeError("answer too large");
   let bin = "";
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return { as: "b64", b64: btoa(bin) };
@@ -217,7 +248,30 @@ export class HttpDoor {
     return this.relay(ask, signal);
   }
 
-  private async relay(ask: HttpAsk, signal: AbortSignal, accountSession?: ShellSession): ReturnType<HttpDoor["request"]> {
+  /**
+   * A letter's file for native's own use (saving it where the person picks): `GET /attachments/:id` under the live
+   * scope, the account binding and the route list, its bytes handed back exactly as the server sent them. Never read as
+   * text and never read for an account's name: a file's contents are the sender's, whatever type they are said to be.
+   */
+  async file(
+    scope: string, attachmentId: string, signal: AbortSignal,
+  ): Promise<
+    | { readonly refused: string }
+    | { readonly status: number; readonly type: string | null; readonly name: string | null; readonly bytes: Uint8Array }
+  > {
+    const got = await this.relay({
+      scope, method: "GET", path: `/attachments/${encodeURIComponent(attachmentId)}`, headers: [], body: null,
+    }, signal, undefined, true);
+    if ("refused" in got) return { refused: got.refused };
+    const type = got.headers.find(([name]) => name === "content-type")?.[1] ?? null;
+    const b64 = got.body?.as === "b64" ? got.body.b64 : "";
+    const name = nameIn(got.headers.find(([header]) => header === "content-disposition")?.[1]);
+    return { status: got.status, type, name, bytes: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) };
+  }
+
+  private async relay(
+    ask: HttpAsk, signal: AbortSignal, accountSession?: ShellSession, opaque = false,
+  ): ReturnType<HttpDoor["request"]> {
     const count = this.deps.count ?? (() => {});
     const live = this.deps.live();
     if (live === null || ask.scope !== live.scope || (accountSession && live.session !== accountSession)) {
@@ -266,9 +320,9 @@ export class HttpDoor {
         live.session.leave();
         return answerOf(403, "account_mismatch");
       }
-      const body = await answerBody(res);
+      const body = opaque ? await opaqueBody(res) : await answerBody(res);
       if (!stillHere()) return { refused: "foreignScope" };
-      if (body?.as === "text" && JSON_TYPE.test(res.headers.get("content-type") ?? "") &&
+      if (!opaque && body?.as === "text" && JSON_TYPE.test(res.headers.get("content-type") ?? "") &&
           namesAnotherAccount(body.text, account)) {
         live.session.leave();
         return answerOf(403, "account_mismatch");

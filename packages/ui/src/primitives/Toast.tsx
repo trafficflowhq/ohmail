@@ -2,15 +2,7 @@
  * Toast with the true-undo pattern: the toast carries the action, the
  * action fires exactly once, and firing it dismisses the toast.
  */
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ToastContext, type ToastFn } from "./toast-context.js";
 import "./toast.css";
 
@@ -22,6 +14,7 @@ interface ActiveToast {
   action?: string;
   actionKey?: string;
   onAction?: () => void;
+  signal?: AbortSignal;
   yields?: boolean;
   dismiss?: string;
   key: number;
@@ -61,7 +54,15 @@ export function ToastHost({ children }: ToastHostProps) {
   const noticeEl = useRef<HTMLDivElement>(null);
   /* What the timers and handlers read between renders: which capsule is on, whether the Undo
      capsule is being pressed, and a lift that waits for that press to end. */
-  const at = useRef({ heldOn: false, noticeOn: false, noticeYields: false, arrived: false, pressing: false, pending: 0, noticeLift: 0 });
+  const at = useRef({
+    heldOn: false,
+    noticeOn: false,
+    noticeYields: false,
+    arrived: false,
+    pressing: false,
+    pending: 0,
+    noticeLift: 0,
+  });
   const seq = useRef(0);
   /* The one `yields` notice waiting for the notice slot; a newer one replaces it. */
   const waiting = useRef<{ toast: ActiveToast; duration: number } | null>(null);
@@ -98,41 +99,62 @@ export function ToastHost({ children }: ToastHostProps) {
     noticeTimer.current = setTimeout(() => (w ? drawNotice(w.toast, w.duration) : setNotice(null)), FADE_MS);
   }, [drawNotice]);
 
-  const show = useCallback<ToastFn>((message, options) => {
-    const next: ActiveToast = {
-      message: options?.line ? `${message}. ${options.line}` : message,
-      action: options?.action,
-      actionKey: options?.actionKey,
-      onAction: options?.onAction,
-      yields: options?.yields,
-      dismiss: options?.dismiss,
-      key: ++seq.current,
-    };
-    const duration = options?.duration ?? 2600;
-    const s = at.current;
-    if (next.action) {
-      if (heldTimer.current) clearTimeout(heldTimer.current);
-      live.current = next;
-      options?.signal?.addEventListener("abort", () => { if (live.current === next) release(); }, { once: true });
-      Object.assign(s, { heldOn: true, pressing: false, pending: 0 });
-      setHeld(next);
-      setHeldOn(true);
-      // PLACED above a notice already standing, never moved into place.
-      setLift(s.noticeOn ? s.noticeLift || LIFT_FALLBACK : 0);
-      heldTimer.current = options?.actionUntilPressed ? null : setTimeout(() => {
-        s.heldOn = false;
-        setHeldOn(false);
-        // Faded, then gone: the Undo button leaves the tree with its capsule.
-        heldTimer.current = setTimeout(release, FADE_MS);
-      }, duration);
-      return;
-    }
-    if (next.yields && s.noticeOn && !s.noticeYields) {
-      waiting.current = { toast: next, duration };
-      return;
-    }
-    drawNotice(next, duration);
-  }, [release, drawNotice]);
+  const show = useCallback<ToastFn>(
+    (message, options) => {
+      if (options?.updateAction) {
+        const current = live.current;
+        const { signal, action } = options;
+        if (!at.current.heldOn || !signal || signal.aborted || current?.signal !== signal || !action) return;
+        const updated = { ...current, message, action };
+        live.current = updated;
+        setHeld(updated);
+        return;
+      }
+      const next: ActiveToast = {
+        message: options?.line ? `${message}. ${options.line}` : message,
+        action: options?.action,
+        actionKey: options?.actionKey,
+        onAction: options?.onAction,
+        signal: options?.signal,
+        yields: options?.yields,
+        dismiss: options?.dismiss,
+        key: ++seq.current,
+      };
+      const duration = options?.duration ?? 2600;
+      const s = at.current;
+      if (next.action) {
+        if (heldTimer.current) clearTimeout(heldTimer.current);
+        live.current = next;
+        options?.signal?.addEventListener(
+          "abort",
+          () => {
+            if (live.current?.key === next.key) release();
+          },
+          { once: true },
+        );
+        Object.assign(s, { heldOn: true, pressing: false, pending: 0 });
+        setHeld(next);
+        setHeldOn(true);
+        // PLACED above a notice already standing, never moved into place.
+        setLift(s.noticeOn ? s.noticeLift || LIFT_FALLBACK : 0);
+        heldTimer.current = options?.actionUntilPressed
+          ? null
+          : setTimeout(() => {
+              s.heldOn = false;
+              setHeldOn(false);
+              // Faded, then gone: the Undo button leaves the tree with its capsule.
+              heldTimer.current = setTimeout(release, FADE_MS);
+            }, duration);
+        return;
+      }
+      if (next.yields && s.noticeOn && !s.noticeYields) {
+        waiting.current = { toast: next, duration };
+        return;
+      }
+      drawNotice(next, duration);
+    },
+    [release, drawNotice],
+  );
 
   // The notice's height is known once it is in the tree; its ARRIVAL lifts a standing Undo capsule.
   useEffect(() => {
@@ -146,10 +168,13 @@ export function ToastHost({ children }: ToastHostProps) {
     else setLift((was) => Math.max(was, s.noticeLift));
   }, [notice]);
 
-  useEffect(() => () => {
-    if (heldTimer.current) clearTimeout(heldTimer.current);
-    if (noticeTimer.current) clearTimeout(noticeTimer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (heldTimer.current) clearTimeout(heldTimer.current);
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
 
   const fireAction = useCallback(() => {
     // Fires at most once: the live toast is consumed with the press.
@@ -158,7 +183,9 @@ export function ToastHost({ children }: ToastHostProps) {
     current?.onAction?.();
   }, [release]);
 
-  const pressStart = useCallback(() => { at.current.pressing = true; }, []);
+  const pressStart = useCallback(() => {
+    at.current.pressing = true;
+  }, []);
   const pressEnd = useCallback(() => {
     const s = at.current;
     const pending = s.pending;
@@ -172,7 +199,9 @@ export function ToastHost({ children }: ToastHostProps) {
     <ToastContext.Provider value={show}>
       {children}
       <div
-        className={held ? (heldOn ? "toast oh-toast toast-held on" : "toast oh-toast toast-held") : "toast-slot"}
+        className={
+          held ? (heldOn ? "toast oh-toast toast-held on" : "toast oh-toast toast-held") : "toast-slot"
+        }
         role="status"
         aria-live="polite"
         aria-labelledby={held ? `${ids}held` : undefined}
@@ -186,8 +215,15 @@ export function ToastHost({ children }: ToastHostProps) {
             node in the polite region, so it is announced again. */}
         {held ? (
           <>
-            <span key={held.key} id={`${ids}held`}>{held.message}</span>
-            <button type="button" className="toast-act oh-toast-act" aria-keyshortcuts={held.actionKey} onClick={fireAction}>
+            <span key={held.key} id={`${ids}held`}>
+              {held.message}
+            </span>
+            <button
+              type="button"
+              className="toast-act oh-toast-act"
+              aria-keyshortcuts={held.actionKey}
+              onClick={fireAction}
+            >
               {held.action}
             </button>
           </>
@@ -200,7 +236,11 @@ export function ToastHost({ children }: ToastHostProps) {
         aria-live="polite"
         aria-labelledby={notice ? `${ids}notice` : undefined}
       >
-        {notice ? <span key={notice.key} id={`${ids}notice`}>{notice.message}</span> : null}
+        {notice ? (
+          <span key={notice.key} id={`${ids}notice`}>
+            {notice.message}
+          </span>
+        ) : null}
         {notice?.dismiss ? (
           <button type="button" className="toast-act oh-toast-act" onClick={endNotice}>
             {notice.dismiss}

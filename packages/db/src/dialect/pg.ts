@@ -8,7 +8,7 @@
  * being written.
  */
 import { sql, type SQL } from "drizzle-orm";
-import { type LockMode, type FuzzyArm, containsPattern, assertComparable, assertDistinct, assertJsonKey, type Dialect, type LockOptions, type SearchArm, type SearchCorpus, type SearchDocumentParts, type UnindexedMailArms, type MailWordArms, PART_PREFIX_MIN_CHARS, anyPartArms, eszettForms, partOperandsOf, partSidesOf, partWordTails, partWordsOf, typoTrigramsOf, queryOperandsOf, straddlesParts, type QueryOperands, type QueryOperand } from "./index.js";
+import { type LockMode, type FuzzyArm, containsPattern, assertComparable, assertDistinct, assertJsonKey, type Dialect, type LockOptions, type SearchArm, type SearchCorpus, type SearchDocumentParts, type UnindexedMailArms, type MailWordArms, PART_PREFIX_MIN_CHARS, anyPartArms, eszettForms, partOperandsOf, partSidesOf, partWordTails, partWordsOf, typoTrigramsOf, queryOperandsOf, compoundOperandsOf, compoundPrefixOf, straddlesParts, type QueryOperands, type QueryOperand } from "./index.js";
 
 // Re-exported because it was defined here first and the server arm's tests import it by this
 // path; the refusal itself belongs to both arms and now lives in the contract.
@@ -77,6 +77,59 @@ function partLetter(q: string, head: SQL, text: SQL): SQL | null {
     const t = sql.raw(andTsquery(op.map((i) => groups[i]!)));
     return sql`(${head} @@ ${t} or ${text} @@ ${t})`;
   }), sql` and `)})`;
+}
+
+/** Native compound lexemes can be read directly from the word index. Other parsers split them. */
+function compoundPgWord(
+  operand: QueryOperand,
+  head: SQL,
+  text: SQL,
+  subject: SQL,
+  body: SQL,
+): { head: SQL; text: SQL } | null {
+  const prefix = operand.quoted ? null : compoundPrefixOf(operand.text);
+  if (prefix === null) return null;
+  const direct = eszettForms(prefix.text).map((v) => sql`${`'${v}':*`}::tsquery`);
+  const first = eszettForms(prefix.first).map((v) => sql`${`'${v}':*`}::tsquery`);
+  const regex = "(^|[^[:alnum:]])(" + eszettForms(prefix.text)
+    .map((v) => v.replace(/[.+]/g, "\\$&")).join("|") + ")";
+  const one = (vector: SQL, source: SQL) => sql`(
+    ${vector} @@ (${sql.join(direct, sql` || `)})
+    or (${vector} @@ (${sql.join(first, sql` || `)}) and ${source} ~* ${regex}))`;
+  return { head: one(head, subject), text: one(text, body) };
+}
+
+function compoundPgLetter(
+  q: string,
+  recency: SQL,
+  mode: "words" | "parts",
+  { legacy = false, headRank = recency }: { legacy?: boolean; headRank?: SQL } = {},
+): MailWordArms | null {
+  const ops = queryOperandsOf(q);
+  if (!compoundOperandsOf(ops)) return null;
+  const head = legacy ? sql`m.subject_tsv` : sql`s.head_tsv`;
+  const text = legacy ? sql`b.body_tsv` : sql`s.text_tsv`;
+  const subject = legacy ? sql`m.subject` : HEAD_TERMS;
+  const body = legacy ? sql`left(b.text, 65536)` : sql`(select left(body.text, 65536) from message_bodies body
+    where body.message_id = s.message_id and body.account_id = s.account_id)`;
+  const groups = ops.any.map((group) => group.map((operand) => {
+    const compound = compoundPgWord(operand, head, text, subject, body);
+    if (compound !== null) return compound;
+    const part = mode === "parts" && !operand.quoted ? partTsquery(operand.text) : null;
+    const typed = typedOf(operand);
+    return {
+      head: sql`${head} @@ ${part ?? headTsquery(typed, true)}`,
+      text: sql`${text} @@ ${part ?? foldedTsquery(typed)}`,
+    };
+  }));
+  const read = (operand: (terms: { head: SQL; text: SQL }) => SQL): SQL =>
+    sql`(${sql.join(groups.map((group) => sql`(${sql.join(group.map(operand), sql` and `)})`), sql` or `)})`;
+  const header = read((terms) => terms.head);
+  const letter = read((terms) => sql`(${terms.head} or ${terms.text})`);
+  const excluded = legacy ? undefined : noneOf(ops, head, text);
+  return { head: { pred: header, rank: headRank }, text: { pred: letter, rank: recency }, across: true,
+    ...(excluded === undefined ? {} : { excluded, excludedTerms: excludedTermsOf(ops, head, text) }),
+  };
 }
 
 /** One operand anywhere in the letter: in `head` or in `text`, every ß/ss form unless excluded. */
@@ -164,7 +217,7 @@ const LETTER_TERMS_MAX = 3;
 /** The straddling letter as single-index terms: per `or` group, each split of its operands over head and text. */
 function letterTermsOf(q: string): SQL[] | null {
   const ops = queryOperandsOf(q);
-  if (ops.none.length > 0 || ops.any.length === 0) return null;
+  if (ops.none.length > 0 || ops.any.length === 0 || compoundOperandsOf(ops)) return null;
   const terms: SQL[] = [];
   for (const g of ops.any) {
     if (g.length > LETTER_TERMS_MAX || g.some((o) => o.quoted)) return null;
@@ -533,6 +586,8 @@ export function pgDialect(): Dialect {
         const hq = groupsOf(q, (t) => headTsquery(t));
         const head = { pred: sql`s.head_tsv @@ ${hq}`, rank: sql`ts_rank_cd(s.head_tsv, ${hq})` };
         const recency = sql`coalesce(extract(epoch from m.date), 0)`;
+        const compound = compoundPgLetter(q, recency, "words", { headRank: head.rank });
+        if (compound !== null) return compound;
         const across = acrossOf(q, head, sql`s.head_tsv`, sql`s.text_tsv`, recency);
         if (across) return across;
         // Each half of `hq` refuses only its own form of an excluded word: the head refuses both.
@@ -547,9 +602,12 @@ export function pgDialect(): Dialect {
         const sides = partSidesOf(typeof qs === "string" ? [qs] : qs);
         if (sides === null) return null;
         const recency = sql`coalesce(extract(epoch from m.date), 0)`;
+        const compounds = sides.map((q) => compoundPgLetter(q, recency, "parts"));
         const letters = sides.map((q) => partLetter(q, sql`s.head_tsv`, sql`s.text_tsv`));
-        if (letters.some((l) => l !== null)) {
+        if (compounds.some((compound) => compound !== null) || letters.some((l) => l !== null)) {
           return anyPartArms(sides.map((q, i) => {
+            const compound = compounds[i];
+            if (compound !== null && compound !== undefined) return compound;
             const t = partTsquery(q)!;
             const l = letters[i];
             return l ? { head: { pred: l, rank: recency }, text: { pred: l, rank: recency }, across: true }
@@ -583,14 +641,14 @@ export function pgDialect(): Dialect {
           return sql`not coalesce(m.subject_tsv @@ ${t}, false) and not coalesce(b.body_tsv @@ ${t}, false)`;
         });
         return {
-          words: {
+          words: compoundPgLetter(q, recency, "words", { legacy: true, headRank: sql`ts_rank(m.subject_tsv, ${tsq})` }) ?? {
             head: { pred: sql`m.subject_tsv @@ ${tsq}`, rank: sql`ts_rank(m.subject_tsv, ${tsq})` },
             text: { pred: sql`b.body_tsv @@ ${tsq}`, rank: recency },
           },
-          part: part === null ? null : {
+          part: compoundPgLetter(q, recency, "parts", { legacy: true }) ?? (part === null ? null : {
             head: { pred: sql`m.subject_tsv @@ ${part}`, rank: recency },
             text: { pred: sql`b.body_tsv @@ ${part}`, rank: recency },
-          },
+          }),
           ...(none === null ? {} : { excluded: sql`(${sql.join(none, sql` and `)})` }),
           substring: [
             { pred: likeAny(sql`m.subject`, q), rank: sim(sql`m.subject`) },

@@ -16,7 +16,6 @@ import {
 } from "../src/ui/away-form";
 import web from "../../webapp/messages/en.json";
 
-const SCREEN = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../app/away.tsx"), "utf8");
 
 const off: AwayRow = {
   enabled: false, body: "Back Monday", startsAt: null, endsAt: null,
@@ -31,10 +30,6 @@ describe("the line states the saved row", () => {
     expect(awayStatedLine(null)).toBeNull();
   });
 
-  it("the screen draws that line, and not the segment's position", () => {
-    expect(SCREEN).toContain("{awayStatedLine(read) ?? \" \"}");
-    expect(SCREEN).not.toContain("{enabled ? Copy.awayOn : Copy.awayOff}");
-  });
 });
 
 describe("an unsaved change is named, and leaving with one asks", () => {
@@ -57,13 +52,6 @@ describe("an unsaved change is named, and leaving with one asks", () => {
     expect(awayUnsaved(null, { enabled: true, body: "x", endsAt: null })).toBe(false);
   });
 
-  it("the screen holds the stack on it, asks, and Discard puts the saved row back before it goes", () => {
-    expect(SCREEN).toContain("const unsaved = awayUnsaved(read, edits);");
-    expect(SCREEN).toContain("usePreventRemove(unsaved && !saving, ({ data }) => setLeaving({ action: data.action }));");
-    expect(SCREEN).toContain("<SheetRow label={Copy.awayLeaveDiscard} onPress={discardAndLeave} />");
-    expect(SCREEN).toMatch(/if \(read !== null\) adopt\(read\);\s+if \(held !== null\) navigation\.dispatch\(held\.action\);/);
-    expect(SCREEN).toMatch(/\{unsaved && read !== null \? \(\s*<View[^>]*>\s*<Txt[^>]*>\{awayUnsavedLine\(read\)\}<\/Txt>/);
-  });
 });
 
 describe("the end date and a failed save speak for the SAVED row (REVIEW-026 H1, H2)", () => {
@@ -77,24 +65,8 @@ describe("the end date and a failed save speak for the SAVED row (REVIEW-026 H1,
     expect(awaySavedUntil(null, NOW)).toBeNull();
   });
 
-  it("the screen draws the until sentence from the saved row, never from the edit", () => {
-    expect(SCREEN).toContain("const savedUntil = awaySavedUntil(read, now);");
-    expect(SCREEN).toContain("Copy.awayUntilOn(setTimeLabel(read.endsAt, now, zone))");
-    expect(SCREEN).not.toContain("Copy.awayUntilOn(setTimeLabel(endsAt, now, zone))");
-  });
 
-  it("a failed save names the saved state, not the switch's position, and the edit stays pending", () => {
-    expect(awayFailedLine(off)).toBe(DECKS.en.awayFailedStillOff);
-    expect(awayFailedLine(on)).toBe(DECKS.en.awayFailedStillOn);
-    expect(SCREEN).toContain(": awayFailedLine(read)}");
-    expect(SCREEN).not.toContain("enabled ? Copy.awayFailedStillOn : Copy.awayFailedStillOff");
-    /* The refused branch returns before `adopt`, so the switch keeps the edit and it reads unsaved. */
-    expect(SCREEN).toContain('if (out.kind === "refused") { setSaid("failed"); return; }');
-  });
 
-  it("the leave sheet has one way out: Keep editing, with the primitive's Cancel row withdrawn", () => {
-    expect(SCREEN).toContain("label={Copy.awayLeaveAsk} cancel=\"own\">");
-  });
 });
 
 describe("the sentences are the web's", () => {

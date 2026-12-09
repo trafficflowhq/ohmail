@@ -84,15 +84,6 @@ const shipped = sources.filter(
 );
 
 describe("the source tree is scanned at all", () => {
-  it("found the screens, the theme, the state and the readme", () => {
-    const paths = sources.map((f) => f.path);
-    expect(shipped.length).toBeGreaterThan(15);
-    expect(paths.length).toBeGreaterThan(20);
-    expect(paths).toContain("app/(tabs)/index.tsx");
-    expect(paths).toContain("src/theme/palette.ts");
-    expect(paths).toContain("src/state/model.ts");
-    expect(paths).toContain("README.md");
-  });
 
   it("skipped the generated engine, and nothing else", () => {
     // Both halves. The bundle is out of THIS scan (it would fail every rule for reasons that are
@@ -369,7 +360,7 @@ const ENGINE_SEAM = new Set([
    * A READ-ONLY member of this seam, which is the narrowest a file that touches the network can be.
    *
    * WHY THE PHONE NEEDED ONE AT ALL, since it had gone this far without: two surfaces were
-   * degraded by its absence and said so in their own comments (`state/live.ts`) — the reader could
+   * degraded by its absence and said so in their own comments (the old screens' live layer) — the reader could
    * not be told apart from the other recipients in a To/Cc list, and the onboarding deck's
    * `phoneBanner` had no consumer, because naming who organizes a mailbox with no source would be
    * an invented claim. What it brings back is the account's own mailbox addresses and the holder's
@@ -408,15 +399,6 @@ const ENGINE_SEAM = new Set([
    * keeps one out of a screen.
    */
   "src/net/account.ts",
-  /**
-   * THE CONSENTED REMOTE-IMAGE FETCH, on the person's "Show images" press. On a paired door it
-   * asks the ACTIVE profile's server (`requestBase(session)`, `session.fetch`) for `/img`, the
-   * proxy the web uses. On the standalone door it is the ONE member of this seam that dials a
-   * host the profile does not name, because the READER named it — no credentials, no headers of
-   * ours — and the notice says the sender sees this phone's address. Either way the bytes
-   * re-enter only as a gated `data:` URI; the frame's `img-src data:` never widens.
-   */
-  "src/mail/remote-images.ts",
 ]);
 
 /**
@@ -440,16 +422,12 @@ const ENGINE_SEAM = new Set([
 const NATIVE_PUSH_SEAM = new Set(["src/net/unified-push.ts"]);
 
 /**
- * THE FILES ALLOWED TO IMPORT `@ohmail/client-engine` — the seam, plus the live-world
- * module. `src/state/live.ts` is the one place the screens' live arm reads the shared
- * selectors and dispatches `engine.mutate`; it holds NO transport of its own (the engine is
- * handed in through the connection), so it joins the IMPORT allow-list and deliberately NOT
- * the network seam above — the pattern scan below still forbids it a fetch, a socket or an
- * endpoint, which is exactly the property that makes it safe to widen this list by.
+ * THE FILES ALLOWED TO IMPORT `@ohmail/client-engine` — the seam, plus the named consumers below. A consumer
+ * holds NO transport of its own, so it joins the IMPORT allow-list and deliberately NOT the network seam above —
+ * the pattern scan below still forbids it a fetch, a socket or an endpoint.
  */
 const ENGINE_IMPORTERS = new Set([
   ...ENGINE_SEAM,
-  "src/state/live.ts",
   /**
    * THE MIRROR'S WRITE QUEUE — a NAMED consumer, not a widening.
    *
@@ -474,30 +452,6 @@ const ENGINE_IMPORTERS = new Set([
    */
   "src/engine/diagnostics.ts",
   /**
-   * THE ROUTING WINDOW'S BINDING — a NAMED consumer on the same terms as the queue above.
-   *
-   * `src/state/held-routing.ts` holds a Move press's rules for the undo window, and the window,
-   * the record's shape and the projection overlay are the ENGINE's so the phone and the desktop
-   * make one promise about one press. It touches no transport: `createRoutingWindow` takes the
-   * plan and the dispatch as parameters and this file supplies neither — `state/live.ts`, which
-   * is already in this set, does. The provider reaches the overlay through this file's own
-   * `routingReader` rather than importing the package, so the path keeps ONE importer.
-   */
-  "src/state/held-routing.ts",
-  /**
-   * THE HELD WINDOWS' ONE JOURNAL DOOR (FIX-026 row 91) — lifted out of the routing binding above
-   * so the delete window keeps its presses through the same door, on the same terms: it names the
-   * engine's journal row type and the outbox horizon, touches no transport, and the pattern scan
-   * above holds it to that. The delete window reaches both through this file, not the package.
-   */
-  "src/state/held-journal.ts",
-  /**
-   * THE SENDER SHEET'S WHY-STAYED ASK — pure functions over the engine's rule twins and the
-   * consent index (which rows a finished pass left, and their lines), plus the batched move over a
-   * dispatch `state/live.ts` supplies. No transport; the sheet's words take its type from here.
-   */
-  "src/state/sender-stayed.ts",
-  /**
    * THE STANDALONE DOOR'S TWO FILES — named consumers of the PROVIDER TABLE, and nothing else.
    *
    * Both take pure functions over `packages/client-engine/src/providers.ts`: `serverGuessFor` and
@@ -514,13 +468,6 @@ const ENGINE_IMPORTERS = new Set([
   "src/engine/standalone-door.ts",
   "src/ui/standalone-form.ts",
   /**
-   * WHO ORGANIZES A MAILBOX, SAID ONCE — `src/ui/not-organizing.ts` names two pure functions of the
-   * shared organizing situation (`gateKept`, `nothingOrganizesWhy`, core's `reader-refusal`), the
-   * derivation the web's Screener and Ohbox read. It reads rows it is handed and opens no connection;
-   * admitted here on {@link "src/state/surface.ts"}'s terms, and the pattern scan above holds it to that.
-   */
-  "src/ui/not-organizing.ts",
-  /**
    * THE UNKNOWN≠EMPTY READING — a re-export, and the narrowest member of this list.
    *
    * `listSurface` was born here and moved to the engine package, because the web enforced the same
@@ -532,73 +479,6 @@ const ENGINE_IMPORTERS = new Set([
    * open a connection, and the pattern scan above still holds it to that.
    */
   "src/state/surface.ts",
-  /**
-   * `src/state/search-count.ts` names ONE pure function from the engine package, `substringOpen`
-   * (the shared search-rank rule, re-exported there): the stores' inside-a-word rule, which the
-   * service opens its arm with and the phone says the reach of. Admitted here, NOT to
-   * {@link ENGINE_SEAM}, on {@link "src/state/surface.ts"}'s terms: it opens no connection.
-   */
-  "src/state/search-count.ts",
-  /**
-   * THE MAIL RENDERER'S RULE SET — three pure consumers of `mail-render-rules` (the allow-lists,
-   * URI gates, pixel classification and CSS neutraliser the web reader also executes; the
-   * webapp's `MessageBody.tsx` is the reference). Vocabulary, not transport: none of them may
-   * `fetch`, open a socket or name an endpoint, and the pattern scan above still holds them to
-   * that — the sanitizer builds a document whose every remote reference is REFUSED, the
-   * navigation rule refuses everything but its own indexed link tokens, and the length reading
-   * takes the mint's URI gate to leave out exactly the pictures the sanitizer leaves out.
-   */
-  "src/mail/sanitize.ts",
-  "src/mail/frame-nav.ts",
-  "src/mail/frame-length.ts",
-  /**
-   * THE FRAME'S TREE COUNT — a named consumer of `@ohmail/client-engine/html-tree-budget` alone, the
-   * counter the web reader runs too. It parses a string it is handed and opens no connection; the
-   * pattern scan above holds it to that.
-   */
-  "src/mail/frame-tree.ts",
-  /**
-   * THE QUOTED-HISTORY DETECTOR'S DOOR — a named consumer of the shared detector
-   * (`quoted-history.ts`, pure: lines or a tree in, a range out) and the sanitizer's attribute
-   * list, which it hands the body renderer and the sanitizer. No connection; the pattern scan above
-   * holds it to that.
-   */
-  "src/mail/quoted-tree.ts",
-  /**
-   * THE COMPOSER'S ATTACH RULES — a named consumer of the ONE SHARED ATTACH BOUND, nothing else.
-   *
-   * It takes `composeAttachCap` (a pure function over two numbers — the same rule the webapp
-   * form renders, the fix) and the `ComposeAttachment` type. No transport, no origin, no
-   * socket; the pattern scan above still holds it to that. The pickers live in its `-native`
-   * twin, which imports expo and not the engine.
-   */
-  "src/compose/attach.ts",
-  /**
-   * THE LETTER BEING WRITTEN, ON THE PHONE'S DISK — names the engine's two client-local record
-   * types (`compose_letter`, `compose_file`) and nothing else. It writes through the store handed
-   * in (`commitLocal`); no transport, and the pattern scan above holds it to that.
-   */
-  "src/compose/letter-store.ts",
-  /**
-   * THE MAILTO ADAPTER — a named consumer of the one mailto parser (`parseMailto`, pure, the
-   * desktop's own). It reads a string it is handed; the pattern scan above holds it to that.
-   */
-  "src/ui/mailto.ts",
-  /**
-   * THE THREAD-READ RULE'S DOOR — a named consumer of the shared rule (`createThreadRead`, its
-   * `ThreadRead` record, the dwell, the top's line count and the fade constants), the rule the web
-   * reader runs too, which it re-exports to the reader and its visit records. Pure arithmetic over
-   * line boxes it is handed; no connection, and the pattern scan above holds it to that. It also
-   * passes the squares' sheet (`reader-marks.ts`) the engine's pure date words, so that file keeps
-   * off this list.
-   */
-  "src/ui/reader-seen.ts",
-  /**
-   * THE FILINGS THAT WAIT, WORDED — a named consumer of the shared refusal classes
-   * (`filingRefusalReason`, the web strip's own list), `clock` and the folder-to-view map. Pure
-   * over facts it is handed; no connection, and the pattern scan above holds it to that.
-   */
-  "src/ui/filing-lines.ts",
   /**
    * THE SHELL'S PAGE'S ONE DOOR TO THE ENGINE PACKAGE. The page the phone's web view runs composes the account's one
    * client engine, as the web and the desktop window do, and every page file reaches the package through this file

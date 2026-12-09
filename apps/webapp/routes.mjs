@@ -168,6 +168,7 @@ export const OWN_ROUTES = Object.freeze(/** @type {OwnRoute[]} */ ([
   // no credential in it, matched for the canonical-host redirect like the marketing pages.
   { path: "/subscribed", edge: true },
   { path: "/microsoft-approval", edge: true },
+  { path: "/link-warning", edge: true },
   // `/account/delete` deletes the account from a page of its own (`app/(product)/account/delete`); a second factor and
   // the address are typed there, so middleware serves it as a credential page. The website's `/delete-account` is another.
   { path: "/account/delete", edge: true },

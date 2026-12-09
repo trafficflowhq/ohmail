@@ -23,6 +23,7 @@ export interface CursorInput {
   /** The route names a mailbox the account does not hold, or none while it holds several. */
   readonly vanished: boolean;
   readonly choose: boolean;
+  readonly fromChooser: boolean;
 }
 
 export interface Cursor {
@@ -67,6 +68,8 @@ export function useCursor(input: CursorInput): Cursor {
   const path = useMemo(() => onboardingPath(facts, add), [facts, add]);
   const rail = useMemo(() => railFor(path), [path]);
   const found = step === null ? -1 : rail.findIndex((r) => r.steps.includes(step));
+  const backToChooser =
+    input.fromChooser && (step === "consent" || step === "window" || step === "elsewhere");
   return {
     step,
     at,
@@ -75,7 +78,7 @@ export function useCursor(input: CursorInput): Cursor {
     rail,
     railAt: found === -1 ? Math.max(0, rail.length - 1) : found,
     next: step === null ? undefined : nextStep(path, step),
-    back: step === null ? undefined : path[path.indexOf(step) - 1],
+    back: backToChooser ? "choose" : step === null ? undefined : path[path.indexOf(step) - 1],
     claimAnswered,
     answerClaim: () => {
       if (mailboxId !== null) setClaimAnsweredFor(mailboxId);

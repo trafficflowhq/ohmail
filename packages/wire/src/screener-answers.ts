@@ -115,6 +115,8 @@ export interface ScreenerWaitingSenderDTO {
   marked?: true;
   /** A screen-out of this sender files its claims alone and writes no rule (the page's `checked.claimsOnly`, mail 0150). */
   claimsOnly?: true;
+  /** The representative's conversation (the page's `threadId`). */
+  threadId?: string;
 }
 
 /**
@@ -256,6 +258,8 @@ export interface ScreenerWaitingItemWire {
   marked?: true;
   /** The page's `checked.claimsOnly`: a screen-out of this sender files its claims alone and writes no rule (mail 0150). */
   claimsOnly?: true;
+  /** The representative's conversation, so a row only the page backs joins its conversation's row. */
+  threadId?: string;
 }
 
 /** One page of the queue. `total` is stated on the first page only; `null` where none was. */

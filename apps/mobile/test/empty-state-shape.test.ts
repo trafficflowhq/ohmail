@@ -52,6 +52,7 @@ describe("empty-state-shape — title and hint, no glyph, no emoji literal", () 
     expect(hits, hits.join("\n")).toEqual([]);
   });
   it("the census reads a real tree", () => {
-    expect(files.length).toBeGreaterThan(40);
+    /* The phone's own native files are few since the shared views took the mail: the floor is what they hold. */
+    expect(files.length).toBeGreaterThan(30);
   });
 });

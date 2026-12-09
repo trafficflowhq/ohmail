@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import QuickLook
 import UIKit
 import WebKit
 
@@ -16,6 +17,9 @@ enum ShellRuntime {
 /** The shell's module (iOS). Written, not compiled here. */
 public final class ShellModule: Module {
   private weak var approval: ApprovalBrowserController?
+  /** The one export the picker is showing, held until it answers. */
+  private var exporting: ExportAnswer?
+  private var looking: LookAnswer?
 
   public func definition() -> ModuleDefinition {
     Name("OhmailShell")
@@ -34,6 +38,55 @@ public final class ShellModule: Module {
     }.runOnQueue(.main)
 
     AsyncFunction("closeSelfHostApproval") { self.approval?.close() }.runOnQueue(.main)
+
+    /*
+     * A LETTER'S FILE, WHERE THE PERSON PICKS: the document picker's export, of a copy under the clean name made
+     * beside the cached one (the picker names the file by its own name). Both are the app's own temporary files;
+     * `file-save.ts` removes the cached one, and the named copy goes here once the picker answered.
+     */
+    AsyncFunction("saveDocument") { (uri: String, name: String, _: String, promise: Promise) in
+      guard self.exporting == nil, let source = URL(string: uri), source.isFileURL,
+            let top = self.appContext?.utilities?.currentViewController() else { return promise.resolve("cancelled") }
+      let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+      let named = folder.appendingPathComponent(name.isEmpty ? "attachment" : name)
+      do {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: source, to: named)
+      } catch {
+        try? FileManager.default.removeItem(at: folder)
+        return promise.reject("ERR_SAVE", "not staged")
+      }
+      let picker = UIDocumentPickerViewController(forExporting: [named], asCopy: true)
+      let answer = ExportAnswer { saved in
+        try? FileManager.default.removeItem(at: folder)
+        self.exporting = nil
+        promise.resolve(saved ? "saved" : "cancelled")
+      }
+      picker.delegate = answer
+      self.exporting = answer
+      top.present(picker, animated: true)
+    }.runOnQueue(.main)
+
+    /*
+     * A LETTER'S FILE, IN THE SYSTEM'S VIEWER: Quick Look over the cached file (`file-show.ts` wrote it under the
+     * cache's `shown` folder, of a listed type, and removes it once this answers). Nothing is shared or written
+     * elsewhere; the viewer's own share sheet is the person's. Answered when Quick Look is dismissed.
+     */
+    AsyncFunction("showDocument") { (uri: String, _: String, promise: Promise) in
+      guard self.looking == nil, let source = URL(string: uri), source.isFileURL,
+            source.deletingLastPathComponent().deletingLastPathComponent().lastPathComponent == "shown",
+            QLPreviewController.canPreview(source as QLPreviewItem),
+            let top = self.appContext?.utilities?.currentViewController() else { return promise.resolve("noViewer") }
+      let viewer = QLPreviewController()
+      let answer = LookAnswer(source) {
+        self.looking = nil
+        promise.resolve("shown")
+      }
+      viewer.dataSource = answer
+      viewer.delegate = answer
+      self.looking = answer
+      top.present(viewer, animated: true)
+    }.runOnQueue(.main)
 
     // iOS has one web view, the system's; it always names a message's frame and origin.
     Function("webViewCheck") { ["installed": true, "major": nil, "listener": true, "sealed": true] as [String: Any?] }
@@ -118,5 +171,42 @@ public final class ShellModule: Module {
       AsyncFunction("post") { (view: ShellView, epoch: String, json: String) in view.post(epoch, json) }
       AsyncFunction("openHeld") { (view: ShellView, token: String) -> Bool in view.openHeld(token) }.runOnQueue(.main)
     }
+  }
+}
+
+/** The document picker's answer to one export, once. */
+final class ExportAnswer: NSObject, UIDocumentPickerDelegate {
+  private var done: ((Bool) -> Void)?
+
+  init(_ done: @escaping (Bool) -> Void) { self.done = done }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    done?(!urls.isEmpty)
+    done = nil
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    done?(false)
+    done = nil
+  }
+}
+
+/** Quick Look over one file, and its dismissal, once. */
+final class LookAnswer: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
+  private let item: URL
+  private var done: (() -> Void)?
+
+  init(_ item: URL, _ done: @escaping () -> Void) {
+    self.item = item
+    self.done = done
+  }
+
+  func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+
+  func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { item as QLPreviewItem }
+
+  func previewControllerDidDismiss(_ controller: QLPreviewController) {
+    done?()
+    done = nil
   }
 }

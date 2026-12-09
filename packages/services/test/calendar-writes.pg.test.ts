@@ -1541,6 +1541,11 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
         answerDispatch: { phase: "ready" },
       },
     });
+    const resentId = resent.answer.write!.id;
+    await db.update(calWrites).set({ state: "refused", refusal: "answer_changed" }).where(eq(calWrites.id, resentId));
+    expect(await refusal(retryCalendarWrite(c, resentId))).toBe("409 calendar_write_left");
+    expect(await refusal(retryCalendarWrite(c, resentId, "resend-changed"))).toBe("409 calendar_write_left");
+    expect((await rowsOf(w.accountId)).map(({ key }) => key)).toEqual(["first", "explicit"]);
   });
 
   it("refuses an occurrence answer on the series row when that day has its own copy", async () => {

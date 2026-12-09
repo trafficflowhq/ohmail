@@ -166,7 +166,7 @@ describe("a marked message on the Cloud-mode desktop", () => {
       if (Date.now() > deadline) throw new Error("the Ohbox never listed its letter");
       await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
     }
-    expect(within(ohboxRow(document, "m1")!).queryByText("Not PostFinance")?.textContent).toBe("Not PostFinance");
+    expect(within(ohboxRow(document, "m1")!).queryByText("This sender is not PostFinance.")?.textContent).toBe("This sender is not PostFinance.");
   }, COLD);
 
   it("says the sentence in the reader (its identity half)", async () => {

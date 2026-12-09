@@ -545,9 +545,6 @@ describe("worker dependency boundary", () => {
       // The press is `MailboxService.organizeHere` itself: the doorbell it rings beside the takeover
       // stamp is the subject, and a hand-written stamp would test a copy. The import boundary still holds.
       "organize-here-wakes-the-pass.pg.test.ts",
-      // Folders are switched off through `setFoldersEnabled` and the letters read through
-      // `MessageService`, the doors a person uses: a hand-written flag would test a copy. The import boundary still holds.
-      "parked-account.e2e.test.ts",
       // A part read while the organizer moves its message goes through `AttachmentsService` itself:
       // the re-read where it went is the door's, so a copy would miss it. The import boundary still holds.
       "part-cut-by-move.e2e.test.ts",
@@ -608,6 +605,10 @@ describe("worker dependency boundary", () => {
       // serve them: the claim is that a deleted message leaves those three surfaces, and a
       // re-typed query would test a copy. The import boundary still holds: no `apps/worker/src` file imports it.
       "sent-expunge.pg.test.ts", "sent-expunge.test.ts",
+      // The whole Sent folder's claim that the backfill asks nothing again is read through the
+      // review the person is offered, `buildSeedReview`: a re-typed query would test a copy. The
+      // import boundary still holds: no `apps/worker/src` file imports it.
+      "sent-full-history.pg.test.ts",
       "sent-ingest.pg.test.ts", "thread-erasure-backfill-lock.pg.test.ts",
       // A message over the download ceiling is listed, found and opened through the services that
       // serve them, and moved and deleted by their own doors: a re-typed query would test a copy.

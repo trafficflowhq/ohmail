@@ -36,7 +36,7 @@ const DAY = 86_400_000;
 /** A company's name over an unrelated address, on an invented domain. */
 const PHISH = {
   name: "Metanet", from: "billing@hosting-renewals.example",
-  subject: "Erinnerung: Bitte aktualisieren Sie Ihre Zahlungsinformationen",
+  subject: "Letzte Erinnerung: Ihre Zahlungsmethode ist abgelaufen",
 };
 
 interface World { accountId: string; mailboxId: string; me: string }
@@ -65,7 +65,7 @@ describe("the organizer files a held impersonation to Spam on its own", () => {
     name: string | null; from: string; subject?: string; noAi?: boolean; category?: string | null; unconfirmed?: boolean;
     at?: Date; inReplyTo?: string;
   }): Promise<string> {
-    const subject = l.subject ?? "Ihre Rechnung";
+    const subject = l.subject ?? "Ihre Rechnung ist überfällig";
     const fact = claimedIdentity({ fromName: l.name, fromAddress: l.from, subject });
     const n = uid++;
     const at = l.at === undefined ? {} : { date: l.at, arrivedAt: l.at, createdAt: l.at };
@@ -118,6 +118,19 @@ describe("the organizer files a held impersonation to Spam on its own", () => {
     screenerImpersonationPass(db, { accountId: w.accountId, mailboxIds: [w.mailboxId], ...o });
   const ctxOf = (w: World): ServiceContext =>
     ({ db: dbFor(db as unknown as ServicesDb, w.accountId), accountId: w.accountId, userId: null, now: () => new Date(), requestId: "imp-put-back" });
+
+  it.each([
+    "Ihre Rechnung",
+    "Erinnerung: Bitte aktualisieren Sie Ihre Zahlungsinformationen",
+    "Re: Frage zu meinem Hosting",
+  ])("keeps the original claim without urgent billing wording held (%s)", async (subject) => {
+    const w = await newWorld();
+    const id = await held(w, { ...PHISH, subject });
+    const [marked] = await db.select({ brand: messages.senderCheckBrand }).from(messages).where(eq(messages.id, id));
+    expect(marked?.brand).toBe("Metanet");
+    expect(await pass(w)).toMatchObject({ filed: 0, failed: 0 });
+    expect(await desiredOf(id)).toBe(SCREENER);
+  });
 
   it("files a no_ai lure to Spam alone: one tagged audit row and a move, nothing standing, no unsubscribe", async () => {
     const w = await newWorld();
@@ -351,7 +364,7 @@ describe("the organizer files a held impersonation to Spam on its own", () => {
     await sentCopy(w, "support@hosting.example", "question-1@own.example");
     // A hosted help desk answers from its own host, citing the question.
     const reply = await held(w, {
-      name: "Metanet Support", from: "support@metanet.helpdesk-host.example", subject: "Re: Frage zu meinem Hosting",
+      name: "Metanet Support", from: "support@metanet.helpdesk-host.example", subject: "Re: Action required for your payment method",
       inReplyTo: "question-1@own.example",
     });
     const lure = await held(w, PHISH);

@@ -19,6 +19,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OhmailEngine } from "@ohmail/client-engine";
 import { CONSENT_BOOT_SCOPE } from "@ohmail/app-logic/consent/consent-state";
 import { useKeyBindings } from "@ohmail/app-logic/keys";
+import { FACTS_POLL_MS } from "@ohmail/app-logic/mail-state/mail-state-binding";
+import { usePull } from "@ohmail/app-logic/mailboxes/first-run/use-pull";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state";
 import {
   decisionAsked,
@@ -216,6 +218,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe("the first run reads the ground, and draws nothing over a guess", () => {
@@ -660,6 +663,62 @@ describe("what the run says of the account is what the ground holds of it", () =
       made.unmount();
       localStorage.clear();
     }
+  });
+
+  it("uses mailbox-scoped import and History figures through an evicted window", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(Date.UTC(2026, 10, 1, 12));
+    const mailboxId = id("mbx-2");
+    let imported = 9000;
+    let providerTotal = 9500;
+    const said: { pulled: number; screened: number; history: number; etaMs: number | null }[] = [];
+    function ReadsProgress() {
+      const ground = useFirstRunSeat();
+      const row = ground.rows?.[0];
+      const figures = ground.about(row?.id ?? null).pull;
+      const pull = usePull({
+        mailboxId: row?.id,
+        pulled: figures.pulled,
+        serverMessageCount: row?.serverMessageCount,
+        importOver: row?.importOver !== false,
+        unreachable: false,
+      });
+      if (row) said.push({ ...figures, etaMs: pull.etaMs });
+      return null;
+    }
+    const view = seated({
+      at: "#/ohbox",
+      mailboxes: async (opts) => [
+        {
+          ...mailbox(mailboxId, { messageCount: imported, serverMessageCount: providerTotal }),
+          ...(opts?.firstRead === "current"
+            ? {
+                firstReadCounts: { imported, screened: imported - 4500, history: 4500 },
+              }
+            : {}),
+        },
+      ],
+      consent: consentOf(async () => ({
+        ...CONSENT,
+        dormancyDays: 365,
+        screeningBaselineAt: new Date(Date.UTC(2026, 10, 1)).toISOString(),
+      })),
+      letters: [letter("m1", { mailboxId })],
+      list: ReadsProgress,
+    });
+    const poll = (count: number) => act(() => vi.advanceTimersByTimeAsync(count * FACTS_POLL_MS));
+    await answered();
+    expect(said.at(-1)).toMatchObject({ pulled: 9000, screened: 4500, history: 4500, etaMs: null });
+
+    await poll(3);
+    imported = 9200;
+    act(() => view.mail.add(letter("m2", { mailboxId })));
+    await poll(1);
+    expect(said.at(-1)).toMatchObject({ pulled: 9200, screened: 4700, history: 4500, etaMs: 180_000 });
+
+    providerTotal = 9800;
+    await poll(1);
+    expect(said.at(-1)).toMatchObject({ pulled: 9200, screened: 4700, history: 4500, etaMs: null });
   });
 
   it("a question about a mailbox the run is not about is refused, never answered with the run's own record", async () => {

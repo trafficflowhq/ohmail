@@ -1,18 +1,17 @@
 import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, sql, type SQL, type Table } from "drizzle-orm";
 import { foldersEnabled, userFolderById, type UserFolderRow } from "../folders.js";
+import { ownSentReaderCopy } from "../sent-reader-audience.js";
 import {
-  asAuthVerdict, canonicalDestination, capSuggestion, draftBodyOverCeiling, ownedSenderName, resolveOhboxPolicy, senderCheckAll,
-  senderDomainOf, type CheckedSuggestion,
+  asAuthVerdict, canonicalDestination, draftBodyOverCeiling, ownedSenderName, senderDomainOf,
 } from "@trafficflow/core/mail";
 import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
 import { profileRuleByOhmail, readProfileApplied, subjectHeadingOf } from "@trafficflow/core/adapters/organizer-profile";
-import { reasonDetail, suggestionAdvice } from "../screener-advice.js";
 import {
   accountSettings, autoReplyByUsWhere, awayReplies, mailboxes, mailboxProfileMirror, isOrganizerKind,
   invitationWithoutEventWhere, itipReplyHeaderWhere, listAddresses, heldForIdentitySql,
-  messages, folderState, messageStates, threads, routingDecisions, approvals, rules, drafts,
-  tags, messageTags, messageInvitations, invitationFieldOf,
-  SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_FAILED, SCREENER_LEARNED_SUGGESTION_STATUS, isScreenerActRefusal, rulesTheActWrote, pendingRefileFrom, refileOwed,
+  messages, folderState, messageBodies, messageStates, threads, routingDecisions, approvals, rules, drafts,
+  tags, messageTags, messageInvitations, invitationFieldOf, changeLog, outboundSends,
+  rulesTheActWrote, pendingRefileFrom, refileOwed,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import type {
@@ -28,7 +27,6 @@ import type {
   MessageStateDTO,
   RoutingDecisionDTO,
   RuleDTO,
-  ScreenerSuggestionDTO,
   SenderCheckDTO,
   SensitivityFlags,
   SettingsDTO,
@@ -116,6 +114,7 @@ export function ruleRowToDTO(r: typeof rules.$inferSelect, byOhmail = false): Ru
     },
     byOhmail,
     ...(r.personDecidedAt != null ? { personDecided: true as const } : {}),
+    ...(r.admittedThreadId != null ? { admittedThreadId: r.admittedThreadId } : {}),
   };
 }
 
@@ -335,6 +334,9 @@ export function messageRowToDTO(
    * not ask) ⇒ the key is ABSENT, never null: `MessageDTO.invitation`.
    */
   invitation?: MessageDTO["invitation"],
+  /** When a move last filed the letter into the Ohbox; undefined ⇒ the key is ABSENT (nothing moved it there). */
+  filedInAt?: string,
+  loadedRemoteContent?: boolean,
 ): MessageDTO {
   const loc = (m.nativeLocator as { folder?: string } | null) ?? null;
   const folder = (fs?.desiredFolder ?? loc?.folder ?? "INBOX") as Folder;
@@ -356,6 +358,10 @@ export function messageRowToDTO(
     no_ai: m.noAi, no_forward: m.noForward, no_kb: m.noKb, priority: m.priority,
   };
 
+  const identity = senderCheckOf(
+    m.senderCheck, m.senderCheckBrand, m.fromAddress, m.senderCheckBy, listAddress === true, m.authVerdict,
+    m.unconfirmedHold === true,
+  );
   return {
     id: m.id,
     accountId: m.accountId,
@@ -388,6 +394,7 @@ export function messageRowToDTO(
     // ends up placing one page differently from the next.
     lastReadAt: iso(m.lastReadAt),
     openReadAt: iso(m.openReadAt),
+    ...(filedInAt === undefined ? {} : { filedInAt }),
     hasAttachments: m.hasAttachments,
     attachmentCount: m.attachmentCount,
     sensitivity,
@@ -399,15 +406,13 @@ export function messageRowToDTO(
     // not fetch assignments) and "no assignments" both flatten to `[]` here, because the wire
     // contract has no third state and a missing array would crash `tagsOfMessage`.
     labels: labels ? [...labels] : [],
-    remoteContent: "none",
+    remoteContent: loadedRemoteContent ? "loaded" : "none",
     updatedAt: m.updatedAt.toISOString(),
     // On the row, so every projection carries it; a word from the other vocabulary reads `null`.
     authVerdict: asAuthVerdict(m.authVerdict),
     // The identity fact, spread-in: a NULL column (never checked) leaves the key ABSENT.
-    ...senderCheckOf(
-      m.senderCheck, m.senderCheckBrand, m.fromAddress, m.senderCheckBy, listAddress === true, m.authVerdict,
-      m.unconfirmedHold === true,
-    ),
+    ...identity,
+    ...(m.unconfirmedHold === true && identity.senderCheck?.held !== true ? { unconfirmedHold: true as const } : {}),
     // A placement somebody decided — a person, or the gate's admission of an answer — keeps the key.
     ...(fs?.decidedAt != null ? { placeDecided: true as const } : {}),
     // Spread-in rather than a plain `autoReplyByUs:` so an un-asked caller yields a DTO with the
@@ -524,14 +529,38 @@ async function materializeRows(
       order by prior.sequence desc, prior.stamped_at desc, prior.message_id
       limit 1
     ) end`;
+  // MIME bytes omit Bcc. Older completed sends can still use the same mailbox's finished draft.
+  const sentBcc = sql`case when ${ownSentReaderCopy()} then (
+    select coalesce(${outboundSends.sentBcc}->'recipients', ${drafts.bcc}) from ${outboundSends}
+    left join ${drafts} on ${drafts.id} = ${outboundSends.draftId}
+      and ${drafts.accountId} = ${messages.accountId}
+      and ${drafts.mailboxId} = ${messages.mailboxId}
+      and ${drafts.status} = 'sent'
+    where ${outboundSends.accountId} = ${messages.accountId}
+      and ${outboundSends.mintedMessageId} = '<' || ${messages.messageIdHeader} || '>'
+      and ${outboundSends.status} = 'sent'
+      and (${outboundSends.sentBcc}->>'mailboxId' = cast(${messages.mailboxId} as text)
+        or (${outboundSends.sentBcc} is null and ${drafts.id} is not null))
+    limit 1
+  ) end`.mapWith(drafts.bcc).as("sent_bcc");
   const fields = {
     m: messages,
+    sentBcc,
     fs: prefixed(folderState, "fs"),
     st: prefixed(messageStates, "st"),
     inv: prefixed(messageInvitations, "inv"),
     previousInvitation: previousInvitation.as("inv_previous"),
     tagId: sql<string | null>`${messageTags.tagId}`.as("mt_tag_id"),
+    loadedRemoteContent: sql`${messageBodies.loadedRemoteContent}`
+      .mapWith(messageBodies.loadedRemoteContent).as("mb_loaded_remote_content"),
     awaySentAt: sql`${awayReplies.sentAt}`.mapWith(awayReplies.sentAt).as("ar_sent_at"),
+    /* When a move last filed the letter into the Ohbox: the move-to-INBOX change rows, which the retention pass
+       never compacts, read through their partial index (`change_log_move_to_inbox_idx`). Repeat placements do not count. */
+    filedInAt: sql`(select max(cl.created_at) from ${changeLog} cl
+      where cl.account_id = ${messages.accountId} and cl.entity_id = ${messages.id}
+        and cl.entity_type = 'message' and cl.op = 'move' and cl.meta ->> 'to' = 'INBOX'
+        and cl.meta ->> 'from' <> 'INBOX')`
+      .mapWith(changeLog.createdAt).as("m_filed_in"),
     autoReply: sql<unknown>`case when ${autoReplyByUsWhere(d, {
       accountId: d.castUuid(accountId),
       id: sql`${messages.id}`,
@@ -551,14 +580,18 @@ async function materializeRows(
     m: typeof messages.$inferSelect; fs: typeof folderState.$inferSelect;
     st: typeof messageStates.$inferSelect; inv: typeof messageInvitations.$inferSelect; tagId: string | null;
     previousInvitation: PreviousInvitation | string | null;
-    awaySentAt: Date | null; autoReply: unknown; invitation: unknown; itipReply: unknown; listAddress: unknown;
+    loadedRemoteContent: boolean | null;
+    sentBcc: EmailAddress[] | null;
+    awaySentAt: Date | null; filedInAt: Date | null; autoReply: unknown; invitation: unknown; itipReply: unknown; listAddress: unknown;
   } & Record<string, unknown>;
   // Dynamic: the page join is present only for a joined page. Every join is 1:1 but the tags.
   // scoped-by: the `.where` below carries `eq(messages.accountId, accountId)`; every join keys on this row
   const base = (db.select(fields).from(messages) as unknown as { $dynamic: () => DynamicSelect }).$dynamic();
   const q = (source ? base.innerJoin(sql`(${source.rows}) p`, sql`p.id = ${messages.id}`) : base)
+    .leftJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, accountId)))
     .leftJoin(folderState, eq(folderState.messageId, messages.id))
     .leftJoin(messageStates, eq(messageStates.messageId, messages.id))
+    .leftJoin(messageBodies, and(eq(messageBodies.messageId, messages.id), eq(messageBodies.accountId, accountId)))
     // The invitation the letter carries (mail 0204): its key is `(account_id, message_id)`, one row at most.
     .leftJoin(messageInvitations, and(eq(messageInvitations.messageId, messages.id), eq(messageInvitations.accountId, accountId)))
     .leftJoin(messageTags, and(eq(messageTags.messageId, messages.id), eq(messageTags.accountId, accountId)))
@@ -600,18 +633,21 @@ async function materializeRows(
         startsAt: previous.startsAt === null ? null : new Date(previous.startsAt).toISOString(),
       };
     }
+    const dto = messageRowToDTO(
+      // A side row the left join did not find comes back as columns that are all null.
+      r.m, r.fs?.id == null ? undefined : r.fs, r.st?.id == null ? undefined : r.st, labels, isYes(r.autoReply),
+      // `?? null` and never `undefined`: the batch ASKED, so "no ledger row" is a known answer
+      // and says so on the wire. Absent is reserved for a caller that did not ask.
+      iso(r.awaySentAt),
+      isYes(r.invitation),
+      isYes(r.itipReply),
+      isYes(r.listAddress),
+      invitation,
+      iso(r.filedInAt) ?? undefined,
+      isYes(r.loadedRemoteContent),
+    );
     out.push({
-      dto: messageRowToDTO(
-        // A side row the left join did not find comes back as columns that are all null.
-        r.m, r.fs?.id == null ? undefined : r.fs, r.st?.id == null ? undefined : r.st, labels, isYes(r.autoReply),
-        // `?? null` and never `undefined`: the batch ASKED, so "no ledger row" is a known answer
-        // and says so on the wire. Absent is reserved for a caller that did not ask.
-        iso(r.awaySentAt),
-        isYes(r.invitation),
-        isYes(r.itipReply),
-        isYes(r.listAddress),
-        invitation,
-      ),
+      dto: r.sentBcc?.length ? { ...dto, sentBcc: r.sentBcc } : dto,
       keys: (source?.keys ?? []).map((_, i) => r[`k${i}`]),
     });
   }
@@ -917,89 +953,6 @@ export async function materializeRoutingDecision(db: Db, accountId: string, id: 
   return r ? routingDecisionRowToDTO(r) : null;
 }
 
-/**
- * A bought suggestion as the delta serves it — the VERDICT, derived exactly as the page derives
- * it (`screener-advice.ts`), never the stored `rationale`. Provenance-scoped: a change row that
- * named a pipeline decision's id materializes NOTHING here, so a mistyped change can never
- * smuggle a `routing_decision` (with the model's text) out under this type. The sender check
- * runs over the ONE message the advice was bought about — `campaign` is a set-scoped signal, so
- * the page read can name it where this cannot; the page stays the richer reader, and the
- * activation re-read remains the backstop that serves it.
- */
-export async function materializeScreenerSuggestion(
-  db: Db, accountId: string, id: string,
-): Promise<ScreenerSuggestionDTO | null> {
-  const [r] = await db.select({
-    id: routingDecisions.id,
-    messageId: routingDecisions.messageId,
-    destination: routingDecisions.destination,
-    status: routingDecisions.status,
-    topic: routingDecisions.screenerTopic,
-    confidence: routingDecisions.confidence,
-    rationale: routingDecisions.rationale,
-    spam: routingDecisions.spam,
-    createdAt: routingDecisions.createdAt,
-    updatedAt: routingDecisions.updatedAt,
-    actRefusedAt: routingDecisions.actRefusedAt,
-    actRefusal: routingDecisions.actRefusal,
-    fromAddress: messages.fromAddress,
-    fromName: messages.fromName,
-    subject: messages.subject,
-    snippet: messages.snippet,
-    authVerdict: messages.authVerdict,
-  }).from(routingDecisions)
-    .innerJoin(messages, and(
-      eq(messages.id, routingDecisions.messageId),
-      eq(messages.accountId, accountId),
-    ))
-    .where(and(
-      eq(routingDecisions.id, id),
-      eq(routingDecisions.accountId, accountId),
-      eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
-    )).limit(1);
-  if (!r) return null;
-  if (r.status === SCREENER_SUGGESTION_FAILED) return {
-    id: r.id, messageId: r.messageId, senderKey: r.fromAddress.toLowerCase(),
-    decision: "hold", destination: "ohmail/Screener", spam: false, confidence: 0, failed: true,
-    boughtAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(),
-    actRefusedAt: null, actRefusal: null,
-  };
-  const [pref] = await db.select({ ohboxPolicy: accountSettings.ohboxPolicy })
-    .from(accountSettings).where(eq(accountSettings.accountId, accountId)).limit(1);
-  const policy = resolveOhboxPolicy(pref?.ohboxPolicy ?? null);
-  const [signals] = senderCheckAll([{
-    fromAddress: r.fromAddress, fromName: r.fromName, subject: r.subject,
-    snippet: r.snippet, authVerdict: r.authVerdict,
-  }]);
-  // Normalise, cap, re-derive — the same order the page read runs (`withSenderCheck`).
-  const first = suggestionAdvice(r.destination, r.spam, r.rationale ?? "", policy);
-  const checked: CheckedSuggestion = {
-    destination: first.destination, confidence: r.confidence ?? 0,
-    rationale: r.rationale ?? "", spam: first.spam,
-  };
-  const capped = signals?.reasonCode ? capSuggestion(checked, signals) : checked;
-  return {
-    id: r.id,
-    messageId: r.messageId,
-    ...(r.topic ? { topic: r.topic } : {}),
-    senderKey: r.fromAddress.toLowerCase(),
-    ...suggestionAdvice(capped.destination, capped.spam, capped.rationale, policy),
-    confidence: capped.confidence,
-    ...(r.status === SCREENER_LEARNED_SUGGESTION_STATUS ? { personalized: true as const } : {}),
-    ...(r.status === SCREENER_LEARNED_SUGGESTION_STATUS && capped.destination === "ohmail/Screened"
-      && capped.rationale === "You usually screen out webinar invitations" && !capped.reasonCode
-      ? { learnedReason: "webinar" as const } : {}),
-    ...(signals && capped.reasonCode
-      ? { reasonCode: capped.reasonCode, ...reasonDetail(signals) }
-      : {}),
-    boughtAt: r.createdAt.toISOString(),
-    updatedAt: (r.updatedAt ?? r.createdAt).toISOString(),
-    // The act on suggestions tried to file this sender and was refused. Both or neither.
-    actRefusedAt: r.actRefusedAt && isScreenerActRefusal(r.actRefusal) ? r.actRefusedAt.toISOString() : null,
-    actRefusal: r.actRefusedAt && isScreenerActRefusal(r.actRefusal) ? r.actRefusal : null,
-  };
-}
-
 export async function materializeApproval(db: Db, accountId: string, id: string): Promise<ApprovalDTO | null> {
   const [a] = await db.select().from(approvals)
     .where(and(eq(approvals.id, id), eq(approvals.accountId, accountId))).limit(1);
@@ -1251,11 +1204,11 @@ async function materializeMailboxProfile(db: Db, accountId: string, id: string):
 
 /**
  * One mail record as it stands now, or `null` when it is gone. Mail kinds only: the calendar's
- * are built behind a port this module never reaches (`calendar-port.ts`). No default arm, so a
+ * are built behind the calendar port. Sync projects Screener suggestions separately. A
  * mail kind added to the wire without its case here does not compile — the silent alternative was
  * every row of it draining to clients as a deletion.
  */
-export function materialize(db: Db, accountId: string, type: MailRecordKind, id: string): Promise<unknown | null> {
+export function materialize(db: Db, accountId: string, type: Exclude<MailRecordKind, "screener_suggestion">, id: string): Promise<unknown | null> {
   switch (type) {
     case "message": return materializeMessage(db, accountId, id);
     case "folder": return materializeFolder(db, accountId, id);
@@ -1263,7 +1216,6 @@ export function materialize(db: Db, accountId: string, type: MailRecordKind, id:
     case "message_state": return materializeMessageState(db, accountId, id);
     case "thread": return materializeThread(db, accountId, id);
     case "routing_decision": return materializeRoutingDecision(db, accountId, id);
-    case "screener_suggestion": return materializeScreenerSuggestion(db, accountId, id);
     case "approval": return materializeApproval(db, accountId, id);
     case "rule": return materializeRule(db, accountId, id);
     case "draft": return materializeDraft(db, accountId, id);

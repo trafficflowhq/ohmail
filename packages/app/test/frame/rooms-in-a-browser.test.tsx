@@ -4,9 +4,11 @@
  * phone draws at its foot while a letter is open. The frame is drawn in jsdom with a reading place whose foot is the
  * kit's action panel (the reader's), then laid out in Chromium under every sheet the product page loads.
  */
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NO_RUN } from "@ohmail/app-logic/screener";
+import { BESIDE, modelOf, mountPlace } from "../screener/screener-world.js";
 import { ActionPanel, BlankColumn } from "@ohmail/ui/mail";
 import { Frame } from "../../src/frame/Frame.js";
 import type { PaneProps, PlaceEntry } from "../../src/frame/contract.js";
@@ -495,3 +497,80 @@ it("fades the reduced-motion drawer without travel and keeps drag previews still
     await page.close();
   }
 });
+
+const refusal = "No AI model is connected, so there is no suggestion. Rules still file your mail.";
+const noop = () => {};
+
+it.each([
+  { size: 32, text: "ordinary" },
+  { size: 10, text: "ordinary" },
+  { size: 32, text: "large" },
+  { size: 10, text: "large" },
+])(
+  "keeps the $size-sender refusal reachable above the phone dock with $text text",
+  async ({ size, text }) => {
+    cleanup();
+    mountPlace(modelOf({ flushes: 0 }, { waitingCount: 32 }), {
+      room: "phone",
+      beside: {
+        ...BESIDE,
+        suggest: {
+          priced: false,
+          noAdvice: NO_RUN,
+          control: {
+            available: 32,
+            resuggestable: 0,
+            pool: 32,
+            sizes: [10, 32],
+            size,
+            phase: "ready",
+            quote: null,
+            notice: refusal,
+            progress: null,
+            open: noop,
+            openAgain: noop,
+            choose: noop,
+            confirm: noop,
+            cancel: noop,
+          },
+        },
+      },
+    });
+    const ask = within(screen.getByRole("dialog"));
+    expect(ask.getByRole("button", { name: size === 32 ? "All 32" : "10", pressed: true })).toBeTruthy();
+    expect(ask.getByRole("button", { name: /^Suggest for / })).toHaveProperty("disabled", true);
+    expect(ask.getByRole("status").textContent).toBe(refusal);
+    const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    try {
+      await page.setContent(
+        pageOf(
+          { html: document.body.innerHTML, root: 'data-device="phone"' },
+          text === "large" ? "html { font-size: 150%; } [role=dialog] p { font-size: 1.5rem; }" : "",
+          ["packages/app/src/screener/screener.css"],
+        ),
+      );
+      const notice = page.getByRole("dialog").getByText(refusal);
+      const dock = await page.getByRole("navigation", { name: "Places" }).boundingBox();
+      expect(dock).not.toBeNull();
+      await notice.scrollIntoViewIfNeeded();
+      expect(
+        await notice.evaluate((node, dockTop) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          return [...range.getClientRects()].every(
+            (rect) =>
+              rect.bottom <= dockTop &&
+              [0.15, 0.5, 0.85].every((part) =>
+                node.contains(
+                  document.elementFromPoint(rect.left + rect.width * part, rect.top + rect.height / 2),
+                ),
+              ),
+          );
+        }, dock!.y),
+      ).toBe(true);
+    } finally {
+      await page.close();
+      cleanup();
+    }
+  },
+);

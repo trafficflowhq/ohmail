@@ -7,14 +7,13 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { type CalendarEventRecord, type CalendarPort, type ZoneSource } from "@ohmail/app-logic/calendar";
 import {
-  AnswerSwitch,
-  EventCard,
-  type AnswerSwitchProps,
-  type EventCardRow,
-  type EventCardProps,
-} from "@ohmail/ui/calendar";
+  calendarRefusalSentence,
+  type CalendarEventRecord,
+  type CalendarPort,
+  type ZoneSource,
+} from "@ohmail/app-logic/calendar";
+import { AnswerSwitch, EventCard, type AnswerSwitchProps } from "@ohmail/ui/calendar";
 import type { PanelVerb } from "@ohmail/ui/mail";
 import { EventAnswers, type InvitationActions } from "../invitations/EventAnswers.js";
 import { NONE, type HostContract } from "../host/index.js";
@@ -22,12 +21,12 @@ import { useFrame } from "../frame/commands.js";
 import { useLocale, useText, useTimeZone, type Text } from "../text/index.js";
 import { useCalendarOwnAddresses } from "./own-addresses.js";
 import { useDraftRestore } from "./draft-undo.js";
-import type { EventDraft } from "./event-draft.js";
 import { EditEvent } from "./EditEvent.js";
 import { FailedCreate } from "./FailedCreate.js";
 import {
   eventTags,
   eventTimeRestriction,
+  readCardDetails,
   renderCardFoot,
   useOpenEventPlacement,
 } from "./event-card-details.js";
@@ -52,6 +51,13 @@ import { overlapTags } from "./overlap-tags.js";
 import { proposalDetails } from "./proposal-card.js";
 import { calendarInterval } from "./event-words.js";
 import { PendingInvitationControls, type PendingInvitationDetails } from "../reader/InvitationLetterCard.js";
+import {
+  editIsAlreadySaved,
+  eventEditDraftKey,
+  readEventEditDraft,
+  type EditRecovery,
+} from "./kept-event-edit.js";
+
 interface OpenEventProps {
   readonly event: CalendarEventFace;
   readonly events?: readonly CalendarEventFace[];
@@ -91,7 +97,7 @@ function OpenEventCard({
   const { known, allowed, current } = useStoredEdit(event);
   const { removal, removalQuestion, readActions, invited, call, rows, proposal, maps, otherActions } =
     useReadEventContent({ event, events, today, actions, reply, pending, host, current, known, t });
-  const { editing, begin, end, beforeRestore } = useEventEditor(event, port, allowed, editNext);
+  const { editing, begin, end, beforeRestore, storageKey } = useEventEditor(event, port, allowed, editNext);
   const locale = useLocale();
   const zone = useTimeZone();
   const { card, seat, bridge, finish } = useOpenEventPlacement(
@@ -129,7 +135,7 @@ function OpenEventCard({
           placement={seat?.card}
           scopeAnchor={seat?.anchor}
           key={editing.revision}
-          beforeRestore={beforeRestore}
+          {...{ beforeRestore, storageKey }}
           port={editing.port}
           actionItems={items.filter(({ id }) => id !== "move")}
           move={{
@@ -145,7 +151,7 @@ function OpenEventCard({
           face={event}
           when={when}
           today={today}
-          recovered={editing.draft}
+          recovered={editing.recovered}
           finish={finish}
         />
         {bridge}
@@ -228,6 +234,13 @@ function useReadEventContent({
   const { letters, links } = useEventLetters(event);
   const rows = useEventCardRows(event, host, t, links);
   if (event.replyUnconfirmed) rows.unshift({ label: "", note: e("replyMayNotHaveReachedOrganizer") });
+  else if (event.answerRefusal && event.answerRefusal !== "answer_changed") {
+    const reason =
+      event.answerRefusal === "version_stale"
+        ? "fault.answerStale"
+        : calendarRefusalSentence(event.answerRefusal);
+    rows.unshift({ label: "", note: e(reason) });
+  }
   const proposal = proposalDetails(actions, event, letters, today, current !== null, t);
   if (proposal.row) rows.push(proposal.row);
   if (call) rows.push({ label: call.label, call });
@@ -281,39 +294,6 @@ function renderEventAnswers(
   ) : null;
 }
 
-function readCardDetails(
-  event: CalendarEventFace,
-  {
-    when,
-    rows,
-    maps,
-    invited,
-    canEdit,
-  }: {
-    when: string;
-    rows: EventCardRow[];
-    maps: ReturnType<typeof useMaps>;
-    invited: boolean;
-    canEdit: boolean;
-  },
-  t: Text,
-): Pick<EventCardProps, "title" | "when" | "tone" | "why" | "rows" | "status" | "where" | "notes"> {
-  return {
-    title: event.title,
-    when,
-    tone: event.tone,
-    rows,
-    why: event.viewOnly
-      ? { text: t("edit.readOnlyCalendar"), locked: true }
-      : invited && !canEdit
-        ? { text: t("edit.invited") }
-        : undefined,
-    where: event.second ? [{ text: event.second, maps }] : undefined,
-    notes: event.notes ?? undefined,
-    status: event.conflict ? undefined : (event.status ?? undefined),
-  };
-}
-
 /** Someone else's invitation. An event on a shared CalDAV calendar the account writes is none. */
 function invitationOf(host: HostContract, event: CalendarEventFace, own: readonly string[] | null) {
   const port = host.wires.calendar;
@@ -335,6 +315,7 @@ function useEventEditor(
 ) {
   const { host } = useFrame();
   const available = allowed() !== null;
+  const storageKey = eventEditDraftKey(host.session.scope, event.id);
   const beforeRestore = useRef<(() => void) | null>(null);
   const revision = useRef(0);
   const [editing, setEditing] = useState<{
@@ -342,41 +323,52 @@ function useEventEditor(
     engine: typeof host.engine;
     record: CalendarEventRecord;
     exception: CalendarEventRecord | null;
-    draft?: EventDraft;
+    recovered?: EditRecovery;
     revision: number;
   } | null>(null);
   useEffect(() => {
     setEditing((was) => (was && available && was.port === port && was.engine === host.engine ? was : null));
   }, [available, port, host.engine]);
-  useDraftRestore("edit", port, ({ draft, original }) => {
+  useDraftRestore("edit", port, ({ snapshot }) => {
     const current = allowed();
-    if (port !== NONE && original.id === event.recordId && current) {
+    if (
+      port !== NONE &&
+      current &&
+      snapshot.original.id === current.record.id &&
+      snapshot.exception?.id === current.exception?.id &&
+      snapshot.shown.id === event.recordId
+    ) {
       beforeRestore.current?.();
+      const confirmed = host.engine.store.get<CalendarEventRecord>("calendar_event", event.recordId);
+      const saved = editIsAlreadySaved(snapshot, current, confirmed);
       setEditing({
         port,
         engine: host.engine,
-        record: current.exception ? current.record : original,
-        exception: current.exception ? original : null,
-        draft,
+        record: saved ? current.record : snapshot.original,
+        exception: saved ? current.exception : snapshot.exception,
+        recovered: saved ? undefined : snapshot,
         revision: ++revision.current,
       });
     }
   });
   const begin = useCallback(() => {
     const present = allowed();
-    if (port !== NONE && present)
-      setEditing({
-        port,
-        engine: host.engine,
-        record: present.record,
-        exception: present.exception,
-        revision: ++revision.current,
-      });
-  }, [allowed, port, host.engine]);
+    if (port === NONE || !present) return;
+    const confirmed = host.engine.store.get<CalendarEventRecord>("calendar_event", event.recordId);
+    const saved = readEventEditDraft(storageKey, present, confirmed);
+    setEditing({
+      port,
+      engine: host.engine,
+      record: saved?.original ?? present.record,
+      exception: saved ? saved.exception : present.exception,
+      recovered: saved ?? undefined,
+      revision: ++revision.current,
+    });
+  }, [allowed, port, host.engine, storageKey, event.recordId]);
   useLayoutEffect(() => {
     if (editNext?.current !== event.id) return;
     editNext.current = null;
     begin();
   }, [editNext, event.id, begin]);
-  return { editing, begin, end: () => setEditing(null), beforeRestore };
+  return { editing, begin, end: () => setEditing(null), beforeRestore, storageKey };
 }

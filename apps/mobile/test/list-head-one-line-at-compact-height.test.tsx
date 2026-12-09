@@ -23,12 +23,6 @@ vi.mock("../src/theme", () => ({
   }),
 }));
 vi.mock("../src/ui/Icon", () => ({ Icon: () => null, NavigationIcon: () => null }));
-vi.mock("../src/state/live", () => ({ readerZone: () => "UTC" }));
-vi.mock("../src/state/mail-event-port", () => ({ mailEventPort: () => null }));
-vi.mock("../src/state/world", () => ({
-  useLiveSession: () => null,
-  useWorld: () => ({ worldKey: "", mailboxes: { known: false, ownAddresses: [] } }),
-}));
 vi.mock("../src/switch/mail-calendar-port", () => ({
   mailCalendarPort: () => live.calendar ? { native: {}, sender: {} } : null,
 }));
@@ -43,7 +37,6 @@ vi.mock("../src/ui/posture", async () => ({
 }));
 
 const { ViewHead, Waterline } = await import("../src/ui/base");
-const { MailCalendarSwitch } = await import("../src/ui/MailCalendarSwitch");
 
 let open: { unmount(): void } | null = null;
 afterEach(() => { open?.unmount(); open = null; live.mail = undefined; live.face = "paper"; live.calendar = true; });
@@ -66,58 +59,9 @@ function head() {
 }
 
 describe("the list head at compact height (L-19)", () => {
-  it("places a Paper phone title 16 points after the calendar button", () => {
-    pose(390, 844);
-    live.mail = true;
-    const m = mount(<ViewHead title="News" leading={<MailCalendarSwitch />} />); open = m;
-    const button = m.el.querySelector('[data-label="ohcal"]');
-    const title = m.el.querySelector('[data-role="header"]');
-    const row = title?.parentElement ?? null;
-    expect(button?.nextElementSibling).toBe(title);
-    expect(styleOf(row?.parentElement ?? null).paddingHorizontal).toBe(16);
-    expect(styleOf(button).width).toBe(44);
-    expect(styleOf(row).columnGap).toBe(8);
-    expect(styleOf(button).marginEnd).toBe(8);
-  });
 
-  it("places the title directly at the gutter if the calendar switch is unavailable", () => {
-    pose(390, 844);
-    live.mail = true;
-    live.calendar = false;
-    const m = mount(<ViewHead title="Settings" leading={<MailCalendarSwitch />} />); open = m;
-    const title = m.el.querySelector('[data-role="header"]');
-    expect(title?.parentElement?.firstElementChild).toBe(title);
-    expect(styleOf(title?.parentElement?.parentElement ?? null).paddingHorizontal).toBe(16);
-  });
 
-  it("keeps the drawer's calendar control free of the title gap", () => {
-    pose(390, 844);
-    live.mail = true;
-    const m = mount(<MailCalendarSwitch drawer />); open = m;
-    const button = m.el.querySelector('[data-label="ohcal"]');
-    expect(button).not.toBeNull();
-    expect(styleOf(button)).toMatchObject({ minHeight: 44, paddingHorizontal: 20 });
-    expect(styleOf(button).marginEnd).toBeUndefined();
-  });
 
-  it.each([
-    { title: "Ohbox", gap: 14 },
-    { title: "Settings", gap: 12 },
-  ])("puts the $title sheet six points below the calendar on a Paper phone", ({ title, gap }) => {
-    pose(390, 844);
-    live.mail = true;
-    const placement = { aboveSheet: true };
-    const m = mount(<ViewHead title={title} style={{ paddingBottom: gap }}
-      leading={<MailCalendarSwitch />} {...placement} />); open = m;
-    const button = m.el.querySelector('[data-label="ohcal"]');
-    const head = button?.parentElement?.parentElement ?? null;
-    expect(styleOf(button).height).toBe(44);
-    expect(styleOf(head).paddingBottom).toBe(6);
-    pose(390, 440);
-    m.render(<ViewHead title={title} style={{ paddingBottom: gap }} leading={<MailCalendarSwitch />} {...placement} />);
-    const shortButton = m.el.querySelector('[data-label="ohcal"]');
-    expect(styleOf(shortButton?.parentElement?.parentElement ?? null).paddingBottom).toBe(gap);
-  });
 
   it("956 x 440: title, meta, freshness and the control share the title's baseline row", () => {
     pose(956, 440);

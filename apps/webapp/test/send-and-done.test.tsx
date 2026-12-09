@@ -132,7 +132,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   setViewport();
   window.location.hash = "#/ohbox";
-  try { window.localStorage.clear(); } catch { /* storage blocked */ }
+  try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* storage blocked */ }
   const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
   hadScrollIntoView = proto.scrollIntoView;
   proto.scrollIntoView = function noop() { /* jsdom runs no layout */ };

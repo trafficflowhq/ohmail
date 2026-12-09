@@ -49,14 +49,30 @@
 
   .oh-recipients-line[data-line="from"] {
     flex-wrap: nowrap;
+    gap: 0 var(--s2);
+  }
+
+  .oh-recipients-line[data-line="from"]:has(> .oh-recipients-stamp) {
+    flex-wrap: wrap;
+  }
+
+  .oh-recipients-sender {
+    display: flex;
+    align-items: center;
     gap: var(--s2);
+    min-width: 0;
+  }
+
+  .oh-recipients-sender,
+  .oh-recipients-line[data-line="from"] > :is(.oh-slot, .oh-recipients-static) {
+    max-width: calc(100% - var(--oh-recipients-label) - var(--s2) - var(--oh-recipients-pull));
   }
 
   .oh-recipients-line[data-line="from"] > .oh-recipients-label {
     margin-right: var(--oh-recipients-pull);
   }
 
-  .oh-recipients-line[data-line="from"] > .oh-slot,
+  .oh-recipients-line[data-line="from"] .oh-slot,
   .oh-recipients-static {
     min-width: 0;
     overflow: hidden;
@@ -68,7 +84,8 @@
     font-weight: var(--w-bold);
   }
 
-  .oh-recipients-line[data-line="from"] > .oh-tag {
+  .oh-recipients-line[data-line="from"] > .oh-tag,
+  .oh-recipients-sender > .oh-tag {
     flex: 0 1 auto;
     min-width: 0;
   }
@@ -80,7 +97,8 @@
     color: var(--ink2);
     font-size: var(--t-meta);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
 
   .oh-recipients-sendstate {
@@ -92,6 +110,21 @@
     flex: 0 1 auto;
     min-width: 0;
     white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .oh-recipients-stamp {
+    min-height: 1lh;
+  }
+
+  .oh-recipients-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s1) var(--s2);
+    padding-inline-start: var(--oh-recipients-label);
+    color: var(--ink);
+    font-size: var(--t-meta);
     overflow-wrap: anywhere;
   }
 
@@ -414,7 +447,8 @@
   }
 
   :root[data-touch="1"] .oh-recipients-address,
-  :root[data-touch="1"] .oh-recipients-line[data-line="from"] > .oh-tag {
+  :root[data-touch="1"] .oh-recipients-line[data-line="from"] > .oh-tag,
+  :root[data-touch="1"] .oh-recipients-sender > .oh-tag {
     display: none;
   }
 

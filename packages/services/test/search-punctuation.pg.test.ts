@@ -97,6 +97,8 @@ describe("archive search over punctuation (real Postgres)", () => {
     await ensureSearchExtensions(db, { concurrently: false });
     const [mb] = await db.insert(mailboxes).values({ accountId: A, provider: "imap", address: "a@tf.example" }).returning();
 
+    await seed({ key: "paths", mailboxId: mb!.id, subject: "Memo", body: "Read docs/setup and /usr/bin, then extract archive.tar.gz." });
+    await seed({ key: "spaced", mailboxId: mb!.id, subject: "Memo", body: "Read docs setup and extract archive.tar first." });
     await seed({ key: "duns", mailboxId: mb!.id, subject: DUNS_SUBJECT, body: "The certificate is attached." });
     // The lexeme-boundary pair. `pha/Bet` is a lexical match for the first and reaches the
     // second only as characters — which is the whole of the verbatim arm's job.
@@ -122,6 +124,12 @@ describe("archive search over punctuation (real Postgres)", () => {
   }, MIGRATED_DB_SETUP_BUDGET_MS);
 
   afterAll(async () => { await owned.close(); });
+
+  it.each(["docs/set", "archive.tar.", "/usr/bi"])("finds the body prefix %s with its typed separators", async (q) => {
+    const result = await svc.search(ctx(), { q });
+    expect(result.tier).toBe("exact");
+    expect(result.items.map(({ id }) => id)).toEqual([ids.paths]);
+  });
 
   it("(a) the hyphenated subject IS in the archive's lexical reach — the miss was not here", async () => {
     // The predicate, alone, before the service: this is the measurement the whole slice turned on.

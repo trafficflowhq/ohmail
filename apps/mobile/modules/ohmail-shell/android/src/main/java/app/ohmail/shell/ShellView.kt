@@ -87,7 +87,14 @@ class ShellView(context: Context, appContext: AppContext) : ExpoView(context, ap
   private var startPath = START_PATH
   private var held: Held? = null
   private val ends = ArrayDeque<Long>()
-  private val pieces = HashMap<Long, StringBuilder>()
+  private val pieces = HashMap<Long, Gathering>()
+
+  /** One message gathering: its text so far, that text's UTF-8 size and how many pieces it took. */
+  private class Gathering {
+    val text = StringBuilder()
+    var bytes = 0L
+    var count = 0
+  }
 
   private data class Held(val token: String, val epoch: String, val uri: Uri, val at: Long)
 
@@ -99,6 +106,12 @@ class ShellView(context: Context, appContext: AppContext) : ExpoView(context, ap
 
   init {
     ShellRuntime.attach(this)
+  }
+
+  /** A text size changed in the system's settings while the app ran: the page follows at once. */
+  override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+    super.onConfigurationChanged(newConfig)
+    web?.settings?.textZoom = (newConfig.fontScale * 100).toInt().coerceIn(85, 200)
   }
 
   /** The view itself goes: its web view, and its place among the live views. */
@@ -190,6 +203,8 @@ class ShellView(context: Context, appContext: AppContext) : ExpoView(context, ap
       javaScriptCanOpenWindowsAutomatically = false
       mediaPlaybackRequiresUserGesture = true
       setSupportZoom(false)
+      // The system's text size, as the rest of the phone reads it: the page's words grow with it.
+      textZoom = (context.resources.configuration.fontScale * 100).toInt().coerceIn(85, 200)
       if (Build.VERSION.SDK_INT >= 26) safeBrowsingEnabled = false
     }
     CookieManager.getInstance().setAcceptCookie(false)
@@ -273,19 +288,35 @@ class ShellView(context: Context, appContext: AppContext) : ExpoView(context, ap
     }
   }
 
+  /**
+   * One piece of a message the page cut up. Bounded as `framing.ts`'s joiner is, in UTF-8 bytes and in pieces: one
+   * piece to [PIECE_MAX_BYTES], one message to [JOINED_MAX] and [PIECES_MAX] pieces, at most [GATHERING_MAX] messages
+   * open, and every open message together to [GATHERED_TOTAL_MAX]. A message past any of them is dropped and forgotten,
+   * and so is one whose pieces come out of order: a later piece of it starts nothing.
+   */
   private fun takePiece(head: JSONObject) {
     val id = head.optLong("id", -1)
     val chunk = head.optString("chunk", "")
-    val buf = pieces.getOrPut(id) { StringBuilder() }
-    if (id < 0 || buf.length + chunk.length > JOINED_MAX) {
+    val open = pieces[id]
+    if (id < 0 || (open == null && pieces.size >= GATHERING_MAX)) return ShellRuntime.count("bridgeDropped")
+    val bytes = pieceBytes(chunk)
+    val gathered = pieces.values.sumOf { it.bytes }
+    val next = open?.count ?: 0
+    if (head.optInt("seq", -1) != next || bytes < 0 || next >= PIECES_MAX || (open?.bytes ?: 0L) + bytes > JOINED_MAX ||
+      gathered + bytes > GATHERED_TOTAL_MAX) {
       pieces.remove(id)
       return ShellRuntime.count("bridgeDropped")
     }
-    buf.append(chunk)
+    val g = open ?: Gathering().also { pieces[id] = it }
+    g.text.append(chunk)
+    g.bytes += bytes
+    g.count += 1
   }
 
   private fun join(head: JSONObject, origin: Uri, isMainFrame: Boolean) {
-    val whole = pieces.remove(head.optLong("id", -1))?.toString() ?: return ShellRuntime.count("bridgeDropped")
+    val g = pieces.remove(head.optLong("id", -1)) ?: return ShellRuntime.count("bridgeDropped")
+    if (head.optInt("count", -1) != g.count) return ShellRuntime.count("bridgeDropped")
+    val whole = g.text.toString()
     val inner = try { JSONObject(whole) } catch (e: Exception) { return ShellRuntime.count("bridgeDropped") }
     if (inner.optLong("id", -2) != head.optLong("id", -1) || inner.optString("epoch") != epoch) return ShellRuntime.count("bridgeDropped")
     route(whole, inner, origin, isMainFrame)
@@ -505,11 +536,25 @@ class ShellView(context: Context, appContext: AppContext) : ExpoView(context, ap
         newWindow(isUserGesture, resultMsg)
       }
 
+    /**
+     * A FILE TO ATTACH: the system's own document picker (open-document), for the types the input accepts. The web
+     * view reads what was picked through the picker's grant; the view's own file and content access stay off.
+     */
     override fun onShowFileChooser(
       view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?,
     ): Boolean {
-      callback?.onReceiveValue(null)
-      return true
+      if (callback == null) return false
+      if (view !== web || params == null) {
+        callback.onReceiveValue(null)
+        return true
+      }
+      val types = params.acceptTypes.orEmpty().map { it.trim().lowercase() }.filter { MIME.matches(it) }
+      val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        .addCategory(Intent.CATEGORY_OPENABLE)
+        .setType(if (types.size == 1) types[0] else "*/*")
+        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+      if (types.size > 1) intent.putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+      return ShellRuntime.choose(appContext.currentActivity, intent, callback)
     }
 
     /** Counted by level, never forwarded: a console line may carry a letter's words. */
@@ -551,7 +596,37 @@ class ShellView(context: Context, appContext: AppContext) : ExpoView(context, ap
     const val END_WINDOW_MS = 60_000L
     const val ENDS_BEFORE_SENTENCE = 3
     const val HELD_MS = 60_000L
+    /** A media type an input may name for the picker, a whole family with a star included; anything else is not passed on. */
+    val MIME = Regex("^[a-z]+/(\\*|[a-z0-9][a-z0-9.+-]{0,126})$")
+    /* The joiners' bounds, the values and the counting of `framing.ts`: UTF-8 bytes and pieces, never characters. */
+    /** Where the page cuts a message, in UTF-16 code units. */
+    const val PIECE_BYTES = 256 * 1024
+    /** The largest message joined back, in UTF-8 bytes. */
     const val JOINED_MAX = 96 * 1024 * 1024
+    /** The largest piece, in UTF-8 bytes: a cut of [PIECE_BYTES] code units encodes to at most three bytes each. */
+    const val PIECE_MAX_BYTES = 3 * PIECE_BYTES
+    /** The most pieces one message is cut into: one more than [JOINED_MAX] over [PIECE_BYTES], as a cut never halves a pair. */
+    const val PIECES_MAX = JOINED_MAX / PIECE_BYTES + 1
+    const val GATHERING_MAX = 8
+    const val GATHERED_TOTAL_MAX = 128L * 1024 * 1024
+
+    /** The UTF-8 size of a piece as `framing.ts`'s `pieceBytes` counts it (a lone half of a pair as three), or -1 past [PIECE_MAX_BYTES]. */
+    fun pieceBytes(chunk: String): Long {
+      if (chunk.length > PIECE_MAX_BYTES) return -1
+      var bytes = 0L
+      var i = 0
+      while (i < chunk.length) {
+        val u = chunk[i].code
+        bytes += when {
+          u < 0x80 -> 1
+          u < 0x800 -> 2
+          Character.isHighSurrogate(chunk[i]) && i + 1 < chunk.length && Character.isLowSurrogate(chunk[i + 1]) -> { i += 1; 4 }
+          else -> 3
+        }
+        i += 1
+      }
+      return if (bytes > PIECE_MAX_BYTES) -1 else bytes
+    }
     /** How long a window a press asked for may take to name its address. */
     const val WINDOW_MS = 5_000L
     val LEAVES = setOf("https", "http", "tel")

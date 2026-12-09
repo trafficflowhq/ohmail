@@ -22,7 +22,6 @@ import {
   type PhoneDiagnosticDeps,
 } from "../src/engine/diagnostics";
 import { ENGINE_LOG_RING_LINES, engineLogSink, recentEngineLines } from "../src/engine/engine-log";
-import { diagnosticSaid } from "../src/ui/diagnostic-said";
 
 const APP = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const code = (rel: string): string => withoutComments(readFileSync(join(APP, rel), "utf8"));
@@ -108,31 +107,5 @@ describe("the phone's diagnostic file", () => {
     expect(code("src/engine/native.ts")).toMatch(/SQLite\.openDatabaseAsync\(dbFileName\(dbName\)\)/);
   });
 
-  it("the row says where the file is and that nothing was sent, in both decks, and shares only a written file", () => {
-    for (const [lang, sent] of [["en", "Nothing was sent."], ["de", "Es wurde nichts gesendet."]] as const) {
-      setActiveLocale(lang);
-      expect(diagnosticSaid({ k: "rest" }).share).toBeNull();
-      expect(diagnosticSaid({ k: "busy" }).busy).toBe(true);
-      const written = diagnosticSaid({ k: "written", where: "file:///data/SQLite/ohmail-diagnostics.json" });
-      expect(written.sentence).toContain("/data/SQLite/ohmail-diagnostics.json");
-      expect(written.sentence).toContain(sent);
-      expect(written.share).toBe("file:///data/SQLite/ohmail-diagnostics.json");
-      expect(diagnosticSaid({ k: "failed" }).sentence.replace(/[.;]$/, "")).toContain(sent.replace(/\.$/, ""));
-      expect(diagnosticSaid({ k: "failed" }).share).toBeNull();
-      expect(diagnosticSaid({ k: "share_failed", where: "file:///x" }).share).toBe("file:///x");
-    }
-  });
 
-  it("Settings → About mounts the row, and nothing in its path opens a connection", () => {
-    const settings = code("app/settings.tsx");
-    expect(settings).toMatch(/<DiagnosticPanel \/>\s*<\/Panel>/);
-    expect(settings).toContain("diagnosticSaid(press)");
-    expect(settings.match(/shareDiagnosticFile\(/g)).toHaveLength(1);
-    for (const rel of ["src/engine/diagnostics.ts", "src/engine/diagnostics-native.ts", "src/ui/diagnostic-said.ts"]) {
-      const src = code(rel);
-      expect(src, rel).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|WebSocket|from "\.\.\/net\//);
-    }
-    // Control: the same reader does see a transport where there is one.
-    expect(code("src/net/mailboxes.ts")).toMatch(/\bfetch/);
-  });
 });

@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { accounts, calAttendees, calCalendars, calConnections, calEvents, calSettings, calWrites, drafts } from "@trafficflow/db";
+import { accounts, accountSettings, calAttendees, calCalendars, calConnections, calEvents, calSettings, calWrites, drafts } from "@trafficflow/db";
 import type { CalendarProposalAct, InvitationProposalTimes } from "@ohmail/wire";
 import { sendInvitationProposal } from "../src/calendar/proposals.js";
 import { readInvitation } from "../src/invitation-answer-service.js";
@@ -116,8 +116,22 @@ it("does not send proposals from a CalDAV subscription", async () => {
   expect(w.openSendAdapter).not.toHaveBeenCalled();
 });
 
-it("Keep sends a decline to the matching attendee alone and preserves the event", async () => {
+it.each([
+  ["en", /^I propose .+ UTC as the new meeting time\.$/],
+  ["de", /^Ich schlage .+ UTC als neuen Termin vor\.$/],
+] as const)("writes the proposal as a complete sentence in %s", async (locale, sentence) => {
+  const w = await world();
+  await w.db.insert(accountSettings).values({ accountId: w.accountId, locale });
+  await expect(w.send({ ...w.base, kind: "calendar_event_propose", ...times }, "proposal-copy")).resolves.toMatchObject({ status: "sent" });
+  expect(w.box.sent[0]?.text).toMatch(sentence);
+});
+
+it.each([
+  ["en", /^The scheduled time will stay the same\. You proposed .+ UTC\.$/],
+  ["de", /^Der Termin bleibt unverändert\. Sie haben .+ UTC vorgeschlagen\.$/],
+] as const)("Keep sends a decline in %s to the matching attendee alone and preserves the event", async (locale, sentence) => {
   const w = await world({ owned: true });
+  await w.db.insert(accountSettings).values({ accountId: w.accountId, locale });
   const letter = { method: "COUNTER", uid, organizer: ME, attendees: [ORGANIZER], sequence: 4, proposal: times } as const;
   const messageId = await invitationLetter(w.db, w.accountId, w.mailboxId, letter);
   const forged = await invitationLetter(w.db, w.accountId, w.mailboxId, { ...letter, from: "other@calendar.example" });
@@ -126,6 +140,7 @@ it("Keep sends a decline to the matching attendee alone and preserves the event"
   await expect(w.send(act, "keep-key")).resolves.toMatchObject({ status: "sent" });
   expect(w.box.sent.map((message) => message.to)).toEqual([[ORGANIZER]]);
   expect(w.box.sent[0]?.calendar?.method).toBe("DECLINECOUNTER");
+  expect(w.box.sent[0]?.text).toMatch(sentence);
   expect(await w.db.select().from(calEvents).where(eq(calEvents.accountId, w.accountId))).toEqual([w.event]);
   expect(await w.db.select().from(calWrites).where(eq(calWrites.accountId, w.accountId))).toEqual([]);
 });

@@ -3,11 +3,13 @@ import type { EngineMessage } from "@ohmail/wire";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type Dispatch,
   type MutableRefObject,
+  type RefObject,
   type SetStateAction,
 } from "react";
 import {
@@ -16,7 +18,8 @@ import {
   messageIdKey,
   type OhboxRow as OhboxRowGroup,
 } from "@ohmail/client-engine";
-import type { BulkAction } from "../press/actions.js";
+import type { BulkAction, BulkActionOptions } from "../press/actions.js";
+import { scopeMayMount } from "../storage/scope.js";
 import type { OhboxListInput, OhboxListModel, PickPanel } from "./types.js";
 
 /** The pick set, its range's anchor, and the bar's open sub-row. */
@@ -35,11 +38,7 @@ export function usePickSet(
   navRows: readonly { readonly members: readonly { readonly id: string }[] }[],
   rowIndexOf: (id: string | null) => number,
 ): PickSet {
-  /* ── multi-select: VIEW-LOCAL, deliberately ──────────────────────────────
-     It is a selection, not a document: it means nothing after you leave the
-     Ohbox, and persisting it would resurrect a stale set on the next visit.
-     `anchor` is the range origin for shift-click, kept in a ref so changing it
-     never costs a render. */
+  // The range anchor and open question belong to this mount.
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const anchor = useRef<string | null>(null);
   /** The bulk bar's open sub-row. Same union shape as the reader bar's. */
@@ -157,6 +156,50 @@ function usePrunePicks(shown: EngineMessage[], picked: Set<string>, setPicked: P
   }, [shown, picked, setPicked]);
 }
 
+export function ohboxPicksKey(scope: string): string {
+  if (!scopeMayMount(scope)) throw new Error("Ohbox picks have no owner");
+  return `ohmail.ohbox.picks.${scope}`;
+}
+
+/** Wait for the list to settle before restoring and pruning the IDs saved by this tab. */
+export function useVisitPicks(
+  input: OhboxListInput,
+  scroller: RefObject<HTMLDivElement | null>,
+  shown: readonly EngineMessage[],
+  { picked, setPicked }: PickSet,
+  pickedIds: string[],
+) {
+  const scope = input.pickScope;
+  const ready = input.settled && !input.owed;
+  const read = useRef(false);
+  useLayoutEffect(() => {
+    if (!scope || (!ready && !read.current && picked.size === 0)) return;
+    try {
+      const key = ohboxPicksKey(scope);
+      const storage = scroller.current?.ownerDocument.defaultView?.sessionStorage;
+      if (!storage) return;
+      if (!read.current) {
+        read.current = true;
+        if (picked.size === 0) {
+          const value: unknown = JSON.parse(storage.getItem(key) ?? "null");
+          if (Array.isArray(value)) {
+            const saved = new Set(value);
+            const restored = shown.filter(({ id }) => saved.has(id)).map(({ id }) => id);
+            if (restored.length) {
+              setPicked(new Set(restored));
+              return;
+            }
+          }
+        }
+      }
+      if (pickedIds.length) storage.setItem(key, JSON.stringify(pickedIds));
+      else storage.removeItem(key);
+    } catch {
+      // Selection remains available when session storage is blocked.
+    }
+  }, [scope, ready, scroller, shown, picked, pickedIds, setPicked]);
+}
+
 export function usePickVerbs(
   input: OhboxListInput,
   { picked, setPicked, setPickPanel, clearPicked }: PickSet,
@@ -186,7 +229,7 @@ export function usePickVerbs(
    * even in this list any more.
    */
   const runBulk = useCallback(
-    (action: BulkAction) => {
+    (action: BulkAction, options?: Pick<BulkActionOptions, "resurfaceAt">) => {
       if (pickedReplyCopyPending && (action === "later" || action === "aside")) return;
       // The selection's `unread` direction is the same explicit act `u` is, over more rows, so it
       // returns them to New the same way — see `returnToNew`. Only the direction, never the toggle:
@@ -212,7 +255,7 @@ export function usePickVerbs(
             ),
           )
         : undefined;
-      if (bulk.run(action, pickedIds, { conversationIds })) clearPicked();
+      if (bulk.run(action, pickedIds, { ...options, conversationIds })) clearPicked();
       else setPickPanel(null);
     },
     [

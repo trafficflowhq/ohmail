@@ -26,6 +26,7 @@ export interface InvitationItemProps {
 
 /** Why the last write of this invitation was not saved, as a sentence of the event's namespace. */
 function faultKey(refusal: NonNullable<InvitationRow["refusal"]>): string {
+  if (refusal === "version_stale") return "fault.answerStale";
   return refusal in FAULT_KEYS
     ? FAULT_KEYS[refusal as keyof typeof FAULT_KEYS]
     : REFUSAL_KEYS[refusal as keyof typeof REFUSAL_KEYS];
@@ -109,7 +110,8 @@ function Ways({ row, onRetry, onLetGo }: Pick<InvitationItemProps, "row" | "onRe
   const e = useText("event");
   const id = row.refusedWriteId;
   const resendReply = row.refusal === "answer_unconfirmed";
-  if (id === null || (resendReply && (row.cancelled || row.viewOnly))) return null;
+  if (id === null || row.refusal === "answer_changed" || (resendReply && (row.cancelled || row.viewOnly)))
+    return null;
   return (
     <>
       <Button kind="two" size="s" onPress={() => onRetry(row)}>

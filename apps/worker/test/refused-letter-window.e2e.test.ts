@@ -52,7 +52,7 @@ async function poisonRelay(target: { host: string; port: number }) {
       if (!fetch || uid === undefined || (uid !== "all" && !inSet(fetch[2]!, uid))) return false;
       const asks = refusal === "envelope"
         ? /\bENVELOPE\b/i.test(fetch[3]!)
-        : /BODY(?:\.PEEK)?\[|BINARY(?:\.PEEK)?\[|\bRFC822\b(?!\.SIZE)/i.test(fetch[3]!);
+        : /BODY(?:\.PEEK)?\[|BINARY(?:\.PEEK)?\[|\bRFC(?:822)\b(?!\.SIZE)/i.test(fetch[3]!);
       if (!asks) return false;
       refused += 1;
       client.write(refusal === "unavailable"
@@ -269,6 +269,8 @@ describe("a refused letter in a UID window (GreenMail + Postgres)", () => {
     m.relay.poison("INBOX", "all", "body");
     await m.cycle();
     expect(await m.failures()).toEqual([]);
+    expect(m.events.filter((e) => e.event === "sync_folder_read_incomplete").map((e) => e.kind))
+      .toContain("read_fetch_no");
     m.relay.heal();
     await m.cycle();
     expect(await m.held("in-")).toEqual(inbox(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11));
@@ -298,6 +300,7 @@ describe("a refused letter in a UID window (GreenMail + Postgres)", () => {
     };
     await m.cycle();
     expect(await m.failures()).toEqual([]);
+    expect((await m.held("in-")).length).toBeGreaterThan(1);
     healed = true;
     for (let i = 0; i < 3; i++) await m.cycle();
     expect(await m.held("in-")).toEqual(inbox(1, 2, 3, 4, 5, 6, 7, 8, 9));
@@ -359,6 +362,8 @@ describe("a refused letter in a UID window (GreenMail + Postgres)", () => {
     for (let i = 0; i < 3; i++) outcomes.push(await m.cycle());
     expect(outcomes.map((o) => o.hasBacklog)).toEqual([false, false, false]);
     expect(await m.failures()).toEqual([]);
+    expect(m.events.filter((e) => e.event === "sync_folder_read_incomplete").map((e) => e.kind))
+      .toEqual(["read_fetch_no", "read_fetch_no", "read_fetch_no"]);
     m.relay.heal();
     await m.cycle();
     expect(await m.held("in-")).toEqual(inbox(1, 2, 3, 4, 5, 6, 7, 8, 9, 10));

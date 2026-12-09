@@ -6,6 +6,6 @@
  * request and its refusal contract are `gapLettersVia`'s; this binds the bridge.
  */
 import { bridgeFetch } from "./bridge-fetch.js";
-import { gapLettersVia } from "./gap-letters-wire.js";
+import { gapLettersVia } from "@ohmail/app/host";
 
 export const gapLettersOverBridge = gapLettersVia(bridgeFetch);

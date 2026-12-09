@@ -180,13 +180,7 @@ export function eventChanges(
   if (JSON.stringify(draft.alarms) !== JSON.stringify(first.alarms)) patch.alarms = [...(draft.alarms ?? [])];
   if (JSON.stringify(draft.invitees) !== JSON.stringify(first.invitees)) {
     // A room or a resource goes back as the booking it is; whoever was there for information alone is not written anew.
-    patch.invitees = (draft.invitees ?? []).flatMap(({ address, name, role, resource }) =>
-      resource === true
-        ? [{ address, name, role: "required" as const, resource: true as const }]
-        : role === "required" || role === "optional"
-          ? [{ address, name, role }]
-          : [],
-    );
+    patch.invitees = writeInvitees(draft.invitees);
   }
   if (draftTimeChanged(draft, first)) {
     if (!baseline.timeEditable || !record.end) return null;
@@ -204,6 +198,34 @@ export function eventChanges(
     }
   }
   return patch;
+}
+
+function writeInvitees(invitees: EventDraft["invitees"]): CalendarEventFields["invitees"] {
+  return (invitees ?? []).flatMap<CalendarEventFields["invitees"][number]>(
+    ({ address, name, role, resource }) =>
+      resource === true
+        ? [{ address, name, role: "required", resource: true }]
+        : role === "required" || role === "optional"
+          ? [{ address, name, role }]
+          : [],
+  );
+}
+
+/** Check only the intended fields against the confirmed event. */
+export function editAlreadyApplied(
+  change: Partial<CalendarEventFields>,
+  shown: CalendarEventRecord,
+): boolean {
+  const { draft } = draftOfRecord(shown);
+  const current = {
+    ...shown,
+    repeat: draft.repeat,
+    alarms: draft.alarms,
+    invitees: writeInvitees(draft.invitees),
+  };
+  return (Object.keys(change) as (keyof CalendarEventFields)[]).every(
+    (field) => JSON.stringify(change[field]) === JSON.stringify(current[field]),
+  );
 }
 
 export function draftDiffers(draft: EventDraft, baseline: EventDraft): boolean {

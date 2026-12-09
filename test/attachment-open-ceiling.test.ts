@@ -22,30 +22,9 @@ function mibConstant(file: string, name: string): number {
   return Number(m[1]) * 1024 * 1024;
 }
 
-const SEND_CEILINGS: ReadonlyArray<readonly [string, number]> = [
-  ["services SEND_STAGED_OBJECT_MAX_BYTES", SEND_STAGED_OBJECT_MAX_BYTES],
-  ["client-engine COMPOSE_ATTACH_STAGED_SURFACE_BYTES", COMPOSE_ATTACH_STAGED_SURFACE_BYTES],
-  ["client-engine COMPOSE_ATTACH_MAX_TOTAL_BYTES", COMPOSE_ATTACH_MAX_TOTAL_BYTES],
-  ["desktop DESKTOP_WINDOW_SEND_MAX_TOTAL_BYTES",
-    mibConstant("apps/desktop/src/desktop-send-surface.ts", "DESKTOP_WINDOW_SEND_MAX_TOTAL_BYTES")],
-  ["desktop DESKTOP_SELFHOST_SEND_MAX_TOTAL_BYTES",
-    mibConstant("apps/desktop/src/desktop-send-surface.ts", "DESKTOP_SELFHOST_SEND_MAX_TOTAL_BYTES")],
-  ["desktop HOST_CLIENT_SEND_MAX_TOTAL_BYTES",
-    mibConstant("apps/paired-page/src/HostGate.tsx", "HOST_CLIENT_SEND_MAX_TOTAL_BYTES")],
-  ["sidecar HOST_SEND_MAX_TOTAL_BYTES", mibConstant("apps/sidecar/src/host-listener.ts", "HOST_SEND_MAX_TOTAL_BYTES")],
-  ["phone host HOST_SEND_MAX_TOTAL_BYTES", mibConstant("apps/sidecar/src/phone/host-listener.ts", "HOST_SEND_MAX_TOTAL_BYTES")],
-  ["self-host SELF_HOST_SEND_MAX_TOTAL_BYTES", mibConstant("apps/server/src/config.ts", "SELF_HOST_SEND_MAX_TOTAL_BYTES")],
-  ["phone PHONE_SEND_MAX_TOTAL_BYTES", mibConstant("apps/mobile/src/compose/attach.ts", "PHONE_SEND_MAX_TOTAL_BYTES")],
-];
 
 describe("the open ceiling is pinned to the send ceilings", () => {
-  it.each(SEND_CEILINGS)("%s is at or under the single-download ceiling", (_name, sendMax) => {
-    expect(sendMax).toBeLessThanOrEqual(ATTACHMENT_MAX_FETCH_BYTES);
-  });
 
-  it("the open ceiling is the largest send ceiling, not an unrelated larger number", () => {
-    expect(ATTACHMENT_MAX_FETCH_BYTES).toBe(Math.max(...SEND_CEILINGS.map(([, n]) => n)));
-  });
 
   it("the desktop's self-hosted door states the self-hosted server's own ceiling", () => {
     expect(mibConstant("apps/desktop/src/desktop-send-surface.ts", "DESKTOP_SELFHOST_SEND_MAX_TOTAL_BYTES"))

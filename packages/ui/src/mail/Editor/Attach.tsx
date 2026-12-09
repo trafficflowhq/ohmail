@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type Ref } from "react";
 import { Button } from "../../base/index.js";
 import "./attach.css";
 
@@ -8,14 +8,16 @@ export interface AttachProps {
   /** The files that were chosen, several at once. */
   onFiles: (files: File[]) => void;
   disabled?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
 }
 
 /** One direct act: the clip opens the system's own file dialog. No menu and no list of files behind it. */
-export function Attach({ label, onFiles, disabled }: AttachProps) {
+export function Attach({ label, onFiles, disabled, buttonRef }: AttachProps) {
   const picker = useRef<HTMLInputElement | null>(null);
   return (
     <span className="oh-attach">
       <Button
+        ref={buttonRef}
         kind="two"
         size="s"
         icon="clip"

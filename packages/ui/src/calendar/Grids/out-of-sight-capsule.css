@@ -85,10 +85,10 @@
   :root[data-touch="1"] .oh-oos::after {
     content: "";
     position: absolute;
-    inset: -5px -6px -12px;
+    inset: -5px var(--oh-oos-touch-inline, -6px) -12px;
   }
   :root[data-touch="1"] .oh-oos[data-side="below"]::after {
-    inset: -12px -6px -5px;
+    inset: -12px var(--oh-oos-touch-inline, -6px) -5px;
   }
   :root[data-face="mono"] .oh-oos {
     --oh-oos-ring: 0 0 0 var(--oh-hair) var(--line);

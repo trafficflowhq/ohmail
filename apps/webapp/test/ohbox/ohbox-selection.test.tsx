@@ -222,6 +222,46 @@ const pick = async (n: number): Promise<void> => {
   }
 };
 
+function foldSelectionIntoMore(): void {
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
+    if (this.getAttribute("aria-label") !== "Selection") return 0;
+    return [...this.children].filter((child) => !(child as HTMLElement).hidden).length * 100;
+  });
+}
+
+async function expectDatedResurface(): Promise<void> {
+  expect(pickedRows()).toHaveLength(1);
+  await click(within(pill()!).getByRole("button", { name: en.ohbox.actionMore }));
+  expect(sent.filter(({ kind }) => kind === "triage_set")).toEqual([]);
+  const menu = screen.getByRole("menu", { name: en.ohbox.actionMore });
+  const action = within(menu).getByRole("menuitem", { name: /resurface.*Jul 30.*09:00/i });
+  await click(action);
+  expect(sent.filter(({ kind }) => kind === "triage_set")).toEqual([
+    expect.objectContaining({
+      state: "bubbled_up",
+      bubbleUpAt: new Date(Date.UTC(2026, 6, 30, 9)).toISOString(),
+    }),
+  ]);
+}
+
+async function expectPaletteResurface(): Promise<void> {
+  const selected = pickedRows();
+  expect(selected).toHaveLength(1);
+  sent = [];
+  await key("k", { ctrlKey: true });
+  const palette = within(screen.getByRole("dialog", { name: en.palette.ariaLabel }));
+  expect(sent).toEqual([]);
+  const action = palette.getByRole("option", { name: /resurface selection.*Jul 30.*09:00/i });
+  await click(action);
+  expect(sent.filter(({ kind }) => kind === "triage_set")).toEqual([
+    expect.objectContaining({
+      messageId: selected[0]!.dataset.id,
+      state: "bubbled_up",
+      bubbleUpAt: new Date(Date.UTC(2026, 6, 30, 9)).toISOString(),
+    }),
+  ]);
+}
+
 beforeEach(() => {
   window.location.hash = "";
   heardHash = "";
@@ -381,6 +421,7 @@ describe("the selection's keys", () => {
   });
 
   it("Escape over the selection's More closes More, once: the pick stays until the next Escape", async () => {
+    foldSelectionIntoMore();
     await mountShell();
     await pick(3);
     await click(barButtons().find((b) => b.getAttribute("aria-label") === en.ohbox.actionMore));
@@ -395,6 +436,14 @@ describe("the selection's keys", () => {
     expect(pickedRows(), "one Escape closed More and cleared the selection too").toHaveLength(3);
     await key("Escape");
     expect(pickedRows()).toHaveLength(0);
+
+    await pick(1);
+    await expectDatedResurface();
+
+    await unmount();
+    await mountShell();
+    await pick(1);
+    await expectPaletteResurface();
   });
 
   it("⌫ opens the window DIRECTLY — one toast for the set, and nothing on the wire yet", async () => {
@@ -616,9 +665,9 @@ describe("a reader is refused AT THE PRESS, once, with the selection kept", () =
     // a set thrown away by a press that did nothing has to be rebuilt before the person can try
     // the verb that would have worked.
     const view = readFileSync("packages/app-logic/src/ohbox/picks.ts", "utf8");
-    expect(view).toMatch(/if \(bulk\.run\(action, pickedIds, \{ conversationIds \}\)\) clearPicked\(\);/);
+    expect(view).toMatch(/if \(bulk\.run\(action, pickedIds, \{ \.\.\.options, conversationIds \}\)\) clearPicked\(\);/);
     expect(view, "runBulk clears unconditionally again").not.toMatch(
-      /bulk\.run\(action, pickedIds, \{ conversationIds \}\);\s*\n\s*clearPicked\(\);/,
+      /bulk\.run\(action, pickedIds, \{ \.\.\.options, conversationIds \}\);\s*\n\s*clearPicked\(\);/,
     );
   });
 });
@@ -919,6 +968,7 @@ describe("a long press starts a selection on a phone", () => {
 
   it("while a selection stands, a tap TOGGLES a row instead of opening it", async () => {
     vi.useFakeTimers();
+    foldSelectionIntoMore();
     await mountShell("phone");
     await hold(rows()[1]!);
     expect(pickedRows()).toHaveLength(1);
@@ -936,6 +986,12 @@ describe("a long press starts a selection on a phone", () => {
     // …and a tap on a picked row takes it back out.
     await tap(rows()[2]!);
     expect(pickedRows()).toHaveLength(1);
+    await expectDatedResurface();
+
+    await unmount();
+    await mountShell("phone");
+    await hold(rows()[1]!);
+    await expectPaletteResurface();
   });
 
   it("the count capsule is the way OUT of the mode", async () => {

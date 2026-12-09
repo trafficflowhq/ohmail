@@ -1,6 +1,6 @@
 import { parseMessageIds } from "./threading.js";
 import { authScreens } from "./sender-headers.js";
-import type { IdentityFact } from "./sender-check.js";
+import { billingFilingPolicy, hasBillingPressure, type IdentityFact } from "./sender-check.js";
 import type { NormalizedMessage, Destination } from "./types.js";
 import type { AuthVerdict, UnsubscribeHeaderState } from "@ohmail/wire";
 import {
@@ -36,8 +36,8 @@ export function asAuthVerdict(raw: string | null | undefined): AuthVerdict | nul
 }
 
 /** Authentication or an impersonation finding about this individual arrival. */
-export function automaticQuarantineAdmits(auth: AuthVerdict | null, identity: IdentityFact | null): boolean {
-  return auth === "pass" || authScreens(auth) || identity !== null;
+export function automaticQuarantineAdmits(auth: AuthVerdict | null, identity: IdentityFact | null, subject: string): boolean {
+  return auth === "pass" || authScreens(auth) || (identity !== null && hasBillingPressure(subject));
 }
 
 export interface Rule {
@@ -64,6 +64,8 @@ export interface Rule {
    * learning's promotion. Absent reads as not decided: the sensitivity lift's side.
    */
   personDecided?: boolean;
+  /** The consent source of an untouched automatic thread-admission rule. */
+  admittedThreadId?: string;
   /** An automatic decision wrote this rule. */
   byOhmail?: boolean;
   enabled: boolean;
@@ -213,9 +215,8 @@ export function screenerAdmits(input: ScreenerAdmission): boolean {
 
 /**
  * The account's contacts as the gate reads them (`drizzle-repo.ts#knownSenders`), lower-cased:
- * every address it knows, and the subset an AUTOMATIC writer taught (`contacts.source =
- * 'inferred'` — a pass's admission, a reply-arm correspondent). A NULL source reads as a
- * person's, the permissive default for every row written before the column existed. `lists`:
+ * every address it knows, and the subset an automatic writer taught (`contacts.source` is
+ * `inferred` or `thread_admission`). A NULL source reads as a person's for older rows. `lists`:
  * every address a stored message's `List-Post` named (mail 0150), with the brands a person's press
  * consented under it — anyone on a list writes as its address, so nothing else consents there.
  */
@@ -293,7 +294,7 @@ export interface RuleDecision {
    * by a person's address-level consent it rides along. Absent when the input had none.
    */
   identity?: IdentityFact;
-  /** A hold for missing confirmation. The Waiting list uses it even when this sender has a rule. */
+  /** A hold for individual review. The Waiting list uses it even when this sender has a rule. */
   unconfirmed?: true;
 }
 
@@ -576,6 +577,17 @@ function isBulkSend(headers: Readonly<Record<string, unknown>>): boolean {
   if (headerValues(headers, "list-id") !== null) return true;
   if (headerValues(headers, "feedback-id") !== null) return true;
   return headerValues(headers, "precedence")?.some((v) => /bulk/i.test(v)) ?? false;
+}
+
+/**
+ * A LETTER A LIST OR A MACHINE SENT TO MANY: {@link isBulkSend}, a `List-Post` or `List-Help` (a
+ * list's own headers), or `Precedence: list` or `junk`. The gate's thread arm refuses it: answering a
+ * conversation on a list is no reply to the person.
+ */
+export function isListOrBulkMail(headers: Readonly<Record<string, unknown>>): boolean {
+  if (isBulkSend(headers)) return true;
+  if (headerValues(headers, "list-post") !== null || headerValues(headers, "list-help") !== null) return true;
+  return headerValues(headers, "precedence")?.some((v) => /list|junk/i.test(v)) ?? false;
 }
 
 /**
@@ -1208,12 +1220,21 @@ export function evaluateRules(input: EvaluateRulesInput): RuleDecision {
      their consent to the whole domain, which the identity fact never reads. */
   const unconfirmed = !hold && input.ownedUnconfirmed === true && !ownMail && !authScreens(auth)
     && !addressLevelConsent(author, rules, knownSenders, null) && !personDomainConsent(author, rules, knownSenders);
-  const held: RuleDecision | null = hold ? { ...screened, ...rides }
-    : unconfirmed ? { ...screened, ...rides, unconfirmed: true } : null;
+  // Automatic consent can carry ordinary mail. An advisory billing claim still needs the person's consent.
+  const advisory = !hold && author !== null && !ownMail && knownSenders.inferred.has(author)
+    && !addressLevelConsent(author, rules, knownSenders, identity?.brand ?? null)
+    && billingFilingPolicy({ fromAddress: author, fromName: msg.from.name, subject: msg.subject }) === "advisory";
+  const held: RuleDecision | null = advisory || unconfirmed ? { ...screened, ...rides, unconfirmed: true }
+    : hold ? { ...screened, ...rides } : null;
 
   const deny = (rule: Rule): RuleDecision => {
+    if (rule.byOhmail && author && billingFilingPolicy({
+      fromAddress: author, fromName: msg.from.name, subject: msg.subject,
+    })) {
+      return { ...screened, ...rides, unconfirmed: true };
+    }
     if (rule.byOhmail && rule.destination === "ohmail/Quarantine" && rule.id !== input.authorizedQuarantineRuleId
-      && !automaticQuarantineAdmits(auth, identity)) {
+      && !automaticQuarantineAdmits(auth, identity, msg.subject)) {
       return { ...screened, unconfirmed: true };
     }
     return { destination: rule.destination, matchedRuleId: rule.id, source: "rule" };
@@ -1222,6 +1243,13 @@ export function evaluateRules(input: EvaluateRulesInput): RuleDecision {
   if (winner) {
     const denies = winner.effect === "deny" || effectForDestination(winner.destination) === "deny";
     if (denies) return deny(winner);
+    if (
+      winner.admittedThreadId && author &&
+      !addressLevelConsent(author, rules, knownSenders, identity?.brand ?? null) &&
+      billingFilingPolicy({ fromAddress: author, fromName: msg.from.name, subject: msg.subject })
+    ) {
+      return { ...screened, ...rides, unconfirmed: true };
+    }
     if (authScreens(auth)) return screened;
     if (held) return held;
     const demoted = policyDemotion(msg, winner, ohboxPolicy);

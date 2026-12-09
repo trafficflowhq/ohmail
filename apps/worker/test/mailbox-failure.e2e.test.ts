@@ -556,7 +556,7 @@ describe("a quarantine outlives the process that set it (mail 0039)", () => {
     closers.push(() => worker.stop());
     await new Promise((resolve) => setTimeout(resolve, 1000));
     expect(fleet.created, "no adapter opened over multiple roster passes").toBe(0);
-    expect(worker.stats().quarantined).toBe(1);
+    expect(worker.stats()).toMatchObject({ quarantined: 0, awaitingSignIn: 1 });
     expect(await rowOf(db, mb.mailboxId)).toMatchObject({ status: "error", errorCode: "auth", retryCount: 12 });
 
     fleet.behave(mb.mailboxId, { connectError: undefined });

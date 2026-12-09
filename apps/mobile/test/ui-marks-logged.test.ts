@@ -66,19 +66,4 @@ describe("the open and switch marks", () => {
       openP50Ms: 80, openP95Ms: 120, openCount: 3, openTimeouts: 0, switchP50Ms: 25, switchP95Ms: 25, switchCount: 1, switchTimeouts: 0 });
   });
 
-  it("are begun by the press and ended by the commit effect of the screen that shows the result", () => {
-    const open = calls(parse("src/ui/list-detail.tsx"), "beginMark");
-    expect(open.map((c) => c.getText())).toEqual(['beginMark("open", id)']);
-    const reader = effectsCalling(parse("src/ui/MessageReader.tsx"), "endMark(");
-    expect(reader, "one effect in the reader ends the open").toHaveLength(1);
-    expect(reader[0]!.arguments[0]!.getText()).toContain('bodyState !== "snippet" && bodyState !== "loading"');
-    expect(reader[0]!.arguments[1]?.getText()).toBe("[id, bodyState]");
-    const tabs = parse("app/(tabs)/_layout.tsx");
-    expect(calls(tabs, "beginMark").map((c) => c.getText())).toEqual(['beginMark("switch", id)', 'beginMark("switch", "search")']);
-    const sw = effectsCalling(tabs, "endMark(");
-    expect(sw).toHaveLength(1);
-    expect(sw[0]!.arguments[1]?.getText()).toBe("[activeId]");
-    const cadence = calls(parse("src/engine/engine-log.ts"), "logUiVitals").map((c) => c.getText());
-    expect(cadence).toContain("logUiVitals(take(), takeUiMarks())");
-  });
 });

@@ -6,6 +6,7 @@
  * Nothing but the page and the proxy's own address may be asked, each picture under its own letter's id, and none
  * for the waiting or the claiming letter. Control: the let-in letter's pictures ARE asked for.
  */
+import type { Page } from "@playwright/test";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -23,7 +24,7 @@ const GIF = Buffer.from("R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=", "bas
 beforeAll(async () => {
   const states = (await import("./reader-states.mjs")) as { readerStatesPage: () => Promise<string> };
   html = await states.readerStatesPage();
-  browser = await chromium.launch();
+  browser = await chromium.launch({ headless: process.env.OHMAIL_READER_HEADED !== "1" });
 }, 120_000);
 afterAll(async () => {
   await browser?.close();
@@ -121,3 +122,368 @@ it.each([
   },
   60_000,
 );
+
+async function openRendering(page: Page, query: string, requested: string[] = [], status = () => 200) {
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== ORIGIN) return route.abort();
+    if (url.pathname === "/img") {
+      requested.push(new URL(url.searchParams.get("u")!).pathname);
+      const code = status();
+      return route.fulfill(
+        code === 200
+          ? { status: code, contentType: "image/gif", body: GIF }
+          : { status: code, contentType: "text/plain", body: "Temporarily unavailable." },
+      );
+    }
+    return route.fulfill({ contentType: "text/html; charset=utf-8", body: html });
+  });
+  await page.goto(`${ORIGIN}/?screen=reading&${query}`);
+}
+
+async function enterSearchHit(page: Page, subject: string, id: string) {
+  const field = page.getByPlaceholder("Search", { exact: true });
+  await field.fill(subject);
+  await page.locator(`[data-hit="${id}"]`).waitFor({ state: "attached", timeout: 5000 });
+  await field.press("Enter");
+}
+
+it("pages the phone reader from its chrome and leaves an inline editor alone", async () => {
+  const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    await openRendering(page, "read=1&open=rd-a&solo=1&device=phone&search");
+    await enterSearchHit(page, "Open studio: the plan", "rd-a");
+    const port = page.locator("[data-reading-scroll]");
+    const top = () => port.evaluate((el) => el.scrollTop);
+    await port.waitFor();
+    await page.keyboard.press("PageDown");
+    await expect.poll(top).toBeGreaterThan(250);
+    await page.keyboard.press("PageUp");
+    await expect.poll(top).toBe(0);
+    await page.getByRole("button", { name: "Reply", exact: true }).first().focus();
+    await page.keyboard.press("PageDown");
+    await expect.poll(top).toBeGreaterThan(250);
+    await port.evaluate((el) => {
+      const edit = document.createElement("textarea");
+      edit.style.position = "sticky";
+      edit.style.top = "60px";
+      el.prepend(edit);
+      edit.focus({ preventScroll: true });
+    });
+    const before = await top();
+    const claimed = await page.locator("textarea:focus").evaluate((el) => {
+      return !el.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "PageUp", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(claimed).toBe(false);
+    expect(await top()).toBeCloseTo(before, -1);
+  } finally {
+    await page.close();
+  }
+});
+
+it.each([1440, 390])("restores the selected thread square after reload at %i pixels", async (width) => {
+  const phone = width === 390;
+  const page = await browser!.newPage({ viewport: { width, height: 844 }, hasTouch: phone });
+  try {
+    await openRendering(page, `read=1&open=rd-a&history&device=${phone ? "phone" : "desktop"}`);
+    const square = page.getByRole("button", { name: /^Message 3 of 5/ });
+    await square.click();
+    await expect.poll(() => square.getAttribute("aria-current")).toBe("true");
+    const port = page.locator("[data-reading-scroll]");
+    const middle = page.getByText("Line 15 of the middle letter.", { exact: true });
+    await middle.evaluate(async (el) => {
+      const scroll = el.closest("[data-reading-scroll]")!;
+      const stopped = new Promise<void>((resolve) =>
+        scroll.addEventListener("scrollend", () => resolve(), { once: true }),
+      );
+      scroll.scrollTop += el.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 190;
+      await stopped;
+    });
+    const offset = async () => (await middle.boundingBox())!.y - (await port.boundingBox())!.y;
+    await expect.poll(offset).toBeCloseTo(190, -1);
+    await page.reload();
+    await expect.poll(() => square.getAttribute("aria-current")).toBe("true");
+    await expect.poll(offset).toBeCloseTo(190, -1);
+    expect(
+      await middle.evaluate((el) => {
+        const body = el.getBoundingClientRect();
+        const port = el.closest("[data-reading-scroll]")!.getBoundingClientRect();
+        return body.top < port.bottom && body.bottom > port.top;
+      }),
+    ).toBe(true);
+
+    await page.evaluate(() => {
+      const next = new URL(location.href);
+      next.searchParams.set("otherAccount", "1");
+      history.replaceState(history.state, "", next);
+    });
+    await page.reload();
+    const newest = page.getByRole("button", { name: /^Message 5 of 5/ });
+    await expect.poll(() => newest.getAttribute("aria-current")).toBe("true");
+  } finally {
+    await page.close();
+  }
+});
+
+it.each(["&solo=1", ""])(
+  "keeps a numbered paragraph visible through either format change (%s)",
+  async (solo) => {
+    const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await openRendering(page, `read=1&open=rd-a&rendering=long${solo}`);
+      if (!solo) await page.getByRole("button", { name: /^Message 1 of 3/ }).click();
+      const letter = page.locator('[data-conv-id="rd-a"]');
+      const plain = letter.getByText("Survey station 40 recorded the conditions beside the marsh.", {
+        exact: true,
+      });
+      const design = letter.getByRole("button", { name: "Show original" });
+      await design.focus();
+      await plain.evaluate((el) => {
+        const port = el.closest("[data-reading-scroll]")!;
+        port.scrollTop += el.getBoundingClientRect().top - port.getBoundingClientRect().top - 150;
+      });
+      await page.keyboard.press("Space");
+      const original = letter
+        .frameLocator("iframe")
+        .getByText("Survey station 40 recorded the conditions beside the marsh.");
+      await original.waitFor();
+      const port = page.locator("[data-reading-scroll]");
+      const visible = async (part: typeof plain) => {
+        const [p, box] = await Promise.all([port.boundingBox(), part.boundingBox()]);
+        return !!p && !!box && box.y >= p.y && box.y < p.y + p.height;
+      };
+      await expect.poll(() => visible(original)).toBe(true);
+      await letter
+        .getByRole("button", { name: "Show as text" })
+        .evaluate((button: HTMLButtonElement) => button.focus({ preventScroll: true }));
+      await page.keyboard.press("Space");
+      await expect.poll(() => visible(plain)).toBe(true);
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+it.each([1440, 390])(
+  "offers image loading only when the displayed letter has an eligible picture at %i pixels",
+  async (width) => {
+    const device = width === 390 ? "phone" : "desktop";
+    for (const fixture of ["tracker", "pictureless", "picture"]) {
+      const page = await browser!.newPage({ viewport: { width, height: 844 }, hasTouch: width === 390 });
+      try {
+        const requests: string[] = [];
+        await openRendering(page, `open=lt-log&rendering=${fixture}&device=${device}`, requests);
+        await page.locator("[data-body-ready] .mb").first().waitFor();
+        const design = page.getByRole("button", { name: "Show original" });
+        if (await design.count()) await design.click();
+        await page.frameLocator("iframe").getByText("Route notes", { exact: true }).waitFor();
+        const show = page.getByRole("button", { name: "Show images" });
+        if (fixture === "picture") {
+          await show.click();
+          await expect.poll(() => requests).toEqual(["/map.png"]);
+        } else {
+          expect(await show.count()).toBe(0);
+          if (fixture === "tracker") await page.getByRole("button", { name: "Tracker blocked" }).waitFor();
+          expect(requests).toEqual([]);
+        }
+      } finally {
+        await page.close();
+      }
+    }
+  },
+);
+
+it("retries the failed picture in the open letter without requesting the tracker", async () => {
+  const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    const requests: string[] = [];
+    let status = 503;
+    await openRendering(page, "open=lt-log&rendering=picture", requests, () => status);
+    const ready = page.getByRole("button", { name: /Show original|Show images/ });
+    await ready.first().waitFor();
+    const design = page.getByRole("button", { name: "Show original" });
+    if (await design.count()) await design.click();
+    await page.getByRole("button", { name: "Show images" }).click();
+    await expect.poll(() => requests).toEqual(["/map.png"]);
+    await expect
+      .poll(() =>
+        page
+          .frameLocator("iframe")
+          .getByAltText("Map")
+          .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth === 0),
+      )
+      .toBe(true);
+    status = 200;
+    await page.getByRole("button", { name: "Retry images." }).click({ timeout: 4000 });
+    await expect
+      .poll(() =>
+        page
+          .frameLocator("iframe")
+          .getByAltText("Map")
+          .evaluate((img: HTMLImageElement) => img.naturalWidth),
+      )
+      .toBeGreaterThan(0);
+    expect(requests).toEqual(["/map.png", "/map.png"]);
+  } finally {
+    await page.close();
+  }
+});
+
+it.each(["Ohbox", "Search"])("walks original links from %s and Enter opens the warning", async (place) => {
+  const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await openRendering(page, `open=lt-log&rendering=pictureless${place === "Search" ? "&search" : ""}`);
+    if (place === "Search") await enterSearchHit(page, "Route notes", "lt-log");
+    await page.locator("[data-body-ready] .mb").first().waitFor();
+    const design = page.getByRole("button", { name: "Show original" });
+    if (await design.count()) await design.click();
+    const frame = page.frameLocator("iframe");
+    await frame.getByText("Route notes", { exact: true }).click();
+    const hasFocus = (link: string) =>
+      frame
+        .getByRole("link", { name: link })
+        .evaluate((el) => el.ownerDocument.hasFocus() && el.ownerDocument.activeElement === el);
+    await page.keyboard.press("Tab");
+    await expect.poll(() => hasFocus("https://map.example/outward")).toBe(true);
+    await page.keyboard.press("Tab");
+    await expect.poll(() => hasFocus("https://map.example/return")).toBe(true);
+    await page.keyboard.press("Shift+Tab");
+    await expect.poll(() => hasFocus("https://map.example/outward")).toBe(true);
+    const popup = page.waitForEvent("popup");
+    await page.keyboard.press("Enter");
+    const warning = await popup;
+    await warning.getByText("https://paths.example/outward", { exact: true }).waitFor();
+    await warning.keyboard.press("Tab");
+    expect(await warning.getByRole("link").evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+  } finally {
+    await page.close();
+  }
+});
+
+it.each([1440, 390])("paginates the selected older letter in print at %i pixels", async (width) => {
+  const page = await browser!.newPage({ viewport: { width, height: 844 }, hasTouch: width === 390 });
+  try {
+    await openRendering(page, `read=1&open=rd-a&device=${width === 390 ? "phone" : "desktop"}`);
+    const square = page.getByRole("button", { name: /^Message 1 of 3/ });
+    await square.click();
+    await expect.poll(() => square.getAttribute("aria-current")).toBe("true");
+    await page.emulateMedia({ media: "print" });
+    const older = page.locator('[data-conv-id="rd-a"]');
+    const first = older.getByText("Line 1 of the plan for the open studio.", { exact: true });
+    const deep = older.getByText("Line 80 of the plan for the open studio.", { exact: true });
+    expect(await first.boundingBox()).not.toBeNull();
+    expect(await deep.boundingBox()).not.toBeNull();
+    const scroll = page.locator("[data-reading-scroll]");
+    expect(
+      await scroll
+        .evaluate((el) => ({
+          height: el.clientHeight,
+          content: el.scrollHeight,
+        }))
+        .then(({ height, content }) => content - height),
+    ).toBeLessThanOrEqual(2);
+    expect(await page.locator(".fr-list").isVisible()).toBe(false);
+    expect(await page.locator('[data-conv-id="rd-c"]').isVisible()).toBe(false);
+    const pdf = await page.pdf({ width: "210mm", height: "297mm" });
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const loading = getDocument({ data: new Uint8Array(pdf), useSystemFonts: true });
+    const document = await loading.promise;
+    try {
+      expect(document.numPages).toBeGreaterThan(1);
+      const text = [];
+      for (let n = 1; n <= document.numPages; n++) {
+        const sheet = await document.getPage(n);
+        text.push(
+          (await sheet.getTextContent()).items.flatMap((item) => ("str" in item ? [item.str] : [])).join(" "),
+        );
+      }
+      expect(text.join(" ")).toContain("Line 1 of the plan for the open studio.");
+      expect(text.join(" ")).toContain("Line 80 of the plan for the open studio.");
+      expect(text.join(" ")).not.toContain("Agreed, see you there.");
+    } finally {
+      await loading.destroy();
+    }
+  } finally {
+    await page.close();
+  }
+});
+
+it.each([1440, 390])("restores the explicit choice to load pixels at %i pixels", async (width) => {
+  const page = await browser!.newPage({ viewport: { width, height: 844 }, hasTouch: width === 390 });
+  try {
+    const requests: string[] = [];
+    await openRendering(
+      page,
+      `open=lt-log&rendering=tracker&allowPixels&device=${width === 390 ? "phone" : "desktop"}`,
+      requests,
+    );
+    await page.locator("[data-body-ready] .mb").first().waitFor();
+    const design = page.getByRole("button", { name: "Show original" });
+    if (await design.count()) await design.click();
+    await page.frameLocator("iframe").getByText("Route notes", { exact: true }).waitFor();
+    expect(requests.length).toBe(0);
+    await page.getByRole("button", { name: "Show images" }).click({ timeout: 2500 });
+    await expect.poll(() => requests.length).toBe(1);
+  } finally {
+    await page.close();
+  }
+});
+
+it.each([1440, 390])(
+  "suppresses consent when the active transport refuses the candidate at %i pixels",
+  async (width) => {
+    const page = await browser!.newPage({ viewport: { width, height: 844 }, hasTouch: width === 390 });
+    try {
+      const requests: string[] = [];
+      await openRendering(
+        page,
+        `open=lt-log&rendering=picture&refuseMap&device=${width === 390 ? "phone" : "desktop"}`,
+        requests,
+      );
+      await page.locator("[data-body-ready] .mb").first().waitFor();
+      const design = page.getByRole("button", { name: "Show original" });
+      if (await design.count()) await design.click();
+      await page.frameLocator("iframe").getByText("Route notes", { exact: true }).waitFor();
+      expect(requests).toEqual([]);
+      expect(await page.getByRole("button", { name: "Show images" }).count()).toBe(0);
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+it.each([
+  [1440, "sheet", ""],
+  [390, "inline", "&inlinePicture"],
+])("retries an eligible CSS illustration at %i pixels (%s)", async (width, _source, inlinePicture) => {
+  const page = await browser!.newPage({ viewport: { width, height: 844 }, hasTouch: width === 390 });
+  try {
+    const requests: string[] = [];
+    let status = 503;
+    await openRendering(
+      page,
+      `open=lt-log&rendering=css-picture&device=${width === 390 ? "phone" : "desktop"}${inlinePicture}`,
+      requests,
+      () => status,
+    );
+    const design = page.getByRole("button", { name: "Show original" });
+    await page.locator("[data-body-ready] .mb").first().waitFor();
+    if (await design.count()) await design.click();
+    await page.frameLocator("iframe").getByText("Route notes", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Show images" }).click({ timeout: 2500 });
+    await expect.poll(() => requests).toEqual(["/map.png"]);
+    const panel = page.frameLocator("iframe").getByText("Map panel");
+    expect(await panel.evaluate((element) => getComputedStyle(element).backgroundImage)).toBe("none");
+    status = 200;
+    await page.getByRole("button", { name: "Retry images." }).click({ timeout: 2500 });
+    await expect
+      .poll(() => panel.evaluate((element) => getComputedStyle(element).backgroundImage))
+      .toContain("map.png");
+    expect(requests).toEqual(["/map.png", "/map.png"]);
+    expect(await page.getByRole("button", { name: "Retry images." }).count()).toBe(0);
+  } finally {
+    await page.close();
+  }
+});

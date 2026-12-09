@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { IDBFactory, IDBKeyRange as FakeKeyRange } from "fake-indexeddb";
 import { STORED_KEYS } from "../../../packages/client-engine/src/stored-keys";
+import { calendarEventDraftKey, legacyLetterEventDraftKey } from "@ohmail/app-logic/storage/persisted-ui";
 import { OUTBOX_TYPE } from "@ohmail/client-engine";
 import { durabilityLost, resetDurabilityForTest } from "@ohmail/client-engine/durable";
 import { isCarriedLocalType as enginesOwn } from "../../../packages/client-engine/src/types";
@@ -31,8 +32,8 @@ const DEVICE_KEYS = [
   "ohmail.revoke.owed.", "ohmail.session.mintedAt", "ohmail.session.refreshAttempt", "ohmail.session.lastAnswer", "ohmail.session.shownCleanupNotice",
   "ohmail.desktopCtaDismissed", "ohmail.updateAsked", "ohmail.notifications.channels", "ohmail.notices.calendar",
   "ohmail.notices.devices.told.", "ohmail.notifications.subscription",
-  "ohmail.mirror.", "ohmail.desktop.cloudScope", "ohmail.desktop.cloudDisclosureOwner", "ohmail.window.sent-folders.", "ohmail.desktopDefaultMailAsked",
-  "ohmail.diagnostics.install", "ohmail.first-run.ai", "ohmail.omarchy.palette", "ohmail.host.refreshToken",
+  "ohmail.notices.invitations.", "ohmail.notices.invitationTimes.",
+  "ohmail.mirror.", "ohmail.host.refreshToken",
   "ohmail.host.pairScope", "ohmail.host.refreshAttempt", "ohmail.host.refreshAttemptOwed", "ohmail.host.signOutsOwed",
 ];
 import { isCarriedLocalType } from "../web/src/engine-package";
@@ -59,7 +60,12 @@ describe("the classing of the page's storage names", () => {
   it("classes every localStorage name of the registry, and keeps every one that holds a person's words", () => {
     const rows = STORED_KEYS.filter((r) => r.store === "localStorage");
     const kept = new Set<string>(KEPT_FAMILIES);
-    const device = new Set<string>([...DEVICE_KEYS, ...DEVICE_UNDER_KEPT]);
+    const desktop = rows.filter((r) => r.owner === "desktop-window");
+    const device = new Set<string>([...DEVICE_KEYS, ...DEVICE_UNDER_KEPT, ...desktop.map((r) => r.key)]);
+    for (const r of desktop) {
+      expect(r.at.every((path) => path.startsWith("apps/desktop/src/")), r.key).toBe(true);
+      expect(isKept(r.key), r.key).toBe(false);
+    }
     for (const r of rows) {
       expect(kept.has(r.key) || device.has(r.key), `${r.key} has no class`).toBe(true);
       expect(kept.has(r.key) && device.has(r.key), `${r.key} has two`).toBe(false);
@@ -97,10 +103,14 @@ describe("the words door", () => {
     }
   });
 
-  it("takes an existing calendar draft once, restores it after storage loss, and leaves a discarded draft gone", async () => {
+  it.each([
+    ["ordinary", (scope: string) => calendarEventDraftKey(scope)],
+    ["from a letter", (scope: string) => calendarEventDraftKey(scope, "letter:1")],
+    ["from a letter before the key changed", (scope: string) => legacyLetterEventDraftKey(scope, "letter:1")],
+  ] as const)("restores a calendar draft (%s) after storage loss and keeps it discarded", async (_kind, draftKey) => {
     const scope = `p${"a".repeat(32)}`;
-    const key = `ohmail.ui.calendar.newEventDraft.${scope}`;
-    const otherKey = `ohmail.ui.calendar.newEventDraft.p${"b".repeat(32)}`;
+    const key = draftKey(scope);
+    const otherKey = draftKey(`p${"b".repeat(32)}`);
     const draft = JSON.stringify({ draft: { title: "Plan the trip", notes: "Bring the map" } });
     const edited = JSON.stringify({ draft: { title: "Plan the trip", notes: "Check the forecast" } });
     const words = new Map<string, string>();

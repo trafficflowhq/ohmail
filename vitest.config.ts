@@ -103,6 +103,7 @@ export default defineConfig({
       // The six folders a decision may file mail into — dependency-free source, read by the
       // webapp's consent-copy guard, which cannot reach the barrel (mailparser, node:crypto) and
       // has no build ordered ahead of it. Above the bare name like the rest.
+      { find: "@trafficflow/core/consent-placement", replacement: r("./packages/core/src/consent-placement.ts") },
       { find: "@trafficflow/core/destinations", replacement: r("./packages/core/src/destinations.ts") },
       // The client mirrors' shared staleness policy — dependency-free source, imported by the
       // engine AND by the sidecar's mirror driver so the two cannot drift.
@@ -130,6 +131,7 @@ export default defineConfig({
       { find: "@trafficflow/core/outbound-text", replacement: r("./packages/core/src/outbound-text.ts") },
       { find: "@trafficflow/core/model-name", replacement: r("./packages/core/src/model-name.ts") },
       { find: "@trafficflow/core/screener-acknowledgements", replacement: r("./packages/core/src/screener-acknowledgements.ts") },
+      { find: "@trafficflow/core/seed-filters", replacement: r("./packages/core/src/seed-filters.ts") },
       { find: "@trafficflow/core/suggestion-consent", replacement: r("./packages/core/src/suggestion-consent.ts") },
       { find: "@trafficflow/core/ai-transports", replacement: r("./packages/core/src/ai/transports/index.ts") },
       { find: "@trafficflow/core/ai-provider-env", replacement: r("./packages/core/src/ai/transports/host.ts") },

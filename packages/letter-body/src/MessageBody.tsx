@@ -11,8 +11,9 @@
  * own bytes — the object URL this window minted for the part (`blob:`), or a `data:` URI.
  */
 
+import { cssRect } from "@ohmail/app-logic/geometry";
 import DOMPurify from "dompurify";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { BODY_PAGE_CHARS, useOptionalTheme, type TagHueName } from "@ohmail/ui/body-parts";
 import { decodeUnreservedEscapes } from "@trafficflow/core/url-escapes";
@@ -40,11 +41,11 @@ import { externalLinksEnabled } from "@ohmail/app-logic/session/open-external";
 import "./message-body.css";
 import "./message-body-sheet.css";
 import { bodyCopy, bodyFormatLocale } from "./words";
-import { ASK_ATTR, armAsks, askPage, type AskCopy } from "./link-ask";
+import { ASK_ATTR, armAsks, askPage, linkWarningHref, LinkWarningPathContext, type AskCopy } from "./link-ask";
 import { IDN_TLDS } from "./idn-tlds";
 import { CAPTION_KEY, type BlockNotice, type NoticeKind } from "./BlockNotice";
 import { treeWithin } from "@ohmail/client-engine/html-tree-budget";
-import { DEFERRED_SHEET_ATTR, DEFERRED_SRC_ATTR, DEFERRED_STYLE_ATTR, DEFERRED_URLS_ATTR, PARK_FLAT_ATTR, proxiedImages } from "./proxied-images";
+import { DEFERRED_SHEET_ATTR, DEFERRED_SRC_ATTR, DEFERRED_STYLE_ATTR, PARK_FLAT_ATTR, deferCss, proxiedImages } from "./proxied-images";
 import { QUOTED_HISTORY_LIMITS, drawsNoWords, hiddenByOwnStyle, isForwardSubject, quotedDomTree, quotedHistoryVerdictOfHtml, withoutFiller, type QuotedDomNode, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
 import {
   letterBand, letterMediaAt, letterPaperOf, parseCssColor, type LetterBody, type LetterBreak, type LetterFrame, type LetterPaper, type Rgb,
@@ -89,6 +90,7 @@ const EN = {
   imagesCaption: "Images blocked",
   sheetCaption: "Stylesheet blocked",
   show: "Show images",
+  retryImages: "Retry images.",
   /** The dark-viewer toggle. Shown only in a dark theme; flips THIS message between the
    *  adapted (dark) rendering and its original light one, and the choice is remembered. */
   darkOriginal: "Original",
@@ -315,7 +317,7 @@ export interface BlockedAsset {
   /** Its host, lowercased — what a reader is shown, and "" if it does not parse. */
   host: string;
   /** Where it was named: an image, a CSS `url()`, or an element's `background` attribute. */
-  via: "img" | "css" | "attr";
+  via: "img" | "css" | "attr" | "srcset";
   /**
    * A beacon rather than a picture, decided from the evidence a beacon carries in the message
    * itself — declared 1×1/0×0 dimensions or a beacon url — never from a host list or a size.
@@ -3190,20 +3192,17 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
    * asymmetry is the reason this is a named function rather than an inline lambda: the img branch and this one must
    * agree that a beacon is never fetched, and one place saying it is easier to keep true than two.
    */
-  const cssUrl = (url: string, tiny = false): string | null => {
+  const cssUrl = (url: string, images: Map<string, boolean>, tiny = false): string | null => {
     const beacon = tiny || BEACON_PATH.test(decodeUnreservedEscapes(url));
     record(url, "css", beacon);
     // `loadPixels` lifts the beacon override and nothing else — the proxy is still the only road.
     const via = proxy && (!beacon || loadPixels) ? proxy(url) : null;
-    return via === "" ? null : via;
-  };
-  /** Park an element's proxied css urls for `proxied-images.ts`, which swaps the live css in once they loaded. */
-  const deferCss = (node: Element, urls: string[]): void => {
-    const had = node.getAttribute(DEFERRED_URLS_ATTR);
-    node.setAttribute(DEFERRED_URLS_ATTR, JSON.stringify([...(had ? (JSON.parse(had) as string[]) : []), ...urls]));
+    if (!via) return null;
+    images.set(via, beacon);
+    return via;
   };
   /** Each sheet's parked text (its proxied urls as `none`) to its live text and urls, in document order. */
-  const liveSheets = new Map<string, { live: string; urls: string[] }[]>();
+  const liveSheets = new Map<string, { live: string; images: ReadonlyMap<string, boolean> }[]>();
 
   /**
    * How a style-attribute `url(cid:…)` resolves: the SAME map and the SAME gate as the `<img>`
@@ -3245,13 +3244,9 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
       tag === "img" && (declaresPixel(node) || BEACON_PATH.test(decodeUnreservedEscapes(node.getAttribute("src") ?? "")));
 
     const original = node.getAttribute("style");
-    const proxiedCss: string[] = [];
-    neutraliseStyleAttr(node, (url) => {
-      const via = cssUrl(url, pixel);
-      if (via !== null) proxiedCss.push(via);
-      return via;
-    }, cssCid);
-    if (original !== null && proxiedCss.length > 0) {
+    const proxiedCss = new Map<string, boolean>();
+    neutraliseStyleAttr(node, (url) => cssUrl(url, proxiedCss, pixel), cssCid);
+    if (original !== null && proxiedCss.size > 0) {
       // Parked with those urls as `none`: the frame would fetch them all at parse.
       node.setAttribute(DEFERRED_STYLE_ATTR, node.getAttribute("style") ?? "");
       node.setAttribute("style", neutraliseCss(original, () => null, undefined, cidResolved));
@@ -3261,7 +3256,7 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
       const live = liveSheets.get(node.textContent ?? "")?.shift();
       if (live) {
         node.setAttribute(DEFERRED_SHEET_ATTR, live.live);
-        deferCss(node, live.urls);
+        deferCss(node, live.images);
       }
     }
 
@@ -3315,7 +3310,7 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
         node.removeAttribute("srcset");
         for (const cand of srcset.split(",")) {
           const u = cand.trim().split(/\s+/)[0];
-          if (u && REMOTE_URL.test(u)) record(u, "img", pixel);
+          if (u && REMOTE_URL.test(u)) record(u, "srcset", pixel);
         }
       }
       if (REMOTE_URL.test(src)) {
@@ -3499,17 +3494,13 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
       el.remove();
       continue;
     }
-    const urls: string[] = [];
-    const live = neutraliseCss(text, (u) => {
-      const via = cssUrl(u);
-      if (via !== null) urls.push(via);
-      return via;
-    }, recordSheet);
+    const images = new Map<string, boolean>();
+    const live = neutraliseCss(text, (u) => cssUrl(u, images), recordSheet);
     // Parked with its proxied urls as `none`; the post-pass hands the live text to the frame's queue.
-    el.textContent = urls.length > 0 ? neutraliseCss(text, () => null) : live;
-    if (urls.length > 0) {
+    el.textContent = images.size > 0 ? neutraliseCss(text, () => null) : live;
+    if (images.size > 0) {
       const same = liveSheets.get(el.textContent) ?? [];
-      same.push({ live, urls });
+      same.push({ live, images });
       liveSheets.set(el.textContent, same);
     }
     const before = unresolved.get(el.textContent) ?? [];
@@ -4278,6 +4269,70 @@ function scrollAncestors(el: Element): Element[] {
   return out;
 }
 
+interface FormatPosition {
+  port: Element;
+  top: number;
+  text?: { key: string; occurrence: number; offset: number };
+}
+
+/** The panel's readable edge lies below a sticky heading that can cover its scrollport. */
+function formatReadingLine(port: Element): number {
+  const top = cssRect(port).top;
+  const head = port.querySelector(".oh-readinghead");
+  return head && getComputedStyle(head).position === "sticky"
+    ? Math.max(top, cssRect(head).bottom)
+    : top;
+}
+
+function* formatFragments(root: Element) {
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const occurrences = new Map<string, number>();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || parent.closest("style, script, button, [aria-hidden='true']")) continue;
+    const key = node.textContent?.trim().replace(/\s+/g, " ").slice(0, 120);
+    if (!key) continue;
+    const box = cssRect(parent);
+    if (box.height === 0 || box.width === 0) continue;
+    const occurrence = (occurrences.get(key) ?? 0) + 1;
+    occurrences.set(key, occurrence);
+    yield { key, occurrence, top: box.top, bottom: box.bottom };
+  }
+}
+
+function formatPosition(shell: Element, frame: HTMLIFrameElement | null): FormatPosition | undefined {
+  const port = scrollAncestors(shell)[0];
+  if (!port) return;
+  const position: FormatPosition = { port, top: port.scrollTop };
+  const root = frame ? frame.contentDocument?.body : shell;
+  if (!root) return position;
+  const line = formatReadingLine(port);
+  const bottom = cssRect(port).bottom;
+  const shift = frame ? cssRect(frame).top : 0;
+  for (const fragment of formatFragments(root)) {
+    if (fragment.bottom + shift <= line || fragment.top + shift >= bottom) continue;
+    position.text = { key: fragment.key, occurrence: fragment.occurrence, offset: fragment.top + shift - line };
+    break;
+  }
+  return position;
+}
+
+function restoreFormatPosition(position: FormatPosition, shell: Element, frame: HTMLIFrameElement | null): void {
+  const { port, text } = position;
+  const root = frame ? frame.contentDocument?.body : shell;
+  if (root && text) {
+    for (const fragment of formatFragments(root)) {
+      if (fragment.key !== text.key || fragment.occurrence !== text.occurrence) continue;
+      const shift = frame ? cssRect(frame).top : 0;
+      const offset = Math.max(text.offset, 1 - (fragment.bottom - fragment.top));
+      scrollProgrammatically(port, port.scrollTop + fragment.top + shift - formatReadingLine(port) - offset);
+      return;
+    }
+  }
+  scrollProgrammatically(port, position.top);
+}
+
 /**
  * WHAT THE BAR SAYS ABOUT WHAT WAS REFUSED — composed once, read twice. The bar above a framed message and the glyph
  * in a stream card's head state the SAME fact from the SAME terms, and this is the one place the sentences are
@@ -4625,7 +4680,22 @@ export function MessageBody({
    * inherit the last one's answer.
    */
   const [showOriginal, setShowOriginal] = useState(false);
-  useEffect(() => { setShowOriginal(false); }, [messageId]);
+  const formatAnchor = useRef<FormatPosition | undefined>(undefined);
+  const toggleFormat = useCallback(() => {
+    if (shellRef.current) formatAnchor.current = formatPosition(shellRef.current, frameRef.current);
+    setShowOriginal(!showOriginal);
+  }, [showOriginal]);
+  const restoreFormat = useCallback(() => {
+    const position = formatAnchor.current;
+    const shell = shellRef.current;
+    if (!position || !shell) return;
+    formatAnchor.current = undefined;
+    restoreFormatPosition(position, shell, frameRef.current);
+  }, []);
+  useEffect(() => {
+    formatAnchor.current = undefined;
+    setShowOriginal(false);
+  }, [messageId]);
   /**
    * The transform is WANTED when the theme is dark and the reader has not asked for the
    * original. Whether it is actually APPLIED is `dark` below, which adds the third condition:
@@ -4703,6 +4773,10 @@ export function MessageBody({
   /* Where a marked link asks before it opens: the desktop shell asks in its own window (its links
      interception is on), every other page in a tab of its own (`link-ask.ts`). */
   const askInPage = !externalLinksEnabled();
+  const linkWarningPath = useContext(LinkWarningPathContext);
+  const askHref = askInPage && linkWarningPath
+    ? (url: string) => linkWarningHref(linkWarningPath, url, bodyFormatLocale())
+    : undefined;
   const mail = useMemo(() => {
     if (!html) return null;
     // `historyAt`: the html's own reading of its quoted history, which the text part rendered instead follows.
@@ -5034,8 +5108,11 @@ export function MessageBody({
   const framelessView =
     mail?.state !== "ok" ? true : mail.prose && hasText && (!showOriginal || !mail.frameFits);
   useLayoutEffect(() => {
-    if (framelessView) reportLayout.current?.();
-  }, [framelessView, mail]);
+    if (framelessView) {
+      reportLayout.current?.();
+      restoreFormat();
+    }
+  }, [framelessView, mail, restoreFormat]);
   /**
    * THE QUOTED HISTORY, FOLDED — per message, collapsed on every mount. On a frame the fold applies
    * only to a body framed by its own classification: "Show original" on a prose letter shows the
@@ -5146,8 +5223,11 @@ export function MessageBody({
   const frameKey = shownKey;
   useLayoutEffect(() => {
     // The height is already written when this commit adds the frame's end marker.
-    if (!framelessView && frameKey !== null && loadedKey === frameKey) reportLayout.current?.();
-  }, [framelessView, frameKey, loadedKey]);
+    if (!framelessView && frameKey !== null && loadedKey === frameKey) {
+      reportLayout.current?.();
+      restoreFormat();
+    }
+  }, [framelessView, frameKey, loadedKey, restoreFormat]);
   const docCache = engine && messageId ? mailDocCacheFor<unknown>(engine) : null;
   fitStore.current = frameKey !== null && docCache ? { key: frameKey, cache: docCache } : null;
   seedHeight.current = frameKey !== null && docCache ? docCache.fitOf(frameKey)?.height ?? "" : "";
@@ -5389,12 +5469,23 @@ export function MessageBody({
      the one the strip reads is the one computed above. */
   const proseView = framelessView;
   const canAdapt = themeDark && adaptable && !proseView;
-  // `imgSource !== null` is the third term and it is the same rule the sanitizer's `proxy` is
-  // gated on: a button that consents to images the frame's policy will then refuse is a control
-  // over a capability nothing can serve, which this file already refuses to render elsewhere.
-  // A door that fetches the pictures itself (`onRemoteImages`) needs no source: they arrive as `data:`.
-  const canLoad = imageProxy != null && (imgSource !== null || onRemoteImages != null) &&
-    onLoadRemote != null && !remoteLoaded && !proseView;
+  // The frame proxy handles images and CSS, including pixels when the account allows them.
+  // A transport supplying image bytes can fill ordinary image elements only.
+  const canLoad = imageProxy != null && onLoadRemote != null && !remoteLoaded && !proseView &&
+    named.some((asset) => {
+      if (imgSource !== null) {
+        return (asset.via === "img" || asset.via === "css") &&
+          (!asset.pixel || loadTrackingPixels) && imageProxy(asset.url) !== "";
+      }
+      return asset.via === "img" && !asset.pixel && onRemoteImages != null && imageProxy(asset.url) !== "";
+    });
+  const [failedPictures, setFailedPictures] = useState<Document | null>(null);
+  const canRetryPictures = !proseView && proxy !== null && failedPictures !== null &&
+    frameRef.current?.contentDocument === failedPictures;
+  const retryPictures = useCallback(() => {
+    const doc = frameRef.current?.contentDocument;
+    if (doc && proxy !== null) proxiedImages.retry(doc);
+  }, [proxy]);
   /**
    * HANDED OUT — see {@link MessageBodyProps.onControls}. The same four terms the drawn controls read below, listed
    * once per real change: the list is rebuilt when a term, a state or the language changes, never once per render.
@@ -5408,6 +5499,7 @@ export function MessageBody({
     if (!hostTakesControls) return [];
     const out: BodyControl[] = [];
     if (canLoad) out.push({ id: "pictures", label: COPY.show, onPress: () => pressed.current.load?.() });
+    else if (canRetryPictures) out.push({ id: "pictures", label: COPY.retryImages, onPress: retryPictures });
     if (canAdapt) {
       out.push({
         id: "adapt",
@@ -5433,12 +5525,12 @@ export function MessageBody({
         label: showOriginal ? COPY.plain : COPY.design,
         title: showOriginal ? COPY.plainTitle : COPY.designTitle,
         pressed: showOriginal,
-        onPress: () => setShowOriginal(!showOriginal),
+        onPress: toggleFormat,
       });
     }
     return out;
     // `controlWords` is the language the labels are read in: a switch rebuilds them.
-  }, [hostTakesControls, canLoad, canAdapt, original, frameFold, historyOpen, sheetId, toggleFrameHistory, proseable, showOriginal, controlWords]);
+  }, [hostTakesControls, canLoad, canRetryPictures, retryPictures, canAdapt, original, frameFold, historyOpen, sheetId, toggleFrameHistory, proseable, showOriginal, toggleFormat, controlWords]);
   useEffect(() => {
     onControls?.(controls);
   }, [onControls, controls]);
@@ -5496,7 +5588,7 @@ export function MessageBody({
    * `proseable` is NOT here: it is the frameless flip, which now lives as its own quiet control
    * after the body, so a plain letter with nothing to report shows no bar at all.
    */
-  const controlsOnly = hostTakesNotice && hasBlocked && canLoad;
+  const controlsOnly = (hostTakesNotice && hasBlocked && canLoad) || canRetryPictures;
   const hostTakesAdapt = adaptSlot !== undefined;
   const showBar = barSaysIt || (!hostTakesControls && ((canAdapt && !hostTakesAdapt) || controlsOnly));
   /**
@@ -5566,9 +5658,9 @@ export function MessageBody({
               something and then show nothing, which is the objection `canAdapt` answers for the
               dark toggle. The route to those images is "Show original" beside it, which brings
               the frame back and takes this button with it. */}
-          {canLoad && !hostTakesControls ? (
-            <button type="button" className="mb-bar-btn" onClick={onLoadRemote}>
-              {COPY.show}
+          {(canLoad || canRetryPictures) && !hostTakesControls ? (
+            <button type="button" className="mb-bar-btn" onClick={canRetryPictures ? retryPictures : onLoadRemote}>
+              {canRetryPictures ? COPY.retryImages : COPY.show}
             </button>
           ) : null}
           {/* The dark-viewer toggle. Only meaningful in a dark theme — in light there is
@@ -5587,10 +5679,10 @@ export function MessageBody({
            mail had no structure worth keeping — the text part renders exactly as it always has.
            See `proseView` above. */
         mail.fold?.rich
-          ? <BodyText text={text} rich={mail.rich} richHistory={mail.fold.rich} onOpenEnvelope={onOpenEnvelope} ownImages={ownImages} foldKey={foldId} askPage={askInPage ? proseAskPage : undefined} />
+          ? <BodyText text={text} rich={mail.rich} richHistory={mail.fold.rich} onOpenEnvelope={onOpenEnvelope} ownImages={ownImages} foldKey={foldId} askPage={askInPage ? proseAskPage : undefined} askHref={askHref} />
           : mail.fold
             ? <BodyText text={text} foldKey={foldId} htmlFold={mail.fold.at} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} />
-            : <BodyText text={text} rich={mail.rich} ownImages={ownImages} htmlFold={mail.historyAt} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} askPage={askInPage ? proseAskPage : undefined} />
+            : <BodyText text={text} rich={mail.rich} ownImages={ownImages} htmlFold={mail.historyAt} subject={subject} envelope={envelope} onOpenEnvelope={onOpenEnvelope} askPage={askInPage ? proseAskPage : undefined} askHref={askHref} />
       ) : (
         /* `data-dark` themes the sheet the frame sits on — the chrome this file owns — to match
            the transform inside the frame, so a short mail's surround does not read as a light
@@ -5624,10 +5716,14 @@ export function MessageBody({
                  here, before anything else reads the document. */
               disarm.current?.();
               const copy = askCopy();
-              disarm.current = armAsks(frameRef.current?.contentDocument, (url) => askPage(url, copy));
+              disarm.current = armAsks(frameRef.current?.contentDocument, (url) => askPage(url, copy), askHref);
               setLoadedKey(shownKey);
               measure();
-              proxiedImages.admit(frameRef.current?.contentDocument);
+              const doc = frameRef.current?.contentDocument;
+              setFailedPictures(null);
+              proxiedImages.admit(doc, (failed) => {
+                if (frameRef.current?.contentDocument === doc) setFailedPictures(failed ? doc ?? null : null);
+              });
             }}
           />
         </div>
@@ -5652,7 +5748,7 @@ export function MessageBody({
           className="mb-flip"
           aria-pressed={showOriginal}
           title={showOriginal ? COPY.plainTitle : COPY.designTitle}
-          onClick={() => setShowOriginal(!showOriginal)}
+          onClick={toggleFormat}
         >
           {showOriginal ? COPY.plain : COPY.design}
         </button>

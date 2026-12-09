@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invitationReceiptsKey } from "../src/invitation-receipts.js";
 import { forgetErasedWindowScopes, forgetWindowScopes } from "../src/window-sweep.js";
 import { desktopEmitterFor } from "../src/notice-emitter.js";
+import { newEventDraftKey } from "../../../packages/app/src/calendar/new-event-draft.js";
+import { COMPOSE_DRAFT_PREFIX } from "@ohmail/app-logic/writing/compose";
+import { SEND_LOCKS_PREFIX } from "@ohmail/app-logic/writing/send-lock";
 
 const NOW = Date.UTC(2026, 10, 16, 8);
 const ACCOUNT = "calendar-account";
@@ -323,4 +326,52 @@ describe("desktop invitation receipts", () => {
     await act(() => vi.advanceTimersByTimeAsync(8_000));
     expect(app.attempts()).toBe(2);
   });
+});
+
+it("clears this mailbox's calendar drafts at sign-out", () => {
+  const scope = "calendar-mailbox";
+  const other = "calendar-mailbox-extra";
+  const own = [newEventDraftKey(scope), newEventDraftKey(scope, "source-letter")];
+  const others = [newEventDraftKey(other), newEventDraftKey(other, "source-letter")];
+  try {
+    for (const key of [...own, ...others]) localStorage.setItem(key, "Calendar draft");
+    expect(forgetWindowScopes([scope])?.survivors).toEqual([]);
+    for (const key of own) expect(localStorage.getItem(key)).toBeNull();
+    for (const key of others) expect(localStorage.getItem(key)).toBe("Calendar draft");
+  } finally {
+    for (const key of [...own, ...others]) localStorage.removeItem(key);
+  }
+});
+
+it("clears this mailbox's closed compose handoffs and retains delivery locks at sign-out", () => {
+  const scope = "compose-mailbox";
+  const other = `${scope}.other`;
+  const active = `${COMPOSE_DRAFT_PREFIX}${scope}.window`;
+  const handoff = `${COMPOSE_DRAFT_PREFIX}${scope}:handoff:window`;
+  const removed = [active, handoff, `${handoff}:previous`];
+  const retained = [`${COMPOSE_DRAFT_PREFIX}${other}:handoff:window`, `${SEND_LOCKS_PREFIX}${scope}`];
+  try {
+    for (const key of [...removed, ...retained]) localStorage.setItem(key, "Held words");
+    expect(forgetWindowScopes([scope])?.survivors).toEqual([]);
+    for (const key of removed) expect(localStorage.getItem(key)).toBeNull();
+    for (const key of retained) expect(localStorage.getItem(key)).toBe("Held words");
+  } finally {
+    for (const key of [...removed, ...retained]) localStorage.removeItem(key);
+  }
+});
+
+it("erases Calendar drafts by their mailbox even when another letter has the erased mailbox's id", () => {
+  const scope = "calendar-erased";
+  const other = `${scope}.other`;
+  const legacy = (owner: string, id: string) => `${newEventDraftKey(owner)}:letter:${id}`;
+  const removed = [newEventDraftKey(scope), newEventDraftKey(scope, "source"), legacy(scope, "older")];
+  const retained = [newEventDraftKey(other), newEventDraftKey(other, scope), legacy(other, scope)];
+  try {
+    for (const key of [...removed, ...retained]) localStorage.setItem(key, "Held event");
+    expect(forgetErasedWindowScopes([scope])?.survivors).toEqual([]);
+    for (const key of removed) expect(localStorage.getItem(key)).toBeNull();
+    for (const key of retained) expect(localStorage.getItem(key)).toBe("Held event");
+  } finally {
+    for (const key of [...removed, ...retained]) localStorage.removeItem(key);
+  }
 });

@@ -10,8 +10,9 @@ import WebKit
  * frame stays on the start page and a pressed link is held under a token while the page asks; the
  * keeper's kinds are answered here. Each web view instance has an epoch. A view shows one scope's
  * page, or, asked to be the door's and given no scope, the second start page (`door.html`); asked to
- * be the door's and handed a scope, it shows neither and says so. Written, not compiled here: no
- * line of this has run on an iPhone.
+ * be the door's and handed a scope, it shows neither and says so. Cookies are inert: the page reads and writes
+ * none, and the store's jar is emptied (and from iOS 17 shut) before a view loads anything (`sealJar`). The system's
+ * text size scales the page (`pageZoom`).
  */
 final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
   let onMessage = EventDispatcher()
@@ -29,11 +30,32 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
   private var startPage = shellStart
   private var held: (token: String, epoch: String, url: URL, at: Date)?
   private var ends: [Date] = []
-  private var pieces: [Int: String] = [:]
+  private var pieces: [Int: Gathering] = [:]
+
+  /** One message gathering: its text so far, that text's UTF-8 size and how many pieces it took. */
+  private struct Gathering {
+    var text = ""
+    var bytes = 0
+    var count = 0
+  }
+
+  /* The joiners' bounds, the values and the counting of `framing.ts`: UTF-8 bytes and pieces, never characters. */
+  /** Where the page cuts a message, in UTF-16 code units. */
+  private static let pieceCut = 256 * 1024
+  /** The largest message joined back, in UTF-8 bytes. */
+  private static let joinedMax = 96 * 1024 * 1024
+  /** The largest piece, in UTF-8 bytes: a cut of `pieceCut` code units encodes to at most three bytes each. */
+  private static let pieceMaxBytes = 3 * pieceCut
+  /** The most pieces one message is cut into: one more than `joinedMax` over `pieceCut`, as a cut never halves a pair. */
+  private static let piecesMax = joinedMax / pieceCut + 1
+  private static let gatheringMax = 8
+  private static let gatheredTotalMax = 128 * 1024 * 1024
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
     ShellRuntime.attach(self)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(textSizeChanged), name: UIContentSizeCategory.didChangeNotification, object: nil)
   }
 
   func setScope(_ next: String?) {
@@ -87,9 +109,34 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
         guard let list = list, error == nil else { self.onRefused(["why": "rules"]); return }
         // A scope or a page that changed while the rules compiled builds its own.
         guard self.scope == live, self.page == at, self.web == nil else { return }
-        self.make(list, at)
+        ShellView.sealJar { [weak self] in
+          // Likewise while the jar was sealed.
+          guard let self = self, self.scope == live, self.page == at, self.web == nil else { return }
+          self.make(list, at)
+        }
       }
     }
+  }
+
+  /**
+   * THE COOKIE JAR, EMPTIED AND SHUT BEFORE THE FIRST LOAD; `done` runs on the main queue once it is. The view keeps
+   * the default, persistent store on purpose: the page's mail store lives in its IndexedDB and localStorage and must
+   * survive a relaunch, and `.nonPersistent()` would lose them with the cookies. So the jar is sealed instead: from
+   * iOS 17 it refuses every cookie (`.disallow`), and on every version it is emptied, the load waiting for both. The
+   * trade-off below iOS 17 (the deployment target is 15.1): a cookie could be stored while a view lives, though
+   * nothing offers one (the scheme door sets none, every other load is blocked, `document.cookie` is inert), and it
+   * would not outlive the next view's sealing. The sign-in browser has its own non-persistent store, untouched here.
+   */
+  private static func sealJar(_ done: @escaping () -> Void) {
+    let store = WKWebsiteDataStore.default()
+    let sealed = DispatchGroup()
+    if #available(iOS 17.0, *) {
+      sealed.enter()
+      store.httpCookieStore.setCookiePolicy(.disallow) { sealed.leave() }
+    }
+    sealed.enter()
+    store.removeData(ofTypes: [WKWebsiteDataTypeCookies], modifiedSince: .distantPast) { sealed.leave() }
+    sealed.notify(queue: .main, execute: done)
   }
 
   private func make(_ rules: WKContentRuleList, _ at: URL) {
@@ -101,13 +148,19 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
       source: "(function(){for(var n of ['RTCPeerConnection','webkitRTCPeerConnection']){"
         + "try{Object.defineProperty(window,n,{value:undefined,writable:false,configurable:false})}catch(e){}}})();",
       injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+    // No cookie in any frame: the page names no host and keeps no session, so `document.cookie` holds nothing.
+    config.userContentController.addUserScript(WKUserScript(
+      source: "(function(){try{Object.defineProperty(Document.prototype,'cookie',{get:function(){return ''},set:function(){},configurable:false})}catch(e){}})();",
+      injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
     config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "ohmailShell")
+    // The default, persistent store, its cookie jar sealed before this view was made (`sealJar`).
     config.websiteDataStore = .default()
     config.preferences.javaScriptCanOpenWindowsAutomatically = false
     config.dataDetectorTypes = []
     config.allowsInlineMediaPlayback = false
     config.mediaTypesRequiringUserActionForPlayback = .all
     let w = WKWebView(frame: bounds, configuration: config)
+    w.pageZoom = ShellView.textScale()
     w.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     w.allowsLinkPreview = false
     w.navigationDelegate = self
@@ -122,6 +175,16 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
     var parts = URLComponents(url: at, resolvingAgainstBaseURL: false)!
     parts.queryItems = [URLQueryItem(name: "epoch", value: epoch)]
     w.load(URLRequest(url: parts.url!))
+  }
+
+  /** The system's text size as a zoom of the whole page, so its layout reflows around larger words. */
+  private static func textScale() -> CGFloat {
+    let scaled = UIFontMetrics(forTextStyle: .body).scaledValue(for: 17) / 17
+    return min(max(scaled, 0.85), 2.0)
+  }
+
+  @objc private func textSizeChanged() {
+    web?.pageZoom = ShellView.textScale()
   }
 
   func destroyWeb() {
@@ -154,15 +217,30 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
     let id = head["id"] as? Int ?? -1
     switch head["kind"] as? String {
     case "piece":
+      // Bounded as `framing.ts`'s joiner is, in UTF-8 bytes and in pieces: one piece, one message's bytes and pieces,
+      // the messages open, and all of them together. A message past any of them, or out of order, is dropped and forgotten.
       let chunk = head["chunk"] as? String ?? ""
-      let sofar = pieces[id] ?? ""
-      if sofar.utf16.count + chunk.utf16.count > 96 * 1024 * 1024 { pieces[id] = nil; return }
-      pieces[id] = sofar + chunk
+      let open = pieces[id]
+      if open == nil && pieces.count >= ShellView.gatheringMax { ShellRuntime.count("bridgeDropped"); return }
+      let next = open?.count ?? 0
+      let bytes = chunk.utf8.count
+      let gathered = pieces.values.reduce(0) { $0 + $1.bytes }
+      if head["seq"] as? Int != next || bytes > ShellView.pieceMaxBytes || next >= ShellView.piecesMax
+        || (open?.bytes ?? 0) + bytes > ShellView.joinedMax || gathered + bytes > ShellView.gatheredTotalMax {
+        pieces[id] = nil
+        ShellRuntime.count("bridgeDropped")
+        return
+      }
+      var g = pieces.removeValue(forKey: id) ?? Gathering()
+      g.text.append(chunk)
+      g.bytes += bytes
+      g.count += 1
+      pieces[id] = g
     case "joined":
-      guard let whole = pieces.removeValue(forKey: id), let d = whole.data(using: .utf8),
+      guard let g = pieces.removeValue(forKey: id), head["count"] as? Int == g.count, let d = g.text.data(using: .utf8),
             let inner = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
             inner["id"] as? Int == id, inner["epoch"] as? String == epoch else { ShellRuntime.count("bridgeDropped"); return }
-      route(whole, inner)
+      route(g.text, inner)
     case "keep", "kept", "keepRows", "keptRows":
       keep(head, epoch)
     default:
@@ -240,18 +318,23 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
       return decisionHandler(.allow)
     }
     if !mainFrame, url.absoluteString == "about:srcdoc" { return decisionHandler(.allow) }
-    let pressed = action.navigationType == .linkActivated || action.targetFrame == nil
+    // A press is the person's own activation of a link: a frame the press did not name is not one.
+    if action.navigationType == .linkActivated { pressed(url) } else { ShellRuntime.count("navigationCancelled") }
+    decisionHandler(.cancel)
+  }
+
+  /** A link the person pressed: a letter to write goes to the page's composer; an address to leave for is held and asked. */
+  private func pressed(_ url: URL) {
     let scheme = url.scheme?.lowercased() ?? ""
-    if pressed, scheme == "mailto" {
+    if scheme == "mailto" {
       onMailto(["epoch": epoch, "url": url.absoluteString])
-    } else if pressed, ["https", "http", "tel"].contains(scheme), url.host != shellHost {
+    } else if ["https", "http", "tel"].contains(scheme), url.host != shellHost {
       let token = ShellView.mint()
       held = (token, epoch, url, Date())
       onLinkAsk(["epoch": epoch, "token": token, "url": url.absoluteString])
     } else {
       ShellRuntime.count("navigationCancelled")
     }
-    decisionHandler(.cancel)
   }
 
   func openHeld(_ token: String) -> Bool {
@@ -264,7 +347,9 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
 
   func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-    ShellRuntime.count("windowRefused")
+    /* WebKit asks for a window a script opened only inside the person's press (scripts may not open windows by
+       themselves here): the page's own way out (`openLink`), held and asked as a pressed link. No window is made. */
+    if webView === web, let url = action.request.url { pressed(url) } else { ShellRuntime.count("windowRefused") }
     return nil
   }
 

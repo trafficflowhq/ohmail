@@ -22,6 +22,7 @@ import type { WorkerRepo } from "@trafficflow/core/adapters/drizzle-repo";
 type SentTxRepo = RepoPort & RoutingPort & Pick<WorkerRepo, "completeFolderState" | "adoptFolderState" | "applyExternalFlag">;
 import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { requireDraftContentRevision } from "./draft-revision.js";
+import { publishSentReaderChanges } from "./sent-reader-audience.js";
 import { requireDraftForwardAttachments } from "./forward-draft-sources.js";
 import { scheduledFilesMeta, type ScheduledFileMeta } from "./scheduled-send-files.js";
 import {
@@ -1746,11 +1747,11 @@ export function fileOnly(real: SendAdapter): SendAdapter {
  */
 async function settleLocks(
   tx: LedgerTx, ctx: ServiceContext, draftId: string,
-): Promise<{ erasedAt: Date | null | undefined; sendAt: Date | null | undefined }> {
+) {
   const erasedAt = await readAccountErasedAt(tx, dialect(ctx.db), ctx.accountId);
-  const [d] = await dialect(ctx.db).forUpdate(tx.select({ sendAt: drafts.sendAt }).from(drafts)
+  const [d] = await dialect(ctx.db).forUpdate(tx.select({ sendAt: drafts.sendAt, status: drafts.status, bcc: drafts.bcc }).from(drafts)
     .where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId))).limit(1), { mode: "no key update" });
-  return { erasedAt, sendAt: d?.sendAt };
+  return { erasedAt, sendAt: d?.sendAt, status: d?.status, bcc: (d?.bcc as unknown[] | undefined) ?? [] };
 }
 
 /**
@@ -4111,10 +4112,13 @@ export class SendService {
     const now = ctx.now();
     const draftId = draftOfOpenAttempt(row);
     const seq = await settling(ctx, row.id, () => asTx(ctx).transaction(async (tx) => {
-      await settleLocks(tx, ctx, draftId);
+      const { erasedAt, status, bcc } = await settleLocks(tx, ctx, draftId);
+      const sentBcc = erasedAt == null && status === "unverified" && bcc.length > 0
+        ? { mailboxId, recipients: bcc }
+        : null;
       // scoped-by: row.id names one reservation; the status + resolved_by predicate makes the CAS single-winner
       const won = await tx.update(outboundSends)
-        .set({ status: "sent", providerMessageId: row.mintedMessageId, sentAt: now, resolvedBy: "sent_folder", resolvedAt: now })
+        .set({ status: "sent", providerMessageId: row.mintedMessageId, sentAt: now, sentBcc, resolvedBy: "sent_folder", resolvedAt: now })
         .where(and(
           eq(outboundSends.id, row.id), eq(outboundSends.status, "unverified"),
           sql`${outboundSends.resolvedBy} is null`,
@@ -4131,9 +4135,7 @@ export class SendService {
         select ${mailboxes.id} from ${mailboxes} where ${mailboxes.id} = ${mailboxId}
         ${dialect(ctx.db).lockClause({ mode: "update", skipLocked: true })}
       )`);
-      return recordChange(tx, {
-        accountId: ctx.accountId, entityType: "draft", entityId: draftId, op: "update", meta: null,
-      });
+      return publishSentReaderChanges(tx, ctx.accountId, draftId, sentBcc?.mailboxId, row.mintedMessageId);
     }));
     return seq === null ? null : Number(seq);
   }
@@ -4227,7 +4229,11 @@ export class SendService {
          then the draft row (`settleLocks`). The stamp is read, never thrown on: a message already
          delivered must still finalize `sent`, and all it decides is whether this send may teach the
          address book (the contacts write below). */
-      const { erasedAt } = await settleLocks(tx, ctx, draftId);
+      const { erasedAt, status, bcc } = await settleLocks(tx, ctx, draftId);
+      const draftMatchesAttempt = status === "sending" || (accepted && status === "unverified");
+      const sentBcc = erasedAt == null && draftMatchesAttempt && bcc.length > 0
+        ? { mailboxId, recipients: bcc }
+        : null;
       // A stale replay can miss the letter before the provider answers. A positive answer for
       // this attempt can still confirm it while its released reservation remains unresolved.
       const pending = eq(outboundSends.status, "pending");
@@ -4237,17 +4243,17 @@ export class SendService {
         isNull(outboundSends.resolvedBy),
       )) : pending;
       // scoped-by: sendId names the reservation this request minted; the status predicate makes the CAS single-winner
-      const won = await tx.update(outboundSends)
+      const [won] = await tx.update(outboundSends)
         .set({
-          status: "sent", providerMessageId, sentAt: now,
+          status: "sent", providerMessageId, sentAt: now, sentBcc,
           ...(evidence === "sent_folder" ? { resolvedBy: evidence, resolvedAt: now } : {}),
         })
         .where(and(eq(outboundSends.id, sendId), canSettle))
-        .returning({ id: outboundSends.id });
+        .returning({ mintedMessageId: outboundSends.mintedMessageId });
       // THE CAS LOST — see {@link SendService.resolveStale}. Nothing else in this transaction may
       // run: the draft belongs to whoever won, and a `recordChange` here would publish a `draft`
       // update announcing a state this call did not write.
-      if (won.length === 0) return null;
+      if (!won) return null;
       // `sendAt`/`sendKey` cleared IN THE SAME transaction that records the terminal outcome
       // (mail 0077): they are the scheduled-send recovery predicate, and an appointment that
       // outlived its delivery would be re-claimed by the sweep and replayed forever. A manual
@@ -4271,7 +4277,7 @@ export class SendService {
           .onConflictDoUpdate({
             target: [contacts.accountId, contacts.address],
             set: { source: "person" },
-            setWhere: eq(contacts.source, "inferred"),
+            setWhere: or(eq(contacts.source, "inferred"), eq(contacts.source, "thread_admission")),
           });
       }
       // See the note above: the doorbell is skipped rather than waited on, because waiting
@@ -4288,9 +4294,7 @@ export class SendService {
         select ${mailboxes.id} from ${mailboxes} where ${mailboxes.id} = ${mailboxId}
         ${dialect(ctx.db).lockClause({ mode: "update", skipLocked: true })}
       )`);
-      return recordChange(tx, {
-        accountId: ctx.accountId, entityType: "draft", entityId: draftId, op: "update", meta: null,
-      });
+      return publishSentReaderChanges(tx, ctx.accountId, draftId, sentBcc?.mailboxId, won.mintedMessageId);
     }));
     return seq === null ? null : Number(seq);
   }

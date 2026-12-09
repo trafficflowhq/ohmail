@@ -16,6 +16,7 @@
     "mintedOnce": "The link is shown only this once. If it goes astray, revoke it below and make a new one.",
     "liveTitle": "Open invites",
     "rowFallback": "Invite",
+    "reference": "The invitation reference is {id}.",
     "rowMeta": "Made {created} · expires {expires}",
     "revoke": "Revoke",
     "revoked": "Invite revoked.",

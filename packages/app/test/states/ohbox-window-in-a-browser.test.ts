@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { phoneOverlayCases } from "./phone-overlays.cases.js";
 import { readerStatesPage } from "./reader-states.mjs";
 import { screenerStatesPage } from "./screener-states.mjs";
 
@@ -264,6 +265,8 @@ describe("mail menus alongside a notice", () => {
       readerStatesPage("packages/app/test/states/streams-page.tsx"),
     ]);
   }, 120_000);
+
+  phoneOverlayCases(() => ({ browser: browser!, ohbox: html, streams: news }));
 
   it("opens the selected letters' Trash confirmation while a draft is recoverable", async () => {
     const page = await visitWithNotice(html, "open=none&show=pick&recovery");

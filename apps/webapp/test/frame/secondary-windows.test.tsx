@@ -50,6 +50,49 @@ it("opens a window from either side of the product switch and leaves plain click
   expect(location.hash).toMatch(/cal/);
 });
 
+it("clears the cloned Ohbox selection only in a newly opened Mail window", async () => {
+  const picks = "ohmail.ohbox.picks.account-under-test";
+  const other = "unrelated-tab-state";
+  try {
+    const cloned = new Map<string, string>();
+    const popup = {
+      closed: false,
+      opener: window,
+      location: { href: "about:blank", hash: "", replace: vi.fn() },
+      sessionStorage: { removeItem: (key: string) => cloned.delete(key) },
+      focus: vi.fn(),
+      close: vi.fn(),
+    };
+    await openMailbox();
+    fireEvent.click(screen.getByRole("button", { name: "Select the message" }));
+    expect(sessionStorage.getItem(picks)).toBe('["m1"]');
+    sessionStorage.setItem(other, "kept");
+    requestWindow.mockImplementationOnce(() => {
+      for (const [key, value] of Object.entries(sessionStorage)) cloned.set(key, value);
+      return popup;
+    });
+    const mail = within(screen.getByRole("group", { name: "Mail or Calendar" })).getByRole("button", { name: "Mail" });
+    fireEvent.contextMenu(mail);
+    fireEvent.click(screen.getByRole("menuitem", { name: command }));
+
+    expect(popup.location.replace).toHaveBeenCalledWith(expect.stringContaining("window=mail"));
+    expect(popup.opener).toBeNull();
+    expect(cloned.has(picks)).toBe(false);
+    expect(cloned.get(other)).toBe("kept");
+    expect(sessionStorage.getItem(picks)).toBe('["m1"]');
+
+    cloned.set(picks, '["m2"]');
+    fireEvent.contextMenu(mail);
+    fireEvent.click(screen.getByRole("menuitem", { name: command }));
+    expect(popup.focus).toHaveBeenCalledOnce();
+    expect(requestWindow).toHaveBeenCalledOnce();
+    expect(cloned.get(picks)).toBe('["m2"]');
+  } finally {
+    sessionStorage.removeItem(picks);
+    sessionStorage.removeItem(other);
+  }
+});
+
 it("opens Calendar again when the earlier Calendar window has switched to Mail", async () => {
   const popup = { closed: false, opener: window, location: { hash: "#/cal/week", replace: vi.fn() }, focus: vi.fn(), close: vi.fn() };
   requestWindow.mockReturnValueOnce(popup);

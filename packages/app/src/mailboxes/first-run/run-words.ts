@@ -9,6 +9,7 @@ export interface RunWords {
   readonly how: "run" | "again" | "add";
   readonly word: string | null;
   readonly list: boolean;
+  readonly fromChooser: boolean;
 }
 
 export function runWordsOf(route: Route): RunWords {
@@ -17,5 +18,6 @@ export function runWordsOf(route: Route): RunWords {
     how: words.how === "again" ? "again" : words.how === "add" ? "add" : "run",
     word: words.mailbox ?? null,
     list: words.list === "1",
+    fromChooser: words.how === "again" && words.chooser === "1",
   };
 }

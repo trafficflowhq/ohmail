@@ -48,3 +48,11 @@ export const CLOUD_WIRE: DraftReplyWire = {
   },
   discard: (draftId) => api(`/drafts/${draftId}`, { method: "DELETE" }),
 };
+
+const CHECKING: DraftReplyWire = { ...CLOUD_WIRE, availability: "checking", configured: () => false };
+const NEEDS_SETUP: DraftReplyWire = { ...CLOUD_WIRE, availability: "needsSetup", configured: () => false };
+
+export function webDraftReplyWire(selfHost: boolean, ai: boolean | null | undefined): DraftReplyWire {
+  if (!selfHost || ai === true) return CLOUD_WIRE;
+  return ai === false ? NEEDS_SETUP : CHECKING;
+}

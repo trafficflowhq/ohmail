@@ -16,15 +16,26 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-async function mount(messages: typeof en, route: "request" | "complete" | "missing" | "join" | "invite", { reload = false, invalid = false } = {}) {
+async function mount(
+  messages: typeof en,
+  route: "request" | "complete" | "missing" | "join" | "invite",
+  { reload = false, invalid = false, unusable = false, holdCheck }: {
+    reload?: boolean;
+    invalid?: boolean;
+    unusable?: boolean;
+    holdCheck?: Promise<void>;
+  } = {},
+) {
   await unmount?.();
   vi.resetModules();
   vi.stubEnv("NEXT_PUBLIC_API_BASE", "/api");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("fetch", vi.fn(async (input: unknown) => {
+  vi.stubGlobal("fetch", vi.fn(async (input: unknown, init?: RequestInit) => {
     const path = String(input);
     const unauthenticated = /\/auth\/(session|refresh)$/.test(path);
-    if (invalid && path.endsWith("/password/reset/complete")) {
+    const checking = init?.body && JSON.parse(String(init.body)).checkOnly === true;
+    if (checking && holdCheck) await holdCheck;
+    if ((checking ? unusable : invalid) && path.endsWith("/password/reset/complete")) {
       return new Response('{"error":{"code":"invalid_token"}}', {
         status: 400,
         headers: { "content-type": "application/json" },
@@ -114,6 +125,26 @@ it("a reset link that cannot be used offers sign-in alongside a fresh link", asy
   const ui = await mount(en, "missing");
   expect(ui.text()).toContain(en.passwordReset.newLink);
   expect(ui.signIn()).toEqual([en.passwordReset.signIn]);
+});
+
+it("says the reset link is being checked before asking for passwords", async () => {
+  const check = Promise.withResolvers<void>();
+  const ui = await mount(en, "complete", { holdCheck: check.promise });
+  const { act } = await import("react");
+  try {
+    expect(ui.text()).toContain("Your reset link is being checked");
+    expect(ui.field(en.passwordReset.passwordLabel)).toBeNull();
+  } finally {
+    await act(async () => check.resolve());
+  }
+  expect(ui.field(en.passwordReset.passwordLabel)).not.toBeNull();
+});
+
+it("an unusable password reset link offers a fresh link before asking for passwords", async () => {
+  const ui = await mount(en, "complete", { unusable: true });
+  expect(ui.field(en.passwordReset.passwordLabel)).toBeNull();
+  expect(ui.field(en.passwordReset.repeatLabel)).toBeNull();
+  expect(ui.text()).toContain(en.passwordReset.newLink);
 });
 
 it.each([false, true])("a clean reset URL survives reload until the link is submitted (invalid: %s)", async (invalid) => {

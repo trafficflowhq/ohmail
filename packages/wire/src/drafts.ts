@@ -105,6 +105,8 @@ export interface DraftDTO {
    * client-side (`draftContentRevision` is the one implementation).
    */
   contentRevision: string;
+  /** Present on a draft-specific lookup of legacy Undo creates. */
+  undoCreate?: { key: string; revision: string } | null;
 }
 
 /**

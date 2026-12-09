@@ -1324,6 +1324,8 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/attachments.ts#maxBytes": "clamped",
   // The draft-create recovery lookup selects one alternate read by a fixed word.
   "routes/drafts.ts#by": "closed-set",
+  // Each key is capped at SEND_KEY_MAX, with at most UNDO_CREATE_LOOKUP_MAX lookups per request.
+  "routes/drafts.ts#undoCreate": "length-capped",
 
   "routes/approvals.ts#cursor": "identifier",
   // `=== "all"` is the whole comparison: one word widens the window, anything else is the

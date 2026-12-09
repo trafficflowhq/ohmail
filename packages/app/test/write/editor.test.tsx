@@ -367,7 +367,7 @@ describe("the rich editor", () => {
     selection.removeAllRanges();
     selection.addRange(range);
 
-    m.handle().insert({ text: "paper ", html: "" }, "atCaret", true);
+    m.handle().insert({ text: "paper ", html: "" }, "atCaret", { preserveNativeSelection: true });
     expect(m.said.at(-1)?.text).toBe("Bring the paper compass on Friday.");
   });
 

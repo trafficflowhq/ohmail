@@ -48,6 +48,7 @@ export interface ConnectionReason {
 
 export interface ConnectionFeed {
   readonly mail: MailState | null;
+  readonly hasMailbox?: boolean | null;
   readonly online: boolean;
   /** Where a person with no mailbox is led to connect one: the setup flow, or null for Settings' Mailboxes. */
   readonly setupHref: string | null;

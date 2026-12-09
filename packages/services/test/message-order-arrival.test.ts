@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { eq, inArray, sql, type SQL } from "drizzle-orm";
-import { messages } from "@trafficflow/db";
+import { accountSettings, mailboxFolders, mailboxes, messages } from "@trafficflow/db";
 import { dialect, dialectOf } from "@trafficflow/db/dialect";
 import { MessageService, SyncService, encodeNullableKeysetCursor } from "../src/index.js";
 import { arrivalKeyOf } from "../src/arrival-key.js";
 import { sortAtOf } from "../src/dto/materialize.js";
-import { makeCtx, seedMessage } from "./helpers.js";
+import { makeCtx, otherAccount, seedMessage } from "./helpers.js";
+import { statementSeam } from "./helpers/statement-seam.js";
 
 /**
  * THE STORE PAGES IN THE ORDER THE PERSON SEES (the server keyset fix and the cursor
@@ -64,6 +65,49 @@ async function walk<T extends { id: string }>(
 }
 
 describe("every store order is the client's arrival order", () => {
+  it("pages one mailbox's folder with the same account and folder bounds on either store", async () => {
+    const w = await makeCtx(NOW);
+    const folder = "Receipts & returns";
+    const folderId = randomUUID();
+    await w.db.insert(accountSettings).values({ accountId: w.accountId, foldersEnabledAt: NOW });
+    await w.db.insert(mailboxFolders).values({ id: folderId, accountId: w.accountId, mailboxId: w.mailboxId, folder });
+    const [peer] = await w.db.insert(mailboxes)
+      .values({ accountId: w.accountId, provider: "imap", address: "peer@example.test" }).returning();
+    const neighbor = await otherAccount(w.db);
+    const seed = (subject: string, age: number, place: string, accountId = w.accountId, mailboxId = w.mailboxId) =>
+      seedMessage(w.db, accountId, mailboxId, { subject, date: h(age), folder: place, ref: `1:${age}` });
+    await seed("Older receipt", 6, folder);
+    await seed("Newer receipt", 5, folder);
+    await seed("Different folder", 4, "Receipts");
+    await seed("Different mailbox", 3, folder, w.accountId, peer!.id);
+    await seed("Different account", 2, folder, neighbor.accountId, neighbor.mailboxId);
+    const removed = await seed("Deleted receipt", 1, folder);
+    await w.db.update(messages).set({ deletedAt: NOW }).where(eq(messages.id, removed));
+
+    const pages: string[] = [];
+    const ctx = {
+      ...w.ctx,
+      db: statementSeam(w.ctx.db, (query) => {
+        if (/order by .*"messages"\."arrived_at"/is.test(query) && query.includes("folder_state")) pages.push(query);
+        return null;
+      }),
+    };
+    const svc = new MessageService();
+    const read = (cursor?: string) => svc.list(ctx, { view: "folder", folderId, limit: 1, cursor });
+    const first = await read();
+    expect(first.items.map((item) => item.subject)).toEqual(["Newer receipt"]);
+    expect(first.nextCursor).toBeTypeOf("string");
+    const second = await read(first.nextCursor!);
+    expect(second.items.map((item) => item.subject)).toEqual(["Older receipt"]);
+    expect(second.nextCursor).toBeNull();
+    expect(pages).toHaveLength(2);
+    for (const query of pages) {
+      expect(query.replace(/\$\d+/g, "?")).toContain(
+        '("folder_state"."account_id", "folder_state"."desired_folder") between (?, ?) and (?, ?)',
+      );
+    }
+  });
+
   it("the view list, History and the snapshot window, paged by two across the tie", async () => {
     const { ctx, named } = await sevenRows();
     const svc = new MessageService();

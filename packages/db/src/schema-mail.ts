@@ -921,7 +921,16 @@ export const folderState = pgTable("folder_state", {
    * the row was pending.
    */
   accountId: uuid("account_id").notNull(),
+  /** Consent source for a placement made through a thread or its generated sender rule. */
+  admissionThreadId: uuid("admission_thread_id"),
+  admissionRuleId: uuid("admission_rule_id"),
 }, (t) => ({
+  ixOpenAdmissionThread: index("folder_state_open_admission_thread_idx")
+    .on(t.accountId, t.admissionThreadId, t.messageId)
+    .where(sql`${t.admissionThreadId} is not null and ${t.desiredFolder} = 'INBOX' and ${t.lastSetBy} = 'us' and ${t.decidedAt} is null`),
+  ixOpenAdmissionRule: index("folder_state_open_admission_rule_idx")
+    .on(t.accountId, t.admissionRuleId, t.messageId)
+    .where(sql`${t.admissionRuleId} is not null and ${t.desiredFolder} = 'INBOX' and ${t.lastSetBy} = 'us' and ${t.decidedAt} is null`),
   uqMessage: unique().on(t.messageId),
   // THE DRAIN'S WINDOW, INDEXED (UD-R4-02 / DB-R10-01). Its walk asks `desired_folder IN (…)` and
   // `updated_at >= since` and orders by `(updated_at, message_id)` — the cursor pair. With no
@@ -1073,6 +1082,14 @@ export const rules = pgTable("rules", {
   refileAt: timestamp("refile_at", { withTimezone: true }),
   // NULL leaves provenance to older Screener records.
   byOhmail: boolean("by_ohmail"),
+  /**
+   * THE CONVERSATION THIS SENDER WAS LET IN THROUGH (mail 0243): written only by the thread-admission
+   * pass (`@trafficflow/organizer#screenerThreadAdmissionPass`) for a sender who replied in a
+   * conversation the person had accepted into the Ohbox. NULL for every other rule, and cleared by
+   * nothing: a person's later press on the sender stamps `person_decided_at`, which ends the link (an
+   * undo of the conversation's acceptance leaves that sender as the person set them). LAST, as above.
+   */
+  admittedThreadId: uuid("admitted_thread_id"),
 }, (t) => ({
   ixIdAccount: uniqueIndex("rules_id_account_uq").on(t.id, t.accountId),
   /**
@@ -1085,6 +1102,8 @@ export const rules = pgTable("rules", {
   // Mail 0144 — the same key over EVERY row, paused included: the one read of a graduation asks
   // whether a person decided under a sender's key (`routeIsLearned`), and a pause is a decision.
   ixAccountKey: index("rules_account_key_idx").on(t.accountId, ruleMatchKeySql(t.match)),
+  ixAdmittedThread: index("rules_account_admitted_thread_idx").on(t.accountId, t.admittedThreadId)
+    .where(sql`${t.admittedThreadId} is not null`),
 }));
 
 export const contacts = pgTable("contacts", {
@@ -1129,7 +1148,12 @@ export const auditLog = pgTable("audit_log", {
   payload: jsonb("payload"),
   inverse: jsonb("inverse"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+}, (t) => ({
+  ixAdmissionThread: index("audit_log_account_action_thread_idx")
+    .on(t.accountId, t.action, sql`(${t.payload} ->> 'threadId')`),
+  ixAdmissionLetter: index("audit_log_account_action_letter_idx")
+    .on(t.accountId, t.action, sql`(${t.payload} ->> 'messageId')`),
+}));
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Delta change-log. The single mechanism every client-visible
@@ -1248,6 +1272,8 @@ export const messageBodies = pgTable("message_bodies", {
   // search documents.
   /** The message's account (mail 0201): `folder_state.account_id`'s pair. */
   accountId: uuid("account_id").notNull(),
+  /** Whether the account’s consent has been published to its cached mirrors. */
+  remoteContentPublished: boolean("remote_content_published").notNull().default(false),
 }, (t) => ({
   uqMessage: unique().on(t.messageId),
   /**
@@ -2221,6 +2247,8 @@ export const outboundSends = pgTable("outbound_sends", {
   providerMessageId: text("provider_message_id"),            // the delivered Message-ID (null until sent)
   status: text("status").notNull().default("pending"),       // pending|sent|failed|unverified
   sentAt: timestamp("sent_at", { withTimezone: true }),
+  // Sender-private audience, attached to the completed attempt so draft deletion cannot erase it.
+  sentBcc: jsonb("sent_bcc"),
   // ── Mail 0095 — WHO settled an ambiguous attempt, and WHEN. Four values are written:
   // `'person'` (a reader looked in their Sent folder and said what they found), `'sent_folder'`
   // (the reconciler's second look, or a Send again's own look, found the minted id in the mirror or
@@ -2747,19 +2775,13 @@ export const accountSettings = pgTable("account_settings", {
    */
   blockAutoUnsubscribeAt: timestamp("block_auto_unsubscribe_at", { withTimezone: true }),
   /**
-   * The interface language — `'en' | 'de'`, or NULL for "nobody has chosen" (mail 0053). The only
-   * column here a CLIENT resolves: `GET /consent` sends it and the client adopts it at boot — "my
-   * account is in German" has to hold on a machine that has never seen this account. NULL is not
-   * `'en'`: a device remembers its own language in `localStorage`, an account preference WINS
-   * over the device's, and an account with no preference LEAVES THE DEVICE ALONE. Storing `'en'`
-   * for everyone would make every boot on a German-set browser silently reset to English — the
-   * default is never stored, and `setLocale` maps a request for the default back to NULL. A
-   * FAILED read is not "English": the field stays null, meaning "keep the device's language".
+   * The account's chosen interface language, including explicit English. The client adopts the
+   * preference from `GET /consent`. NULL leaves each device's language in use.
    */
   locale: text("locale"),
   /**
    * The appearance FACE — `'paper' | 'ohmarchy'`, or NULL for "nobody has chosen" (mail 0082);
-   * light/dark stays device-local. As {@link locale}, with ONE inversion: the default IS stored.
+   * light/dark stays device-local. Like {@link locale}, an explicit default choice is stored.
    * `setThemeFace('paper')` persists `'paper'`, because NULL and "asked for paper" remain
    * distinguishable for wire compatibility. This column is the "apply for
    * all devices" half; "only this device" never reaches the server — it is the device's

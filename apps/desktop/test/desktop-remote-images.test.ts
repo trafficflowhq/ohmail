@@ -272,7 +272,7 @@ function Pane({ tauri, failed, notices, html }: { tauri: boolean; failed: string
     wire: DESKTOP_PIPE,
   });
   const chrome = React.useMemo(() => (real && tauri ? { ...real, proxyFor: tauriProxyFor } : real), [real, tauri]);
-  const onRemoteImages = React.useCallback((urls: string[]) => chrome?.needRemote(HELD.id, urls), [chrome]);
+  const onRemoteImages = React.useCallback((urls: string[]) => chrome?.needRemote?.(HELD.id, urls), [chrome]);
   return h(MessageBody, {
     owner: null,
     messageId: HELD.id, text: "plain", html,
@@ -350,8 +350,14 @@ describe("a held letter's Show images on the desktop", () => {
       const asked = engineBehindThePipe();
       const notices: (string | null)[] = [];
       const pane = await openHeld(true, [], notices, html);
-      await act(async () => { pane.show()!.click(); });
-      await rounds(8);
+      const show = pane.show();
+      expect(show !== null).toBe(gets > 0);
+      if (show) {
+        await act(async () => { show.click(); });
+        await rounds(8);
+      } else {
+        expect(asked).toEqual([]);
+      }
       expect(asked.filter((a) => a.startsWith("GET ")).length).toBe(gets);
       expect(pane.drawn()).toBe(gets);
       expect(notices.at(-1), "a blank picture was said to be shown").toBe(COPY.imagesCaption);

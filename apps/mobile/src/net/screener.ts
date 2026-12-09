@@ -23,6 +23,8 @@ export interface ServerWaitingSender {
   mailboxId?: string | null;
   /** The route's `checked.claimsOnly`: a screen-out of this sender files its claims alone (mail 0150). */
   claimsOnly?: true;
+  /** The representative's conversation: the row joins its conversation's row on the shelf. */
+  threadId?: string;
 }
 
 /**
@@ -75,6 +77,7 @@ export async function readScreenerQueue(session: ConnectedSession): Promise<Scre
           messageId: s.messageId, address: s.address, name: s.name,
           receivedAt: s.receivedAt, subject: s.subject, snippet: s.snippet, mailboxId: s.mailboxId,
           ...(s.claimsOnly ? { claimsOnly: true as const } : {}),
+          ...(s.threadId ? { threadId: s.threadId } : {}),
         });
       }
       cursor = got.nextCursor;

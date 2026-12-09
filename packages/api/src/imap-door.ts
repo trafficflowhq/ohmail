@@ -43,7 +43,9 @@ export async function withinDoorBudget<T>(
   }
   try {
     const got = await raced(work(opened.adapter), remaining());
-    await opened.close().catch(() => { /* the socket is already gone; the slots are released */ });
+    const closed = opened.close().catch(() => { /* the socket is already gone; the slots are released */ });
+    if (opts.open?.signal !== undefined) await raced(closed, remaining());
+    else await closed;
     return got;
   } catch (err) {
     await opened.forceClose().catch(() => { /* already down */ });

@@ -98,7 +98,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
   const router = useRouter();
   const [invalidHandoff, setInvalidHandoff] = useState(false);
 
-  /** Set when a sign-in elsewhere moved this tab back to its request: a later answer moves nothing. */
+  /** Once navigation begins, a second session answer moves nothing. */
   const leftRef = useRef(false);
 
   /** Once a session exists: the approval page's return, else the named continuation, else the app. */
@@ -112,6 +112,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
       });
       return;
     }
+    leftRef.current = true;
     const back = freshJoinSignIn ? null : takeApprovalReturn();
     if (back !== null) router[how](back);
     else if (next !== null) leaveFor(next);
@@ -313,6 +314,21 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
     return stop;
   }, [configured, router, handoff, freshJoinSignIn]);
 
+  const challengedAccount = challenge?.accountId;
+  useEffect(() => {
+    if (!configured || !challengedAccount || handoff !== null || freshJoinSignIn || leftRef.current) return;
+    const marker = readOwnerMarker();
+    return whenSignedInElsewhere((accountId) => {
+      if (accountId !== challengedAccount || leftRef.current) return;
+      restart();
+      proceed(`/${window.location.hash}`, "replace");
+    }, {
+      // A second tab may have finished signing in while this tab's password was still on the wire.
+      checkNow: marker.kind === "account" && marker.id === challengedAccount,
+      noRefresh: true,
+    });
+  }, [challenge, challengedAccount, configured, router, next, handoff, freshJoinSignIn]);
+
   const run = async (fn: () => Promise<void>, tried: FactorTried): Promise<void> => {
     setBusy(true);
     setRefusal(null);
@@ -326,6 +342,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
   };
 
   const submitWith = (emailNow: string, passwordNow: string): void => {
+    if (leftRef.current) return;
     // The ceremony owns the page from here: stop the ladder that is running, and refuse the
     // next one. See `cancelBootstrapRef` and `submittedRef`.
     submittedRef.current = true;
@@ -394,7 +411,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
   };
 
   const finishWithPasskey = () => void run(async () => {
-    if (!challenge) return;
+    if (!challenge || leftRef.current) return;
     const { options } = await auth.webauthnAssertOptions({ loginToken: challenge.loginToken });
     const credential = await assertPasskey(options);
     await auth.webauthnAssertVerify({ loginToken: challenge.loginToken, credential });
@@ -403,7 +420,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
 
   const finishWith = (codeNow: string): void => {
     void run(async () => {
-      if (!challenge) return;
+      if (!challenge || leftRef.current) return;
       // The second factor writes the session cookies and is locked inside the client — see
       // `submitPassword`.
       if (method === "recovery_code") {

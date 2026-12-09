@@ -77,19 +77,30 @@ function SearchLines({ junk, localCount }: { junk: ScreenerJunk; localCount: num
         <ListLine act={{ label: t("junkSearchServer"), quiet: true, onPress: search.searchServer }} />
       ) : null}
       {search.phase === "searching" ? <ListLine busy>{t("junkSearching", { q })}</ListLine> : null}
-      {search.phase === "done" && search.hits.length === 0 && localCount === 0 ? (
+      {search.phase === "done" &&
+      !search.nextCursor &&
+      search.hits.length === 0 &&
+      localCount === 0 &&
+      search.mailboxes.every((m) => m.window !== "unreachable" && m.window !== "pending") ? (
         <ListLine>{t("junkSearchNone", { q })}</ListLine>
       ) : null}
-      {search.phase === "done" && search.truncated ? <ListLine>{t("junkSearchTruncated")}</ListLine> : null}
+      {search.phase === "done" && !search.nextCursor && search.truncated ? (
+        <ListLine>{t("junkSearchTruncated")}</ListLine>
+      ) : null}
       {search.phase === "done"
         ? search.mailboxes
-            .filter((m) => m.window === "unreachable")
+            .filter((m) => m.window === "unreachable" || m.window === "pending")
             .map((m) => (
               <ListLine key={m.id}>
-                {t("junkSearchUnreachable", { address: displayAddress(m.address) })}
+                {t(m.window === "pending" ? "junkSearchPending" : "junkSearchUnreachable", {
+                  address: displayAddress(m.address),
+                })}
               </ListLine>
             ))
         : null}
+      {search.phase === "done" && search.nextCursor ? (
+        <ListLine act={{ label: t("junkSearchContinue"), quiet: true, onPress: search.searchServer }} />
+      ) : null}
       {search.phase === "failed" ? (
         <ListLine warn act={{ label: t("junkSearchRetry"), onPress: search.searchServer }}>
           {t("junkSearchFailed")}
@@ -116,6 +127,7 @@ export function Junk({ junk, view }: { junk: ScreenerJunk; view: JunkView<Screen
   const kept = junk.visible.slice(0, localCount);
   const found = junk.visible.slice(localCount);
   const absent = junk.mailboxes.filter((m) => m.window !== "ok");
+  const partial = absent.some((m) => m.window === "pending" || m.window === "unreachable");
   const row = (i: ScreenerJunkItem) => <JunkRow key={junkKey(i)} item={i} view={view} t={t} stamp={stamp} />;
   return (
     <>
@@ -142,16 +154,29 @@ export function Junk({ junk, view }: { junk: ScreenerJunk; view: JunkView<Screen
       {/* A mailbox whose folder was not read, or that has none, is named under whatever did load. */}
       {absent.map((m) => (
         <ListLine key={m.id}>
-          {t(m.window === "no_junk_folder" ? "quarantineMove.mailbox" : "junkUnreachable", {
-            address: displayAddress(m.address),
-          })}
+          {t(
+            m.window === "no_junk_folder"
+              ? "quarantineMove.mailbox"
+              : m.window === "pending"
+                ? "junkMailboxPending"
+                : "junkUnreachable",
+            {
+              address: displayAddress(m.address),
+            },
+          )}
         </ListLine>
       ))}
       {junk.nextCursor !== null && query.length === 0 ? (
         junk.olderLoading ? (
           <ListLine busy>{t("junkOlderLoading")}</ListLine>
         ) : (
-          <ListLine act={{ label: t("junkOlder"), quiet: true, onPress: junk.loadOlder }} />
+          <ListLine
+            act={{
+              label: t(partial ? "junkContinue" : "junkOlder"),
+              quiet: true,
+              onPress: junk.loadOlder,
+            }}
+          />
         )
       ) : null}
       <ListLine fine>{t("junkRetention")}</ListLine>

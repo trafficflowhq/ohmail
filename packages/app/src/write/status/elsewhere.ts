@@ -65,9 +65,9 @@ export interface WentElsewhere {
   readonly discardReason: string | null;
   /** Send's reason while the letter went elsewhere (its hint, and what its press says); else null. */
   readonly refusal: string | null;
-  /** A press of Send was refused for it: the line says why, with the offer where it stands. */
+  /** A press of Send was refused for it: the refusal line says why. */
   readonly told: boolean;
-  /** "Send as a new letter" is offered with the told line. */
+  /** "Send as a new letter" is offered in the conflict notice. */
   readonly offers: boolean;
   /** The offer's words. */
   readonly offerLabel: string;
@@ -82,6 +82,7 @@ export function useWentElsewhere(
   e: ComposeElsewhere | null,
   words: (key: NoteKey | SendKey | OfferKey | DiscardKey) => string,
   send: () => void,
+  canSendCopy: boolean,
 ): WentElsewhere {
   const [told, setTold] = useState(false);
   useEffect(() => {
@@ -109,7 +110,7 @@ export function useWentElsewhere(
     discardReason: words(elsewhereDiscardKey(e)),
     refusal: words(elsewhereSendKey(e)),
     told,
-    offers: offersAsNew(e),
+    offers: canSendCopy && offersAsNew(e),
     offerLabel,
     tell,
     sendAsNew,

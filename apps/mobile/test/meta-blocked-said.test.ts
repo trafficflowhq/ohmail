@@ -14,7 +14,6 @@ import {
   pressOrganizeHere, standaloneHere,
 } from "../src/engine/organizer-session";
 import type { ClaimHereOutcome, StandaloneEngine } from "../src/engine/standalone-door";
-import { organizerStripOf } from "../src/ui/organizer-strip";
 import {
   claimChipLabel, claimHere, mayStartHere, mayStopHere, pressSaidLine, pressSaidOf,
 } from "../src/ui/standalone-form";
@@ -50,21 +49,6 @@ function door(
 }
 
 describe("the strip over a gate refused by name", () => {
-  it.each([
-    ["meta_folder_full", EN.phoneStateMetaFolderFull],
-    ["meta_undeletable", EN.phoneStateMetaUndeletable],
-    ["mailbox_full", EN.phoneStateMailboxFull],
-    ["clock_off", EN.phoneStateClockOff],
-  ] as const)("%s: the desktop sentence, and no Start", (reason, sentence) => {
-    expect(holdStandaloneDoor(door(reason))).toBe(true);
-    const read = standaloneHere();
-    expect(read?.metaBlocked, "the engine's reason never reached the phone's state").toBe(reason);
-    const claim = claimHere(read!, "idle", false);
-    expect(claim, "a refused gate read as a free mailbox").toEqual({ k: "blocked", reason, holding: false });
-    expect(claimChipLabel(claim)).toBe(sentence);
-    expect(mayStartHere(claim), "Start was offered over a gate that refuses it").toBe(false);
-    expect(organizerStripOf(claim, facts)).toEqual({ label: sentence, note: null, late: null, start: false });
-  });
 
   it("CONTROL: an ordinary unreadable lease is still the free arm", () => {
     expect(holdStandaloneDoor(door("lease_unreadable"))).toBe(true);
@@ -113,49 +97,10 @@ describe("a Start refused under that code says the same sentence", () => {
    starts refusing. The engine keeps `organizing: true` (Stop reads it) beside the reason, measured
    after three refused polls (`apps/sidecar/test/poll-arm-meta-refused.test.ts`); the phone shows the
    sentence, keeps Stop, and reads Organizing again at the first healthy pass. */
-describe("an organizing phone whose poll gate refuses", () => {
-  it.each([
-    ["meta_folder_full", EN.phoneStateMetaFolderFull],
-    ["meta_undeletable", EN.phoneStateMetaUndeletable],
-    ["mailbox_full", EN.phoneStateMailboxFull],
-    ["clock_off", EN.phoneStateClockOff],
-  ] as const)("%s: the sentence over Organizing, and Stop stays", (reason, sentence) => {
-    expect(holdStandaloneDoor(door(reason, "refused", true))).toBe(true);
-    const claim = claimHere(standaloneHere()!, "idle", false);
-    expect(claim, "a refused gate read as Organizing").toEqual({ k: "blocked", reason, holding: true });
-    expect(claimChipLabel(claim)).toBe(sentence);
-    expect(mayStopHere(claim), "the holder lost its Stop").toBe(true);
-    expect(mayStartHere(claim)).toBe(false);
-    expect(organizerStripOf(claim, { ...facts, stoppedHere: false })?.label).toBe(sentence);
-  });
-
-  it("the first healthy pass reads Organizing again", () => {
-    expect(holdStandaloneDoor(door(null, "refused", true))).toBe(true);
-    const claim = claimHere(standaloneHere()!, "idle", false);
-    expect(claim.k).toBe("ours");
-    expect(claimChipLabel(claim)).toBe(EN.phoneStateOrganizing);
-    expect(organizerStripOf(claim, { ...facts, stoppedHere: false }), "Organizing draws no strip").toBeNull();
-  });
-});
 
 /* PHONE-HIDES-PROFILE-BLOCKED: the engine raises `profileBlocked` once profile writes keep failing
    (the phone's append threw for three weeks with no code); the phone said only Organizing. */
 describe("an organizing phone whose settings document cannot be kept", () => {
-  it.each([
-    ["profile_gap_too_deep", EN.phoneStateSettingsUnsyncedCode("profile_gap_too_deep")],
-    [null, EN.phoneStateSettingsUnsynced],
-  ] as const)("code %s: the state carries it and the chip and strip say it, Stop stays", (code, said) => {
-    expect(holdStandaloneDoor(door(null, "refused", true, { code, confirmed: true }))).toBe(true);
-    const read = standaloneHere();
-    expect(read?.profileBlocked, "the engine's block never reached the phone's state").toEqual({ code });
-    const claim = claimHere(read!, "idle", false);
-    expect(claim.k).toBe("ours");
-    expect(claimChipLabel(claim), "the chip said Organizing over failing profile writes")
-      .toBe(said);
-    expect(mayStopHere(claim)).toBe(true);
-    expect(organizerStripOf(claim, { ...facts, stoppedHere: false }))
-      .toEqual({ label: said, note: null, late: null, start: false });
-  });
 
   it("the sentence names the code where there is one, and claims no read", () => {
     expect(EN.phoneStateSettingsUnsyncedCode("profile_gap_too_deep")).toContain("(profile_gap_too_deep)");
@@ -169,17 +114,6 @@ describe("an organizing phone whose settings document cannot be kept", () => {
     expect(claimChipLabel(claimHere(standaloneHere()!, "idle", false))).toBe(EN.phoneStateStopPending);
   });
 
-  it.each([
-    ["absent", undefined],
-    ["null", null],
-    ["unconfirmed", { code: "profile_gap_too_deep", confirmed: false }],
-  ] as const)("CONTROL: %s reads Organizing and draws no strip", (_, block) => {
-    expect(holdStandaloneDoor(door(null, "refused", true, block))).toBe(true);
-    expect(standaloneHere()?.profileBlocked).toBeNull();
-    const claim = claimHere(standaloneHere()!, "idle", false);
-    expect(claimChipLabel(claim)).toBe(EN.phoneStateOrganizing);
-    expect(organizerStripOf(claim, { ...facts, stoppedHere: false })).toBeNull();
-  });
 });
 
 /* An open Settings or Ohbox re-derives only when the claim watch's poke notifies: a block that

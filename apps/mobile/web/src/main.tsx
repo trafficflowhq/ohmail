@@ -16,7 +16,7 @@ import { isCalendarPlace, routeOf } from "@ohmail/app/frame";
 import { NONE } from "@ohmail/app/host";
 import { portalRenderer } from "@ohmail/ui/portal-renderer";
 import { mailboxTotalOf, readSearchBy } from "@ohmail/app-logic/search";
-import { startSyncScheduler, type SyncStatus } from "@ohmail/app-logic/session/sync-scheduler";
+import type { SyncStatus } from "@ohmail/app-logic/session/sync-scheduler";
 import { setComposerScope } from "@ohmail/app-logic/writing/compose";
 import { prepareCalendarCopies, unsentDraftsOf, type NoticePermission } from "./engine-package";
 import { benchDoor, type BenchDoor } from "./bench";
@@ -31,6 +31,7 @@ import { readCalendarDevice } from "./calendar-device";
 import { phoneSettingsFactor } from "./hosted-settings";
 import { accountFetch } from "./account-fetch";
 import { bridgeFetch } from "./bridge-fetch";
+import { phoneFileShell } from "./file-shell";
 import { createPhoneEngine, keptStoreOf } from "./engine";
 import { phoneFrameSupplies } from "./frame-supplies";
 import { phoneHost } from "./host";
@@ -41,6 +42,7 @@ import { takeOldCopy } from "./old-copy";
 import { ownStorage } from "./owner";
 import { PhonePage } from "./page";
 import { onlineEvents, phoneSignals } from "./signals";
+import { startPhoneSync } from "./sync";
 import { Standing } from "./standing";
 
 const element = document.getElementById("root");
@@ -189,6 +191,11 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     mailboxWires: mountedPlaces.mailboxWires,
     ...(!calendarOnly ? {
       mailFetch: read,
+      confirmReplyWords: async (key) => {
+        const value = localStorage.getItem(key);
+        return value !== null && (await bridge.request("keep", { key, value })).kept;
+      },
+      files: phoneFileShell(bridge, config.scope),
       accountFetch: accountFetch(bridge, config.scope),
       search: {
         by: config.setting === "standalone" ? "people" : () => readSearchBy(read),
@@ -228,10 +235,9 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   });
   /* The phone polls: no event stream (wake: null). A wake from native (the app back in front, or a push) drains now. */
   const sync = (status: (s: SyncStatus) => void) =>
-    startSyncScheduler(engine, {
+    startPhoneSync(engine, !calendarOnly && config.setting !== "standalone", {
       onStatus: status,
       online: onlineEvents(signals.online),
-      wake: null,
       pushWakes: (woke) => signals.wake.subscribe(() => woke()),
     });
   root.render(

@@ -41,6 +41,10 @@ export interface BridgeHostDeps {
   /** The app this page runs in; the guard judges a switch's place by it, and with none refuses every place. */
   readonly app?: ShellApp;
   readonly name?: (request: PhoneNameRequest, signal: AbortSignal) => Promise<Answer<"phone.name">>;
+  /** A letter's file to the system's picker (`file-save.ts`); a build without it is not ready. */
+  readonly files?: (request: Requests["file.save"]["ask"], signal: AbortSignal) => Promise<Answer<"file.save">>;
+  /** A letter's file to the system's viewer (`file-show.ts`); a build without it is not ready. */
+  readonly look?: (request: Requests["file.show"]["ask"], signal: AbortSignal) => Promise<Answer<"file.show">>;
   /** The switch to the other app, native's whole; until a build wires it, every switch kind is not ready. */
   readonly switch?: SwitchDoor;
 }
@@ -54,6 +58,7 @@ export interface SwitchDoor {
 
 const MAIL_PAGE_KINDS = new Set<Kind>([
   "phone.diagnostics", "phone.organize", "phone.mailbox", "phone.name", "phone.wake", "oldCopy.page", "oldCopy.done",
+  "file.save", "file.show",
 ]);
 
 const NOT_READY = { refused: "notReady" } as const;
@@ -91,6 +96,8 @@ export class BridgeHost {
       "phone.organize": (r, signal) => this.deps.organize?.(r, signal) ?? NOT_READY,
       "phone.mailbox": (r, signal) => this.deps.mailbox?.(r, signal) ?? NOT_READY,
       "phone.name": (r, signal) => this.deps.name?.(r, signal) ?? NOT_READY,
+      "file.save": (r, signal) => this.deps.files?.(r, signal) ?? NOT_READY,
+      "file.show": (r, signal) => this.deps.look?.(r, signal) ?? NOT_READY,
       linkAskOpen: async (r) => ({ opened: await this.deps.openHeld(r.token) }),
       answer: (r) => ({ accepted: this.end.settle(r.askId, r.what === "back" ? { took: r.took } : { unsent: r.unsent }) }),
       // The keeper's kinds are answered by the native module itself and never reach this thread.

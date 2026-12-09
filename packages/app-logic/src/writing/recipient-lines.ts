@@ -4,6 +4,24 @@
  * with a recipient row reads these (the old chip field, the new letter's lines), and none of them draws anything.
  */
 
+import { parseRecipients } from "./compose.js";
+
+export function recipientAddressKey(entry: string): string | undefined {
+  return parseRecipients(entry).addresses[0]?.address.toLowerCase();
+}
+
+/** Keep the first valid entry for an address, including its original display name. */
+function uniqueChips(chips: readonly string[]): string[] {
+  const seen = new Set<string>();
+  return chips.filter((entry) => {
+    const key = recipientAddressKey(entry);
+    if (key === undefined) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** The three rows a recipient can stand on, in their fixed visual order. */
 export type RecipientRow = "to" | "cc" | "bcc";
 
@@ -26,7 +44,7 @@ export interface RecipientMove {
 export function splitRecipients(value: string): { chips: string[]; tail: string } {
   const parts = value.split(/[,;]/);
   const tail = (parts.pop() ?? "").replace(/^\s+/, "");
-  return { chips: parts.map((p) => p.trim()).filter((p) => p !== ""), tail };
+  return { chips: uniqueChips(parts.map((p) => p.trim()).filter(Boolean)), tail };
 }
 
 /**
@@ -37,7 +55,7 @@ export function splitRecipients(value: string): { chips: string[]; tail: string 
  * entry would fall back into the input. `parseRecipients` ignores the empty segment.
  */
 export function joinRecipients(chips: readonly string[], tail: string): string {
-  const head = chips.join(", ");
+  const head = uniqueChips(chips).join(", ");
   if (head === "") return tail;
   return tail === "" ? `${head}, ` : `${head}, ${tail}`;
 }
@@ -70,7 +88,10 @@ export function moveRecipient(
   }
   const dst = splitRecipients(rows[move.to]);
   const dstChips = [...dst.chips];
-  dstChips.splice(move.before ?? dstChips.length, 0, move.entry);
+  const key = recipientAddressKey(move.entry);
+  if (key === undefined || !dstChips.some((entry) => recipientAddressKey(entry) === key)) {
+    dstChips.splice(move.before ?? dstChips.length, 0, move.entry);
+  }
   return {
     ...rows,
     [move.from]: joinRecipients(srcChips, src.tail),

@@ -201,6 +201,12 @@
   }
 
   /* A slot as wide as its widest face: both faces lie in one cell and the wider one is not drawn. */
+  .oh-actionpanel-verb[data-keep-label] > .oh-actionpanel-label {
+    max-inline-size: min(31ch, 50vw);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .oh-actionpanel-label[data-wide] {
     display: inline-grid;
     justify-items: start;

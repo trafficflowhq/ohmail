@@ -65,7 +65,7 @@ export function NoticeSlot({ place, notices, front, onFront, more, open, onOpen 
             <span>{more.label}</span>
             <Icon name="down" size={16} />
           </button>
-          <Menu open={open} onClose={() => onOpen(false)} anchor={line} label={more.name}>
+          <Menu avoidReport open={open} onClose={() => onOpen(false)} anchor={line} label={more.name}>
             {rest.map((n) => (
               <MenuItem
                 key={n.id}

@@ -77,7 +77,7 @@ export const WATCHED_FOLDERS_ARE_THE_DESTINATIONS: boolean =
  * folders. The provider's `\Junk` folder is read by normal sync and mirrored into Spam. Three user-commanded writes only: a spam verdict to native
  * `\Junk`, a not-junk rescue back to INBOX, a delete to native `\Trash` (never an expunge);
  * destinations discovered, never created (`no_junk_folder`/`no_trash_folder`). `\All`/`\Flagged`
- * are virtual; `\Sent` has its own watermark; the `ohmail` namespace is excluded whole.
+ * are virtual; `\Sent` is watched as its own folder; the `ohmail` namespace is excluded whole.
  */
 export const PASSIVE_EXCLUDED_SPECIAL_USE: ReadonlySet<string> = new Set([
   "\\inbox", "\\sent", "\\drafts", "\\junk", "\\trash", "\\all", "\\flagged", "\\important",
@@ -196,7 +196,7 @@ export function passiveFolderExclusion(
     return "it is one of the folders ohmail organizes";
   }
   if (sentFolder !== null && path === sentFolder) {
-    return "it is the mailbox's Sent folder, watched on its own watermark";
+    return "it is the mailbox's Sent folder, watched on its own";
   }
   const special = (folder.specialUse ?? "").toLowerCase();
   if (special && PASSIVE_EXCLUDED_SPECIAL_USE.has(special)) {
@@ -789,18 +789,6 @@ export type FolderDeleteOutcome =
 export const DEFAULT_SENT_SCAN_MESSAGES = 500;
 
 /**
- * How much of the Sent folder is ever ingested, newest first. Full ingestion would copy fifteen
- * years of outbound mail into `messages`/`message_bodies` for conversations nobody opens; the
- * value lives in recent correspondence. 2 000 is roughly two years at a few sends a day, drained
- * in about ten bounded cycles. Residual, stated: a conversation whose outbound half is older
- * shows the other side only. First scan enumerates the newest N by sequence; afterwards the
- * persisted `uidNext` is the watermark. The watermark also closes the `own_copy` loop: that dedup
- * writes no row for the Sent twin, and a UID is behind the watermark whether or not it produced a
- * row — otherwise every self-CC'd message would be re-fetched for ever.
- */
-export const DEFAULT_SENT_HISTORY_MESSAGES = 2_000;
-
-/**
  * How many FLAG changes one `changesSince` call may report. The creates budget bounds memory;
  * this bounds TIME: the CONDSTORE fast path pushed every changed UID uncapped, and the worker
  * consumes each as its own transaction — mark-all-as-read across a large mailbox meant minutes on
@@ -830,8 +818,6 @@ export interface ImapAdapterOpts {
   maxBatchBytes?: number;
   /** Per-call flag cap. Default {@link DEFAULT_SYNC_BATCH_MAX_FLAGS}. Test seam. */
   maxBatchFlags?: number;
-  /** Sent-folder history depth. Default {@link DEFAULT_SENT_HISTORY_MESSAGES}. Test seam. */
-  sentHistoryMessages?: number;
   /**
    * The connection died asynchronously — the one failure this class cannot report by throwing.
    * `ImapFlow` signals a dead socket, a server BYE or an ETIMEOUT by emitting `error`; with no

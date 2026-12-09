@@ -818,6 +818,11 @@ export function makeEntitlementsClient(cfg: EntitlementsClientConfig): Entitleme
     return behind ? running.call : join(running);
   };
 
+  function fallbackAccess(held: AccessVerdict | undefined, onFault: (() => void) | undefined): AccessVerdict {
+    onFault?.();
+    return held ?? UNMETERED_ACCESS;
+  }
+
   const client: EntitlementsClient = {
     async access(accountId: string, opts?: AccessReadOpts): Promise<AccessVerdict> {
       const at = clock();
@@ -828,7 +833,7 @@ export function makeEntitlementsClient(cfg: EntitlementsClientConfig): Entitleme
       if (opts?.storageNeed) {
         const entry: Flight = { call: null as unknown as Promise<AccessVerdict | null>, startedAt: at, waited: true };
         entry.call = ask(accountId, entry, opts.storageNeed);
-        return (await entry.call) ?? held?.verdict ?? UNMETERED_ACCESS;
+        return (await entry.call) ?? fallbackAccess(held?.verdict, opts.onFault);
       }
       // ONLY AN ANSWER BEGUN SINCE `askedAfter`: a verdict or a call from before it says nothing
       // about what happened since, so neither is reused, and a fault falls to allow, not to it.
@@ -846,7 +851,7 @@ export function makeEntitlementsClient(cfg: EntitlementsClientConfig): Entitleme
       // how a funded account gets a payment demand.
       if (!opts?.fresh) {
         if (held && held.freshUntil > at) return held.verdict;
-        if ((faultHeldUntil.get(accountId) ?? 0) > at) return held?.verdict ?? UNMETERED_ACCESS;
+        if ((faultHeldUntil.get(accountId) ?? 0) > at) return fallbackAccess(held?.verdict, opts?.onFault);
         // A READ route answers on a held ALLOW inside the bound; the refresh runs behind it through
         // the one call in flight, and a write arriving meanwhile joins it. A held refusal waits.
         // Nobody awaits the refresh: a fault is held as ever, and a rejection has no reader. The
@@ -860,7 +865,7 @@ export function makeEntitlementsClient(cfg: EntitlementsClientConfig): Entitleme
         }
       }
       // The fault arm: the last thing we knew, however stale, and otherwise allow.
-      return (await shared(accountId)) ?? held?.verdict ?? UNMETERED_ACCESS;
+      return (await shared(accountId)) ?? fallbackAccess(held?.verdict, opts?.onFault);
     },
 
     async accessOrFault(accountId, opts): Promise<AccessVerdict | "fault"> {

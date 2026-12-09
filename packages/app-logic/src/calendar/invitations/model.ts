@@ -68,6 +68,8 @@ function rowOf(o: ShownOccurrence, input: InvitationsInput): InvitationRow {
   return {
     ref: { event: (o.series ?? record).id, occurrence: key, day: o.day },
     recordId: record.id,
+    updatedAt: record.updatedAt,
+    ...(o.series && o.series.id !== record.id && { seriesUpdatedAt: o.series.updatedAt }),
     title: record.title,
     day: o.day,
     organizer: record.organizer?.name || record.organizer?.address || "",

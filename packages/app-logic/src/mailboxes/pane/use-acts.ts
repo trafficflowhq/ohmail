@@ -16,7 +16,7 @@ import type { MailboxRow } from "./types.js";
 
 export interface ActsInput {
   readonly wire: Pick<PaneCalls, "resync" | "dismissForwardingNotice" | "stopOrganizing">;
-  readonly list: Pick<MailboxesList, "refresh" | "afterWrite" | "wins" | "alive">;
+  readonly list: Pick<MailboxesList, "refresh" | "afterWrite" | "wins" | "alive" | "expectSync">;
   readonly lines: Pick<Lines, "refused" | "tell" | "clear">;
   /** The mail state's own re-read: the strip above reads the same route on its own slower clock. */
   readonly refreshMailState: () => void;
@@ -61,12 +61,15 @@ export function useActs(input: ActsInput): Acts {
     (id: MailboxId): void => {
       lines.clear();
       setQueued(adding(id));
+      const pressedAt = Date.now();
       const mine = list.wins();
       void wire.resync(id).then(async (answer) => {
         if (answer.ok) {
           if (answer.value?.readOnlyCheck && mine.publish()) {
             lines.tell({ said: { key: "syncCheckRequested" } });
           }
+          const acknowledgedAt = Date.parse(answer.value?.requestedAt ?? "");
+          list.expectSync(id, Number.isFinite(acknowledgedAt) ? acknowledgedAt : pressedAt);
           await list.refresh();
           refreshMailState();
           if (list.alive.current) setQueued(leaving(id));

@@ -10,6 +10,7 @@ import { Fragment, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { readerZones } from "@ohmail/app-logic/calendar";
 import { useOhboxList, type OhboxListInput } from "@ohmail/app-logic/ohbox";
+import { setComposeDoor } from "@ohmail/app-logic/writing/compose-door";
 import { DEFAULT_AFTER_VERB } from "@ohmail/app-logic/press/after-verb";
 import { CalendarRail } from "../../src/calendar/CalendarRail.js";
 import { Frame } from "../../src/frame/Frame.js";
@@ -36,11 +37,12 @@ export interface TouchSaid {
   opened: string[];
   pulled: number;
   picked: number;
+  writes: number;
 }
 
 const q = new URLSearchParams(location.search);
 const sysb = Number(q.get("sysb") ?? "");
-const said: TouchSaid = { marked: [], acted: [], opened: [], pulled: 0, picked: 0 };
+const said: TouchSaid = { marked: [], acted: [], opened: [], pulled: 0, picked: 0, writes: 0 };
 (window as unknown as { touchSaid: TouchSaid }).touchSaid = said;
 
 const PEOPLE = ["Ada Lund", "Bo Ek", "Cleo Marti", "Dario Rossi", "Elin Berg", "Femi Okoro"];
@@ -251,6 +253,19 @@ const calendar: CalendarEntry = {
   panels: { agenda: NONE, invitations: NONE },
   useWants: () => false,
 };
+const write: PlaceEntry = {
+  id: "write",
+  body: "write",
+  rail: null,
+  panes: {
+    kind: "wide",
+    Wide: () => (
+      <Sheet kind="wide" label="Compose">
+        <h1>Compose</h1>
+      </Sheet>
+    ),
+  },
+};
 const place = q.get("place");
 const look = {
   face: q.get("face") === "mono" ? "mono" : "paper",
@@ -273,6 +288,7 @@ const made = fakeHost({
   places: q.has("dock")
     ? {
         ohbox,
+        ...(q.has("compose") ? { write } : {}),
         screener: { ...ohbox, id: "screener", rail: { group: "main", icon: "screener", label: "title" } },
         news: { ...ohbox, id: "news", rail: { group: "main", icon: "news", label: "title" } },
         trash: {
@@ -299,6 +315,11 @@ const made = fakeHost({
   }),
   appearance: fakeAppearance(look),
 }).host;
+if (q.has("compose"))
+  setComposeDoor(() => {
+    said.writes++;
+    made.device.address.write("#/compose", "push");
+  });
 const host: HostContract = {
   ...made,
   signals: {

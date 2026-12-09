@@ -4,7 +4,7 @@
  * client_too_old` or `503 server_updating` (`@ohmail/client-engine`'s `updateAnswerOf`: status AND code
  * together, so an edge's own 503 and a stray 426 stay the failures they were). The shell subscribes
  * here instead of meeting it one failed read at a time, and the gate puts one card over the mail
- * (`state/gate.ts`, `ui/Gated.tsx`). The `Response` is handed back whole: the act that was under way
+ * (`state/gate.ts`, `app/shell.tsx`). The `Response` is handed back whole: the act that was under way
  * meets the engine's own rule, and a queued act stays queued.
  *
  * `tooOld` stands until the app is updated (nothing in this process lifts it, and the process
@@ -12,6 +12,7 @@
  * phone has no server: the wrap sits beside the paired door's manager alone (`net/pairing.ts`) and
  * can never raise either, as the account wall cannot.
  */
+import type { AppLifecycle } from "./drain-cadence";
 import { sameOrigin } from "./request-base";
 
 /** Which answer. WIRE WORDS, as the client engine's `updateAnswerOf` holds them (`test/update-answer.test.ts` holds the two equal). */
@@ -100,10 +101,12 @@ type FetchLike = (url: string, init?: unknown) => Promise<Response>;
  * React Native's shape (`access-lock.ts#withAccessLock`): this runtime's `Response` has no `body`, so a
  * copy arrives EMPTY. An ordinary answer is never read. A read that throws says NOTHING.
  */
-export function withUpdateAnswer(inner: FetchLike, origin: string): FetchLike {
+export function withUpdateAnswer(inner: FetchLike, origin: string, current = () => true): FetchLike {
   return async (url, init) => {
+    const signal = (init as RequestInit | undefined)?.signal;
+    const mayPublish = () => signal?.aborted !== true && current();
     const res = await inner(url, init);
-    if (!sameOrigin(url, origin)) return res;
+    if (!sameOrigin(url, origin) || !mayPublish()) return res;
     if (res.ok) {
       lowerServerUpdating(origin);
       return res;
@@ -122,7 +125,64 @@ export function withUpdateAnswer(inner: FetchLike, origin: string): FetchLike {
       code = undefined;
     }
     const answer = updateAnswerOf(res.status, code);
-    if (answer !== null) raiseUpdateAnswer({ answer, origin });
+    if (answer !== null && mayPublish()) raiseUpdateAnswer({ answer, origin });
     return new Response(text, { status: res.status, statusText: res.statusText, headers: res.headers });
+  };
+}
+
+
+const RECOVERY_FIRST_MS = 2_000;
+const RECOVERY_MAX_MS = 30_000;
+
+/** The page is unmounted during an update. Keep one bounded native identity check at a time. */
+export function keepCheckingUpdate(
+  lifecycle: AppLifecycle,
+  stands: () => boolean,
+  check: () => Promise<unknown>,
+) {
+  let wait = RECOVERY_FIRST_MS;
+  let scheduled: ReturnType<typeof setTimeout> | undefined;
+  let checking = false;
+  let stopped = false;
+
+  const clear = () => {
+    clearTimeout(scheduled);
+    scheduled = undefined;
+  };
+  const active = () => !stopped && stands() && lifecycle.now() === "active";
+  const schedule = () => {
+    if (!active()) {
+      clear();
+      if (!stands()) wait = RECOVERY_FIRST_MS;
+      return;
+    }
+    if (!checking && scheduled === undefined) {
+      scheduled = setTimeout(() => {
+        scheduled = undefined;
+        retry();
+      }, wait);
+    }
+  };
+  function retry() {
+    if (checking || !active()) return;
+    clear();
+    checking = true;
+    void check().catch(() => undefined).finally(() => {
+      checking = false;
+      if (stands()) wait = Math.min(wait * 2, RECOVERY_MAX_MS);
+      schedule();
+    });
+  }
+  const offUpdate = onUpdateAnswer(schedule);
+  const offLifecycle = lifecycle.subscribe(schedule);
+  schedule();
+  return {
+    retry,
+    stop: () => {
+      stopped = true;
+      clear();
+      offUpdate();
+      offLifecycle();
+    },
   };
 }

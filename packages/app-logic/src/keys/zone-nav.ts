@@ -105,6 +105,14 @@ function noReaderOverlay(): boolean {
   return typeof document === "undefined" || queryVisible(READER_OVERLAY()) == null;
 }
 
+const LAYER = '[role="dialog"], [role="alertdialog"], [role="menu"]';
+
+function inReaderSheet(sheet: Element, element: Element): boolean {
+  if (sheet.contains(element)) return true;
+  const dialog = sheet.closest('[role="dialog"]');
+  return dialog !== null && element.closest(LAYER) === dialog;
+}
+
 function computeZone(): Zone {
   if (typeof document === "undefined") return "list";
   const el = document.activeElement;
@@ -121,7 +129,7 @@ function computeZone(): Zone {
     // rule, leaned on rather than a second list of overlay class names. Focus in a layer
     // suspends the walk whole ("none"); everything else leaves the sheet in charge.
     if (!(el instanceof Element) || el === document.body) return "reader";
-    if (sheet.contains(el)) return "reader";
+    if (inReaderSheet(sheet, el)) return "reader";
     // AN OPEN DRAWER OUTRANKS THE SHEET (review finding, round 2): at the Zero push tier
     // the summoned rail stacks ABOVE the re-housed reader and holds real focus, and calling
     // that focus "reader" scrolled the sheet with keys aimed at visible navigation. The
@@ -131,7 +139,7 @@ function computeZone(): Zone {
     if (el.closest(RAIL()) && queryVisible(RAIL_UP()) != null) return "rail";
     const pos = sheet.compareDocumentPosition(el);
     if ((pos & Node.DOCUMENT_POSITION_PRECEDING) !== 0) return "reader";
-    return el.closest('[role="dialog"], [role="alertdialog"], [role="menu"]') ? "none" : "reader";
+    return el.closest(LAYER) ? "none" : "reader";
   }
   if (!(el instanceof Element) || el === document.body) return "list";
   if (el.closest(RAIL())) return "rail";
@@ -501,17 +509,19 @@ export function useZoneNav(t: Translator, cfg: ZoneNavConfig = {}): void {
     else focusList();
   };
 
-  const scrollReader = (dir: 1 | -1): void => {
+  const scrollReader = (dir: 1 | -1, page = false): void => {
     // The sheet outranks the column: while the full-screen reader stands, the zone is
     // "reader" wherever focus sits, and the thing to scroll is the sheet — never a column
     // standing `display:none` behind it. With no sheet, the zone can only be "reader"
     // through the view's own geography, and its declared scroller is the target.
     const sheet = queryVisible<HTMLElement>(READER_OVERLAY());
     const r = latest.current.reader;
-    const el =
-      sheet ?? (r ? queryVisible<HTMLElement>(r.scrollSelector ?? r.selector) : null);
+    const el = sheet ?? (r ? queryVisible<HTMLElement>(r.scrollSelector ?? r.selector) : null);
     if (!el) return;
-    scrollProgrammatically(el, el.scrollTop + dir * READER_SCROLL_STEP);
+    const step = page
+      ? Math.max(READER_SCROLL_STEP, el.clientHeight - READER_SCROLL_STEP)
+      : READER_SCROLL_STEP;
+    scrollProgrammatically(el, el.scrollTop + dir * step);
     if (!sheet) r?.onScrollKey?.();
   };
 
@@ -641,7 +651,8 @@ export function useZoneNav(t: Translator, cfg: ZoneNavConfig = {}): void {
       if (e.target instanceof Element && e.target.closest(".thread-marks")) return false;
       if (!isTypingTarget(e.target)) return true;
       const el = e.target as HTMLElement;
-      return queryVisible(READER_OVERLAY()) != null && !el.closest(READER_OVERLAY());
+      const sheet = queryVisible(READER_OVERLAY());
+      return sheet !== null && !inReaderSheet(sheet, el);
     };
     bindings.push(
       {
@@ -662,6 +673,15 @@ export function useZoneNav(t: Translator, cfg: ZoneNavConfig = {}): void {
         when: scrollableTyping,
         run: () => scrollReader(1),
       },
+      ...(["PageUp", "PageDown"] as const).map((chord): KeyBinding => ({
+        chord,
+        group: "navigate",
+        label: t("zoneScroll"),
+        disabled: z !== "reader",
+        inInput: true,
+        when: (event) => !isTypingTarget(event.target) || scrollableTyping(event),
+        run: () => scrollReader(chord === "PageUp" ? -1 : 1, true),
+      })),
     );
     return bindings;
   };

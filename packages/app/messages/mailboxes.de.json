@@ -550,6 +550,8 @@
     "organizerNameServer": "Dein Server",
     "handBack": "Zurückgeben",
     "removeServerMail": "Die Ordner und Nachrichten bleiben auf deinem Mailserver.",
+    "checkFreshView": "Die Prüfergebnisse erscheinen nur in dieser Ansicht.",
+    "reconnectWithSameAddress": "Um dieses Postfach wieder zu verbinden, wähle «Postfach hinzufügen» und gib dieselbe Adresse ein.",
     "lastServerCheck": "Letzte Serverprüfung",
     "mailServerCheck": "Mailserver prüfen",
     "checkServer": "Server prüfen",

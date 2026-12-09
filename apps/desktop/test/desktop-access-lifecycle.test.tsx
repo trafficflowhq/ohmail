@@ -478,41 +478,54 @@ describe("the window's lift and first paint", () => {
     expect(seen[0]).toBe("open");
   });
 
-  it("keeps a refused account locked across an engine restart while access is unanswered", async () => {
-    const { DesktopGate, LIFECYCLE_POLL_MS } = await import("../src/DesktopGate.js");
-    const { bridgeFetch } = await import("../src/bridge-fetch.js");
-    const { FIRST_PAINT_VERDICT_MS } = await import("@ohmail/app-logic/doors/wall-lift");
-    vi.useFakeTimers();
-    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-    const serving: EngineStatus = { state: "serving", mode: "cloud", mailboxId: "mbx-restart", credentialState: "ready" };
-    engineStatus = serving;
-    accessBody = { metered: true };
-    await act(async () => {
-      root.render(h(NextIntlClientProvider, {
-        locale: "en", messages: en, timeZone: "UTC",
-        children: h(ThemeProvider, { children: h(ToastHost, null, h(DesktopGate, null)) }),
-      }));
+  describe("an engine restart", () => {
+    const loadRestartGate = () => Promise.all([
+      import("../src/DesktopGate.js"),
+      import("@ohmail/app/text"),
+      import("../src/bridge-fetch.js"),
+      import("@ohmail/app-logic/doors/wall-lift"),
+    ]);
+    let restart: Awaited<ReturnType<typeof loadRestartGate>>;
+    // Transform the cold Desktop bundle before the timed restart case begins.
+    beforeEach(async () => { restart = await loadRestartGate(); }, 90_000);
+
+    it("keeps a refused account locked across an engine restart while access is unanswered", async () => {
+      const [{ DesktopGate, LIFECYCLE_POLL_MS }, { TextProvider }, { bridgeFetch }, { FIRST_PAINT_VERDICT_MS }] = restart;
+      vi.useFakeTimers();
+      const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+      const serving: EngineStatus = { state: "serving", mode: "cloud", mailboxId: "mbx-restart", credentialState: "ready" };
+      engineStatus = serving;
+      accessBody = { metered: true };
+      await act(async () => {
+        root.render(h(NextIntlClientProvider, {
+          locale: "en", messages: en, timeZone: "UTC",
+          children: h(TextProvider, {
+            locale: "en", messages: en, timeZone: "UTC",
+            children: h(ThemeProvider, { children: h(ToastHost, null, h(DesktopGate, null)) }),
+          }),
+        }));
+      });
+      await advance(1_000);
+      expect(accessReads, "the account door did not open").toBeGreaterThan(0);
+      accessStatus = 402;
+      accessBody = { error: { code: "subscription_required", details: { reason: "suspended" } } };
+      await act(async () => { expect((await bridgeFetch("/account/access")).status).toBe(402); });
+      expect(host.querySelector("main.oh-page h1")?.textContent).toBe(LOCK.suspendedTitle);
+
+      accessBody = null;
+      const readsBeforeRestart = accessReads;
+      engineStatus = { ...serving, state: "restarting" };
+      await advance(LIFECYCLE_POLL_MS);
+      expect(delivered.at(-1)).toBe("restarting");
+      engineStatus = serving;
+      await advance(1_000);
+      expect(delivered.at(-1)).toBe("serving");
+      await advance(FIRST_PAINT_VERDICT_MS + 1);
+
+      expect(accessReads, "the new engine did not ask for access").toBeGreaterThan(readsBeforeRestart);
+      expect(host.querySelector("main.oh-page h1")?.textContent).toBe(LOCK.suspendedTitle);
+      expect(host.querySelector(".fr-frame")).toBeNull();
     });
-    await advance(1_000);
-    expect(accessReads, "the account door did not open").toBeGreaterThan(0);
-    accessStatus = 402;
-    accessBody = { error: { code: "subscription_required", details: { reason: "suspended" } } };
-    await act(async () => { expect((await bridgeFetch("/account/access")).status).toBe(402); });
-    expect(host.querySelector("main.oh-page h1")?.textContent).toBe(LOCK.suspendedTitle);
-
-    accessBody = null;
-    const readsBeforeRestart = accessReads;
-    engineStatus = { ...serving, state: "restarting" };
-    await advance(LIFECYCLE_POLL_MS);
-    expect(delivered.at(-1)).toBe("restarting");
-    engineStatus = serving;
-    await advance(1_000);
-    expect(delivered.at(-1)).toBe("serving");
-    await advance(FIRST_PAINT_VERDICT_MS + 1);
-
-    expect(accessReads, "the new engine did not ask for access").toBeGreaterThan(readsBeforeRestart);
-    expect(host.querySelector("main.oh-page h1")?.textContent).toBe(LOCK.suspendedTitle);
-    expect(host.querySelector(".fr-frame")).toBeNull();
   });
 
   it("before a mailbox is named the account is asked at once and on the clock: refused is the lock's facts, offline is unreachable", async () => {
