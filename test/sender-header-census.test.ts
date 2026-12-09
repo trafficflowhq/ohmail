@@ -404,9 +404,8 @@ const RULE_NAMES = [
  */
 const CALL_SITES: Record<string, Record<string, number>> = {
   findThreadParent: { "packages/core/src/threading.ts#resolveThread": 1 },
-  // The import's fingerprint upgrade checks the full legacy identity and requires one match
-  // with the same provider-reported size and receive time. The other lookup joins Sent copies.
-  findByMessageIdHeader: { "packages/core/src/pipeline.ts#resolveExisting": 2 },
+  // Sent copies use the Sent witness. A slim copy uses the header only to decide whether to read its files.
+  findByMessageIdHeader: { "packages/core/src/pipeline.ts#resolveExisting": 1, "packages/core/src/pipeline.ts#planFromRaw": 1 },
   citesOwnWriting: { "packages/core/src/pipeline.ts#planFromRaw": 1 },
   messagesCitingOwnWriting: {
     "packages/organizer/src/screener-correspondent-retro.ts#release": 1,

@@ -1,3 +1,4 @@
+import { MAX_SECTIONS } from "../mime-sections.js";
 import type { EmailAddress } from "@ohmail/wire";
 import { classifierHeaderFacts, type ClassifierHeaderFacts } from "../classify-prompt.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
@@ -50,6 +51,7 @@ import { effectForDestination } from "../rules.js";
 // The Sent shape's single source — the stale-residue cleanup must never take a Sent row (its
 // export in imap-types.ts carries the watermark argument).
 import { userFolderExclusion } from "./imap-types.js";
+import type { ImapHistoryState, ImapHistoryStore } from "./imap-history.js";
 /* The stop's two shapes, imported rather than respelt: `BudgetStop` is what a pass REPORTS (it
    names the folder), `FolderBudgetStop` what one folder's row HOLDS (the row names it). */
 import type { BudgetStop, FolderBudgetStop, ImapConfig, LetterAsk, MailboxAdapter } from "./imap-types.js";
@@ -456,6 +458,7 @@ export interface InvitationBackfillSettled {
 
 /** Worker-facing repo: everything the pipeline needs (RepoPort + RoutingPort) plus enumeration for sync/reconcile. */
 export interface WorkerRepo extends RepoPort, RoutingPort {
+  imapHistoryStore?(accountId: string, mailboxId: string): ImapHistoryStore;
   /** Run a post-commit placement recheck on the repository's database handle. */
   undoThreadAdmissions?(accountId: string, messageId: string, rule?: RuleAdmission): Promise<number>;
 
@@ -1434,6 +1437,31 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
   /** The handle and dialect a repository speaks, for a writer outside this class (`ingest-run.ts`). */
   static handleOf(repo: DrizzleRepo): { db: Db; d: Dialect } {
     return { db: repo.db, d: repo.d };
+  }
+
+  imapHistoryStore(accountId: string, mailboxId: string): ImapHistoryStore {
+    const db = this.db as unknown as Tx;
+    const key = mailboxPass("imap_history", accountId, mailboxId);
+    const read = async (tx: Tx): Promise<ImapHistoryState | null> => {
+      const { cursor } = await readPassProgress(tx, key);
+      if (cursor === null) return null;
+      const value = JSON.parse(cursor) as ImapHistoryState;
+      if (!Number.isSafeInteger(value.cooldownUntil) || value.cooldownUntil < 0
+        || !Number.isFinite(value.rate) || value.rate < 0 || value.rate > 1
+        || !Array.isArray(value.buckets) || value.buckets.length > 32
+        || !value.buckets.every((pair) => Array.isArray(pair) && pair.length === 2
+          && pair.every((number) => Number.isSafeInteger(number) && number >= 0))) {
+        throw new Error("Stored IMAP history admission is unreadable");
+      }
+      return value;
+    };
+    return {
+      read: () => read(db),
+      update: (change) => fencedAccountWrite(db, { accountId, mailboxId, mailboxLock: "update" }, async (tx) => {
+        const cursor = JSON.stringify(change(await read(tx)));
+        if (!await writePassProgress(tx, key, { cursor })) throw new MailboxErasedError(mailboxId);
+      }),
+    };
   }
 
   async findByDedupKey(mailboxId: string, dedupKey: string): Promise<StoredMessage | null> {
@@ -2502,6 +2530,16 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       await recordWithheldForSpace(this.db, this.d, storage.accountId, messageId);
     }
     return reserved ? "stored" : "withheld";
+  }
+
+  async listStoredPartIdentity(accountId: string, messageId: string) {
+    return this.db.select({
+      partId: attachmentsTbl.partId,
+      contentSha256: attachmentsTbl.contentSha256,
+      sizeBytes: attachmentsTbl.sizeBytes,
+    }).from(attachmentsTbl)
+      .where(and(eq(attachmentsTbl.accountId, accountId), eq(attachmentsTbl.messageId, messageId)))
+      .limit(MAX_SECTIONS);
   }
 
   /** Persist attachment metadata (never bytes) in the ambient tx, {@link MESSAGE_ROWS_CHUNK} rows to a statement. */

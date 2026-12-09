@@ -28,8 +28,8 @@
  * ── WHAT THIS SCRIPT REFUSES TO WRITE ─────────────────────────────────────────────────────
  *
  * Two things: a bundle without the literals of this repository's nodemailer patch, which the
- * release builds install with npm and must apply themselves, and one whose source-comment strip
- * changed anything but comments ({@link assertSameCode}). Otherwise it builds, writes and
+ * release builds install with npm and must apply themselves, and one whose comment or whitespace
+ * removal changed the code ({@link assertSameCode}). Otherwise it builds, writes and
  * reports, and the censuses decide — a gate a person can watch fail, where the desktop engine's
  * builder refuses a bundle carrying the private half because there the refusal IS the gate.
  */
@@ -174,8 +174,31 @@ export function stripSourceComments(text) {
   return out + text.slice(at);
 }
 
+/** Remove one level of generated indentation, keeping line breaks and all literal text. */
+function stripBundleIndent(text) {
+  const pieces = [];
+  let previousEnd = 0;
+  let keptFrom = 0;
+  parse(text, {
+    ecmaVersion: "latest",
+    sourceType: "script",
+    allowHashBang: true,
+    onToken({ start, end }) {
+      let first = start;
+      while (first > previousEnd && text[first - 1] === " ") first--;
+      if (start - first >= 4 && atLineStart(text, first)) {
+        pieces.push(text.slice(keptFrom, start - 2));
+        keptFrom = start;
+      }
+      previousEnd = end;
+    },
+  });
+  pieces.push(text.slice(keptFrom));
+  return pieces.join("");
+}
+
 /**
- * Refuses a comment strip that changed anything but comments: esbuild's whitespace-minified
+ * Refuses a strip that changed any code: esbuild's whitespace-minified
  * reading of both texts must be byte-identical, and the module markers, pure annotations and
  * license block (which that reading does not see) must be unchanged.
  */
@@ -184,7 +207,7 @@ export async function assertSameCode(before, after, esbuild) {
     let i = 0;
     while (i < a.length && i < b.length && a[i] === b[i]) i++;
     const at = (x) => JSON.stringify(typeof x === "string" ? x.slice(i, i + 60) : x[i] ?? "(none)");
-    return new Error(`the comment strip changed the ${what} at ${i}: ${at(a)} became ${at(b)}; the artifact was refused.`);
+    return new Error(`the bundle cleanup changed the ${what} at ${i}: ${at(a)} became ${at(b)}; the artifact was refused.`);
   };
   const min = (s) => esbuild.transform(s, { loader: "js", minifyWhitespace: true, legalComments: "none" }).then((r) => r.code);
   const [a, b] = await Promise.all([min(before), min(after)]);
@@ -193,7 +216,7 @@ export async function assertSameCode(before, after, esbuild) {
   const ma = markers(before), mb = markers(after);
   if (ma.join("\n") !== mb.join("\n")) throw firstDiff("module markers", ma, mb);
   const pure = (s) => (s.match(/\/\*\s*[@#]__(?:PURE|NO_SIDE_EFFECTS)__\s*\*\//g) ?? []).length;
-  if (pure(before) !== pure(after)) throw new Error(`the comment strip changed the pure annotations from ${pure(before)} to ${pure(after)}; the artifact was refused.`);
+  if (pure(before) !== pure(after)) throw new Error(`the bundle cleanup changed the pure annotations from ${pure(before)} to ${pure(after)}; the artifact was refused.`);
   const legal = (s) => (s.match(/\/\*![\s\S]*?\*\//g) ?? []).join("\n");
   if (legal(before) !== legal(after)) throw firstDiff("license block", legal(before), legal(after));
 }
@@ -662,11 +685,13 @@ export async function buildPhoneEngine({ write = true, workspaceSources = false 
      a caller that censused `text` and a test that censused the file would otherwise be measuring
      two different things, and only one of them ships. */
   const built = stripBuildPaths(result.outputFiles[0].text);
-  /* The source comments go before anything is written, and only with the proof that no code
-     changed; a refusal also removes a previous build's files, as the patch refusal does. */
+  /* Remove source comments and generated indentation before writing. If the code changes,
+     refuse the bundle and remove any previous output. */
+  let withoutComments;
   let text;
   try {
-    text = stripSourceComments(built);
+    withoutComments = stripSourceComments(built);
+    text = stripBundleIndent(withoutComments);
     await assertSameCode(built, text, esbuild);
   } catch (e) {
     if (write) for (const f of [BUNDLE, TYPES, METAFILE]) rmSync(f, { force: true });
@@ -693,7 +718,8 @@ export async function buildPhoneEngine({ write = true, workspaceSources = false 
     metafile: result.metafile,
     inputs: Object.keys(result.metafile.inputs),
     text,
-    sourceCommentBytes: Buffer.byteLength(built) - Buffer.byteLength(text),
+    sourceCommentBytes: Buffer.byteLength(built) - Buffer.byteLength(withoutComments),
+    indentBytes: Buffer.byteLength(withoutComments) - Buffer.byteLength(text),
     applied,
     bundlePath: BUNDLE,
     metafilePath: METAFILE,
@@ -855,6 +881,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const ext = externalsIn(built.metafile);
   console.log(`phone engine: ${built.inputs.length} inputs, ${(built.text.length / 1024 / 1024).toFixed(2)} MiB`);
   console.log(`source comments stripped: ${built.sourceCommentBytes} bytes`);
+  console.log(`generated indentation stripped: ${built.indentBytes} bytes`);
   console.log(`substitutions applied: ${built.applied.length}`);
   console.log(`node: specifiers surviving: ${node.length}${node.length ? `\n  ${node.join("\n  ")}` : ""}`);
   console.log(`externals: ${ext.length}${ext.length ? `\n  ${ext.join("\n  ")}` : ""}`);

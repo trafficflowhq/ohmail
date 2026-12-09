@@ -82,6 +82,8 @@ export interface FakeControl {
     structure?: MimeStructure;
     /** Read out of the mailbox's own Sent folder — the stamp a real adapter puts on such a create. */
     ownAuthored?: boolean;
+    fingerprintV2?: string;
+    useFingerprintV2?: boolean;
     /** The server's INTERNALDATE, carried on the create as a real adapter does. */
     internalDate?: Date;
     /** Read out of a folder the customer made (`Change.passive`). */
@@ -790,6 +792,8 @@ export class FakeAdapterFleet {
             raw: m.raw ?? rawOf(m),
             ...(m.structure !== undefined ? { structure: m.structure } : {}),
             ...(m.ownAuthored !== undefined ? { ownAuthored: m.ownAuthored } : {}),
+            ...(m.fingerprintV2 !== undefined ? { fingerprintV2: m.fingerprintV2 } : {}),
+            ...(m.useFingerprintV2 !== undefined ? { useFingerprintV2: m.useFingerprintV2 } : {}),
             ...(m.internalDate !== undefined ? { internalDate: m.internalDate } : {}),
             ...(m.passive !== undefined ? { passive: m.passive } : {}),
             ...(m.oversizeBytes !== undefined ? { oversizeBytes: m.oversizeBytes } : {}),
