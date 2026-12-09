@@ -1559,6 +1559,87 @@ describe("editing and scheduling in Write", () => {
   const focused = (page: Page) => page.locator(":focus");
   const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
+  it("opens a compact desktop Link panel beside its toolbar button and applies with Enter", async () => {
+    await inWrite(async (page) => {
+      const editor = editorOf(page);
+      await editor.click();
+      await page.keyboard.insertText("Workshop");
+      for (const _ of "Workshop") await page.keyboard.press("Shift+ArrowLeft");
+      expect(await editor.evaluate(() => getSelection()?.toString())).toBe("Workshop");
+      const trigger = button(page, words.marks.link);
+      await trigger.click();
+      const panel = page.getByRole("dialog", { name: words.link.title, exact: true });
+      const address = panel.getByRole("textbox", { name: words.link.field });
+      const apply = panel.getByRole("button", { name: words.link.apply });
+      const anchor = (await trigger.boundingBox())!;
+      const box = (await panel.boundingBox())!;
+      expect(box.width).toBeLessThanOrEqual(400);
+      expect(Math.abs(box.x - anchor.x)).toBeLessThan(40);
+      expect(Math.abs(box.y - (anchor.y + anchor.height))).toBeLessThan(24);
+      expect(await panel.getByRole("heading").count()).toBe(0);
+      expect(await panel.evaluate((el) => el.parentElement!.querySelector("[data-dim]") === null)).toBe(true);
+      expect(Math.abs((await address.boundingBox())!.y - (await apply.boundingBox())!.y)).toBeLessThan(4);
+      expect(await address.evaluate((el) => el === document.activeElement)).toBe(true);
+      await address.fill("example.org/workshop");
+      await page.keyboard.press("Enter");
+      expect(await panel.count()).toBe(0);
+      expect(await editor.getByRole("link", { name: "Workshop", exact: true }).getAttribute("href")).toBe(
+        "https://example.org/workshop",
+      );
+      expect(await editor.evaluate((el) => el === document.activeElement)).toBe(true);
+
+      await page.keyboard.press("ArrowRight");
+      await trigger.click();
+      const remove = panel.getByRole("button", { name: words.link.remove });
+      expect(await address.inputValue()).toBe("https://example.org/workshop");
+      expect(Math.abs((await address.boundingBox())!.y - (await remove.boundingBox())!.y)).toBeLessThan(4);
+      await remove.click();
+      expect(await panel.count()).toBe(0);
+      expect(await editor.locator("a").count()).toBe(0);
+      expect(await editor.textContent()).toBe("Workshop");
+      expect(await editor.evaluate((el) => el === document.activeElement)).toBe(true);
+    });
+  });
+
+  it("keeps the text when closing the desktop Link panel with Escape or an outside click", async () => {
+    await inWrite(
+      async (page) => {
+        const german = de.write;
+        const editor = editorOf(page);
+        const panel = page.getByRole("dialog", { name: german.link.title, exact: true });
+        const address = panel.getByRole("textbox", { name: german.link.field });
+        await editor.click();
+        await page.keyboard.insertText("Werkstatt");
+        for (const _ of "Werkstatt") await page.keyboard.press("Shift+ArrowLeft");
+        expect(await editor.evaluate(() => getSelection()?.toString())).toBe("Werkstatt");
+        const selection = await editor.evaluate(() => {
+          const rect = getSelection()!.getRangeAt(0).getBoundingClientRect();
+          return { left: rect.left, bottom: rect.bottom };
+        });
+        await page.keyboard.press("ControlOrMeta+k");
+        const box = (await panel.boundingBox())!;
+        expect(box.width).toBeLessThanOrEqual(400);
+        expect(Math.abs(box.x - selection.left)).toBeLessThan(100);
+        expect(Math.abs(box.y - selection.bottom)).toBeLessThan(30);
+        await address.fill("example.org/workshop");
+        await page.keyboard.press("Escape");
+        expect(await panel.count()).toBe(0);
+        expect(await editor.textContent()).toBe("Werkstatt");
+        expect(await editor.locator("a").count()).toBe(0);
+        expect(await editor.evaluate((el) => el === document.activeElement)).toBe(true);
+        expect(await editor.evaluate(() => getSelection()!.toString())).toBe("Werkstatt");
+
+        await page.keyboard.press("ControlOrMeta+k");
+        await address.waitFor();
+        await page.mouse.click(box.x - 16, box.y + 10);
+        expect(await panel.count()).toBe(0);
+        expect(await editor.textContent()).toBe("Werkstatt");
+        expect(await editor.evaluate((el) => el === document.activeElement)).toBe(true);
+      },
+      { query: "&lang=de" },
+    );
+  });
+
   async function writeLinkLabel(page: Page) {
     await editorOf(page).click();
     await page.keyboard.insertText("Read the workshop");

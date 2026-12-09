@@ -36,6 +36,8 @@ export interface EditorMarks {
 
 export interface EditorLink {
   readonly href: string | null;
+  /** The selection's position for a link opened from the keyboard. */
+  readonly anchor: HTMLElement | { x: number; y: number };
   set(href: string | null): "ok" | "refused";
   restore(): void;
 }
