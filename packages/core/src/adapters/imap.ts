@@ -6678,8 +6678,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         }
         // Advancing the live watermark cannot also acknowledge the older UIDs. Give the held
         // history its own cursor so it stays metered after the membership cache is gone.
-        const nextUnpagedWatermark = unpagedExchange && liveEpoch.known && mailboxHigh >= savedWatermark
-          && ((createArrivalFrom !== undefined && !arrivalsTruncated) || (savedWatermark === 0 && waitingForBytes))
+        const nextUnpagedWatermark = unpagedExchange && liveEpoch.known
+          && Number.isSafeInteger(mailboxHigh) && mailboxHigh >= Math.max(1, savedWatermark)
+          && (savedWatermark === 0 || (createArrivalFrom !== undefined && !arrivalsTruncated))
           ? mailboxHigh : undefined;
         const scanNextUid = !windowed ? (nextUnpagedWatermark !== undefined && historyTruncated ? 1 : undefined)
           : !historyDone && windowHeld ? heldFrom : moreWindows ? nextHistoryFrom : scanResetAfter === undefined ? 0 : undefined;
@@ -6689,7 +6690,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         // very end of the sweep. Above the highest stored letter, the gap is read as arrivals on the
         // next passes while the sweep goes on below it, including in Sent.
         let firstWatermark = mailboxHigh;
-        const canPublishFirstWatermark = !windowHeld || gmail || (exchangeBackfill && waitingForBytes);
+        const canPublishFirstWatermark = !windowHeld || gmail || providerPolicy?.provider === "exchange";
         if (windowed && savedWatermark === 0 && canPublishFirstWatermark && moreWindows && sameWindowEpoch) {
           readingLocators = true;
           const stored = await this.highestKnownUid(windows, prev.known, folder, String(curUidValidity), throughUid + 1, mailboxHigh - 1);

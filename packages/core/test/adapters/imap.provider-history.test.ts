@@ -935,35 +935,44 @@ describe("arrivals during a held history sweep", () => {
       cursor = apply(cursor, first);
       sent.push(1001);
       const second = await f.adapter.changesSince(cursor, asked);
-      expect(second.creates).toHaveLength(25);
-      expect(second.creates.filter(({ locator }) => locator.folder === "Sent").map(uid)).toContain(1001);
+      expect(second.creates.filter((change) => change.locator.folder !== "Sent" || uid(change) < 1001))
+        .toHaveLength(25);
+      expect(second.creates.filter((change) => change.locator.folder === "Sent" && uid(change) >= 1001).map(uid))
+        .toEqual([1001]);
     } finally { await f.adapter.close(); }
   });
 
-  it("publishes an arrival watermark after reading the first Exchange history window", async () => {
+  it("publishes a live watermark while the first Exchange history window is still open", async () => {
     const uids = Array.from({ length: 1200 }, (_, index) => index + 1);
     const f = fixture({ INBOX: uids });
     const ledger = f.adapter as unknown as { importBudgetWindow: { startedAt: number; used: number } };
     ledger.importBudgetWindow = { startedAt: f.now(), used: HISTORY_DAILY_BYTES };
-    const stored = uids.slice(149).map(known);
+    const stored = uids.slice(299).map(known);
     uids.push(1201);
     const cursor = historyCursor(1202, stored, 1, 0);
     await f.adapter.connect();
     try {
       const first = await f.adapter.changesSince(cursor, asked);
-      expect(first.creates.map(uid).sort((a, b) => a - b)).toEqual(uids.slice(0, 149));
+      expect(first.creates).toHaveLength(asked.messages);
+      expect(first.creates.every((change) => uid(change) <= 299)).toBe(true);
       expect(first.historyRetryAt).toBeUndefined();
-      expect(first.newCursor.folders.INBOX?.scanNextUid).toBe(513);
-      expect(first.newCursor.folders.INBOX?.uidNext).toBe(1201);
-      const second = await f.adapter.changesSince(historyCursor(1202, [...stored, ...first.creates.map((change) => known(uid(change)))], 513, 1201), asked);
-      expect(second.creates.map(uid)).toEqual([1201]);
+      const firstState = first.newCursor.folders.INBOX!;
+      expect(firstState.scanNextUid).toBe(1);
+      const settled = [...stored, ...first.creates.map((change) => known(uid(change)))];
+      const second = await f.adapter.changesSince(
+        historyCursor(1202, settled, firstState.scanNextUid, firstState.uidNext), asked,
+      );
+      expect(uid(second.creates[0]!)).toBe(1201);
+      expect(firstState.uidNext).toBe(1201);
+      expect([...first.creates, ...second.creates.slice(1)].map(uid).sort((a, b) => a - b))
+        .toEqual(uids.slice(0, 299));
       expect(second.newCursor.folders.INBOX?.uidNext).toBe(1202);
-      expect(second.newCursor.folders.INBOX?.scanNextUid).toBe(1025);
+      expect(second.newCursor.folders.INBOX?.scanNextUid).toBe(513);
       expect(ledger.importBudgetWindow.used).toBe(HISTORY_DAILY_BYTES);
     } finally { await f.adapter.close(); }
   });
 
-  it("imports a new arrival during an Exchange backfill that began without a cursor", async () => {
+  it("imports a new arrival on the next Exchange turn when the backfill began without a cursor", async () => {
     const uids = Array.from({ length: 1200 }, (_, index) => index + 1);
     const f = fixture({ INBOX: uids });
     const ledger = f.adapter as unknown as { importBudgetWindow: { startedAt: number; used: number } };
@@ -975,17 +984,31 @@ describe("arrivals during a held history sweep", () => {
       expect(first.creates).toHaveLength(asked.messages);
       expect(first.historyRetryAt).toBeUndefined();
       uids.push(1201);
-      const imported = new Set(first.creates.map(uid));
-      let continued = apply(cursor, first);
-      for (let turn = 0; turn < 6; turn++) {
-        const next = await f.adapter.changesSince(continued, asked);
-        expect(next.historyRetryAt).toBeUndefined();
-        expect(next.creates.every((change) => !imported.has(uid(change)))).toBe(true);
-        next.creates.forEach((change) => imported.add(uid(change)));
-        continued = apply(continued, next);
-      }
-      expect([...imported].sort((a, b) => a - b)).toEqual(uids);
-      expect(continued.folders.INBOX).toMatchObject({ uidValidity: "17", uidNext: 1202 });
+      const next = await f.adapter.changesSince(apply(cursor, first), asked);
+      expect(uid(next.creates[0]!)).toBe(1201);
+      expect(next.creates).toHaveLength(asked.messages);
+      expect(first.newCursor.folders.INBOX).toMatchObject({ uidValidity: "17", uidNext: 1201, scanNextUid: 1 });
+      expect(next.newCursor.folders.INBOX).toMatchObject({ uidValidity: "17", uidNext: 1202, scanNextUid: 1 });
+      expect(next.hasBacklog).toBe(true);
+    } finally { await f.adapter.close(); }
+  });
+
+  it("imports a new Exchange arrival on the next turn with thousands of older messages pending", async () => {
+    const uids = Array.from({ length: 3000 }, (_, index) => index + 1);
+    const f = fixture({ INBOX: uids });
+    await f.adapter.connect();
+    try {
+      const first = await f.adapter.changesSince(historyCursor(3001, [], 1, 0), asked);
+      expect(first.creates).toHaveLength(asked.messages);
+      const firstState = first.newCursor.folders.INBOX!;
+      expect(firstState.scanNextUid).toBe(1);
+      uids.push(3001);
+      const cursor = historyCursor(3002, first.creates.map((change) => known(uid(change))), firstState.scanNextUid, firstState.uidNext);
+      const next = await f.adapter.changesSince(cursor, asked);
+      expect(uid(next.creates[0]!)).toBe(3001);
+      expect(firstState.uidNext).toBe(3001);
+      expect(next.newCursor.folders.INBOX).toMatchObject({ uidNext: 3002, scanNextUid: 1 });
+      expect(next.hasBacklog).toBe(true);
     } finally { await f.adapter.close(); }
   });
 
