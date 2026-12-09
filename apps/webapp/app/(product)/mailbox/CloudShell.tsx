@@ -10,6 +10,7 @@ import { mirrorOwnerOf, reviveStandingDown } from "@ohmail/app-logic/session/syn
 import { isCalendarFragment, routeOf, type AnyPlaceId } from "@ohmail/app/frame";
 import { useLocalCopyPending } from "@ohmail/app-logic/engine/context";
 import { wakeProofHolds } from "../../shell/notification-settings";
+import { LinkWarningPathContext } from "@ohmail/letter-body/link-warning";
 import { MailFrame, useBrowserMail } from "../../shell/browser-mail";
 import { MailboxOpening } from "./MailboxOpening";
 import { EngineProvider, useEngine, useResolvedDemoMode, useResolvedDemoModeFrom } from "../../shell/engine";
@@ -442,7 +443,11 @@ function SignedInFrame({ words }: { words: WebWords }) {
     const { place, stage } = routeOf(fragment);
     if (stage === null && LOCAL_LISTS.has(place)) return <MailboxOpening network={false} />;
   }
-  return <MailFrame host={host} />;
+  return (
+    <LinkWarningPathContext.Provider value="/link-warning">
+      <MailFrame host={host} />
+    </LinkWarningPathContext.Provider>
+  );
 }
 
 const noSubscription = () => () => {};
