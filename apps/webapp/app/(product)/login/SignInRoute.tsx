@@ -49,10 +49,7 @@ export function SignInRoute({ publicSignup = false, next = null, handoff = null,
     begin: () => c.submitPassword(PRESS),
     passkey: c.finishWithPasskey,
     finish: () => c.finishWithCode(PRESS),
-    use: (factor) => {
-      c.setMethod(METHOD_OF[factor]);
-      c.setCode("");
-    },
+    use: (factor) => c.setMethod(METHOD_OF[factor]),
     restart: c.restart,
     join: { href: "/join" },
     forgotPassword: { href: "/forgot-password" },

@@ -29,8 +29,15 @@ const FACTOR_WORD: Readonly<Record<SignInFactor, string>> = {
 type Ongoing = Exclude<SignInDoor["state"], { at: "unavailable" }>;
 type Refusal = readonly [string] | readonly [string, string] | undefined;
 
-function refusalWords(refusal: SignInRefusal, login: Text): string {
-  return refusal.word === "said" ? refusal.said : login(SIGN_IN_REFUSAL_SAID[refusal.word]);
+/**
+ * A refused code is said for the factor on screen: an authenticator's code is disposable, so the screen points at
+ * the newest one; a recovery code is a saved list whose entries each work once, so the screen says the entry is
+ * spent and points at another one from the list.
+ */
+function refusalWords(refusal: SignInRefusal, login: Text, factor: SignInFactor | null): string {
+  if (refusal.word === "said") return refusal.said;
+  if (refusal.word === "bad_code" && factor === "recovery") return login("badRecovery");
+  return login(SIGN_IN_REFUSAL_SAID[refusal.word]);
 }
 
 export function SignInPage({ door }: { door: SignInDoor | None }): ReactNode {
@@ -56,9 +63,12 @@ export function SignInPage({ door }: { door: SignInDoor | None }): ReactNode {
   const reason = why === null ? null : resume(REASON_SAID[why]);
   const reused = why === "reused";
   const previousRefusal = door.pending.said ?? (reused ? reason : null);
-  const said = [previousRefusal, state.refusal === null ? null : refusalWords(state.refusal, login)].filter(
-    (s): s is string => s !== null,
-  );
+  const said = [
+    previousRefusal,
+    state.refusal === null
+      ? null
+      : refusalWords(state.refusal, login, state.at === "factor" ? state.factor : null),
+  ].filter((s): s is string => s !== null);
   const refusal: Refusal =
     said.length === 0 ? undefined : said.length === 1 ? [said[0]!] : [said[0]!, said[1]!];
   return state.at === "password" ? (

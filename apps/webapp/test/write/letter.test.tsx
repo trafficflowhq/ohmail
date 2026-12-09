@@ -151,7 +151,7 @@ describe("the new letter", () => {
     await rounds(4);
     expect(richText().getText()).toBe("Words worth keeping.");
     fireEvent.click(screen.getByRole("button", { name: "Emoji" }));
-    fireEvent.click(screen.getByRole("button", { name: "smile" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: W.marks.emojiNames.smile }));
     expect(richText().getText()).toContain("\u{1F642}");
 
     await unmountWritings();

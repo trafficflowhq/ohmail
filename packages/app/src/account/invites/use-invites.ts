@@ -80,10 +80,10 @@ export function useInvites(door: InvitesDoor): InvitesModel {
         const made = next.state.made;
         void door.copy(made.link).then(
           (took) => {
-            if (held.current.made?.id === made.id) step({ kind: "copied", took });
+            if (held.current.made === made) step({ kind: "copied", took });
           },
           () => {
-            if (held.current.made?.id === made.id) step({ kind: "copied", took: false });
+            if (held.current.made === made) step({ kind: "copied", took: false });
           },
         );
         void read(send);

@@ -71,6 +71,7 @@ type Acts = Record<(typeof ACTS)[number], ReturnType<typeof vi.fn>>;
 
 interface Over {
   signedIn?: boolean;
+  chooseMailbox?: boolean;
   note?: JoinDoor["note"];
   stations?: readonly JoinStation[];
   invited?: boolean;
@@ -133,7 +134,8 @@ function Harness({ state, acts, o }: { state: JoinState; acts: Acts; o: Over }) 
     waitlist: WAYS.waitlist,
     demo: o.demo === false ? NONE : WAYS.demo,
     slots: {
-      mailbox: (page) => page(<form aria-label="the connect form">connect form</form>, () => {}),
+      mailbox: (page) =>
+        page(<form aria-label="the connect form">connect form</form>, o.chooseMailbox ? null : () => {}),
       authenticatorQr: () => <svg role="img" aria-label={J.totpQrAria} />,
     },
   };
@@ -675,12 +677,17 @@ it("offers ordinary sign-in before an account session and recovery after expiry"
     { at: "done", mailbox: null, decisionAhead: true },
   ];
   for (const state of active) {
-    draw(state, { signedIn: true });
+    draw(state, { signedIn: true, chooseMailbox: true });
     expect(screen.queryByRole("link", { name: J.signIn }), state.at).toBeNull();
     cleanup();
   }
   draw({ at: "expired", said: J.expiredOpen });
   expect(link(J.signIn).getAttribute("href")).toBe("/login?next=join");
+});
+
+it("keeps the sign-in link on the mailbox credential form with a setup session", () => {
+  draw({ at: "mailbox" }, { signedIn: true });
+  expect(link(J.signIn).getAttribute("href")).toBe("/login");
 });
 
 describe("the pages around the steps", () => {

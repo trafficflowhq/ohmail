@@ -85,3 +85,13 @@ export function layoutPlan(w: WindowFacts, preference?: Appearance["layout"]): L
     return { ...common, device: "fold", pose: "land", rail: "icons", columns: 2, handles: false };
   return { ...common, device: "desktop", pose: null, rail: "words", columns: 2, handles: true };
 }
+
+export function detachedLayout(plan: LayoutPlan): LayoutPlan {
+  return {
+    ...plan,
+    device: plan.device === "phone" ? "phone" : "desktop",
+    handles: false,
+    columns: 1,
+    ribbon: undefined,
+  };
+}

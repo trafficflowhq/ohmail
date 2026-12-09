@@ -356,7 +356,8 @@ export function ThemeProvider({
   // null = not yet hydrated: render with the deterministic default and do
   // NOT touch <html> — the themeInitScript stamp stays in charge until the
   // stored preference has been adopted post-mount.
-  const [stored, setStored] = useState<ThemePreference | null>(null);
+  const [choice, setChoice] = useState<{ preference: ThemePreference; persist: boolean } | null>(null);
+  const stored = choice?.preference ?? null;
   const [system, setSystem] = useState<ResolvedTheme>("light");
   /* What the host's source says, or null for "it cannot say" — which is also the pre-adoption
      state, so the first client render still matches the server's. A ref beside the state
@@ -391,10 +392,13 @@ export function ThemeProvider({
   // Post-mount adoption: persisted preference + the real OS theme.
   // Declared first so the stamp effect below runs with the adopted value.
   useEffect(() => {
-    setStored((current) => {
-      if (current !== null) return current; // a click beat us to it — user wins
-      return (storageKey ? readStored(doorRef.current, storageKey) : null) ?? defaultPreference;
-    });
+    setChoice(
+      (current) =>
+        current ?? {
+          preference: (storageKey ? readStored(doorRef.current, storageKey) : null) ?? defaultPreference,
+          persist: true,
+        },
+    );
     setSystem(systemTheme());
   }, [storageKey, defaultPreference]);
 
@@ -461,10 +465,12 @@ export function ThemeProvider({
       if (stored === "system") delete root.dataset.theme;
       else root.dataset.theme = stored;
     });
-    // The door answers "lost" for a blocked jar and raises the host's own notice; the in-memory
-    // preference still applies, which is what makes the degradation honest rather than silent.
-    if (storageKey) doorRef.current.set(storageKey, stored);
-  }, [stored, storageKey]);
+  }, [stored]);
+
+  useEffect(() => {
+    // A blocked jar can report a lost write while the in-memory choice still applies.
+    if (storageKey && choice?.persist) doorRef.current.set(storageKey, choice.preference);
+  }, [choice, storageKey]);
 
   /* ARM THE CROSSFADE ONE FRAME AFTER MOUNT — declared AFTER the stamp effect and deferred to
      the next frame, so both boot stamps (the pre-paint init script and the adoption above) have
@@ -478,6 +484,18 @@ export function ThemeProvider({
     const id = setTimeout(() => armSchemeTransitions(), 0);
     return () => clearTimeout(id);
   }, []);
+
+  // The notification can arrive after another write. Adopt the jar's current choice without echoing it.
+  useEffect(() => {
+    if (typeof window === "undefined" || persistence !== "door" || !storageKey) return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== storageKey || !isPreference(event.newValue)) return;
+      const current = readStored(doorRef.current, storageKey);
+      if (current !== null) setChoice({ preference: current, persist: false });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [persistence, storageKey]);
 
   // Track the OS preference while in system mode.
   useEffect(() => {
@@ -544,11 +562,15 @@ export function ThemeProvider({
     else delete root.dataset.layout;
   }, [faces, layoutPin, layout]);
 
-  const setTheme = useCallback((p: ThemePreference) => setStored(p), []);
+  const setTheme = useCallback((preference: ThemePreference) => setChoice({ preference, persist: true }), []);
   const cycle = useCallback(() => {
-    setStored((prev) =>
-      nextSchemePreference(prev ?? defaultPreference, sourceRef.current?.get() ?? systemTheme()),
-    );
+    setChoice((prev) => ({
+      preference: nextSchemePreference(
+        prev?.preference ?? defaultPreference,
+        sourceRef.current?.get() ?? systemTheme(),
+      ),
+      persist: true,
+    }));
   }, [defaultPreference]);
 
   const setFace = useCallback(

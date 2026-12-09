@@ -4,6 +4,7 @@
  * screen and hands it down; what a shell stands above every pane wraps all of this.
  */
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
+import { KeymapContext } from "@ohmail/app-logic/keys";
 import { ConsentContext, type ConsentRow } from "@ohmail/app-logic/consent";
 import {
   useCallback,
@@ -153,6 +154,7 @@ function RailDrawer({
   children: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
+  const keymap = useContext(KeymapContext);
   const preview = useRailGesture(frame, panel, enabled, open, toggle);
   return (
     <Overlay
@@ -160,6 +162,7 @@ function RailDrawer({
       preview={preview}
       panelRef={panel}
       onClose={() => toggle(false)}
+      onKey={(event) => keymap?.dispatchInModal(event.nativeEvent) ?? false}
       label={label}
       place="start"
       className={preview ? `${RAIL_SHEET} fr-rail-preview` : RAIL_SHEET}

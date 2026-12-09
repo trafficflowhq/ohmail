@@ -472,6 +472,8 @@ interface ComposeRestoreNotice {
   available: () => boolean;
   draftId: () => string | null;
   savedIn?: (row: EngineDraft) => boolean;
+  /** The subject of the letter this notice offers, so its sentence can name it; undefined: not known. */
+  subject?: () => string | null;
   show: (visible: boolean) => void;
 }
 
@@ -947,10 +949,21 @@ export function useShellCompose({
   const releaseRecoveredRef = useRef<() => void>(() => {});
   /** The restore below has been applied and committed: a door may read the form now. */
   const [composerReady, setComposerReady] = useState(false);
-  const [restoreClosedCompose, setRestoreClosedCompose] = useState<(() => void) | undefined>();
-  const [adoptedRestore, setAdoptedRestore] = useState<{ restore: () => void; until: number }>();
+  const [restoreClosedCompose, setRestoreClosedCompose] = useState<
+    { restore: () => void; subject: string | null } | undefined
+  >();
+  const [adoptedRestore, setAdoptedRestore] = useState<{
+    restore: () => void;
+    until: number;
+    subject: string | null;
+  }>();
   const adoptedNotice = useRef<{ signal: AbortSignal; shown: boolean } | null>(null);
-  const adoptedSentence = t("compose.recoveredFromClosedTab");
+  /** The offer's sentence names the letter it holds, so two tabs' offers are not the same words. */
+  const restoreSentence = (subject: string | null): string =>
+    subject ? t("compose.recoveredFromClosedTabNamed", { subject }) : t("compose.recoveredFromClosedTab");
+  const adoptedSentence = adoptedRestore
+    ? restoreSentence(adoptedRestore.subject)
+    : t("compose.recoveredFromClosedTab");
   const adoptedAction = t("compose.restoreDraft");
   useEffect(() => {
     if (!adoptedRestore) return;
@@ -965,6 +978,7 @@ export function useShellCompose({
     const notice = adoptedNotice.current;
     if (!notice || !adoptedRestore || adoptedRestore.until <= Date.now()) return;
     toast(adoptedSentence, {
+      multiline: true,
       action: adoptedAction,
       signal: notice.signal,
       updateAction: notice.shown,
@@ -1066,7 +1080,10 @@ export function useShellCompose({
       };
       restoreOffer = {
         ...candidate,
-        show: (visible) => setRestoreClosedCompose(() => (visible ? restore : undefined)),
+        show: (visible) =>
+          setRestoreClosedCompose(() =>
+            visible ? { restore, subject: candidate.subject?.() ?? null } : undefined,
+          ),
       };
       reconcile();
     };
@@ -1095,12 +1112,16 @@ export function useShellCompose({
             recoveredCopyOpen.current = true;
             go("compose");
           };
+          const subject = saved.subject || null;
           restoreOffer = {
             available,
             draftId: () => readComposeRow(scope),
+            subject: () => subject,
             show: (visible) => {
               const until = Date.now() + UNDO_MS;
-              setAdoptedRestore((current) => (visible ? (current ?? { restore, until }) : undefined));
+              setAdoptedRestore((current) =>
+                visible ? (current ?? { restore, until, subject }) : undefined,
+              );
             },
           };
           reconcile();

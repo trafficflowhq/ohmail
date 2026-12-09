@@ -25,7 +25,8 @@ function moveEmoji(event: KeyboardEvent<HTMLDivElement>): boolean {
 
 /** Both editors insert through their existing caret and undo path. */
 export function useEmoji(handle: EditorHandle | null, locked: boolean) {
-  const label = useText("write")("marks.emoji");
+  const text = useText("write");
+  const label = text("marks.emoji");
   const [picker, setPicker] = useState<{ anchor: HTMLElement; keyboard: boolean } | null>(null);
   const open = picker !== null && handle !== null && !locked;
   const close = () => setPicker(null);
@@ -65,7 +66,7 @@ export function useEmoji(handle: EditorHandle | null, locked: boolean) {
               role="menuitem"
               tabIndex={-1}
               key={name}
-              aria-label={name.replace(/_/g, " ")}
+              aria-label={text(`marks.emojiNames.${name}`)}
               title={`:${name}:`}
               onClick={() => {
                 close();

@@ -413,7 +413,7 @@
       "screenOutPlusUnsub": "Aussortieren + abmelden",
       "pendingNamedShort": "{name} sortiert ein",
       "pendingUnknownShort": "Wer dieses Postfach organisiert, sortiert ein",
-      "screenedOn": "Aussortiert am {date}",
+      "screenedOn": "{band, select, clock {Aussortiert um {date}} other {Aussortiert am {date}}}",
       "unsubscribed": "Abgemeldet",
       "windowNotice": {
         "title": "Alle Absender im Screener-Ordner werden angezeigt",

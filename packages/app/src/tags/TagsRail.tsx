@@ -32,10 +32,13 @@ export function TagsRail() {
   const allTags = tags.map(({ tag }) => tag);
   const [open, setOpen] = usePersistedFlag(UI_KEYS.tagsOpen, false);
   const rail = useText("rail");
-  const row = useText("ohbox");
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const [editing, setEditing] = useState(false);
   const at = route.place === "tags" ? route.sub : null;
+  const toggle = () => {
+    setOpen(!open);
+    setEditing(false);
+  };
   return (
     <>
       <RailEntry
@@ -44,10 +47,7 @@ export function TagsRail() {
         none={tags.length === 0 ? rail("tagEmpty") : undefined}
         current={!open && route.place === "tags"}
         currentMark={route.place === "tags" && at === null}
-        onPress={() => {
-          setOpen(!open);
-          setEditing(false);
-        }}
+        onPress={toggle}
         onMenu={(at, anchor) => setMenu({ at, anchor })}
       >
         {t("title")}
@@ -59,9 +59,9 @@ export function TagsRail() {
           onClose={() => setMenu(null)}
           items={[
             {
-              label: row("row.open"),
+              label: open ? rail("tagClose") : rail("tagOpen"),
               icon: "tags",
-              onPress: () => setOpen(true),
+              onPress: toggle,
             },
             {
               label: rail("tagNew"),
@@ -161,7 +161,7 @@ function TagEntry({
         hue={tagHue(tag.hue)}
         count={count > 0 ? String(count) : undefined}
         current={current}
-        title={count > 0 ? rail("tagTitle", { count }) : tag.name}
+        title={count > 0 ? rail("tagTitle", { name: tag.name, count }) : tag.name}
         onPress={go}
         onMenu={(at, anchor) => setMenu({ at, anchor })}
       >

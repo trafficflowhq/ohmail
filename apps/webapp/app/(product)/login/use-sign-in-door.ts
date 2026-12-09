@@ -457,7 +457,9 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
   };
 
   const chooseMethod = (next: Method) => {
+    if (busy || next === method) return;
     setMethod(next);
+    setCode("");
     setRefusal((current) =>
       current?.word === "bad_code" || current?.word === "bad_recovery" || current?.word === "bad_passkey"
         ? null

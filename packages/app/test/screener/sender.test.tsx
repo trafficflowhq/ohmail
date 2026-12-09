@@ -644,6 +644,28 @@ describe("the senders kept out", () => {
     expect(back).toEqual(["waiting spam1", "ohbox spam1", "reads spam1", "receipts spam1"]);
   });
 
+  it("in German a screened sender marked today reads Aussortiert um that hour", () => {
+    const today = {
+      ...(sender("zed", "Zed Oak") as object),
+      segment: "screened",
+      screenedOn: "11:40 PM",
+      screenedOnBand: "clock",
+    };
+    mountPlace(modelOf(asked, { screenedOut: [today] as never }), { at: "#/screener/screened", lang: "de" });
+    const column = screen.getByRole("region", { name: "Lesen" });
+    expect(column.textContent).toContain("Aussortiert um 11:40 PM");
+    expect(column.textContent).not.toContain("Aussortiert am 11:40 PM");
+  });
+
+  it("in German a screened sender marked on a calendar day keeps am", () => {
+    const earlier = { ...(sender("zed", "Zed Oak") as object), segment: "screened", screenedOn: "2 Aug" };
+    mountPlace(modelOf(asked, { screenedOut: [earlier] as never }), {
+      at: "#/screener/screened",
+      lang: "de",
+    });
+    expect(screen.getByRole("region", { name: "Lesen" }).textContent).toContain("Aussortiert am 2 Aug");
+  });
+
   it("an install that may not move this mailbox's mail draws no verb there", () => {
     const role = {
       mode: "blocked",
