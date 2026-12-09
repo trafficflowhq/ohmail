@@ -397,11 +397,11 @@ export type PhoneClaim =
   | { k: "blocked"; reason: GateBlock; holding: boolean };
 
 /** The gate's refusals a person fixes outside ohmail: on the mail server (`_meta`, room), or the phone's clock. */
-export type GateBlock = "meta_folder_full" | "meta_undeletable" | "mailbox_full" | "clock_off";
+export type GateBlock = "organizer_folders_unavailable" | "meta_folder_full" | "meta_undeletable" | "mailbox_full" | "clock_off";
 
 /** The engine's `unreadableReason` when it is one of those, else `null`. */
 export function gateBlockOf(reason: unknown): GateBlock | null {
-  return reason === "meta_folder_full" || reason === "meta_undeletable" || reason === "mailbox_full" || reason === "clock_off"
+  return reason === "organizer_folders_unavailable" || reason === "meta_folder_full" || reason === "meta_undeletable" || reason === "mailbox_full" || reason === "clock_off"
     ? reason : null;
 }
 
@@ -444,6 +444,7 @@ function settingsBlockedLine(code: string | null): string {
 
 /** The desktop row's sentence for the gate's named refusals. */
 export function metaBlockedLine(reason: GateBlock): string {
+  if (reason === "organizer_folders_unavailable") return Copy.phoneStateOrganizerFoldersUnavailable;
   return reason === "meta_folder_full" ? Copy.phoneStateMetaFolderFull
     : reason === "meta_undeletable" ? Copy.phoneStateMetaUndeletable
       : reason === "mailbox_full" ? Copy.phoneStateMailboxFull : Copy.phoneStateClockOff;
@@ -812,10 +813,11 @@ export function claimNoteLine(
  * and rendered each on its own, so the two could both be standing at once over one card.
  */
 export type PressSaid = "startRefused" | "startUnreadable" | "startMetaFolderFull" | "startMetaUndeletable"
-  | "startMailboxFull" | "startClockOff" | "startHeldConsented" | "startHeldReturns" | "stopRefused" | null;
+  | "startOrganizerFoldersUnavailable" | "startMailboxFull" | "startClockOff" | "startHeldConsented" | "startHeldReturns" | "stopRefused" | null;
 
 /** What a START press answered, as the line beside the verb records it; `null` owes no sentence. */
 export function pressSaidOf(outcome: string): PressSaid {
+  if (outcome === "organizer_folders_unavailable") return "startOrganizerFoldersUnavailable";
   return outcome === "refused" ? "startRefused"
     : outcome === "unreadable" ? "startUnreadable"
       : outcome === "meta_folder_full" ? "startMetaFolderFull"
@@ -859,6 +861,9 @@ export function pressSaidLine(said: PressSaid, claim: PhoneClaim): string | null
   }
   /* A press refused over a `_meta` the gate cannot read says the desktop row's sentence — once: a
      chip already saying it needs no second copy beside it. */
+  if (said === "startOrganizerFoldersUnavailable") {
+    return claim.k === "blocked" ? null : metaBlockedLine("organizer_folders_unavailable");
+  }
   if (said === "startMetaFolderFull" || said === "startMetaUndeletable" || said === "startMailboxFull" || said === "startClockOff") {
     return claim.k === "blocked" ? null : metaBlockedLine(said === "startMetaFolderFull" ? "meta_folder_full"
       : said === "startMetaUndeletable" ? "meta_undeletable" : said === "startMailboxFull" ? "mailbox_full" : "clock_off");

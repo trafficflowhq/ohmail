@@ -241,11 +241,12 @@ export type ClaimHereOutcome =
    */
   | "unreadable"
   /**
-   * THE GATE CANNOT READ `ohmail/_meta` FOR A NAMED REASON — too full to read, or a server that
-   * keeps refusing our deletes. Nothing was written; the caller says the desktop row's sentence.
+   * THE GATE CANNOT USE `ohmail/_meta` OR THE FILING FOLDERS FOR A NAMED REASON.
+   * The caller says the desktop row's sentence even if the press already recorded consent.
    */
   | "meta_folder_full"
   | "meta_undeletable"
+  | "organizer_folders_unavailable"
   /** The mailbox is at its quota on the mail server, so the gate's claim was refused for room. */
   | "mailbox_full"
   /** The gate refused this phone's clock as too far from the server's (`LeaseClockSkewError`). */
@@ -254,7 +255,11 @@ export type ClaimHereOutcome =
   | "refused";
 
 /** The lease refusals a person can act on, which the door answers under their own codes. */
-const NAMED_META_BLOCKS: ReadonlySet<string> = new Set(["meta_folder_full", "meta_undeletable", "mailbox_full", "clock_off"]);
+const NAMED_META_BLOCKS = ["meta_folder_full", "meta_undeletable", "mailbox_full", "clock_off", "organizer_folders_unavailable"] as const;
+
+function namedMetaBlockOf(reason: unknown): typeof NAMED_META_BLOCKS[number] | undefined {
+  return NAMED_META_BLOCKS.find((code) => code === reason);
+}
 
 /** A consent press's body, read once by the door: see `readOrganizePress`. */
 interface OrganizePress {
@@ -1619,10 +1624,12 @@ async function composePhoneEngine(
    *  looking for a machine that may not exist. */
   const unreadableResponse = (op?: string | null): Response => new Response(
     JSON.stringify({
-      error: NAMED_META_BLOCKS.has(op ?? "")
+      error: namedMetaBlockOf(op) !== undefined
         ? {
           code: op,
-          message: op === "clock_off"
+          message: op === "organizer_folders_unavailable"
+            ? "the mail server refused an organizer folder; mail still syncs"
+            : op === "clock_off"
             ? "this phone's clock is too far from the mail server's to organize this mailbox"
             : op === "mailbox_full" ? "the mailbox on this mail server is full"
               : "the claim folder on this mail server cannot be read until it is fixed there",
@@ -1739,13 +1746,14 @@ async function composePhoneEngine(
     /* A GATE THIS ENGINE SAW REFUSED FOR A NAMED REASON refuses the press under that reason: a
        consent written now would organize nothing, and the press would be a silent no-op. */
     const gated = sidecar.organizerStates()[mailboxId];
-    if (gated !== undefined && !gated.organizing && NAMED_META_BLOCKS.has(gated.unreadableReason ?? "")) {
+    const blocked = gated?.organizing === false ? namedMetaBlockOf(gated.unreadableReason) : undefined;
+    if (blocked !== undefined) {
       log("organizer_consent_lease_read_failed", {
-        mailboxId, op: gated.unreadableReason,
+        mailboxId, op: blocked,
         reason: "this engine's own gate refused the claim folder for a reason the person must fix "
           + "on the mail server or the clock, so no consent was recorded; the press is answered with that reason",
       });
-      return unreadableResponse(gated.unreadableReason);
+      return unreadableResponse(blocked);
     }
     let fromRow: RowHolderAnswer;
     try {
@@ -2264,9 +2272,7 @@ async function composePhoneEngine(
         () => ({ error: undefined }),
       );
       if (body.error?.code === "organizer_unreadable") return "unreadable";
-      const code = body.error?.code;
-      if (code === "meta_folder_full" || code === "meta_undeletable" || code === "mailbox_full" || code === "clock_off") return code;
-      return "refused";
+      return namedMetaBlockOf(body.error?.code) ?? "refused";
     }
     /* ── THE LOCAL DOOR ANSWERS 200 FOR EVERY OUTCOME, so the OUTCOME is what is read ────────
      *
@@ -2355,6 +2361,8 @@ async function composePhoneEngine(
      * door's `unreadable` already means — and an outage is not a refusal. */
     const settled = sidecar.organizerStates()[mailboxId];
     if (settled === undefined || !settled.organizing) {
+      const blocked = namedMetaBlockOf(settled?.unreadableReason);
+      if (blocked !== undefined) return blocked;
       log("organizer_claim_here_unconfirmed", {
         mailboxId,
         reason: "the consent is recorded and the forced cycle did not take the claim, so this "

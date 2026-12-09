@@ -356,6 +356,8 @@ export const mailboxes = pgTable("mailboxes", {
   // `failed_at` does, so a mailbox blocked for three days reports three days instead of "just
   // now, again" on every roster pass.
   syncBlockedSince: timestamp("sync_blocked_since", { withTimezone: true }),
+  // Filing can stay blocked across a subscription closure, which takes precedence in the sync status.
+  organizerFolderBlockSince: timestamp("organizer_folder_block_since", { withTimezone: true }),
   // Mail 0049 — enforced sync: "the mailbox owes a reconcile RIGHT NOW", set by the API. The
   // worker's rhythm is a 60 s poll plus IDLE — fine for arriving mail, too slow for a change the
   // USER just made and is watching for: a send whose Sent copy must appear, a move the mirror

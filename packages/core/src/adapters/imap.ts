@@ -98,7 +98,8 @@ import { SendNotSubmitted, SentCopyAppendFailed, submissionNeverOffered } from "
 // mechanism (its header says so); this file is the mail-leg consumer — see `ImapConfig.pin`.
 import { pinnedLookup } from "../net/pinned-lookup.js";
 import {
-  AmbiguousMetaFolderError,
+  AmbiguousMetaFolderError, LeaseUnavailableError, META_FOLDER,
+  type OrganizerFolderAccess,
   makeLeaseIo, makeLeasePeekIo, makeRequestReaderIo, makeRequestOrganizerIo, personalNamespacesOf,
   greetsAsDavMail, resolveOhmailFolder,
   type LeaseImapClient, type LeaseIo, type LeasePeekIo, type MetaNamespaceSource,
@@ -898,12 +899,17 @@ export function isDestinationMissing(err: unknown): boolean {
   return (err as { code?: unknown } | null)?.code === "EMOVEDESTMISSING";
 }
 
+/** ImapFlow sets this marker when a fresh LIST by path after the refused SELECT finds no folder. */
+function lockListConfirmedMissing(err: unknown): boolean {
+  const reply = err as { responseStatus?: unknown; mailboxMissing?: unknown } | null;
+  return reply?.responseStatus === "NO" && reply.mailboxMissing === true;
+}
+
 /** A refused SELECT of a folder the server says is not there: the code, or imapflow's NO and LIST check. */
 function lockSaysMissing(err: unknown): boolean {
-  const e = err as { responseStatus?: unknown; mailboxMissing?: unknown; serverResponseCode?: unknown } | null;
-  const code = typeof e?.serverResponseCode === "string" ? e.serverResponseCode.toUpperCase() : "";
-  if (code === "NONEXISTENT" || code === "TRYCREATE") return true;
-  return e?.responseStatus === "NO" && e.mailboxMissing === true;
+  const reply = err as { serverResponseCode?: unknown } | null;
+  const code = typeof reply?.serverResponseCode === "string" ? reply.serverResponseCode.toUpperCase() : "";
+  return code === "NONEXISTENT" || code === "TRYCREATE" || lockListConfirmedMissing(err);
 }
 
 /**
@@ -1847,6 +1853,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * LIST left it out, never on a failed or absent one (see {@link folderStatedGone}).
    */
   private listedPaths: ReadonlySet<string> | null = null;
+  private readonly organizerFolderRetry = new Map<string, number>();
+  private readonly createdOwnFolders = new Set<string>();
+  private readonly absentOwnFolders = new Set<string>();
+  private listedOwnFolders = new Set<string>();
   /** `changesSince` passes since the folder inventory was LISTed. See `PASSIVE_RELIST_CYCLES`. */
   private passiveCycle = 0;
 
@@ -2049,6 +2059,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     if (door === undefined || typeof door.ask !== "function") throw new WriteDeclinedError(write, "no_door");
     const answer = door.ask(write);
     if (!answer.admit) throw new WriteDeclinedError(write, answer.reason);
+    if (write === "move" && this.organizerFoldersNeedCheck()) throw this.organizerFolderError();
   }
 
   /**
@@ -2369,7 +2380,69 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     return { ...base, ...this.opts.capabilityOverrides };
   }
 
+  organizerFoldersNeedCheck(): boolean {
+    return this.organizerFolderRetry.size !== 0;
+  }
+
+  organizerFolderRefused(folder: string): boolean {
+    return this.organizerFolderRetry.has(canonicalDestination(folder));
+  }
+
+  checkOrganizerFolders(): void {
+    for (const folder of this.organizerFolderRetry.keys()) {
+      if (!this.retryOrganizerFolder(folder)) throw this.organizerFolderError();
+    }
+  }
+
+  private organizerFolderError(cause?: unknown): LeaseUnavailableError {
+    return new LeaseUnavailableError("The server does not allow ohmail to use its organizer folders", {
+      op: "organizer_folders_unavailable", cause,
+    });
+  }
+
+  private retryOrganizerFolder(folder: string): boolean {
+    return this.now() >= (this.organizerFolderRetry.get(folder) ?? 0);
+  }
+
+  private deferOrganizerFolder(folder: string, err: unknown): boolean {
+    const reply = err as { responseStatus?: unknown; code?: unknown; serverResponseCode?: unknown } | null;
+    if (reply?.responseStatus !== "NO" || reply.code === "ETHROTTLE"
+      || reply.serverResponseCode === "UNAVAILABLE" || reply.serverResponseCode === "LIMIT") return false;
+    // Allow recovery without tying provider capability probes to the mail poll interval.
+    this.organizerFolderRetry.set(folder, this.now() + 5 * 60_000);
+    return true;
+  }
+
+  private organizerFolderAccess(folder: string, { allowMissingOnSelect = false } = {}): OrganizerFolderAccess {
+    const check = (): void => {
+      if (!this.retryOrganizerFolder(folder)) throw this.organizerFolderError();
+    };
+    const attempt = async <T>(command: () => Promise<T>, allowMissing = false): Promise<T> => {
+      check();
+      try {
+        return await command();
+      } catch (err) {
+        if (!(allowMissing && lockSaysMissing(err)) && this.deferOrganizerFolder(folder, err)) {
+          throw this.organizerFolderError(err);
+        }
+        throw err;
+      }
+    };
+    return {
+      check,
+      create: attempt,
+      select: async (command) => {
+        const result = await attempt(command, allowMissingOnSelect);
+        this.organizerFolderRetry.delete(folder);
+        return result;
+      },
+    };
+  }
+
   async ensureFolders(door: WriteDoor): Promise<void> {
+    // Check before the legacy rename/sweep too: recovery first proves the folders usable.
+    this.checkOrganizerFolders();
+    const recovering = this.organizerFoldersNeedCheck();
     let list = await this.listBounded();
     this.sentFolder = this.findSent(list);
     this.learnPassiveFolders(list);
@@ -2391,7 +2464,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       canon.has(c) ? c : (canon.has(`INBOX/${c}`) ? `INBOX/${c}` : null);
     const readsAt = at(LEGACY_NEWS_FOLDER);
     const newsAt = at(NEWS_FOLDER);
-    if (readsAt !== null) {
+    if (readsAt !== null && !recovering) {
       try {
         if (newsAt === null) {
           const dst = readsAt.startsWith("INBOX/") ? `INBOX/${NEWS_FOLDER}` : NEWS_FOLDER;
@@ -2432,7 +2505,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     /* On DavMail only, `ohmail` before the first child CREATE where the LIST names it nowhere, once
        per call, asked at the door like the child. Why, and why DavMail alone: `createParentFirst`. */
     const parentAsked = { done: !greetsAsDavMail(this.client) };
-    for (const canonical of OHMAIL_FOLDERS) await this.createOwnFolder(canonical, list, namespaces, parentAsked, door);
+    for (const canonical of OHMAIL_FOLDERS) {
+      await this.createOwnFolder(canonical, list, namespaces, parentAsked, door);
+    }
   }
 
   /**
@@ -2444,73 +2519,74 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     if (!(OHMAIL_FOLDERS as readonly string[]).includes(canonical)) {
       throw new Error(`ensureOwnFolder: ${canonical} is not one of ohmail's own folders`);
     }
+    this.organizerFolderAccess(canonical).check();
     const list = await this.listBounded();
     this.learnPassiveFolders(list);
     const namespaces = personalNamespacesOf(this.client as unknown as MetaNamespaceSource);
-    return this.createOwnFolder(canonical, list, namespaces, { done: !greetsAsDavMail(this.client) }, door);
+    return this.createOwnFolder(canonical, list, namespaces, { done: !greetsAsDavMail(this.client) }, door, true);
   }
 
   /** One folder of {@link ensureFolders}' create loop; `parentAsked` is shared across one call. */
   private async createOwnFolder(
     canonical: string, list: ListResponse[], namespaces: ReturnType<typeof personalNamespacesOf>,
-    parentAsked: { done: boolean }, door: WriteDoor,
+    parentAsked: { done: boolean }, door: WriteDoor, duringFiling = false,
   ): Promise<"made" | "exists"> {
-    {
-      // The pile still lives at the legacy name (the rename above was refused): creating
-      // `ohmail/News` beside it would fork the tree. The resolver reaches Reads meanwhile.
-      if (canonical === NEWS_FOLDER && this.newsPhysical !== NEWS_FOLDER) return "exists";
-      /* `const`: the CREATE address is the adapter's own spelling and nothing may re-point it.
-         A mutable binding here is the shape the defect had — `path = at.path` — so the next
-         person to reach for it has to change the declaration first and think about why. */
-      const path = this.toServerPath(canonical);
-      let parent: ReturnType<typeof resolveOhmailFolder>["parent"] = null;
+    this.organizerFolderAccess(canonical).check();
+    const target = this.ownFolderToCreate(canonical, list, namespaces);
+    let result: "made" | "exists" = "exists";
+    if (target !== null) {
+      const { path, parent } = target;
       try {
-        const at = resolveOhmailFolder({ list, bare: path, namespaces, canonical });
-        parent = at.parent ?? null;
-        /**
-         * A match is not enough to skip a CREATE — whose folder is it? The resolution's
-         * no-NAMESPACE branch accepts a prefix whose parent the server merely LISTs (a customer's
-         * `Backup.ohmail.Reads` is adopted), which is an accepted trade for a lease READ: a wrong
-         * answer there is one wrong answer. It does not transfer to create-if-absent: a CREATE
-         * that never happens leaves the folder missing for the life of the account, and every
-         * later move into it lands on NONEXISTENT. So the skip takes the strict half — ours is
-         * the root, or the personal namespace's own root — and anything else is created under our
-         * own name, where "already exists" still absorbs a race.
-         */
-        if (at.row !== null && this.isOwnFolderPath(at.path, path, namespaces)) return "exists";
-      } catch (err) {
-        /* NARROW, and named. A bare `catch` here swallowed every throw out of the resolution
-           identically — including a programming error inside it — and then proceeded to a
-           root-named CREATE as if nothing had happened, where "already exists" absorbed the
-           second symptom too. Only the ambiguity is survivable; everything else is a fault. */
-        if (!(err instanceof AmbiguousMetaFolderError)) throw err;
-        /* AmbiguousMetaFolderError — two credible candidates for one of our names. It is the
-           honest refusal where a LEASE is at stake, because reading a claim from the wrong
-           folder breaks the single-organizer invariant. Here nothing is being read: this is a
-           create-if-absent, and refusing to connect over it would be a worse answer than the
-           behaviour this replaced. Fall through to the root-named CREATE the server will file
-           under its own prefix anyway, and let "already exists" absorb it as it always did. */
-      }
-      if (!parentAsked.done && parent !== null) {
-        parentAsked.done = true;
-        if (!parent.listed) {
-          this.admitWrite(door, "folder_create");
-          try {
-            // The child's own spelling, unprefixed: the server files both under its prefix alike.
-            await this.client.mailboxCreate(parent.bare);
-          } catch (err) {
-            if (!/already ?exists/i.test(String((err as Error).message))) throw err;
+        if (!parentAsked.done && parent !== null) {
+          parentAsked.done = true;
+          if (!parent.listed) {
+            this.admitWrite(door, "folder_create");
+            try {
+              await this.client.mailboxCreate(parent.bare);
+            } catch (err) {
+              if (!/already ?exists/i.test(String((err as Error).message))) throw err;
+            }
           }
         }
-      }
-      this.admitWrite(door, "folder_create");
-      try {
-        await this.client.mailboxCreate(path);
+        this.admitWrite(door, "folder_create");
+        try {
+          await this.client.mailboxCreate(path);
+          result = "made";
+        } catch (err) {
+          if (!/already exists/i.test(String((err as Error).message))) throw err;
+        }
       } catch (err) {
-        if (!/already exists/i.test(String((err as Error).message))) throw err;
-        return "exists";
+        // A filing reports a refused repair on that filing. A setup refusal limits organizing.
+        if (!duringFiling && this.deferOrganizerFolder(canonical, err)) throw this.organizerFolderError(err);
+        throw err;
       }
-      return "made";
+    }
+    if (result === "made") {
+      this.createdOwnFolders.add(canonical);
+      this.absentOwnFolders.delete(canonical);
+    }
+    if (this.organizerFolderRetry.has(canonical)) {
+      const lock = await this.destinationLock(this.toServerPath(canonical), canonical, true);
+      lock.release();
+    }
+    return result;
+  }
+
+  /** Use our own CREATE path, while recognizing folders already under the personal namespace. */
+  private ownFolderToCreate(
+    canonical: string, list: ListResponse[], namespaces: ReturnType<typeof personalNamespacesOf>,
+  ): { path: string; parent: NonNullable<ReturnType<typeof resolveOhmailFolder>["parent"]> | null } | null {
+    // If the rename was refused, creating News beside Reads would split the pile.
+    if (canonical === NEWS_FOLDER && this.newsPhysical !== NEWS_FOLDER) return null;
+    const path = this.toServerPath(canonical);
+    try {
+      const { row, path: found, parent } = resolveOhmailFolder({ list, bare: path, namespaces, canonical });
+      if (row !== null && this.isOwnFolderPath(found, path, namespaces)) return null;
+      return { path, parent: parent ?? null };
+    } catch (err) {
+      if (!(err instanceof AmbiguousMetaFolderError)) throw err;
+      // An ambiguous LIST can still allow a CREATE at our own path, or answer that it exists.
+      return { path, parent: null };
     }
   }
 
@@ -3540,6 +3616,18 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     }
     admitted.sort();
     this.listedPaths = new Set([...admitted, ...excluded.keys()]);
+    const namespaces = personalNamespacesOf(this.client as unknown as MetaNamespaceSource);
+    this.listedOwnFolders = new Set(OHMAIL_FOLDERS.filter((folder) => {
+      const bare = this.toServerPath(folder);
+      try {
+        const { row, path } = resolveOhmailFolder({ list, bare, namespaces, canonical: folder });
+        return row !== null && this.isOwnFolderPath(path, bare, namespaces);
+      } catch (err) {
+        if (!(err instanceof AmbiguousMetaFolderError)) throw err;
+        return false;
+      }
+    }));
+    for (const folder of this.listedOwnFolders) this.absentOwnFolders.delete(folder);
     // Every customer folder is scanned. A folder-count cap made the alphabetic tail invisible on
     // servers without LIST-STATUS, and the report was not consumed by any product path. The shared
     // message and byte budgets still bound each pass, while rotation and the cursor carry the tail
@@ -3637,7 +3725,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // breach instead, so the cause survives the trip.
     this.assertUsable();
     this.learnedDelimiter();
-    return makeLeaseIo(this.client as unknown as LeaseImapClient, (c) => this.toServerPath(c), identity);
+    return makeLeaseIo(this.client as unknown as LeaseImapClient, (c) => this.toServerPath(c), identity, {
+      folderAccess: this.organizerFolderAccess(META_FOLDER),
+    });
   }
 
   /**
@@ -3655,7 +3745,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // breach instead, so the cause survives the trip.
     this.assertUsable();
     this.learnedDelimiter();
-    return makeProfileIo(this.client as unknown as ProfileImapClient, (c) => this.toServerPath(c), identity);
+    return makeProfileIo(this.client as unknown as ProfileImapClient, (c) => this.toServerPath(c), identity, {
+      // A reader can look for settings before the first organizer creates the metadata folder.
+      folderAccess: this.organizerFolderAccess(META_FOLDER, { allowMissingOnSelect: true }),
+    });
   }
 
   /**
@@ -3674,7 +3767,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // breach instead, so the cause survives the trip.
     this.assertUsable();
     this.learnedDelimiter();
-    return makeLeasePeekIo(this.client as unknown as LeaseImapClient, (c) => this.toServerPath(c));
+    return makeLeasePeekIo(this.client as unknown as LeaseImapClient, (c) => this.toServerPath(c), {
+      folderAccess: this.organizerFolderAccess(META_FOLDER),
+    });
   }
 
   /**
@@ -3693,6 +3788,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // mailbox's fault. Refuse with the breach instead, so the cause survives the trip.
     this.assertUsable();
     this.learnedDelimiter();
+    this.organizerFolderAccess(META_FOLDER).check();
     return makeRequestReaderIo(this.client as unknown as LeaseImapClient, (c) => this.toServerPath(c));
   }
 
@@ -3703,6 +3799,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   requestOrganizerIo(identity: MetaIdentity): RequestOrganizerIo {
     this.assertUsable();
     this.learnedDelimiter();
+    this.organizerFolderAccess(META_FOLDER).check();
     return makeRequestOrganizerIo(this.client as unknown as LeaseImapClient, (c) => this.toServerPath(c), identity, {
       known: this.organizerMetaPath,
       learned: (path) => { this.organizerMetaPath = path; },
@@ -4850,6 +4947,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    */
   private async foldersToScan(): Promise<{
     folders: string[];
+    organizerFoldersSkipped: boolean;
     sent: string | null;
     junk: string | null;
     passive: ReadonlySet<string>;
@@ -4916,8 +5014,14 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     const passive = (this.passiveFolders ?? []).filter(
       (f) => !watched.has(f) && f !== sent && f !== resolved && f !== junk,
     );
+    const organizerFoldersNeedCheck = this.organizerFoldersNeedCheck();
+    const own = OHMAIL_FOLDERS.filter((folder) => !this.absentOwnFolders.has(folder) && this.retryOrganizerFolder(folder)
+      && (!organizerFoldersNeedCheck || this.createdOwnFolders.has(folder)
+        || this.listedOwnFolders.has(folder)));
     return {
-      folders: [...WATCHED_FOLDERS, ...(sent ? [sent] : []), ...(junk ? [junk] : []), ...passive],
+      folders: ["INBOX", ...own, ...(sent ? [sent] : []), ...(junk ? [junk] : []), ...passive],
+      // A server refusing organizer folders can also hide a destination from LIST.
+      organizerFoldersSkipped: organizerFoldersNeedCheck && own.length < OHMAIL_FOLDERS.length,
       sent,
       junk,
       passive: new Set(passive),
@@ -5068,7 +5172,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       return knownIds;
     };
     const {
-      folders: scanFolders, sent: sentFolder, junk: junkFolder, passive: passiveFolders, status: listStatus,
+      folders: scanFolders, organizerFoldersSkipped, sent: sentFolder, junk: junkFolder, passive: passiveFolders, status: listStatus,
       listed: listedPaths,
     } = await this.foldersToScan();
     const uidWindowSize = 4096;
@@ -5233,10 +5337,33 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       let lock: { release(): void };
       try {
         lock = await this.bounded(this.client.getMailboxLock(serverPath), folder);
+        // A quiet verdict needs a SELECT this pass, even when the driver granted a cached lock.
+        try {
+          if (cachedSelect && typeof this.client.mailboxOpen === "function") {
+            await this.bounded(this.client.mailboxOpen(serverPath), folder);
+          }
+        } catch (err) {
+          lock.release();
+          throw err;
+        }
+        if (folder !== "INBOX") this.organizerFolderRetry.delete(folder);
       } catch (err) {
         if (err instanceof ImapBoundExceeded || this.lostConnection(err) || (initialImport && isProviderRefusal(err))) {
           stopAfterReadFailure(err, folder, folderIndex);
           break;
+        }
+        if ((OHMAIL_FOLDERS as readonly string[]).includes(folder)) {
+          const known = this.listedOwnFolders.has(folder) || this.createdOwnFolders.has(folder)
+            || (prev && epochOf(prev.uidValidity).known);
+          // A provider can reply NONEXISTENT or TRYCREATE even while LIST shows the helper.
+          // Keep it unreadable until a SELECT succeeds or LIST confirms that it is gone.
+          const missing = lockListConfirmedMissing(err);
+          if (known && !missing && this.deferOrganizerFolder(folder, err)) {
+            // Keep the previous cursor and its messages. A refused SELECT proves no expunges.
+            this.quietReads.delete(folder);
+            continue;
+          }
+          if (!known && listedPaths !== null && missing) this.absentOwnFolders.add(folder);
         }
         if (folder === "INBOX" || listedPaths?.has(folder) || (prev && epochOf(prev.uidValidity).known)) {
           recordIncomplete(folder, `select_${readFailureKind(err)}`);
@@ -5258,12 +5385,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         drain: this.flagDrain.get(folder),
       };
       try {
-        // A quiet verdict is read only off a SELECT this pass made: a cached one is re-SELECTed.
-        let freshKeys = !cachedSelect;
-        if (!freshKeys && typeof this.client.mailboxOpen === "function") {
-          await this.bounded(this.client.mailboxOpen(serverPath), folder);
-          freshKeys = true;
-        }
+        const freshKeys = !cachedSelect || typeof this.client.mailboxOpen === "function";
         const mb = this.client.mailbox as MailboxObject;
         const curUidValidity = mb.uidValidity;
         // The keys AS SELECTED: imapflow mutates `mb` on every untagged EXISTS, so a message
@@ -5939,15 +6061,22 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // excludes or the ceiling passes over is still LISTED, so never asked; Sent-shaped names never
     // are either. Held while creates are owed: a folder renamed elsewhere must meet its new
     // folder's creates in this pass, or it reads as a delete.
+    const organizerFoldersUnread = organizerFoldersSkipped || OHMAIL_FOLDERS.some((folder) => {
+      const known = this.listedOwnFolders.has(folder) || this.createdOwnFolders.has(folder)
+        || epochOf(stored.get(folder)?.uidValidity).known
+        || (folder === NEWS_FOLDER && epochOf(stored.get(LEGACY_NEWS_FOLDER)?.uidValidity).known);
+      return known && (this.organizerFolderRefused(folder) || !scanFolders.includes(folder));
+    });
     const foldersGone: string[] = [];
-    if (listedPaths !== null && stoppedAt === undefined && !createsOwed && incompleteFolders.length === 0) {
+    if (!organizerFoldersUnread && listedPaths !== null && stoppedAt === undefined && !createsOwed && incompleteFolders.length === 0) {
       const scanned = new Set(scanFolders);
       /* PAST THE CEILING the same holds: a folder renamed to a name the cap leaves unread never
          meets its creates, so a vanished folder WITH letters is unknown while any listed folder
          goes unread, and is asked again next pass. An empty one has nothing to lose and still goes. */
       const unread = this.passiveOverflow.length > 0;
       for (const [name, prev] of stored) {
-        if (scanned.has(name) || listedPaths.has(name)) continue;
+        if (scanned.has(name) || listedPaths.has(name)
+          || (OHMAIL_FOLDERS as readonly string[]).includes(name)) continue;
         if (SENT_SHAPED_PATHS.includes(name.toLowerCase())) continue;
         if (unread && (cursor.knownWindows !== undefined || prev.known.length > 0)) continue;
         const epoch = epochOf(prev.uidValidity);
@@ -6024,6 +6153,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       newCursor: { folders: newFolders },
       hasBacklog,
       ...(incompleteFolders.length > 0 ? { incompleteFolders, incompleteReasons } : {}),
+      ...(organizerFoldersUnread ? { organizerFoldersUnread: true as const } : {}),
       ...(scanFailure ? { scanFailure } : {}),
       ...(stoppedAt ? { budgetStop: stoppedAt } : {}),
       unanswered,
@@ -6053,6 +6183,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   async fetchByUid(
     folder: string, uids: readonly number[], opts: FetchByUidOptions = {},
   ): Promise<TargetedFetch> {
+    if (this.organizerFolderRefused(folder)) throw this.organizerFolderError();
     const wanted = [...new Set(uids)].filter((u) => Number.isInteger(u) && u > 0);
     // The Sent path BEFORE the lock: `findSentForScan` may issue LIST, and imapflow's mailbox lock
     // is not re-entrant. Resolved DIRECTLY rather than through `foldersToScan`, whose LIST-STATUS
@@ -6323,11 +6454,19 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   }
 
   /** The destination lock before any write: a folder the server says is gone is {@link DestinationMissingError}. */
-  private async destinationLock(dstPath: string, toFolder: string): Promise<{ release(): void }> {
+  private async destinationLock(
+    dstPath: string, toFolder: string, verifyHelper = false,
+  ): Promise<{ release(): void }> {
+    const select = () => this.bounded(this.client.getMailboxLock(dstPath), dstPath);
+    const canonical = canonicalDestination(toFolder);
+    if (verifyHelper) return this.organizerFolderAccess(canonical).select(select);
+    const own = (OHMAIL_FOLDERS as readonly string[]).includes(canonical);
+    if (own) this.organizerFolderAccess(canonical).check();
     try {
-      return await this.bounded(this.client.getMailboxLock(dstPath), dstPath);
+      return await select();
     } catch (err) {
       if (lockSaysMissing(err)) throw new DestinationMissingError(toFolder);
+      if (own && this.deferOrganizerFolder(canonical, err)) throw this.organizerFolderError(err);
       throw err;
     }
   }
@@ -6763,7 +6902,10 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    */
   async setFlags(locator: NativeLocator, flags: { seen: boolean }, door: WriteDoor): Promise<void> {
     const { uid } = parseRef(locator.ref);
-    const lock = await this.bounded(this.client.getMailboxLock(this.toServerPath(locator.folder)));
+    const canonical = canonicalDestination(locator.folder);
+    const select = () => this.bounded(this.client.getMailboxLock(this.toServerPath(locator.folder)));
+    const lock = (OHMAIL_FOLDERS as readonly string[]).includes(canonical)
+      ? await this.organizerFolderAccess(canonical, { allowMissingOnSelect: true }).select(select) : await select();
     try {
       // UNDER THE LOCK, BEFORE THE PROBE — see {@link assertLocatorEpoch}. A recycled folder
       // re-issues low UIDs, and `UID STORE` on a stale ref marks a STRANGER'S message read (or

@@ -324,6 +324,7 @@ export const DE: Deck = {
   /* Die Sätze der Desktop-Zeile, Wort für Wort (`sync.blocked_meta_*`). */
   phoneStateMetaFolderFull:
     "Wird nicht synchronisiert — der Ordner ohmail/_meta auf diesem Server enthält mehr Nachrichten, als ohmail lesen kann. Verschiebe dort abgelegte Mails in einen anderen Ordner und lass die Nachrichten von ohmail stehen (ihr Betreff beginnt mit „ohmail“). ohmail macht dann von selbst weiter.",
+  phoneStateOrganizerFoldersUnavailable: "Deine E-Mails werden weiter synchronisiert. Ablage und geteilte Organizer-Einstellungen sind pausiert, weil dein Mailserver die benötigten ohmail-Ordner nicht zulässt.",
   phoneStateMetaUndeletable:
     "Wird nicht synchronisiert — der Mailserver lässt ohmail seine eigenen Nachrichten in ohmail/_meta nicht entfernen. Gib diesem Ordner die Berechtigung zum Löschen oder frag deinen Anbieter. ohmail macht dann von selbst weiter.",
   phoneStateMailboxFull:

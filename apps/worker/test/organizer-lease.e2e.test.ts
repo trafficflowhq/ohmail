@@ -1,14 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq, inArray } from "drizzle-orm";
-import { mailboxes, mailboxCredentials, contacts, messages, folderState, routingDecisions } from "@trafficflow/db";
+import { assertOrganizerRole, insertOrganizerRequest, insertOrganizerRequestSet, readRequestEligibility, mailboxes, mailboxCredentials, contacts, messages, folderState, routingDecisions } from "@trafficflow/db";
+import { dialect } from "@trafficflow/db/dialect";
 import { makeDb } from "@trafficflow/db/cloud";
 import { StaticKeyProvider, createLogger } from "@trafficflow/core";
 import { ImapAdapter, type ImapConfig, type MailboxAdapter } from "@trafficflow/core/adapters/imap";
 import {
-  META_FOLDER, parseClaim, type LeaseIo, type RawClaimMessage,
+  CAPABILITY_MOVES, LeaseUnavailableError, META_FOLDER, formatClaim, parseClaim, type LeaseIo, type RawClaimMessage,
 } from "@trafficflow/core/adapters/organizer-lease";
 import { startWorker } from "../src/index.js";
+import { markMailboxStoodDown } from "../src/mailboxes.js";
 import { imapCfg, rawClient, emlOf, ORGANIZER_CONSENT } from "../../../packages/organizer/test/_workerenv.js";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 
@@ -546,11 +548,215 @@ describe("the organizer lease, at the worker", () => {
    * with an independent query. Five properties, each of which has its own mutation recorded in the
    * slice notes.
    */
+  it("fences organizer actions during folder fallback and reopens them after a successful sync", async () => {
+    const cfg = imapCfg();
+    const a = await seedWorld(DB_A, cfg);
+    await appendTo(cfg, "mail while organizing waits", "folder-refusal@x");
+    let refusing = true;
+    const worker = await startWorker({
+      databaseUrl: DB_A, keyProvider: KP, pollIntervalMs: 1000, sentDomain: "trafficflow.test",
+      organizer: { installId: "cloud-world-a", displayName: "World A", staleAfterMs: STALE_MS },
+      rosterIntervalMs: 500,
+      syncBlockGraceMs: 60_000,
+      adapterFactory: (mailConfig, { onConnectionError }) => {
+        const adapter = new ImapAdapter(mailConfig, { onConnectionError });
+        adapter.checkOrganizerFolders = () => {
+          if (refusing) throw new LeaseUnavailableError("Folder refused", { op: "organizer_folders_unavailable" });
+        };
+        return adapter;
+      },
+    });
+    closers.push(() => worker.stop());
+    const rowOf = async () => (await a.db.select().from(mailboxes).where(eq(mailboxes.id, a.mailboxId)))[0]!;
+    const write = () => a.db.transaction((tx) => assertOrganizerRole(
+      tx, dialect(a.db), a.accountId, a.mailboxId, { requireOrganizerFolders: true },
+    ));
+
+    expect(await waitFor(async () => (await countMessages(a.db, a.mailboxId)) === 1, 30_000)).toBe(true);
+    expect(await rowOf()).toMatchObject({
+      status: "connected", organizerRole: "organizer", syncBlockedReason: "organizer_folders_unavailable",
+    });
+    await expect(write()).rejects.toMatchObject({ code: "organizer_folders_unavailable", httpStatus: 409 });
+
+    refusing = false;
+    expect(await waitFor(async () => (await rowOf()).syncBlockedReason === null, 30_000)).toBe(true);
+    await expect(write()).resolves.toMatchObject({ role: "organizer" });
+  }, 90_000);
+
+  it("pauses filing before continuing a sync that discovers a folder refusal", async () => {
+    const a = await seedWorld(DB_A, imapCfg());
+    let refusing = false;
+    let waiting = false;
+    let resume!: () => void;
+    const afterScan = new Promise<void>((resolve) => { resume = resolve; });
+    const worker = await startWorker({
+      databaseUrl: DB_A, keyProvider: KP, pollIntervalMs: 1000, sentDomain: "trafficflow.test",
+      organizer: { installId: "cloud-world-a", displayName: "World A", staleAfterMs: STALE_MS },
+      rosterIntervalMs: 500,
+      adapterFactory: (mailConfig, { onConnectionError }) => {
+        const adapter = new ImapAdapter(mailConfig, { onConnectionError });
+        const changesSince = adapter.changesSince.bind(adapter);
+        const capabilities = adapter.capabilities.bind(adapter);
+        adapter.organizerFoldersNeedCheck = () => refusing;
+        adapter.changesSince = async (...args) => {
+          const batch = await changesSince(...args);
+          refusing = true;
+          return batch;
+        };
+        adapter.capabilities = async () => {
+          if (refusing) {
+            waiting = true;
+            await afterScan;
+          }
+          return capabilities();
+        };
+        return adapter;
+      },
+    });
+    closers.push(() => worker.stop());
+    try {
+      expect(await waitFor(async () => waiting, 30_000)).toBe(true);
+      await expect(a.db.transaction((tx) => assertOrganizerRole(
+        tx, dialect(a.db), a.accountId, a.mailboxId, { requireOrganizerFolders: true },
+      ))).rejects.toMatchObject({ code: "organizer_folders_unavailable" });
+    } finally {
+      resume();
+    }
+  }, 90_000);
+
+  it("keeps filing paused through an incomplete scan after reconnecting", async () => {
+    const cfg = imapCfg();
+    const a = await seedWorld(DB_A, cfg);
+    await a.db.update(mailboxes).set({
+      syncBlockedReason: "organizer_folders_unavailable", syncBlockedSince: new Date(),
+    }).where(eq(mailboxes.id, a.mailboxId));
+    let backlogged = true;
+    let passes = 0;
+    const worker = await startWorker({
+      databaseUrl: DB_A, keyProvider: KP, pollIntervalMs: 1000, sentDomain: "trafficflow.test",
+      organizer: { installId: "cloud-world-a", displayName: "World A", staleAfterMs: STALE_MS },
+      rosterIntervalMs: 500,
+      adapterFactory: (mailConfig, { onConnectionError }) => {
+        const adapter = new ImapAdapter(mailConfig, { onConnectionError });
+        const changesSince = adapter.changesSince.bind(adapter);
+        adapter.changesSince = async (...args) => {
+          const batch = await changesSince(...args);
+          passes++;
+          return backlogged ? { ...batch, hasBacklog: true } : batch;
+        };
+        return adapter;
+      },
+    });
+    closers.push(() => worker.stop());
+    const blocked = async () => (await a.db.select().from(mailboxes).where(eq(mailboxes.id, a.mailboxId)))[0]!.syncBlockedReason;
+    expect(await waitFor(async () => passes >= 2, 30_000)).toBe(true);
+    expect(await blocked()).toBe("organizer_folders_unavailable");
+
+    backlogged = false;
+    expect(await waitFor(async () => await blocked() === null, 30_000)).toBe(true);
+  }, 90_000);
+
+  it("checks filing availability when a reader's request is actually written", async () => {
+    const a = await seedWorld(DB_A, imapCfg());
+    const { accountId, mailboxId } = a;
+    await a.db.update(mailboxes).set({ organizerRole: "reader" }).where(eq(mailboxes.id, mailboxId));
+    const eligibility = await a.db.transaction((tx) => readRequestEligibility(tx, accountId, mailboxId, CAPABILITY_MOVES));
+    expect(eligibility?.foldersUnavailable).toBeUndefined();
+    await a.db.update(mailboxes).set({
+      syncBlockedReason: "organizer_folders_unavailable", syncBlockedSince: new Date(),
+    }).where(eq(mailboxes.id, mailboxId));
+
+    const id = randomUUID();
+    const decidedAt = new Date();
+    await expect(a.db.transaction((tx) => insertOrganizerRequest(tx, {
+      id, accountId, mailboxId, kind: "message.file", payload: {}, decidedAt, requireOrganizerFolders: true,
+    }))).rejects.toMatchObject({ code: "organizer_folders_unavailable" });
+    await expect(a.db.transaction((tx) => insertOrganizerRequestSet(tx, {
+      accountId, mailboxId, kind: "message.move", records: [{ id, payload: {} }], decidedAt,
+    }))).rejects.toMatchObject({ code: "organizer_folders_unavailable" });
+  });
+
+  it("keeps non-filing organizer actions available during folder fallback", async () => {
+    const a = await seedWorld(DB_A, imapCfg());
+    await a.db.update(mailboxes).set({
+      syncBlockedReason: "organizer_folders_unavailable", syncBlockedSince: new Date(),
+    }).where(eq(mailboxes.id, a.mailboxId));
+    await expect(a.db.transaction((tx) => assertOrganizerRole(
+      tx, dialect(a.db), a.accountId, a.mailboxId,
+    ))).resolves.toMatchObject({ role: "organizer" });
+  });
+
+  it("keeps the folder block when another organizer takes over", async () => {
+    const a = await seedWorld(DB_A, imapCfg());
+    await a.db.update(mailboxes).set({
+      syncBlockedReason: "organizer_folders_unavailable", syncBlockedSince: new Date(),
+    }).where(eq(mailboxes.id, a.mailboxId));
+
+    expect(await markMailboxStoodDown(a.db, a.mailboxId, "organized_elsewhere:local")).toBe(true);
+    const [row] = await a.db.select().from(mailboxes).where(eq(mailboxes.id, a.mailboxId));
+    expect(row).toMatchObject({ organizerRole: "reader", syncBlockedReason: "organizer_folders_unavailable" });
+  });
+
+  it("keeps an already accepted move eligible for handover during folder fallback", async () => {
+    const a = await seedWorld(DB_A, imapCfg());
+    const { accountId, mailboxId } = a;
+    await a.db.update(mailboxes).set({
+      syncBlockedReason: "organizer_folders_unavailable", syncBlockedSince: new Date(),
+    }).where(eq(mailboxes.id, mailboxId));
+
+    // During stand-down this insert carries an intent that was accepted before the block.
+    const id = randomUUID();
+    await expect(a.db.transaction((tx) => insertOrganizerRequest(tx, {
+      id, accountId, mailboxId, kind: "message.move", payload: {}, decidedAt: new Date(),
+    }))).resolves.toMatchObject({ id, state: "pending" });
+  });
+
+  it("a reader forwards organizer actions after its holder becomes readable again", async () => {
+    const cfg = imapCfg();
+    const a = await seedWorld(DB_A, cfg);
+    await a.db.update(mailboxes).set({
+      organizerRole: "reader", organizeConsentedAt: null,
+      syncBlockedReason: "organizer_folders_unavailable", syncBlockedSince: new Date(),
+    }).where(eq(mailboxes.id, a.mailboxId));
+
+    const client = await rawClient(cfg);
+    try {
+      const path = META_FOLDER.replace("/", ".");
+      await client.mailboxCreate(path);
+      const now = new Date();
+      await client.append(path, Buffer.from(formatClaim({
+        installId: "another-machine", kind: "local", displayName: "Another computer",
+        claimedAt: now, heartbeat: now, nonce: randomUUID(), authorizedAt: null, capabilities: [CAPABILITY_MOVES],
+      })));
+    } finally {
+      await client.logout();
+    }
+
+    const worker = await startWorker({
+      databaseUrl: DB_A, keyProvider: KP, pollIntervalMs: 1000, sentDomain: "trafficflow.test",
+      organizer: { installId: "cloud-world-a", displayName: "World A", staleAfterMs: STALE_MS },
+      rosterIntervalMs: 500,
+    });
+    closers.push(() => worker.stop());
+    const rowOf = async () => (await a.db.select().from(mailboxes).where(eq(mailboxes.id, a.mailboxId)))[0]!;
+    expect(await waitFor(async () => (await rowOf()).syncBlockedReason === null, 30_000)).toBe(true);
+    const eligibility = await a.db.transaction((tx) => readRequestEligibility(tx, a.accountId, a.mailboxId, CAPABILITY_MOVES));
+    expect(eligibility).toMatchObject({ role: "reader", capable: true, state: "held" });
+    expect(eligibility?.foldersUnavailable).toBeUndefined();
+  }, 90_000);
+
   it("a mailbox whose lease cannot be READ ends up `connected` AND explained on its row", async () => {
     const cfg = imapCfg();
     const a = await seedWorld(DB_A, cfg);
     await appendTo(cfg, "the mailbox nobody could prove was ours", "lease-blocked@x");
 
+    // The lease read is the injected fault. Other readers of this folder still see a real mailbox.
+    const client = await rawClient(cfg);
+    try {
+      await client.mailboxCreate(META_FOLDER.replace("/", "."));
+    } finally {
+      await client.logout();
+    }
     const meta = new DeadMeta();
     const lines: string[] = [];
     // A REAL logger with a captured sink, not a spy: the redaction contract is a property of the

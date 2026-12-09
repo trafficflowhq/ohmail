@@ -1,6 +1,6 @@
 import { isSharedDatabaseFault } from "@ohmail/organizer/dead-letter";
 import { tailStageRunner } from "../tail-stage.js";
-import type { MailboxSyncBlockReason } from "../mailboxes.js";
+import { clearMailboxSyncBlock, markMailboxSyncBlocked, type MailboxSyncBlockReason } from "../mailboxes.js";
 import type { SyncBlock, WorkerScope } from "./scope.js";
 
 /** The worker's start function, one section: what the worker notes about a mailbox it cannot serve and about a database that answers badly. */
@@ -21,6 +21,22 @@ export function faultsSection(scope: WorkerScope): void {
       const prev = into.get(mailboxId);
       if (prev && prev.reason === reason) return;
       into.set(mailboxId, { since: Date.now(), reason });
+    }
+    // These folders govern admission at the API, so write this block as soon as the worker
+    // learns it. A roster grace period is suitable for a notice, but not for a write fence.
+    async function setOrganizerFolderBlock(
+      mb: { mailboxId: string; accountId: string }, blocked: boolean,
+    ): Promise<void> {
+      const reason = "organizer_folders_unavailable";
+      const db = scope.forAccount(mb.accountId).db;
+      if (blocked) {
+        if (scope.leaseBlocked.get(mb.mailboxId)?.reason === reason) return;
+        await markMailboxSyncBlocked(db, mb.mailboxId, reason, { fence: scope.fence });
+        noteBlock(scope.leaseBlocked, mb.mailboxId, reason);
+      } else {
+        await clearMailboxSyncBlock(db, mb.mailboxId, { fence: scope.fence, reason });
+        if (scope.leaseBlocked.get(mb.mailboxId)?.reason === reason) scope.leaseBlocked.delete(mb.mailboxId);
+      }
     }
     /** Loud logs that must not repeat on every 30 s roster pass. */
     const announced = { cap: "", creds: new Set<string>() };
@@ -102,6 +118,7 @@ export function faultsSection(scope: WorkerScope): void {
       scope.dbFaults = 0;
     }
     scope.noteBlock = noteBlock;
+    scope.setOrganizerFolderBlock = setOrganizerFolderBlock;
     scope.announced = announced;
     scope.smtpSizeAttempted = smtpSizeAttempted;
     scope.noteDatabaseFault = noteDatabaseFault;

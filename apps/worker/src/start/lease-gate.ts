@@ -69,7 +69,7 @@ export function leaseGateSection(scope: WorkerScope): void {
         /** When this reader last looked (epoch ms); see the re-check below. */
         lastLookAt?: number;
       },
-    ): Promise<void> {
+    ): Promise<boolean> {
       const peek = (adapter as Partial<LeasePeekCapableAdapter>).leasePeekIo;
       try {
         /* ── THE CONFIGURED WINDOW, and omitting it was a real divergence ─────────────────────
@@ -95,13 +95,14 @@ export function leaseGateSection(scope: WorkerScope): void {
           ...(scope.organizerStaleAfterMs !== undefined ? { staleAfterMs: scope.organizerStaleAfterMs } : {}),
         });
         if (answered.answer === "unreadable") {
+          if (answered.op === "organizer_folders_unavailable") return false;
           scope.log.warn("organizer_holder_refresh_failed", {
             mailboxId: mb.mailboxId, accountId: mb.accountId, op: answered.op,
             reason: "this reader could not look at the claim folder, so the holder columns keep "
               + "their previous answer; a look that did not land is not evidence that nobody "
               + "organizes this mailbox, and the next cycle looks again",
           });
-          return;
+          return false;
         }
         const seen = answered.peek;
         // THE GATE'S HOLDER FIRST: `peekLease` sorts `holders` in the election's order, so the
@@ -174,7 +175,7 @@ export function leaseGateSection(scope: WorkerScope): void {
             kind, installId, displayName: name, claimedAt: since, state,
             capabilities: top?.capabilities ?? null,
           }, { fence: scope.fence, stateChanged: false, gap, ...(opensAt === undefined ? {} : { opensAt }) })) current.gapOpen = gap === "open";
-          return;
+          return true;
         }
         /* Only an occupancy flip is an event (0.14.1). This function writes whenever ANY of the four
          * columns moved, and most of those movements are not news: a peer restarting shifts
@@ -189,7 +190,8 @@ export function leaseGateSection(scope: WorkerScope): void {
           kind, installId, displayName: name, claimedAt: since, state,
           capabilities: top?.capabilities ?? null,
         }, { fence: scope.fence, stateChanged, ...(gap !== undefined ? { gap } : {}), ...(opensAt === undefined ? {} : { opensAt }) });
-        if (gap !== undefined && landed) current.gapOpen = gap === "open";
+        if (!landed) return false;
+        if (gap !== undefined) current.gapOpen = gap === "open";
         scope.log.info("organizer_holder_refreshed", {
           mailboxId: mb.mailboxId, accountId: mb.accountId,
           organizerState: state, heldBy: name,
@@ -198,12 +200,14 @@ export function leaseGateSection(scope: WorkerScope): void {
         });
         current.kind = kind; current.name = name; current.since = since; current.state = state;
         current.capabilities = capabilities; current.installId = installId;
+        return true;
       } catch (err) {
         // Deliberately swallowed — see the header. A reader that cannot read the lease keeps
         // reading mail.
         scope.log.warn("organizer_holder_refresh_failed", {
           mailboxId: mb.mailboxId, accountId: mb.accountId, err,
         });
+        return false;
       }
     }
 

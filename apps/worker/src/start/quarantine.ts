@@ -35,7 +35,7 @@ export function quarantineSection(scope: WorkerScope): void {
         // Mail migration 0039: the same statement now also records WHEN. That is what makes this backoff
         // survive a restart and — the point of the column — releasable by an operator, because
         // until now the only exits from quarantine were the ladder expiring and a redeploy.
-        const opts = { fence: scope.fence, retryAfter: new Date(retryAt), kickAsRead };
+        const opts = { fence: scope.fence, retryAfter: new Date(retryAt), kickAsRead, preserveOrganizerFolderBlock: true };
         const written = soft === "read_limited"
           ? await markMailboxReadLimited(scope.forAccount(accountId).db, mailboxId, opts)
           : soft === "provider_unavailable"
@@ -90,7 +90,7 @@ export function quarantineSection(scope: WorkerScope): void {
     ): Promise<void> {
       try {
         const written = await markMailboxConnected(
-          scope.forAccount(mb.accountId).db, mb.mailboxId, { fence: scope.fence, authKickAsRead },
+          scope.forAccount(mb.accountId).db, mb.mailboxId, { fence: scope.fence, authKickAsRead, preserveOrganizerFolderBlock: true },
         );
         if (!written) {
           // The disconnect case is the one that matters here: a recovery that began from an
