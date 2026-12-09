@@ -9,7 +9,7 @@
  * engine over a pipe; reaching for anything here throws rather than quietly opening a socket.
  */
 
-import type { AnswerOf, AwayResponderEdit, AwayResponderSaveReading } from "@ohmail/wire";
+import type { AnswerOf, AwayResponderEdit, AwayResponderSaveReading, FirstReadProjection, MailboxListOptions } from "@ohmail/wire";
 import type { ScreenerAcknowledgement } from "@trafficflow/core/screener-acknowledgements";
 import type { StorageFacts } from "../../webapp/app/shell/storage-state";
 import type {
@@ -448,10 +448,8 @@ export interface UpdateMailboxBody {
 }
 
 export const mailboxes: {
-    list: (opts?: {
-        counts?: boolean;
-    }) => Promise<{
-        items: MailboxDTO[];
+    list: (opts?: MailboxListOptions) => Promise<{
+        items: (MailboxDTO & FirstReadProjection)[];
     }>;
     resync: (id: string) => Promise<{
         status: string;

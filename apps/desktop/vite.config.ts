@@ -1041,6 +1041,7 @@ export default defineConfig({
          package.json beside it, so Rollup would die at `vite build` on every platform job. A
          browser-safe leaf like the four above — zero imports. */
       { find: "@trafficflow/core/search-rank", replacement: r("../../packages/core/src/search-rank.ts") },
+      { find: "@trafficflow/core/consent-placement", replacement: r("../../packages/core/src/consent-placement.ts") },
       /* The pairing link's grammar — the SIXTH admitted leaf. It reaches this bundle through
          `packages/client-engine/src/pair-link.ts`, which is now a re-export of core's copy: the
          file moved because a THIRD graph parses these links. `apps/sidecar` pastes one printed

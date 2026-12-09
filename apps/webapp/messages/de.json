@@ -3841,6 +3841,8 @@
     "organizerNameServer": "Dein Server",
     "handBack": "Zurückgeben",
     "removeServerMail": "Die Ordner und Nachrichten bleiben auf deinem Mailserver.",
+    "checkFreshView": "Die Prüfergebnisse erscheinen nur in dieser Ansicht.",
+    "reconnectWithSameAddress": "Um dieses Postfach wieder zu verbinden, wähle «Postfach hinzufügen» und gib dieselbe Adresse ein.",
     "lastServerCheck": "Letzte Serverprüfung",
     "mailServerCheck": "Mailserver prüfen",
     "checkServer": "Server prüfen",
@@ -6371,6 +6373,7 @@
         "line": "Wir sind dran. Deine Mail wartet bei deinem Anbieter."
       },
       "firstSync": {
+        "waiting": "Wir warten auf E-Mails von deinem Anbieter.",
         "title": "Erste Synchronisierung",
         "count": "{count, number} bisher",
         "of": "{count, number} von {total, number}"

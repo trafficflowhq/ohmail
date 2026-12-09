@@ -1,8 +1,8 @@
 "use client";
 
+import type { MailboxProbe } from "@ohmail/app-logic/mail-state/mail-state-binding";
 import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
-import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { toMailboxFacts } from "./mailbox-facts";
 import { buildToken } from "@ohmail/app-logic/doors/app-update";
 import { startBuildWatch } from "@ohmail/app-logic/doors/build-watch";
@@ -338,12 +338,15 @@ export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSes
    * and `MailStateProvider` keeps the last thing it knew. Narrowed to `MailboxFacts` at the seam,
    * so the ladder may only consult the fields it names — enforceable rather than aspirational.
    */
-  const mailboxFacts = useCallback(async (): Promise<MailboxFacts[]> => {
-    const { items, service } = await mailboxApi.list();
+  const mailboxFacts = useCallback<MailboxProbe>(async (opts) => {
+    const { items, service } = await mailboxApi.list({ firstRead: opts?.firstRead });
     // The narrowing itself is `toMailboxFacts`, in its own module and tested directly. It used to
     // be inline here, which is what kept its absent-field defaults — including the one that
     // decides whether a claim banner appears at all — out of reach of every test in this app.
-    return items.map((item) => toMailboxFacts(item, service));
+    return items.map((item) => {
+      const facts = toMailboxFacts(item, service);
+      return item.firstReadCounts ? { ...facts, firstReadCounts: item.firstReadCounts } : facts;
+    });
   }, []);
 
   // After every hook: the tab is leaving, and nothing of the mailbox may paint again.

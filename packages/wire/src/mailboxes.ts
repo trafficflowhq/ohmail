@@ -452,3 +452,23 @@ export interface MailboxDTO {
   // NOTE: intentionally NO credential field — creds are envelope-encrypted at rest
   // in `mailbox_credentials` and never leave the server.
 }
+
+/** Figures over stored messages for one mailbox in the selected window. */
+export interface FirstReadCounts {
+  imported: number;
+  screened: number;
+  history: number;
+}
+
+/** The extra figures carried only by the First read roster modes. */
+export interface FirstReadProjection {
+  firstReadCounts?: FirstReadCounts;
+}
+
+/** Read the stored window or preview one of the setup window choices. */
+export type FirstReadWindow = "current" | "90" | "180" | "365" | "all";
+
+export interface MailboxListOptions {
+  counts?: boolean;
+  firstRead?: FirstReadWindow;
+}

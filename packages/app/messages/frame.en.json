@@ -471,6 +471,7 @@
         "line": "We are on it. Your mail waits at your provider."
       },
       "firstSync": {
+        "waiting": "We are waiting for mail from your provider.",
         "title": "First sync",
         "count": "{count, number} so far",
         "of": "{count, number} of {total, number}"

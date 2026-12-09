@@ -38,6 +38,8 @@ import { webLane, type LaneTicket } from "@ohmail/app-logic/session/resume-lane"
 import { clientDeclaration } from "./shell/client-declaration";
 import { RELOAD_REMEDY, noticeServerAnswered, noticeUpdateAnswer, updateAnswerSentence } from "./shell/update-answer";
 import { updateAnswerOf } from "@ohmail/client-engine";
+import type { FirstReadProjection, MailboxListOptions } from "@ohmail/wire";
+import { mailboxListPath } from "@ohmail/app-logic/mailboxes/pane/calls";
 import type { AnswerOf, DraftStreamFrame, AwayResponderEdit, AwayResponderSaveReading, OnlyNamesOf, RequestOf } from "@ohmail/wire";
 import type {
   ProfileImportAppliedWire, ProfileImportCandidateWire, ProfileImportPendingWire, ProfileImportStatusWire,
@@ -2314,14 +2316,14 @@ export const mailboxes = {
    * the DTO and why a renderer must read it with a `typeof === "number"` guard rather than treating an absent field
    * as zero.
    */
-  list: (opts: { counts?: boolean } = {}, expectedOwner?: string) =>
-    api<{ items: MailboxDTO[]; service?: { state: "ok" | "updating" | "catching_up" | "delayed"; since: string | null; until: string | null } | null }>(opts.counts ? "/mailboxes?counts=1" : "/mailboxes", { expectedOwner }),
+  list: (opts: MailboxListOptions = {}, expectedOwner?: string) =>
+    api<{ items: (MailboxDTO & FirstReadProjection)[]; service?: { state: "ok" | "updating" | "catching_up" | "delayed"; since: string | null; until: string | null } | null }>(mailboxListPath(opts), { expectedOwner }),
   /**
    * Queue a mailbox sync. The organizer can rescan its folders. A read-only mailbox
    * can request an ordinary check.
    */
   resync: (id: string) =>
-    api<{ status: string; readOnlyCheck?: true }>(`/mailboxes/${id}/resync`, { method: "POST", body: {} }),
+    api<{ status: string; readOnlyCheck?: true; requestedAt?: string }>(`/mailboxes/${id}/resync`, { method: "POST", body: {} }),
   /**
    * Dismiss the forwarding-detection notice for this mailbox (mail 0078). Stamps
    * `inboundQuietDismissedAt` and answers the fresh DTO so the pane settles at once; the notice

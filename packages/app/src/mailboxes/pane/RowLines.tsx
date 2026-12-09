@@ -196,6 +196,9 @@ export function RowLines(props: Opened): ReactNode {
       {(m.setAside ?? 0) > 0 ? (
         <SettingNote>{say({ key: "desktopSetAside", values: { n: m.setAside! } })}</SettingNote>
       ) : null}
+      {m.status === "disabled" && !erasing && props.canAdd ? (
+        <SettingNote>{say({ key: "reconnectWithSameAddress" })}</SettingNote>
+      ) : null}
       <Presses {...props} />
       {form !== null && props.connect !== NONE && (form === "reconnect" || editing === m.id) ? (
         <ConnectForm

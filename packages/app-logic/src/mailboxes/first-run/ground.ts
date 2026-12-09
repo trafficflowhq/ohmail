@@ -44,8 +44,10 @@ export interface FirstRunPull {
   readonly history: number;
   /** The import's own numerator, never a windowed mirror's row count. */
   readonly pulled: number;
-  /** The store says this device holds every message: the two counts are the mailbox's own. */
+  /** The figures cover the full stored mailbox. */
   readonly whole: boolean;
+  /** True when the imported count can be compared with the provider total. */
+  readonly comparable?: boolean;
 }
 
 /** What the ground says about the mailbox a run is about. */
@@ -53,7 +55,7 @@ export interface FirstRunAbout {
   /** How many senders wait in this mailbox's queue: zero skips the guided decision. */
   readonly queuedSenders: number;
   readonly pull: FirstRunPull;
-  /** A preview of the chosen window, only when the store holds the mailbox's complete copy. */
+  /** A preview of the chosen window, over the mailbox's stored messages. */
   historyCount?(window: WindowChoice): Promise<number | null>;
   readonly sender: FirstRunSender | null;
   /** The import is over and the store is asked again about the Screener's queue. */

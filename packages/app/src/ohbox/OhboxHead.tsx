@@ -104,7 +104,7 @@ export function OhboxHead({
               else pull.run();
             }}
           >
-            {failedMailbox ? ts("pullMailboxFailed") : t("list.pull")}
+            {pull.busy ? ts("pulling") : failedMailbox ? ts("pullMailboxFailed") : t("list.pull")}
           </MenuItem>
         ) : null}
         {onMarkAllRead !== null ? (
