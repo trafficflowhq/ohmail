@@ -159,8 +159,10 @@ function run(block: string, world: World = {}): Ran {
   for (const f of ["gh.log", "curl.log", "sleep.log", "outputs"]) writeFileSync(join(dir, f), "");
   writeFileSync(join(dir, "step.sh"), block);
   const env = {
-    PATH: `${bin}:/usr/bin:/bin`,
+    PATH: `${bin}:${process.env.PATH ?? ""}`,
     HOME: dir,
+    // macOS mktemp must stay in this fixture's writable directory.
+    TMPDIR: dir,
     STUB: dir,
     LC_ALL: "C",
     GITHUB_REPOSITORY: "trafficflowhq/ohmail",

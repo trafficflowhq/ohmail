@@ -265,7 +265,7 @@ describe("the mirror script refuses, and is idempotent", () => {
   const { rows } = parseLock(rd(LOCK_PATH));
 
   /** A registry in a directory: one file per reference holding its digest, one log of calls. */
-  function rig(): { dir: string; state: string; calls: string; crane: string } {
+  function rig(): { dir: string; state: string; calls: string } {
     const dir = mkdtempSync(join(tmpdir(), "mirror-images-"));
     const crane = join(dir, "crane");
     writeFileSync(crane, [
@@ -291,13 +291,15 @@ describe("the mirror script refuses, and is idempotent", () => {
     for (const r of rows) {
       writeFileSync(join(state, r.upstream.replace(/[/:@]/g, "_")), r.digest);
     }
-    return { dir, state, calls, crane };
+    return { dir, state, calls };
   }
 
   function run(r: ReturnType<typeof rig>, extra: Record<string, string> = {}): { out: string; rc: number } {
     const env = {
-      PATH: process.env.PATH ?? "", MIRROR_REGISTRY: "ghcr.io/trafficflowhq",
-      IMAGES_LOCK: extra.IMAGES_LOCK ?? LOCK, CRANE: r.crane, STATE: r.state, CALLS: r.calls, ...extra,
+      // The script takes a command and arguments in CRANE. Find the stub through PATH,
+      // which preserves fixture directories with spaces as a single search entry.
+      PATH: `${r.dir}:${process.env.PATH ?? ""}`, MIRROR_REGISTRY: "ghcr.io/trafficflowhq",
+      IMAGES_LOCK: extra.IMAGES_LOCK ?? LOCK, STATE: r.state, CALLS: r.calls, ...extra,
     };
     try {
       return { out: execFileSync("bash", [SCRIPT], { env, encoding: "utf8", stdio: "pipe" }), rc: 0 };

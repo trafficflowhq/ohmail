@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SERVICE_VERDICT_ENV } from "../packages/db/src/test-services.js";
 import { probeCondstore } from "../packages/core/test/adapters/_imapenv.js";
@@ -24,7 +24,8 @@ const REPO = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const VITEST = join(REPO, "node_modules", "vitest", "vitest.mjs");
 const GLOBAL = join(REPO, "test", "setup", "services.global.ts");
 const RUNNER = join(REPO, "test", "setup", "service-gate.runner.ts");
-const href = (p: string) => pathToFileURL(p).href;
+// Vitest resolves these generated imports as file paths, including spaces.
+const fixtureImport = (p: string) => JSON.stringify(join(REPO, p));
 
 let refused = 0; // a port nothing listens on
 let slam: Server;
@@ -62,7 +63,7 @@ describe("the bucket", () => {
 });
 `;
 
-const SELF_GATED = `import { serviceUp } from ${JSON.stringify(href(join(REPO, "packages/db/src/test-services.ts")))};
+const SELF_GATED = `import { serviceUp } from ${fixtureImport("packages/db/src/test-services.ts")};
 const rustfs = serviceUp("rustfs");
 describe.skipIf(!rustfs.up)(\`gated (\${rustfs.why})\`, () => {
   it("reads the bucket", async () => { await fetch(\`\${process.env.TF_RUSTFS_URL}/health/ready\`); });
@@ -70,7 +71,7 @@ describe.skipIf(!rustfs.up)(\`gated (\${rustfs.why})\`, () => {
 describe("pure", () => { it("adds", () => { expect(1 + 1).toBe(2); }); });
 `;
 
-const PG_GATED = (url: string) => `import { pgTestUrl, realPgAvailable } from ${JSON.stringify(href(join(REPO, "packages/db/src/testing.ts")))};
+const PG_GATED = (url: string) => `import { pgTestUrl, realPgAvailable } from ${fixtureImport("packages/db/src/testing.ts")};
 const URL = pgTestUrl(import.meta.url, ${JSON.stringify(url)});
 const PG_UP = await realPgAvailable(URL);
 describe.skipIf(!PG_UP)("on real Postgres", () => { it("selects", () => { expect(PG_UP).toBe(true); }); });
@@ -158,7 +159,7 @@ describe("the service gate, under the suite's own global setup and runner", () =
     const root = mkdtempSync(join(tmpdir(), "ohmail-service-gate-setup-"));
     roots.push(root);
     const setup = join(root, "pg-probe.global.ts");
-    writeFileSync(setup, `import { probeServices, serviceAddresses } from ${JSON.stringify(href(join(REPO, "test/support/services.ts")))};
+    writeFileSync(setup, `import { probeServices, serviceAddresses } from ${fixtureImport("test/support/services.ts")};
 export async function setup() {
   const v = await probeServices(process.env, serviceAddresses(process.env, ${JSON.stringify(REPO)}, ${JSON.stringify(url)}));
   process.env.${SERVICE_VERDICT_ENV} = JSON.stringify(v);
