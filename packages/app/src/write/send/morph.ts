@@ -7,11 +7,11 @@
  * travel the distance the thread gives way by, on the same curve. With motion reduced nothing moves: the message is
  * there in the first frame.
  */
-const MORPH_MS = 380;
+import { motionEase, motionMs } from "@ohmail/ui/base";
+
 const CHROME_MS = 200;
 const HEAD_MS = 220;
 const HEAD_DELAY_MS = 90;
-const EASE = "cubic-bezier(.16,1,.3,1)";
 /** A capture older than this was for a press that sent nothing. */
 const FRESH_MS = 1200;
 
@@ -127,6 +127,7 @@ export function playMorph(lane: string, card: HTMLElement | null): boolean {
     delete card.dataset.morphing;
     ghost.remove();
   };
+  const timing = { duration: motionMs(card, "--d-send-morph"), easing: motionEase(card, "--e-move") };
   const move = card.animate(
     [
       {
@@ -135,7 +136,7 @@ export function playMorph(lane: string, card: HTMLElement | null): boolean {
       },
       { transform: "translate(0, 0)", clipPath: `inset(0px 0px 0px 0px round ${radius})` },
     ],
-    { duration: MORPH_MS, easing: EASE },
+    timing,
   );
   move.onfinish = done;
   move.oncancel = done;
@@ -157,10 +158,7 @@ export function playMorph(lane: string, card: HTMLElement | null): boolean {
   const gap = last && from.above !== null ? from.above - last.getBoundingClientRect().top : 0;
   if (Math.abs(gap) > 0.5 && Math.abs(gap) < (view?.innerHeight ?? 900)) {
     for (const letter of letters) {
-      letter.animate([{ transform: `translateY(${px(gap)})` }, { transform: "translateY(0)" }], {
-        duration: MORPH_MS,
-        easing: EASE,
-      });
+      letter.animate([{ transform: `translateY(${px(gap)})` }, { transform: "translateY(0)" }], timing);
     }
   }
   return true;
@@ -193,7 +191,7 @@ export function playComposeUndo(composer: HTMLElement | null, phone: boolean): v
       },
       { transformOrigin: "top left", transform: "none" },
     ],
-    { duration: MORPH_MS, easing: EASE },
+    { duration: motionMs(composer, "--d-send-morph"), easing: motionEase(composer, "--e-move") },
   );
 }
 

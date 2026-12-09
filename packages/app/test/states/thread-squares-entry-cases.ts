@@ -1,0 +1,134 @@
+import type { Browser } from "@playwright/test";
+import { expect, it } from "vitest";
+
+const origin = "https://reader-growth.example";
+const tagNames = ["Workshop opening", "Volunteer planning", "Garden"];
+
+export function threadSquaresEntryCases(states: () => { browser: Browser; html: string }) {
+  it.each([
+    { device: "desktop", width: 1440, sent: true, reduced: false, tagged: false },
+    { device: "desktop", width: 1440, sent: false, reduced: false, tagged: false },
+    { device: "desktop", width: 1440, sent: false, reduced: true, tagged: false },
+    { device: "phone", width: 390, sent: false, reduced: false, tagged: false },
+    { device: "fold", width: 740, sent: false, reduced: false, tagged: false },
+    { device: "fold", width: 740, sent: false, reduced: false, tagged: true },
+  ])(
+    "keeps the reader steady as squares enter on $device (sent $sent, reduced motion $reduced, tagged $tagged)",
+    async ({ device, width, sent, reduced, tagged }) => {
+      const { browser, html } = states();
+      const page = await browser.newPage({
+        viewport: { width, height: 900 },
+        reducedMotion: reduced ? "reduce" : "no-preference",
+      });
+      try {
+        await page.route(`${origin}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+        const tags = tagged ? "&growthTags" : "";
+        await page.goto(`${origin}/?open=growth-first&threadGrowth&motion=full&device=${device}${tags}`);
+        const reader = page.locator("[data-read-column]");
+        const steady = [
+          ".oh-sheet-title, .oh-readinghead-subject",
+          '[data-conv-id="growth-first"] [data-reader-card]',
+          ".oh-readinghead-sub, .oh-readinghead > .oh-readinghead-byline",
+          ...(tagged ? [".oh-readinghead .oh-tag"] : []),
+        ];
+        const boxes = async () => {
+          const elements = await Promise.all(steady.map((selector) => reader.locator(selector).all()));
+          return Promise.all(elements.flat().map((element) => element.boundingBox()));
+        };
+        const firstCard = reader.locator(steady[1]!);
+        const squares = reader.getByRole("group", { name: /^2 messages/ });
+        await firstCard.waitFor();
+        if (tagged) {
+          for (const name of tagNames) {
+            expect(await reader.getByText(name, { exact: true }).isVisible()).toBe(true);
+          }
+        }
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => {})));
+        });
+        expect(await reader.locator('.oh-readsquares[role="group"]').count()).toBe(0);
+        const before = await boxes();
+        expect(before).toHaveLength(tagged ? steady.length - 1 + tagNames.length : steady.length);
+        expect(before.every(Boolean)).toBe(true);
+
+        const entry = await reader.evaluateHandle((column, selectors) => {
+          const sample = () =>
+            selectors.flatMap((selector) =>
+              Array.from(column.querySelectorAll(selector), (element) => {
+                const { x, y, width } = element.getBoundingClientRect();
+                return { x, y, width };
+              }),
+            );
+          const result = {
+            name: "",
+            duration: 0,
+            easing: "",
+            opacity: [] as number[],
+            samples: [] as ReturnType<typeof sample>[],
+          };
+          const observe = new MutationObserver(() => {
+            const capsule = column.querySelector('.oh-readsquares[role="group"]');
+            if (!capsule) return;
+            observe.disconnect();
+            const style = getComputedStyle(capsule);
+            result.name = style.animationName;
+            result.easing = style.animationTimingFunction;
+            result.samples.push(sample());
+            const entry = capsule.getAnimations().find((animation) => animation instanceof CSSAnimation);
+            if (entry) {
+              result.duration = Number(entry.effect!.getTiming().duration);
+              entry.pause();
+              entry.currentTime = 0;
+              result.opacity.push(Number(style.opacity));
+              entry.currentTime = result.duration / 2;
+              result.opacity.push(Number(style.opacity));
+              result.samples.push(sample());
+              entry.finish();
+            }
+            result.opacity.push(Number(style.opacity));
+            result.samples.push(sample());
+          });
+          observe.observe(column, { childList: true, subtree: true });
+          return result;
+        }, steady);
+        await page.evaluate(
+          (sent) => (window as unknown as { addThreadReply(sent: boolean): void }).addThreadReply(sent),
+          sent,
+        );
+        await expect.poll(() => squares.count()).toBe(1);
+        await expect.poll(() => entry.evaluate((value) => value.samples.length)).toBeGreaterThanOrEqual(2);
+        const { name, duration, easing, opacity, samples } = await entry.jsonValue();
+        expect.soft(name).toBe(reduced ? "none" : "rd-squares-enter");
+        if (reduced) {
+          expect.soft(opacity).toEqual([1]);
+        } else {
+          expect.soft(duration).toBe(380);
+          expect.soft(easing).toBe("cubic-bezier(0.16, 1, 0.3, 1)");
+          expect.soft(opacity[0]).toBe(0);
+          expect.soft(opacity[1]).toBeGreaterThan(0);
+          expect.soft(opacity[1]).toBeLessThan(1);
+          expect.soft(opacity[2]).toBe(1);
+        }
+        for (const sample of samples) {
+          expect(sample).toHaveLength(before.length);
+          for (const [index, box] of sample.entries()) {
+            expect.soft(box.x).toBeCloseTo(before[index]!.x, 0);
+            expect.soft(box.y).toBeCloseTo(before[index]!.y, 0);
+            expect.soft(box.width).toBeCloseTo(before[index]!.width, 0);
+          }
+        }
+        const after = await boxes();
+        expect(after).toHaveLength(before.length);
+        for (const [index, box] of after.entries()) {
+          expect.soft(box!.x).toBeCloseTo(before[index]!.x, 0);
+          expect.soft(box!.y).toBeCloseTo(before[index]!.y, 0);
+          expect.soft(box!.width).toBeCloseTo(before[index]!.width, 0);
+        }
+      } finally {
+        await page.close();
+      }
+    },
+    30_000,
+  );
+}

@@ -153,8 +153,8 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
     closeCard,
     scroller,
   } = view;
+  const threaded = messages.length > 1;
   const back = phone ? readerBack(from, text("reader")("back"), view.commands) : undefined;
-  /* A message still drawn as on its way stands for its own copy until it has said that it went. */
   const letters = messages.map((m) => m.id);
   const copies = useSentCopies(reply, messages);
   const calendarAction = useCalendarAction(opened, view.host.features.calendar !== NONE);
@@ -162,17 +162,17 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
   if (opened === null && state === "gone") return <GoneLetter back={back} />;
   if (opened === null) return <Sheet kind="reading" label={text("reader")("pane")} back={back} />;
   const mailbox = view.mailboxWord(opened.mailboxId);
-  const threaded = messages.length > 1;
-  const squares = threadSquares(messages, walk, scroller.current, phone, narrow);
+  const place = phone ? "top" : narrow ? "heading" : "column";
+  const squares = (
+    <Squares messages={messages} walk={walk} place={place} column={scroller.current} enterOnGrowth />
+  );
   const latest = newestFirst ? 0 : messages.length - 1;
   const eachSubject = readSubjectDisplay(view.host.session.scope) === "each";
   const subject = baseSubject(shownSubject);
   const current = walk.here < 0 ? latest : walk.here;
   const newest = messages[latest];
-  /* On a phone the subject stands in the bar, beside the way back, so the letter has the height under it. */
   const barSubject = phone && !eachSubject && shownSubject ? shownSubject : undefined;
   const people = facesOf(threaded ? view.people : []);
-  const told = !phone || step !== null || threaded || opened.labels.length > 0 || Boolean(mailbox);
   return (
     <div
       className="rd-column"
@@ -194,25 +194,25 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
         back={back}
         title={barSubject}
         top={phone ? squares : undefined}
-        gutter={!phone && !narrow ? squares : undefined}
+        gutter={place === "column" ? squares : undefined}
         head={
-          told ? (
-            <RunReadingHead
-              run={step}
-              under={view.under}
-              squares={narrow ? squares : undefined}
-              subject={eachSubject || phone ? undefined : shownSubject}
-              {...people}
-              tags={opened.labels.length > 0 ? <Tags labels={opened.labels} /> : undefined}
-              mailbox={
-                mailbox ? (
-                  <DeliveryLabel title={text("message")("deliveredToTitle", { label: mailbox })}>
-                    {mailbox}
-                  </DeliveryLabel>
-                ) : undefined
-              }
-            />
-          ) : undefined
+          <RunReadingHead
+            run={step}
+            reserveThreadRoom
+            separateThreadPeople={room === "fold"}
+            under={view.under}
+            squares={narrow ? squares : undefined}
+            subject={eachSubject || phone ? undefined : shownSubject}
+            {...people}
+            tags={opened.labels.length > 0 ? <Tags labels={opened.labels} /> : undefined}
+            mailbox={
+              mailbox ? (
+                <DeliveryLabel title={text("message")("deliveredToTitle", { label: mailbox })}>
+                  {mailbox}
+                </DeliveryLabel>
+              ) : undefined
+            }
+          />
         }
         dock={<InlineReply reply={reply} letters={letters} keysHere={keysHere} docked />}
         foot={
@@ -232,7 +232,7 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
             onCalendar={calendarAction}
           />
         }
-        jump={squares && <WayToLatest walk={walk} index={latest} newestFirst={newestFirst} />}
+        jump={threaded && <WayToLatest walk={walk} index={latest} newestFirst={newestFirst} />}
       >
         {messages.map((m, index) =>
           copies.has(m.id) ? null : (
@@ -279,18 +279,6 @@ function letterProps(
     onPerson: view.onPerson,
     card: person?.slot ?? null,
   };
-}
-
-function threadSquares(
-  messages: readonly EngineMessage[],
-  walk: ThreadWalk,
-  column: HTMLElement | null,
-  phone: boolean,
-  narrow: boolean,
-) {
-  if (messages.length < 2) return null;
-  const place = phone ? "top" : narrow ? "heading" : "column";
-  return <Squares messages={messages} walk={walk} place={place} column={column} />;
 }
 
 function readerBack(from: string, fallback: string, commands: FrameCommands): ReadingBack {
