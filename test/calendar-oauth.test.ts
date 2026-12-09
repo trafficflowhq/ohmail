@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { intlZones } from "@ohmail/cal-core";
+import { makeWriter as graphWriter } from "@ohmail/cal-providers/microsoft";
 import { parseCredential } from "@ohmail/cal-providers/connect";
 import type { CalendarProvider } from "@ohmail/cal-providers";
 import { calendarPool, newCalendarSyncMemory } from "@ohmail/organizer/calendar-sync";
@@ -77,7 +78,7 @@ describe("calendar OAuth", () => {
     const r = await rig();
     if (provider === "microsoft") {
       r.fetchToken.mockResolvedValueOnce(new Response(JSON.stringify({
-        access_token: r.accessToken, refresh_token: r.refreshToken, scope: "Calendars.ReadWrite", expires_in: 3600,
+        access_token: r.accessToken, refresh_token: r.refreshToken, scope: "Calendars.ReadWrite Calendars.ReadWrite.Shared", expires_in: 3600,
       })));
     }
     const ways = await (await r.ask("GET", "/calendar/connect")).json();
@@ -113,7 +114,8 @@ describe("calendar OAuth", () => {
       expect(authorize.searchParams.get("access_type")).toBe("offline");
     } else {
       expect(new URL(endpoint).pathname).toBe("/common/oauth2/v2.0/token");
-      expect(authorize.searchParams.get("scope")).toBe("Calendars.ReadWrite offline_access");
+      expect(authorize.searchParams.get("scope")).toBe("Calendars.ReadWrite Calendars.ReadWrite.Shared offline_access");
+      expect(form.get("scope")).toBe("Calendars.ReadWrite Calendars.ReadWrite.Shared offline_access");
     }
     expect(await r.connections()).toMatchObject([{ id: connectionId, accountId: r.session.accountId, provider, status: "active", nextPollAt: expect.any(Date) }]);
     const [saved] = await r.db.select().from(calCredentials);
@@ -129,12 +131,40 @@ describe("calendar OAuth", () => {
       const body = new URLSearchParams(request.body ?? "");
       expect(body.get("grant_type")).toBe("refresh_token");
       expect(body.get("refresh_token") === r.refreshToken).toBe(true);
-      if (provider === "microsoft") expect(new URL(url).pathname).toBe("/common/oauth2/v2.0/token");
+      if (provider === "microsoft") {
+        expect(new URL(url).pathname).toBe("/common/oauth2/v2.0/token");
+        expect(body.get("scope")).toBe("Calendars.ReadWrite Calendars.ReadWrite.Shared offline_access");
+      }
       return {
         arrived: true, status: 200, url, header: () => null, location: null, hops: 0,
         body: Buffer.from(JSON.stringify({ access_token: short, expires_in: 3600 })),
       };
     });
+    const graphBase = "https://graph.example.invalid/v1.0";
+    const version = 'W/"meeting-version"';
+    const organizer = ["host", "calendar.example"].join("@");
+    const guest = ["guest", "calendar.example"].join("@");
+    const graph = vi.fn<CalendarProvider["http"]["request"]>(async (url, request) => {
+      expect(url).toBe(graphBase + "/me/calendars/shared/events/meeting");
+      expect(request.auth?.credential.kind === "bearer" && request.auth.credential.token === short).toBe(true);
+      if (request.method === "PATCH") {
+        expect(request.precondition).toEqual({ kind: "unchanged", tag: version });
+        expect(JSON.parse(request.body ?? "")).toEqual({ subject: "Updated workshop" });
+      }
+      const starts = new Date(Date.UTC(2026, 10, 16, 9)).toISOString().slice(0, -1);
+      const ends = new Date(Date.UTC(2026, 10, 16, 10)).toISOString().slice(0, -1);
+      return {
+        arrived: true, status: 200, url, header: () => null, location: null, hops: 0,
+        body: Buffer.from(JSON.stringify({
+          id: "meeting", type: "singleInstance", isOrganizer: true, "@odata.etag": version,
+          subject: request.method === "PATCH" ? "Updated workshop" : "Workshop",
+          start: { dateTime: starts, timeZone: "UTC" }, end: { dateTime: ends, timeZone: "UTC" },
+          organizer: { emailAddress: { address: organizer } },
+          attendees: [{ type: "required", emailAddress: { address: guest }, status: { response: "accepted" } }],
+        })),
+      };
+    });
+    const writer = graphWriter({ graphBase, http: { request: graph }, zones: intlZones(), clock: { now: () => r.clock.now().getTime() } });
     const upstream: CalendarProvider = {
       http: { request: renew }, writer: null, notices: null,
       reader: {
@@ -145,6 +175,14 @@ describe("calendar OAuth", () => {
           if (credential.kind !== "bearer") throw new Error("Expected an OAuth credential");
           const renewed = await credential.accessToken(signal);
           expect(renewed.ok && renewed.token === short).toBe(true);
+          if (provider === "microsoft") {
+            expect(await writer.change(connection, { id: "shared" }, {
+              id: "meeting", version, text: null, occurrence: null, sharedCopy: true,
+              audience: { organizer, guests: [guest] },
+            }, { summary: "Updated workshop" }, signal)).toMatchObject({ ok: true, items: [{
+              event: { summary: "Updated workshop", attendees: [{ email: guest, partstat: "ACCEPTED" }] },
+            }] });
+          }
           return { ok: true, value: [] };
         },
         async checkSignIn() { throw new Error("Unexpected sign-in probe"); },
@@ -169,6 +207,7 @@ describe("calendar OAuth", () => {
     }, { accountId: r.session.accountId, id: connectionId, provider, status: "active" }, new AbortController().signal))
       .toMatchObject({ kind: "synced" });
     expect(renew).toHaveBeenCalledTimes(1);
+    expect(graph.mock.calls.map(([, call]) => call.method)).toEqual(provider === "microsoft" ? ["GET", "PATCH"] : []);
     for (const privateValue of [r.clientSecret, r.refreshToken, r.accessToken, short, form.get("code_verifier")!]) {
       expect(r.lines.concat(r.responses).some((line) => line.includes(privateValue))).toBe(false);
     }

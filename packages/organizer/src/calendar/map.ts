@@ -70,6 +70,7 @@ export interface EventRowValues {
   readonly original: string | null;
   readonly portableCopy: boolean;
   readonly googleDefaultEvent: boolean;
+  readonly calendarOrganizer: boolean;
 }
 
 export interface InviteeValues {
@@ -110,6 +111,7 @@ export interface MapContext {
   readonly schedulingAddresses?: readonly string[];
   readonly principal?: string | null;
   readonly ownCalendar?: boolean;
+  readonly sharedWritableCalendar?: boolean;
 }
 
 /** The key a store keeps an occurrence under: the core's one form, `''` for a series or a single event. */
@@ -257,16 +259,22 @@ function rowOf(item: Upsert, ctx: MapContext, original: string | null): MappedRo
   // of the connection on their own calendar.
   const selfResponse = ctx.ownCalendar && verified !== null && verified === organizerPrincipalAddress(ctx.principal ?? null)
     ? item.selfResponse : undefined;
-  const myAnswer = mine === undefined ? null : ANSWER[selfResponse ?? mine.partstat ?? "NEEDS-ACTION"] ?? "none";
+  // The delegate's guest line belongs to their own invitation, not to the organizer's meeting.
+  const delegatedMeeting =
+    ctx.sharedWritableCalendar && item.calendarOrganizer && !item.audienceIncomplete &&
+    !recurrenceId && rules.length === 0 && added.length === 0;
+  const myAnswer =
+    mine === undefined || delegatedMeeting ? null : (ANSWER[selfResponse ?? mine.partstat ?? "NEEDS-ACTION"] ?? "none");
   const invitees = inviteesOf(e.attendees).map((person) =>
     selfResponse !== undefined && myAnswer !== null && person.address.toLowerCase() === verified
       ? { ...person, answer: myAnswer }
       : person);
+  // Handed back to the provider letter for letter: a version the store cannot hold as it is, is none.
+  const versionTag = item.version === "" || !storableKey(item.version) ? null : item.version;
   const row: MappedRow = {
     values: {
       providerId: item.id,
-      // Handed back to the provider letter for letter: a version the store cannot hold as it is, is none.
-      versionTag: item.version === "" || !storableKey(item.version) ? null : item.version,
+      versionTag,
       providerModifiedAt: e.lastModified === null ? null : new Date(e.lastModified.epochMs),
       uid,
       recurrenceId,
@@ -300,6 +308,7 @@ function rowOf(item: Upsert, ctx: MapContext, original: string | null): MappedRo
       original,
       portableCopy: item.portableCopy === true || (original !== null && portableCalendarText(original)),
       googleDefaultEvent: item.googleDefaultEvent === true,
+      calendarOrganizer: item.calendarOrganizer === true && versionTag !== null,
     },
     invitees,
     alarms: alarmsOf(e),

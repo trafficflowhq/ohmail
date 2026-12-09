@@ -71,8 +71,7 @@ export function movePending(record: CalendarEventRecord) {
 /**
  * On a shared CalDAV calendar the account writes, every event is the calendar's to change, whoever organized it and
  * whether or not a line of it names the account. On the account's own calendar, an event someone else organized is
- * their invitation. Google and Microsoft keep an event with the account among its guests from a change on a shared
- * calendar.
+ * their invitation. Google and Microsoft distinguish the shared organizer's meeting from attendee copies.
  */
 function writableRecord(
   record: CalendarEventRecord,
@@ -82,6 +81,13 @@ function writableRecord(
 ) {
   if (movePending(record) || record.heldBack || record.cut || record.status === "cancelled") return false;
   if (sharedCalDav(access, connection)) return true;
+  if (
+    access === "writer" &&
+    (connection?.provider === "google" || connection?.provider === "microsoft") &&
+    hasGuests(record) &&
+    !record.sharedOrganizer
+  )
+    return false;
   return (
     record.ownOrganizer !== false &&
     (eventOwned(record, own) ||

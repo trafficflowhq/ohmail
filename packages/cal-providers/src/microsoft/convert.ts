@@ -459,6 +459,7 @@ function upsertOf(raw: Json, id: string, shape: Shape, nowMs: number): Upsert | 
     version: version.length > MAX_PROVIDER_ID_CHARS ? "" : version,
     event,
     text: null,
+    ...(raw.isOrganizer === true && { calendarOrganizer: true as const }),
     ...(selfResponse !== undefined && { selfResponse }),
     // A normal Graph read cannot prove that no legacy extended properties exist.
     ...(Array.isArray(raw.singleValueExtendedProperties) &&
