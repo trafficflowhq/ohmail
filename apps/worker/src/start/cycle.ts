@@ -1,6 +1,8 @@
 import type { Tx } from "@trafficflow/db";
-import { WriteDeclinedError, isImapBoundExceeded } from "@trafficflow/core/adapters/imap";
-import { CYCLE_WAKE_REVISITS, nextTurnMessages } from "../config.js";
+import { ImapAdapter, WriteDeclinedError, isImapBoundExceeded } from "@trafficflow/core/adapters/imap";
+import {
+  CYCLE_WAKE_REVISITS, FIRST_IMPORT_PAUSE_MS, FIRST_IMPORT_MAX_PAUSE_MS, FIRST_IMPORT_TURN_TARGET_MS, nextTurnMessages,
+} from "../config.js";
 import { LockLostError } from "../leader-lock.js";
 import { newCycleCensus, runSyncCycle, type SyncCycleOutcome, LeaderFencedError, refusalIsRemoval } from "@ohmail/organizer/sync";
 import {
@@ -11,7 +13,7 @@ import { asDatabaseFault } from "../db-fault.js";
 import { ClassifierFaultError } from "../ai-circuit.js";
 import { sensitiveBackfillPass } from "../sensitive-backfill.js";
 import {
-  markOrganizedThrough, stampMailboxSyncNow, stampInitialImportComplete, stampImportProgress,
+  isProviderRefusal, markOrganizedThrough, stampMailboxSyncNow, stampInitialImportComplete, stampImportProgress,
 } from "../mailboxes.js";
 import { syncProfileMirror } from "@ohmail/organizer/profile";
 import type { ProfileIo } from "@trafficflow/core/adapters/organizer-profile";
@@ -51,7 +53,8 @@ export function cycleSection(scope: WorkerScope): void {
        * turns run long (`longTurns`: their one turn is the pass's longest, so it starts first), then the rest.
        */
       const roster = [...scope.runtimes.values()];
-      const scheduled = roster.filter((rt) => poll || visits.has(rt.mailboxId));
+      const scheduled = roster.filter((rt) => poll || visits.has(rt.mailboxId)
+        || (rt.nextImportAt !== null && rt.nextImportAt <= passStartedMs));
       const pending: MailboxRuntime[] = roster.filter((rt) => rt.lastSuccessAt === null
         && (poll || rt.wokenAt !== null || visits.has(rt.mailboxId)))
         .concat(
@@ -95,13 +98,14 @@ export function cycleSection(scope: WorkerScope): void {
        */
       function admitWoken(): void {
         for (const rt of scope.runtimes.values()) {
-          if (rt.wokenAt === null) continue;
+          if (rt.wokenAt === null || owedAfterThePass(rt)) continue;
           if (!servedIds.has(rt.mailboxId) && !pending.includes(rt)) {
             pending.push(rt);
             continue;
           }
-          // One turn a pass for a mailbox whose turns run long: its wake leads the next pass instead.
-          if (rt.longTurns) continue;
+          // Long turns leave their wake for the next pass. An import with a
+          // pending retry carries its wake into its paced visit.
+          if (rt.longTurns || rt.nextImportAt !== null) continue;
           if (!servedIds.has(rt.mailboxId)) continue;
           if (scope.laneBusy.has(rt.mailboxId)) continue;
           if (pending.includes(rt)) continue;
@@ -168,14 +172,14 @@ export function cycleSection(scope: WorkerScope): void {
         if (free <= 0 || queuedWaiting() || !longLaneInFlight()) return;
         const now = Date.now();
         const accounts = new Set<string>();
-        const due = dueCandidates().filter((rt) => now - rt.lastVisitEndedAt! >= scope.config.pollIntervalMs);
+        const due = dueCandidates().filter((rt) => dueAt(rt) <= now);
         for (const rt of due) {
           if (free <= 0) break;
           if (accounts.has(rt.accountId) || !admissible(rt)) continue;
           accounts.add(rt.accountId);
           revisitAllowed.add(rt.mailboxId);
           dueAdmitted.add(rt.mailboxId);
-          pending.unshift(rt);
+          pending.push(rt);
           free--;
         }
       }
@@ -197,26 +201,25 @@ export function cycleSection(scope: WorkerScope): void {
         return scope.closedOwed.has(rt.mailboxId) || toStandDown.includes(rt)
           || toQuarantine.some((q) => q.rt === rt) || toReconnect.some((r) => r.rt === rt);
       }
-      /** Served, unwoken runtimes whose turns are not long, free to take another turn once due, oldest visit first. */
+      function dueAt(rt: MailboxRuntime): number {
+        return rt.nextImportAt ?? (rt.lastVisitEndedAt! + scope.config.pollIntervalMs);
+      }
       function dueCandidates(): MailboxRuntime[] {
         return [...scope.runtimes.values()]
-          .filter((rt) => !scope.laneBusy.has(rt.mailboxId) && !pending.includes(rt)
-            && rt.wokenAt === null && rt.lastVisitEndedAt !== null && !rt.longTurns && !owedAfterThePass(rt))
-          .sort((a, b) => a.lastVisitEndedAt! - b.lastVisitEndedAt!);
+          .filter((rt) => !scope.laneBusy.has(rt.mailboxId) && !pending.includes(rt) && !owedAfterThePass(rt)
+            && (rt.nextImportAt !== null
+              || (rt.wokenAt === null && rt.lastVisitEndedAt !== null && !rt.longTurns)))
+          // Live polls go first. Imports that have waited longest get the next backlog slot.
+          .sort((a, b) => Number(a.nextImportAt !== null) - Number(b.nextImportAt !== null) || dueAt(a) - dueAt(b));
       }
-      /**
-       * When the oldest ADMISSIBLE candidate comes due, if a lane is free and the pass is held by a
-       * long lane: the instant the loop must wake for even though no lane returned and no doorbell
-       * rang. Admissible only: one already due but held back by its account's lane or the heavy cap
-       * can move only when a lane returns, which the race already waits for, and timing it would
-       * re-arm a zero-delay timer every round, a spin for as long as that lane runs.
-       */
+      /** Wake when a usable lane can take either a due poll or a paced import. */
       function nextDueAt(): number | null {
         if (scope.cycleLanes - inFlight.size <= 0 || queuedWaiting() || !longLaneInFlight()) return null;
         let at: number | null = null;
-        for (const rt of dueCandidates()) {
-          if (!admissible(rt)) continue;
-          const due = rt.lastVisitEndedAt! + scope.config.pollIntervalMs;
+        const candidates = [...dueCandidates(), ...pending.filter((rt) => rt.nextImportAt !== null)];
+        for (const rt of candidates) {
+          if (!hasLane(rt)) continue;
+          const due = dueAt(rt);
           if (at === null || due < at) at = due;
         }
         return at;
@@ -258,12 +261,14 @@ export function cycleSection(scope: WorkerScope): void {
        */
       function reorderPending(): void {
         const rank = (rt: MailboxRuntime): number =>
-          rt.lastSuccessAt === null ? 0 : rt.wokenAt !== null ? 1 : rt.longTurns ? 2 : 3;
+          rt.lastSuccessAt === null ? 0 : rt.nextImportAt !== null ? 4
+            : rt.wokenAt !== null ? 1 : rt.longTurns ? 2 : 3;
         // `Array.prototype.sort` is stable per spec, so equal-rank entries keep their order.
         pending.sort((a, b) => {
           const ra = rank(a);
           const rb = rank(b);
           if (ra !== rb) return ra - rb;
+          if (ra === 4) return dueAt(a) - dueAt(b);
           if (ra === 1) return (a.wokenAt ?? 0) - (b.wokenAt ?? 0);
           return 0;
         });
@@ -315,10 +320,7 @@ export function cycleSection(scope: WorkerScope): void {
        * attached, since one cycle per account keeps that one out of every lane for the whole turn.
        */
       function turnTargetMs(rt: MailboxRuntime): number {
-        // A first import must keep making visible progress. Its first bounded turn can set
-        // `owesBacklog` while the runtime is still sharing an account with other mailboxes. Use
-        // the full backlog target until that import is drained, then return to the shared-account
-        // fairness target for ordinary steady-state visits.
+        if (rt.initialImportPending) return Math.min(scope.heavyTurnMs, FIRST_IMPORT_TURN_TARGET_MS);
         if (rt.lastSuccessAt === null || rt.owesBacklog) return scope.heavyTurnMs;
         for (const other of scope.runtimes.values()) {
           if (other !== rt && other.accountId === rt.accountId) return scope.sharedAccountTurnMs;
@@ -335,10 +337,14 @@ export function cycleSection(scope: WorkerScope): void {
        */
       let stopPass = false;
 
-      /** Whether this runtime may start a lane right now. */
+      function isHeavy(rt: MailboxRuntime): boolean {
+        return rt.initialImportPending || rt.owesBacklog;
+      }
+      function hasLane(rt: MailboxRuntime): boolean {
+        return !isHeavy(rt) || heavyInFlight < scope.heavyLanes;
+      }
       function admissible(rt: MailboxRuntime): boolean {
-        if (rt.owesBacklog && heavyInFlight >= scope.heavyLanes) return false;
-        return true;
+        return hasLane(rt) && (rt.nextImportAt === null || rt.nextImportAt <= Date.now());
       }
 
       /**
@@ -350,7 +356,7 @@ export function cycleSection(scope: WorkerScope): void {
        * pass end can be MINUTES behind the visit that served the wake, an honest scan reported
        * dishonestly late. One UPDATE per woken visit, i.e. per doorbell ring or real arrival, never per rotation.
        */
-      async function visitMailbox(rt: MailboxRuntime, woken: boolean, startHistorySweep: boolean): Promise<void> {
+      async function visitMailbox(rt: MailboxRuntime, woken: boolean, startHistorySweep: boolean): Promise<boolean | void> {
         // A visit that does not reach the evaluation below leaves the gap pass withheld.
         scope.gapClearances.delete(rt.mailboxId);
         try {
@@ -538,7 +544,7 @@ export function cycleSection(scope: WorkerScope): void {
           } catch (err) {
             // Held for the split below — a fence is not a fault.
             cycleError = err;
-            if (census.scanFailure && census.scanFailure === err) {
+            if (census.scanFailure && census.scanFailure === err && !(rt.initialImportPending && isProviderRefusal(err))) {
               scope.recoverableReadBreaches.add(census.scanFailure);
               scope.closedOwed.set(rt.mailboxId, rt);
             }
@@ -610,7 +616,7 @@ export function cycleSection(scope: WorkerScope): void {
            * because a persistent fault used to drain nothing and a reader's decisions expired reporting
            * NOBODY TOOK THEM while an organizer was live — the throw is held, this runs, and it is
            * rethrown immediately below. ONE call site: a copy inside the catch applies a decision twice. */
-          if (!cycleMayStillWrite) {
+          if (!cycleMayStillWrite || (rt.initialImportPending && isProviderRefusal(cycleError))) {
             /* Nothing, deliberately, and it is not a silent skip: the fence arm below logs the
              * handover with its own sentence, and the successor drains this mailbox on its next
              * pass. */
@@ -622,6 +628,7 @@ export function cycleSection(scope: WorkerScope): void {
                 (event, detail) => scope.log.info(event, { mailboxId: rt.mailboxId, accountId: rt.accountId, ...detail }),
               );
             } catch (err) {
+              if (rt.initialImportPending && isProviderRefusal(err)) cycleError = err;
               scope.log.error("outstanding_requests_drive_failed", {
                 mailboxId: rt.mailboxId, accountId: rt.accountId, err,
                 reason: "this cycle reads mail regardless; the next cycle tries again",
@@ -642,6 +649,7 @@ export function cycleSection(scope: WorkerScope): void {
                 (event, detail) => scope.log.info(event, { mailboxId: rt.mailboxId, accountId: rt.accountId, ...detail }),
               );
             } catch (err) {
+              if (rt.initialImportPending && isProviderRefusal(err)) cycleError = err;
               scope.log.error("organizer_requests_drain_failed", {
                 mailboxId: rt.mailboxId, accountId: rt.accountId, err,
                 reason: "this cycle organizes mail regardless; the next cycle's drain tries again",
@@ -650,7 +658,7 @@ export function cycleSection(scope: WorkerScope): void {
           }
 
           if (cycleMayStillWrite && census.importProgress
-            && (cycleError !== null || syncOutcome?.hasBacklog || syncOutcome?.importIncomplete)) {
+            && (rt.initialImportPending || cycleError !== null || syncOutcome?.hasBacklog || syncOutcome?.importIncomplete)) {
             // A backlog alone does not prove progress. The search clock moves on committed
             // mail or a durable scan checkpoint.
             try {
@@ -697,12 +705,11 @@ export function cycleSection(scope: WorkerScope): void {
           rt.lastSuccessAt = new Date();
           synced.push(rt.mailboxId);
           succeeded++;
-          // EITHER backlog re-kicks: `hasBacklog` is inbound mail the adapter still owes,
-          // `owesFiling` is outbound intent that hit the reconciler's per-cycle budget. Both want
-          // the same response — come round again after every other mailbox, not after a poll
-          // interval — and only the first of them also means "the first import is finished", which
-          // is why `runSyncCycle` keeps them apart and only this line puts them together.
-          if (hasBacklog || owesFiling) backlogged.push(rt.mailboxId);
+          // First-import reads use the paced retry below. Filing alone can
+          // still re-kick after a successful scan.
+          if (rt.initialImportPending ? owesFiling && !hasBacklog && !importIncomplete : hasBacklog || owesFiling) {
+            backlogged.push(rt.mailboxId);
+          }
           // …and the same pair, on the RUNTIME, is what the fast-lane reservation reads next pass.
           // Written from the mailbox's own report rather than from any notion of size,
           // and written on every completed cycle so a mailbox that has finished importing stops
@@ -784,6 +791,8 @@ export function cycleSection(scope: WorkerScope): void {
             try {
               await asDatabaseFault("cycle.stampInitialImportComplete",
                 () => stampInitialImportComplete(scope.forAccount(rt.accountId).db, rt.mailboxId, new Date()));
+              rt.initialImportPending = false;
+              if (rt.adapter instanceof ImapAdapter) rt.adapter.setFirstImportPending(false);
             } catch (err) {
               scope.noteIfSharedDatabaseFault(err, rt);
               scope.log.error("mailbox_import_complete_stamp_failed", {
@@ -847,12 +856,15 @@ export function cycleSection(scope: WorkerScope): void {
           try {
             await rt.adapter.rearmWatch?.();
           } catch (err) {
+            if (rt.initialImportPending && isProviderRefusal(err)) throw err;
             scope.log.warn("watch_rearm_failed", {
               mailboxId: rt.mailboxId, accountId: rt.accountId, err,
               reason: "the post-visit INBOX re-select failed — the connection is likely dying " +
                 "and its own close listener detaches; until then this mailbox is poll-only",
             });
+            return false;
           }
+          return rt.initialImportPending && hasBacklog && !importIncomplete && census.importProgress === true;
         } catch (err) {
           // A fenced-out write is proof of lost leadership, not a mailbox fault. `worker_heartbeats`
           // stopped naming this instance as the shard's leader while a mail-bearing write was in flight
@@ -1010,7 +1022,9 @@ export function cycleSection(scope: WorkerScope): void {
             });
           }
 
-          if (!recoverableRead && rt.failures >= scope.maxSyncFailures) toQuarantine.push({ rt, err });
+          // A provider cooldown applies on the first refusal, including after retained work.
+          if (!recoverableRead && (rt.failures >= scope.maxSyncFailures
+            || (rt.initialImportPending && isProviderRefusal(err)))) toQuarantine.push({ rt, err });
         }
       }
 
@@ -1083,7 +1097,9 @@ export function cycleSection(scope: WorkerScope): void {
             });
           }
           rt.wokenAt = null;
-          const heavy = rt.owesBacklog;
+          const pacedImport = rt.nextImportAt !== null;
+          rt.nextImportAt = null;
+          const heavy = isHeavy(rt);
           scope.laneBusy.add(rt.mailboxId);
           const overCap = overCapAdmitted.delete(rt.mailboxId);
           if (overCap) overCapLanes.add(rt.mailboxId);
@@ -1098,7 +1114,13 @@ export function cycleSection(scope: WorkerScope): void {
             scope.visitStarts.set(rt.mailboxId, visitStarted);
             const successBefore = rt.lastSuccessAt;
             try {
-              await visitMailbox(rt, wokenVisit, dueTurn || (firstVisit && poll));
+              const keepImporting = await visitMailbox(rt, wokenVisit, !pacedImport && (dueTurn || (firstVisit && poll)));
+              if (keepImporting) {
+                // A slow, productive turn yields longer before its next batch.
+                const now = Date.now();
+                const pause = Math.max(FIRST_IMPORT_PAUSE_MS, Math.min(FIRST_IMPORT_MAX_PAUSE_MS, now - visitStarted));
+                rt.nextImportAt = now + pause;
+              }
             } finally {
               scope.visitStarts.delete(rt.mailboxId);
               scope.lastTurnEndAt = Date.now();
@@ -1157,6 +1179,10 @@ export function cycleSection(scope: WorkerScope): void {
       // mid-batch: the exact hazard the whole file is arranged to prevent. `stop()` awaits this
       // cycle's queue entry, so its drain still covers every lane.
       await Promise.all(inFlight.values());
+      if (stopPass) {
+        // Leave a shared database failure to ordinary recovery and polling.
+        for (const rt of scope.runtimes.values()) rt.nextImportAt = null;
+      }
       // …and only THEN is a shutdown allowed to skip the bookkeeping, which is what the three
       // `if (stopped) return` statements this loop used to carry did. The join above is the part
       // that could not be kept literal: a `return` with lanes running would leave `stop()`'s own
@@ -1268,7 +1294,7 @@ export function cycleSection(scope: WorkerScope): void {
           reason: "adapter reported a truncated batch — re-kicking rather than waiting for the poll interval",
         });
         scope.kickCycle({ visit: backlogged });
-      } else {
+      } else if (![...scope.runtimes.values()].some((rt) => rt.nextImportAt !== null)) {
         // …and only once the MESSAGE backlog is drained does the THREAD backlog get a slice.
         // A mailbox still streaming its first sync has better uses for the queue, and the mail
         // arriving during it is threaded at ingest anyway — so waiting costs nothing but the

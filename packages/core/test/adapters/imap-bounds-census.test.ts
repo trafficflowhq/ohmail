@@ -127,6 +127,14 @@ const SINKS: Record<string, { how: Disposition; why: string }> = {
     how: "single_message",
     why: "fetchOne asks for one sequence under the read deadline and the answer must carry that sequence and a valid UID",
   },
+  "sessionAnswers|fetchOne": {
+    how: "single_message",
+    why: "fetchOne asks for the first 512 bytes of one letter the folder already answered for, by UID, under the read deadline, once, before a twice-refused letter is written off",
+  },
+  "lastUid|fetchOne": {
+    how: "single_message",
+    why: "fetchOne asks for the last message's UID under the read deadline when a folder states no UIDNEXT; the answer must carry a valid UID",
+  },
   "messageIdsHeld|fetch": {
     how: "bounded_read",
     why: "boundedFetch at IMAP_ENUM_MAX_UIDS on the count and MESSAGE_ID_FIELD_MAX_BYTES per enumerated UID on the header bytes, under the read clock; a breach refuses and retires the connection",

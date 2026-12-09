@@ -1,10 +1,13 @@
 import { accountOfMailbox } from "@trafficflow/db";
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
-import { and, eq } from "drizzle-orm";
-import { mailboxes, mailboxCredentials, contacts, messages } from "@trafficflow/db";
+import { and, count, eq } from "drizzle-orm";
+import { mailboxes, mailboxCredentials, contacts, mailboxFolders, messageInstances, messages } from "@trafficflow/db";
 import { makeDb } from "@trafficflow/db/cloud";
-import { StaticKeyProvider } from "@trafficflow/core";
+import { createLogger, StaticKeyProvider } from "@trafficflow/core";
+import { ImapAdapter } from "@trafficflow/core/adapters/imap";
 import { decryptMailboxCredential } from "@trafficflow/core/mail";
+import { dbFor, mailboxService } from "@trafficflow/services/mail";
+import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.js";
 import { startWorker } from "../src/index.js";
 import { imapCfg, rawClient, emlOf } from "../../../packages/organizer/test/_workerenv.js";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
@@ -26,6 +29,21 @@ async function seedImapCreds(db: Db, mailboxId: string, host: string, port: numb
     mailboxId, accountId: accountOfMailbox(mailboxId), transport: "imap", secretEnc: enc.ciphertext, keyVersion: enc.keyVersion,
     meta: { host, port, secure: false, user },
   });
+}
+
+async function seedImportMailbox(db: Db, fixture: Cfg, complete = false) {
+  const [row] = await db
+    .insert(mailboxes)
+    .values({
+      accountId: randomUUID(),
+      provider: "imap",
+      address: fixture.auth.user,
+      organizerRole: "reader",
+      initialImportCompletedAt: complete ? new Date() : null,
+    })
+    .returning({ id: mailboxes.id, accountId: mailboxes.accountId });
+  await seedImapCreds(db, row!.id, fixture.host, fixture.port, fixture.auth.user, fixture.auth.pass);
+  return row!;
 }
 
 async function appendTo(cfg: Cfg, from: string, subject: string, messageId: string): Promise<void> {
@@ -143,4 +161,198 @@ describe("worker multi-mailbox (DB creds)", () => {
     const [badRow] = await db.select().from(mailboxes).where(eq(mailboxes.id, mBad.id));
     expect(badRow!.status).toBe("error");
   }, 30000);
+
+  it("keeps the provider wait when a refused folder follows retained import work", async () => {
+    const db = makeDb(DB_URL);
+    const cfg = imapCfg();
+    const { id } = await seedImportMailbox(db, cfg);
+    await appendTo(cfg, "sender@fixture.test", "first batch", "first-batch@fixture.test");
+    const wait = 600_000;
+    const refusal = Object.assign(new Error("folder refused"), {
+      code: "ETHROTTLE", responseStatus: "NO", throttleReset: wait,
+    });
+    let visits = 0;
+    const worker = await startWorker({
+      databaseUrl: DB_URL,
+      keyProvider: KP,
+      sentDomain: "fixture.test",
+      pollIntervalMs: 100,
+      rosterIntervalMs: 100,
+      mailboxRetryMs: 60_000,
+      adapterFactory: (config, ctx) => {
+        const adapter = new ImapAdapter(config, { onConnectionError: ctx.onConnectionError });
+        const scan = adapter.changesSince.bind(adapter);
+        adapter.changesSince = async (...args) => {
+          visits++;
+          const batch = await scan(...args);
+          return { ...batch, hasBacklog: true, incompleteFolders: ["Sent"], scanFailure: refusal };
+        };
+        return adapter;
+      },
+    });
+    try {
+      const mailbox = async () => (await db.select().from(mailboxes).where(eq(mailboxes.id, id)))[0]!;
+      const started = Date.now();
+      await expect.poll(async () => (await mailbox()).syncBlockedReason, { timeout: 8_000 })
+        .toBe("provider_unavailable");
+      expect((await mailbox()).retryAfter!.getTime()).toBeGreaterThanOrEqual(started + wait - 1_000);
+      expect((await mailbox()).initialImportCompletedAt).toBeNull();
+      expect(await waitForMessage(db, id, "first-batch@fixture.test")).toBe(1);
+      await new Promise((resolve) => setTimeout(resolve, 4_100));
+      expect(visits).toBe(1);
+    } finally {
+      await worker.stop();
+      await db.$client.end();
+    }
+  }, 30_000);
+
+  it(
+    "imports both GreenMail histories while the worker still serves new mail during an open rotation",
+    async () => {
+      const inboxTotal = 5_000;
+      const sentTotal = 2_000;
+      const db = makeDb(DB_URL);
+      function fixtureMail(label: string) {
+        return emlOf({ from: "sender@fixture.test", subject: label, messageId: `${label}@fixture.test` });
+      }
+      const history = imapCfg();
+      const live = imapCfg();
+      const historyClient = await rawClient(history);
+      try {
+        await historyClient.mailboxCreate("Sent");
+        for (const [folder, total] of [
+          ["INBOX", inboxTotal],
+          ["Sent", sentTotal],
+        ] as const) {
+          for (let index = 1; index <= total; index++) {
+            await historyClient.append(folder, fixtureMail(`${folder}-${index}`));
+          }
+        }
+      } finally {
+        await historyClient.logout();
+      }
+
+      const { id: historyId, accountId } = await seedImportMailbox(db, history);
+      const { id: liveId } = await seedImportMailbox(db, live, true);
+      const { id: parkedId } = await seedImportMailbox(db, imapCfg(), true);
+      const readCard = async () =>
+        (
+          await mailboxService.list(
+            { db: dbFor(db, accountId), accountId, now: () => new Date(), requestId: "history", userId: null },
+            { counts: true },
+          )
+        )[0]!;
+      const fleet = new FakeAdapterFleet();
+      let releaseParked!: () => void;
+      const park = new Promise<void>((resolve) => {
+        releaseParked = resolve;
+      });
+      fleet.behave(parkedId, { syncGate: park });
+      const visits: number[] = [];
+      const logger = createLogger({
+        service: "worker",
+        level: "info",
+        sink: (line) => {
+          const event = JSON.parse(line);
+          if (event.event === "mailbox_visit" && event.mailboxId === historyId) visits.push(Date.now());
+        },
+      });
+
+      const worker = await startWorker({
+        databaseUrl: DB_URL,
+        keyProvider: KP,
+        sentDomain: "fixture.test",
+        pollIntervalMs: 60_000,
+        logger,
+        adapterFactory: (cfg, ctx) =>
+          ctx.mailboxId === parkedId
+            ? fleet.factory(cfg, ctx)
+            : new ImapAdapter(cfg, { onConnectionError: ctx.onConnectionError }),
+      });
+      try {
+        const mailbox = async (id: string) =>
+          (await db.select().from(mailboxes).where(eq(mailboxes.id, id)))[0]!;
+        const counts = () =>
+          db
+            .select({ folder: messageInstances.folder, total: count() })
+            .from(messageInstances)
+            .where(eq(messageInstances.mailboxId, historyId))
+            .groupBy(messageInstances.folder);
+        await expect.poll(() => visits.length, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+        const first = await mailbox(historyId);
+        const firstCard = await readCard();
+        expect(first.syncProgressAt).toBeInstanceOf(Date);
+        expect(firstCard.messageCount).toBeGreaterThan(0);
+        expect.soft(firstCard.serverMessageCount).toBe(inboxTotal + sentTotal);
+        expect(first.initialImportCompletedAt).toBeNull();
+        expect.soft(await counts()).toEqual(
+          expect.arrayContaining([
+            { folder: "INBOX", total: expect.any(Number) },
+            { folder: "Sent", total: expect.any(Number) },
+          ]),
+        );
+        const folders = await db.select().from(mailboxFolders).where(eq(mailboxFolders.mailboxId, historyId));
+        expect
+          .soft(folders)
+          .toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({ folder: "INBOX", serverExists: inboxTotal }),
+              expect.objectContaining({ folder: "Sent", serverExists: sentTotal }),
+            ]),
+          );
+
+        await expect
+          .poll(async () => (await mailbox(liveId)).lastSyncAt, { timeout: 10_000 })
+          .toBeInstanceOf(Date);
+        const liveClient = await rawClient(live);
+        const liveStarted = Date.now();
+        try {
+          await liveClient.append("INBOX", fixtureMail("live-during-import"));
+        } finally {
+          liveClient.close();
+        }
+        expect(await waitForMessage(db, liveId, "live-during-import@fixture.test")).toBe(1);
+        const liveLatency = Date.now() - liveStarted;
+        await expect.poll(() => visits.length, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
+        const second = await mailbox(historyId);
+        expect(second.syncProgressAt!.getTime()).toBeGreaterThan(first.syncProgressAt!.getTime());
+        expect((await readCard()).messageCount).toBeGreaterThan(firstCard.messageCount!);
+        expect(fleet.indicesOf(parkedId, "sync_start")).toHaveLength(1);
+        expect(fleet.indicesOf(parkedId, "sync_end")).toHaveLength(0);
+        releaseParked();
+
+        await expect
+          .poll(async () => (await mailbox(historyId)).initialImportCompletedAt, {
+            timeout: 9 * 60_000,
+            interval: 500,
+          })
+          .toBeInstanceOf(Date);
+        expect(await counts()).toEqual(
+          expect.arrayContaining([
+            { folder: "INBOX", total: inboxTotal },
+            { folder: "Sent", total: sentTotal },
+          ]),
+        );
+        const completeCard = await readCard();
+        expect([completeCard.messageCount, completeCard.serverMessageCount]).toEqual([
+          inboxTotal + sentTotal,
+          inboxTotal + sentTotal,
+        ]);
+        expect((await mailbox(historyId)).syncProgressAt!.getTime()).toBeGreaterThan(
+          second.syncProgressAt!.getTime(),
+        );
+        await worker.stop();
+        expect(visits.length).toBeLessThanOrEqual(55);
+        const gaps = visits.slice(1).map((end, index) => end - visits[index]!);
+        const maxGap = Math.max(...gaps);
+        expect(maxGap).toBeLessThanOrEqual(30_000);
+        expect(Math.min(...gaps)).toBeGreaterThanOrEqual(3_900);
+        console.info({ turns: visits.length, maxGapMs: maxGap, liveLatencyMs: liveLatency });
+      } finally {
+        releaseParked();
+        await worker.stop();
+      }
+    },
+    11 * 60_000,
+  );
 });

@@ -19,12 +19,12 @@ import { greenmailConfig } from "./_imapenv.js";
  * Many customer folders, each holding exactly one message of `bodyBytes`, and an INBOX holding
  * `inbox` of them — the arm that decides whether a stopped folder is ever reached again.
  */
-function fakeManyFolders(opts: { folders: number; bodyBytes: number; inbox?: number }) {
+function fakeManyFolders(opts: { folders: number; bodyBytes: number; inbox?: number; perFolder?: number }) {
   const names = Array.from({ length: opts.folders }, (_, i) => `cust/${String(i + 1).padStart(3, "0")}`);
   const all = [...WATCHED_FOLDERS, ...names];
   const inboxCount = opts.inbox ?? 0;
   const countFor = (path: string): number =>
-    path === "INBOX" ? inboxCount : (names.includes(path) ? 1 : 0);
+    path === "INBOX" ? inboxCount : (names.includes(path) ? (opts.perFolder ?? 1) : 0);
   /** Bytes yielded and still held by the pass in flight, and the highest that ever stood. */
   const meter = { held: 0, peak: 0, reset() { this.held = 0; this.peak = 0; } };
   /** Every uid the fake was asked for a BODY, in order — what actually crossed the wire. */
@@ -239,5 +239,106 @@ describe("the initial sync's byte budget bounds every folder's admission", () =>
     // Nothing stopped, so nothing to resume from — and the scan order is untouched.
     expect(batch.budgetStop).toBeUndefined();
     expect(fake.meter.peak).toBe(6 * 64 * 1024);
+  });
+});
+
+describe("first-import folder shares", () => {
+  it.each([false, true])("defers a refused folder past the body budget (provider wait: %s)", async (throttled) => {
+    const fake = fakeManyFolders({ folders: 2, bodyBytes: 1024, inbox: 20, perFolder: 20 });
+    const refusedFolder = fake.names[1]!;
+    const refusal = Object.assign(new Error("folder refused"), {
+      responseStatus: "NO", ...(throttled ? { code: "ETHROTTLE", throttleReset: 600_000 } : {}),
+    });
+    const getMailboxLock = fake.client.getMailboxLock.bind(fake.client);
+    let refusedSelects = 0;
+    fake.client.getMailboxLock = async (folder) => {
+      if (folder === refusedFolder) {
+        refusedSelects++;
+        throw refusal;
+      }
+      return getMailboxLock(folder);
+    };
+    const adapter = new ImapAdapter(greenmailConfig(), { client: fake.client });
+    try {
+      await adapter.connect();
+      adapter.setFirstImportPending(true);
+      const cursor = coldCursor();
+      const first = await adapter.changesSince(cursor, { messages: 2 });
+      expect(first.creates.map((item) => item.locator.folder)).toEqual(["INBOX", fake.names[0]]);
+      expect(refusedSelects).toBe(0);
+      expect(first.budgetStop?.folder).toBe(refusedFolder);
+
+      const second = await adapter.changesSince(carry(cursor, first), { messages: 2 });
+      expect(refusedSelects).toBe(1);
+      expect(second.incompleteFolders).toContain(refusedFolder);
+      expect(second.scanFailure).toBe(throttled ? refusal : undefined);
+      // A provider wait ends the pass; a refusal of one folder does not hold the others.
+      if (throttled) expect(second.creates).toHaveLength(0);
+      else {
+        expect(second.creates.length).toBeGreaterThan(0);
+        expect(second.creates.every((item) => item.locator.folder !== refusedFolder)).toBe(true);
+      }
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  it.each([false, true])("keeps both folder shares when another folder leads: %s", async (otherFirst) => {
+    const bytes = 1024;
+    const fake = fakeManyFolders({ folders: otherFirst ? 2 : 1, bodyBytes: bytes, inbox: 20, perFolder: 20 });
+    const folder = fake.names[otherFirst ? 1 : 0]!;
+    const adapter = new ImapAdapter(greenmailConfig(), {
+      client: fake.client,
+      capabilityOverrides: { condstore: false },
+      maxBatchBytes: 4 * bytes,
+    });
+    try {
+      await adapter.connect();
+      const cursor = coldCursor();
+      if (otherFirst) cursor.budgetStop = { folder, uidValidity: "100", uid: 1 };
+      adapter.setFirstImportPending(true);
+      const limits = { messages: 50 };
+      const batch = await adapter.changesSince(cursor, limits);
+      expect(batch.creates.filter((c) => c.locator.folder === "INBOX").map((c) => parseRef(c.locator.ref).uid))
+        .toEqual([20, 19]);
+      expect(batch.creates.filter((c) => c.locator.folder === folder).map((c) => parseRef(c.locator.ref).uid))
+        .toEqual([20, 19]);
+      expect(batch.newCursor.folders[folder]?.serverExists).toBe(20);
+      expect(fake.meter.peak).toBeLessThanOrEqual(4 * bytes);
+    } finally {
+      await adapter.close();
+    }
+  });
+
+  it("takes turns when the leading message cannot fit a folder share", async () => {
+    const bytes = 3072;
+    const fake = fakeManyFolders({ folders: 2, bodyBytes: bytes, inbox: 20, perFolder: 20 });
+    const [firstPeer, secondPeer] = fake.names;
+    const adapter = new ImapAdapter(greenmailConfig(), {
+      client: fake.client,
+      capabilityOverrides: { condstore: false },
+      maxBatchBytes: 4096,
+    });
+    try {
+      await adapter.connect();
+      const cursor = coldCursor();
+      adapter.setFirstImportPending(true);
+      const limits = { messages: 50 };
+      const first = await adapter.changesSince(cursor, limits);
+      expect(first.creates.map((c) => c.locator.folder)).toEqual(["INBOX"]);
+      expect(first.newCursor.folders[firstPeer!]?.serverExists).toBe(20);
+      fake.meter.reset();
+      const nextCursor = carry(cursor, first);
+      const second = await adapter.changesSince(nextCursor, limits);
+      expect(second.creates.map((c) => c.locator.folder)).toEqual([firstPeer]);
+      expect(second.newCursor.folders["INBOX"]?.serverExists).toBe(20);
+      expect(fake.meter.peak).toBeLessThanOrEqual(4096);
+      fake.meter.reset();
+      const third = await adapter.changesSince(carry(nextCursor, second), limits);
+      expect(third.creates.map((c) => c.locator.folder)).toEqual([secondPeer]);
+      expect(fake.meter.peak).toBeLessThanOrEqual(4096);
+    } finally {
+      await adapter.close();
+    }
   });
 });
