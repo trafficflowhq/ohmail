@@ -3044,6 +3044,8 @@ export const calEvents = pgTable("cal_events", {
   original: text("original"),
   portableCopy: boolean("portable_copy").notNull().default(false),
   googleDefaultEvent: boolean("google_default_event").notNull().default(false),
+  /** The provider identifies this calendar's copy as the meeting it organizes. */
+  calendarOrganizer: boolean("calendar_organizer").notNull().default(false),
   /** The generation that saw this row, or the separately stamped plan that selected it as absent. */
   seenInReading: uuid("seen_in_reading"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

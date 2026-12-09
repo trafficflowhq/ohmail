@@ -211,6 +211,8 @@ export interface CalendarEventRecord {
   ownOrganizer?: boolean;
   /** A shared CalDAV copy with guests whose stored object has no organizer. */
   sharedWithoutOrganizer?: true;
+  /** The provider confirmed the organizer copy on a writable shared calendar. */
+  sharedOrganizer?: true;
   /** The account's own answer, where it is invited. */
   myAnswer: CalendarAnswer | null;
   /** The mailed answer on a personal copy. The provider sees a guest-free event. */

@@ -96,11 +96,10 @@ export const MASS_DROP_RETRY_MS = MINUTE;
 /** Microsoft's unknown `gone` reads the window whole again, at most this often per calendar. */
 export const FORCED_REREAD_EVERY_MS = 15 * MINUTE;
 /**
- * The revision of what Google's and Outlook's readers keep of an event: 1 reads reminders, rooms and
- * a calendar's own zone. A calendar last read whole under an older one, or none, is read whole once
- * more when it is next due, and no faster than the two bounds below allow.
+ * A calendar read under an older revision gets a paced whole read when next due.
+ * Shared writable calendars also refresh the distinction between organizer and guest copies.
  */
-export const READER_REVISION = 1;
+export const readerRevisionFor = (access: string) => (access === "writer" ? 3 : 1);
 /** Of those, one pass of a connection begins at most this many: an account's calendars are read again one at a time. */
 export const REREADS_PER_PASS = 1;
 /** And the worker begins at most this many within `REREAD_WINDOW_MS`, across every account it reads. */

@@ -25,7 +25,7 @@ import {
   type ProviderWord, type StoredCredential,
 } from "@ohmail/cal-providers";
 import { renewGoogleAccess } from "@ohmail/cal-providers/google";
-import { MS_GRAPH_CALENDAR_SCOPE } from "@ohmail/cal-providers/microsoft";
+import { MS_GRAPH_CALENDAR_SCOPE, MS_GRAPH_SHARED_CALENDAR_SCOPE } from "@ohmail/cal-providers/microsoft";
 import {
   OAuthClientRefusedError, OAuthConfigError, OAuthProviderUnavailableError, OAuthReauthRequiredError, refreshAccessToken,
   type FetchLike, type KeyProvider, type MicrosoftClientKind,
@@ -158,11 +158,12 @@ async function lockedOpened(
 }
 
 /** Microsoft's sign-in details beside the sealed text: the tenant and the door it was issued through. */
-function microsoftMeta(meta: unknown): { readonly tenant: string | null; readonly clientKind: MicrosoftClientKind } {
+function microsoftMeta(meta: unknown): { readonly tenant: string | null; readonly clientKind: MicrosoftClientKind; readonly sharedCalendars?: boolean } {
   const m = meta !== null && typeof meta === "object" && !Array.isArray(meta) ? (meta as Record<string, unknown>) : {};
   return {
     tenant: typeof m.tenant === "string" && m.tenant !== "" ? m.tenant : null,
     clientKind: m.clientKind === "public" ? "public" : "confidential",
+    sharedCalendars: m.sharedCalendars === true,
   };
 }
 
@@ -341,7 +342,7 @@ type Traded =
  */
 export async function tradeMicrosoftCalendar(
   resolve: NonNullable<CalendarOAuth["microsoft"]>, http: HttpPort, lasting: Secret,
-  meta: { readonly tenant: string | null; readonly clientKind: MicrosoftClientKind }, clock: Clock, signal: AbortSignal,
+  meta: { readonly tenant: string | null; readonly clientKind: MicrosoftClientKind; readonly sharedCalendars?: boolean }, clock: Clock, signal: AbortSignal,
 ): Promise<Traded> {
   const metadata: { throttled?: TradeRefusal } = {};
   try {
@@ -355,7 +356,7 @@ export async function tradeMicrosoftCalendar(
       clientId: reg.clientId,
       ...(meta.clientKind === "confidential" ? { clientSecret: reg.clientSecret } : {}),
       clientKind: meta.clientKind,
-      scope: MS_GRAPH_CALENDAR_SCOPE,
+      scope: meta.sharedCalendars ? MS_GRAPH_SHARED_CALENDAR_SCOPE : MS_GRAPH_CALENDAR_SCOPE,
       fetch: fetchOver(http, signal, (response) => {
         if (response.status === 429) metadata.throttled = { reason: "throttled", retryAfterMs: retryAfterMs(response, clock) };
       }),

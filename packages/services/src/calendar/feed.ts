@@ -204,7 +204,7 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
     repeatRule: calEvents.repeatRule, excludedDates: calEvents.excludedDates, addedDates: calEvents.addedDates,
     busy: calEvents.busy, private: calEvents.private, organizer: calEvents.organizer, organizerName: calEvents.organizerName,
     myAnswer: calEvents.myAnswer, mailAnswer: calEvents.mailAnswer, portableCopy: calEvents.portableCopy,
-    googleDefaultEvent: calEvents.googleDefaultEvent, removedOccurrences: calEvents.removedOccurrences, heldBack: calEvents.heldBack, updatedAt: calEvents.updatedAt,
+    googleDefaultEvent: calEvents.googleDefaultEvent, calendarOrganizer: calEvents.calendarOrganizer, removedOccurrences: calEvents.removedOccurrences, heldBack: calEvents.heldBack, updatedAt: calEvents.updatedAt,
   }).from(calEvents)
     .innerJoin(calCalendars, and(eq(calCalendars.id, calEvents.calendarId), eq(calCalendars.accountId, accountId)))
     .innerJoin(calConnections, and(eq(calConnections.id, calCalendars.connectionId), eq(calConnections.accountId, accountId)))
@@ -346,6 +346,8 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
       ...(ownOrganizer ? { ownOrganizer: true } : projected === "" || (r.provider === "caldav" && r.partial) ||
         (identityAmbiguous && !!organizer) ? { ownOrganizer: false } : {}),
       ...(sharedWithoutOrganizer && { sharedWithoutOrganizer: true as const }),
+      ...(r.access === "writer" && r.calendarOrganizer && !r.partial &&
+        (r.provider === "google" || r.provider === "microsoft") && { sharedOrganizer: true as const }),
       myAnswer: identityAmbiguous || r.myAnswer === null ? null : answerOf(confirmed?.answer ?? r.myAnswer),
       ...((r.myAnswer === null && !organizer && (r.mailAnswer === "accepted" || r.mailAnswer === "tentative" || r.mailAnswer === "declined")) &&
         { mailAnswer: r.mailAnswer }),

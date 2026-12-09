@@ -1803,10 +1803,11 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     target: WriteTarget,
     notes: boolean,
     signal: AbortSignal,
+    url = eventUrl(id),
   ): Promise<Precondition | Refusal> {
     if (!target.sharedCopy && !target.audience && sendableTag(target.version) && !notes)
       return { kind: "unchanged", tag: target.version };
-    const now = await read(token, id, signal);
+    const now = await send(token, "GET", url, null, signal);
     if ("ok" in now) return now;
     if (now.status !== 200) return refusalOf(now, "event_gone");
     const held = itemOf(now);
@@ -1817,7 +1818,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       (held.item.audienceIncomplete ||
         held.raw.type !== "singleInstance" ||
         !Array.isArray(held.raw.attendees) ||
-        held.raw.attendees.length)
+        (target.audience ? !held.item.calendarOrganizer : held.raw.attendees.length))
     )
       return refused("read_only");
     if (target.audience) {
@@ -1836,8 +1837,9 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     targetId: string,
     change: EventChange | null,
     signal: AbortSignal,
+    url = eventUrl(id),
   ): Promise<WriteAnswer> {
-    const now = await read(token, id, signal);
+    const now = await send(token, "GET", url, null, signal);
     if ("ok" in now) return now;
     if (now.status === 404 || now.status === 410)
       return change === null ? answered([{ kind: "gone", id: targetId }]) : refused("event_gone");
@@ -1937,7 +1939,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       return held === null ? refused("unreadable") : wrote(held.item === null ? [] : [held.item]);
     },
 
-    async change(c, _cal, target, change, signal) {
+    async change(c, cal, target, change, signal) {
       if (target.sharedCopy && (target.recurringSeries || target.occurrence || !ordinarySharedChange(change)))
         return refused("read_only");
       if (!target.recurringSeries && target.occurrence !== null) return refused("repeat_unsupported");
@@ -1949,11 +1951,14 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       const signedIn = await bearerOf(c, signal);
       if (!signedIn.ok) return signedIn;
       if (target.recurringSeries) return changeRecurring(signedIn.token, id, target, change, body, signal);
-      const pre = await standing(signedIn.token, id, target, change.description !== undefined, signal);
+      const calendar = target.sharedCopy ? segment(cal.id) : null;
+      if (target.sharedCopy && calendar === null) return refused("not_found");
+      const url = calendar === null ? eventUrl(id) : `${base.href}/me/calendars/${calendar}/events/${id}`;
+      const pre = await standing(signedIn.token, id, target, change.description !== undefined, signal, url);
       if ("ok" in pre) return pre;
-      const res = await send(signedIn.token, "PATCH", eventUrl(id), body, signal, pre);
+      const res = await send(signedIn.token, "PATCH", url, body, signal, pre);
       if ("ok" in res) return res;
-      if (res.status === 412) return afterStale(signedIn.token, id, target.id, change, signal);
+      if (res.status === 412) return afterStale(signedIn.token, id, target.id, change, signal, url);
       if (res.status !== 200) return refusalOf(res, "event_gone");
       const held = itemOf(res);
       return held === null ? refused("unreadable") : wrote(held.item === null ? [] : [held.item]);

@@ -128,6 +128,8 @@ export type ChangeItem =
       readonly resourceIncomplete?: true;
       readonly portableCopy?: true;
       readonly googleDefaultEvent?: true;
+      /** The provider identifies this calendar as the organizer of the event. */
+      readonly calendarOrganizer?: true;
       readonly selfAttendee?: string | null;
       readonly selfResponse?: PartStat;
       readonly remindersUnread?: true;
@@ -385,7 +387,7 @@ export interface WriteTarget {
   };
   /** These scopes were chosen for a series with no guests. */
   readonly personalSeries?: true;
-  /** The selected shared copy accepts ordinary fields under a versioned, non-scheduling write. */
+  /** The selected shared copy accepts ordinary fields under a versioned write. An audience requires organizer authority. */
   readonly sharedCopy?: true;
   /** The confirmed audience of a single-event change or cancellation. */
   readonly audience?: { readonly organizer: string | null; readonly guests: readonly string[] };

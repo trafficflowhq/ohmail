@@ -24,6 +24,9 @@ const never = new AbortController().signal;
 const NOBODY: HostResolver = { resolve: async () => [] };
 const ANNA = { name: "Anna Keller", address: ["anna", "lichtgrat.example"].join("@") };
 const SHARED = { id: "cal-anna-workshop" };
+const guest = ["guest", "lichtgrat.example"].join("@");
+const meetingId = "shared-meeting";
+const attendeeId = "shared-attendee";
 
 let double: { base: string; token: string; close: () => Promise<void> };
 let writer: CalendarWriter;
@@ -58,6 +61,23 @@ beforeAll(async () => {
     organizer: { emailAddress: ANNA },
     attendees: [],
   });
+  for (const [id, isOrganizer] of [
+    [meetingId, true],
+    [attendeeId, false],
+  ] as const) {
+    seed.events.push({
+      id,
+      isOrganizer,
+      calendarId: SHARED.id,
+      subject: "Studio booking",
+      start: { dateTime: new Date(Date.UTC(2026, 10, 27, 14)).toISOString().slice(0, -1), timeZone: "UTC" },
+      end: { dateTime: new Date(Date.UTC(2026, 10, 27, 16)).toISOString().slice(0, -1), timeZone: "UTC" },
+      organizer: { emailAddress: ANNA },
+      attendees: [
+        { emailAddress: { address: guest }, type: "required", status: { response: "tentativelyAccepted" } },
+      ],
+    });
+  }
   const seedPath = join(mkdtempSync(join(tmpdir(), "ms-shared-")), "seed.json");
   writeFileSync(seedPath, JSON.stringify(seed));
   double = await startMsDouble({ port: 0, seedPath });
@@ -147,5 +167,61 @@ describe("Microsoft's writer on another person's calendar the account may edit",
     ]);
     expect(writes[0]!.path).toBe(`/v1.0/me/calendars/${SHARED.id}/events`);
     expect(writes[1]!.path.endsWith("/events/evt-anna-firing")).toBe(true);
+  });
+
+  it("changes shared organizer details without replacing guests and refuses a shared attendee copy", async () => {
+    const page = await reader.readChanges(
+      signedIn(),
+      SHARED,
+      null,
+      {
+        limit: 250,
+        cursor: null,
+        window: {
+          start: { kind: "instant", epochMs: Date.UTC(2026, 10, 1) },
+          end: { kind: "instant", epochMs: Date.UTC(2027, 1, 1) },
+        },
+      },
+      never,
+    );
+    if (!page.ok) throw new Error(page.reason);
+    const audience = { organizer: ANNA.address, guests: [guest] };
+    const changesBefore = sent.filter(({ method }) => method === "PATCH").length;
+    for (const id of [attendeeId, meetingId]) {
+      const event = page.value.items.find((item) => item.kind === "upsert" && item.id === id);
+      if (event?.kind !== "upsert") throw new Error("Shared meeting was not read");
+      const answer = await writer.change(
+        signedIn(),
+        SHARED,
+        {
+          id,
+          version: event.version,
+          text: null,
+          occurrence: null,
+          sharedCopy: true,
+          audience,
+        },
+        { summary: "Updated booking" },
+        never,
+      );
+      if (id === attendeeId) {
+        expect(word(answer)).toBe("read_only");
+      } else {
+        expect(answer).toMatchObject({
+          ok: true,
+          items: [
+            {
+              event: {
+                summary: "Updated booking",
+                attendees: [{ email: guest, partstat: "TENTATIVE" }],
+              },
+            },
+          ],
+        });
+      }
+    }
+    expect(sent.filter(({ method }) => method === "PATCH").slice(changesBefore)).toMatchObject([
+      { path: `/v1.0/me/calendars/${SHARED.id}/events/${meetingId}` },
+    ]);
   });
 });

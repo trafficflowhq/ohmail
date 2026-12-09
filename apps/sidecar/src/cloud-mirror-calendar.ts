@@ -173,7 +173,7 @@ const event: KindStore<"calendar_event"> = {
       busy: r.busy, private: r.private,
       organizer: r.organizer?.address ?? null, organizerName: r.organizer?.name ?? null,
       myAnswer: r.myAnswer, mailAnswer: r.mailAnswer ?? null, heldBack: r.heldBack, partial: r.cut,
-      googleDefaultEvent: r.googleDefaultEvent === true, updatedAt: asDate(r.updatedAt) ?? now,
+      googleDefaultEvent: r.googleDefaultEvent === true, calendarOrganizer: r.sharedOrganizer === true, updatedAt: asDate(r.updatedAt) ?? now,
     };
     await tx.insert(calEvents).values({ id: r.id, accountId: world.accountId, ...body })
       .onConflictDoUpdate({ target: calEvents.id, set: body });
