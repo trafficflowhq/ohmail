@@ -1,0 +1,34 @@
+/** Somebody the head names, optionally with a contact action. */
+export interface HeadPerson {
+  name: string;
+  title?: string;
+  textOnly?: boolean;
+  own?: boolean;
+  /** Their card stands open: the name says so (`aria-expanded`). */
+  expanded?: boolean;
+  onPress?: (anchor: HTMLElement) => void;
+}
+
+export function MessageHeadPerson({ person }: { person: HeadPerson }) {
+  const own = person.own ? "" : undefined;
+  if (person.textOnly) {
+    return (
+      <span className="oh-messagehead-person" data-own={own}>
+        {person.name}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="oh-control oh-messagehead-person"
+      data-own={own}
+      aria-haspopup="dialog"
+      aria-expanded={person.expanded ?? false}
+      title={person.title}
+      onClick={(event) => person.onPress?.(event.currentTarget)}
+    >
+      {person.name}
+    </button>
+  );
+}
