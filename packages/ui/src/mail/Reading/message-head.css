@@ -8,6 +8,7 @@
     --oh-messagehead-offset: 0.18em;
     --oh-messagehead-offset-fine: 0.2em;
     --oh-messagehead-short: 2ch;
+    --oh-messagehead-few: 4ch;
     --oh-messagehead-least: calc(var(--t-ui) * 2.5);
     --oh-messagehead-reach: -7px -3px -18px;
     --oh-messagehead-touch: 44px;
@@ -102,6 +103,24 @@
     color: var(--ink2);
     font-size: var(--t-meta);
     white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* A sender with no name: the address is the name. Its local part alone is drawn only under a finger (below). */
+  .oh-messagehead-local {
+    display: none;
+  }
+
+  .oh-messagehead-local::before {
+    content: attr(data-local);
+  }
+
+  /* In the reader the name's line is one line: an address there gives way in its local part first and is then cut
+     at its end, never broken between its letters. */
+  .oh-messagehead:not([data-preview], [data-stream-window] *) .oh-messagehead-name .oh-address-domain {
+    overflow: hidden;
+    white-space: nowrap;
+    word-break: normal;
     text-overflow: ellipsis;
   }
 
@@ -205,6 +224,33 @@
   .oh-messagehead-person[data-own] {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+
+  /* The reader's folded recipients keep one line: every name stands on it, one too long for its share takes the
+     ellipsis, your own address last, and the word that opens the details is never cut. */
+  .oh-messagehead:not([data-preview], [data-stream-window] *) > .oh-messagehead-to[data-folded] {
+    display: flex;
+    align-items: baseline;
+    white-space: pre;
+
+    > .oh-messagehead-field {
+      display: contents;
+    }
+
+    /* Another's name gives way before yours, and keeps its first letters. */
+    .oh-messagehead-person:not([data-own], [data-details]) {
+      flex-shrink: 8;
+      min-inline-size: var(--oh-messagehead-few);
+    }
+
+    &[data-single-disclosure] .oh-messagehead-person:not([data-details]) {
+      min-inline-size: 0;
+    }
+
+    .oh-messagehead-person[data-own] {
+      white-space: nowrap;
+      overflow-wrap: normal;
+    }
   }
 
   .oh-messagehead-person {
@@ -334,6 +380,26 @@
     align-items: center;
   }
 
+  /* Under a finger a sender with no name reads as one with a name does: the local part in the name's place and the
+     address, whole, on the line under it. */
+  :root[data-touch="1"] .oh-messagehead:not([data-preview], [data-stream-window] *) {
+    .oh-messagehead-local {
+      display: block;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+      font-weight: var(--w-bold);
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .oh-messagehead-name[data-stacked] {
+      color: var(--ink2);
+      font-size: var(--t-meta);
+      font-weight: var(--w-text);
+    }
+  }
+
   :root[data-touch="1"] .oh-messagehead-stamp {
     min-height: var(--oh-messagehead-touch);
   }
@@ -426,6 +492,12 @@
       line-height: var(--oh-messagehead-lh-touch);
     }
 
+    .oh-messagehead-line > .oh-messagehead-who > .oh-messagehead-local {
+      grid-column: 1;
+      grid-row: 1;
+      justify-self: start;
+    }
+
     > .oh-messagehead-to,
     .oh-messagehead-noted > .oh-blocked {
       grid-row: 3;
@@ -434,6 +506,16 @@
     > .oh-messagehead-lines {
       grid-row: 4;
     }
+  }
+
+  :root[data-device="phone"][data-touch="1"]
+    .oh-messagehead:not([data-preview], [data-stream-window] *)
+    .oh-messagehead-line
+    > .oh-messagehead-who
+    > .oh-messagehead-name[data-stacked] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    line-height: var(--oh-messagehead-lh-touch);
   }
 
   /* The unfolded phone, upright: the time ends the recipients’ line. */
@@ -484,6 +566,19 @@
 
   :root[data-device="fold"]:not([data-pose="land"]) .oh-messagehead > .oh-messagehead-to {
     max-width: calc(100% - var(--oh-messagehead-beside));
+  }
+
+  /* In the reader the recipients end where the time begins, whatever the time's length. */
+  :root[data-device="fold"]:not([data-pose="land"])
+    .oh-messagehead:not([data-preview], [data-stream-window] *) {
+    > .oh-messagehead-to {
+      grid-column: 2 / 3;
+      max-width: 100%;
+    }
+
+    .oh-messagehead-stamp {
+      grid-column: 3 / -1;
+    }
   }
 }
 

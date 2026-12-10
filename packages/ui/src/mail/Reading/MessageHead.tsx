@@ -2,20 +2,13 @@ import { Fragment, useLayoutEffect, useRef, useState, type MouseEvent, type Reac
 import { Avatar, Button, mailContextTrigger, type Point } from "../../base/index.js";
 import { Icon } from "../../icons/Icon.js";
 import { HeadStamp } from "./MessageHeadStamp.js";
+import { MessageHeadPerson, type HeadPerson } from "./MessageHeadPerson.js";
 import { AddressText } from "../AddressText.js";
 import { SelectionCircle, SelectionMark, type CircleSelection } from "../Lists/SelectionCircle.js";
 import "./message-head.css";
 
-/** Somebody the head names, optionally with a contact action. */
-export interface HeadPerson {
-  name: string;
-  title?: string;
-  textOnly?: boolean;
-  own?: boolean;
-  /** Their card stands open: the name says so (`aria-expanded`). */
-  expanded?: boolean;
-  onPress?: (anchor: HTMLElement) => void;
-}
+export type { HeadPerson } from "./MessageHeadPerson.js";
+
 interface HeadGroup {
   word: string;
   people: readonly HeadPerson[];
@@ -24,6 +17,7 @@ interface HeadDetails {
   label: string;
   open: boolean;
   name?: string;
+  allRecipientsName?: string;
   max?: number;
   more?: (group: HeadGroup, shown: readonly HeadPerson[]) => { text: string; name: string };
   onToggle?: () => void;
@@ -94,7 +88,10 @@ export interface MessageHeadProps {
   marks?: readonly { text: string; when?: string; lead?: string; content?: ReactNode; ariaLabel?: string }[];
 }
 
-/** The sender's circle, name and uncut address. */
+/**
+ * The sender's circle, name and uncut address. A sender with no name is printed by the address, once: under a finger
+ * the reader stands it on the address's line and draws its local part in the name's place (`data-local`).
+ */
 function Sender({
   sender,
   unread,
@@ -104,10 +101,16 @@ function Sender({
   const address = sender.displayAddress ?? sender.address;
   const printed = sender.printed ?? sender.name;
   const addressOnly = printed === sender.address;
+  const at = addressOnly ? address.lastIndexOf("@") : -1;
   const avatar = <Avatar name={sender.name} address={sender.address} unread={unread} />;
   const who = (
     <span className="oh-messagehead-who">
-      <b className="oh-messagehead-name">{addressOnly ? <AddressText address={address} /> : printed}</b>
+      {at > 0 ? (
+        <span className="oh-messagehead-local" data-local={address.slice(0, at)} aria-hidden="true" />
+      ) : null}
+      <b className="oh-messagehead-name" data-stacked={at > 0 ? "" : undefined}>
+        {addressOnly ? <AddressText address={address} /> : printed}
+      </b>
       {!addressOnly ? (
         <span className="oh-messagehead-address">
           <AddressText address={address} />
@@ -258,8 +261,10 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
   const returnTo = useRef<string | null>(null);
   const pressed = useRef<HTMLButtonElement | null>(null);
   const [fits, setFits] = useState<Readonly<Record<string, number>>>({});
+  const [singleDisclosure, setSingleDisclosure] = useState(false);
   const open = details?.open ?? false;
   const capped = !open && details?.max !== undefined;
+  const combined = capped && singleDisclosure;
   const shown = groups.map((group) =>
     capped
       ? group.people.slice(0, Math.max(1, Math.min(details.max!, fits[group.word] ?? Infinity)))
@@ -268,10 +273,12 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
   const hasMore = groups.some((group, i) => group.people.length > shown[i]!.length);
 
   useLayoutEffect(() => {
-    if (!capped || !line.current) return;
-    const less = recipientFit(line.current, groups, shown);
+    const row = line.current;
+    if (!capped || combined || !row) return;
+    const less = recipientFit(row, groups, shown);
     if (Object.keys(less).length) setFits({ ...fits, ...less });
-  }, [capped, fits, groups, shown]);
+    else if (details?.onToggle && recipientDisclosuresOverflow(row)) setSingleDisclosure(true);
+  }, [capped, combined, details?.onToggle, fits, groups, shown]);
   useLayoutEffect(() => {
     const el = line.current;
     if (!capped || !el || typeof ResizeObserver !== "function") return;
@@ -280,6 +287,7 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
       if (width !== el.clientWidth) {
         width = el.clientWidth;
         setFits({});
+        setSingleDisclosure(false);
       }
     });
     resize.observe(el);
@@ -302,10 +310,16 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
   }
 
   return (
-    <p ref={line} className="oh-text oh-messagehead-to" data-folded={capped ? "" : undefined}>
+    <p
+      ref={line}
+      className="oh-text oh-messagehead-to"
+      data-folded={capped ? "" : undefined}
+      data-single-disclosure={combined ? "" : undefined}
+    >
       {groups.map((group, index) => {
         const people = shown[index]!;
-        const more = group.people.length > people.length ? details?.more?.(group, people) : undefined;
+        const more =
+          !combined && group.people.length > people.length ? details?.more?.(group, people) : undefined;
         return (
           <Fragment key={group.word}>
             {index > 0 ? " · " : null}
@@ -314,23 +328,7 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
               {people.map((person, at) => (
                 <Fragment key={at}>
                   {at ? <span className="oh-messagehead-sep">, </span> : null}
-                  {person.textOnly ? (
-                    <span className="oh-messagehead-person" data-own={person.own ? "" : undefined}>
-                      {person.name}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="oh-control oh-messagehead-person"
-                      data-own={person.own ? "" : undefined}
-                      aria-haspopup="dialog"
-                      aria-expanded={person.expanded ?? false}
-                      title={person.title}
-                      onClick={(event) => person.onPress?.(event.currentTarget)}
-                    >
-                      {person.name}
-                    </button>
-                  )}
+                  <MessageHeadPerson person={person} />
                 </Fragment>
               ))}
               {more ? (
@@ -349,14 +347,15 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
           </Fragment>
         );
       })}
-      {details && !hasMore && (open || details.name !== undefined || details.max === undefined) ? (
+      {details &&
+      (combined || (!hasMore && (open || details.name !== undefined || details.max === undefined))) ? (
         <>
           {" "}
           <button
             type="button"
             className="oh-control oh-messagehead-person"
             data-details=""
-            aria-label={details.name}
+            aria-label={combined ? details.allRecipientsName : details.name}
             aria-expanded={open}
             onClick={disclosure}
           >
@@ -367,6 +366,15 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
     </p>
   );
 }
+
+function recipientDisclosuresOverflow(row: HTMLElement): boolean {
+  if (row.closest("[data-preview], [data-stream-window]")) return false;
+  const edge = row.getBoundingClientRect().right;
+  return [...row.querySelectorAll<HTMLButtonElement>("button[data-details]")].some(
+    (button) => button.getBoundingClientRect().right > edge + 1,
+  );
+}
+
 function recipientFit(
   line: HTMLElement,
   groups: readonly HeadGroup[],
