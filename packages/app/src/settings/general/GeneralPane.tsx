@@ -145,7 +145,7 @@ function paletteName(slug: string | null, g: Text): string {
 }
 
 function MessagesSheet({ model, t, g }: { model: GeneralModel; t: Text; g: Text }) {
-  const { imageQuality, afterVerb, subject, threadOrder, images, pixels } = model;
+  const { imageQuality, afterVerb, subject, threadOrder, mailboxChip, images, pixels } = model;
   const imagesWrite = useServerWrite();
   const pixelsWrite = useServerWrite();
   const failed = imagesWrite.failed ? t("images.failed") : pixelsWrite.failed ? t("pixels.failed") : null;
@@ -179,6 +179,7 @@ function MessagesSheet({ model, t, g }: { model: GeneralModel; t: Text; g: Text 
           ]}
         />
       </SettingLine>
+      <SettingLine label={g("mailboxChip")} toggle={{ on: mailboxChip.value, onChange: mailboxChip.set }} />
       <SettingLine label={t("imageQuality")} narrow="under">
         <Seg
           label={t("imageQualityAria")}

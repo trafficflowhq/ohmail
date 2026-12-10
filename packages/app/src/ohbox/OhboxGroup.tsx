@@ -7,6 +7,7 @@ import { useLandingRowKey } from "@ohmail/app-logic/writing/writing-of";
 import { useMessageWindow } from "../frame/windows.js";
 import { useContext, useState } from "react";
 import { readThreadOrder } from "../reader/thread-order.js";
+import { readMailboxChip } from "./mailbox-chip.js";
 import { Contact } from "../reader/contact/Screening.js";
 import type { EngineMessage } from "@ohmail/wire";
 import type { OhboxRow, ThreadMark } from "@ohmail/client-engine";
@@ -67,6 +68,7 @@ export function OhboxGroup({
   const host = frame?.host;
   const reader = host?.features.reader;
   const newestFirst = readThreadOrder(host?.session.scope ?? null) === "top";
+  const mailboxChip = readMailboxChip(host?.session.scope ?? null);
   const ScreenContact = reader === NONE ? undefined : reader?.Screening;
   const [contact, setContact] = useState<{ person: ContactOf; openId: string | undefined } | null>(null);
   const openId = model.selected?.id;
@@ -110,7 +112,7 @@ export function OhboxGroup({
               model={model}
               newestFirst={newestFirst}
               beside={beside}
-              squaresBelow={frame?.plan.device === "fold"}
+              look={{ squaresBelow: frame?.plan.device === "fold", mailboxChip }}
               row={row}
               index={rowBase === undefined ? undefined : rowBase + from + k}
               place={counts ? { at: from + k + 1, of: rows.length } : undefined}
@@ -154,7 +156,8 @@ const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toL
 
 interface OhboxRowItemProps {
   newestFirst: boolean;
-  squaresBelow: boolean;
+  /** How the list draws its rows: the squares beside the preview, and the receiving mailbox named. */
+  look: { squaresBelow: boolean; mailboxChip: boolean };
   model: OhboxListModel;
   beside: OhboxBeside;
   row: OhboxRow;
@@ -201,25 +204,36 @@ function squaresOnRow(
   );
 }
 
-function useDelivery(members: readonly EngineMessage[], locale: string, t: OhboxRowItemProps["words"]) {
+/** A row's chip names two mailboxes; more are a count after them. */
+const CHIP_MAILBOXES = 2;
+
+function useDelivery(
+  members: readonly EngineMessage[],
+  locale: string,
+  t: OhboxRowItemProps["words"],
+  chip: boolean,
+) {
   const mailboxWord = useMailboxWord();
-  const rail = useText("rail");
-  const delivered = Array.from(receivedMailboxIds(members), (id) => mailboxWord(id, "short")).filter(
-    (label): label is string => label !== null,
-  );
-  const mailbox = delivered.length > 1 ? rail("mailboxCount", { count: delivered.length }) : delivered[0];
+  const ids = [...receivedMailboxIds(members)];
+  const said = (form: "short" | "chip") =>
+    ids.map((id) => mailboxWord(id, form)).filter((label): label is string => label !== null);
+  const delivered = said("short");
   const delivery = delivered.length
     ? t("row.delivery", {
         mailboxes: delivered.length === 1 ? delivered[0]! : new Intl.ListFormat(locale).format(delivered),
       })
     : null;
+  const chips = chip ? said("chip") : [];
+  const more = chips.length - CHIP_MAILBOXES;
+  const label = [...chips.slice(0, CHIP_MAILBOXES), ...(more > 0 ? [`+${more}`] : [])].join(" ");
+  const mailbox = chips.length && delivery ? { label, title: delivery } : undefined;
   return { delivery, mailbox };
 }
 
 function OhboxRowItem({
   model,
   newestFirst,
-  squaresBelow,
+  look,
   beside,
   row,
   index,
@@ -255,7 +269,7 @@ function OhboxRowItem({
       : { ...who, byline: [{ letter: answered, name: w.name(answered), text: who.who }] };
   /* "Me → name" says the one it went to by address too, as a sender's row does; not for several. */
   const sentAddress = to?.name && face.to.length === 1 ? w.mailbox(to.address) : undefined;
-  const { delivery, mailbox } = useDelivery(row.members, locale, t);
+  const { delivery, mailbox } = useDelivery(row.members, locale, t, look.mailboxChip);
   const subject = model.subjectOf(row);
   const unread = model.rowUnread(row);
   const own = model.marksOf(row);
@@ -291,7 +305,7 @@ function OhboxRowItem({
       whenTitle={stamp.title}
       onWhen={beside.flipTime}
       file={file ?? undefined}
-      squaresBelow={squaresBelow}
+      squaresBelow={look.squaresBelow}
       squares={squaresOnRow(marks, run, walked, marksWords)}
       tag={tag ? <Tag hue={tag.hue}>{tag.name}</Tag> : undefined}
       unread={unread}
