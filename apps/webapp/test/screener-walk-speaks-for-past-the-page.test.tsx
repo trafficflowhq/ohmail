@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { TextProvider } from "@ohmail/app/text";
 import { useScreenerWords } from "../../../packages/app/src/screener/words";
 import {
-  consentPartition, HttpAdapter, OhmailEngine, presentationReader, screenerSegments,
+  consentPartition, HttpAdapter, MemoryMirrorStore, OhmailEngine, presentationReader, screenerSegments,
 } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
 import { settleFirstPaint } from "./_first-paint.js";
@@ -173,4 +173,42 @@ describe("an unlisted sender older than the first page", () => {
     expect(screenerSegments(presented(engine), NOW).waiting.map((x) => x.from.address)).toContain("d@mid.test");
     expect(waitingAddresses().filter((a) => a === "d@mid.test")).toHaveLength(1);
   });
+});
+
+it("an unread change keeps the pages already loaded", async () => {
+  const store = new MemoryMirrorStore();
+  const engine = new OhmailEngine({ adapter: new HttpAdapter({ baseUrl: "/api" }), store });
+  await engine.start();
+  await mount(engine);
+  await act(async () => { state.current!.waitingMore.load(); });
+  await flush();
+  const ids = () => state.current!.waiting.map((row) => row.id);
+  expect(ids()).toContain(ONWARD.messageId);
+  expect(presented(engine).get<EngineMessage>("message", "mc")?.folder).toBe("INBOX");
+
+  const initial = store.get<EngineMessage>("message", FIRST.messageId)!;
+  await act(async () => {
+    await store.applyChanges([{
+      type: "message", op: "update", id: initial.id, seq: 2, updatedAt: initial.updatedAt,
+      entity: { ...initial, unread: false },
+    }]);
+    await engine.refreshScreenerWaiting();
+  });
+  await flush();
+  expect({
+    loadedPageVisible: ids().includes(ONWARD.messageId),
+    releasedFolder: presented(engine).get<EngineMessage>("message", "mc")?.folder,
+  }).toEqual({ loadedPageVisible: true, releasedFolder: "INBOX" });
+
+  // A new hold past the first-page edge is outside the earlier walk's coverage.
+  const arrival = held("new", "new@sender.test", new Date(Date.parse(AT) - 3_600_000).toISOString());
+  await act(async () => {
+    await store.applyChanges([{
+      type: "message", op: "create", id: arrival.id, seq: 3, updatedAt: arrival.updatedAt, entity: arrival,
+    }]);
+    await engine.refreshScreenerWaiting();
+  });
+  await flush();
+  expect(ids()).toContain(ONWARD.messageId);
+  expect(presented(engine).get<EngineMessage>("message", arrival.id)?.folder).toBe("ohmail/Screener");
 });

@@ -7,7 +7,6 @@ import type {
   MessageBodyRecord,
   RuleEntity as RuleDTO,
   ScreenerWaitingDTO,
-  ScreenerWaitingPageDTO,
   ScreenerWaitingSenderDTO,
   ScreenerWaitingWire,
   StayedWhy,
@@ -22,7 +21,7 @@ import type {
 } from "../adapters/adapter.js";
 import { consentIndex, decidedDestination, namedByBodyTerm } from "../consent-cutline.js";
 import { relistedBy } from "../kept-decisions.js";
-import { isOwnSent, rulesList, senderKey } from "../selectors.js";
+import { isOwnSent, rulesList, senderKey, type StoredScreenerWaitingPage } from "../selectors.js";
 import {
   FOLDER_OF_VIEW, HELD_RELEASE_TYPE, isProtectedMessage,
   isWithheldMarker, MAILBOX_TYPE, MutationRejectedError,
@@ -1372,6 +1371,7 @@ export abstract class EngineBodies extends EngineWindowed {
     w.armed = true;
     w.dirty = false;
     const seq = ++w.seq;
+    const throughSeq = this.store.maxSeq();
     let wire;
     w.asking += 1;
     try {
@@ -1404,9 +1404,9 @@ export abstract class EngineBodies extends EngineWindowed {
         seen.add(key);
         puts.push({ type: SCREENER_WAITING_TYPE, id: `sender:${key}`, entity: waitingRow(item, seen.size - 1, total) });
       }
-      const page: ScreenerWaitingPageDTO = {
+      const page: StoredScreenerWaitingPage = {
         id: SCREENER_WAITING_PAGE_ID, kind: "page", total, nextCursor: wire.nextCursor,
-        inFlight: wire.inFlight, ask: seq, rows: puts.length,
+        inFlight: wire.inFlight, throughSeq, ask: seq, rows: puts.length,
         ...(this.queueStaysBehind(wire) ? { copyBehind: true as const } : {}),
         ...(wire.gone !== undefined ? { gone: wire.gone } : {}),
       };
@@ -1418,11 +1418,22 @@ export abstract class EngineBodies extends EngineWindowed {
     const stored = this.store.entries(SCREENER_WAITING_TYPE);
     const gone = stored.filter((e) => !keep.has(e.id))
       .map((e) => ({ type: SCREENER_WAITING_TYPE, id: e.id }));
-    // An answer equal to the stored queue moves nothing. The page row's `ask` and `walked` are left
-    // out of the comparison: the web's onward walk keys on the ask, and an unchanged page keeps
-    // both it was written under.
+    // An equal first page can cover newer mail without restarting the onward walk.
     if (gone.length === 0 && sameStoredEntities(stored, puts, PAGE_IS_NOT_CONTENT)) {
-      if (forgot || !w.settled) {
+      const page = this.store.get<StoredScreenerWaitingPage>(SCREENER_WAITING_TYPE, SCREENER_WAITING_PAGE_ID);
+      const advanced = page !== undefined && (page.throughSeq ?? -1) < throughSeq;
+      if (advanced) {
+        await this.store.commitLocal([{
+          type: SCREENER_WAITING_TYPE, id: SCREENER_WAITING_PAGE_ID,
+          entity: {
+            ...page, throughSeq,
+            ...(page.walked && {
+              walked: { ...page.walked, throughSeq: page.walked.throughSeq ?? page.throughSeq ?? 0 },
+            }),
+          },
+        }], []);
+      }
+      if (advanced || forgot || !w.settled) {
         w.settled = true;
         this.notify();
       }
@@ -1444,6 +1455,7 @@ export abstract class EngineBodies extends EngineWindowed {
   } | null> {
     const ask = this.adapter.screenerWaiting;
     if (!ask) return null;
+    const before = this.store.get<StoredScreenerWaitingPage>(SCREENER_WAITING_TYPE, SCREENER_WAITING_PAGE_ID);
     const wire = await ask.call(this.adapter, cursor === null ? { limit: SCREENER_WAITING_PAGE } : { cursor, limit: SCREENER_WAITING_PAGE });
     const [page] = this.store.entries<ScreenerWaitingDTO>(SCREENER_WAITING_TYPE)
       .filter((e) => e.id === SCREENER_WAITING_PAGE_ID);
@@ -1461,7 +1473,7 @@ export abstract class EngineBodies extends EngineWindowed {
     const stored = page?.entity?.kind === "page" ? page.entity : undefined;
     if (stored !== undefined && !sameGone(stored.gone, wire.gone)) {
       await this.refreshScreenerWaiting().catch(() => { /* marked dirty: the next settle asks again */ });
-    } else if (cursor !== null) await this.noteQueueWalk(cursor, wire);
+    } else if (cursor !== null && before !== undefined) await this.noteQueueWalk(cursor, wire, before);
     return {
       senders: wire.items.map((item, i) => waitingRow(item, i, total)), nextCursor: wire.nextCursor,
       ...(wire.pendingDecisions ? { pendingDecisions: wire.pendingDecisions } : {}),
@@ -1474,21 +1486,25 @@ export abstract class EngineBodies extends EngineWindowed {
    * the pages have passed ({@link queueCoverage}). Only the next page of this walk counts, and a
    * walk past {@link SCREENER_WALK_LISTED_MAX} senders stops recording rather than forget any.
    */
-  protected async noteQueueWalk(cursor: string, wire: ScreenerWaitingWire): Promise<void> {
-    const row = this.store.entries<ScreenerWaitingDTO>(SCREENER_WAITING_TYPE)
-      .find((e) => e.id === SCREENER_WAITING_PAGE_ID)?.entity;
-    if (row?.kind !== "page") return;
+  protected async noteQueueWalk(
+    cursor: string, wire: ScreenerWaitingWire, before: StoredScreenerWaitingPage,
+  ): Promise<void> {
+    const row = this.store.get<StoredScreenerWaitingPage>(SCREENER_WAITING_TYPE, SCREENER_WAITING_PAGE_ID);
+    if (row?.ask !== before.ask) return;
     if ((row.walked ? row.walked.nextCursor : row.nextCursor) !== cursor) return;
     const listed = new Set(row.walked?.listed ?? []);
     for (const item of wire.items) listed.add(senderKey(item.address));
     if (listed.size > SCREENER_WALK_LISTED_MAX) return;
     const last = wire.items[wire.items.length - 1];
-    const walked = { edge: last?.receivedAt ?? row.walked?.edge ?? "", listed: [...listed], nextCursor: wire.nextCursor };
+    const walked = {
+      edge: last?.receivedAt ?? row.walked?.edge ?? "", listed: [...listed], nextCursor: wire.nextCursor,
+      throughSeq: row.walked?.throughSeq ?? before.throughSeq ?? 0,
+    };
     await this.store.commitLocal([{ type: SCREENER_WAITING_TYPE, id: SCREENER_WAITING_PAGE_ID, entity: { ...row, walked } }], []);
     this.notify();
   }
 
-  /** Does the stored queue page say the door's copy is behind ({@link ScreenerWaitingPageDTO.copyBehind})? */
+  /** Does the stored queue page say the door's copy is behind? */
   protected queueBehind(): boolean {
     const row = this.store.record(SCREENER_WAITING_TYPE, SCREENER_WAITING_PAGE_ID)?.entity as ScreenerWaitingDTO | null | undefined;
     return row?.kind === "page" && row.copyBehind === true;

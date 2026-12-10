@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { accounts, recordChange, type Tx } from "@trafficflow/db";
+import { accounts, folderState, mailboxes, messages, recordChange, type Tx } from "@trafficflow/db";
 import { makeOwnedDb, pushSubscriptions, type OwnedDb } from "@trafficflow/db/cloud";
 import { carries, flightsOf, recordPgWire, type PgWireFlight } from "@trafficflow/db/testing";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
@@ -44,10 +44,22 @@ describe("the new-mail wake reads and prunes each account's registrations on tha
       const [sub] = await owned.db.insert(pushSubscriptions).values({
         accountId: acct!.id, transport: "unifiedpush", endpoint: `http://127.0.0.1:9/up/${randomUUID()}`,
       }).returning();
-      // A letter's change in the log, so that the wake's window holds something that is not the calendar's.
-      const seq = await owned.db.transaction((tx) => recordChange(tx as never, {
-        accountId: acct!.id, entityType: "message", entityId: randomUUID(), op: "create",
-      }));
+      const [mailbox] = await owned.db.insert(mailboxes).values({
+        accountId: acct!.id, provider: "imap", address: "mailbox@example.test",
+      }).returning({ id: mailboxes.id });
+      const seq = await owned.db.transaction(async (tx) => {
+        const [message] = await tx.insert(messages).values({
+          accountId: acct!.id, mailboxId: mailbox!.id, bodyHash: "fixture", dedupKey: randomUUID(),
+          subject: "Arrival", fromAddress: "sender@example.test",
+        }).returning({ id: messages.id });
+        await tx.insert(folderState).values({
+          accountId: acct!.id, messageId: message!.id, desiredFolder: "INBOX",
+          observedFolder: "INBOX", lastSetBy: "us",
+        });
+        return recordChange(tx as never, {
+          accountId: acct!.id, entityType: "message", entityId: message!.id, op: "create",
+        });
+      });
       made.push({ accountId: acct!.id, subscriptionId: sub!.id, seq });
     }
     [a, b] = made as [typeof a, typeof b];

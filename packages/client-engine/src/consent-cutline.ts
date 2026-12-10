@@ -20,7 +20,7 @@ import type { EntityReader } from "./store.js";
 import { ownAddressKeys } from "./own-address.js";
 import { domainOfAddress } from "./providers.js";
 import {
-  isOwnSent, messagesByDateDesc, newestHeldBySender, queueCoverage, rulesList,
+  isOwnSent, messagesByDateDesc, queueCoverage, rulesList,
   screenerWaitingOf, senderKey,
 } from "./selectors.js";
 import {
@@ -174,27 +174,19 @@ function placedDestination(index: ConsentIndex, m: EngineMessage, bodies: BodyTe
 /**
  * WHAT THE STORE'S QUEUE PAGE SAYS ABOUT ONE SENDER'S MAIL — `true` when it answers "not waiting".
  * Mail the store keeps OUTSIDE the gate is never held, so a sender the page does not list is not
- * waiting over it. Mail AT the gate is spoken for only inside the page's range: the sender's newest
- * held letter newer than its last row (the route orders by that representative), or anywhere when
- * the page is the whole queue. A subject the server is still deciding is left to the Screener's decided rows.
+ * waiting over it. For held mail, the page must cover the sender's position and the version of
+ * their hold. Subjects the server is still filing stay with the Screener's decided rows.
  */
-function storeSaysNotWaiting(
-  reader: EntityReader, messages: readonly EngineMessage[],
-): (m: EngineMessage, key: string) => boolean {
+function storeSaysNotWaiting(reader: EntityReader): (m: EngineMessage, key: string) => boolean {
   const store = screenerWaitingOf(reader);
   if (store === null) return () => false;
-  const newest = newestHeldBySender(messages);
-  // No readable instant on the last row: the page speaks for no gate mail but its own.
-  const { listed, boundary } = queueCoverage(store);
+  const { listed, coversHeldSender } = queueCoverage(reader, store);
   const deciding = new Set(store.page.inFlight.map((d) => `${d.scope}:${d.match}`));
   return (m, key) => {
     if (listed.has(key) || deciding.has(`sender:${key}`)) return false;
     const at = key.lastIndexOf("@");
     if (at >= 0 && deciding.has(`domain:${key.slice(at + 1)}`)) return false;
-    if (m.folder !== "ohmail/Screener") return true;
-    // By the sender's NEWEST held letter (header, else arrival), as the server pages them.
-    const ms = newest.get(key);
-    return ms !== undefined && ms > boundary;
+    return m.folder !== "ohmail/Screener" || coversHeldSender(key);
   };
 }
 
@@ -309,7 +301,7 @@ export function consentPartition(reader: EntityReader, opts: ConsentOptions = {}
      reckoning of who waits runs over the rest (`live`), and its own letters take the arm below. */
   const gone = goneMailboxes(reader);
   const live = gone.size === 0 ? messages : messages.filter((m) => !gone.has(m.mailboxId));
-  const notWaiting = storeSaysNotWaiting(reader, live);
+  const notWaiting = storeSaysNotWaiting(reader);
   const heldAhead = heldAheadOfTheCopy(reader, live);
   /* The user's own folders, when "Use folders" is on (FOLDERS-SPEC.md
    * §16.5). Two gates, both must say yes: the caller's
