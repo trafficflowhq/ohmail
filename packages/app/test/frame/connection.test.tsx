@@ -200,6 +200,18 @@ describe("the connection states: one closed set", () => {
     expect(connectionOf(input(null))).toBeNull();
   });
 
+  it("shows when the desktop copy is catching up and clears the notice when it settles", () => {
+    const copy = { showCopyCatchUp: true };
+    const stale = input(ladder("stale", { asOf: AT }), copy);
+    const { again } = said(stale);
+    expect(status()).toEqual(["The desktop app is catching up on mail"]);
+    again(input(ladder("quiet"), copy));
+    expect(status()).toEqual([]);
+    cleanup();
+    said(stale, "de");
+    expect(status()).toEqual(["Die Desktop-App synchronisiert gerade deine E-Mails"]);
+  });
+
   it("says nothing for a refused session: the host's own card speaks", () => {
     said(input(ladder("stopped"), { session: "refused" }));
     expect(status()).toEqual([]);
