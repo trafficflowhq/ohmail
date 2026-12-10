@@ -468,6 +468,7 @@ apps/sidecar/test/cloud-auth.test.ts	source-text	reads source as text (ts)	layer
 apps/sidecar/test/cloud-auto-reply-flag.test.ts	data	reads data files (json)	none	desktop-engine	
 apps/sidecar/test/cloud-body-gap-is-a-comparison.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-consent-forward.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
+apps/sidecar/test/cloud-copy-planner-statistics.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-door-marks-the-window.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-draft-formatting-cleared.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 apps/sidecar/test/cloud-echo-tight.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
