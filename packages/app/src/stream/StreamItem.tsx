@@ -24,6 +24,7 @@ interface StreamItemProps {
   phone: boolean;
   whole: boolean;
   addressed: boolean;
+  linked: boolean;
   opened: boolean;
   active: boolean;
   /** The column's action panel acts on this item: its sheet wears the column's marker. */
@@ -47,6 +48,7 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
     now,
     text,
     conversation,
+    place,
     phone,
     whole,
     addressed,
@@ -75,13 +77,15 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
     if (!whole) open(m.id);
     else closeAddress(m.id);
   };
+  // A linked News card hands its landing to the thread reader.
+  const anchorThread = props.linked || (place === "receipts" && addressed);
   return (
     <div
       ref={card}
       className={text === null ? "st-item st-pend" : "st-item"}
       data-stream-item={m.id}
       data-held={whole && active ? "" : undefined}
-      data-markable={phone ? undefined : ""}
+      data-markable={!phone && place === "receipts" ? "" : undefined}
       data-marked={props.marked ? "" : undefined}
       data-expanded={whole || conversation !== undefined ? "" : undefined}
       data-unseen={m.unread ? "" : undefined}
@@ -113,7 +117,7 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
           message={m}
           markUnread={props.markUnread}
           opened={opened}
-          addressed={addressed}
+          addressed={anchorThread}
           conversation={conversation}
           scroller={scroller}
           onEnter={() => enter(m.id)}

@@ -8,7 +8,8 @@
  * press, an open or a landing puts it on the panel's message, and it stays there until a hand moves the stream on by
  * more than a step.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { cssRect } from "@ohmail/app-logic/geometry";
 
 /** How far a hand moves the stream before a pinned marker follows the line again, in px. */
 const LET_GO_PX = 24;
@@ -87,7 +88,7 @@ export function useStreamMarker(port: HTMLElement | null, panel: string | null):
       if (event.target === port) byHand();
     };
     const keys = (event: KeyboardEvent): void => {
-      if (/^(Arrow(Up|Down)|Page(Up|Down)|Home|End| )$/.test(event.key)) byHand();
+      if (/^(Page(Up|Down)|Home|End| )$/.test(event.key)) byHand();
     };
     port.addEventListener("scroll", onScroll, { passive: true });
     port.addEventListener("wheel", byHand, { passive: true });
@@ -108,4 +109,34 @@ export function useStreamMarker(port: HTMLElement | null, panel: string | null):
   // The selection and its marker change in the same paint. The effect records the scroll
   // position for the next hand gesture.
   return choosing ? panel : (pin?.id ?? lined ?? panel);
+}
+
+/** A single tab travels in the card column's coordinates, so scrolling carries it with the paper. */
+export function useStreamMarkerPosition(marked: string | null, start: number, end: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const tab = ref.current;
+    const column = tab?.parentElement;
+    if (!tab || !column) return;
+    const card =
+      marked === null ? null : column.querySelector<HTMLElement>("[data-stream-item][data-marked]");
+    if (!card) {
+      tab.hidden = true;
+      return;
+    }
+    const placeTab = () => {
+      const box = cssRect(card);
+      tab.style.setProperty("--stream-marker-top", `${box.top - cssRect(column).top}px`);
+      tab.style.setProperty("--stream-marker-height", `${box.height}px`);
+    };
+    placeTab();
+    tab.hidden = false;
+    const Observer = column.ownerDocument.defaultView?.ResizeObserver;
+    if (!Observer) return;
+    const resize = new Observer(placeTab);
+    resize.observe(column);
+    resize.observe(card);
+    return () => resize.disconnect();
+  }, [marked, start, end]);
+  return ref;
 }

@@ -23,7 +23,7 @@ import { ReceiptEvents } from "./ReceiptEvents.js";
 import { receiptAmount, useStreamText } from "./words.js";
 
 import { useHoldForReply, useStreamClips, useStreamViewport } from "./use-stream-column.js";
-import { useStreamMarker } from "./use-stream-marker.js";
+import { useStreamMarker, useStreamMarkerPosition } from "./use-stream-marker.js";
 
 import type { RowSelection } from "../place-list/use-row-selection.js";
 import { StreamItem } from "./StreamItem.js";
@@ -58,7 +58,6 @@ function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
     panelKeys,
     actionId,
     setReplyCard,
-    whole,
     clip,
     viewport,
   } = state;
@@ -69,7 +68,6 @@ function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
     if (model.addressedId === id) state.commands.open(null);
   });
   if (model.mayState && model.items.length === 0) return <BlankColumn>{blank("blank.clear")}</BlankColumn>;
-  // On a phone the opening slice can paint early if it is where the visit starts.
   const drawCards = armed || (phone && !restores);
   const shown = drawCards ? model.items.slice(start, end) : [];
   return (
@@ -92,9 +90,10 @@ function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
       <div
         ref={column}
         className="st-window"
-        data-stream-window=""
+        data-stream-window={model.place}
         data-receipts={model.place === "receipts" ? "" : undefined}
       >
+        {state.marker}
         {drawCards && padTopPx > 0 ? <div aria-hidden data-stream-head style={{ height: padTopPx }} /> : null}
         {shown.map((m, i) => {
           const conversation = reply?.conversations.get(m.id);
@@ -135,8 +134,9 @@ function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
                 place={model.place}
                 bodyState={model.bodyStateOf(m.id)}
                 phone={phone}
-                whole={!phone && (clip.linked === m.id || whole.has(m.id))}
+                whole={!phone && (clip.linked === m.id || clip.whole.has(m.id))}
                 addressed={model.addressedId === m.id}
+                linked={clip.linked === m.id}
                 opened={model.openId === m.id}
                 active={model.actionId === m.id}
                 marked={state.markedId === m.id}
@@ -274,6 +274,11 @@ function useStreamColumnModel({
     (model.actionVisit || whole.has(addressedPanelId) || replyHost === addressedPanelId);
   /* The marker is drawn where the design draws it, on the message at its own line; the panel keeps the stream's. */
   const marked = useStreamMarker(panelVisible && !phone ? model.scroller : null, panelId);
+  const marker = useStreamMarkerPosition(
+    cardsMounted && panelVisible && !phone && model.place === "news" ? marked : null,
+    start,
+    end,
+  );
   useEffect(() => {
     toolbar.current = panelVisible && reader !== NONE ? panelId : null;
     return () => {
@@ -298,6 +303,8 @@ function useStreamColumnModel({
     panelId,
     panelVisible,
     markedId: panelVisible ? marked : null,
+    marker:
+      !phone && model.place === "news" ? <div ref={marker} data-stream-marker="" aria-hidden hidden /> : null,
     canAnswerFromPanel,
     keyboardOpened,
     whole,
