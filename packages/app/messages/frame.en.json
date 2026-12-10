@@ -459,8 +459,7 @@
       },
       "behind": {
         "title": "Catching up",
-        "asOf": "As of {time, date, ::HHmm}, catching up",
-        "desktopCopy": "The desktop app is catching up on mail."
+        "asOf": "As of {time, date, ::HHmm}, catching up"
       },
       "serviceUpdating": {
         "title": "ohmail is updating",

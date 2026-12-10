@@ -45,7 +45,7 @@ export function MailConnectionDetails() {
   const { host, commands, route } = useFrame();
   const read = useMailConnectionReading();
   const details = useConnectionNotice(
-    { ...read, host: null, session: host.session.state },
+    { ...read, host: null, session: host.session.state, desktopCopy: host.reads.copyAge !== NONE },
     {
       recover: host.session.recover,
       mailboxes: () =>

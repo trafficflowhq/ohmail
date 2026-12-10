@@ -459,8 +459,7 @@
       },
       "behind": {
         "title": "Wird nachgeholt",
-        "asOf": "Stand {time, date, ::HHmm}, wird nachgeholt",
-        "desktopCopy": "Die Desktop-App synchronisiert gerade deine E-Mails."
+        "asOf": "Stand {time, date, ::HHmm}, wird nachgeholt"
       },
       "serviceUpdating": {
         "title": "ohmail wird aktualisiert",
