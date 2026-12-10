@@ -601,17 +601,17 @@ export const DE: Deck = {
   lateTitle: "Neue Mails haben Verspätung.",
   lateTitleDays: (days: number) =>
     (days === 1 ? "Neue Mails haben einen Tag Verspätung." : `Neue Mails haben ${days} Tage Verspätung.`),
-  lateLineCloud: (since: string) => `ohmail Cloud hat seit ${since} nicht mehr geprüft. Nichts geht verloren, und sie kommen an, sobald wieder geprüft wird.`,
-  lateLineCloudNoTime: "ohmail Cloud prüft gerade nicht. Nichts geht verloren, und sie kommen an, sobald wieder geprüft wird.",
-  lateLineCloudDay: (since: string) => `ohmail Cloud hat seit ${since} nicht mehr geprüft, und das liegt an uns. Nichts geht verloren, und sie kommen an, sobald wieder geprüft wird.`,
-  lateLineServer: (since: string) => `Dein ohmail-Server hat seit ${since} nicht mehr geprüft. Nichts geht verloren, und sie kommen an, sobald wieder geprüft wird.`,
-  lateLineServerNoTime: "Dein ohmail-Server prüft gerade nicht. Nichts geht verloren, und sie kommen an, sobald wieder geprüft wird.",
+  lateLineCloud: (since: string) => `ohmail Cloud hat seit ${since} nicht mehr geprüft.`,
+  lateLineCloudNoTime: "ohmail Cloud prüft gerade nicht.",
+  lateLineCloudDay: (since: string) => `ohmail Cloud hat seit ${since} nicht mehr geprüft.`,
+  lateLineServer: (since: string) => `Dein ohmail-Server hat seit ${since} nicht mehr geprüft.`,
+  lateLineServerNoTime: "Dein ohmail-Server prüft gerade nicht.",
   pullBehind: "Gerade nicht, die Prüfung läuft automatisch weiter",
   pullBehindServer: "Gerade nicht, die Prüfung läuft automatisch weiter",
-  notCheckedNoteCloud: (since: string) => `ohmail Cloud hat dieses Postfach seit ${since} nicht mehr geprüft. Nichts geht verloren, und seine Mails kommen an, sobald wieder geprüft wird.`,
-  notCheckedNoteCloudNoTime: "ohmail Cloud prüft dieses Postfach gerade nicht. Nichts geht verloren, und seine Mails kommen an, sobald wieder geprüft wird.",
-  notCheckedNoteServer: (since: string) => `Dein ohmail-Server hat dieses Postfach seit ${since} nicht mehr geprüft. Nichts geht verloren, und seine Mails kommen an, sobald wieder geprüft wird.`,
-  notCheckedNoteServerNoTime: "Dein ohmail-Server prüft dieses Postfach gerade nicht. Nichts geht verloren, und seine Mails kommen an, sobald wieder geprüft wird.",
+  notCheckedNoteCloud: (since: string) => `ohmail Cloud hat dieses Postfach seit ${since} nicht mehr geprüft.`,
+  notCheckedNoteCloudNoTime: "ohmail Cloud prüft dieses Postfach gerade nicht.",
+  notCheckedNoteServer: (since: string) => `Dein ohmail-Server hat dieses Postfach seit ${since} nicht mehr geprüft.`,
+  notCheckedNoteServerNoTime: "Dein ohmail-Server prüft dieses Postfach gerade nicht.",
 
   firstSyncNothingReadable: "Aus diesem Postfach konnte noch nichts gelesen werden.",
   firstSyncReading: "Dein Postfach wird zum ersten Mal gelesen — der Rest deiner Mails kommt hier an, sobald er gelesen ist.",
@@ -800,7 +800,7 @@ export const DE: Deck = {
 
   ohbox: "Ohbox",
   groupNew: "Neu",
-  groupSeen: "Gesehen",
+  groupSeen: "Früher",
   metaUnreadOf: (unread: number, total: number) => `${unread} ungelesen von ${total}`,
   whereChecked: (when: string) => `Geprüft ${when}`,
   whereSince: (lead: boolean) => (lead ? "Seit deinem letzten Besuch:" : "seit deinem letzten Besuch:"),
@@ -1773,8 +1773,8 @@ export const DE: Deck = {
   toastResurface: (when: string) => `Taucht ${when} wieder auf`,
   toastResurfaceCleared: "Taucht nicht wieder auf",
   toastResurfaceNow: "Wieder ganz oben",
-  toastResurfaceDone: "Erledigt — unter „Gesehen“ abgelegt",
-  toastResurfaceDoneTop: "Erledigt — oben unter „Gesehen“",
+  toastResurfaceDone: "Erledigt — unter „Früher“ abgelegt",
+  toastResurfaceDoneTop: "Erledigt — oben unter „Früher“",
   toastSentAndDone: "Gesendet · erledigt",
   /*
    * CASE-NEUTRAL, and this one diverges from the web client's German ON PURPOSE.
@@ -2172,8 +2172,8 @@ export const DE: Deck = {
   draftsDiscardWhat: "Das löscht die einzige Kopie.",
   draftsWaiting: "Wartet auf den Versand",
   draftsFilesNotKept: (n: number) => (n === 1
-    ? "Ihre Datei wurde nicht aufbewahrt. Hänge sie vor dem Senden erneut an."
-    : `Ihre ${n} Dateien wurden nicht aufbewahrt. Hänge sie vor dem Senden erneut an.`),
+    ? "Die Datei wurde nicht aufbewahrt. Hänge sie vor dem Senden erneut an."
+    : `${n} Dateien wurden nicht aufbewahrt. Hänge sie vor dem Senden erneut an.`),
   draftsDiscardWaitingWhat: "Das bricht das Senden ab und löscht die einzige Kopie.",
   draftsDiscardedNotSent: "Verworfen. Es wurde nichts gesendet.",
   draftsDiscardConfirm: "Verwerfen",
@@ -2335,7 +2335,7 @@ export const DE: Deck = {
   pressPartlyQueued: (count: number) =>
     count === 1 ? "1 Nachricht ist für den Organizer vorgemerkt." : `${count} Nachrichten sind für den Organizer vorgemerkt.`,
   /* ── THE SHEET'S RESOLVE STEP — the web sheet's words, one function per key ── */
-  screeningRulesHead: "Ihre Regeln",
+  screeningRulesHead: "Regeln für diesen Absender",
   screeningRuleAll: "Alle ihre Mails",
   screeningRuleSubject: (term: string) => `Betreff enthält »${term}«`,
   screeningRuleBody: (term: string) => `Text enthält »${term}«`,

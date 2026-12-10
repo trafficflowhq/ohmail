@@ -137,8 +137,8 @@ describe("a press against a wedged-but-alive engine", () => {
 
     const alert = hostEl.querySelector('[role="alert"]');
     expect(alert, "the deadline rejection never reached the pane").not.toBeNull();
-    expect(alert!.textContent).toContain(
-      "the local engine did not answer within a minute, so this request was given up.",
-    );
+    expect(alert!.textContent).toContain(hostCopy.pressTimedOut);
+    expect(alert!.textContent).toContain("within a minute");
+    expect(alert!.textContent).not.toContain("ohmail Desktop:");
   });
 });

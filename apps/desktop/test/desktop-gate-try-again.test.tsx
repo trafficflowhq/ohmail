@@ -131,6 +131,13 @@ describe("the failed-engine card restarts an engine the shell gave up on", () =>
     });
   }
 
+  it("explains a failed start without showing the shell detail", async () => {
+    fakeShell({ state: "failed", mode: "local", reason: BARE_REASON } as EngineStatus);
+    const el = await render();
+    expect(el.textContent).not.toContain(BARE_REASON);
+    expect(el.textContent).toContain(DOOR_COPY.engineFailed);
+  });
+
   it("a refused restart says so, and the card stays", async () => {
     fakeShell({ state: "failed", mode: "local", reason: CLASSED_REASON } as EngineStatus,
       "this install has no engine to start; nothing was restarted");

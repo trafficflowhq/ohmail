@@ -5,6 +5,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import { TextProvider } from "@ohmail/app/text";
 import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, render } from "@testing-library/react";
+import { DesktopLocale } from "../src/DesktopLocale.js";
+import { DOOR_COPY } from "../src/door-copy.js";
 
 import en from "../../webapp/messages/en.json";
 import { EMPTY_LOCAL, enterLocalDoor } from "../src/doors.js";
@@ -59,7 +62,7 @@ const ADDRESS = "mila@example.com";
 const ORIGIN = "https://ohmail.example.com";
 
 /** The refusal bodies the engine sends, as the field set each one carries. */
-const REFUSALS: Array<{ what: string; body: string }> = [
+const REFUSALS: Array<{ what: string; body: string; unstructured?: true }> = [
   {
     what: "a hostname mismatch with a host to suggest",
     body: JSON.stringify({
@@ -96,7 +99,7 @@ const REFUSALS: Array<{ what: string; body: string }> = [
     }),
   },
   {
-    what: "a self-signed certificate — a TLS refusal this reading does not rewrite",
+    what: "a self-signed certificate",
     body: JSON.stringify({
       error: {
         code: "mailbox_probe_failed",
@@ -107,6 +110,7 @@ const REFUSALS: Array<{ what: string; body: string }> = [
   },
   {
     what: "a refusal with no details at all",
+    unstructured: true,
     body: JSON.stringify({
       error: { code: "mailbox_probe_failed", message: "The password was refused." },
     }),
@@ -174,18 +178,25 @@ const FILLED = {
 
 afterEach(() => {
   delete host.__TAURI_INTERNALS__;
+  cleanup();
 });
 
 describe("the two doors read one probe answer the same way", () => {
   for (const refusal of REFUSALS) {
     it(`says the same thing about ${refusal.what}`, async () => {
+      render(<DesktopLocale>{null}</DesktopLocale>);
       standaloneShell(refusal.body);
       const standalone = await enterLocalDoor(FILLED, providerById("imap"));
 
       selfHostShell(refusal.body);
       const selfHosted = await configureSelfHostDoor(ORIGIN, ADDRESS);
 
-      expect(selfHosted.problem).toBe(standalone.problem);
+      if (refusal.unstructured) {
+        expect(standalone.problem).toBe("The password was refused.");
+        expect(selfHosted.problem).toBe(DOOR_COPY.selfHostProbeFailed);
+      } else {
+        expect(selfHosted.problem).toBe(standalone.problem);
+      }
       expect(selfHosted.suggestion ?? null).toEqual(standalone.suggestion ?? null);
     });
   }

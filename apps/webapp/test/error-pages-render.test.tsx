@@ -80,15 +80,16 @@ const thrown = (digest?: string): Error & { digest?: string } =>
 const NOOP = (): void => {};
 
 describe("app/global-error.tsx — the last resort", () => {
-  it("states that nothing is lost, offers a reload, and names the build", async () => {
+  it("offers a bilingual reload and names the build", async () => {
     const { default: GlobalError } = await import("../app/global-error");
     await mountBare(h(GlobalError, { error: thrown("d19e57"), reset: NOOP }));
 
     expect(text()).toContain("ohmail hit an error.");
-    expect(text()).toContain("Nothing is lost");
-    expect(text()).toContain("your mail is on your mail server");
+    expect(text()).not.toContain("Nothing is lost");
+    expect(text()).toContain(messages.appError.body);
+    expect(text()).not.toContain("your mail is on your mail server");
     // Both languages, because the thing that would have chosen one is what failed.
-    expect(text()).toContain("Nichts ist verloren");
+    expect(text()).toContain("Lade die App neu, um deine Mails zu öffnen.");
     expect(labels().some((l) => l.includes("Reload"))).toBe(true);
     expect(text()).toContain("9.9.9 · build abc1234");
   });
@@ -125,7 +126,7 @@ describe("app/error.tsx — a route group's root layout threw", () => {
     await mountBare(h(RootError, { error: thrown("f00d"), reset: NOOP }));
 
     expect(text()).toContain("ohmail hit an error.");
-    expect(text()).toContain("Nichts ist verloren");
+    expect(text()).toContain("Lade die App neu, um deine Mails zu öffnen.");
     expect(labels().some((l) => l.includes("Reload"))).toBe(true);
     expect(text()).toContain("9.9.9 · build abc1234");
     expect(text()).toContain("f00d");
@@ -161,7 +162,8 @@ describe("app/(product)/error.tsx — the mail client's own", () => {
     await mountInApp(h(ProductError, { error: thrown("beef01"), reset: NOOP }));
 
     expect(text()).toContain(messages.appError.title);
-    expect(text()).toContain("your mail is on your mail server");
+    expect(text()).toContain(messages.appError.body);
+    expect(text()).not.toContain("your mail is on your mail server");
     expect(labels()).toContain(messages.appError.reload);
     expect(text()).toContain("9.9.9 · build abc1234");
     expect(text()).toContain("beef01");

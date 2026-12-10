@@ -1072,14 +1072,14 @@ function GateScreens({
     if (gate.failureClass !== undefined || givenUp) {
       return (
         <RetryNotice
-          reason={gate.failureClass !== undefined ? DOOR_COPY.gateEngineReported(gate.failureClass) : gate.reason}
+          reason={gate.failureClass !== undefined ? DOOR_COPY.gateEngineReported(gate.failureClass) : DOOR_COPY.engineFailed}
           onSettled={() => void refresh()}
         />
       );
     }
     return (
       <GateNotice
-        reason={gate.reason}
+        reason={shell.kind === "unreachable" ? DOOR_COPY.gateShellUnavailable : gate.reason}
         actionLabel={DOOR_COPY.gateReadAgain}
         onAction={() => void refresh()}
       />
@@ -1723,7 +1723,7 @@ function UnlockNotice({ onSettled }: { onSettled: () => void }) {
       });
   };
   return (
-    <GateNotice reason={DOOR_COPY.gateLockedStore} actionLabel={DOOR_COPY.gateUnlockRetry} onAction={press}>
+    <GateNotice keepsServerMail reason={DOOR_COPY.gateLockedStore} actionLabel={DOOR_COPY.gateUnlockRetry} onAction={press}>
       {refused !== null ? <p role="alert">{unlockSentence(refused)}</p> : null}
     </GateNotice>
   );
@@ -1762,7 +1762,7 @@ function StartOverNotice({ onSettled }: { onSettled: () => void }) {
       });
   };
   return (
-    <GateNotice reason={DOOR_COPY.gateStoreUnopenable} actionLabel={DOOR_COPY.gateStartOver} onAction={press}>
+    <GateNotice keepsServerMail reason={DOOR_COPY.gateStoreUnopenable} actionLabel={DOOR_COPY.gateStartOver} onAction={press}>
       {refused ? <p role="alert">{DOOR_COPY.gateStartOverRefused}</p> : null}
     </GateNotice>
   );

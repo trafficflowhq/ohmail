@@ -20,6 +20,7 @@
     },
     "cancelled": "cancelled",
     "mark": "oh",
+    "empty": "Nothing here.",
     "allAnswered": "{count, plural, one {# answered} other {# answered}}",
     "allDay": "all day",
     "span": "{from}–{to}",

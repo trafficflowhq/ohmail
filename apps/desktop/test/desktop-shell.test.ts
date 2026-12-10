@@ -3260,6 +3260,8 @@ describe("the UI bundle's build config", () => {
     expect(main).toMatch(/installOfflineGuard\(\)/);
     // …and the boot check runs only where there is a shell to check against, `readShell`'s rule.
     expect(main).toContain("const initialStatus = bridgeAvailable() ? connectLocalEngine() : undefined;");
+    expect(main).toContain('console.warn("ohmail: no local engine");');
+    expect(main).not.toContain("String(failure)");
     expect(read("src/doors.ts")).toMatch(/function readShell\([^)]*\)[^{]*\{\s*if \(!bridgeAvailable\(\)\) return \{ kind: "none" \};/);
 
     // A bare build names no artifact and is refused — the retired preview was the default, and a

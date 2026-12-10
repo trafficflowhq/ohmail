@@ -113,9 +113,11 @@ export function PhoneInvitation({
       >
         {row ? (
           <InvitationContent {...{ row, today, calendar, answer, retry, letGo, compact }} />
-        ) : (
+        ) : rows.length === 0 ? (
+          <Empty label={t("empty")} />
+        ) : groups.toAnswer.length === 0 && groups.changed.length === 0 ? (
           <Empty mark={t("mark")} label={t("allAnswered", { count: groups.answered.length })} />
-        )}
+        ) : null}
       </SidePanel>
       <Menu open={list} label={t("title")} anchor={anchor} onClose={() => setList(false)}>
         {GROUPS.map((key) =>

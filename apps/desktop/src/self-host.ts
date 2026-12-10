@@ -14,13 +14,13 @@
  * the browser, with the native shell checking the configured server and providing the path.
  */
 
+import { DOOR_COPY } from "./door-copy.js";
 import { engineConfigure, engineLogout, bridgeFetch, type EngineStatus } from "./bridge-fetch.js";
 import {
+  localisedRefusal,
   probeTlsRefusal,
-  sentence,
   settle,
   signInToCloud,
-  stalled,
   standingEngine,
   type DoorRefusal,
   type DoorResult,
@@ -58,13 +58,8 @@ export function selfHostBase(typed: string): string | null {
  * does not appear to change its mind.
  */
 export function selfHostProblem(typed: string): string | null {
-  if (!typed.trim()) return "Your server's address is missing.";
-  if (selfHostBase(typed) === null) {
-    return (
-      "That does not look like a server address. Give the address you open ohmail at in a " +
-      "browser — for example https://ohmail.example.com — with nothing after the host."
-    );
-  }
+  if (!typed.trim()) return DOOR_COPY.selfHostNoAddress;
+  if (selfHostBase(typed) === null) return DOOR_COPY.selfHostInvalidAddress;
   return null;
 }
 
@@ -86,30 +81,52 @@ export async function probeConfiguredServer(candidateOrigin?: string): Promise<D
       headers: { "content-type": "application/json" },
       body: JSON.stringify(candidateOrigin === undefined ? {} : { origin: candidateOrigin }),
     });
-  } catch (err) {
-    return { sentence: sentence(err), suggestion: null };
+  } catch {
+    return { sentence: DOOR_COPY.selfHostProbeFailed, suggestion: null };
   }
   if (res.ok) return null;
-  /* The engine's own sentence, whole: it is the process that dialled, so a category invented
-     at this layer would describe a fact this window never observed; an unexpected body falls
-     back to the status line rather than throwing inside the handler explaining the first
-     failure. The details beside it are read with the other door's own reader: returning
-     `error.message` alone threw away a `details` naming the host that WOULD have worked,
-     while the standalone door sharpened the same body. One reader now — `probeTlsRefusal` —
-     which declines every shape it does not fully recognise, so the two doors agree on the
-     shapes they do not rewrite as well as on the ones they do. */
   try {
-    const parsed = (await res.json()) as { error?: { message?: string; details?: unknown } };
+    const parsed = (await res.json()) as { error?: { code?: string; details?: unknown } };
     const sharper = probeTlsRefusal(parsed.error?.details);
     if (sharper) return sharper;
-    if (parsed.error?.message) return { sentence: parsed.error.message, suggestion: null };
+    const translated = localisedRefusal(parsed.error?.code, parsed.error?.details);
+    if (translated) return { sentence: translated, suggestion: null };
+    if (parsed.error?.code === "cloud_probe_failed") {
+      const sentence = probeFailureSentence(parsed.error.details);
+      if (sentence) return { sentence, suggestion: null };
+    }
+    if (parsed.error?.code === "invalid_request") {
+      return { sentence: DOOR_COPY.selfHostProbeAddress, suggestion: null };
+    }
   } catch {
-    /* not JSON */
+    // The server may return a page instead of a JSON response.
   }
-  return {
-    sentence: `The mail engine could not check that address (${res.status}).`,
-    suggestion: null,
-  };
+  return { sentence: DOOR_COPY.selfHostProbeFailed, suggestion: null };
+}
+
+function probeFailureSentence(details: unknown): string | null {
+  if (typeof details !== "object" || details === null || !("kind" in details)) return null;
+  switch (details.kind) {
+    case "needs_setup": return DOOR_COPY.selfHostProbeNeedsSetup;
+    case "managed": return DOOR_COPY.selfHostProbeManaged;
+    case "local": return DOOR_COPY.selfHostProbeLocal;
+  }
+  const target = "target" in details && typeof details.target === "string" ? new URL(details.target) : null;
+  if (!target || !["https:", "http:"].includes(target.protocol) || target.username || target.password || target.search || target.hash)
+    return null;
+  const address = target.href;
+  switch (details.kind) {
+    case "refused": return DOOR_COPY.selfHostProbeRefused(address);
+    case "not_ohmail":
+    case "status": return DOOR_COPY.selfHostProbeWrongServer(address);
+    case "tls_trust": return DOOR_COPY.selfHostProbeTrust(address, OPERATOR_CA_FILE);
+    case "tls_name": return DOOR_COPY.selfHostProbeName;
+    case "tls_validity": return DOOR_COPY.selfHostProbeValidity;
+    case "dns": return DOOR_COPY.selfHostProbeAddress;
+    case "timeout":
+    case "unreachable": return DOOR_COPY.hostRefuseUnreachable(address);
+    default: return null;
+  }
 }
 
 /** What {@link configureSelfHostDoor} ended as: the settled engine, or the sentence to show. */
@@ -148,8 +165,8 @@ export interface SelfHostStep {
 export async function configureSelfHostDoor(typedOrigin: string, address: string): Promise<SelfHostStep> {
   const addressProblem = selfHostProblem(typedOrigin);
   if (addressProblem) return { status: null, problem: addressProblem };
-  if (!address.trim()) return { status: null, problem: "Your ohmail address on that server is missing." };
-  if (!address.includes("@")) return { status: null, problem: "That does not look like a mailbox address." };
+  if (!address.trim()) return { status: null, problem: DOOR_COPY.selfHostNoMailbox };
+  if (!address.includes("@")) return { status: null, problem: DOOR_COPY.selfHostInvalidMailbox };
 
   const base = selfHostBase(typedOrigin);
   /* Unreachable — `selfHostProblem` returned null, so the parse succeeded — and asserted rather
@@ -218,11 +235,8 @@ async function forgetDoor(): Promise<string | null> {
   try {
     await engineLogout();
     return null;
-  } catch (err) {
-    return (
-      "This computer is now set up for that address and could not be put back " +
-      `(${sentence(err)}). Open this door again to give a different one.`
-    );
+  } catch {
+    return DOOR_COPY.selfHostCouldNotUndo;
   }
 }
 
@@ -236,29 +250,38 @@ async function forgetDoor(): Promise<string | null> {
 async function configureFor(base: string, address: string): Promise<SelfHostStep> {
   try {
     await engineConfigure({ mode: "cloud", cloudUrl: base, address: address.trim() });
-  } catch (err) {
-    return { status: null, problem: sentence(err) };
+  } catch {
+    return { status: null, problem: DOOR_COPY.selfHostConfigureFailed };
   }
   const settled = await settle();
-  if (settled.state !== "serving") return { status: settled, problem: stalled(settled) };
+  if (settled.state !== "serving") {
+    const waiting = settled.state === "starting" || settled.state === "restarting";
+    return { status: settled, problem: waiting ? DOOR_COPY.selfHostStillStarting : DOOR_COPY.engineFailed };
+  }
   return { status: settled, problem: null };
 }
 
-/**
- * STEP TWO: sign in to that server.
- *
- * `signInToCloud` unchanged and unwrapped — the request goes to the engine, which composes it
- * against the base it is configured for, so there is nothing about this sign-in that differs from
- * the hosted one and nothing here that should pretend otherwise. It is exported under its own name
- * only so the door's two steps read as two steps.
- */
+/** Sign in through the configured server with localised refusals. */
 export async function signInToSelfHost(
   address: string,
   password: string,
   totp: string,
   known?: EngineStatus,
 ): Promise<DoorResult> {
-  return signInToCloud(address, password, totp, known);
+  return signInToCloud(address, password, totp, known, (code) => {
+    switch (code) {
+      case "invalid_request":
+      case "invalid_credentials": return DOOR_COPY.selfHostSignInCredentials;
+      case "invalid_code": return DOOR_COPY.selfHostSignInCode;
+      case "cloud_unreachable": return DOOR_COPY.selfHostSignInUnreachable;
+      case "mirror_owner_mismatch": return DOOR_COPY.selfHostSignInAccount;
+      case "account_locked": return DOOR_COPY.selfHostSignInLocked;
+      case "enrollment_required": return DOOR_COPY.selfHostSignInEnrollment;
+      case "sign_in_slowed":
+      case "rate_limited": return DOOR_COPY.selfHostSignInRateLimit;
+      default: return DOOR_COPY.selfHostSignInFailed;
+    }
+  });
 }
 
 /*

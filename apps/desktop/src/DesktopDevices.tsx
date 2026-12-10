@@ -43,7 +43,7 @@ import { isPairPin, pairLink, shortPin } from "@ohmail/client-engine";
    the comparison would be comparing different substrings of the same key. */
 
 import { bridgeFetch } from "./bridge-fetch.js";
-import { DOOR_COPY } from "./door-copy.js";
+import { localisedRefusal } from "./doors.js";
 import { autostartSentenceKey, updateState, type InstallKind } from "./update.js";
 import { QrCode } from "../../webapp/app/shell/QrCode.js";
 import {
@@ -176,29 +176,16 @@ function deviceRowsOf(payload: unknown): DeviceRow[] {
   return rows;
 }
 
-/** The engine's own words for a refusal, or the status line — `doors.ts`'s lenient read. */
-async function refusalText(res: Response): Promise<string> {
-  let body = "";
+/** Read a structured refusal even when the server sends an unreadable body. */
+async function refusalText(res: Response, fallback: string, mintLimit?: string): Promise<string> {
   try {
-    body = await res.text();
+    const parsed = (await res.json()) as { error?: { code?: string; details?: unknown } };
+    const code = parsed?.error?.code;
+    if (code === "pairing_mint_limit" && mintLimit !== undefined) return mintLimit;
+    return localisedRefusal(code, parsed?.error?.details) ?? fallback;
   } catch {
-    /* nothing readable — the status line below is the whole answer */
+    return fallback;
   }
-  try {
-    const parsed = JSON.parse(body) as { error?: { message?: string; code?: string } };
-    const message = parsed.error?.message ?? parsed.error?.code;
-    if (message) return message;
-  } catch {
-    /* not JSON */
-  }
-  return res.statusText
-    ? `${res.status} ${res.statusText}`
-    : DOOR_COPY.errorRefused(String(res.status));
-}
-
-function sentence(err: unknown): string {
-  const message = err instanceof Error ? err.message : String(err);
-  return message || DOOR_COPY.errorUnknown;
 }
 
 type Busy =
@@ -224,6 +211,8 @@ export function DesktopPairingDevices() {
 export function DesktopDevices({ report }: { report: ToastFn }) {
   const t = useTranslations("host");
   const format = useFormatter();
+  const pressProblem = (error: unknown, fallback: string) =>
+    error instanceof Error && error.name === "BridgeDeadlineError" ? t("pressTimedOut") : fallback;
 
   /** Host mode as the shell last reported it; `undefined` = not asked yet, `null` = no shell. */
   const [host, setHost] = useState<HostState | null | undefined>(undefined);
@@ -548,8 +537,8 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
       if (!alive.current) return;
       setHost(state);
       if (state?.enabled) await refreshLists();
-    } catch (err) {
-      if (alive.current) setProblem(sentence(err));
+    } catch (error) {
+      if (alive.current) setProblem(pressProblem(error, t("armFailed")));
     } finally {
       if (alive.current) setBusy(null);
     }
@@ -570,7 +559,7 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
         const seen = await tailscaleStatus();
         if (alive.current) setProbe(seen);
       }
-    } catch (err) {
+    } catch (error) {
       /* The real command can REJECT after the runtime already stood down (the settings write
          failed last, past the withdrawal). Keeping the serving snapshot would leave this pane
          claiming service — QR button and all — over a shell that is off. The ground truth is
@@ -592,7 +581,7 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
       } catch {
         /* the sentence below is the whole answer */
       }
-      if (alive.current) setProblem(sentence(err));
+      if (alive.current) setProblem(pressProblem(error, t("disarmFailed")));
     } finally {
       if (alive.current) setBusy(null);
     }
@@ -643,7 +632,7 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
       });
       if (!alive.current) return;
       if (!res.ok) {
-        setProblem(await refusalText(res));
+        setProblem(await refusalText(res, t("mintFailed"), t("mintLimit")));
         return;
       }
       const out = (await res.json()) as { token?: unknown; label?: unknown };
@@ -659,8 +648,8 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
       });
       setLabelDraft("");
       await refreshLists();
-    } catch (err) {
-      if (alive.current) setProblem(sentence(err));
+    } catch (error) {
+      if (alive.current) setProblem(pressProblem(error, t("mintFailed")));
     } finally {
       if (alive.current) setBusy(null);
     }
@@ -674,13 +663,13 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
       if (!alive.current) return;
       // 404 is every kind of already-gone — the row leaves the list either way.
       if (!res.ok && res.status !== 404) {
-        setProblem(await refusalText(res));
+        setProblem(await refusalText(res, t("revokeFailed")));
         return;
       }
       report(t("revoked"));
       await refreshLists();
-    } catch (err) {
-      if (alive.current) setProblem(sentence(err));
+    } catch (error) {
+      if (alive.current) setProblem(pressProblem(error, t("revokeFailed")));
     } finally {
       if (alive.current) setBusy(null);
     }
@@ -693,14 +682,14 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
       const res = await bridgeFetch(`/devices/${encodeURIComponent(id)}`, { method: "DELETE" });
       if (!alive.current) return;
       if (!res.ok && res.status !== 404) {
-        setProblem(await refusalText(res));
+        setProblem(await refusalText(res, t("removeFailed")));
         return;
       }
       setRemoving(null);
       report(t("removed"));
       await refreshLists();
-    } catch (err) {
-      if (alive.current) setProblem(sentence(err));
+    } catch (error) {
+      if (alive.current) setProblem(pressProblem(error, t("removeFailed")));
     } finally {
       if (alive.current) setBusy(null);
     }
@@ -712,8 +701,8 @@ export function DesktopDevices({ report }: { report: ToastFn }) {
       const answer = await setAutostart(next);
       if (!alive.current) return;
       setHost((cur) => (cur ? { ...cur, autostart: answer } : cur));
-    } catch (err) {
-      if (alive.current) setProblem(sentence(err));
+    } catch (error) {
+      if (alive.current) setProblem(pressProblem(error, t("autostartFailed")));
     } finally {
       if (alive.current) setBusy(null);
     }

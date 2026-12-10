@@ -325,8 +325,8 @@
   },
   "write": {
     "history": {
-      "show": "Zitierte Nachrichten anzeigen",
-      "hide": "Zitierte Nachrichten ausblenden",
+      "show": "Zitate anzeigen",
+      "hide": "Zitate ausblenden",
       "edit": "Bearbeiten",
       "restore": "Zurücksetzen",
       "unavailable": "Zitierte Nachrichten sind nicht verfügbar"
@@ -496,7 +496,7 @@
       "still": "{count, plural, one {{name} wird noch angehängt.} other {# Dateien werden noch angehängt.}}",
       "remove": "{filename} entfernen",
       "saved": "{from} → {to}",
-      "quality": "Bilder werden in der Stufe <level>{word}</level> gesendet.",
+      "quality": "Bilder werden in der Stufe <level>{word}</level> gesendet",
       "qualityLabel": "Bildqualität",
       "qualityKept": "Einige Bilder behalten ihre bisherige Grösse — insgesamt sind höchstens {size} möglich.",
       "twice": "Bereits angehängt: {filenames}",

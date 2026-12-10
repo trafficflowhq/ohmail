@@ -214,6 +214,19 @@ function mount(
   return address;
 }
 
+it.each([false, true])("shows an empty invitation list without a completion count on phone %s", (phone) => {
+  mount(
+    mirror(() => null),
+    "#/cal/day/2026-11-18?panel=invitations",
+    [],
+    phone,
+  );
+  const message = screen.getByText(
+    (_, el) => el?.matches(".oh-empty-label") === true && el.textContent === "Nothing here",
+  );
+  expect(message.closest(".oh-empty")?.querySelector(".oh-mark")).toBeNull();
+});
+
 const panel = () => screen.getByRole("complementary", { name: "Invitations" });
 /* The row, not the open row's card under it, which says its title too. */
 const rowOf = (title: string) =>
