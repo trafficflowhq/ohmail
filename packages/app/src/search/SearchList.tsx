@@ -289,7 +289,7 @@ export function SearchList({ route, plan }: PaneProps) {
         <ListLine>{t("mailboxTotal", { count: model.mailboxTotal })}</ListLine>
       ) : null}
     </div>
-  ) : model.length === 0 || model.found === 0 ? (
+  ) : model.length === 0 || (model.found === 0 && !model.awaitingTagRows) ? (
     <>
       {meant}
       <SearchEmpty model={model} beside={beside} lines={said.lines} />

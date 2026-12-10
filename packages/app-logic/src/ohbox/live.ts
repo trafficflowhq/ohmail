@@ -140,6 +140,7 @@ function useOhboxKeys(
   model: OhboxListModel,
   act: ListVerbs["onMessageAction"],
   replacing: boolean,
+  tagsEnabled: boolean,
 ): void {
   const engine = useEngine();
   const cursorRow = args.plan.columns === 1 && args.route.open === null;
@@ -153,7 +154,7 @@ function useOhboxKeys(
     replacing
       ? []
       : [
-          ...model.keys.filter((binding) => !readerFocused || binding.chord !== "t"),
+          ...model.keys.filter((binding) => binding.chord !== "t" || (tagsEnabled && !readerFocused)),
           ...(cursorRow
             ? cursorRowKeys({
                 t: own.shortcuts,
@@ -213,6 +214,7 @@ export function useOhboxLive(
   own: OhboxLiveOwn,
   initialSquare: string | null = null,
   pendingCompose: ComposeLanding | null = null,
+  tagsEnabled = true,
 ): OhboxLive {
   const engine = useEngine();
   const demo = useDemoMode();
@@ -290,7 +292,7 @@ export function useOhboxLive(
     onAddTag: useStableCallback((id: string, anchor: HTMLElement | null, point?: TagMenuPoint) =>
       own.pickTags([id], anchor, point),
     ),
-    onDropTag: verbs.dropTag,
+    onDropTag: tagsEnabled ? verbs.dropTag : undefined,
     bulk: verbs.bulkVerbs,
     onMarkAllRead: markAllRead,
     t: own.t,
@@ -304,7 +306,7 @@ export function useOhboxLive(
     sentLabelOf,
   });
   const replacing = useMirrorReplacing();
-  useOhboxKeys(args, own, model, verbs.onMessageAction, replacing);
+  useOhboxKeys(args, own, model, verbs.onMessageAction, replacing, tagsEnabled);
   useOhboxPlacer(args, own, model, replacing);
 
   return {

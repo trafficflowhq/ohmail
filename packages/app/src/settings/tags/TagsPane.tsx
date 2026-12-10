@@ -21,7 +21,15 @@ type Editing = { readonly id: string; readonly draft: string } | null;
  * Tags: each tag with its colour, how many messages carry it, Rename and Delete; then a line that makes a new one.
  * A tag is one engine verb each way; the pane refuses only what it knows the server would refuse.
  */
-export function TagsPane({ model, at }: TagsPaneProps) {
+export function TagsPane(props: TagsPaneProps) {
+  return (
+    <SettingsSheet>
+      <TagSettingsList {...props} />
+    </SettingsSheet>
+  );
+}
+
+export function TagSettingsList({ model, at }: TagsPaneProps) {
   const t = useText("settings");
   const own = useText(TAGS_NAMESPACE);
   const { tags, verbs } = model;
@@ -38,7 +46,7 @@ export function TagsPane({ model, at }: TagsPaneProps) {
   };
 
   return (
-    <SettingsSheet>
+    <>
       {tags.length === 0 ? <SettingNote>{t("tagsEmpty")}</SettingNote> : null}
       {tags.map((tag) => {
         const value = t("tagMessages", { count: tag.count });
@@ -109,7 +117,7 @@ export function TagsPane({ model, at }: TagsPaneProps) {
         />
       ) : null}
       {verbs ? <DeleteAsk tag={asking} remove={verbs.remove} close={() => setAsking(null)} t={t} /> : null}
-    </SettingsSheet>
+    </>
   );
 }
 
