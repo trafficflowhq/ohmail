@@ -60,7 +60,7 @@ const anchors = (): HTMLAnchorElement[] => [...host!.querySelectorAll<HTMLAnchor
 
 /** Expand the folded trailing history, when the body has one. A no-op on a body with no fold. */
 async function expandHistory(el: HTMLElement): Promise<void> {
-  const btn = el.querySelector<HTMLButtonElement>(".msg-history-toggle");
+  const btn = el.querySelector<HTMLButtonElement>(".oh-history-handle");
   if (btn) await act(async () => { btn.click(); });
 }
 
@@ -275,7 +275,7 @@ describe("a quoted reply chain reads as a thread, not a wall (item 3)", () => {
     // No `expandHistory` here, and that is an assertion too: a body that is NOTHING BUT quote
     // has no fresh words to leave on screen, so it never folds (see the history describe).
     const el = await render("> line one\n> line two\n> line three");
-    expect(el.querySelector(".msg-history-toggle")).toBeNull();
+    expect(el.querySelector(".oh-history-handle")).toBeNull();
     const q = el.querySelector('.msg-quote[data-quote-depth="1"] .msg-p');
     expect(q).not.toBeNull();
     expect(q!.textContent).toBe("line one\nline two\nline three");
@@ -453,7 +453,7 @@ describe("the trailing quoted history folds behind a toggle", () => {
     expect(el.textContent).not.toContain("Are we still on for Friday?");
     // The attribution introduces the history, so it folds with it.
     expect(el.querySelector(".msg-attribution")).toBeNull();
-    const btn = el.querySelector<HTMLButtonElement>(".msg-history-toggle");
+    const btn = el.querySelector<HTMLButtonElement>(".oh-history-handle");
     expect(btn, "no toggle — the history would be unreachable").not.toBeNull();
     expect(btn!.getAttribute("aria-expanded")).toBe("false");
     expect(btn!.textContent).toBe("Show history");
@@ -465,7 +465,7 @@ describe("the trailing quoted history folds behind a toggle", () => {
      * assertions here go red. Likewise a fold that renders the history from anything other than
      * the same node tree the inline path uses. */
     const el = await render(REPLY);
-    const btn = el.querySelector<HTMLButtonElement>(".msg-history-toggle")!;
+    const btn = el.querySelector<HTMLButtonElement>(".oh-history-handle")!;
     await act(async () => { btn.click(); });
     expect(btn.getAttribute("aria-expanded")).toBe("true");
     expect(btn.textContent).toBe("Hide history");
@@ -491,7 +491,7 @@ describe("the trailing quoted history folds behind a toggle", () => {
     // Enter and Space activate a native button; nothing re-implements that here, so the guard
     // is the element itself. Mutation: render a `<span onClick>` instead — both lines go red.
     const el = await render(REPLY);
-    const btn = el.querySelector<HTMLElement>(".msg-history-toggle")!;
+    const btn = el.querySelector<HTMLElement>(".oh-history-handle")!;
     expect(btn.tagName).toBe("BUTTON");
     expect(btn.getAttribute("type")).toBe("button");
   });
@@ -500,7 +500,7 @@ describe("the trailing quoted history folds behind a toggle", () => {
     // A forward whose text part arrives fully `>`-quoted, with or without its header block:
     // there are no fresh words to leave on screen, so the fold does not apply.
     const el = await render("Von: Alice <alice@example.com>\nBetreff: FYI\n\n> der ganze Text\n> zweite Zeile");
-    expect(el.querySelector(".msg-history-toggle")).toBeNull();
+    expect(el.querySelector(".oh-history-handle")).toBeNull();
     expect(el.querySelector('.msg-quote[data-quote-depth="1"]')).not.toBeNull();
     expect(el.textContent).toContain("der ganze Text");
   });
@@ -520,7 +520,7 @@ describe("the trailing quoted history folds behind a toggle", () => {
     });
     expect(el.textContent).toContain("Fine by me.");
     expect(el.textContent).not.toContain("completely different history");
-    expect(el.querySelector(".msg-history-toggle")!.getAttribute("aria-expanded")).toBe("false");
+    expect(el.querySelector(".oh-history-handle")!.getAttribute("aria-expanded")).toBe("false");
   });
 });
 

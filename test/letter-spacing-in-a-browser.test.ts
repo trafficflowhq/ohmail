@@ -100,7 +100,7 @@ function measure(root: Locator) {
               expect.soft(step).toBeCloseTo([0, 1, 3][index]!, 2);
             }
           } else {
-            const toggle = body.locator(".msg-history-toggle");
+            const toggle = body.locator(".oh-history-handle");
             const gap = await toggle.evaluate(el => {
               const text = el.parentElement!.querySelectorAll(".msg-line, .msg-p");
               return el.getBoundingClientRect().top - text[text.length - 1]!.getBoundingClientRect().bottom;

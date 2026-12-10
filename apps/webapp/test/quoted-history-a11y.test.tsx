@@ -16,7 +16,7 @@ const fx = (id: string) => qhFixtures().find((f) => f.id === id)!;
 
 async function operate(container: HTMLElement): Promise<void> {
   const user = userEvent.setup();
-  const toggle = (): HTMLButtonElement => container.querySelector<HTMLButtonElement>("button.msg-history-toggle")!;
+  const toggle = (): HTMLButtonElement => container.querySelector<HTMLButtonElement>("button.oh-history-handle")!;
   await user.tab();
   // The first focusable control in a text body is the toggle; over a frame it may follow the frame.
   for (let i = 0; i < 4 && document.activeElement !== toggle(); i++) await user.tab();
@@ -49,7 +49,7 @@ describe("the toggle by keyboard", () => {
     const { container } = render(<MessageBody owner={null} messageId="m1" text="" html={fx("13").html} />);
     expect(container.querySelector("iframe")).not.toBeNull();
     await operate(container);
-    const id = container.querySelector("button.msg-history-toggle")!.getAttribute("aria-controls")!;
+    const id = container.querySelector("button.oh-history-handle")!.getAttribute("aria-controls")!;
     expect(document.getElementById(id)?.classList.contains("mb-sheet")).toBe(true);
   });
 });
