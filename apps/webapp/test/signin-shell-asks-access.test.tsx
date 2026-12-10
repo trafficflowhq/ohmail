@@ -98,3 +98,33 @@ describe("the first screen after a sign-in", () => {
     expect(navLabels(el)).toContain(messages.settings.billing);
   });
 });
+
+it("shows the signed-in profile of a full session with an unverified address", async () => {
+  const session = await sessionFull().json();
+  scriptSession(() => json({
+    ...session,
+    user: { ...session.user, displayName: "Morgan Rivera", emailVerified: false },
+  }));
+  document.cookie = `tf_owner=${ACCOUNT}; Path=/`;
+  const fallback = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes("/mailboxes")) {
+      return json({
+        items: [{
+          id: "fixture",
+          address: ["fixture-mailbox", "example.invalid"].join("@"),
+          status: "active",
+          displayName: "Fixture Mailbox",
+          createdAt: new Date(0).toISOString(),
+        }],
+      }, { "X-Ohmail-Account": ACCOUNT });
+    }
+    return fallback(input, init);
+  }) as typeof fetch;
+  window.location.hash = "#/ohbox";
+  const el = await mountCloudShell();
+  await tick(3_000);
+
+  const row = within(el).getByRole("button", { name: "Morgan Rivera · 1 mailbox" });
+  expect(within(row).getByText("M", { exact: true })).toBeTruthy();
+});

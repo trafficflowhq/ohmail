@@ -575,6 +575,77 @@ describe("the built page in a browser", () => {
     }
   }, 120_000);
 
+  it("shows the signed-in profile above the mailbox count in the phone drawer", async () => {
+    const email = ["sign-in", "example.invalid"].join("@");
+    const items = ["Latest mailbox", "Work mailbox", "First mailbox"].map((displayName, index) => ({
+      id: String(index),
+      address: [String(index), "example.invalid"].join("@"),
+      displayName,
+      status: "active",
+      createdAt: new Date(Date.UTC(2026, 10, 3 - index)).toISOString(),
+    }));
+    const json = (body: object) => ({
+      status: 200,
+      headers: [["content-type", "application/json"]],
+      body: { as: "text", text: JSON.stringify(body) },
+    });
+    const { page, close } = await drawn({ ...CONFIG, language: "en" }, [], undefined, undefined, {}, {
+      snapshot: [],
+    }, undefined, {
+      "http:GET /auth/session": json({ scope: "full", user: { accountId: CONFIG.accountId, email, displayName: "Morgan Rivera" } }),
+      "http:GET /mailboxes": json({ items }),
+      "http:GET /mailboxes?counts=1": json({ items }),
+    });
+    try {
+      await page.getByRole("navigation", { name: "Places" }).getByRole("button", { name: "More", exact: true }).click();
+      const account = page.getByRole("dialog", { name: "More" }).getByRole("button", { name: /Morgan Rivera · 3 mailboxes/ });
+      await browserExpect(account).toBeVisible();
+      await browserExpect(account.getByText("M", { exact: true })).toBeVisible();
+    } finally {
+      await close();
+    }
+  }, 120_000);
+
+  it("recovers the phone drawer profile after temporary failures during healthy mail sync", async () => {
+    const json = (status: number, body: object) => ({
+      status,
+      headers: [["content-type", "application/json"]],
+      body: { as: "text", text: JSON.stringify(body) },
+    });
+    const busy = json(503, { error: { code: "not_ready" } });
+    const ready = json(200, {
+      scope: "full",
+      user: { accountId: CONFIG.accountId, displayName: "Morgan Rivera", email: ["sign-in", "example.invalid"].join("@") },
+    });
+    const mailboxes = json(200, { items: [] });
+    const { page, close } = await drawn({ ...CONFIG, language: "en" }, [], undefined, undefined, {}, {
+      snapshot: [],
+    }, undefined, {
+      "http:GET /auth/session": [busy, busy, ready],
+      "http:GET /mailboxes": mailboxes,
+      "http:GET /mailboxes?counts=1": mailboxes,
+    });
+    try {
+      const syncReads = () => page.evaluate(() => {
+        const native = (window as unknown as { __native: { asked: { path?: string }[] } }).__native;
+        return native.asked.filter(({ path }) => path?.split("?")[0] === "/sync").length;
+      });
+      await browserExpect.poll(syncReads).toBeGreaterThan(0);
+      const before = await syncReads();
+      await page.evaluate(() => {
+        (window as unknown as { __native: { landSentCopy(): void } }).__native.landSentCopy();
+      });
+      await browserExpect.poll(syncReads, { timeout: 18_000 }).toBeGreaterThan(before);
+
+      await page.getByRole("navigation", { name: "Places" }).getByRole("button", { name: "More", exact: true }).click();
+      const account = page.getByRole("dialog", { name: "More" }).getByRole("button", { name: /Morgan Rivera · 0 mailboxes/ });
+      await browserExpect(account).toBeVisible();
+      await browserExpect(account.getByText("M", { exact: true })).toBeVisible();
+    } finally {
+      await close();
+    }
+  }, 120_000);
+
   it("shows the synced letters in the Ohbox and opens one with Reply", async () => {
     const { page, close } = await drawn({ ...CONFIG, language: "en", place: "#/ohbox" }, [], undefined, undefined, {}, {
       snapshot: [mail, { ...mail, subject: "Another letter for this phone" }],

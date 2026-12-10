@@ -1378,6 +1378,12 @@
       "node": "./dist/session/pull-new-mail.js",
       "default": "./src/session/pull-new-mail.ts"
     },
+    "./session/read-session": {
+      "types": "./src/session/read-session.ts",
+      "ohmail-source": "./src/session/read-session.ts",
+      "node": "./dist/session/read-session.js",
+      "default": "./src/session/read-session.ts"
+    },
     "./session/resume-lane": {
       "types": "./src/session/resume-lane.ts",
       "ohmail-source": "./src/session/resume-lane.ts",

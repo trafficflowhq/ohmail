@@ -3,10 +3,8 @@
 /**
  * THE RAIL'S FOOT, FED FOR THE FRAME'S LIFE: who is signed in with how many mailboxes, Pull new mail, and the quiet tool
  * beside the account. It is no place's, so it is fed apart from the places (`useRailFoot`), by the ground, which holds
- * the account's mailboxes and the sync. A headless feeder: it draws no node. Moved from today's feed (its rail's foot)
- * with the mends the frame's measure named: the account's line names the person (a mailbox's own name, its address only
- * where it has none) and the count of mailboxes under it, and the scheme's one-press switch stands beside it, as the
- * demo's foot has them.
+ * the account's mailboxes and the sync. The account's line shows the signed-in profile or the local primary
+ * mailbox, with the mailbox count and the scheme switch beside it.
  *
  * THE ACCOUNT'S LINE leads to Settings' Mailboxes where this host's Settings lists that section, as today's and the
  * demo's do; where it does not list it yet, to the first section it does list (`settingsSection`), never to a
@@ -20,7 +18,7 @@
  */
 import { confirmedAccountForScope } from "../../host/session.js";
 import { useContext, useMemo } from "react";
-import { useMailState } from "@ohmail/app-logic/mail-state";
+import { useMailState, type MailboxFacts } from "@ohmail/app-logic/mail-state";
 import { chordKeys, useKeyBindings, useModGlyph } from "@ohmail/app-logic/keys";
 import {
   PULL_KEY,
@@ -35,6 +33,20 @@ import { PALETTE_CHORD } from "../../palette/index.js";
 import { useText } from "../../text/index.js";
 import { settingsSection } from "../../settings/menu.js";
 
+function oldestMailbox(mailboxes: readonly MailboxFacts[]): MailboxFacts | undefined {
+  let oldest: MailboxFacts | undefined;
+  let oldestTime = Infinity;
+  for (const mailbox of mailboxes) {
+    const createdAt = Date.parse(mailbox.createdAt);
+    const time = Number.isNaN(createdAt) ? Infinity : createdAt;
+    if (oldest === undefined || time < oldestTime || (time === oldestTime && mailbox.id < oldest.id)) {
+      oldest = mailbox;
+      oldestTime = time;
+    }
+  }
+  return oldest;
+}
+
 /** The foot's account line over the account's mailboxes, or null while it is withheld. */
 function useAccountLine(): RailFootModel["account"] {
   const { host, commands } = useFrame();
@@ -42,13 +54,26 @@ function useAccountLine(): RailFootModel["account"] {
   const { mailboxes } = useMailState();
   const settings = host.features.places.settings !== NONE;
   return useMemo(() => {
-    const first = mailboxes?.[0];
-    const { accountAddress } = host.session;
-    const address = first?.address || (confirmedAccountForScope(host) !== null ? accountAddress : null);
-    if (!settings || !address) return null;
+    const { session } = host;
+    if (!settings || session.state === "refused") return null;
+
+    // The desktop and phone session readers bind the profile to their mounted device scope.
+    const surface = host.device.build.surface;
+    const confirmed =
+      session.account !== null &&
+      (surface === "desktop" || surface === "phone" || confirmedAccountForScope(host) !== null);
+    const primary =
+      !confirmed && (session.state === NONE || host.capabilities.service === "ownComputer")
+        ? oldestMailbox(mailboxes ?? [])
+        : undefined;
+    const address = confirmed ? session.accountAddress : primary?.address;
+    const displayName = confirmed ? session.accountDisplayName : primary?.displayName;
+    const name = displayName?.trim() || address;
+    if (!name) return null;
+
     return {
-      name: first?.displayName?.trim() || address,
-      address,
+      name,
+      address: address || name,
       note: mailboxes
         ? t("mailboxCount", { count: mailboxes.filter((row) => row.status !== "disabled").length })
         : "",

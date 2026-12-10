@@ -109,8 +109,12 @@ function BrowserFactor({ open }: { open: () => Promise<unknown> }) {
   </>;
 }
 
-async function readHostedUser(request: ReturnType<typeof accountFetch>, accountId: string, expected: HostedScope) {
-  const { scope: access, user } = await request<Session>("/auth/session");
+export async function readHostedUser(
+  session: Promise<Session>,
+  accountId: string,
+  expected: HostedScope,
+) {
+  const { scope: access, user } = await session;
   if (access !== expected || user?.accountId !== accountId) throw new AccountRefusal(401);
   return user;
 }
@@ -121,7 +125,7 @@ export function phoneSettingsFactor(
 ): FactorSlot {
   const { scope } = config;
   const request = accountFetch(bridge, scope);
-  const readUser = () => readHostedUser(request, config.accountId, expected);
+  const readUser = () => readHostedUser(request<Session>("/auth/session"), config.accountId, expected);
   const verification: StepUpDoor = {
     async factors() {
       try {
@@ -178,7 +182,7 @@ export function hostedSettingsPanes(
   const copy = (text: string) => browserClipboard(window)(text);
   const openServers = () => bridge.request("act", { act: "openServers" });
   const signOut = () => bridge.request("act", { act: "signOut" });
-  const readUser = () => readHostedUser(request, config.accountId, expected);
+  const readUser = () => readHostedUser(request<Session>("/auth/session"), config.accountId, expected);
 
   async function pairs(grant: PairGrant) {
     const { items } = await native<{ items: PairRow[] }>({ do: "pairs" });
