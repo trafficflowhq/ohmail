@@ -238,7 +238,7 @@ describe("the rows' words read what they are handed", () => {
       expect(placeLabel("ohmail/Receipts")).toBe("«receipts»");
       expect(AGO_COPY.justNow).toBe("just now");
       expect(clockOf(LETTER.date!)).toBe("18:12");
-      expect(fullDateTime(LETTER)).toBe("Mi 29 Jul 2026, 18:12");
+      expect(fullDateTime(LETTER)).toBe("Mi 29 Juli 2026, 18:12");
     } finally {
       setFormatWords(null);
     }

@@ -4,6 +4,7 @@
  * This dataset powers the component showcase, the webapp's ?demo mode,
  * app-store screenshots and tests. Extract, never invent.
  */
+import { speakerInfoPdf } from "./speaker-info.js";
 import type {
   AccountFixture,
   ComposeDraftFixture,
@@ -116,7 +117,12 @@ export const ohbox: MessageFixture[] = [
     subject: "Your talk is in! 🎈",
     time: "08:47",
     unread: true,
-    attachment: { filename: "Speaker_Info.pdf", size: "1.2 MB" },
+    attachment: {
+      filename: "Speaker_Info.pdf",
+      size: "1.2 MB",
+      contentType: "application/pdf",
+      content: speakerInfoPdf,
+    },
     snippet: "Great news — “Wabi-sabi for web people” made the final program…",
     body: "Hi Mila\n\nGreat news — “Wabi-sabi for web people” made the final program! You’re on Saturday at 11:00 in the main hall; yours was one of the most requested sessions.\n\nSpeaker details attached — and yes, there is a speaker dinner on Friday.\n\nSee you in September!\nPetra",
     rationale: "Ohbox — rule: domain makersfest.example → Ohbox",
@@ -395,6 +401,16 @@ export const reads: MessageFixture[] = [
     art: {
       ariaLabel: "Produktbild: Klapptisch, an der Wand montiert",
       caption: "KLAPPRI — klappbar, wandmontiert",
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 180">
+        <path fill="#e8e0d4" d="M 0 0h480v180H 0z"/>
+        <path fill="#d7ccbc" d="M 0 154h480v26H 0z"/>
+        <path fill="#c3af95" d="M 120 65h173v7H 120z"/>
+        <path fill="#967553" d="M 141 72h8v54h-8zm123 0h8v54h-8z"/>
+        <path fill="#b08a63" d="M 120 69h173l56 25H 167z"/>
+        <path fill="#8a6648" d="M 167 94h182v7H 167zm14 7h8l-40 25h-8zm143 0h8l-60 25h-8z"/>
+        <path fill="#f3eee4" d="M 211 76h43l16 8h-43z"/>
+        <path fill="#6f7b65" d="M 223 78h18l7 3h-18z"/>
+      </svg>`,
     },
   },
   {

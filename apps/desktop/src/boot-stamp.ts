@@ -76,7 +76,7 @@ try {
   const coarse = !!window.matchMedia?.("(pointer: coarse)").matches;
   const width = window.innerWidth;
   root.setAttribute("data-scheme", dark ? "dark" : "light");
-  root.setAttribute("data-device", width < 700 ? "phone" : width < 840 || coarse ? "fold" : "desktop");
+  root.setAttribute("data-device", width < 700 ? "phone" : width <= 1024 || coarse ? "fold" : "desktop");
   root.setAttribute("data-touch", coarse ? "1" : "0");
 }
 

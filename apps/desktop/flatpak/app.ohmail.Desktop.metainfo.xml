@@ -78,6 +78,22 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.13" date="2026-12-10">
+      <description>
+        <ul>
+          <li>Clearer mail and calendar messages</li>
+          <li>Draft counts agree while you write</li>
+          <li>New mail and your changes show sooner while the desktop catches up</li>
+          <li>Keep mail columns steady when scrollbars appear</li>
+          <li>Desktop updates show download progress in the sidebar</li>
+          <li>Search inside every list</li>
+          <li>Mail and calendar fit narrower windows</li>
+          <li>News keeps its letters aligned as you read</li>
+          <li>Quoted reply history stays folded</li>
+          <li>Route mail from the sender’s place menu</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.12" date="2026-12-10">
       <description>
         <ul>
@@ -124,28 +140,6 @@
           <li>Faster Exchange imports</li>
           <li>Replace a search with the keyboard</li>
           <li>Thread squares glide into the reader</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.8" date="2026-12-09">
-      <description>
-        <ul>
-          <li>See device activity and keep your place in Mail</li>
-          <li>Keep Cloud mail syncing as a worker shard fills</li>
-          <li>Open Ohbox in the desktop app</li>
-          <li>The Screener's place menu hyphenates, and German names an hour as an hour</li>
-          <li>Keep older mail and its attachments together</li>
-          <li>IMAP history imports can continue past an isolated refusal</li>
-          <li>Keep new mail moving while older mail imports</li>
-          <li>Faster Gmail and Exchange history imports</li>
-          <li>New mail keeps arriving during IMAP history imports</li>
-          <li>Keep your place as you move through mail</li>
-          <li>Mail keeps syncing when the server refuses organizer folders</li>
-          <li>Show when AI drafting needs setup on a paired phone</li>
-          <li>Older Sent mail on phones</li>
-          <li>Sent review finds correspondence across folders</li>
-          <li>Edit meetings on shared Google and Outlook calendars</li>
-          <li>Clearer small details across mail and settings</li>
         </ul>
       </description>
     </release>

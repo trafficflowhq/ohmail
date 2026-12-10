@@ -2383,11 +2383,17 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
               devices: hostedDevices,
             });
           };
+          // Sample before reading the local feed. Every change covered by this watermark
+          // has already been committed to it.
+          const copiedThrough = liveMirror.cloudSeq();
           let result = await ask();
           if (resumed) {
             result = await drainOnFollowUp(heldDrains, JSON.stringify([since, limitRaw, typesRaw]), liveMirror, ask, result);
           }
-          return json(result);
+          const answer = json(result);
+          answer.headers.set("x-ohmail-copy-seq", copiedThrough.toString());
+          if (liveMirror.catchingUp()) answer.headers.set("x-ohmail-copy-catching-up", "1");
+          return answer;
         } catch (err) {
           if (err instanceof ServiceError) {
             return json({ error: { code: err.code, message: err.message } }, err.httpStatus);
@@ -2403,7 +2409,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
       // the hosted account — this one can. `draining` rides along so a surface can tell "stale,
       // converging" from "stale, waiting for the next poll"; the label itself keys on `state`.
       if (req.method === "GET" && path === "/mirror/freshness") {
-        return json({ ...liveMirror.freshness(), draining: liveMirror.draining() });
+        return json({ ...liveMirror.freshness(), draining: liveMirror.draining(), catchingUp: liveMirror.catchingUp() });
       }
 
       // THE ACCOUNT FIRST — a read row marked `accountFirst` (`/search`) relays to the account and

@@ -1,4 +1,5 @@
 import { useWritingIfMounted } from "../write/above.js";
+import { useRowRoutes } from "../reader/contact/route-sender.js";
 import { useLandingRowKey } from "@ohmail/app-logic/writing/writing-of";
 /**
  * ONE GROUP OF THE OHBOX: its heading and its rows, as options of one listbox. Each row is the kit's row; what it
@@ -24,8 +25,8 @@ import { useRowSwipe } from "../touch/index.js";
 import type { OhboxBeside } from "./beside.js";
 import { OhboxRowMenu } from "./OhboxRowMenu.js";
 import { ohboxRowSides } from "./row-sides.js";
-import { peopleOf, spokenOf } from "./row-words.js";
-import { receivedMailboxIds, whoOf, type RowWho } from "@ohmail/app-logic/ohbox/people";
+import { rowPeople, spokenOf } from "./row-words.js";
+import { receivedMailboxIds, type RowWho } from "@ohmail/app-logic/ohbox/people";
 import { useSquaresRun } from "./squares-run.js";
 
 export interface OhboxGroupProps {
@@ -69,7 +70,9 @@ export function OhboxGroup({
   const reader = host?.features.reader;
   const newestFirst = readThreadOrder(host?.session.scope ?? null) === "top";
   const mailboxChip = readMailboxChip(host?.session.scope ?? null);
-  const ScreenContact = reader === NONE ? undefined : reader?.Screening;
+  const canScreen = Boolean(
+    (reader && reader !== NONE && reader.Screening) || (host && host.features.places.screener !== NONE),
+  );
   const [contact, setContact] = useState<{ person: ContactOf; openId: string | undefined } | null>(null);
   const openId = model.selected?.id;
   const showScreening = (letter: EngineMessage, anchor: HTMLElement) =>
@@ -117,7 +120,7 @@ export function OhboxGroup({
               index={rowBase === undefined ? undefined : rowBase + from + k}
               place={counts ? { at: from + k + 1, of: rows.length } : undefined}
               onMenu={(at, anchor) => setMenu({ row, at, anchor })}
-              onContact={ScreenContact && model.picked.size === 0 ? showScreening : undefined}
+              onContact={canScreen && model.picked.size === 0 ? showScreening : undefined}
               words={t}
             />
           ))}
@@ -125,7 +128,7 @@ export function OhboxGroup({
       ) : null}
       {!displayOnly &&
       contact &&
-      ScreenContact &&
+      canScreen &&
       contact.openId === openId &&
       model.picked.size === 0 &&
       contact.person.anchor.isConnected ? (
@@ -139,7 +142,7 @@ export function OhboxGroup({
           anchor={menu.anchor.querySelector<HTMLElement>('[role="option"]') ?? menu.anchor}
           onClose={() => setMenu(null)}
           onScreen={
-            ScreenContact && model.picked.size === 0 && !beside.words.sentTo(menu.row.openTarget)
+            canScreen && model.picked.size === 0 && !beside.words.sentTo(menu.row.openTarget)
               ? () => showScreening(menu.row.openTarget, menu.anchor)
               : undefined
           }
@@ -152,7 +155,6 @@ export function OhboxGroup({
 }
 
 /** One mailbox written two ways is one person: an address is compared without its case. */
-const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 interface OhboxRowItemProps {
   newestFirst: boolean;
@@ -249,26 +251,15 @@ function OhboxRowItem({
   const senderCheck = useSenderCheckChip(face);
   const single = row.members.length === 1;
   const sent = single || row.unreadCount === 0 ? w.sentTo(face) : null;
-  const voices = model.groupVoices(row);
-  const who = whoOf(voices, w.name, w.address, sent);
-  const all = model.groupPeople(row);
-  const to = sent !== null ? face.to[0] : undefined;
-  const lead =
-    to === undefined ? -1 : all.findIndex((p) => !p.you && sameAddress(p.letter.from.address, to.address));
-  const ordered = lead > 0 ? [all[lead]!, ...all.slice(0, lead), ...all.slice(lead + 1)] : all;
-  const everybody = peopleOf(ordered, w.name, t("row.you"), locale);
-  const alone = to !== undefined && everybody.count === 1 ? to : undefined;
-  const people =
-    alone === undefined ? everybody.people : [{ name: alone.name ?? alone.address, address: alone.address }];
-  /* "Me → name" stands for the one it went to: where they wrote in the conversation, their name and address open
-     their screening as a sender's do, from the newest letter they wrote. */
-  const answered = lead >= 0 ? all[lead]!.letter : undefined;
-  const contactWho =
-    answered === undefined
-      ? who
-      : { ...who, byline: [{ letter: answered, name: w.name(answered), text: who.who }] };
-  /* "Me → name" says the one it went to by address too, as a sender's row does; not for several. */
-  const sentAddress = to?.name && face.to.length === 1 ? w.mailbox(to.address) : undefined;
+  const { who, people, everybody, contactWho, sentAddress } = rowPeople(
+    model.groupVoices(row),
+    model.groupPeople(row),
+    row,
+    w,
+    sent,
+    t("row.you"),
+    locale,
+  );
   const { delivery, mailbox } = useDelivery(row.members, locale, t, look.mailboxChip);
   const subject = model.subjectOf(row);
   const unread = model.rowUnread(row);
@@ -284,7 +275,14 @@ function OhboxRowItem({
   const picked = model.pickState(row.members.every((m) => model.picked.has(m.id)));
   const open = model.rowOpen(row);
   const windows = useMessageWindow(row.openTarget.id);
-  const swipe = useRowSwipe(row.openTarget.id, ohboxRowSides(model, row, t));
+  const routes = useRowRoutes("ohbox")(
+    sent === null && !model.picked.size ? row.openTarget : null,
+    onContact ? (at) => onContact(row.openTarget, at) : undefined,
+  );
+  const swipe = useRowSwipe(row.openTarget.id, {
+    ...ohboxRowSides(model, row, t, routes?.right),
+    tray: routes?.tray,
+  });
   return (
     <Row
       messageId={row.openTarget.id}
@@ -301,8 +299,7 @@ function OhboxRowItem({
       }
       subject={subject}
       preview={face.protected ? t("protectedPreview") : face.snippet}
-      when={stamp.when}
-      whenTitle={stamp.title}
+      {...{ when: stamp.when, whenTitle: stamp.title, whenExpanded: stamp.expanded }}
       onWhen={beside.flipTime}
       file={file ?? undefined}
       squaresBelow={look.squaresBelow}
@@ -317,6 +314,7 @@ function OhboxRowItem({
           ? { label: t("actionDone"), icon: "check", onPress: () => model.doneRow(row) }
           : undefined
       }
+      places={routes?.places}
       onOpen={() => model.pressRow(row)}
       onDoubleOpen={windows?.onPress}
       onKeyboardOpen={() => model.pressRow(row, true)}

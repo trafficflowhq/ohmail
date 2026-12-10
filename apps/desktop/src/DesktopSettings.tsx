@@ -171,12 +171,12 @@ function engineLine(status: EngineStatus): string {
     case "stopped":
       return DOOR_COPY.engineStopped;
     case "failed":
-      return status.reason ?? DOOR_COPY.engineFailed;
+      return DOOR_COPY.engineFailed;
     /* THE MACHINE'S OWN WORD, where this line alone said "computer" whatever the build was — one
        row under a sentence that resolved it correctly, so a Windows install read "This PC's
        keystore would not answer, so …" beside "This computer's keystore would not answer". */
     case "no_key":
-      return status.reason ?? DOOR_COPY.engineNoKey(machineWord());
+      return DOOR_COPY.engineNoKey(machineWord());
     case "not_configured":
       return DOOR_COPY.engineNotConfigured;
     default:
@@ -305,8 +305,8 @@ export function DesktopSettings({
       const out = await engineLogout({ status, session });
       onStatus(out.status, out.stillListedFrom, out.waiting);
       setMode("rest");
-    } catch (err) {
-      setProblem(err instanceof Error ? err.message : String(err));
+    } catch {
+      setProblem(DOOR_COPY.installSignOutFailed);
     } finally {
       setBusy(false);
     }

@@ -31,8 +31,8 @@ function isDrawing(svg: string): boolean {
 const names = Object.keys(icons) as IconName[];
 
 describe("the icon set", () => {
-  it("has the sheet's 85 icons, each under a plain name with the words it is found by", () => {
-    expect(names).toHaveLength(85);
+  it("has the sheet's 86 icons, each under a plain name with the words it is found by", () => {
+    expect(names).toHaveLength(86);
     expect(names.filter((name) => !/^[a-z][a-z0-9-]*$/.test(name) || !/^[a-z0-9 ,.-]*$/i.test(icons[name].words))).toEqual([]);
   });
 

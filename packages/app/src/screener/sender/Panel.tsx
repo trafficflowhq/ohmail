@@ -30,7 +30,7 @@ const DECISION_ICON: Readonly<Record<(typeof DECISION_ORDER)[number], IconName>>
   ohbox: "ohbox",
   reads: "news",
   receipts: "receipts",
-  screened: "screenout",
+  screened: "out",
   spam: "spam",
 };
 

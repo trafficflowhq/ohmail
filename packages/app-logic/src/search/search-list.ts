@@ -303,6 +303,7 @@ function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
     text: query.trim(),
     onQuery,
     onExit,
+    straightBack: input.straightBack === true,
     boxRef,
     count: length,
     cursor: cursor.at,

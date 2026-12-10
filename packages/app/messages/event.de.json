@@ -41,11 +41,11 @@
       "readOnly": "Dieser Kalender kann angesehen, aber nicht geändert werden.",
       "full": "Zu viele Änderungen warten. Bitte gleich noch einmal versuchen.",
       "left": "Sie wird gerade gesendet. Verwerfen geht, sobald der Kalender geantwortet hat.",
-      "connection": "Die Verbindung dieses Kalenders wartet in den Einstellungen auf Sie.",
+      "connection": "Öffne die Einstellungen, um diesen Kalender zu verbinden.",
       "invalid": "Der Kalender konnte diese Änderung nicht speichern. Bitte versuche es nochmals.",
       "gone": "Dieser Termin ist nicht mehr da.",
       "tooLarge": "Diese Änderung ist zu groß zum Senden.",
-      "replay": "Dieser Druck wurde schon mit anderem Inhalt gesendet.",
+      "replay": "Diese Aktion wurde bereits mit anderem Inhalt gesendet.",
       "unknown": "Die Änderung wurde nicht gespeichert."
     },
     "taken": {

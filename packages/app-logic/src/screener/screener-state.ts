@@ -168,6 +168,8 @@ export interface DecideOptions {
   unsubscribeIds?: readonly string[];
   /** Name the pending decision when the reader still shows the letter in its current folder. */
   reportPending?: boolean;
+  /** The reader offers its short routing report and keeps one-click requests inside its Undo window. */
+  quick?: { sentence: string; withUnsubscribe: string; advance?(): void; restore?(): void };
   /**
    * Whether the rule the decide promotes also reaches the mail already filed — the sender sheet's
    * second answer. Absent, the decide carries none, as every press from the list always has.
@@ -210,6 +212,8 @@ interface PendingEntry {
   applyRetro?: boolean;
   /** The sheet's letter outside the bag — {@link DecideOptions}. */
   seedMove?: Extract<EngineMutation, { kind: "move" }>;
+  /** A confirmed quick-route request lives only for this open window. Replay can only file mail. */
+  quickUnsubscribeIds?: readonly string[];
   /** The Undo capsule this decision is offered under, shared by a bulk's rows (`commit` ends it). */
   offer?: { ids: readonly string[]; ends: AbortController };
   /**
@@ -527,6 +531,31 @@ const COMMIT_GRACE_MS = 400;
  * have gone green against a shipped 8400 for exactly as long as nobody re-ran it.
  */
 export const COMMIT_MS = UNDO_MS + COMMIT_GRACE_MS;
+
+function decisionIds(
+  sender: ScreenerSenderDTO,
+  dest: DecisionDestination,
+  opts: DecideOptions,
+  held: () => string[],
+) {
+  if (opts.confirmedIds) return opts.confirmedIds;
+  return dest === "spam" && sender.derived && opts.applyRetro === undefined && opts.seedMove === undefined
+    ? [...new Set(held())]
+    : undefined;
+}
+
+function offerDecisionUndo(
+  entry: PendingEntry,
+  id: string,
+  message: string,
+  action: string,
+  toast: UndoToastFn,
+  onAction: () => void,
+) {
+  entry.offer = { ids: [id], ends: new AbortController() };
+  toast(message, { action, duration: UNDO_MS, undo: true, onAction, signal: entry.offer.ends.signal });
+}
+
 const BULK_STEP_MS = 240;
 /** The most steps a bulk decides in, one render each. */
 const BULK_STEPS = 12;
@@ -1504,7 +1533,11 @@ export function useScreenerState(
     s.overrides.delete(id);
     const record = { sender: senderKey(entry.sender.from.address) };
     s.decidedHere.set(id, record);
-    dispatchDecision(intentOf(id, entry), () => {
+    const intent = intentOf(id, entry);
+    if (entry.quickUnsubscribeIds?.length) {
+      intent.unsubscribeIds = bulkUnsubscribeIds(entry.sender, entry.scope, entry.quickUnsubscribeIds);
+    }
+    dispatchDecision(intent, () => {
       if (s.decidedHere.get(id) !== record) return;
       s.decidedHere.delete(id);
       bump();
@@ -2019,14 +2052,9 @@ export function useScreenerState(
     const read = opts.read && !DECISION_QUIET.has(dest);
     // A manual Spam press files the waiting mail in view at the press, as Apply All does.
     // An explicit past-mail or outside-card choice still belongs to the sender sheet.
-    const inspectedIds =
-      opts.confirmedIds ??
-      (dest === "spam" &&
-      sender.derived === true &&
-      opts.applyRetro === undefined &&
-      opts.seedMove === undefined
-        ? [...new Set(waitingInScope(sender, opts.scope).flatMap(heldMessageIds))]
-        : undefined);
+    const inspectedIds = decisionIds(sender, dest, opts, () =>
+      waitingInScope(sender, opts.scope).flatMap(heldMessageIds),
+    );
     const confirmed = inspectedIds === undefined ? null : new Set(inspectedIds);
     const entry: PendingEntry = {
       sender:
@@ -2077,11 +2105,16 @@ export function useScreenerState(
      * through a private window instead of through a crash. So the decision is sent at once and
      * the sentence says the undo is not on offer; `commit`'s own tail, minus the timers.
      */
-    // An irreversible request belongs to the warned press. Only filing can wait for Undo.
-    const holds = written === "stored" && !opts.unsubscribeIds?.length;
+    // Confirmed card requests send at the press. The reader holds its request in memory until Undo expires.
+    const holds = written === "stored" && (!opts.unsubscribeIds?.length || opts.quick !== undefined);
+    if (holds && opts.quick && opts.unsubscribeIds?.length) entry.quickUnsubscribeIds = opts.unsubscribeIds;
     const message = opts.quiet
       ? null
-      : decisionMessage(sender, dest, opts, read, holds && opts.reportPending === true);
+      : opts.quick
+        ? entry.quickUnsubscribeIds?.length
+          ? opts.quick.withUnsubscribe
+          : opts.quick.sentence
+        : decisionMessage(sender, dest, opts, read, holds && opts.reportPending === true);
     if (holds) {
       s.pending.set(id, entry);
       s.out.add(id);
@@ -2095,22 +2128,21 @@ export function useScreenerState(
       s.overrides.delete(id);
       dispatchDecision({
         ...intentOf(id, entry),
-        ...(opts.unsubscribeIds !== undefined ? { unsubscribeIds: [...opts.unsubscribeIds] } : {}),
+        ...(!opts.quick && opts.unsubscribeIds !== undefined
+          ? { unsubscribeIds: [...opts.unsubscribeIds] }
+          : {}),
       });
     }
     bump();
+    opts.quick?.advance?.();
     if (message === null) return;
     if (!holds) {
       toast(written === "stored" ? message : `${message} ${tSession("noUndoHere")}`);
       return;
     }
-    entry.offer = { ids: [id], ends: new AbortController() };
-    toast(message, {
-      action: t("toastUndo"),
-      duration: UNDO_MS,
-      undo: true,
-      onAction: () => undo([id]),
-      signal: entry.offer.ends.signal,
+    offerDecisionUndo(entry, id, message, t("toastUndo"), toast, () => {
+      undo([id]);
+      opts.quick?.restore?.();
     });
   };
 

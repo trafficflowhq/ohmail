@@ -1,0 +1,225 @@
+import { join } from "node:path";
+import { chromium, type Browser, type Page } from "@playwright/test";
+import { build } from "esbuild";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+
+const fixture = `
+import { createRoot } from "react-dom/client";
+import { Rail, RailFoot } from "@ohmail/ui/mail";
+import { createNoticeStore } from "./packages/app/src/frame/notice-store.ts";
+import { NoticeHost } from "./packages/app/src/frame/NoticeHost.tsx";
+import { updateNotice } from "./packages/app/src/mail/ground/update-notice.ts";
+import { TextProvider } from "./packages/app/src/text/index.ts";
+import { currentUpdateOffer, holdForRestart, subscribeUpdateOffer } from "@ohmail/app-logic/doors/app-update";
+import { startUpdateCadence } from "./apps/desktop/src/update-cadence.ts";
+
+import en from "./packages/app/messages/frame.en.json";
+import de from "./packages/app/messages/frame.de.json";
+import "./packages/tokens/src/design/tokens.css";
+import "./packages/tokens/src/design/fonts.css";
+import "./packages/tokens/src/tokens.css";
+import "./packages/tokens/src/faces.css";
+import "./packages/tokens/src/mono.css";
+import "./packages/app/src/frame/placement.css";
+import "./packages/app/src/frame/seam.generated.css";
+
+const store = createNoticeStore();
+const locale = document.documentElement.lang;
+const messages = locale === "de" ? de : en;
+const t = (key, vars = {}) => messages.update[key].replace(/\\{(\\w+)\\}/g, (_, name) => vars[name]);
+const post = (offer) => store.post("mail", offer ? [updateNotice(t, offer, null)] : []);
+subscribeUpdateOffer(post);
+post(currentUpdateOffer());
+
+let read = null;
+const callbacks = [];
+const events = new Map();
+window.actions = [];
+window.restarts = [];
+window.nativeReady = false;
+window.watchDraft = () => holdForRestart(async () => window.restarts.push("saved"));
+window.__TAURI_INTERNALS__ = {
+  invoke: async (command, args) => {
+    if (command === "plugin:event|listen") events.set(args.event, callbacks[args.handler]);
+    if (command === "update_state") return read;
+    if (command === "update_press") {
+      window.actions.push(command);
+      if (window.nativeReady && args?.restart !== false) window.restarts.push("restart");
+    }
+  },
+  transformCallback: (callback) => callbacks.push(callback) - 1,
+};
+startUpdateCadence({ every: 1000 });
+window.report = (shape) => {
+  read = {
+    version: "2.1.11",
+    offered: "2.1.12",
+    lastResult: "offered",
+    lastCheckedAt: Date.now(),
+    installKind: "appimage",
+    ...shape,
+  };
+  events.get("updater://state")({ payload: read });
+};
+
+createRoot(document.getElementById("root")).render(
+  <TextProvider locale={locale} messages={messages}>
+    <Rail groups={[]} foot={
+      <RailFoot notice={<div className="fr-railnotice"><NoticeHost store={store} place="rail" /></div>}
+        pull={{ label: locale === "de" ? "Neue E-Mails abrufen" : "Pull new mail" }} />
+    } />
+  </TextProvider>,
+);
+`;
+
+let browser: Browser;
+let page: Page;
+let css: string;
+let js: string;
+
+beforeAll(async () => {
+  const result = await build({
+    stdin: { contents: fixture, loader: "tsx", resolveDir: process.cwd() },
+    outdir: "out",
+    write: false,
+    bundle: true,
+    conditions: ["ohmail-source"],
+    jsx: "automatic",
+    loader: { ".woff2": "dataurl", ".svg": "text" },
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  css = result.outputFiles.find((file) => file.path.endsWith(".css"))!.text;
+  js = result.outputFiles.find((file) => file.path.endsWith(".js"))!.text;
+  browser = await chromium.launch();
+});
+
+beforeEach(async () => {
+  page = await browser.newPage({ viewport: { width: 440, height: 250 } });
+});
+afterEach(async () => page?.close());
+afterAll(async () => browser?.close());
+
+async function open(locale = "en") {
+  await page.setContent(`<!doctype html><html lang="${locale}" data-device="desktop" data-face="mono">
+    <style>${css}</style><body class="today oh-root"><main id="root" style="width:var(--rail); margin:24px"></main></body>`);
+  await page.addScriptTag({ content: js });
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+async function report(shape: Record<string, unknown>) {
+  await page.evaluate(async (value) => {
+    (window as unknown as { report(report: unknown): void }).report(value);
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  }, shape);
+}
+
+async function actionCount(): Promise<number> {
+  return page.evaluate(
+    () =>
+      (window as unknown as { actions: string[] }).actions.filter((action) => action === "update_press")
+        .length,
+  );
+}
+
+async function capture(name: string) {
+  const directory = process.env.DESKTOP_UPDATE_CARD_CAPTURES;
+  if (directory) await page.locator("#root").screenshot({ path: join(directory, `${name}.png`) });
+}
+
+it("downloads an available update with byte progress, then restarts on request", async () => {
+  await open();
+  await report({ state: "available", canCheck: true });
+  const update = page.getByRole("button", { name: "Update", exact: true });
+  await update.waitFor({ timeout: 2000 });
+  await capture("available");
+  await page.getByRole("button", { name: "Later", exact: true }).click();
+  await report({ state: "available", canCheck: true });
+  await expect.poll(() => update.count()).toBe(0);
+  expect(await actionCount()).toBe(0);
+
+  await page.goto("about:blank");
+  await open();
+  await report({ state: "available", canCheck: true });
+  await update.click({ timeout: 2000 });
+  await expect.poll(actionCount).toBe(1);
+
+  await report({ state: "checking", pressedAt: 5 });
+  const bar = page.getByRole("progressbar");
+  await bar.waitFor({ timeout: 2000 });
+  expect(await bar.getAttribute("aria-valuenow")).toBeNull();
+
+  await report({ state: "downloading", downloaded: 12, total: 48 });
+  await expect.poll(() => bar.getAttribute("aria-valuenow")).toBe("25");
+  await report({ state: "downloading", downloaded: 36, total: 48 });
+  await expect.poll(() => bar.getAttribute("aria-valuenow")).toBe("75");
+  expect(
+    await bar
+      .locator("span")
+      .evaluate(
+        (fill) => fill.getBoundingClientRect().width / fill.parentElement!.getBoundingClientRect().width,
+      ),
+  ).toBeCloseTo(0.75);
+  await page.getByText("75%", { exact: true }).waitFor();
+  await capture("progress");
+
+  await report({ state: "ready", canInstall: true });
+  await page.getByRole("button", { name: "Restart to update", exact: true }).click();
+  await expect.poll(actionCount).toBe(2);
+  expect(await bar.count()).toBe(0);
+});
+
+it("shows a plain download failure and retries from the card", async () => {
+  await open();
+  await report({ state: "downloading", downloaded: 1 });
+  const bar = page.getByRole("progressbar");
+  await bar.waitFor({ timeout: 1000 });
+  expect(await bar.getAttribute("aria-valuenow")).toBeNull();
+
+  await report({
+    state: "failed",
+    canCheck: true,
+    lastResult: "failed",
+    pressedAt: 5,
+    downloadFailed: true,
+    error: "Network stack detail",
+  });
+  const card = page.getByRole("status");
+  expect(await card.innerText()).toContain("The download failed");
+  expect(await card.innerText()).not.toContain("Network stack detail");
+  await card.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(actionCount).toBe(1);
+  await report({ state: "downloading", downloaded: 4, total: 8 });
+  await expect.poll(() => bar.getAttribute("aria-valuenow")).toBe("50");
+});
+
+it("keeps the ready card within two compact rows at the default sidebar width", async () => {
+  await open("de");
+  await report({ state: "ready", canInstall: true });
+  const card = page.getByRole("status");
+  await card.waitFor();
+  await capture(process.env.DESKTOP_UPDATE_CARD_CAPTURE_PHASE ?? "after");
+  expect((await page.locator("#root").boundingBox())?.width).toBe(224);
+  expect((await card.boundingBox())?.height).toBeLessThanOrEqual(54);
+  expect(await card.evaluate((element) => element.scrollWidth)).toBe(
+    await card.evaluate((element) => element.clientWidth),
+  );
+});
+
+it("keeps a stale Update click from restarting and saves the draft on explicit Restart", async () => {
+  await open();
+  await report({ state: "available", canCheck: true });
+  await page.evaluate(() => {
+    const shell = window as unknown as { nativeReady: boolean; watchDraft(): void };
+    shell.nativeReady = true;
+    shell.watchDraft();
+  });
+
+  await page.getByRole("button", { name: "Update", exact: true }).click();
+  await expect.poll(actionCount).toBe(1);
+  const restarts = () => page.evaluate(() => (window as unknown as { restarts: string[] }).restarts);
+  expect(await restarts()).toEqual([]);
+
+  await report({ state: "ready", canInstall: true });
+  await page.getByRole("button", { name: "Restart to update", exact: true }).click();
+  await expect.poll(restarts).toEqual(["saved", "restart"]);
+});

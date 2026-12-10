@@ -32,7 +32,7 @@ export function FolderMap({ say, history }: { say: Say; history: boolean }): Rea
     [say("screener.pileReads"), "onboarding.mapNews"],
     [folderLabel(say("screener.pileReceipts"), "Receipts"), "onboarding.mapReceipts"],
     [folderLabel(say("onboarding.mapScreened"), "Screened"), "onboarding.mapScreenedMail"],
-    [folderLabel(say("onboarding.mapQuarantine"), "Quarantine"), "onboarding.mapSpam"],
+    [say("onboarding.mapQuarantine"), "onboarding.mapSpam"],
   ] as const;
   return (
     <div className="mbx-run-material">

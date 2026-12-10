@@ -83,7 +83,8 @@ export function SeedReview({
   say: Say;
 }): ReactNode {
   const { phase } = review;
-  const said = (s: string | null): string => s ?? say("seed.errorGeneric");
+  const said = (key: "errorConnection" | null): string =>
+    key === "errorConnection" ? say("seed.errorConnection") : say("seed.errorGeneric");
   const dismissOnEscape: KeyboardEventHandler<HTMLElement> = (event) => {
     if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
     event.preventDefault();

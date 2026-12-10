@@ -2,6 +2,7 @@
   "frommail": {
     "source": "from mail",
     "title": "From mail",
+    "loading": "ohcal is looking for events in your mail.",
     "unreadable": "The calendar cannot be read on this device.",
     "noZone": "Events from mail cannot be listed: this device does not know its time zone.",
     "empty": "Automatic event detection from mail is unavailable",

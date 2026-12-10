@@ -473,7 +473,7 @@ describe("a far jump ends the tracked run: nothing the visit never displayed is 
   });
 
   const drags: Array<{ to: string; path: number[]; after: { curs: string[]; top: number; marked: string[] } }> = [
-    { to: "mid-pile", path: [1200, 2400, 3600, 4800, 4840, 4880, 4900], after: { curs: ["r6", "r12", "r18", "r24", "r25"], top: 4986, marked: [] } },
+    { to: "mid-pile", path: [1200, 2400, 3600, 4800, 4840, 4880, 4900], after: { curs: ["r6", "r12", "r18", "r24", "r25"], top: 25 * CARD_H - (VIEW_H - CARD_H) / 2, marked: [] } },
     { to: "the end", path: [2400, 4800, 7000, 7300, 7400], after: { curs: ["r12", "r39"], top: 7400, marked: [] } },
   ];
   for (const { to, path, after } of drags) {
@@ -1012,7 +1012,8 @@ describe("the read rule over every card on screen, after the reader's own scroll
     }
     expect(marked, "the pass").toEqual([]);
     await rest(2500);
-    expect([...marked].sort()).toEqual(["r3", "r4", "r5"]);
+    // The centred selection shows both neighbours. The wheel already read the one above.
+    expect([...marked].sort()).toEqual(["r3", "r4"]);
   });
 
   it("after a wheel armed the stream, j onto a snippet card marks nothing; the reader's next wheel reads it as it rises", async () => {
@@ -1049,16 +1050,19 @@ describe("the read rule over every card on screen, after the reader's own scroll
 
   it("a row click opens its letter: it and the letters whole on screen below it turn read after 0.7s, the one above does not", async () => {
     const el = await laidOut();
+    // The previous card shows only its foot when the chosen card is centred.
+    shift = { from: 5, by: 100 };
     const row = host!.querySelector<HTMLElement>('[role="option"][data-id="r5"]');
     expect(row, "control: the row is mounted").not.toBeNull();
     await act(async () => { row!.click(); });
     for (let i = 0; i < 10; i += 1) await act(async () => { vi.advanceTimersByTime(20); });
-    expect(scrollTops.get(el), "control: r5 at the reading line").toBe(5 * CARD_H - 14);
+    expect(scrollTops.get(el), "control: the pane centres the selection")
+      .toBe(5 * CARD_H + shift.by - (VIEW_H - CARD_H) / 2);
     expect(marked, "a click reads nothing by itself").toEqual([]);
     await rest(900);
-    expect(marked).toEqual(["r5", "r6", "r7"]);
+    expect(marked).toEqual(["r5", "r6"]);
     await rest(3000);
-    expect(marked.includes("r4"), "r4 shows only its foot").toBe(false);
+    expect(marked, "the foot of the previous card stayed unread").toEqual(["r5", "r6"]);
   });
 
   it("two row clicks 80ms apart: only the screen the second rests on turns read", async () => {
@@ -1072,18 +1076,19 @@ describe("the read rule over every card on screen, after the reader's own scroll
     for (let i = 0; i < 10; i += 1) await act(async () => { vi.advanceTimersByTime(20); });
     expect(marked, "nothing at either click").toEqual([]);
     await rest(3000);
-    expect(marked).toEqual(["r9", "r10", "r11"]);
+    expect(marked).toEqual(["r8", "r9", "r10"]);
   });
 
   it("a far row click with no wheel before it: the landed screen turns read by the rule, not the card above it", async () => {
     const el = await laidOut();
+    shift = { from: 30, by: 100 };
     const row = host!.querySelector<HTMLElement>('[role="option"][data-id="r30"]');
     expect(row, "control: the row is mounted").not.toBeNull();
     await act(async () => { row!.click(); });
     for (let i = 0; i < 20; i += 1) await act(async () => { vi.advanceTimersByTime(20); });
     expect(scrollTops.get(el), "control: a far landing").toBeGreaterThan(5000);
     await rest(1000);
-    expect(marked).toEqual(["r30", "r31", "r32"]);
+    expect(marked).toEqual(["r30", "r31"]);
   });
 
   it("a row click in Receipts enters the visit the same way", async () => {
@@ -1172,7 +1177,7 @@ describe("the read rule over every card on screen, after the reader's own scroll
     for (let i = 0; i < 20; i += 1) await act(async () => { vi.advanceTimersByTime(20); });
     expect(scrollTops.get(el), "control: a far landing").toBeGreaterThan(5000);
     await act(async () => { vi.advanceTimersByTime(1000); });
-    expect(marked, "r29 shows only its foot").toEqual(["r30", "r31", "r32"]);
+    expect(marked, "only the centred letter and its visible neighbours were read").toEqual(["r29", "r30", "r31"]);
     await wheelStream(29 * CARD_H - 14);
     await rest(3000);
     expect(marked.includes("r28"), "an upward wheel shows only r28's foot").toBe(false);

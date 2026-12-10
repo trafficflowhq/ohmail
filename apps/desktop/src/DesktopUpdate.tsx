@@ -126,8 +126,9 @@ function useUpdateReport(): {
     const at = pushes.current;
     try {
       // A press that installs restarts the app: an open editor's words are written first.
-      if (report?.canInstall) await flushBeforeRestart();
-      await updatePress();
+      const restart = report?.canInstall === true;
+      if (restart) await flushBeforeRestart();
+      if (!restart || restartHold() === null) await updatePress(restart);
     } catch {
       /* The shell refused the press. The re-read below is what the person sees. */
     }
@@ -195,7 +196,7 @@ export function DesktopUpdate() {
     SELF_INSTALLING_KINDS.includes(report.installKind);
 
   const ready = report.state === "ready" || report.canInstall;
-  const refused = key === "failed" || key === "refused" || key === "notStarted" || key === "autoFailed";
+  const refused = key === "failed" || key === "downloadFailed" || key === "refused" || key === "notStarted" || key === "autoFailed";
   const working = report.state === "checking" || report.state === "downloading";
   const pressButton = !managed ? (
     <Button

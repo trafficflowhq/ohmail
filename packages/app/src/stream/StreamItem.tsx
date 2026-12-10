@@ -1,11 +1,17 @@
-import { memo } from "react";
+import { memo, type ComponentProps } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import type { ConversationShown } from "@ohmail/app-logic/reader";
 import type { StreamModel } from "@ohmail/app-logic/streams";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Message, MessageHead, type MessageHeadProps } from "@ohmail/ui/mail";
+import { useStreamModel } from "@ohmail/app-logic/streams";
+import { useRowRoutes } from "../reader/contact/route-sender.js";
+import { useRowContact } from "../place-list/use-row-contact.js";
+import { useRowSwipe } from "../touch/index.js";
+import { useText } from "../text/index.js";
 import { NONE, type ReaderEntry } from "../host/index.js";
 import { BodyLoadStatus } from "../reader/BodyLoadStatus.js";
+import { inlineArtBody } from "../reader/InlineArtBody.js";
 import type { Text } from "../text/index.js";
 import { useStreamItem } from "./use-stream-item.js";
 import { senderOf, stampOf } from "./words.js";
@@ -22,8 +28,10 @@ interface StreamItemProps {
   place: StreamModel["place"];
   bodyState: ReturnType<StreamModel["bodyStateOf"]>;
   phone: boolean;
+  routeHeading?: boolean;
   whole: boolean;
   addressed: boolean;
+  linked: boolean;
   opened: boolean;
   active: boolean;
   /** The column's action panel acts on this item: its sheet wears the column's marker. */
@@ -47,6 +55,7 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
     now,
     text,
     conversation,
+    place,
     phone,
     whole,
     addressed,
@@ -75,13 +84,15 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
     if (!whole) open(m.id);
     else closeAddress(m.id);
   };
+  // A linked News card hands its landing to the thread reader.
+  const anchorThread = props.linked || (place === "receipts" && addressed);
   return (
     <div
       ref={card}
       className={text === null ? "st-item st-pend" : "st-item"}
       data-stream-item={m.id}
       data-held={whole && active ? "" : undefined}
-      data-markable={phone ? undefined : ""}
+      data-markable={!phone && place === "receipts" ? "" : undefined}
       data-marked={props.marked ? "" : undefined}
       data-expanded={whole || conversation !== undefined ? "" : undefined}
       data-unseen={m.unread ? "" : undefined}
@@ -113,7 +124,7 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
           message={m}
           markUnread={props.markUnread}
           opened={opened}
-          addressed={addressed}
+          addressed={anchorThread}
           conversation={conversation}
           scroller={scroller}
           onEnter={() => enter(m.id)}
@@ -136,6 +147,7 @@ function FoldedCard({
   text,
   place,
   bodyState,
+  routeHeading,
   phone,
   whole,
   preview,
@@ -171,7 +183,8 @@ function FoldedCard({
     );
   const hasReceiptEvents = receiptEvents !== null;
   return (
-    <Message
+    <StreamPaper
+      route={routeHeading ? m : undefined}
       head={
         hasReceiptEvents ? (
           <>
@@ -216,13 +229,43 @@ function FoldedCard({
           <BodyLoadStatus state={bodyState} messageId={m.id} preview />
           <div className="oh-message-body">{m.snippet}</div>
         </>
-      ) : PreviewBody ? (
-        <div className="oh-message-body">
-          <PreviewBody message={m}>{text ?? m.snippet ?? ""}</PreviewBody>
-        </div>
       ) : (
-        (text ?? m.snippet ?? "")
+        (inlineArtBody(text ?? "", m.art) ??
+        (PreviewBody ? (
+          <div className="oh-message-body">
+            <PreviewBody message={m}>{text ?? m.snippet ?? ""}</PreviewBody>
+          </div>
+        ) : (
+          (text ?? m.snippet ?? "")
+        )))
       )}
-    </Message>
+    </StreamPaper>
+  );
+}
+
+function StreamPaper({ route, ...paper }: ComponentProps<typeof Message> & { route?: EngineMessage }) {
+  return route ? <RoutablePaper message={route} {...paper} /> : <Message {...paper} />;
+}
+
+function RoutablePaper({ message, ...paper }: ComponentProps<typeof Message> & { message: EngineMessage }) {
+  const model = useStreamModel();
+  const contact = useRowContact();
+  const route = useRowRoutes(model.place === "news" ? "reads" : "receipts")(message, contact.screen(message));
+  const label = useText("reader")("verb.markRead");
+  const swipe = useRowSwipe(
+    message.id,
+    route
+      ? {
+          right: route.right,
+          tray: route.tray,
+          left: { label, icon: "read", press: () => model.verbs?.bulkVerbs.run("read", [message.id]) },
+        }
+      : {},
+  );
+  return (
+    <>
+      <Message {...paper} headingSwipe={swipe?.tray ? { id: message.id, swipe } : undefined} />
+      {contact.card}
+    </>
   );
 }

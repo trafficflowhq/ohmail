@@ -1,14 +1,15 @@
 /**
  * The default layout follows the host's window. Under 700 wide one column
  * stands with the dock at its foot (a phone, and an unfolded phone that narrow, as the open Duo); from 700 on an
- * unfolded phone is two columns beside a rail of icons, upright or (from 840 on, under a finger) on its side; a fine
- * pointer from 840 on is the desktop, with words and its handles. A book (the window's posture) is two columns at
+ * unfolded phone or narrow window is two columns beside an icon rail. An unfolded phone under a finger can
+ * turn on its side from 840 on. Wider windows with a fine pointer have words and handles. A book (the window's posture) is two columns at
  * whatever width it holds them.
  */
 import type { Appearance, LayoutPlan, Posture, SizeClass, WindowFacts } from "./contract.js";
 
 const MEDIUM = 600;
 const EXPANDED = 840;
+const NARROW_DESKTOP = 1024;
 const SHORT = 480;
 /**
  * Two columns stand side by side from 700 wide, the design's floor: the rail, a list and a letter at the reader's
@@ -20,7 +21,8 @@ const RIBBON_END = 1024;
 const RIBBON_SPLIT = 722;
 
 export function canCycleMailLayout(w: WindowFacts): boolean {
-  return w.posture === "flat" && w.width >= RIBBON_START && w.width < RIBBON_END;
+  const width = w.layoutWidth ?? w.width;
+  return w.posture === "flat" && width >= RIBBON_START && width < RIBBON_END;
 }
 
 function sizeOf(width: number): SizeClass {
@@ -41,6 +43,10 @@ function laidAsBook(posture: Posture): boolean {
 }
 
 export function layoutPlan(w: WindowFacts, preference?: Appearance["layout"]): LayoutPlan {
+  const width = w.layoutWidth ?? w.width;
+  // Enlarged text needs the room of the wider split, even in the icon-rail layout.
+  const splitFloor = width < w.width ? EXPANDED : TWO_COLUMNS;
+  // Calendar keeps the full week at its viewport breakpoint, even when text is enlarged.
   const size = sizeOf(w.width);
   const common = { size, short: w.height < SHORT, pointer: w.pointer } as const;
   /* A book's fold stands between the two columns at any width it holds them, half open under 700 too: nothing is laid
@@ -50,12 +56,13 @@ export function layoutPlan(w: WindowFacts, preference?: Appearance["layout"]): L
       ...common,
       device: "fold",
       pose: w.width >= EXPANDED ? "land" : null,
+      book: true,
       rail: "icons",
       columns: 2,
       handles: false,
     };
   if (preference === "zero" && canCycleMailLayout(w)) {
-    if (w.width < RIBBON_SPLIT)
+    if (width < Math.max(RIBBON_SPLIT, splitFloor))
       return {
         ...common,
         device: "phone",
@@ -68,16 +75,16 @@ export function layoutPlan(w: WindowFacts, preference?: Appearance["layout"]): L
     return {
       ...common,
       device: "fold",
-      pose: w.pointer === "coarse" && w.width >= EXPANDED ? "land" : null,
+      pose: w.pointer === "coarse" && width >= EXPANDED ? "land" : null,
       rail: "icons",
       columns: 2,
       handles: false,
       ribbon: "split",
     };
   }
-  if (w.width < TWO_COLUMNS)
+  if (width < splitFloor)
     return { ...common, device: "phone", pose: null, rail: "dock", columns: 1, handles: false };
-  if (size === "medium")
+  if (width < EXPANDED || (w.pointer === "fine" && width <= NARROW_DESKTOP))
     return { ...common, device: "fold", pose: null, rail: "icons", columns: 2, handles: false };
   /* The unfolded phone on its side keeps the upright rail of icons, as its reference draws it: a rail of words there
      is the sidebar-icons setting turned off, which is Settings' to ask, never the frame's. */

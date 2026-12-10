@@ -70,6 +70,15 @@ describe("Tags", () => {
     expect(v.rename).toHaveBeenCalledWith("t1", "Pottery");
   });
 
+  it("guards sibling deletes while a tag name is being edited", () => {
+    mount({ ...tagsState(), verbs: verbs() });
+    fireEvent.click(screen.getAllByRole("button", { name: S.tagRename })[0]!);
+    const deletes = screen.getAllByRole<HTMLButtonElement>("button", { name: S.tagDelete });
+    expect(deletes.every((button) => button.disabled)).toBe(true);
+    fireEvent.keyDown(screen.getByRole("textbox", { name: S.tagRename }), { key: "Escape" });
+    expect(deletes.every((button) => !button.disabled)).toBe(true);
+  });
+
   it("asks before a delete, with how many messages carry the tag, and deletes on yes", () => {
     const v = verbs();
     mount({ ...tagsState(), verbs: v });

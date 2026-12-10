@@ -19,6 +19,7 @@ import { PresentedMirrorContext } from "@ohmail/app-logic/reading";
 import { markSessionDead } from "@ohmail/app-logic/session/session-truth";
 import { BrowserGeneralPane } from "../../src/settings/browser/GeneralSettings.js";
 import { fragmentAddress } from "../../src/host/browser/address.js";
+import { browserWindowFacts } from "../../src/host/browser/window-facts.js";
 import { Frame } from "../../src/frame/Frame.js";
 import { useFrame, useRailModel } from "../../src/frame/commands.js";
 import type { PaneProps, PlaceEntry, RailModel } from "../../src/frame/contract.js";
@@ -651,7 +652,9 @@ const { host } = fakeHost({
       organizerRole: "organizer",
     },
   ],
-  window: fakeWindow({ ...room, ...size, posture: "flat", reducedMotion: q.get("motion") !== "full" }),
+  window: q.has("viewport")
+    ? browserWindowFacts(window)
+    : fakeWindow({ ...room, ...size, posture: "flat", reducedMotion: q.get("motion") !== "full" }),
   address: history ? fragmentAddress(window) : fakeAddress(openingFragment),
   appearance: fakeAppearance(look),
 });

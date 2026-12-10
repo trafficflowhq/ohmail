@@ -6,8 +6,6 @@
  */
 import { cssRect } from "../geometry/index.js";
 
-/** Where a landed card sits: 14px below the top of the scrollport. */
-export const LANDING_LEAD_PX = 14;
 /** The reading line: the scroll-spy's current card is the last one whose top is at or above it. */
 export const READING_LINE_PX = 90;
 /** Near enough to be the same pixel to a reader; below this the loop stops correcting. */
@@ -75,7 +73,7 @@ export class StreamScrollCore {
   private handsAtPin = 0;
   cur: string | null = null;
   /** A programmatic jump in flight: its target, and when to stop protecting it. */
-  jump: { id: string; until: number } | null = null;
+  jump: { id: string; until: number; topFor: (card: HTMLElement) => number } | null = null;
   /** The held cursor: the card a jump, a step, a press or an open put the cursor on. */
   held: string | null = null;
   /** The visit's own reset scroll is in flight: the spy's next reading is taken, not announced. */
@@ -342,9 +340,7 @@ export class StreamScrollCore {
     if (!jump) return false;
     const card = Date.now() > jump.until ? null : this.one(el, jump.id);
     if (card) {
-      const raw = cssRect(card).top - cssRect(el).top + el.scrollTop - LANDING_LEAD_PX;
-      const aim = Math.min(Math.max(raw, 0), Math.max(0, el.scrollHeight - el.clientHeight));
-      if (Math.abs(aim - el.scrollTop) > ANCHOR_TOLERANCE_PX) return true;
+      if (Math.abs(jump.topFor(card) - el.scrollTop) > ANCHOR_TOLERANCE_PX) return true;
     }
     this.jump = null; // landed, expired, or the card left the stream mid-flight
     return false;

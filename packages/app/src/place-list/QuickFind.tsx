@@ -1,0 +1,302 @@
+/**
+ * A LIST'S OWN FIELD, in the list's head under its title: what is typed narrows the list at once, on the device.
+ * Enter widens it in place (the rest of the mail under "Elsewhere"); Enter again, or the last line, opens Search with
+ * the same words, and Search's way back returns here. `/` reaches the field where a list is open; Escape clears it,
+ * and again gives the keys back to the list. The field never takes the keyboard by itself.
+ */
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import {
+  forgetQuick,
+  quickTerms,
+  setQuickWords,
+  useQuickState,
+  widenQuick,
+  type QuickPlace,
+} from "@ohmail/app-logic/lists/quick-find";
+import { useQuickElsewhere } from "@ohmail/app-logic/lists/quick-elsewhere";
+import type { EngineMessage } from "@ohmail/wire";
+import { FindField, KeyHint } from "@ohmail/ui/base";
+import { GroupHeading, ListLine, Row, Rows } from "@ohmail/ui/mail";
+import { useFrame } from "../frame/commands.js";
+import { useText } from "../text/index.js";
+import { usePlaceLabel } from "./own.js";
+import "./quick-find.css";
+
+/** The place whose field `/` reaches, and how. One list stands at a time. */
+let reach: { place: QuickPlace; focus: () => void } | null = null;
+/** Opened from a list's field: Search's way back names that list, and Escape there goes straight back. */
+let searchFrom: QuickPlace | null = null;
+
+/** `/` on a list: the caret in its field, its words selected. False where no list's field stands. */
+export function focusQuickField(): boolean {
+  if (reach === null) return false;
+  reach.focus();
+  return true;
+}
+/** The list Search was opened from by its field, while Search stands. */
+export function quickSearchFrom(): QuickPlace | null {
+  return searchFrom;
+}
+export function leftQuickSearch(): void {
+  searchFrom = null;
+}
+/** Search, while it stands: the list its field opened it from, or null. Leaving Search forgets it. */
+export function useQuickSearchFrom(): QuickPlace | null {
+  const [from] = useState(quickSearchFrom);
+  useEffect(() => leftQuickSearch, []);
+  return from;
+}
+
+const SETTLE_MS = 400;
+
+/** The list the field narrows: the nearest box around the head that holds the list's rows. */
+function listAround(el: HTMLElement | null): HTMLElement | null {
+  let at = el?.parentElement ?? null;
+  while (at !== null && !at.querySelector("[role=option], [data-quick-rows]")) at = at.parentElement;
+  return at;
+}
+
+/**
+ * WHAT MATCHED, SOFTLY MARKED: the typed terms are marked where they stand in the rows, through the browser's own
+ * highlights, so no row's drawing changes. Where the browser has none, nothing is marked.
+ */
+function useMarks(field: { readonly current: HTMLElement | null }, words: string) {
+  useEffect(() => {
+    const registry = (globalThis as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
+    const Mark = (globalThis as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+    const root = listAround(field.current);
+    const terms = quickTerms(words);
+    if (!registry || !Mark || !root || terms.length === 0) return undefined;
+    let frame = 0;
+    const paint = () => {
+      frame = 0;
+      const ranges: Range[] = [];
+      for (const row of root.querySelectorAll<HTMLElement>("[role=option], [data-quick-row]")) {
+        const walker = row.ownerDocument.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+          const text = (node.nodeValue ?? "").toLowerCase();
+          for (const term of terms) {
+            for (let at = text.indexOf(term); at !== -1; at = text.indexOf(term, at + term.length)) {
+              const range = row.ownerDocument.createRange();
+              range.setStart(node, at);
+              range.setEnd(node, at + term.length);
+              ranges.push(range);
+            }
+          }
+        }
+      }
+      registry.set("oh-quick", new Mark(...ranges));
+    };
+    paint();
+    const watch = new MutationObserver(() => {
+      if (frame === 0) frame = requestAnimationFrame(paint);
+    });
+    watch.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => {
+      watch.disconnect();
+      if (frame !== 0) cancelAnimationFrame(frame);
+      registry.delete("oh-quick");
+    };
+  }, [field, words]);
+}
+
+/** `/` reaches this list's field while it stands; another account's lists start with no words. */
+function useQuickReach(
+  place: QuickPlace,
+  box: { readonly current: HTMLInputElement | null },
+  scope: string | null,
+) {
+  const scopeSeen = useRef(scope);
+  useEffect(() => {
+    if (scopeSeen.current === scope) return;
+    scopeSeen.current = scope;
+    forgetQuick();
+  }, [scope]);
+  useEffect(() => {
+    const own = {
+      place,
+      focus: () => {
+        box.current?.focus({ preventScroll: true });
+        box.current?.select();
+      },
+    };
+    reach = own;
+    return () => {
+      if (reach === own) reach = null;
+    };
+  }, [place, box]);
+}
+
+/** What a screen reader hears once typing settles: the count, or that nothing matches. */
+function useQuickSaid(place: QuickPlace, matched: number | null, elsewhere: number): string {
+  const t = useText("quickFind");
+  const { words, widened } = useQuickState(place);
+  const typed = quickTerms(words).length > 0;
+  const [said, setSaid] = useState("");
+  useEffect(() => {
+    if (!typed || matched === null) {
+      setSaid("");
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      const q = words.trim();
+      if (matched === 0 && (!widened || elsewhere === 0)) setSaid(t(`none.${place}`, { q }));
+      else if (widened) setSaid(t(`saidWide.${place}`, { count: matched, elsewhere }));
+      else setSaid(t(`said.${place}`, { count: matched }));
+    }, SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [typed, matched, widened, elsewhere, words, place, t]);
+  return said;
+}
+
+export function QuickFind({
+  place,
+  matched,
+  phone,
+}: {
+  place: QuickPlace;
+  /** At a phone's width: the keyboard's search key, and no key glyph. */
+  phone: boolean;
+  /** The list's rows its words keep, for the sentence a screen reader hears; null where the list cannot count. */
+  matched: number | null;
+}) {
+  const t = useText("quickFind");
+  const { commands, host } = useFrame();
+  const { words, widened } = useQuickState(place);
+  const box = useRef<HTMLInputElement>(null);
+  const [focused, setFocused] = useState(false);
+  const elsewhere = useQuickElsewhere(place);
+  const listId = useId();
+  const typed = quickTerms(words).length > 0;
+  useQuickReach(place, box, host.session.scope);
+  useMarks(box, words);
+  const said = useQuickSaid(place, matched, elsewhere.length);
+
+  const openSearch = () => {
+    searchFrom = place;
+    commands.go({ place: "search", open: null, words: { q: words.trim() } });
+  };
+  const enter = () => {
+    if (!typed) return;
+    if (widened) openSearch();
+    else {
+      widenQuick(place);
+      if (phone) box.current?.blur();
+    }
+  };
+  const list = () => listAround(box.current);
+  const keys = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (!event.repeat) enter();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (words !== "") setQuickWords(place, "");
+      else {
+        box.current?.blur();
+        const root = list();
+        (
+          root?.querySelector<HTMLElement>("[role=option][aria-selected=true], [role=option]") ?? root
+        )?.focus?.({
+          preventScroll: true,
+        });
+      }
+    } else if (event.key === "ArrowDown") {
+      const first = list()?.querySelector<HTMLElement>("[role=option], [data-quick-row] button");
+      if (first) {
+        event.preventDefault();
+        event.stopPropagation();
+        first.focus();
+      }
+    }
+  };
+
+  return (
+    <div className="pl-quick" data-focused={focused ? "" : undefined}>
+      <FindField
+        ref={box}
+        size="m"
+        label={t(`label.${place}`)}
+        placeholder={t(`label.${place}`)}
+        value={words}
+        onChange={(next) => setQuickWords(place, next)}
+        onKeyDown={keys}
+        enterKeyHint="search"
+        keyShortcuts="/"
+        controls={listId}
+        onFocusChange={setFocused}
+        clear={{
+          label: t("clear"),
+          onPress: () => {
+            setQuickWords(place, "");
+            box.current?.focus();
+          },
+        }}
+      />
+      {typed ? (
+        <button
+          type="button"
+          id={listId}
+          className="oh-control pl-quick-on"
+          aria-keyshortcuts="Enter"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={widened ? openSearch : enter}
+        >
+          <span className="pl-quick-on-words">{widened ? t("filters") : t("all", { q: words.trim() })}</span>
+          {focused && !phone ? (
+            <KeyHint shown unsaid>
+              ↵
+            </KeyHint>
+          ) : null}
+        </button>
+      ) : null}
+      <p className="pl-quick-said" aria-live="polite">
+        {said}
+      </p>
+    </div>
+  );
+}
+
+/** What the list says under its rows while words find nothing in it. */
+export function QuickNone({ place, matched }: { place: QuickPlace; matched: number }) {
+  const t = useText("quickFind");
+  const { words } = useQuickState(place);
+  if (matched > 0 || quickTerms(words).length === 0) return null;
+  return <ListLine>{t(`none.${place}`, { q: words.trim() })}</ListLine>;
+}
+
+/** Under the list's own matches after Enter: the same words from the rest of the mail, each saying where it lives. */
+export function QuickElsewhere({ place }: { place: QuickPlace }) {
+  const t = useText("quickFind");
+  const { commands } = useFrame();
+  const where = usePlaceLabel();
+  const { words, widened } = useQuickState(place);
+  const rest = useQuickElsewhere(place);
+  if (!widened || rest.length === 0) return null;
+  const open = (m: EngineMessage) => {
+    searchFrom = place;
+    commands.go({ place: "search", open: m.id, words: { q: words.trim() } }, { entered: true });
+  };
+  return (
+    <div className="pl-quick-elsewhere" data-quick-rows="">
+      <GroupHeading count={String(rest.length)}>{t("elsewhere")}</GroupHeading>
+      <Rows listLabel={t("elsewhere")}>
+        {rest.map((m) => (
+          <div key={m.id} role="listitem" data-quick-row="">
+            <Row
+              who={m.from.name || m.from.address}
+              people={[{ name: m.from.name || m.from.address, address: m.from.address }]}
+              subject={m.subject}
+              preview={m.snippet || undefined}
+              where={where(m.folder) || undefined}
+              unread={m.unread}
+              onOpen={() => open(m)}
+            />
+          </div>
+        ))}
+      </Rows>
+    </div>
+  );
+}

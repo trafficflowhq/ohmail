@@ -214,7 +214,9 @@ export class FixturesAdapter implements EngineAdapter {
        */
       ...(f.body !== undefined ? { body: f.body } : {}),
       ...(f.threadCount !== undefined ? { threadCount: f.threadCount } : {}),
-      ...(f.attachment ? { attachment: f.attachment } : {}),
+      ...(f.attachment
+        ? { attachment: { filename: f.attachment.filename, size: f.attachment.size } }
+        : {}),
       ...(f.protected ? { protected: f.protected } : {}),
       ...(f.rationale !== undefined ? { rationale: f.rationale } : {}),
       ...(f.trackerNote !== undefined ? { trackerNote: f.trackerNote } : {}),

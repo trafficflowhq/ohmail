@@ -6,6 +6,7 @@
  * and the list's walk (the list places' one walk, `../place-list/walk.ts`: the steps by key, Enter, the first letter
  * on arrival, the placer), a Resurface row's Done, and the Reply Run over Answer Later. Called once, above both panes.
  */
+import { useQuickRows } from "../lists/quick-find.js";
 import { useStableCallback } from "../press/stable-callback.js";
 import { createContext, useContext, useLayoutEffect, useMemo, type Context } from "react";
 import type { TriagePileEntry, TriagePiles } from "@ohmail/client-engine";
@@ -94,11 +95,13 @@ export function usePilesModel(): PilesModel {
   return model;
 }
 
+const lettersOfRow = (row: PileRow) => [row.message];
+
 const NO_ENTERED: PlaceListInput["entered"] = { letter: null, taken: () => undefined };
 
 export function usePiles(input: PilesInput): PilesModel {
   const { piles, pile, messageOf, openId, open: openLetter } = input;
-  const rows = useMemo(
+  const whole = useMemo(
     () =>
       piles[PILE_OF[pile]].map((entry): PileRow => {
         const message = entry.messageId ? messageOf(entry.messageId) : null;
@@ -106,6 +109,8 @@ export function usePiles(input: PilesInput): PilesModel {
       }),
     [piles, pile, messageOf],
   );
+  /* The pile's own field narrows it: the rows its words find, and the open letter. */
+  const rows = useQuickRows(pile, whole, lettersOfRow, openId);
   const representative =
     openId === null ? undefined : rows.find(({ entry }) => entry.memberIds?.includes(openId))?.message?.id;
   useLayoutEffect(() => {
@@ -155,7 +160,7 @@ export function usePiles(input: PilesInput): PilesModel {
 
   return {
     pile,
-    mayState: countWhen({ settled: input.settled, count: rows.length, pending: input.owed }, true) === true,
+    mayState: countWhen({ settled: input.settled, count: whole.length, pending: input.owed }, true) === true,
     counts,
     rows,
     openId,

@@ -450,7 +450,7 @@ describe("the German glossary", () => {
     ["Lektüre", "a stray German rendering of the News pile (postureWhy carried it) — the name is News everywhere"],
     ["Wiedervorlage", 'office-registry German for a plain thing; the pile is "Wieder auftauchen"'],
     ["wieder vorlegen", "the verb of the same retired term — the menu header and the shortcut carried it"],
-    ["Schon gesehen", 'chatty for a section header sitting between "Neu" and "Älter"; it is "Gesehen"'],
+    ["Schon gesehen", 'chatty for a section header sitting between "Neu" and "Älter"; it is "Früher"'],
   ];
 
   it("no retired term survives anywhere in the catalogue — not in a label, not in a sentence", () => {
@@ -458,7 +458,7 @@ describe("the German glossary", () => {
     const survivors = RETIRED.filter(([term]) => raw.includes(term)).map(([term, why]) => `${term} — ${why}`);
     expect(survivors, `retired glossary terms are back in de.json:\n  ${survivors.join("\n  ")}`).toEqual([]);
     // ANTI-VACUITY: a `de.json` this reader failed to open would also contain none of them.
-    for (const replacement of ["News", "Wieder auftauchen", "Gesehen"]) {
+    for (const replacement of ["News", "Wieder auftauchen", "Früher"]) {
       expect(raw, `${replacement} is missing — did the reader open the right file?`).toContain(replacement);
     }
   });
@@ -477,7 +477,7 @@ describe("the German glossary", () => {
     Resurface: "Wieder auftauchen",
     History: "Historie",
     "Reply Run": "Antwortrunde",
-    Earlier: "Gesehen",
+    Earlier: "Früher",
   };
 
   /**

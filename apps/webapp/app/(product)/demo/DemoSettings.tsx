@@ -39,7 +39,8 @@ function DemoNotificationChoices({ fixture }: { readonly fixture: DemoNotificati
   const [channels, setChannels] = useState(fixture.channels);
   const [choice, setChoice] = useState<"open" | "accepted" | "dismissed">("open");
   const suggestion = fixture.learnedSuggestion;
-  const people = choice === "accepted" && !fixture.vips.includes(suggestion.target)
+  const suggestedVip = fixture.vips.includes(suggestion.target);
+  const people = choice === "accepted" && !suggestedVip
     ? [...fixture.vips, suggestion.target]
     : fixture.vips;
 
@@ -58,11 +59,11 @@ function DemoNotificationChoices({ fixture }: { readonly fixture: DemoNotificati
             }}
           />
         ))}
-        <SettingNote>{t("notificationPrivacy")}</SettingNote>
       </SettingsSheet>
+      <SettingNote afterAction>{t("notificationPrivacy")}</SettingNote>
       <SettingsSheet title={fixture.vipLabel}>
         {people.map((person) => <SettingLine key={person} label={person} />)}
-        {choice === "open" ? (
+        {choice === "open" && !suggestedVip ? (
           <>
             <SettingNote>{suggestion.text}</SettingNote>
             <Button kind="ink" size="s" onPress={() => {

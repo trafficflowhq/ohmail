@@ -112,20 +112,76 @@ it("keeps the phone Agenda as its own place", async () => {
   });
 });
 
-it("keeps the wide Agenda time beside its single-line title", async () => {
+it.each(["en", "de"])("fits seven %s weekday and date headings at enlarged text size", async (lang) => {
+  const page = await browser.newPage({
+    viewport: { width: 600, height: 800 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    await openCalRestPage(page, `screen=week&device=phone&viewport&lang=${lang}&zone2=1`);
+    await page.locator("html").evaluate((el: HTMLElement) => {
+      el.style.setProperty("zoom", "1.5");
+      el.style.setProperty("--ui-zoom", "1.5");
+    });
+    const days = page.locator(".oh-tg-day:visible");
+    await browserExpect(days).toHaveCount(7);
+    const overflow = await days.evaluateAll((buttons) =>
+      buttons.flatMap((button) => {
+        const box = button.getBoundingClientRect();
+        return [...button.children].flatMap((child) => {
+          const words = document.createRange();
+          words.selectNodeContents(child);
+          return [child.getBoundingClientRect(), words.getBoundingClientRect()]
+            .filter(
+              (rect) =>
+                rect.left < box.left - 1 ||
+                rect.right > box.right + 1 ||
+                rect.top < box.top - 1 ||
+                rect.bottom > box.bottom + 1,
+            )
+            .map(() => child.textContent);
+        });
+      }),
+    );
+    expect(overflow).toEqual([]);
+  } finally {
+    await page.close();
+  }
+});
+
+it.each([840, 1024])(
+  "keeps the narrow desktop week consecutive and the New event icon clear at %i pixels",
+  async (width) => {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    try {
+      await openCalRestPage(page, "screen=week&viewport&state=writable");
+      await page.locator(".cw-week").waitFor();
+      const create = page.locator(".oh-dock-write");
+      await browserExpect(create).toBeVisible();
+      expect.soft(await page.locator(".oh-tg").getAttribute("data-crease")).toBeNull();
+      expect.soft(await create.locator(".oh-key:visible").count()).toBe(0);
+    } finally {
+      await page.close();
+    }
+  },
+);
+
+it("keeps the wide Agenda time beside a long title while it wraps", async () => {
   await day(1440, async (page) => {
     const title = panel(page).getByText(/Autumn field work planning/);
-    const inline = await title.evaluate((el) => {
+    const layout = await title.evaluate((el) => {
       const time = el.closest(".oh-erow")!.querySelector("time")!.getBoundingClientRect();
       const box = el.getBoundingClientRect();
-      return (
-        time.left >= box.right &&
-        time.top < box.bottom &&
-        el.scrollWidth > el.clientWidth &&
-        getComputedStyle(el).textOverflow === "ellipsis"
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const visibleLines = [...range.getClientRects()].filter(
+        (rect) => rect.top >= box.top && rect.top < box.bottom,
       );
+      const lines = new Set(visibleLines.map((rect) => rect.top)).size;
+      return { beside: time.left >= box.right && time.top < box.bottom, lines };
     });
-    expect(inline).toBe(true);
+    expect(layout).toEqual({ beside: true, lines: 2 });
   });
 });
 

@@ -1,0 +1,169 @@
+/**
+ * ONE PRESS SENDS A SENDER TO A PLACE: what the sender card does with its defaults (this address, a rule for future
+ * mail, the mail already here moved by the rule's pass), through the card's own planner and the room's Undo window,
+ * so z takes back the rule, the letters and the rows. Spam is never one press from a letter: s x, or the card.
+ */
+import { ScreenerAboveContext } from "../../screener/contract.js";
+import { useContext } from "react";
+import type { EngineMessage } from "@ohmail/wire";
+import { ConsentContext } from "@ohmail/app-logic/consent";
+import { useDemoMode, useEngineOrNull } from "@ohmail/app-logic/engine";
+import { useMailboxFacts } from "@ohmail/app-logic/mail-state";
+import { contactScreening, screenContact } from "@ohmail/app-logic/press";
+import { firstImportsOf } from "@ohmail/app-logic/press/consent-options";
+import { isOwnSubject, RETRO_DEFAULT_ON, type ScreeningDest } from "@ohmail/app-logic/press/sender-screening";
+import { PILE_KEY, PILE_VERB_KEY } from "@ohmail/app-logic/screener";
+import { useFrame, useReport } from "../../frame/index.js";
+import { useOwnAddresses, usePressWhereOn } from "../../frame/room.js";
+import { NONE } from "../../host/index.js";
+import { useText, useTextLookup } from "../../text/index.js";
+
+/** The four places one press offers, in the Screener's order, with the Screener's own keys. */
+export const ROUTE_PLACES = [
+  { dest: "ohbox", key: "o", icon: "ohbox" },
+  { dest: "reads", key: "r", icon: "news" },
+  { dest: "receipts", key: "c", icon: "receipts" },
+  { dest: "screened", key: "n", icon: "out" },
+] as const satisfies readonly { dest: ScreeningDest; key: string; icon: string }[];
+/** Spam, by key only: s then x. */
+export const SPAM_KEY = "x";
+
+export interface SenderRoute {
+  /** One press may send this letter's sender: not one's own mail, and a sender the card can screen. */
+  can(letter: EngineMessage): boolean;
+  /** Where this letter's sender's mail goes now, or null where it is spread or undecided. */
+  placeOf(letter: EngineMessage): ScreeningDest | null;
+  /** The sender's name as the line and the report say it. */
+  nameOf(letter: EngineMessage): string;
+  /** The place's word: "News", "Screened out". */
+  word(dest: ScreeningDest): string;
+  /** Sends the letter's sender to a place, with the card's defaults. */
+  route(letter: EngineMessage, dest: ScreeningDest, navigation?: { advance(): void; restore(): void }): void;
+}
+
+/** The one-press routing for letters of this account, or null where this host has no Screener to route through. */
+export function useSenderRoute(): SenderRoute | null {
+  const { host } = useFrame();
+  const engine = useEngineOrNull();
+  const screener = useContext(ScreenerAboveContext)?.model;
+  const press = usePressWhereOn();
+  const consent = useContext(ConsentContext);
+  const facts = useMailboxFacts();
+  const ownAddresses = useOwnAddresses();
+  const demo = useDemoMode();
+  const report = useReport();
+  const lookup = useTextLookup();
+  const s = useText("screener");
+  if (!engine || !press || host.features.places.screener === NONE) return null;
+  const inputOf = (letter: EngineMessage) => ({
+    engine,
+    press,
+    consent,
+    demo,
+    ownAddresses,
+    seedId: letter.id,
+    address: letter.from.address,
+    firstImports: firstImportsOf(facts),
+  });
+  const word = (dest: ScreeningDest) => s(PILE_KEY[dest]);
+  const nameOf = (letter: EngineMessage) => letter.from.name || letter.from.address;
+  return {
+    can: (letter) =>
+      Boolean(letter.from.address && engine.verbRead().get("message", letter.id)) &&
+      !isOwnSubject(engine.verbRead(), letter.id, undefined, ownAddresses),
+    word,
+    nameOf,
+    placeOf(letter) {
+      const sender = contactScreening(inputOf(letter))?.sender;
+      if (!sender) return null;
+      const subject = sender.scopes.sender;
+      const at = subject.ruled ?? subject.current;
+      return ROUTE_PLACES.some((p) => p.dest === at) || at === "spam" ? (at as ScreeningDest) : null;
+    },
+    route(letter, dest, navigation) {
+      const sentence = lookup("screening")("routeReport", { sender: nameOf(letter), place: word(dest) });
+      screenContact({
+        ...inputOf(letter),
+        dest,
+        scope: "sender",
+        makeRule: true,
+        applyRetro: RETRO_DEFAULT_ON,
+        name: nameOf(letter),
+        place: word(dest),
+        toast: report,
+        quick: {
+          sentence,
+          decide(id, seedMove, verified) {
+            const row = screener?.waiting.find((waiting) => waiting.id === id);
+            if (!row || !screener) return false;
+            const offered =
+              dest === "screened" && screener.unsubClaimOf(row, "sender") === "sends"
+                ? row.held.map((letter) => letter.id).filter((id) => verified.includes(id))
+                : [];
+            screener.decide(row, dest, {
+              scope: "sender",
+              read: false,
+              applyRetro: RETRO_DEFAULT_ON,
+              ...(seedMove ? { seedMove } : {}),
+              ...(offered.length ? { unsubscribeIds: offered } : {}),
+              quick: {
+                sentence,
+                withUnsubscribe: lookup("screening")("routeUnsubscribe", { sender: nameOf(letter) }),
+                ...navigation,
+              },
+            });
+            return true;
+          },
+          ...navigation,
+        },
+        t: (key, values) => {
+          const dot = key.indexOf(".");
+          return lookup(key.slice(0, dot))(key.slice(dot + 1), values);
+        },
+      });
+    },
+  };
+}
+
+/**
+ * A LIST'S ROWS SEND THEIR SENDER ELSEWHERE: the three other places in the row's hover slot (desktop), and the swipe
+ * to the right's common move (phone): News from the Ohbox, the Ohbox from anywhere else.
+ */
+export function useRowRoutes(here: ScreeningDest | null) {
+  const routing = useSenderRoute();
+  const s = useText("screener");
+  const t = useText("screening");
+  const reader = useText("reader");
+  return (letter: EngineMessage | null, card?: (at: HTMLElement) => void) => {
+    if (!routing || !letter || !routing.can(letter)) return undefined;
+    const current = here ?? routing.placeOf(letter);
+    const choices = ROUTE_PLACES.map((p) => ({
+      id: p.dest,
+      label: s(PILE_VERB_KEY[p.dest]),
+      icon: p.icon,
+      key: p.key,
+      press: () => {
+        if (p.dest !== current) routing.route(letter, p.dest);
+      },
+    }));
+    const common = choices.find((p) => p.id === (current === "ohbox" ? "reads" : "ohbox"))!;
+    return {
+      places: choices
+        .filter((p) => p.id !== current)
+        .map((p) => ({
+          id: p.id,
+          icon: p.icon,
+          label: `${t("moveSenderTo", { place: routing.word(p.id) })} · s ${p.key}`,
+          onPress: p.press,
+        })),
+      right: { ...common, label: t("moveSenderTo", { place: common.label }) },
+      tray: {
+        label: t("choosePlace"),
+        choices: [
+          ...choices,
+          ...(card ? [{ label: reader("verb.more"), icon: "more" as const, press: card }] : []),
+        ],
+      },
+    };
+  };
+}

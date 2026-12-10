@@ -275,6 +275,7 @@ function RulesFilters({
   const showFacets = model.facets.length > 0;
   const showBulk = revokableCount >= 2;
   const locked = model.locked !== null;
+  if (!model.refusal && !locked && !model.bound && !showSearch && !showFacets && !showBulk) return null;
   return (
     <SettingsSheet
       wants={

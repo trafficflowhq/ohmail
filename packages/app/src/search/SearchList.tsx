@@ -8,6 +8,8 @@
  * space finishes it (`from:` and `to:` a person, `in:` a place the answer counted, `has:` files, `is:unread`) and
  * leaves the field; one met inside the words stays words. Elsewhere it is searched as words.
  */
+import { Button } from "@ohmail/ui/base";
+import { useQuickSearchFrom } from "../place-list/QuickFind.js";
 import { useLayoutEffect, useMemo, useRef, type UIEvent } from "react";
 import type { AddressBookEntry } from "@ohmail/client-engine";
 import { useFocusFollows } from "@ohmail/app-logic/keys";
@@ -244,8 +246,12 @@ function useReturningSearchPosition(
   };
 }
 
+const capital = (place: string) => place[0]!.toUpperCase() + place.slice(1);
+
 export function SearchList({ route, plan }: PaneProps) {
   const model = useSearchModel();
+  const from = useQuickSearchFrom();
+  const { commands } = useFrame();
   const beside = useSearchBeside();
   const selection = useRowSelection(beside.selection?.rows ?? [], model.text);
   const contact = useRowContact();
@@ -313,6 +319,19 @@ export function SearchList({ route, plan }: PaneProps) {
     <div className="sr-list" data-filter-list="" data-people={people ? "" : undefined} ref={root}>
       <ListHead
         title={t("title")}
+        aside={
+          from === null ? undefined : (
+            <Button
+              kind="quiet"
+              size="s"
+              icon="back"
+              label={t(`backTo${capital(from)}`)}
+              onPress={commands.closeSearch}
+            >
+              {t(`backLabel${capital(from)}`)}
+            </Button>
+          )
+        }
         below={
           <div className="sr-below" data-filter-stack="">
             <SearchField

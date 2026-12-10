@@ -7,6 +7,7 @@ import { useState, type MouseEventHandler } from "react";
 import { Button, Empty, RefusalLine, Slot } from "@ohmail/ui/base";
 import { AgendaRow, CalendarSquare, type CalendarTone } from "@ohmail/ui/calendar";
 import { ListHead, Sheet } from "@ohmail/ui/mail";
+import { useLocalCopyPending, useMirrorReplacing, useSyncStatus } from "@ohmail/app-logic/engine";
 import type { CalendarPort } from "@ohmail/app-logic/calendar";
 import type { FoundRow } from "@ohmail/app-logic/calendar/found";
 import { useFrame } from "../frame/commands.js";
@@ -106,10 +107,7 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
   };
   const list =
     rows.length === 0 ? (
-      <Empty
-        label={t("empty")}
-        act={create ? { label: t("addManually"), onPress: () => create() } : undefined}
-      />
+      <FoundEmpty create={create} />
     ) : (
       <div role="list" aria-label={t("title")}>
         {rows.map((row) => (
@@ -143,6 +141,23 @@ function ListOn({ port, route, plan }: PaneProps & { readonly port: CalendarPort
       {head}
       <div className="cal-frommail-results">{list}</div>
     </>
+  );
+}
+
+function FoundEmpty({ create }: { create: ReturnType<typeof useNewEvent> }) {
+  const t = useText("frommail");
+  const sync = useSyncStatus();
+  const localCopyPending = useLocalCopyPending();
+  const replacing = useMirrorReplacing();
+  const loading =
+    localCopyPending || replacing || (sync.bootstrapping && sync.failures === 0 && !sync.terminal);
+  return (
+    <div role={loading ? "status" : undefined}>
+      <Empty
+        label={t(loading ? "loading" : "empty")}
+        act={create ? { label: t("addManually"), onPress: () => create() } : undefined}
+      />
+    </div>
   );
 }
 

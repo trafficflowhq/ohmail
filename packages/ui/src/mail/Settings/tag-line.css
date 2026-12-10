@@ -47,7 +47,6 @@
   /* The two words that act stand as one group, a step closer than two buttons stand; the last ends on the edge. */
   .oh-tagline-acts {
     --oh-tagline-closer: calc(var(--s2) * -1);
-    --oh-tagline-pull: calc(var(--cap-q) * -1);
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -56,10 +55,6 @@
 
   .oh-tagline-acts > .oh-button[data-kind="quiet"] + .oh-button[data-kind="quiet"] {
     margin-left: var(--oh-tagline-closer);
-  }
-
-  .oh-tagline-acts:last-child:has(> .oh-button[data-kind="quiet"]:last-child) {
-    margin-right: var(--oh-tagline-pull);
   }
 
   .oh-tagline-acts > .oh-button + .oh-button {

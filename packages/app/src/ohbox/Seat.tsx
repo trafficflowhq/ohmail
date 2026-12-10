@@ -260,6 +260,7 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
           const s = rowStamp(m, now, absoluteTime);
           return {
             when: s.time,
+            expanded: absoluteTime,
             ...(s.timeTitle ? { title: s.timeTitle } : {}),
             ...(s.timeSpoken ? { spoken: s.timeSpoken } : {}),
           };

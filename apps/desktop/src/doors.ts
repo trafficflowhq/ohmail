@@ -1766,9 +1766,10 @@ export async function signInToCloud(
   password: string,
   totp: string,
   known?: EngineStatus,
+  signInRefusal?: (code: string | null) => string,
 ): Promise<DoorResult> {
   const problem = cloudProblem(address, password, totp);
-  if (problem) return { status: known ?? null, problem };
+  if (problem) return { status: known ?? null, problem: signInRefusal?.("invalid_request") ?? problem };
   try {
     const res = await bridgeFetch("/cloud/signin", {
       method: "POST",
@@ -1776,7 +1777,7 @@ export async function signInToCloud(
       body: JSON.stringify({ email: address.trim(), password, totp: totp.trim() }),
     });
     if (!res.ok) {
-      const { problem: refusalText, code } = await refused(res);
+      const { problem: refusalText, code } = await refused(res, signInRefusal);
       // The engine will not put a session for one account over another account's mirror. Signing
       // in HERE cannot fix that — this request deliberately does not touch the engine's lifetime —
       // so the answer carries the flag that sends the next attempt through the door configure,
@@ -1788,7 +1789,7 @@ export async function signInToCloud(
       };
     }
   } catch (err) {
-    return { status: known ?? null, problem: sentence(err) };
+    return { status: known ?? null, problem: signInRefusal?.(null) ?? sentence(err) };
   }
   return { status: await engineStatus(), problem: null };
 }
@@ -2231,6 +2232,7 @@ async function refusal(res: Response): Promise<DoorRefusal> {
  */
 async function refused(
   res: Response,
+  plain?: (code: string | null) => string,
 ): Promise<{ problem: string; code: string | null; details: unknown; suggestion: HostSuggestion | null }> {
   let body = "";
   try {
@@ -2251,7 +2253,10 @@ async function refused(
        also what the self-hosted door reads, so the two cannot diverge. The engine's sentence is
        English; the catalogue says it in the window's language. */
     const sharper = probeTlsRefusal(parsed.error?.details);
-    const message = sharper?.sentence ?? refusalCopy(parsed.error) ?? parsed.error?.code;
+    const copy = plain
+      ? localisedRefusal(code, parsed.error?.details) ?? plain(code)
+      : refusalCopy(parsed.error) ?? parsed.error?.code;
+    const message = sharper?.sentence ?? copy;
     if (message) {
       return { problem: message, code, details: parsed.error?.details ?? null, suggestion: sharper?.suggestion ?? null };
     }
@@ -2259,7 +2264,7 @@ async function refused(
     /* not JSON */
   }
   return {
-    problem: res.statusText ? `${res.status} ${res.statusText}` : `The request was refused (${res.status}).`,
+    problem: plain?.(null) ?? (res.statusText ? `${res.status} ${res.statusText}` : `The request was refused (${res.status}).`),
     code: null,
     details: null,
     suggestion: null,
@@ -2284,6 +2289,11 @@ export function probeTlsSentence(details: unknown): string | null {
 export interface HostSuggestion {
   host: string;
   transport: "imap" | "smtp";
+}
+
+/** Read a localised refusal from its structured fields. */
+export function localisedRefusal(code: string | null | undefined, details: unknown): string | null {
+  return refusalCopy({ code, details });
 }
 
 /** A refusal as both halves: the sentence to read, and the host to press. */

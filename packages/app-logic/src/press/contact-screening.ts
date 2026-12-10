@@ -1,11 +1,14 @@
-import type { EngineMessage } from "@ohmail/wire";
+import type { EngineMessage, EngineMutation } from "@ohmail/wire";
 import {
   consentPartition,
   inverseMutations,
+  pressVerdict,
+  unsubscribeLetterOf,
   pressForecast,
   rulesInPlay,
   senderKey,
   type OhmailEngine,
+  type MutationResult,
 } from "@ohmail/client-engine";
 import { shellConsentOptions, type FirstImports, type ShellConsentFacts } from "./consent-options.js";
 import type { ToastFn } from "./report.js";
@@ -74,19 +77,25 @@ export function contactScreening(input: ContactRead) {
   };
 }
 
+interface ContactChoice extends ContactRead {
+  dest: ScreeningDest;
+  scope: ScreeningScope;
+  makeRule: boolean;
+  applyRetro: boolean;
+  name: string;
+  place: string;
+  t: Translator;
+  toast: ToastFn;
+  quick?: {
+    sentence: string;
+    advance?(): void;
+    restore?(): void;
+    decide?(id: string, seed: Extract<EngineMutation, { kind: "move" }> | null, verified: string[]): boolean;
+  };
+}
+
 /** A destination press in the contact card, over the same planner and Undo window as the room's routing verbs. */
-export function screenContact(
-  input: ContactRead & {
-    dest: ScreeningDest;
-    scope: ScreeningScope;
-    makeRule: boolean;
-    applyRetro: boolean;
-    name: string;
-    place: string;
-    t: Translator;
-    toast: ToastFn;
-  },
-): void {
+export function screenContact(input: ContactChoice): void {
   const { engine, press, seedId, dest, scope, makeRule, applyRetro, name, place, t, toast } = input;
   const read = readContact(input);
   if (!read) return;
@@ -107,24 +116,45 @@ export function screenContact(
     decide,
     seedId: onSender ? seedId : undefined,
   });
+  if (decide && input.quick?.decide) {
+    const verified =
+      dest === "screened"
+        ? sender.scopes.sender.messages
+            .filter((m) => {
+              const letter = unsubscribeLetterOf(reader, m.id);
+              return letter.posture === "one_click" && letter.authVerdict === "pass";
+            })
+            .map((m) => m.id)
+        : [];
+    if (input.quick.decide(decide.senderId, forecast.keep.seedMove, verified)) return;
+  }
   const moves = movesAtLanding(plan, forecast);
   const note = { sender: name, place, count: plan.moved + moves.length };
   const send = (mutation: Parameters<OhmailEngine["mutate"]>[0]) =>
     press.fileAndRefresh(engine.mutate(mutation));
-  if (screeningPath(sender, scope, makeRule) !== "window" || plan.ruleMutations.length === 0 || input.demo) {
+  if (
+    screeningPath(sender, scope, makeRule) !== "window" ||
+    (!input.quick && (plan.ruleMutations.length === 0 || input.demo))
+  ) {
     if (!decide && plan.ruleMutations.length === 0 && moves.length === 0 && !plan.rule) {
       toast(t("screening.toastAlready", note));
       return;
     }
     void dispatchScreeningChange(plan, moves, send, moves.length, decide !== undefined).then((key) => {
-      if (key) toast(t(`screening.${key}`, note));
+      if (input.quick && key === screeningToast(plan, null, moves.length)) {
+        toast(input.quick.sentence);
+        input.quick.advance?.();
+      } else if (key) toast(t(`screening.${key}`, note));
     });
     return;
   }
 
-  const inverses = moves.flatMap((move) => inverseMutations(reader, move));
+  const inverses = moves.map((move) => inverseMutations(reader, move));
+  const reservation = input.quick ? press.reserveUndo() : null;
+  const id = crypto.randomUUID();
+  const receipts = moves.map(send);
   const opened = press.routing.holdScreen({
-    id: crypto.randomUUID(),
+    id,
     seedId,
     address: sender.address,
     dest,
@@ -134,20 +164,57 @@ export function screenContact(
     applyRetro,
     resolution: "keep",
     shown: [],
-    moves: moves.map(send),
+    moves: receipts,
     after: ({ worst, results }) => {
-      if (worst === null || worst === "confirmed" || worst === "superseded") return;
+      if (reservation?.signal.aborted || worst === null || worst === "confirmed" || worst === "superseded")
+        return;
       const key = screeningToast(plan, worst, moves.length, queuedWaitOf(results, browserOffline()));
       toast(t(`screening.${key}`, note));
     },
   });
-  const sentence = t(`screening.${screeningToast(plan, null, moves.length)}`, note);
+  const sentence = input.quick?.sentence ?? t(`screening.${screeningToast(plan, null, moves.length)}`, note);
   if (opened.held) {
-    press.toastWithUndo(sentence, inverses, {
-      cancel: () => press.routing.undo(press.routing.subjectOf(sender.address)),
-      undone: t("screening.toastRoutingUndone"),
-    });
+    const cancel = {
+      cancel: () => press.routing.undo(press.routing.subjectOf(sender.address), id),
+      undone: input.quick ? (input.quick.restore ?? (() => {})) : t("screening.toastRoutingUndone"),
+    };
+    if (reservation) {
+      const undo = settledMoves(receipts, inverses, moves, reservation.signal, (retained) =>
+        press.routing.retainMessages(press.routing.subjectOf(sender.address), id, retained),
+      );
+      press.toastWithUndo(sentence, undo.reverse, cancel, reservation.claim, {
+        engine,
+        signal: reservation.signal,
+        ready: () => undo.settled,
+      });
+    } else press.toastWithUndo(sentence, inverses.flat(), cancel);
   } else {
+    reservation?.drop();
     toast(`${sentence} ${t("session.noUndoHere")}`);
   }
+  input.quick?.advance?.();
+}
+
+function settledMoves(
+  receipts: Promise<MutationResult>[],
+  inverses: EngineMutation[][],
+  moves: readonly { messageId: string }[],
+  signal: AbortSignal,
+  retain: (ids: Set<string>) => void,
+) {
+  let reverse: EngineMutation[] = [];
+  const settled = Promise.allSettled(receipts).then((results) => {
+    if (signal.aborted) return false;
+    const retained = new Set<string>();
+    reverse = results.flatMap((answer, index) => {
+      if (answer.status !== "fulfilled") return [];
+      const outcome = pressVerdict(answer.value);
+      if (outcome.kind !== "applied" && !(outcome.kind === "queued" && outcome.wait === "retry")) return [];
+      retained.add(moves[index]!.messageId);
+      return inverses[index]!;
+    });
+    retain(retained);
+    return true;
+  });
+  return { settled, reverse: () => reverse };
 }

@@ -404,11 +404,22 @@ export function createWriteThroughProxy(cfg: WriteThroughProxyConfig): WriteThro
     // `/sync` next, so a covered write is already in it. What the bound cuts, the route's follow-up
     // chain keeps asking for, and the window's drain waits on that chain (`cloud-engine.ts`).
     const target = res.ok ? parseSeq(res.headers.get("x-sync-seq")) : null;
+    const route = routeKeyOf(method, url.pathname);
+    if (target !== null && res.status === 200 && req.headers.get("x-ohmail-echo") === "copy" &&
+        (route === "PATCH /messages" || route === "PATCH /messages/:id" ||
+         route === "POST /messages/:id/move" || route === "POST /screener/:id") &&
+        cfg.mirror.catchingUp()) {
+      cfg.mirror.kick();
+      const headers = new Headers(res.headers);
+      headers.delete("x-sync-seq");
+      headers.set("x-ohmail-copy-seq", target.toString());
+      return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+    }
     const write = res.ok && mutation;
     const rows = write ? writeRowsOf(method, url.pathname)?.rows ?? "sync" : "none";
     if (target === null && rows === "none") return res;
     const boxes = rows === "mailboxes" || rows === "sync+mailboxes";
-    const routeName = routeKeyOf(method, url.pathname) ?? `${method} other`;
+    const routeName = route ?? `${method} other`;
     // A send's own write: the pull and the route's follow-up chain start, and the window's next drain waits for them.
     const later = mutation && req.headers.get("x-ohmail-echo") === "later";
     const bound = later ? 0 : echoDeadlineMs;

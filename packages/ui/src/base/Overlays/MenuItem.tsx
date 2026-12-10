@@ -21,6 +21,7 @@ export interface MenuItemProps {
   /** The key that runs it, as it is printed. */
   keyHint?: string;
   shortcut?: string;
+  opens?: "dialog" | "menu";
   shortcutHint?: string;
   /** One of a few choices: whether this is the taken one. Left out: a verb. */
   checked?: boolean;
@@ -51,6 +52,7 @@ export function MenuItem({
   stacked,
   keyHint,
   shortcut,
+  opens,
   shortcutHint,
   checked,
   checkmark,
@@ -70,6 +72,7 @@ export function MenuItem({
       className={className ? `oh-control oh-menu-item ${className}` : "oh-control oh-menu-item"}
       role={checked === undefined ? "menuitem" : many ? "menuitemcheckbox" : "menuitemradio"}
       aria-checked={checked}
+      aria-haspopup={opens}
       aria-keyshortcuts={shortcut}
       data-shortcut-hint={shortcut ? (shortcutHint ?? keyHint) : undefined}
       aria-label={label ?? (description ? children : undefined)}

@@ -7,6 +7,7 @@
  * It reads the ground through the live hook's readers and never mounts a piece of it. The field and the scroller are
  * the screen's own: the seat makes their refs and the screen stands them (`model.boxRef`, `model.scrollerRef`).
  */
+import { useQuickSearchFrom } from "../place-list/QuickFind.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -52,6 +53,7 @@ function useSearchBy(by: SearchBy | (() => Promise<SearchBy>)): SearchBy {
 /** What only this package can read, as the live hook takes it. */
 function useOwn(): SearchLiveOwn {
   const { host, commands, previousProduct, route } = useFrame();
+  const straightBack = useQuickSearchFrom() !== null;
   const position = useSearchPosition();
   const rememberedQuery = useSearchQuery();
   /* Back from Calendar to the question it was opened from: the cursor stands on the result it stood on. */
@@ -77,6 +79,7 @@ function useOwn(): SearchLiveOwn {
       rememberedQuery,
       holds,
       exit: commands.closeSearch,
+      straightBack,
       boxRef,
       scrollerRef,
       zone,
@@ -85,7 +88,19 @@ function useOwn(): SearchLiveOwn {
       readMailboxTotal,
       resumeId,
     }),
-    [t, shortcuts, rememberedQuery, holds, commands, zone, searchBy, junkWire, readMailboxTotal, resumeId],
+    [
+      t,
+      shortcuts,
+      rememberedQuery,
+      holds,
+      commands,
+      zone,
+      searchBy,
+      junkWire,
+      readMailboxTotal,
+      resumeId,
+      straightBack,
+    ],
   );
 }
 

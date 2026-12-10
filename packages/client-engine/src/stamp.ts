@@ -34,6 +34,18 @@ export function named(
   return fmt.format(d);
 }
 
+/** German abbreviations differ when a month is used beside a day. */
+function datedMonth(instant: Date, zone: string, locale: string): string {
+  if (!locale.startsWith("de")) return named(locale, { month: "short" }, instant, zone);
+  const key = `${locale}|${zone}|day-month`;
+  let formatter = NAMERS.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: zone });
+    NAMERS.set(key, formatter);
+  }
+  return formatter.formatToParts(instant).find((part) => part.type === "month")!.value;
+}
+
 /** A calendar date in the reader's locale and zone, with the month written in full. */
 export function longDateStamp(instant: Date, zone: string, locale = "en"): string {
   return named(locale, { dateStyle: "long" }, instant, zone);
@@ -42,7 +54,7 @@ export function longDateStamp(instant: Date, zone: string, locale = "en"): strin
 /** A date-only value, written without shifting it into the reader's time zone. */
 export function shortCivilDateStamp(day: string, locale = "en"): string {
   const date = new Date(day);
-  const month = named(locale, { month: "short" }, date, "UTC");
+  const month = datedMonth(date, "UTC", locale);
   const number = date.getUTCDate();
   return locale.startsWith("de") ? `${number}. ${month}` : `${number} ${month}`;
 }
@@ -84,7 +96,7 @@ export function weekdayClock(instant: Date, zone: string, locale = "en"): string
 /** "12 Sep, 18:00" — a day past this week, at a time. */
 export function dateClock(instant: Date, zone: string, locale = "en"): string {
   const f = zonedFields(instant, zone);
-  return `${f.day} ${named(locale, { month: "short" }, instant, zone)}, ${clock(instant, zone)}`;
+  return `${f.day} ${datedMonth(instant, zone, locale)}, ${clock(instant, zone)}`;
 }
 
 /** "Wed 21 Oct, 14:05" — a day this year named in full, at a time. */
@@ -106,7 +118,7 @@ export function appointmentStamp(instant: Date, now: Date, zone: string, locale 
   if (days <= 6) return weekdayClock(instant, zone, locale);
   const f = zonedFields(instant, zone);
   if (f.year === zonedFields(now, zone).year) return dateClock(instant, zone, locale);
-  return `${f.day} ${named(locale, { month: "short" }, instant, zone)} ${f.year}, ${clock(instant, zone)}`;
+  return `${f.day} ${datedMonth(instant, zone, locale)} ${f.year}, ${clock(instant, zone)}`;
 }
 
 /** "Wed 5 Aug 2026, 14:32" — the exact instant, for a hover title and the details disclosure. */
@@ -114,7 +126,7 @@ export function fullDateTime(instant: Date, zone: string, locale = "en"): string
   const f = zonedFields(instant, zone);
   return (
     `${named(locale, { weekday: "short" }, instant, zone)} ${f.day} `
-    + `${named(locale, { month: "short" }, instant, zone)} ${f.year}, ${clock(instant, zone)}`
+    + `${datedMonth(instant, zone, locale)} ${f.year}, ${clock(instant, zone)}`
   );
 }
 
@@ -156,7 +168,7 @@ export function messageStamp(
   if (ago >= 1 && ago <= 6) return weekdayClock(d, zone, locale);
 
   const f = zonedFields(d, zone);
-  const stamp = `${f.day} ${named(locale, { month: "short" }, d, zone)}`;
+  const stamp = `${f.day} ${datedMonth(d, zone, locale)}`;
   return f.year === zonedFields(now, zone).year ? stamp : `${stamp} ${f.year}`;
 }
 

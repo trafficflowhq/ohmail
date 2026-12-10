@@ -9,7 +9,8 @@ import type { ScreenerState } from "@ohmail/app-logic/screener";
 import { Field } from "@ohmail/ui/base";
 import { ListLine } from "@ohmail/ui/mail";
 import { useText } from "../../text/index.js";
-import { useScreener } from "../contract.js";
+import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
+import { useScreener, type ScreenerSegment } from "../contract.js";
 
 export function Find({
   label,
@@ -50,18 +51,30 @@ export interface ScreenedSearch {
   readonly missed: boolean;
 }
 
-export function useScreenedSearch(on: boolean): ScreenedSearch {
+/** The section's search: Screened out by its own field, the senders waiting by the Screener's field in the head. */
+export function useScreenedSearch(segment: ScreenerSegment): ScreenedSearch {
+  const on = segment === "screened";
+  const waitingOn = segment === "waiting";
   const model = useScreener();
   const [query, setQuery] = useState("");
   const term = on ? query.trim() : "";
   const senders = model.screenedOut;
-  const found = useMemo(
-    () =>
-      term.length > 0
-        ? { ...model, screenedOut: senders.filter((sender) => senderMatches(sender, term)) }
-        : model,
-    [model, senders, term],
-  );
+  /* The Screener's own field narrows the senders waiting: by name, address and the subjects they sent. */
+  const quickWords = useQuickState("screener").words;
+  const asked = waitingOn ? quickWords : "";
+  const waiting = model.waiting;
+  const narrowed = useMemo(() => {
+    const quick = quickTerms(asked);
+    return quick.length === 0
+      ? waiting
+      : waiting.filter((sender) => quick.every((word) => senderMatches(sender, word)));
+  }, [waiting, asked]);
+  const found = useMemo(() => {
+    const kept = narrowed === waiting ? model : { ...model, waiting: narrowed };
+    return term.length > 0
+      ? { ...kept, screenedOut: senders.filter((sender) => senderMatches(sender, term)) }
+      : kept;
+  }, [model, senders, term, narrowed, waiting]);
   return {
     all: model,
     query,

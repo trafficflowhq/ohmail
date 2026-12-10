@@ -7,7 +7,7 @@ import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import messages from "../../webapp/messages/en.json";
 import type { EngineStatus } from "../src/bridge-fetch.js";
-import { GateBoundary } from "../src/GateBoundary.js";
+import { desktopRootErrors, GateBoundary } from "../src/GateBoundary.js";
 
 /**
  * ═══ A THROW IS A SENTENCE, NEVER A WHITE RECTANGLE ═══════════════════════════════════════
@@ -70,7 +70,7 @@ let mountPoint: HTMLElement | null = null;
 async function render(child: React.ReactNode, boundary = true): Promise<HTMLElement> {
   mountPoint = document.createElement("div");
   document.body.appendChild(mountPoint);
-  root = createRoot(mountPoint);
+  root = createRoot(mountPoint, boundary ? desktopRootErrors : undefined);
   await act(async () => {
     root!.render(
       h(
@@ -102,7 +102,7 @@ function Thrower(): never {
 }
 
 describe("the window when a render throws", () => {
-  it("draws the notice, the thrown sentence and a way out — not an empty tree", async () => {
+  it("draws a reload notice and logs the thrown error", async () => {
     /* Swallowed: React logs every caught error, and a red wall in a passing run trains people to
        ignore the output. The boundary's own `console.error` is asserted below instead. */
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -112,14 +112,11 @@ describe("the window when a render throws", () => {
 
     expect(el.innerHTML.length, "the window is blank — this is the shipped defect").toBeGreaterThan(0);
     expect(text).toContain("ohmail cannot open your mailbox");
-    // The thrown sentence reaches the screen. It is a developer's words, and that is deliberate:
-    // something quotable in a bug report beats a blank window, and there is no other fact here.
-    expect(text).toContain(THROWN);
+    expect(text).not.toContain(THROWN);
+    expect(text).toContain("Reload the app to try again.");
     expect(text).toContain("Reload");
-    // The reassurance is load-bearing — the first question anybody has is about their mail.
-    expect(text).toContain("Your mail is untouched");
-    // …and it is not ALSO silent. The component stack only survives in the log.
-    expect(logged).toHaveBeenCalled();
+    expect(text).not.toContain("Your mail is untouched");
+    expect(logged.mock.calls).toEqual([["ohmail: the window could not draw"]]);
   });
 
   it("catches it from the gate's own engine construction — the release path", async () => {
@@ -134,7 +131,8 @@ describe("the window when a render throws", () => {
 
     const el = await render(h(DesktopGate));
     expect(el.textContent ?? "").toContain("ohmail cannot open your mailbox");
-    expect(el.textContent ?? "").toContain(THROWN);
+    expect(el.textContent ?? "").not.toContain(THROWN);
+    expect(el.textContent ?? "").toContain("Reload the app to try again.");
   });
 
   it("WITHOUT the boundary the same throw empties the window — the shipped behaviour", async () => {

@@ -41,7 +41,8 @@ import {
   organizerRequests, outboundSends, routingDecisions, rules, screenerLearning, tags, threadNotes, threads,
   trackerEvents, unsubscribeExamined, unsubscribeRecords,
 } from "@trafficflow/db/mail";
-import { BODIES_IDS_MAX } from "@trafficflow/services/mail";
+import { BODIES_IDS_MAX, syncService } from "@trafficflow/services/mail";
+import { createLiveArrivalPeek } from "./cloud-live-arrivals.js";
 import { StoreStatementFaultError, searchInputsFromStore, upsertMessageSearchRows } from "@trafficflow/core/mail";
 // THE SHARED DRAIN POLICY — the ONE definition of "is this mirror behind", of the three
 // freshness states, and of the dense-page limit, held with `packages/client-engine`
@@ -609,6 +610,8 @@ export interface CloudMirror {
    * reads live from the account is then ahead of the mail and rules beside it.
    */
   bootstrapping(): boolean;
+  /** The hosted history still has pages to give this copy. */
+  catchingUp(): boolean;
   /**
    * Owe the pull a rules pass at its next page boundary, during a bootstrap only, and at most once
    * per {@link RULES_REFRESH_MIN_GAP_MS}. Never waits for it. True when this ask owed one.
@@ -1172,6 +1175,7 @@ function deleteBootstrapGen(path: string): void {
 
 /** The tx handle `db.transaction` hands its callback. */
 type Tx = Parameters<Parameters<LocalDb["transaction"]>[0]>[0];
+type LiveArrivalPeek = ReturnType<typeof createLiveArrivalPeek<BootstrapGen | null>>;
 
 /** For the one apply path that carries no mailbox-bearing entity — see `applyTagBackfill`. */
 const EMPTY_MAILBOXES: ReadonlySet<string> = new Set<string>();
@@ -2521,6 +2525,7 @@ async function applyPage(
   turnMs: number = STORE_TURN_MS,
   /** Asked between turns: true leaves the page there ({@link PageCut}), for a quit to wait a turn. */
   leave?: () => boolean,
+  options?: { betweenTurns?: () => Promise<void>; newLettersOnly?: boolean },
 ): Promise<number> {
   const changes: SyncChange[] = [
     ...resp.changes.creates, ...resp.changes.updates, ...resp.changes.moves, ...resp.changes.deletes,
@@ -2581,6 +2586,7 @@ async function applyPage(
     };
 
     const upsertOne = async (t: Tx, ch: SyncChange): Promise<void> => {
+      if (options?.newLettersOnly && await messagePresent(t, ch.id)) return;
       const outcome = await applyUpsert(t, dialect(db), world, ch, now, gen, known);
       if (outcome) {
         // Every entity keeps its hosted id verbatim — EXCEPT the settings row, whose id IS an
@@ -2675,7 +2681,11 @@ async function applyPage(
     // The commit is a stretch of its own: what follows it (the next turn, the marks' fsync, the
     // cursor) waits a turn of the loop, and a reader waiting for the store takes its place here.
     await loopTurn();
-    if (at < orderedSteps.length && leave?.() === true) throw new PageCut();
+    if (at < orderedSteps.length) {
+      if (leave?.() === true) throw new PageCut();
+      await options?.betweenTurns?.();
+      if (leave?.() === true) throw new PageCut();
+    }
   } while (at < orderedSteps.length);
   return landed;
 }
@@ -2904,6 +2914,10 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     if (await answersAccountErased(res)) throw new CloudAccountErased();
     return res;
   };
+  const readSync = (query: URLSearchParams, signal?: AbortSignal) =>
+    fetchCloud(`/sync?${query.toString()}`, signal ? { signal } : undefined);
+  const readSnapshot = (query: URLSearchParams, signal?: AbortSignal) =>
+    fetchCloud(`/sync/snapshot?${query.toString()}`, signal ? { signal } : undefined);
   /** The doors' refusals Cloud answered, kept by identity: `runPull`'s catch reads them, never a message. */
   const cloudRefusals = new WeakSet<object>();
   /**
@@ -3072,6 +3086,9 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
    * the mirror was already reading.
    */
   let sawBacklog = false;
+  let historyPending = false;
+  const catchingUp = () => cursor.bootstrapping || isBootstrapCursor(cursor.sync)
+    || historyPending || (inflight !== null && mirrorStale(cursor.lastDrainAt, now()));
   /**
    * Did anything get deleted since the counts were read? — the one direction that makes a held
    * count a LIE rather than merely old. The counts refresh on a cadence of minutes, and inside that
@@ -3085,14 +3102,8 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
 
   /** The cloud seq the cursor encodes — the inverse of `SyncService.encodeCursor`. */
   const cloudSeq = (): bigint => {
-    const s = cursor.sync;
-    if (!s || s === "0") return 0n;
-    try {
-      const dec = Buffer.from(s, "base64url").toString("utf8");
-      return /^\d+$/.test(dec) ? BigInt(dec) : 0n;
-    } catch {
-      return 0n;
-    }
+    if (isBootstrapCursor(cursor.sync)) return 0n;
+    try { return syncService.decodeCursor(cursor.sync).seq; } catch { return 0n; }
   };
 
   /**
@@ -3347,6 +3358,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
    */
   const landPage = async (
     body: SyncResponse, gen: BootstrapGen | null, appliedKeys?: Set<string>,
+    betweenTurns?: () => Promise<void>,
   ): Promise<number> => {
     /* A MAILBOX ADDED SINCE THE REFRESH AT THE TOP OF THIS PULL. The page is scanned BEFORE it is
        applied, so the extra request happens outside the page transaction rather than inside one —
@@ -3379,7 +3391,9 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     if (body.changes.deletes.some((d) => d.type === "mailbox")) cfg.onMailboxErased?.();
     let applied: number;
     try {
-      applied = await applyPage(cfg.db, cfg.world, body, now(), gen, knownMailboxes, appliedKeys, null, storeTurnMs, leaving);
+      applied = await applyPage(
+        cfg.db, cfg.world, body, now(), gen, knownMailboxes, appliedKeys, null, storeTurnMs, leaving, { betweenTurns },
+      );
     } catch (err) {
       /* A ROW-LEVEL REFUSAL MUST NOT WEDGE THE MIRROR. An integrity error (23503 and kin) is
          deterministic: the retry-with-backoff above this replays the identical page for ever while
@@ -3436,7 +3450,9 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
    * else non-OK is a REFUSAL — the first {@link WINDOW_REFUSALS_MAX}−1 propagate as a drain failure,
    * the next skips. The skip is not persisted here — `complete` rides the replay's first cursor write.
    */
-  const drainWindowFirst = async (gen: BootstrapGen | null): Promise<{ applied: number; cut: boolean }> => {
+  const drainWindowFirst = async (
+    gen: BootstrapGen | null, live: LiveArrivalPeek,
+  ): Promise<{ applied: number; cut: boolean }> => {
     let applied = 0;
     let restarted = false;
     if (cursor.window.phase !== "pending") await reconcileCalendarCopy(gen);
@@ -3447,7 +3463,8 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       if (w.phase === "complete") return { applied, cut: false };
       const q = new URLSearchParams({ limit: String(pageLimit) });
       if (w.phase === "paging") q.set("cursor", w.next);
-      const res = await fetchCloud(`/sync/snapshot?${q.toString()}`);
+      const asking = readSnapshot(q);
+      const res = w.phase === "paging" ? await live.whileWaiting(asking, gen, cursor.sync) : await asking;
       if (res.status === 410 && w.phase === "paging" && !restarted) {
         restarted = true;
         cursor.window = { phase: "pending" };
@@ -3496,7 +3513,8 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
         hasMore: snap.nextCursor !== null,
         serverTime: now().toISOString(),
       };
-      applied += await landPage(page, gen);
+      live.anchor(snap);
+      applied += await landPage(page, gen, undefined, () => live.turn(gen, page.cursor));
       // The window's position moves only after the page committed and its marks flushed. A
       // `nextCursor` that is not a non-empty string is the end of the window, not a page to ask
       // for: `cursor=undefined` would 410, restart, and loop.
@@ -3588,7 +3606,9 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
    * replay's tombstone removes it, and `cursor.sync` is NEVER touched. NEVER during a bootstrap (its
    * pages land `gen: null`, so the sweep would delete them). Returns the ledger plus `asOfSeq`.
    */
-  const freshenStaleResume = async (): Promise<{ keys: Set<string>; asOfSeq: number } | null> => {
+  const freshenStaleResume = async (
+    live: LiveArrivalPeek,
+  ): Promise<{ keys: Set<string>; asOfSeq: number } | null> => {
     if (aborted) return null;
     // THE SHARED STALENESS VERDICT — `mirrorStale`, the same call the engine's `isStaleResume`
     // makes over its own stamp, absent-and-unparseable-are-stale arms included. The BOOTSTRAP
@@ -3622,8 +3642,9 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
         hasMore: false,
         serverTime: now().toISOString(),
       };
+      live.anchor(snap);
       const appliedKeys = new Set<string>();
-      const landed = await landPage(page, calendarSweep, appliedKeys);
+      const landed = await landPage(page, calendarSweep, appliedKeys, () => live.turn(calendarSweep, page.cursor));
       reachable = true;
       cfg.log?.("cloud_freshen_applied", {
         count: landed,
@@ -3744,8 +3765,31 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     // server coalesces a stale span, so page count is the cost that matters — and (b) skips
     // every change the ledger supersedes, because re-upserting a row the freshen just wrote is
     // the measured majority of the desktop replay's serial PGlite work.
+    const newLivePeek = () => createLiveArrivalPeek<BootstrapGen | null>({
+      fetch: async (route, query, signal) => {
+        const response = await (route === "snapshot" ? readSnapshot : readSync)(query, signal);
+        if (response.status === 429 || response.status === 503) {
+          noteRetryAfter(response);
+          throw await refusal(response, "the hosted feed asked the mirror to wait");
+        }
+        return response;
+      },
+      fatal: (err) => err instanceof CloudAccountErased || quietUntil > monotonicNow(),
+      leaving,
+      land: async (page, gen) => {
+        const landed = await applyPage(
+          cfg.db, cfg.world, page, now(), gen, knownMailboxes, undefined, null, storeTurnMs, leaving,
+          { newLettersOnly: true },
+        );
+        gen?.flush();
+        if (landed > 0) {
+          try { await cfg.onLanded?.(landed); } catch { /* A later page asks again. */ }
+        }
+      },
+    });
+    let live = newLivePeek();
     statesFirstLanded = new Map();
-    const freshened = sweep === null ? await freshenStaleResume() : null;
+    const freshened = sweep === null ? await freshenStaleResume(live) : null;
     if (sweep === null && cursor.calendarSnapshotFor === null) await reconcileCalendarCopy(calendarSweep);
     for (;;) {
       // BETWEEN PAGES, so a quit costs at most the page already in flight. `sweep: null` is the
@@ -3762,7 +3806,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       if (sweep !== null) applied += await runOwedRulesRefresh(sweep);
       if (windowOwed) {
         windowOwed = false;
-        const w = await drainWindowFirst(sweep);
+        const w = await drainWindowFirst(sweep, live);
         applied += w.applied;
         if (w.cut) return { applied, sweep: null, cut: true };
         // ── THE FIRST SCREENFUL'S TEXT, BEFORE THE REPLAY — not after it ────────────────────
@@ -3801,7 +3845,10 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
         types: CLOUD_SYNC_TYPES.join(","),
       });
       const ask = ++asked;
-      const res = await fetchCloud(`/sync?${q.toString()}`);
+      const asking = readSync(q);
+      const res = sweep !== null || freshened !== null || historyPending
+        ? await live.whileWaiting(asking, sweep ?? calendarSweep, cursor.sync)
+        : await asking;
       if (res.status === 410 && !restarted && !isBootstrapCursor(cursor.sync)) {
         // Give each pull one restart. A refusal from zero or from the restarted replay goes to
         // the poll's backoff with the last committed page and its marks intact.
@@ -3827,6 +3874,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
         // A fresh generation, never a resume: the 410 is the one moment the mirror's own position
         // is untrustworthy, and that verdict covers any marks it made from that position.
         sweep = newBootstrapGen(genPath);
+        live = newLivePeek();
         beginOverflowGeneration(overflow);
         applied = 0;
         // The re-bootstrap owes the rules-first pass AND the window again, against the fresh
@@ -3846,6 +3894,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
         throw await refusal(res, `the hosted /sync answered HTTP ${res.status}`);
       }
       let body = (await res.json()) as SyncResponse;
+      if (body.hasMore) historyPending = true;
       // The freshen-supersession skip (stage 3). A change at `seq ≤ asOfSeq` for an identity the
       // freshen LANDED is a superseded copy — the freshen's copy is the entity's state AT `asOfSeq`,
       // tombstones included — so dropping it is the engine's older-or-equal seq guard expressed for
@@ -3891,7 +3940,9 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       // The pre-scan, the apply and the marks flush are {@link landPage}'s — the window's pages
       // go through the identical sequence, which is what keeps the two phases one mirror.
       try {
-        applied += await landPage(body, sweep ?? calendarSweep);
+        const gen = sweep ?? calendarSweep;
+        if (body.hasMore) await live.turn(gen, body.cursor);
+        applied += await landPage(body, gen, undefined, body.hasMore ? () => live.turn(gen, body.cursor) : undefined);
       } catch (err) {
         // A page left between its turns is the stop between pages, one page early.
         if (aborted && err instanceof PageCut) return { applied, sweep: null, cut: true };
@@ -3909,7 +3960,10 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       // BEHIND. Read at the top of the next pull to decide whether the denominator is worth an
       // aggregate; nothing else reads it, and it changes no drain decision here.
       if (body.hasMore) sawBacklog = true;
-      if (!body.hasMore) horizonAsk = Math.max(horizonAsk, ask);
+      if (!body.hasMore) {
+        historyPending = false;
+        horizonAsk = Math.max(horizonAsk, ask);
+      }
       progressed();
       if (!body.hasMore) break;
       if (sweep !== null && calendarRetryAt !== null) await reconcileCalendarCopy(sweep);
@@ -5075,6 +5129,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       if (due < pollDueAt) armPoll(due, "steady");
     },
     draining: () => inflight !== null,
+    catchingUp,
     calendarReadFor: () => cursor.calendarSnapshotFor,
     online: () => reachable,
     markConnectivity: (v: boolean) => {

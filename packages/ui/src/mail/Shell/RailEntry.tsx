@@ -15,6 +15,8 @@ export interface RailEntryProps {
   kind: "place" | "sub" | "fold" | "tool";
   /** Its name. */
   children: string;
+  /** Allow a long place name to wrap inside a narrow rail. */
+  wrapLabel?: boolean;
   /** Draw the product wordmark with its own stop. */
   wordmark?: boolean;
   /** Its sign. A `fold` draws its chevron instead. */
@@ -102,7 +104,6 @@ export function RailEntry(props: RailEntryProps) {
     }
     before.current = count;
   }, [count]);
-
   const style = {
     ...(hue === undefined ? {} : { "--oh-railentry-dot": tagDot(hue) }),
     ...(depth ? { "--oh-railentry-depth": depth } : {}),
@@ -123,6 +124,7 @@ export function RailEntry(props: RailEntryProps) {
       disabled={props.disabled}
       className="oh-railentry"
       data-kind={kind}
+      data-wrap-label={props.wrapLabel ? "" : undefined}
       data-quiet={props.quiet ? "" : undefined}
       data-cursor={props.cursor ? "" : undefined}
       data-digit={digit ? "" : undefined}

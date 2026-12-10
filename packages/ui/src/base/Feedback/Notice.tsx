@@ -32,6 +32,10 @@ export interface NoticeProps {
   hot?: boolean;
   /** Draw a waiting line and put the count below the title. */
   progress?: boolean;
+  /** Use the compact notice layout for a short status and its actions. */
+  compact?: boolean;
+  /** A download meter. Null lets it run without a known total. */
+  progressPercent?: number | null;
   /** At most one line of detail or a progress count. */
   line?: ReactNode;
   /** Up to two answers: the first a small capsule, the second a word. Left out where nothing can be done: it stands calm. */
@@ -43,7 +47,18 @@ export interface NoticeProps {
 }
 
 /** Something needs you. It stands in the one slot, one at a time. */
-export function Notice({ place, title, hot, progress, line, acts, related, disclosure }: NoticeProps) {
+export function Notice({
+  place,
+  title,
+  hot,
+  progress,
+  compact,
+  progressPercent,
+  line,
+  acts,
+  related,
+  disclosure,
+}: NoticeProps) {
   /* Said when it appears: its words are given to a screen reader once the region stands; its answers at once. */
   const held = useSaidOnArrival(true) ? true : undefined;
   const collapsed = disclosure?.collapsed === true;
@@ -53,6 +68,7 @@ export function Notice({ place, title, hot, progress, line, acts, related, discl
       role="status"
       data-place={place}
       data-progress={progress || undefined}
+      data-compact={compact || undefined}
       data-collapsed={collapsed || undefined}
     >
       <p className="oh-text oh-notice-say" aria-hidden={held}>
@@ -69,7 +85,26 @@ export function Notice({ place, title, hot, progress, line, acts, related, discl
           ) : (
             <> {line}</>
           ))}
+        {progressPercent != null ? (
+          <span className="oh-notice-percent" aria-hidden="true">
+            {progressPercent}%
+          </span>
+        ) : null}
       </p>
+      {progressPercent !== undefined ? (
+        <div
+          className="oh-notice-meter"
+          role="progressbar"
+          aria-label={title}
+          aria-valuenow={progressPercent ?? undefined}
+        >
+          {progressPercent === null ? (
+            <ActivityLine />
+          ) : (
+            <span className="oh-notice-meter-fill" style={{ width: `${progressPercent}%` }} />
+          )}
+        </div>
+      ) : null}
       {progress ? <ActivityLine /> : null}
       {acts || disclosure ? (
         <div className="oh-notice-acts">

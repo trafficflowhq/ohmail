@@ -79,6 +79,8 @@ export interface SearchLiveOwn {
   readonly holds: NonNullable<SearchListInput["holds"]>;
   readonly rememberedQuery: { current: string };
   readonly exit: () => void;
+  /** Opened from a list's own field: Escape goes straight back there. */
+  readonly straightBack?: boolean;
   /** Search's own words (`search`), which its keys are listed under too. */
   readonly t: Translator;
   /** The names the key sheet lists the keyboard's zones under. */
@@ -189,6 +191,7 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     closePreview: () => args.commands.open(null, "replace"),
     dismissPreview,
     onExit: own.exit,
+    straightBack: own.straightBack === true,
     boxRef: own.boxRef,
     scrollerRef: own.scrollerRef,
     t: own.t,

@@ -1,3 +1,4 @@
+import { SWIPE_TRAY_DX } from "@ohmail/app-logic/touch";
 /**
  * A ROW'S SWIPE, for the kit's row: the verbs at its sides go to the list's layer, and the row gets back how far it
  * is drawn. Only the pulled row draws again. Where no list's layer stands above (a mouse, a list without one), the
@@ -23,6 +24,11 @@ export const useRowSwipe: UseRowSwipe = (id: string, sides: RowSides): RowSwipe 
     store ? () => store.pulledOf(id) : rest,
     rest,
   );
+  const trayOpen = useSyncExternalStore(
+    store ? store.subscribe : still,
+    () => store?.trayOf(id) ?? false,
+    () => false,
+  );
   if (!store) return undefined;
   const { right, left } = sides;
   /* `pulled` is always a number: the row is drawn where the layer says, and never by a gesture of its own. */
@@ -30,5 +36,12 @@ export const useRowSwipe: UseRowSwipe = (id: string, sides: RowSides): RowSwipe 
     right,
     left,
     pulled,
+    tray: sides.tray && {
+      ...sides.tray,
+      threshold: SWIPE_TRAY_DX,
+      open: trayOpen,
+      show: () => store.showTray(id),
+      close: () => store.showTray(null),
+    },
   };
 };

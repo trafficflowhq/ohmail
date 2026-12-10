@@ -452,6 +452,26 @@ describe("reads", () => {
 });
 
 describe("ohbox", () => {
+  it("syncs the speaker attachment metadata and serves the PDF separately", async () => {
+    const adapter = new FixturesAdapter();
+    const { changes } = await adapter.sync({ since: "0", limit: 2000 });
+    const row = changes.creates.find((change) => change.type === "message" && change.id === "petra");
+    expect(row?.entity).toMatchObject({
+      hasAttachments: true,
+      attachmentCount: 1,
+      attachment: { filename: "Speaker_Info.pdf", size: "1.2 MB" },
+    });
+    expect(JSON.stringify(row?.entity).length).toBeLessThan(5000);
+
+    const files = await adapter.listAttachments("petra");
+    expect(files).toHaveLength(1);
+    expect(files[0]?.filename).toBe("Speaker_Info.pdf");
+    const pdf = await adapter.fetchAttachment(files[0]!.id);
+    expect(pdf.type).toBe("application/pdf");
+    expect(pdf.size).toBe(files[0]?.sizeBytes);
+    expect(await pdf.slice(0, 8).text()).toBe("%PDF-1.4");
+  });
+
   /**
    * FOURTEEN IN THE FOLDER, ELEVEN ON THE SCREEN.
    *

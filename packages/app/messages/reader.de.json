@@ -28,6 +28,7 @@
       "deleteKey": "In den Papierkorb"
     },
     "verb": {
+      "laterGroup": "Später, Parken, Wieder auftauchen",
       "reply": "Antworten",
       "replyToLatest": "Auf die neueste Nachricht antworten",
       "replyAll": "Allen antworten",

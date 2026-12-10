@@ -1,0 +1,29 @@
+/* Keep room for the sender, mailbox chip, attachment and date beside a long thread. */
+@container mail-list (max-width: 380px) {
+  :root[data-device="desktop"] :is(.ob-scroll, .pl-scroll) {
+    --sq-slots: 4;
+  }
+}
+
+@media screen {
+  :root[data-device]
+    :is(.ob-scroll, .pl-scroll, .sc-scroll, .sr-scroll, .sr-person-list, .settings-menu-scroll, .fr-stage) {
+    overflow-x: hidden;
+
+    @media (hover: hover) and (pointer: fine) {
+      scrollbar-gutter: stable;
+      scrollbar-width: var(--oh-scrollbar-width);
+
+      @supports not (scrollbar-gutter: stable) {
+        overflow-y: scroll;
+      }
+
+      @media (forced-colors: none) {
+        &:hover,
+        &:focus-within {
+          scrollbar-color: var(--ink3) var(--oh-scrollbar-track);
+        }
+      }
+    }
+  }
+}

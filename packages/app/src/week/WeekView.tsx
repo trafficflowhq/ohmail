@@ -58,7 +58,10 @@ export function weekLayout(
   const one = plan.device === "phone" && plan.size === "compact";
   return {
     one,
-    crease: !one && plan.device === "fold" && plan.columns === 2 ? 3 : 0,
+    crease:
+      !one && plan.device === "fold" && (plan.book || plan.pointer === "coarse") && plan.columns === 2
+        ? 3
+        : 0,
     dense: !one && (plan.device !== "desktop" || panel),
   };
 }

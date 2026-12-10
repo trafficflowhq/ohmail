@@ -203,10 +203,11 @@ export function useStream(input: StreamInput): StreamModel {
   const selectForReading = useCallback(
     (id: string, viewport = false) => {
       read.enter(id, viewport);
-      if (scrolled && id === openId && scrolled.id !== id) scroll.scrollTo(id);
+      if (scrolled && id === openId && scrolled.id !== id)
+        scroll.scrollTo(id, undefined, input.place === "news" && !input.inlineKeys ? "center" : "start");
       setScrolled(null);
     },
-    [read, openId, scroll, scrolled, setScrolled],
+    [input.place, input.inlineKeys, read, openId, scroll, scrolled, setScrolled],
   );
   const open = useCallback(
     (id: string, byKeyboard = false, viewport = false, inPlace = false) => {
@@ -224,7 +225,6 @@ export function useStream(input: StreamInput): StreamModel {
       setInlineId(id);
     } else open(id);
   };
-
   const keepUnread = read.keepUnread;
   const markUnread = useCallback(
     (id: string) => {

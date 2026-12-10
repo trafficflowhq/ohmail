@@ -31,6 +31,46 @@ afterAll(async () => {
   await browser?.close();
 });
 
+it.each([
+  { width: 840, zoom: 1.5, touch: false },
+  { width: 1024, zoom: 1.5, touch: false },
+  { width: 842, zoom: 1.5, touch: true },
+  { width: 875, zoom: 1.25, touch: false },
+  { width: 975, zoom: 1.25, touch: false },
+  { width: 1025, zoom: 1, touch: false },
+])(
+  "keeps the German reader usable at $width pixels and text scale $zoom (touch: $touch)",
+  async ({ width, zoom, touch }) => {
+    const page = await browser!.newPage({
+      viewport: { width, height: 900 },
+      hasTouch: touch,
+      isMobile: touch,
+      reducedMotion: "reduce",
+    });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) =>
+        route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
+      );
+      await page.goto(`${ORIGIN}/?viewport&lang=de&open=lt-journal`);
+      const reader = page.locator(".fr-reading");
+      const heading = reader.locator(".oh-messagehead").first();
+      await heading.waitFor();
+      await page.locator("html").evaluate((el: HTMLElement, size) => {
+        el.style.setProperty("zoom", String(size));
+        el.style.setProperty("--ui-zoom", String(size));
+      }, zoom);
+      await expect
+        .poll(async () => ((await reader.boundingBox())?.width ?? 0) / zoom)
+        .toBeGreaterThanOrEqual(395);
+      await expect
+        .poll(async () => ((await heading.boundingBox())?.height ?? Infinity) / zoom)
+        .toBeLessThan(220);
+    } finally {
+      await page.close();
+    }
+  },
+);
+
 type Read = { kind: string; messageIds?: string[]; unread?: boolean };
 
 it.each(["light", "dark"])(
@@ -803,7 +843,8 @@ it.each([
   { width: 390, height: 844, axis: "head", dx: -75, dy: 0, pointer: "coarse" },
   { width: 719, height: 781, axis: "head", dx: -75, dy: 0, pointer: "coarse" },
   { width: 719, height: 781, axis: "head", dx: -75, dy: 0, pointer: "fine" },
-  { width: 1000, height: 781, axis: "column", dx: 0, dy: -165, pointer: "fine" },
+  { width: 1000, height: 781, axis: "head", dx: -75, dy: 0, pointer: "fine" },
+  { width: 1100, height: 781, axis: "column", dx: 0, dy: -165, pointer: "fine" },
   { width: 1000, height: 781, axis: "column", dx: 0, dy: -165, pointer: "coarse" },
 ])(
   "walks a long $axis run at $width px under a finger and still selects on tap with a $pointer primary pointer",

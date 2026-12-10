@@ -125,6 +125,16 @@ describe("the consent sentence names every place mail can be put", () => {
     }
   });
 
+  it("labels the spam row in plain language and explains its other-client folder name", () => {
+    for (const lang of ["en", "de"] as const) {
+      const map = folderMap(lang);
+      expect(map).toContain(`>${ob(lang).mapQuarantine}<`);
+      expect(map).not.toContain(`>${ob(lang).mapQuarantine} (Quarantine)<`);
+      expect(ob(lang).mapSpam).toMatch(/Quarantine/);
+      expect(ob(lang).doneWhere).toMatch(/Quarantine/);
+    }
+  });
+
   it("says the folders are ordinary IMAP folders other clients can see", () => {
     // The load-bearing half of the promise: these are real folders in the person's own mailbox,
     // not a private view, which is what makes leaving cost nothing.

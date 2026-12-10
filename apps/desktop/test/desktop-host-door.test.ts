@@ -1,3 +1,4 @@
+import { probeConfiguredServer, signInToSelfHost } from "../src/self-host.js";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -508,4 +509,37 @@ describe("the two engine steps", () => {
     expect(result.refusal?.kind).toBe("pairing_invalid");
     expect(sentenceForKind(result.refusal!.kind!, "kestrel")).toBe(DOOR_COPY.hostRefuseSpent);
   });
+});
+
+it("shows a localised fallback for an unfamiliar self-host probe error", async () => {
+  host.__TAURI_INTERNALS__ = { invoke: async () => encode(502, JSON.stringify({
+    error: { code: "unexpected", message: "Private server detail" },
+  })) };
+  expect(await probeConfiguredServer()).toEqual({
+    sentence: "ohmail could not check that server. Try again.",
+    suggestion: null,
+  });
+});
+
+
+it.each([
+  ["needs_setup", /finish setup/i],
+  ["managed", /choose ohmail Cloud/],
+  ["local", /Settings.*Devices.*pairing code/],
+] as const)("explains what to do for a self-host probe reporting %s", async (kind, recovery) => {
+  host.__TAURI_INTERNALS__ = { invoke: async () => encode(502, JSON.stringify({
+    error: { code: "cloud_probe_failed", message: "Private probe detail", details: { kind } },
+  })) };
+  const refusal = await probeConfiguredServer();
+  expect(refusal?.sentence).toMatch(recovery);
+  expect(refusal?.sentence).not.toContain("Private probe detail");
+});
+
+it("tells someone to wait when self-host sign-in is slowed", async () => {
+  host.__TAURI_INTERNALS__ = { invoke: async () => encode(429, JSON.stringify({
+    error: { code: "sign_in_slowed", message: "Private sign-in detail" },
+  })) };
+  const result = await signInToSelfHost(status().address!, "fixture", "123456");
+  expect(result.problem).toMatch(/wait a few minutes/i);
+  expect(result.problem).not.toContain("Private sign-in detail");
 });

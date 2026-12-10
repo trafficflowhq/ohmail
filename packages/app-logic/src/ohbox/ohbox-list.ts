@@ -5,6 +5,7 @@
  */
 import { useMemo } from "react";
 import type { OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
+import type { EngineMessage } from "@ohmail/wire";
 import { useUnreadTurn } from "../reading/reader-seen.js";
 import { useGroupPeople, useOhboxGroups } from "./groups.js";
 import { groupSenders, groupVoices } from "./people.js";
@@ -20,6 +21,7 @@ import { ohboxDrag, ohboxPressRow } from "./row-press.js";
 import { ohboxRowVerbs } from "./row-verbs.js";
 import { useReplyDoneRead, useSlide } from "./slide.js";
 import type { OhboxListInput, OhboxListModel } from "./types.js";
+import { useQuickLetters, useQuickRows } from "../lists/quick-find.js";
 import { useSuspended, useUndoAnswer } from "./undo.js";
 import { useDepartures, useEnter, useVisit } from "./visit.js";
 import { ohboxZone, walkOrder, walkSteps } from "./walk.js";
@@ -40,7 +42,8 @@ export type {
  * The one door. Its parts each stand in a file of their own, and they are called in the order their effects ran when
  * they were one body: that order is behaviour (a verb's record is written before a departure reads it).
  */
-export function useOhboxList(input: OhboxListInput): OhboxListModel {
+export function useOhboxList(whole: OhboxListInput): OhboxListModel {
+  const input = useQuickInput(whole);
   const { selectedId, senderName } = input;
   const t = input.t;
   const placement = useSessionPlacement(input);
@@ -156,4 +159,36 @@ export function useOhboxList(input: OhboxListInput): OhboxListModel {
     pointer,
     drag,
   };
+}
+
+const NO_RESURFACED: NonNullable<OhboxListInput["resurfacedRows"]> = [];
+const membersOf = (row: NonNullable<OhboxListInput["resurfacedRows"]>[number]) => row.members;
+
+/** The list's own field narrows the Ohbox: its three groups keep the rows the words find, and the open letter. */
+function useQuickInput(input: OhboxListInput): OhboxListInput {
+  const keep = input.selectedId ?? null;
+  const resurfaced = input.resurfacedRows ?? NO_RESURFACED;
+  const all = useMemo(
+    () => [...resurfaced.flatMap(membersOf), ...input.newForYou, ...input.previouslySeen],
+    [resurfaced, input.newForYou, input.previouslySeen],
+  );
+  /* What the Ohbox holds, whatever is typed: the rest of the mail is said without it. */
+  useQuickLetters("ohbox", all);
+  const resurfacedRows = useQuickRows("ohbox", resurfaced, membersOf, keep, false);
+  const newForYou = useQuickLetters("ohbox", input.newForYou, keep, false);
+  const previouslySeen = useQuickLetters("ohbox", input.previouslySeen, keep, false);
+  return useMemo(
+    () =>
+      resurfacedRows === resurfaced &&
+      newForYou === input.newForYou &&
+      previouslySeen === input.previouslySeen
+        ? input
+        : {
+            ...input,
+            ...(input.resurfacedRows ? { resurfacedRows: resurfacedRows as typeof resurfaced } : {}),
+            newForYou: newForYou as EngineMessage[],
+            previouslySeen: previouslySeen as EngineMessage[],
+          },
+    [input, resurfaced, resurfacedRows, newForYou, previouslySeen],
+  );
 }

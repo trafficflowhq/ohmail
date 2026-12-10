@@ -198,10 +198,18 @@
     align-self: center;
   }
 
-  :root [data-compact-agenda] .oh-erow {
+  :root [data-agenda-panel] .oh-erow {
     height: auto;
     min-height: var(--row);
     padding-block: var(--s2);
+  }
+  [data-agenda-panel] .oh-erow-title {
+    display: -webkit-box;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
   [data-compact-agenda] .oh-erow-first {
     flex-wrap: wrap;

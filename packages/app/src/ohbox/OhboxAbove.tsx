@@ -4,7 +4,13 @@
  */
 import type { ReactNode } from "react";
 import { OhboxModelContext, type OhboxListModel } from "@ohmail/app-logic/ohbox";
-import { ListMeetingContext, type ListMeeting } from "@ohmail/app-logic/reading";
+import {
+  ListMeetingContext,
+  StepPastSenderContext,
+  nextOtherSender,
+  type StepPastSender,
+  type ListMeeting,
+} from "@ohmail/app-logic/reading";
 import { useMemo } from "react";
 import { useText } from "../text/index.js";
 import { OhboxBesideContext, type OhboxBeside } from "./beside.js";
@@ -29,10 +35,22 @@ export function OhboxAbove({
     () => ({ visit, blank: label === undefined || hot === undefined ? null : { label, hot } }),
     [visit, label, hot],
   );
+  const pastSender: StepPastSender = (letter, open) => {
+    const index = model.navRows.findIndex((row) => row.members.some((m) => m.id === letter.id));
+    open(
+      nextOtherSender(
+        model.navRows.map((row) => row.openTarget),
+        index,
+        letter.from.address,
+      )?.id ?? null,
+    );
+  };
   return (
     <OhboxModelContext.Provider value={model}>
       <OhboxBesideContext.Provider value={beside}>
-        <ListMeetingContext.Provider value={meeting}>{children}</ListMeetingContext.Provider>
+        <ListMeetingContext.Provider value={meeting}>
+          <StepPastSenderContext.Provider value={pastSender}>{children}</StepPastSenderContext.Provider>
+        </ListMeetingContext.Provider>
       </OhboxBesideContext.Provider>
     </OhboxModelContext.Provider>
   );

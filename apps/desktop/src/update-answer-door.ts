@@ -2,7 +2,7 @@
  * A SERVER SAID THIS APP IS TOO OLD FOR IT, OR THAT IT IS BEING UPDATED — the window's one listener.
  * The bridge hears the answer where every response comes in (`bridge-fetch.ts`, `onUpdateAnswer`);
  * this tells the one update line (`app/shell/update-answer.ts`) with the verb that asks the updater
- * now: `updatePress`, the shell's own check or restart. The window names no feed, version or file.
+ * now: `updatePress` requests a check.
  * A 2xx lifts a "being updated" line and nothing else. Mounted by `DesktopGate` for the window's
  * life: a sign-in meets the answer before there is a session. A standalone engine says neither.
  */
@@ -11,7 +11,7 @@ import { onUpdateAnswer } from "./bridge-fetch.js";
 import { updatePress } from "./update.js";
 
 export function listenForUpdateAnswers(
-  press: () => Promise<void> = updatePress,
+  press: () => Promise<void> = () => updatePress(false),
   listen: typeof onUpdateAnswer = onUpdateAnswer,
 ): () => void {
   return listen((heard) => {

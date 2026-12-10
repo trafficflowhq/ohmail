@@ -2,6 +2,7 @@
  * THE LIST'S HEAD: where you are, and beside it the three sections with their counts. A count is said only once its list may
  * be counted: Waiting once the queue has settled, the other two once this copy has caught up.
  */
+import type { ReactNode } from "react";
 import { sharedNotOrganizedWhy, type NotOrganizingYet } from "@ohmail/app-logic/mail-state/mail-state";
 import type { ScreenerView } from "@ohmail/app-logic/screener";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
@@ -32,10 +33,13 @@ export function Head({
   view,
   go,
   spamCount,
+  quick,
 }: {
   view: ScreenerView;
   go: (segment: ScreenerSegment) => void;
   spamCount?: number;
+  /** The list's own field, under the sections. */
+  quick?: ReactNode;
 }) {
   const t = useText("screener");
   const model = useScreener();
@@ -80,6 +84,7 @@ export function Head({
       meta={meta}
       hot={model.queueSettled && model.waitingCount > 0}
       sections={<Seg label={t("segAria")} options={options} value={view.segment} onChange={go} />}
+      below={quick}
     />
   );
 }
