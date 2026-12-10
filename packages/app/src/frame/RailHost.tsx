@@ -113,6 +113,7 @@ function PlaceRailEntry({
       <MailPlaceButton
         name={label}
         kind="place"
+        wrapLabel={place.id === "later" || place.id === "resurface"}
         drop={drop}
         icon={rail.icon}
         keyHint={keyHint}

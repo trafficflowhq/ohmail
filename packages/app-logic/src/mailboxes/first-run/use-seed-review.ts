@@ -16,7 +16,6 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react";
-import { refusalOfThrown } from "../connect/thrown.js";
 import { seedReviewOf, type SeedCandidate, type SeedReviewRead } from "./answers.js";
 import { boundedCall, CallTimedOut } from "./use-writes.js";
 
@@ -54,8 +53,7 @@ export interface SeedReviewInput {
   readonly asOf?: string | null;
 }
 
-/** A refusal's sentence: the server's own, or `null` for the review's general one. */
-export type SeedSaid = string | null;
+export type SeedSaid = "errorConnection" | null;
 
 export type SeedPhase =
   | { readonly at: "loading" }
@@ -66,13 +64,9 @@ export type SeedPhase =
 const newKey = (): string =>
   globalThis.crypto?.randomUUID?.() ?? `seed-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-/** What a refused call said: the server's sentence, this client's own where it reached no server, else none. */
 function saidOf(thrown: unknown): SeedSaid {
-  const r = refusalOfThrown(thrown);
-  if (r.message !== "") return r.message;
-  const own = thrown as { status?: unknown; message?: unknown } | null;
-  return own?.status === 0 && typeof own.message === "string" && own.message !== ""
-    ? own.message.slice(0, 600)
+  return typeof thrown === "object" && thrown !== null && "status" in thrown && thrown.status === 0
+    ? "errorConnection"
     : null;
 }
 

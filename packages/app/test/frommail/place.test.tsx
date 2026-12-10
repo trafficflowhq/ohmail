@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import { EngineContext } from "@ohmail/app-logic/engine";
+import { SYNC_SETTLED } from "@ohmail/app-logic/session/sync-scheduler";
 /**
  * FROM MAIL in the frame, over a mirror: only what the gate lets through is listed (never a reading of a letter's
  * sentences), Add is one create under one key into the settings' calendar, Add for all is one press per event, an
@@ -197,6 +199,7 @@ function mount(
   at = "#/cal/from-mail",
   source?: { id: string; mailboxId: string } | true,
   room: "desktop" | "phone" = "desktop",
+  bootstrapping = false,
 ): FakeAddress {
   const address = fakeAddress(at);
   const messages =
@@ -223,11 +226,42 @@ function mount(
   });
   render(
     <TextProvider locale="en" messages={WORDS} timeZone={ZURICH}>
-      <Frame host={made.host} />
+      <EngineContext.Provider
+        value={{
+          engine: made.host.engine,
+          demo: false,
+          serverDemo: false,
+          sync: { ...SYNC_SETTLED, bootstrapping },
+        }}
+      >
+        <Frame host={made.host} />
+      </EngineContext.Provider>
     </TextProvider>,
   );
   return address;
 }
+
+it.each(["desktop", "phone"] as const)("shows loading before declaring From mail empty on %s", (room) => {
+  mount(mirror({ newEventsCalendarId: null }), undefined, undefined, room, true);
+  expect(
+    screen
+      .getAllByRole("status")
+      .some((status) => status.textContent === "ohcal is looking for events in your mail"),
+  ).toBe(true);
+  expect(
+    screen.queryByText(
+      (_, el) => el?.matches(".oh-empty-label") === true && el.textContent === frommailEn.frommail.empty,
+    ),
+  ).toBeNull();
+});
+
+it.each(["desktop", "phone"] as const)("can add an event manually while From mail loads on %s", (room) => {
+  const m = mirror({ newEventsCalendarId: "cal-1" });
+  m.put("calendar", "cal-1", cal("cal-1"));
+  const address = mount(m, undefined, undefined, room, true);
+  fireEvent.click(screen.getByRole("button", { name: "Add event manually" }));
+  expect(address.read()).toContain("panel=new");
+});
 
 const list = () => screen.getByRole("list", { name: "From mail" });
 const rowOf = (title: string) =>

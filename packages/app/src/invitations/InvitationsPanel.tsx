@@ -99,7 +99,11 @@ function PanelOn({
   const clear = groups.toAnswer.length === 0 && groups.changed.length === 0;
   return (
     <SidePanel label={t("title")} head={head} arrives="slide">
-      {clear ? <Empty mark={t("mark")} label={t("allAnswered", { count: groups.answered.length })} /> : null}
+      {all.length === 0 ? (
+        <Empty label={t("empty")} />
+      ) : clear ? (
+        <Empty mark={t("mark")} label={t("allAnswered", { count: groups.answered.length })} />
+      ) : null}
       {/* A list's own keys, while the keyboard is in it: no key is heard outside the panel. */}
       <div role="group" onKeyDown={keysOf(step, onClose)}>
         {GROUPS.map((g) =>

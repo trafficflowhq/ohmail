@@ -2,6 +2,7 @@
   "frommail": {
     "source": "aus E-Mails",
     "title": "Aus Mails",
+    "loading": "Termine in deinen Mails werden gesucht.",
     "unreadable": "Der Kalender kann auf diesem Gerät nicht gelesen werden.",
     "noZone": "Termine aus Mails können nicht aufgelistet werden: Dieses Gerät kennt seine Zeitzone nicht.",
     "empty": "Die automatische Terminerkennung in Mails ist nicht verfügbar",

@@ -405,6 +405,33 @@ describe("add a device — the QR moment", () => {
     };
   }
 
+  it.each([true, false])("explains a pairing link refusal without server text (JSON: %s)", async (json) => {
+    const world = servingWorld();
+    world.routes["POST /pair"] = {
+      status: 502,
+      body: json ? { error: { code: "unexpected", message: "Private pairing detail" } } : null,
+    };
+    installShell(world);
+    await mount();
+    await click(button(enHost.addAction!));
+    expect(engineAsked.some(({ method, url }) => method === "POST" && url === "/pair")).toBe(true);
+    expect(text()).toContain("ohmail could not create a pairing link. Try again.");
+    expect(text()).not.toMatch(/Private pairing detail|502|unexpected/);
+  });
+
+  it("tells someone to revoke an unused link after reaching the pairing limit", async () => {
+    const world = servingWorld();
+    world.routes["POST /pair"] = {
+      status: 409,
+      body: { error: { code: "pairing_mint_limit", message: "Private limit detail" } },
+    };
+    installShell(world);
+    await mount();
+    await click(button(enHost.addAction!));
+    expect(text()).toContain(enHost.mintLimit!);
+    expect(text()).not.toContain("Private limit detail");
+  });
+
   it("mints device-pair with the label, and the QR decodes to exactly `${origin}/pair#${token}`", async () => {
     installShell(servingWorld());
     await mount();
@@ -747,7 +774,8 @@ describe("a rejected disarm re-reads the world instead of keeping the serving sn
     await click(button(enHost.off!));
     expect(text()).toContain(enHost.lead!); // the OFF face
     expect(text()).not.toContain("Serving your devices at");
-    expect(text()).toContain("the settings file could not be written");
+    expect(text()).toContain(enHost.disarmFailed!);
+    expect(text()).not.toContain("the settings file could not be written");
   });
 
   it("and that sentence SURVIVES — the retry belongs to the opening read, not to this", async () => {
@@ -777,9 +805,11 @@ describe("a rejected disarm re-reads the world instead of keeping the serving sn
     disarmed = true;
     await click(button(enHost.off!));
     await click(button(enHost.off!));
-    expect(text()).toContain("the settings file could not be written");
+    expect(text()).toContain(enHost.disarmFailed!);
+    expect(text()).not.toContain("the settings file could not be written");
     await pastPolls(6000);
-    expect(text()).toContain("the settings file could not be written");
+    expect(text()).toContain(enHost.disarmFailed!);
+    expect(text()).not.toContain("the settings file could not be written");
   }, 20_000);
 });
 

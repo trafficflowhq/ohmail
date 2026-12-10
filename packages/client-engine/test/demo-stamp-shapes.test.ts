@@ -41,7 +41,13 @@ const A_WEEK = [...Array(7)].map((_, i) => new Date(Date.UTC(2026, 7, 2 + i)));
 const A_YEAR = [...Array(12)].map((_, i) => new Date(Date.UTC(2026, i, 15)));
 const esc = (v: string): string => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const DAY = `(${[...new Set(namesOf({ weekday: "short" }, A_WEEK))].map(esc).join("|")})`;
-const MONTH = `(${[...new Set(namesOf({ month: "short" }, A_YEAR))].map(esc).join("|")})`;
+const monthNames = LOCALES.flatMap((locale) => {
+  const options: Intl.DateTimeFormatOptions = { month: "short", timeZone: "UTC" };
+  if (locale.startsWith("de")) options.day = "numeric";
+  const formatter = new Intl.DateTimeFormat(locale, options);
+  return A_YEAR.map((date) => formatter.formatToParts(date).find((part) => part.type === "month")!.value);
+});
+const MONTH = `(${[...new Set(monthNames)].map(esc).join("|")})`;
 const CLOCK = String.raw`\d{2}:\d{2}`;
 const PRODUCIBLE = new RegExp(
   `^(${CLOCK}|${DAY} ${CLOCK}|\\d{1,2} ${MONTH}|\\d{1,2} ${MONTH} \\d{4})$`,

@@ -1,7 +1,7 @@
 {
   "address": {
     "title": "Alle Mails",
-    "loading": "Ihre Mails werden geladen",
+    "loading": "Mails dieser Person werden geladen.",
     "count": "{count, plural, one {1 Nachricht} other {# Nachrichten}}",
     "side": {
       "label": "Richtung",

@@ -1,14 +1,4 @@
-/**
- * "ohmail cannot open your mailbox" — the one card, for the three ways of arriving at it:
- * the gate (an engine absent, failed or locked out of the keystore), the boot check (no
- * bridge to the engine at all), and the error boundary (a render threw). They differ only in
- * the sentence and what the button does, so those are the props and everything else is here
- * once. The footer is not decoration and is the same in all three: every one of these states
- * is a person looking at an app that will not open their mail, and the first question is
- * whether the mail is all right — it is: this app holds a copy, and the original is on their
- * own server or in their hosted account, neither touched by a failure to draw a window.
- */
-
+/** The desktop notice for a mailbox that could not be opened. */
 import type { ReactNode } from "react";
 import { Button } from "@ohmail/ui";
 
@@ -38,6 +28,7 @@ export interface GateNoticeProps {
   onSecondary?: () => void;
   /** Anything the caller wants under the action — used for nothing today. */
   children?: ReactNode;
+  keepsServerMail?: boolean;
 }
 
 export function GateNotice({
@@ -48,6 +39,7 @@ export function GateNotice({
   secondaryLabel,
   onSecondary,
   children,
+  keepsServerMail,
 }: GateNoticeProps) {
   return (
     <div className="gate">
@@ -66,7 +58,7 @@ export function GateNotice({
           ) : null}
         </div>
         {children}
-        <p className="gate-foot">{DOOR_COPY.gateFoot}</p>
+        {keepsServerMail ? <p className="gate-foot">{DOOR_COPY.gateFoot}</p> : null}
       </div>
     </div>
   );

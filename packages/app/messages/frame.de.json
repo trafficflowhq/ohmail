@@ -108,9 +108,9 @@
     "offline": "Offline — gezeigt wird, was auf diesem Gerät liegt.",
     "behindTitle": "Neue Mails haben Verspätung.",
     "behindTitleDays": "{days, plural, one {Neue Mails haben einen Tag Verspätung.} other {Neue Mails haben # Tage Verspätung.}}",
-    "behindLineCloud": "{hasSince, select, yes {ohmail Cloud hat seit {since} nicht mehr geprüft. Nichts geht verloren, und sie kommen an, sobald wieder geprüft wird.} other {ohmail Cloud prüft gerade nicht. Nichts geht verloren, und sie kommen an, sobald wieder geprüft wird.}}",
-    "behindLineCloudDay": "ohmail Cloud hat seit {since} nicht mehr geprüft, und das liegt an uns. Nichts geht verloren, und sie kommen an, sobald wieder geprüft wird.",
-    "behindLineServer": "{hasSince, select, yes {Dein ohmail-Server hat seit {since} nicht mehr geprüft. Nichts geht verloren, und sie kommen an, sobald wieder geprüft wird.} other {Dein ohmail-Server prüft gerade nicht. Nichts geht verloren, und sie kommen an, sobald wieder geprüft wird.}}",
+    "behindLineCloud": "{hasSince, select, yes {ohmail Cloud hat seit {since} nicht mehr geprüft.} other {ohmail Cloud prüft gerade nicht.}}",
+    "behindLineCloudDay": "ohmail Cloud hat seit {since} nicht mehr geprüft.",
+    "behindLineServer": "{hasSince, select, yes {Dein ohmail-Server hat seit {since} nicht mehr geprüft.} other {Dein ohmail-Server prüft gerade nicht.}}",
     "signIn": "Anmelden",
     "settings": "Einstellungen → Postfächer",
     "importing": "Deine Mails werden synchronisiert.",
@@ -305,7 +305,7 @@
   },
   "appError": {
     "title": "In ohmail ist ein Fehler aufgetreten.",
-    "body": "Nichts ist verloren: Deine Mails liegen auf deinem Mailserver. Lade neu, um weiterzumachen.",
+    "body": "Lade die App neu.",
     "reload": "Neu laden",
     "signOut": "Abmelden und neu anmelden",
     "reference": "Fehlerkennung",
@@ -470,11 +470,11 @@
       },
       "serviceUpdating": {
         "title": "ohmail wird aktualisiert",
-        "line": "Neue Mail kommt in ein paar Minuten. Nichts geht verloren."
+        "line": "Neue Mail kommt in ein paar Minuten."
       },
       "serviceCatchingUp": {
         "title": "ohmail Cloud holt auf",
-        "line": "Neue Mail kommt etwas später. Nichts geht verloren."
+        "line": "Neue Mail kommt etwas später."
       },
       "serviceDelayed": {
         "title": "ohmail Cloud ist seit {time, date, ::HHmm} verzögert",

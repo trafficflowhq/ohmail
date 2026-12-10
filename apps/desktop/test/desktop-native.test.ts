@@ -390,9 +390,13 @@ describe("Settings → this install", () => {
    * toast, not local state, not a reload.
    */
   it("asks once, then actually calls engine_logout", async () => {
-    const shell = shellAnswering(({ command }) =>
-      command === "engine_logout" ? { state: "not_configured", mode: null, missing: ["config.json"] } : undefined,
-    );
+    const detail = "Private settings detail";
+    let refuse = true;
+    const shell = shellAnswering(({ command }) => {
+      if (command !== "engine_logout") return undefined;
+      if (refuse) throw new Error(detail);
+      return { state: "not_configured", mode: null, missing: ["config.json"] };
+    });
     let landed: EngineStatus | null = null;
     await mount(SERVING, (s) => { landed = s; });
 
@@ -420,6 +424,14 @@ describe("Settings → this install", () => {
     await click("Sign out");
     expect(shell.asked.map((a) => a.command).filter((c) => c !== "engine_request"))
       .toEqual(["engine_logout"]);
+    expect(hostEl.textContent).toContain("ohmail could not finish signing out. Try again.");
+    expect(hostEl.textContent).not.toContain(detail);
+    expect(landed).toBeNull();
+
+    refuse = false;
+    await click("Sign out");
+    expect(shell.asked.map((a) => a.command).filter((c) => c !== "engine_request"))
+      .toEqual(["engine_logout", "engine_logout"]);
     expect(landed).toEqual({ state: "not_configured", mode: null, missing: ["config.json"] });
   });
 

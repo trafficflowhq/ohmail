@@ -90,7 +90,7 @@
     "tryAgain": "Try again",
     "title": "This view didn't load.",
     "paneTitle": "This view did not load",
-    "body": "Something went wrong drawing this screen. Your mail is untouched.",
+    "body": "This screen could not open.",
     "action": "Reload",
     "details": "{kind} · build {build} · view {place}",
     "detailsWithVersion": "{kind} · {version} · build {build} · view {place}",
@@ -108,9 +108,9 @@
     "offline": "Offline — showing what this device holds.",
     "behindTitle": "New mail is late.",
     "behindTitleDays": "{days, plural, one {New mail is a day late.} other {New mail is # days late.}}",
-    "behindLineCloud": "{hasSince, select, yes {ohmail Cloud has not checked since {since}. Nothing is lost, and it arrives as soon as checking runs again.} other {ohmail Cloud is not checking right now. Nothing is lost, and it arrives as soon as checking runs again.}}",
-    "behindLineCloudDay": "ohmail Cloud has not checked since {since}, and that is on us. Nothing is lost, and it arrives as soon as checking runs again.",
-    "behindLineServer": "{hasSince, select, yes {Your ohmail server has not checked since {since}. Nothing is lost, and it arrives as soon as checking runs again.} other {Your ohmail server is not checking right now. Nothing is lost, and it arrives as soon as checking runs again.}}",
+    "behindLineCloud": "{hasSince, select, yes {ohmail Cloud has not checked since {since}.} other {ohmail Cloud is not checking right now.}}",
+    "behindLineCloudDay": "ohmail Cloud has not checked since {since}.",
+    "behindLineServer": "{hasSince, select, yes {Your ohmail server has not checked since {since}.} other {Your ohmail server is not checking right now.}}",
     "signIn": "Sign in",
     "settings": "Settings → Mailboxes",
     "importing": "Syncing your mail.",
@@ -305,7 +305,7 @@
   },
   "appError": {
     "title": "ohmail hit an error.",
-    "body": "Nothing is lost \u2014 your mail is on your mail server. Reload to carry on.",
+    "body": "Reload the app to try again.",
     "reload": "Reload",
     "signOut": "Sign out and back in",
     "reference": "Error reference",
@@ -470,11 +470,11 @@
       },
       "serviceUpdating": {
         "title": "ohmail is updating",
-        "line": "New mail arrives in a few minutes. Nothing is lost."
+        "line": "New mail arrives in a few minutes."
       },
       "serviceCatchingUp": {
         "title": "ohmail Cloud is catching up",
-        "line": "New mail arrives a little later. Nothing is lost."
+        "line": "New mail arrives a little later."
       },
       "serviceDelayed": {
         "title": "ohmail Cloud is delayed since {time, date, ::HHmm}",

@@ -496,7 +496,7 @@
       "still": "{count, plural, one {Still attaching {name}.} other {Still attaching # files.}}",
       "remove": "Remove {filename}",
       "saved": "{from} → {to}",
-      "quality": "Pictures go at <level>{word}</level>.",
+      "quality": "Pictures go at <level>{word}</level>",
       "qualityLabel": "Picture quality",
       "qualityKept": "Some pictures kept their previous size — the total must stay under {size}.",
       "twice": "Already attached: {filenames}",

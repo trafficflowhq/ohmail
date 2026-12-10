@@ -3,7 +3,7 @@
  * move applies to the next pick and to the pictures already on the letter (from their picked bytes).
  */
 import { useRef, useState } from "react";
-import { Menu, MenuItem, Slot } from "@ohmail/ui/base";
+import { Dot, Menu, MenuItem, Slot } from "@ohmail/ui/base";
 import { IMAGE_QUALITY_LEVELS, type ImageQualityLevel } from "@ohmail/app-logic/write/files";
 import { useText, type Text } from "../../text/index.js";
 
@@ -51,6 +51,7 @@ export function Quality({
           </Slot>
         ),
       })}
+      <Dot kind="ink" />
       <Menu
         portal
         open={open}

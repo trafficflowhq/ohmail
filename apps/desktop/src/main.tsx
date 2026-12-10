@@ -42,7 +42,7 @@ import { configureSchemeTransitions } from "./scheme-platform.js";
 import { startLeaveSave, startUpdateCadence } from "./update-cadence.js";
 import { DesktopBootStatus, DesktopGate } from "./DesktopGate.js";
 import { DOOR_COPY } from "./door-copy.js";
-import { errorSentence, GateBoundary } from "./GateBoundary.js";
+import { desktopRootErrors, GateBoundary } from "./GateBoundary.js";
 import { GateNotice } from "./GateNotice.js";
 import { installOfflineGuard } from "./offline-guard.js";
 import { claimCalendarFile, onCalendarFile, reportRenderedLinksToShell, reportUiVitals, reportWindowReady, watchWindowCanvas } from "./native.js";
@@ -104,10 +104,10 @@ setUiVitalsSink((report) => {
 const initialStatus = bridgeAvailable() ? connectLocalEngine() : undefined;
 
 /** Word the boot failure inside the locale provider. */
-function BootFailure({ error }: { error: unknown }) {
+function BootFailure() {
   return (
     <GateNotice
-      reason={errorSentence(error)}
+      reason={DOOR_COPY.gateReload}
       actionLabel={DOOR_COPY.reload}
       onAction={() => location.reload()}
     />
@@ -226,9 +226,9 @@ if (!root) throw new Error("ohmail Desktop: #root is missing from index.html");
  * only on FAILURE — the success path never calls this twice, so the gate mounts once and
  * keeps its state.
  */
-const reactRoot = createRoot(root);
+const reactRoot = createRoot(root, desktopRootErrors);
 
-const paint = (bootFailure: unknown): void =>
+const paint = (bootFailed: boolean): void =>
   reactRoot.render(
     <StrictMode>
       {/* THE LANGUAGE, wired by hand for the reason every provider here is: there is no Next.
@@ -256,8 +256,8 @@ const paint = (bootFailure: unknown): void =>
                   client engine. `GateBoundary.tsx` has the released build that went white for want
                   of it. */}
               <GateBoundary>
-                {bootFailure !== null ? (
-                  <BootFailure error={bootFailure} />
+                {bootFailed ? (
+                  <BootFailure />
                 ) : (
                   <DesktopBootStatus.Provider value={initialStatus}>
                     <DesktopGate />
@@ -271,11 +271,11 @@ const paint = (bootFailure: unknown): void =>
     </StrictMode>,
   );
 
-paint(null);
+paint(false);
 void initialStatus?.then(
-  (status) => console.info(`ohmail: local engine — ${status.state}`),
-  (failure: unknown) => {
-    console.warn(`ohmail: no local engine — ${String(failure)}`);
-    paint(failure ?? new Error(""));
+  () => console.info("ohmail: the local engine answered"),
+  () => {
+    console.warn("ohmail: no local engine");
+    paint(true);
   },
 );

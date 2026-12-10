@@ -123,7 +123,7 @@ describe("the review", () => {
     expect(o.done).toHaveBeenCalledTimes(1);
   });
 
-  it("a refused press keeps every tick, says the server's own sentence, and the retry is a new press", async () => {
+  it("a refused press keeps every tick, shows a localised error, and the retry is a new press", async () => {
     const said = "The rules could not be written.";
     const confirm = vi
       .fn()
@@ -133,13 +133,30 @@ describe("the review", () => {
     await settle();
     fireEvent.click(screen.getByRole("button", { name: /Let 2/ }));
     await settle();
-    expect(screen.getByText(said)).toBeTruthy();
+    expect(screen.queryByText(said)).toBeNull();
+    expect(screen.getByText(S.errorGeneric)).toBeTruthy();
     expect(ticks()).toEqual([true, false, true]);
     fireEvent.click(screen.getByRole("button", { name: /Let 2/ }));
     await settle();
     const [first, second] = confirm.mock.calls as [string[], { idempotencyKey: string }][];
     expect(second![0]).toEqual(first![0]);
     expect(second![1].idempotencyKey).not.toBe(first![1].idempotencyKey);
+  });
+
+  it("shows a connection error when the review cannot reach the server", async () => {
+    const detail = "Private connection detail";
+    draw(
+      {
+        read: async () => {
+          throw { status: 0, message: detail };
+        },
+        confirm: vi.fn(),
+      },
+      offer(),
+    );
+    await settle();
+    expect(screen.queryByText(detail)).toBeNull();
+    expect(screen.getByText("The review could not reach the server.")).toBeTruthy();
   });
 
   it("with nobody to decide about, an offer hands the stage back; opened from Settings, it says so", async () => {
