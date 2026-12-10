@@ -1618,6 +1618,7 @@ test/consent-stamps-the-baseline-census.test.ts	source-text	reads source as text
 test/contributor-route.test.ts	data	reads data files (md, yml)	none	unassigned	
 test/demo-domain-census.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	
 test/desktop-cfg-gated-preconditions.test.ts	source-text	reads source as text (rs)	layer 5	unassigned	
+test/desktop-cloud-catch-up.test.ts	data	through apps/sidecar/test/_datadir.ts: reads the migrations and a data folder it made	none	desktop-engine	
 test/desktop-egress-disclosed.test.ts	data	reads data files (json, md, xml)	none	unassigned	
 test/desktop-first-party-urls.test.ts	source-text	reads source as text (rs)	layer 5	unassigned	
 test/desktop-launch-check.test.ts	source-text	reads source as text (ts)	layer 5	unassigned	

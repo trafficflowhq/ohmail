@@ -2102,7 +2102,14 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         }
       }
       // A PARTIAL ECHO still drains: the decide's rules are in it, the held mail's moves are not.
-      if (outcome.changes.length > 0 && outcome.partialEcho !== true) {
+      if (outcome.copyEcho !== undefined) {
+        // The copy watermark proves the authoritative feed reached this write. If the
+        // person made a later change, an old prediction must leave with its echo.
+        this.awaitingEcho.set(p.id, { epoch: epochAtConfirm, m: p.mutation, shadow: false, copyEcho: outcome.copyEcho });
+        echoPending = true;
+        if (opts.deferReconcile) opts.onReconcileDeferred?.("background");
+        else void this.syncFresh().catch(() => { /* The next scheduled drain can carry the echo. */ });
+      } else if (outcome.changes.length > 0 && outcome.partialEcho !== true) {
         // The echo is the whole answer.
       } else if (p.mutation.kind === "mail_send") {
         /**

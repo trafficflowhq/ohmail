@@ -128,7 +128,7 @@ export function useMailRailFoot(): RailFootModel {
     host.reads.copyAge !== NONE &&
     freshness.state === "stale" &&
     (state.key === "stale" || state.key === "catchingUp");
-  const syncing = engineSyncing || desktopCatchUp;
+  const syncing = engineSyncing || desktopCatchUp || state.quietPull === true;
   /* Its key, as the shipped shell bound it: listed always, resting where pulling is not offered or one is out. */
   const keys = useText("shortcuts");
   useKeyBindings(

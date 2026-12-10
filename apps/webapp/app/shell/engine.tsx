@@ -665,7 +665,11 @@ export function EngineProvider({
       // The strip's moving marks, and nothing else, read this — see `drain-mark.ts` for why it
       // is a store rather than a field on the status this component holds.
       onDraining: markDrain,
-      ...(syncsWhileHidden() ? { visibility: null, online: null } : {}),
+      ...(syncsWhileHidden() ? {
+        visibility: null,
+        online: null,
+        foregroundPollDelay: (steady: number) => engine.copyCatchingUp?.() ? Math.min(steady, 2_000) : steady,
+      } : {}),
       wake: stream === null ? null : () => openWake?.() ?? null,
       waitForWake: async () => {
         openWake = await stream;

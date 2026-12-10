@@ -34,6 +34,7 @@ export interface OhboxBeside {
     screenerCandidate: boolean;
     /** How many letters arrived and were filed elsewhere, for the empty Ohbox's sentence. */
     arrived: number;
+    quietPull?: boolean;
   };
   doorbell: { count: number; settled: boolean };
   notOrganizing: NotOrganizingYet | null;

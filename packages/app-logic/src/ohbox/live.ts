@@ -118,7 +118,12 @@ export interface OhboxLive {
   readonly tags: TagDTO[];
   readonly toggleTag: ListVerbs["toggleTag"];
   readonly bulkToggleTag: ListVerbs["bulkToggleTag"];
-  readonly mail: { mailboxes: number | null; screenerCandidate: boolean; arrived: number };
+  readonly mail: {
+    mailboxes: number | null;
+    screenerCandidate: boolean;
+    arrived: number;
+    quietPull?: boolean;
+  };
   readonly notOrganizing: NotOrganizingYet | null;
   readonly sentLabelOf: (m: EngineMessage) => { label: string } | null;
   /** The Ohbox is on screen as its own answer: rows in it, or the mail state settled (an empty Ohbox that is so). */
@@ -315,6 +320,7 @@ export function useOhboxLive(
       mailboxes: facts === null ? null : facts.length,
       screenerCandidate: mail.screenerCandidate,
       arrived: mail.count,
+      quietPull: mail.quietPull,
     },
     notOrganizing,
     sentLabelOf,
