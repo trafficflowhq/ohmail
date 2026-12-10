@@ -94,7 +94,7 @@ describe("the changes-that-did-not-land strip", () => {
   it("counts what was abandoned and lists each one behind a disclosure", () => {
     const rows = mkAbandoned([
       { id: "a", kind: "mail_send", message: "internal error", code: "internal", status: 500 },
-      { id: "b", kind: "move", message: "that folder is gone", code: "not_found", status: 404 },
+      { id: "b", kind: "move", message: "That folder is read-only.", code: "conflict", status: 409 },
     ]);
     expect(unsavedTitle(words, rows.length, 0)).toBe("2 changes could not be saved");
     const closed = render(rows, {}, false);
@@ -111,12 +111,12 @@ describe("the changes-that-did-not-land strip", () => {
 
   it("quotes a server sentence a person can act on, and refuses to quote one they cannot", () => {
     const el = render(mkAbandoned([
-      { id: "a", kind: "move", message: "that folder is gone", code: "not_found", status: 404 },
+      { id: "a", kind: "move", message: "That folder is read-only.", code: "conflict", status: 409 },
       { id: "b", kind: "mail_send", message: "internal error", code: "internal", status: 500 },
     ]));
 
     // A real refusal is passed through verbatim — the code that made the decision wrote it.
-    expect(el.textContent).toContain("that folder is gone");
+    expect(el.textContent).toContain("That folder is read-only.");
     // An unhandled fault is NOT. Putting the words "internal error" in front of a person is the
     // app quoting itself; this says what is actually known instead.
     expect(el.textContent).not.toContain("internal error");

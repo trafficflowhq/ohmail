@@ -1,6 +1,12 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
+
+/** The native network reading for a shell running in a WebView. */
+export const NetworkContext = createContext<{
+  read(): boolean;
+  subscribe(changed: () => void): () => void;
+} | null>(null);
 
 /**
  * The browser's own offline fact. `navigator.onLine === false` is the one trustworthy reading —
@@ -27,5 +33,10 @@ export function browserOnlineNow(): boolean {
 }
 
 export function useBrowserOnline(): boolean {
-  return useSyncExternalStore(subscribeBrowserNetwork, browserOnlineNow, () => true);
+  const network = useContext(NetworkContext);
+  return useSyncExternalStore(
+    network?.subscribe ?? subscribeBrowserNetwork,
+    network?.read ?? browserOnlineNow,
+    () => true,
+  );
 }

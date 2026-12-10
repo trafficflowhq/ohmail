@@ -1,0 +1,275 @@
+/** @vitest-environment jsdom */
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  MemoryMirrorStore,
+  MutationRejectedError,
+  OhmailEngine,
+  OUTBOX_ABANDONED_TYPE,
+  OUTBOX_TYPE,
+  waterlineIdOf,
+} from "@ohmail/client-engine";
+import { DEMO_NOW, FixturesAdapter } from "@ohmail/testing/adapter";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import frameEn from "../../../../packages/app/messages/frame.en.json" with { type: "json" };
+import writeEn from "../../../../packages/app/messages/write.en.json" with { type: "json" };
+import { Frame } from "../../../../packages/app/src/frame/Frame.js";
+import { MailGround } from "../../../../packages/app/src/mail/index.js";
+import { TextProvider } from "../../../../packages/app/src/text/index.js";
+import { WORDS } from "../../../../packages/app/test/reader/support/mail.js";
+import { fakeHost } from "../../../../packages/app/test/support/fake-host.js";
+import { fakeAddress } from "../../../../packages/app/test/support/fake-window.js";
+
+const move = { kind: "move", messageId: "giulia", folder: "ohmail/News" } as const;
+const flags = { kind: "mark_seen", messageIds: ["petra"], unread: false } as const;
+const busy = () => new MutationRejectedError("The server is busy.", { status: 503, retryable: true });
+const cardAction = () => screen.queryByRole("button", { name: /^(Show|Review changes)$/i });
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+  Element.prototype.animate ??= () => ({ cancel() {} }) as unknown as Animation;
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+async function setup(
+  housekeeping = false,
+  seed?: (store: MemoryMirrorStore, now: number) => Promise<void>,
+  initialRefusal?: MutationRejectedError,
+) {
+  let now = DEMO_NOW.getTime();
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  const adapter = new FixturesAdapter();
+  const store = new MemoryMirrorStore();
+  if (housekeeping) {
+    await store.commitLocal(
+      [
+        {
+          type: OUTBOX_TYPE,
+          id: "dismiss",
+          entity: {
+            v: 3,
+            id: "dismiss",
+            key: "dismiss",
+            n: 0,
+            at: now,
+            mutation: { kind: "folder_op_dismiss", folderId: "folder" },
+          },
+        },
+      ],
+      [],
+    );
+  }
+  await seed?.(store, now);
+  const mutate = vi.spyOn(adapter, "mutate");
+  if (initialRefusal) mutate.mockRejectedValue(initialRefusal);
+  if (housekeeping) mutate.mockRejectedValueOnce(busy());
+  const engine = new OhmailEngine({ adapter, store, now: () => new Date(now) });
+  await engine.start();
+  const { host } = fakeHost({
+    engine,
+    service: "self",
+    scope: "account",
+    address: fakeAddress("#/ohbox"),
+    above: MailGround,
+    places: {
+      ohbox: { id: "ohbox", body: "ohbox", rail: null, panes: { kind: "wide", Wide: () => null } },
+    },
+  });
+  render(
+    <TextProvider locale="en" messages={{ ...WORDS.en, ...frameEn, ...writeEn }} timeZone="UTC">
+      <Frame host={host} />
+    </TextProvider>,
+  );
+  return {
+    engine,
+    mutate,
+    store,
+    advance: (ms: number) => {
+      now += ms;
+    },
+  };
+}
+
+it("keeps a batch of read flags and housekeeping out of the sidebar card", async () => {
+  const { engine, mutate, advance } = await setup(true);
+  mutate.mockRejectedValue(busy());
+  await act(async () => {
+    await engine.mutate({ ...flags, messageIds: [...flags.messageIds] });
+    await engine.mutate({ kind: "feed_mark_seen", messageIds: ["giulia"] });
+  });
+  advance(12 * 60_000);
+  await act(async () => engine.syncOnce());
+  expect(engine.pendingMutations().some((change) => change.mutation.kind === "mark_seen")).toBe(true);
+  expect(cardAction()).toBeNull();
+});
+
+it("retries a transient move silently after backoff and clears it under the same key", async () => {
+  const { engine, mutate, advance } = await setup();
+  mutate.mockRejectedValueOnce(busy());
+  await act(async () => {
+    await engine.mutate(move);
+  });
+  await act(async () => engine.syncOnce());
+  expect(mutate).toHaveBeenCalledTimes(1);
+  expect(engine.pendingMutations()).toHaveLength(1);
+  expect(cardAction()).toBeNull();
+
+  advance(60_000);
+  await act(async () => engine.syncOnce());
+  expect(mutate).toHaveBeenCalledTimes(2);
+  expect(mutate.mock.calls[1]?.[1].idempotencyKey).toBe(mutate.mock.calls[0]?.[1].idempotencyKey);
+  expect(engine.pendingMutations()).toHaveLength(0);
+  expect(engine.abandoned()).toHaveLength(0);
+  expect(cardAction()).toBeNull();
+});
+
+it("names a permanent move refusal and opens the action for that change", async () => {
+  const { engine, mutate } = await setup();
+  mutate.mockRejectedValueOnce(
+    new MutationRejectedError("You cannot move mail to this folder.", {
+      status: 403,
+      code: "forbidden",
+      retryable: false,
+    }),
+  );
+  await act(async () => engine.mutate(move));
+  expect(screen.getByRole("status").textContent).toContain("A message could not be moved");
+  expect(within(screen.getByRole("status")).getAllByRole("button")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText("You cannot move mail to this folder.")).toBeTruthy();
+  expect(dialog.getByRole("button", { name: frameEn.sync.unsavedDiscard })).toBeTruthy();
+  expect(dialog.queryByRole("button", { name: frameEn.sync.unsavedRetry })).toBeNull();
+});
+
+it("hides pending explicit changes while the device is offline", async () => {
+  const { engine, mutate, advance } = await setup();
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  act(() => window.dispatchEvent(new Event("offline")));
+  mutate.mockRejectedValue(
+    new MutationRejectedError("Connection lost.", { code: "network", retryable: true }),
+  );
+  await act(async () => engine.mutate(move));
+  advance(30 * 60_000);
+  await act(async () => engine.syncOnce());
+  expect(engine.pendingMutations()).toHaveLength(1);
+  expect(cardAction()).toBeNull();
+});
+
+it("names a move only after it has been waiting online beyond normal retries", async () => {
+  const { engine, mutate, advance } = await setup();
+  mutate.mockRejectedValue(busy());
+  await act(async () => engine.mutate(move));
+  advance(9 * 60_000);
+  await act(async () => engine.syncOnce());
+  expect(cardAction()).toBeNull();
+  advance(2 * 60_000);
+  await act(async () => engine.syncOnce());
+  expect(screen.getByRole("status").textContent).toContain("A message is still waiting to be moved");
+  expect(screen.getByRole("button", { name: "Review changes" })).toBeTruthy();
+});
+
+it("retires a queued change when the server says the message is gone", async () => {
+  const { engine, mutate } = await setup();
+  mutate.mockRejectedValueOnce(busy());
+  await act(async () => engine.mutate(move));
+  mutate.mockRejectedValueOnce(
+    new MutationRejectedError("message not found", {
+      status: 404,
+      code: "not_found",
+      retryable: false,
+    }),
+  );
+  let status: string | undefined;
+  await act(async () => {
+    status = (await engine.flushPending())[0]?.status;
+  });
+  expect(engine.pendingMutations()).toHaveLength(0);
+  expect(engine.abandoned()).toHaveLength(0);
+  expect(cardAction()).toBeNull();
+  expect(status).toBe("superseded");
+});
+
+it("saves a feed's view position locally even when no request could go through", async () => {
+  const { engine, mutate, store } = await setup();
+  mutate.mockRejectedValue(busy());
+  await act(async () =>
+    engine.mutate({
+      kind: "feed_mark_seen",
+      view: "reads",
+      upToId: "f1",
+      messageIds: [],
+    }),
+  );
+  expect(mutate).not.toHaveBeenCalled();
+  expect(store.get("view_meta", waterlineIdOf("reads"))).toMatchObject({ newestSeenId: "f1" });
+  expect(store.entries(OUTBOX_TYPE)).toHaveLength(0);
+});
+
+const missingScreener = () =>
+  new MutationRejectedError("screener item not found", { status: 404, code: "not_found" });
+
+function seedScreener(type: string, lastError?: MutationRejectedError) {
+  return (store: MemoryMirrorStore, at: number) => store.commitLocal(
+    ["one", "two", "three", "four"].map((id, n) => ({
+      type,
+      id,
+      entity: {
+        v: 3, id, key: id, n, at,
+        mutation: { kind: "screener_decide", senderId: id, decision: "yes" },
+        ...(lastError ? { lastError: { message: lastError.message, code: lastError.code, status: lastError.status } } : {}),
+      },
+    })),
+    [],
+  );
+}
+
+it("clears four queued Screener decisions whose items are gone without showing a card", async () => {
+  const logged = vi.spyOn(console, "info").mockImplementation(() => {});
+  const { engine, store, mutate } = await setup(false, seedScreener(OUTBOX_TYPE), missingScreener());
+  expect(mutate).toHaveBeenCalledTimes(4);
+  expect(engine.pendingMutations()).toHaveLength(0);
+  expect(store.entries(OUTBOX_TYPE)).toHaveLength(0);
+  expect(cardAction()).toBeNull();
+  expect(store.entries(OUTBOX_ABANDONED_TYPE)).toHaveLength(0);
+  const counters = logged.mock.calls.filter(([label]) => label === "ohmail: obsolete_outbox_changes");
+  expect(counters).toEqual(Array.from({ length: 4 }, () => ["ohmail: obsolete_outbox_changes", 1]));
+});
+
+it("clears old not-found refusal records on startup without ever showing them", async () => {
+  const { engine, store, mutate } = await setup(false, seedScreener(OUTBOX_ABANDONED_TYPE, missingScreener()));
+  expect(mutate).not.toHaveBeenCalled();
+  expect(cardAction()).toBeNull();
+  expect(engine.abandoned()).toHaveLength(0);
+  expect(store.entries(OUTBOX_ABANDONED_TYPE)).toHaveLength(0);
+});
+
+it("groups identical lasting move failures and discards them all in one press", async () => {
+  const { engine, store, mutate } = await setup();
+  mutate.mockRejectedValue(new MutationRejectedError("You cannot move mail to this folder.", {
+    status: 403, code: "forbidden", retryable: false,
+  }));
+  await act(async () => {
+    await engine.mutate(move);
+    await engine.mutate({ ...move, messageId: "petra" });
+  });
+  expect(engine.abandoned()).toHaveLength(2);
+  expect(screen.getAllByRole("status")).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  const dialog = within(screen.getByRole("dialog"));
+  const discard = dialog.getByRole("button", { name: "Discard all" });
+  const writes = vi.spyOn(store, "commitLocal");
+  expect(dialog.getAllByRole("listitem")).toHaveLength(1);
+  expect(dialog.getByText(/2 changes met the same problem/)).toBeTruthy();
+  await act(async () => { fireEvent.click(discard); });
+  expect(writes).toHaveBeenCalledTimes(1);
+  expect(writes.mock.calls[0]?.[1].filter(({ type }) => type === OUTBOX_ABANDONED_TYPE)).toHaveLength(2);
+  expect(engine.abandoned()).toHaveLength(0);
+  expect(store.entries(OUTBOX_ABANDONED_TYPE)).toHaveLength(0);
+  expect(cardAction()).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

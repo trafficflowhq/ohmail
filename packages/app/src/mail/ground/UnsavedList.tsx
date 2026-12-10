@@ -1,26 +1,10 @@
 "use client";
 
-/**
- * THE CHANGES THAT DID NOT GO THROUGH, LISTED: what the `unsaved` notice's "Show them" opens, over the app, in the
- * kit's dialog with a list (`Dialog`, one `WaitRow` a change). Each row says what the person was doing, why it did
- * not go through (the server's own sentence where it gave one a person can use, else that it gave none; a change
- * still waiting: why, from its own last attempt), and its two answers: Try again (re-queued under its ORIGINAL key, so
- * an attempt that committed and lost its answer replays rather than doing the thing twice) and Discard (a queued
- * change is withdrawn by its key: a withdrawn draft delete is never sent, and the draft stays). No Try again on a
- * change a newer one to the same thing has since replaced, nor on a refusal the record keeps. One row, one decision:
- * no "retry all". What a retry came to is said in its row, and where the retry took its row away (a send that may
- * already have left: "check your Sent folder") it is said over the answers, as long as the list stands.
- *
- * Moved in behaviour from the web shell's `UnsavedChangesList` (`apps/webapp/app/shell/UnsavedChanges.tsx`), drawn
- * with the kit's parts. The pure half (`UnsavedListOf`) takes the rows and the answers; `UnsavedList` binds them to
- * the engine the ground stands over, and is the list's ONE MOUNT: the composer's mount draws it inside the release
- * of a confirmed Send + Done (`WritingMount`), so a retry the account confirms files its source; the notice's "Show
- * them" opens it through `useShowUnsaved()`, which reaches every piece and pane under it.
- */
-import { createContext, useContext, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+/** The pending changes card and the review dialog share the same outbox rows. */
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AbandonedMutation, MutationResult, QueuedChange } from "@ohmail/client-engine";
 import { Dialog, WaitRow } from "@ohmail/ui/base";
-import { useAbandoned, useEngine } from "@ohmail/app-logic/engine";
+import { isMissingOutboxTarget, useChangesNeedingAttention, useEngine } from "@ohmail/app-logic/engine";
 import { copyRefused } from "@ohmail/app-logic/mail-state/mail-state";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { pressVerdict } from "@ohmail/app-logic/press";
@@ -95,6 +79,7 @@ export interface UnsavedListProps {
   readonly held?: string;
   readonly onRetry: (id: string) => Promise<MutationResult>;
   readonly onDiscard: (id: string) => Promise<void>;
+  readonly onDiscardMany?: (ids: readonly string[]) => Promise<void>;
   readonly onRetryQueued: (id: string) => Promise<MutationResult | null>;
   /** Withdraws by the verb's key, the engine's handle for a queued verb. */
   readonly onDiscardQueued: (key: string) => Promise<void>;
@@ -102,135 +87,161 @@ export interface UnsavedListProps {
   readonly release?: ((outcome: MutationResult) => void) | null;
 }
 
-/** The pure half: the rows and their answers in, the kit's dialog out. */
-export function UnsavedListOf(props: UnsavedListProps) {
-  const { abandoned, queued } = props;
-  const t = useText("sync") as Translate;
-  const drafts = useText("drafts");
+type ReviewRow = {
+  readonly id: string;
+  readonly queuedKey?: string;
+  readonly what: string;
+  readonly why: string;
+  readonly retryable: boolean;
+};
+
+function groupRows(rows: readonly ReviewRow[]): ReviewRow[][] {
+  const groups = new Map<string, ReviewRow[]>();
+  for (const row of rows) {
+    const key = JSON.stringify([row.what, row.why, row.retryable, row.queuedKey !== undefined]);
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  }
+  return [...groups.values()];
+}
+
+function useReviewActions(props: UnsavedListProps, t: Translate) {
   const actionLocked = useRef(false);
   const [busy, setBusy] = useState<{ id: string; act: Answer } | null>(null);
-  /** The last press's own sentence, where it had one, by the row it was about. */
   const [said, setSaid] = useState<Said | null>(null);
+  const run = useStableCallback(async (id: string, act: Answer, press: () => Promise<Said | null>) => {
+    if (actionLocked.current) return;
+    actionLocked.current = true;
+    setBusy({ id, act });
+    try {
+      setSaid(await press());
+    } finally {
+      actionLocked.current = false;
+      setBusy(null);
+    }
+  });
 
-  // Lock before React renders the busy button, so two presses in one batch cannot both start.
-  const run = useStableCallback(
-    async (id: string, act: Answer, press: () => Promise<Said | null | undefined>) => {
-      if (actionLocked.current) return;
-      actionLocked.current = true;
-      setBusy({ id, act });
-      try {
-        const next = await press();
-        if (next !== undefined) setSaid(next);
-      } finally {
-        actionLocked.current = false;
-        setBusy(null);
-      }
-    },
-  );
-  const retry = (id: string) =>
-    run(id, "retry", async () => {
-      const outcome = await props.onRetry(id);
-      if (outcome.status === "confirmed" && outcome.andDone !== undefined) props.release?.(outcome);
-      /* A send whose key had already gone is answered from that delivery: said, never sent again. */
-      if (outcome.status === "confirmed" && outcome.firstSend !== undefined)
-        return { id, message: t("unsavedSendAlreadyWent") };
-      const e = outcome.error ?? null;
-      return e === null ? null : { id, message: e.message };
-    });
-  const retryQueued = (id: string) =>
-    run(id, "retry", async () => {
-      const outcome = await props.onRetryQueued(id);
-      /* The one reading of a result: only a refusal has a sentence for its row. */
-      const verdict = outcome === null ? null : pressVerdict(outcome);
-      return verdict?.kind === "refused" ? { id, message: verdict.refusal?.message ?? "" } : null;
-    });
-  const sentence = (message: string) => message || t("unsavedNoReason");
-
-  const listed = abandoned.length + queued.length;
-  const rowGone =
-    said !== null && !abandoned.some((m) => m.id === said.id) && !queued.some((m) => m.id === said.id);
-  const close = () => {
-    setSaid(null);
-    props.onClose();
+  const retry = async (row: ReviewRow): Promise<Said | null> => {
+    const outcome =
+      row.queuedKey === undefined ? await props.onRetry(row.id) : await props.onRetryQueued(row.id);
+    if (outcome === null || isMissingOutboxTarget(outcome.error)) return null;
+    if (row.queuedKey !== undefined && pressVerdict(outcome).kind !== "refused") return null;
+    if (row.queuedKey === undefined && outcome.status === "confirmed") {
+      if (outcome.andDone !== undefined) props.release?.(outcome);
+      if (outcome.firstSend !== undefined) return { id: row.id, message: t("unsavedSendAlreadyWent") };
+    }
+    return outcome.error ? { id: row.id, message: outcome.error.message } : null;
   };
+  const discard = async (rows: readonly ReviewRow[]): Promise<null> => {
+    const abandoned = rows.filter((row) => row.queuedKey === undefined).map((row) => row.id);
+    if (abandoned.length > 1 && props.onDiscardMany) await props.onDiscardMany(abandoned);
+    else for (const id of abandoned) await props.onDiscard(id);
+    for (const row of rows) {
+      if (row.queuedKey !== undefined) await props.onDiscardQueued(row.queuedKey);
+    }
+    return null;
+  };
+  return { busy, said, setSaid, run, retry, discard };
+}
+
+/** The pure half: the rows and their answers in, the kit's dialog out. */
+export function UnsavedListOf(props: UnsavedListProps) {
+  const t = useText("sync") as Translate;
+  const drafts = useText("drafts");
+  const { busy, said, setSaid, run, retry, discard } = useReviewActions(props, t);
+  const sentence = (message: string) => message || t("unsavedNoReason");
+  const rows: ReviewRow[] = [
+    ...props.abandoned
+      .filter((m) => !isMissingOutboxTarget(m.error))
+      .map((m) => ({
+        id: m.id,
+        what: whatOf(t, m.mutation.kind),
+        why: m.superseded
+          ? t("unsavedSuperseded")
+          : opaque(m.error)
+            ? t("unsavedNoReason")
+            : m.error.code === "discard_unsupported"
+              ? drafts("discardUnsupported")
+              : m.mutation.kind === "move" && m.error.code === "forbidden"
+                ? t("unsavedMoveForbidden")
+                : m.error.message,
+        retryable: m.retryable,
+      })),
+    ...props.queued
+      .filter((m) => !isMissingOutboxTarget(m.error))
+      .map((m) => ({
+        id: m.id,
+        queuedKey: m.key,
+        what: whatOf(t, m.mutation.kind),
+        why: queuedWhy(m, t, props.held),
+        retryable: true,
+      })),
+  ];
+  const rowGone = said !== null && !rows.some((row) => row.id === said.id);
+  const discardAll = "discard-all";
+
   return (
     <Dialog
-      open={props.open && (listed > 0 || said !== null)}
-      onClose={close}
+      open={props.open && (rows.length > 0 || said !== null)}
+      onClose={() => {
+        setSaid(null);
+        props.onClose();
+      }}
       title={props.title}
       list
       keysOn="cancel"
       cancel={{ label: t("unsavedHide") }}
+      confirm={
+        rows.length > 1
+          ? {
+              label: t("unsavedDiscardAll"),
+              onPress: () => void run(discardAll, "discard", () => discard(rows)),
+              disabled: busy !== null,
+            }
+          : undefined
+      }
       said={rowGone ? { line: sentence(said.message), refused: true } : undefined}
     >
-      {abandoned.map((m) => (
-        <WaitRow
-          key={m.id}
-          what={whatOf(t, m.mutation.kind)}
-          why={
-            said?.id === m.id
-              ? sentence(said.message)
-              : m.superseded
-                ? t("unsavedSuperseded")
-                : opaque(m.error)
-                  ? t("unsavedNoReason")
-                  : m.error.code === "discard_unsupported"
-                    ? drafts("discardUnsupported")
-                    : m.error.message
-          }
-          refused
-          acts={[
-            /* No Try again once a newer change to the same thing was saved, nor on a refusal the record keeps. */
-            ...(m.retryable
-              ? [
-                  {
-                    label: t("unsavedRetry"),
-                    onPress: () => void retry(m.id),
-                    busy: busy?.id === m.id && busy.act === "retry",
-                  },
-                ]
-              : []),
-            {
-              label: t("unsavedDiscard"),
-              onPress: () => void run(m.id, "discard", () => props.onDiscard(m.id).then(() => undefined)),
-              busy: busy?.id === m.id && busy.act === "discard",
-            },
-          ]}
-        />
-      ))}
-      {queued.map((m) => (
-        <WaitRow
-          key={m.id}
-          what={whatOf(t, m.mutation.kind)}
-          why={said?.id === m.id ? sentence(said.message) : queuedWhy(m, t, props.held)}
-          acts={[
-            {
-              label: t("unsavedRetry"),
-              onPress: () => void retryQueued(m.id),
-              busy: busy?.id === m.id && busy.act === "retry",
-            },
-            {
-              label: t("unsavedDiscard"),
-              onPress: () =>
-                void run(m.id, "discard", () => props.onDiscardQueued(m.key).then(() => undefined)),
-              busy: busy?.id === m.id && busy.act === "discard",
-            },
-          ]}
-        />
-      ))}
+      {groupRows(rows).map((group) => {
+        const first = group[0]!;
+        const answer = group.find((row) => row.id === said?.id);
+        const why = answer
+          ? sentence(said!.message)
+          : group.length === 1
+            ? first.why
+            : t("unsavedGroupReason", { count: group.length, reason: first.why });
+        return (
+          <WaitRow
+            key={first.id}
+            what={first.what}
+            why={why}
+            refused={first.queuedKey === undefined}
+            acts={[
+              ...(first.retryable
+                ? [
+                    {
+                      label: t("unsavedRetry"),
+                      onPress: () =>
+                        void run(first.id, "retry", async () => {
+                          let result: Said | null = null;
+                          for (const row of group) result = (await retry(row)) ?? result;
+                          return result;
+                        }),
+                      busy: busy?.id === first.id && busy.act === "retry",
+                    },
+                  ]
+                : []),
+              {
+                label: t("unsavedDiscard"),
+                onPress: () => void run(first.id, "discard", () => discard(group)),
+                busy: busy?.act === "discard" && (busy.id === first.id || busy.id === discardAll),
+              },
+            ]}
+          />
+        );
+      })}
     </Dialog>
-  );
-}
-
-const NO_QUEUED: readonly QueuedChange[] = [];
-
-/** The changes this browser holds that have not gone through yet, from the engine's own selector. */
-export function useQueued(): readonly QueuedChange[] {
-  const engine = useEngine();
-  return useSyncExternalStore(
-    (cb) => engine.subscribe(cb),
-    () => engine.queuedChanges(),
-    () => NO_QUEUED,
   );
 }
 
@@ -241,15 +252,17 @@ export function unsavedTitle(t: Translate, abandoned: number, queued: number): s
   return queued > 0 ? t("sync.unsavedPendingCount", { count: queued }) : null;
 }
 
-/** "Show them": opens the list. Null until the list's mount stands above. */
-const ShowUnsavedContext = createContext<(() => void) | null>(null);
+const UnsavedContext = createContext<{
+  title: string | null;
+  line?: string;
+  failed: boolean;
+  show: () => void;
+} | null>(null);
 
-/** The press that opens the list of the changes that did not go through, for the notice that offers it. */
-export function useShowUnsaved(): () => void {
-  const show = useContext(ShowUnsavedContext);
-  if (show === null)
-    throw new Error("useShowUnsaved: no list of the changes that did not go through is mounted above");
-  return show;
+export function useUnsavedChanges() {
+  const changes = useContext(UnsavedContext);
+  if (changes === null) throw new Error("The pending changes list is not mounted.");
+  return changes;
 }
 
 /** The list's one mount, over the engine the ground stands over: what stands under it may open it. */
@@ -257,34 +270,45 @@ export function UnsavedList({ children }: { readonly children: ReactNode }) {
   const [listed, setListed] = useState(false);
   const show = useStableCallback(() => setListed(true));
   const engine = useEngine();
-  const abandoned = useAbandoned();
-  const queued = useQueued();
+  const { abandoned, queued } = useChangesNeedingAttention();
   const { mailboxes } = useMailState();
   const tm = useText("mailboxes");
   const sync = useText("sync") as Translate;
   const release = useSendRelease();
-  /* Both of the title's keys are the sync words'. */
-  const title = unsavedTitle(
-    (key, values) => sync(key.slice("sync.".length), values),
-    abandoned.length,
-    queued.length,
-  );
+  const failed = abandoned.length > 0;
+  const change = abandoned[0] ?? queued[0];
+  const count = abandoned.length + queued.length;
+  const title =
+    change === undefined
+      ? null
+      : sync(failed ? "unsavedOneFailed" : "unsavedOneWaiting", { kind: change.mutation.kind });
+  const line = count > 1 ? sync("unsavedReviewMore", { count: count - 1 }) : undefined;
+  const notice = useMemo(() => ({ title, line, failed, show }), [title, line, failed, show]);
+  const dialogTitle =
+    count > 1 && (abandoned.length === 0 || queued.length === 0)
+      ? unsavedTitle(
+          (key, values) => sync(key.slice("sync.".length), values),
+          abandoned.length,
+          queued.length,
+        )
+      : title;
   return (
-    <ShowUnsavedContext.Provider value={show}>
+    <UnsavedContext.Provider value={notice}>
       {children}
       <UnsavedListOf
         open={listed}
         onClose={() => setListed(false)}
-        title={title ?? ""}
+        title={dialogTitle ?? ""}
         abandoned={abandoned}
         queued={queued}
         held={copyRefused(mailboxes) ? tm("desktopStateStoreRefused") : undefined}
         onRetry={(id) => engine.retryAbandoned(id)}
         onDiscard={(id) => discardUnsavedChange(engine, id)}
+        onDiscardMany={(ids) => engine.discardAbandonedMany(ids)}
         onRetryQueued={(id) => engine.retryQueued(id)}
         onDiscardQueued={(key) => engine.withdrawQueued(key).then(() => undefined)}
         release={release}
       />
-    </ShowUnsavedContext.Provider>
+    </UnsavedContext.Provider>
   );
 }

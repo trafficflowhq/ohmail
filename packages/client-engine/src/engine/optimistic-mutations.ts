@@ -12,7 +12,7 @@ import type {
   CreatedDraftRow, WithdrawSendAnswer,
 } from "../adapters/adapter.js";
 import {
-  keepsWrite, OUTBOX_WITHDRAWN_CODE, STAGING_UNREACHABLE_CODE, UPDATE_ANSWER_CODES, type UpdateAnswerCode,
+  isMissingOutboxTarget, keepsWrite, logObsoleteOutboxChanges, OUTBOX_WITHDRAWN_CODE, STAGING_UNREACHABLE_CODE, UPDATE_ANSWER_CODES, type UpdateAnswerCode,
 } from "../adapters/refusal-shape.js";
 import { outrankCoveringDomains } from "../address-rank.js";
 import { bytesBlob } from "../bytes-blob.js";
@@ -49,11 +49,12 @@ import {
   type AbandonedMutation, andDoneOf, byAtN, explicitRead, filingMutation, isCreatedRow, isPersistedOutboxEntry, NO_QUEUED,
   neverLifted, NO_WAITING, OUTBOX_ENTRY_VERSION, OUTBOX_EXPIRED_MESSAGE, type DraftDeliveryReceipt, outboxDraftDelivery, outboxEntryOf, pastCreateDedupe,
   type PersistedOutboxEntry, persistedWired, pressAgeOf, type QueuedChange, readLeftBy, retiresAbandoned,
-  supersedeKey, targetOf, type WaitingSend, WITHDRAW_UNCONFIRMED_SENTENCE, withdrawnResult, worseWithdraw,
+  OUTBOX_ATTENTION_DELAY_MS, quietOutboxChange, supersedeKey, targetOf, type WaitingSend, WITHDRAW_UNCONFIRMED_SENTENCE, withdrawnResult, worseWithdraw,
 } from "./outbox-record.js";
 
 interface MutateOptions {
   key?: string;
+  background?: true;
   andDone?: SendAndDonePlan;
   /** A press inherited after its original composer went away. */
   restored?: true;
@@ -77,6 +78,14 @@ interface DispatchOptions {
 }
 
 export abstract class EngineOptimisticMutations extends EngineAttachments {
+  protected readonly syncActivityListeners = new Set<() => void>();
+
+  protected notifySyncActivity(): void {
+    for (const listener of this.syncActivityListeners) listener();
+  }
+
+  private readonly discardingAbandoned = new Set<string>();
+  private checkedObsoleteRefusals: number | undefined;
   private composeKey: string | null = null;
   private composeReceipt = { press: 0, header: null as string | null };
 
@@ -271,7 +280,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       void Promise.resolve().then(() => {
         if (this.filingTurn === turn) this.filingTurn = null;
         for (const messageId of rowPinsBackNow(this.verbView, turn.rows, turn.filed)) {
-          void this.mutate({ kind: "triage_set", messageId, state: "none" }).catch(() => undefined);
+          void this.mutate({ kind: "triage_set", messageId, state: "none" }, { background: true }).catch(() => undefined);
         }
       });
     }
@@ -362,6 +371,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       ...(opts.onSettled ? { onSettled: opts.onSettled } : {}),
       ...(opts.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
       ...(opts.restored ? { restored: true } : {}),
+      ...(opts.background ? { background: true } : {}),
       ...(superseded.retired.length > 0 ? { retire: superseded.retired } : {}),
       ...(superseded.createAttempted ? { createAttempted: true } : {}),
       ...(superseded.createdRow !== undefined ? { createdRow: superseded.createdRow }
@@ -376,11 +386,21 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     if (awaitsHold) this.awaitingTurn.set(key, pending);
     // So does a read: a newer read or unread on its letters reaches it here (`readsTaken`).
     if (enriched.kind === "mark_seen" || enriched.kind === "feed_mark_seen") this.freshReads.add(pending);
+    // A feed visit with no flags to write only changes this device's view position.
+    const localView = enriched.kind === "feed_mark_seen" && enriched.messageIds?.length === 0
+      && effects.length > 0 && effects.every((effect) => effect.type === "view_meta")
+      // Preserve ordering with a previous visit for this feed already waiting to reach the wire.
+      && ![...this.freshReads, ...this.inFlight.values()].some((q) =>
+        q !== pending && q.mutation.kind === "feed_mark_seen"
+        && (q.mutation.view ?? "reads") === (enriched.view ?? "reads")
+        && (q.mutation.upToId !== undefined || q.mutation.line !== undefined))
+      ? effects : undefined;
     this.changesInFlight++;
     try {
       return await this.dispatchFresh(
         pending, superseded, settleMarks, opts, awaitsHold,
         enriched.kind === "screener_decide" ? enriched.unsubscribeIds : undefined,
+        localView,
       );
     } finally {
       if (this.awaitingTurn.get(key) === pending) this.awaitingTurn.delete(key);
@@ -392,7 +412,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   /** {@link mutateOnce} past the paint: the outbox write, then the wire. */
   protected async dispatchFresh(
     pending: PendingMutation, superseded: SupersedeEffect, settleMarks: () => void,
-    opts: MutateOptions, awaitsHold: boolean, unsubscribeIds?: readonly string[],
+    opts: MutateOptions, awaitsHold: boolean, unsubscribeIds?: readonly string[], localView?: readonly MutationEffect[],
   ): Promise<MutationResult> {
     const { id, key, mutation: enriched } = pending;
     // ONE TRANSACTION: the newer row in, the rows it supersedes out, and every abandoned record it
@@ -400,7 +420,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     // delete, and `commitReplacement` for why the marks may not be separate writes either.
     let commit: { persisted: boolean; marks: number };
     try {
-      commit = await this.commitReplacement(pending, superseded);
+      commit = await this.commitReplacement(pending, superseded, localView);
     } catch (err) {
       // A throw is a refusal too: what the supersession changed goes back, wire marks included.
       this.undoSupersede(superseded);
@@ -408,6 +428,17 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       throw err;
     }
     const persisted = commit.persisted;
+    if (localView !== undefined) {
+      if (!persisted) this.undoSupersede(superseded);
+      settleMarks();
+      this.overlays.delete(id);
+      this.overlayRev++;
+      this.notify();
+      return persisted ? { id, key, status: "confirmed", seq: null } : {
+        id, key, status: "rolled_back", seq: null,
+        error: new MutationRejectedError("this device could not save the view position", { code: "storage_refused" }),
+      };
+    }
     /**
      * NO WRITE, NO WIRE — and the rule counts EVERY row this verb replaces, not only whole ones.
      *
@@ -696,14 +727,19 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     const attempt = this.dispatch(p, opts);
     if (p.mutation.kind === "draft_save" && p.mutation.draftId === null) p.createAttempt = attempt;
     this.inFlight.set(p.id, p);
-    void attempt.then((result) => {
+    this.notifySyncActivity();
+    const ended = () => {
       this.inFlight.delete(p.id);
+      this.notifySyncActivity();
+    };
+    void attempt.then((result) => {
+      ended();
       if (result.status !== "queued" && p.onSettled) {
         const notify = p.onSettled;
         delete p.onSettled;
         try { notify(result, p.mutation); } catch { /* the attempt's receipt stands */ }
       }
-    }, () => this.inFlight.delete(p.id));
+    }, ended);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let timedOut = false;
     const raced = await Promise.race([
@@ -944,6 +980,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     const record: PersistedOutboxEntry = {
       v: 3, id: p.id, key: p.key, n: p.n, at: p.at, mutation: p.mutation,
       attempts,
+      ...(p.background ? { background: true } : {}),
       lastError: { message: reported.message, code: reported.code, status: reported.status },
       // A record whose create already went out unread keeps saying so: Try again on it, in this
       // session or the next, must not repeat a create the route cannot deduplicate.
@@ -1036,9 +1073,11 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     // {@link abandonedRows}.
     for (const row of this.abandonedRows()) {
       const e = row.entry;
+      if (isMissingOutboxTarget(e.lastError)) continue;
       out.push({
         id: e.id, key: e.key, mutation: e.mutation, at: e.at,
         attempts: e.attempts ?? OUTBOX_MAX_SERVER_FAILURES,
+        ...(e.background === true ? { background: true } : {}),
         error: e.lastError ?? { message: "the server did not accept this change", code: null, status: null },
         superseded: e.superseded === true,
         retryable: e.superseded !== true
@@ -1080,6 +1119,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
    */
 
   async retryAbandoned(id: string): Promise<MutationResult> {
+    if (this.discardingAbandoned.has(id)) return { id, key: id, status: "superseded", seq: null };
     const live = this.retrying.get(id);
     if (live !== undefined) return live;
     const run = this.retryAbandonedOnce(id);
@@ -1263,18 +1303,54 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
    * removing it from a surface while the verb it names is still queued on disk.
    */
   async discardAbandoned(id: string): Promise<void> {
+    await this.discardAbandonedMany([id]);
+  }
+
+  async discardAbandonedMany(ids: readonly string[]): Promise<void> {
+    const rows = new Set(this.abandonedRows().map((row) => row.id));
+    const selected = [...new Set(ids)].filter((id) =>
+      rows.has(id) && !this.retrying.has(id) && !this.discardingAbandoned.has(id));
+    if (selected.length === 0) return;
+    for (const id of selected) this.discardingAbandoned.add(id);
     try {
-      await this.store.commitLocal([], [
+      await this.store.commitLocal([], selected.flatMap((id) => [
         { type: OUTBOX_ABANDONED_TYPE, id },
         { type: OUTBOX_TYPE, id },
-      ]);
+      ]));
+      for (const id of selected) {
+        if (this.abandonedLocally.delete(id)) this.localRefusalRev++;
+      }
+      this.notify();
     } catch {
-      return; // nothing removed, nothing claimed — the row stands and says so.
+      // A refused write leaves the records available for another attempt.
+    } finally {
+      for (const id of selected) this.discardingAbandoned.delete(id);
     }
-    // AND THE SESSION-LOCAL COPY, or Discard is a control that visibly does nothing: a record
-    // whose terminal transition could not be written lives only in `abandonedLocally`.
-    if (this.abandonedLocally.delete(id)) this.localRefusalRev++;
-    this.notify();
+  }
+
+  /** Clear terminal records left by builds that listed missing targets as failures. */
+  protected discardObsoleteRefusals(): Promise<void> {
+    if (this.checkedObsoleteRefusals === this.store.stampOf(OUTBOX_ABANDONED_TYPE)) return Promise.resolve();
+    return this.onOutboxWriteLane(async () => {
+      const stamp = this.store.stampOf(OUTBOX_ABANDONED_TYPE);
+      if (this.checkedObsoleteRefusals === stamp) return;
+      const rows = this.abandonedRows().filter(({ entry }) => isMissingOutboxTarget(entry.lastError));
+      if (rows.length === 0) {
+        this.checkedObsoleteRefusals = stamp;
+        return;
+      }
+      try {
+        // A live twin can be a retry written by another window. Its own answer decides its fate.
+        await this.store.commitLocal([], rows.map(({ id }) => ({ type: OUTBOX_ABANDONED_TYPE, id })));
+      } catch {
+        return;
+      }
+      for (const { id } of rows) {
+        if (this.abandonedLocally.delete(id)) this.localRefusalRev++;
+      }
+      logObsoleteOutboxChanges(rows.length);
+      this.notify();
+    });
   }
 
   /**
@@ -1389,13 +1465,14 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   protected commitReplacement(
     p: PendingMutation,
     superseded: SupersedeEffect,
+    localView?: readonly MutationEffect[],
   ): Promise<{ persisted: boolean; marks: number }> {
     return this.onOutboxWriteLane(async () => {
       const marks = this.planAbandonedSupersession(p.mutation);
       try {
         await this.store.commitLocal(
           [
-            { type: OUTBOX_TYPE, id: p.id, entity: outboxEntryOf(p) },
+            ...(localView ?? [{ type: OUTBOX_TYPE, id: p.id, entity: outboxEntryOf(p) }]),
             ...superseded.narrowed.map((q) => ({ type: OUTBOX_TYPE, id: q.id, entity: outboxEntryOf(q) })),
             ...marks.filter((mk) => mk.durable)
               .map((mk) => ({ type: OUTBOX_ABANDONED_TYPE, id: mk.id, entity: mk.entry })),
@@ -2158,7 +2235,11 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         : new MutationRejectedError(String(err), { retryable: false });
       // THE BELT: a hand-built rejection carrying an unjudged code or an update answer's is still
       // kept, never dropped.
-      if (rejection.retryable || keepsWrite(rejection.code)) {
+      // Dismissing a folder error is housekeeping. A later pull can still show the folder's
+      // authoritative state, so a failed dismissal needs neither a retry nor a refusal record.
+      const housekeeping = p.mutation.kind === "folder_op_dismiss";
+      const missingTarget = isMissingOutboxTarget(rejection);
+      if (!missingTarget && !housekeeping && (rejection.retryable || keepsWrite(rejection.code))) {
         /* THE READ A PERSON'S PRESS TOOK LETTERS FROM while it was on the wire goes again without
            them: a read answered 500, or dropped after the server took it, must not land over a later
            Mark unread. */
@@ -2209,7 +2290,8 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
           ? Math.min(rejection.retryAfterMs, OUTBOX_BACKOFF_CAP_MS)
           : counts
             ? Math.min(OUTBOX_BACKOFF_BASE_MS * 2 ** Math.max(0, attempts - 1), OUTBOX_BACKOFF_CAP_MS)
-            : UPDATE_ANSWER_CODES.has(rejection.code as UpdateAnswerCode) ? OUTBOX_BACKOFF_BASE_MS : null;
+            : rejection.status === 429 || UPDATE_ANSWER_CODES.has(rejection.code as UpdateAnswerCode)
+              ? OUTBOX_BACKOFF_BASE_MS : null;
 
         // Keep the overlay (the user's intent stands) + queue for a retry with
         // the SAME Idempotency-Key — the server dedupes a half-landed attempt.
@@ -2264,10 +2346,25 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       /* STALE BEHIND A NEWER DECISION: the server refused a press replayed after the field it sets
          was decided elsewhere. The mirror's drain already carries the newer state, so the overlay
          and the row go and the press settles silent — never a refusal record, never a sentence. */
-      if (rejection.code === STALE_PRESS_CODE) {
+      if (p.supersededBy !== undefined) await this.replacementDecided(p.supersededBy);
+      if (rejection.code === STALE_PRESS_CODE || missingTarget || housekeeping || p.supersededBy !== undefined) {
+        const writing = p.mutation.kind === "mail_send" || p.mutation.kind === "draft_save";
+        if (missingTarget) {
+          logObsoleteOutboxChanges(1);
+          this.sayEnded(p, "refused");
+        }
         await this.dropOutbox(p.id);
         this.overlayRev++;
         this.notify();
+        // The editor needs a terminal result to release its send lock or keep its text.
+        if (missingTarget && writing && p.supersededBy === undefined) {
+          return {
+            id: p.id, key: p.key, status: "rolled_back", seq: null,
+            error: new MutationRejectedError("The message or draft is no longer available.", {
+              code: "not_found", status: rejection.status, entityId: rejection.entityId,
+            }),
+          };
+        }
         return { id: p.id, key: p.key, status: "superseded", seq: null };
       }
       /* A SAVE OF A ROW ALREADY SENT: the send carried the message, so the save ends silent — no
@@ -2282,9 +2379,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
          died with its session) and reads nothing now, so its words become a new draft, never dropped. */
       if (rejection.code === "draft_changed" && p.mutation.kind === "draft_save" && p.mutation.draftId !== null
         && (p.told === true || p.restored === true)) {
-        // A newer edit of the row carries newer words and gets its own answer: this one goes with it.
-        if (p.supersededBy !== undefined) await this.replacementDecided(p.supersededBy);
-        if (p.supersededBy === undefined) return await this.keepAsNewDraft(p, p.mutation.draftId, rejection, opts);
+        return await this.keepAsNewDraft(p, p.mutation.draftId, rejection, opts);
       }
       // THE SERVER TOMBSTONED THIS KEY (a Cancel, here or in another window): the withdrawn ending,
       // never a refusal record — nothing was sent and nothing will be.
@@ -2316,12 +2411,14 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       const letterChange = "messageId" in m || m.kind === "screener_decide"
         || ((m.kind === "mark_seen" || m.kind === "feed_mark_seen") && !!m.messageIds?.length)
         || (m.kind === "feed_mark_seen" && !!m.upToId);
-      if (p.restored === true || (this.retainRefusedLetterChanges && letterChange)) {
+      const reportExplicit = !quietOutboxChange(p) && !OhmailEngine.ownerSettled(m);
+      if (p.restored === true || reportExplicit || (this.retainRefusedLetterChanges && letterChange)) {
         this.sayEnded(p, "refused");
         const code = rejection.code;
         const record: PersistedOutboxEntry = {
           v: OUTBOX_ENTRY_VERSION, id: p.id, key: p.key, n: p.n, at: p.at, mutation: p.mutation,
           attempts: p.attempts ?? 0,
+          ...(p.background ? { background: true } : {}),
           lastError: { message: rejection.message, code, status: rejection.status },
           ...(p.createAttempted === true ? { createAttempted: true } : {}),
           ...(p.createdRow !== undefined ? { createdRow: p.createdRow } : {}),
@@ -2754,15 +2851,22 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
    */
   queuedChanges(): readonly QueuedChange[] {
     const next = this.queue.filter((p) => !OhmailEngine.ownerSettled(p.mutation));
+    const attentionAfter = (p: PendingMutation): number | undefined => {
+      if (quietOutboxChange(p) || p.waitIsServerNamed || p.lastError?.code === "server_updating"
+          || p.lastError?.status === 429) return undefined;
+      return p.at + OUTBOX_ATTENTION_DELAY_MS;
+    };
     const prev = this.queuedChangesCache;
     const same = (p: PendingMutation, q: QueuedChange): boolean =>
-      p.id === q.id && p.key === q.key && (p.lastError?.code ?? null) === (q.error?.code ?? null)
+      p.id === q.id && p.key === q.key && attentionAfter(p) === q.attentionAfter
+      && (p.lastError?.code ?? null) === (q.error?.code ?? null)
       && (p.lastError?.message ?? null) === (q.error?.message ?? null);
     if (next.length === prev.length && next.every((p, i) => same(p, prev[i]!))) return prev;
     this.queuedChangesCache = next.length === 0
       ? NO_QUEUED
       : Object.freeze(next.map((p) => Object.freeze({
         id: p.id, key: p.key, mutation: p.mutation,
+        attentionAfter: attentionAfter(p),
         error: p.lastError === undefined
           ? null
           : Object.freeze({ code: p.lastError.code, message: p.lastError.message, status: p.lastError.status }),

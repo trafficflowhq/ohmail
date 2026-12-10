@@ -364,6 +364,7 @@ interface PendingMutation {
   asks?: true;
   /** Its caller was answered `queued`: nobody reads its ending, so a refusal has to speak for itself. */
   told?: true;
+  background?: true;
   /** Server-answered failures so far. See {@link OUTBOX_MAX_SERVER_FAILURES} for what counts. */
   attempts?: number;
   /** Epoch ms before which no drive may dispatch this verb. */

@@ -69,6 +69,7 @@ interface PersistedOutboxEntry {
   /** Epoch ms at enqueue, from the engine's injected clock. */
   at: number;
   mutation: EngineMutation;
+  background?: true;
   /**
    * SERVER-ANSWERED failures so far — not attempts. Absent on a `v: 1` record and read as 0, which
    * is the honest value: that build counted nothing, so nothing is known to have failed, and the
@@ -308,6 +309,7 @@ function filingMutation(mutation: EngineMutation): EngineMutation {
 function outboxEntryOf(p: PendingMutation): PersistedOutboxEntry {
   return {
     v: OUTBOX_ENTRY_VERSION, id: p.id, key: p.key, n: p.n, at: p.at, mutation: filingMutation(p.mutation),
+    ...(p.background === true ? { background: true } : {}),
     ...(p.attempts !== undefined ? { attempts: p.attempts } : {}),
     ...(p.nextAt !== undefined ? { nextAt: p.nextAt } : {}),
     ...(p.waitIsServerNamed !== undefined ? { waitIsServerNamed: p.waitIsServerNamed } : {}),
@@ -488,14 +490,19 @@ function readLeftBy(newer: EngineMutation, older: EngineMutation): EngineMutatio
   // A newer same-view glance also replaces the older glance's waterline: the newer departure IS
   // the later line.
   const lineSuperseded = newer.kind === "feed_mark_seen" && older.kind === "feed_mark_seen"
-    && (newer.view ?? "reads") === (older.view ?? "reads") && newer.upToId !== undefined;
+    && (newer.view ?? "reads") === (older.view ?? "reads")
+    && (newer.upToId !== undefined || newer.line !== undefined);
   const overlaps = qids.some((mid) => readIds.has(mid));
   if (!(newerExplicit || olderInvoluntary) || (!overlaps && !lineSuperseded)) return undefined;
   const remaining = qids.filter((mid) => !readIds.has(mid));
-  const keepsLine = older.kind === "feed_mark_seen" && older.upToId !== undefined && !lineSuperseded;
+  const keepsLine = older.kind === "feed_mark_seen"
+    && (older.upToId !== undefined || older.line !== undefined) && !lineSuperseded;
   if (remaining.length === 0 && !keepsLine) return null;
   const narrowed = (older.kind === "mark_seen" ? narrowRead(older, remaining) : { ...older, messageIds: remaining }) as EngineMutation;
-  if (lineSuperseded && narrowed.kind === "feed_mark_seen") delete narrowed.upToId;
+  if (lineSuperseded && narrowed.kind === "feed_mark_seen") {
+    delete narrowed.upToId;
+    delete narrowed.line;
+  }
   return narrowed;
 }
 
@@ -580,12 +587,22 @@ export interface QueuedChange {
   readonly id: string;
   readonly key: string;
   readonly mutation: EngineMutation;
+  /** Earliest time this explicit change can need attention, when the device is online. */
+  readonly attentionAfter?: number;
   /**
    * What the verb's last attempt met, as the queue holds it: `null` before any answer (it waits its
    * turn), absent from {@link OhmailEngine.queuedDiscards}. Set by {@link OhmailEngine.queuedChanges}.
    */
   readonly error?: { readonly code: string | null; readonly message: string; readonly status: number | null } | null;
 }
+
+/** Read flags and housekeeping never need the pending changes card. */
+export function quietOutboxChange(change: { mutation: EngineMutation; background?: true }): boolean {
+  const kind = change.mutation.kind;
+  return change.background === true || kind === "mark_seen" || kind === "feed_mark_seen" || kind === "folder_op_dismiss";
+}
+
+export const OUTBOX_ATTENTION_DELAY_MS = 10 * 60_000;
 
 const NO_QUEUED: readonly QueuedChange[] = Object.freeze([]);
 
@@ -613,6 +630,7 @@ export interface AbandonedMutation {
   id: string;
   key: string;
   mutation: EngineMutation;
+  background?: true;
   /** Epoch ms when the verb was first expressed, so a surface can say how long it has been stuck. */
   at: number;
   attempts: number;

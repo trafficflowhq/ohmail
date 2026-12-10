@@ -46,6 +46,7 @@ function face(notices: readonly FrameNotice[]): string {
       n.failedSendIds,
       n.title,
       n.hot,
+      n.collapsible,
       n.line,
       n.acts?.map(({ label, busy, disabled, kind }) => [label, busy, disabled, kind]),
       n.more,
@@ -95,7 +96,7 @@ export function createNoticeStore(): NoticeStore {
     latest.get(feed)?.[at]?.acts?.[act]?.onPress();
   const slotted = (feed: string, notice: FrameNotice, at: number): FedNotice => ({
     feed,
-    collapsible: notice.kind === "notSent" || notice.kind === "unsaved",
+    collapsible: notice.collapsible ?? (notice.kind === "notSent" || notice.kind === "unsaved"),
     id: noticeId(notice),
     failedSendIds: notice.failedSendIds,
     rank: NOTICE_RANK[notice.kind],
