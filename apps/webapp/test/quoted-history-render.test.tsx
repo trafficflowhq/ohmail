@@ -44,7 +44,7 @@ const srcdocText = (el: Element): string => {
   const doc = el.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
   return qhNorm(new DOMParser().parseFromString(doc, "text/html").body.textContent ?? "");
 };
-const toggleIn = (el: Element): HTMLButtonElement | null => el.querySelector<HTMLButtonElement>("button.msg-history-toggle");
+const toggleIn = (el: Element): HTMLButtonElement | null => el.querySelector<HTMLButtonElement>("button.oh-history-handle");
 const press = async (b: HTMLElement): Promise<void> => { await act(async () => { b.click(); }); };
 const follows = (a: Node, b: Node): boolean => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 const textNodeWith = (el: Element, s: string): Node | null => {
