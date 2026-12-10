@@ -10,6 +10,7 @@ export const SEARCH_LINK_FIELDS = [
   "folder",
   "sender",
   "files",
+  "tag",
   "who",
   "dir",
   "unread",
@@ -20,14 +21,15 @@ export const SEARCH_LINK_FIELDS = [
 type LinkWords = Readonly<Record<string, string>>;
 
 export function filtersFromLink(words: LinkWords, t: Translator): Pressed {
-  const { folder, sender, files } = words;
-  if (!folder && !sender && files !== "1") return NONE_PRESSED;
+  const { folder, sender, files, tag } = words;
+  if (!folder && !sender && files !== "1" && !tag) return NONE_PRESSED;
   return [
     ...(folder
       ? [filterOf({ group: "folder", key: folderKeyOf(folder), raw: folder, exactPath: true }, t)]
       : []),
     ...(sender ? [filterOf({ group: "from", key: sender, raw: sender }, t)] : []),
     ...(files === "1" ? [filterOf({ group: "refine" }, t)] : []),
+    ...(tag ? [filterOf({ group: "tag", key: tag, raw: tag }, t)] : []),
   ];
 }
 
@@ -55,11 +57,13 @@ export function narrowingFromLink(words: LinkWords): SearchNarrowing {
 
 export function searchLink(query: string, pressed: Pressed, narrowing: SearchNarrowing): LinkWords {
   const { person, unread, date } = narrowing;
+  const tag = pressed.find((facet) => facet.group === "tag")?.raw;
   return {
     q: query,
     folder: pressed.find((facet) => facet.group === "folder")?.raw ?? "",
     sender: pressed.find((facet) => facet.group === "from")?.raw ?? "",
     files: pressed.some((facet) => facet.group === "refine") ? "1" : "",
+    ...(tag ? { tag } : {}),
     who: person?.address ?? "",
     dir: person?.dir ?? "",
     unread: unread ? "1" : "",
@@ -75,12 +79,15 @@ export function useSearchFilterLink(
   pressed: Pressed,
   narrowing: SearchNarrowing,
 ): void {
-  const previous = useRef({ pressed, narrowing });
+  const linkedTag = linkWords?.tag || undefined;
+  const previous = useRef({ pressed, narrowing, linkedTag });
   useEffect(() => {
-    if (previous.current.pressed === pressed && previous.current.narrowing === narrowing) return;
-    previous.current = { pressed, narrowing };
+    const prior = previous.current;
+    previous.current = { pressed, narrowing, linkedTag };
+    // A tag read from a new address already has a link.
+    if (prior.linkedTag !== linkedTag || (prior.pressed === pressed && prior.narrowing === narrowing)) return;
     if (query.trim() || openId != null || Object.keys(linkWords ?? {}).length > 0) {
       onRefine?.(searchLink(query, pressed, narrowing));
     }
-  }, [pressed, narrowing, query, openId, linkWords, onRefine]);
+  }, [pressed, narrowing, query, openId, linkWords, linkedTag, onRefine]);
 }

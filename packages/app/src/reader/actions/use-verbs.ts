@@ -4,6 +4,7 @@
  * own runners, through the one press seam. Reply and Forward open `write`'s reply where the shell handed one, before
  * anything else; otherwise they hand a draft to the place `write`. Nothing is sent from here.
  */
+import { useTagsPreference } from "../../tags/preference.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { useContext, useMemo } from "react";
 import { useMailboxFacts } from "@ohmail/app-logic/mail-state";
@@ -264,7 +265,8 @@ function useTagVerbs(
   const t = useText("tag");
   const mailboxes = useMailboxFacts();
   const tagged = message?.labels ?? [];
-  if (message === null || press === null) return { tag: null, createTag: null, tagged };
+  const { enabled } = useTagsPreference();
+  if (!enabled || message === null || press === null) return { tag: null, createTag: null, tagged };
 
   const tag = (tagId: string, name: string, assigned: boolean, createName?: string) =>
     press.mutateAndReportConfirmed(

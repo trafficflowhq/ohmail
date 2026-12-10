@@ -241,6 +241,11 @@ export function mailboxChipKey(owner: StorageScope): string {
   return `${subjectDisplayKey(owner)}:mailbox-chip`;
 }
 
+/** Whether the account uses tags on this device. */
+export function tagsEnabledKey(owner: StorageScope): string {
+  return `${subjectDisplayKey(owner)}:tags-enabled`;
+}
+
 /** Ids the reader chose to view in their ORIGINAL (light) rendering despite a dark theme; per account, as above. */
 export function mailOriginalKey(owner: StorageScope): string {
   return `ohmail.ui.mail.original.${scopeSuffix(owner)}`;

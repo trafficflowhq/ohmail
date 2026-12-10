@@ -23,7 +23,7 @@ import {
   type EntityReader,
   type SearchHit,
 } from "@ohmail/client-engine";
-import type { EngineMessage, SearchSender } from "@ohmail/wire";
+import type { EngineMessage, SearchSender, TagDTO } from "@ohmail/wire";
 import { useConsent } from "../consent/consent-row.js";
 import { usePartition } from "../consent/partition.js";
 import { atStamp, useDemoMode, useDerivedVersion, useEngine } from "../engine/context.js";
@@ -74,6 +74,21 @@ function useSenderDirectory(engine: OhmailEngine) {
   return useMemo(() => ({ local, archive }), [local, archive]);
 }
 
+function useSearchTags(engine: OhmailEngine, enabled: boolean | undefined) {
+  const reader = engine.read();
+  const tagStamp = reader.stampOf("tag");
+  return useMemo(
+    () =>
+      enabled
+        ? atStamp(
+            tagStamp,
+            [...reader.list<TagDTO>("tag")].sort((a, b) => a.name.localeCompare(b.name)),
+          )
+        : undefined,
+    [enabled, reader, tagStamp],
+  );
+}
+
 /** What only Search's seat can read: the words, the field and the scroller, the host's answers. */
 export interface SearchLiveOwn {
   readonly holds: NonNullable<SearchListInput["holds"]>;
@@ -93,6 +108,7 @@ export interface SearchLiveOwn {
   readonly searchBy: "people" | "words";
   /** The host hands a Junk window: the empty answer may point to it. */
   readonly junkWire: boolean;
+  readonly tagsEnabled?: boolean;
   readonly readMailboxTotal?: SearchListInput["readMailboxTotal"];
   readonly resumeId?: SearchListInput["resumeId"];
 }
@@ -121,6 +137,7 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
   const { foldersEnabled } = useConsent(); // throws where no ground stands above
   const { mailboxes } = useMailState();
   const now = useDayClock(null, own.zone);
+  const tags = useSearchTags(engine, own.tagsEnabled);
   const openId = args.route.open;
   const linkedQuery = args.route.words.q ?? (Object.keys(args.route.words).length > 0 ? "" : undefined);
   const [typed, setQuery] = useState(() => linkedQuery ?? own.rememberedQuery.current);
@@ -169,7 +186,11 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     const message = openId === null ? null : (presented.get<EngineMessage>("message", openId) ?? openResult);
     const matches =
       message !== null &&
-      filtersFromLink(words, own.t).every((facet) => matchesFacet(message, facet)) &&
+      filtersFromLink(words, own.t).every(
+        (facet) =>
+          (facet.group === "tag" && !tags?.some(({ id }) => id === facet.raw)) ||
+          matchesFacet(message, facet),
+      ) &&
       narrowingMatch(narrowingFromLink(words), openId)(message);
     replaceWords(words, matches ? openId : null);
   });
@@ -182,6 +203,7 @@ export function useSearchLive(args: PlaceLiveArgs, own: SearchLiveOwn): SearchLi
     onQuery,
     onOpen,
     onRefine,
+    tags,
     linkWords: args.route.words,
     openId,
     resumeId: own.resumeId,

@@ -7621,6 +7621,8 @@
     "notChanged": "Not changed"
   },
   "settingsTags": {
+    "useTags": "Use tags",
+    "useTagsDescription": "Your tags and their message assignments are kept when tags are off.",
     "colours": "Colours"
   },
   "settingsSignatures": {

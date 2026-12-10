@@ -1,12 +1,30 @@
 "use client";
 
+import { SettingLine, SettingsSheet } from "@ohmail/ui/mail";
 import { usePlaceLiveArgs } from "../../frame/index.js";
-import { TAG_COLOURS, TagsPane, tagHue, type TagsModel } from "../tags/index.js";
+import { TAG_COLOURS, tagHue, type TagsModel } from "../tags/index.js";
+import { TagSettingsList } from "../tags/TagsPane.js";
+import { useTagsPreference } from "../../tags/preference.js";
 import { useText } from "../../text/index.js";
 import { wordsOver } from "@ohmail/app-logic/reader";
 import { deleteTag, renameTag, useTagsRailLive } from "@ohmail/app-logic/tags";
 
 export function BrowserTagsPane() {
+  const { enabled, setEnabled } = useTagsPreference();
+  const t = useText("settingsTags");
+  return (
+    <SettingsSheet>
+      <SettingLine
+        label={t("useTags")}
+        description={t("useTagsDescription")}
+        toggle={{ on: enabled, onChange: setEnabled }}
+      />
+      {enabled ? <BrowserTagList /> : null}
+    </SettingsSheet>
+  );
+}
+
+function BrowserTagList() {
   const { press } = usePlaceLiveArgs();
   const { tags } = useTagsRailLive();
   const tagWords = useText("tag");
@@ -36,5 +54,5 @@ export function BrowserTagsPane() {
       remove: (id) => deleteTag(cx, id),
     },
   };
-  return <TagsPane model={model} />;
+  return <TagSettingsList model={model} />;
 }
