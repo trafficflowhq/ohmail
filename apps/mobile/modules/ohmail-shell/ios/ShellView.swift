@@ -28,6 +28,7 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
   private var doorPage = false
   /** The start page the web view was made at: the one place its main frame may stand. */
   private var startPage = shellStart
+  private var keyboardBottom: NSLayoutConstraint?
   private var held: (token: String, epoch: String, url: URL, at: Date)?
   private var ends: [Date] = []
   private var pieces: [Int: Gathering] = [:]
@@ -169,12 +170,44 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
     epoch = ShellView.mint()
     pieces = [:]
     addSubview(w)
+    if !doorPage { fitAboveKeyboard(w) }
     web = w
     startPage = at
     onEpoch(["epoch": epoch])
     var parts = URLComponents(url: at, resolvingAgainstBaseURL: false)!
     parts.queryItems = [URLQueryItem(name: "epoch", value: epoch)]
     w.load(URLRequest(url: parts.url!))
+  }
+
+  private func fitAboveKeyboard(_ w: WKWebView) {
+    let guide = keyboardLayoutGuide
+    guide.followsUndockedKeyboard = true
+    let limit = w.bottomAnchor.constraint(lessThanOrEqualTo: guide.topAnchor)
+    if #available(iOS 17.0, *) {
+      guide.usesBottomSafeArea = false
+    } else {
+      limit.constant = safeAreaInsets.bottom
+    }
+    keyboardBottom = limit
+
+    w.translatesAutoresizingMaskIntoConstraints = false
+    let fullHeight = w.bottomAnchor.constraint(equalTo: bottomAnchor)
+    fullHeight.priority = .defaultHigh
+    NSLayoutConstraint.activate([
+      w.leadingAnchor.constraint(equalTo: leadingAnchor),
+      w.trailingAnchor.constraint(equalTo: trailingAnchor),
+      w.topAnchor.constraint(equalTo: topAnchor),
+      fullHeight,
+    ])
+    // The hardware keyboard's shortcut bar can cover the dock without changing the visual viewport.
+    guide.setConstraints([limit], activeWhenNearEdge: .bottom)
+  }
+
+  override func safeAreaInsetsDidChange() {
+    super.safeAreaInsetsDidChange()
+    if #unavailable(iOS 17.0) {
+      keyboardBottom?.constant = safeAreaInsets.bottom
+    }
   }
 
   /** The system's text size as a zoom of the whole page, so its layout reflows around larger words. */
@@ -191,6 +224,10 @@ final class ShellView: ExpoView, WKNavigationDelegate, WKUIDelegate, WKScriptMes
     held = nil
     pieces = [:]
     epoch = ""
+    if keyboardBottom != nil {
+      keyboardLayoutGuide.removeAllTrackedConstraints()
+      keyboardBottom = nil
+    }
     web?.configuration.userContentController.removeAllScriptMessageHandlers()
     web?.removeFromSuperview()
     web = nil
