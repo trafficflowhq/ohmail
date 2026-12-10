@@ -21,7 +21,7 @@ import type { SearchFacetGroup, SearchFacetItem, SearchFacetPick, SearchListInpu
 
 /** The pressed facet: its group, the key it is shown under, and the store's own key for it where the store named one. */
 export interface Filter {
-  group: "folder" | "from" | "refine";
+  group: "folder" | "from" | "tag" | "refine";
   /** A folder's key, a sender as named, or the files' words. */
   label: string;
   /** The store's own key for this facet — the stored folder path or the sender address. */
@@ -40,7 +40,9 @@ export const NONE_PRESSED: Pressed = [];
 /** A facet pressed: the same one again lets it go; `apart` keeps the other groups' facets, else it is the only one. */
 export function pressOf(pressed: Pressed, next: Filter, apart: boolean): Pressed {
   const same = pressedBy(pressed, filterPick(next));
-  const others = apart ? pressed.filter((f) => f.group !== next.group) : NONE_PRESSED;
+  const others = pressed.filter(
+    (f) => f.group !== next.group && (apart || next.group === "tag" || f.group === "tag"),
+  );
   return same ? others : [...others, next];
 }
 
@@ -64,6 +66,7 @@ export function matchesFolder(message: EngineMessage, filter: Filter): boolean {
 /** One pressed facet holds for a letter. */
 export function matchesFacet(m: EngineMessage, filter: Filter): boolean {
   if (filter.group === "folder") return matchesFolder(m, filter);
+  if (filter.group === "tag") return filter.raw !== undefined && m.labels?.includes(filter.raw) === true;
   if (filter.group === "from") {
     return filter.raw !== undefined
       ? m.from.address.toLowerCase() === filter.raw.toLowerCase()
@@ -94,7 +97,7 @@ function pressedBy(pressed: Pressed, pick: SearchFacetPick): boolean {
   return pressed.some((f) => {
     if (f.group !== pick.group) return false;
     if (pick.group === "refine") return true;
-    if (pick.group === "folder" && f.raw !== undefined && pick.raw !== null) {
+    if ((pick.group === "folder" || pick.group === "tag") && f.raw !== undefined && pick.raw !== null) {
       return f.raw === pick.raw;
     }
     return f.label === pick.key;
@@ -246,6 +249,8 @@ export interface FacetsInput {
   readonly paint: DevicePaint;
   /** The store's walked slots. */
   readonly walked: number;
+  readonly tags: SearchListInput["tags"];
+  readonly selectedTag?: string;
   readonly t: Translator;
 }
 
@@ -266,6 +271,8 @@ export function useFacets({
   similarOn,
   paint,
   walked,
+  tags,
+  selectedTag,
   t,
 }: FacetsInput): SearchFacetGroup[] {
   const storeFacets = useStoreFacets(store.ready, pressed, store.question, store.askedText);
@@ -284,6 +291,17 @@ export function useFacets({
     answered && (!apart || trimmed !== "")
       ? facetGroupsOf(facets, storeFacets?.exact === true, rows, pressed, t)
       : [];
+  if (!resting && tags?.length) {
+    groups.push({
+      group: "tag",
+      items: tags.map(({ id, name }) => ({
+        pick: { group: "tag", key: name, raw: id },
+        label: name,
+        count: null,
+        pressed: id === selectedTag,
+      })),
+    });
+  }
   const places = useSearchPlaceInventory(engine, scope, apart);
   if (!apart) return withPressed(groups, pressed);
   const asked = store.askedText.current;

@@ -5,6 +5,8 @@ import { usePresentedMirror } from "@ohmail/app-logic/reading";
 import { useLocale, useText } from "../../text/index.js";
 import type { PaneSummary } from "../contract.js";
 
+import { useTagsPreference } from "../../tags/preference.js";
+
 interface SummaryTag {
   readonly id: string;
   readonly name: string;
@@ -21,7 +23,8 @@ function tagDate(tag: SummaryTag): number {
 export function useTagSummary(): PaneSummary | null {
   const availableEngine = useEngineOrNull();
   const mirror = usePresentedMirror();
-  const engine = mirror === null ? null : availableEngine;
+  const { enabled } = useTagsPreference();
+  const engine = enabled && mirror !== null ? availableEngine : null;
   const locale = useLocale();
   const t = useText("settings");
   const subscribe = useCallback((notify: () => void) => engine?.subscribe(notify) ?? stop, [engine]);

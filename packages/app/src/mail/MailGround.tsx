@@ -49,6 +49,7 @@ import { PresentedMount } from "./ground/PresentedMount.js";
 import { PullMount } from "./ground/PullMount.js";
 import { ScreenerMount } from "./ground/ScreenerMount.js";
 import { SendWaitsHold } from "./ground/SendWaitsRelay.js";
+import { TagsPreference } from "../tags/preference.js";
 import { StreamGround } from "./ground/StreamGround.js";
 import { WritingMount } from "./ground/WritingMount.js";
 
@@ -66,37 +67,39 @@ export function MailGround({
   const today = said === NONE ? null : said;
   return (
     <HandedDay.Provider value={today}>
-      <ManagedMount>
-        <MailStateMount>
-          <ConsentMount>
-            <PresentedMount>
-              <DoorsMount>
-                <MailBoot>
-                  <ScreenerMount subjectRule={subjectRule}>
-                    <WritingMount>
-                      <PullMount>
-                        <SendWaitsHold />
-                        <MailKeys />
-                        <MailNotices />
-                        <MailConnection />
-                        <MailRail />
-                        <MailBadge />
-                        <MailSystemNotices />
-                        <ProfileImportGround>
-                          <StreamGround>
-                            <RestingRestore />
-                            <ReplyRunShortcut>{children}</ReplyRunShortcut>
-                          </StreamGround>
-                        </ProfileImportGround>
-                      </PullMount>
-                    </WritingMount>
-                  </ScreenerMount>
-                </MailBoot>
-              </DoorsMount>
-            </PresentedMount>
-          </ConsentMount>
-        </MailStateMount>
-      </ManagedMount>
+      <TagsPreference key={host.session.scope} scope={host.session.scope}>
+        <ManagedMount>
+          <MailStateMount>
+            <ConsentMount>
+              <PresentedMount>
+                <DoorsMount>
+                  <MailBoot>
+                    <ScreenerMount subjectRule={subjectRule}>
+                      <WritingMount>
+                        <PullMount>
+                          <SendWaitsHold />
+                          <MailKeys />
+                          <MailNotices />
+                          <MailConnection />
+                          <MailRail />
+                          <MailBadge />
+                          <MailSystemNotices />
+                          <ProfileImportGround>
+                            <StreamGround>
+                              <RestingRestore />
+                              <ReplyRunShortcut>{children}</ReplyRunShortcut>
+                            </StreamGround>
+                          </ProfileImportGround>
+                        </PullMount>
+                      </WritingMount>
+                    </ScreenerMount>
+                  </MailBoot>
+                </DoorsMount>
+              </PresentedMount>
+            </ConsentMount>
+          </MailStateMount>
+        </ManagedMount>
+      </TagsPreference>
     </HandedDay.Provider>
   );
 }
