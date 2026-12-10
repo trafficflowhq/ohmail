@@ -1682,10 +1682,12 @@ export interface MailState {
    * is worse than a quiet frame). Reads the ladder's VERDICT, not its conditions: `!bootstrapping ||
    * key === "stopped" || key === "failing"` — keys, so a change to what counts as failing flows
    * through. `bootstrapping` is the right clock here (has anything authoritative populated this mirror
-   * yet — seconds, and the scheduler hydrates from the device before it drains); the two key arms stop
-   * a failing loop from spinning "still loading" for ever.
+   * yet — seconds, and the scheduler hydrates from the device before it drains). The desktop also
+   * waits for its window pulls and the sidecar copy to finish before asserting emptiness.
    */
   settled: boolean;
+  /** The desktop shows the pull arrow while the list is waiting for evidence. */
+  quietPull?: boolean;
   /**
    * DO THE ACCOUNT'S OWN FACTS SAY MAIL IS STILL ON ITS WAY TO THIS MIRROR? A completed drain is
    * not a read mailbox: measured on the managed web, this pane stated an emptiness and then a
@@ -2066,7 +2068,8 @@ export interface MailStateInputs {
    * `stale` — truth as of `asOf`, labeled quietly until a drain settles
    * (staleness labeled is honest; silent is the bug). `current` — resting.
    */
-  freshness: { state: "unknown" | "stale" | "current"; asOf: string | null };
+  freshness: { state: "unknown" | "stale" | "current"; asOf: string | null; catchingUp?: boolean };
+  desktopWindow?: boolean;
   /**
    * THE RENDERED ENGINE'S OWN VERDICT — `useFreshness()`, never the probe. Identical to
    * {@link MailStateInputs.freshness} wherever no probe overrides (web, the demo); different on
@@ -2144,24 +2147,29 @@ export function copyRefused(mailboxes: readonly MailboxFacts[] | null | undefine
 }
 
 export function deriveMailState(input: MailStateInputs): MailState {
-  const state = climb(input);
+  const reading = climb(input);
+  const quietPull =
+    input.desktopWindow === true &&
+    !input.demo &&
+    !input.sync.terminal &&
+    !input.sync.ownerLost &&
+    !input.sync.standingDown &&
+    (input.freshness.catchingUp === true ||
+      (reading.key !== "noMailbox" && (input.sync.failures > 0 || input.sync.refused)));
+  const state = quietPull && reading.key !== "mailboxError" && reading.key !== "blocked" ? QUIET : reading;
   const owed = state.key === "importing"
     || (input.sync.bootstrapping && !input.demo && !OWES_NOTHING_KEYS.includes(state.key));
   return {
     ...state,
-    // A COMPLETED DRAIN IS SETTLED EVIDENCE, whatever this tab's own loop is doing — the mobile
-    // boot rule (`mirrorSettled`), promoted (INSTANT-ARCH §6.6). `bootstrapping` means "this
-    // TAB's first drain has not finished", which on a warm STALE resume is true for the whole
-    // catch-up — and without this clause every zero-row pane wore a skeleton over a mirror the
-    // freshness stamp proves renderable (a completed drain once emptied it; the strip is
-    // meanwhile labeling the age). `unknown` — no stamp, or a probe that has not answered — is
-    // exactly the population the skeleton exists for and keeps it.
+    ...(quietPull ? { quietPull } : {}),
+    // A completed window drain makes the list renderable on a warm resume. The sidecar's
+    // freshness stamp describes its copy, and cannot settle the window's own first read.
     settled:
-      !input.sync.bootstrapping || state.key === "stopped" || state.key === "failing"
-      // The RENDERED engine's stamp, deliberately not the label's (probe-overridden) verdict:
-      // on the desktop the sidecar can be current while the window's own mirror is still
-      // mid-first-snapshot and empty — upstream freshness settles nothing here.
-      || input.engineFreshness.state !== "unknown",
+      !quietPull &&
+      (!input.sync.bootstrapping ||
+        state.key === "stopped" ||
+        state.key === "failing" ||
+        input.engineFreshness.state !== "unknown"),
     // AND THE SECOND HALF OF THE SAME QUESTION — see {@link MailState.owed}. Stamped beside
     // `settled` and for its reason: it is a property of every state and `climb` has ten
     // returns. Two ways mail is still on its way: the mirror is GROWING (`importing`), and this

@@ -974,6 +974,7 @@ export function createEngineAdapter(options: EngineAdapterOptions = {}): HttpAda
     baseUrl: "", fetch: bridgeFetch,
     syncFailureSink: reportWindowSyncFailure, searchPhasesSink: reportWindowSearchPhases,
     sendEchoLater: true,
+    copyEchoLater: true,
     // /hello reaches the server that sends: the local engine, or Cloud through the relay.
     forwardPartsCheck: true,
     // Send later with files where /hello says the door keeps them: the local engine, or a server naming its days.

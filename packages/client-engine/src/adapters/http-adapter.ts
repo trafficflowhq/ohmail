@@ -13,7 +13,6 @@ import {
   SyncAbortedError,
   UnsupportedMutationError,
   type SyncChange,
-  type SyncResponse,
 } from "../types.js";
 import type {
   ListOlderWire,
@@ -27,7 +26,7 @@ import type {
 } from "../engine.js";
 import type {
   CreatedDraftRow, EngineAdapter,
-  ReadIntent, SyncParams, WithdrawSendAnswer, ScheduleFilesAnswer,
+  ReadIntent, SyncPage, SyncParams, WithdrawSendAnswer, ScheduleFilesAnswer,
   FetchingStanding, PullRing,
 } from "./adapter.js";
 import { retryAfterMsOf, retryingRead } from "./retrying-read.js";
@@ -198,6 +197,8 @@ export interface HttpAdapterOptions {
   stageAttachments?: boolean;
   /** A send's own writes ask the door to answer before its copy echoes them (`x-ohmail-echo: later`). */
   sendEchoLater?: boolean;
+  /** A desktop copy can echo a confirmed move, read or decision after answering. */
+  copyEchoLater?: boolean;
   /**
    * May this client PUT a staged upload to this URL? Asked before each PUT; a grant it refuses ends
    * the send (`staging_refused`) instead of failing the same way on every retry. The browser passes
@@ -507,6 +508,7 @@ export class HttpAdapter implements EngineAdapter {
   /** See {@link HttpAdapterOptions.stageAttachments}. `false` unless a host asked for it. */
   private readonly stageAttachments: boolean;
   private readonly sendEchoLater: boolean;
+  private readonly copyEchoLater: boolean;
   /** See {@link HttpAdapterOptions.uploadAdmits}. Admits every grant unless a host supplied one. */
   private readonly uploadAdmits: (url: string) => boolean;
   /** See {@link HttpAdapterOptions.uploadFetch}. */
@@ -641,6 +643,7 @@ export class HttpAdapter implements EngineAdapter {
     // `=== true` rather than `?? false`, so nothing truthy-but-not-boolean can turn this on.
     this.stageAttachments = opts.stageAttachments === true;
     this.sendEchoLater = opts.sendEchoLater === true;
+    this.copyEchoLater = opts.copyEchoLater === true;
     this.uploadAdmits = opts.uploadAdmits ?? (() => true);
     this.uploadFetch = opts.uploadFetch ?? this.fetchImpl;
     // The capability EXISTS only where a sink was given, so `typeof adapter.reportSyncFailure`
@@ -734,7 +737,7 @@ export class HttpAdapter implements EngineAdapter {
    */
   private async request(
     method: string, path: string,
-    init: { body?: unknown; idempotencyKey?: string; signal?: AbortSignal; pressAgeMs?: number; urgent?: boolean; searchLane?: string; echoLater?: boolean; bodyPreload?: boolean } = {},
+    init: { body?: unknown; idempotencyKey?: string; signal?: AbortSignal; pressAgeMs?: number; urgent?: boolean; searchLane?: string; echoLater?: boolean; copyEchoLater?: boolean; bodyPreload?: boolean } = {},
   ): Promise<Response> {
     /*
      * THE GATE, AHEAD OF EVERY DOOR AND AHEAD OF EVERY HEADER. A client whose session is
@@ -753,6 +756,7 @@ export class HttpAdapter implements EngineAdapter {
     // The walker and its question, `<lane>.<generation>` (`ServerSearchOpts.lane`): no query text.
     if (init.searchLane !== undefined) headers["x-ohmail-search-lane"] = init.searchLane;
     if (init.echoLater === true) headers["x-ohmail-echo"] = "later";
+    if (init.copyEchoLater === true) headers["x-ohmail-echo"] = "copy";
     if (init.bodyPreload === true) headers[BODY_PRELOAD_LIMIT_HEADER] = String(BODY_PRELOAD_IDS_MAX);
     if (method !== "GET") {
       const csrf = this.getCookie(this.csrfCookieName);
@@ -879,6 +883,14 @@ export class HttpAdapter implements EngineAdapter {
    * "now".
    */
 
+  /** The desktop copy's hosted watermark. It must never stamp a row in the local feed. */
+  private copySequence(res: Response): number | undefined {
+    const value = res.headers.get("x-ohmail-copy-seq");
+    if (value === null || !/^\d+$/.test(value)) return undefined;
+    const seq = Number(value);
+    return Number.isSafeInteger(seq) ? seq : undefined;
+  }
+
   private noteSeq(res: Response): number | null {
     const raw = res.headers.get("x-sync-seq");
     if (raw == null) return null;
@@ -901,7 +913,7 @@ export class HttpAdapter implements EngineAdapter {
       ? BODY_PRELOAD_IDS_MAX : BODIES_IDS_MAX;
   }
 
-  async sync(params: SyncParams): Promise<SyncResponse> {
+  async sync(params: SyncParams): Promise<SyncPage> {
     const q = new URLSearchParams({ since: params.since });
     if (params.limit !== undefined) q.set("limit", String(params.limit));
     if (params.types && params.types.length > 0) q.set("types", params.types.join(","));
@@ -914,7 +926,12 @@ export class HttpAdapter implements EngineAdapter {
       if (res.status === 410) throw new CursorExpiredError();
       if (!res.ok) throw await this.rejectionOf(res);
       if (!params.calendarOnly) this.readBodyPreloadLimit(res);
-      return await this.readAnswer<"GET /sync">(res);
+      const page = await this.readAnswer<"GET /sync">(res);
+      const copiedThrough = this.copySequence(res);
+      return copiedThrough === undefined ? page : {
+        ...page, copiedThrough,
+        copyCatchingUp: res.headers.get("x-ohmail-copy-catching-up") === "1",
+      };
     });
   }
 
@@ -2069,12 +2086,16 @@ export class HttpAdapter implements EngineAdapter {
       createdRow?: CreatedDraftRow; onDraftRow?: (row: CreatedDraftRow) => Promise<void>;
       pressAgeMs?: number; signal?: AbortSignal;
     },
-  ): Promise<MutationAnswer> {
+  ): Promise<MutationAnswer & { copyEcho?: number }> {
     /* The state verbs' press age, beside their key; `undefined` sends no header (every other kind). */
     const age = opts.pressAgeMs === undefined ? {} : { pressAgeMs: opts.pressAgeMs };
     /* The attempt's own signal, on every request it makes: the engine aborts it when it ends the
        attempt, and nothing more of it leaves. A send is given none. */
     const sig = opts.signal === undefined ? {} : { signal: opts.signal };
+    const copyReceipt = (res: Response): { copyEcho?: number } => {
+      const copyEcho = this.copySequence(res);
+      return copyEcho === undefined ? {} : { copyEcho };
+    };
     switch (m.kind) {
       case "move": {
         const res = await this.call("POST /messages/:id/move", {
@@ -2083,7 +2104,7 @@ export class HttpAdapter implements EngineAdapter {
             folder: m.folder, ...(m.from !== undefined ? { from: m.from } : {}),
             ...(m.pressRule === true ? { pressRule: true } : {}),
           },
-          idempotencyKey: opts.idempotencyKey, ...sig, ...age,
+          copyEchoLater: this.copyEchoLater, idempotencyKey: opts.idempotencyKey, ...sig, ...age,
         });
         if (!res.ok) throw await this.rejectionOf(res);
         const seq = this.noteSeq(res);
@@ -2096,7 +2117,7 @@ export class HttpAdapter implements EngineAdapter {
         const dto = body as EngineMessage;
         return {
           changes: seq !== null ? [this.messageEcho(dto, seq, "move", { from: null, to: m.folder as EngineMessage["folder"] })] : [],
-          seq,
+          seq, ...copyReceipt(res),
         };
       }
 
@@ -2162,7 +2183,7 @@ export class HttpAdapter implements EngineAdapter {
             // client that cannot ask keeps the server's default rather than silently declining.
             ...(m.applyRetro === undefined ? {} : { applyRetro: m.applyRetro }),
           },
-          idempotencyKey: opts.idempotencyKey, ...sig,
+          copyEchoLater: this.copyEchoLater, idempotencyKey: opts.idempotencyKey, ...sig,
         });
         if (!res.ok) throw await this.rejectionOf(res);
         // Response is { messageId, appliedFolder, createdRuleId, createdRule, retargetedRules } — the rules are
@@ -2187,6 +2208,7 @@ export class HttpAdapter implements EngineAdapter {
         const echo = seq === null ? [] : HttpAdapter.decidedRules(decided, seq);
         const createdRuleId = (decided as { createdRuleId?: unknown } | null)?.createdRuleId;
         const wrote = {
+          ...copyReceipt(res),
           ...(echo.length > 0 ? { partialEcho: true as const } : {}),
           ...(typeof createdRuleId === "string" && createdRuleId !== "" ? { entityId: createdRuleId } : {}),
         };
@@ -2223,13 +2245,16 @@ export class HttpAdapter implements EngineAdapter {
         // thing the overlay paints (`mutations.ts#feed_mark_seen`).
         const changes: SyncChange[] = [];
         let seq: number | null = null;
+        let copyEcho: number | undefined;
         // PER ID: an id refused stale behind a newer read decision is skipped and the rest go on;
         // only a glance whose every id was stale is refused (the engine settles it silent).
         let stale: MutationRejectedError | null = null;
         let applied = 0;
         for (const id of m.messageIds ?? []) {
           if (!this.hasMessageId(id)) continue;
-          const res = await this.call("PATCH /messages/:id", { params: { id }, body: { unread: false, via: "glance" }, ...age, ...sig });
+          const res = await this.call("PATCH /messages/:id", {
+            params: { id }, body: { unread: false, via: "glance" }, copyEchoLater: this.copyEchoLater, ...age, ...sig,
+          });
           if (!res.ok) {
             const rejection = await this.rejectionOf(res);
             if (rejection.code === "stale_press") { stale = rejection; continue; }
@@ -2240,6 +2265,8 @@ export class HttpAdapter implements EngineAdapter {
             throw rejection;
           }
           applied += 1;
+          const receipt = this.copySequence(res);
+          if (receipt !== undefined) copyEcho = Math.max(receipt, copyEcho ?? 0);
           const s = this.noteSeq(res);
           // A read-state patch names no folder, so it is never the queued arm.
           const dto = (await this.readAnswer<"PATCH /messages/:id">(res)) as MessageDTO;
@@ -2249,7 +2276,7 @@ export class HttpAdapter implements EngineAdapter {
           }
         }
         if (applied === 0 && stale !== null) throw stale;
-        return { changes, seq };
+        return { changes, seq, ...(copyEcho === undefined ? {} : { copyEcho }) };
       }
 
       case "mark_seen": {
@@ -2271,10 +2298,10 @@ export class HttpAdapter implements EngineAdapter {
             // An Undo's restore travels whenever present, `{}` included: it also says "spend no pin".
             ...(m.restoreOpenReadAt !== undefined ? { restoreOpenReadAt: m.restoreOpenReadAt } : {}),
           },
-          idempotencyKey: opts.idempotencyKey, ...sig, ...age,
+          copyEchoLater: this.copyEchoLater, idempotencyKey: opts.idempotencyKey, ...sig, ...age,
         });
         if (!res.ok) throw await this.rejectionOf(res);
-        return { changes: [], seq: this.noteSeq(res) };
+        return { changes: [], seq: this.noteSeq(res), ...copyReceipt(res) };
       }
 
       case "mail_send":

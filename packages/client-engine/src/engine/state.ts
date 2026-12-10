@@ -96,7 +96,7 @@ export abstract class EngineState {
    * lifetime is bound to the verb, not to any single drain attempt — the retry itself is the scheduler's ordinary
    * (bounded, backed-off) cadence, so no new retry loop exists here.
    */
-  protected readonly awaitingEcho = new Map<string, { epoch: number; m: EngineMutation; shadow: boolean }>();
+  protected readonly awaitingEcho = new Map<string, { epoch: number; m: EngineMutation; shadow: boolean; copyEcho?: number }>();
   /**
    * CONFIRMED VERBS WHOSE ROWS THE MIRROR HAS NOT SHOWN YET — overlay id → the rows it masks
    * (`shadow.ts`). A successful drain is not proof: a door can answer /sync from a copy behind the
@@ -545,6 +545,7 @@ export abstract class EngineState {
   protected drainsDone = 0;
   /** The {@link drainEpoch} of the last drain that reached the settle. */
   protected settledEpoch = 0;
+  protected upstreamCopyCatchingUp = false;
   /** The store's last timeline answer and whether this mirror held all of it then — {@link storeCoverage}. */
   protected coverageRead: { timeline: StoreTimeline; wasWhole: boolean } | null = null;
   /** The last ask found no timeline (`unavailable`, or a refusal): the store cannot say. */

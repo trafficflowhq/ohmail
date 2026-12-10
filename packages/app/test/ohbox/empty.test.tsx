@@ -41,6 +41,27 @@ describe("an Ohbox with no rows", () => {
     expect(said("Nothing in your Ohbox")).toBe(true);
   });
 
+  it.each(["en", "de"] as const)("keeps the rows as shape without a status sentence in %s", (lang) => {
+    vi.useFakeTimers();
+    const world = ohbox(
+      { settled: false },
+      {
+        lang,
+        side: { mail: { mailboxes: 1, screenerCandidate: false, arrived: 0, quietPull: true } },
+      },
+    );
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    const waiting = screen.getByRole("status", { busy: true });
+    expect(waiting.textContent).toBe("");
+    expect(waiting.parentElement?.querySelector(".oh-rowsshape")?.getAttribute("aria-hidden")).toBe("true");
+    const empty = lang === "de" ? "Nichts in deiner Ohbox" : "Nothing in your Ohbox";
+    expect(said(empty)).toBe(false);
+    world.again({ settled: true });
+    expect(said(empty)).toBe(true);
+  });
+
   it("read through and empty, says so once", () => {
     ohbox({});
     expect(said("Nothing in your Ohbox")).toBe(true);
