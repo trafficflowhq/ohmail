@@ -7428,6 +7428,7 @@
     "threadOrder": "Conversation order",
     "threadOrderBottom": "Latest at the bottom",
     "threadOrderTop": "Latest at the top",
+    "mailboxChip": "Show which mailbox a message came in through",
     "subjectSample": "Glaze order #2291",
     "subjectReplySample": "Re: Glaze order #2291",
     "picture": {

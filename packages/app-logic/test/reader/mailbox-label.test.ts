@@ -46,6 +46,32 @@ describe("the resolver gates on the account, not on the caller", () => {
     expect(resolve("b")).toBe("b@x.invalid");
   });
 
+  it("keeps chips distinct when company mailboxes share the same local part", () => {
+    const facts = [
+      { id: "a", address: "support@amber.invalid" },
+      { id: "b", address: "billing@amber.invalid" },
+      { id: "c", address: "support@birch.invalid" },
+      { id: "d", address: "orders@birch.invalid" },
+    ];
+    const resolve = mailboxLabelResolver(facts);
+    const chips = facts.map(({ id }) => resolve(id, "chip"));
+    expect(new Set(chips).size).toBe(facts.length);
+    expect(chips).not.toContain(null);
+    expect(chips[1]).toBe("bill…");
+    expect(chips[3]).toBe("orde…");
+  });
+
+  it("keeps a local-part fallback distinct from another mailbox's domain stem", () => {
+    const facts = [
+      { id: "a", address: "sales@amber.invalid" },
+      { id: "b", address: "billing@amber.invalid" },
+      { id: "c", address: "contact@sales.invalid" },
+    ];
+    const resolve = mailboxLabelResolver(facts);
+    expect(resolve("c", "chip")).toBe("sales");
+    expect(resolve("a", "chip")).not.toBe(resolve("c", "chip"));
+  });
+
   it("the memo key moves with a label and holds still for everything else", () => {
     // The key is what keeps a poll that moved `pendingMoves` from rebuilding the map.
     const same = mailboxLabelKey(TWO);

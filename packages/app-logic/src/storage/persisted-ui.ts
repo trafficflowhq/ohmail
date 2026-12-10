@@ -236,6 +236,11 @@ export function threadOrderKey(owner: StorageScope): string {
   return `${subjectDisplayKey(owner)}:thread-order`;
 }
 
+/** Whether list rows name the receiving mailbox: in the same family, and absent means no. */
+export function mailboxChipKey(owner: StorageScope): string {
+  return `${subjectDisplayKey(owner)}:mailbox-chip`;
+}
+
 /** Ids the reader chose to view in their ORIGINAL (light) rendering despite a dark theme; per account, as above. */
 export function mailOriginalKey(owner: StorageScope): string {
   return `ohmail.ui.mail.original.${scopeSuffix(owner)}`;
