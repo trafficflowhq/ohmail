@@ -72,7 +72,7 @@ describe("recordChanges NOTIFYs the wake channel at commit", () => {
     expect(parseChangeWake(mine[0]!)).toEqual({ accountId: acct, seq });
   });
 
-  it("a BATCH is one notification naming the batch's HIGHEST seq — not one per row", async () => {
+  it("a batch sends one notification with its first and last sequences", async () => {
     const acct = randomUUID();
     const seqs = await writer.transaction((tx) => recordChanges(tx, [
       { accountId: acct, entityType: "message", entityId: randomUUID(), op: "create" },
@@ -82,9 +82,10 @@ describe("recordChanges NOTIFYs the wake channel at commit", () => {
 
     await waitFor(() => received.some((p) => p.startsWith(acct)));
     const mine = received.filter((p) => p.startsWith(acct));
-    // One frame per recordChanges call: the wake says "drain now", and a drain reads everything,
-    // so per-row frames would be pure listener load. The seq is the batch's last.
-    expect(mine).toEqual([changeWakePayload(acct, seqs[seqs.length - 1]!)]);
+    const seq = seqs.at(-1)!;
+    const firstSeq = seqs[0]!;
+    expect(mine).toEqual([`${acct}:${seq}-${firstSeq}`]);
+    expect(parseChangeWake(mine[0]!)).toEqual({ accountId: acct, seq, firstSeq });
   });
 
   it("a ROLLBACK delivers NOTHING — the wake cannot name a row that is not there", async () => {
@@ -110,7 +111,7 @@ describe("parseChangeWake refuses what it does not recognise", () => {
   it("round-trips its own payloads and rejects foreign ones", () => {
     const acct = randomUUID();
     expect(parseChangeWake(changeWakePayload(acct, 42n))).toEqual({ accountId: acct, seq: 42n });
-    for (const bad of ["", ":", "acct:", ":5", "acct", "acct:notanumber", "acct:5x"]) {
+    for (const bad of ["", ":", "acct:", ":5", "acct", "acct:notanumber", "acct:5x", "acct:1-2", "acct:2-"]) {
       expect(parseChangeWake(bad), `accepted ${JSON.stringify(bad)}`).toBeNull();
     }
   });

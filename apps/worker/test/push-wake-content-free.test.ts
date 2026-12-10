@@ -453,22 +453,21 @@ describe("census 2 — the sender's SOURCE names no message-derived value", () =
     }
   });
 
-  it("keeps the hub's seq as a window's two bounds, and hands them to the deciding read alone", () => {
-    // The hub hands (accountId, seq). `seq` is an activity counter: it bounds the one read that
-    // asks whether the window held anything but the calendar's records, and goes nowhere else.
+  it("uses the hub's batch bounds only in the deciding read", () => {
+    // The hub's sequence bounds go to the read that looks for an Ohbox arrival.
     // That it reaches no request and no log line is run below, on numbers that could not be missed.
     // Here: the only uses of the two bounds.
-    expect(code).toMatch(/subscribeAll\(\(accountId,\s*seq\)\s*=>/);
+    expect(code).toMatch(/subscribeAll\(\(accountId,\s*seq,\s*firstSeq\s*=\s*seq\)\s*=>/);
     const uses = code.split("\n").filter((line) => /\b(lowest|highest)\b/.test(line)).map((line) => line.trim());
     expect(uses).toEqual([
       "const pending = new Map<string, { timer: ReturnType<typeof setTimeout>; lowest: bigint; highest: bigint }>();",
       "const fire = async (accountId: string, lowest: bigint, highest: bigint): Promise<void> => {",
       "gte(changeLog.seq, lowest),",
       "lte(changeLog.seq, highest),",
-      "if (seq < open.lowest) open.lowest = seq;",
+      "if (firstSeq < open.lowest) open.lowest = firstSeq;",
       "if (seq > open.highest) open.highest = seq;",
       "void fire(accountId, window.lowest, window.highest).catch((err: unknown) => {",
-      "const window = { timer, lowest: seq, highest: seq };",
+      "const window = { timer, lowest: firstSeq, highest: seq };",
     ]);
   });
 });

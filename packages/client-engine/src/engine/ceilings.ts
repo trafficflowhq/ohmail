@@ -149,7 +149,7 @@ export const SENT_FORWARD_MAX_PARTS = 100;
  * (`noteQueueWalk`). An equal first page keeps both — dropping `walked` made the walk write it back
  * page by page after every ask, and each write re-derived the lists.
  */
-const PAGE_IS_NOT_CONTENT: ReadonlySet<string> = new Set(["ask", "walked"]);
+const PAGE_IS_NOT_CONTENT: ReadonlySet<string> = new Set(["ask", "walked", "throughSeq"]);
 
 /**
  * Do these puts restate exactly the stored rows of their type — same ids, same entities? Compared

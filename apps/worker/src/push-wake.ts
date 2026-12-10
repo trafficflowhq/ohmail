@@ -7,6 +7,7 @@ import {
   encryptWebPushBody, vapidIdentityFromEnv,
   type PushEndpointGuard, type VapidIdentity, type VapidFromEnv, type WebPushKeys,
 } from "@trafficflow/core/net";
+import { ohboxArrival } from "./push-wake-eligibility.js";
 
 /**
  * Wakes carry no mail content. UnifiedPush keeps its original constant. A browser wake
@@ -63,7 +64,7 @@ interface WakeLog {
 
 /** The change-wake hub half this module uses — declared structurally so `ChangeWakeFanout` fits. */
 export interface WakeSource {
-  subscribeAll(onWake: (accountId: string, seq: bigint) => void): () => void;
+  subscribeAll(onWake: (accountId: string, seq: bigint, firstSeq?: bigint) => void): () => void;
 }
 
 export interface PushWakeDeps {
@@ -71,7 +72,7 @@ export interface PushWakeDeps {
    * THE HANDLE OF THE ACCOUNT A WAKE IS FOR. Asked only after {@link ownsAccount} answered that the
    * account is this shard's (a wake's account is a hint until then), once per wake: the account's
    * registrations are read, a dead one deleted, and `change_log` asked one question per window ("is
-   * there a record here that is not the calendar's") by the literal `1`, there and nowhere else.
+   * there an Ohbox arrival here") by the literal `1`, there and nowhere else.
    */
   dbOf: (accountId: string) => Tx;
   /** The change-wake hub. Every account's advances, one subscription — see `ChangeWakeFanout`. */
@@ -365,20 +366,16 @@ export function startPushWake(deps: PushWakeDeps): RunningPushWake {
     if (rows.length === 0) return;
 
     /**
-     * DID THIS WINDOW HOLD ANYTHING BUT THE CALENDAR'S RECORDS? Asked once, after the registrations
-     * are read and only when there are any. A closed app draws its one fixed notice for a wake, and
-     * that notice says new mail: a calendar that moved must not ring it, so a window of calendar
-     * records alone dials nothing, and the device finds the change when it next syncs. The answer is
-     * the literal `1` or no row: no column of the log is read. The kinds are the calendar's own list,
-     * which does not compile while a kind of the wire's union is missing from it. Bounded by the
-     * window's two seqs: a batch names its highest, and the calendar's writers record their kinds in
-     * batches of their own.
+     * A closed app draws its fixed new-mail notice only for an Ohbox arrival. The window includes
+     * the whole append, since the last record can belong to another message in the same commit.
+     * The sender receives just the literal one or no row.
      */
     const held = await db.select({ one: sql<number>`1` }).from(changeLog).where(and(
       eq(changeLog.accountId, accountId),
       gte(changeLog.seq, lowest),
       lte(changeLog.seq, highest),
       notInArray(changeLog.entityType, [...CALENDAR_RECORD_KINDS]),
+      ohboxArrival(),
     )).limit(1);
     if (held.length === 0) return;
 
@@ -501,14 +498,14 @@ export function startPushWake(deps: PushWakeDeps): RunningPushWake {
     }
   };
 
-  const unsubscribe = source.subscribeAll((accountId, seq) => {
+  const unsubscribe = source.subscribeAll((accountId, seq, firstSeq = seq) => {
     // `seq` is a per-account activity counter. It is kept as the window's two bounds and handed to
     // the deciding read alone: it reaches no request and no log line. The wake stays "something
     // changed", full stop.
     if (stopped) return;
     const open = pending.get(accountId);
     if (open !== undefined) {                     // already coalescing this account's window
-      if (seq < open.lowest) open.lowest = seq;
+      if (firstSeq < open.lowest) open.lowest = firstSeq;
       if (seq > open.highest) open.highest = seq;
       return;
     }
@@ -523,7 +520,7 @@ export function startPushWake(deps: PushWakeDeps): RunningPushWake {
       });
     }, debounceMs);
     (timer as unknown as { unref?: () => void }).unref?.();
-    const window = { timer, lowest: seq, highest: seq };
+    const window = { timer, lowest: firstSeq, highest: seq };
     pending.set(accountId, window);
   });
 

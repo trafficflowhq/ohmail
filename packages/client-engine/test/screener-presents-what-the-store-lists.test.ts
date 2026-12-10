@@ -112,3 +112,37 @@ describe("the presentation agrees with the store's queue", () => {
     expect(pres.get<EngineMessage>("message", "pal-letter")?.folder).toBe("INBOX");
   });
 });
+
+it("keeps an arrival at the gate when the last queue read predates it", async () => {
+  const store = new MemoryMirrorStore();
+  let answer!: (page: ScreenerWaitingWire) => void;
+  const pending = new Promise<ScreenerWaitingWire>((resolve) => { answer = resolve; });
+  const engine = new OhmailEngine({
+    adapter: {
+      sync: async () => ({
+        changes: { creates: [], updates: [], moves: [], deletes: [] },
+        cursor: "c", hasMore: false, serverTime: NOW.toISOString(),
+      }),
+      screenerWaiting: () => pending,
+    } as unknown as EngineAdapter,
+    store, now: () => NOW,
+  });
+  await engine.start();
+  const refresh = engine.refreshScreenerWaiting();
+  expect(ohboxIds(presented(engine.read()))).toEqual([]);
+  const arrival = msg("new-arrival", {
+    from: { name: null, address: STRANGER },
+    folder: "ohmail/Screener",
+  });
+  await store.applyChanges([
+    { type: "message", op: "create", id: arrival.id, seq: 1, updatedAt: arrival.updatedAt, entity: arrival },
+  ]);
+  answer({ items: [], inFlight: [], nextCursor: null, total: 0 });
+  await refresh;
+
+  const pres = presented(engine.read());
+  expect(ohboxIds(pres)).toEqual([]);
+  const screener = screenerSegments(pres, NOW);
+  expect(screener.waiting.map((row) => row.id)).toEqual([arrival.id]);
+  expect(screener.waitingTotal).toBe(1);
+});
