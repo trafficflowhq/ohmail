@@ -230,10 +230,7 @@ export function cycleSection(scope: WorkerScope): void {
         for (const [id, rt] of [...scope.closedOwed]) {
           if (scope.laneBusy.has(id)) continue;
           if (toQuarantine.some((q) => q.rt === rt)) continue;
-          scope.closedOwed.delete(id);
-          if (scope.runtimes.get(id) !== rt) continue;
-          await scope.detach(rt, scope.CLOSED_DETACH_REASON);
-          scope.requestRoster();
+          await scope.detachClosedConnection(rt);
         }
       }
       /** Admitted past the cap, lane not yet started — consumed at lane start. */
@@ -563,6 +560,7 @@ export function cycleSection(scope: WorkerScope): void {
           } catch (err) {
             // Held for the split below — a fence is not a fault.
             cycleError = err;
+            if (scope.noteImapClose(rt, err)) return;
             if (census.scanFailure && census.scanFailure === err && !(rt.initialImportPending && isProviderRefusal(err))) {
               scope.recoverableReadBreaches.add(census.scanFailure);
               scope.closedOwed.set(rt.mailboxId, rt);
@@ -898,6 +896,7 @@ export function cycleSection(scope: WorkerScope): void {
             await rt.adapter.rearmWatch?.();
           } catch (err) {
             if (rt.initialImportPending && isProviderRefusal(err)) throw err;
+            if (scope.noteImapClose(rt, err)) return false;
             scope.log.warn("watch_rearm_failed", {
               mailboxId: rt.mailboxId, accountId: rt.accountId, err,
               reason: "the post-visit INBOX re-select failed — the connection is likely dying " +
@@ -952,6 +951,7 @@ export function cycleSection(scope: WorkerScope): void {
             stopPass = true;
             return;
           }
+          if (scope.noteImapClose(rt, err)) return;
           // A model fault is not a mailbox failure, and must never count toward quarantine. Without
           // this, three failed polls of a third-party API detach the mailbox and write `status='error'`
           // — a model incident rendered as "your mailbox is broken". The circuit has counted the fault

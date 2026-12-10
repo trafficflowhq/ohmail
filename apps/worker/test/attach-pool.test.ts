@@ -107,23 +107,23 @@ it("hands off a published adapter before its attach deadline", async () => {
   await flush();
 });
 
-describe("one attach per provider host", () => {
-  it("holds a second mailbox of a busy host and admits the jobs behind it", async () => {
+describe("two attaches per provider host", () => {
+  it("holds a third mailbox of a busy host and admits the jobs behind it", async () => {
     const h = harness({ concurrency: 4 });
     h.add("s1", "slow.example");
     h.add("s2", "slow.example");
+    h.add("s3", "slow.example");
     h.add("f1", "fast1.example");
     h.add("f2", "fast2.example");
     await flush();
-    // s2 is skipped, not waited behind: f1 and f2 start beside s1.
-    expect([...h.running.keys()].sort()).toEqual(["f1", "f2", "s1"]);
-    expect(h.pool.state("s2")).toBe("queued");
+    expect([...h.running.keys()].sort()).toEqual(["f1", "f2", "s1", "s2"]);
+    expect(h.pool.state("s3")).toBe("queued");
     h.running.get("f1")!.finish();
     await flush();
-    expect(h.pool.state("s2"), "a free slot does not admit a job of a busy host").toBe("queued");
+    expect(h.pool.state("s3"), "a free global slot does not admit a job of a busy host").toBe("queued");
     h.running.get("s1")!.finish();
     await flush();
-    expect(h.pool.state("s2")).toBe("running");
+    expect(h.pool.state("s3")).toBe("running");
   });
 
   it("reports how long a job waited for its host, and not how long it has run", async () => {
@@ -131,13 +131,15 @@ describe("one attach per provider host", () => {
     const h = harness({ concurrency: 4 });
     h.add("s1", "slow.example");
     h.add("s2", "slow.example");
+    h.add("s3", "slow.example");
     await flush();
+    expect(h.pool.state("s3")).toBe("queued");
     vi.advanceTimersByTime(500);
     h.running.get("s1")!.finish();
     await flush();
-    expect(h.pool.queuedMs("s2")).toBe(500);
+    expect(h.pool.queuedMs("s3")).toBe(500);
     vi.advanceTimersByTime(300);
-    expect(h.pool.queuedMs("s2")).toBe(500);
+    expect(h.pool.queuedMs("s3")).toBe(500);
     expect(h.pool.queuedMs("s1"), "a settled job has no wait to report").toBe(0);
   });
 
@@ -164,8 +166,10 @@ describe("the deadline", () => {
     vi.useFakeTimers();
     const h = harness({ concurrency: 4, deadlineMs: 1_000 });
     h.add("s", "slow.example");
-    h.add("s2", "slow.example");
+    h.add("neighbor", "slow.example");
+    h.add("waiting", "slow.example");
     await flush();
+    h.running.get("neighbor")!.ticket.handoff();
     const a = fakeAdapter(true);
     h.running.get("s")!.ticket.bind(a);
     vi.advanceTimersByTime(1_000);
@@ -173,14 +177,14 @@ describe("the deadline", () => {
     expect(h.deadlines).toEqual(["s"]);
     expect(h.running.get("s")!.ticket.aborted).toBe("deadline");
     expect(() => h.running.get("s")!.ticket.checkpoint()).toThrow(AttachAbortedError);
-    // Still running until it unwinds: the host is not free for s2 on a timer.
+    // The timed-out job holds its host slot until it unwinds.
     vi.advanceTimersByTime(10_000);
     await flush();
     expect(h.pool.state("s")).toBe("running");
-    expect(h.pool.state("s2")).toBe("queued");
+    expect(h.pool.state("waiting")).toBe("queued");
     h.running.get("s")!.finish();
     await flush();
-    expect(h.pool.state("s2")).toBe("running");
+    expect(h.pool.state("waiting")).toBe("running");
   });
 
   it("falls back to close() on an adapter without forceClose, and closes one bound after the fact", async () => {
