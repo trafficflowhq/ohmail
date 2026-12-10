@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DemoShell } from "./DemoShell";
+import { DemoOpening, DemoShell } from "./DemoShell";
 
 /** The demo shows the managed service, and a send from it carries what a strict ceiling allows. */
 const SAYS = { service: "managed", sendCeiling: "strict" } as const;
@@ -22,5 +22,5 @@ export const metadata: Metadata = {
 };
 
 export default function DemoPage() {
-  return <DemoShell serverDemo says={SAYS} />;
+  return <DemoShell serverDemo says={SAYS} opening={<DemoOpening />} />;
 }

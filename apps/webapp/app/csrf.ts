@@ -12,6 +12,15 @@ import { cookieFromJar } from "@ohmail/app-logic/storage/cookie-jar";
 
 export const CSRF_COOKIE = "tf_csrf";
 
+function csrfCookie(): string | null {
+  return typeof document === "undefined" ? null : cookieFromJar(document.cookie, CSRF_COOKIE);
+}
+
+/** A browser session can leave this hint even before an account marker exists. */
+export function hasSessionCsrf(): boolean {
+  return csrfCookie() !== null;
+}
+
 /**
  * Read the double-submit CSRF token.
  *
@@ -21,8 +30,7 @@ export const CSRF_COOKIE = "tf_csrf";
  * pre-session `POST /auth/register` has nothing to double-submit yet.
  */
 export function csrfToken(): string | null {
-  if (typeof document === "undefined") return null;
-  const raw = cookieFromJar(document.cookie, CSRF_COOKIE);
+  const raw = csrfCookie();
   return raw === null ? null : decodeURIComponent(raw);
 }
 

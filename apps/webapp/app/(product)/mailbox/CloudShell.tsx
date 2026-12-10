@@ -14,7 +14,7 @@ import { LinkWarningPathContext } from "@ohmail/letter-body/link-warning";
 import { MailFrame, useBrowserMail } from "../../shell/browser-mail";
 import { MailboxOpening } from "./MailboxOpening";
 import { EngineProvider, useEngine, useResolvedDemoMode, useResolvedDemoModeFrom } from "../../shell/engine";
-import { DemoFrame, DemoShell } from "../demo/DemoShell";
+import { DemoFrame, DemoOpening, DemoShell } from "../demo/DemoShell";
 import { sendSurfaceFor } from "./send-surface";
 import { useWebFeatureCards } from "./web-feature-cards";
 import { WEB_MAIL_PARTS } from "./mail-parts";
@@ -379,7 +379,7 @@ export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSes
   if (firstPaint === "asking") return <MailboxOpening immediate={showOpening} />;
 
   /* THE DEMO, booted by `?demo=1`: the invented world's host, never the hosted wires (`demo/host.ts`). */
-  if (resolvedDemo) return <DemoShell serverDemo={demo} says={DEMO_SAYS} />;
+  if (resolvedDemo) return <DemoShell serverDemo={demo} says={DEMO_SAYS} opening={<DemoOpening />} />;
 
   const words: WebWords = {
     server, invites: userInvites, subscriptionPage: manageOffered, withdrawManage, storageBlock: storageOffered,

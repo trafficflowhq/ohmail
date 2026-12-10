@@ -75,6 +75,8 @@ describe("the size is read before the first frame and the presses take the same 
     const main = src("../src/main.tsx");
     const install = main.indexOf("installTextSizeApplier((size) => void applyDesktopTextSize(size));");
     expect(install).toBeGreaterThan(-1);
-    expect(install).toBeLessThan(main.indexOf("createRoot(root)"));
+    const mount = /\bcreateRoot\(\s*root\s*[,)]/.exec(main);
+    expect(mount, "the window mounts its root").not.toBeNull();
+    expect(install).toBeLessThan(mount!.index);
   });
 });

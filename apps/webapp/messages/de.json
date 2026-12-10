@@ -4240,6 +4240,7 @@
     "placed": "Erste Nachricht ausgewählt. Noch einmal drücken: {label}"
   },
   "viewError": {
+    "openingDemo": "Die Demo wird geladen",
     "loading": "Diese Ansicht wird geladen…",
     "updated": "ohmail wurde aktualisiert. Neu laden, um weiterzumachen.",
     "loadFailed": "Dieser Teil von ohmail konnte nicht geladen werden. Prüfe die Verbindung und versuche es erneut.",
