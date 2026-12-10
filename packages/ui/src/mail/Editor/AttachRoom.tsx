@@ -10,7 +10,7 @@ export interface AttachRoomProps {
   used: string;
 }
 
-/** Under the sheet, from the first file on: the quality the pictures go at, and how much of the room is used. */
+/** Under the files: the quality the pictures go at, and how much room is used. */
 export function AttachRoom({ children, weight, used }: AttachRoomProps) {
   return (
     <p className="oh-text oh-attachroom">

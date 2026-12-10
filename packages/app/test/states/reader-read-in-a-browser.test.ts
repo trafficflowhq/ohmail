@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readerHeadingCases } from "./reader-heading-cases.js";
 import { readerLayoutCases } from "./reader-layout-cases.js";
 import { threadPictureCases } from "./thread-pictures-cases.js";
+import { threadSquaresEntryCases } from "./thread-squares-entry-cases.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
 const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
@@ -1212,3 +1213,5 @@ it("wraps a long sent-forward audience within the phone reader", async () => {
     await context.close();
   }
 });
+
+threadSquaresEntryCases(() => ({ browser: browser!, html }));

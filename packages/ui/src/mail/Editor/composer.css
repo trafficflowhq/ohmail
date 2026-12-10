@@ -396,7 +396,7 @@
 
   /* Files: the tile a received file has, inside the editor's box. */
   .oh-composer-files {
-    padding: 0 var(--s3) var(--s2);
+    margin-block-start: var(--s2);
   }
 
   .oh-composer-files > .oh-files {
@@ -404,12 +404,14 @@
   }
 
   .oh-composer-files > .oh-files + .oh-files,
-  .oh-composer-files > .oh-files + .oh-composer-fileshead {
-    margin-top: var(--s2);
+  .oh-composer-files > .oh-files + .oh-composer-fileshead,
+  .oh-composer-files > .oh-attachroom,
+  .oh-composer-editor:has(.oh-composer-files) .oh-composer-meta {
+    margin-block-start: var(--s2);
   }
 
   .oh-composer-fileshead {
-    padding: 0 var(--s1) var(--s1);
+    padding-block-end: var(--s1);
     color: var(--ink2);
     font-size: var(--t-meta);
     font-weight: var(--w-bold);
@@ -468,6 +470,10 @@
     min-block-size: var(--oh-dock-least);
     max-block-size: max(var(--oh-dock-least), var(--oh-dock-cap, 40dvh));
     scrollbar-width: thin;
+  }
+
+  .oh-composer[data-docked]:not([data-expanded]) .oh-composer-scroll:has(> .oh-composer-files) {
+    min-block-size: 0;
   }
 
   .oh-composer[data-docked] .oh-composer-text,

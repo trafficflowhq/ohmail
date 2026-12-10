@@ -7,7 +7,7 @@
  *
  * Kept in this process alone, per local account, behind a port as the calendar's switch is read
  * (`DeviceNumbersPort`): no column and no journal entry. They need not outlive the process: the
- * mirror reads them once at its start, from the hosted snapshot's first page, before its first pull
+ * mirror reads them once at its start, from the hosted snapshot's first page, alongside its first pull
  * (a ring it pulled before a restart, or one that was lost, has no settings change left past its
  * cursor), and every path that makes or takes back a device rings the hosted settings record after
  * its commit, so a later rise reaches this mirror as a settings change of its own. A process that has
@@ -34,19 +34,18 @@ export function hostedDevicesOf(record: unknown): DeviceNumbers | null {
   return count(live) && count(made) && count(revoked) ? { made, revoked, live } : null;
 }
 
-const held = new Map<string, DeviceNumbers>();
+// A null entry means the settings record was read and did not supply usable counts.
+const held = new Map<string, DeviceNumbers | null>();
 
 /** What the mirror read of the account's devices in a hosted settings record: kept, or forgotten where it said none. */
 export function keepHostedDevices(accountId: string, record: unknown): void {
-  const numbers = hostedDevicesOf(record);
-  if (numbers === null) held.delete(accountId);
-  else held.set(accountId, numbers);
+  held.set(accountId, hostedDevicesOf(record));
 }
 
 /**
  * The read at the mirror's start: the hosted snapshot page's one settings record, read closed. Kept
- * only while nothing is known yet for the account: a pull that kept numbers meanwhile read them
- * later than this page was served. Anything it cannot read keeps none.
+ * only until the mirror applies hosted settings for the account. Those settings take precedence
+ * even when their counts are omitted or invalid.
  */
 export function keepHostedDevicesAtStart(accountId: string, page: unknown): void {
   if (held.has(accountId)) return;

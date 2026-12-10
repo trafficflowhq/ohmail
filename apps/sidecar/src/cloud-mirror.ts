@@ -3631,6 +3631,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     // A replay resumed past its window owes nothing here: `drainWindowFirst` reads the persisted
     // `complete` and returns without an ask, so the file is the one place that decision lives.
     let windowOwed = sweep !== null;
+    let restarted = false;
     // A WARM resume converges its newest page FIRST when the mirror is stale — before the loop,
     // once per drain, and only outside a bootstrap (whose window owns "newest first" and whose
     // sweep would eat unmarked rows — see the method). `stale-resume` in `cloud-mirror.test.ts`
@@ -3699,7 +3700,10 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       });
       const ask = ++asked;
       const res = await fetchCloud(`/sync?${q.toString()}`);
-      if (res.status === 410) {
+      if (res.status === 410 && !restarted && !isBootstrapCursor(cursor.sync)) {
+        // Give each pull one restart. A refusal from zero or from the restarted replay goes to
+        // the poll's backoff with the last committed page and its marks intact.
+        restarted = true;
         // The cursor fell behind the retention horizon (`sync-service.ts` — a malformed or
         // sub-horizon cursor). DELETE the cursor file and re-bootstrap from zero. A since=0 replay
         // carries only CURRENT entities, so anything deleted on Cloud while we were away is absent
@@ -5010,18 +5014,12 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       constraint: quarantine.values().next().value?.constraint ?? null,
     }),
     async start() {
-      // THE HOSTED ACCOUNT's DEVICES, read once before the first pull (`cloud-mirror-devices.ts`): a
-      // device paired while this desktop was closed is then told at this start. One page, closed; any
-      // answer that is not one keeps none, and the pull goes on as before.
-      try {
-        const res = await fetchCloud("/sync/snapshot?limit=1");
-        if (res.ok && !stopped) {
-          const page: unknown = await res.json();
-          if (!stopped) keepHostedDevicesAtStart(cfg.world.accountId, page);
-        }
-      } catch {
-        // Keeps none: a refused or unreadable answer is not this read's to report; the pull meets it.
-      }
+      // The device counters are a separate read. A slow probe must not delay the first mail pull.
+      const devicesAtStart = fetchCloud("/sync/snapshot?limit=1").then(async (res) => {
+        if (!res.ok || stopped) return;
+        const page: unknown = await res.json();
+        if (!stopped) keepHostedDevicesAtStart(cfg.world.accountId, page);
+      }).catch(() => { /* The ordinary pull reports hosted failures. */ });
       // A first pull that fails is a bad network or an expired token, not a launch failure: the
       // mirror serves what it holds and the poll retries (on backoff). Scheduling regardless is what
       // keeps a transient bootstrap failure from stopping the mirror forever.
@@ -5035,6 +5033,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
         }
         scheduleAfter(true);
       }
+      await devicesAtStart;
     },
     async stop() {
       stopped = true;

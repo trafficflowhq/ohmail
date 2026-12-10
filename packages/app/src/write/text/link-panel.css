@@ -1,0 +1,10 @@
+@layer oh {
+  .write-link-form {
+    --oh-field-height: var(--h-s);
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: var(--s2);
+  }
+}

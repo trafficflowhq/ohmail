@@ -237,13 +237,6 @@ interface SearchInteraction {
 function useSearchInteraction(input: SearchListInput, list: SearchInteraction) {
   const { open, length, cursor, hitAt, question, win, want, walker, present } = list;
   const { boxRef, onQuery, onExit, query, t } = input;
-  /* RE-ENTRY DOES NOT APPEND: the kept text is selected on mount, so the first key replaces it ("invoicetickets");
-     on every change it would swallow live typing's second character. */
-  const openedOnMount = useRef(input.openId != null);
-  useEffect(() => {
-    const box = openedOnMount.current ? null : boxRef.current;
-    if (box && box.value.trim() !== "") box.select();
-  }, [boxRef]);
   const openAt = (i: number): void => {
     const target = hitAt(i);
     if (target !== null && target !== "gone") open(target);

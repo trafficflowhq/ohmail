@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * THE MAIL'S OWN KEYS, bound for the frame's life from every place: `c` writes a new letter, `/` goes to Search.
+ * THE MAIL'S OWN KEYS: `c` writes a new letter, `/` goes to Search, and Mod+/ also works in the Search field.
  * Each is bound only where this host hands the place it leads to: a place that is not handed has no rail entry, no
  * dock tab and no key, and a key that led there would throw the person to the Ohbox instead.
  *
@@ -111,14 +111,21 @@ export function MailKeys(): null {
       disabledReason: canCycle ? undefined : "layout_same",
       run: cycleLayout.run,
     });
-  if (search !== NONE)
-    keys.push({
-      chord: "/",
-      group: "navigate",
-      place: "lists",
-      label: t("search"),
-      run: () => commands.go({ place: "search" }),
-    });
+  if (search !== NONE) {
+    for (const chord of route.place === "search" ? ["/", "mod+/"] : ["/"])
+      keys.push({
+        chord,
+        group: "navigate",
+        place: "lists",
+        label: t("search"),
+        inInput: chord === "mod+/",
+        run: () =>
+          commands.go(
+            { place: "search", open: null, words: route.place === "search" ? route.words : {} },
+            { selectSearch: true },
+          ),
+      });
+  }
   if (write !== NONE) {
     keys.push({ chord: compose.chord, group: "app", place: "lists", label: t("compose"), run: compose.run });
     keys.push(...editorHelp(writeWords));

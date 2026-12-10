@@ -25,6 +25,10 @@ export interface ReadingHeadProps {
   mailbox?: ReactNode;
   /** What ends the line on touch: the squares along the head. */
   squares?: ReactNode;
+  /** Keep room for the people and squares that join when a single letter becomes a thread. */
+  reserveThreadRoom?: boolean;
+  /** Give participants their own line when the header also holds tags or a mailbox. */
+  separateThreadPeople?: boolean;
   /** Whether the letter has scrolled under the heading. */
   under?: boolean;
 }
@@ -40,14 +44,25 @@ export function ReadingHead({
   tags,
   mailbox,
   squares,
+  reserveThreadRoom,
+  separateThreadPeople,
   under,
 }: ReadingHeadProps) {
   const header = useRef<HTMLElement>(null);
   useReadingHeadMotion(header, subject, names, squares != null);
-  const byline = (
-    <p className="oh-text oh-readinghead-byline">
+  const participants = (
+    <>
       <Faces people={people} more={peopleMore} />
       {names ? <span className="oh-readinghead-names">{names}</span> : null}
+    </>
+  );
+  const byline = (
+    <p className="oh-text oh-readinghead-byline">
+      {separateThreadPeople && (tags || mailbox) ? (
+        <span className="oh-readinghead-people">{participants}</span>
+      ) : (
+        participants
+      )}
       {tags}
       {mailbox ? <span className="oh-readinghead-mailbox">{mailbox}</span> : null}
     </p>
@@ -59,6 +74,7 @@ export function ReadingHead({
       ref={header}
       className="oh-readinghead"
       data-bare={subject || sentence ? undefined : ""}
+      data-thread-room={reserveThreadRoom ? "" : undefined}
       data-sentence={sentence ? "" : undefined}
       data-under={under ? "" : undefined}
     >
