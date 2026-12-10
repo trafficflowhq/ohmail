@@ -370,6 +370,8 @@ export interface MasterEditReceipt {
 /** The stored object a write is made on, as a reading handed it out. */
 export interface WriteTarget {
   readonly retryMove?: true;
+  /** A copy-and-delete move can omit notifications when it has no guests. */
+  readonly moving?: true;
   /** The separately stored occurrence the person selected, in the series' original clock. */
   readonly exception?: { readonly id: string; readonly version: string; readonly occurrence: EventTime };
   /** The exact version returned when the master part of this same edit was accepted. */
@@ -502,7 +504,12 @@ export interface CalendarWriter {
   create(
     c: Connection,
     cal: CalendarRef,
-    req: { readonly key: WriteKey; readonly event: EventDraft; readonly recover?: boolean },
+    req: {
+      readonly key: WriteKey;
+      readonly event: EventDraft;
+      readonly recover?: boolean;
+      readonly moving?: true;
+    },
     signal: AbortSignal,
   ): Promise<WriteAnswer>;
   change(

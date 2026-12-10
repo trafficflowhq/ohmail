@@ -112,7 +112,7 @@ function OpenEventCard({
   const edit = current ? { label: t("edit.action"), onPress: begin } : null;
   const removable =
     port !== NONE && !event.failedCreate ? removableEvent(host, port, event, known, zones) : null;
-  const move = eventMoveOptions(host, current);
+  const move = eventMoveOptions(host, current, invited);
   const { blocked, onKeyDown, panel, toolbar, menu, items } = useEventCardActions({
     event,
     actions,

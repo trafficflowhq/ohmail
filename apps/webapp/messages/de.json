@@ -7072,6 +7072,8 @@
       "answerScopeHelp": "Entscheide, ob deine Antwort für diesen einzelnen Termin oder für die ganze Serie gilt.",
       "delete": "Löschen",
       "moveTo": "In anderen Kalender verschieben",
+      "moveToCalendar": "In {calendar} verschieben",
+      "moveInvitation": "Eingeladene erhalten eine aktualisierte Einladung und möglicherweise eine Absage für den ursprünglichen Termin.",
       "moveAllTo": "Alle Termine verschieben – {calendar}",
       "moveWithGuests": "Mit {guests}",
       "moveConfirm": "Verschieben",
@@ -7079,10 +7081,10 @@
       "tellsDelete": "{title} ist abgesagt",
       "cancellationMessage": "Der Termin wurde abgesagt",
       "moveRestriction": {
-        "account": "Nur beschreibbare Kalender im selben Account können den Termin übernehmen",
-        "provider": "Dieser Anbieter kann den Termin nicht in einen anderen Kalender verschieben",
-        "event": "Dieser Termin kann nicht in einen anderen Kalender verschoben werden",
-        "saveFirst": "Speichere deine Änderungen, bevor du den Termin verschiebst"
+        "account": "Es gibt keine anderen Kalender mit Schreibzugriff.",
+        "invited": "Nur die Person, die den Termin organisiert, kann ihn in einen anderen Kalender verschieben.",
+        "event": "Dieser Termin kann nicht in einen anderen Kalender verschoben werden.",
+        "saveFirst": "Speichere deine Änderungen, bevor du den Termin verschiebst."
       },
       "moving": "Termin wird verschoben",
       "sendCancellation": "Absage senden",

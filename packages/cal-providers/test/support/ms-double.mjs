@@ -374,7 +374,11 @@ function decodeState(token) {
   }
 }
 
-function handler(box, token, hosts, log) {
+function escHtml(text) {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+function handler(box, token, hosts, log, htmlEventBodies) {
   return async (req, res) => {
     const requestId = randomUUID();
     const send = (status, body, headers = {}) => {
@@ -496,6 +500,17 @@ function handler(box, token, hosts, log) {
       return done(send(200, { "@odata.context": `${box.base}/$metadata#users('me')/calendars('${calendar.id}')/calendarView`, value: all.slice(skip, skip + top).map((i) => select(box.render(i, zoneName))), ...(skip + top < all.length ? { "@odata.nextLink": next.href } : {}) }), route);
     }
 
+    if (req.method === "GET" && (m = /^\/calendars\/([^/]+)\/events$/.exec(rest))) {
+      const route = "events-list";
+      if (unsupported(["$select", "$orderby", "$top"], route)) return;
+      const calendar = calendarOf(m[1]);
+      if (!calendar) return notFound(route);
+      const events = [...box.events.values()].filter((event) => event.calendarId === calendar.id);
+      if (q.$orderby === "createdDateTime desc") events.sort((a, b) => b.createdDateTime.localeCompare(a.createdDateTime));
+      return done(send(200, { value: events.slice(0, Number(q.$top ?? events.length))
+        .map((event) => select(box.renderStored(event, zoneName))) }), route);
+    }
+
     // POST …/events
     if (req.method === "POST" && (m = /^(?:\/calendars\/([^/]+)|\/calendar)?\/events$/.exec(rest))) {
       const route = "event-create";
@@ -513,7 +528,8 @@ function handler(box, token, hosts, log) {
       const action = m[3];
       const found = box.find(id);
       const route = `event-${action ?? req.method.toLowerCase()}`;
-      if (m[1] && !calendarOf(m[1])) return notFound(route);
+      if (m[1] && (!calendarOf(m[1]) ||
+        (found.stored && found.stored.calendarId !== calendarOf(m[1]).id))) return notFound(route);
       if (!found.stored && !found.instance) return notFound(route);
       const shown = () => (found.stored ? box.renderStored(found.stored, zoneName) : box.render(found.instance, zoneName));
       const stale = req.headers["if-match"] && found.stored && req.headers["if-match"] !== `W/"${found.stored.changeKey}"`;
@@ -537,8 +553,26 @@ function handler(box, token, hosts, log) {
       }
       if (action) return done(fail(405, "MethodNotAllowed", "The HTTP method is not allowed on this resource."), route);
       if (req.method === "GET") {
-        if (unsupported(["$select"], route)) return;
-        return done(send(200, { "@odata.context": `${box.base}/$metadata#users('me')/events/$entity`, ...select(shown()) }), route);
+        if (unsupported(["$select", "$expand"], route)) return;
+        const expanded = q.$expand?.split(",") ?? [];
+        for (const field of expanded) {
+          if (!["attachments($select=id)", "extensions", "exceptionOccurrences"].includes(field))
+            return done(fail(501, "DoubleDoesNotImplement", "Unsupported event expansion."), route);
+        }
+        const exceptions = box.events.values().filter((event) => event.seriesMasterId === id);
+        const record = shown();
+        if (htmlEventBodies && record.body?.contentType === "text" && !prefer.includes('outlook.body-content-type="text"')) {
+          record.body = { contentType: "html", content: `<p>${escHtml(record.body.content)}</p>` };
+        }
+        return done(send(200, {
+          "@odata.context": `${box.base}/$metadata#users('me')/events/$entity`,
+          ...select(record),
+          ...(expanded.includes("exceptionOccurrences") && {
+            exceptionOccurrences: Array.from(exceptions, (event) => box.renderStored(event, zoneName)),
+          }),
+          ...(expanded.includes("attachments($select=id)") && { attachments: [] }),
+          ...(expanded.includes("extensions") && { extensions: [] }),
+        }), route);
       }
       if (req.method === "PATCH") {
         if (stale) return done(fail(412, "ErrorIrresolvableConflict", "The send or update operation could not be performed because the change key passed in the request does not match the current change key for the item."), route);
@@ -584,12 +618,12 @@ function writeEnv(pairs, drop = []) {
  * Starts the double on 127.0.0.1. `port` 0 takes a free one (a test's own double).
  * Resolves to its Graph base address, its token, and `close()`.
  */
-export function startMsDouble({ port = 8822, token = randomBytes(32).toString("base64url"), seedPath = join(HERE, "ms-seed.json"), log = () => {} } = {}) {
+export function startMsDouble({ port = 8822, token = randomBytes(32).toString("base64url"), seedPath = join(HERE, "ms-seed.json"), log = () => {}, htmlEventBodies = false } = {}) {
   const seed = JSON.parse(readFileSync(seedPath, "utf8"));
   return new Promise((resolve, reject) => {
     const hosts = [];
     const box = new Mailbox(seed, "");
-    const server = createServer((req, res) => handler(box, token, hosts, log)(req, res).catch(() => res.headersSent || (res.writeHead(500), res.end())));
+    const server = createServer((req, res) => handler(box, token, hosts, log, htmlEventBodies)(req, res).catch(() => res.headersSent || (res.writeHead(500), res.end())));
     server.once("error", reject);
     server.listen(port, "127.0.0.1", () => {
       const at = server.address().port;
