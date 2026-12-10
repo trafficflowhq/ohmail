@@ -5,12 +5,12 @@
  * What moves here is the AFFORDANCE: on a tiling Wayland compositor the app draws no menu bar
  * (`src-tauri/src/frame.rs`), so "Check for Updates…" there is unreachable, and Settings is
  * where the app's own facts belong. Three argument-less commands cross: `updateState` reads
- * the flow's value, `updatePress` does what the menu item does, `updatePoll` starts the launch
+ * the flow's value, `updatePress` requests a check or a restart, `updatePoll` starts the launch
  * check's request without a press's dialogs; and two take one bool, `updateSetAuto` (Settings'
  * install switch) and `updateHold` (a send waits, or a draft holds files), each able to delay an
  * install, never to cause one. No "install" verb; no feed, version or file names. The one press the
  * window hands the update line, for a server that says this app is too old for it
- * (`DesktopGate.tsx`), is `updatePress` itself: the shell's own check or restart, nothing named.
+ * (`DesktopGate.tsx`), asks the shell to check and download.
  */
 
 /*
@@ -43,13 +43,12 @@ const HOLD_COMMAND = "update_hold";
 const LEAVE_SAVED_COMMAND = "leave_saved";
 
 /**
- * Where the flow is. The same five the Rust `Stage` has, plus the honest sixth for a payload this
- * bundle does not recognise — a shell one version ahead naming a stage that did not exist when
- * this window was built.
+ * The native updater's stages. A stage from a newer shell becomes unknown.
  */
 export const UPDATE_STATES = [
   "idle",
   "checking",
+  "available",
   "downloading",
   "ready",
   "failed",
@@ -153,8 +152,12 @@ export interface UpdateReport {
   state: UpdateState;
   /** How this copy was installed, and so whether an update could ever be installed from here. */
   installKind: InstallKind;
-  /** The version being fetched or waiting, in the two states that have one. */
+  /** The release available, downloading, or waiting to install. */
   offered: string | null;
+  /** Download progress reported in bytes, converted to a whole percentage. */
+  progressPercent?: number | null;
+  /** A payload download failed after the feed check succeeded. */
+  downloadFailed?: boolean;
   /** Whether a press would start a check. False while one is running and while a payload waits. */
   canCheck: boolean;
   /** Whether a press would restart into a verified payload. */
@@ -237,6 +240,10 @@ export function reportOfPayload(payload: unknown): UpdateReport | null {
        nobody named. */
     installKind: oneOf(raw.installKind, INSTALL_KINDS) ?? "unknown",
     offered: typeof raw.offered === "string" && raw.offered !== "" ? raw.offered : null,
+    ...(raw.state === "downloading" && ("downloaded" in raw || "total" in raw)
+      ? { progressPercent: progressPercent(raw.downloaded, raw.total) }
+      : {}),
+    ...(raw.downloadFailed === true ? { downloadFailed: true } : {}),
     canCheck: raw.canCheck === true,
     canInstall: raw.canInstall === true,
     notStartedAt:
@@ -262,6 +269,14 @@ export function reportOfPayload(payload: unknown): UpdateReport | null {
   };
 }
 
+function progressPercent(downloaded: unknown, total: unknown): number | null {
+  if (
+    typeof downloaded !== "number" || !Number.isFinite(downloaded) || downloaded < 0 ||
+    typeof total !== "number" || !Number.isFinite(total) || total <= 0
+  ) return null;
+  return Math.min(100, Math.floor((downloaded * 100) / total));
+}
+
 /**
  * Ask the shell where the update flow is.
  *
@@ -281,30 +296,14 @@ export async function updateState(): Promise<UpdateReport | null> {
   }
 }
 
-/**
- * Press it. What that means is the shell's to decide — a check, or a restart into a payload it has
- * already fetched and verified — and this window deliberately does not model the difference twice.
- *
- * Resolves when the shell has taken the press, which is not when the check has finished: the
- * outcome arrives on {@link onUpdateState}. A rejection is the caller's to swallow; a press that
- * did not land must never take a mail client down.
- */
-export async function updatePress(): Promise<void> {
+/** Request the action shown by the window. The shell checks that the action still applies. */
+export async function updatePress(restart: boolean): Promise<void> {
   const shell = internals();
   if (!shell) return;
-  await shell.invoke(PRESS_COMMAND);
+  await shell.invoke(PRESS_COMMAND, { restart });
 }
 
-/**
- * Ask the shell to CHECK, on nobody's behalf — the launch check's own path, on a schedule.
- * NOT {@link updatePress}: a press is a person asking, and the shell answers a person OUT
- * LOUD — an up-to-date dialog, an error with Try-again, or the progress window — each right
- * for somebody facing dead air and each wrong once a day, forever; a cadence through the
- * press would put a modal over somebody's mail every twenty-four hours. The shell cannot tell
- * the two apart from the call (`update_press` takes no argument, by design), so the
- * difference is a second command rather than a flag — it also names nothing and installs
- * nothing. Rejects on a shell too old to have it — a press that did not land.
- */
+/** Check for a release on the launch schedule and report whether one is available. */
 export async function updatePoll(): Promise<void> {
   const shell = internals();
   if (!shell) return;
@@ -461,6 +460,8 @@ export function updateSentenceKey(report: UpdateReport): string {
   const managed = MANAGED_SENTENCE_KEYS[report.installKind];
   if (managed !== undefined) return managed;
   switch (report.state) {
+    case "available":
+      return "available";
     case "checking":
       return "checking";
     // "Nothing is installed until you agree" is true only while the switch is off.
@@ -474,7 +475,7 @@ export function updateSentenceKey(report: UpdateReport): string {
       if (typeof report.installFailedAt === "number") return "autoFailed";
       return report.installsOnQuit ? "readyOnQuit" : "ready";
     case "failed":
-      return "failed";
+      return report.downloadFailed ? "downloadFailed" : "failed";
     // `idle` and `unknown` are both "nothing in flight", and what is worth saying then is what the
     // last check found. A shell one version ahead in a state this bundle cannot name still has a
     // true last result to report, which is why `unknown` lands here rather than on its own line.
@@ -504,7 +505,7 @@ export function updateSentenceKey(report: UpdateReport): string {
  */
 export function updateButtonKey(report: UpdateReport): string | null {
   if (report.canInstall) return "restart";
-  if (report.canCheck) return "check";
+  if (report.canCheck) return report.state === "available" ? "lineUpdateAction" : "check";
   return null;
 }
 

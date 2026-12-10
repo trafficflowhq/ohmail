@@ -1711,7 +1711,7 @@ fn captured(write: impl FnOnce()) -> Vec<String> {
 fn a_line_another_thread_writes_inside_the_window_is_not_this_cases() {
     let (done, wrote) = std::sync::mpsc::channel();
     let lines = captured(|| {
-        log_check("https://example.invalid/own.json", "0.16.2");
+        log_check("0.16.2");
         std::thread::spawn(move || {
             log_verdict(Verdict::Installed, None);
             done.send(()).unwrap();
@@ -1727,13 +1727,13 @@ fn as_json(line: &str) -> serde_json::Value {
 }
 
 #[test]
-fn a_check_names_the_feed_it_asked_and_the_version_it_asked_about() {
-    let lines = captured(|| log_check("https://example.invalid/latest.json", "0.16.2"));
+fn a_check_names_the_running_version_without_an_endpoint() {
+    let lines = captured(|| log_check("0.16.2"));
     assert_eq!(lines.len(), 1);
     let seen = as_json(&lines[0]);
     assert_eq!(seen["service"], serde_json::json!("updater"));
     assert_eq!(seen["event"], serde_json::json!("updater_check"));
-    assert_eq!(seen["endpoint"], serde_json::json!("https://example.invalid/latest.json"));
+    assert!(seen.get("endpoint").is_none());
     assert_eq!(seen["version"], serde_json::json!("0.16.2"));
     // `service` and `event` first, so these read as the engine's own lines beside them do.
     assert!(
@@ -1845,8 +1845,8 @@ fn every_line_is_one_json_object_in_the_engine_logs_own_shape() {
     // a grep over `engine.log` rests on. Values are escaped by `serde_json` rather than
     // interpolated, so a quote arriving inside one cannot split the object in two.
     let lines = captured(|| {
-        log_check("https://example.invalid/\"latest\".json", "0.16.2");
-        log_offer(CheckResult::Offered.as_str(), Some("0.17.0"), InstallKind::WindowsSetup);
+        log_check("0.16.2");
+        log_offer(CheckResult::Offered.as_str(), Some("build\"name"), InstallKind::WindowsSetup);
         log_verdict(Verdict::Installed, None);
     });
     assert_eq!(lines.len(), 3);
@@ -1861,18 +1861,15 @@ fn every_line_is_one_json_object_in_the_engine_logs_own_shape() {
         .collect();
     assert_eq!(events, ["updater_check", "updater_offer", "updater_verdict"]);
     assert_eq!(
-        as_json(&lines[0])["endpoint"],
-        serde_json::json!("https://example.invalid/\"latest\".json"),
+        as_json(&lines[1])["offered"],
+        serde_json::json!(r#"build"name"#),
         "the quote survived as data rather than as syntax"
     );
 }
 
 #[test]
-fn the_logged_endpoint_is_the_configs_and_never_a_second_copy_of_it() {
-    // `feed_endpoints` takes an `AppHandle` and cannot be driven here. What CAN be driven is the
-    // property that makes it the right shape: the config names the feed, and this file restates
-    // no address of its own. A literal here would be a second thing to keep true AND a second
-    // first-party URL in the binary, which is what the README's `strings` audit rests on.
+fn the_updater_keeps_the_feed_address_in_configuration() {
+    // The config names the feed. The runtime source carries no second copy.
     let source = fs::read_to_string(manifest_dir().join("src/updater.rs")).unwrap();
     let code = source
         .lines()
@@ -2463,7 +2460,7 @@ impl StubPayload {
 impl Payload for StubPayload {
     type Error = String;
 
-    fn fetch(&self) -> Result<Vec<u8>, String> {
+    fn fetch(&self, _on_chunk: impl FnMut(usize, Option<u64>)) -> Result<Vec<u8>, String> {
         self.fetched.fetch_add(1, Ordering::SeqCst);
         let mut answers = self.answers.lock().unwrap();
         assert!(!answers.is_empty(), "a fetch the test did not expect");
