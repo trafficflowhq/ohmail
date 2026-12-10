@@ -1,7 +1,8 @@
 import type { ChainedCommands, Editor } from "@tiptap/react";
 import { NodeSelection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { ParagraphStyle } from "../ports.js";
-import type { ResolvedPos } from "@tiptap/pm/model";
+import { NodeRange, type ResolvedPos } from "@tiptap/pm/model";
+import { toggleListItemQuote } from "./quote-list.js";
 
 /**
  * Block commands take LINES, not textblocks. Enter here is a hard break (`EnterAsHardBreak`), so a message typed line
@@ -201,7 +202,17 @@ export function applyQuote(editor: Editor): void {
       .run();
     return;
   }
-  editor.chain().focus()
+  const { $from, $to } = sel;
+  const chain = editor.chain().focus();
+  for (let depth = $from.sharedDepth($to.pos); depth > 0; depth -= 1) {
+    const name = $from.node(depth).type.name;
+    // A quotation inside a list item is handled by the ordinary line-scoped lift.
+    if (name === "blockquote") break;
+    if (name !== "bulletList" && name !== "orderedList") continue;
+    chain.command(({ tr }) => toggleListItemQuote(tr, new NodeRange($from, $to, depth))).run();
+    return;
+  }
+  chain
     .command(({ state, tr }) => splitTargetLines(state, tr, false))
     .toggleBlockquote()
     .run();

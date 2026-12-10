@@ -137,37 +137,23 @@
   @media (hover: hover) and (pointer: fine) {
     :root:not([data-face="mono"], [data-device="phone"])
       :is(.oh-sheet, [data-stream-item]):has(.oh-composer:focus-within)
-      .oh-actionpanel-verb[data-shortcut-send] {
-      position: relative;
-    }
-
-    :root:not([data-face="mono"], [data-device="phone"])
-      :is(.oh-sheet, [data-stream-item]):has(.oh-composer:focus-within)
       .oh-actionpanel-verb[data-shortcut-send]
       > .oh-key {
-      position: absolute;
-      inset-block-end: 2px;
-      inset-inline: 0;
-      width: max-content;
-      margin-inline: auto;
       display: inline-flex;
-      height: 1em;
       min-width: 0;
       padding-inline: var(--s1);
       font-weight: var(--w-text);
       box-shadow: none;
-      opacity: 0.6;
+      opacity: 1;
       pointer-events: none;
-      word-spacing: -0.2em;
     }
+  }
 
-    :root:not([data-face="mono"], [data-device="phone"])
-      :is(.oh-sheet, [data-stream-item]):has(.oh-composer:focus-within)
-      .oh-actionpanel-verb[data-shortcut-send]
-      > :is(.oh-icon, .oh-actionpanel-label) {
-      position: relative;
-      inset-block-start: -5px;
-    }
+  :root
+    .oh-actionpanel-verb[data-shortcut-send][data-kind="ink"]:is(:disabled, [aria-disabled="true"])
+    > .oh-key {
+    background: var(--ground);
+    color: var(--on-off);
   }
 
   /* More stands as its icon. */

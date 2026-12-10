@@ -79,6 +79,7 @@ export interface InlineArtFixture {
   /** Accessible name of the placeholder illustration. */
   ariaLabel: string;
   caption: string;
+  svg?: string;
 }
 
 export interface MessageFixture {

@@ -32,6 +32,7 @@ import { useText } from "../text/index.js";
 import { BodyLoadStatus } from "./BodyLoadStatus.js";
 import type { ContactOf } from "./contact/Contact.js";
 import { LetterFiles } from "./files/Files.js";
+import { inlineArtBody } from "./InlineArtBody.js";
 import { useLetterHeadPresentation, type LetterHeadProps } from "./LetterHead.js";
 import { useParts } from "./parts.js";
 import type { LetterControl, LetterNotice } from "./ports.js";
@@ -128,7 +129,7 @@ export function Letter({
     setNotice,
     setControls,
   } = content;
-  const text = (
+  const text = inlineArtBody(renderedText, message.art) ?? (
     <Body
       {...letterPictures(message, loadedRemote, parts.pictures, parts.files, reading, presented, current)}
       onBodyLayout={onBodyLayout}
