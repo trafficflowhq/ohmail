@@ -84,11 +84,12 @@
     transform: translateY(var(--oh-head-byline-shift));
   }
 
-  .oh-readinghead[data-morph] .oh-readinghead-byline > * {
+  .oh-readinghead[data-morph] .oh-readinghead-byline > :not(.oh-readinghead-people),
+  .oh-readinghead[data-morph] .oh-readinghead-people > * {
     opacity: calc(1 - var(--oh-head-meta-away));
   }
 
-  .oh-readinghead[data-morph] .oh-readinghead-byline > .oh-readinghead-names {
+  .oh-readinghead[data-morph] :is(.oh-readinghead-byline, .oh-readinghead-people) > .oh-readinghead-names {
     opacity: calc(1 - var(--oh-head-names-away));
   }
 
@@ -174,7 +175,11 @@
     color: var(--ink2);
   }
 
-  .oh-readinghead-byline > * {
+  .oh-readinghead[data-thread-room]:not([data-bare]) .oh-readinghead-byline {
+    min-block-size: var(--av-xs);
+  }
+
+  :is(.oh-readinghead-byline, .oh-readinghead-people) > * {
     flex: none;
   }
 
@@ -343,6 +348,22 @@
   :root[data-device="fold"]:not([data-pose="land"]) .oh-readinghead-sub .oh-readinghead-names {
     flex: 1 1 60%;
     min-width: 0;
+  }
+
+  :root[data-device="fold"]:not([data-pose="land"])
+    .oh-readinghead[data-thread-room]
+    .oh-readinghead-sub
+    .oh-readinghead-names {
+    flex-basis: 0;
+  }
+
+  /* Keep the participants on their own line so they can appear without rewrapping metadata. */
+  :root[data-device="fold"]:not([data-pose="land"]) .oh-readinghead-sub .oh-readinghead-people {
+    display: flex;
+    flex: 0 0 100%;
+    align-items: center;
+    gap: var(--s2);
+    min-block-size: var(--av-xs);
   }
 
   .oh-readinghead-sub > :last-child {

@@ -5,6 +5,7 @@ import {
   type CalendarDraftSeed,
   type ConnectionFeed,
   type EnteredTarget,
+  type FrameInner,
   type ReaderPosition,
   type SearchPosition,
 } from "./commands.js";
@@ -41,7 +42,7 @@ export function useFrameStores(address: FrameHost["device"]["address"]) {
     readerPosition: { current: null as ReaderPosition | null },
     searchQuery: { current: "" },
     searchPosition: { current: null as SearchPosition | null },
-    searchFocus: createFeed(0),
+    searchFocus: createFeed<ReturnType<FrameInner["searchFocus"]["read"]>>(null),
     ohboxPosition: { current: null as { address: string; top: number } | null },
     bars: createFeed<readonly string[]>([]),
     owed: owedFeed(),

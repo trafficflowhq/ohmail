@@ -242,6 +242,8 @@ export { NOTICE_RANK, type NoticeKind } from "./notice-rank.js";
 export interface GoHow {
   /** A pushed dialog or preview can return to its opener on dismiss. Direct links replace the current entry. */
   readonly history?: "open-dialog" | "dismiss-dialog" | "preview" | "dismiss-preview";
+  /** Focus Search and select the current query. */
+  readonly selectSearch?: true;
   readonly entered?: true;
   readonly replace?: true;
 }

@@ -1,4 +1,4 @@
-/* Attach is one press: the clip. Under the sheet, how the pictures go and how much room is used. */
+/* Attach is one press: the clip. Under the files, how the pictures go and how much room is used. */
 @layer oh {
   .oh-attach {
     --oh-attach-sign: 18px;
@@ -25,19 +25,15 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--s1) var(--s4);
-    padding: var(--s4) var(--sheet-pad) 0;
+    gap: var(--s1) var(--s3);
     color: var(--ink2);
+    font-size: var(--t-meta);
+    line-height: var(--lh-read);
   }
 
   .oh-attachroom-weight,
   .oh-attachroom-used {
-    font-size: var(--t-meta);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-  }
-
-  .oh-attachroom-used {
-    margin-left: auto;
   }
 }

@@ -49,6 +49,7 @@ export interface ConnectionInput {
   readonly host: HostConnectionState | null;
   /** When the copy on screen last finished a sync, as the host's copy-age read says it; null where none is known. */
   readonly copyAsOf?: string | null;
+  readonly showCopyCatchUp?: boolean;
 }
 
 /* `behind` is the server's word as last read: offline it cannot be read again, and being offline is the nearer fact. */
@@ -236,12 +237,10 @@ function noticeOf(
       };
     case "behind":
       if (mail?.serviceState) return { kind, ...serviceWords(mail, t) };
-      return {
-        kind,
-        title: mail?.asOf
-          ? t("connection.behind.asOf", { time: new Date(mail.asOf) })
-          : t("connection.behind.title"),
-      };
+      if (input.showCopyCatchUp && mail?.key === "stale")
+        return { kind, title: t("connection.behind.desktopCopy") };
+      if (mail?.asOf) return { kind, title: t("connection.behind.asOf", { time: new Date(mail.asOf) }) };
+      return { kind, title: t("connection.behind.title") };
     case "firstSync": {
       const count = mail?.count ?? 0;
       const line = mail?.total
@@ -334,7 +333,8 @@ const ACTIONABLE_BLOCKS = new Set([
 
 function needsNotice(kind: ConnectionKind | null, input: ConnectionInput): boolean {
   const { mail } = input;
-  if (kind === "behind") return mail?.serviceState !== undefined; // ours, past the server's silent minutes
+  if (kind === "behind")
+    return mail?.serviceState !== undefined || (input.showCopyCatchUp === true && mail?.key === "stale");
   if (kind === "late") return noticeDelayPassed(mail?.asOf, Date.now());
   if (kind === "hostQuiet")
     return input.host?.words.link != null && noticeDelayPassed(input.copyAsOf, Date.now());

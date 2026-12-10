@@ -126,7 +126,7 @@ export function resolveTailTurn(
  * by {@link nextTurnMessages}: long enough that a turn's fixed cost stays small beside its fetches.
  */
 export const HEAVY_TURN_MS = 120_000;
-/** The limit a newly attached mailbox asks for, the floor the controller shrinks to, and its ceiling. */
+/** The starting message limit for each newly attached mailbox. */
 export const TURN_START_MESSAGES = 50;
 /** Wait after each productive first-import turn before asking the provider again. */
 export const FIRST_IMPORT_PAUSE_MS = 4_000;
@@ -141,15 +141,18 @@ export const TURN_MAX_MESSAGES = DEFAULT_SYNC_BATCH_MAX_MESSAGES;
  * The next turn's message limit from the last completed one: a turn past `targetMs` shrinks to the
  * larger of half and the proportional share (never below {@link TURN_MIN_MESSAGES}); one that ended
  * early still owing mail grows to the smaller of double and the proportional share (never above
- * {@link TURN_MAX_MESSAGES}); anything else keeps its limit.
+ * the provider ceiling, which defaults to {@link TURN_MAX_MESSAGES}); anything else keeps its limit.
  */
-export function nextTurnMessages(asked: number, turnMs: number, targetMs: number, owedMore: boolean): number {
+export function nextTurnMessages(
+  asked: number, turnMs: number, targetMs: number, owedMore: boolean, maxMessages = TURN_MAX_MESSAGES,
+): number {
+  asked = Math.min(asked, maxMessages);
   const share = turnMs > 0 ? (asked * targetMs) / turnMs : Infinity;
   if (turnMs > targetMs) {
     return Math.max(TURN_MIN_MESSAGES, Math.floor(Math.max(asked / 2, share)));
   }
   if (owedMore && turnMs < targetMs) {
-    return Math.min(TURN_MAX_MESSAGES, Math.floor(Math.min(asked * 2, share)));
+    return Math.min(maxMessages, Math.floor(Math.min(asked * 2, share)));
   }
   return asked;
 }

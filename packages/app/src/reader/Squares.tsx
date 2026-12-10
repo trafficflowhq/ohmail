@@ -113,6 +113,7 @@ export function Squares({
   place,
   column,
   waitForFit = true,
+  enterOnGrowth = false,
 }: {
   messages: readonly EngineMessage[];
   walk: ThreadWalk;
@@ -120,6 +121,7 @@ export function Squares({
   /** The column the squares stand beside: their room. */
   column: HTMLElement | null;
   waitForFit?: boolean;
+  enterOnGrowth?: boolean;
 }) {
   const t = useText("reader");
   const tm = useText("message");
@@ -133,6 +135,11 @@ export function Squares({
   const capsule = useRef<HTMLSpanElement>(null);
   const fit = useFit(axis, column, fitToHead ? capsule : undefined);
   const n = kinds.length;
+  const alone = enterOnGrowth && n < 2;
+  const [entry, setEntry] = useState<"rest" | "alone" | "entering">("rest");
+  // Opening an existing thread shows its squares at once.
+  if (alone && entry !== "alone") setEntry("alone");
+  if (!alone && entry === "alone") setEntry("entering");
   const current = walk.here >= 0 ? walk.here : n - 1;
   const currentId = messages[current]?.id;
   const focusedIndex =
@@ -180,14 +187,18 @@ export function Squares({
       ...(axis === "column" ? { column: { pitch: fit.pitch, count: fit.count } } : { pitch: fit.pitch }),
     };
   }, [fit, n, current, focus, axis]);
+  // The sheet already reserves the column gutter.
+  if (alone && axis === "column") return null;
   // Mount the run at its measured size so its transitions only animate subsequent changes.
-  if (waitForFit && !fitToHead && fit === undefined) return null;
+  if (waitForFit && !alone && !fitToHead && fit === undefined) return null;
   return (
     <ReadSquares
       ref={fitToHead ? capsule : undefined}
-      squares={kinds}
+      className={entry === "entering" ? "rd-squares-enter" : undefined}
+      reservePair={alone}
+      squares={alone ? [] : kinds}
       ids={messages.map((message) => message.id)}
-      here={walk.here >= 0 ? walk.here : undefined}
+      here={!alone && walk.here >= 0 ? walk.here : undefined}
       axis={axis}
       label={t("squares", { count: messages.length, unread })}
       run={run}

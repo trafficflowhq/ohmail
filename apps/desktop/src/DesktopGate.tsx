@@ -22,7 +22,7 @@
  */
 
 import { onEngineChanged } from "./native.js";
-import { fragmentOf, routeOf, secondaryWindowAt, useWindowReport } from "@ohmail/app/frame";
+import { fragmentOf, isCalendarFragment, routeOf, secondaryWindowAt, useWindowReport } from "@ohmail/app/frame";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { OhmailEngine } from "@ohmail/client-engine";
 import { Button } from "@ohmail/ui";
@@ -1607,10 +1607,8 @@ function useUnreadSink(): (unread: number) => void {
 }
 
 /**
- * WHAT A MENU COMMAND DOES — every one of them is something the client already does. Three
- * of the five are routes and take `go`, as the navigation items do. The palette and the
- * shortcut sheet are state inside `AppShell`, which this file must stay outside of — so they
- * are DELIVERED AS THE KEYSTROKE THE CLIENT ALREADY BINDS: the shared keymap is one
+ * Compose and Settings take `go`, as the navigation items do. Search, the palette and the
+ * shortcut sheet are delivered as the keystroke the client already binds. The shared keymap is one
  * `keydown` listener on `document`, and a dispatched event reaches it exactly as a typed one
  * does, so ⌘K from the menu runs the same binding as ⌘K from the keyboard — and an
  * accelerator the platform swallowed is handed back to the page rather than lost. `bubbles`
@@ -1625,7 +1623,7 @@ export function runMenuCommand(command: MenuCommand): void {
       go("settings");
       return;
     case "search":
-      go("search");
+      if (isCalendarFragment(window.location.hash) || !typeKey({ key: "/" })) go("search");
       return;
     case "palette":
       typeKey({ key: "k", metaKey: true });
@@ -1638,9 +1636,9 @@ export function runMenuCommand(command: MenuCommand): void {
   }
 }
 
-function typeKey(init: KeyboardEventInit): void {
-  if (typeof document === "undefined") return;
-  document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
+function typeKey(init: KeyboardEventInit): boolean {
+  if (typeof document === "undefined") return false;
+  return !document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }));
 }
 
 /**

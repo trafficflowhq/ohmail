@@ -1,5 +1,5 @@
 import { UNMETERED_STORAGE_CAP } from "@trafficflow/core/mail";
-import { dbFor, materialize, MessageService, RulesService, ScreenerService } from "@trafficflow/services";
+import { dbFor, MessageService, RulesService, ScreenerService, SyncService } from "@trafficflow/services";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
@@ -728,17 +728,26 @@ describe.skipIf(!PG_UP || !GM_UP)("replies in a conversation the person accepted
     const older = c.reply("diana");
     await w.deliver(c.first, older);
     const adviceId = await adviseSpam(w, older);
+    const ctx = { db: dbFor(owned.db, w.accountId), accountId: w.accountId, userId: null,
+      now: () => new Date(), requestId: w.tag };
+    const sync = new SyncService();
+    const filter = { types: ["screener_suggestion" as const] };
+    const before = await sync.getChanges(ctx, filter);
+    expect(before.changes.creates).toContainEqual(expect.objectContaining({ id: adviceId }));
+
     await w.decide(c.people.xenia, "yes");
     const newer = c.reply("diana");
     await w.deliver(newer);
     expect((await w.row(newer.id)).desired).toBe("INBOX");
-    const ctx = { db: dbFor(owned.db, w.accountId), accountId: w.accountId, userId: null,
-      now: () => new Date(), requestId: w.tag };
     const classify = vi.fn(async () => { throw new Error("A decided sender needs no new suggestion"); });
     const service = new ScreenerService({ classifier: { classify } });
     expect((await service.suggest(ctx, { senders: [c.people.diana] })).suggestions).toHaveLength(0);
     expect(classify).not.toHaveBeenCalled();
-    expect(await materialize(ctx.db, w.accountId, "screener_suggestion", adviceId)).toBeNull();
+    // A fresh replay projects the original suggestion change using the sender's current decision.
+    const { changes } = await sync.getChanges(ctx, filter);
+    const adviceChanges = [...changes.creates, ...changes.updates, ...changes.moves, ...changes.deletes]
+      .filter(({ id }) => id === adviceId);
+    expect(adviceChanges.map(({ op }) => op)).toEqual(["delete"]);
 
     await w.retro();
     expect((await w.ruleOf(c.people.diana))?.admittedThreadId).toBe((await w.row(older.id)).threadId);

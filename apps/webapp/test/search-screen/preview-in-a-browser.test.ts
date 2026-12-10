@@ -49,7 +49,8 @@ async function search(page: Page) {
 
 it.each([1_440, 390])("shows offline dotted typo suggestions at %i pixels", (width) => inBrowser(async (page) => {
   await page.context().setOffline(true);
-  await field(page).fill("/usr/bi");
+  await field(page).pressSequentially("/usr/bi");
+  expect(await field(page).inputValue()).toBe("/usr/bi");
   await row(page, 1).waitFor();
   await field(page).fill("billing.example");
   await row(page, 1).waitFor();
@@ -61,6 +62,52 @@ async function open(page: Page, n: number) {
   await row(page, n).click();
   await expect.poll(() => hash(page)).toMatch(new RegExp(`/m/sample-${n}(?:\\?|$)`));
 }
+
+it.each(["/", "Shift+NumpadDivide"])("the Search shortcut %s replaces an active query and updates the results", (shortcut) =>
+  inBrowser(async (page) => {
+    await search(page);
+    await page.getByRole("button", { name: "Place", exact: true }).focus();
+    await page.keyboard.press(shortcut);
+    await page.keyboard.type("sample 25");
+    expect(await field(page).inputValue()).toBe("sample 25");
+    await row(page, 25).waitFor();
+    await row(page, 1).waitFor({ state: "detached" });
+  }));
+
+it.each([1_440, 390])("the modified Search shortcut selects the focused query at %i pixels", (width) =>
+  inBrowser(async (page) => {
+    await search(page);
+    await field(page).press("End");
+    await page.keyboard.press("ControlOrMeta+/");
+    expect(await field(page).inputValue()).toBe("glaze");
+    expect(await field(page).evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, 5]);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.type(" sample 25");
+    expect(await field(page).inputValue()).toBe("glaze sample 25");
+    await row(page, 25).waitFor();
+    await page.keyboard.press("ControlOrMeta+/");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.type("new ");
+    expect(await field(page).inputValue()).toBe("new glaze sample 25");
+    await page.keyboard.press("ControlOrMeta+/");
+    await page.keyboard.type("sample 25");
+    expect(await field(page).inputValue()).toBe("sample 25");
+    await row(page, 25).waitFor();
+  }, "#/search", width));
+
+it("the Search shortcut returns from Ohbox to the query after previewing a result", () =>
+  inBrowser(async (page) => {
+    await search(page);
+    await open(page, 2);
+    await page.getByRole("button", { name: "Ohbox", exact: true }).click();
+    await page.locator(".fr-list .ob-scroll").waitFor();
+    await page.keyboard.press("/");
+    expect(await field(page).inputValue()).toBe("glaze");
+    expect(await field(page).evaluate((el) => el === document.activeElement)).toBe(true);
+    await page.keyboard.type("sample 25");
+    expect(await field(page).inputValue()).toBe("sample 25");
+    await row(page, 25).waitFor();
+  }));
 
 it("opens a News result within Search and highlights the result", () => inBrowser(async (page) => {
   await search(page);

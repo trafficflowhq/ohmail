@@ -250,7 +250,11 @@ describe("a device paired to a hosted account is told in a desktop window signed
    * where given, is the account's settings record as the server reads it now, which its snapshot's
    * first page carries; `dir` is a desktop's data folder that an earlier launch left.
    */
-  async function signedIn(log: SyncChange[], over: { hosted?: () => SyncChange; dir?: string } = {}) {
+  async function hostedDoor(log: SyncChange[], over: {
+    hosted?: () => SyncChange;
+    startupSnapshot?: Promise<SyncChange>;
+    dir?: string;
+  } = {}) {
     const page = (changes: SyncChange[], cursor: string): SyncResponse => ({
       changes: { creates: [], updates: changes, moves: [], deletes: [] }, cursor, hasMore: false, serverTime: STAMP(0),
     });
@@ -264,6 +268,10 @@ describe("a device paired to a hosted account is told in a desktop window signed
         return send(page(fresh, cursorOf(Math.max(since, ...log.map((c) => c.seq)))));
       }
       if (url.pathname === "/messages/bodies") return send({ items: [], nextCursor: null });
+      if (url.pathname === "/sync/snapshot" && url.searchParams.get("limit") === "1" && over.startupSnapshot) {
+        const settings = await over.startupSnapshot;
+        return send({ asOfSeq: settings.seq, changes: [{ ...settings, op: "create" }], nextCursor: null, window: { days: 30, minRows: 0 } });
+      }
       if (url.pathname === "/sync/snapshot" && over.hosted !== undefined && !url.searchParams.has("cursor")) {
         const asOfSeq = Math.max(0, ...log.map((c) => c.seq));
         return send({ asOfSeq, changes: [{ ...over.hosted(), op: "create", seq: asOfSeq }], nextCursor: null, window: { days: 30, minRows: 0 } });
@@ -277,13 +285,18 @@ describe("a device paired to a hosted account is told in a desktop window signed
       tokens: { accessToken: "a", refreshToken: "r" }, fetchImpl, pollIntervalMs: 40,
     });
     sidecars.push(sidecar);
-    await sidecar.start();
     const ask = async (path: string): Promise<unknown> => {
       const res = await sidecar.handle(new Request(`http://sidecar${path}`, { headers: { authorization: `Bearer ${sidecar.sessionToken}` } }));
       expect(res.status, path).toBe(200);
       return res.json();
     };
     return { sidecar, ask, dir };
+  }
+
+  async function signedIn(...args: Parameters<typeof hostedDoor>) {
+    const door = await hostedDoor(...args);
+    await door.sidecar.start();
+    return door;
   }
 
   async function until(what: string, test: () => Promise<boolean>, ms = 20_000): Promise<void> {
@@ -375,6 +388,35 @@ describe("a device paired to a hosted account is told in a desktop window signed
     const again = await windowOf(next, { made: 2, revoked: 0 });
     expect(again.devices()).toBeNull();
     expect(again.settle()).toEqual([]);
+  });
+
+  it.each([
+    ["omits", {}],
+    ["invalidates", { devices: 3, devicesMade: "3", devicesRevoked: 0 }],
+  ] as const)("a late startup snapshot stays superseded when a newer delta %s device counts", { timeout: 60_000 }, async (_, numbers) => {
+    const log = [hostedSettings(1, { devices: 2, devicesMade: 2, devicesRevoked: 0 })];
+    const first = await signedIn(log);
+    await first.sidecar.stop();
+
+    let releaseSnapshot!: (settings: SyncChange) => void;
+    const startupSnapshot = new Promise<SyncChange>((resolve) => { releaseSnapshot = resolve; });
+    const next = await hostedDoor(log, { dir: first.dir, startupSnapshot });
+    const starting = next.sidecar.start();
+    const stale = hostedSettings(2, { devices: 3, devicesMade: 3, devicesRevoked: 0 });
+    log.push(hostedSettings(3, numbers));
+    try {
+      await until("the newer settings reached the window's snapshot", async () => {
+        const snap = await next.ask("/sync/snapshot") as { changes: SyncChange[] };
+        return snap.changes.some((c) => c.type === "settings" && (c.entity as { updatedAt?: string }).updatedAt === STAMP(3));
+      });
+    } finally {
+      releaseSnapshot(stale);
+      await starting;
+    }
+
+    const window = await windowOf(next, { made: 2, revoked: 0 });
+    expect(window.settle()).toEqual([]);
+    expect(window.devices()).toBeNull();
   });
 
   it("a hosted record that says no numbers answers none, so the window tells nothing", { timeout: 60_000 }, async () => {

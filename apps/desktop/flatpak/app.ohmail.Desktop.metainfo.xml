@@ -78,6 +78,19 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.9" date="2026-12-10">
+      <description>
+        <ul>
+          <li>Compose attachments line up with your message</li>
+          <li>Add links from a compact desktop panel</li>
+          <li>Desktop mail catches up after reopening</li>
+          <li>Exchange history keeps importing</li>
+          <li>Faster Exchange imports</li>
+          <li>Replace a search with the keyboard</li>
+          <li>Thread squares glide into the reader</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.8" date="2026-12-09">
       <description>
         <ul>
@@ -191,13 +204,6 @@
           <li>Rooms and resources are listed apart from guests</li>
           <li>Search keeps its place and its highlighted result after a visit to Calendar</li>
           <li>A double click on Show in calendar keeps the event open</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.4" date="2026-12-07">
-      <description>
-        <ul>
-          <li>Answering one day of a repeating Outlook invitation reaches the organizer</li>
         </ul>
       </description>
     </release>

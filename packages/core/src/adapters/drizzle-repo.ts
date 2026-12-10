@@ -1446,11 +1446,14 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       const { cursor } = await readPassProgress(tx, key);
       if (cursor === null) return null;
       const value = JSON.parse(cursor) as ImapHistoryState;
+      const window = value.genericWindow;
       if (!Number.isSafeInteger(value.cooldownUntil) || value.cooldownUntil < 0
         || !Number.isFinite(value.rate) || value.rate < 0 || value.rate > 1
         || !Array.isArray(value.buckets) || value.buckets.length > 32
         || !value.buckets.every((pair) => Array.isArray(pair) && pair.length === 2
-          && pair.every((number) => Number.isSafeInteger(number) && number >= 0))) {
+          && pair.every((number) => Number.isSafeInteger(number) && number >= 0))
+        || (window !== undefined && (!window || !Number.isSafeInteger(window.startedAt) || window.startedAt < 0
+          || !Number.isSafeInteger(window.used) || window.used < 0))) {
         throw new Error("Stored IMAP history admission is unreadable");
       }
       return value;
@@ -1458,7 +1461,8 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     return {
       read: () => read(db),
       update: (change) => fencedAccountWrite(db, { accountId, mailboxId, mailboxLock: "update" }, async (tx) => {
-        const cursor = JSON.stringify(change(await read(tx)));
+        const previous = await read(tx);
+        const cursor = JSON.stringify({ genericWindow: previous?.genericWindow, ...change(previous) });
         if (!await writePassProgress(tx, key, { cursor })) throw new MailboxErasedError(mailboxId);
       }),
     };

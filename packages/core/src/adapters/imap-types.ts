@@ -827,6 +827,8 @@ export function newImapTurnDiagnostics(): ImapTurnDiagnostics {
 export interface ChangeBudget {
   /** The host's requested batch size, subject to the adapter's limits. */
   messages?: number;
+  /** Managed Exchange backlog turns steer toward this duration. */
+  exchangeHistoryTargetMs?: number;
   diagnostics?: ImapTurnDiagnostics;
   /** Open a new historical sweep when no previous sweep is still in progress. */
   startHistorySweep?: boolean;

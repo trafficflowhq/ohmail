@@ -40,7 +40,7 @@ interface ReadingProps {
   title?: string;
   /** What else stands in the bar over the column on a phone: the squares along it (under the way back, by a title). */
   top?: ReactNode;
-  /** What stands beside the sheets: a conversation's squares. A single letter has nothing there and starts at the edge. */
+  /** What stands beside the sheets: a conversation's squares. */
   gutter?: ReactNode;
   /** The first content in the scroller. */
   head?: ReactNode;

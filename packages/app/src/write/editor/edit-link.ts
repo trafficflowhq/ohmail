@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/react";
 import { TextSelection } from "@tiptap/pm/state";
+import { uiZoom } from "@ohmail/ui/viewport";
 import type { EditorLink } from "../ports.js";
 import { linkAtCaret, linkRangeAtCaret, normalizeHref } from "./marks.js";
 
@@ -13,8 +14,23 @@ export function openEditorLink(editor: Editor): EditorLink {
   const range = current ? linkRangeAtCaret(editor.state, current) : null;
   let editedDoc = doc;
   let restoreSelection = selection;
+  const surface = editor.view.dom;
   return {
     href: current?.attrs.href ?? null,
+    get anchor() {
+      const native = surface.ownerDocument.getSelection();
+      if (native?.rangeCount && surface.contains(native.anchorNode) && surface.contains(native.focusNode)) {
+        const range = native.getRangeAt(0);
+        if (typeof range.getBoundingClientRect === "function") {
+          const rect = range.getBoundingClientRect();
+          if (rect.height > 0) {
+            const zoom = uiZoom(surface.ownerDocument);
+            return { x: rect.left / zoom, y: rect.bottom / zoom };
+          }
+        }
+      }
+      return surface;
+    },
     set(raw) {
       const href = raw === null ? "" : normalizeHref(raw);
       if (href === null || editor.isDestroyed || editor.state.doc !== doc) return "refused";

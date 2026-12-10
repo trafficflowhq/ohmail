@@ -1,0 +1,164 @@
+import { execFileSync } from "node:child_process";
+import { createReadStream, mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { extname, join } from "node:path";
+import { chromium, type Browser } from "@playwright/test";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import readerEn from "../../../packages/app/messages/reader.en.json";
+import readerDe from "../../../packages/app/messages/reader.de.json";
+import writeEn from "../../../packages/app/messages/write.en.json";
+import writeDe from "../../../packages/app/messages/write.de.json";
+
+const types: Record<string, string> = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".woff2": "font/woff2",
+};
+const words = {
+  en: { reply: readerEn.reader.verb.reply, files: writeEn.write.files },
+  de: { reply: readerDe.reader.verb.reply, files: writeDe.write.files },
+};
+const out = mkdtempSync(join(tmpdir(), "ohmail-compose-attachments-"));
+const server = createServer((request, response) => {
+  const name = new URL(request.url ?? "/", "http://localhost").pathname.split("/").pop() || "index.html";
+  createReadStream(join(out, name))
+    .once("open", () => {
+      response.writeHead(200, { "content-type": types[extname(name)] ?? "application/octet-stream" });
+    })
+    .on("error", (error) => {
+      if (response.headersSent) response.destroy(error);
+      else response.writeHead(404).end();
+    })
+    .pipe(response);
+});
+let browser: Browser;
+let base: string;
+
+beforeAll(async () => {
+  execFileSync(process.execPath, ["apps/webapp/test/send-frames/build-harness.mjs", "--out", out], {
+    stdio: "ignore",
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("The browser harness did not start.");
+  base = `http://127.0.0.1:${address.port}`;
+  browser = await chromium.launch();
+});
+
+afterAll(async () => {
+  await browser?.close();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  rmSync(out, { recursive: true, force: true });
+});
+
+it.each([
+  { width: 1280, language: "en" },
+  { width: 390, language: "en" },
+  { width: 360, language: "de" },
+] as const)("aligns the reply attachment details at $width px in $language", async ({ width, language }) => {
+  const touch = width < 600;
+  const page = await browser.newPage({
+    viewport: { width, height: 900 },
+    hasTouch: touch,
+    isMobile: touch,
+    reducedMotion: "reduce",
+    locale: language,
+  });
+  try {
+    await page.goto(`${base}/?lang=${language}#/ohbox`);
+    await page.getByRole("option", { name: /Glaze delivery for the December evening/ }).first().click();
+    await page.getByRole("button", { name: words[language].reply, exact: true }).first().click();
+
+    const composer = page.locator(".oh-sheet-dock .oh-composer");
+    const editor = composer.locator('.oh-composer-text [contenteditable="true"][role="textbox"]');
+    await editor.fill(language === "en" ? "Here is the picture." : "Hier ist das Bild.");
+    const picture = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 120;
+      canvas.height = 80;
+      const paint = canvas.getContext("2d")!;
+      const wash = paint.createLinearGradient(0, 0, 120, 80);
+      wash.addColorStop(0, "cadetblue");
+      wash.addColorStop(1, "goldenrod");
+      paint.fillStyle = wash;
+      paint.fillRect(0, 0, 120, 80);
+      return canvas.toDataURL().split(",")[1]!;
+    });
+    await composer.locator('input[type="file"]').setInputFiles({
+      name: "landscape.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(picture, "base64"),
+    });
+
+    const room = composer.locator(".oh-attachroom");
+    const picker = room.getByRole("button", { name: words[language].files.qualityLabel });
+    await picker.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+
+    const capture = process.env.OHMAIL_COMPOSE_LAYOUT_SCREENSHOT;
+    await composer.screenshot({ path: capture ? `${capture}-${width}-${language}.png` : undefined });
+
+    const geometry = await composer.evaluate((sheet) => {
+      const take = (selector: string) => {
+        const element = sheet.querySelector<HTMLElement>(selector)!;
+        return { element, box: element.getBoundingClientRect(), style: getComputedStyle(element) };
+      };
+      const baseline = (element: HTMLElement) => {
+        const marker = document.createElement("span");
+        marker.style.display = "inline-block";
+        element.append(marker);
+        const y = marker.getBoundingClientRect().bottom;
+        marker.remove();
+        return y;
+      };
+      const text = take(".oh-composer-text [contenteditable]");
+      const chip = take(".oh-composer-files .oh-file");
+      const row = take(".oh-attachroom");
+      const line = take(".oh-attachroom > span:first-child");
+      const used = take(".oh-attachroom-used");
+      const signature = take(".oh-composer-meta");
+      const scroll = sheet.querySelector(".oh-composer-scroll")!;
+      return {
+        editor: text.box.left + parseFloat(text.style.paddingLeft),
+        chip: chip.box.left,
+        row: row.box.left,
+        line: line.box.left,
+        lineRight: line.box.right,
+        lineBaseline: baseline(line.element),
+        used: used.box.left,
+        usedBaseline: baseline(used.element),
+        usedRight: used.box.right,
+        rowRight: row.box.right,
+        lineFont: line.style.fontSize,
+        usedFont: used.style.fontSize,
+        metaFont: signature.style.fontSize,
+        space: parseFloat(row.style.columnGap),
+        chipGap: chip.box.top - text.box.bottom,
+        rowGap: row.box.top - chip.box.bottom,
+        signatureGap: signature.box.top - row.box.bottom,
+        editorOverflows: scroll.scrollWidth > scroll.clientWidth,
+      };
+    });
+    expect.soft(geometry.chip, "chip starts at the editor text edge").toBeCloseTo(geometry.editor);
+    expect.soft(geometry.line, "quality sentence starts at the editor text edge").toBeCloseTo(geometry.editor);
+    expect.soft(geometry.row, "attachment details start at the editor text edge").toBeCloseTo(geometry.editor);
+    expect.soft(geometry.lineFont).toBe(geometry.metaFont);
+    expect.soft(geometry.usedFont).toBe(geometry.metaFont);
+    if (geometry.lineRight + geometry.space + geometry.usedRight - geometry.used <= geometry.rowRight) {
+      expect.soft(geometry.used - geometry.lineRight).toBeCloseTo(geometry.space);
+      expect.soft(geometry.usedBaseline).toBeCloseTo(geometry.lineBaseline);
+    } else {
+      expect.soft(geometry.used).toBeCloseTo(geometry.editor);
+      expect.soft(geometry.usedBaseline).toBeGreaterThan(geometry.lineBaseline);
+    }
+    expect.soft(geometry.chipGap).toBeGreaterThan(0);
+    expect.soft(geometry.rowGap).toBeCloseTo(geometry.chipGap);
+    expect.soft(geometry.signatureGap).toBeCloseTo(geometry.rowGap);
+    expect.soft(geometry.editorOverflows).toBe(false);
+    expect(await picker.textContent()).toBe(words[language].files.level.medium);
+  } finally {
+    await page.close();
+  }
+}, 30_000);

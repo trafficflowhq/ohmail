@@ -36,6 +36,7 @@ export function ConnectionHost({
       session: host.session.state,
       host: quiet,
       copyAsOf: fed.copyAsOf ?? null,
+      showCopyCatchUp: host.reads.copyAge !== NONE,
     },
     {
       recover: host.session.recover,

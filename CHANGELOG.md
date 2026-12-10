@@ -21,6 +21,38 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.9] — 2026-12-10
+
+### Compose attachments line up with your message
+
+Attachment tiles and picture quality now start at the same edge as your message text. The size total sits beside the picture quality and wraps to the left when space is tight.
+
+### Add links from a compact desktop panel
+
+The address and link actions sit together beside the text or the formatting toolbar.
+
+### Desktop mail catches up after reopening
+
+The desktop app starts catching up on mail as soon as it opens, shows when its copy is behind, and retries if the server moves past its saved sync position.
+
+### Exchange history keeps importing
+
+Large Exchange mailboxes keep importing older messages without a daily download pause.
+
+### Faster Exchange imports
+
+Large Exchange mailboxes import much faster.
+
+Große Exchange-Postfächer werden deutlich schneller importiert.
+
+### Replace a search with the keyboard
+
+The Search shortcut focuses the field and selects the current query, so typing replaces it. Use Ctrl or Command plus slash to select the query while the field has focus.
+
+### Thread squares glide into the reader
+
+When you send or receive the second message in an open conversation, the thread squares appear smoothly and the reader stays in place. With reduced motion enabled, the squares appear immediately.
+
 ## [2.1.8] — 2026-12-09
 
 ### See device activity and keep your place in Mail
@@ -23011,7 +23043,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.8...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.9...HEAD
+[2.1.9]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.9
 [2.1.8]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.8
 [2.1.7]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.7
 [2.1.6]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.6
