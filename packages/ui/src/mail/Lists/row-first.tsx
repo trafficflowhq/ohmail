@@ -156,7 +156,13 @@ export function RowFirst(
     ) : (
       <span {...addressStyle}>{shownAddress}</span>
     );
-  return (
+  const expanded = props.whenExpanded && !props.amount;
+  const time = props.when ? (
+    <time className="oh-row-when" title={props.whenTitle} data-press={onWhen ? "" : undefined} onClick={flip}>
+      {props.when}
+    </time>
+  ) : null;
+  const first = (
     <span ref={line} className="oh-row-first" aria-hidden={props.twin ? true : undefined}>
       {groupSender ? (
         <span className="oh-row-sender">
@@ -200,18 +206,13 @@ export function RowFirst(
           <Icon name="clip" size={16} />
         </span>
       ) : null}
-      {props.amount ? (
-        <RowAmount figure={props.amount} said={props.amountSaid} />
-      ) : props.when ? (
-        <time
-          className="oh-row-when"
-          title={props.whenTitle}
-          data-press={onWhen ? "" : undefined}
-          onClick={flip}
-        >
-          {props.when}
-        </time>
-      ) : null}
+      {props.amount ? <RowAmount figure={props.amount} said={props.amountSaid} /> : expanded ? null : time}
     </span>
+  );
+  return (
+    <>
+      {expanded ? time : null}
+      {first}
+    </>
   );
 }
