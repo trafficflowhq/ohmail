@@ -31,9 +31,15 @@ async function fixture() {
 
 it("learns only new correspondents after the Sent review was answered", async () => {
   const { db, accountId, mailboxId, repo } = await fixture();
+  const alias = "alias@letters.invalid";
+  const seenInSent = "prior-alias@letters.invalid";
+  const seenInSentCopy = "prior-alias-copy@letters.invalid";
+  await db.update(mailboxes).set({ sentFolder: "Sent Items" }).where(eq(mailboxes.id, mailboxId));
   const letter = {
     author: ownAddress,
     recipients: [
+      seenInSent,
+      seenInSentCopy,
       "previous@people.invalid",
       "copied@people.invalid",
       "fresh@people.invalid",
@@ -82,6 +88,27 @@ it("learns only new correspondents after the Sent review was answered", async ()
     },
   ]);
 
+  const [, copied] = await db.insert(messages).values([
+    {
+      accountId, mailboxId, dedupKey: "alias-primary", bodyHash: "alias-primary", createdAt: answeredAt,
+      fromAddress: alias, toAddresses: [{ address: seenInSent }],
+      nativeLocator: { folder: "Sent Items", ref: "1:1" },
+    },
+    {
+      accountId, mailboxId, dedupKey: "alias-copy", bodyHash: "alias-copy", createdAt: answeredAt,
+      fromAddress: alias, toAddresses: [{ address: seenInSentCopy }],
+      nativeLocator: { folder: "Archive", ref: "1:1" },
+    },
+    {
+      accountId, mailboxId, dedupKey: "unrelated-received", bodyHash: "unrelated-received", createdAt: answeredAt,
+      fromAddress: "unrelated@letters.invalid", toAddresses: [{ address: "fresh@people.invalid" }],
+      nativeLocator: { folder: "INBOX", ref: "1:1" },
+    },
+  ]).returning({ id: messages.id });
+  await db.insert(messageInstances).values({
+    accountId, mailboxId, messageId: copied!.id, folder: "Sent Items", uidvalidity: 1n, uid: 2,
+  });
+
   const accepted = await repo.learnHistoricCorrespondents(accountId, mailboxId, [letter]);
   const stored = await db
     .select({ address: contacts.address, source: contacts.source })
@@ -93,6 +120,25 @@ it("learns only new correspondents after the Sent review was answered", async ()
     { address: "known@people.invalid", source: "inferred" },
   ]);
   expect(accepted).toBe(1);
+  expect(await repo.learnHistoricCorrespondents(accountId, mailboxId, [
+    { author: alias, recipients: ["unproven@letters.invalid"] },
+  ])).toBe(0);
+});
+
+it("silently learns earlier Sent correspondents from a mailbox connected after the review", async () => {
+  const { db, accountId, mailboxId, repo } = await fixture();
+  await db.update(mailboxes).set({ createdAt: importedLater, organizeConsentedAt: importedLater })
+    .where(eq(mailboxes.id, mailboxId));
+  await db.insert(accountSettings).values({ accountId, seedConfirmedAt: answeredAt });
+  const allowed = "new@people.invalid";
+  const excluded = "ruled@people.invalid";
+  await db.insert(rules).values({ accountId, kind: "sender", match: excluded, destination: "ohmail/News" });
+  const learned = await repo.learnHistoricCorrespondents(accountId, mailboxId, [
+    { author: ownAddress, recipients: [allowed, excluded] },
+  ]);
+  expect(learned).toBe(1);
+  expect(await db.select({ address: contacts.address }).from(contacts).where(eq(contacts.accountId, accountId)))
+    .toEqual([{ address: allowed }]);
 });
 
 it("reads an inclusive Sent locator range in the exact server epoch", async () => {

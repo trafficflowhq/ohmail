@@ -511,7 +511,7 @@ export {
 /** The account's own addresses, read whole for the router's gate, and the one-time release of own mail it filed there. */
 export {
   readOwnAddresses, readHistoricalOwnAddresses, readGoneMailboxIds, ruleKeyIsOwnAddress, releaseOwnMailAtGate, OWN_MAIL_RELEASE_BATCH, notFailedAuthSql,
-  OwnAddressesPerPass, type OwnMailboxRow,
+  messageInResolvedSentSql, OwnAddressesPerPass, type OwnMailboxRow,
 } from "./own-mail.js";
 
 /** The gate's authentication verdicts, this package's pinned copy of core's (`screening-verdicts.ts`). */

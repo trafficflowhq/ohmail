@@ -6,7 +6,7 @@ import { ruleMatchKey } from "@trafficflow/core/rule-order";
 import { isSubjectHeading, subjectHeadingOf, type SubjectHeading } from "@trafficflow/core/adapters/organizer-profile";
 import {
   accountSettings, carryBinding, clearRuleRemovals, clearScreenerSuggestionRetries, contacts, mailboxes, mailboxProfileMirror, messageBodies,
-  messageInstances, messages, lockAccountRuleKeys, knownOrDecidedCorrespondents, readAccountSettings, recordChanges, recordRuleDelta, ruleMatchKeySql, rules, statePreference,
+  messageInResolvedSentSql, messages, lockAccountRuleKeys, knownOrDecidedCorrespondents, readAccountSettings, recordChanges, recordRuleDelta, ruleMatchKeySql, rules, statePreference,
   PROFILE_SIGNATURE_MAX,
   TRAVELLING_SIGNATURE_HTML_MAX_BYTES, type LedgerTx, type OrganizedBy, type Tx, upgradeContactsToPerson,
 } from "@trafficflow/db";
@@ -309,17 +309,7 @@ export async function buildSeedReview(ctx: ServiceContext, limit = SEED_SCAN_LIM
     connectedAt.set(mailbox.id, at);
     own.set(address, Math.min(own.get(address) ?? at, at));
   }
-  // The primary locator also covers older messages without instance rows.
-  const inResolvedSent = sql<boolean>`(
-    coalesce(${messages.nativeLocator}->>'folder' = ${mailboxes.sentFolder}, false)
-    or exists (
-      select 1 from ${messageInstances}
-      where ${messageInstances.messageId} = ${messages.id}
-        and ${messageInstances.accountId} = ${messages.accountId}
-        and ${messageInstances.mailboxId} = ${messages.mailboxId}
-        and ${messageInstances.folder} = ${mailboxes.sentFolder}
-    )
-  )`;
+  const inResolvedSent = messageInResolvedSentSql();
 
   const rows = await ctx.db
     .select({

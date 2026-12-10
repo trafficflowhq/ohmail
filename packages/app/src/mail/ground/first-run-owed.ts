@@ -11,9 +11,8 @@
  *    made inert, so the person's next words went nowhere when every cold load stood the stage for a read that then
  *    found nobody. Offered, the review takes the stage at whatever address (`useStageOwed`) once its read has people
  *    to decide about or a refusal to say; opened again from Settings it stands while it reads, as the person asked
- *    for it. The stage's own body draws the review where no run is named. It is offered AGAIN after its answer when a
- *    mailbox's sent mail arrived since (a mailbox connected later, a Sent folder that finished importing), for the
- *    people that mail revealed and nobody else.
+ *    for it. The stage's own body draws the review where no run is named. After the first review, or when adding
+ *    to an account that already organizes mail, the Sent import accepts correspondents silently.
  * 2. THE ORGANIZE QUESTION, ONCE PER LAUNCH, about a mailbox nobody decided about: the address is led to the run
  *    for that mailbox, a re-run where setup was left before. A person who closes it is not asked again until the
  *    app is opened again (`decision-asked`: the stage marks the launch when it draws a step).
@@ -78,6 +77,7 @@ export function useFirstRunOwed(): { readonly offer: SeedOffer; readonly review:
   const demo = useDemoMode();
   const consent = useConsent();
   const { mailboxes: facts } = useMailState();
+  const liveMailboxes = facts?.filter((mailbox) => mailbox.status !== "disabled") ?? [];
   const offer = useSeedOffer({
     demo,
     known: consent.known,
@@ -86,6 +86,9 @@ export function useFirstRunOwed(): { readonly offer: SeedOffer; readonly review:
     hasMailbox: hasLiveMailbox(facts),
     historyThrough: historyThroughOf(facts),
     scope: host.session.scope,
+    silentSent:
+      consent.seedConfirmedAt !== null ||
+      (liveMailboxes.length > 1 && liveMailboxes.some((mailbox) => mailbox.organizeConsentedAt != null)),
   });
   const seedWire = host.wires.seedReview;
   const review = useSeedReview({

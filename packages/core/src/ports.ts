@@ -26,6 +26,14 @@ export interface InvitationWritten {
 /** `contacts.source`: who made the row. NULL (a row older than the column) reads as `person`. */
 export type ContactSource = "person" | "inferred" | "thread_admission";
 
+/** An older letter offered for silent correspondence learning. */
+export interface HistoricLetter {
+  author: string;
+  recipients: readonly string[];
+  /** Set only for a create the adapter observed in the mailbox's resolved Sent folder. */
+  observedInSent?: true;
+}
+
 export interface NativeLocator { folder: string; ref: string; rfc822Size?: number; } // IMAP ref = `${uidvalidity}:${uid}`
 
 export type ChangeType = "create" | "move" | "flag" | "delete";
@@ -628,19 +636,13 @@ export interface RepoPort {
    */
   upsertContacts(accountId: string, addresses: readonly string[], source: ContactSource): Promise<number>;
   /**
-   * THE SENT HISTORY AN EXISTING MAILBOX READS LATE (owner, 9 Dec): older Sent copies the old
-   * 2 000-letter bound left unread. On a mailbox connected before the account answered its sent-mail
-   * review, the people they were written to become contacts (`person`), silently: the person already
-   * answered, and is not asked again. Only from a letter whose author is one of the account's own
-   * addresses (the review's own set: every mailbox of the account). Never anyone a rule or a removed
-   * rule names (`knownOrDecidedCorrespondents`), and never anyone an answered review may
-   * have shown — named by any own letter stored by the answer: an untick is a choice, and records
-   * nothing else. A mailbox whose review is unanswered, or connected
-   * after it, learns nothing here: its history is the review's. Returns how many rows were new.
-   * Optional: a store without it learns nothing.
+   * Accept recipients of older letters silently when the account organizes mail or has answered its
+   * Sent review. The account's connected addresses or the adapter's resolved Sent folder establish
+   * authorship. Existing rules, rule removals, and candidates a prior review could have shown retain
+   * their decisions. Returns the number of new contacts.
    */
   learnHistoricCorrespondents?(
-    accountId: string, mailboxId: string, letters: ReadonlyArray<{ author: string; recipients: readonly string[] }>,
+    accountId: string, mailboxId: string, letters: readonly HistoricLetter[],
   ): Promise<number>;
   recordAudit(accountId: string, action: string, payload: unknown, inverse: unknown): Promise<void>;
   /** Append a client-visible change to the delta log in the ambient transaction. */

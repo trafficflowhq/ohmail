@@ -62,7 +62,7 @@ import {
 import { aiSpendPermitted } from "./ports.js";
 import type {
   Change, CreditGate, MoveEvidence, PipelineDeps, RepoPort, RepoChangeInput, RoutingPort, FolderStateRow,
-  MessageBodyInput, NativeLocator, StoredMessage, InsertMessageInput,
+  HistoricLetter, MessageBodyInput, NativeLocator, StoredMessage, InsertMessageInput,
 } from "./ports.js";
 import type { ClassifierPort, ClassifierResult } from "./classifier-port.js";
 import { ModelDeclinedError } from "./model-declined.js";
@@ -1183,13 +1183,12 @@ function sentCopyRecipients(
     .filter((a) => ADDRESS_SHAPE.test(a)))];
 }
 
-/** One older Sent copy offered to the store's rule for history ({@link NewPlan.learnHistoricCorrespondents}). */
-export interface HistoricLetter { author: string; recipients: readonly string[] }
+export type { HistoricLetter } from "./ports.js";
 
 /**
  * An older Sent copy as the silent acceptance may read it — never more than the sent-mail review
  * would have offered. Both paths check the same machine-sent headers, out-of-office subject
- * and robot addresses, and apply the same bulk limit. The store checks that the account wrote it.
+ * and robot addresses, and apply the same bulk limit. The adapter has already classified the copy as Sent.
  */
 function historicLetterOf(msg: NormalizedMessage, internalDate: Date | null): HistoricLetter | null {
   const author = msg.from.address.trim().toLowerCase();
@@ -1197,7 +1196,7 @@ function historicLetterOf(msg: NormalizedMessage, internalDate: Date | null): Hi
   const all = sentCopyRecipients(msg, internalDate, new Date(0));
   if (all.length === 0 || all.length > HISTORIC_LETTER_MAX_RECIPIENTS) return null;
   const recipients = all.filter((a) => !isRobotAddress(a));
-  return recipients.length === 0 ? null : { author, recipients };
+  return recipients.length === 0 ? null : { author, recipients, observedInSent: true };
 }
 
 /**
