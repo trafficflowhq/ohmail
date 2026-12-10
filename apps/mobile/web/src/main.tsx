@@ -17,6 +17,7 @@ import { NONE } from "@ohmail/app/host";
 import { portalRenderer } from "@ohmail/ui/portal-renderer";
 import { mailboxTotalOf, readSearchBy } from "@ohmail/app-logic/search";
 import type { SyncStatus } from "@ohmail/app-logic/session/sync-scheduler";
+import { NetworkContext } from "@ohmail/app-logic/session/browser-online";
 import { setComposerScope } from "@ohmail/app-logic/writing/compose";
 import { prepareCalendarCopies, unsentDraftsOf, type NoticePermission } from "./engine-package";
 import { benchDoor, type BenchDoor } from "./bench";
@@ -251,29 +252,31 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     });
   root.render(
     <portalRenderer.Provider value={createPortal}>
-      <PhonePage
-        host={host}
-        readDrafting={readDrafting}
-        language={{
-          locale: config.language,
-          choice: config.languageChoice ?? null,
-          async set(choice) {
-            const { language } = await bridge.request("act", { act: "language.set", choice });
-            if (language === undefined) throw new Error("The phone did not confirm its language");
-            return language;
-          },
-        }}
-        catalogue={catalogue}
-        timeZone={timeZone}
-        sync={sync}
-        openServers={() => bridge.request("act", { act: "openServers" })}
-        drawn={() => bridge.request("ready", { place: frame.address.read() }).catch(() => {})}
-        noticeChoices={() => storedNoticeChoices(localStorage, config.app === "ohcal", config.scope)}
-        widgets={widgets}
-        widgetRefresh={widgetRefresh}
-        sendMailWidget={sendMailWidget}
-        wantsMailWidgetDetails={wantsMailWidgetDetails}
-      />
+      <NetworkContext.Provider value={signals.online}>
+        <PhonePage
+          host={host}
+          readDrafting={readDrafting}
+          language={{
+            locale: config.language,
+            choice: config.languageChoice ?? null,
+            async set(choice) {
+              const { language } = await bridge.request("act", { act: "language.set", choice });
+              if (language === undefined) throw new Error("The phone did not confirm its language");
+              return language;
+            },
+          }}
+          catalogue={catalogue}
+          timeZone={timeZone}
+          sync={sync}
+          openServers={() => bridge.request("act", { act: "openServers" })}
+          drawn={() => bridge.request("ready", { place: frame.address.read() }).catch(() => {})}
+          noticeChoices={() => storedNoticeChoices(localStorage, config.app === "ohcal", config.scope)}
+          widgets={widgets}
+          widgetRefresh={widgetRefresh}
+          sendMailWidget={sendMailWidget}
+          wantsMailWidgetDetails={wantsMailWidgetDetails}
+        />
+      </NetworkContext.Provider>
     </portalRenderer.Provider>,
   );
 }

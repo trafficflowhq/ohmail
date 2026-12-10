@@ -24,6 +24,7 @@ interface NoticeSaid {
   readonly failedSendIds?: readonly string[];
   readonly title: string;
   readonly hot?: boolean;
+  readonly collapsible?: boolean;
   readonly line?: string;
   /** The notice has reached the front of the rendered slot. */
   readonly onPresented?: () => void;

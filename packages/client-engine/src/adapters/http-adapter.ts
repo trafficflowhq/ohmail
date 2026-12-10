@@ -31,7 +31,7 @@ import type {
   FetchingStanding, PullRing,
 } from "./adapter.js";
 import { retryAfterMsOf, retryingRead } from "./retrying-read.js";
-import { OUTBOX_WITHDRAWN_CODE, STAGING_UNREACHABLE_CODE } from "./refusal-shape.js";
+import { isMissingOutboxTarget, logObsoleteOutboxChanges, OUTBOX_WITHDRAWN_CODE, STAGING_UNREACHABLE_CODE } from "./refusal-shape.js";
 import type { WindowSyncFailure } from "../window-sync-failure.js";
 import type { WindowSearchPhases } from "../search-phases.js";
 import { classifyRefusal, UPDATE_ANSWER_CODES, type RefusalKind, type UpdateAnswerCode } from "./refusal-shape.js";
@@ -2233,6 +2233,10 @@ export class HttpAdapter implements EngineAdapter {
           if (!res.ok) {
             const rejection = await this.rejectionOf(res);
             if (rejection.code === "stale_press") { stale = rejection; continue; }
+            if (isMissingOutboxTarget(rejection)) {
+              logObsoleteOutboxChanges(1);
+              continue;
+            }
             throw rejection;
           }
           applied += 1;
