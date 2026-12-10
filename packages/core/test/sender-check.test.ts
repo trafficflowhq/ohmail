@@ -270,8 +270,8 @@ describe("the soft claim — a fact for the prompt, a ceiling and nothing more",
     expect(capped.reasonCode).toBe("brand_mismatch");
   });
 
-  it("leaves a Quarantine answer and an already-quiet number alone", () => {
-    expect(capSuggestion({ ...READS_095, destination: "ohmail/Quarantine", spam: true }, soft).confidence)
+  it("leaves a provider-backed Quarantine answer and an already-quiet number alone", () => {
+    expect(capSuggestion({ ...READS_095, destination: "ohmail/Quarantine", spam: true }, { ...soft, providerSpam: true }).confidence)
       .toBe(0.95);
     expect(capSuggestion({ ...READS_095, confidence: 0.3 }, soft).confidence).toBe(0.3);
   });

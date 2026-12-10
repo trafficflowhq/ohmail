@@ -5,7 +5,7 @@ import { accounts, mailboxFolders, mailboxes, messageBodies, messageInstances, m
 import type { ClassifierPort, ClassifierInput, ClassifierResult } from "@trafficflow/core";
 import { fakeSpendPort } from "./helpers/spend-port-fake.js";
 import { ScreenerService } from "../src/index.js";
-import { makeSuggestionCtx, seedMessage, FakeAdapter } from "./helpers.js";
+import { makeSuggestionCtx, seedMessage, seedProviderJunk, FakeAdapter } from "./helpers.js";
 import { PLANE_PRICING } from "./helpers/plane-pricing.js";
 
 /**
@@ -98,7 +98,7 @@ describe("a pressed suggestion about a correspondent", () => {
 
   it("CONTROL: a stranger's Spam stands", async () => {
     const w = await wired();
-    await seedMessage(w.db, w.accountId, w.mailboxId, { from: "stranger@spam.invalid" });
+    await seedProviderJunk(w, "stranger@spam.invalid");
     const res = await w.svc.suggest(w.ctx, { senders: ["stranger@spam.invalid"] });
     expect(res.suggestions[0]).toMatchObject({ decision: "no", destination: "ohmail/Quarantine", spam: true });
     expect(res.suggestions[0]!.reasonCode).toBeUndefined();

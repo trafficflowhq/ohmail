@@ -149,6 +149,17 @@ export async function seedMessage(
   return m!.id;
 }
 
+/** A held letter whose provider placed it in Junk. */
+export async function seedProviderJunk(
+  world: Pick<Awaited<ReturnType<typeof makeCtx>>, "db" | "accountId" | "mailboxId">,
+  from: string,
+): Promise<string> {
+  const { db, accountId, mailboxId } = world;
+  const folder = "Junk";
+  await db.update(mailboxes).set({ junkFolder: folder }).where(eq(mailboxes.id, mailboxId));
+  return seedMessage(db, accountId, mailboxId, { from, folder, desired: "ohmail/Screener" });
+}
+
 /**
  * A sender a PERSON screened out on this account — what `applyScreenerDecision` writes for a press:
  * the promoted rule with mail 0128's `person_decided_at`, AND the person's Screener signal for the

@@ -48,7 +48,7 @@ import {
   correspondentsAmong,
   heldLettersReplyingIntoAccepted,
   makeDrizzleRepo,
-  readScreeningHeaderFacts,
+  readScreeningEvidence,
 } from "@trafficflow/core/adapters/drizzle-repo";
 import {
   askScreeningQuestion,
@@ -404,6 +404,14 @@ export async function screenerAutoSuggestPass(
   // over the WHOLE candidate set at once because `campaign` is a fact about the set: one subject
   // arriving from unrelated strangers is invisible to a check that sees one message. The answer
   // is used twice below — as facts in the request, and as the cap on what comes back.
+  const evidence = await readScreeningEvidence(
+    db,
+    accountId,
+    candidates.map((c) => c.messageId),
+    {
+      includeWriting: true,
+    },
+  );
   const signals = senderCheckAll(
     candidates.map((c) => ({
       fromAddress: c.fromAddress,
@@ -412,13 +420,8 @@ export async function screenerAutoSuggestPass(
       snippet: c.snippet,
       authVerdict: c.authVerdict,
       conversation: c.threadId,
+      screening: evidence.get(c.messageId),
     })),
-  );
-
-  const headerFacts = await readScreeningHeaderFacts(
-    db,
-    accountId,
-    candidates.map((c) => c.messageId),
   );
 
   const exhaustIfNeeded = async (c: Candidate): Promise<boolean> => {
@@ -502,7 +505,7 @@ export async function screenerAutoSuggestPass(
       fromName: c.fromName,
       subject: c.subject,
       snippet: c.snippet,
-      headerFacts: headerFacts.get(c.messageId),
+      headerFacts: evidence.get(c.messageId)?.headers,
       ...(deps.ohboxBar ? { ohboxBar: deps.ohboxBar } : {}),
       ...(facts ? { senderFacts: facts } : {}),
     };
@@ -680,10 +683,7 @@ export async function screenerAutoSuggestPass(
         break;
       }
 
-      // THE FACTS CAP THE ANSWER, and the cap is what gets STORED — a forged sender, a crowd at
-      // one subject or a failed authentication is not a thing the model may overrule from the
-      // sender's own words. With no signal this returns the verdict object itself, so the stored
-      // row for every ordinary sender is byte-for-byte the row this pass always wrote.
+      // Store the recommendation after applying the shared sender checks.
       const capped = capSuggestion(verdict, checked);
       if (capped !== verdict) {
         log.info("screener_auto_suggest_sender_check", {

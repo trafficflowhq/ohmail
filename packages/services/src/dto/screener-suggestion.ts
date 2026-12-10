@@ -1,11 +1,12 @@
 import { and, eq, sql } from "drizzle-orm";
 import {
-  capSuggestion, reasonDetail, resolveOhboxPolicy, suggestionAdvice, type CheckedSuggestion,
+  capSuggestion, recheckScreenerSnapshot, resolveOhboxPolicy, screenerAdviceSnapshot, suggestionAdvice, type CheckedSuggestion,
 } from "@trafficflow/core/mail";
 import {
   accountSettings, isScreenerActRefusal, messages, readScreenerAdvice, routingDecisions,
-  SCREENER_LEARNED_SUGGESTION_STATUS, SCREENER_SUGGESTION_FAILED, SCREENER_SUGGESTION_PROVENANCE, senderIsDecidedSql,
+  type ScreenerAdviceSnapshot, SCREENER_LEARNED_SUGGESTION_STATUS, SCREENER_SUGGESTION_FAILED, SCREENER_SUGGESTION_PROVENANCE, senderIsDecidedSql,
 } from "@trafficflow/db";
+import { readScreeningEvidence } from "@trafficflow/core/adapters/drizzle-repo";
 import { dialect } from "@trafficflow/db/dialect";
 import type { ScreenerSuggestionDTO } from "@ohmail/wire";
 import { bridgeTx, type Db } from "../context.js";
@@ -62,7 +63,7 @@ export async function materializeScreenerSuggestion(
     actRefusedAt: null, actRefusal: null,
   };
   const { senderReason, snapshot } = readScreenerAdvice(r.senderReason);
-  const display = snapshot ?? await readLegacyScreenerAdvice(db, accountId, r, senderReason);
+  const display = await readScreenerAdviceForLetter(db, accountId, r, senderReason, snapshot);
   return {
     id: r.id,
     messageId: r.messageId,
@@ -81,27 +82,30 @@ export async function materializeScreenerSuggestion(
   };
 }
 
-/** Older suggestions predate purchase snapshots. Preserve their evidence checks without rebuying. */
-async function readLegacyScreenerAdvice(db: Db, accountId: string, r: {
+/** Recheck the advised letter without asking the model again. */
+async function readScreenerAdviceForLetter(db: Db, accountId: string, r: {
   messageId: string; fromAddress: string; fromName: string | null; subject: string;
   snippet: string; threadId: string | null; authVerdict: string | null; destination: string; confidence: number | null;
   rationale: string | null; spam: boolean;
-}, senderReason: string | null) {
+}, senderReason: string | null, snapshot?: ScreenerAdviceSnapshot) {
+  const tx = bridgeTx(db);
+  const evidence = await readScreeningEvidence(tx, accountId, [r.messageId]);
+  const conversations = snapshot ? new Map() : await conversationsOf(tx, accountId, [r]);
+  const signalsByMessage = senderSignalsByMessage([r], conversations, evidence);
+  const signals = signalsByMessage.get(r.messageId)!;
+  if (snapshot) {
+    const { rationale: _, ...display } = recheckScreenerSnapshot(snapshot, r.rationale ?? "", signals, senderReason);
+    return display;
+  }
+  await markCorrespondents(tx, accountId, [r], signalsByMessage);
   const [pref] = await db.select({ ohboxPolicy: accountSettings.ohboxPolicy })
     .from(accountSettings).where(eq(accountSettings.accountId, accountId)).limit(1);
   const policy = resolveOhboxPolicy(pref?.ohboxPolicy ?? null);
-  const tx = bridgeTx(db);
-  const signalsByMessage = senderSignalsByMessage([r], await conversationsOf(tx, accountId, [r]));
-  await markCorrespondents(tx, accountId, [r], signalsByMessage);
-  const signals = signalsByMessage.get(r.messageId);
-  const first = suggestionAdvice(r.destination, r.spam, r.rationale ?? "", policy);
+  const rationale = r.rationale ?? "";
   const proposal: CheckedSuggestion = {
-    destination: first.destination, confidence: r.confidence ?? 0, rationale: r.rationale ?? "", spam: first.spam,
+    ...suggestionAdvice(r.destination, r.spam, rationale, policy),
+    confidence: r.confidence ?? 0,
+    rationale,
   };
-  const capped = signals ? capSuggestion(proposal, signals, senderReason) : proposal;
-  return {
-    ...suggestionAdvice(capped.destination, capped.spam, capped.rationale, policy),
-    confidence: capped.confidence,
-    ...(signals && capped.reasonCode ? { reasonCode: capped.reasonCode, ...reasonDetail(signals, capped.reasonCode) } : {}),
-  };
+  return screenerAdviceSnapshot(capSuggestion(proposal, signals, senderReason), signals, policy);
 }

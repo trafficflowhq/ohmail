@@ -5,13 +5,30 @@
  * refused confirm keeps the review and every tick, says why above the list, and one press tries again. Each press
  * carries a key of its own, so a retry is told from a second press. It writes rules and moves nothing.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { refusalOfThrown } from "../connect/thrown.js";
 import { seedReviewOf, type SeedCandidate, type SeedReviewRead } from "./answers.js";
+import { boundedCall, CallTimedOut } from "./use-writes.js";
+
+export interface SeedConfirmOptions {
+  idempotencyKey?: string;
+  reviewedAt?: string;
+  signal?: AbortSignal;
+}
 
 export interface SeedReviewWireLike {
   read(): Promise<unknown>;
-  confirm(addresses: string[], opts?: { idempotencyKey?: string; reviewedAt?: string }): Promise<unknown>;
+  confirm(addresses: string[], opts?: SeedConfirmOptions): Promise<unknown>;
 }
 
 export interface SeedReviewInput {
@@ -88,6 +105,58 @@ function freshOf(review: SeedReviewRead): SeedReviewRead {
   };
 }
 
+function useSeedConfirmation({
+  wire,
+  phase,
+  checked,
+  setPhase,
+  onDone,
+}: {
+  wire: SeedReviewWireLike | null;
+  phase: SeedPhase;
+  checked: ReadonlySet<string>;
+  setPhase: Dispatch<SetStateAction<SeedPhase>>;
+  onDone(): void;
+}): () => void {
+  const saving = useRef<AbortController | null>(null);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(
+    () => () => {
+      saving.current?.abort();
+      saving.current = null;
+    },
+    [wire],
+  );
+  return useCallback(() => {
+    if (wire === null || phase.at !== "ready" || saving.current !== null) return;
+    const { review } = phase;
+    const request = new AbortController();
+    saving.current = request;
+    setPhase({ at: "confirming", review });
+    const opts = {
+      idempotencyKey: newKey(),
+      ...(review.readAt === null ? {} : { reviewedAt: review.readAt }),
+    };
+    const finish = (error?: SeedSaid): boolean => {
+      if (saving.current !== request) return false;
+      saving.current = null;
+      setPhase((current) =>
+        current.at === "confirming" ? { at: "ready", review: current.review, error } : current,
+      );
+      return true;
+    };
+    void boundedCall(request.signal, (signal) => wire.confirm([...checked], { ...opts, signal })).then(
+      () => {
+        if (finish()) done.current();
+      },
+      (thrown: unknown) => {
+        finish(thrown instanceof CallTimedOut ? null : saidOf(thrown));
+      },
+    );
+  }, [wire, phase, checked, setPhase]);
+}
+
 export function useSeedReview({
   wire,
   onDone,
@@ -118,7 +187,7 @@ export function useSeedReview({
           return;
         }
         const review = freshOnly ? freshOf(read) : read;
-        setPhase({ at: "ready", review });
+        setPhase((current) => ({ at: current.at === "confirming" ? "confirming" : "ready", review }));
         /* EVERYONE STARTS TICKED but whoever is decided already: they are shown, never written again. On a read
            made again, whoever was offered before and unticked stays unticked. */
         const before = offered.current;
@@ -154,19 +223,7 @@ export function useSeedReview({
     return review.candidates.filter((c) => c.address.includes(q) || (c.name ?? "").toLowerCase().includes(q));
   }, [review, filter]);
   const actionable = useMemo(() => shown.filter((c) => !c.alreadyDecided), [shown]);
-  const confirm = useCallback(() => {
-    if (wire === null || review === null || phase.at !== "ready") return;
-    setPhase({ at: "confirming", review });
-    /* The answer covers the list that was shown: its own read instant goes back with the press. */
-    const opts = {
-      idempotencyKey: newKey(),
-      ...(review.readAt === null ? {} : { reviewedAt: review.readAt }),
-    };
-    wire.confirm([...checked], opts).then(onDone, (thrown: unknown) => {
-      /* THE REVIEW AND THE TICKS SURVIVE: the retry sends the same curated list the refused press did. */
-      setPhase({ at: "ready", review, error: saidOf(thrown) });
-    });
-  }, [review, phase.at, wire, checked, onDone]);
+  const confirm = useSeedConfirmation({ wire, phase, checked, setPhase, onDone });
   return {
     phase,
     nothing,

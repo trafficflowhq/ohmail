@@ -125,7 +125,13 @@ export function EventAnswers({
   const response = useEventResponse(reply, event);
   return response.answer ? (
     <>
-      <AnswerChoices on="sheet" answer={response.answer} propose={propose} onAnswer={response.choose} />
+      <AnswerChoices
+        on="sheet"
+        answer={response.answer}
+        propose={propose}
+        onAnswer={response.choose}
+        allowCurrent={response.canAnswerSeries}
+      />
       {response.question}
     </>
   ) : null;
@@ -146,12 +152,13 @@ export function useEventResponse(reply: InvitationActions, event: CalendarEventF
   const record = reply.invitation(event.recordId);
   const series = event.ref.occurrence !== null ? reply.invitation(event.ref.event) : null;
   const answer = record?.myAnswer ? (event.waits ? "none" : (event.said?.answer ?? record.myAnswer)) : null;
+  const canAnswerSeries = series !== null && event.said?.apart === true && event.status === null;
   const close = () => {
     setReview(null);
     done?.();
   };
   const choose = (value: InvitationAnswer, anchor: HTMLElement) => {
-    if (!record?.myAnswer || !event.updatedAt) return;
+    if (!record?.myAnswer || !event.updatedAt || (value === answer && !canAnswerSeries)) return;
     if (series) {
       if (!event.seriesUpdatedAt) return;
       setReview({
@@ -176,15 +183,17 @@ export function useEventResponse(reply: InvitationActions, event: CalendarEventF
       }
     }
   };
+  const occurrence = !record?.thisAndFuture && event.ref.occurrence !== null && review?.answer !== answer;
   const question = review && record && series && (
     <CalendarRecordScope
       anchor={review.anchor}
       question={
-        answer === "none"
+        answer === "none" || review.answer === answer
           ? t("actions.answerScope", { title: event.title })
           : t("actions.changeAnswer", { answer: words(`answer.${review.answer}`) })
       }
-      occurrence={!record.thisAndFuture && event.ref.occurrence !== null}
+      occurrence={occurrence}
+      follows={occurrence ? t("actions.answerScopeHelp") : undefined}
       onClose={close}
       onChoose={(scope) => {
         close();
@@ -205,5 +214,5 @@ export function useEventResponse(reply: InvitationActions, event: CalendarEventF
       }}
     />
   );
-  return { answer, choose, question, reviewing: review !== null };
+  return { answer, choose, canAnswerSeries, question, reviewing: review !== null };
 }

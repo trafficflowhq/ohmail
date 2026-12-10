@@ -30,7 +30,7 @@ export function replyOf(compose: ShellCompose, ctx: ReplyContext) {
   if (ctx.replyTo === null) return null;
   const mode = compose.replyMode;
   const message =
-    ctx.engine.read().get<EngineMessage>("message", ctx.replyTo) ??
+    compose.inlineOriginal(ctx.replyTo) ??
     (mode === "forward" ? ctx.engine.verbRead().get<EngineMessage>("message", ctx.replyTo) : undefined);
   if (!message) return null;
   const own = ctx.options.map((o) => o.address);
@@ -43,6 +43,7 @@ export function replyOf(compose: ShellCompose, ctx: ReplyContext) {
      warns over the reply it belongs to alone. Its refusal reads the lane's state as it stands, the send's own rule. */
   const base = {
     messageId: message.id,
+    focusOnOpen: compose.replyFocusOnOpen,
     from: { ...from, domainMatched: false },
     saveRefused: compose.replySaveRefused,
     // Files picked on another device, whose bytes are not here: a reply's and a forward's alike.

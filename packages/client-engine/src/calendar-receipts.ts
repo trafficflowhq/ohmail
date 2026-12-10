@@ -19,7 +19,7 @@ const WRITE_WORDS = [
   "too_many_redirects", "redirect_invalid", "page_link_refused", "timeout", "connection_failed",
   "too_large", "unreadable", "unsupported", "provider_off", "unknown", "version_stale",
   "version_unknown", "event_gone", "read_only", "left_out", "invitees_unsupported",
-  "repeat_unsupported", "field_unwritable", "earlier_refused", "content_refused", "expired", "answer_unconfirmed", "answer_changed", "move_copy_left", "move_unresolved", "move_destination_unavailable",
+  "repeat_unsupported", "field_unwritable", "earlier_refused", "content_refused", "expired", "answer_unconfirmed", "answer_changed", "answer_not_kept", "answer_unverified", "answer_scope_missing", "move_copy_left", "move_unresolved", "move_destination_unavailable",
 ] as const satisfies readonly CalendarWriteFault[];
 type _WriteWords = Assert<Complete<CalendarWriteFault, typeof WRITE_WORDS>>;
 
@@ -27,7 +27,6 @@ function wordOf<T extends string>(words: readonly T[], value: unknown): T | "unk
   return words.find((word) => word === value) ?? "unknown";
 }
 
-export const calendarReasonOf = (value: unknown) => wordOf(CALENDAR_REASONS, value);
 export const refusalWordOf = (value: unknown) => wordOf(ROUTE_WORDS, value);
 export const writeFaultOf = (value: unknown) => wordOf(WRITE_WORDS, value);
 

@@ -449,6 +449,22 @@ describe("the invitations' panel", () => {
     },
   );
 
+  it("explains an unverified Google reply without offering a retry in Invitations", () => {
+    const m = mirror(() => ({ kind: "taken", write: null }));
+    m.put("calendar_connection", connection.id, { ...connection, provider: "google" });
+    m.put("calendar", studio.id, studio);
+    m.put("calendar_event", "a", invitation("a", "Tech check", "20261118"));
+    const events = m.port.events;
+    m.port.events = () =>
+      events().map((event) => ({ ...event, refusal: "answer_unverified", refusedWriteId: "reply" }));
+    mount(m, "#/cal/week/2026-11-18/e/a?panel=invitations");
+    const content = within(panel());
+    expect(content.getByText("Reply unconfirmed")).toBeTruthy();
+    expect(content.getByText("Google accepted the request. Your reply could not be verified.")).toBeTruthy();
+    expect(content.queryByText("Not saved")).toBeNull();
+    expect(content.queryByRole("button", { name: /try again|send reply again/i })).toBeNull();
+  });
+
   it("keeps the standard retry for an ordinary refusal in the Invitations panel", async () => {
     const m = mirror(() => ({ kind: "taken", write: null }));
     m.put("calendar", studio.id, studio);

@@ -18,7 +18,7 @@ import { placeLabel } from "../text/format.js";
 import { displayDomain } from "../text/idn.js";
 import type { Translator } from "../text/translator.js";
 import {
-  RETRO_VISIBLE_MOVES, senderScreening, type ScreeningDest, type ScreeningScope,
+  RETRO_VISIBLE_MOVES, senderScreening, type ScreeningDest, type ScreeningMailboxScope, type ScreeningScope,
 } from "./sender-screening.js";
 
 /**
@@ -46,7 +46,7 @@ export function screeningReadBack(
   dest: ScreeningDest,
   scope: ScreeningScope,
   o: { consent: ShellConsentFacts; now: Date; ownAddresses: readonly string[]; firstImportDoneAt?: FirstImports; retro: boolean },
-  options?: { readonly mailbox: "seed" },
+  options?: ScreeningMailboxScope,
 ): { verdict: StayVerdict; at: number; shown: string[] } | null {
   const s = senderScreening(reader, messageId, address, undefined, undefined, options);
   if (!s) return null;

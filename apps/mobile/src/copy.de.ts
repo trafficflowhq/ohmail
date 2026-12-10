@@ -2722,8 +2722,6 @@ export const DE: Deck = {
   seedLede:
     "Du hast diesen Leuten geschrieben. Ihre Mails kommen direkt in deine Ohbox statt in den Screener. Nimm den Haken weg bei allen, die du lieber screenen willst.",
   seedLaterLine: "Nicht jetzt: Sie bleiben vorerst im Screener.",
-  seedTruncated: (scanned: number) =>
-    `Gelesen aus deinen ${scanned} neuesten gesendeten Nachrichten. Wem du davor geschrieben hast, landet weiter im Screener, wenn er sich wieder meldet.`,
   seedFilterPlaceholder: "Jemanden finden …",
   seedSelectShown: (n: number) => (n === 1 ? "Alle 1 angezeigte anhaken" : `Alle ${n} angezeigten anhaken`),
   seedDeselectShown: (n: number) => (n === 1 ? "Haken weg bei 1 angezeigten" : `Haken weg bei allen ${n} angezeigten`),
@@ -2742,7 +2740,7 @@ export const DE: Deck = {
   seedClose: "Schließen",
   seedLoading: "Deine gesendeten Mails werden gelesen …",
   seedErrorTitle: "Das hat nicht funktioniert.",
-  seedErrorGeneric: "Beim Lesen deiner gesendeten Mails ist etwas schiefgegangen.",
+  seedErrorGeneric: "Bei der Prüfung deiner gesendeten Mails ist etwas schiefgegangen.",
   seedErrorRetry: "Deine Haken sind noch da. Drück einfach nochmal auf den Button.",
   seedSettingsLabel: "Leute, denen du schreibst",
   seedReopenBody:

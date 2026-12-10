@@ -3,6 +3,7 @@ import {
   consentPartition,
   inverseMutations,
   pressForecast,
+  rulesInPlay,
   senderKey,
   type OhmailEngine,
 } from "@ohmail/client-engine";
@@ -49,12 +50,28 @@ function readContact(input: ContactRead) {
     consent && !demo ? shellConsentOptions(consent, now, ownAddresses, firstImports) : { now, ownAddresses };
   const places = consent && !demo ? consentPartition(reader, options).placeOf : undefined;
   const rules = press.routing.planOver.current?.(reader);
-  const sender = senderScreening(reader, seedId, address, places, rules, { mailbox: "seed" });
-  return sender ? { reader, sender, options, rules, now, onSender } : null;
+  const sender = senderScreening(reader, seedId, address, places, rules, { mailbox: "rule-covered" });
+  return sender
+    ? { reader, sender, placeOf: places, mailboxId: seed.mailboxId, options, rules, now, onSender }
+    : null;
 }
 
 export function contactScreening(input: ContactRead) {
-  return readContact(input)?.sender ?? null;
+  const contact = readContact(input);
+  if (!contact) return null;
+  const { reader, sender, placeOf, mailboxId } = contact;
+  return {
+    sender,
+    mailboxId,
+    rulesFor: (scope: ScreeningScope) =>
+      rulesInPlay({
+        reader,
+        placeOf: placeOf ?? new Map(),
+        subject: sender.scopes[scope].messages,
+        scope,
+        match: ruleMatchOf(sender, scope),
+      }),
+  };
 }
 
 /** A destination press in the contact card, over the same planner and Undo window as the room's routing verbs. */

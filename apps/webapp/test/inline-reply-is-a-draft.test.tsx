@@ -90,13 +90,13 @@ async function openReplyOn(s: DraftShell, id: string): Promise<void> {
   await waitFor(() => replySurface(s.el) != null, "the reply editor");
 }
 
-/** Open message `id` (unless one is open) and press its Forward. */
+/** Open the message's forward, which may already have opened with the message. */
 async function openForward(s: DraftShell, id = "m1"): Promise<void> {
   if (openRegion(s.el) == null) {
     await waitFor(() => messageRow(s.el, id) != null, "the row");
     await press(messageRow(s.el, id), "the row");
   }
-  await press(letterVerb(s.el, "Forward"), "Forward");
+  if (forwardSurface(s.el) === null) await press(letterVerb(s.el, "Forward"), "Forward");
 }
 /** Type `value` into the forward's To line. */
 async function typeForwardTo(s: DraftShell, value: string): Promise<void> {

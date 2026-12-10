@@ -29,8 +29,7 @@
     },
     "verb": {
       "reply": "Antworten",
-      "replyLatest": "Neueste von {name} beantworten",
-      "replyTo": "Neueste Nachricht von {name} beantworten",
+      "replyToLatest": "Auf die neueste Nachricht antworten",
       "replyAll": "Allen antworten",
       "markUnread": "Als ungelesen markieren",
       "markRead": "Als gelesen markieren",

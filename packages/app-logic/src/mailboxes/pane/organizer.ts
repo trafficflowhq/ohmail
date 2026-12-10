@@ -10,10 +10,11 @@
  */
 import { useCallback, useState } from "react";
 import { holderIsLive } from "@trafficflow/core/reader-refusal";
-import { claimLeftBehind, filerKey, readerStandDown, type FilerSelf } from "../../mail-state/mail-state.js";
+import { filerKey, type FilerSelf } from "../../mail-state/mail-state.js";
 import type { MailboxId, Refusal } from "../connect/types.js";
 import { NONE, type PaneCalls } from "./calls.js";
 import type { LatestWins } from "./rows.js";
+import { standingOf } from "./said.js";
 import type { MailboxRow, OrganizerPeek } from "./types.js";
 
 /** A sentence of the catalogue, with its values: the `mailboxes` namespace unless it names another. */
@@ -63,8 +64,8 @@ export function organizerSaid(
  * A claim of this install's own left behind is handed back instead, and a paused one waits for the account.
  */
 export function drawsTakeover(m: MailboxRow): boolean {
-  const sd = readerStandDown(m);
-  return sd === "released" || (sd !== null && sd !== "parked" && !claimLeftBehind(m));
+  const { standDown, stranded } = standingOf(m);
+  return standDown === "released" || (standDown !== null && standDown !== "parked" && !stranded);
 }
 
 export interface PeekInput {

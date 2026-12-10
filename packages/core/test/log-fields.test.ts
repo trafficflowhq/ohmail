@@ -584,7 +584,7 @@ describe("the self-host boot says what it did", () => {
   it("ANTI-VACUITY: the names the sweep kept off are still refused by name", () => {
     // A server path, a subject or an address, a raw request path, and the generic key the boot used
     // to pass. If the census admitted everything, the case above would pass for the wrong reason.
-    for (const k of ["folder", "landed", "junkFolder", "from", "to", "path", "msg", "named", "holder"]) {
+    for (const k of ["folder", "landed", "junkFolder", "from", "to", "path", "msg", "named", "holder", "heldBy"]) {
       const out = capture((log) => { log.info("field_census", { [k]: "kept-off-value" }); });
       expect(out.includes("kept-off-value"), `\`${k}\`'s value reached the drain: ${out}`).toBe(false);
       expect(parse(out).droppedFields, `\`${k}\` was not named as dropped: ${out}`).toEqual([k]);

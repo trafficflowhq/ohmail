@@ -129,6 +129,8 @@ export interface WritePerson {
 export interface WriteReply {
   readonly messageId: string;
   readonly mode: "reply" | "forward";
+  /** Automatic restoration under a message keeps focus in the reader. */
+  readonly focusOnOpen?: boolean;
   /** Who it goes to while the people are folded; `forward`: nobody yet, the person names them. */
   readonly audience: { readonly to: readonly WritePerson[]; readonly cc: readonly WritePerson[] } | "forward";
   /** The three lines as they open when the person changes the people: what the fold named. */

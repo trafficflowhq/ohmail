@@ -46,7 +46,7 @@ describe("capSuggestion over a correspondent", () => {
   });
 
   it("CONTROL: a stranger's spam verdict is untouched", () => {
-    expect(capSuggestion(SPAM, base())).toEqual(SPAM);
+    expect(capSuggestion(SPAM, { ...base(), providerSpam: true })).toEqual(SPAM);
   });
 
   it("the model is told the fact, as a fact", () => {
