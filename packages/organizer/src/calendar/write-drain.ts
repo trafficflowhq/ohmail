@@ -1464,9 +1464,9 @@ async function carryTransfer(
     destination,
     transfer,
     originalVersion: write.baseVersionTag,
-    sourceWritable:
-      sourceWritable &&
-      (input.provider.writer.provider !== "microsoft" || claim.event?.portableCopy === true),
+    sourceWritable,
+    sourceAudience: payload.act.kind === "calendar_event_move" ? payload.act.audience : undefined,
+    sourceOrganizers: claim.owners,
     final: claim.finalMove,
     key: { hex: write.id.replaceAll("-", "") },
     zones: deps.zones,

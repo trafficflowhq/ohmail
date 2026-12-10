@@ -6,7 +6,7 @@
  * before a socket opens, a member removed at the server goes at the next reading, and Microsoft's
  * cancelled days are found by the comparison of a whole reading and by nothing else.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -14,13 +14,18 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { asc, eq } from "drizzle-orm";
 import { intlZones } from "@ohmail/cal-core";
-import { makeCalendarProviders, Secret, type CalendarProvider, type HttpPort, type ProviderWord } from "@ohmail/cal-providers";
+import type { CalendarEventFields } from "@ohmail/wire";
+import { makeCalendarProviders, Secret, type CalendarProvider, type Connection, type HttpPort, type ProviderWord, type WriteAnswer } from "@ohmail/cal-providers";
 import { GOOGLE_TOKEN_URL, makeReader as makeGoogleReader } from "@ohmail/cal-providers/google";
-import { makeReader as makeMicrosoftReader } from "@ohmail/cal-providers/microsoft";
+import { makeReader as makeMicrosoftReader, makeWriter as graphWriter, microsoftHosts } from "@ohmail/cal-providers/microsoft";
+import { makeWriter as caldavWriter } from "@ohmail/cal-providers/caldav";
+import { fixedHostRequest, namedHostRequest } from "@ohmail/cal-providers/request";
 import type { HostResolver } from "@trafficflow/core/net";
 import { calCalendars, calConnections, calEvents, calWrites } from "@trafficflow/db";
 import { calendarSyncPass } from "@ohmail/organizer/calendar-sync-pass";
 import { calendarWriteDrain } from "@ohmail/organizer/calendar/write-drain";
+import { transferPersonalEvent } from "../../../packages/organizer/src/calendar/personal-transfer.js";
+import { draftOf } from "../../../packages/organizer/src/calendar/write-request.js";
 import { startCalDavStandIn, type StandIn } from "../../../packages/cal-providers/test/caldav-stand-in.js";
 // @ts-expect-error a plain module
 import { startMsDouble } from "../../../packages/cal-providers/test/support/ms-double.mjs";
@@ -543,4 +548,268 @@ describe.skipIf(!AVAILABLE)("the calendar's sync through the real providers", ()
     }, 60_000);
   });
 
+});
+
+describe("moving events through the real providers", () => {
+  const signal = new AbortController().signal;
+  const zones = intlZones();
+  const clock = { now: () => Date.UTC(2026, 10, 15) };
+  const cleanup: (() => Promise<void>)[] = [];
+  afterEach(async () => {
+    for (const close of cleanup.splice(0)) await close();
+  });
+
+  const host = ["host", "example.test"].join("@");
+  const guest = ["guest", "example.test"].join("@");
+  const fields = {
+    title: "Kiln repair",
+    notes: "Bring gloves",
+    place: "Workshop",
+    callLink: null,
+    start: { kind: "date" as const, value: "20261116" },
+    end: { kind: "date" as const, value: "20261117" },
+    repeat: "FREQ=DAILY;COUNT=4",
+    busy: false,
+    private: true,
+    invitees: [{ address: guest, name: "Guest", role: "optional" as const }],
+    alarms: [15],
+  };
+  const personal = { ...fields, invitees: [] };
+  const firstKey = { hex: "a".repeat(32) };
+  const secondKey = { hex: "b".repeat(32) };
+
+  function upsert(answer: WriteAnswer) {
+    const first = answer.ok ? answer.items[0] : null;
+    if (first?.kind !== "upsert") throw new Error(answer.ok ? "Expected a stored event" : answer.reason);
+    return first;
+  }
+
+  async function dav(organizer = host) {
+    const server = await startCalDavStandIn({ autoSchedule: true, schedulingAddresses: [organizer] });
+    cleanup.push(() => server.close());
+    const base = `http://127.0.0.1:${server.port}`;
+    const connection: Connection = {
+      provider: "caldav",
+      start: `${base}${server.paths.start}`,
+      credential: { kind: "basic", user: server.options.user, password: () => server.options.password },
+    };
+    const writer = caldavWriter({
+      http: namedHostRequest({
+        writes: true,
+        resolver: { resolve: async () => ["127.0.0.1"] },
+        policy: { kind: "own-network" },
+      }),
+      clock,
+      zones,
+    });
+    const site = (name: string) => {
+      server.addCalendar(name);
+      return { connection, writer, cal: { id: `${base}${server.paths.collection(name)}` }, organizer };
+    };
+    return { server, site };
+  }
+
+  async function graph(htmlEventBodies = false) {
+    const server: { base: string; token: string; close: () => Promise<void> } = await startMsDouble({
+      port: 0, htmlEventBodies,
+    });
+    cleanup.push(() => server.close());
+    const connection: Connection = {
+      provider: "microsoft",
+      credential: { kind: "bearer", accessToken: async () => ({ ok: true, token: server.token }) },
+      start: null,
+    };
+    const writer = graphWriter({
+      http: fixedHostRequest(microsoftHosts(server.base), {
+        writes: true,
+        resolver: { resolve: async () => [] },
+        policy: { kind: "own-network" },
+      }),
+      graphBase: server.base,
+      clock,
+      zones,
+    });
+    return (id: string) => ({ connection, writer, cal: { id } });
+  }
+
+  type Site =
+    ReturnType<Awaited<ReturnType<typeof dav>>["site"]> | ReturnType<Awaited<ReturnType<typeof graph>>>;
+  type Fields = CalendarEventFields;
+
+  async function seed(source: Site, event: Fields) {
+    return upsert(
+      await source.writer.create(
+        source.connection,
+        source.cal,
+        {
+          key: firstKey,
+          event: draftOf(event, host)!,
+        },
+        signal,
+      ),
+    );
+  }
+
+  function move(
+    source: Site,
+    destination: Site,
+    original: ReturnType<typeof upsert>,
+    event: Fields,
+    sourceOrganizers?: ReadonlySet<string>,
+  ) {
+    return transferPersonalEvent({
+      source,
+      destination,
+      transfer: { source: original.id, fields: event },
+      originalVersion: original.version,
+      sourceOrganizers,
+      sourceAudience: event.invitees.length
+        ? { organizer: original.event.organizer?.email ?? null, guests: event.invitees.map(({ address }) => address) }
+        : undefined,
+      key: secondKey,
+      zones,
+      signal,
+      remember: async () => true,
+    });
+  }
+
+  it.each(["microsoft", "caldav", "cross-account"] as const)(
+    "copies an organized recurring event and removes the original on %s",
+    async (route) => {
+      const studio = route === "microsoft" ? await graph() : (await dav()).site;
+      const source = studio(route === "microsoft" ? "cal-studio" : "studio");
+      const destination =
+        route === "cross-account"
+          ? (await graph())("cal-market")
+          : studio(route === "microsoft" ? "cal-market" : "market");
+      const original = await seed(source, fields);
+      expect(await move(source, destination, original, fields)).toEqual({
+        ok: true,
+        items: [{ kind: "gone", id: original.id }],
+      });
+      const copy = upsert(
+        await destination.writer.findMoveCopy!(destination.connection, destination.cal, secondKey, signal),
+      );
+      const {
+        start,
+        end,
+        summary,
+        description,
+        location,
+        rules,
+        alarms,
+        transparency,
+        classification,
+        attendees,
+      } = original.event;
+      expect(copy.event).toMatchObject({
+        start,
+        end,
+        summary,
+        description,
+        location,
+        rules,
+        alarms,
+        transparency,
+        classification,
+        attendees: attendees.map(({ email, name, role }) => ({ email, name, role })),
+      });
+      expect(await source.writer.readForMove!(source.connection, source.cal, original.id, signal)).toEqual({
+        ok: true,
+        items: [{ kind: "gone", id: original.id }],
+      });
+    },
+  );
+
+  it("moves Outlook notes when Graph defaults to HTML and the mirror holds only a preview", async () => {
+    const studio = await graph(true);
+    const source = studio("cal-studio");
+    const destination = studio("cal-market");
+    const notes = ["Bring gloves & tools.", "Set the shelves aside. ".repeat(16).trim()].join("\n");
+    const original = await seed(source, { ...personal, notes });
+    const moveFields = { ...personal, notes: notes.slice(0, 255) };
+    expect(await move(source, destination, original, moveFields)).toEqual({
+      ok: true, items: [{ kind: "gone", id: original.id }],
+    });
+    const located = upsert(await destination.writer.findMoveCopy!(destination.connection, destination.cal, secondKey, signal));
+    const copy = upsert(await destination.writer.readForMove!(destination.connection, destination.cal, located.id, signal));
+    expect(copy.event.description).toBe(notes);
+    expect(await source.writer.readForMove!(source.connection, source.cal, original.id, signal)).toEqual({
+      ok: true, items: [{ kind: "gone", id: original.id }],
+    });
+  });
+
+  it.each(["move", "rollback"])("handles a booked Outlook resource during %s", async (result) => {
+    const { server, site } = await dav();
+    const source = site("studio");
+    const destination = (await graph())("cal-market");
+    const room = ["room", "example.test"].join("@");
+    const withRoom: Fields = {
+      ...fields,
+      invitees: [...fields.invitees, { address: room, name: "Room", role: "required", resource: true }],
+    };
+    const original = await seed(source, withRoom);
+    if (result === "rollback") server.refuseNextWriteOf(original.id.split("/").at(-1)!, 403);
+    const answer = await move(source, destination, original, withRoom);
+    const copy = await destination.writer.findMoveCopy!(destination.connection, destination.cal, secondKey, signal);
+    if (result === "rollback") {
+      expect(answer).toMatchObject({ ok: false });
+      expect(server.seen.filter(({ method }) => method === "DELETE")).toHaveLength(1);
+      expect(copy).toMatchObject({ ok: false });
+      expect(upsert(await source.writer.readForMove!(source.connection, source.cal, original.id, signal)).version)
+        .toBe(original.version);
+    } else {
+      expect(answer).toEqual({ ok: true, items: [{ kind: "gone", id: original.id }] });
+      expect(upsert(copy).event.attendees).toEqual(expect.arrayContaining([
+        expect.objectContaining({ email: room, kind: "RESOURCE" }),
+      ]));
+      expect(await source.writer.readForMove!(source.connection, source.cal, original.id, signal)).toEqual({
+        ok: true, items: [{ kind: "gone", id: original.id }],
+      });
+    }
+  });
+
+  it("rolls back a recurring CalDAV copy when deleting the original fails", async () => {
+    const { server, site } = await dav();
+    const source = site("studio");
+    const destination = site("market");
+    const original = await seed(source, personal);
+    server.refuseNextWriteOf(original.id.split("/").at(-1)!, 403);
+    expect(await move(source, destination, original, personal)).toMatchObject({ ok: false });
+    expect(
+      server.seen.filter(({ method }) => method === "PUT" || method === "DELETE").map(({ method }) => method),
+    ).toEqual(["PUT", "PUT", "DELETE", "DELETE"]);
+    expect(
+      upsert(await source.writer.readForMove!(source.connection, source.cal, original.id, signal)).version,
+    ).toBe(original.version);
+    expect(
+      await destination.writer.findMoveCopy!(destination.connection, destination.cal, secondKey, signal),
+    ).toMatchObject({
+      ok: true,
+      items: [{ kind: "gone" }],
+    });
+  });
+
+  it("keeps a received CalDAV invitation in its original calendar", async () => {
+    const hostCalendar = (await dav()).site("studio");
+    const meeting = await seed(hostCalendar, fields);
+    const inbox = await dav(guest);
+    const source = inbox.site("studio");
+    const id = new URL("invitation.ics", source.cal.id).href;
+    inbox.server.put("studio", "invitation.ics", meeting.text!);
+    const original = upsert(await source.writer.readForMove!(source.connection, source.cal, id, signal));
+    const destination = (await graph())("cal-market");
+    expect(await move(source, destination, original, fields, new Set([guest]))).toMatchObject({
+      ok: false,
+      reason: "read_only",
+    });
+    expect(upsert(await source.writer.readForMove!(source.connection, source.cal, id, signal)).version).toBe(
+      original.version,
+    );
+    expect(
+      await destination.writer.findMoveCopy!(destination.connection, destination.cal, secondKey, signal),
+    ).toMatchObject({
+      ok: false,
+    });
+  });
 });

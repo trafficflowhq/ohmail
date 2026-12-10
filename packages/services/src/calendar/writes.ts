@@ -512,7 +512,7 @@ async function holdEventCopy(tx: Tx, accountId: string, calendarId: string, matc
     startKind: calEvents.startKind, startLocal: calEvents.startLocal, startZone: calEvents.startZone, startsAt: calEvents.startsAt,
     endKind: calEvents.endKind, endLocal: calEvents.endLocal, endZone: calEvents.endZone,
     title: calEvents.title, notes: calEvents.notes, place: calEvents.place, callLink: calEvents.callLink, busy: calEvents.busy, private: calEvents.private,
-    original: calendarOriginalOf(), portableCopy: calEvents.portableCopy, partial: calEvents.partial, duration: calEvents.duration,
+    original: calendarOriginalOf(), portableCopy: calEvents.portableCopy, googleDefaultEvent: calEvents.googleDefaultEvent, partial: calEvents.partial, duration: calEvents.duration,
     removedOccurrences: calEvents.removedOccurrences, heldBack: calEvents.heldBack,
   }).from(calEvents).where(and(
     eq(calEvents.accountId, accountId), eq(calEvents.calendarId, calendarId), match,
@@ -664,18 +664,27 @@ async function recordLocalRemoval(
   };
 }
 
-async function personalTransferOf(
+async function transferOf(
   tx: Tx, accountId: string, cal: HeldCalendar, to: HeldCalendar,
   event: NonNullable<Awaited<ReturnType<typeof holdEventCopy>>>, days: number,
   act: Extract<CalendarEventAct, { kind: "calendar_event_move" }>,
 ): Promise<CalendarTransfer> {
-  if (!event.portableCopy || event.partial || event.heldBack || event.myAnswer !== null || event.status !== "confirmed" ||
-    event.removedOccurrences?.some((mark) => typeof mark === "string") || days || act.after || act.audience?.guests.length ||
+  if ((cal.provider === "google" && !event.portableCopy && !event.googleDefaultEvent) || event.partial || event.heldBack || event.status !== "confirmed" ||
+    event.removedOccurrences?.some((mark) => typeof mark === "string") || days || act.after ||
     to.provider === "ics" || !event.versionTag) throw readOnly("this event cannot be copied safely to that calendar");
-  const [guest] = await tx.select({ address: calAttendees.address }).from(calAttendees)
-    .where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, event.id),
-      sql`lower(trim(${calAttendees.address})) is distinct from ${event.organizer?.trim().toLowerCase() ?? null}`)).limit(1);
-  if (guest) throw readOnly("events with guests stay in their account’s calendars");
+  const organizer = event.organizer?.trim().toLowerCase() ?? null;
+  const guests = await tx.select({ address: calAttendees.address, name: calAttendees.name, role: calAttendees.role })
+    .from(calAttendees).where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, event.id),
+      sql`lower(trim(${calAttendees.address})) is distinct from ${organizer}`)).limit(L.invitees + 1);
+  const addresses = guests.map(({ address }) => address.trim().toLowerCase()).sort();
+  if (guests.length && (!organizer || !act.audience || !sameDeleteAudience({ organizer, guests: addresses }, act.audience)))
+    throw readOnly("review the invitees before moving this event");
+  const invitees = guests.map(({ address, name, role }) => ({
+    address, name, role: role === "optional" ? "optional" as const : "required" as const,
+    ...(role === "resource" && { resource: true as const }),
+  }));
+  if (guests.some(({ role }) => role === "chair" || role === "info"))
+    throw readOnly("this event has an attendee role the destination cannot keep");
   const alarms = await tx.select({ minutesBefore: calAlarms.minutesBefore, method: calAlarms.method }).from(calAlarms)
     .where(and(eq(calAlarms.accountId, accountId), eq(calAlarms.eventId, event.id))).limit(L.alarms + 1);
   const start = timeOfStored(event.startKind, event.startLocal, event.startZone);
@@ -683,7 +692,7 @@ async function personalTransferOf(
   if (!start || !end || alarms.some((alarm) => alarm.method !== "notice")) throw readOnly("this event cannot be copied safely");
   const copy = checkedAct({ kind: "calendar_event_create", eventId: event.id, calendarId: to.id, event: {
     title: event.title, notes: event.notes, place: event.place, callLink: event.callLink, busy: event.busy, private: event.private,
-    start: storedTimeOf(start), end: storedTimeOf(end), repeat: event.repeatRule, invitees: [], alarms: alarms.map((alarm) => alarm.minutesBefore),
+    start: storedTimeOf(start), end: storedTimeOf(end), repeat: event.repeatRule, invitees, alarms: alarms.map((alarm) => alarm.minutesBefore),
   } });
   if (copy.kind !== "calendar_event_create" || cal.id === to.id) throw invalid("another calendar is required");
   return { source: event.providerId, fields: copy.event };
@@ -953,8 +962,8 @@ async function recordOnEvent(
       if (cal.provider === "google" && !verifiedOrganizer(event.organizer, own))
         throw readOnly("only the verified organizer can move this Google event to another calendar");
     } else {
-      if (!act.copyThenRemove) throw readOnly("the provider cannot move the event to this calendar");
-      transfer = await personalTransferOf(tx, accountId, cal, to, event, days, act);
+      if (!act.copyThenRemove) throw readOnly("choose the destination again to confirm the move");
+      transfer = await transferOf(tx, accountId, cal, to, event, days, act);
     }
   }
   // While a press on a day and the days after it is half carried out on this series (its first part is not done, and the series'

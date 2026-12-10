@@ -281,7 +281,7 @@ describe("what the reader gets", () => {
     // the fold, unchanged on this path: the trailing quote is NOT IN THE DOM until asked for…
     expect(el.querySelector(".msg-quote"), "the trailing history rendered while collapsed").toBeNull();
     expect(el.textContent).not.toContain("Are we still on?");
-    const btn = el.querySelector<HTMLButtonElement>(".msg-history-toggle");
+    const btn = el.querySelector<HTMLButtonElement>(".oh-history-handle");
     expect(btn, "the trailing quoted history lost its fold on the rich path").not.toBeNull();
     // …and expanding renders it as a real quote container, attribution role intact.
     await act(async () => { btn!.click(); });

@@ -78,6 +78,19 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.12" date="2026-12-10">
+      <description>
+        <ul>
+          <li>The account row shows your ohmail account</li>
+          <li>Keep iOS navigation reachable above the keyboard</li>
+          <li>The mailbox label on list rows is optional and short</li>
+          <li>Move events between your calendars</li>
+          <li>Long sender addresses stay on one line in the open message</li>
+          <li>A compact Show history button on every device</li>
+          <li>New senders go straight to the Screener</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.11" date="2026-12-10">
       <description>
         <ul>
@@ -133,54 +146,6 @@
           <li>Sent review finds correspondence across folders</li>
           <li>Edit meetings on shared Google and Outlook calendars</li>
           <li>Clearer small details across mail and settings</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.7" date="2026-12-09">
-      <description>
-        <ul>
-          <li>Invitations, device pairing, and password reset</li>
-          <li>Account settings and sign-in now pick up changes across tabs and browsers</li>
-          <li>Fixed</li>
-          <li>Attachment previews and draft files</li>
-          <li>Keep event drafts from letters separate</li>
-          <li>Clearer calendar proposal emails</li>
-          <li>Calendar navigation stays in place when dates change</li>
-          <li>Use the composer’s links, emoji, and sending controls with the keyboard</li>
-          <li>Clearer recipients and keyboard navigation in Write</li>
-          <li>Drafts and Undo work across reloads</li>
-          <li>Clearer writing and draft recovery</li>
-          <li>Imports bring in every sent letter, not only the most recent ones</li>
-          <li>Letters you let into the Ohbox open in place</li>
-          <li>Search and Junk respond better across large mailboxes</li>
-          <li>Clearer feedback for reminders and screening</li>
-          <li>See when a mailbox needs a fresh sign-in</li>
-          <li>Mailbox checks and first-sync progress</li>
-          <li>Phone account access during service interruptions</li>
-          <li>Phone account access during reconnects and updates</li>
-          <li>Phone account access and attachment previews</li>
-          <li>Keep standalone mail available in phone builds</li>
-          <li>Phone menus leave room for draft recovery</li>
-          <li>Phone navigation and Calendar notices respond reliably</li>
-          <li>The phone app shows mail in the same views as the web app on a phone</li>
-          <li>Clearer reader actions and recipient details</li>
-          <li>Keep your place in Search, Tags, and the reader</li>
-          <li>Keep your place while reading mail</li>
-          <li>Keep calendar edits and restored forwards across restarts</li>
-          <li>Reply controls stay reachable above the phone keyboard</li>
-          <li>Answer rescheduled Outlook meetings</li>
-          <li>The Screener keeps uncertain billing messages in review</li>
-          <li>The Screener leaves uncertain billing mail for you to review</li>
-          <li>The Screener catches more billing phishing</li>
-          <li>Keep billing warnings visible in accepted conversations</li>
-          <li>Keep the Screener updating on a phone</li>
-          <li>Keep replies to accepted conversations out of Spam</li>
-          <li>Replies return to the Screener when you take back a conversation’s acceptance</li>
-          <li>Replies in a conversation you accepted reach your Ohbox</li>
-          <li>Sent blind recipients work with new and upgraded phone databases</li>
-          <li>Announce a sealed message as read-only</li>
-          <li>Mailbox setup keeps your place and shows what comes next</li>
-          <li>New IMAP mailboxes import history without long pauses</li>
         </ul>
       </description>
     </release>

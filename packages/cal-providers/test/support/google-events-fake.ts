@@ -30,6 +30,7 @@ export function google(
   o: {
     refuse?: (s: Sent) => { status: number; body?: unknown; headers?: Record<string, string> } | null;
     noTags?: boolean;
+    defaultReminders?: readonly { method: string; minutes: number }[];
     calendarId?: string;
     losePatch?: (id: string) => boolean;
     omitPatchAttendees?: boolean;
@@ -39,6 +40,7 @@ export function google(
   } = {},
 ) {
   const records = new Map<string, Record<string, unknown>>();
+  const destinations = new Map<string, Map<string, Record<string, unknown>>>();
   const generated = new Map<string, Record<string, unknown>>();
   const sent: Sent[] = [];
   let n = 1;
@@ -80,12 +82,19 @@ export function google(
     const refused = o.refuse?.(s);
     if (refused) return reply(refused.status, refused.body, refused.headers);
     const u = new URL(url);
-    const path = u.pathname.replace(`/calendar/v3/calendars/${o.calendarId ?? "cal-1"}/events`, "");
+    const pathParts = /^\/calendar\/v3\/calendars\/([^/]+)\/events(.*)$/.exec(u.pathname);
+    if (!pathParts) return reply(404);
+    const [, calendar, path] = pathParts as [string, string, string];
+    if (calendar !== (o.calendarId ?? "cal-1")) {
+      const event = destinations.get(calendar)?.get(decodeURIComponent(path.slice(1)));
+      return s.method === "GET" && event ? reply(200, tagged(event)) : reply(404);
+    }
     const id = decodeURIComponent(path.split("/")[1] ?? "");
     const held = records.get(id) ?? [...generated.values()].find((event) => event.id === id);
     if (s.method === "GET" && path === "" && u.searchParams.get("singleEvents") === "false")
       return reply(200, {
         accessRole: o.accessRole ?? "owner",
+        ...(o.defaultReminders && { defaultReminders: o.defaultReminders }),
         items: [...records.values()].map(tagged),
         nextSyncToken: "events-read",
       });
@@ -109,8 +118,15 @@ export function google(
       records.set(want, made);
       return reply(200, tagged(made));
     }
-    if (s.method === "POST" && path.endsWith("/move"))
-      return held === undefined ? reply(404) : reply(200, tagged(held));
+    if (s.method === "POST" && path.endsWith("/move")) {
+      const destination = u.searchParams.get("destination");
+      if (!held || !destination) return reply(404);
+      const events = destinations.get(destination) ?? new Map();
+      destinations.set(destination, events);
+      events.set(id, held);
+      records.delete(id);
+      return reply(200, tagged(held));
+    }
     if (held === undefined)
       return reply(s.method === "DELETE" ? 410 : 404, { error: { code: 404, message: "Not Found" } });
     if (held.status === "cancelled")

@@ -42,6 +42,8 @@ export interface DesktopFacts {
   readonly scope: string | null;
   /** The hosted account behind a signed-in door, or null. */
   readonly account: string | null;
+  readonly accountAddress?: string | null;
+  readonly accountDisplayName?: string | null;
   readonly build: { readonly version: string | null; readonly commit: string | null };
 }
 
@@ -88,6 +90,7 @@ export function desktopHost(engine: Engine, facts: DesktopFacts, has: DesktopSup
   const cloud = status.mode === "cloud";
   const paired = isDesktopHost(status);
   const account = accountDoorFor(status, session) !== null;
+  const confirmed = account && !facts.sessionRefused && facts.account !== null && facts.scope === status.mailboxId;
   const calendar = account && !facts.sessionRefused ? has.wires.calendar ?? NONE : NONE;
   const away = awayDoorFor(status, session);
   const consent = consentDoorFor(status, session);
@@ -108,7 +111,8 @@ export function desktopHost(engine: Engine, facts: DesktopFacts, has: DesktopSup
       scope: facts.scope,
       mirrorAccount: status.accountId ?? null,
       account: facts.account,
-      accountAddress: null, accountDisplayName: null,
+      accountAddress: confirmed ? facts.accountAddress ?? null : null,
+      accountDisplayName: confirmed ? facts.accountDisplayName ?? null : null,
       signOut: has.signOut,
       recover: has.frame.recover,
       today: NONE,

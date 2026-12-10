@@ -106,8 +106,8 @@ export interface RowProps {
   /** Whole sender labels before the time, such as "Needs you" or "2 held".
    * When the name needs room, labels drop from the end. */
   labels?: readonly string[];
-  /** The receiving mailbox badge keeps space when the sender line is long. */
-  mailbox?: string;
+  /** The receiving mailbox badge, a short word; `title` says it in full. The sender's name gives way before it. */
+  mailbox?: string | { label: string; title: string };
   /**
    * A sender that is not who the name says: the warning sign, named by `label`, and its word, where the address
    * would stand. Never by colour alone.

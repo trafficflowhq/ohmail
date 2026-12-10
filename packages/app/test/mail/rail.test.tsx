@@ -33,7 +33,7 @@ const stub = (id: PlaceEntry["id"], says: string): PlaceEntry => ({
 });
 
 /** One mailbox as the account's mail state reads it, with the name its owner gave it where a case names one. */
-const mailbox = (raw: string, displayName: string | null): MailboxFacts => ({
+const mailbox = (raw: string, displayName: string | null, day = 1): MailboxFacts => ({
   id: raw,
   address: `${raw}@lichtgrat.example`,
   displayName,
@@ -43,7 +43,7 @@ const mailbox = (raw: string, displayName: string | null): MailboxFacts => ({
   syncBlockedReason: null,
   syncBlockedSince: null,
   lastSyncAt: null,
-  createdAt: "2026-11-01T00:00:00.000Z",
+  createdAt: new Date(Date.UTC(2026, 10, day)).toISOString(),
   organizerRole: "organizer",
   organizedBy: null,
   organizerChecked: true,
@@ -131,6 +131,49 @@ describe("the rail's foot, fed by the ground", () => {
     );
     fireEvent.click(line);
     expect(address.read()).toBe("#/settings/mailboxes");
+  });
+
+  const roster = [
+    mailbox("recent", "Recent Mailbox", 3),
+    mailbox("work", null, 2),
+    mailbox("first", "Primary Mailbox", 1),
+  ];
+
+  it.each([
+    { kind: "profile name", displayName: "Morgan Rivera", label: "Morgan Rivera", letter: "M" },
+    { kind: "sign-in email", displayName: null, label: "sign-in@example.invalid", letter: "S" },
+  ])("uses the account’s $kind after multiple mailbox additions", async ({ displayName, label, letter }) => {
+    mount({
+      mailboxes: async () => roster,
+      answers: (host) => ({
+        ...host,
+        session: {
+          ...host.session,
+          account: host.session.scope,
+          accountAddress: "sign-in@example.invalid",
+          accountDisplayName: displayName,
+        },
+      }),
+    });
+    await answered();
+    const line = rail().getByRole("button", { name: (name) => name.startsWith(label) });
+    expect(within(line).getByText(label, { exact: true })).toBeTruthy();
+    expect(within(line).getByText(letter)).toBeTruthy();
+    expect(within(line).getByText("3 mailboxes")).toBeTruthy();
+  });
+
+  it("names the oldest mailbox on a local account after multiple mailbox additions", async () => {
+    mount({
+      mailboxes: async () => roster,
+      answers: (host) => ({
+        ...host,
+        device: { ...host.device, build: { ...host.device.build, surface: "desktop" } },
+      }),
+    });
+    await answered();
+    const line = rail().getByRole("button", { name: /Primary Mailbox/ });
+    expect(within(line).getByText("P")).toBeTruthy();
+    expect(within(line).getByText("3 mailboxes")).toBeTruthy();
   });
 
   it("names the account's address where no mailbox's facts are known", async () => {

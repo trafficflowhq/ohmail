@@ -12,6 +12,25 @@ export interface LetterHistoryProps {
   children?: ReactNode;
 }
 
+interface LetterHistoryHandleProps extends Omit<LetterHistoryProps, "children"> {
+  controls?: string;
+}
+
+export function LetterHistoryHandle({ label, open, onPress, controls }: LetterHistoryHandleProps) {
+  return (
+    <button
+      type="button"
+      className="oh-control oh-history-handle"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={onPress}
+    >
+      <Icon name="more" size={16} />
+      <span>{label}</span>
+    </button>
+  );
+}
+
 /**
  * Quoted history behind one quiet word, where the quoted part begins; the same handle brings the
  * next page of a very long letter. A button: Enter and Space, no key of its own.
@@ -20,10 +39,7 @@ export function LetterHistory({ label, open, onPress, children }: LetterHistoryP
   return (
     <>
       <p className="oh-text oh-history">
-        <button type="button" className="oh-control oh-history-handle" aria-expanded={open} onClick={onPress}>
-          <Icon name="more" size={16} />
-          <span>{label}</span>
-        </button>
+        <LetterHistoryHandle label={label} open={open} onPress={onPress} />
       </p>
       {open && children ? <div className="oh-history-quoted">{children}</div> : null}
     </>

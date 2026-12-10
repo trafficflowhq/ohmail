@@ -34,17 +34,42 @@ export function portableCalendarText(text: string) {
     !timezones.length &&
     !other.length &&
     tree.properties.every(({ name, params }) => HEADER.has(name) && !params.length) &&
-    !event.component.components.length &&
+    event.alarms.length === event.component.components.length &&
+    event.alarms.every(
+      (alarm) =>
+        alarm.action === "DISPLAY" &&
+        alarm.trigger?.kind === "relative" &&
+        alarm.trigger.to === "START" &&
+        !alarm.trigger.duration.seconds &&
+        (alarm.trigger.duration.negative ||
+          !(
+            alarm.trigger.duration.weeks ||
+            alarm.trigger.duration.days ||
+            alarm.trigger.duration.hours ||
+            alarm.trigger.duration.minutes
+          )),
+    ) &&
+    event.component.components.every(
+      (alarm) =>
+        !alarm.components.length &&
+        alarm.properties.every(
+          ({ name, params }) =>
+            (name === "ACTION" || name === "DESCRIPTION" || name === "TRIGGER") && !params.length,
+        ),
+    ) &&
     event.component.properties.every(
       ({ name, params }) =>
         CORE.has(name) &&
         params.every(({ name: param }) =>
           name === "ORGANIZER"
             ? param === "CN"
-            : (name === "DTSTART" || name === "DTEND") && (param === "TZID" || param === "VALUE"),
+            : name === "ATTENDEE"
+              ? ["CN", "CUTYPE", "ROLE", "PARTSTAT", "RSVP", "SCHEDULE-STATUS"].includes(param)
+              : (name === "DTSTART" || name === "DTEND") && (param === "TZID" || param === "VALUE"),
         ),
     ) &&
-    new Set(event.component.properties.map(({ name }) => name)).size === event.component.properties.length
+    new Set(event.component.properties.filter(({ name }) => name !== "ATTENDEE").map(({ name }) => name))
+      .size === event.component.properties.filter(({ name }) => name !== "ATTENDEE").length
   );
 }
 
@@ -110,6 +135,7 @@ const GRAPH = new Set([
   "type",
   "recurrence",
   "seriesMasterId",
+  "cancelledOccurrences",
   "showAs",
   "sensitivity",
   "organizer",
@@ -166,7 +192,16 @@ export function portableGoogle(raw: Readonly<Record<string, unknown>>) {
     googleTime(raw.end) &&
     isRecord(r) &&
     r.useDefault === false &&
-    empty(r.overrides) &&
+    (empty(r.overrides) ||
+      (Array.isArray(r.overrides) &&
+        r.overrides.every(
+          (reminder) =>
+            isRecord(reminder) &&
+            reminder.method === "popup" &&
+            typeof reminder.minutes === "number" &&
+            Number.isInteger(reminder.minutes) &&
+            reminder.minutes >= 0,
+        ))) &&
     Object.keys(r).every((key) => key === "useDefault" || key === "overrides")
   );
 }
@@ -194,19 +229,15 @@ export function portableMicrosoft(raw: Readonly<Record<string, unknown>>) {
     within(raw, GRAPH) &&
     [
       raw.categories,
+      raw.cancelledOccurrences,
       raw.attachments,
       raw.extensions,
       raw.singleValueExtendedProperties,
       raw.multiValueExtendedProperties,
     ].every(empty) &&
-    [
-      raw.hasAttachments,
-      raw.isOnlineMeeting,
-      raw.isReminderOn,
-      raw.isDraft,
-      raw.isCancelled,
-      raw.hideAttendees,
-    ].every((v) => optional(v, false)) &&
+    [raw.hasAttachments, raw.isOnlineMeeting, raw.isDraft, raw.isCancelled, raw.hideAttendees].every((v) =>
+      optional(v, false),
+    ) &&
     [raw.allowNewTimeProposals, raw.responseRequested, raw.isOrganizer].every((v) => optional(v, true)) &&
     optional(raw.importance, "normal") &&
     optional(raw.onlineMeetingProvider, "unknown") &&

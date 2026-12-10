@@ -21,6 +21,41 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.12] — 2026-12-10
+
+### The account row shows your ohmail account
+
+The sidebar shows your ohmail profile name or sign-in email above your mailbox count on web, desktop, and phone. A local account uses the name or address of its oldest mailbox.
+
+### Keep iOS navigation reachable above the keyboard
+
+Mail navigation stays within reach when the iPhone or iPad shows the keyboard or the shortcut bar for an attached keyboard.
+
+### The mailbox label on list rows is optional and short
+
+List rows no longer name the mailbox a message came in through unless you switch it on under Settings, General, Messages. When it is on, each mailbox gets a distinct short label, such as the first letters of its domain. Conversations show up to two mailbox labels and a count of any others. On narrow lists the sender and mailbox label give way to keep the message squares, attachment icon, and time in view.
+
+### Move events between your calendars
+
+Move events you organize to another calendar, including one in a different connected account. The calendar shows when invitees will get an updated invitation.
+
+### Long sender addresses stay on one line in the open message
+
+A sender with no name is shown by the address. In a narrow window or on a phone that address was cut to one
+letter and broke onto a second line beside the menu and the time, and the recipients wrapped under it. The
+sender now always keeps one line: on touch screens the part before the @ stands in the name's place
+with the whole address under it, as for a sender with a name, and elsewhere the address gives way in the part
+before the @ first. To and Cc stay on one line and share a Details button when space is tight. Details shows
+every address in full. Web, desktop and phone.
+
+### A compact Show history button on every device
+
+The reader uses the same three-dot button for quoted history on phones, web, and desktop.
+
+### New senders go straight to the Screener
+
+Mail from a new sender that needs screening appears in the Screener without briefly showing in the Ohbox, raising its unread count, or triggering an Ohbox notification.
+
 ## [2.1.11] — 2026-12-10
 
 ### See only pending mail changes that need attention
@@ -23093,7 +23128,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.11...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.12...HEAD
+[2.1.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.12
 [2.1.11]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.11
 [2.1.10]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.10
 [2.1.9]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.9

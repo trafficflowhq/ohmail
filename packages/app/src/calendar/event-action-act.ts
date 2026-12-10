@@ -15,6 +15,7 @@ export function reviewedEventAct(
   newId: () => string,
   audience: ReturnType<typeof guestUpdate>["audience"],
   cancellationMessage?: string,
+  copyThenRemove?: boolean,
 ): CalendarAct | null {
   const { record, exception } = current;
   const stamped = { eventId: record.id, base: record.updatedAt };
@@ -34,6 +35,7 @@ export function reviewedEventAct(
       kind: "calendar_event_move",
       ...stamped,
       toCalendarId: change.target,
+      ...(copyThenRemove && { copyThenRemove: true }),
       ...((record.repeat || audience.guests.length > 0) && { audience }),
     };
   }

@@ -635,7 +635,13 @@ function GateScreens({
    */
   const { manageOffered, withdrawManage, storage, aiCredits, lifecycleState, reread: rereadAccess } =
     useDesktopManageOffer(accountDoor, authKey);
-  const { accountId: hostedAccountId, address: hostedAddress, reuseSweeps, recheck: recheckHostedSession } = useHostedSession(accountDoor, authKey);
+  const {
+    accountId: hostedAccountId,
+    address: hostedAddress,
+    displayName: hostedDisplayName,
+    reuseSweeps,
+    recheck: recheckHostedSession,
+  } = useHostedSession(accountDoor, authKey);
   /** The Subscription pane is offered AND this build may point at a purchase (not the Mac App Store). */
   /** May this build point at a purchase at all (not the Mac App Store)? */
   const mayLinkOut = linksOutToBilling();
@@ -1456,6 +1462,7 @@ function GateScreens({
               hostedConnection={hostedAuthKnown ? hostedAuth.session : null}
               hostedCheckedAt={hostedAuthKnown ? hostedAuth.checkedAt : null}
               hostedAddress={hostedAddress}
+              hostedDisplayName={hostedDisplayName}
               paired={paired}
               hostLabel={hostLabel}
               freshness={freshness}

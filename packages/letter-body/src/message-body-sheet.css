@@ -41,7 +41,7 @@
   margin-block-start: 1lh;
 }
 
-:is(.mb[data-look="sheet"], .mb[data-look="reader"], [data-read-body]) > .msg-history-toggle:not(:first-child) {
+:is(.mb[data-look="sheet"], .mb[data-look="reader"], [data-read-body]) > .oh-history-handle:not(:first-child) {
   margin-block-start: var(--s2);
 }
 

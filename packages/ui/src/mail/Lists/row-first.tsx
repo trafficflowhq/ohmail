@@ -123,6 +123,8 @@ export function RowFirst(
   const name = rowName(shownWho, { href: address ? undefined : href, contact, nameAction, nameActions });
   const line = useFirstLineFit(!keepAddressDomain && Boolean(props.tag));
   useMeasuredMark(line, line, "foldVerb", Boolean(props.own && props.labels?.length && !props.twin));
+  const mailbox =
+    typeof props.mailbox === "string" ? { label: props.mailbox, title: props.mailbox } : props.mailbox;
   const flip = onWhen
     ? (event: MouseEvent<HTMLElement>) => {
         event.stopPropagation();
@@ -185,9 +187,9 @@ export function RowFirst(
           ))}
         </span>
       ) : null}
-      {props.mailbox ? (
+      {mailbox ? (
         <span className="oh-row-mailbox" aria-hidden="true">
-          <Tag title={props.mailbox}>{props.mailbox}</Tag>
+          <Tag title={mailbox.title}>{mailbox.label}</Tag>
         </span>
       ) : null}
       {props.squaresBelow ? null : props.squares}

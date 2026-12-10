@@ -76,7 +76,7 @@ export { FileNotArrived } from "./Reading/FileNotArrived.js";
 export type { FileNotArrivedProps } from "./Reading/FileNotArrived.js";
 export { LetterColumns } from "./Reading/LetterColumns.js";
 export type { LetterColumnsProps } from "./Reading/LetterColumns.js";
-export { LetterHistory } from "./Reading/LetterHistory.js";
+export { LetterHistory, LetterHistoryHandle } from "./Reading/LetterHistory.js";
 export type { LetterHistoryProps } from "./Reading/LetterHistory.js";
 export { LetterQuote } from "./Reading/LetterQuote.js";
 export type { LetterQuoteProps } from "./Reading/LetterQuote.js";

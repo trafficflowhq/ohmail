@@ -24,6 +24,7 @@ export function generalState(
     textSize: { value: 100, choices: [90, 100, 110, 125, 150], set: still },
     threadOrder: { value: "bottom", set: still },
     subject: { value: "head", set: still },
+    mailboxChip: { value: false, set: still },
     imageQuality: { value: "medium", choices: ["low", "medium", "high", "original"], set: still },
     afterVerb: { value: "advance", choices: ["advance", "stay", "close"], set: still },
     images: { blocked: false, fromComputer: false, set: kept },

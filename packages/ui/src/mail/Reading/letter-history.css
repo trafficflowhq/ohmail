@@ -10,10 +10,13 @@
   .oh-history-handle {
     display: inline-flex;
     align-items: center;
+    align-self: flex-start;
     gap: var(--s1);
+    width: fit-content;
     height: var(--h-s);
     padding: 0 var(--cap-q);
     border-radius: var(--r-pill);
+    box-shadow: var(--oh-ring-line);
     color: var(--ink2);
     font-size: var(--t-meta);
     font-weight: var(--w-mid);

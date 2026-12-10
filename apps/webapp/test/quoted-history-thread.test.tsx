@@ -55,7 +55,7 @@ describe("a conversation of replies, each carrying its history", () => {
     await openThread();
     for (const [id, fx] of [["p1", FX["01"]!], ["p2", FX["13"]!], ["p3", FX["37"]!], ["p4", FX["132"]!]] as const) {
       const p = panel(id);
-      const toggle = p.querySelector<HTMLButtonElement>("button.msg-history-toggle");
+      const toggle = p.querySelector<HTMLButtonElement>("button.oh-history-handle");
       expect(toggle, `${id}: no toggle`).not.toBeNull();
       const start = fx.expect.html?.historyStartText ?? fx.expect.text!.historyStartLineNormalized!;
       expect(qhNorm(p.textContent ?? ""), `${id}: the history is on screen`).not.toContain(qhNorm(start));
@@ -94,7 +94,7 @@ describe("a conversation of replies, each carrying its history", () => {
     await layout.handScroll(layout.topOf("p2") - 10);
     await settle();
     const before = glances().length;
-    await click(panel("p2").querySelector("button.msg-history-toggle"), "p2's toggle");
+    await click(panel("p2").querySelector("button.oh-history-handle"), "p2's toggle");
     expect(glances().length, "the press wrote nothing").toBe(before);
     expect(qhNorm(panel("p2").textContent ?? "")).toContain(qhNorm(FX["13"]!.expect.html!.historyStartText!));
     await layout.passDwell();

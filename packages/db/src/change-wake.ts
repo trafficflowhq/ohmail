@@ -21,6 +21,8 @@ interface HubLog {
   error(event: string, fields?: Record<string, unknown>): void;
 }
 
+type AccountWake = (accountId: string, seq: bigint, firstSeq?: bigint) => void;
+
 /**
  * The hub's own interface, structurally identical to `ChangeWakeHub` in `@trafficflow/api` — this
  * package sits BELOW the API in the dependency order, so it cannot import the type it satisfies;
@@ -37,10 +39,9 @@ export interface ChangeWakeFanout {
    * enumerate accounts up front the way an `/events` stream names its own. Counted like any
    * other subscriber for the lazy dial and the idle close, so a process whose only consumer is
    * the sender still holds exactly one LISTEN and still releases it on `end()`. The callback
-   * gets the account id AND the seq because that is the whole payload — nothing here widens
-   * what rides the channel (see `CHANGE_LOG_CHANNEL`: id and seq, never content).
+   * gets the account and the batch bounds. A wake in the single-sequence format has no lower bound.
    */
-  subscribeAll(onWake: (accountId: string, seq: bigint) => void): () => void;
+  subscribeAll(onWake: AccountWake): () => void;
   end(): Promise<void>;
 }
 
@@ -56,7 +57,7 @@ export function makeChangeWakeHub(
 ): ChangeWakeFanout {
   const retryAfterMs = opts.retryAfterMs ?? RETRY_AFTER_MS;
   const subs = new Map<string, Set<(seq: bigint) => void>>();
-  const allSubs = new Set<(accountId: string, seq: bigint) => void>();
+  const allSubs = new Set<AccountWake>();
   let total = 0;
 
   let sql: ReturnType<typeof postgres> | null = null;
@@ -86,7 +87,7 @@ export function makeChangeWakeHub(
     }
     for (const cb of [...allSubs]) {
       try {
-        cb(wake.accountId, wake.seq);
+        cb(wake.accountId, wake.seq, wake.firstSeq);
       } catch {
         // Same rule: the sender's bug must not silence the per-account streams beside it.
       }

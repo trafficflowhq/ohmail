@@ -1,3 +1,4 @@
+import { readSessionWithRetry } from "@ohmail/app-logic/session/read-session";
 import type { PhoneAccountRequest } from "../../src/shell/bridge-kinds";
 import type { Bridge } from "./bridge";
 import { bridgeFetch } from "./bridge-fetch";
@@ -19,6 +20,10 @@ export function accountFetch(bridge: Bridge, scope: string) {
     });
     return readAnswer<T>(answer);
   };
+}
+
+export async function accountSession<T>(request: ReturnType<typeof bridgeFetch>, signal: AbortSignal): Promise<T> {
+  return readAnswer<T>(await readSessionWithRetry(request, signal));
 }
 
 type WithoutScope<T> = T extends object ? Omit<T, "scope"> : never;

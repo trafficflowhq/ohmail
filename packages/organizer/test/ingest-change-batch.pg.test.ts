@@ -105,11 +105,10 @@ describe.skipIf(!PG_UP)("the ingest's change rows, batched", () => {
     // ── 3. THE MOVE'S META, which is the only delta carrying one ──────────────────────────
     expect(rows[2]!.meta).toEqual({ from: "INBOX", to: DESTINATION });
 
-    // ── 4. ONE WAKE, naming the HIGHEST seq of the batch ──────────────────────────────────
+    // One wake names the whole batch.
     const end = Date.now() + 4_000;
     while (wakes.length === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
-    expect(wakes, "three appends would ring three times; one batch rings once")
-      .toEqual([`${accountId}:3`]);
+    expect(wakes, "three appends would ring three times; one batch rings once").toEqual([`${accountId}:3-1`]);
 
     // ── 5. THE TRANSACTION BOUNDARY: the rows the deltas name are all there ───────────────
     // A change row that outlived its entity — or arrived before it — is the failure the append's

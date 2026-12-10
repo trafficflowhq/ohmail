@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { MessageBody } from "../../../../packages/letter-body/src/MessageBody";
 import { Message } from "../../../../packages/ui/src/mail/Reading/Message";
 
-function openCard(html: string, width: number, unread: boolean): void {
+function openCard(html: string | null, width: number, unread: boolean, text = "Text version"): void {
   const ground = document.createElement("div");
   ground.className = "ground";
   ground.style.cssText = `width:${width}px;padding:24px;background:var(--ground);box-sizing:border-box`;
@@ -19,7 +19,7 @@ function openCard(html: string, width: number, unread: boolean): void {
         clip={{ open: true, word: "Collapse" }}
       >
         <div className="oh-message-body">
-          <MessageBody owner={null} html={html} text="Text version" look="reader" fitDesign remoteLoaded />
+          <MessageBody owner={null} html={html} text={text} look="reader" fitDesign remoteLoaded />
         </div>
       </Message>,
     ),

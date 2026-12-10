@@ -53,7 +53,7 @@ export const ownStore = () =>
     (a, b) => a === b || (a !== null && b !== null && a.join("\n") === b.join("\n")),
   );
 /** Which mailbox a letter is in, as a word; null on an account with one. */
-export type MailboxWord = (mailboxId: string, form?: "short" | "label") => string | null;
+export type MailboxWord = (mailboxId: string, form?: "short" | "label" | "chip") => string | null;
 /** Where a mailbox stands (`active`, `removed`, …), as the facts say it; null where they do not. */
 export type MailboxStatus = (mailboxId: string) => string | null;
 const NO_WORD: {

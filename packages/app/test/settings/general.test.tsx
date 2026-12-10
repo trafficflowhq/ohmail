@@ -51,6 +51,22 @@ describe("General", () => {
     expect(sw("Block tracking pixels").getAttribute("aria-checked")).toBe("true");
   });
 
+  it("offers the mailbox on list rows as a switch that rests off, in both languages", () => {
+    const set = vi.fn();
+    const name = "Show which mailbox a message came in through";
+    const { again } = mount({ ...generalState(), mailboxChip: { value: false, set } });
+    expect(sw(name).getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(sw(name));
+    expect(set).toHaveBeenLastCalledWith(true);
+    again({ ...generalState(), mailboxChip: { value: true, set } });
+    expect(sw(name).getAttribute("aria-checked")).toBe("true");
+    cleanup();
+    mount(generalState(), "de");
+    expect(
+      sw("Zeige an, über welches Postfach eine Nachricht eingegangen ist.").getAttribute("aria-checked"),
+    ).toBe("false");
+  });
+
   it("draws the server's answer: images on, pixels blocked", () => {
     mount(generalState());
     expect(sw("Load images in messages").getAttribute("aria-checked")).toBe("true");

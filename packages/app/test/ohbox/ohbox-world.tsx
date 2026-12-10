@@ -5,9 +5,18 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { render, type RenderResult } from "@testing-library/react";
 import { useOhboxList, type OhboxListInput } from "@ohmail/app-logic/ohbox";
+import { mailboxLabelKey, mailboxLabelResolver, type MailboxLabelFact } from "@ohmail/app-logic/reader";
 import { DEFAULT_AFTER_VERB } from "@ohmail/app-logic/press/after-verb";
 import type { LayoutPlan, PaneProps, Route } from "../../src/frame/contract.js";
 import { Frame } from "../../src/frame/Frame.js";
+import {
+  factsStore,
+  ownStore,
+  resurfaceStore,
+  RoomContext,
+  wordStore,
+  type Room,
+} from "../../src/frame/room-store.js";
 import { NONE } from "../../src/host/index.js";
 /* The list's parts from their own files, as the seat imports them (`ohbox/Seat.tsx`). */
 import { OhboxAbove } from "../../src/ohbox/OhboxAbove.js";
@@ -232,9 +241,35 @@ export function inputOf(said: Said, over: Partial<OhboxListInput> = {}): OhboxLi
   };
 }
 
+/** A room that holds only the words of these mailboxes. */
+function roomOf(facts: readonly MailboxLabelFact[]): Room {
+  const words = wordStore();
+  words.set({
+    key: mailboxLabelKey(facts),
+    of: mailboxLabelResolver(facts),
+    statusOf: () => null,
+    nameOf: () => null,
+  });
+  return {
+    on: false,
+    whose: "none",
+    seam: { current: null },
+    own: ownStore(),
+    words,
+    resurface: resurfaceStore(),
+    facts: factsStore(),
+  };
+}
+
 export function ohbox(
   input: Partial<OhboxListInput>,
-  opts: { side?: Partial<OhboxBeside>; plan?: LayoutPlan; lang?: "en" | "de"; open?: string | null } = {},
+  opts: {
+    side?: Partial<OhboxBeside>;
+    plan?: LayoutPlan;
+    lang?: "en" | "de";
+    open?: string | null;
+    mailboxes?: readonly MailboxLabelFact[];
+  } = {},
 ): World {
   const said: Said = { marked: [], bulk: [], went: [], pulled: 0, markedAll: [] };
   let props: OhboxListInput = inputOf(said, {
@@ -246,8 +281,10 @@ export function ohbox(
   });
   let side = beside(said, opts.side);
   const lang = opts.lang ?? "en";
+  const room = opts.mailboxes ? roomOf(opts.mailboxes) : null;
   function List() {
-    return <Ohbox input={props} side={side} plan={opts.plan ?? DESKTOP} open={opts.open ?? null} />;
+    const list = <Ohbox input={props} side={side} plan={opts.plan ?? DESKTOP} open={opts.open ?? null} />;
+    return room ? <RoomContext.Provider value={room}>{list}</RoomContext.Provider> : list;
   }
   const { host } = fakeHost({
     engine: engineWithEmptyReplyMirror(),

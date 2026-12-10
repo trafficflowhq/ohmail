@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { type CalendarRecord, type CalendarPort, type ZoneSource } from "@ohmail/app-logic/calendar";
+import type { CalendarPort, ZoneSource } from "@ohmail/app-logic/calendar";
 import { Icon, Menu, MenuItem, MenuNote, MenuRule, type Point } from "@ohmail/ui/base";
 import type { PanelVerb } from "@ohmail/ui/mail";
 import { useText } from "../text/index.js";
@@ -17,6 +17,7 @@ import type { useNewEvent } from "./use-new-event.js";
 import { useReadCardActions } from "./read-card-actions.js";
 import { useEventCall } from "./event-call.js";
 import { useEventLetters } from "./use-event-letters.js";
+import { CalendarMenuItems } from "./DraftCalendarMenu.js";
 
 export function CalendarMenus({
   actions,
@@ -168,32 +169,6 @@ function CallMenuItem({ join, close }: { join: { href: string; label: string }; 
   );
 }
 
-function DestinationItems({
-  destinations,
-  blocked,
-  onPress,
-  actions,
-  event,
-  opener,
-}: {
-  destinations: readonly CalendarRecord[];
-  blocked: boolean;
-  onPress: (run: () => void) => () => void;
-  actions: EventActions;
-  event: CalendarEventFace;
-  opener: HTMLElement;
-}) {
-  return destinations.map(({ id, name }) => (
-    <MenuItem
-      key={id}
-      disabled={blocked}
-      onPress={onPress(() => actions.start(event, { kind: "calendar", target: id }, opener))}
-    >
-      {name}
-    </MenuItem>
-  ));
-}
-
 function CardMenuItems({
   verbs,
   letter,
@@ -293,6 +268,8 @@ export function EventContextMenu(props: EventContextMenuProps) {
     close();
     run();
   };
+  const moveTo = (target: string) =>
+    onPress(() => actions.start(event, { kind: "calendar", target }, opener))();
   const label = t(moving ? "actions.moveTo" : "actions.panel");
   return (
     <Menu open kind="context" {...{ anchor: at, returnFocus: opener, label, onClose: close }}>
@@ -300,7 +277,7 @@ export function EventContextMenu(props: EventContextMenuProps) {
         <MenuNote>{t(`actions.moveRestriction.${moveRestriction}`)}</MenuNote>
       )}
       {moving ? (
-        <DestinationItems {...{ destinations, blocked, onPress, actions, event, opener }} />
+        <CalendarMenuItems choices={destinations} disabled={blocked} choose={moveTo} />
       ) : (
         <>
           {route.open !== event.id && (

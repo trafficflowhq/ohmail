@@ -144,7 +144,7 @@ export function EventActionQuestion({ actions }: { readonly actions: EventAction
   const locale = useLocale();
   const { question, chooseScope, cancel, confirm } = actions;
   if (!question) return null;
-  const { anchor, change, face, guests, scope, seriesDestination } = question;
+  const { anchor, change, face, guests, scope, moveDestination, copyThenRemove } = question;
   const whom = guestNames(guests, locale, t, change.kind !== "delete");
   const length = change.kind === "resize-time";
   const when = question.when;
@@ -192,14 +192,18 @@ export function EventActionQuestion({ actions }: { readonly actions: EventAction
           }
         : {
             question:
-              seriesDestination !== undefined
-                ? t("actions.moveAllTo", { calendar: seriesDestination })
+              moveDestination !== undefined
+                ? t(question.repeatRule ? "actions.moveAllTo" : "actions.moveToCalendar", {
+                    calendar: moveDestination,
+                  })
                 : t("edit.tell", { guests: whom }),
             follows:
-              seriesDestination !== undefined
-                ? guests.length > 0
-                  ? t("actions.moveWithGuests", { guests: whom })
-                  : face.title
+              moveDestination !== undefined
+                ? copyThenRemove && guests.length > 0
+                  ? t("actions.moveInvitation")
+                  : guests.length > 0
+                    ? t("actions.moveWithGuests", { guests: whom })
+                    : face.title
                 : prefix
                   ? `${prefix} · ${detail}`
                   : detail,
@@ -207,7 +211,7 @@ export function EventActionQuestion({ actions }: { readonly actions: EventAction
               {
                 id: "send",
                 label: t(
-                  seriesDestination !== undefined
+                  moveDestination !== undefined
                     ? "actions.moveConfirm"
                     : change.kind === "delete"
                       ? "actions.sendCancellation"
