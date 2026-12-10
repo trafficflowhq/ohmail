@@ -393,7 +393,8 @@ export class RulesService {
       const at = ctx.now();
       const travelling = (): Record<string, unknown> => ruleCreatePayload({
         key: { kind, match, subjectContains, bodyContains },
-        destination: ruleDestinationWord(destination), priority, enabled: body.enabled ?? true, applyRetro,
+        destination: ruleDestinationWord(destination), priority, enabled: body.enabled ?? true,
+        ...(body.applyRetro === undefined ? {} : { applyRetro }),
       });
       /**
        * A RULE GOES WHEREVER THE ACCOUNT'S MAILBOXES ARE ORGANIZED (mail 0083, then 0094). A rule
@@ -434,6 +435,7 @@ export class RulesService {
         },
         now: at,
         match,
+        retroAsked: body.applyRetro === true,
       });
       const seq = out.lastSeq === null ? null : Number(out.lastSeq);
       const messageId = screenerReference(body.screenerMessageId);
@@ -668,6 +670,7 @@ export class RulesService {
         destination: rules.destination, kind: rules.kind, subjectContains: rules.subjectContains,
         enabled: rules.enabled, admittedThreadId: rules.admittedThreadId,
         bodyContains: rules.bodyContains, match: rules.match, priority: rules.priority,
+        updatedAt: rules.updatedAt, routeUpdatedAt: rules.routeUpdatedAt, byOhmail: rules.byOhmail,
         provenance: rules.provenance, personDecidedAt: rules.personDecidedAt, demotions: rules.demotions,
         // A re-filing still waiting keeps its origin through a second Change (`pendingRefileFrom`).
         refileFrom: rules.refileFrom, refileAt: rules.refileAt, retroRequestedAt: rules.retroRequestedAt,
@@ -838,6 +841,9 @@ export class RulesService {
       // the routing, and the backlog it claims is re-asked.
       const destinationMoved = set.destination !== undefined
         && canonicalDestination(set.destination as string) !== canonicalDestination(acting.destination);
+      const routeChanged = keyMoved || destinationMoved || (set.enabled === true && !before.enabled)
+        || (set.provenance === "manual" && (before.provenance !== "manual" || before.byOhmail === true));
+      set.routeUpdatedAt = routeChanged ? at : before.routeUpdatedAt ?? before.updatedAt;
       if (refile && destinationMoved && (set.enabled ?? before.enabled) === true) {
         /* A RULES-PAGE CHANGE RE-FILES THE RULE'S OWN PILE, from where it filed (or where a re-filing
            still waiting started), and starts the walk and its refile mark at one instant. A walk

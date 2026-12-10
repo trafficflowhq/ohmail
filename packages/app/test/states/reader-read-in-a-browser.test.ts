@@ -1175,7 +1175,7 @@ it("keeps the next Tab in the desktop reader after the forwarding warning is dis
 });
 
 it.each([false, true])(
-  "shows the newest sender to a sighted reader before Reply (touch=%s)",
+  "keeps the thread reply pill short when reading an earlier message (touch=%s)",
   async (phone) => {
     const { readerStatesPage } = await import("./reader-states.mjs");
     const thread = await readerStatesPage("packages/app/test/states/squares-reader-1-page.tsx");
@@ -1192,11 +1192,15 @@ it.each([false, true])(
       const middle = page.getByRole("button", { name: /^Message 2 of 3/ });
       await (phone ? middle.tap() : middle.click());
       await expect.poll(() => middle.getAttribute("aria-current")).toBe("true");
-      const reply = page.getByRole("button", { name: "Reply to the latest message from Sender 2" });
+      const panel = page.getByRole("toolbar", { name: "Actions" });
+      const reply = panel.getByRole("button", { name: /^Reply to the latest message/ });
       await reply.waitFor({ state: "visible", timeout: 3000 });
       const label = reply.locator(".oh-actionpanel-label");
       expect(await label.isVisible()).toBe(true);
-      expect(await label.innerText()).toContain("Sender 2");
+      expect(await label.innerText()).toBe("Reply");
+      expect(
+        await panel.getByRole("button", { name: "Reply to the latest message", exact: true }).count(),
+      ).toBe(1);
     } finally {
       await page.close();
     }

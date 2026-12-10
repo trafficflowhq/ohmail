@@ -41,6 +41,7 @@
       "removeFromCalendar": "Aus meinem Kalender entfernen",
       "removeScope": "{title} entfernen",
       "answerScope": "Auf {title} antworten",
+      "answerScopeHelp": "Entscheide, ob deine Antwort für diesen einzelnen Termin oder für die ganze Serie gilt.",
       "delete": "Löschen",
       "moveTo": "In anderen Kalender verschieben",
       "moveAllTo": "Alle Termine verschieben – {calendar}",

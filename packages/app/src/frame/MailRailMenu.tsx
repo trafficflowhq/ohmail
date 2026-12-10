@@ -43,14 +43,7 @@ export function MailPlaceButton({ name, ...props }: Parameters<typeof RailEntry>
 
 /** The rail built by the mail frame can also have a foot without an account. */
 export function MailRailFoot({ fed, notice }: { fed: RailFootModel | null; notice: ReactNode }) {
-  const pull = fed?.pull
-    ? {
-        label: fed.pull.label,
-        keyHint: fed.pull.keyHint,
-        busy: fed.pull.busy,
-        onPress: fed.pull.onPress,
-      }
-    : undefined;
+  const pull = fed?.pull ?? undefined;
   /* The kit's foot always draws an account line; where nobody is known the frame draws the notice and Pull alone. */
   const accountMenu = usePlaceContextMenu();
   return fed?.account ? (
@@ -72,6 +65,7 @@ export function MailRailFoot({ fed, notice }: { fed: RailFootModel | null; notic
           icon="pull"
           keyHint={pull.keyHint}
           busy={pull.busy}
+          syncing={pull.syncing}
           title={pull.label}
           onPress={pull.onPress}
         >

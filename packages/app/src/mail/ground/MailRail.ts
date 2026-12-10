@@ -22,7 +22,12 @@ import { confirmedAccountForScope } from "../../host/session.js";
 import { useContext, useMemo } from "react";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { chordKeys, useKeyBindings, useModGlyph } from "@ohmail/app-logic/keys";
-import { PULL_KEY, PullContext, type PullBinding } from "@ohmail/app-logic/session/pull-new-mail";
+import {
+  PULL_KEY,
+  PullContext,
+  usePullSyncActivity,
+  type PullBinding,
+} from "@ohmail/app-logic/session/pull-new-mail";
 import { useOptionalTheme } from "@ohmail/ui/theme";
 import { useFrame, useRailFoot, type RailFootModel } from "../../frame/index.js";
 import { NONE } from "../../host/index.js";
@@ -92,6 +97,7 @@ export function useMailRailFoot(): RailFootModel {
   const hasPalette = host.features.overs.palette !== NONE;
   /* The ground's one binding (`PullMount`): the foot, its key and the places' pulls are one flight. */
   const binding = useContext(PullContext) ?? NO_PULL;
+  const syncing = usePullSyncActivity(binding.available);
   /* Its key, as the shipped shell bound it: listed always, resting where pulling is not offered or one is out. */
   const keys = useText("shortcuts");
   useKeyBindings(
@@ -127,6 +133,7 @@ export function useMailRailFoot(): RailFootModel {
         ? {
             label: ts(binding.pulling ? "pulling" : (binding.result?.key ?? "pull")),
             busy: binding.pulling,
+            syncing,
             onPress: row
               ? () => commands.go({ place: "settings", sub: "mailboxes", words: { mailbox: row } })
               : binding.pull,
@@ -140,6 +147,7 @@ export function useMailRailFoot(): RailFootModel {
     binding.pulling,
     binding.pull,
     binding.result,
+    syncing,
     row,
     scheme,
     ts,

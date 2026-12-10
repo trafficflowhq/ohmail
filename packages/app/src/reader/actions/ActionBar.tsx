@@ -41,7 +41,7 @@ interface ActionBarProps {
   showPanel?: boolean;
   canAnswerFromPanel?: boolean;
   conversation?: boolean;
-  replyToNewest?: string;
+  replyToNewest?: boolean;
   /** The conversation draws an outgoing card for its own letters. */
   outgoingLetters?: readonly string[];
   onScreen?: (anchor: HTMLElement) => void;
@@ -341,7 +341,7 @@ function usePanelKeyboard({
 function actionWords(
   t: ReturnType<typeof useText>,
   tm: ReturnType<typeof useText>,
-  replyToNewest?: string,
+  replyToNewest?: boolean,
 ): ActionWords {
   const file = (id: "later" | "aside") => t(`verb.${id}`);
   return {

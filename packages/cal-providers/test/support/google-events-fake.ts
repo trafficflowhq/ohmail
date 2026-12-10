@@ -32,6 +32,7 @@ export function google(
     noTags?: boolean;
     calendarId?: string;
     losePatch?: (id: string) => boolean;
+    omitPatchAttendees?: boolean;
     inheritSeriesPatches?: boolean;
     /** The person's access to the calendar, as Google's event list names it. */
     accessRole?: "owner" | "writer" | "reader" | "freeBusyReader";
@@ -164,7 +165,7 @@ export function google(
         }
       }
       if (o.losePatch?.(id)) throw Object.assign(new Error("lost reply"), { code: "ECONNRESET" });
-      return reply(200, tagged(next));
+      return reply(200, tagged(o.omitPatchAttendees ? { ...next, attendees: undefined } : next));
     }
     if (s.method === "DELETE") {
       records.set(id, { ...held, status: "cancelled", etag: `"${n++}"` });

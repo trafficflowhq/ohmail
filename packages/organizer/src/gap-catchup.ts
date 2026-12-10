@@ -1,29 +1,61 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import {
-  approvals, auditAction, auditLog, drafts, folderState, mailboxes, messageBodies, messageStates, messageTags,
-  messages, OwnAddressesPerPass, recordChange, routingDecisions, rules as rulesTbl, weAnsweredThisSenderWhere,
-  type LedgerTx, type Tx,
+  approvals,
+  auditAction,
+  auditLog,
+  drafts,
+  folderState,
+  mailboxPass,
+  mailboxes,
+  messageBodies,
+  messageStates,
+  messageTags,
+  messages,
+  OwnAddressesPerPass,
+  readPassProgress,
+  recordChange,
+  routingDecisions,
+  rules as rulesTbl,
+  weAnsweredThisSenderWhere,
+  writePassProgress,
+  type LedgerTx,
+  type Tx,
 } from "@trafficflow/db";
 import {
-  DEFAULT_OHBOX_POLICY, authVerdictFromHeaders, canonicalDestination, dsnVerdict, evaluateRules,
-  identityOfRow, ownedBrand, ROWS_PER_TURN, screenerAdmits, signatureCheckableAge, silentLogger, turnsEvery, WRITES_PER_TURN,
-  type Logger, type LoopTurn, type SweepClearance,
+  DEFAULT_OHBOX_POLICY,
+  asAuthVerdict,
+  authScreens,
+  authVerdictFromHeaders,
+  canonicalDestination,
+  dsnVerdict,
+  evaluateRules,
+  identityOfRow,
+  ownedBrand,
+  ROWS_PER_TURN,
+  screenerAdmits,
+  signatureCheckableAge,
+  silentLogger,
+  turnsEvery,
+  WRITES_PER_TURN,
+  type Logger,
+  type LoopTurn,
+  type SweepClearance,
   /* The mail leaf, never the barrel: the local engines bundle this pass (rule-retro.ts says why). */
 } from "@trafficflow/core/mail";
 import {
-  agreeWindowCutoff, gateHoldsSender, makeDrizzleRepo, unscreenedGroups, writeScreenerIntents, type UnscreenedRow,
+  agreeWindowCutoff,
+  gateHoldsSender,
+  makeDrizzleRepo,
+  unscreenedGroups,
+  writeScreenerIntents,
+  type UnscreenedRow,
 } from "@trafficflow/core/adapters/drizzle-repo";
 import { carryDialect, dialect, type Dialect } from "@trafficflow/db/dialect";
 import { perMailboxAuthservTrust, ruleInputOf, upsertDesired, type RuleInputRow } from "./rule-pass.js";
 
-/* MAIL FROM A GAP, FILED ONLY ON A PERSON'S PRESS. The window is the gap the reader is looking at
-   now (`gap_since`; a look that finds a live holder clears it), and a letter is in it only when it
-   ARRIVED and was TAKEN IN at or after its start. Once this install organizes and its rules are
-   settled (`clearanceFor`: no import question open, the settings read), this pass COUNTS
-   what the person's rules would file (`gap_letters`) and the letters from senders the gate does not
-   know (`gap_strangers`), and moves nothing; the person is shown both counts. On their press
-   (`gap_pressed_at`) it decides again with the same function, in one transaction, and files the
-   first set and screens the second only while both sizes are the counts they were shown. */
+/* Once the new organizer's rules settle, apply standing sender decisions to arrivals mirrored
+   while nobody organized the mailbox. The remaining gap offer still requires a matching press
+   before filing or screening anything it counted. */
 
 /* Where a look opens the window: a leaf, so both engines read one arbitration. */
 import {
@@ -69,10 +101,12 @@ export interface GapCatchupDeps {
 export interface GapCatchupResult {
   /** Offers written: a first count, or a new count after a press whose set had changed. */
   offered: number;
-  /** Letters given a desired folder, all of them on a press: filed by a rule or screened. */
+  /** Letters given a desired folder, by a standing rule or a confirmed offer. */
   moved: number;
   /** Windows closed: filed, nothing to offer, or past the page bound. */
   completed: number;
+  /** Mailboxes whose standing-rule walk has another page. */
+  pending?: string[];
 }
 
 interface GapRow extends RuleInputRow {
@@ -94,16 +128,23 @@ interface GapRow extends RuleInputRow {
   recordedAt: Date;
 }
 
-/** What one walk of the window found: what the rules file, and the letters from strangers. */
+interface GapPlacement {
+  c: GapRow;
+  to: string;
+  ruleId: string;
+}
+
 interface GapSet {
-  file: Array<{ c: GapRow; to: string; ruleId: string | null }>;
+  file: GapPlacement[];
   screen: GapRow[];
   /** Of `screen`, the letters the gate holds for want of confirmation (`unconfirmed_hold`). */
   unconfirmed: ReadonlySet<string>;
 }
 
 export async function gapCatchupPass(
-  db: Tx, deps: GapCatchupDeps, now: Date = new Date(),
+  db: Tx,
+  deps: GapCatchupDeps,
+  now: Date = new Date(),
 ): Promise<GapCatchupResult> {
   const result: GapCatchupResult = { offered: 0, moved: 0, completed: 0 };
   if (deps.mailboxIds !== undefined && deps.mailboxIds.length === 0) return result;
@@ -146,20 +187,79 @@ export async function gapCatchupPass(
     await db.transaction(async (txRaw) => {
       const tx = carryDialect(db, txRaw as object) as typeof txRaw;
       const close = { gapSince: null, gapLetters: null, gapPressedAt: null, gapStrangers: null };
-      const here = and(eq(mailboxes.id, mb.id), eq(mailboxes.organizerRole, "organizer"));
+      const here = and(
+        eq(mailboxes.id, mb.id),
+        eq(mailboxes.organizerRole, "organizer"),
+        sql`${mailboxes.status} <> 'disabled'`,
+      );
       /* THE MAILBOX ROW FIRST, in the writers' lock order (the mailbox row, then folder_state). The
          press door takes the same lock, so a press and this pass serialize. */
-      const [row] = await dialect(tx).forUpdate(tx.select({
-        since: mailboxes.gapSince, letters: mailboxes.gapLetters, pressedAt: mailboxes.gapPressedAt,
-        strangers: mailboxes.gapStrangers,
-      }).from(mailboxes).where(here));
+      const [row] = await dialect(tx).forUpdate(
+        tx
+          .select({
+            since: mailboxes.gapSince,
+            letters: mailboxes.gapLetters,
+            pressedAt: mailboxes.gapPressedAt,
+            strangers: mailboxes.gapStrangers,
+            promotedAt: mailboxes.organizerEventAt,
+            heldElsewhereUntil: mailboxes.heldElsewhereUntil,
+          })
+          .from(mailboxes)
+          .where(here),
+      );
       if (row === undefined || row.since === null) return;
       const pressed = row.pressedAt !== null && row.letters !== null;
       if (row.letters !== null && !pressed) return;
-      const set = await gapSet(tx, deps, mb.id, own, ownSet, trustFor, now);
+      const decisions = await gapDecisions(tx, deps, ownSet, trustFor);
+      const written = turnsEvery(WRITES_PER_TURN, deps.turn);
+      if (!pressed && row.promotedAt !== null && row.promotedAt >= row.since) {
+        const pass = mailboxPass("gap_catchup", deps.accountId, mb.id);
+        const progress = await readPassProgress(tx, pass);
+        const sameTenure = progress.startedAt?.getTime() === row.promotedAt.getTime();
+        if (!(sameTenure && progress.doneAt !== null) && decisions.standing.size > 0) {
+          const limit = deps.batch ?? GAP_CATCHUP_BATCH;
+          const page = await selectGapCandidates(tx, {
+            accountId: deps.accountId,
+            mailboxId: mb.id,
+            ownAddresses: own,
+            limit,
+            afterId: sameTenure ? progress.cursor : null,
+            mirroredBy: row.promotedAt,
+            formerHolderUntil: row.heldElsewhereUntil,
+          });
+          if (deps.turn) await deps.turn();
+          const checked = turnsEvery(ROWS_PER_TURN, deps.turn);
+          for (const c of page) {
+            await checked();
+            const placement = decisions.placement(c, await decisions.evaluate(c), "standing");
+            if (placement === null || !decisions.standing.has(placement.ruleId)) continue;
+            await written();
+            await writeGapPlacement(tx, deps.accountId, placement, now);
+            result.moved++;
+          }
+          const more = page.length === limit;
+          await writePassProgress(
+            tx,
+            pass,
+            {
+              startedAt: row.promotedAt,
+              doneAt: more ? null : now,
+              cursor: more ? page[page.length - 1]!.messageId : null,
+            },
+            { now },
+          );
+          if (more) {
+            (result.pending ??= []).push(mb.id);
+            return;
+          }
+        }
+      }
+      const set = await gapSet(tx, deps, mb.id, own, ownSet, decisions, now);
       if (set === null) {
         (deps.log ?? silentLogger).warn("gap_catchup_truncated", {
-          mailboxId: mb.id, accountId: deps.accountId, maxPages: deps.maxPages ?? GAP_CATCHUP_MAX_PAGES,
+          mailboxId: mb.id,
+          accountId: deps.accountId,
+          maxPages: deps.maxPages ?? GAP_CATCHUP_MAX_PAGES,
           reason: "the window outgrew its page bound and ended unoffered",
         });
       }
@@ -169,32 +269,18 @@ export async function gapCatchupPass(
         result.completed++;
         return;
       }
-      /* NOT PRESSED, OR EITHER SET MOVED SINCE THE PERSON SAW IT: offer these counts and move
-         nothing. A press on an offer an older build counted (no stranger count) never screens. */
+      /* Offer the remaining work. A press must still match both counts. */
       if (!pressed || set.file.length !== row.letters || set.screen.length !== (row.strangers ?? 0)) {
-        await tx.update(mailboxes)
-          .set({ gapLetters: set.file.length, gapStrangers: set.screen.length, gapPressedAt: null }).where(here);
+        await tx
+          .update(mailboxes)
+          .set({ gapLetters: set.file.length, gapStrangers: set.screen.length, gapPressedAt: null })
+          .where(here);
         result.offered++;
         return;
       }
-      const written = turnsEvery(WRITES_PER_TURN, deps.turn);
-      for (const { c, to, ruleId } of set.file) {
+      for (const placement of set.file) {
         await written();
-        await upsertDesired(tx, c, to, now);
-        await tx.insert(routingDecisions).values({
-          accountId: deps.accountId, messageId: c.messageId, inputProvenance: "rule",
-          matchedRuleId: ruleId, destination: to, status: "auto_applied",
-        });
-        await recordChange(tx, {
-          accountId: deps.accountId, entityType: "message", entityId: c.messageId, op: "move",
-          meta: { from: c.desiredFolder, to },
-        });
-        // The undo a machine move owes, as rule-retro and ohbox-tidy write it.
-        await tx.insert(auditLog).values({
-          accountId: deps.accountId, action: auditAction("gap_catchup_move"),
-          payload: { mailboxId: c.mailboxId, messageId: c.messageId, from: c.desiredFolder, to, ruleId },
-          inverse: { messageId: c.messageId, from: to, to: c.desiredFolder },
-        });
+        await writeGapPlacement(tx, deps.accountId, placement, now);
       }
       if (set.screen.length > 0) {
         const res = await writeScreenerIntents(tx, tx as unknown as LedgerTx, {
@@ -217,6 +303,31 @@ export async function gapCatchupPass(
     });
   }
   return result;
+}
+
+async function writeGapPlacement(tx: Tx, accountId: string, { c, to, ruleId }: GapPlacement, now: Date) {
+  await upsertDesired(tx, c, to, now);
+  await tx.insert(routingDecisions).values({
+    accountId,
+    messageId: c.messageId,
+    inputProvenance: "rule",
+    matchedRuleId: ruleId,
+    destination: to,
+    status: "auto_applied",
+  });
+  await recordChange(tx as unknown as LedgerTx, {
+    accountId,
+    entityType: "message",
+    entityId: c.messageId,
+    op: "move",
+    meta: { from: c.desiredFolder, to },
+  });
+  await tx.insert(auditLog).values({
+    accountId,
+    action: auditAction("gap_catchup_move"),
+    payload: { mailboxId: c.mailboxId, messageId: c.messageId, from: c.desiredFolder, to, ruleId },
+    inverse: { messageId: c.messageId, from: to, to: c.desiredFolder },
+  });
 }
 
 /** Ids per statement marking screened letters held for want of confirmation. */
@@ -269,75 +380,145 @@ function unscreenedRowOf(c: GapRow): UnscreenedRow {
   };
 }
 
-/**
- * THE ONE DECISION: every letter in the window the person's rules file elsewhere (`file`), and
- * every letter from a sender the gate does not know (`screen`), the counts shown and the sets
- * moved alike, or `null` past the page bound. A rule younger than the letter is not one an
- * organizer live at its arrival could have applied; a delivery report keeps its place. A stranger
- * is the organize decision's own ({@link gateHoldsSender}), past a decided placement and a tag,
- * within the Screener's group bound so the count shown is the set moved. This screen is an arrival
- * door: a company's own address nothing confirmed is held as the ingest holds it (`ownedUnconfirmed`).
- */
-async function gapSet(
-  tx: Tx, deps: GapCatchupDeps, mailboxId: string, own: readonly string[],
+/** Both walks use the account's rule order, the mailbox's trust and the rule's age at delivery. */
+async function gapDecisions(
+  tx: Tx,
+  deps: GapCatchupDeps,
   ownSet: Awaited<ReturnType<OwnAddressesPerPass["ownAddresses"]>>,
-  trustFor: (mailboxId: string) => Promise<ReadonlySet<string>>,
-  now: Date,
-): Promise<GapSet | null> {
+  trustFor: (mailboxId: string, connection: Tx) => Promise<ReadonlySet<string>>,
+) {
   const repo = makeDrizzleRepo(tx as unknown as Parameters<typeof makeDrizzleRepo>[0]);
   const rules = await repo.listRules(deps.accountId);
   const known = await repo.knownSenders(deps.accountId);
+  const ruleTimes = new Map(
+    (
+      await tx
+        .select({
+          id: rulesTbl.id,
+          personDecidedAt: rulesTbl.personDecidedAt,
+          routeUpdatedAt: rulesTbl.routeUpdatedAt,
+          updatedAt: rulesTbl.updatedAt,
+        })
+        .from(rulesTbl)
+        .where(eq(rulesTbl.accountId, deps.accountId))
+    ).map((r) => [r.id, r]),
+  );
+  const standing = new Set(
+    rules
+      .filter(
+        (r) =>
+          r.enabled &&
+          r.kind === "sender" &&
+          r.byOhmail !== true &&
+          (r.personDecided === true || r.provenance === "manual" || r.provenance === "migrated"),
+      )
+      .map((r) => r.id),
+  );
+
+  const evaluate = async (c: GapRow) => {
+    const msg = ruleInputOf(c);
+    if (dsnVerdict(msg) !== null) return null;
+    const storedAuth = asAuthVerdict(c.authVerdict);
+    const auth =
+      storedAuth !== null && (authScreens(storedAuth) || storedAuth === "pass")
+        ? storedAuth
+        : authVerdictFromHeaders(c.headers, c.fromAddress, await trustFor(c.mailboxId, tx));
+    return evaluateRules({
+      msg,
+      rules,
+      knownSenders: known,
+      ownAddresses: ownSet,
+      identity: identityOfRow(c),
+      auth,
+      ohboxPolicy: DEFAULT_OHBOX_POLICY,
+      ownedUnconfirmed:
+        ownedBrand(c.fromAddress) !== undefined &&
+        auth !== "pass" &&
+        signatureCheckableAge(c.arrivedAt, c.recordedAt),
+    });
+  };
+  const placement = (
+    c: GapRow,
+    decision: Awaited<ReturnType<typeof evaluate>>,
+    mode: "standing" | "offer" = "offer",
+  ): GapPlacement | null => {
+    if (decision?.source !== "rule" || decision.destination === null || decision.matchedRuleId === null)
+      return null;
+    const times = ruleTimes.get(decision.matchedRuleId);
+    // The route's effective time survives edits that leave its scope and destination intact.
+    // For legacy rows, the last edit is the conservative bound for automatic filing.
+    const age =
+      times?.routeUpdatedAt ??
+      (mode === "standing" ? times?.updatedAt : (times?.personDecidedAt ?? times?.updatedAt));
+    if (
+      age === undefined ||
+      age > c.arrivedAt ||
+      canonicalDestination(decision.destination) === canonicalDestination(c.desiredFolder)
+    )
+      return null;
+    return { c, to: decision.destination, ruleId: decision.matchedRuleId };
+  };
+  return { repo, rules, known, standing, evaluate, placement };
+}
+
+/** Count the remaining decisions and first-time senders the offer can move. */
+async function gapSet(
+  tx: Tx,
+  deps: GapCatchupDeps,
+  mailboxId: string,
+  own: readonly string[],
+  ownSet: Awaited<ReturnType<OwnAddressesPerPass["ownAddresses"]>>,
+  decisions: Awaited<ReturnType<typeof gapDecisions>>,
+  now: Date,
+): Promise<GapSet | null> {
+  const { repo, rules, known, evaluate, placement } = decisions;
   const cutoff = await agreeWindowCutoff(tx, deps.accountId, now);
   const screen: GapRow[] = [];
   const unconfirmed = new Set<string>();
-  /* A RULE'S AGE: the person's decision when stamped, its last change otherwise. Typed columns,
-     computed here, so both stores read it alike. */
-  const ruleAge = new Map((await tx.select({
-    id: rulesTbl.id, personDecidedAt: rulesTbl.personDecidedAt, updatedAt: rulesTbl.updatedAt,
-  }).from(rulesTbl).where(eq(rulesTbl.accountId, deps.accountId)))
-    .map((r) => [r.id, r.personDecidedAt ?? r.updatedAt]));
+  const file: GapPlacement[] = [];
   const batch = deps.batch ?? GAP_CATCHUP_BATCH;
-  const out: Array<{ c: GapRow; to: string; ruleId: string | null }> = [];
   let afterId: string | null = null;
   const checked = turnsEvery(ROWS_PER_TURN, deps.turn);
   for (let pages = 0; ; pages++) {
     if (pages >= (deps.maxPages ?? GAP_CATCHUP_MAX_PAGES)) return null;
-    const page = await selectGapCandidates(tx, { accountId: deps.accountId, mailboxId, ownAddresses: own, limit: batch, afterId });
+    const page = await selectGapCandidates(tx, {
+      accountId: deps.accountId,
+      mailboxId,
+      ownAddresses: own,
+      limit: batch,
+      afterId,
+    });
     if (deps.turn) await deps.turn();
     for (const c of page) {
       await checked();
-      const msg = ruleInputOf(c);
-      if (dsnVerdict(msg) !== null) continue;
-      // LENIENT, rule-retro's argument: a `rule` answer files, a stranger's `screener` answer screens, `policy` never acts.
-      const auth = authVerdictFromHeaders(c.headers, c.fromAddress, await trustFor(c.mailboxId));
-      const d = evaluateRules({
-        msg, rules, knownSenders: known, ownAddresses: ownSet, identity: identityOfRow(c), auth,
-        ohboxPolicy: DEFAULT_OHBOX_POLICY,
-        // As the ingest read it: a letter its ingest found too old to check is never held for want of a check.
-        ownedUnconfirmed: ownedBrand(c.fromAddress) !== undefined && auth !== "pass" && c.authVerdict !== "pass"
-          && signatureCheckableAge(c.arrivedAt, c.recordedAt),
-      });
-      if (d.source === "screener") {
+      const d = await evaluate(c);
+      if (d?.source === "screener") {
         // A hold for want of confirmation is the gate's own, not a stranger's: the window alone decides it.
-        if (c.decidedAt === null && Number(c.tagged) === 0 && (d.unconfirmed === true
-          ? screenerAdmits({ arrivedAt: c.arrivedAt, cutoff, source: d.source, authFailed: false })
-          : await gateHoldsSender(unscreenedRowOf(c), {
-            rules, known, own: ownSet, cutoff, ask: repo, accountId: deps.accountId,
-          }))) {
+        if (
+          c.decidedAt === null &&
+          Number(c.tagged) === 0 &&
+          (d.unconfirmed === true
+            ? screenerAdmits({ arrivedAt: c.arrivedAt, cutoff, source: d.source, authFailed: false })
+            : await gateHoldsSender(unscreenedRowOf(c), {
+                rules,
+                known,
+                own: ownSet,
+                cutoff,
+                ask: repo,
+                accountId: deps.accountId,
+              }))
+        ) {
           screen.push(c);
           if (d.unconfirmed === true) unconfirmed.add(c.messageId);
         }
         continue;
       }
-      const age = d.matchedRuleId === null ? undefined : ruleAge.get(d.matchedRuleId);
-      if (d.source !== "rule" || d.destination === null || age === undefined
-        || age.getTime() > c.arrivedAt.getTime()
-        || canonicalDestination(d.destination) === canonicalDestination(c.desiredFolder)) continue;
-      out.push({ c, to: d.destination, ruleId: d.matchedRuleId });
+      const move = placement(c, d);
+      if (move !== null) file.push(move);
     }
     if (page.length < batch) {
-      const shown = new Set(unscreenedGroups(screen.map(unscreenedRowOf)).map((g) => g.address));
-      return { file: out, screen: screen.filter((c) => shown.has(c.fromAddress.toLowerCase())), unconfirmed };
+      const shown = new Set(unscreenedGroups(screen.map((c) => unscreenedRowOf(c))).map((g) => g.address));
+      return { file, screen: screen.filter((c) => shown.has(c.fromAddress.toLowerCase())), unconfirmed };
     }
     afterId = page[page.length - 1]!.messageId;
   }
@@ -346,12 +527,20 @@ async function gapSet(
 /**
  * ONE PAGE OF GAP MAIL, locked FOR UPDATE OF folder_state, oldest id first: what a reader adopted
  * at the inbox and nothing has moved since (`'peer'`, observed and desired both INBOX), that
- * ARRIVED and was TAKEN IN inside the window, never sensitivity-flagged (sensitive mail stays in
- * INBOX), past rule-retro's user-intent exclusions, in a mailbox this install organizes.
+ * arrived and was taken in inside the window, past the existing user-intent exclusions.
+ * A standing sender decision can file sensitive mail, as at ordinary intake.
  */
 async function selectGapCandidates(
   t: Tx,
-  o: { accountId: string; mailboxId: string; ownAddresses: readonly string[]; limit: number; afterId: string | null },
+  o: {
+    accountId: string;
+    mailboxId: string;
+    ownAddresses: readonly string[];
+    limit: number;
+    afterId: string | null;
+    mirroredBy?: Date;
+    formerHolderUntil?: Date | null;
+  },
 ): Promise<GapRow[]> {
   const d = dialect(t);
   const since = sql`(select mb.gap_since from ${mailboxes} mb where mb.id = ${messages.mailboxId})`;
@@ -365,8 +554,13 @@ async function selectGapCandidates(
     eq(folderState.desiredFolder, "INBOX"),
     sql`${messages.arrivedAt} >= ${since}`,
     takenInInside(d),
-    isNull(messages.sensitivityCategory),
-    eq(messages.noAi, false),
+    ...(o.mirroredBy === undefined
+      ? [isNull(messages.sensitivityCategory), eq(messages.noAi, false)]
+      : [
+          isNull(folderState.decidedAt),
+          sql`${messages.createdAt} <= ${d.ts(o.mirroredBy)}`,
+          ...(o.formerHolderUntil == null ? [] : [gt(messages.createdAt, o.formerHolderUntil)]),
+        ]),
     isNull(messages.deletedAt),
     isNull(messages.serverMissingAt),
     sql`not exists (

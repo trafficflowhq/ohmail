@@ -49,6 +49,7 @@ let reviewAnswer: unknown = REVIEW;
 let posted: Array<{ body: unknown; key: string | null }> = [];
 /** Set to make the next POST fail — the "confirm came back refused" path. */
 let confirmFails = false;
+let confirmHangs = false;
 let originalFetch: typeof globalThis.fetch;
 let roots: Root[] = [];
 
@@ -134,6 +135,7 @@ describe("the sent-mail seed review", () => {
     reviewAnswer = REVIEW;
     posted = [];
     confirmFails = false;
+    confirmHangs = false;
     originalFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async (input: unknown, init?: RequestInit) => {
       const url = String(input);
@@ -142,6 +144,7 @@ describe("the sent-mail seed review", () => {
           body: JSON.parse(String(init?.body ?? "{}")),
           key: new Headers(init?.headers).get("Idempotency-Key"),
         });
+        if (confirmHangs) return new Promise<Response>(() => {});
         if (confirmFails) {
           // A 500 whose body this client cannot read — which is precisely what a serverless
           // host answers when the handler dies, and what the live failure looked like.
@@ -169,6 +172,7 @@ describe("the sent-mail seed review", () => {
     document.body.innerHTML = "";
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it("names the people and the count before writing anything", async () => {
@@ -182,6 +186,7 @@ describe("the sent-mail seed review", () => {
   });
 
   it("SAYS EXACTLY WHAT MOVES, before the button is pressed", async () => {
+    reviewAnswer = { ...REVIEW, truncated: true, scannedMessages: 5000 };
     const { container } = await mount();
     // It used to say "it doesn't move any mail", and the confirmation now releases what the
     // Screener is holding from those people — mail waiting for this very decision. A claim a
@@ -190,6 +195,7 @@ describe("the sent-mail seed review", () => {
     expect(text(container)).toContain("waiting in the Screener moves to your Ohbox");
     expect(text(container)).toContain("stays where your mail server has it");
     expect(text(container)).not.toContain("doesn't move any mail");
+    expect(text(container)).not.toContain("Scanned only the last");
   });
 
   it("discloses what the robot filter removed, and why", async () => {
@@ -223,6 +229,7 @@ describe("the sent-mail seed review", () => {
     // than asking a question the server now refuses.
     expect(posted[0]!.key, "the confirm carried no Idempotency-Key").toBeTruthy();
     expect(done()).toBe(1);
+    expect(text(container)).not.toContain("Saving");
   });
 
   /**
@@ -258,6 +265,19 @@ describe("the sent-mail seed review", () => {
     expect(posted[1]!.body).toEqual({ addresses: ["lena@atelier.example"] });
     // A separate key per press: the second press is a new question, not a replay of the first.
     expect(posted[0]!.key).not.toBe(posted[1]!.key);
+
+    const { container: pending } = await mount();
+    vi.useFakeTimers();
+    confirmHangs = true;
+    const button = [...pending.querySelectorAll("button")]
+      .find((candidate) => candidate.textContent?.trim() === "Let 2 into Ohbox");
+    expect(button).toBeTruthy();
+    await act(async () => { button!.click(); });
+    expect(text(pending)).toContain("Saving");
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(text(pending)).not.toContain("Saving");
+    expect(button!.disabled).toBe(false);
+    expect(text(pending)).toContain("Something went wrong with the sent mail review.");
   });
 
   it("ticks and unticks everything the search is showing, and nothing it is not", async () => {

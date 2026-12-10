@@ -3,6 +3,7 @@ import { BRANDS, UMBRELLA_DOMAINS, type Brand } from "./brands.js";
 import { foldForMatch, INVISIBLE, SOFT_HYPHEN } from "./text-fold.js";
 import { isSharedProviderDomain } from "./rule-order.js";
 import type { SenderReasonCode } from "@ohmail/wire";
+import { rationaleHoldsAtGate, type ClassifierHeaderFacts } from "./classify-prompt.js";
 
 /**
  * WHO IS THIS MAIL REALLY FROM — a deterministic check that runs BEFORE the model and bounds what
@@ -39,15 +40,17 @@ export function denyMayRuleTheAddress(reason: string | null | undefined): boolea
   }
 }
 
-/**
- * The offline DKIM verdict, as `messages.auth_verdict` spells it. NULL/absent is PERMISSIVE.
- * NOT `rules.ts#AuthVerdict`, which is routing's four-member evidence vocabulary
- * (`unauthenticated | unavailable | pass | fail`) and demotes only. This is the COLUMN's union:
- * six members, one of which — `fail` — both agree about. Two names because they are two
- * questions, and collapsing them would put an alignment word where routing expects evidence.
- */
+/** Current stored passes and older DKIM-specific results use one alignment vocabulary here. */
 export type SenderAuthVerdict =
   | "aligned" | "signed_unaligned" | "unsigned" | "fail" | "temperror" | "unavailable";
+
+export interface ScreeningEvidence {
+  /** The receiving mailbox, independent of the letter's recipient headers. */
+  mailboxAddress: string;
+  writtenToDomain: boolean;
+  providerSpam: boolean;
+  headers: ClassifierHeaderFacts;
+}
 
 /** One held sender's representative message, as much of it as this check reads. */
 export interface SenderCheckInput {
@@ -59,6 +62,7 @@ export interface SenderCheckInput {
   snippet: string;
   /** `messages.auth_verdict`. NULL/absent ⇒ permissive — see the column's own docblock. */
   authVerdict?: string | null;
+  screening?: ScreeningEvidence;
   /**
    * THIS letter replies into a conversation the person accepted into the Ohbox AS THE GATE'S THREAD ARM
    * WOULD ADMIT IT (`correspondent.ts#heldLettersReplyingIntoAccepted`): the provider's aligned pass, an
@@ -100,6 +104,10 @@ export interface SenderSignals {
   urgency: boolean;
   /** The authentication verdict, when the column carries one. */
   auth?: SenderAuthVerdict;
+  /** Where authenticated custom-domain mail can go if the model corroborates the category. */
+  ownDomainDestination?: "INBOX" | "ohmail/News" | "ohmail/Receipts";
+  writtenToDomain?: true;
+  providerSpam?: true;
   /**
    * This account WROTE to the sender, or their mail answers a message it sent — a fact the
    * caller reads from the mailbox (`correspondent.ts`), never from anything the sender wrote.
@@ -158,6 +166,15 @@ export function registrableDomain(host: string): string {
 export function senderDomainOf(address: string): string {
   const at = address.lastIndexOf("@");
   return at < 0 ? "" : registrableDomain(address.slice(at + 1));
+}
+
+/** Keep trust within the exact mail domain and exclude providers that share addresses. */
+export function customMailDomain(address: string): string {
+  const at = address.lastIndexOf("@");
+  if (at <= 0) return "";
+  const domain = address.slice(at + 1).trim().toLowerCase().replace(/\.$/, "");
+  const registered = registrableDomain(domain);
+  return registered && !isSharedProviderDomain(domain) && !isSharedProviderDomain(registered) ? domain : "";
 }
 
 /**
@@ -904,6 +921,7 @@ function claimedOrgToken(input: SenderCheckInput, domain: string): string | unde
 /** The authentication verdict, read as the column's own union. Anything else is absent. */
 function authOf(raw: string | null | undefined): SenderAuthVerdict | undefined {
   const v = (raw ?? "").trim();
+  if (v === "pass") return "aligned";
   return v === "aligned" || v === "signed_unaligned" || v === "unsigned"
     || v === "fail" || v === "temperror" || v === "unavailable"
     ? v
@@ -942,6 +960,15 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
     const auth = authOf(input.authVerdict);
     if (auth) out.auth = auth;
 
+    const evidence = input.screening;
+    if (evidence) {
+      if (isAuthenticatedOwnDomain(input.fromAddress, evidence.mailboxAddress, input.authVerdict)) {
+        out.ownDomainDestination = ownDomainCategory(input.subject, evidence);
+      }
+      if (auth !== "fail" && evidence.writtenToDomain) out.writtenToDomain = true;
+      if (evidence.providerSpam) out.providerSpam = true;
+    }
+
     const text = fold(`${input.subject} ${input.snippet.slice(0, 300)}`);
     out.urgency = URGENCY.some((w) => text.includes(w));
 
@@ -977,6 +1004,31 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
     out.reasonCode = decideReason(out);
     return out;
   });
+}
+
+/** Both the recommendation and its automatic filing use the advised letter's mailbox. */
+export function isAuthenticatedOwnDomain(
+  fromAddress: string, mailboxAddress: string, authVerdict: string | null | undefined,
+): boolean {
+  const domain = customMailDomain(fromAddress);
+  return authOf(authVerdict) === "aligned" && domain !== "" && domain === customMailDomain(mailboxAddress);
+}
+
+const ADDRESSED_RECEIPT_TITLE =
+  /^(?:your|ihre?|deine?)\s+(?:invoice|receipt|rechnung|quittung|kaufbeleg)(?:\s+(?:for|für)\s+[^?!]+)?[.!]?$/iu;
+const NUMBERED_RECEIPT_TITLE =
+  /^(?:invoice|receipt|rechnung|quittung|kaufbeleg)\s*(?:[:#-]\s*)?[\p{L}-]*\d[\p{L}\d/-]*[.!]?$/iu;
+const TRANSACTION_TITLE = /^(?:order confirmation|payment receipt|bestellbestätigung|zahlungsbestätigung)[.!]?$/iu;
+const NEWSLETTER_TITLE = /^(?:newsletter(?:\s*[:–-]\s*[^?!]+)?|[\p{L}\p{N}]+ newsletter)[.!]?$/iu;
+
+function ownDomainCategory(subject: string, evidence: ScreeningEvidence): "INBOX" | "ohmail/News" | "ohmail/Receipts" {
+  const title = subject.trim();
+  if (REPLY_PREFIX.test(title)) return "INBOX";
+  if (ADDRESSED_RECEIPT_TITLE.test(title) || NUMBERED_RECEIPT_TITLE.test(title) || TRANSACTION_TITLE.test(title)) {
+    return "ohmail/Receipts";
+  }
+  if (evidence.headers.listUnsubscribe || evidence.headers.bulk || NEWSLETTER_TITLE.test(title)) return "ohmail/News";
+  return "INBOX";
 }
 
 /** The check for ONE message — {@link senderCheckAll} of a set of one, so `campaign` cannot fire. */
@@ -1026,18 +1078,26 @@ export const SOFT_CEILING = 0.5;
 /** The piles a soft cap bounds — the three that carry mail towards the reader. */
 const ADMITTING: readonly Destination[] = DESTINATIONS.filter(isConsentingDestination);
 
-/**
- * THE FACTS CAP THE ANSWER. A forged sender, one subject from a crowd of strangers, or a failed
- * authentication is a verdict the model does not get to overrule: the suggestion becomes
- * `ohmail/Quarantine` at {@link CAP_CONFIDENCE} or the model's own higher number, and the model's
- * sentence is kept only where it AGREED — a rationale explaining why this is a friendly service
- * notice must not be printed under a spam verdict. A soft claim with urgency beside it only bounds
- * how sure an admitting pile may sound. NO SIGNAL RETURNS THE ANSWER UNTOUCHED, field for field,
- * including the absence of `reasonCode`: today's behaviour for every ordinary sender.
- */
+/** Apply the current evidence boundary to new and previously bought advice. */
+export function guardScreenerSuggestion(
+  model: CheckedSuggestion, s: SenderSignals, storedReason?: string | null,
+): CheckedSuggestion {
+  const proposedSpam = model.spam || model.destination === "ohmail/Quarantine";
+  if (s.ownDomainDestination) {
+    if (!proposedSpam && !rationaleHoldsAtGate(model.rationale) &&
+        (model.destination === "INBOX" || model.destination === s.ownDomainDestination)) return model;
+    return { destination: "INBOX", confidence: CAP_CONFIDENCE, rationale: "", spam: false };
+  }
+  if (!proposedSpam || s.providerSpam || s.auth === "fail" || s.urgentBrandImpersonation ||
+      s.billingImpersonation === "spoofing" || s.campaign || storedReason === "campaign") return model;
+  return { destination: "ohmail/Screener", confidence: 0, rationale: "", spam: false, advisory: true };
+}
+
+/** Bound the proposed destination, confidence and rationale with the checked sender facts. */
 export function capSuggestion(
   model: CheckedSuggestion, s: SenderSignals, storedReason?: string | null,
 ): CheckedSuggestion {
+  if (s.ownDomainDestination) return guardScreenerSuggestion(model, s);
   // The signal is read, not the stored code: a caller that attaches the fact after the check ran
   // is still bounded, and a correspondent is re-decided whatever code the check computed.
   const reason = s.correspondent && s.auth !== "fail" ? "correspondent"
@@ -1072,8 +1132,14 @@ export function capSuggestion(
     (wasImpersonation && !s.urgentBrandImpersonation && reason !== "auth_fail"))) {
     return { destination: "ohmail/Screener", confidence: 0, rationale: "", spam: false, advisory: true };
   }
+  const guarded = guardScreenerSuggestion(model, s, storedReason);
+  if (guarded !== model) return guarded;
   if (s.billingImpersonation === "unverified") return { ...model, advisory: true };
-  if (reason === undefined) return model;
+  if (reason === undefined) {
+    return s.providerSpam && proposedSpam
+      ? { ...model, destination: "ohmail/Quarantine", spam: true, confidence: Math.max(model.confidence, CAP_CONFIDENCE) }
+      : model;
+  }
   if (reason === "brand_mismatch") {
     const confidence = ADMITTING.includes(model.destination) ? Math.min(model.confidence, SOFT_CEILING) : model.confidence;
     return { ...model, confidence, reasonCode: reason, ...(softKnownClaim ? { advisory: true as const } : {}) };
@@ -1100,12 +1166,15 @@ export function senderFacts(s: SenderSignals): string | undefined {
   // a block on every mail that says "renew" would change the question for a large share of
   // ordinary mail for no added fact. The block appears only where ohmail checked something the
   // model cannot see; urgency then rides along inside it.
-  if (!s.impersonation && s.billingImpersonation !== "spoofing" && !s.brandMention && !s.brandMismatch && !s.campaign && !s.auth && !s.correspondent && !s.conversation) {
+  if (!s.impersonation && s.billingImpersonation !== "spoofing" && !s.brandMention && !s.brandMismatch && !s.campaign && !s.auth && !s.correspondent && !s.conversation && !s.ownDomainDestination && !s.writtenToDomain && !s.providerSpam) {
     return undefined;
   }
   const lines: string[] = [];
   if (s.senderDomain) lines.push(`- the sender's address is at ${s.senderDomain}`);
   if (s.correspondent) lines.push("- this account wrote to this sender, or their mail answers a message it sent");
+  if (s.ownDomainDestination) lines.push("- the message passed author authentication on the receiving mailbox's same custom domain");
+  if (s.writtenToDomain) lines.push("- this account wrote to an address on the sender's domain");
+  if (s.providerSpam) lines.push("- this message was in the mailbox provider's Junk folder");
   if (s.conversation) {
     lines.push(s.conversation.via === "kept"
       ? "- this mail replies to a conversation this account kept in its Ohbox"

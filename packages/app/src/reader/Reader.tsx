@@ -11,7 +11,6 @@ import { memo, useEffect, useRef, type MutableRefObject, type ReactNode, type Wh
 import { JumpBack } from "@ohmail/ui/base";
 import { Sheet } from "@ohmail/ui/mail";
 import { baseSubject, isForwardedByUs, isProtected, type ThreadWalk } from "@ohmail/app-logic/reader";
-import { senderName } from "@ohmail/app-logic/text/format";
 import { usePlaceVerbs } from "@ohmail/app-logic/place-list";
 import { ListMoveContext } from "@ohmail/app-logic/reading";
 import { scrollByHand } from "@ohmail/app-logic/session/programmatic-scroll";
@@ -36,6 +35,7 @@ import { InlineReply, SentReplies, useParts, useSentCopies } from "./parts.js";
 import { useLetterKeys } from "./keys.js";
 import { Squares } from "./Squares.js";
 import { useWritingIfMounted } from "../write/above.js";
+import { useOpenMessageDraft } from "../write/open-message-draft.js";
 import { readSubjectDisplay } from "./subject-display.js";
 import { Tags } from "./Tags.js";
 import "./column.css";
@@ -145,7 +145,6 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
     opened,
     state,
     reply,
-    replyVerbs,
     step,
     walk,
     verbs,
@@ -154,6 +153,7 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
     scroller,
   } = view;
   const threaded = messages.length > 1;
+  useOpenMessageDraft(route.place === "drafts" ? null : opened, messages);
   const back = phone ? readerBack(from, text("reader")("back"), view.commands) : undefined;
   const letters = messages.map((m) => m.id);
   const copies = useSentCopies(reply, messages);
@@ -170,14 +170,13 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
   const eachSubject = readSubjectDisplay(view.host.session.scope) === "each";
   const subject = baseSubject(shownSubject);
   const current = walk.here < 0 ? latest : walk.here;
-  const newest = messages[latest];
   const barSubject = phone && !eachSubject && shownSubject ? shownSubject : undefined;
   const people = facesOf(threaded ? view.people : []);
   return (
     <div
       className="rd-column"
       data-read-column={opened.id}
-      data-reader-actions={replyVerbs === null && step === null ? "" : undefined}
+      data-reader-actions={view.replyVerbs === null && step === null ? "" : undefined}
       ref={view.columnRoot}
       onContextMenu={readerWindow.onContextMenu}
       onWheel={(event) => scrollConversation(event, scroller.current)}
@@ -220,11 +219,11 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
             key={openId}
             verbs={verbs}
             conversation={threaded}
-            replyToNewest={current !== latest && newest ? senderName(newest) : undefined}
+            replyToNewest={current !== latest}
             outgoingLetters={letters}
             room={room}
             keys={keysHere ? opened : null}
-            reply={replyVerbs}
+            reply={view.replyVerbs}
             run={step}
             onScreen={view.canScreen ? view.screenSender : undefined}
             onScreenKey={view.canScreen ? view.screenByKey : undefined}

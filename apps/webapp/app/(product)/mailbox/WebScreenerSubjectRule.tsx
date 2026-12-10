@@ -84,9 +84,8 @@ export function useWebSubjectRule(
     const authority = JSON.stringify([mode, holder?.kind, holder?.name, holder?.since]);
     return { message, authority, writable, posture };
   };
-  const nobody = (context: SubjectRuleContext) => otherOrganizerOf(
-    mailboxes, new Set(context.messages.map((message) => message.mailboxId)),
-  )?.nobody === true;
+  const nobody = (mailboxId: string) =>
+    otherOrganizerOf(mailboxes, new Set([mailboxId]))?.nobody === true;
 
   const close = () => {
     invocation.current = null;
@@ -106,7 +105,7 @@ export function useWebSubjectRule(
       state: { messageId, x: rect.left, y: rect.bottom, anchorTop: rect.top, anchorBottom: rect.bottom },
       mailboxId: seed.message.mailboxId,
       authority: seed.authority,
-      nobody: nobody(context),
+      nobody: nobody(seed.message.mailboxId),
       context,
       owner: engine,
     };
@@ -120,7 +119,7 @@ export function useWebSubjectRule(
     const length = term.trim().length;
     if (!open || !pressed || pressed.owner !== engine || !seed || !current
       || pressed.mailboxId !== seed.message.mailboxId || pressed.authority !== seed.authority
-      || pressed.context.subject !== current.subject || pressed.nobody !== nobody(current)
+      || pressed.context.subject !== current.subject || pressed.nobody !== nobody(seed.message.mailboxId)
       || length === 0 || length > MAX_SUBJECT_TERM_CHARS) {
       close();
       return;

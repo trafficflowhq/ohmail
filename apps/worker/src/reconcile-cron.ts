@@ -223,7 +223,7 @@ export async function runReconcileCron(
         // `stopped` is one nobody has renewed since. Same two incidents, same `disabled_reason`.
         // `state` and not `organizerState`: `ALLOWED_FIELDS` carries the former.
         state: err.state,
-        heldBy: err.heldBy,
+        kind: err.by?.kind ?? null,
         reason: "another organizer holds this mailbox; this sweep stops here and mutates nothing " +
           "further — exactly one active organizer per mailbox is the invariant this enforces",
       });

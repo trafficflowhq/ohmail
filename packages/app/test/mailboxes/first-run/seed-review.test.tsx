@@ -78,7 +78,9 @@ describe("the review", () => {
     fireEvent.click(screen.getAllByRole("checkbox")[2]!);
     fireEvent.click(screen.getByRole("button", { name: /Let 1/ }));
     await settle();
-    expect(confirm.mock.calls).toEqual([[["ada@lichtgrat.example"], { idempotencyKey: expect.any(String) }]]);
+    expect(confirm.mock.calls).toEqual([
+      [["ada@lichtgrat.example"], { idempotencyKey: expect.any(String), signal: expect.any(AbortSignal) }],
+    ]);
     expect(o.done).toHaveBeenCalledTimes(1);
   });
 
@@ -196,7 +198,10 @@ describe("the review, offered again for a mailbox's sent mail that arrived later
     fireEvent.click(screen.getByRole("button", { name: /Let 2/ }));
     await settle();
     expect(confirm.mock.calls).toEqual([
-      [["cy@lichtgrat.example", "dee@second.example"], { idempotencyKey: expect.any(String) }],
+      [
+        ["cy@lichtgrat.example", "dee@second.example"],
+        { idempotencyKey: expect.any(String), signal: expect.any(AbortSignal) },
+      ],
     ]);
   });
 
@@ -240,7 +245,7 @@ describe("the review and sent mail that arrives while it stands", () => {
     expect(confirm.mock.calls).toEqual([
       [
         ["ada@lichtgrat.example", "cy@lichtgrat.example"],
-        { idempotencyKey: expect.any(String), reviewedAt: READ_AT },
+        { idempotencyKey: expect.any(String), reviewedAt: READ_AT, signal: expect.any(AbortSignal) },
       ],
     ]);
   });

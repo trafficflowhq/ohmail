@@ -112,6 +112,7 @@ export function faceOf(
   const { waiting, refusal, refusedWriteId } = o.writes;
   const conflict = refusal === "version_stale" || refusal === "answer_changed";
   const replyUnconfirmed = refusal === "answer_unconfirmed";
+  const replyUnverified = refusal === "answer_unverified";
   const checkingReply = o.writes.replyUnconfirmed === true;
   const invited = invitedByOthers(
     o.record,
@@ -134,7 +135,7 @@ export function faceOf(
   const pendingCreate = pendingShape && refusal === null;
   const failedCreate = pendingShape && refusal !== null ? refusal : null;
   const status =
-    replyUnconfirmed || checkingReply
+    replyUnconfirmed || checkingReply || replyUnverified
       ? { text: words.replyUnconfirmed, failed: false }
       : refusal !== null
         ? { text: words.notSaved, failed: true }
@@ -170,7 +171,7 @@ export function faceOf(
     ...(!failedCreate &&
       (conflict
         ? { conflict }
-        : !viewOnly && refusedWriteId && refusal !== "earlier_refused"
+        : !viewOnly && refusedWriteId && refusal !== "earlier_refused" && !replyUnverified
           ? { retryWriteId: refusedWriteId }
           : {})),
     second: o.record.place,

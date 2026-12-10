@@ -104,7 +104,12 @@ export function gapOpenStart(d: Dialect, o: {
   const k = o.travelled;
   if (k === null) {
     const w = o.written;
-    if (w === null || w.by === o.self) return sql`coalesce(${G}, ${now})`;
+    // On a new mailbox the first successful peek may follow several deliveries.
+    if (w === null) return sql`coalesce(${G}, case
+      when ${mailboxes.organizerEventAt} is null and ${mailboxes.organizerState} is null
+        and ${mailboxes.heldElsewhereUntil} is null then ${earliest(sql`${mailboxes.createdAt}`, now)}
+      else ${now} end)`;
+    if (w.by === o.self) return sql`coalesce(${G}, ${now})`;
     // Another install organized after the window opened and left no key: count from this look.
     return sql`case when ${G} is not null and ${G} >= ${d.ts(w.at)} then ${G} else ${now} end`;
   }

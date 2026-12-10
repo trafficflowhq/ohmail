@@ -21,6 +21,36 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.10] — 2026-12-10
+
+### Calendar confirms your reply to a repeating Google invitation
+
+Answer one occurrence or the whole series. Calendar checks that Google kept your reply and explains when it cannot confirm the reply or needs permission to save it.
+
+### Reply and forward drafts reopen under their messages
+
+When you reopen a message with a saved reply or forward, its draft appears with your text and the reader keeps keyboard focus.
+
+### Added mailboxes screen mail from the first sync
+
+When you already organize mail, a mailbox you add starts screening new senders and applying your rules as soon as it syncs. People you wrote to are accepted silently as Sent mail imports, including mail sent from an alias. Your explicit rules still apply.
+
+### See when mail is syncing
+
+The Pull new mail arrow turns gently while mail is syncing. With reduced motion, the arrow gently pulses.
+
+### The Screener recognizes authenticated mail from your own domain
+
+It suggests Ohbox for colleagues on the same custom domain and reserves News and Receipts for clear matches. It considers the addresses and domains you write to and requires evidence before suggesting Spam. Older suggestions also respect the same-domain protection when the Screener files mail automatically.
+
+### Apply sender rules when a mailbox starts organizing
+
+Existing sender rules file mail that arrived while a connected mailbox was waiting for an organizer. Moving existing mail works across the account's mailboxes. The sender card shows where their mail is, with counts across those mailboxes and filing controls for the mailbox you opened.
+
+### The reply button in a thread just says Reply
+
+Use a message’s menu to reply to that specific message.
+
 ## [2.1.9] — 2026-12-10
 
 ### Compose attachments line up with your message
@@ -23043,7 +23073,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.9...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.10...HEAD
+[2.1.10]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.10
 [2.1.9]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.9
 [2.1.8]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.8
 [2.1.7]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.7

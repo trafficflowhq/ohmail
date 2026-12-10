@@ -1,14 +1,15 @@
 import { MAX_SECTIONS } from "../mime-sections.js";
 import type { EmailAddress } from "@ohmail/wire";
-import { classifierHeaderFacts, type ClassifierHeaderFacts } from "../classify-prompt.js";
+import { classifierHeaderFacts } from "../classify-prompt.js";
+import { customMailDomain, type ScreeningEvidence } from "../sender-check.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn, PgInsertValue } from "drizzle-orm/pg-core";
-import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, approvals, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upgradeContactsToPerson, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite } from "@trafficflow/db";
+import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, approvals, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upgradeContactsToPerson, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite } from "@trafficflow/db";
 import type {
   RepoPort, RoutingPort, ExternalOverrideInput, ExternalOverrideOutcome,
   StoredMessage, MessageIdCandidate, InsertedMessage, InsertMessageInput, FolderStateRow, FlagStateRow,
   FolderAttribution,
-  Rule, NativeLocator,
+  HistoricLetter, Rule, NativeLocator,
   MessageBodyInput, BodyStorageContext, BodyStorageOutcome, RepoChangeInput, RoutingDecisionInput, ApprovalInput, AttachmentMeta,
   ThreadParent, ThreadUpsertInput, ThreadUpsertResult, ThreadMergeInput, KnownSenders, ContactSource,
   InvitationWritten,
@@ -57,7 +58,7 @@ import type { ImapHistoryState, ImapHistoryStore } from "./imap-history.js";
 import type { BudgetStop, FolderBudgetStop, ImapConfig, LetterAsk, MailboxAdapter } from "./imap-types.js";
 import { outgoingHostOf } from "./imap-auth.js";
 import { providerAuthservIds } from "../authserv-ids.js";
-import { correspondentsAmong, inSentFolderSql, ownSentCopies, type CorrespondentEvidence } from "../correspondent.js";
+import { correspondentsAmong, inSentFolderSql, ownSentCopies, recipientsOfOwnWriting, type CorrespondentEvidence } from "../correspondent.js";
 import {
   acceptedConversationOf, conversationStillAccepts, hasWrittenTo, THREAD_ADMISSION_LETTERS,
   type ThreadAdmissionEvidence, type ThreadReplyQuestion,
@@ -3441,7 +3442,11 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
 
   /** The dates that decide which Sent letters are covered by a mailbox's review. */
   private async correspondenceScope(accountId: string, mailboxId: string) {
-    const [row] = await this.db.select({ connected: mailboxes.createdAt, answered: accountSettings.seedConfirmedAt })
+    const [row] = await this.db.select({
+      connected: mailboxes.createdAt,
+      consented: mailboxes.organizeConsentedAt,
+      answered: accountSettings.seedConfirmedAt,
+    })
       .from(mailboxes)
       .leftJoin(accountSettings, eq(accountSettings.accountId, mailboxes.accountId))
       .where(and(eq(mailboxes.id, mailboxId), eq(mailboxes.accountId, accountId)))
@@ -3495,28 +3500,28 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
 
   /** {@link RepoPort.learnHistoricCorrespondents}: who of these the store accepts silently. */
   async learnHistoricCorrespondents(
-    accountId: string, mailboxId: string, letters: ReadonlyArray<{ author: string; recipients: readonly string[] }>,
+    accountId: string, mailboxId: string, letters: readonly HistoricLetter[],
   ): Promise<number> {
     if (letters.length === 0) return 0;
     const row = await this.correspondenceScope(accountId, mailboxId);
-    // Unanswered, or this mailbox came after the answer: its history is the review's to ask about.
-    if (!row?.answered || row.connected.getTime() > row.answered.getTime()) return 0;
-    const answered = row.answered;
+    if (!row || (row.consented === null && row.answered === null)) return 0;
     const own = await readHistoricalOwnAddresses(this.db as unknown as Tx, accountId);
     const candidates = new Set<string>();
     for (const letter of letters) {
-      // A letter the account did not write — filed into Sent by hand, sent on someone's behalf —
-      // teaches nobody: being in Sent is not writing to them.
-      if (!own.has(letter.author.trim().toLowerCase())) continue;
+      const author = letter.author.trim().toLowerCase();
+      if (letter.observedInSent !== true && !own.has(author)) continue;
       for (const raw of letter.recipients) {
         const a = raw.trim().toLowerCase();
-        if (ADDRESS_SHAPE.test(a) && !own.has(a) && a.length <= MAX_STORED_ADDRESS_CHARS) candidates.add(a);
+        if (ADDRESS_SHAPE.test(a) && a !== author && !own.has(a) && a.length <= MAX_STORED_ADDRESS_CHARS) candidates.add(a);
       }
     }
     if (candidates.size === 0) return 0;
     const settled = await knownOrDecidedCorrespondents(this.db as unknown as Tx, accountId, [...candidates]);
     const open = [...candidates].filter((address) => !settled.has(address));
     if (open.length === 0) return 0;
+    const answered = row.answered;
+    if (answered === null) return this.upsertContacts(accountId, open, "person");
+
     // THE ANSWERED REVIEW'S PEOPLE KEEP THEIR ANSWER: whoever an own letter stored by the answer names
     // may have been shown, in this answer or an earlier one, and unticked — an untick records nothing,
     // so every such person stays out of the silent path. Read wide on purpose (any own letter stored
@@ -3524,11 +3529,16 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     // reached is a missed acceptance, which leaves their mail where it was; the narrow reading could
     // accept someone the person declined.
     const ownFrom = sql`trim(lower(${messages.fromAddress})) in (${sql.join([...own].map((a) => sql`${a}`), sql`, `)})`;
-    const storedByThen = and(eq(messages.accountId, accountId), ownFrom, lte(messages.createdAt, answered));
+    const storedByThen = and(
+      eq(messages.accountId, accountId),
+      or(ownFrom, messageInResolvedSentSql()),
+      lte(messages.createdAt, answered),
+    );
     const keep: string[] = [];
     for (const a of open) {
       const named = this.d.search.recipient({ accountId, address: a, message: sql`${messages}` });
       const [shown] = await this.db.select({ one: sql<number>`1` }).from(messages)
+        .innerJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, messages.accountId)))
         .where(and(storedByThen, named)).limit(1);
       if (!shown) keep.push(a);
     }
@@ -4697,23 +4707,33 @@ function headerArray(value: unknown): unknown {
   }
 }
 
-/** Read only the header fields that can produce a fixed classifier label, for this account's batch. */
-export async function readScreeningHeaderFacts(
+/** Read the mailbox, Sent history and fixed header facts for the advised letters. */
+export async function readScreeningEvidence(
   db: Tx,
   accountId: string,
   messageIds: readonly string[],
-): Promise<Map<string, ClassifierHeaderFacts>> {
+  opts: { includeWriting?: boolean } = {},
+): Promise<Map<string, ScreeningEvidence>> {
   if (messageIds.length === 0) return new Map();
   const d = dialect(db);
   const rows = await db
     .select({
       id: messages.id,
+      fromAddress: messages.fromAddress,
+      mailboxAddress: mailboxes.address,
+      observedFolder: folderState.observedFolder,
+      junkFolder: mailboxes.junkFolder,
       unsubscribe: d.jsonGet(messageBodies.headers, "list-unsubscribe").as("classifier_unsubscribe"),
       precedence: d.jsonGet(messageBodies.headers, "precedence").as("classifier_precedence"),
       submitted: d.jsonGet(messageBodies.headers, "auto-submitted").as("classifier_submitted"),
       attachments: messages.hasAttachments,
     })
     .from(messages)
+    .innerJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, messages.accountId)))
+    .leftJoin(folderState, and(
+      eq(folderState.messageId, messages.id),
+      d.name === "pg" ? eq(folderState.accountId, messages.accountId) : undefined,
+    ))
     .leftJoin(
       messageBodies,
       and(
@@ -4722,17 +4742,29 @@ export async function readScreeningHeaderFacts(
       ),
     )
     .where(and(eq(messages.accountId, accountId), inArray(messages.id, [...messageIds])));
+  const writtenDomains = new Set<string>();
+  if (opts.includeWriting && rows.some((row) => customMailDomain(row.fromAddress))) {
+    for (const address of (await recipientsOfOwnWriting(db, accountId)).keys()) {
+      const domain = customMailDomain(address);
+      if (domain) writtenDomains.add(domain);
+    }
+  }
   return new Map(
     rows.map((row) => [
       row.id,
-      classifierHeaderFacts(
-        {
-          "list-unsubscribe": headerArray(row.unsubscribe),
-          precedence: headerArray(row.precedence),
-          "auto-submitted": headerArray(row.submitted),
-        },
-        row.attachments,
-      ),
+      {
+        mailboxAddress: row.mailboxAddress,
+        writtenToDomain: writtenDomains.has(customMailDomain(row.fromAddress)),
+        providerSpam: row.junkFolder !== null && row.junkFolder === row.observedFolder,
+        headers: classifierHeaderFacts(
+          {
+            "list-unsubscribe": headerArray(row.unsubscribe),
+            precedence: headerArray(row.precedence),
+            "auto-submitted": headerArray(row.submitted),
+          },
+          row.attachments,
+        ),
+      },
     ]),
   );
 }

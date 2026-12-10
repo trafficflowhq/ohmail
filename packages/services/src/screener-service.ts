@@ -45,12 +45,12 @@ import {
   applyReconcileAction, askScreeningQuestion, prepareScreeningQuestion, sendScreeningQuestion, screenerLearnedReason, canonicalDestination, capSuggestion, createLogger,
   DESTINATIONS, effectForDestination, isDecidedDestination, ModelDeclinedError,
   resolveOhboxPolicy, senderCheckAll, senderDomainOf, senderFacts, storedSuggestionReason, SCREENING_AUTH_VERDICTS,
-  asAuthVerdict, ownedSenderName, reasonDetail, screenerAdviceSnapshot, suggestionAdvice,
+  asAuthVerdict, ownedSenderName, recheckScreenerSnapshot, screenerAdviceSnapshot, suggestionAdvice, type ScreeningEvidence,
 } from "@trafficflow/core/mail";
 /* The verdict derivation moved to its own leaf when `materializeScreenerSuggestion` became its
    third reader — one reading for the page, the purchase and the `/sync` entity. */
 import {
-  checkUncheckedById, correspondentsAmong, heldLettersReplyingIntoAccepted, makeDrizzleRepo, readScreeningHeaderFacts, type ThreadAdmissionEvidence,
+  checkUncheckedById, correspondentsAmong, heldLettersReplyingIntoAccepted, makeDrizzleRepo, readScreeningEvidence, type ThreadAdmissionEvidence,
 } from "@trafficflow/core/adapters/drizzle-repo";
 /* `capabilityForKind` — the ONE map from a request kind to the capability its holder must
    advertise (mail 0094). Imported rather than spelled as a constant here so that this door and
@@ -939,14 +939,18 @@ export class ScreenerReadService {
     );
 
     // WHO THESE SENDERS REALLY ARE, over the page the person is reading — see
-    // `senderSignalsByMessage`. Free (no query, no model) and applied to advice that is already
-    // on record, so a suggestion bought before this shipped says why it was wrong here too.
+    // Recheck the letter the advice used, even when a newer message represents the sender.
     const advisedRows = pageRows.flatMap(row => {
       const letter = stored.get(row.fromAddress.toLowerCase())?.letter;
       return letter ? [{ ...letter, markedBrand: row.markedBrand }] : [];
     });
     const evidenceRows = [...pageRows, ...advisedRows];
-    const checked = senderSignalsByMessage(evidenceRows, await conversationsOf(asTx(ctx), ctx.accountId, evidenceRows));
+    const advisedIds = pageRows.flatMap(row => {
+      const advice = stored.get(row.fromAddress.toLowerCase());
+      return advice && !advice.failed ? [advice.letter?.messageId ?? row.messageId] : [];
+    });
+    const evidence = await readScreeningEvidence(asTx(ctx), ctx.accountId, advisedIds);
+    const checked = senderSignalsByMessage(evidenceRows, await conversationsOf(asTx(ctx), ctx.accountId, evidenceRows), evidence);
     const lists = await markCorrespondents(asTx(ctx), ctx.accountId, evidenceRows, checked);
     const alone = await claimsAloneAmong(ctx, pageRows, checked, lists);
     const items = pageRows.map((r) => {
@@ -1920,7 +1924,7 @@ export class ScreenerReadService {
         id: r.id,
         senderReason: r.senderReason,
         snapshot: r.snapshot,
-        ...(r.snapshot || r.messageId === representative.get(sender) ? {} : {
+        ...(r.messageId === representative.get(sender) ? {} : {
           letter: {
             messageId: r.messageId, fromAddress: sender, fromName: r.fromName,
             subject: r.subject, snippet: r.snippet, authVerdict: r.authVerdict, threadId: r.threadId,
@@ -2250,10 +2254,12 @@ export class ScreenerService extends ScreenerReadService {
     // The same check the always-on pass runs, over the senders THIS press named — the pressed
     // path asks the same question about the same mail, so withholding the facts here would leave
     // the defect standing on the path a person pays for.
-    const checked = senderSignalsByMessage([...rep.values()], await conversationsOf(asTx(ctx), ctx.accountId, [...rep.values()]));
-    await markCorrespondents(asTx(ctx), ctx.accountId, [...rep.values()], checked);
-    const headerFacts = await readScreeningHeaderFacts(asTx(ctx), ctx.accountId,
-      [...rep.values()].filter((row) => !stored.has(row.messageId)).map((row) => row.messageId));
+    const representativeRows = [...rep.values()];
+    const evidence = await readScreeningEvidence(asTx(ctx), ctx.accountId, representativeRows.map((row) => row.messageId), {
+      includeWriting: representativeRows.some((row) => !stored.has(row.messageId)),
+    });
+    const checked = senderSignalsByMessage(representativeRows, await conversationsOf(asTx(ctx), ctx.accountId, representativeRows), evidence);
+    await markCorrespondents(asTx(ctx), ctx.accountId, representativeRows, checked);
     const mailboxIds = [...new Set([...rep.values()].map(row => row.mailboxId))];
     const learning = new Map(await Promise.all(mailboxIds.map(async mailboxId => [
       mailboxId, await readScreenerLearning(asTx(ctx), { accountId: ctx.accountId, mailboxId }, ctx.now()),
@@ -2295,7 +2301,7 @@ export class ScreenerService extends ScreenerReadService {
       const facts = senderFacts(checked.get(r.messageId) ?? { senderDomain: "", urgency: false });
       const letter = {
         fromAddress: r.fromAddress, fromName: r.fromName, subject: r.subject, snippet: r.snippet,
-        headerFacts: headerFacts.get(r.messageId),
+        headerFacts: evidence.get(r.messageId)?.headers,
         ...(ohboxBar ? { ohboxBar } : {}),
         ...(facts ? { senderFacts: facts } : {}),
       };
@@ -2908,7 +2914,8 @@ interface ClassifierResultLike {
  * what the caller is looking at: the page a person is reading, or the senders a press named.
  */
 export function senderSignalsByMessage(
-  rows: readonly SenderSignalRow[], conversations: ReadonlyMap<string, ThreadAdmissionEvidence> = new Map(),
+  rows: readonly SenderSignalRow[], conversations: ReadonlyMap<string, ThreadAdmissionEvidence>,
+  screening: ReadonlyMap<string, ScreeningEvidence>,
 ): Map<string, SenderSignals> {
   const signals = senderCheckAll(rows.map((r) => {
     const evidence = conversations.get(r.messageId);
@@ -2921,6 +2928,7 @@ export function senderSignalsByMessage(
       // THIS letter as the gate's thread arm would admit it (owner, 7 Dec 2026); thread membership alone is none.
       acceptedConversation: evidence ? { via: evidence.via } : null,
       conversation: r.threadId,
+      screening: screening.get(r.messageId),
     };
   }));
   return new Map(rows.map((r, i) => [r.messageId, signals[i] as SenderSignals]));
@@ -2951,32 +2959,31 @@ async function representativesWithRetries(
   return new Set(admitted.map((m) => m.id));
 }
 
-/**
- * THE FACTS, APPLIED TO WHAT IS ON RECORD. The worker's pass caps the row it STORES; this caps
- * what is SHOWN, and both call the same `capSuggestion`, so the two can never disagree about a
- * verdict — the cap is idempotent, and running it here is what lets a suggestion bought before
- * this shipped be corrected on the screen the person is looking at rather than re-bought. With no
- * signal the advice object is returned UNTOUCHED, which is nearly every sender.
- */
+/** Recheck stored advice with the same evidence policy as a fresh suggestion. */
 function withSenderCheck(
   advice: StoredAdvice | null, signals: SenderSignals | undefined, ohboxPolicy: OhboxPolicy,
 ): ScreenerItem["aiSuggestion"] {
   if (!advice) return null;
   const { senderReason, snapshot, letter: _, ...shown } = advice;
-  if (snapshot) return shown;
   if (shown.failed || !signals) return shown;
+  if (snapshot) {
+    const reviewed = recheckScreenerSnapshot(snapshot, shown.rationale, signals, senderReason);
+    return {
+      ...reviewed,
+      ...(advice.id ? { id: advice.id } : {}),
+      ...(advice.learnedReason && reviewed.destination === shown.destination ? { learnedReason: advice.learnedReason } : {}),
+    };
+  }
   const proposal = {
     destination: shown.destination, confidence: shown.confidence,
     rationale: shown.rationale, spam: shown.spam,
   };
   const capped = capSuggestion(proposal, signals, senderReason);
-  if (capped === proposal) return shown;
+  if (capped === proposal && !(signals.ownDomainDestination && shown.decision !== "yes")) return shown;
   return {
-    ...suggestionAdvice(capped.destination, capped.spam, capped.rationale, ohboxPolicy),
-    confidence: capped.confidence,
+    ...screenerAdviceSnapshot(capped, signals, ohboxPolicy),
     rationale: capped.rationale,
     ...(advice.id ? { id: advice.id } : {}),
-    ...(capped.reasonCode ? { reasonCode: capped.reasonCode, ...reasonDetail(signals, capped.reasonCode) } : {}),
   };
 }
 
