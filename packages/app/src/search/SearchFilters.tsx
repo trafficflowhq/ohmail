@@ -26,6 +26,8 @@ export function SearchFilters({
   const nameOf = (it: SearchFacetItem): string =>
     it.pick.group === "folder" ? beside.words.placeOfFolder(it.pick.key) : it.label;
   const group = (g: SearchFacetGroup["group"]) => model.facets.find((x) => x.group === g);
+  const tagTitle = useText("tags")("title");
+  const tags = group("tag");
   const from = group("from");
   const folder = group("folder");
   const files = group("refine")?.items[0];
@@ -62,6 +64,9 @@ export function SearchFilters({
         >
           {t("facetAttachment")}
         </Button>
+        {tags ? (
+          <FacetMenu word={tagTitle} title={tagTitle} items={tags.items} nameOf={nameOf} pick={model.pick} />
+        ) : null}
         {more ?? (
           <>
             <Button kind="two" size="s" disabled>
@@ -79,7 +84,7 @@ export function SearchFilters({
 
 function itemKey({ pick }: SearchFacetItem): string {
   if (pick.group === "refine") return "refine";
-  return pick.group === "folder" ? (pick.raw ?? pick.key) : pick.key;
+  return pick.group === "folder" || pick.group === "tag" ? (pick.raw ?? pick.key) : pick.key;
 }
 
 function FacetMenu({

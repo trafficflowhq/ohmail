@@ -22,6 +22,7 @@ import { usePlaceListOwn } from "../place-list/own.js";
 import { useRoomHolds } from "../frame/room.js";
 import { usePlaceLiveArgs } from "../frame/place-live.js";
 import { NONE } from "../host/index.js";
+import { useTagsPreference } from "../tags/preference.js";
 import { useText, useTimeZone } from "../text/index.js";
 import { useCalendarMatches } from "../calendar/mail-search.js";
 import type { SearchBeside } from "./beside.js";
@@ -52,6 +53,7 @@ function useSearchBy(by: SearchBy | (() => Promise<SearchBy>)): SearchBy {
 /** What only this package can read, as the live hook takes it. */
 function useOwn(): SearchLiveOwn {
   const { host, commands, previousProduct, route } = useFrame();
+  const { enabled: tagsEnabled } = useTagsPreference();
   const position = useSearchPosition();
   const rememberedQuery = useSearchQuery();
   /* Back from Calendar to the question it was opened from: the cursor stands on the result it stood on. */
@@ -82,10 +84,23 @@ function useOwn(): SearchLiveOwn {
       zone,
       searchBy,
       junkWire,
+      tagsEnabled,
       readMailboxTotal,
       resumeId,
     }),
-    [t, shortcuts, rememberedQuery, holds, commands, zone, searchBy, junkWire, readMailboxTotal, resumeId],
+    [
+      t,
+      shortcuts,
+      rememberedQuery,
+      holds,
+      commands,
+      zone,
+      searchBy,
+      junkWire,
+      tagsEnabled,
+      readMailboxTotal,
+      resumeId,
+    ],
   );
 }
 

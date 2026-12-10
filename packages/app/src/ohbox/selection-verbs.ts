@@ -11,6 +11,7 @@ import { dayStamp, tomorrowAt } from "@ohmail/app-logic/text/format";
 import type { PanelVerb } from "@ohmail/ui/mail";
 import { useFrame, usePaletteOffers } from "../frame/commands.js";
 import { useResurfaceTime } from "../frame/room.js";
+import { useTagsPreference } from "../tags/preference.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 
 function useResurfacePreview() {
@@ -56,7 +57,8 @@ export function useSelectionVerbs(
 ): PanelVerb[] {
   const preview = useResurfacePreview();
   const { resurfaceAt, date, time } = preview();
-  return [
+  const { enabled: tagsEnabled } = useTagsPreference();
+  const verbs: PanelVerb[] = [
     {
       id: "later",
       label: t("actionLater"),
@@ -117,6 +119,7 @@ export function useSelectionVerbs(
       onPress: () => model.setPickPanel({ kind: "screen" }),
     },
   ];
+  return tagsEnabled ? verbs : verbs.filter(({ id }) => id !== "tag");
 }
 
 /** Each button describes the key for the same operation on the selection. */
