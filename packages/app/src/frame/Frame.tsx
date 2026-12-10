@@ -70,7 +70,7 @@ function useCommands(
   plan: LayoutPlan,
   draft: { current: LinkedDraft | null },
   entered: Feed<EnteredTarget | null>,
-  searchFocus: Feed<number>,
+  searchFocus: FrameInner["searchFocus"],
   report: ReportSlotApi["report"],
 ) {
   const [railOpen, setRailOpen] = useState(false);
@@ -100,7 +100,8 @@ function useCommands(
       if (host.device.address.heldBefore(fragment, () => go(to, how))) return;
       if (next.place !== now.current.place || next.sub !== now.current.sub) beginSwitch(placeSwitchKey(next));
       arrival.moved(now.current, next);
-      if (next.place === "search" && next.open === null) searchFocus.set(searchFocus.read() + 1);
+      if (next.place === "search" && next.open === null && how?.history !== "dismiss-preview")
+        searchFocus.set({ select: how?.selectSearch === true });
       entered.set(how?.entered === true && next.open !== null ? { fragment, letter: next.open } : null);
       if (how?.entered && next.open !== null && fragment === host.device.address.read()) {
         setReaderOpen((count) => count + 1);
