@@ -365,9 +365,18 @@
     font-variant-numeric: tabular-nums;
   }
 
-  :root[data-touch="1"] [data-keep-row-date] .oh-row-when {
+  :root[data-touch="1"] [data-keep-row-date] .oh-row-first > .oh-row-when {
     min-inline-size: max-content;
     white-space: nowrap;
+  }
+
+  .oh-row > .oh-row-when {
+    grid-column: 2;
+    justify-self: end;
+    min-inline-size: 0;
+    text-align: end;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   /* A time that turns every time of the list to its other form: pressed as the address is. */
@@ -768,6 +777,10 @@
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--d-fade) var(--e-std);
+  }
+
+  .oh-row-slot:has(> .oh-row > .oh-row-when) > .oh-row-quick {
+    bottom: var(--s1);
   }
 
   :root[data-touch="1"] .oh-row-quick {

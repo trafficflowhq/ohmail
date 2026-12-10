@@ -301,8 +301,7 @@ function OhboxRowItem({
       }
       subject={subject}
       preview={face.protected ? t("protectedPreview") : face.snippet}
-      when={stamp.when}
-      whenTitle={stamp.title}
+      {...{ when: stamp.when, whenTitle: stamp.title, whenExpanded: stamp.expanded }}
       onWhen={beside.flipTime}
       file={file ?? undefined}
       squaresBelow={look.squaresBelow}

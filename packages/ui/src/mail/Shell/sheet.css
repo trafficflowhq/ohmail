@@ -1,3 +1,5 @@
+@import "./scrollbars.css";
+
 @layer oh {
   :root {
     --oh-sheet-run-start: 0px;
@@ -228,11 +230,16 @@
     --oh-sheet-room: var(--gap);
     --oh-sheet-room-out: calc(-1 * var(--oh-sheet-room));
     --oh-sheet-edge: calc(var(--oh-sheet-room) + var(--ringw));
+    /* Share the room at the outer edge with the classic scrollbar, keeping the card's ring inside. */
+    --oh-sheet-edge-end: max(
+      var(--ringw),
+      calc(var(--oh-sheet-edge) - var(--oh-stream-scrollbar-gutter, 0px))
+    );
     --oh-sheet-corner: var(--r-sheet);
     --oh-sheet-dim-mask: linear-gradient(var(--ink), var(--ink));
 
     margin-inline: var(--oh-sheet-room-out);
-    padding-inline: var(--oh-sheet-edge);
+    padding-inline: var(--oh-sheet-edge) var(--oh-sheet-edge-end);
   }
 
   :root:not([data-device="phone"])

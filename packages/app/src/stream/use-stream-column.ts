@@ -51,15 +51,27 @@ export function useStreamViewport(model: StreamModel, phone: boolean) {
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
     const node = column.current;
-    if (!model.scroller || !node) return;
+    const scroller = model.scroller;
+    if (!scroller || !node) return;
+    const measureGutter = () => {
+      if (!phone) {
+        // Both dimensions are in layout pixels, including when the interface is zoomed.
+        const gutter = scroller.offsetWidth - scroller.clientWidth;
+        scroller.style.setProperty("--oh-stream-scrollbar-gutter", `${gutter}px`);
+      }
+    };
+    measureGutter();
     setWidth(node.offsetWidth);
     if (typeof ResizeObserver !== "function") return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setWidth(entry.contentRect.width);
+    const observer = new ResizeObserver((entries) => {
+      measureGutter();
+      const card = entries.find((entry) => entry.target === node);
+      if (card) setWidth(card.contentRect.width);
     });
     observer.observe(node);
+    if (!phone) observer.observe(scroller);
     return () => observer.disconnect();
-  }, [model.scroller]);
+  }, [model.scroller, phone]);
   const { attach: attachScroller } = model;
   const attach = useCallback(
     (node: HTMLDivElement | null) => {

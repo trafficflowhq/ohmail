@@ -84,10 +84,10 @@ export interface RowProps {
   preview?: string;
   /** Let a long preview wrap instead of using the list's one-line ellipsis. */
   previewWrap?: boolean;
-  /** When it arrived, as it is printed. */
+  /** The printed date and the other form shown on hover. */
   when?: string;
-  /** What a pointer reads on the time: the same instant in the form not on screen. */
   whenTitle?: string;
+  whenExpanded?: boolean;
   /** A press on the time: the list turns every time to its other form. The row does not open. */
   onWhen?: () => void;
   /** An amount in place of the time. */

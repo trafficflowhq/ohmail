@@ -1,3 +1,5 @@
+@import "./scrollbars.css";
+
 /* The frame: placement only, from the design's tokens. Unlayered, so it wins over the kit's layer on its own nodes. */
 .fr-root {
   --fr-rail: var(--rail);
@@ -144,6 +146,10 @@
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+}
+
+:root[data-device="desktop"] .fr-list {
+  container: mail-list / inline-size;
 }
 
 /* One column: the reading column stands over the list, which keeps its place under it. */
