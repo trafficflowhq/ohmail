@@ -116,6 +116,27 @@ describe("the window as the frame's window", () => {
     expect(facts.read().width).toBe(390);
     stop();
   });
+
+  it("hears text size changes without waiting for the browser window to resize", async () => {
+    const root = document.documentElement;
+    const facts = browserWindowFacts(window);
+    const heard = vi.fn();
+    const stop = facts.subscribe(heard);
+    try {
+      root.style.setProperty("--ui-zoom", "1.5");
+      await vi.waitFor(() => expect(heard).toHaveBeenCalledOnce());
+      expect(facts.read()).toMatchObject({ width: window.innerWidth, layoutWidth: window.innerWidth / 1.5 });
+      root.style.color = "inherit";
+      await Promise.resolve();
+      expect(heard).toHaveBeenCalledOnce();
+      root.style.removeProperty("--ui-zoom");
+      await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(2));
+    } finally {
+      stop();
+      root.style.removeProperty("--ui-zoom");
+      root.style.removeProperty("color");
+    }
+  });
 });
 
 describe("the window with its fold", () => {

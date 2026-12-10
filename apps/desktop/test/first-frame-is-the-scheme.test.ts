@@ -163,7 +163,9 @@ describe("the window's stamp says the frame's scheme, device and pointer", () =>
     { width: 390, coarse: true, device: "phone" }, { width: 669, coarse: true, device: "phone" },
     { width: 699, coarse: false, device: "phone" }, { width: 700, coarse: false, device: "fold" },
     { width: 719, coarse: true, device: "fold" },
-    { width: 841, coarse: true, device: "fold" }, { width: 1440, coarse: false, device: "desktop" },
+    { width: 840, coarse: false, device: "fold" }, { width: 841, coarse: true, device: "fold" },
+    { width: 1024, coarse: false, device: "fold" }, { width: 1025, coarse: false, device: "desktop" },
+    { width: 1440, coarse: false, device: "desktop" },
   ] as const;
   for (const w of WINDOWS) {
     for (const dark of [false, true]) {

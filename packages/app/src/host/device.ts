@@ -97,6 +97,8 @@ export type Posture = "flat" | "book";
 /** The window the app stands in, as the frame lays itself out by it. */
 export interface WindowFacts {
   readonly width: number;
+  /** The available layout width when CSS text zoom differs from the viewport width. */
+  readonly layoutWidth?: number;
   readonly height: number;
   readonly pointer: Pointer;
   readonly posture: Posture;

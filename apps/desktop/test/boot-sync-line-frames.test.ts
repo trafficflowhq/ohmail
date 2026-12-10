@@ -2,7 +2,14 @@ import { createRequire } from "node:module";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { entryPageOf } from "../../../packages/app/test/support/browser-page.js";
+import { clearTestCatalogue, installTestCatalogue } from "../../../test/support/web-catalogues.js";
+import { DoorChooser } from "../src/DoorChooser.js";
+import { GateNotice } from "../src/GateNotice.js";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { splitUserValue } from "@ohmail/app-logic/lists/column-store";
 
 /** The startup status and columns are measured in the browser across the switch from quiet to shaped. */
@@ -143,3 +150,40 @@ it.each(["light", "dark"] as const)("keeps the mail sheet painted throughout the
     await w.close();
   }
 }, 30_000);
+
+it.each([
+  [1440, 900],
+  [640, 400],
+])("draws and scrolls the desktop gate at %i by %i", async (width, height) => {
+  const page = await browser!.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+  onTestFinished(() => page.close());
+  onTestFinished(clearTestCatalogue);
+  for (const surface of ["chooser", "notice"] as const) {
+    const html = renderToStaticMarkup(createElement(
+      DesktopTestLocale,
+      { messages: installTestCatalogue("en") },
+      surface === "chooser"
+        ? createElement(DoorChooser, { onEntered: () => undefined })
+        : createElement(GateNotice, { reason: "The mailbox could not open." }),
+    ));
+    await page.setContent(
+      entryPageOf({
+        inner: `<div class="oh-root">${html}</div>`,
+        root: 'data-scheme="light"',
+      }),
+    );
+    const folder = process.env.OHMAIL_LAYOUT_CAPTURES;
+    if (folder) await page.screenshot({ path: resolve(folder, `gate-${surface}-${width}.png`) });
+    const card = page.locator(".gate-card");
+    expect
+      .soft(await card.evaluate((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius)))
+      .toBeLessThan(36);
+    const top = await card.boundingBox();
+    expect.soft(top?.y).toBeGreaterThanOrEqual(0);
+    if (height === 400) {
+      const last = card.locator(":scope > :last-child");
+      await last.scrollIntoViewIfNeeded();
+      expect.soft(await last.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(height);
+    }
+  }
+});

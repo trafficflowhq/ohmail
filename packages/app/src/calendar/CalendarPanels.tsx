@@ -37,7 +37,11 @@ export function CalendarPanels({
   }
   if (!agendaPanel.visible || where.place === "agenda") return null;
   return (
-    <div className="cal-body-panel" data-compact-agenda={agendaPanel.compact || undefined}>
+    <div
+      className="cal-body-panel"
+      data-agenda-panel=""
+      data-compact-agenda={agendaPanel.compact || undefined}
+    >
       <AgendaView
         input={input}
         acts={acts}

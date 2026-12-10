@@ -43,10 +43,8 @@
   .oh-tg-heads {
     flex: none;
     align-items: center;
-    height: var(--dayhead);
-  }
-  :root[data-device="phone"] .oh-tg-heads {
-    display: none;
+    min-height: var(--dayhead);
+    container: oh-tg-heads / inline-size;
   }
   .oh-tg-day {
     --oh-tg-day-out: 0 6px 0 2px;
@@ -54,14 +52,20 @@
     --oh-tg-day-gap: 6px;
     display: flex;
     align-items: center;
-    gap: var(--oh-tg-day-gap);
+    flex-wrap: wrap;
+    column-gap: var(--oh-tg-day-gap);
     min-width: 0;
-    height: var(--h-s);
+    min-height: var(--h-s);
     margin: var(--oh-tg-day-out);
     padding: var(--oh-tg-day-pad);
     border-radius: var(--r-pill);
     text-align: left;
     transition: background-color var(--d-fade) var(--e-std);
+  }
+  :root[data-device="phone"] .oh-tg-day {
+    --oh-tg-day-out: 0;
+    --oh-tg-day-pad: 0 var(--s1);
+    --oh-tg-day-gap: var(--s1);
   }
   .oh-tg-day:hover {
     background: var(--hover);
@@ -70,6 +74,8 @@
     border-radius: var(--r-pill);
   }
   .oh-tg-wd {
+    min-width: 0;
+    overflow-wrap: anywhere;
     color: var(--ink2);
     font-size: var(--t-meta);
     font-weight: var(--w-mid);
@@ -105,6 +111,20 @@
     --oh-tg-day-out: 0 2px;
     --oh-tg-day-pad: 0 4px;
     --oh-tg-day-gap: 4px;
+  }
+
+  @container oh-tg-heads (width < 550px) {
+    .oh-tg-day {
+      justify-content: center;
+      padding-block: var(--s1);
+    }
+    .oh-tg-wd {
+      flex-basis: 100%;
+      text-align: center;
+    }
+    .oh-tg-dn {
+      margin-inline: 0;
+    }
   }
 
   /* The hours: what scrolls. */
@@ -160,7 +180,7 @@
   :root[data-device="fold"] .oh-tg-hr {
     --oh-tg-hr-in: 6px;
   }
-  /* The time of now, in place of the hour it is nearest to. */
+  /* The current time takes the place of any hour label it would cover. */
   .oh-tg-hr[data-now] {
     --oh-tg-now-pad: 2px 0 2px 4px;
     --oh-tg-now-z: 1;

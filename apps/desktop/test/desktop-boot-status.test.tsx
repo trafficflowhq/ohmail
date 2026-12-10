@@ -74,10 +74,12 @@ afterEach(async () => {
   delete host.__TAURI_INTERNALS__;
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("where the boot line stands", () => {
   it("the opening state has no centred card — the words are the sync line's shape, over the rail", async () => {
+    vi.stubGlobal("innerWidth", 1440);
     shell(STARTING);
     await render();
 

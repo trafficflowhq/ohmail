@@ -2,6 +2,7 @@
  * THE BROWSER'S WINDOW, AS A SIGNAL: what a browser shell hands the frame as `device.window`. The frame never reads
  * `window` itself; a shell that is not a browser answers the key its own way.
  */
+import { cssViewport } from "@ohmail/app-logic/geometry";
 import type { Pointer, WindowFacts } from "../device.js";
 import type { Signal } from "../signals.js";
 
@@ -10,8 +11,11 @@ const STILL = "(prefers-reduced-motion: reduce)";
 
 function factsOf(win: Window): WindowFacts {
   const pointer: Pointer = win.matchMedia?.(COARSE).matches ? "coarse" : "fine";
+  const width = win.innerWidth;
+  const layoutWidth = cssViewport(win).width;
   return {
-    width: win.innerWidth,
+    width,
+    ...(layoutWidth === width ? {} : { layoutWidth }),
     height: win.innerHeight,
     pointer,
     posture: "flat",
@@ -21,6 +25,7 @@ function factsOf(win: Window): WindowFacts {
 
 const same = (a: WindowFacts, b: WindowFacts): boolean =>
   a.width === b.width &&
+  a.layoutWidth === b.layoutWidth &&
   a.height === b.height &&
   a.pointer === b.pointer &&
   a.posture === b.posture &&
@@ -37,10 +42,23 @@ export function browserWindowFacts(win: Window): Signal<WindowFacts> {
     },
     subscribe(changed) {
       const queries = [COARSE, STILL].map((q) => win.matchMedia?.(q)).filter((q): q is MediaQueryList => !!q);
-      win.addEventListener("resize", changed);
+      let layoutWidth = cssViewport(win).width;
+      const refresh = () => {
+        layoutWidth = cssViewport(win).width;
+        changed();
+      };
+      const watch = win.document.defaultView?.MutationObserver;
+      const observer =
+        watch &&
+        new watch(() => {
+          if (cssViewport(win).width !== layoutWidth) refresh();
+        });
+      observer?.observe(win.document.documentElement, { attributes: true, attributeFilter: ["style"] });
+      win.addEventListener("resize", refresh);
       for (const q of queries) q.addEventListener("change", changed);
       return () => {
-        win.removeEventListener("resize", changed);
+        observer?.disconnect();
+        win.removeEventListener("resize", refresh);
         for (const q of queries) q.removeEventListener("change", changed);
       };
     },

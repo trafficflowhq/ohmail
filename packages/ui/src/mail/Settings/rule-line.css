@@ -1,7 +1,6 @@
 /* A rule is its sentence: the circle, who and where their mail goes, under it where the rule came from, at the end its word. */
 @layer oh {
   .oh-ruleline {
-    --oh-ruleline-pull: calc(var(--cap-q) * -1);
     --oh-ruleline-between: 2px 0;
 
     display: grid;
@@ -44,9 +43,10 @@
     font-weight: var(--w-bold);
   }
 
-  .oh-ruleline-goes,
   .oh-ruleline-goes .oh-slot {
-    white-space: nowrap;
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .oh-ruleline-origin {
@@ -58,7 +58,6 @@
   .oh-ruleline-act {
     display: flex;
     align-items: center;
-    margin-right: var(--oh-ruleline-pull);
     color: var(--ink);
     font-variant-numeric: tabular-nums;
   }
@@ -72,11 +71,5 @@
   :root[data-touch="1"] .oh-ruleline-goes {
     padding: var(--oh-ruleline-between);
     white-space: normal;
-  }
-
-  /* A place with a long name folds inside the sentence's column: it never pushes the line out of a narrow window. */
-  :root[data-touch="1"] .oh-ruleline-goes .oh-slot {
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 }

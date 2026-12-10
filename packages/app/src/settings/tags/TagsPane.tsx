@@ -87,7 +87,13 @@ export function TagsPane({ model, at }: TagsPaneProps) {
                 >
                   {t("tagRename")}
                 </Button>
-                <Button kind="quiet" size="s" opens="dialog" onPress={() => setAsking(tag)}>
+                <Button
+                  kind="quiet"
+                  size="s"
+                  opens="dialog"
+                  disabled={editing !== null}
+                  onPress={() => setAsking(tag)}
+                >
                   {t("tagDelete")}
                 </Button>
               </>

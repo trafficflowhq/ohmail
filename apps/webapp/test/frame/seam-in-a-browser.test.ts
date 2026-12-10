@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 import { screen, within } from "@testing-library/react";
 import type { EngineMessage } from "@ohmail/wire";
 import { chromium, pageOf } from "../../../../packages/app/test/support/browser-page.js";
+import { narrowSurfaceCases } from "./narrow-surfaces.cases.js";
 import { message, mountMailFrame, unmountAll } from "../_registered-mail-frame.js";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
@@ -140,3 +141,5 @@ it("shows mailbox counts after a pointer click and reveals the number keys on ke
     await page.close();
   }
 });
+
+narrowSurfaceCases(() => browser!);

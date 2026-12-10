@@ -94,6 +94,7 @@ export interface LayoutPlan {
   readonly pointer: Pointer;
   readonly device: "desktop" | "fold" | "phone";
   readonly pose: "land" | null;
+  readonly book?: true;
   readonly rail: "words" | "icons" | "dock";
   readonly columns: 1 | 2;
   readonly handles: boolean;
