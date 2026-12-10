@@ -1,9 +1,7 @@
 /** @vitest-environment jsdom */
 /**
- * SEARCH TAKES THE KEYS EVERY TIME IT IS CHOSEN (finding two hundred sixteen): on a phone the dock's More drawer
- * holds the places the foot does not show, and Search can be chosen from it as often as one likes. The first choice
- * draws the field and puts the keys in it; a later one finds the field already standing, and its words stay. Those
- * words are the person's next question, so every choice asks for the keys again.
+ * On a phone the first choice from More draws Search without bringing up the keyboard.
+ * Choosing Search again while it is already open returns focus to the existing query.
  */
 import { act, fireEvent, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
@@ -32,7 +30,9 @@ it("choosing Search again in the phone's More drawer puts the keys back in the f
   };
 
   await chooseSearch();
-  await waitFor(() => document.activeElement === field(), "Search's field takes the keys");
+  await waitFor(() => field() !== null, "Search opens");
+  expect(document.activeElement).not.toBe(field());
+  field()!.focus();
   await act(async () => {
     fireEvent.change(field()!, { target: { value: "Cypress" } });
   });

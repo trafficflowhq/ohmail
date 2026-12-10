@@ -33,7 +33,7 @@ export interface NoticeProps {
   /** Draw a waiting line and put the count below the title. */
   progress?: boolean;
   /** Use the compact notice layout for a short status and its actions. */
-  compact?: boolean;
+  compact?: boolean | "inline";
   /** A download meter. Null lets it run without a known total. */
   progressPercent?: number | null;
   /** At most one line of detail or a progress count. */

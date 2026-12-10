@@ -1698,6 +1698,21 @@ describe("the built page in a browser", () => {
     }
   }, 120_000);
 
+  it("first entry to Search through More on the built phone waits for a tap on the field", async () => {
+    const { page, close } = await drawn({ ...CONFIG, language: "en", os: "ios" }, [], undefined, { width: 402, height: 874 });
+    try {
+      await page.getByRole("navigation", { name: "Places" }).getByRole("button", { name: /^More/ }).tap();
+      await page.locator(".fr-railsheet").getByRole("button", { name: /^Search/ }).tap();
+      const field = page.getByRole("textbox", { name: "Search", exact: true });
+      await field.waitFor();
+      expect(await field.evaluate((el) => el === document.activeElement)).toBe(false);
+      await field.tap();
+      expect(await field.evaluate((el) => el === document.activeElement)).toBe(true);
+    } finally {
+      await close();
+    }
+  }, 120_000);
+
   for (const [language, places] of [["en", "Places"], ["de", "Orte"]] as const) {
     it(`draws the frame in its ${language} words, says it drew, and asks nothing of any address`, async () => {
       const { page, left, outside, close } = await drawn({ ...CONFIG, language });

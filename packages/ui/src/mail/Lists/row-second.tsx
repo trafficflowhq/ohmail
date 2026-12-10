@@ -12,6 +12,7 @@ export function RowSecond({
   entry,
   tick,
   place,
+  senderLayout,
   id,
 }: RowProps & { id?: string }) {
   const besidePreview = squaresBelow && squares;
@@ -22,7 +23,7 @@ export function RowSecond({
     </span>
   ) : null;
   return (
-    <span className="oh-row-second" id={id} data-place={place ? "" : undefined}>
+    <span className="oh-row-second" id={id} data-place={place && !senderLayout ? "" : undefined}>
       {subject === "" ? null : <span className="oh-row-subject">{subject}</span>}
       {besidePreview ? (
         <span className="oh-row-thread-preview">
@@ -35,7 +36,7 @@ export function RowSecond({
           {snippet}
         </>
       )}
-      {place ? <RowPlaceFace place={place} room /> : null}
+      {place && !senderLayout ? <RowPlaceFace place={place} room /> : null}
     </span>
   );
 }

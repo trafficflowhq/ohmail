@@ -33,13 +33,13 @@ import { noticesNative } from "../notices/notices-native";
 import { useWake } from "../state/wake";
 import { answerWakePane, wakePaneState } from "./wake-pane";
 import { usePageGround } from "./page-ground";
-import { usePosture } from "../ui/posture";
 import { nativePosture } from "../ui/posture/posture-native";
+import { foldReading, pageKeyboardHeight, watchFolds } from "./glass-facts";
 import { buildCommit } from "../build-info";
 import { appBuildNumber, appRelease } from "../net/app-release";
 import { BridgeHost } from "./bridge-host";
 import { askDoorAt } from "./door-at";
-import type { FoldReading, NoticePermission, SafeInsets, ShellConfig } from "./bridge-kinds";
+import type { NoticePermission, SafeInsets, ShellConfig } from "./bridge-kinds";
 import { HttpDoor } from "./http-door";
 import { saveAttachment } from "./file-save";
 import { nativeFileSave, nativeFileShow } from "./file-save-native";
@@ -75,7 +75,7 @@ const sha256Base64 = (text: string) =>
 /** Whether the other app is here, as native reads it now; a build without the switch module offers none. */
 const otherOf = (native: SwitchNative | null) => (native === null ? "absent" : native.otherState());
 
-export function ShellScreen({ session }: { session: ShellSession }) {
+export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?: number }) {
   const native = shellNative();
   /* The page's own ground: what stands until the page has drawn. */
   const canvas = usePageGround();
@@ -104,7 +104,10 @@ export function ShellScreen({ session }: { session: ShellSession }) {
   const view = useRef<ShellViewHandle | null>(null);
   const lastPlace = useRef<string | null>(null);
   const insets = useSafeAreaInsets();
-  const posture = usePosture();
+  const topInset = useRef(top);
+  topInset.current = top;
+  const edges = useRef(insets);
+  edges.current = insets;
   const keyboard = useRef(0);
   const oldCopy = useRef<"present" | "absent">("absent");
 
@@ -170,9 +173,9 @@ export function ShellScreen({ session }: { session: ShellSession }) {
       notifications: permission.current,
       notices: noticeKindsHere({ platform: Platform.OS, app: APP.app, native: notices }),
       facts: {
-        posture: foldReading(),
-        insets: pageInsets(insets),
-        keyboard: { height: keyboard.current },
+        posture: foldReading(nativePosture(), topInset.current),
+        insets: pageInsets(edges.current),
+        keyboard: { height: pageKeyboardHeight(Platform.OS, keyboard.current, edges.current.bottom) },
         online: networkNow() !== "offline",
       },
     };
@@ -385,13 +388,16 @@ export function ShellScreen({ session }: { session: ShellSession }) {
   useEffect(() => {
     host.send({ type: "insets", insets: pageInsets(insets) });
   }, [host, insets.top, insets.right, insets.bottom, insets.left]);
+  useEffect(() => watchFolds(nativePosture(), (reading) => host.send({ type: "posture", reading }), top), [host, top]);
   useEffect(() => {
-    host.send({ type: "posture", reading: foldReading() });
-  }, [host, posture.hasFold, posture.fold]);
+    if (keyboard.current > 0) {
+      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(Platform.OS, keyboard.current, insets.bottom) } });
+    }
+  }, [host, insets.bottom]);
   useEffect(() => {
     const shown = Keyboard.addListener("keyboardDidShow", (e) => {
       keyboard.current = e.endCoordinates.height;
-      host.send({ type: "keyboard", reading: { height: keyboard.current } });
+      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(Platform.OS, keyboard.current, edges.current.bottom) } });
     });
     const hidden = Keyboard.addListener("keyboardDidHide", () => {
       keyboard.current = 0;
@@ -457,12 +463,6 @@ export function ShellScreen({ session }: { session: ShellSession }) {
 /** The edges the page pads itself by: the route pads the top (the status bar) natively. */
 function pageInsets(i: SafeInsets): SafeInsets {
   return { top: 0, right: i.right, bottom: i.bottom, left: i.left };
-}
-
-/** The folds as the platform states them now, in the window's coordinates. */
-function foldReading(): FoldReading {
-  const p = nativePosture();
-  return { folds: p?.getFolds() ?? [], hasFold: p?.getHasFold() ?? false };
 }
 
 function hostOf(origin: string): string {

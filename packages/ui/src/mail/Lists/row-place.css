@@ -73,6 +73,69 @@
     border-radius: var(--r-pill);
   }
 
+  [data-sender-layout] > .oh-row-first {
+    display: grid;
+    grid-row: 1;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--oh-row-between);
+  }
+
+  .oh-row-sender-line {
+    display: flex;
+    align-items: center;
+    gap: var(--s1);
+    min-width: 0;
+    min-height: var(--row-l1);
+  }
+
+  .oh-row-sender-line .oh-row-contact-name:focus-visible {
+    outline-offset: calc(-1 * var(--oh-focus));
+  }
+
+  .oh-row-sender-line > .oh-row-place {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+  }
+
+  :root[data-touch="1"] [data-sender-layout] > .oh-row-second {
+    grid-row: 2;
+    display: flex;
+    gap: var(--s1);
+  }
+
+  [data-sender-layout] > .oh-row-second > .oh-row-subject {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .oh-row-sender-address {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .oh-row-sender-address > .oh-row-address {
+    display: block;
+    max-inline-size: 100%;
+    margin-inline-start: 0;
+  }
+
+  .oh-row-sender-address > .oh-row-address:not([data-domain])::before {
+    display: none;
+  }
+
+  .oh-row-sender-address > .oh-row-address:not([data-domain]) > .oh-row-address-words {
+    display: block;
+    margin-inline-start: 0;
+    max-width: 100%;
+  }
+
+  :root:not([data-device="phone"]) .oh-row-sender-address .oh-address-domain {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
   /* A suggestion: the word in the ink on the quiet chip, its dot hot. */
   .oh-row-place-word[data-kind="fill"]::before {
     --oh-row-place-dot-size: 7px;

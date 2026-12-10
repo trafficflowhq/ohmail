@@ -1,3 +1,4 @@
+import { postureWindow } from "@ohmail/app/host/browser";
 import type { MailWidgetRecord } from "../../src/calendar/mail-widget-record";
 /**
  * THE SHELL'S PAGE: the phone's web view runs this, from the app's own files. `boot` comes first: it
@@ -144,6 +145,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     }).catch(() => undefined);
   });
   const signals = phoneSignals(bridge, config.facts, () => unsentDraftsOf(engine.read()).length, frame.address);
+  const glassFrame = { ...frame, window: postureWindow(frame.window, signals.posture) };
   const transport = config.app === "ohcal" ? engine.calendarTransport() : null;
   const setup = transport && engine.calendarSetupTransport();
   const calendar = transport ? calendarPortOf({
@@ -224,12 +226,12 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
     } : {}),
     signOut: async () => { await bridge.request("act", { act: "signOut" }); },
     frame: frame.calendar !== NONE ? {
-      ...frame,
+      ...glassFrame,
       calendar: {
         ...frame.calendar, CompanionSwitch: companionSwitch(other, config.os),
         writeGuests: async (to, subject) => { await bridge.request("act", { act: "calendar.guests", to, subject }); },
       },
-    } : frame,
+    } : glassFrame,
     calendar,
     notifications: {
       permission: () => permission,

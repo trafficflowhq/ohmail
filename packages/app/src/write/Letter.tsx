@@ -65,11 +65,11 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
   const going = useComposeSending(w);
   const locked = w.composeLocked !== null || going || w.detachingCompose === true;
   const { files, forwarded, notKept } = useLetterFiles(locked);
-  const { sheet, first } = useComposeFocus(keysHere, w.compose, t, plan.device === "phone");
+  const focusFirst = keysHere && plan.pointer !== "coarse";
+  const { sheet, first } = useComposeFocus(focusFirst, w.compose, t, plan.device === "phone");
   const detach = useDetachCompose(w, keysHere, files.model.attaching.length > 0, sheet);
   const fromLine = useComposeFromLine(w, locked);
   const [laterAnchor, setLaterAnchor] = useState<HTMLElement | null>(null);
-  const laterOpen = laterAnchor !== null;
   const { mayGo, long, empty, went, pressable, signature, then } = useLetterSend(
     files.model.attaching.length > 0 || Boolean(w.composeForwardSelection),
     sheet,
@@ -83,7 +83,7 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
   const placeholder = draft?.control ? t("draft.placeholder") : t("placeholder");
   useLetterKeys(
     keysHere,
-    pressable && !previewing && !laterOpen,
+    pressable && !previewing && laterAnchor === null,
     () => then("send"),
     () => then("leave"),
   );
@@ -113,7 +113,7 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
             onSend={() => {
               if (!modalIsOpen()) then("send");
             }}
-            later={{ open: laterOpen, onPress: setLaterAnchor }}
+            later={{ open: laterAnchor !== null, onPress: setLaterAnchor }}
             discardReason={went.discardReason}
             onDiscard={w.discardCompose}
             detach={detach}
@@ -158,9 +158,9 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
           <LetterText
             placeholder={placeholder}
             editable={!locked && !drafting}
-            focusAtMount={keysHere && first === "text"}
+            focusAtMount={focusFirst && first === "text"}
             onSendKey={() => {
-              if (pressable && !previewing && !laterOpen && !modalIsOpen()) then("send");
+              if (pressable && !previewing && laterAnchor === null && !modalIsOpen()) then("send");
             }}
             onLeaveKey={() => then("leave")}
             onHandle={setHandle}

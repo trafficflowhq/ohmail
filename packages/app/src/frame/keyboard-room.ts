@@ -1,0 +1,64 @@
+import type { KeyboardReading, Signal } from "../host/signals.js";
+
+const MIN_KEYBOARD = 100;
+
+/** The part of the frame still under the keys after the browser has resized its own view. */
+export function watchKeyboardRoom(root: HTMLElement, keyboard: Signal<KeyboardReading | null>): () => void {
+  const doc = root.ownerDocument;
+  const win = doc.defaultView;
+  if (!win) return () => undefined;
+
+  const viewport = win.visualViewport;
+  let width = win.innerWidth;
+  let height = win.innerHeight;
+  let resized = false;
+  let frame = 0;
+  const clear = () => {
+    root.removeAttribute("data-keys-up");
+    root.style.removeProperty("--fr-keyboard-cover");
+  };
+  const measure = () => {
+    frame = 0;
+    const native = keyboard.read()?.height ?? 0;
+    const layout = win.innerHeight;
+    if (width !== win.innerWidth) {
+      width = win.innerWidth;
+      height = layout;
+    }
+    const visual = viewport?.height ?? layout;
+    const cover = Math.max(0, layout - visual - (viewport?.offsetTop ?? 0));
+    const active = doc.activeElement;
+    const editing = active?.matches(
+      "input:not([readonly]), textarea:not([readonly]), [contenteditable=true]",
+    );
+    if (native === 0) resized = false;
+    if (native > 0 && height - layout > MIN_KEYBOARD) resized = true;
+    if (!editing && native === 0) height = layout;
+    if ((viewport?.scale ?? 1) !== 1 || (!native && !(editing && cover > MIN_KEYBOARD))) {
+      clear();
+      return;
+    }
+    root.setAttribute("data-keys-up", "");
+    root.style.setProperty("--fr-keyboard-cover", `${cover > MIN_KEYBOARD || resized ? cover : native}px`);
+  };
+  const schedule = () => {
+    if (!frame) frame = win.requestAnimationFrame(measure);
+  };
+  const stop = keyboard.subscribe(schedule);
+  win.addEventListener("resize", schedule);
+  viewport?.addEventListener("resize", schedule);
+  viewport?.addEventListener("scroll", schedule);
+  doc.addEventListener("focusin", schedule);
+  doc.addEventListener("focusout", schedule);
+  measure();
+  return () => {
+    if (frame) win.cancelAnimationFrame(frame);
+    stop();
+    win.removeEventListener("resize", schedule);
+    viewport?.removeEventListener("resize", schedule);
+    viewport?.removeEventListener("scroll", schedule);
+    doc.removeEventListener("focusin", schedule);
+    doc.removeEventListener("focusout", schedule);
+    clear();
+  };
+}

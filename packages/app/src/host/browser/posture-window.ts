@@ -18,7 +18,8 @@ export function postureWindow(
   return {
     read() {
       const facts = window.read();
-      const word: Posture = foldLineOf(facts, posture.read().folds) ? "book" : "flat";
+      const word: Posture =
+        foldLineOf(facts, posture.read().folds)?.orientation === "vertical" ? "book" : "flat";
       const next: WindowFacts = word === facts.posture ? facts : { ...facts, posture: word };
       /* One object while nothing moved: the frame lays itself out again only on a change. */
       if (held === null || !same(held, next)) held = next;
@@ -42,3 +43,59 @@ const same = (a: WindowFacts, b: WindowFacts): boolean =>
   a.pointer === b.pointer &&
   a.posture === b.posture &&
   a.reducedMotion === b.reducedMotion;
+
+type SegmentedWindow = Window & {
+  readonly viewport?: { readonly segments?: readonly DOMRectReadOnly[] };
+  readonly navigator: Navigator & { readonly devicePosture?: EventTarget };
+};
+
+/** Web browsers expose pane bounds when they can measure a physical fold. */
+export function browserPosture(win: Window): Signal<FoldReading> | None {
+  const browser: SegmentedWindow = win;
+  if (!browser.viewport && !browser.navigator.devicePosture) return NONE;
+  let previous = "";
+  let reading: FoldReading = { folds: [], hasFold: false };
+  return {
+    read() {
+      const panes = browser.viewport?.segments;
+      const first = panes?.[0];
+      const second = panes?.[1];
+      const key =
+        first && second && panes?.length === 2
+          ? [first.right, first.bottom, second.left, second.top, second.right, second.bottom].join(",")
+          : "";
+      if (key === previous) return reading;
+      previous = key;
+      if (!key || !first || !second) {
+        reading = { folds: [], hasFold: false };
+        return reading;
+      }
+      const vertical = first.right <= second.left;
+      const bounds = vertical
+        ? { x: first.right, y: 0, w: second.left - first.right, h: second.bottom }
+        : { x: 0, y: first.bottom, w: second.right, h: second.top - first.bottom };
+      const gap = vertical ? bounds.w : bounds.h;
+      reading = {
+        hasFold: true,
+        folds: [
+          {
+            bounds,
+            orientation: vertical ? "vertical" : "horizontal",
+            state: "half",
+            occlusion: gap > 0 ? "full" : "none",
+          },
+        ],
+      };
+      return reading;
+    },
+    subscribe(changed) {
+      const posture = browser.navigator.devicePosture;
+      browser.addEventListener("resize", changed);
+      posture?.addEventListener("change", changed);
+      return () => {
+        browser.removeEventListener("resize", changed);
+        posture?.removeEventListener("change", changed);
+      };
+    },
+  };
+}

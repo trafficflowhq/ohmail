@@ -3,5 +3,5 @@ export { fragmentAddress } from "./address.js";
 export { browserClipboard } from "./clipboard.js";
 export { browserLinkOut } from "./link-out.js";
 export { browserWindowFacts } from "./window-facts.js";
-export { postureWindow } from "./posture-window.js";
+export { browserPosture, postureWindow } from "./posture-window.js";
 export { usePdfLook } from "./pdf-look.js";
