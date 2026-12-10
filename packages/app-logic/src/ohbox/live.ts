@@ -140,6 +140,7 @@ function useOhboxKeys(
   model: OhboxListModel,
   act: ListVerbs["onMessageAction"],
   replacing: boolean,
+  tagsEnabled: boolean,
 ): void {
   const engine = useEngine();
   const cursorRow = args.plan.columns === 1 && args.route.open === null;
@@ -153,7 +154,7 @@ function useOhboxKeys(
     replacing
       ? []
       : [
-          ...model.keys.filter((binding) => !readerFocused || binding.chord !== "t"),
+          ...model.keys.filter((binding) => binding.chord !== "t" || (tagsEnabled && !readerFocused)),
           ...(cursorRow
             ? cursorRowKeys({
                 t: own.shortcuts,
@@ -208,16 +209,40 @@ function useOhboxPlacer(
   }, "view");
 }
 
+/** Keep the engine's read hold aligned with the reader and Undo. */
+function useOhboxReadHold(engine: ReturnType<typeof useEngine>) {
+  return {
+    onHoldRow: useStableCallback((id: string | null) => {
+      if (id === null) engine.releaseOpenRow();
+      else engine.holdOpenRow(id);
+    }),
+    onRestoreHold: useStableCallback((id: string) => engine.restoreOpenRow(id)),
+  };
+}
+
+/** The list's callbacks into the frame and the scoped display preferences. */
+function useOhboxListCallbacks({ commands, plan, scope }: PlaceLiveArgs, own: OhboxLiveOwn) {
+  return {
+    onDoorbell: useStableCallback(() => commands.go({ place: "screener" })),
+    onAddTag: useStableCallback((id: string, anchor: HTMLElement | null, point?: TagMenuPoint) =>
+      own.pickTags([id], anchor, point),
+    ),
+    columnHidden: useStableCallback(() => plan.columns === 1),
+    afterVerb: useStableCallback(() => readAfterVerb(scope)),
+  };
+}
+
 export function useOhboxLive(
   args: PlaceLiveArgs,
   own: OhboxLiveOwn,
   initialSquare: string | null = null,
   pendingCompose: ComposeLanding | null = null,
+  tagsEnabled = true,
 ): OhboxLive {
   const engine = useEngine();
   const demo = useDemoMode();
   const { state: mail, mailboxes: facts } = useMailState();
-  const { press, commands, scope } = args;
+  const { press, scope } = args;
   const now = useDayClock(null, own.zone);
   const mirror = useOhboxMirror();
   const threads = useThreadFacts();
@@ -268,15 +293,10 @@ export function useOhboxLive(
     enterId: args.entered.letter,
     onEntered: args.entered.taken,
     onMarkSeen: markSeen,
-    /* The row being read, held in New by the engine; an Undo re-takes the hold it had at the press. */
-    onHoldRow: useStableCallback((id: string | null) => {
-      if (id === null) engine.releaseOpenRow();
-      else engine.holdOpenRow(id);
-    }),
+    ...useOhboxReadHold(engine),
     readerId: where.readerId,
     readSetFor,
     undoLink: press.undoLink,
-    onRestoreHold: useStableCallback((id: string) => engine.restoreOpenRow(id)),
     doorbellInitials: own.doorbell.initials,
     doorbellHues: own.doorbell.hues,
     doorbellCount: own.doorbell.count,
@@ -285,17 +305,12 @@ export function useOhboxLive(
     /* May the list state its emptiness as a fact yet? The mail state's answer, and the Screener's store's. */
     settled: mail.settled && own.doorbell.storeSettled,
     owed: mail.owed,
-    onDoorbell: useStableCallback(() => commands.go({ place: "screener" })),
+    ...useOhboxListCallbacks(args, own),
     onAction: verbs.onMessageAction,
-    onAddTag: useStableCallback((id: string, anchor: HTMLElement | null, point?: TagMenuPoint) =>
-      own.pickTags([id], anchor, point),
-    ),
-    onDropTag: verbs.dropTag,
+    onDropTag: tagsEnabled ? verbs.dropTag : undefined,
     bulk: verbs.bulkVerbs,
     onMarkAllRead: markAllRead,
     t: own.t,
-    columnHidden: useStableCallback(() => args.plan.columns === 1),
-    afterVerb: useStableCallback(() => readAfterVerb(scope)),
     rowSelector: own.rowSelector,
     avatarSelector: own.avatarSelector,
     anchors: own.anchors,
@@ -304,7 +319,7 @@ export function useOhboxLive(
     sentLabelOf,
   });
   const replacing = useMirrorReplacing();
-  useOhboxKeys(args, own, model, verbs.onMessageAction, replacing);
+  useOhboxKeys(args, own, model, verbs.onMessageAction, replacing, tagsEnabled);
   useOhboxPlacer(args, own, model, replacing);
 
   return {

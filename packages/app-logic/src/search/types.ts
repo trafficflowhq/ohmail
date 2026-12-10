@@ -69,6 +69,7 @@ export type SearchSlot =
 export type SearchFacetPick =
   | { readonly group: "folder"; readonly key: string; readonly raw: string | null; readonly exactPath?: true }
   | { readonly group: "from"; readonly key: string; readonly raw: string | null }
+  | { readonly group: "tag"; readonly key: string; readonly raw: string | null }
   | { readonly group: "refine" };
 
 /** A facet as the list offers it: its group, its key, its count where the store's total is exact, pressed or not. */
@@ -95,6 +96,8 @@ export interface SearchListInput {
   readonly onRefine?: (words: Readonly<Record<string, string>>) => void;
   /** Routing and deletes held for Undo by the shared reader. */
   readonly holds?: { readonly held: ReadonlySet<string>; readonly places: ReadonlyMap<string, Folder> };
+  /** Account tags available for filtering the results. Absent while tags are off. */
+  readonly tags?: readonly { readonly id: string; readonly name: string }[];
   readonly linkWords?: Readonly<Record<string, string>>;
   readonly openId?: string | null;
   /** The result the cursor stood on when this list was last left for another product; the cursor starts on it. */
@@ -153,6 +156,8 @@ export interface SearchListModel {
   readonly setSize: number;
   /** The count the head states. */
   readonly found: number;
+  /** Some archived rows still need to be checked against the selected tag. */
+  readonly awaitingTagRows: boolean;
   /** The closest words are listed, not matches. */
   readonly similar: boolean;
   /** Where a part inside a word is looked for, said on an empty or closest-words answer. */
