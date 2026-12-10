@@ -33,6 +33,7 @@ export abstract class EngineLifecycle extends EngineTrash {
   // ── lifecycle ────────────────────────────────────────────────────────────
 
   private localReadFinished = false;
+  private readonly syncActivityListeners = new Set<() => void>();
   private deliveryReceipts: { stamp: number; rows: { id: string; receipt: DraftDeliveryReceipt }[] } | null = null;
 
   /** The first local read has published its rows or reported a storage failure. */
@@ -205,6 +206,17 @@ export abstract class EngineLifecycle extends EngineTrash {
     return !this.calendarOnly && typeof this.adapter.requestPull === "function";
   }
 
+  /** Whether this engine is currently reconciling and draining changes. */
+  syncInFlight = (): boolean => this.syncing !== null;
+
+  /** Observe the flight without publishing mirror changes on every poll. */
+  subscribeSyncActivity = (listener: () => void): (() => void) => {
+    this.syncActivityListeners.add(listener);
+    return () => {
+      this.syncActivityListeners.delete(listener);
+    };
+  };
+
   /**
    * One full drain: pull pages from the cursor of record until hasMore:false,
    * applying each page idempotently. A 410 discards local state and re-enters
@@ -216,7 +228,9 @@ export abstract class EngineLifecycle extends EngineTrash {
     this.driveStartedAt = Date.now();
     this.syncing = this.drive().finally(() => {
       this.syncing = null;
+      for (const listener of this.syncActivityListeners) listener();
     });
+    for (const listener of this.syncActivityListeners) listener();
     return this.syncing;
   }
 

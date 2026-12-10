@@ -237,13 +237,36 @@
     font-weight: var(--w-text);
   }
 
-  .oh-railentry[aria-busy="true"] > .oh-railentry-sign {
+  .oh-railentry[aria-busy="true"]:not([data-pull-active]) > .oh-railentry-sign {
     animation: oh-railentry-turn var(--d-pull) var(--e-move) both;
+  }
+
+  .oh-railentry[data-pull-active] > .oh-railentry-sign {
+    animation: oh-railentry-turn var(--d-activity-line) var(--e-activity-line) infinite;
+  }
+
+  [data-rm="1"] .oh-railentry[data-pull-active] > .oh-railentry-sign {
+    animation-name: oh-railentry-pulse;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .oh-railentry[data-pull-active] > .oh-railentry-sign {
+      animation-name: oh-railentry-pulse;
+      /* Keep the opacity pulse through the app's reduced-motion reset. */
+      animation-duration: var(--d-activity-line) !important;
+      animation-iteration-count: infinite !important;
+    }
   }
 
   @keyframes oh-railentry-turn {
     to {
       transform: rotate(360deg);
+    }
+  }
+
+  @keyframes oh-railentry-pulse {
+    50% {
+      opacity: 0.7;
     }
   }
 

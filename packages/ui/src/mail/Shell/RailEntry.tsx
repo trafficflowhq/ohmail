@@ -53,8 +53,10 @@ export interface RailEntryProps {
    * the entry that is read, never pressed, and no stop for the keys.
    */
   none?: string;
-  /** A `tool` that is working: its sign turns once. */
+  /** A `tool` that is running its own action. */
   busy?: boolean;
+  /** A pull tool's account has a background sync in flight. */
+  syncing?: boolean;
   /** How deep a folder lies under its line. */
   depth?: number;
   /** Quieter: a line that adds something ("New tag"). */
@@ -88,7 +90,6 @@ export function RailEntry(props: RailEntryProps) {
   const descriptionId = useId();
   const counted = useRef<HTMLSpanElement>(null);
   const before = useRef(count);
-
   /* A count that changed ticks once. */
   useLayoutEffect(() => {
     const el = counted.current;
@@ -131,6 +132,7 @@ export function RailEntry(props: RailEntryProps) {
       aria-describedby={props.status?.description ? descriptionId : undefined}
       aria-expanded={folds ? Boolean(expanded) : undefined}
       aria-busy={props.busy ? true : undefined}
+      data-pull-active={icon === "pull" && (props.busy || props.syncing) ? "" : undefined}
       aria-label={props.label}
       aria-keyshortcuts={[props.shortcut, digit].filter(Boolean).join(" ") || undefined}
       data-shortcut-hint={shortcutHint || undefined}
