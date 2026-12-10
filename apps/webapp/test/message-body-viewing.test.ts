@@ -734,7 +734,7 @@ describe("a letter is read at the frame's own width, and again only when the fra
     await at(572, "dark", REPLY);
     expect(srcdoc()).not.toContain("Old dark letter");
     expect(rootTag(), "the folded letter is light, inverted in the dark theme").toContain('data-ohmail-dark="1"');
-    const toggle = host!.querySelector<HTMLButtonElement>(".msg-history-toggle");
+    const toggle = host!.querySelector<HTMLButtonElement>(".oh-history-handle");
     expect(toggle).toBeTruthy();
     await act(async () => { toggle!.click(); });
     expect(srcdoc()).toContain("Old dark letter");

@@ -232,6 +232,7 @@ async function openMoveDestination(
     writer: gate.provider.writer,
     cal: gate.calendar,
     connection,
+    organizer: gate.held.organizerAddresses?.[0],
     markDue: () => markMoveDue(db, key, calendarId, deps.clock.now()),
   };
 }

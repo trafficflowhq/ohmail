@@ -81,25 +81,29 @@ export interface ChangeInput {
  * nothing else inserts into `change_log`). A NOTIFY inside the transaction is delivered AT COMMIT
  * — after the row is durable, never for a rollback. One channel plus payload filtering, not a
  * channel per account: a listener holds ONE session-mode connection per instance and fans out in
- * process. The payload is `<account uuid>:<max seq>` and NEVER content: NOTIFY payloads surface
+ * process. The payload is the account and the appended sequence range. NOTIFY payloads surface
  * in `pg_stat_activity` and server logs, and no log may carry mail content. A wake's answer is
  * `GET /sync?since=cursor`.
  */
 export const CHANGE_LOG_CHANNEL = "ohmail_change_log";
 
 /** The NOTIFY payload for one appended batch. Account id and seq — never content. */
-export function changeWakePayload(accountId: string, seq: bigint): string {
+export function changeWakePayload(accountId: string, seq: bigint, firstSeq = seq): string {
+  if (firstSeq !== seq) return `${accountId}:${seq}-${firstSeq}`;
   return `${accountId}:${seq}`;
 }
 
 /** A parsed wake, or `null` for anything malformed (a foreign writer on the channel). */
-export function parseChangeWake(payload: string): { accountId: string; seq: bigint } | null {
+export function parseChangeWake(payload: string): { accountId: string; seq: bigint; firstSeq?: bigint } | null {
   const at = payload.lastIndexOf(":");
   if (at <= 0 || at === payload.length - 1) return null;
   const accountId = payload.slice(0, at);
-  const raw = payload.slice(at + 1);
-  if (!/^\d+$/.test(raw)) return null;
-  return { accountId, seq: BigInt(raw) };
+  const range = /^(\d+)(?:-(\d+))?$/.exec(payload.slice(at + 1));
+  if (range === null) return null;
+  const seq = BigInt(range[1]!);
+  if (range[2] === undefined) return { accountId, seq };
+  const firstSeq = BigInt(range[2]);
+  return firstSeq <= seq ? { accountId, seq, firstSeq } : null;
 }
 
 /**
@@ -298,7 +302,7 @@ export async function recordChanges(
   // One notification per batch (the highest seq), account id + seq only: see
   // {@link CHANGE_LOG_CHANNEL} for the channel design and why no content may ever ride here.
   await dialect(tx).notify(
-    tx, CHANGE_LOG_CHANNEL, changeWakePayload(accountId, seqs[seqs.length - 1]!),
+    tx, CHANGE_LOG_CHANNEL, changeWakePayload(accountId, seqs[seqs.length - 1]!, seqs[0]!),
   );
   return seqs;
 }

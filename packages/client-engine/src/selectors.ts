@@ -1680,12 +1680,19 @@ export function screenerAdviceAi(reader: EntityReader): Map<string, ScreenerSend
   return out;
 }
 
+export interface StoredScreenerWaitingPage extends ScreenerWaitingPageDTO {
+  /** The mirror's sequence when this page was requested. Later holds are outside its coverage. */
+  throughSeq?: number;
+  /** Refreshing the first page leaves the older walk's coverage at its original sequence. */
+  walked?: NonNullable<ScreenerWaitingPageDTO["walked"]> & { throughSeq?: number };
+}
+
 /** The store's queue page off the mirror, in the page's order, or null when it has not answered. */
 export function screenerWaitingOf(
   reader: EntityReader,
-): { page: ScreenerWaitingPageDTO; senders: ScreenerWaitingSenderDTO[] } | null {
+): { page: StoredScreenerWaitingPage; senders: ScreenerWaitingSenderDTO[] } | null {
   const rows = reader.list<ScreenerWaitingDTO>(SCREENER_WAITING_TYPE);
-  const page = rows.find((r): r is ScreenerWaitingPageDTO => r.kind === "page" && r.id === SCREENER_WAITING_PAGE_ID);
+  const page = rows.find((r): r is StoredScreenerWaitingPage => r.kind === "page" && r.id === SCREENER_WAITING_PAGE_ID);
   if (page === undefined) return null;
   const senders = rows.filter((r): r is ScreenerWaitingSenderDTO => r.kind === "sender")
     .sort((a, b) => a.order - b.order);
@@ -1693,25 +1700,41 @@ export function screenerWaitingOf(
 }
 
 /**
- * WHAT THE STORE'S PAGES SPEAK FOR — the first page and any walk past it. `listed`: the senders
- * they named. `boundary`: an unlisted sender whose gate mail is newer than this instant is not
- * waiting (the route orders by the representative's date); `-Infinity` once a page ended the
- * queue, `Infinity` when no row states an instant. The partition and the segments both read it.
+ * Which held senders the queue pages can speak for. An omission applies inside the date range
+ * that the pages covered, and only to holds known when the first page was requested.
  */
 export function queueCoverage(
-  store: { page: ScreenerWaitingPageDTO; senders: readonly ScreenerWaitingSenderDTO[] },
-): { listed: Set<string>; boundary: number } {
+  reader: EntityReader,
+  store: { page: StoredScreenerWaitingPage; senders: readonly ScreenerWaitingSenderDTO[] },
+): { listed: Set<string>; coversHeldSender(key: string): boolean } {
   const listed = new Set(store.senders.map((s) => senderKey(s.address)));
   const walked = store.page.walked;
   for (const key of walked?.listed ?? []) listed.add(key);
-  if (store.page.nextCursor === null || (walked !== undefined && walked.nextCursor === null)) {
-    return { listed, boundary: -Infinity };
+  const firstAt = Date.parse(store.senders.at(-1)?.receivedAt ?? "");
+  const firstBoundary = store.page.nextCursor === null ? -Infinity : firstAt;
+  const walkedAt = Date.parse(walked?.edge ?? "");
+  const walkedBoundary = walked?.nextCursor === null ? -Infinity : walkedAt;
+  const newest = new Map<string, number>();
+  const newestSeq = new Map<string, number>();
+  const gone = new Set(store.page.gone);
+  // Older stored pages carry no watermark, so their silence cannot release a synced hold.
+  const through = store.page.throughSeq ?? 0;
+  for (const { entity: m, seq } of reader.entries<EngineMessage>("message")) {
+    if ((m.physicalFolder ?? m.folder) !== FOLDER_OF_VIEW.screener || gone.has(m.mailboxId)) continue;
+    const key = senderKey(m.from.address);
+    newestSeq.set(key, Math.max(seq, newestSeq.get(key) ?? 0));
+    const ms = heldSortMs(m);
+    if (ms !== null && ms > (newest.get(key) ?? -Infinity)) newest.set(key, ms);
   }
-  const instant = (at: string | undefined): number => (at === undefined || at === "" ? Number.NaN : Date.parse(at));
-  const walkedAt = instant(walked?.edge);
-  const pageAt = instant(store.senders[store.senders.length - 1]?.receivedAt);
-  const at = Number.isNaN(walkedAt) ? pageAt : walkedAt;
-  return { listed, boundary: Number.isNaN(at) ? Infinity : at };
+  return {
+    listed,
+    coversHeldSender: (key) => {
+      const at = newest.get(key) ?? -Infinity;
+      const seq = newestSeq.get(key) ?? 0;
+      return (at > firstBoundary && seq <= through)
+        || (at > walkedBoundary && seq <= (walked?.throughSeq ?? through));
+    },
+  };
 }
 
 /**
@@ -1723,23 +1746,6 @@ export function heldSortMs(m: EngineMessage): number | null {
   if (Number.isFinite(header)) return header;
   const arrived = m.arrivedAt == null ? Number.NaN : Date.parse(m.arrivedAt);
   return Number.isFinite(arrived) ? arrived : null;
-}
-
-/**
- * EACH SENDER'S NEWEST HELD LETTER, by {@link heldSortMs} — the representative the queue pages by.
- * A page speaks for a sender by THAT letter, never letter by letter: two letters straddling the
- * page's boundary are one sender the page has or has not reached.
- */
-export function newestHeldBySender(messages: readonly EngineMessage[]): ReadonlyMap<string, number> {
-  const out = new Map<string, number>();
-  for (const m of messages) {
-    if (m.folder !== "ohmail/Screener") continue;
-    const ms = heldSortMs(m);
-    if (ms === null) continue;
-    const key = senderKey(m.from.address);
-    if (ms > (out.get(key) ?? Number.NEGATIVE_INFINITY)) out.set(key, ms);
-  }
-  return out;
 }
 
 /**
@@ -1834,20 +1840,15 @@ function joinStore(
  * and an unlisted one newer than that row is not waiting. A sender a later page listed stays.
  */
 function pastThePage(
-  reader: EntityReader, store: { page: ScreenerWaitingPageDTO; senders: ScreenerWaitingSenderDTO[] },
+  reader: EntityReader, store: { page: StoredScreenerWaitingPage; senders: ScreenerWaitingSenderDTO[] },
   derived: ReadonlyMap<string, ScreenerSenderDTO>,
 ): ScreenerSenderDTO[] {
-  const { listed, boundary } = queueCoverage(store);
+  const { listed, coversHeldSender } = queueCoverage(reader, store);
   const onPage = new Set(store.senders.map((s) => senderKey(s.address)));
-  const newest = newestHeldBySender(reader.list<EngineMessage>("message"));
   const out: ScreenerSenderDTO[] = [];
   for (const [key, dto] of derived) {
     if (onPage.has(key) || dto.gatePhysical === false) continue;
-    if (listed.has(key)) { out.push(dto); continue; }
-    // The sender's newest held letter, header else arrival, is what the page sorted them by.
-    const seed = reader.get<EngineMessage>("message", dto.id);
-    const ms = newest.get(key) ?? (seed ? heldSortMs(seed) : null);
-    if (ms === null || ms <= boundary) out.push(dto);
+    if (listed.has(key) || !coversHeldSender(key)) out.push(dto);
   }
   return out;
 }
@@ -2094,7 +2095,7 @@ export function screenerSegments(
     // A row a decision's overlay hides is a sender no longer waiting, before the next answer;
     // so is a listed sender whose letter has left the gate here.
     waitingTotal: store === null || joined === null ? waiting.length
-      : Math.max(0, store.page.total - Math.max(0, store.page.rows - store.senders.length) - joined.leftTheGate),
+      : Math.max(waiting.length, store.page.total - Math.max(0, store.page.rows - store.senders.length) - joined.leftTheGate),
     waitingCursor: store === null ? null : store.page.nextCursor,
     failedAtGate: [],
   };

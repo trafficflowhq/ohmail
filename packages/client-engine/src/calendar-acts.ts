@@ -382,6 +382,8 @@ export class CalendarActKeys {
     this.last.set(eventId, key);
     // Each RSVP uses the event or occurrence the person reviewed, including both versions for an exception.
     if (act.kind === "calendar_event_create" || act.kind === "calendar_event_answer" || prior === undefined) return act;
+    // A move by copying uses the inspected source version and audience.
+    if (act.kind === "calendar_event_move" && act.copyThenRemove) return act;
     // A scoped edit must still use the reviewed copies when it reaches the provider.
     if (act.kind === "calendar_event_update" && (act.scope.kind !== "record" || act.base.includes("/"))) return act;
     return { ...act, after: prior };

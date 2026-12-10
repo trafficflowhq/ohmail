@@ -1276,13 +1276,13 @@ describe("rulesOnly: a ruled sender is placed by its rule before the window is k
 describe("a held letter that failed its sender check presents at the gate", () => {
   const verdict = (m: EngineMessage, v: AuthVerdict): EngineMessage => ({ ...m, authVerdict: v });
   /** The store's queue page, answered and whole, listing nobody: every sender at the gate is not waiting. */
-  const nobodyWaiting: SyncChange[] = [{
+  const nobodyWaiting = (throughSeq: number): SyncChange[] => [{
     type: "screener_waiting", op: "create", id: "page", seq: ++seq, updatedAt: NOW.toISOString(),
-    entity: { id: "page", kind: "page", total: 0, nextCursor: null, inFlight: [], ask: 1, rows: 0 },
+    entity: { id: "page", kind: "page", total: 0, nextCursor: null, inFlight: [], throughSeq, ask: 1, rows: 0 },
   }] as SyncChange[];
-  const mirrorWith = async (messages: EngineMessage[], extra: SyncChange[] = []) => {
+  const mirrorWith = async (messages: EngineMessage[], page?: (throughSeq: number) => SyncChange[]) => {
     const store = await mirrorOf(messages);
-    await store.applyChanges(extra.map((c) => ({ ...c, seq: ++seq })));
+    if (page) await store.applyChanges(page(store.maxSeq()));
     return store;
   };
   const own = { ...opts, ownAddresses: ["me@example.com"] };

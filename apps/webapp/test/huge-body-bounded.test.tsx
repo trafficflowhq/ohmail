@@ -97,7 +97,7 @@ describe("BodyText draws a long plain body a page at a time", () => {
     const el = await mount(h(BodyText, { text: letter }));
     expect(el.querySelector("button.msg-page-more")).toBeNull();
     expect(el.querySelector(".msg-page")).toBeNull();
-    expect(el.querySelector("button.msg-history-toggle")?.textContent).toBe("Show history");
+    expect(el.querySelector("button.oh-history-handle")?.textContent).toBe("Show history");
   });
 
   it("a body of exactly one page is drawn whole, and one character more is paged", async () => {

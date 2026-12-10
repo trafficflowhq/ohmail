@@ -80,6 +80,16 @@ const searching = q.has("search");
 
 /* The letters, each with the text state its address names. */
 const letters = Object.entries(LETTERS).map(([id, p]) => engineLetter(id, p));
+if (q.has("manyRecipients")) {
+  const letter = letters.find((m) => m.id === open)!;
+  const recipients = (field: string) =>
+    ["Robin Beck", "Alex Frei", "Nadja Lehner", "Jonas Halter", "Flurina Caduff"].map((name, i) => ({
+      name,
+      address: `${field}-${i + 1}@studio.example`,
+    }));
+  letter.to = recipients("to");
+  letter.cc = recipients("cc");
+}
 /* `read=1` (the read rule's own case, no reference draws it): a conversation of three unread letters, the first
    one long, so the two after it stand below the fold. */
 const squareStates = q.get("read") === "squares";

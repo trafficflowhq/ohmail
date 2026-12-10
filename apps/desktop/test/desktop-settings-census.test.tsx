@@ -512,6 +512,7 @@ const MAILBOXES = JSON.stringify({
   items: [{ id: "mbx-1", address: "someone@example.com", status: "connected", lastSyncAt: null }],
 });
 let mailboxesBody = MAILBOXES;
+let hostedProfileReplies: ReturnType<typeof encode>[] = [];
 /** A consent row as every current table answers it. consentBody is reassigned where a case needs a different answer. */
 const CONSENT = JSON.stringify({
   seedConfirmedAt: "2026-01-01T00:00:00.000Z",
@@ -583,7 +584,7 @@ function fakeShell(status: EngineStatus, signedIn: boolean): void {
         }
         // The hosted session, forwarded on the account door: whose account this window is.
         if (url === "/auth/session") {
-          return encode(200, JSON.stringify({ scope: "full", user: { accountId: "acct-hosted-7" } }));
+          return hostedProfileReplies.shift() ?? encode(200, JSON.stringify({ scope: "full", user: { accountId: "acct-hosted-7" } }));
         }
         if (url === MANAGE_LINK_PATH) {
           return manageLink === null
@@ -643,6 +644,7 @@ async function openHelp(status: EngineStatus): Promise<HTMLElement> {
 afterEach(async () => {
   consentBody = CONSENT;
   mailboxesBody = MAILBOXES;
+  hostedProfileReplies = [];
   manageLink = "https://account.example/manage?t=abc";
   metered = true;
   enginePaths.length = 0;
@@ -829,8 +831,19 @@ describe("SET-C — the census names every pane on every door", () => {
 
 describe("SET-C — the desktop's two doors draw exactly what the census says", () => {
   it("the cloud door, on an install that was signed in at launch", async () => {
+    hostedProfileReplies = [
+      encode(503, "{}"),
+      encode(200, JSON.stringify({
+        scope: "full",
+        user: { accountId: "acct-hosted-7", displayName: "Morgan Rivera", email: ["sign-in", "example.invalid"].join("@") },
+      })),
+    ];
+
     const nav = await navFor(CLOUD_SERVING, true);
     expect(nav.sort()).toEqual(drawnOn("desktopCloud").map(label).sort());
+    const row = await within(mountPoint!).findByRole("button", { name: /Morgan Rivera · 1 mailbox/ });
+    expect(within(row).getByText("M", { exact: true })).toBeTruthy();
+    expect(enginePaths.filter((path) => path === "/auth/session")).toHaveLength(2);
   });
 
   /**

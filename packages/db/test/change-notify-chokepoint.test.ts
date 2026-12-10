@@ -81,10 +81,11 @@ describe("the change_log append chokepoint", () => {
     expect(body).toContain("changeWakePayload(accountId,");
   });
 
-  it("the payload builder cannot carry content — it is exactly `accountId:seq`", () => {
+  it("the payload builder carries only the account and sequence bounds", () => {
     const src = readFileSync(join(ROOT, "packages/db/src/change-log.ts"), "utf8");
     const fn = src.slice(src.indexOf("export function changeWakePayload"));
     const body = fn.slice(0, fn.indexOf("\n}"));
     expect(body).toContain("return `${accountId}:${seq}`;");
+    expect(body).toContain("return `${accountId}:${seq}-${firstSeq}`;");
   });
 });

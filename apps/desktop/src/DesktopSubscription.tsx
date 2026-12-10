@@ -20,6 +20,7 @@ import type { StorageChange } from "../../webapp/app/shell/StorageNotice";
 import { openWeb } from "./native.js";
 
 import { ACCESS_REFUSED_STATUS, ACCOUNT_ACCESS_PATH, bridgeFetch } from "./bridge-fetch.js";
+import { readSessionWithRetry } from "@ohmail/app-logic/session/read-session";
 import { QUIET_RETURN_MS, RETURN_DEBOUNCE_MS, useAccessSchedule } from "@ohmail/app-logic/doors/wall-lift";
 import { linkHref, useRenderedLinks } from "@ohmail/letter-body/links";
 import { storageFactsOf, type StorageFacts } from "../../webapp/app/shell/storage-state";
@@ -158,43 +159,61 @@ export function useDesktopManageOffer(accountDoor: boolean, scope: string | null
 export interface HostedSessionRead {
   accountId: string | null;
   address: string | null;
+  displayName: string | null;
   reuseSweeps: readonly ReuseSweepLine[];
 }
 
-const NO_HOSTED_SESSION: HostedSessionRead = { accountId: null, address: null, reuseSweeps: [] };
+const NO_HOSTED_SESSION: HostedSessionRead = {
+  accountId: null,
+  address: null,
+  displayName: null,
+  reuseSweeps: [],
+};
 
 /**
  * The hosted account's id, for Help & contact's diagnostics, and the reuse sweeps this sign-in is
- * told of: one `GET /auth/session`, forwarded on the account door, and again on `recheck` (the
- * notice asks while shown). The address is for the sign-out row in Desktop Settings.
+ * told of: `GET /auth/session`, forwarded on the account door, and again on `recheck` (the
+ * notice asks while shown). The profile identifies the account in the sidebar and Desktop Settings.
  */
 export function useHostedSession(accountDoor: boolean, key: string | null): HostedSessionRead & { recheck: () => Promise<void> } {
   const [read, setRead] = useState<{ key: string | null; value: HostedSessionRead } | null>(null);
-  const door = useRef(0);
-  const ask = useCallback(async (): Promise<void> => {
-    if (!accountDoor) return;
-    const mine = door.current;
-    try {
-      const res = await bridgeFetch("/auth/session");
-      const body = res.ok
-        ? ((await res.json()) as { user?: { accountId?: unknown; email?: unknown }; reuseSweeps?: unknown } | null)
-        : null;
-      const named = body?.user?.accountId;
-      if (door.current === mine && typeof named === "string" && named !== "") {
-        const email = body?.user?.email;
-        setRead({ key, value: { accountId: named, address: typeof email === "string" && email.trim() ? email : null,
-          reuseSweeps: reuseSweepLinesOf(body?.reuseSweeps) } });
-      }
-    } catch { /* no answer: the block keeps what it said */ }
-  }, [accountDoor, key]);
+  const readAgain = useRef<(() => Promise<void>) | null>(null);
+  const recheck = useCallback(async () => { await readAgain.current?.(); }, []);
   useEffect(() => {
-    door.current += 1;
     setRead(null);
     if (!accountDoor) return undefined;
-    void ask();
-    return () => { door.current += 1; };
-  }, [accountDoor, ask]);
-  return { ...(accountDoor && read?.key === key ? read.value : NO_HOSTED_SESSION), recheck: ask };
+    const request = new AbortController();
+    const ask = async (): Promise<void> => {
+      try {
+        const res = await readSessionWithRetry(bridgeFetch, request.signal);
+        const body = res.ok
+          ? ((await res.json()) as { user?: { accountId?: unknown; email?: unknown; displayName?: unknown }; reuseSweeps?: unknown } | null)
+          : null;
+        const named = body?.user?.accountId;
+        if (!request.signal.aborted && typeof named === "string" && named !== "") {
+          const email = body?.user?.email;
+          const displayName = body?.user?.displayName;
+          setRead({
+            key,
+            value: {
+              accountId: named,
+              address: typeof email === "string" && email.trim() ? email : null,
+              displayName: typeof displayName === "string" ? displayName.trim() || null : null,
+              reuseSweeps: reuseSweepLinesOf(body?.reuseSweeps),
+            },
+          });
+        }
+      } catch { /* no answer: the block keeps what it said */ }
+    };
+    let inFlight: Promise<void> | null = null;
+    readAgain.current = () => (inFlight ??= ask().finally(() => { inFlight = null; }));
+    void readAgain.current();
+    return () => {
+      readAgain.current = null;
+      request.abort();
+    };
+  }, [accountDoor, key]);
+  return { ...(accountDoor && read?.key === key ? read.value : NO_HOSTED_SESSION), recheck };
 }
 
 /** Nothing drawn yet. */

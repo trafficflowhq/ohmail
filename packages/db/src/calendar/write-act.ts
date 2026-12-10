@@ -660,10 +660,12 @@ function cancellationOf(value: unknown, act: CalendarEventAct): SeriesCancellati
 }
 
 function transferOf(value: unknown, act: CalendarEventAct): CalendarTransfer | null {
-  if (act.kind !== "calendar_event_move" || act.after || (act.audience && act.audience.guests.length) ||
+  if (act.kind !== "calendar_event_move" || act.after ||
     !isObject(value) || !closed(value, ["source", "fields"], ["progress"]) || typeof value.source !== "string" || !value.source || value.source.length > 2048) return null;
   const fields = fieldsOf(value.fields, true);
-  if (!fields || fields.invitees.length) return null;
+  if (!fields || (fields.invitees.length > 0 && (!act.copyThenRemove || !act.audience?.organizer ||
+    fields.invitees.length !== act.audience.guests.length ||
+    fields.invitees.some(({ address }) => !act.audience!.guests.includes(address))))) return null;
   if (!Object.hasOwn(value, "progress")) return { fields, source: value.source };
   const p = value.progress;
   if (!isObject(p)) return null;

@@ -10,6 +10,7 @@ import { useFrame } from "../../frame/index.js";
 import { NONE } from "../../host/index.js";
 import { useAccountLook } from "../general/boot-face.js";
 import { readSubjectDisplay, writeSubjectDisplay } from "../../reader/subject-display.js";
+import { readMailboxChip, writeMailboxChip } from "../../ohbox/mailbox-chip.js";
 import { readThreadOrder, writeThreadOrder } from "../../reader/thread-order.js";
 import type { PaneBodyProps } from "../index.js";
 import { GeneralPane, type GeneralModel } from "../general/index.js";
@@ -78,6 +79,7 @@ export function BrowserGeneralPane({ language, textSize, captureOwner, showMessa
   );
   const [subject, showSubject] = useState(() => readSubjectDisplay(scope));
   const [threadOrder, showThreadOrder] = useState(() => readThreadOrder(scope));
+  const [mailboxChip, showMailboxChip] = useState(() => readMailboxChip(scope));
   const canFetchImages = host.wires.images !== NONE;
   const fromComputer = host.capabilities.imagesFrom === "computer";
 
@@ -125,6 +127,13 @@ export function BrowserGeneralPane({ language, textSize, captureOwner, showMessa
       set(next) {
         writeThreadOrder(scope, next);
         showThreadOrder(next);
+      },
+    },
+    mailboxChip: {
+      value: mailboxChip,
+      set(next) {
+        writeMailboxChip(scope, next);
+        showMailboxChip(next);
       },
     },
     images:

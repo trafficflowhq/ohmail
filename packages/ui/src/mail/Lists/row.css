@@ -233,6 +233,7 @@
 
   .oh-row-first {
     --oh-row-wrap-gap: 0;
+    --oh-row-room-pull: 0;
 
     display: flex;
     align-items: center;
@@ -332,6 +333,15 @@
 
   .oh-row-room {
     flex: 1;
+    margin-inline-end: var(--oh-row-room-pull);
+  }
+
+  /* On narrow phone rows, use one gap around the spacer and tighter gaps between the marks. */
+  :root[data-device="phone"] .oh-row-first:has(> .oh-readsquares):has(> .oh-row-who:not([data-domain])) {
+    --oh-row-mark-gap: min(var(--s2), 2%);
+    --oh-row-room-pull: calc(-1 * var(--oh-row-mark-gap));
+
+    column-gap: var(--oh-row-mark-gap);
   }
 
   .oh-row-file {
@@ -443,15 +453,45 @@
     color: var(--ink2);
   }
 
+  /* The receiving mailbox, a short word. The name gives way before it, down to its few letters; only then is the
+     badge cut, so the squares, the clip and the time after it always stand whole inside the row. */
   .oh-row-mailbox {
     display: flex;
-    flex: 0 0 auto;
-    max-inline-size: 50%;
+    flex: 0 1 auto;
+    overflow: hidden;
+    min-inline-size: 0;
   }
 
   .oh-row-mailbox > .oh-tag {
-    flex-shrink: 1;
+    --oh-row-tag-lh: 22px;
+
+    display: block;
+    flex: 0 1 auto;
+    overflow: hidden;
     min-inline-size: 0;
+    line-height: var(--oh-row-tag-lh);
+    text-overflow: ellipsis;
+  }
+
+  .oh-row-first:has(> .oh-row-mailbox) > .oh-row-who {
+    --oh-row-who-yield: 1000000;
+
+    flex-shrink: var(--oh-row-who-yield);
+  }
+
+  /* Keep a few sender letters while the mailbox chip shrinks. Once it has yielded, the sender can shrink further. */
+  :root[data-device="phone"] .oh-row-first:has(> .oh-readsquares) > .oh-row-who:not([data-domain]) {
+    --oh-row-who-grow: 1000000;
+
+    flex: var(--oh-row-who-grow) 1 3em;
+    min-inline-size: 0;
+    max-inline-size: max-content;
+  }
+
+  :root[data-device="phone"] .oh-row-first:has(> .oh-readsquares) > .oh-row-mailbox {
+    --oh-row-mailbox-yield: 1000000;
+
+    flex-shrink: var(--oh-row-mailbox-yield);
   }
 
   /* Labels before the time: each is whole or not there. One that does not fit beside the name wraps out of the

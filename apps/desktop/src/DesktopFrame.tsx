@@ -100,6 +100,7 @@ export interface DesktopFrameProps {
   hostedConnection?: CloudSessionWire | null;
   hostedCheckedAt?: number | null;
   hostedAddress?: string | null;
+  hostedDisplayName?: string | null;
   sealFailed: boolean;
   paired: boolean;
   hostLabel: string | null;
@@ -574,6 +575,8 @@ export function DesktopFrame(p: DesktopFrameProps) {
     takesMailLinks: p.takesMailLinks,
     scope: p.scope,
     account: p.account,
+    accountAddress: p.hostedAddress,
+    accountDisplayName: p.hostedDisplayName,
     build: { version: BUILD_VERSION, commit: BUILD_SHA || null },
   }, {
     signOut: NONE,
@@ -626,7 +629,7 @@ export function DesktopFrame(p: DesktopFrameProps) {
     hostConnection: p.connection,
     linkIn: p.links,
   }), [p.engine, p.liveBody, status, session, p.sessionRefused, hostLabel, p.manageOffered, storage, mayLinkOut,
-    p.takesMailLinks, p.companion, p.scope, p.liveNoticeScope, noticeEmitter, p.account, awayFeed, draftReply, p.firstRun, connect, mailboxes, hasScreening,
+    p.takesMailLinks, p.companion, p.scope, p.liveNoticeScope, noticeEmitter, p.account, p.hostedAddress, p.hostedDisplayName, awayFeed, draftReply, p.firstRun, connect, mailboxes, hasScreening,
     features, p.onUnread, language, p.connection, p.links, calendar, calendarNotice,
     frame]);
 

@@ -26,6 +26,14 @@ const SHEETS = [
   "packages/letter-body/src/message-body.css",
   "packages/letter-body/src/message-body-sheet.css",
 ].map((p) => readFileSync(join(ROOT, p), "utf8")).join("\n");
+const HISTORY_SHEETS = [
+  "packages/ui/src/base/base.css",
+  "packages/ui/src/icons/icons.css",
+  "packages/ui/src/mail/Reading/letter-history.css",
+].map((p) => readFileSync(join(ROOT, p), "utf8")).join("\n");
+const LEGACY_MESSAGE_SHEET = readFileSync(join(ROOT, "packages/ui/src/composites/message.css"), "utf8");
+const REPLY_TEXT = "Friday works.\n\nOn Tuesday you wrote:\n> Are we still on?";
+const REPLY_HTML = "<p>Friday works.</p><p>On Tuesday you wrote:</p><blockquote>Are we still on?</blockquote>";
 
 const LETTERS = [
   { name: "the address confirmation", ground: [0xf0, 0xeb, 0xe3], html: readFileSync(join(ROOT, "packages/services/test/fixtures/mail/confirm-address.en.html"), "utf8") },
@@ -57,7 +65,7 @@ afterAll(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
 });
 
-async function open(browser: Browser, width: number): Promise<Page> {
+async function open(browser: Browser, width: number, history = false): Promise<Page> {
   const context = await browser.newContext({ viewport: { width, height: 1400 }, deviceScaleFactor: 1, colorScheme: "light" });
   const page = await context.newPage();
   await page.route(`${ORIGIN}/**`, (route) => {
@@ -65,7 +73,9 @@ async function open(browser: Browser, width: number): Promise<Page> {
     if (path === "/rig.js") return route.fulfill({ contentType: "application/javascript", body: bundle });
     return route.fulfill({
       contentType: "text/html",
-      body: `<!doctype html><meta charset="utf-8"><style>${SHEETS}</style><body style="margin:0"></body><script src="/rig.js"></script>`,
+      body: `<!doctype html><html${history && width <= 640 ? ' data-touch="1"' : ""}><meta charset="utf-8"><style>${SHEETS}${
+        history ? HISTORY_SHEETS + (width > 640 ? LEGACY_MESSAGE_SHEET : "") : ""
+      }</style><body style="margin:0"></body><script src="/rig.js"></script>`,
     });
   });
   await page.goto(`${ORIGIN}/index.html`);
@@ -105,6 +115,79 @@ function laidOut(page: Page): Promise<Laid> {
 const near = (a: number[], b: number[], by = 8) => a.every((v, i) => Math.abs(v - b[i]!) <= by);
 
 const ENGINES = [["chromium", pw.chromium], ["firefox", pw.firefox]] as const;
+describe("the reader uses the design-system history handle", () => {
+  let browser: Browser;
+  beforeAll(async () => { browser = await pw.chromium.launch(); });
+  afterAll(async () => { await browser?.close(); });
+
+  it.each([
+    { width: 390, path: "plain", html: null, text: REPLY_TEXT },
+    { width: 1100, path: "plain", html: null, text: REPLY_TEXT },
+    { width: 390, path: "framed", html: REPLY_HTML, text: "" },
+    { width: 1100, path: "framed", html: REPLY_HTML, text: "" },
+  ])("at $width px on the $path path", async ({ width, html, text }) => {
+    const page = await open(browser, width, true);
+    try {
+      await page.evaluate(({ html, width, text }) => {
+        const { rig } = window as unknown as {
+          rig: { openCard(html: string | null, width: number, unread: boolean, text: string): void };
+        };
+        rig.openCard(html, width, false, text);
+      }, { html, width, text });
+      const show = page.getByRole("button", { name: "Show history", exact: true });
+      await show.waitFor();
+      const handle = await show.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const body = el.parentElement!.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return {
+          shared: el.matches(".oh-history-handle"),
+          icon: el.firstElementChild?.matches("svg[aria-hidden=true]") ?? false,
+          width: box.width,
+          height: box.height,
+          bodyWidth: body.width,
+          offset: box.left - body.left,
+          radius: parseFloat(style.borderTopLeftRadius),
+          border: style.borderTopWidth,
+          ring: style.boxShadow,
+        };
+      });
+      expect.soft(handle.shared).toBe(true);
+      expect.soft(handle.icon).toBe(true);
+      expect.soft(handle.width).toBeLessThan(handle.bodyWidth / 2);
+      expect.soft(handle.height).toBe(width === 390 ? 44 : 32);
+      expect.soft(handle.offset).toBeCloseTo(0);
+      expect.soft(handle.radius).toBeGreaterThan(10);
+      expect.soft(handle.border).toBe("0px");
+      expect.soft(handle.ring).toContain("inset");
+
+      const paint = () => show.evaluate((el) => {
+        const { backgroundColor, color } = getComputedStyle(el);
+        return { backgroundColor, color };
+      });
+      const resting = await paint();
+      expect(resting.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+      await show.hover();
+      await expect.poll(async () => (await paint()).backgroundColor, {
+        message: "The reader handle gains a fill on hover.",
+      }).not.toBe(resting.backgroundColor);
+      await expect.poll(async () => (await paint()).color, {
+        message: "The reader handle changes its text color on hover.",
+      }).not.toBe(resting.color);
+      await page.mouse.move(0, 0);
+      await expect.poll(paint).toEqual(resting);
+
+      await show.click();
+      const hide = page.getByRole("button", { name: "Hide history", exact: true });
+      await hide.waitFor();
+      expect(await hide.getAttribute("aria-expanded")).toBe("true");
+      expect.soft(await hide.evaluate((el) => el.matches(".oh-history-handle"))).toBe(true);
+    } finally {
+      await page.context().close();
+    }
+  });
+});
+
 for (const [engineName, engine] of ENGINES) {
   describe.runIf(existsSync(engine.executablePath()))(`${engineName}: a designed letter on its card`, () => {
     let browser: Browser | null = null;

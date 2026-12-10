@@ -31,6 +31,7 @@
  */
 import { Fragment, memo, useId, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { BODY_PAGE_CHARS, pageEnd, pageEnds, type TagHueName } from "@ohmail/ui/body-parts";
+import { LetterHistoryHandle } from "@ohmail/ui/mail";
 import { QUOTED_HISTORY_LIMITS, quotedHistoryOfText, type QuotedAt, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
 import { bodyCopy } from "./words";
 import { RenderedLinks } from "./rendered-links";
@@ -715,9 +716,12 @@ export function OwnEnd() {
  */
 export function HistoryToggle({ open, controls, onToggle }: { open: boolean; controls: string; onToggle: () => void }) {
   return (
-    <button type="button" className="msg-history-toggle" aria-expanded={open} aria-controls={controls} onClick={onToggle}>
-      {open ? COPY.hide : COPY.show}
-    </button>
+    <LetterHistoryHandle
+      label={open ? COPY.hide : COPY.show}
+      open={open}
+      controls={controls}
+      onPress={onToggle}
+    />
   );
 }
 

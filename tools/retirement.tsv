@@ -930,6 +930,7 @@ apps/webapp/test/rail-row-template.test.ts	source-text	reads source as text (css
 apps/webapp/test/rail-sync-readable.test.ts	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	removals	
 apps/webapp/test/rail-tags-persist.test.ts	source-text	reads source as text (css, ts, tsx)	layer 2	removals	
 apps/webapp/test/read-switch-measure-geometry.test.ts	source-text	reads source as text (css, tsx)	layer 2: red with the panel's fit one pixel lax	reader	held:packages/ui/test/mail/panel-fit-pixel.test.tsx#folds the next verb where the room is one pixel short of the verbs and More
+apps/webapp/test/reader-head-one-line.test.tsx	artifact	through the comparison's harness: reads what the bundler builds from the kit's stylesheets, and the typefaces, and draws the head in Chromium	layer 5	kit	
 apps/webapp/test/reader-programmatic-scroll-census.test.ts	source-text	reads source as text (ts, tsx)	layer 2	places	
 apps/webapp/test/reader-seen-stream-card.test.ts	duplicate	the primary suite covers every case from this copy	layer 2: every duplicate case passed in the primary test file	removals	held:apps/webapp/test/reader-seen.test.ts#its head on screen for the dwell: read once
 apps/webapp/test/reader-stand-down.test.ts	source-text	reads source as text (ts)	layer 2	places	
@@ -1564,6 +1565,7 @@ packages/ui/test/interactions.test.tsx	source-text	reads source as text (css)	st
 packages/ui/test/mail/group-heading-inset-in-a-browser.test.tsx	artifact	the bundled kit styles and fonts, drawn in Chromium	none	kit	
 packages/ui/test/mail/letters.test.tsx	source-text	reads source as text (css): the kit's quote sheet, loaded into the page it draws in	layer 2	kit	
 packages/ui/test/mail/rail-foot-in-a-browser.test.tsx	artifact	the bundled kit styles and fonts and Chromium comparison data	none	frame	
+packages/ui/test/mail/row-first-line-in-a-browser.test.tsx	artifact	through the comparison's harness: reads what the bundler builds from the kit's stylesheets, and the typefaces, and draws a list row in Chromium	layer 5	kit	
 packages/ui/test/mail/screener-row-address.test.tsx	artifact	loads the built mail styles and measures the visible sender domain in a narrow row	none	screener	
 packages/ui/test/mail/sender-domain-in-a-browser.test.tsx	artifact	through the comparison's harness: reads what the bundler builds from the kit's stylesheets, and the typefaces, and draws the head in Chromium	layer 5	kit	
 packages/ui/test/motion.test.ts	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	kit	

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Menu, MenuItem, MenuNote } from "@ohmail/ui/base";
+import { Button, Menu, MenuNote } from "@ohmail/ui/base";
 import type { PanelVerb } from "@ohmail/ui/mail";
 import { useText } from "../text/index.js";
 import type { CalendarEventFace } from "./faces.js";
@@ -8,6 +8,7 @@ import { useFrame } from "../frame/commands.js";
 import { hasGuests, type EventMoveOptions, type removableEvent } from "./editable-event.js";
 import { ReadActionPanel } from "./ReadActionPanel.js";
 import { cardKeys } from "./event-card-keys.js";
+import { CalendarMenuItems } from "./DraftCalendarMenu.js";
 
 interface EventCardActionsProps extends EventMoveOptions {
   event: CalendarEventFace;
@@ -122,17 +123,13 @@ export function useEventCardActions({
     moveMenu && canTransfer ? (
       <Menu open anchor={moveMenu} label={t("actions.moveTo")} onClose={() => setMoveMenu(null)}>
         {moveRestriction && <MenuNote>{t(`actions.moveRestriction.${moveRestriction}`)}</MenuNote>}
-        {destinations.map((target) => (
-          <MenuItem
-            key={target.id}
-            onPress={() => {
-              setMoveMenu(null);
-              actions.start(event, { kind: "calendar", target: target.id }, moveMenu);
-            }}
-          >
-            {target.name}
-          </MenuItem>
-        ))}
+        <CalendarMenuItems
+          choices={destinations}
+          choose={(target) => {
+            setMoveMenu(null);
+            actions.start(event, { kind: "calendar", target }, moveMenu);
+          }}
+        />
       </Menu>
     ) : null;
   return {

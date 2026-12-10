@@ -175,6 +175,31 @@ describe("the desktop signed in to the managed service", () => {
     expect(host.device).toEqual(DESKTOP_DEVICE);
   });
 
+  it("supplies the live session identity for the account behind the mounted mailbox", () => {
+    const identity = {
+      account: "an-account",
+      accountAddress: "sign-in@example.invalid",
+      accountDisplayName: "Sam Rivera",
+    };
+    const signedIn = {
+      ...managed,
+      ...identity,
+      status: { ...managed.status, accountId: "local-copy", mailboxId: managed.scope! },
+    };
+    expect(desktopHost(engine, signedIn, has).session).toMatchObject({
+      ...identity,
+      mirrorAccount: "local-copy",
+    });
+    expect(desktopHost(engine, { ...signedIn, scope: "previous-mailbox" }, has).session).toMatchObject({
+      accountAddress: null,
+      accountDisplayName: null,
+    });
+    expect(desktopHost(engine, { ...signedIn, sessionRefused: true }, has).session).toMatchObject({
+      accountAddress: null,
+      accountDisplayName: null,
+    });
+  });
+
   it("hands on the account's features, and neither Subscription nor Storage before the service offers them", () => {
     expect(host.features).toEqual(entries(has.features, ...AN_ACCOUNT));
   });

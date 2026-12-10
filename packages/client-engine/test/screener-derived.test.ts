@@ -586,16 +586,16 @@ describe("failedAtGate — a held letter its provider failed, with no waiting ro
   const ME = "me@example.com";
   const failed = (m: EngineMessage): EngineMessage => ({ ...m, authVerdict: "fail" });
   /** The store's whole queue, answered, listing `listed` alone. */
-  const storePage = (listed: string): SyncChange[] => [
+  const storePage = (listed: string, throughSeq: number): SyncChange[] => [
     { type: "screener_waiting", op: "create", id: "page", seq: ++seq, updatedAt: NOW.toISOString(),
-      entity: { id: "page", kind: "page", total: 1, nextCursor: null, inFlight: [], ask: 1, rows: 1 } },
+      entity: { id: "page", kind: "page", total: 1, nextCursor: null, inFlight: [], throughSeq, ask: 1, rows: 1 } },
     { type: "screener_waiting", op: "create", id: `sender:${listed}`, seq: ++seq, updatedAt: NOW.toISOString(),
       entity: { id: `sender:${listed}`, kind: "sender", order: 0, messageId: "stranger", address: listed, name: null,
         receivedAt: "2026-08-02T06:00:00.000Z", subject: "s", snippet: "", mailboxId: "mb", total: 1 } },
   ] as SyncChange[];
-  const segmentsOf = async (messages: EngineMessage[], extra: SyncChange[]) => {
+  const segmentsOf = async (messages: EngineMessage[], listed: string) => {
     const store = await mirrorOf(messages);
-    await store.applyChanges(extra);
+    await store.applyChanges(storePage(listed, store.maxSeq()));
     const presented = presentationReader(store, consentPartition(store, { now: NOW, ownAddresses: [ME] }));
     return screenerSegments(presented, NOW, "en", "UTC", [ME]);
   };
@@ -607,7 +607,7 @@ describe("failedAtGate — a held letter its provider failed, with no waiting ro
       failed(msg({ id: "stranger", from: "someone@else.example", folder: "ohmail/Screener", date: "2026-08-02T06:00:00.000Z" })),
       { ...msg({ id: "mine", from: ME, folder: "ohmail/Screener" }), authVerdict: "pass" },
       failed(msg({ id: "filed", from: "accountant@smallfirm.example", folder: "ohmail/Quarantine" })),
-    ], storePage("someone@else.example"));
+    ], "someone@else.example");
     expect(seg.failedAtGate.map((f) => [f.id, f.own])).toEqual([["contact", false], ["own", true]]);
     expect(seg.failedAtGate[0]).toMatchObject({ from: { address: "accountant@smallfirm.example" }, subject: "Subject contact" });
     // The stranger the store lists is a waiting row and decides its own letter; nothing else is counted.

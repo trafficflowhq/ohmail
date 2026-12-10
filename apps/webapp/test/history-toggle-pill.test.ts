@@ -3,16 +3,11 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * THE HISTORY CHIP IS A PILL, NEVER A BAR — and the flip stays a footnote.
+ * THE LONG LETTER'S PAGER IS A PILL, AND THE FLIP STAYS A FOOTNOTE.
  *
- * `.msg-history-toggle` (BodyText's fold handle) is `display:inline-flex`, which is content-width
- * in a block container — and FULL-WIDTH in `.mb`, because `.mb` (message-body.css) is a stretch
- * flex column and a flex item's outer display is blockified. That is exactly where the rich prose
- * path renders it, so the chip shipped as a bar spanning the whole letter. The rule now pins the
- * width from the item's own side (`align-self:flex-start` for flex parents, `width:fit-content`
- * for everything else) and wears the viewer prototype's pill: an inset hairline ring, a "···"
- * glyph drawn by `::before` (a pseudo — the button's text stays exactly its label, which the
- * BodyText tests assert byte-for-byte), the quietest ink until hovered.
+ * The reader's history handle uses the mail kit and has real-browser coverage in
+ * letter-paper-in-a-browser.test.ts. The pager's own pill still takes its size from its
+ * label in both flex and block layouts. The shared composite draws its ring and dots.
  *
  * `.mb-flip` ("Show original") is the surface's escape hatch, rarely pressed: it must stay a bare
  * text control sized to its label, never grow back into a filled button, and never stretch. Its
@@ -63,12 +58,12 @@ const decl = (body: string, prop: string): string | null => {
   return m ? m[1].trim() : null;
 };
 
-describe("the show-history chip is a content-width pill", () => {
-  const body = ruleBody(MESSAGE_CSS, ".msg-history-toggle");
+describe("the long letter pager is a content-width pill", () => {
+  const body = ruleBody(MESSAGE_CSS, ".msg-page-more");
 
   /* Anchor: the selector moving sheets must go red here, not pass vacuously on a null scan. */
   it("the rule exists in the shared message composite", () => {
-    expect(body, "`.msg-history-toggle` no longer has a base rule in message.css").not.toBeNull();
+    expect(body, "`.msg-page-more` no longer has a base rule in message.css").not.toBeNull();
   });
 
   it("content-width from the item's own side — inline-flex alone stretches inside `.mb`", () => {
@@ -88,19 +83,17 @@ describe("the show-history chip is a content-width pill", () => {
     expect(decl(body!, "border")).toBe("0");
     expect(decl(body!, "background")).toBe("none");
     expect(decl(body!, "color")).toBe("var(--ink3)");
-    const hover = ruleBody(MESSAGE_CSS, ".msg-history-toggle:hover");
+    const hover = ruleBody(MESSAGE_CSS, ".msg-page-more:hover");
     expect(hover, "the chip lost its hover state").not.toBeNull();
     expect(decl(hover!, "background")).toBe("var(--tint)");
     expect(decl(hover!, "color")).toBe("var(--ink)");
   });
 
   it("the ··· glyph is a pseudo-element, so the button's text stays exactly its label", () => {
-    const dots = ruleBody(MESSAGE_CSS, ".msg-history-toggle::before");
+    const dots = ruleBody(MESSAGE_CSS, ".msg-page-more::before");
     expect(dots, "the chip lost its ··· glyph").not.toBeNull();
     expect(decl(dots!, "content"), "the glyph is not the prototype's three dots")
       .toContain('"···"');
-    // In the DOM it would join textContent ("···Show history") and break the label contract
-    // body-text.test.ts asserts byte-for-byte. The pseudo is the mechanism, so it is the claim.
     expect(dots!).not.toContain("attr(");
   });
 });
@@ -159,8 +152,8 @@ describe("every token the two controls read resolves in both themes", () => {
 
   it("each token referenced by the chip and the flip is declared in light AND dark", () => {
     const rules = [
-      ruleBody(MESSAGE_CSS, ".msg-history-toggle"),
-      ruleBody(MESSAGE_CSS, ".msg-history-toggle:hover"),
+      ruleBody(MESSAGE_CSS, ".msg-page-more"),
+      ruleBody(MESSAGE_CSS, ".msg-page-more:hover"),
       ruleBody(BODY_CSS, ".mb-flip"),
       ruleBody(BODY_CSS, ".mb-flip:hover, .mb-flip:focus-visible") ??
         ruleBody(BODY_CSS, ".mb-flip:hover"),
@@ -183,14 +176,12 @@ describe("every token the two controls read resolves in both themes", () => {
   });
 });
 
-describe("the long body's Show more is the same pill at the phone tier", () => {
-  /* The pager wears the history chip's pill (one selector list in message.css), so it takes the
-     same 44px touch height under 640px. Read off the phone block itself, so a rule that drops
-     the pager from that block goes red here. */
+describe("the long body's Show more has a phone touch target", () => {
+  /* The pager takes a 44px touch height under 640px. Read it off the phone block itself. */
   it("the 640px block gives .msg-page-more the chip's 44px min-height", () => {
     const at = MESSAGE_CSS.indexOf("@media (max-width: 640px){");
     expect(at, "message.css lost its 640px block").toBeGreaterThan(-1);
     const block = MESSAGE_CSS.slice(at, MESSAGE_CSS.indexOf("\n}", at));
-    expect(block).toMatch(/\.msg-history-toggle,\.msg-page-more\{min-height:44px\}/);
+    expect(block).toMatch(/(?:^|,)\.msg-page-more\{min-height:44px\}/m);
   });
 });

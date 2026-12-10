@@ -122,6 +122,7 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
     details: {
       label: tm("details"),
       name: details ? tm("detailsHideAria") : detailName,
+      allRecipientsName: recipientName,
       max: preview ? CARD_RECIPIENT_CHIPS : 3,
       more: (group, shown) => {
         const count = group.people.length - shown.length;

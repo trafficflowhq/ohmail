@@ -7,7 +7,8 @@ import { and, eq } from "drizzle-orm";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import {
-  CALENDAR_RECORD_KINDS, accounts, fencedAccountWrite, recordCalendarChanges, recordChange, sessions, users,
+  CALENDAR_RECORD_KINDS, accounts, fencedAccountWrite, folderState, mailboxes, messages,
+  recordCalendarChanges, recordChanges, sessions, users,
 } from "@trafficflow/db";
 import { makeOwnedDb, pushSubscriptions, makeChangeWakeHub, type OwnedDb } from "@trafficflow/db/cloud";
 import {
@@ -176,11 +177,40 @@ describe.skipIf(!AVAILABLE)("acceptance — the new-mail wake, both arms", () =>
     }
   };
 
-  /** One committed change-log append for `accountId` — the real chokepoint, the real NOTIFY. */
-  const mail = (accountId: string): Promise<unknown> => dz.transaction((tx) =>
-    recordChange(tx as unknown as Tx, {
-      accountId, entityType: "message", entityId: randomUUID(), op: "create",
-    }));
+  const boxes = new Map<string, string>();
+
+  /** Store the messages and their placements before the real ledger rings the hub at commit. */
+  const mail = async (accountId: string, destinations = ["INBOX"]): Promise<bigint[]> => {
+    let mailboxId = boxes.get(accountId);
+    if (mailboxId === undefined) {
+      const [mailbox] = await db.insert(mailboxes).values({
+        accountId, provider: "imap", address: "mailbox@example.test",
+      }).returning({ id: mailboxes.id });
+      mailboxId = mailbox!.id;
+      boxes.set(accountId, mailboxId);
+    }
+    const mailbox = mailboxId;
+    return dz.transaction(async (tx) => {
+      const changes: Parameters<typeof recordChanges>[1][number][] = [];
+      for (const destination of destinations) {
+        const [message] = await tx.insert(messages).values({
+          accountId, mailboxId: mailbox, bodyHash: "fixture", dedupKey: randomUUID(),
+          subject: "Arrival", fromAddress: "sender@example.test",
+        }).returning({ id: messages.id });
+        await tx.insert(folderState).values({
+          accountId, messageId: message!.id, observedFolder: "INBOX",
+          desiredFolder: destination, lastSetBy: "us",
+        });
+        changes.push({ accountId, entityType: "thread", entityId: randomUUID(), op: "create" });
+        changes.push({ accountId, entityType: "message", entityId: message!.id, op: "create" });
+        if (destination !== "INBOX") changes.push({
+          accountId, entityType: "message", entityId: message!.id, op: "move",
+          meta: { from: "INBOX", to: destination },
+        });
+      }
+      return recordChanges(tx as never, changes);
+    });
+  };
 
   beforeAll(async () => {
     await runMigrations(PG_TEST_URL);
@@ -202,6 +232,41 @@ describe.skipIf(!AVAILABLE)("acceptance — the new-mail wake, both arms", () =>
     now: () => new Date(),
     ...(sessionId ? { sessionId } : {}),
   } as unknown as Parameters<ReturnType<typeof makePushService>["subscribe"]>[0]);
+
+  it("wakes for an Ohbox arrival in a mixed batch and stays quiet for a Screener-only batch", async () => {
+    const accountId = await anAccount();
+    const host = "queue-notice.example.test";
+    const guard = makePushEndpointGuard(fixedResolver({ [host]: [PUBLIC_IP] }), { allowPrivate: false });
+    const push = makePushService({ endpointGuard: guard });
+    await push.subscribe(ctxFor(accountId), { transport: "unifiedpush", endpoint: `https://${host}/up` });
+
+    const hub = makeChangeWakeHub(PG_TEST_URL);
+    let delivered = 0n;
+    let posts = 0;
+    const unsubscribe = hub.subscribe(accountId, (seq) => { delivered = seq; });
+    const wake = startPushWake({
+      dbOf: () => db, source: hub, guard, ownsAccount: OWN_ALL, vapid: NO_VAPID,
+      post: async () => { posts++; return { status: 201 }; }, debounceMs: 30, minIntervalMs: 0,
+    });
+    try {
+      await settleHub(accountId, () => delivered);
+      await waitFor(() => posts > 0);
+      expect(posts).toBeGreaterThan(0);
+      const before = posts;
+      const mixed = (await mail(accountId, ["INBOX", "ohmail/Screener"])).at(-1);
+      await waitFor(() => delivered === mixed && posts > before);
+      expect(posts).toBe(before + 1);
+      const held = (await mail(accountId, ["ohmail/Screener"])).at(-1);
+      await waitFor(() => delivered === held);
+      expect(delivered).toBe(held);
+      await tick(250);
+      expect(posts).toBe(before + 1);
+    } finally {
+      wake.stop();
+      unsubscribe();
+      await hub.end();
+    }
+  }, 60_000);
 
   it("MANAGED ARM — registers a public endpoint, wakes once per batch, coalesces, prunes, revokes", async () => {
     const accountId = await anAccount();

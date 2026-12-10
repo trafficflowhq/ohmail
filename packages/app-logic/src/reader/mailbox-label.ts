@@ -8,6 +8,8 @@
  * exists to prevent — and so the gate can be asked without mounting a shell.
  */
 
+import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
+
 /** What the resolver reads of a mailbox — `MailboxFacts`' three relevant fields, structurally. */
 export interface MailboxLabelFact {
   id: string;
@@ -35,6 +37,7 @@ export function mailboxLabelKey(facts: readonly MailboxLabelFact[] | null): stri
  * for a sentence naming a mailbox beside one of its folders. `"short"` is the phone chip's form:
  * the label, else the half of the address that tells this account's mailboxes apart (the local
  * part, the domain when two share a local part, the address only when both halves collide).
+ * `"chip"` is a list row's form, see {@link mailboxChips}.
  */
 /**
  * HOW MANY ADDRESSES the account's mailboxes carry. A removal leaves a row behind, one per remove of
@@ -66,15 +69,55 @@ export function distinctDeliveryLabel(
   return repeated ? null : label;
 }
 
+/** Registry parts that stand before a country's top-level part, as in `co.uk`. */
+const REGISTRY_PARTS: ReadonlySet<string> = new Set(["co", "com", "org", "net", "ac", "gov", "edu", "or"]);
+const CHIP_LETTERS = 4;
+
+const halves = (a: string): [string, string] => {
+  const at = a.lastIndexOf("@");
+  return at < 0 ? [a, ""] : [a.slice(0, at), a.slice(at + 1)];
+};
+
+/** The domain's own name without its top-level part; on a shared provider, where the domain says nothing, the local part. */
+function chipStem(address: string): string {
+  const [local, domain] = halves(address);
+  if (!domain || isSharedProviderDomain(domain)) return local;
+  const parts = domain.split(".").filter(Boolean);
+  if (parts.length > 1) parts.pop();
+  if (parts.length > 1 && REGISTRY_PARTS.has(parts.at(-1)!)) parts.pop();
+  return parts.at(-1) ?? local;
+}
+
+/**
+ * ONE SHORT WORD PER ADDRESS for a list row's chip, derived the same way for every mailbox: the stem's first
+ * letters and an ellipsis. Two addresses with one stem are told apart by their local parts, then by the whole
+ * address; two words that begin alike keep as many letters as it takes to differ.
+ */
+export function mailboxChips(addresses: readonly string[]): Map<string, string> {
+  const all = [...new Set(addresses.map((a) => a.trim().toLowerCase()))];
+  const once = (words: readonly string[], word: string) => words.filter((w) => w === word).length === 1;
+  const stems = all.map(chipStem);
+  const preferred = all.map((a, i) => (once(stems, stems[i]!) ? stems[i]! : halves(a)[0]));
+  const words = all.map((a, i) => {
+    const word = preferred[i]!;
+    return once(stems, stems[i]!) || (word && once(preferred, word)) ? word : a;
+  });
+  return new Map(
+    all.map((a, i) => {
+      const letters = Array.from(words[i]!);
+      const head = (n: number) => letters.slice(0, n).join("");
+      let n = CHIP_LETTERS;
+      while (n < letters.length && words.some((w, k) => k !== i && w.startsWith(head(n)))) n++;
+      return [a, letters.length <= n + 1 ? words[i]! : `${head(n)}…`] as const;
+    }),
+  );
+}
+
 export function mailboxLabelResolver(
   facts: readonly MailboxLabelFact[] | null,
-): (mailboxId: string, form?: "short" | "label") => string | null {
+): (mailboxId: string, form?: "short" | "label" | "chip") => string | null {
   if (facts === null || mailboxAddressCount(facts) <= 1) return () => null;
   const byId = new Map(facts.map((m) => [m.id, m.displayName?.trim() || m.address] as const));
-  const halves = (a: string): [string, string] => {
-    const at = a.lastIndexOf("@");
-    return at < 0 ? [a, ""] : [a.slice(0, at), a.slice(at + 1)];
-  };
   const addresses = [...new Set(facts.map((m) => m.address.trim().toLowerCase()))];
   const seen = (i: 0 | 1, v: string): number =>
     addresses.filter((a) => halves(a)[i] === v.toLowerCase()).length;
@@ -89,6 +132,11 @@ export function mailboxLabelResolver(
     }),
   );
   const labelById = new Map(facts.map((m) => [m.id, m.displayName?.trim() || null] as const));
-  return (mailboxId: string, form?: "short" | "label") =>
-    (form === "label" ? labelById : form === "short" ? shortById : byId).get(mailboxId) ?? null;
+  const chips = mailboxChips(addresses);
+  const chipById = new Map(
+    facts.map((m) => [m.id, chips.get(m.address.trim().toLowerCase()) ?? null] as const),
+  );
+  const forms = { label: labelById, short: shortById, chip: chipById };
+  return (mailboxId: string, form?: "short" | "label" | "chip") =>
+    (form ? forms[form] : byId).get(mailboxId) ?? null;
 }

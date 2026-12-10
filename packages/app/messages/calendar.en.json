@@ -44,6 +44,8 @@
       "answerScopeHelp": "Choose whether your reply applies to this occurrence or the whole series.",
       "delete": "Delete",
       "moveTo": "Move to another calendar",
+      "moveToCalendar": "Move to {calendar}",
+      "moveInvitation": "Invitees get an updated invitation and may receive a cancellation for the original event.",
       "moveAllTo": "Move all events to {calendar}",
       "moveWithGuests": "With {guests}",
       "moveConfirm": "Move",
@@ -51,10 +53,10 @@
       "tellsDelete": "{title} is cancelled",
       "cancellationMessage": "The event has been cancelled",
       "moveRestriction": {
-        "account": "Only writable calendars in the same account can receive this event",
-        "provider": "This provider cannot move the event to another calendar",
-        "event": "This event cannot move to another calendar",
-        "saveFirst": "Save your changes before moving the event"
+        "account": "There are no other writable calendars.",
+        "invited": "Only the organizer can move this event to another calendar.",
+        "event": "This event cannot move to another calendar.",
+        "saveFirst": "Save your changes before moving the event."
       },
       "moving": "Moving event",
       "sendCancellation": "Send cancellation",
