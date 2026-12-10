@@ -1346,6 +1346,109 @@ describe("the Cloud mirror stops a pull that is already running", () => {
 });
 
 describe("a 410 cursor-expiry re-bootstraps from since=0 and SWEEPS phantoms", () => {
+  it("catches up on launch without waiting for the device-list probe", async () => {
+    const { opened, world, cursorPath } = await standUp();
+    const db = opened.db;
+    const closedAt = Date.UTC(2026, 10, 29, 12);
+    const reopenedAt = Date.UTC(2026, 11, 9, 12);
+    const first = randomUUID();
+    const latest = randomUUID();
+    const changes = [
+      change("message", first, "create", 1, messageDTO(first, null)),
+      change("message", latest, "create", 3, messageDTO(latest, null)),
+    ];
+    await createCloudMirror({
+      db, world, cursorPath, now: () => new Date(closedAt), auth: fakeAuth([syncPage(changes.slice(0, 1), "old", false)]),
+    }).pullOnce();
+
+    let releaseDevices!: (response: Response) => void;
+    const devices = new Promise<Response>((resolve) => { releaseDevices = resolve; });
+    const hosted = fakeAuth410ThenBootstrap(syncPage(changes, "fresh", false));
+    const mirror = createCloudMirror({
+      db, world, cursorPath, now: () => new Date(reopenedAt),
+      auth: {
+        ...hosted,
+        authedFetch: (path, init) => path === "/sync/snapshot?limit=1" ? devices : hosted.authedFetch(path, init),
+      },
+    });
+    const starting = mirror.start();
+    try {
+      await expect.poll(() => mirror.freshness().state, { timeout: 2_000 }).toBe("current");
+      const local = await syncService.getSnapshot({
+        db: dbFor(db, world.accountId), accountId: world.accountId, userId: world.userId,
+        sessionId: null, now: () => new Date(reopenedAt), requestId: "", ip: "",
+        userAgent: undefined, origin: undefined,
+      });
+      expect(new Set(local.changes.filter(({ type }) => type === "message").map(({ id }) => id)))
+        .toEqual(new Set([first, latest]));
+      expect(JSON.parse(readFileSync(cursorPath, "utf8"))).toMatchObject({ sync: "fresh", bootstrapping: false });
+    } finally {
+      releaseDevices(jsonRes(NO_TAGS));
+      await starting;
+    }
+  });
+
+  it("backs off when the retention floor advances again during a reopened copy's replay", async () => {
+    const { opened, world, cursorPath } = await standUp();
+    const db = opened.db;
+    const closedAt = Date.UTC(2026, 10, 29, 12);
+    const reopenedAt = Date.UTC(2026, 11, 9, 12);
+    const kept = randomUUID();
+    const removed = randomUUID();
+    const latest = randomUUID();
+    const oldChanges = [
+      change("message", kept, "create", 1, messageDTO(kept, null)),
+      change("message", removed, "create", 2, messageDTO(removed, null)),
+    ];
+    await createCloudMirror({
+      db, world, cursorPath, now: () => new Date(closedAt), auth: fakeAuth([syncPage(oldChanges, "old", false)]),
+    }).pullOnce();
+
+    const mixedCursors: string[] = [];
+    const statuses: string[] = [];
+    let floorAdvanced = false;
+    const latestChange = change("message", latest, "create", 5, messageDTO(latest, null));
+    const mirror = createCloudMirror({
+      db, world, cursorPath, now: () => new Date(reopenedAt),
+      log: (event) => { statuses.push(event); },
+      auth: {
+        ...fakeAuth([]),
+        authedFetch: async (path) => {
+          const boxes = mailboxesFor(path);
+          if (boxes) return boxes;
+          if (path.startsWith("/sync/snapshot")) return jsonRes(snapshotPage([latestChange], 5));
+          const rules = rulesFirstAnswer(path);
+          if (rules) return rules;
+          if (path.startsWith("/messages/bodies")) return jsonRes({ items: [], nextCursor: null });
+          if (!path.startsWith("/sync?")) return new Response(null, { status: 404 });
+          const since = sinceOf(path)!;
+          const types = new URLSearchParams(path.split("?")[1]).get("types");
+          if (types !== "message_state") mixedCursors.push(since);
+          if (since === "old" || since === "replay") {
+            return Response.json({ error: { code: "cursor_expired" } }, { status: 410 });
+          }
+          if (since === "0" && !floorAdvanced) {
+            // This page was valid when read. Compaction invalidates its cursor before the next ask.
+            floorAdvanced = true;
+            return jsonRes(syncPage([oldChanges[0]!], "replay", true));
+          }
+          return jsonRes(syncPage([oldChanges[0]!, latestChange], "fresh", false));
+        },
+      },
+    });
+
+    await mirror.start();
+    expect(mixedCursors).toEqual(["old", "0", "replay"]);
+    expect(statuses).toContain("cloud_pull_failed");
+    expect(mirror.freshness().state).toBe("stale");
+    expect(await db.select().from(messages).where(eq(messages.id, latest))).toHaveLength(1);
+
+    await expect.poll(() => mirror.freshness().state, { timeout: 5_000 }).toBe("current");
+    const local = await db.select({ id: messages.id }).from(messages).where(eq(messages.accountId, world.accountId));
+    expect(new Set(local.map(({ id }) => id))).toEqual(new Set([kept, latest]));
+    expect(JSON.parse(readFileSync(cursorPath, "utf8"))).toMatchObject({ sync: "fresh", bootstrapping: false });
+  });
+
   /**
    * The signal under test is `sync-service.ts`: a cursor below the retention horizon answers 410,
    * and a `since=0` re-pull replays only CURRENT entities. A message deleted on Cloud while the
