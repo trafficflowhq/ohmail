@@ -27,6 +27,7 @@ export interface QuotedTree<N> {
   attr(n: N, name: string): string | null;
   children(n: N): readonly N[];
   text(n: N): string;
+  cutTextRange?(root: N, range: QuotedNodeRange<N>): { history: N[]; after: N[] };
 }
 
 /**
@@ -37,7 +38,14 @@ export interface QuotedTree<N> {
 export type QuotedVerdict = QuotedAt | null | "unread";
 
 /** `start` and everything after it in document order up to `end` (exclusive; null = the body's end). */
-export interface QuotedNodeRange<N> { at: QuotedAt; envelope?: true; start: N; end: N | null }
+export interface QuotedNodeRange<N> {
+  at: QuotedAt;
+  envelope?: true;
+  start: N;
+  end: N | null;
+  startOffset?: number;
+  endOffset?: number;
+}
 
 /** What the reader knows beside the body: the message's subject (a forward's prefix). */
 export interface QuotedHint { subject?: string | null; envelope?: "note" | "letter" }
@@ -90,8 +98,10 @@ const STRONG_ATTRIBUTION: RegExp[] = [
 const WEAK_ATTRIBUTION: RegExp[] = [
   /^on\b.*\bwrote:$/i,
   /^am\b.*\bschrieb.*:$/i,
-  /^le\b.*\ba\s+écrit\s*:$/i,
-  /^el\b.*\bescribió\s*:$/i,
+  /^le\b.*\ba\s+[ée]crit\s*:$/i,
+  /^el\b.*\bescribi[óo]\s*:$/i,
+  /^il\b.*\bha scritto\s*:$/i,
+  /^op\b.*\bschreef\b.*:$/i,
 ];
 
 const ANSWER = String.raw`(?:answers?|replies|responses?|comments?|notes|remarks|antworten|anmerkungen|kommentare|bemerkungen|notizen|r[ée]ponses?|commentaires|remarques|risposte|commenti|respuestas|comentarios|notas|antwoorden|opmerkingen|commentaar)`;
@@ -141,8 +151,11 @@ interface Line {
   blank: boolean;
   /** Plain text only: the raw line, whose indentation is a signal (Yahoo). */
   raw: string;
-  /** Html only: the node a cut at this line starts at, or -1 when it starts inside a text node. */
+  /** HTML only: the node and character offset where this line starts. */
   at: number;
+  offset: number;
+  /** HTML only: this line has a literal quote prefix rather than a structural quote. */
+  prefixed: boolean;
   hr: boolean;
   cell: boolean;
   /** Inside an element that declares a mail canvas (a 520–1000 px width). */
@@ -168,7 +181,7 @@ interface Line {
 
 function newLine(text: string, depth: number, raw = ""): Line {
   return {
-    text, depth, blank: text === "", raw, at: -1, hr: false, cell: false, canvas: false, boxed: false, nest: depth, intro: false, sig: false,
+    text, depth, blank: text === "", raw, at: -1, offset: 0, prefixed: false, hr: false, cell: false, canvas: false, boxed: false, nest: depth, intro: false, sig: false,
     chars: 0, bold: 0, mark: 0, quiet: 0, ink: "", inkShare: 0, inks: null,
   };
 }
@@ -877,6 +890,15 @@ function forwardedHeading(L: Line[], f: Facts, i: number): boolean {
     && f.hop[nextFilled(L, i + 1)] === true;
 }
 
+/** Two adjacent quoted headers can introduce history even when the subject was omitted. */
+function quotedHeaderAt(L: Line[], f: Facts, i: number): boolean {
+  if (f.hop[i]) return true;
+  const from = L[i];
+  const sent = L[i + 1];
+  return !!from && !!sent && from.depth > 0 && from.depth === sent.depth
+    && labelOf(from.text) === "from" && labelOf(sent.text) === "date";
+}
+
 function weakQuoteBelow(L: Line[], i: number): boolean {
   const line = L[i]!;
   if (!weakAttribution(line.text)) return false;
@@ -982,7 +1004,7 @@ function ordinaryHistory(
   }
   cands.sort((a, b) => a.line - b.line || (a.kind === b.kind ? 0 : a.kind === "run" ? -1 : 1));
 
-  let runs = 0;
+  let previousRunEnd = 0;
   for (let ci = 0; ci < cands.length; ci++) {
     const c = cands[ci]!;
     if (c.kind === "header") {
@@ -998,7 +1020,9 @@ function ordinaryHistory(
       if (answersBelowHeader(L, f, c.line, n, html)) return NO;
       return { at: "trailing", start: s, end: n, node: s === c.line && c.node >= 0 ? c.node : L[s]!.at };
     }
-    const firstRun = runs++ === 0;
+    const firstRun = previousRunEnd === 0;
+    const gap = previousRunEnd;
+    previousRunEnd = c.end;
     // A container that opens with a header block (new Outlook's) and holds only the earlier messages'
     // own quotes: the fold the code below makes when its two answer guards are silent. Else unchanged.
     if (html && !forward && L[c.line]!.boxed && f.header[c.line]) {
@@ -1018,8 +1042,12 @@ function ordinaryHistory(
       else if (quote && f.words[i]) return NO;
     }
     const s = introAbove(L, f, c.line, true);
-    const head = L[c.line]!;
-    const introduced = s < c.line || head.intro || strongAttribution(head.text) || weakAttribution(head.text) || separatorLine(head.text);
+    let first = c.line;
+    while (first < c.end && L[first]!.blank) first++;
+    if (first === c.end) continue;
+    const head = L[first]!;
+    const introduced = s < c.line || head.intro || strongAttribution(head.text) || weakAttribution(head.text)
+      || separatorLine(head.text) || quotedHeaderAt(L, f, first);
     // A laid-out mail's own quote (a pull quote) needs an introducer or a client's container.
     if (!introduced && !head.boxed) {
       if (designed || head.cell) continue;
@@ -1027,10 +1055,16 @@ function ordinaryHistory(
       // introduces a quote too, but stays with the writer's words.
       let prior = s - 1;
       while (prior >= 0 && L[prior]!.blank) prior--;
-      if (cands.length === 1 && !vouched && !(prior >= 0 && /(?:wrote|schrieb|a écrit|ha scritto|escribió|schreef)\s?:$/i.test(L[prior]!.text))) continue;
+      const led = prior >= 0 && /(?:wrote|schrieb|a écrit|ha scritto|escribió|schreef)\s?:$/i.test(L[prior]!.text);
+      if (cands.length === 1 && !vouched && !led) continue;
     }
     const k = nextFilled(L, c.end);
     if (k >= n || signatureAt(L, f, k) || (f.wordsBefore[s] && footerAt(L, f, k, html))) {
+      // An inline answer can be followed by one more question, even with its own attribution.
+      const content = strongAttribution(head.text) || weakAttribution(head.text) ? nextFilled(L, first + 1) : first;
+      if (!firstRun && !forward && (!html || head.prefixed) && content < c.end
+        && nextFilled(L, content + 1) >= c.end && L[content]!.text.length <= MAX_LINE
+        && L[content]!.text.endsWith("?") && f.words.slice(gap, s).some(Boolean)) return NO;
       const fwd = forward || forwardAt(L, s);
       if (!f.wordsBefore[s] && !fwd) return NO;
       // Above the new message's signature or footer, an unintroduced quote is the writer's own passage.
@@ -1176,6 +1210,7 @@ function linearize<N>(root: N, tree: QuotedTree<N>, sheets: readonly string[] = 
   let cur: Line | null = null;
   /** The node the next line starts at; set by the first node met after a break. */
   let start = -1;
+  let startOffset = 0;
   let fresh = true;
   const stack: Array<Frame<N>> = [{
     kids: tree.children(root), next: 0, at: -1, block: true, content: false, depth: 0, boxed: false, nest: 0, intro: false,
@@ -1185,17 +1220,28 @@ function linearize<N>(root: N, tree: QuotedTree<N>, sheets: readonly string[] = 
   const flush = (): void => {
     if (cur !== null) {
       cur.text = normalize(cur.text);
+      // Some HTML alternatives render the plain-text quote markers as ordinary text.
+      const prefix = cur.depth === 0 ? QUOTE_PREFIX.exec(cur.text) : null;
+      if (prefix) {
+        const depth = (prefix[1]!.match(/>/g) ?? []).length;
+        cur.depth = depth;
+        cur.nest += depth;
+        cur.prefixed = true;
+        cur.text = cur.text.slice(prefix[0].length);
+      }
       if (cur.inks !== null) {
         for (const [ink, c] of cur.inks) if (c > cur.inkShare) { cur.inkShare = c; cur.ink = ink; }
         cur.inkShare = cur.chars > 0 ? cur.inkShare / cur.chars : 0;
         cur.inks = null;
       }
-      if (cur.text !== "") {
-        cur.blank = false;
+      if (cur.text !== "" || prefix) {
+        cur.blank = cur.text === "";
         cur.at = start;
+        cur.offset = startOffset;
         lines.push(cur);
         fresh = true;
         start = -1;
+        startOffset = 0;
       }
     }
     cur = null;
@@ -1239,12 +1285,14 @@ function linearize<N>(root: N, tree: QuotedTree<N>, sheets: readonly string[] = 
       if (chars > QUOTED_HISTORY_LIMITS.chars) return null;
       const index = nodes.push(n) - 1;
       const parts = fr.pre ? raw.split("\n") : [raw];
+      let offset = 0;
       for (let p = 0; p < parts.length; p++) {
         if (p > 0) {
-          // A line that starts inside this text node cannot be cut at.
           flush();
           fresh = false;
-          start = -1;
+          offset += parts[p - 1]!.length + 1;
+          start = index;
+          startOffset = offset;
         } else {
           begin(index);
         }
@@ -1293,6 +1341,7 @@ function linearize<N>(root: N, tree: QuotedTree<N>, sheets: readonly string[] = 
       l.canvas = fr.canvas;
       lines.push(l);
       start = -1;
+      startOffset = 0;
       fresh = true;
       if (hasToken(tree.attr(n, "id"), ZIMBRA_ID) && fr.depth === 0 && !fr.boxed) {
         markers.push({ kind: "header", line: lines.length - 1, node: index });
@@ -1417,14 +1466,20 @@ export function quotedHistoryVerdictOfHtml<N>(root: N, tree: QuotedTree<N>, opts
 
 function rangeOf<N>(root: N, tree: QuotedTree<N>, lin: Linear<N>, d: Decision): QuotedNodeRange<N> | null {
   if (d.node < 0) return null;
-  let end: N | null = null;
-  if (d.end < lin.lines.length) {
-    const e = lin.lines[d.end]!.at;
-    if (e < 0) return null;
-    end = lin.nodes[e]!;
-  }
+  const startNode = lin.nodes[d.node]!;
+  const first = lin.lines[d.start]!;
+  const startOffset = first.at === d.node ? first.offset : 0;
+  const last = lin.lines[d.end];
+  if (last && last.at < 0) return null;
+  const end = last ? lin.nodes[last.at]! : null;
+  const range = {
+    at: d.at, ...(d.envelope && { envelope: d.envelope }), start: startNode, end,
+    ...(startOffset > 0 && { startOffset }),
+    ...(last && last.offset > 0 && { endOffset: last.offset }),
+  };
+  if (startOffset > 0) return range;
   // Empty nodes right above the start join the history: no gap above the toggle.
-  const path = pathTo(root, tree, lin.nodes[d.node]!);
+  const path = pathTo(root, tree, startNode);
   if (path === null || path.length < 2) return null;
   const endPath = end === null ? null : pathTo(root, tree, end);
   if (end !== null && endPath === null) return null;
@@ -1440,17 +1495,20 @@ function rangeOf<N>(root: N, tree: QuotedTree<N>, lin: Linear<N>, d: Decision): 
     if (i > 0 || depth === 1 || holdsEnd.has(parent)) break;
     start = parent;
   }
-  return { at: d.at, ...(d.envelope && { envelope: d.envelope }), start, end };
+  return { ...range, start };
 }
 
 /**
  * Split the tree at a range: `history` is the start node and its following siblings, then each
  * ancestor's following siblings, up to the end node's ancestors; `after` is the end node and
- * everything following it. A text node is never split, and an ancestor of the end never moves.
+ * everything following it. A cut inside a text node keeps its enclosing formatting.
  */
 export function quotedHistoryCut<N>(root: N, tree: QuotedTree<N>, r: QuotedNodeRange<N>): { history: N[]; after: N[] } {
   const history: N[] = [];
   const after: N[] = [];
+  if (r.startOffset !== undefined || r.endOffset !== undefined) {
+    return tree.cutTextRange?.(root, r) ?? { history, after };
+  }
   const sp = pathTo(root, tree, r.start);
   if (sp === null || sp.length < 2) return { history, after };
   const ep = r.end === null ? null : pathTo(root, tree, r.end);
@@ -1501,4 +1559,24 @@ export const quotedDomTree: QuotedTree<QuotedDomNode> = {
   attr: (n, name) => (n.getAttribute ? n.getAttribute(name) : null),
   children: (n) => Array.from(n.childNodes),
   text: (n) => n.nodeValue ?? "",
+  cutTextRange: (root, r) => {
+    const holder = root as Node;
+    const doc = holder.ownerDocument!;
+    const after = doc.createDocumentFragment();
+    if (r.end !== null) {
+      const tail = doc.createRange();
+      if (r.endOffset === undefined) tail.setStartBefore(r.end as Node);
+      else tail.setStart(r.end as Node, r.endOffset);
+      tail.setEnd(holder, holder.childNodes.length);
+      after.appendChild(tail.extractContents());
+    }
+    const cut = doc.createRange();
+    if (r.startOffset === undefined) cut.setStartBefore(r.start as Node);
+    else cut.setStart(r.start as Node, r.startOffset);
+    cut.setEnd(holder, holder.childNodes.length);
+    const history = Array.from(cut.extractContents().childNodes);
+    const rest = Array.from(after.childNodes);
+    holder.appendChild(after);
+    return { history: history as QuotedDomNode[], after: rest as QuotedDomNode[] };
+  },
 };
