@@ -271,6 +271,10 @@ export interface SyncDeps {
   batchMessages?: number;
   /** Duration target for the managed worker’s Exchange backlog turns. */
   exchangeHistoryTargetMs?: number;
+  /** Preserve the Exchange read slice while pacing an otherwise quiet account's import. */
+  exchangeHistorySliceMs?: number;
+  /** Yield after a stored history prefix so the worker can read arrivals again. */
+  shouldYieldExchangeHistory?: () => boolean;
   /** Internal per-turn measurements, created when a log sink is present. */
   imapTurn?: ImapTurnDiagnostics & { commitMs: number; distinctCreates: number };
   /** Only a scheduled reconciliation starts a new historical sweep. */
@@ -1478,12 +1482,13 @@ async function syncCycleWithin(
     // The bounded whole-projection probe is consumed before opening smaller pages.
     if (cursor.knownWindows) releaseProjection?.();
     batch = deps.batchMessages === undefined && deps.startHistorySweep === undefined && deps.imapTurn === undefined
-      && deps.exchangeHistoryTargetMs === undefined
+      && deps.exchangeHistoryTargetMs === undefined && deps.exchangeHistorySliceMs === undefined
       ? await adapter.changesSince(cursor)
       : await adapter.changesSince(cursor, {
         ...(deps.batchMessages === undefined ? {} : { messages: deps.batchMessages }),
         ...(deps.imapTurn === undefined ? {} : { diagnostics: deps.imapTurn }),
         ...(deps.exchangeHistoryTargetMs === undefined ? {} : { exchangeHistoryTargetMs: deps.exchangeHistoryTargetMs }),
+        ...(deps.exchangeHistorySliceMs === undefined ? {} : { exchangeHistorySliceMs: deps.exchangeHistorySliceMs }),
         ...(deps.startHistorySweep === undefined ? {} : { startHistorySweep: deps.startHistorySweep }),
       });
   } finally {
@@ -1919,7 +1924,18 @@ async function syncCycleWithin(
     snapshot?.drop();
   };
   const identityReader = imapIdentityProof(adapter);
+  let triedExchangeHistory = false;
+  const yieldedHistoryFolders = new Set<string>();
   for (const ch of [...batch.creates, ...batch.moves]) {
+    if (ch.exchangeHistory) {
+      if (triedExchangeHistory && (yieldedHistoryFolders.size > 0 || deps.shouldYieldExchangeHistory?.())) {
+        // Keep the cursor behind the unprocessed UIDs. The next read can prioritize arrivals,
+        // and the known-set excludes the prefix that already committed.
+        yieldedHistoryFolders.add(ch.locator.folder);
+        continue;
+      }
+      triedExchangeHistory = true;
+    }
     await attempt(ch, async () => {
       // With runs on, the letter is parsed first: its keys say whether the open run must commit before it is planned.
       const raw = ch.raw;
@@ -2063,12 +2079,14 @@ async function syncCycleWithin(
     }
   }
 
-  if (scanInterrupted || unreadFolders.size > 0 || deferred.size > 0) {
+  const yieldedExchangeHistory = yieldedHistoryFolders.size > 0;
+  const ingestIncomplete = deferred.size > 0 || yieldedExchangeHistory;
+  if (scanInterrupted || unreadFolders.size > 0 || ingestIncomplete) {
     if (reapOwed) oweReap(adapter);
     // Folder enumeration can be incomplete while an exact Message-ID search still answers.
     // Keep the body until each unread destination has independently ruled out a moved copy.
     // Allow a proof across the whole built-in folder set, with a fixed cap on additional reads.
-    if (!scanInterrupted && deferred.size === 0 && reapOwed && unreadFolders.size > 0 && unreadFolders.size <= WATCHED_FOLDERS.length
+    if (!scanInterrupted && !ingestIncomplete && reapOwed && unreadFolders.size > 0 && unreadFolders.size <= WATCHED_FOLDERS.length
       && repo.listInstanceless && adapter.messageIdsGone && adapter.folderKeys) {
       const limit = 32;
       const rows = await repo.listInstanceless(accountId, mailboxId, limit, reapAfterId);
@@ -2122,12 +2140,12 @@ async function syncCycleWithin(
   // previous value, so this writes the ADVANCED cursor only for folders that genuinely drained;
   // advancing mid-loop would put `highestModseq` past mail not committed yet, and a crash there
   // loses it. The per-message `commitChange` transactions are the checkpoint `buildCursor`
-  // rebuilds the known-set from. A folder in `deferred` is skipped: it holds a change that failed
-  // and was not declared consumed. Only the folders whose cursor MOVED are written, in one fenced
+  // rebuilds the known-set from. A failed change or a history yield can also hold a folder's cursor.
+  // Only the folders whose cursor MOVED are written, in one fenced
   // group, so an idle cycle writes no cursor row.
   const cursorWrites: Array<{ folder: string; cursor: PersistedFolderCursor }> = [];
   for (const [folder, fc] of Object.entries(batch.newCursor.folders)) {
-    if (deferred.has(folder)) continue;
+    if (deferred.has(folder) || yieldedHistoryFolders.has(folder)) continue;
     if (deletesCapped && (fc.scanNextUid !== undefined || persistedFolders.get(folder)?.scanNextUid !== undefined)) continue;
     const next = epochAware(fc, observedEpochs.get(folder));
     if (sameStoredCursor(persistedFolders.get(folder), next)) continue;
@@ -2147,7 +2165,7 @@ async function syncCycleWithin(
   // on a pass that kept nothing back, or a letter still owed here would be forgotten and brought
   // back. A skipped pass costs nothing: the next one asks the server again.
   let retirementOwesMore = false;
-  if (goneFolders.size > 0 && deferred.size === 0 && overrun === undefined && batch.scanFailure === undefined
+  if (goneFolders.size > 0 && !ingestIncomplete && overrun === undefined && batch.scanFailure === undefined
     && typeof repo.retireGoneFolder === "function") {
     for (const folder of goneFolders) {
       const outcome = await fencedLiveGroup(deps, (r) =>
@@ -2193,9 +2211,12 @@ async function syncCycleWithin(
     throw batch.scanFailure;
   }
 
-  // AFTER the cursor writes, and skipped entirely when anything is deferred — see
-  // `retryFailedMessages` for both reasons.
-  if (deferred.size === 0) await retryFailedMessages(deps, deadLetters, version, signatures, specialFoldersForCycle);
+  // Recovery works by UID after the cursor writes. Give it one claim on a turn that yielded for
+  // live mail, so repeated history yields still make progress on due messages.
+  if (deferred.size === 0) {
+    await retryFailedMessages(deps, deadLetters, version, signatures, specialFoldersForCycle,
+      yieldedExchangeHistory ? 1 : MAX_MESSAGE_RETRIES_PER_CYCLE);
+  }
 
   // THE SECOND DOOR OUT OF JUNK — refill `junk_filed` husks whose message this scan can see
   // alive in a watched folder (the user moved it back in another client, or the provider
@@ -2203,7 +2224,7 @@ async function syncCycleWithin(
   // targeted retry above, same verify/rewrite as the API's rescue (`core/husk-restore.ts`);
   // the module header carries the whole argument. Never throws except a fence refusal, which
   // must stop the cycle unreclassified.
-  if (deferred.size === 0) {
+  if (!ingestIncomplete) {
     try {
       await junkRestorePass({
         repo, adapter, accountId, mailboxId, storageCap,
@@ -2230,7 +2251,7 @@ async function syncCycleWithin(
 
   // THE JUNK CHECK: letters ohmail filed into Junk and another client deleted there leave the
   // copy (`junk-gone.ts`). Same placement and error handling as the restore above.
-  if (deferred.size === 0) {
+  if (!ingestIncomplete) {
     try {
       await junkGonePass({
         repo, adapter, accountId, mailboxId,
@@ -2252,7 +2273,7 @@ async function syncCycleWithin(
 
   // THE TRASH CHECK: letters a landed delete parked in Trash and another client removed there leave
   // ohmail's Trash (`trash-gone.ts`). Same placement and error handling as the Junk check.
-  if (deferred.size === 0) {
+  if (!ingestIncomplete) {
     try {
       await trashGonePass({
         repo, adapter, accountId, mailboxId,
@@ -2274,7 +2295,7 @@ async function syncCycleWithin(
 
   // THE STORAGE REFILL: letters whose text the trim emptied for space get it back from the mail
   // server once the account has room (`storage-refill.ts`). Same placement and error handling.
-  if (deferred.size === 0) {
+  if (!ingestIncomplete) {
     try {
       await storageRefillPass({
         repo, adapter, accountId, mailboxId, storageCap, planLimitBytes: deps.storagePlanLimit ?? null,
@@ -2296,7 +2317,7 @@ async function syncCycleWithin(
 
   // THE INVITATION PASS: letters stored before ingest kept invitations get their row, read again
   // from the mail server (`invitation-backfill.ts`). Same placement and error handling.
-  if (deferred.size === 0) {
+  if (!ingestIncomplete) {
     try {
       await invitationBackfillPass({
         repo, adapter, accountId, mailboxId,
@@ -2321,7 +2342,7 @@ async function syncCycleWithin(
      letter's place gives the place back, and a letter its move filed away goes back to INBOX; the
      reconcile below sees no desire left for it. See `blank-repair.ts`. */
   const blankMode = deps.blankRepair ?? "apply";
-  if (deferred.size === 0 && blankMode !== "off") {
+  if (!ingestIncomplete && blankMode !== "off") {
     try {
       openPage(at, "blank_repair");
       await blankRepairPass({
@@ -2387,7 +2408,7 @@ async function syncCycleWithin(
   }
   if (firstDeferredError !== null) throw firstDeferredError;
   return {
-    hasBacklog: (batch.hasBacklog === true) || deletesCapped || retirementOwesMore,
+    hasBacklog: (batch.hasBacklog === true) || yieldedExchangeHistory || deletesCapped || retirementOwesMore,
     ...(batch.incompleteFolders?.length || batch.historyRetryAt !== undefined ? { importIncomplete: true as const } : {}),
     owesFiling: owesMore || folderOpsOweMore || junkRescueOwesMore || sweepOwesMore || repairOwesMore,
   };
@@ -2398,7 +2419,7 @@ async function syncCycleWithin(
  * behind the Sent watermark and inside every folder's known-set, so nothing in the ordinary batch
  * offers it again and this asks by name. Inside the cycle, not on a cron (a cron needs its own IMAP
  * connection, colliding with the one-organizer lease). After the cursor writes, since a retry must
- * never hold a watermark, and skipped when anything is deferred. Every failure ABOUT THE MESSAGE is
+ * never hold a watermark, and skipped after an unresolved ingest error. Every failure ABOUT THE MESSAGE is
  * recorded and swallowed — this is mail already declared consumed — and exactly two refusals leave
  * it unreclassified, neither about the message: a lost lease, and a mailbox removed under the
  * re-read, both meaning every later write in the cycle would be illegitimate.
@@ -2467,7 +2488,7 @@ function imapIdentityProof(adapter: MailboxAdapter): Pick<PlanDeps, "readIdentit
 
 async function retryFailedMessages(
   deps: SyncDeps, deadLetters: DeadLetterLedger, version: string, signatures: CycleSignatures | null,
-  specialFoldersForCycle: () => Promise<SpecialFolderMap>,
+  specialFoldersForCycle: () => Promise<SpecialFolderMap>, limit: number,
 ): Promise<void> {
   const { repo, adapter, accountId, mailboxId, classifier, credits, trustedAuthservIds, ohboxPolicy, ohboxBar, screeningCutoff, importHold, storageCap, log } = deps;
   // The retry runs THE SAME two-phase ingest as the ordinary path, so it derives the mode the
@@ -2481,7 +2502,7 @@ async function retryFailedMessages(
   let claimed: Awaited<ReturnType<WorkerRepo["claimMessageFailures"]>>;
   try {
     claimed = await fencedLiveGroup(deps, (r) => r.claimMessageFailures(mailboxId, {
-      version, now, limit: MAX_MESSAGE_RETRIES_PER_CYCLE,
+      version, now, limit,
       // The NEXT clock instant is written by the claim, so a process that dies mid-fetch does not
       // leave the row due on every subsequent cycle. `null` for the deterministic codes: their next
       // look is a new build, not a later hour — and the claim itself enforces that per code via

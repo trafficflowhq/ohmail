@@ -308,14 +308,18 @@ export function cycleSection(scope: WorkerScope): void {
         return rt.adapter instanceof ImapAdapter ? rt.adapter.exchangeHistoryLimit() : undefined;
       }
 
-      /** Leave more frequent turns for mailboxes that share an Exchange account. */
+      /** Share the pacing target while another mailbox needs a turn. */
       function turnTargetMs(rt: MailboxRuntime, exchangeLimit: number | undefined): number {
         if (exchangeLimit === undefined) {
           if (rt.initialImportPending) return Math.min(scope.heavyTurnMs, FIRST_IMPORT_TURN_TARGET_MS);
           if (rt.lastSuccessAt === null || rt.owesBacklog) return scope.heavyTurnMs;
         }
         for (const other of scope.runtimes.values()) {
-          if (other !== rt && other.accountId === rt.accountId) return scope.sharedAccountTurnMs;
+          if (other === rt || other.accountId !== rt.accountId) continue;
+          if (exchangeLimit === undefined || !isHeavy(rt) || other.lastSuccessAt === null
+            || other.owesBacklog || other.wokenAt !== null || scope.laneBusy.has(other.mailboxId)) {
+            return scope.sharedAccountTurnMs;
+          }
         }
         return scope.heavyTurnMs;
       }
@@ -358,7 +362,8 @@ export function cycleSection(scope: WorkerScope): void {
        * dishonestly late. One UPDATE per woken visit, i.e. per doorbell ring or real arrival, never per rotation.
        */
       async function visitMailbox(
-        rt: MailboxRuntime, woken: boolean, startHistorySweep: boolean, exchangeHistoryTargetMs?: number,
+        rt: MailboxRuntime, woken: boolean, startHistorySweep: boolean,
+        exchangeHistoryTargetMs?: number, exchangeHistorySliceMs?: number,
       ): Promise<boolean | void> {
         // A visit that does not reach the evaluation below leaves the gap pass withheld.
         scope.gapClearances.delete(rt.mailboxId);
@@ -507,6 +512,10 @@ export function cycleSection(scope: WorkerScope): void {
             census,
             batchMessages: rt.turnMessages,
             exchangeHistoryTargetMs,
+            exchangeHistorySliceMs,
+            ...(exchangeHistorySliceMs === undefined ? {} : {
+              shouldYieldExchangeHistory: () => rt.wokenAt !== null || Date.now() - visitStartedMs >= exchangeHistorySliceMs,
+            }),
             startHistorySweep,
             // Mail 0083. THE ROLE THE GATE JUST ANSWERED, spread over the attach-time deps so a
             // flip applies to THIS pass rather than to the one after the next re-attach. Placed
@@ -1131,6 +1140,11 @@ export function cycleSection(scope: WorkerScope): void {
           const heavy = isHeavy(rt);
           const exchangeLimit = exchangeHistoryLimit(rt);
           const exchangeTarget = heavy && exchangeLimit !== undefined ? turnTargetMs(rt, exchangeLimit) : undefined;
+          // Faster pacing can fill a slice with more messages. Keep the previous opportunity to
+          // check the importer's own INBOX while another mailbox shares this account.
+          const exchangeSlice = exchangeTarget !== undefined && exchangeTarget > scope.sharedAccountTurnMs
+            && [...scope.runtimes.values()].some((other) => other !== rt && other.accountId === rt.accountId)
+            ? scope.sharedAccountTurnMs : undefined;
           scope.laneBusy.add(rt.mailboxId);
           const overCap = overCapAdmitted.delete(rt.mailboxId);
           if (overCap) overCapLanes.add(rt.mailboxId);
@@ -1150,7 +1164,7 @@ export function cycleSection(scope: WorkerScope): void {
             const successBefore = rt.lastSuccessAt;
             try {
               const keepImporting = await visitMailbox(
-                rt, wokenVisit, !pacedImport && (dueTurn || (firstVisit && poll)), exchangeTarget,
+                rt, wokenVisit, !pacedImport && (dueTurn || (firstVisit && poll)), exchangeTarget, exchangeSlice,
               );
               if (keepImporting) {
                 const now = Date.now();

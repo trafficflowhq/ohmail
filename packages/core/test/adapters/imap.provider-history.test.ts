@@ -812,6 +812,29 @@ describe("arrivals during a held history sweep", () => {
     } finally { await f.adapter.close(); }
   });
 
+  it("keeps a short Exchange history read slice with a longer pacing target", async () => {
+    const uids = Array.from({ length: 1201 }, (_, index) => index + 1);
+    const f = fixture({ INBOX: uids }, false, {
+      historyStore: store({ cooldownUntil: 0, rate: 1, buckets: [] }),
+    });
+    await f.adapter.connect();
+    try {
+      f.setBodyDelay(27_000);
+      const budget = {
+        messages: 450,
+        startHistorySweep: false,
+        exchangeHistoryTargetMs: 120_000,
+        exchangeHistorySliceMs: 25_000,
+      };
+      const batch = await f.adapter.changesSince(historyCursor(1202, [], 1, 1201), budget);
+      expect(batch.creates[0] && uid(batch.creates[0])).toBe(1201);
+      expect(batch.creates.length).toBeLessThan(450);
+      expect(batch.hasBacklog).toBe(true);
+    } finally {
+      await f.adapter.close();
+    }
+  });
+
   it("reads an Exchange arrival first while older mail continues past the former daily limit", async () => {
     const uids = Array.from({ length: 1201 }, (_, index) => index + 1);
     const f = fixture({ INBOX: uids });

@@ -64,6 +64,8 @@ export interface Change {
    * the customer filing mail we hold, and `adopt_external` already follows their hand.
    */
   passive?: boolean;
+  /** Fetched from the Exchange history range, separate from the live arrival batch. */
+  exchangeHistory?: true;
   /** This is the provider's own Junk/Spam folder. It is mirrored into ohmail's Spam place. */
   junk?: boolean;
   /**

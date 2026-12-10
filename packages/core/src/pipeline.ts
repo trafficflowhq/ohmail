@@ -1673,6 +1673,10 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
     if (
       classifier &&
       routing &&
+      // Old imports still take the rules and authentication path above. Only the optional model
+      // is skipped, and only when both the history scan and the server's receive time agree.
+      !(change.exchangeHistory && arrivedAt !== null && deps.screeningCutoff !== undefined
+        && arrivedAt.getTime() < deps.screeningCutoff.getTime()) &&
       admittedAuthor === null &&
       !filedOnArrival &&
       // The unclear residue BY NAME: `own` also carries no destination and is never a question.
