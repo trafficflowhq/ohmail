@@ -9,6 +9,7 @@
  * (`test/onboarding.test.ts` forbids the sentences in source).
  */
 
+import type { SeedConfirmOptions } from "@ohmail/app-logic/mailboxes/first-run/use-seed-review";
 import type { ScreenerAcknowledgement } from "@trafficflow/core/screener-acknowledgements";
 import { aiCreditsOf, type AiCredits } from "@ohmail/app/settings/ai/budget";
 import { csrfToken as readCsrfToken } from "./csrf";
@@ -3289,16 +3290,8 @@ export const consent = {
     api<{ draftReplies: boolean }>("/consent/settings", { expectedOwner, method: "PATCH", body: { draftReplies } }),
   /** The review list. Reads, and writes nothing — the list is an offer. */
   seedReview: (expectedOwner?: string) => api<SeedReviewWire>("/consent/seed", { expectedOwner }),
-  /**
-   * THE CONSENT EVENT. One press, one key: the server refuses a second confirm outright
-   * (409), so an `Idempotency-Key` is what separates "the user clicked twice" from "the
-   * first response never arrived".
-   */
-  confirmSeed: (
-    addresses: string[],
-    opts: { idempotencyKey?: string; reviewedAt?: string } = {},
-    expectedOwner?: string,
-  ) =>
+  /** Answers the review. The server keeps decisions already recorded if the request is retried. */
+  confirmSeed: (addresses: string[], opts: SeedConfirmOptions = {}, expectedOwner?: string) =>
     api<{ rulesCreated: number; contactsCreated: number; declined: number; skipped: number }>(
       "/consent/seed",
       {
@@ -3306,6 +3299,7 @@ export const consent = {
         /* The answer covers the list that was shown: its own read instant goes back with it. */
         body: { addresses, ...(opts.reviewedAt ? { reviewedAt: opts.reviewedAt } : {}) },
         expectedOwner,
+        signal: opts.signal,
         ...(opts.idempotencyKey ? { headers: { "Idempotency-Key": opts.idempotencyKey } } : {}),
       },
     ),

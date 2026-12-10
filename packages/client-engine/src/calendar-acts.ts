@@ -10,8 +10,9 @@
  * Behind an entry of its own: the phone's engine, which keeps no calendar, never reaches it.
  */
 import type {
-  CalendarEventAct, CalendarRemoveScope, CalendarEventFields, CalendarEventRecord, CalendarWriteMark, CalendarReason, CalendarTime, CalendarWriteFault, ISODateTime,
+  CalendarEventAct, CalendarRemoveScope, CalendarEventFields, CalendarEventRecord, CalendarWriteMark, CalendarTime, CalendarWriteFault, ISODateTime,
 } from "@ohmail/wire";
+import type { CalendarRefusalWord } from "./calendar-receipts.js";
 
 /** The instant a record this device made stands at until our server has it. */
 const NOT_YET: ISODateTime = new Date(0).toISOString();
@@ -168,6 +169,13 @@ export interface DeviceAct {
   readonly act: CalendarEventAct;
 }
 
+type Answer = Extract<CalendarEventAct, { kind: "calendar_event_answer" }>;
+
+export interface CalendarDeviceRefusal {
+  readonly word: CalendarRefusalWord;
+  readonly answer?: Answer;
+}
+
 type Update = Extract<CalendarEventAct, { kind: "calendar_event_update" }>;
 const occurrenceEdit = (act: CalendarEventAct | null): act is Update & { scope: { kind: "occurrence"; at: string } } =>
   act?.kind === "calendar_event_update" && act.scope.kind === "occurrence";
@@ -186,7 +194,7 @@ export interface DayAnswer {
   readonly at: string;
   readonly answer: CalendarEventRecord["myAnswer"];
   readonly waiting: "device" | "provider" | null;
-  readonly refusal: CalendarWriteFault | null;
+  readonly refusal: CalendarWriteFault | CalendarRefusalWord | null;
   readonly refusedWriteId: string | null;
   readonly replyUnconfirmed?: true;
   /** What a refused answer asked for: a day that holds it since needs no word of the refusal. */
@@ -218,7 +226,7 @@ export interface EventWithWrites {
   readonly providerAnswer?: CalendarEventRecord["myAnswer"];
   readonly waiting: "device" | "provider" | null;
   /** The last refusal: the provider's (on the record's marks) or our server's (of an act from this device). */
-  readonly refusal: CalendarWriteFault | CalendarReason | null;
+  readonly refusal: CalendarWriteFault | CalendarRefusalWord | null;
   /** The refused write a view can send again or let go; `null` for a refusal of our server's, which left nothing. */
   readonly refusedWriteId: string | null;
   readonly replyUnconfirmed?: true;
@@ -235,7 +243,7 @@ export interface EventWithWrites {
  */
 export function eventsWithWrites(
   records: readonly CalendarEventRecord[], device: readonly DeviceAct[],
-  refused: ReadonlyMap<string, CalendarReason | CalendarWriteFault> = new Map(),
+  refused: ReadonlyMap<string, CalendarDeviceRefusal> = new Map(),
 ): EventWithWrites[] {
   const original = new Map(records.map((r) => [r.id, r] as const));
   const exceptionMarks = new Map<string, CalendarWriteMark[]>();
@@ -303,17 +311,27 @@ export function eventsWithWrites(
         ...(!waiting && w.reason !== "answer_changed" && { asked: act.answer }),
       });
     }
+    const rejected = refused.get(record.id);
+    const rejectedDay = dayAnswerOf(record, rejected?.answer ?? null);
+    if (rejected && rejectedDay) days.set(rejectedDay.at, {
+      at: rejectedDay.at, answer: null, waiting: null, refusal: rejected.word,
+      refusedWriteId: null, asked: rejectedDay.answer,
+    });
     for (const { act: done } of device) {
       const act = dayAnswerOf(record, done);
       if (act !== null) days.set(act.at, { at: act.at, answer: act.answer, waiting: "device", refusal: null, refusedWriteId: null });
     }
+    const recordRefusal = rejected?.answer && !isRecordAnswer(record, rejected.answer)
+      ? undefined : rejected?.word;
     const marks = days.size === 0 ? all : all.filter((w) => dayAnswerOf(record, w.act, w.reason === "answer_changed") === null);
     const answer = localAnswers.has(record.id) ? undefined : provider?.answer;
+    const stored = original.get(record.id);
     const lastRefused = [...marks].reverse().find((w) => w.state === "refused" &&
-      (w.reason !== "answer_unconfirmed" || w === answer));
+      (w.reason !== "answer_unconfirmed" || w === answer) &&
+      (w.reason !== "answer_unverified" ||
+        (w === answer && w.act?.kind === "calendar_event_answer" && w.act.answer !== stored?.myAnswer)));
     const removals = hidden.get(record.id);
     const occurrenceEdits = edits.get(record.id);
-    const stored = original.get(record.id);
     return {
       record,
       ...(stored?.recurrenceId && { providerAnswer: stored.myAnswer }),
@@ -323,8 +341,8 @@ export function eventsWithWrites(
       ...(answer?.state === "pending" && answer.replyUnconfirmed && { replyUnconfirmed: true }),
       waiting: onDevice.has(record.id) ? "device" : marks.some((w) =>
         w.state === "pending" && (record.recurrenceId || !occurrenceEdit(w.act))) ? "provider" : null,
-      refusal: refused.get(record.id) ?? lastRefused?.reason ?? null,
-      refusedWriteId: refused.has(record.id) ? null : lastRefused?.id ?? null,
+      refusal: recordRefusal ?? lastRefused?.reason ?? null,
+      refusedWriteId: recordRefusal !== undefined ? null : lastRefused?.id ?? null,
     };
   });
 }
@@ -362,7 +380,8 @@ export class CalendarActKeys {
     const eventId = act.eventId;
     const prior = this.last.get(eventId);
     this.last.set(eventId, key);
-    if (act.kind === "calendar_event_create" || prior === undefined) return act;
+    // Each RSVP uses the event or occurrence the person reviewed, including both versions for an exception.
+    if (act.kind === "calendar_event_create" || act.kind === "calendar_event_answer" || prior === undefined) return act;
     // A scoped edit must still use the reviewed copies when it reaches the provider.
     if (act.kind === "calendar_event_update" && (act.scope.kind !== "record" || act.base.includes("/"))) return act;
     return { ...act, after: prior };

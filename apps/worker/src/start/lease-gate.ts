@@ -194,7 +194,7 @@ export function leaseGateSection(scope: WorkerScope): void {
         if (gap !== undefined) current.gapOpen = gap === "open";
         scope.log.info("organizer_holder_refreshed", {
           mailboxId: mb.mailboxId, accountId: mb.accountId,
-          organizerState: state, heldBy: name,
+          organizerState: state, kind,
           reason: "this install reads this mailbox; the row now names who organizes it, so every "
             + "client's banner is a row read rather than an IMAP dial per viewer",
         });
@@ -493,16 +493,7 @@ export function leaseGateSection(scope: WorkerScope): void {
         }
         return false;
       }
-      /* A consent-less mailbox is never promoted by an empty folder. `decideLease`'s first arm
-       * organizes a mailbox with ZERO claims ("nobody has ever organized this"), the right answer for
-       * a mailbox somebody asked us to organize and a SEIZURE for one they merely connected.
-       * `POST /mailboxes` now creates a consent-less reader precisely so a fresh connect moves
-       * nothing, and without this line the first cycle would find an empty `ohmail/_meta`, claim it,
-       * create the tree and file the backlog — before the person ever saw the consent screen. It sits
-       * ABOVE the read because it is not a fact about the LEASE (the folder says what it says) but
-       * about whether THIS install has been asked, which lives in the row. `takeover_authorized_at`
-       * overrides it and must: that stamp IS the explicit human action, written beside consent in one tx.
-       */
+      // A mailbox with no consent stays a reader even if its claim folder is empty.
       if (lease.organizeConsentedAt === null && lease.takeoverAuthorizedAt === null) {
         scope.log.info("organizer_awaiting_consent", {
           mailboxId: mb.mailboxId, accountId: mb.accountId, phase,
@@ -699,10 +690,7 @@ export function leaseGateSection(scope: WorkerScope): void {
         // its claim behind", which are the same `disabled_reason` and completely different
         // incidents.
         organizerState: outcome.state,
-        // The claim's DISPLAY NAME is the only field of a foreign claim worth logging: it is
-        // what the takeover prompt shows a human. The install id is an opaque handle and the
-        // heartbeat is noise at this level.
-        heldBy: outcome.by?.displayName ?? null,
+        kind: outcome.by?.kind ?? null,
         reason: "another organizer holds this mailbox; disabling it here and syncing nothing — " +
           "exactly one active organizer per mailbox is the invariant this enforces",
       });

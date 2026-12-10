@@ -220,19 +220,22 @@ export function bodyOf(f: EventChange, series: boolean): Json | "field_unwritabl
   return body;
 }
 
-function quotaSpent(body: Uint8Array): boolean {
+function errorReasons(body: Uint8Array): string[] {
   const error = jsonOf(body)?.error;
   const listed = isRecord(error) && Array.isArray(error.errors) ? error.errors : [];
-  return listed.some((e) => isRecord(e) && typeof e.reason === "string" && QUOTA_REASONS.has(e.reason));
+  return listed.flatMap((e) => (isRecord(e) && typeof e.reason === "string" ? [e.reason] : []));
 }
 
 export function makeWriter(deps: AdapterDeps): CalendarWriter {
-  /** A status that is no success, as a write's word. Google's body is read only for its machine reason of a spent quota. */
+  /** A status that is no success, as a write's word. Only Google's machine codes are used. */
   function refusalOf(res: HttpResponse, gone: ProviderRefusal | WriteRefusal): Refusal {
     const wait = retryAfterMs(res, deps.clock);
     if (res.status >= 300 && res.status < 400) return refused("redirect_invalid");
     if (res.status === 401) return refused("sign_in_refused");
-    if (res.status === 403) return quotaSpent(res.body) ? refused("throttled", wait) : refused("read_only");
+    if (res.status === 403)
+      return errorReasons(res.body).some((reason) => QUOTA_REASONS.has(reason))
+        ? refused("throttled", wait)
+        : refused("read_only");
     if (res.status === 404 || res.status === 410) return refused(gone);
     if (res.status === 400) return refused("field_unwritable");
     if (res.status === 429) return refused("throttled", wait);
@@ -1403,9 +1406,29 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
           ? answeredBefore(itemOf(again), req.as, status)
           : refusalOf(again, "event_gone");
       }
+      if (res.status === 403 && errorReasons(res.body).includes("insufficientPermissions"))
+        return refused("answer_scope_missing");
       if (res.status !== 200) return refusalOf(res, "event_gone");
       const after = itemOf(res);
-      return after === null ? refused("unreadable") : wrote(after.item === null ? [] : [after.item]);
+      if (after?.item?.kind === "upsert" && after.item.id === held.item.id) {
+        const confirmed = answeredBefore(after, req.as, status);
+        if (confirmed.ok) return wrote(confirmed.items);
+      }
+      // The mutation response can omit the attendee. Confirm the exact edited copy before closing the write.
+      const current = await readEvent(token, events, held.item.id, signal);
+      if ("ok" in current) return refused("answer_unverified");
+      const observed = linesOf(current.raw, req.as);
+      switch (observed.people[observed.own]?.responseStatus) {
+        case status:
+          return wrote([current.item]);
+        case "accepted":
+        case "tentative":
+        case "declined":
+        case "needsAction":
+          return refused("answer_not_kept");
+        default:
+          return refused("answer_unverified");
+      }
     },
 
     async endSeries(c, cal, target, req, signal) {

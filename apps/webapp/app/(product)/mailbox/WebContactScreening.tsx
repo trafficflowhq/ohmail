@@ -12,7 +12,7 @@ import { moveInBatches, retroOf, screeningReadBack, screeningShown, verdictActio
 import {
   autoUnsubscribeDoor, dispatchScreeningChange, domainOf, isOwnSubject, movesAtLanding, planScreeningChange,
   resolutionExtras, ruleMatchOf, screeningPath, screeningToast, senderScreening, withResolution,
-  type ScreeningDest, type ScreeningScope, type ScreeningPress,
+  type ScreeningDest, type ScreeningMailboxScope, type ScreeningScope, type ScreeningPress,
 } from "@ohmail/app-logic/press/sender-screening";
 import { useNowAt } from "@ohmail/app-logic/session/day-clock";
 import { confirmedSyncEngine, mirrorOwnerOf } from "@ohmail/app-logic/session/sync-scheduler";
@@ -26,6 +26,7 @@ import {
   pressForecast, pressGained, pressRuleId, ruleFingerprint, ruleMatchKey, rulesInPlay, rulesList, senderKey, unsubscribeClaim, unsubscribeLetterOf, type PressForecast,
 } from "@ohmail/client-engine";
 import { cssRect } from "@ohmail/ui/base";
+import { isOrganizedFolder } from "@trafficflow/core/destinations";
 import type { EngineMessage } from "@ohmail/wire";
 import { usePileNames } from "../../shell/decision-copy";
 import { SenderAuditPanel } from "../../screening/SenderAuditPanel";
@@ -80,16 +81,18 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
     onClose: () => setSubjectOpen(false),
   }, "letter");
 
+  const mailboxIds = new Set(mailboxes?.filter((box) =>
+    box.organizerChecked === true && box.status !== "disabled").map((box) => box.id));
+  const mailboxScope: ScreeningMailboxScope = { mailbox: "rule-covered", mailboxIds };
   const ownsEngine = () => session !== null && mirrorOwnerOf(engine) === session && confirmedSyncEngine(engine) === engine;
   const readContact = () => {
     if (!person.messageId || !rosterProbed || !consentView || !ownsEngine()) return null;
     const read = engine.verbRead();
     const message = read.get<EngineMessage>("message", person.messageId);
-    if (!message || message.accountId !== session || !mailboxes?.some((box) =>
-      box.id === message.mailboxId && box.organizerChecked === true && box.status !== "disabled")) return null;
+    if (!message || message.accountId !== session || !mailboxIds.has(message.mailboxId)) return null;
     const address = person.slot === `${message.id} from` ? undefined : person.address;
     const rules = press.routing.planOver.current?.(read);
-    const sender = senderScreening(read, message.id, address, consentView.placeOf, rules, { mailbox: "seed" });
+    const sender = senderScreening(read, message.id, address, consentView.placeOf, rules, mailboxScope);
     return sender ? { read, message, address, sender, rules, placeOf: consentView.placeOf } : null;
   };
   const contact = readContact();
@@ -139,8 +142,6 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
     if (!current || isOwnSubject(current.read, current.message.id, current.address, ownAddresses)) return false;
     const over = current.rules;
     const subject = current.sender.scopes[scope];
-    if (subject.messages.some((letter) => letter.accountId !== session || !mailboxes?.some((box) =>
-      box.id === letter.mailboxId && box.organizerChecked === true && box.status !== "disabled"))) return false;
     const path = screeningPath(current.sender, scope, makeRule);
     const resolution = answer?.resolution ?? "keep";
     const latest = forecast(current, dest, scope, makeRule, applyRetro);
@@ -170,7 +171,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
     const before = shownNow();
     const args = { sender: who, place };
     const readBack = (retro = applyRetro) =>
-      screeningReadBack(engine.verbRead(), current.message.id, current.address, dest, scope, { ...facts(), retro }, { mailbox: "seed" });
+      screeningReadBack(engine.verbRead(), current.message.id, current.address, dest, scope, { ...facts(), retro }, mailboxScope);
     const sayVerdict = (back: ReturnType<typeof readBack>, applying?: string) => {
       if (back && back.verdict.key !== "none") {
         const action = verdictAction(back.verdict, { scope, address: current.sender.address });
@@ -317,9 +318,9 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
     const key = senderKey(address);
     const eligible = ids.filter((id) => {
       const letter = latest.get<EngineMessage>("message", id);
-      return letter && letter.accountId === session && letter.mailboxId === seedMailboxId
-        && (domain ? domainOf(letter.from.address) === domain : senderKey(letter.from.address) === key)
-        && mailboxes?.some((box) => box.id === letter.mailboxId && box.organizerChecked === true && box.status !== "disabled");
+      return letter && letter.accountId === session && mailboxIds.has(letter.mailboxId)
+        && (letter.mailboxId === seedMailboxId || isOrganizedFolder(letter.physicalFolder ?? letter.folder))
+        && (domain ? domainOf(letter.from.address) === domain : senderKey(letter.from.address) === key);
     });
     const wanted = FOLDER_OF_VIEW[dest];
     const { placeOf } = consentPartition(latest, options());
@@ -442,7 +443,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
       reader: read, placeOf: contact.placeOf, subject: sender.scopes[scope].messages,
       scope, match: ruleMatchOf(sender, scope),
     })}
-    organizer={otherOrganizerOf(mailboxes, new Set(sender.messages.map((letter) => letter.mailboxId)))}
+    organizer={otherOrganizerOf(mailboxes, new Set([message.mailboxId]))}
     onAskAgain={sender.rules.length > 0 ? askAgain : undefined}
     autoUnsubscribe={disclosesUnsubscribe}
     unsubscribeAcknowledgements={unsubscribeAcknowledgements}

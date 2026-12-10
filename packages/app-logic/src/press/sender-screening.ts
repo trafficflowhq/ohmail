@@ -10,6 +10,7 @@
  * server (`applyRetro` → the worker's resumable `ruleRetroPass`), which alone moves a rule's
  * backlog; the client moves mail only where the move IS the instruction. Pure: returns mutations.
  */
+import { isOrganizedFolder } from "@trafficflow/core/destinations";
 import type { UnsubscribeClaim } from "@ohmail/client-engine";
 import type { EngineMessage, EngineMutation, Folder, RuleEntity as RuleDTO } from "@ohmail/wire";
 import {
@@ -235,6 +236,12 @@ const DEST_OF_FOLDER = new Map<Folder, ScreeningDest | "screener">([
 const byDateDesc = (a: EngineMessage, b: EngineMessage) =>
   String(b.date ?? "").localeCompare(String(a.date ?? ""));
 
+export interface ScreeningMailboxScope {
+  /** Contact cards include the seed mailbox and the sibling folders a sender rule can move. */
+  readonly mailbox?: "seed" | "rule-covered";
+  readonly mailboxIds?: ReadonlySet<string>;
+}
+
 /**
  * Read a sender in the seed message's account, starting from any of their messages. Every list stamps `data-id`
  * with a message id, and the Screener's row id is its representative message id, so one lookup
@@ -252,8 +259,7 @@ export function senderScreening(
   placeOf?: ReadonlyMap<string, Folder | null>,
   /** The rules a press plans over (`pressRules`); absent, the local rows. */
   over?: readonly RuleDTO[],
-  options?: {
-    readonly mailbox?: "seed";
+  options?: ScreeningMailboxScope & {
     /** The letters explicitly named by a Move that leaves the Screener alone. */
     readonly messages?: readonly EngineMessage[];
   },
@@ -268,7 +274,13 @@ export function senderScreening(
   const mine: EngineMessage[] = [];
   const theirs: EngineMessage[] = [];
   for (const m of options?.messages ?? reader.list<EngineMessage>("message")) {
-    if (m.accountId !== seed.accountId || (options?.mailbox === "seed" && m.mailboxId !== seed.mailboxId))
+    if (
+      m.accountId !== seed.accountId ||
+      (options?.mailboxIds !== undefined && !options.mailboxIds.has(m.mailboxId)) ||
+      (m.mailboxId !== seed.mailboxId &&
+        (options?.mailbox === "seed" ||
+          (options?.mailbox === "rule-covered" && !isOrganizedFolder(m.physicalFolder ?? m.folder))))
+    )
       continue;
     const k = senderKey(m.from.address);
     if (k === key) mine.push(m);
@@ -282,7 +294,14 @@ export function senderScreening(
   const rules = (over ?? rulesList(reader)).filter((r) => r.enabled && ruleMatchesSender(r, subjectAddress));
   // Per mailbox, as the lists judge it: a mailbox this install reads is decided by its organizer.
   const index = consentIndex(rulesList(reader), mailboxProfiles(reader));
-  const sender = subjectOf(mine, placeOf, decidedDestination(index, subjectAddress, seed.mailboxId));
+  // A sibling's held mail contributes to the card's counts. Only the open mailbox can supply its decision.
+  const gateMailbox = options?.mailbox === "rule-covered" ? seed.mailboxId : undefined;
+  const sender = subjectOf(
+    mine,
+    placeOf,
+    decidedDestination(index, subjectAddress, seed.mailboxId),
+    gateMailbox,
+  );
   // The chip's display name, from the seed message's own entries: the sender's when the
   // override IS the sender (or there is none), else whatever the To/Cc entry wrote — the same
   // spelling the chip's face wore. Null for an address the seed does not carry.
@@ -312,7 +331,12 @@ export function senderScreening(
       domain:
         domain === ""
           ? sender
-          : subjectOf(theirs, placeOf, twinWinner(ruleTwins(rules, "domain", domain))?.destination ?? null),
+          : subjectOf(
+              theirs,
+              placeOf,
+              twinWinner(ruleTwins(rules, "domain", domain))?.destination ?? null,
+              gateMailbox,
+            ),
     },
     rules,
     ...(brand !== "" ? { listClaims: { brand } } : {}),
@@ -391,6 +415,7 @@ function subjectOf(
   messages: EngineMessage[],
   placeOf: ReadonlyMap<string, Folder | null> | undefined,
   decided: Folder | null,
+  gateMailbox?: string,
 ): ScreeningSubject {
   const shown = (m: EngineMessage): ScreeningPlace | undefined => {
     const place = placeOf?.has(m.id) ? placeOf.get(m.id)! : m.folder;
@@ -405,7 +430,9 @@ function subjectOf(
     const p = shown(m);
     if (p) counts.set(p, (counts.get(p) ?? 0) + 1);
   }
-  const held = messages.filter((m) => m.folder === FOLDER_OF_VIEW.screener);
+  const held = messages.filter(
+    (m) => m.folder === FOLDER_OF_VIEW.screener && (gateMailbox === undefined || m.mailboxId === gateMailbox),
+  );
   const current = counts.size === 1 ? [...counts.keys()][0]! : null;
   const ruled = decided === null ? (isPile(current) ? current : null) : pileOf(decided);
   const elsewhere: Array<{ id: string; place: ScreeningPlace }> = [];

@@ -1092,6 +1092,8 @@ export const rules = pgTable("rules", {
    * undo of the conversation's acceptance leaves that sender as the person set them). LAST, as above.
    */
   admittedThreadId: uuid("admitted_thread_id"),
+  // When the current route took effect. Older rows fall back to their last edit.
+  routeUpdatedAt: timestamp("route_updated_at", { withTimezone: true }),
 }, (t) => ({
   ixIdAccount: uniqueIndex("rules_id_account_uq").on(t.id, t.accountId),
   /**

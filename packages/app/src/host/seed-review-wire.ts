@@ -3,11 +3,12 @@
  * (`GET /consent/seed`) and the one press that answers it (`POST /consent/seed`). A shell whose page reaches its
  * engine through a bridge hands in that bridge; the browser keeps its own client (`consent-over-api.ts`).
  */
+import type { SeedConfirmOptions } from "@ohmail/app-logic/mailboxes/first-run/use-seed-review";
 import type { SeedReviewWire } from "./wires.js";
 
 type Request = (path: string, init?: RequestInit) => Promise<Response>;
 
-/** A refusal with the server's own sentence and its status; a second confirm is a 409. */
+/** A refusal with the server's own sentence and its status. */
 async function answered<T>(res: Response): Promise<T> {
   if (res.ok) return (await res.json()) as T;
   let said: string | undefined;
@@ -28,10 +29,11 @@ async function answered<T>(res: Response): Promise<T> {
 export function seedReviewVia(fetchImpl: Request): SeedReviewWire {
   return {
     read: async () => answered(await fetchImpl("/consent/seed")),
-    confirm: async (addresses, opts = {}) =>
+    confirm: async (addresses, opts: SeedConfirmOptions = {}) =>
       answered(
         await fetchImpl("/consent/seed", {
           method: "POST",
+          ...(opts.signal ? { signal: opts.signal } : {}),
           headers: {
             "content-type": "application/json",
             ...(opts.idempotencyKey ? { "Idempotency-Key": opts.idempotencyKey } : {}),

@@ -92,6 +92,9 @@ export const WRITE_REFUSALS = [
   "repeat_unsupported",
   /** A field the provider would not keep as written (a notes change on a body in markup). */
   "field_unwritable",
+  "answer_not_kept",
+  "answer_unverified",
+  "answer_scope_missing",
 ] as const;
 
 export type WriteRefusal = (typeof WRITE_REFUSALS)[number];

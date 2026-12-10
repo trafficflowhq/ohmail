@@ -935,6 +935,8 @@ export const rules = sqliteTable("rules", {
   byOhmail: integer("by_ohmail", { mode: "boolean" }),
   // Mail 0243: the conversation the thread-admission pass let this sender in through; see the pg twin. LAST.
   admittedThreadId: text("admitted_thread_id"),
+  // When the current route took effect. Older rows fall back to their last edit.
+  routeUpdatedAt: integer("route_updated_at", { mode: "timestamp_ms" }),
 }, (t) => ({
   /**
    * The owed-work probe, run once per account per worker cycle. Without it that is a full scan

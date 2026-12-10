@@ -38,8 +38,9 @@ export interface FoundRule {
   bodyContains: string | null;
   /** Never a request's to write; read so a person's press can make an inferred rule theirs. */
   provenance: string;
-  /** Read for the reader's belt only (`settleReaderRuleRows`): when this row was last written. */
+  /** When this row was last written, also used by the reader press ordering. */
   updatedAt: Date | null;
+  routeUpdatedAt: Date | null;
   /** A person's Screener decision stamped it: the unsubscribe pass's licence, kept once given. */
   personDecidedAt: Date | null;
   byOhmail: boolean | null;
@@ -60,7 +61,7 @@ export async function findRulesByKey(
     priority: rulesTbl.priority, enabled: rulesTbl.enabled,
     subjectContains: rulesTbl.subjectContains, bodyContains: rulesTbl.bodyContains,
     provenance: rulesTbl.provenance, updatedAt: rulesTbl.updatedAt, personDecidedAt: rulesTbl.personDecidedAt,
-    byOhmail: rulesTbl.byOhmail,
+    byOhmail: rulesTbl.byOhmail, routeUpdatedAt: rulesTbl.routeUpdatedAt,
   })
     .from(rulesTbl)
     .where(and(
@@ -252,13 +253,19 @@ export async function writeRuleUnderKey(tx: Tx, input: {
     if (Object.keys(diff).length === 0) {
       return { op: "unchanged", ruleId: c.survivor.id, lastSeq: c.lastSeq, acting: c.acting, collapsed: c.collapsed };
     }
-    await tx.update(rulesTbl).set({ ...diff, updatedAt: now })
+    const routeChanged = (diff.destination !== undefined && diff.destination !== c.survivor.destination)
+      || (diff.enabled === true && !c.survivor.enabled)
+      || (diff.provenance === "manual" && c.survivor.provenance !== "manual")
+      || (diff.byOhmail !== undefined && diff.byOhmail !== true && c.survivor.byOhmail === true)
+      || (diff.personDecidedAt != null && c.survivor.personDecidedAt === null);
+    const routeUpdatedAt = routeChanged ? now : c.survivor.routeUpdatedAt ?? c.survivor.updatedAt;
+    await tx.update(rulesTbl).set({ ...diff, routeUpdatedAt, updatedAt: now })
       .where(and(eq(rulesTbl.id, c.survivor.id), eq(rulesTbl.accountId, accountId)));
     const lastSeq = (await recordRuleDelta(ledger(tx), accountId, [c.survivor.id], "update"))[0]!;
     return { op: "update", ruleId: c.survivor.id, lastSeq, acting: c.acting, collapsed: c.collapsed };
   }
   const [row] = await tx.insert(rulesTbl).values({
-    updatedAt: now, ...input.insert, retroRequestedAt: input.insert.retroRequestedAt,
+    updatedAt: now, routeUpdatedAt: now, ...input.insert, retroRequestedAt: input.insert.retroRequestedAt,
     accountId, kind: key.kind, match: input.match ?? key.match,
     subjectContains: key.subjectContains, bodyContains: key.bodyContains,
   }).returning({ id: rulesTbl.id });

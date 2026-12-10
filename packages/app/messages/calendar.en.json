@@ -41,6 +41,7 @@
       "removeFromCalendar": "Remove from my calendar",
       "removeScope": "Remove {title}",
       "answerScope": "Answer {title}",
+      "answerScopeHelp": "Choose whether your reply applies to this occurrence or the whole series.",
       "delete": "Delete",
       "moveTo": "Move to another calendar",
       "moveAllTo": "Move all events to {calendar}",

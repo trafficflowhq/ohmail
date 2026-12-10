@@ -1615,6 +1615,31 @@ export class MailboxService {
     return { state: "refused", host, reason: verdict.code, ...(tls ? { tls } : {}) };
   }
 
+  /**
+   * Adding to an account that already organizes mail asks the lease gate to start here.
+   * The gate spends this request only after checking the mailbox for a live holder.
+   */
+  private async organizerForNewMailbox(tx: Tx, ctx: ServiceContext) {
+    const [screening] = await tx.select({ baseline: accountSettings.screeningBaselineAt })
+      .from(mailboxes)
+      .leftJoin(accountSettings, eq(accountSettings.accountId, mailboxes.accountId))
+      .where(and(
+        eq(mailboxes.accountId, ctx.accountId),
+        ne(mailboxes.status, "disabled"),
+        or(eq(mailboxes.organizerRole, "organizer"), eq(mailboxes.organizerState, "held")),
+        isNotNull(mailboxes.organizeConsentedAt),
+        isNull(mailboxes.foldersDisabledAt),
+        isNull(mailboxes.releaseRequestedAt),
+        isNull(mailboxes.organizerParkedAt),
+      )).limit(1);
+    if (!screening) return;
+    const at = ctx.now();
+    return {
+      needsBaseline: screening.baseline === null,
+      join: { organizeConsentedAt: at, takeoverAuthorizedAt: at, takeoverIntent: "join" as const },
+    };
+  }
+
   async create(
     ctx: ServiceContext, body: CreateMailboxBody, opts: CreateMailboxOptions,
   ): Promise<MailboxDTO> {
@@ -1742,24 +1767,18 @@ export class MailboxService {
       // The gate SECOND, behind the fence, which now holds the row it wanted.
       await this.allowance(tx as LedgerTx, ctx.accountId, ctx.now(), { access });
 
+      const organizer = await this.organizerForNewMailbox(tx, ctx);
+      if (organizer?.needsBaseline) await this.stampScreeningBaseline(tx, ctx);
+
       const [row] = await tx.insert(mailboxes).values({
         accountId: ctx.accountId,
         provider: body.provider,
         address,
         displayName: body.displayName ?? null,
         authKind,
-        // A new mailbox is a CONSENT-LESS READER (mail 0083). Connecting is not consenting to be
-        // organized, and until this line the two were the same act: the row was born an
-        // organizer, the worker's first cycle claimed the empty `ohmail/_meta`, created the tree
-        // and filed the backlog — before the person had seen a consent screen. A fresh mailbox
-        // READS: its mirror builds at once, nothing moves, `ohmail/*` never appears;
-        // `organizeHere` is the one door that changes that. BOTH columns, not one:
-        // `organizerRole` alone would still be promoted by the gate (which reads consent), and
-        // `organizeConsentedAt` alone would leave the DTO claiming this install organizes a
-        // mailbox it was not asked to. The column's DEFAULT stays `'organizer'` so an un-updated
-        // writer behaves as it always did.
         organizerRole: "reader",
         organizeConsentedAt: null,
+        ...organizer?.join,
         // WHAT THIS MAILBOX'S SUBMISSION SERVER SAID IT WILL ACCEPT (mail 0055) — read out of the
         // EHLO the probe above already ran, so it costs no extra dial. `?? null` covers both "no
         // SMTP block was submitted" and "the server announced no ceiling", which are the same
@@ -1982,16 +2001,18 @@ export class MailboxService {
       // have never spends allowance — only a new address does.
       await this.allowance(tx as LedgerTx, ctx.accountId, ctx.now(), { access });
 
+      const organizer = await this.organizerForNewMailbox(tx, ctx);
+      if (organizer?.needsBaseline) await this.stampScreeningBaseline(tx, ctx);
+
       const [created] = await tx.insert(mailboxes).values({
         accountId: ctx.accountId,
         provider: input.provider,
         address,
         displayName: input.displayName ?? null,
         authKind: "oauth",
-        // A consent-less reader, exactly as the password `create` above — see its note. An OAuth
-        // connect is a connect: the door differs, the meaning does not.
         organizerRole: "reader",
         organizeConsentedAt: null,
+        ...organizer?.join,
         ...newMailboxDoorbell(ctx.db),
       }).returning();
       await this.upsertCredOn(tx, ctx, kp, created!.id, "imap", o.refreshToken, meta, MINTED_HERE);

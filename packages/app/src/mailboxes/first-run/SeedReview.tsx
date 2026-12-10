@@ -137,13 +137,9 @@ export function SeedReview({
   }
   const busy = phase.at === "confirming";
   const failure = phase.at === "ready" && phase.error !== undefined ? said(phase.error) : null;
-  const { candidates, excluded, truncated, scannedMessages } = phase.review;
+  const { candidates, excluded } = phase.review;
   const ticked = review.checked.size;
-  const line: PageLinePart[] = [
-    { heavy: say("seed.summary") },
-    ...(truncated ? [{ tag: say("seed.recentSent", { count: scannedMessages }) }] : []),
-    { note: say("seed.laterLine") },
-  ];
+  const line: PageLinePart[] = [{ heavy: say("seed.summary") }, { note: say("seed.laterLine") }];
   return (
     <Page
       {...(failure === null ? {} : { refusal: [say("seed.errorTitle"), failure] as const })}

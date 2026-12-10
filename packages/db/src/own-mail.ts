@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import { folderState, mailboxes, messages } from "./schema-mail.js";
+import { folderState, mailboxes, messageInstances, messages } from "./schema-mail.js";
 import { recordChange, type LedgerTx, type Tx } from "./change-log.js";
 import type { Dialect } from "./dialect/index.js";
 import { CUTLINE_GATE_FOLDER, mailboxCountsAsOwn, mailboxCountsAsOwnSql } from "./screener-cutline.js";
@@ -22,6 +22,20 @@ export async function readHistoricalOwnAddresses(db: Tx, accountId: string): Pro
   const rows = await db.select({ address: mailboxes.address }).from(mailboxes)
     .where(eq(mailboxes.accountId, accountId));
   return new Set(rows.map(({ address }) => address.trim().toLowerCase()));
+}
+
+/** Whether a message in the joined mailbox has a copy in the folder the adapter resolved as Sent. */
+export function messageInResolvedSentSql(): SQL<boolean> {
+  return sql<boolean>`(
+    coalesce(${messages.nativeLocator}->>'folder' = ${mailboxes.sentFolder}, false)
+    or exists (
+      select 1 from ${messageInstances}
+      where ${messageInstances.messageId} = ${messages.id}
+        and ${messageInstances.accountId} = ${messages.accountId}
+        and ${messageInstances.mailboxId} = ${messages.mailboxId}
+        and ${messageInstances.folder} = ${mailboxes.sentFolder}
+    )
+  )`;
 }
 
 /**

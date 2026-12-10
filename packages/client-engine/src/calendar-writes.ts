@@ -15,11 +15,11 @@
  * its event until the person acts on the event again.
  */
 import type {
-  CalendarAct, CalendarEventAct, CalendarEventRecord, CalendarProposalAct, CalendarReason, CalendarSettingsWire, CalendarWriteAnswer, CalendarWriteFault,
+  CalendarAct, CalendarEventAct, CalendarEventRecord, CalendarProposalAct, CalendarSettingsWire, CalendarWriteAnswer,
 } from "@ohmail/wire";
-import { CalendarActKeys, eventsWithWrites, type DeviceAct, type EventWithWrites } from "./calendar-acts.js";
+import { CalendarActKeys, eventsWithWrites, type CalendarDeviceRefusal, type DeviceAct, type EventWithWrites } from "./calendar-acts.js";
 import {
-  calendarReasonOf, calendarSettlementExpiry, refusalWordOf, writeFaultOf, type CalendarResult, type CalendarSettlement,
+  calendarSettlementExpiry, refusalWordOf, writeFaultOf, type CalendarResult, type CalendarSettlement,
 } from "./calendar-receipts.js";
 import type { MirrorStore } from "./store.js";
 import { CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE, MutationRejectedError, type SyncChange } from "./types.js";
@@ -99,7 +99,7 @@ export class CalendarWriteQueue {
   private readonly inserting = new Map<string, CalendarOutboxRecord>();
   private readonly settlements = new Map<string, { claim: number | undefined; receipt: CalendarSettlement }>();
   private readonly keys = new CalendarActKeys();
-  private readonly refused = new Map<string, CalendarReason | CalendarWriteFault>();
+  private readonly refused = new Map<string, CalendarDeviceRefusal>();
   private n = 0;
   private sending: Promise<void> | null = null;
   private followAgain = false;
@@ -436,7 +436,7 @@ export class CalendarWriteQueue {
       const word = refusalWordOf(err.code);
       const eventId = eventOf(r.act);
       if (eventId !== null) {
-        this.refused.set(eventId, calendarReasonOf(word));
+        this.refused.set(eventId, { word, ...(r.act.kind === "calendar_event_answer" && { answer: r.act }) });
         this.keys.forget(eventId, r.key);
       }
       return this.finish(r, claim, this.remember(r, claim, { kind: "refused", word }));
