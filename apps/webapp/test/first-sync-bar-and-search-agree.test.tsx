@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The fixture first: it pins the API base before any shell module reads it.
 import {
@@ -6,7 +7,7 @@ import {
 } from "./fixtures/live-walk-shell";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { IMPORT_END_IDLE_MS } from "@ohmail/app-logic/mail-state/mail-state";
-import { FACTS_POLL_MS } from "@ohmail/app-logic/mail-state/mail-state-binding";
+import { FACTS_POLL_MS, MAIL_CLOCK_MS } from "@ohmail/app-logic/mail-state/mail-state-binding";
 import messages from "../messages/en.json";
 import { typeSearch } from "./search-registered-fixture";
 
@@ -87,5 +88,31 @@ describe("the sync line and search agree about the first import", () => {
     await goTo("search");
     await typeQuery(el, "zqxjvwkx");
     expect(textOf(el)).toContain("Only the mail synced so far was searched. The rest of your mail has not synced yet.");
+  });
+});
+
+describe("the desktop copy’s catch-up", () => {
+  beforeEach(installShellEnv);
+  afterEach(teardownShellEnv);
+
+  it("turns only the pull arrow while the desktop copy catches up", async () => {
+    let state: "stale" | "current" = "stale";
+    const oldCopy = new Date(Date.UTC(2026, 7, 1)).toISOString();
+    const shell = await mountShell([mailbox({ lastSyncAt: ISO, initialImportCompletedAt: ISO })], {
+      mirrorFreshness: async () => ({ state, asOf: state === "stale" ? oldCopy : ISO }),
+      mailboxesNotices: true,
+    });
+    const pull = within(shell).getByRole("button", { name: "Pull new mail" });
+    expect.soft(pull.closest(".oh-railfoot")?.querySelector(".oh-notice")).toBeNull();
+    expect.soft(pull.hasAttribute("data-pull-active")).toBe(true);
+
+    await goTo("settings/mailboxes");
+    expect.soft(shell.querySelector(".oh-notice[data-place='bar']")).toBeNull();
+
+    state = "current";
+    await tick(MAIL_CLOCK_MS);
+    expect(within(shell).getByRole("button", { name: "Pull new mail" }).hasAttribute("data-pull-active")).toBe(
+      false,
+    );
   });
 });

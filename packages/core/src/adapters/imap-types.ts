@@ -829,6 +829,8 @@ export interface ChangeBudget {
   messages?: number;
   /** Managed Exchange backlog turns steer toward this duration. */
   exchangeHistoryTargetMs?: number;
+  /** Keep history reads on a shorter slice when the account has other mailboxes to watch. */
+  exchangeHistorySliceMs?: number;
   diagnostics?: ImapTurnDiagnostics;
   /** Open a new historical sweep when no previous sweep is still in progress. */
   startHistorySweep?: boolean;

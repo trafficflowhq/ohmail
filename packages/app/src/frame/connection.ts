@@ -49,7 +49,7 @@ export interface ConnectionInput {
   readonly host: HostConnectionState | null;
   /** When the copy on screen last finished a sync, as the host's copy-age read says it; null where none is known. */
   readonly copyAsOf?: string | null;
-  readonly showCopyCatchUp?: boolean;
+  readonly desktopCopy?: boolean;
 }
 
 /* `behind` is the server's word as last read: offline it cannot be read again, and being offline is the nearer fact. */
@@ -237,8 +237,6 @@ function noticeOf(
       };
     case "behind":
       if (mail?.serviceState) return { kind, ...serviceWords(mail, t) };
-      if (input.showCopyCatchUp && mail?.key === "stale")
-        return { kind, title: t("connection.behind.desktopCopy") };
       if (mail?.asOf) return { kind, title: t("connection.behind.asOf", { time: new Date(mail.asOf) }) };
       return { kind, title: t("connection.behind.title") };
     case "firstSync": {
@@ -333,8 +331,7 @@ const ACTIONABLE_BLOCKS = new Set([
 
 function needsNotice(kind: ConnectionKind | null, input: ConnectionInput): boolean {
   const { mail } = input;
-  if (kind === "behind")
-    return mail?.serviceState !== undefined || (input.showCopyCatchUp === true && mail?.key === "stale");
+  if (kind === "behind") return mail?.serviceState !== undefined;
   if (kind === "late") return noticeDelayPassed(mail?.asOf, Date.now());
   if (kind === "hostQuiet")
     return input.host?.words.link != null && noticeDelayPassed(input.copyAsOf, Date.now());
@@ -360,7 +357,9 @@ export function useConnectionNotice(
   const timeZone = useTimeZone();
   const details = placement === "mailboxes";
   const current = connectionOf(input);
-  const kind = details ? (current === "late" ? null : current) : needsNotice(current, input) ? current : null;
+  const desktopCatchUp = current === "behind" && input.desktopCopy && input.mail?.serviceState === undefined;
+  const visible = details ? current !== "late" && !desktopCatchUp : needsNotice(current, input);
+  const kind = visible ? current : null;
   const said = kind !== null && REASONED.has(kind) && input.mail?.key !== "mailboxError" ? reason : null;
   const mailboxError = kind === "mailServerDown" || kind === "mailboxPassword" || kind === "mailboxSync";
   const framed =

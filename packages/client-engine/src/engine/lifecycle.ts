@@ -1,3 +1,4 @@
+import { isMissingOutboxTarget, logObsoleteOutboxChanges } from "../adapters/refusal-shape.js";
 import type {
   EngineMessage,
   EngineMutation,
@@ -33,7 +34,6 @@ export abstract class EngineLifecycle extends EngineTrash {
   // ── lifecycle ────────────────────────────────────────────────────────────
 
   private localReadFinished = false;
-  private readonly syncActivityListeners = new Set<() => void>();
   private deliveryReceipts: { stamp: number; rows: { id: string; receipt: DraftDeliveryReceipt }[] } | null = null;
 
   /** The first local read has published its rows or reported a storage failure. */
@@ -81,7 +81,10 @@ export abstract class EngineLifecycle extends EngineTrash {
         // render is continuous with the killed session. See {@link OhmailEngine.restoreOutbox}.
         this.storeLoaded = true;
         this.restoreSentFolders();
-        if (!this.calendarOnly) this.restoreOutbox();
+        if (!this.calendarOnly) {
+          this.restoreOutbox();
+          await this.discardObsoleteRefusals();
+        }
         // The bodies the load restored are bodies this session holds, and the bound is theirs to
         // pay too — count them, then trim ONCE, before anybody is told. See {@link
         // OhmailEngine.countRestoredBodies}.
@@ -206,8 +209,8 @@ export abstract class EngineLifecycle extends EngineTrash {
     return !this.calendarOnly && typeof this.adapter.requestPull === "function";
   }
 
-  /** Whether this engine is currently reconciling and draining changes. */
-  syncInFlight = (): boolean => this.syncing !== null;
+  /** Whether this engine is sending or pulling changes. */
+  syncInFlight = (): boolean => this.syncing !== null || this.inFlight.size > 0;
 
   /** Observe the flight without publishing mirror changes on every poll. */
   subscribeSyncActivity = (listener: () => void): (() => void) => {
@@ -228,9 +231,9 @@ export abstract class EngineLifecycle extends EngineTrash {
     this.driveStartedAt = Date.now();
     this.syncing = this.drive().finally(() => {
       this.syncing = null;
-      for (const listener of this.syncActivityListeners) listener();
+      this.notifySyncActivity();
     });
-    for (const listener of this.syncActivityListeners) listener();
+    this.notifySyncActivity();
     return this.syncing;
   }
 
@@ -252,6 +255,7 @@ export abstract class EngineLifecycle extends EngineTrash {
     // NOT `restoreOutbox()` — see {@link restoreOutboxIfLoaded}. The drive can be reached before
     // `hydrate()` resolves, and latching there loses the previous session's verbs for good.
     this.restoreOutboxIfLoaded();
+    if (this.outboxLoadable() && !this.calendarOnly) await this.discardObsoleteRefusals();
     await this.adoptOrphanedOutbox();
     await this.replayOutbox();
     await this.askOwedOnDrive();
@@ -526,6 +530,13 @@ export abstract class EngineLifecycle extends EngineTrash {
      * cleanup simply replays next session, idempotently — the safe direction.
      */
     if (this.overlays.has(e.id) || this.queue.some((q) => q.id === e.id)) return false;
+    if (isMissingOutboxTarget(e.lastError)) {
+      this.sayEnded(e, "refused");
+      void this.dropOutbox(e.id).then((removed) => {
+        if (removed) logObsoleteOutboxChanges(1);
+      });
+      return false;
+    }
     /**
      * AN UNKEYED CREATE PAST THE SERVER'S DEDUPE HORIZON IS NOT REPLAYED. The server's idempotency records live
      * 24 h (`idempotency_keys.expires_at`); within that window every replay is exact. Past it, the state verbs still
@@ -558,6 +569,7 @@ export abstract class EngineLifecycle extends EngineTrash {
     const held = neverLifted(e) && !persistedWired(e);
     this.queue.push({
       id: e.id, key: e.key, mutation: filingMutation(e.mutation), at: e.at, n: e.n, restored: true,
+      ...(e.background === true ? { background: true } : {}),
       ...(held ? { undoUntil: Math.min(e.undoUntil!, restoredAt) } : {}),
       ...(held && restoredAt - e.at > SEND_ASKS_AFTER_MS ? { asks: true as const } : {}),
       // A `v: 1` record carries none of these; `?? 0` is what makes it a valid `v: 2` in memory

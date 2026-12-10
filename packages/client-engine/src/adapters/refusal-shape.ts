@@ -90,3 +90,14 @@ export const OUTBOX_WITHDRAWN_CODE = "withdrawn";
  * can never upload ends visibly instead of retrying for ever.
  */
 export const STAGING_UNREACHABLE_CODE = "staging_unreachable";
+
+/** A write whose target the server no longer has. A coded unsupported route is a separate refusal. */
+export function isMissingOutboxTarget(error: { code: string | null; status: number | null } | undefined | null): boolean {
+  return error?.code === "not_found" || error?.code === "no_such_folder"
+    || (error?.status === 404 && error.code === null);
+}
+
+/** Count obsolete writes without recording their identifiers, contents, or server text. */
+export function logObsoleteOutboxChanges(count: number): void {
+  console.info("ohmail: obsolete_outbox_changes", count);
+}

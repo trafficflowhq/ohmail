@@ -2251,7 +2251,7 @@ export function useShellCompose({
     const seeded = replySeedDrafts.current.get(key);
     if (!seeded || seeded === keep) return;
     replySeedDrafts.current.delete(key);
-    void engine.mutate({ kind: "draft_discard", draftId: seeded });
+    void engine.mutate({ kind: "draft_discard", draftId: seeded }, { background: true });
     writeReplyMeta(`draft:${seeded}`, {}, scope); // the phantom row's block state dies with it
   });
   /*

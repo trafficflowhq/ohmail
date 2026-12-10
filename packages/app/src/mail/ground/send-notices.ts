@@ -23,7 +23,6 @@ import { useMailboxFacts } from "@ohmail/app-logic/mail-state/mail-state-binding
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { settingsSection } from "../../settings/menu.js";
 import { useLayoutEffect, useSyncExternalStore } from "react";
-import { useAbandoned } from "@ohmail/app-logic/engine";
 import { footLineSeen } from "@ohmail/app-logic/layout/narrow";
 import { useComposer } from "@ohmail/app-logic/writing/composer-record";
 import {
@@ -36,7 +35,7 @@ import { lineRows, sendLine, sendLineValuesOver, type LineRow } from "@ohmail/ap
 import { useFrame, type FrameNotice } from "../../frame/index.js";
 import { NONE } from "../../host/index.js";
 import { useTextLookup } from "../../text/index.js";
-import { unsavedTitle, useQueued, useShowUnsaved } from "./UnsavedList.js";
+import { useUnsavedChanges } from "./UnsavedList.js";
 import { COMPOSER_WORDS, fileSize } from "./writing-words.js";
 
 /** A sentence of the whole catalogue by its namespaced key (`sendingLine.sent`), as the web shell's feed said it. */
@@ -259,7 +258,8 @@ export function useSendingNotices(): readonly FrameNotice[] {
     if (openNotSent(one.key, one.left, one.m, one.state !== "ended") && one.state === "ended")
       line.dismissLine(one.id);
   };
-  return sendNotices(t, line.line(), open, line.dismissLine, draftsAvailable, {
+  const outcomes = line.line().filter((item) => item.state !== "queued" && item.state !== "sending");
+  return sendNotices(t, outcomes, open, line.dismissLine, draftsAvailable, {
     address: (id) => mailboxes?.find((mailbox) => mailbox.id === id)?.address ?? null,
     ...(settingsSection(host, "mailboxes") === "mailboxes"
       ? {
@@ -273,16 +273,15 @@ export function useSendingNotices(): readonly FrameNotice[] {
 /** The changes not saved or not sent yet, with "Show them", which opens their list (`UnsavedList`, mounted above). */
 export function useUnsavedNotice(): FrameNotice | null {
   const t = useWords();
-  const show = useShowUnsaved();
-  const abandoned = useAbandoned();
-  const queued = useQueued();
-  const title = unsavedTitle(t, abandoned.length, queued.length);
+  const { title, line, failed, show } = useUnsavedChanges();
   return title === null
     ? null
     : {
         kind: "unsaved",
-        hot: abandoned.length > 0,
+        collapsible: false,
+        hot: failed,
         title,
-        acts: [{ label: t("sync.unsavedShow"), onPress: show }],
+        line,
+        acts: [{ label: t("sync.unsavedReview"), onPress: show }],
       };
 }

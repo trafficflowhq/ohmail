@@ -2240,7 +2240,7 @@ export function useMailSend(
         const msg = reader.get<EngineMessage>("message", m.inReplyTo);
         if (clearsTriage(msg?.triage?.state as string | undefined)) {
           for (const messageId of new Set([m.inReplyTo, ...pileRowIdsOf(reader, m.inReplyTo, "replyLater")])) {
-            void engine.mutate({ kind: "triage_set", messageId, state: "none" });
+            void engine.mutate({ kind: "triage_set", messageId, state: "none" }, { background: true });
           }
         }
       }
