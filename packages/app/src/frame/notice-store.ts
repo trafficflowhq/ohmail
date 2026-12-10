@@ -48,6 +48,8 @@ function face(notices: readonly FrameNotice[]): string {
       n.hot,
       n.collapsible,
       n.line,
+      n.compact,
+      n.progressPercent === null ? "indeterminate" : (n.progressPercent ?? "none"),
       n.acts?.map(({ label, busy, disabled, kind }) => [label, busy, disabled, kind]),
       n.more,
       Boolean(n.onPresented),
@@ -92,9 +94,14 @@ export function createNoticeStore(): NoticeStore {
     tell();
   };
 
-  const press = (feed: string, at: number, act: number) => () =>
-    latest.get(feed)?.[at]?.acts?.[act]?.onPress();
-  const slotted = (feed: string, notice: FrameNotice, at: number): FedNotice => ({
+  const press = (feed: string, shown: FrameNotice, index: number, label: string) => () => {
+    const current = latest.get(feed)?.find((notice) => noticeId(notice) === noticeId(shown));
+    const act = current?.acts?.[index];
+    if (current?.title === shown.title && act?.label === label && !act.disabled && !act.busy) {
+      act.onPress();
+    }
+  };
+  const slotted = (feed: string, notice: FrameNotice): FedNotice => ({
     feed,
     collapsible: notice.collapsible ?? (notice.kind === "notSent" || notice.kind === "unsaved"),
     id: noticeId(notice),
@@ -104,6 +111,8 @@ export function createNoticeStore(): NoticeStore {
     progress: notice.kind === "firstSync",
     hot: notice.hot,
     line: notice.line,
+    compact: notice.compact,
+    progressPercent: notice.progressPercent,
     ...(notice.onPresented
       ? {
           onPresented: () =>
@@ -113,13 +122,13 @@ export function createNoticeStore(): NoticeStore {
               ?.onPresented?.(),
         }
       : {}),
-    acts: answers(feed, notice, at),
+    acts: answers(feed, notice),
   });
   /* Its answers as the slot presses them; its more, where it hands one, the last. */
-  const answers = (feed: string, notice: FrameNotice, at: number): SlotNotice["acts"] => {
+  const answers = (feed: string, notice: FrameNotice): SlotNotice["acts"] => {
     const acts = (notice.acts ?? []).map((act, i): NoticeAct => ({
       ...act,
-      onPress: press(feed, at, i),
+      onPress: press(feed, notice, i, act.label),
     }));
     if (notice.more) acts.push({ label: notice.more.label, onPress: openMore(noticeId(notice)) });
     return acts.length ? (acts as unknown as SlotNotice["acts"]) : undefined;
@@ -133,7 +142,7 @@ export function createNoticeStore(): NoticeStore {
       if (faces.get(feed) === now || (!notices.length && !faces.has(feed))) return;
       if (notices.length) faces.set(feed, now);
       else faces.delete(feed);
-      snapshot = [...latest].flatMap(([name, list]) => list.map((notice, at) => slotted(name, notice, at)));
+      snapshot = [...latest].flatMap(([name, list]) => list.map((notice) => slotted(name, notice)));
       more = readOpen();
       if (more === null) moreOf = null;
       tell();

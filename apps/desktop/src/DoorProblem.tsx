@@ -15,6 +15,8 @@
  * means this screen has nowhere to put it, and the sentence still names the host.
  */
 import { Button } from "@ohmail/ui";
+import { useTranslations } from "use-intl";
+import { flushBeforeRestart, restartHold } from "@ohmail/app-logic/doors/app-update";
 
 import { useRefusalAtThePress } from "@ohmail/app-logic/press/refusal-at-the-press";
 import { updateAnswerSentence, updateVerbLabel } from "../../webapp/app/shell/update-answer";
@@ -22,17 +24,30 @@ import { useUpdateOffer } from "../../webapp/app/shell/UpdateLine";
 import { DOOR_COPY } from "./door-copy.js";
 import type { HostSuggestion } from "./doors.js";
 
-/**
- * THE VERB THAT ASKS THE UPDATER, FOR A DOOR — while a server's "this app is too old" answer stands
- * and this refusal is that sentence. The update line says it in the rail, and a door has no rail: a
- * person signing in or pairing would read the sentence with nothing to press. It is the one offer
- * the line reads (`app-update.ts`), so the verb is the line's own. UNDER ITS OWN SENTENCE ONLY: the
- * offer stands for the whole run, and a later refusal about something else must not carry it.
- */
-function useUpdateRemedy(problem: string | null): { label: string; act: () => void } | null {
+/** Offer the updater's current action under a server refusal that requires a newer client. */
+function useUpdateRemedy(problem: string | null): { label: string; act: () => void; detail?: string } | null {
   const offer = useUpdateOffer();
-  if (offer?.kind !== "tooOld" || !offer.act || problem !== updateAnswerSentence("tooOld")) return null;
-  return { label: updateVerbLabel(offer.verb === "update" ? "update" : "reload"), act: offer.act };
+  const t = useTranslations("update");
+  const press = offer?.act;
+  if (!press || problem !== updateAnswerSentence("tooOld")) return null;
+  if (offer.kind === "tooOld") {
+    return { label: updateVerbLabel(offer.verb === "update" ? "update" : "reload"), act: press };
+  }
+  if (offer.kind === "available") return { label: t("lineUpdateAction"), act: press };
+
+  const restart = async () => {
+    await flushBeforeRestart();
+    if (restartHold() === null) press();
+  };
+  if (offer.kind === "ready") return { label: t("lineRestartToUpdate"), act: () => void restart() };
+  if (offer.kind !== "failed") return null;
+  const detail = offer.failed === "download" ? t("downloadFailed") :
+    offer.failed === "install" ? `${t("lineInstallFailed")}.` : t("failed");
+  return {
+    label: t("lineRetry"),
+    act: offer.failed === "install" ? () => void restart() : press,
+    detail,
+  };
 }
 
 export function DoorProblem({
@@ -69,7 +84,10 @@ export function DoorProblem({
             : DOOR_COPY.useSuggestedImapHost(offer.host)}
         </Button>
       ) : remedy ? (
-        <Button variant="ghost" type="button" className="join-error-use" onClick={remedy.act}>{remedy.label}</Button>
+        <>
+          {remedy.detail ? <p className="join-error">{remedy.detail}</p> : null}
+          <Button variant="ghost" type="button" className="join-error-use" onClick={remedy.act}>{remedy.label}</Button>
+        </>
       ) : null}
     </div>
   );
@@ -86,6 +104,7 @@ export function HostedDoorProblem({ problem }: { problem: string | null }): Reac
   return (
     <div className="join-error-note">
       <p className="join-error">{problem}</p>
+      {remedy.detail ? <p className="join-error">{remedy.detail}</p> : null}
       <Button variant="ghost" type="button" className="join-error-use" onClick={remedy.act}>{remedy.label}</Button>
     </div>
   );

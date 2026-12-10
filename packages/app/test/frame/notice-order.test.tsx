@@ -90,6 +90,12 @@ describe("the one notice slot", () => {
     fireEvent.click(screen.getByRole("button", { name: "Restart" }));
     expect(first).not.toHaveBeenCalled();
     expect(latest).toHaveBeenCalledOnce();
+
+    act(() => store.post("updates", [{ ...update, acts: [{ label: "Update", onPress: first }] }]));
+    const staleUpdate = store.read()[0].acts![0].onPress;
+    act(() => store.post("updates", [{ ...update, acts: [{ label: "Restart", onPress: latest }] }]));
+    staleUpdate();
+    expect(latest).toHaveBeenCalledOnce();
   });
 
   it.each(["notSent", "unsaved"] as const)("keeps a collapsed %s notice until it resolves", (kind) => {

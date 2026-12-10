@@ -28,6 +28,7 @@ export const UPDATE_PERIOD_MS = 24 * 60 * 60 * 1000;
  *
  *  · `reload` — the origin serves a newer build than this document was loaded from; the remedy
  *    is entirely local to the tab.
+ *  · `available` — a desktop release is available to download.
  *  · `ready` — the desktop shell fetched and verified a release; Restart installs it now.
  *  · `downloading` — the desktop shell is fetching a release; there is nothing to press.
  *  · `failed` — an install did not go through, or a check somebody pressed did not finish; the
@@ -37,7 +38,8 @@ export const UPDATE_PERIOD_MS = 24 * 60 * 60 * 1000;
  *  · `serverUpdating` — the server said it is being updated (`503 server_updating`); there is
  *    nothing to press, and the next answer from the same server lifts the line.
  */
-export type UpdateOfferKind = "reload" | "ready" | "downloading" | "failed" | "tooOld" | "serverUpdating";
+export type UpdateOfferKind =
+  "reload" | "available" | "ready" | "downloading" | "failed" | "tooOld" | "serverUpdating";
 
 /** The two kinds a server's own answer arms (`update-answer.ts`), which a source with no line of its own never withdraws. */
 export const isUpdateAnswerKind = (kind: UpdateOfferKind): boolean => kind === "tooOld" || kind === "serverUpdating";
@@ -52,8 +54,12 @@ export interface UpdateOffer {
    * renders a sentence and calls back; the source that armed the offer owns the verb.
    */
   act?: () => void;
+  /** Records Later at the source when the offer uses a timed reminder. */
+  onDismiss?: () => void;
   /** `failed` only: what did not finish. */
-  failed?: "check" | "install";
+  failed?: "check" | "download" | "install";
+  /** Whole percentage, or null when the native download has no known size. */
+  progressPercent?: number | null;
   /** The key the source shows the line under: Later puts that key away for the rest of the run. */
   key?: string;
   /** `tooOld` only: which verb the host's remedy has, so the line says Reload or Update and not a command. */
@@ -316,6 +322,7 @@ const putAway = new Set<string>();
 /** LATER: the line goes, and its key stays put away for the rest of this run. */
 export function putUpdateAway(): void {
   if (offer?.key) putAway.add(offer.key);
+  offer?.onDismiss?.();
   announceUpdate(null);
 }
 

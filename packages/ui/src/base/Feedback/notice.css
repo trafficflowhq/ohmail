@@ -74,4 +74,37 @@
   :root[data-face="mono"] .oh-notice[data-place="rail"]:not([data-progress]) {
     --oh-notice-pad: 10px var(--s3);
   }
+  .oh-notice[data-compact],
+  :root[data-face="mono"] .oh-notice[data-place="rail"][data-compact] {
+    --oh-notice-pad: var(--s1) var(--s2);
+  }
+  .oh-notice[data-compact] .oh-notice-say {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--s1);
+    font-size: var(--t-meta);
+  }
+  .oh-notice[data-compact]:not([data-progress]) .oh-notice-say + .oh-notice-acts {
+    margin-top: 0;
+  }
+  .oh-notice[data-compact] .oh-notice-acts .oh-button {
+    font-size: var(--t-meta);
+  }
+  .oh-notice-percent {
+    color: var(--ink2);
+    font-variant-numeric: tabular-nums;
+  }
+  .oh-notice-meter {
+    height: var(--activity-line-height);
+    margin-block: var(--s1);
+    overflow: hidden;
+    border-radius: var(--r-pill);
+    background: var(--soft);
+  }
+  .oh-notice-meter-fill {
+    display: block;
+    height: 100%;
+    background: var(--hot);
+  }
 }
