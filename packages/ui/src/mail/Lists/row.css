@@ -756,13 +756,15 @@
 
   /* The verb under the pointer or the keys: it stands at the end of the last line, over a fade of what it covers. */
   .oh-row-quick {
+    --oh-row-quick-in: calc(var(--s5) + var(--s3));
+
     position: absolute;
     right: 0;
     bottom: var(--oh-row-verb-at);
     z-index: var(--oh-row-layer);
     display: flex;
-    padding: 0 var(--s3) 0 var(--s6);
-    background: linear-gradient(to right, transparent, var(--oh-under) var(--s5));
+    padding: 0 var(--s3) 0 var(--oh-row-quick-in);
+    background: linear-gradient(to right, transparent, var(--oh-under) var(--s3));
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--d-fade) var(--e-std);

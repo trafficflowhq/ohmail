@@ -29,9 +29,11 @@ export async function mountMailFrame(
     more = [],
     phone = false,
     prepareEngine,
+    window = fakeWindow(phone ? "phone" : "desktop"),
   }: {
     more?: Omit<SyncChange, "seq">[];
     phone?: boolean;
+    window?: ReturnType<typeof fakeWindow>;
     prepareEngine?: (engine: OhmailEngine) => void;
   } = {},
 ) {
@@ -61,7 +63,7 @@ export async function mountMailFrame(
   const address = fakeAddress(at);
   const { host } = fakeHost({
     engine, service: "self", account: "acct-1", scope: "acct-1", address,
-    window: fakeWindow(phone ? "phone" : "desktop"),
+    window,
     above: MailGround, places: mailPlaces(), overs: { keys: keySheetOver },
     reader: mailReader({ body: bodyDouble().body, look: "none" }),
   });

@@ -37,6 +37,7 @@ export function postureWindow(
 
 const same = (a: WindowFacts, b: WindowFacts): boolean =>
   a.width === b.width &&
+  a.layoutWidth === b.layoutWidth &&
   a.height === b.height &&
   a.pointer === b.pointer &&
   a.posture === b.posture &&

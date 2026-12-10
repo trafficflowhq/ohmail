@@ -2950,11 +2950,17 @@ input.set-tag-input {
   gap: 18px;
   padding: 24px;
 }
+.gate:has(> .gate-card) {
+  max-height: calc(100dvh / var(--ui-zoom, 1));
+  justify-content: safe center;
+  overflow: auto;
+}
 .gate-card,
 .login-card {
+  flex-shrink: 0;
   width: min(420px, 100%);
   background: var(--float);
-  border-radius:calc(var(--r-pill) * 26 / 99);
+  border-radius: calc(var(--r-overlay) * 1.3);
   box-shadow: var(--lift-2);
   padding: 34px 36px 30px;
   animation: rise 0.32s var(--spring);
@@ -5470,7 +5476,7 @@ body.dnd-active * { cursor: grabbing !important; }
    width is load-bearing: `.join-card` is an inline-size container, so a shrink-to-fit `.gate`
    sized it to its padding (a 75px card, one word per line). */
 .session-end.session-signin { overflow-y: auto; align-items: flex-start; }
-.session-end.session-signin > .gate { min-height: 0; padding: 0; margin: auto; width: 100%; }
+.session-end.session-signin > .gate { min-height: 0; max-height: none; overflow: visible; padding: 0; margin: auto; width: 100%; }
 /* Before the window has read any mail there is nothing to keep in view: the launch's own page. */
 .session-end.session-whole { background: var(--canvas); }
 
