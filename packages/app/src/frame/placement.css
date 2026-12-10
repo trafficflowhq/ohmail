@@ -8,8 +8,9 @@
   overflow: hidden;
 }
 
-/* Browser focus movement must stay inside the phone reader's scrollport. */
-:root[data-device="phone"] .fr-root {
+/* A focus change belongs to the reader's scrollport, even when its shadow extends past the frame. */
+:root[data-device="phone"] .fr-root,
+:root[data-face="mono"] .fr-root:has([data-stream-window="news"]) {
   overflow: clip;
 }
 

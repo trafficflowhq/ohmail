@@ -211,7 +211,7 @@ describe("a letter answered in its reading stream", () => {
   it("at 1440 the paper stands where the Ohbox's does (x692, 736 wide), the cards where they stood (x736)", async () => {
     const r = await streamRead(1440, "light", 2);
     expect([r.panels[0]!.left, r.panels[0]!.right - r.panels[0]!.left], "the Ohbox's paper box").toEqual([726, 702]);
-    expect(r.resting.left, "the resting card's starting edge").toBe(684);
+    expect([r.resting.left, r.resting.right], "a resting card has the same paper edges").toEqual([726, 1428]);
   }, 60_000);
 
   it("RED CONTROL: without the stream's reclaim the ring and the paper's edge are cut, and the measurement says so", async () => {

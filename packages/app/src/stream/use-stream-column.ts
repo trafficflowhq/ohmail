@@ -292,10 +292,7 @@ function useStreamLanding({
   setRestored: Dispatch<SetStateAction<string | null>>;
 }): void {
   const { start, end, ensure, armed } = viewport;
-  /*
-   * Land the addressed card once per opening. Links and Search hits expand it. A local cursor step keeps its fold.
-   * Only the explicit Search entry gives this landing permission to read.
-   */
+  // A local step keeps its fold. Links and Search hits expand, and only Search asks the landing to read.
   const { scroll, entered: entry, read, openedLocally, openedInPlace, toolbar } = model;
   useEffect(() => {
     if (openAt < 0 || openId === null) {
@@ -355,6 +352,7 @@ function useStreamLanding({
             if (flight.mayExpand) setLinkedOpen(openId);
           }
         : undefined,
+      model.place === "news" && !phone && local && request === null ? "center" : "start",
     );
   }, [
     landed,

@@ -18,6 +18,32 @@
   flex-direction: column;
 }
 
+/* The squares sit outside the paper, inside the gutter the News scrollport always reserves. */
+:root:not([data-device="phone"]) .st-window[data-stream-window="news"] {
+  position: relative;
+
+  .rd-stream-conversation[data-thread] {
+    position: relative;
+    display: block;
+  }
+
+  .rd-stream-conversation[data-thread] > .rd-stream-squares {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 100%;
+    inline-size: var(--sq-gutter);
+    display: flex;
+    align-items: start;
+    pointer-events: none;
+  }
+
+  .rd-stream-squares > [data-axis="column"] {
+    position: sticky;
+    inset-block-start: var(--s3);
+    pointer-events: auto;
+  }
+}
+
 .st-window-card {
   margin-block-end: var(--gap);
 }
