@@ -7623,6 +7623,8 @@
     "notChanged": "Nicht geändert"
   },
   "settingsTags": {
+    "useTags": "Tags verwenden",
+    "useTagsDescription": "Deine Tags und ihre Zuordnungen zu Nachrichten bleiben erhalten, wenn du Tags ausschaltest.",
     "colours": "Farben"
   },
   "settingsSignatures": {

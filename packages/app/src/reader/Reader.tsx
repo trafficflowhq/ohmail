@@ -37,6 +37,7 @@ import { Squares } from "./Squares.js";
 import { useWritingIfMounted } from "../write/above.js";
 import { useOpenMessageDraft } from "../write/open-message-draft.js";
 import { readSubjectDisplay } from "./subject-display.js";
+import { useTagsPreference } from "../tags/preference.js";
 import { Tags } from "./Tags.js";
 import "./column.css";
 
@@ -152,6 +153,7 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
     closeCard,
     scroller,
   } = view;
+  const { enabled: tagsEnabled } = useTagsPreference();
   const threaded = messages.length > 1;
   useOpenMessageDraft(route.place === "drafts" ? null : opened, messages);
   const back = phone ? readerBack(from, text("reader")("back"), view.commands) : undefined;
@@ -203,7 +205,7 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
             squares={narrow ? squares : undefined}
             subject={eachSubject || phone ? undefined : shownSubject}
             {...people}
-            tags={opened.labels.length > 0 ? <Tags labels={opened.labels} /> : undefined}
+            tags={tagsEnabled && opened.labels?.length > 0 ? <Tags labels={opened.labels} /> : undefined}
             mailbox={
               mailbox ? (
                 <DeliveryLabel title={text("message")("deliveredToTitle", { label: mailbox })}>

@@ -9,13 +9,12 @@
  * shape before the first mail, the cards over the list's head and the sender's sheet. A row dragged
  * to a rail place is the frame's gesture over the list's own verbs (`useRailDrag`).
  */
-import type { EngineMessage, TagEntity } from "@ohmail/wire";
+import type { EngineMessage } from "@ohmail/wire";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useOhboxLive, type ListAnswer, type OhboxLiveOwn, type RowAsk } from "@ohmail/app-logic/ohbox";
 import { wordsOver } from "@ohmail/app-logic/reader";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useScreenerAcknowledgements } from "@ohmail/app-logic/consent";
-import { useMailboxFacts } from "@ohmail/app-logic/mail-state";
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
 import { usePull } from "@ohmail/app-logic/session/pull-new-mail";
 import { answerThrough, type ComposerAnswers } from "@ohmail/app-logic/writing/answer";
@@ -30,19 +29,20 @@ import { isCalendarPlace } from "../frame/product.js";
 import { usePlaceLiveArgs } from "../frame/place-live.js";
 import { useRailDrag } from "../frame/rail-drag.js";
 import { useFolderDrop } from "../folder/move-into.js";
-import { useOwnAddresses, usePress } from "../frame/room.js";
+import { useOwnAddresses } from "../frame/room.js";
 import { NONE } from "../host/index.js";
 import { hasReplyAll } from "../reader/actions/use-verbs.js";
 import { scrollerOf } from "../reader/read-dom.js";
 import { useLetterTagOffers } from "../reader/use-letter-tag-offers.js";
 import { useScreener } from "../screener/contract.js";
-import { TagPicker } from "../tags/TagPicker.js";
+import { useTagsPreference } from "../tags/preference.js";
 import { tagHue } from "../tags/colours.js";
 import { useText, useTimeZone } from "../text/index.js";
 import { type OhboxBeside } from "./beside.js";
 import { rowOf, SEATED, useListKeepsKeyboard, useRowFocusFollow, type Page } from "./keyboard.js";
 import { OhboxAbove } from "./OhboxAbove.js";
 import { OhboxRowAsk } from "./OhboxRowAsk.js";
+import { OhboxTagPicker, type TagAsk } from "./OhboxTagPicker.js";
 import { useOhboxReminderOffer } from "./selection-verbs.js";
 
 /**
@@ -224,10 +224,9 @@ function useOhboxListFocus(
   useRailDrag({ ...model.drag, onDrop, rows: `${SEATED.list} .oh-row[data-id]`, page: page.read });
 }
 
-type TagAsk = { ids: string[]; anchor: HTMLElement | null; point?: Parameters<OhboxLiveOwn["pickTags"]>[2] };
-
 export function OhboxSeat({ children }: { readonly children: ReactNode }): ReactNode {
   const { host, plan, commands, route } = useFrame();
+  const { enabled: tagsEnabled } = useTagsPreference();
   const storageCard = host.features.storageCard;
   const page = usePage();
   const [rowAsk, setRowAsk] = useState<RowAsk | null>(null);
@@ -237,13 +236,17 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
     if (ask?.kind === "delete" && trashAcknowledged) ask.act("delete");
     else setRowAsk(ask);
   });
-  const own = useOwn(page.read, askRow, (ids, anchor, point) => setTagAsk({ ids, anchor, point }));
+  const own = useOwn(page.read, askRow, (ids, anchor, point) => {
+    if (tagsEnabled) setTagAsk({ ids, anchor, point });
+  });
   const args = usePlaceLiveArgs();
-  const live = useOhboxLive(args, own, useResumingReader()?.square ?? null, useWriting().composeLanding);
+  const square = useResumingReader()?.square ?? null;
+  const landing = useWriting().composeLanding;
+  const live = useOhboxLive(args, own, square, landing, tagsEnabled);
   const located = useLocatedLetter(args.entered.letter, route.open);
   const { model, replacing, now, absoluteTime, flipTime, tags, mail, notOrganizing, sentLabelOf } = live;
   if (replacing && rowAsk !== null) setRowAsk(null);
-  if (replacing && tagAsk !== null) setTagAsk(null);
+  if ((replacing || !tagsEnabled) && tagAsk !== null) setTagAsk(null);
   useOhboxReminderOffer(live);
   useLetterTagOffers(tags, model.selected, live.toggleTag);
   useSwitchEnded(route, live.onScreen);
@@ -268,7 +271,7 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
         sentTo: (m) => sentLabelOf(m),
         mailbox: (a) => displayAddress(a),
         tag: (m) => {
-          const first = tagsOfMessage(m, tags)[0];
+          const first = tagsEnabled ? tagsOfMessage(m, tags)[0] : undefined;
           return first ? { name: first.name, hue: tagHue(first.hue) } : null;
         },
       },
@@ -301,6 +304,7 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
       absoluteTime,
       sentLabelOf,
       tags,
+      tagsEnabled,
       mail,
       doorbell.count,
       doorbell.settled,
@@ -320,7 +324,7 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
     <OhboxAbove model={model} beside={beside}>
       {children}
       <OhboxRowAsk ask={replacing ? null : rowAsk} row={own.anchors.row} onClose={() => setRowAsk(null)} />
-      {!replacing && tagAsk ? (
+      {!replacing && tagsEnabled && tagAsk ? (
         <OhboxTagPicker
           ask={tagAsk}
           tags={tags}
@@ -329,59 +333,6 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
         />
       ) : null}
     </OhboxAbove>
-  );
-}
-
-function OhboxTagPicker({
-  ask,
-  tags,
-  toggle,
-  onClose,
-}: {
-  ask: TagAsk;
-  tags: readonly TagEntity[];
-  toggle: ReturnType<typeof useOhboxLive>["bulkToggleTag"];
-  onClose: () => void;
-}) {
-  const { host } = useFrame();
-  const t = useText("tag");
-  const press = usePress();
-  const mailboxes = useMailboxFacts();
-  const read = host.engine.verbRead();
-  const targets = ask.ids.map((id) => read?.get<EngineMessage>("message", id));
-  const assigned = tags
-    .filter(({ id }) => targets.every((message) => message?.labels?.includes(id)))
-    .map(({ id }) => id);
-  const target = targets.length === 1 ? targets[0] : undefined;
-  const canCreate =
-    target &&
-    !mailboxes?.some(({ id, organizerRole }) => id === target.mailboxId && organizerRole === "reader");
-  return (
-    <TagPicker
-      anchor={ask.anchor}
-      point={ask.point}
-      tags={tags}
-      assigned={assigned}
-      onToggle={(id, assigned) => toggle(ask.ids, id, assigned)}
-      onCreate={
-        canCreate
-          ? (name) => {
-              onClose();
-              void press.mutateAndReport(
-                {
-                  kind: "tag_assign",
-                  messageId: target.id,
-                  tagId: crypto.randomUUID(),
-                  assigned: true,
-                  createName: name,
-                },
-                t("toastTagged", { name }),
-              );
-            }
-          : undefined
-      }
-      onClose={onClose}
-    />
   );
 }
 

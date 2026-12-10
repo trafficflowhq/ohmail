@@ -28,14 +28,12 @@ import type { SearchListInput, SearchListModel } from "./types.js";
 
 export function useSearchList(input: SearchListInput): SearchListModel {
   const { engine, scope, query, onQuery, onOpen, boxRef, scrollerRef, t, searchBy, linkWords } = input;
-  const [pressed, setPressed] = useState<Pressed>(() =>
-    linkWords ? filtersFromLink(linkWords, t) : NONE_PRESSED,
-  );
+  const { saved, tag, pressed, storePressed, setPressed } = useSearchFilters(input);
   /* Where the host's server takes a person, the place and the files are two parts of the question. */
   const apart = searchBy === "people";
-  const q = useQuestion(searchBy, pressed, linkWords && (() => narrowingFromLink(linkWords)));
+  const q = useQuestion(searchBy, storePressed, linkWords && (() => narrowingFromLink(linkWords)));
   const { narrowing, isNarrowed } = q;
-  useSearchFilterLink(input, pressed, narrowing);
+  useSearchFilterLink(input, saved, narrowing);
   const trimmed = wordsAsked(query, searchBy);
   const resting = query.trim() === "" && !isNarrowed;
   const mailboxTotal = useMailboxTotal(scope, input.readMailboxTotal, resting);
@@ -53,12 +51,14 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     trimmed,
     resting,
     storeFilters: q.storeFilters,
-    pressed,
+    pressed: storePressed,
     apart,
     answered: rows.result !== null,
     similarOn,
     paint: rows.paint,
     walked: storeLength,
+    tags: input.tags,
+    selectedTag: tag?.raw,
     t,
   });
   const asked = `${trimmed}\u0000${sort}\u0000${pressed.map((f) => `${f.group}:${f.label}`).join("\u0001")}\u0000${JSON.stringify(narrowing)}`;
@@ -70,7 +70,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
   const { win, want } = useStoreWindow(walker, storeReady, storeLength, rev, scrollerRef, rows.offset);
   useSearchMembership(input.openId, rows.openMatches, storeReady, walker, rev);
   const { open, afterAction } = useSearchInteraction(input, {
-    open: (hit, entered) => onOpen(hit, searchLink(query, pressed, narrowing), entered),
+    open: (hit, entered) => onOpen(hit, searchLink(query, saved, narrowing), entered),
     length,
     cursor,
     hitAt,
@@ -102,6 +102,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
         ? Math.max(rows.found, length)
         : -1,
     found: rows.found,
+    awaitingTagRows: rows.awaitingTagRows,
     similar: similarOn,
     /* WHERE A PART INSIDE A WORD IS LOOKED FOR, said on the store's empty and closest-words answers only. Not while
        the store is still indexing: its older rows are read by subject and sender alone. */
@@ -113,6 +114,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     mailboxTotal,
     filtered: pressed.length > 0,
     pick: (p) => {
+      if (p.group === "tag" && !input.tags?.some(({ id }) => id === p.raw)) return;
       const next = filterOf(p, t);
       setPressed((was) => pressOf(was, next, apart));
     },
@@ -131,7 +133,7 @@ export function useSearchList(input: SearchListInput): SearchListModel {
     open,
     afterAction,
     type: (typed) => {
-      if (!apart) setPressed(NONE_PRESSED);
+      if (!apart && saved.length > (tag ? 1 : 0)) setPressed(tag ? [tag] : NONE_PRESSED);
       trackPreviewEdit(typed);
       onQuery(typed);
     },
@@ -141,6 +143,29 @@ export function useSearchList(input: SearchListInput): SearchListModel {
       if ((trimmed || isNarrowed) && store.available) store.retry();
     },
   };
+}
+
+/** Keep linked tag filters available to restore while they are suspended. */
+function useSearchFilters({ linkWords, t, tags }: Pick<SearchListInput, "linkWords" | "t" | "tags">) {
+  const [saved, setPressed] = useState<Pressed>(() =>
+    linkWords ? filtersFromLink(linkWords, t) : NONE_PRESSED,
+  );
+  const tag = saved.find((filter) => filter.group === "tag");
+  const linkedTag = linkWords?.tag || undefined;
+  const [seenTag, setSeenTag] = useState(linkedTag);
+  if (seenTag !== linkedTag) {
+    setSeenTag(linkedTag);
+    if (tag?.raw !== linkedTag) {
+      const other = saved.filter((filter) => filter.group !== "tag");
+      setPressed(linkedTag ? [...other, ...filtersFromLink({ tag: linkedTag }, t)] : other);
+    }
+  }
+  const pressed = useMemo(
+    () => (!tag || tags?.some(({ id }) => id === tag.raw) ? saved : saved.filter((filter) => filter !== tag)),
+    [saved, tags, tag],
+  );
+  const storePressed = useMemo(() => saved.filter((filter) => filter.group !== "tag"), [saved]);
+  return { saved, tag, pressed, storePressed, setPressed };
 }
 
 function useSearchMembership(
