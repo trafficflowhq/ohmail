@@ -8,9 +8,14 @@ import type {
   WriteAnswer,
   WriteKey,
   WriteTarget,
+  EventInvitee,
 } from "@ohmail/cal-providers";
-import { alreadyHolds, portableCalendarText } from "@ohmail/cal-providers";
-import type { CalendarTransfer, CalendarTransferProgress } from "@trafficflow/db/calendar";
+import { alreadyHolds, portableCalendarText, sameCancellationAudience } from "@ohmail/cal-providers";
+import {
+  CALENDAR_WRITE_LIMITS,
+  type CalendarTransfer,
+  type CalendarTransferProgress,
+} from "@trafficflow/db/calendar";
 import { draftOf } from "./write-request.js";
 
 type Upsert = Extract<ChangeItem, { kind: "upsert" }>;
@@ -19,6 +24,7 @@ export interface TransferCalendar {
   readonly writer: CalendarWriter;
   readonly connection: Connection;
   readonly cal: CalendarRef;
+  readonly organizer?: string;
   readonly markDue?: () => Promise<void>;
 }
 
@@ -28,6 +34,8 @@ interface TransferInput {
   readonly final?: boolean;
   readonly transfer: CalendarTransfer;
   readonly originalVersion: string;
+  readonly sourceAudience?: WriteTarget["audience"];
+  readonly sourceOrganizers?: ReadonlySet<string>;
   readonly sourceWritable?: boolean;
   readonly key: WriteKey;
   readonly zones: ZoneSource;
@@ -56,14 +64,41 @@ function one(answer: WriteAnswer, id?: string) {
   return item.kind !== "cancelled_occurrence" && (id === undefined || item.id === id) ? item : null;
 }
 
-function personal(item: Upsert) {
-  const event = item.event;
-  const organizer = event.organizer?.email;
-  return (
-    !item.audienceIncomplete &&
-    (!event.organizer || !!organizer) &&
-    event.attendees.every((attendee) => !!organizer && attendee.email === organizer)
-  );
+function guestsOf(item: Upsert): EventInvitee[] | null {
+  const { organizer, attendees } = item.event;
+  if (item.audienceIncomplete || (organizer && !organizer.email)) return null;
+  const guests: EventInvitee[] = [];
+  for (const attendee of attendees) {
+    if (!attendee.email) return null;
+    if (attendee.email === organizer?.email) continue;
+    const resource = attendee.kind === "RESOURCE" || attendee.kind === "ROOM";
+    if (
+      !resource &&
+      attendee.role &&
+      attendee.role !== "OPT-PARTICIPANT" &&
+      attendee.role !== "REQ-PARTICIPANT"
+    )
+      return null;
+    guests.push({
+      email: attendee.email,
+      name: attendee.name,
+      optional: !resource && attendee.role === "OPT-PARTICIPANT",
+      ...(resource && { resource: true }),
+    });
+  }
+  return guests;
+}
+
+function matchesGuests(item: Upsert, expected: readonly EventInvitee[]) {
+  const actual = guestsOf(item);
+  if (!actual || actual.length !== expected.length) return false;
+  const byEmail = new Map(actual.map((guest) => [guest.email, guest]));
+  return expected.every(({ email, name, optional, resource }) => {
+    const guest = byEmail.get(email);
+    return (
+      guest && (!name || name === guest.name) && guest.optional === optional && guest.resource === resource
+    );
+  });
 }
 
 function clockOf(time: EventTime | null) {
@@ -74,7 +109,7 @@ function clockOf(time: EventTime | null) {
 function matches(item: Upsert, draft: EventDraft, zones: ZoneSource) {
   const event = item.event;
   return (
-    personal(item) &&
+    matchesGuests(item, draft.attendees) &&
     (item.text === null ? item.portableCopy === true : portableCalendarText(item.text)) &&
     !event.recurrenceId &&
     !event.duration &&
@@ -85,7 +120,26 @@ function matches(item: Upsert, draft: EventDraft, zones: ZoneSource) {
     event.classification !== "CONFIDENTIAL" &&
     clockOf(event.start) === clockOf(draft.start) &&
     clockOf(event.end) === clockOf(draft.end) &&
-    alreadyHolds(draft, { ...event, attendees: [] }, zones)
+    alreadyHolds({ ...draft, attendees: undefined }, event, zones)
+  );
+}
+
+/** Outlook's mirror can hold a preview. The source version pins the notes returned by Graph. */
+function withSourceNotes(input: TransferInput, original: Copy | null, draft: EventDraft): EventDraft {
+  const description = original?.kind === "upsert" ? original.event.description : null;
+  return input.source.writer.provider === "microsoft" &&
+    description !== null &&
+    description.length <= CALENDAR_WRITE_LIMITS.notesChars
+    ? { ...draft, description }
+    : draft;
+}
+
+function reviewedSource(input: TransferInput, item: Upsert, draft: EventDraft) {
+  const organizer = item.event.organizer?.email;
+  return (
+    (!organizer || !input.sourceOrganizers || input.sourceOrganizers.has(organizer)) &&
+    matches(item, draft, input.zones) &&
+    (!input.sourceAudience || sameCancellationAudience(input.sourceAudience, [item]))
   );
 }
 
@@ -96,7 +150,13 @@ function target(item: Upsert): WriteTarget {
     version: item.version,
     text: item.text,
     occurrence: null,
-    audience: { organizer, guests: [] },
+    audience: {
+      organizer,
+      guests: guestsOf(item)!
+        .map(({ email }) => email)
+        .sort(),
+    },
+    moving: true,
     ...(item.event.rules.length > 0 && { recurringSeries: true }),
   };
 }
@@ -152,7 +212,14 @@ async function compensate(
   final: boolean,
 ): Promise<TransferAnswer> {
   const reason = original.kind === "upsert" ? "move_copy_left" : "move_unresolved";
-  if (!personal(copy) || !copy.version) return final ? moveRefusal(reason) : retryTransfer;
+  const guests = guestsOf(copy);
+  const expected = input.transfer.fields.invitees;
+  if (
+    !guests ||
+    guests.some(({ email }) => !expected.some(({ address }) => address === email)) ||
+    !copy.version
+  )
+    return final ? moveRefusal(reason) : retryTransfer;
   if (!(await input.remember({ phase: "rollback", id: copy.id, version: copy.version })))
     return final ? moveRefusal(reason) : retryTransfer;
   const removed = await remove(destination, copy, input.signal);
@@ -173,7 +240,7 @@ async function wake(destination: TransferCalendar | null) {
 
 /** The durable copy, verification and compensation steps of the original move write. */
 export async function transferPersonalEvent(input: TransferInput): Promise<TransferAnswer> {
-  const { source, destination, transfer, originalVersion, key, zones, signal, remember, final } = input;
+  const { source, destination, transfer, originalVersion, key, signal, remember, final } = input;
   let progress = transfer.progress;
   let sawCopy = progress !== undefined && progress.phase !== "creating";
   try {
@@ -189,17 +256,30 @@ export async function transferPersonalEvent(input: TransferInput): Promise<Trans
       return await finish(input, destination, original, progress);
     }
     if (final) return refused("version_stale");
-    const draft = draftOf(transfer.fields, null);
+    const draft = draftOf(transfer.fields, destination.organizer ?? null);
+    if (
+      !progress &&
+      draft?.attendees.length &&
+      ((destination.writer.provider === "caldav" && !draft.organizer) ||
+        draft.attendees.some(({ email }) => email === destination.organizer))
+    )
+      return refused("invitees_unsupported");
     if (!draft) return progress ? moveRefusal("move_unresolved") : refused("unsupported");
+    if (!progress && draft.attendees.length && !input.sourceAudience?.organizer) return refused("read_only");
     const fresh = !progress;
+    let copyDraft = draft;
     if (!progress) {
       const checked = await read(source, transfer.source, signal);
       if (!checked.ok) return checked;
       const original = one(checked, transfer.source);
+      copyDraft = withSourceNotes(input, original, draft);
+      const organizer = original?.kind === "upsert" ? original.event.organizer?.email : null;
+      if (organizer && input.sourceOrganizers && !input.sourceOrganizers.has(organizer))
+        return refused("read_only");
       if (
         original?.kind !== "upsert" ||
         original.version !== originalVersion ||
-        !matches(original, draft, zones) ||
+        !reviewedSource(input, original, copyDraft) ||
         input.sourceWritable === false
       )
         return refused("version_stale");
@@ -212,9 +292,11 @@ export async function transferPersonalEvent(input: TransferInput): Promise<Trans
       if (!fresh) {
         const original = one(await read(source, transfer.source, signal), transfer.source);
         if (!original) return retryTransfer;
+        copyDraft = withSourceNotes(input, original, draft);
         if (
           original.kind === "gone" ||
           original.version !== originalVersion ||
+          !reviewedSource(input, original, copyDraft) ||
           input.sourceWritable === false
         )
           return await finish(input, destination, original, progress);
@@ -222,7 +304,7 @@ export async function transferPersonalEvent(input: TransferInput): Promise<Trans
       const created = await destination.writer.create(
         destination.connection,
         destination.cal,
-        { key, event: draft, recover: !fresh },
+        { key, event: copyDraft, recover: !fresh, moving: true },
         signal,
       );
       if (!created.ok) {
@@ -256,13 +338,14 @@ async function verify(
   if (!copy || !original) return retryTransfer;
   if (copy.kind === "gone") return refused("version_stale");
   if (original.kind === "gone" && progress.phase === "removing") return applied(original.id);
+  const copyDraft = withSourceNotes(input, original, draft);
   if (
     original.kind === "upsert" &&
     progress.phase !== "rollback" &&
     input.sourceWritable !== false &&
     original.version === originalVersion &&
-    matches(original, draft, zones) &&
-    matches(copy, draft, zones)
+    reviewedSource(input, original, copyDraft) &&
+    matches(copy, copyDraft, zones)
   ) {
     if (
       (progress.phase !== "removing" || copy.version !== progress.version) &&

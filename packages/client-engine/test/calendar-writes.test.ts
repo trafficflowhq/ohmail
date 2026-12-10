@@ -106,6 +106,18 @@ describe("the one overlay", () => {
     expect(keys.stamp(seriesEdit, "whole")).toEqual(seriesEdit);
   });
 
+  it("uses the reviewed version for a copy-and-delete move after an edit", () => {
+    const eventId = "event";
+    const keys = new CalendarActKeys();
+    keys.stamp(update(eventId, "New title"), "edit");
+    const native = {
+      kind: "calendar_event_move" as const, eventId, base: BASE, toCalendarId: "destination",
+    };
+    const move = { ...native, copyThenRemove: true as const };
+    expect(keys.stamp(move, "transfer")).toEqual(move);
+    expect(keys.stamp(native, "native")).toEqual({ ...native, after: "transfer" });
+  });
+
   it("shows a queued scoped write on the changed occurrence the person acted on", () => {
     const at = String(Date.UTC(2026, 10, 18, 9));
     const master = record("master", { uid: "weekly", repeat: { rules: ["FREQ=DAILY"], added: [], excluded: [] } });

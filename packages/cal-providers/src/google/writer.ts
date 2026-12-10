@@ -1216,13 +1216,40 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       if (!signedIn.ok) return signedIn;
       const found = await readEvent(signedIn.token, events, id, signal);
       if ("ok" in found) return found.reason === "event_gone" ? answered([{ kind: "gone", id }]) : found;
+      if (
+        found.raw.reminders === undefined ||
+        (isRecord(found.raw.reminders) && found.raw.reminders.useDefault === true)
+      ) {
+        // A single event response omits the calendar's defaults.
+        const list = await send(
+          signedIn.token,
+          "GET",
+          `${events}?singleEvents=false&maxResults=1`,
+          null,
+          signal,
+        );
+        if ("ok" in list) return list;
+        if (list.status !== 200) return refusalOf(list, "not_found");
+        const defaults = jsonOf(list.body)?.defaultReminders;
+        if (!Array.isArray(defaults)) return refused("unreadable");
+        const converted = convertEvent(
+          {
+            ...found.raw,
+            reminders: { useDefault: false, overrides: defaults },
+          },
+          deps.zones,
+          deps.clock.now(),
+        );
+        if (converted.kind !== "item" || converted.item.kind !== "upsert") return refused("unreadable");
+        return answered([converted.item]);
+      }
       return answered([found.item]);
     },
 
     async create(
       c: Connection,
       cal: CalendarRef,
-      req: { readonly key: WriteKey; readonly event: EventDraft },
+      req: { readonly key: WriteKey; readonly event: EventDraft; readonly moving?: true },
       signal: AbortSignal,
     ): Promise<WriteAnswer> {
       const events = eventsOf(cal);
@@ -1233,7 +1260,8 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       if (body === "field_unwritable") return refused(body);
       const signedIn = await bearerOf(c, signal);
       if (!signedIn.ok) return signedIn;
-      const made = await send(signedIn.token, "POST", `${events}?${NOTIFY}`, { ...body, id }, signal);
+      const notifications = req.moving && !req.event.attendees.length ? "sendUpdates=none" : NOTIFY;
+      const made = await send(signedIn.token, "POST", `${events}?${notifications}`, { ...body, id }, signal);
       if ("ok" in made) return made;
       if (made.status === 409) {
         // The id is taken: an earlier attempt of this very write made it, and its answer was lost. It is read from where it was made.
@@ -1325,7 +1353,9 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
         pre = await precondition(token, events, id, target, signal);
       }
       if ("ok" in pre) return pre.reason === "event_gone" ? answered([result]) : pre;
-      const res = await send(signedIn.token, "DELETE", `${events}/${id}?${NOTIFY}`, null, signal, pre);
+      const notifications =
+        target.moving && target.audience?.guests.length === 0 ? "sendUpdates=none" : NOTIFY;
+      const res = await send(signedIn.token, "DELETE", `${events}/${id}?${notifications}`, null, signal, pre);
       if ("ok" in res) return res;
       // Gone already is what a removal wants.
       if (res.status === 200 || res.status === 204) return wrote([result]);
@@ -1671,7 +1701,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       const res = await send(
         signedIn.token,
         "POST",
-        `${events}/${id}/move?destination=${destination}&${NOTIFY}`,
+        `${events}/${id}/move?destination=${destination}&${target.audience.guests.length ? NOTIFY : "sendUpdates=none"}`,
         null,
         signal,
       );

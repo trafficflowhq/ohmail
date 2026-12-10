@@ -255,10 +255,12 @@ function calendarRecord<T extends { id: string }>(host: HostContract, kind: stri
   );
 }
 
-function nativeMoveTo(source: NonNullable<ReturnType<typeof writableEvent>>, target: CalendarRecord) {
+export function nativeMoveTo(source: NonNullable<ReturnType<typeof writableEvent>>, target: CalendarRecord) {
   return (
     target.connectionId === source.connection?.id &&
-    ((source.connection.provider === "google" && source.verifiedOrganizer) ||
+    ((source.connection.provider === "google" &&
+      source.verifiedOrganizer &&
+      !googleMoveBlocked(source.record)) ||
       (source.connection.provider === "caldav" &&
         source.calendar.nativeMove === true &&
         target.nativeMove === true))
@@ -273,7 +275,7 @@ export function hasGuests(record: CalendarEventRecord) {
   );
 }
 
-type MoveRestriction = "account" | "provider" | "event";
+type MoveRestriction = "account" | "event" | "invited";
 export type EventMoveOptions = {
   destinations: readonly CalendarRecord[];
   moveRestriction: MoveRestriction | null;
@@ -294,32 +296,43 @@ function googleMoveBlocked(record: CalendarEventRecord): boolean {
 export function eventMoveOptions(
   host: HostContract,
   source: ReturnType<typeof writableEvent>,
+  invited = false,
 ): EventMoveOptions {
+  if (invited) return { destinations: [], moveRestriction: "invited" };
   if (!source) return { destinations: [], moveRestriction: null };
   const { record, connection } = source;
+  if (!source.verifiedOrganizer && record.myAnswer !== null)
+    return { destinations: [], moveRestriction: "invited" };
   if (
     (source.sharedCopy && (record.organizer || hasGuests(record))) ||
-    (record.repeat && (!record.deleteScopes?.includes("record") || !seriesMoveAudience(record))) ||
-    (connection?.provider === "google" && (!source.verifiedOrganizer || googleMoveBlocked(record)))
+    (record.repeat && (!record.deleteScopes?.includes("record") || !seriesMoveAudience(record)))
   )
     return { destinations: [], moveRestriction: "event" };
 
-  const other = host.engine.store
+  const eligible = host.engine.store
     .entries<CalendarRecord | null>("calendar")
-    .flatMap(({ entity }) => (entity && entity.id !== source.calendar.id ? [entity] : []));
-  const eligible = other.filter(
-    (target) => target.access === "owner" && target.connectionId === connection?.id,
-  );
+    .flatMap(({ entity: target }) => {
+      if (!target || target.id === source.calendar.id || target.access !== "owner") return [];
+      const destination = calendarRecord<CalendarConnectionRecord>(
+        host,
+        "calendar_connection",
+        target.connectionId,
+      );
+      return viewOnlyOf(target, destination) ? [] : [target];
+    });
+  const canCopy =
+    (connection?.provider !== "google" || !googleMoveBlocked(record)) &&
+    (!record.repeat ||
+      (!record.repeat.excluded.length && !record.deleteMembers?.some(({ at }) => at !== null)));
   const destinations = eligible.filter(
-    (target) => !viewOnlyOf(target, connection) && nativeMoveTo(source, target),
+    (target) =>
+      nativeMoveTo(source, target) ||
+      (canCopy && (connection?.provider !== "google" || target.connectionId !== connection.id)),
   );
-  const moveRestriction =
-    connection?.provider === "microsoft" || destinations.length < eligible.length
-      ? "provider"
-      : destinations.length === 0 || eligible.length < other.length
-        ? "account"
-        : null;
-  return { destinations, moveRestriction };
+  return {
+    destinations,
+    moveRestriction: destinations.length ? null : eligible.length ? "event" : "account",
+  };
 }
 
 export function moveDestinations(host: HostContract, source: NonNullable<ReturnType<typeof writableEvent>>) {

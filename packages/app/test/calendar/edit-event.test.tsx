@@ -1296,52 +1296,8 @@ it("deletes the opened personal event through the calendar queue", async () => {
   expect(screen.queryByRole("dialog", { name: record.title })).toBeNull();
 });
 
-it("withholds a destination in another account even for a guest-free event", async () => {
-  const { world } = open(meeting());
-  act(() => {
-    world.put(
-      "calendar_connection",
-      "elsewhere",
-      connectionRecord({ id: "elsewhere", provider: "microsoft" }),
-    );
-    world.put(
-      "calendar",
-      "personal",
-      calendarRecord({ id: "personal", name: "Personal", connectionId: "elsewhere" }),
-    );
-  });
-  const toolbar = within(await screen.findByRole("toolbar", { name: "Event actions" }));
-  expect(toolbar.queryByRole("button", { name: "Move to another calendar" })).toBeNull();
-  fireEvent.click(toolbar.getByRole("button", { name: "More" }));
-  expect(screen.getByText("Only writable calendars in the same account can receive this event")).toBeTruthy();
-  expect(screen.queryByRole("menuitem", { name: "Personal" })).toBeNull();
-});
-
-it("withholds the move when the event cannot leave its account", async () => {
-  const { world } = open(meeting({ portableCopy: undefined }));
-  act(() => {
-    world.put(
-      "calendar_connection",
-      "elsewhere",
-      connectionRecord({ id: "elsewhere", provider: "microsoft" }),
-    );
-    world.put(
-      "calendar",
-      "personal",
-      calendarRecord({ id: "personal", name: "Personal", connectionId: "elsewhere" }),
-    );
-  });
-  const toolbar = within(await screen.findByRole("toolbar", { name: "Event actions" }));
-  expect(toolbar.queryByRole("button", { name: "Move to another calendar" })).toBeNull();
-  fireEvent.click(toolbar.getByRole("button", { name: "More" }));
-  expect(screen.getByText("Only writable calendars in the same account can receive this event")).toBeTruthy();
-});
-
-it("explains why guests cannot move to a calendar on another connection", async () => {
-  const world = openWithMailboxes(
-    meeting({ organizer, invitees: [guest], googleDefaultEvent: true }),
-    async () => [mailbox(organizer.address)],
-  );
+it("withholds the move when the event cannot be copied", async () => {
+  const { world } = open(meeting({ portableCopy: undefined, organizer, ownOrganizer: true }));
   act(() => {
     world.put("calendar_connection", "conn-1", connectionRecord({ provider: "google" }));
     world.put(
@@ -1355,10 +1311,10 @@ it("explains why guests cannot move to a calendar on another connection", async 
       calendarRecord({ id: "personal", name: "Personal", connectionId: "elsewhere" }),
     );
   });
-  const panel = within(await screen.findByRole("toolbar", { name: "Event actions" }));
-  fireEvent.click(await panel.findByRole("button", { name: "More" }));
-  expect(screen.getByText("Only writable calendars in the same account can receive this event")).toBeTruthy();
-  expect(screen.queryByRole("menuitem", { name: "Personal" })).toBeNull();
+  const toolbar = within(await screen.findByRole("toolbar", { name: "Event actions" }));
+  expect(toolbar.queryByRole("button", { name: "Move to another calendar" })).toBeNull();
+  fireEvent.click(toolbar.getByRole("button", { name: "More" }));
+  expect(screen.getByText("This event cannot move to another calendar.")).toBeTruthy();
 });
 
 it("withholds a Google native move when the shared event has no verified organizer", async () => {
@@ -1545,26 +1501,9 @@ it.each(["non-default event", "changed occurrence", "excluded date"] as const)(
     const read = within(await screen.findByRole("dialog", { name: record.title }));
     fireEvent.click(read.getByRole("button", { name: "Event actions" }));
     expect(screen.queryByRole("menuitem", { name: "Move to another calendar" })).toBeNull();
-    expect(screen.getByText("This event cannot move to another calendar")).toBeTruthy();
+    expect(screen.getByText("This event cannot move to another calendar.")).toBeTruthy();
   },
 );
-
-it("explains why an Outlook event cannot move between its calendars", async () => {
-  const { world } = open(meeting());
-  act(() => {
-    world.put("calendar_connection", "conn-1", connectionRecord({ provider: "microsoft" }));
-    world.put("calendar", "home", calendarRecord({ id: "home", name: "Home" }));
-  });
-  const read = within(await screen.findByRole("dialog", { name: "Kiln check" }));
-  fireEvent.click(read.getByRole("button", { name: "Event actions" }));
-  expect(screen.queryByRole("menuitem", { name: "Move to another calendar" })).toBeNull();
-  expect(screen.getByText("This provider cannot move the event to another calendar")).toBeTruthy();
-  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-  fireEvent.click(read.getByRole("button", { name: "Edit" }));
-  const editor = within(await screen.findByRole("dialog", { name: "Edit event" }));
-  expect(editor.getByRole<HTMLButtonElement>("button", { name: "Calendar" }).disabled).toBe(true);
-  expect(editor.getByText("This provider cannot move the event to another calendar")).toBeTruthy();
-});
 
 it("moves an event to another writable calendar of its Google connection", async () => {
   const record = meeting({ organizer, ownOrganizer: true, googleDefaultEvent: true });
@@ -1599,6 +1538,49 @@ it("moves an event to another writable calendar of its Google connection", async
     [{ kind: "calendar_event_move", eventId: record.id, base: record.updatedAt, toCalendarId: "other" }],
   ]);
   expect(standingReports().join(" ")).toContain("Other work");
+});
+
+it.each(["card", "context"])("groups the direct %s move menu by connected account", async (entry) => {
+  const record = meeting();
+  const world = eventWorld(record);
+  world.put("calendar_connection", "conn-1", connectionRecord({ provider: "microsoft" }));
+  world.put("calendar_connection", "other", connectionRecord({ id: "other", provider: "caldav" }));
+  world.put("calendar", "annex", calendarRecord({ id: "annex", name: "Annex" }));
+  world.put(
+    "calendar",
+    "workshop",
+    calendarRecord({ id: "workshop", name: "Workshop", connectionId: "other" }),
+  );
+  world.put("calendar", "yard", calendarRecord({ id: "yard", name: "Yard" }));
+  const press = vi.fn(async () => ({ key: "move" }));
+  world.port.press = press;
+  world.port.verdict = () => ({ kind: "taken", write: null });
+
+  if (entry === "card") {
+    mountFrame("#/cal/week/2026-11-16/e/firing", world, NONE);
+    fireEvent.click(await screen.findByRole("button", { name: "Move to another calendar" }));
+  } else {
+    mountFrame("#/cal/day/2026-11-16", world, NONE);
+    fireEvent.contextMenu(dayGrid().getByRole("button", { name: /Kiln check/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to another calendar" }));
+  }
+
+  const menu = within(await screen.findByRole("menu", { name: "Move to another calendar" }));
+  const choices = ["Annex", "Yard", "Workshop"].map((name) => menu.getByRole("menuitem", { name }));
+  expect(menu.getAllByRole("menuitem")).toEqual(choices);
+  expect(within(choices[0]!).getByText("Microsoft 365")).toBeTruthy();
+  expect(within(choices[1]!).getByText("Microsoft 365")).toBeTruthy();
+  expect(within(choices[2]!).getByText("CalDAV")).toBeTruthy();
+  fireEvent.click(choices[2]!);
+  await waitFor(() =>
+    expect(press).toHaveBeenCalledWith({
+      kind: "calendar_event_move",
+      eventId: record.id,
+      base: record.updatedAt,
+      toCalendarId: "workshop",
+      copyThenRemove: true,
+    }),
+  );
 });
 
 it("moves an opened event by fifteen minutes with Shift and an arrow", async () => {
@@ -4734,4 +4716,106 @@ it("keeps the edited thirty minutes when shortening every occurrence of a spring
     start: master.start,
     end: time("20260328T230000"),
   });
+});
+
+it.each(["same account", "another account"])(
+  "moves an Outlook all-day event from the editor to %s",
+  async (route) => {
+    const record = meeting({
+      start: { kind: "date", value: "20261116" },
+      end: { kind: "date", value: "20261117" },
+      startsAt: new Date(Date.UTC(2026, 10, 16)).toISOString(),
+    });
+    const { world } = open(record);
+    const press = vi.fn(async () => ({ key: "move" }));
+    world.port.press = press;
+    world.port.verdict = () => ({ kind: "taken", write: null });
+    act(() => {
+      world.put("calendar_connection", "conn-1", connectionRecord({ provider: "microsoft" }));
+      world.put(
+        "calendar_connection",
+        "elsewhere",
+        connectionRecord({ id: "elsewhere", provider: "caldav" }),
+      );
+      world.put(
+        "calendar",
+        "home",
+        calendarRecord({
+          id: "home",
+          name: "Home",
+          connectionId: route === "same account" ? "conn-1" : "elsewhere",
+        }),
+      );
+    });
+    const read = within(await screen.findByRole("dialog", { name: record.title }));
+    fireEvent.click(read.getByRole("button", { name: "Edit" }));
+    const editor = within(await screen.findByRole("dialog", { name: "Edit event" }));
+    fireEvent.click(editor.getByRole("button", { name: "Calendar" }));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /^Home/ }));
+    await vi.waitFor(() =>
+      expect(press).toHaveBeenCalledWith({
+        kind: "calendar_event_move",
+        eventId: record.id,
+        base: record.updatedAt,
+        toCalendarId: "home",
+        copyThenRemove: true,
+      }),
+    );
+  },
+);
+
+it("explains why an invited event stays in its calendar", async () => {
+  const record = meeting({ organizer, invitees: [guest], myAnswer: "accepted", ownOrganizer: false });
+  const { world } = open(record);
+  act(() => {
+    world.put("calendar", "home", calendarRecord({ id: "home", name: "Home" }));
+  });
+  const toolbar = within(await screen.findByRole("toolbar", { name: "Event actions" }));
+  fireEvent.click(toolbar.getByRole("button", { name: "More" }));
+  expect(await screen.findByText("Only the organizer can move this event to another calendar.")).toBeTruthy();
+  expect(screen.queryByRole("menuitem", { name: "Move to another calendar" })).toBeNull();
+});
+
+it("warns an organizer before moving a meeting to another account", async () => {
+  const record = meeting({ organizer, ownOrganizer: true, invitees: [guest], googleDefaultEvent: true });
+  const world = openWithMailboxes(record, async () => [mailbox(organizer.address)]);
+  const press = vi.fn(async () => ({ key: "move" }));
+  world.port.press = press;
+  world.port.verdict = () => ({ kind: "taken", write: null });
+  act(() => {
+    world.put("calendar_connection", "conn-1", connectionRecord({ provider: "google" }));
+    world.put(
+      "calendar_connection",
+      "elsewhere",
+      connectionRecord({ id: "elsewhere", provider: "microsoft" }),
+    );
+    world.put(
+      "calendar",
+      "personal",
+      calendarRecord({ id: "personal", name: "Personal", connectionId: "elsewhere" }),
+    );
+  });
+  const read = within(await screen.findByRole("dialog", { name: record.title }));
+  fireEvent.click(read.getByRole("button", { name: "Edit" }));
+  const editor = within(await screen.findByRole("dialog", { name: "Edit event" }));
+  fireEvent.click(editor.getByRole("button", { name: "Calendar" }));
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: /^Personal/ }));
+  expect(press).not.toHaveBeenCalled();
+  const confirmation = within(await screen.findByRole("dialog", { name: "Move to Personal" }));
+  expect(
+    confirmation.getByText(
+      "Invitees get an updated invitation and may receive a cancellation for the original event.",
+    ),
+  ).toBeTruthy();
+  fireEvent.click(confirmation.getByRole("button", { name: "Move" }));
+  await vi.waitFor(() =>
+    expect(press).toHaveBeenCalledWith({
+      kind: "calendar_event_move",
+      eventId: record.id,
+      base: record.updatedAt,
+      toCalendarId: "personal",
+      copyThenRemove: true,
+      audience: { organizer: organizer.address, guests: [guest.address] },
+    }),
+  );
 });

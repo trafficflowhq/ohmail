@@ -1663,6 +1663,39 @@ describe("Google's writer", () => {
     expect(g.sent.map(({ method }) => method)).toEqual(["GET", "GET", "GET", "POST"]);
   });
 
+  it("uses the native move without sending updates for a guest-free event", async () => {
+    const g = google();
+    const organizer = ["host", "example.test"].join("@");
+    const source = g.plant("moving", {
+      organizer: { email: organizer },
+      summary: "Kiln repair",
+      reminders: { useDefault: false },
+    });
+    const to = { id: "cal-2" };
+    const result = await g.writer.moveEvent(
+      connection,
+      calendar,
+      to,
+      {
+        ...target(source),
+        audience: { organizer, guests: [] },
+      },
+      never,
+    );
+    expect(result).toMatchObject({ ok: true, items: [{ kind: "upsert", id: source.id }] });
+    expect(g.sent.find(({ method }) => method === "POST")?.url).toBe(
+      `${BASE}/moving/move?destination=cal-2&sendUpdates=none`,
+    );
+    expect(await g.writer.readForMove!(connection, calendar, source.id, never)).toEqual({
+      ok: true,
+      items: [{ kind: "gone", id: source.id }],
+    });
+    expect(await g.writer.readForMove!(connection, to, source.id, never)).toMatchObject({
+      ok: true,
+      items: [{ kind: "upsert", event: { summary: "Kiln repair" } }],
+    });
+  });
+
   it("moves a whole series only when its guest list and unchanged days are verified", async () => {
     const g = google();
     const organizer = "host" + "@example.test";
@@ -2154,6 +2187,22 @@ describe("Google's writer", () => {
       expect(g.sent.filter(({ method }) => method === "PATCH")).toHaveLength(0);
     },
   );
+
+  it("reads the source calendar's default alert for a portable move", async () => {
+    const g = google({ defaultReminders: [{ method: "popup", minutes: 25 }] });
+    const source = g.plant("default-alert", { reminders: { useDefault: true } });
+    const moved = await g.writer.readForMove!(connection, calendar, source.id, never);
+    expect(moved).toMatchObject({
+      ok: true,
+      items: [
+        {
+          kind: "upsert",
+          portableCopy: true,
+          event: { alarms: [{ action: "DISPLAY", trigger: { duration: { minutes: 25, negative: true } } }] },
+        },
+      ],
+    });
+  });
 
   it("refuses to use a Google event with attachments for a portable move", async () => {
     const g = google();

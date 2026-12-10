@@ -10,6 +10,7 @@ import {
   editVersions,
   editableEvent,
   moveDestinations,
+  nativeMoveTo,
   removableEvent,
   seriesMoveAudience,
   type EditableEvent,
@@ -49,7 +50,8 @@ type Request = {
   movedAcross: boolean;
   guests: readonly string[];
   audience: ReturnType<typeof guestUpdate>["audience"];
-  seriesDestination?: string;
+  moveDestination?: string;
+  copyThenRemove?: boolean;
 };
 
 function deleteScopesAt(record: EditableEvent["record"], occurrence: string | null) {
@@ -118,7 +120,7 @@ function guestsFor(
 }
 
 function refreshedAction(
-  { change, face, version, scope, audience }: Request,
+  { change, face, version, scope, audience, copyThenRemove }: Request,
   current: EditableEvent,
   host: Parameters<typeof removableEvent>[0],
   own: readonly string[] | null,
@@ -142,7 +144,8 @@ function refreshedAction(
     change.kind === "calendar"
       ? moveDestinations(host, current).find((target) => target.id === change.target)
       : undefined;
-  if (change.kind === "calendar" && !destination) return "refusal.readOnly";
+  if (change.kind === "calendar" && (!destination || copyThenRemove !== !nativeMoveTo(current, destination)))
+    return "refusal.readOnly";
   const act = reviewedEventAct(
     change,
     face,
@@ -153,6 +156,7 @@ function refreshedAction(
     () => port.newId(),
     audience,
     cancellationMessage,
+    copyThenRemove,
   );
   return act ? { act, destination } : "refusal.invalid";
 }
@@ -189,7 +193,14 @@ function requestFrom(
     const destination = moveDestinations(host, current).find(({ id }) => id === change.target);
     const request = scopedRequest(next, current, "record", null, own);
     if (!destination || !request) return null;
-    return current.record.repeat ? { ...request, seriesDestination: destination.name } : request;
+    const copyThenRemove = !nativeMoveTo(current, destination);
+    return {
+      ...request,
+      copyThenRemove,
+      ...(current.record.repeat || (copyThenRemove && request.guests.length)
+        ? { moveDestination: destination.name }
+        : {}),
+    };
   }
   if (change.kind !== "accept-time") return next;
   return scopedRequest(
@@ -346,7 +357,7 @@ export function useEventActions(port: CalendarPort, zones: ZoneSource) {
       else report(e("refusal.changed"));
       return;
     }
-    if (!request.scope || request.guests.length || request.seriesDestination !== undefined) ask(request);
+    if (!request.scope || request.guests.length || request.moveDestination !== undefined) ask(request);
     else void send(request);
   };
 

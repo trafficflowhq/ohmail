@@ -456,19 +456,20 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     body: Json | null,
     signal: AbortSignal,
     precondition?: Precondition,
-    beforeDispatch?: () => Promise<void>,
+    options?: { readonly beforeDispatch?: () => Promise<void>; readonly prefer?: string },
   ): Promise<HttpResponse | (Refusal & { readonly notDispatched?: true })> {
     const answer = await deps.http.request(url, {
       method,
-      headers:
-        body === null
-          ? { accept: "application/json" }
-          : { accept: "application/json", "content-type": "application/json" },
+      headers: {
+        accept: "application/json",
+        ...(body !== null && { "content-type": "application/json" }),
+        ...(options?.prefer && { prefer: options.prefer }),
+      },
       body: body === null ? null : JSON.stringify(body),
       auth: graphAuthorization(token, base),
       validators: null,
       ...(precondition === undefined ? {} : { precondition }),
-      ...(beforeDispatch === undefined ? {} : { beforeDispatch }),
+      ...(options?.beforeDispatch && { beforeDispatch: options.beforeDispatch }),
       signal,
     });
     return answer.arrived
@@ -892,7 +893,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
       { sendResponse: true },
       signal,
       undefined,
-      beforeDispatch,
+      { beforeDispatch },
     );
     if ("ok" in res) {
       if (dispatched && res.notDispatched) await remember?.({ phase: "ready" }, sending);
@@ -1895,13 +1896,41 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
         `${base.href}/me/calendars/${calendar}/events/${event}?$expand=extensions,attachments($select=id)`,
         null,
         signal,
+        undefined,
+        { prefer: 'outlook.body-content-type="text"' },
       );
       if ("ok" in response) return response;
       if (response.status === 404 || response.status === 410) return answered([{ kind: "gone", id }]);
       if (response.status !== 200) return refusalOf(response, "event_gone");
       const held = itemOf(response);
       if (held?.item?.kind !== "upsert" || held.item.id !== id) return refused("unreadable");
-      return answered([{ ...held.item, ...(portableMicrosoft(held.raw) && { portableCopy: true }) }]);
+      if (!portableMicrosoft(held.raw)) return answered([held.item]);
+      if (held.raw.type === "seriesMaster") {
+        const master = await readMaster(
+          signedIn.token,
+          event,
+          {
+            id,
+            version: held.item.version,
+            text: null,
+            occurrence: null,
+          },
+          signal,
+          true,
+          false,
+        );
+        if ("ok" in master) return master;
+        if (
+          master.item.version !== held.item.version ||
+          !Array.isArray(master.raw.exceptionOccurrences) ||
+          master.raw.exceptionOccurrences.length ||
+          master.raw["exceptionOccurrences@odata.nextLink"] !== undefined ||
+          !Array.isArray(master.raw.cancelledOccurrences) ||
+          master.raw.cancelledOccurrences.length
+        )
+          return refused("repeat_unsupported");
+      }
+      return answered([{ ...held.item, portableCopy: true }]);
     },
 
     async create(
