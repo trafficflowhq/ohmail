@@ -140,8 +140,9 @@ describe("letters from a gap are counted for the person and filed only on their 
   const strangersOf = async (s: Sidecar) => (await s.db.select({
     letters: mailboxes.gapLetters, strangers: mailboxes.gapStrangers,
   }).from(mailboxes).where(eq(mailboxes.id, s.world.mailboxId)))[0]!;
-  const newsRule = (s: Sidecar, olderThan: Date) => s.db.insert(rules).values({
-    accountId: s.world.accountId, kind: "sender", match: "letters@news.test", destination: "ohmail/News",
+  const newsRule = (s: Sidecar, olderThan: Date, scope: "sender" | "domain" = "sender") => s.db.insert(rules).values({
+    accountId: s.world.accountId, kind: scope, match: scope === "domain" ? "news.test" : "letters@news.test",
+    destination: "ohmail/News",
     provenance: "manual", enabled: true, createdAt: new Date(olderThan.getTime() - 7 * 86_400_000),
     updatedAt: new Date(olderThan.getTime() - 7 * 86_400_000),
   });
@@ -301,7 +302,7 @@ describe("letters from a gap are counted for the person and filed only on their 
     await s.syncUntilQuiet();
     const noted = await sinceOf(s);
     expect(noted, "premise: the gap was noted").not.toBeNull();
-    await newsRule(s, noted!);
+    await newsRule(s, noted!, "domain");
     // A LETTER ARRIVES WHILE NOTHING ORGANIZES, and the reader takes it in inside the window.
     pending.push(letter(new Date()));
     await s.syncUntilQuiet();
@@ -335,7 +336,7 @@ describe("letters from a gap are counted for the person and filed only on their 
     const s = await boot(meta, pending, moves, true, null, { loopTurn: async () => { turns++; } });
     meta.clear();
     await s.syncUntilQuiet();
-    await newsRule(s, (await sinceOf(s))!);
+    await newsRule(s, (await sinceOf(s))!, "domain");
     for (let i = 0; i < 30; i++) pending.push(letter(new Date()));
     await s.syncUntilQuiet();
     const before = turns;
@@ -352,7 +353,7 @@ describe("letters from a gap are counted for the person and filed only on their 
     const s = await boot(meta, pending, moves);
     meta.clear();
     await s.syncUntilQuiet();
-    await newsRule(s, (await sinceOf(s))!);
+    await newsRule(s, (await sinceOf(s))!, "domain");
     pending.push(letter(new Date()));
     await s.syncUntilQuiet();
     await promote(s);
@@ -376,7 +377,7 @@ describe("letters from a gap are counted for the person and filed only on their 
     const s = await boot(meta, pending, moves);
     meta.clear();
     await s.syncUntilQuiet();
-    await newsRule(s, (await sinceOf(s))!);
+    await newsRule(s, (await sinceOf(s))!, "domain");
     pending.push(letter(new Date()));
     await s.syncUntilQuiet();
     await promote(s);
@@ -400,7 +401,7 @@ describe("letters from a gap are counted for the person and filed only on their 
     await s.syncUntilQuiet();
     const noted = await sinceOf(s);
     expect(noted, "premise: the gap was noted").not.toBeNull();
-    await newsRule(s, noted!);
+    await newsRule(s, noted!, "domain");
     // WHILE NOTHING ORGANIZES: one letter the rules file, and two from a sender nobody knows.
     pending.push(letter(new Date()), letter(new Date(), "New <new@stranger.test>"), letter(new Date(), "New <new@stranger.test>"));
     await s.syncUntilQuiet();

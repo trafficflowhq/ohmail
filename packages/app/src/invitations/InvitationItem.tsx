@@ -39,7 +39,12 @@ export function InvitationItem(p: InvitationItemProps) {
   const { row } = p;
   const organizer = row.organizer.trim();
   const calendarName = p.calendar.name.trim();
-  const uncertain = row.refusal === "answer_unconfirmed";
+  const unverified = row.refusal === "answer_unverified";
+  const confirmationNote = unverified
+    ? e("fault.answerUnverified")
+    : row.refusal === "answer_unconfirmed"
+      ? e("replyMayNotHaveReachedOrganizer")
+      : null;
   const when = whenOf(row.when, row.day, p.today, locale, t);
   const waits = !row.cancelled && row.answer === "none";
   const given = isAnswer(row.answer) ? row.answer : null;
@@ -47,13 +52,14 @@ export function InvitationItem(p: InvitationItemProps) {
     !row.cancelled && !row.viewOnly && p.open ? (
       <AnswerChoices answer={row.answer} onAnswer={p.onAnswer} />
     ) : undefined;
-  const after = row.replyUnconfirmed
-    ? e("replyUnconfirmed")
-    : row.waiting !== null
-      ? e(`waiting.${row.waiting}`)
-      : row.cancelled
-        ? t("cancelled")
-        : row.organizer;
+  const after =
+    row.replyUnconfirmed || unverified
+      ? e("replyUnconfirmed")
+      : row.waiting !== null
+        ? e(`waiting.${row.waiting}`)
+        : row.cancelled
+          ? t("cancelled")
+          : row.organizer;
   return (
     <>
       <AgendaRow
@@ -92,8 +98,8 @@ export function InvitationItem(p: InvitationItemProps) {
               ? []
               : [
                   {
-                    ...(uncertain
-                      ? { label: e("replyUnconfirmed"), note: e("replyMayNotHaveReachedOrganizer") }
+                    ...(confirmationNote !== null
+                      ? { label: e("replyUnconfirmed"), note: confirmationNote }
                       : { label: e("notSaved"), text: e(faultKey(row.refusal)) }),
                     ...(row.refusedWriteId === null ? {} : { children: <Ways {...p} /> }),
                   },
@@ -110,7 +116,12 @@ function Ways({ row, onRetry, onLetGo }: Pick<InvitationItemProps, "row" | "onRe
   const e = useText("event");
   const id = row.refusedWriteId;
   const resendReply = row.refusal === "answer_unconfirmed";
-  if (id === null || row.refusal === "answer_changed" || (resendReply && (row.cancelled || row.viewOnly)))
+  if (
+    id === null ||
+    row.refusal === "answer_changed" ||
+    row.refusal === "answer_unverified" ||
+    (resendReply && (row.cancelled || row.viewOnly))
+  )
     return null;
   return (
     <>
@@ -130,11 +141,13 @@ export function InvitationRefusal(p: Pick<InvitationItemProps, "row" | "onRetry"
   const t = useText("event");
   const fault = p.row.refusal;
   if (!fault) return null;
-  if (fault === "answer_unconfirmed")
+  if (fault === "answer_unconfirmed" || fault === "answer_unverified")
     return (
       <div>
         <p className="cal-invitation-detail">{t("replyUnconfirmed")}</p>
-        <p className="cal-invitation-detail">{t("replyMayNotHaveReachedOrganizer")}</p>
+        <p className="cal-invitation-detail">
+          {t(fault === "answer_unverified" ? "fault.answerUnverified" : "replyMayNotHaveReachedOrganizer")}
+        </p>
         <Ways {...p} />
       </div>
     );

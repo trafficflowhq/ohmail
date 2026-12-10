@@ -12,6 +12,7 @@ import {
 
 const MESSAGE_ID = "held-alert";
 const MAILBOX_ID = "mb_1";
+const SECOND_MAILBOX_ID = "mb_other";
 const DOMAIN = "sender.example";
 const SENDER = `alerts@${DOMAIN}`;
 const SUBJECT = "[Reports] Delivery requires attention";
@@ -45,7 +46,7 @@ beforeAll(warmScreeningWeb, 60_000);
 afterEach(teardownScreeningWeb);
 
 async function mountSender({
-  ruleAnswer, rules = [], moveAnswer, extra = [], stayed = [], organizerState, locale = "en", own = false, oneClickId, threadId = null,
+  ruleAnswer, rules = [], moveAnswer, extra = [], stayed = [], organizerState, locale = "en", own = false, oneClickId, threadId = null, secondMailbox = false, secondStopped = false,
 }: {
   ruleAnswer?: () => Promise<Response>;
   rules?: readonly RuleEntity[];
@@ -57,6 +58,8 @@ async function mountSender({
   own?: boolean | "failed";
   oneClickId?: string;
   threadId?: string | null;
+  secondMailbox?: boolean;
+  secondStopped?: boolean;
 } = {}) {
   const rows: EngineMessage[] = [{
     ...heldMessage, threadId, folder: "INBOX", subject: "Plain letter",
@@ -82,7 +85,13 @@ async function mountSender({
         organizedBy: organizerState && organizerState !== "returned" ? { kind: "local", name: "Office computer", since: ISO } : null,
         organizerChecked: true,
         organizeConsentedAt: ISO,
-      }] }));
+      }, ...(secondMailbox ? [{
+        id: SECOND_MAILBOX_ID, address: "other@example.invalid", status: "connected",
+        createdAt: ISO, lastSyncAt: ISO, initialImportCompletedAt: ISO,
+        organizerRole: secondStopped ? "reader" : "organizer",
+        organizerState: secondStopped ? "stopped" : null,
+        organizerChecked: true, organizeConsentedAt: ISO,
+      }] : [])] }));
     }
     if (oneClickId && method === "GET" && path === `/api/messages/${oneClickId}/body`) {
       return Promise.resolve(Response.json({ text: "A newsletter with one-click unsubscribe.", unsubscribe: "one_click" }));
@@ -325,6 +334,46 @@ it("marks the rule’s destination even if it has no letters there yet", async (
   const rules = within(sheet).getByRole("group", { name: messages.screening.rulesHead });
   expect(within(rules).getByText(messages.screening.ruleAll).parentElement?.textContent).toMatch(/^News.*All their mail.*0 messages$/);
   expect(writes).toEqual([]);
+});
+
+it("counts an account sender rule's mail in both organized mailboxes", async () => {
+  const { sheet } = await mountSender({
+    secondMailbox: true,
+    rules: [{ ...standingSubject, subjectContains: null }],
+    extra: ["other-filed", "other-also-filed"].map((id) => ({
+      ...heldMessage, id, mailboxId: SECOND_MAILBOX_ID, folder: "ohmail/News",
+    })),
+  });
+  expect(within(sheet).getByText(/^3 messages$/)).toBeTruthy();
+  expect(within(sheet).getByText("Now in 2 places").getAttribute("aria-description"))
+    .toBe("3 messages — News 2 · Ohbox 1");
+  const rules = within(sheet).getByRole("group", { name: messages.screening.rulesHead });
+  expect(within(rules).getByText(messages.screening.ruleAll).parentElement?.textContent)
+    .toMatch(/^News.*All their mail.*2 messages$/);
+});
+
+it("keeps an Inbox sender card on the rule path when a sibling has held mail", async () => {
+  const { sheet, writes } = await mountSender({
+    secondMailbox: true,
+    extra: [{ ...heldMessage, id: "other-held", mailboxId: SECOND_MAILBOX_ID }],
+    ruleAnswer: async () => ruleResponse(true), moveAnswer: () => Response.json({}),
+  });
+  expect(within(sheet).getByRole("switch", { name: messages.screening.ruleToggleAria })).toBeTruthy();
+  await click(within(sheet).getByRole("radio", { name: messages.screener.pileReads }));
+  await tick(12_000);
+  expect(writes.some((write) => write.method === "POST" && write.path === "/api/rules")).toBe(true);
+  expect(writes.some((write) => write.path.startsWith("/api/screener/"))).toBe(false);
+});
+
+it("describes filing for the open mailbox when only its sibling has stopped organizing", async () => {
+  const { sheet } = await mountSender({
+    secondMailbox: true,
+    secondStopped: true,
+    extra: [{ ...heldMessage, id: "other-filed", mailboxId: SECOND_MAILBOX_ID, folder: "ohmail/News" }],
+  });
+  expect(within(sheet).queryByText(messages.screening.orgNobody)).toBeNull();
+  expect(within(sheet).getByRole("radio", { name: messages.screener.pileReads }).getAttribute("aria-description"))
+    .toBe(messages.screening.footWillRuleRetro.replace("{sender}", SENDER));
 });
 
 it("retargets the domain when the person confirms everyone at the sender's domain", async () => {

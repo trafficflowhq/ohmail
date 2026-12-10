@@ -14,7 +14,7 @@ export type PanelRoom = "desktop" | "fold" | "foldl" | "phone";
 export type Placed = PanelVerb & { behind?: boolean };
 export interface ActionWords {
   readonly reply: string;
-  readonly replyToNewest?: string;
+  readonly replyToNewest?: boolean;
   readonly replyAll: string;
   readonly forward: string;
   readonly later: string;
@@ -32,7 +32,7 @@ export type OpenPanel = Exclude<PanelMenu, "screening"> | "tag" | "confirmDelete
 /**
  * The panel's verbs in the design's order and the ranks they fold by: Reply, Forward and the read slot never fold;
  * of the others the highest folds first (Tag, Resurface, Park, Later, Reply all). Once nothing is left to fold, the
- * read slot gives up its word first, then Forward, then Reply; on a foldable the read slot gives it up before
+ * read slot gives up its word first, then Forward; on a foldable the read slot gives it up before
  * anything folds. On a phone and on the upright foldable Reply all and Tag stand behind More, and on a phone the
  * read slot too. Done leads on a resurfaced letter, with its filing verbs behind More on a phone.
  * Tag stands where the reader can assign or create one.
@@ -79,13 +79,12 @@ export function panelVerbs(
       : []),
     {
       id: "reply",
-      label: words.replyToNewest ? t("verb.replyLatest", { name: words.replyToNewest }) : words.reply,
-      name: words.replyToNewest ? t("verb.replyTo", { name: words.replyToNewest }) : undefined,
-      keepLabel: Boolean(words.replyToNewest),
+      label: words.reply,
+      name: words.replyToNewest ? t("verb.replyToLatest") : undefined,
+      keepLabel: true,
       icon: "reply",
       kind: done ? undefined : "ink",
       rank: 0,
-      wordOrder: 3,
       ...hints.reply,
       onPress: () => act("reply"),
     },

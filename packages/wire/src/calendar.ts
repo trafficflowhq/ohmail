@@ -431,6 +431,9 @@ export type CalendarWriteFault =
   | "expired"
   /** A provider action may have sent the reply, but its outcome could not be confirmed. */
   | "answer_unconfirmed"
+  | "answer_not_kept"
+  | "answer_unverified"
+  | "answer_scope_missing"
   | "answer_changed"
   | "move_copy_left"
   | "move_unresolved"

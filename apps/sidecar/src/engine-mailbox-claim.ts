@@ -1142,7 +1142,7 @@ export function claimSection(scope: EngineScope, box: MailboxScope, config: Side
              The id and never the address: this is a log. */
           mailboxId: mb.id,
           disabledReason: outcome.reason,
-          heldBy: box.organizer.heldBy,
+          kind: outcome.by?.kind ?? null,
           // `state` and NOT `organizerState`, which is the name this line shipped with and which
           // `ALLOWED_FIELDS` drops — so the stand-down line reported `droppedFields` and said
           // nothing about the state it exists to name. `reconcile-cron.ts:259` already carries the

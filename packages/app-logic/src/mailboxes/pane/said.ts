@@ -153,7 +153,9 @@ export interface Standing {
 }
 
 export function standingOf(m: MailboxRow): Standing {
-  const standDown = readerStandDown(m);
+  // A queued first look has no stopped organizer to report.
+  const starting = m.takeoverAuthorizedAt != null && m.organizerChecked === false;
+  const standDown = starting ? null : readerStandDown(m);
   const stranded = claimLeftBehind(m);
   const lapsed =
     standDown !== null && standDown !== "released" && standDown !== "parked" && readerHolderLapsed(m);

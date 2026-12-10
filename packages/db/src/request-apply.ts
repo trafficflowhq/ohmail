@@ -863,7 +863,12 @@ export interface ValidatedRuleDelete {
   key: RuleKey;
 }
 
-export type ValidatedRuleRequest = ValidatedRuleCreate | ValidatedRuleUpdate | ValidatedRuleDelete;
+// The request envelope preserves an explicit backlog press after the create state is normalized.
+interface ValidatedRuleCreatePress extends ValidatedRuleCreate {
+  retroAsked?: boolean;
+}
+
+export type ValidatedRuleRequest = ValidatedRuleCreatePress | ValidatedRuleUpdate | ValidatedRuleDelete;
 
 /** A 200-char, non-blank term, or `null`. `undefined` means the value was present and invalid. */
 function asTerm(v: unknown): string | null | undefined {
@@ -938,7 +943,10 @@ export function validateRulePayload(kind: string, payload: unknown): ValidatedRu
       && (typeof priority !== "number" || !Number.isInteger(priority) || priority < 0 || priority > RULE_PRIORITY_MAX)) return null;
     const enabled = f.enabled === undefined ? true : f.enabled;
     if (typeof enabled !== "boolean") return null;
-    return { op: "create", key, destination, ...(priority === undefined ? {} : { priority }), enabled, applyRetro };
+    return {
+      op: "create", key, destination, ...(priority === undefined ? {} : { priority }),
+      enabled, applyRetro, retroAsked: o.applyRetro === true,
+    };
   }
 
   if (kind === "rule.update") {
@@ -1018,7 +1026,7 @@ export type ApplyRuleRequestResult =
 /**
  * THE STATE A `rule.create` ASKS FOR, derived from the request type rather than listed by hand.
  *
- * `op` and `key` say WHICH rule; `applyRetro` says what to do with mail already filed. Everything
+ * `op` and `key` identify the rule; `applyRetro` concerns its backlog. Everything
  * else in {@link ValidatedRuleCreate} is a column the request would write, so `Record` over that
  * key set means a field added to the interface does not compile until it is named here — and the
  * next field is covered rather than repeating this fix per field.
@@ -1075,14 +1083,14 @@ export type RuleCreateOutcome =
  * ONE RULE PER FOUR-FIELD KEY, on both create doors: `POST /rules` on an organizing install and the
  * organizer's `rule.create` apply. A key that already has a row is RECONCILED, never doubled: its
  * destination, priority and enabled take the request's values, the row becomes the person's, its
- * twins collapse, and the backlog re-opens only when the routing moved. A request the row already
- * satisfies writes nothing to it and records no delta of its own; twins under the key collapse on
+ * twins collapse. The backlog re-opens on a retarget or an explicit request for existing mail.
+ * A request with no change to the rule or its backlog records no delta of its own; twins collapse on
  * every path, one `delete` delta each. The account's rule-key lock comes first, so two
  * creates under one key cannot both read "no row". `match` is the stored spelling (the local door's
  * own); the lookup always compares `ruleMatchKey`.
  */
 export async function reconcileRuleCreate(
-  tx: Tx, input: { accountId: string; create: ValidatedRuleCreate; now: Date; match?: string },
+  tx: Tx, input: { accountId: string; create: ValidatedRuleCreate; now: Date; match?: string; retroAsked?: boolean },
 ): Promise<RuleCreateOutcome> {
   const { accountId, create, now } = input;
   const { key } = create;
@@ -1100,19 +1108,19 @@ export async function reconcileRuleCreate(
     const collapsed = converged.collapsed.map((t) => t.id);
     const twinSeqs = converged.twinSeqs;
     const diff = ruleCreateDiff(existing, create);
-    // Nothing differs: no write and no delta, so no client is woken for a change that is not one.
-    if (Object.keys(diff).length === 0) {
+    const rearm = create.applyRetro && (diff.destination !== undefined || input.retroAsked === true);
+    if (!rearm && Object.keys(diff).length === 0) {
       return { created: false, changed: false, ruleId: existing.id, lastSeq: twinSeqs[twinSeqs.length - 1] ?? null, collapsed };
     }
-    /* The backlog re-opens on the update path's terms: only when the ROUTING moved, never for a
-       reorder or an on/off, and only if the request asked for the mail already filed; moved with
-       past mail off, a walk still owed ends here. */
-    const retro: Record<string, unknown> = diff.destination === undefined ? {}
-      : create.applyRetro ? { retroRequestedAt: now, retroDoneAt: null, retroCursor: null, retroMoved: 0 }
-      : { retroDoneAt: endOwedWalk(tx, now) };
+    const retro = rearm
+      ? { retroRequestedAt: now, retroDoneAt: null, retroCursor: null, retroMoved: 0 }
+      : diff.destination === undefined ? {} : { retroDoneAt: endOwedWalk(tx, now) };
+    const routeChanged = diff.destination !== undefined || (diff.enabled === true && !existing.enabled)
+      || diff.provenance !== undefined || diff.byOhmail !== undefined;
+    const routeUpdatedAt = routeChanged ? now : existing.routeUpdatedAt ?? existing.updatedAt;
     // Flat, not nested: the delta below is this write's door and the census reads them together.
     await tx.update(rulesTbl)
-      .set({ ...diff, ...retro, updatedAt: now })
+      .set({ ...diff, ...retro, routeUpdatedAt, updatedAt: now })
       .where(and(eq(rulesTbl.id, existing.id), eq(rulesTbl.accountId, accountId)));
     const lastSeq = (await recordRuleDelta(ledger(tx), accountId, [existing.id], "update"))[0]!;
     return { created: false, changed: true, ruleId: existing.id, lastSeq, collapsed };
@@ -1123,8 +1131,10 @@ export async function reconcileRuleCreate(
     destination: create.destination,
     priority: create.priority ?? 0,
     enabled: create.enabled,
-    // A create is a person's own press, never an inference.
+    // Carry the actual decision through a later organizer handover.
     provenance: "manual",
+    personDecidedAt: now,
+    routeUpdatedAt: now,
     subjectContains: key.subjectContains,
     bodyContains: key.bodyContains,
     retroRequestedAt: create.applyRetro ? now : null,
@@ -1158,7 +1168,7 @@ export async function applyRuleRequest(
     if (sharedProviderAllowRefusal({ kind: key.kind, match: key.match, destination: payload.destination }) !== null) {
       return { applied: false, refusal: "shared_provider_domain" };
     }
-    const out = await reconcileRuleCreate(tx, { accountId, create: payload, now });
+    const out = await reconcileRuleCreate(tx, { accountId, create: payload, now, retroAsked: payload.retroAsked === true });
     if (out.created) return { applied: true, op: "create", ruleId: out.ruleId, lastSeq: out.lastSeq };
     // The row was not written: `unchanged`, with the seq of the twins it collapsed if any went.
     if (!out.changed) return { applied: true, op: "unchanged", ruleId: out.ruleId, lastSeq: out.lastSeq };
@@ -1235,6 +1245,9 @@ export async function applyRuleRequest(
      rules against each other without changing what any one of them files, and `enabled` is
      handled by the pass itself. */
   const retargeted = set.destination !== undefined && set.destination !== found.destination;
+  const routeChanged = retargeted || (set.enabled === true && !found.enabled)
+    || (set.provenance === "manual" && (found.provenance !== "manual" || found.byOhmail === true));
+  set.routeUpdatedAt = routeChanged ? now : found.routeUpdatedAt ?? found.updatedAt;
   if (payload.refile === true && retargeted && (set.enabled ?? found.enabled)) {
     // A Rules-page Change re-files the rule's own pile, or takes a walk still owed whole:
     // `RulesService.update`'s start, one instant.
@@ -1386,7 +1399,7 @@ export async function settleReaderRuleRows(
   }
   if (v.op === "create" && rows.length === 0 && await laterPressSettled(tx, accountId, v.key, at) === "delete") return { settled: false, skipped: "removed_after" };
   const bare: ValidatedRuleRequest = v.op === "delete" ? v
-    : v.op === "create" ? { ...v, applyRetro: false }
+    : v.op === "create" ? { ...v, applyRetro: false, retroAsked: false }
       : { ...v, applyRetro: false, retroAsked: false, refile: false };
   const out = await applyRuleRequest(tx, { accountId, payload: bare, now: at });
   if (!out.applied) return { settled: false };

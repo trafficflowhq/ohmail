@@ -225,6 +225,7 @@ export function EventActionQuestion({ actions }: { readonly actions: EventAction
 export function CalendarRecordScope({
   anchor,
   question,
+  follows,
   occurrence,
   record = true,
   onChoose,
@@ -232,6 +233,7 @@ export function CalendarRecordScope({
 }: {
   anchor: HTMLElement;
   question: string;
+  follows?: string;
   occurrence: boolean;
   record?: boolean;
   onChoose: (scope: "record" | "occurrence") => void;
@@ -243,6 +245,7 @@ export function CalendarRecordScope({
       open
       anchor={anchor}
       question={question}
+      follows={follows}
       cancel={t("edit.cancel")}
       onClose={onClose}
       scopes={[

@@ -48,6 +48,9 @@ export const FAULT_KEYS = {
   content_refused: "fault.chained",
   expired: "fault.expired",
   answer_unconfirmed: "fault.answerUnconfirmed",
+  answer_not_kept: "fault.answerNotKept",
+  answer_unverified: "fault.answerUnverified",
+  answer_scope_missing: "fault.answerScopeMissing",
   answer_changed: "fault.answerChanged",
   unknown: "fault.unknown",
 } as const satisfies Readonly<Record<CalendarWriteFault, `fault.${string}`>>;

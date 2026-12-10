@@ -129,13 +129,14 @@ export function providerRefusal(error: unknown): { wait: number; alert?: true } 
 }
 
 const HOUR_MS = 60 * 60 * 1000;
-const DAY_MS = 24 * HOUR_MS;
+export const HISTORY_DAY_MS = 24 * HOUR_MS;
 export const HISTORY_DAILY_BYTES = 2 * 1024 * 1024 * 1024;
 
 export interface ImapHistoryState {
   cooldownUntil: number;
   rate: number;
   buckets: Array<[expiry: number, bytes: number]>;
+  genericWindow?: { startedAt: number; used: number };
 }
 
 /** The host serializes each update for the mailbox, before a literal is admitted. */
@@ -145,7 +146,7 @@ export interface ImapHistoryStore {
 }
 
 export function historyExpiry(at: number): number {
-  return Math.ceil(at / HOUR_MS) * HOUR_MS + DAY_MS;
+  return Math.ceil(at / HOUR_MS) * HOUR_MS + HISTORY_DAY_MS;
 }
 
 const HISTORY_RATE_FLOOR = 1 / 8;
@@ -167,7 +168,7 @@ export class HistoryPace {
       for (const [expiry, bytes] of state.buckets) this.add(expiry, bytes);
     } else {
       // A newly metered mailbox may already have used part of its allowance.
-      this.add(now + DAY_MS, HISTORY_DAILY_BYTES / 2);
+      this.add(now + HISTORY_DAY_MS, HISTORY_DAILY_BYTES / 2);
     }
   }
 
@@ -184,7 +185,7 @@ export class HistoryPace {
       available += charge;
       if (bytes <= available) return expiry;
     }
-    return now + DAY_MS;
+    return now + HISTORY_DAY_MS;
   }
 
   add(expiry: number, bytes: number): void {
@@ -218,7 +219,7 @@ export class HistoryPace {
   }
 
   expired(now: number): boolean {
-    return now >= this.cooldownUntil && now - this.lastActive > DAY_MS + HOUR_MS;
+    return now >= this.cooldownUntil && now - this.lastActive > HISTORY_DAY_MS + HOUR_MS;
   }
 
   remaining(now: number): number {

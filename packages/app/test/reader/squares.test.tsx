@@ -529,8 +529,9 @@ it.each(["desktop", "phone"] as const)(
     fireEvent.click(square);
     expect(square.getAttribute("aria-current")).toBe("true");
     const panel = within(screen.getByRole("toolbar", { name: "Actions" }));
-    const reply = panel.getByRole("button", { name: "Reply to the latest message from Sage" });
-    expect(reply.textContent).toContain("Reply to latest from Sage");
+    const reply = panel.getByRole("button", { name: /^Reply to the latest message/ });
+    expect(reply.querySelector(".oh-actionpanel-label")?.textContent).toBe("Reply");
+    expect(reply.getAttribute("aria-label")).toBe("Reply to the latest message");
     fireEvent.click(reply);
     const middle = within(screen.getByRole("button", { name: /^Robin / }).closest("article")!);
     fireEvent.click(middle.getByRole("button", { name: "Message" }));

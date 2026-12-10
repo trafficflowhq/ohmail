@@ -200,8 +200,8 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
 
     /**
      * MAIL FROM A GAP — the worker's `gapCatchupPass`, for the mailboxes this install organizes
-     * whose tenure has had a quiet drain ({@link gapCatchupReady}). It COUNTS the offer the person
-     * answers, and files only on their press (`POST /mailboxes/:id/gap-letters` rings this drain).
+     * whose tenure has had a quiet drain ({@link gapCatchupReady}). It applies standing sender rules
+     * and counts the remaining offer (`POST /mailboxes/:id/gap-letters` rings this drain).
      * A failure leaves the window standing, so the next drain resumes.
      */
     const gapCatchupDue = async (): Promise<void> => {
@@ -231,7 +231,7 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
            no IO. A withheld window stays owed: an import answer does not ring this pass. */
         const settled = new Map<string, SweepClearance>(readyRts.map((rt) => [rt.mailboxId, rt.profileSync.gapClearance()]));
         const asked = new Map<string, SweepClearance>();
-        const { offered, moved, completed } = await gapCatchupPass(scope.db as unknown as Tx, {
+        const { offered, moved, completed, pending } = await gapCatchupPass(scope.db as unknown as Tx, {
           accountId: scope.world.accountId,
           mailboxIds: ready,
           trustedAuthservIdsFor: async (_tx, mailboxId) => trust.get(mailboxId) ?? new Set<string>(),
@@ -245,7 +245,7 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
         }, scope.now());
         for (const id of ready) {
           const c = asked.get(id);
-          if (c === undefined || c.kind === "clear") scope.gapOwed.delete(id);
+          if ((c === undefined || c.kind === "clear") && !pending?.includes(id)) scope.gapOwed.delete(id);
         }
         if (offered + moved + completed > 0) scope.log("gap_catchup_pass", { offered, moved, applied: completed });
       } catch (err) {

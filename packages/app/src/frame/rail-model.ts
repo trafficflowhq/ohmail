@@ -46,6 +46,7 @@ export interface RailFootModel {
     readonly label: string;
     readonly keyHint?: string;
     readonly busy: boolean;
+    readonly syncing?: boolean;
     readonly onPress: () => void;
   } | null;
   /** The quiet tools at the end of the account's line (the command palette, the light and dark switch), as given. */

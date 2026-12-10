@@ -6,7 +6,7 @@ import { accounts, routingDecisions } from "@trafficflow/db";
 import type { LedgerTx, Tx } from "@trafficflow/db";
 import type { ClassifierPort, ClassifierInput, ClassifierResult, Destination } from "@trafficflow/core";
 import { ScreenerService } from "../src/index.js";
-import { makeSuggestionCtx, seedMessage, FakeAdapter } from "./helpers.js";
+import { makeSuggestionCtx, seedMessage, seedProviderJunk, FakeAdapter } from "./helpers.js";
 import { PLANE_PRICING } from "./helpers/plane-pricing.js";
 
 /**
@@ -67,7 +67,8 @@ describe("every destination the model can name survives to the suggestion", () =
   for (const c of OUTCOMES) {
     it(`${c.label} → ${c.destination}, on the fresh purchase AND on the stored read`, async () => {
       const w = await billable();
-      await seedMessage(w.db, w.accountId, w.mailboxId, { from: c.sender });
+      if (c.spam) await seedProviderJunk(w, c.sender);
+      else await seedMessage(w.db, w.accountId, w.mailboxId, { from: c.sender });
       const classifier = new FixedClassifier(verdict(c.destination, c.spam));
       const svc = new ScreenerService({ adapter: new FakeAdapter(), classifier, credits: w.credits, pricing: PLANE_PRICING });
 
@@ -95,7 +96,7 @@ describe("every destination the model can name survives to the suggestion", () =
     // into the same "no" as an ordinary screen-out. This asserts the whole path, including the
     // column, so a future collapse has to break a stored value and not just a DTO field.
     const w = await billable();
-    await seedMessage(w.db, w.accountId, w.mailboxId, { from: "blast@spammer.example.com" });
+    await seedProviderJunk(w, "blast@spammer.example.com");
     const svc = new ScreenerService({
       adapter: new FakeAdapter(),
       classifier: new FixedClassifier(verdict("ohmail/Quarantine", true)),

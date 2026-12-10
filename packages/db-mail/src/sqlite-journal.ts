@@ -936,5 +936,11 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
     "statements": [
       "ALTER TABLE \"mailboxes\" ADD COLUMN \"organizer_folder_block_since\" integer;"
     ]
+  },
+  {
+    "name": "0247_rule_route_age.sql",
+    "statements": [
+      "ALTER TABLE \"rules\" ADD COLUMN \"route_updated_at\" integer;"
+    ]
   }
 ] as const;

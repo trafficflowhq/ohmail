@@ -1,5 +1,6 @@
 import { useContext, useState, type ComponentProps } from "react";
 import { ContactCard } from "@ohmail/ui/mail";
+import type { RulesInPlay } from "@ohmail/client-engine";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Dialog, Field, MenuItem, RadioLines, Switch } from "@ohmail/ui/base";
 import { placeOfFolder } from "@ohmail/app-logic/reader";
@@ -102,14 +103,15 @@ function ScreeningContact({
           firstImports: firstImportsOf(facts),
         }
       : null;
-  const sender = input && contactScreening(input);
-  if (!input || !sender) return <ContactDetails person={person} clipboard={clipboard} onClose={onClose} />;
+  const contact = input && contactScreening(input);
+  if (!input || !contact) return <ContactDetails person={person} clipboard={clipboard} onClose={onClose} />;
+  const { sender, mailboxId } = contact;
 
   const shared = isSharedDomain(person.address);
   const scopeHere = shared || !sender.domain ? "sender" : scope;
   const model = sender.scopes[scopeHere];
   const makeRule = model.waiting || rule;
-  const organizer = otherOrganizerOf(facts, new Set(sender.messages.map((message) => message.mailboxId)));
+  const organizer = otherOrganizerOf(facts, new Set([mailboxId]));
   const organizerNote =
     organizer && (organizer.nobody || makeRule) ? screeningOrganizerCopy(organizer) : null;
   const placeName = (place: ScreeningPlace): string => {
@@ -122,14 +124,14 @@ function ScreeningContact({
   const subject =
     subjectOpen && person.onSender ? subjectRuleContext(input.engine.verbRead(), input.seedId) : null;
   if (subjectOpen && subject && subject.address.toLowerCase() === person.address.toLowerCase()) {
-    const nobody =
-      otherOrganizerOf(facts, new Set(subject.messages.map((message) => message.mailboxId)))?.nobody === true;
+    const nobody = organizer?.nobody === true;
     return (
       <SubjectContact input={input} context={subject} places={places} onClose={onClose} nobody={nobody} />
     );
   }
   const extras = screeningExtras({
     sender,
+    inPlay: contact.rulesFor(scopeHere),
     scope: { value: scopeHere, shared, set: setScope },
     rules: { rule, setRule, retro, setRetro },
     address: person.address,
@@ -195,6 +197,7 @@ function auditAction(
 
 function screeningExtras({
   sender,
+  inPlay,
   scope: { value: scopeHere, shared, set: setScope },
   rules: { rule, setRule, retro, setRetro },
   address,
@@ -202,7 +205,8 @@ function screeningExtras({
   openAudit,
   onFile,
 }: {
-  sender: NonNullable<ReturnType<typeof contactScreening>>;
+  sender: NonNullable<ReturnType<typeof contactScreening>>["sender"];
+  inPlay: RulesInPlay;
   scope: { value: ScreeningScope; shared: boolean; set: (scope: ScreeningScope) => void };
   rules: {
     rule: boolean;
@@ -223,6 +227,13 @@ function screeningExtras({
   const makeRule = model.waiting || rule;
   const count = countedOf(model);
   const current = model.current === null ? "" : placeName(model.current);
+  const distribution = model.places.map(({ place, count }) =>
+    t("nowSplitPart", { place: placeName(place), count }),
+  );
+  const ruleLines =
+    inPlay.lines.length > 0
+      ? inPlay.lines.flatMap(({ rules: [rule], count }) => (rule ? [{ rule, count }] : []))
+      : sender.rules.map((rule) => ({ rule, count: null }));
   return {
     scope:
       shared || !sender.domain
@@ -250,8 +261,10 @@ function screeningExtras({
     now:
       count > 0
         ? {
-            line: current ? t("nowIn", { place: current }) : t("nowSpread", { count }),
-            description: current ? t("nowInWithCount", { place: current, count }) : undefined,
+            line: current ? t("nowIn", { place: current }) : t("nowSpread", { count: model.places.length }),
+            description: current
+              ? t("nowInWithCount", { place: current, count })
+              : t("nowSplit", { count, places: distribution.join(" · ") }),
             place: current,
             all:
               scopeHere === "sender" && openAudit
@@ -269,7 +282,8 @@ function screeningExtras({
       places,
       onChange: onFile,
     },
-    rules: sender.rules.slice(0, 3).map((r) => ({
+    rules: ruleLines.slice(0, 3).map(({ rule: r, count }) => ({
+      detail: count === null ? undefined : t("scopeCountOne", { count }),
       place: placeName((placeOfFolder(r.destination) as ScreeningPlace | null) ?? "history"),
       note: r.subjectContains
         ? t("ruleSubject", { term: r.subjectContains })
