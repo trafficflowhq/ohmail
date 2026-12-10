@@ -2,7 +2,7 @@
  * THE ACTION PANEL of the open letter, at the foot of the column, and its More menu. Its buttons carry the names a
  * person and the journeys find them by. The stop of the read rule: what runs under it is not on screen.
  */
-import { panelVerbs, usePanelHints, type ActionWords, type PanelRoom, type Placed } from "./panel-verbs.js";
+import { panelVerbs, usePanelHints, actionWords, type PanelRoom, type Placed } from "./panel-verbs.js";
 export type { PanelRoom } from "./panel-verbs.js";
 import type { EngineMessage, TagEntity } from "@ohmail/wire";
 import { useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
@@ -19,6 +19,9 @@ import { useCardKeys, useLetterKeys, useReaderKeys, type DeleteKeyTarget, type P
 import { useHasOutgoingReply, useReplyVerbs } from "../parts.js";
 import { ReplyPanel } from "./ReplyRun.js";
 import { ActionMenus, useActionMenu, useReaderMore } from "./ActionMenus.js";
+import { usePlaceMenu } from "./PlaceMenu.js";
+import { useRowContact } from "../../place-list/use-row-contact.js";
+import { usePillGroups } from "./use-pill-groups.js";
 import { useSendRepeatGuard } from "./use-send-repeat-guard.js";
 import { useVerbs, type Verbs } from "./use-verbs.js";
 
@@ -48,6 +51,14 @@ interface ActionBarProps {
   onScreenKey?: () => void;
   screeningDialog?: PanelVerb["dialog"];
   onCalendar?: () => void;
+  /** The letter whose sender the place in the pill sends somewhere; null where none may be routed from here. */
+  sender?: EngineMessage | null;
+}
+
+function useAvailableTags(verbs: Verbs) {
+  const { mirror } = useMirror();
+  const tags = verbs.tag === null ? [] : (mirror?.list<TagEntity>("tag") ?? []);
+  return { tags, canTag: tags.length > 0 || verbs.createTag !== null };
 }
 
 const noWatch = () => () => {};
@@ -61,7 +72,7 @@ function useAnswerHint(card: ActionBarProps["card"], active: boolean): boolean {
   );
 }
 
-export function ActionBar({
+function useActionBar({
   verbs,
   room = "desktop",
   keys,
@@ -78,6 +89,7 @@ export function ActionBar({
   onScreenKey,
   screeningDialog,
   onCalendar,
+  sender = null,
 }: ActionBarProps) {
   const t = useText("reader");
   const showsOutgoingReply = useHasOutgoingReply(outgoingLetters ?? []);
@@ -89,20 +101,20 @@ export function ActionBar({
   const [folded, setFolded] = useState<readonly string[]>([]);
   /* The panel's wrapper: the read rule's stop (`data-read-stop`). */
   const stop = useRef<HTMLDivElement | null>(null);
-  const { anchor, menu, setMenu, toggle, close, byKey, trash, confirmTrash, trashAcknowledged } =
-    useActionMenu(stop, verbs, onScreenKey);
+  const menus = useActionMenu(stop, verbs, onScreenKey);
+  const { menu, toggle, byKey } = menus;
   const { more, catchMoreRepeat } = useReaderMore(room, menu, words.more, toggle("more"));
   const catchSendRepeat = useSendRepeatGuard(reply !== null);
   /* The account's resurface hour and its writer, as the shell handed them to the room. */
   const hour = useResurfaceTime();
-  const { mirror } = useMirror();
-  const tags = verbs.tag === null ? [] : (mirror?.list<TagEntity>("tag") ?? []);
-  const canTag = tags.length > 0 || verbs.createTag !== null;
+  const { tags, canTag } = useAvailableTags(verbs);
   const cardKeys = card?.keysHere === true && reply === null;
   const hintsActive = card === undefined ? keys != null : cardKeys;
   const canHintAnswer = useAnswerHint(card, cardKeys && canAnswerFromPanel);
   const hints = usePanelHints(verbs.readSlot, hintsActive, canHintAnswer);
   const calendarAction = useCalendarVerb(reply === null && run === null ? onCalendar : undefined);
+  const touchClose = room === "phone" ? screening("closeGroup") : undefined;
+  const place = usePlaceMenu(sender, onScreen, room === "phone");
   const all = panelVerbs(
     t,
     words,
@@ -113,9 +125,20 @@ export function ActionBar({
     room,
     hints,
     conversation,
-    onScreen ? { label: screening("action"), dialog: screeningDialog, onPress: onScreen } : undefined,
+    onScreen
+      ? { label: screening("action"), dialog: screeningDialog, onPress: onScreen, place: place?.trigger }
+      : undefined,
+  ).map((verb) =>
+    verb.opens
+      ? { ...verb, expanded: menu === verb.id, closeLabel: menu === verb.id ? touchClose : undefined }
+      : verb,
   );
-  const items = all.filter((v) => !v.behind);
+  const groups = usePillGroups(
+    Boolean(place && showPanel && !reply && !run),
+    room === "phone",
+    menus,
+    onScreen,
+  );
   const replyItems = reply && card ? [...reply, ...all.filter((v) => v.id === "later")] : reply;
   const behind = [
     ...(replyItems?.filter((verb) => folded.includes(verb.id)) ?? []),
@@ -131,53 +154,68 @@ export function ActionBar({
     stop,
     focus,
     replying: reply !== null,
-    screeningLabel: onScreenKey ? shortcuts("screen") : undefined,
+    screeningLabel: place ? screening("routeKey") : onScreenKey ? shortcuts("screen") : undefined,
     calendarAction,
     tagLabel: canTag && reply === null && run === null ? words.tag : undefined,
   });
+  const closeLabel = place && menu === "more" ? touchClose : undefined;
+  const apart = verbs.done && room === "phone";
+  return {
+    stop,
+    groups,
+    catchMoreRepeat,
+    catchSendRepeat,
+    showPanel,
+    waiting: showPanel && verbs.pendingReplyCopy && !showsOutgoingReply,
+    t,
+    replyPanel:
+      run !== null || reply !== null ? { run, reply: replyItems, more, folded, onFold: setFolded } : null,
+    panel: {
+      label: t("panel"),
+      items: all.filter((v) => !v.behind),
+      folded,
+      onFold: setFolded,
+      more: { ...more, closeLabel, apart },
+    },
+    menus: {
+      ...menus,
+      phone: room === "phone",
+      words,
+      hour,
+      tags,
+      verbs,
+      behind,
+      separate: reply !== null,
+      calendarAction,
+      confirm: !menus.trashAcknowledged,
+      place: place?.menu,
+    },
+  };
+}
+
+export function ActionBar(props: ActionBarProps) {
+  const bar = useActionBar(props);
   return (
     <div
       className="rd-stop"
-      data-read-stop={showPanel ? "" : undefined}
-      ref={stop}
+      data-read-stop={bar.showPanel ? "" : undefined}
+      ref={bar.stop}
+      {...bar.groups}
       onClickCapture={(event) => {
-        catchMoreRepeat(event);
-        if (!event.defaultPrevented) catchSendRepeat(event);
+        bar.groups.onClickCapture?.(event);
+        if (event.defaultPrevented) return;
+        bar.catchMoreRepeat(event);
+        if (!event.defaultPrevented) bar.catchSendRepeat(event);
       }}
     >
-      {showPanel && verbs.pendingReplyCopy && !showsOutgoingReply ? (
-        <div className="oh-text" role="status" title={t("replyCopyWaiting")}>
-          {t("replyCopySending")}
+      {bar.waiting && (
+        <div className="oh-text" role="status" title={bar.t("replyCopyWaiting")}>
+          {bar.t("replyCopySending")}
         </div>
-      ) : null}
-      {!showPanel ? null : run !== null || reply !== null ? (
-        <ReplyPanel run={run} reply={replyItems} more={more} folded={folded} onFold={setFolded} />
-      ) : (
-        <ActionPanel
-          label={t("panel")}
-          items={items}
-          folded={folded}
-          onFold={setFolded}
-          more={{ ...more, apart: verbs.done && room === "phone" }}
-        />
       )}
-      <ActionMenus
-        phone={room === "phone"}
-        anchor={anchor}
-        words={words}
-        menu={menu}
-        setMenu={setMenu}
-        close={close}
-        trash={trash}
-        confirmTrash={confirmTrash}
-        hour={hour}
-        tags={tags}
-        verbs={verbs}
-        behind={behind}
-        separate={reply !== null}
-        calendarAction={calendarAction}
-        confirm={!trashAcknowledged}
-      />
+      {bar.showPanel &&
+        (bar.replyPanel ? <ReplyPanel {...bar.replyPanel} /> : <ActionPanel {...bar.panel} />)}
+      <ActionMenus {...bar.menus} />
     </div>
   );
 }
@@ -237,7 +275,9 @@ export function LetterActions({
   const other = otherId === null ? null : (mirror?.get<EngineMessage>("message", otherId) ?? null);
   const otherVisit = useListVisit(otherId);
   const otherVerbs = useVerbs(other, otherVisit, null);
+  const contact = useRowContact();
   if (message === null || verbs.idle) return null;
+  const onScreen = contact.screen(message);
   const deleteTarget =
     otherId === null
       ? { letter: message, verbs, canDeleteKey }
@@ -245,16 +285,21 @@ export function LetterActions({
         ? { letter: other, verbs: otherVerbs, canDeleteKey }
         : null;
   return (
-    <ActionBar
-      key={messageId}
-      verbs={verbs}
-      card={{ letter: message, keysHere, deleteTarget, canAnswerKey, watchAnswerKey }}
-      reply={reply}
-      focus={focus}
-      showPanel={showPanel}
-      canAnswerFromPanel={canAnswerFromPanel}
-      room={room}
-    />
+    <>
+      <ActionBar
+        key={messageId}
+        sender={message}
+        onScreen={onScreen}
+        verbs={verbs}
+        card={{ letter: message, keysHere, deleteTarget, canAnswerKey, watchAnswerKey }}
+        reply={reply}
+        focus={focus}
+        showPanel={showPanel}
+        canAnswerFromPanel={canAnswerFromPanel}
+        room={room}
+      />
+      {contact.card}
+    </>
   );
 }
 
@@ -310,7 +355,14 @@ function usePanelKeyboard({
   useCardKeys(
     cardKeys,
     card
-      ? { letter: card.letter, verbs, menu: byKey, canAnswerKey: card.canAnswerKey, tagLabel: scopedTag }
+      ? {
+          letter: card.letter,
+          verbs,
+          menu: byKey,
+          canAnswerKey: card.canAnswerKey,
+          screeningLabel,
+          tagLabel: scopedTag,
+        }
       : null,
     card?.deleteTarget ?? null,
     showPanel,
@@ -336,48 +388,4 @@ function usePanelKeyboard({
         ?.querySelector<HTMLElement>('[role="toolbar"] button:not(:disabled)')
         ?.focus({ preventScroll: true });
   }, [focus, stop]);
-}
-
-function actionWords(
-  t: ReturnType<typeof useText>,
-  tm: ReturnType<typeof useText>,
-  replyToNewest?: boolean,
-): ActionWords {
-  const file = (id: "later" | "aside") => t(`verb.${id}`);
-  return {
-    get reply() {
-      return t("verb.reply");
-    },
-    replyToNewest,
-    get replyAll() {
-      return tm("menuReplyAll");
-    },
-    get forward() {
-      return tm("menuForward");
-    },
-    get later() {
-      return file("later");
-    },
-    get aside() {
-      return file("aside");
-    },
-    get resurface() {
-      return t("verb.resurface");
-    },
-    get tag() {
-      return t("verb.tag");
-    },
-    get move() {
-      return t("verb.move");
-    },
-    get more() {
-      return t("verb.more");
-    },
-    get delete() {
-      return t("verb.delete");
-    },
-    get draftReply() {
-      return t("verb.draftReply");
-    },
-  };
 }

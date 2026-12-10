@@ -111,13 +111,14 @@ async function readerOpen(): Promise<void> {
   await key("j");
   await key("Enter");
   await waitFor(() => openLetter(document) !== null, "no reader opened in a narrow window");
-  expect(barVerb(document, "Resurface"), "no action panel in the reader").not.toBeNull();
+  expect(barVerb(document, "Later, Park, Resurface"), "no action panel in the reader").not.toBeNull();
 }
 
 describe("opening a bar ceremony puts the keyboard in it", () => {
   it("RESURFACE lands on Now — the answer that costs nothing to change your mind about", async () => {
     await readerOpen();
-    await pressAt(verb("Resurface"), "Resurface");
+    await pressAt(verb("Later, Park, Resurface"), "Later group");
+    await pressAt(item("Resurface"), "Resurface");
     expect(menu("Resurface"), "the chooser did not open").not.toBeNull();
     // Node identity, not text: the document contains the word "Now" whether or not focus moved.
     expect(document.activeElement).toBe(item("Now"));
@@ -128,7 +129,8 @@ describe("opening a bar ceremony puts the keyboard in it", () => {
        change that focuses the first control of EVERY menu by accident, and the two verbs' focus lines would have
        no evidence of being the same rule. */
     await readerOpen();
-    await pressAt(verb("Move"), "Move");
+    await pressAt(more(), "More");
+    await pressAt(item("Move"), "Move");
     const moveMenu = menu("Move");
     expect(moveMenu, "the destination menu did not open").not.toBeNull();
     const first = moveMenu!.querySelector<HTMLElement>('[role="menuitem"]');
@@ -140,11 +142,12 @@ describe("opening a bar ceremony puts the keyboard in it", () => {
 describe("cancelling a ceremony puts the keyboard back on the control that opened it", () => {
   it("RESURFACE, by its Cancel button", async () => {
     await readerOpen();
-    await pressAt(verb("Resurface"), "Resurface");
+    await pressAt(verb("Later, Park, Resurface"), "Later group");
+    await pressAt(item("Resurface"), "Resurface");
     await press(item("Cancel"), "the chooser's Cancel");
     expect(menu("Resurface"), "the chooser is still open").toBeNull();
     // Re-queried: the node on screen now.
-    expect(document.activeElement).toBe(verb("Resurface"));
+    expect(document.activeElement).toBe(verb("Later, Park, Resurface"));
     expect(sent(), "cancelling put something on the wire").toEqual([]);
   });
 
@@ -152,20 +155,22 @@ describe("cancelling a ceremony puts the keyboard back on the control that opene
     /* The case the fix exists for: Escape is the one people use, and a restore written into the Cancel button's
        handler would leave exactly this press unfixed. */
     await readerOpen();
-    await pressAt(verb("Resurface"), "Resurface");
+    await pressAt(verb("Later, Park, Resurface"), "Later group");
+    await pressAt(item("Resurface"), "Resurface");
     await keyAtFocus("Escape");
     expect(menu("Resurface"), "Escape did not close the chooser").toBeNull();
     expect(openLetter(document), "Escape closed the reader as well").not.toBeNull();
-    expect(document.activeElement).toBe(verb("Resurface"));
+    expect(document.activeElement).toBe(verb("Later, Park, Resurface"));
   });
 
   it("MOVE, by its Cancel button", async () => {
     await readerOpen();
-    await pressAt(verb("Move"), "Move");
+    await pressAt(more(), "More");
+    await pressAt(item("Move"), "Move");
     expect(menu("Move"), "the destination menu did not open").not.toBeNull();
     await keyAtFocus("Escape");
     expect(menu("Move")).toBeNull();
-    expect(document.activeElement).toBe(verb("Move"));
+    expect(document.activeElement).toBe(more());
     expect(sent()).toEqual([]);
   });
 
@@ -212,7 +217,8 @@ describe("answering is not cancelling", () => {
   it("choosing a horizon does NOT send the keyboard back to the trigger (its keyboard half)", async () => {
     // Tomorrow moves the letter out of the panel. The keyboard must not return to the spent trigger after that move.
     await readerOpen();
-    await pressAt(verb("Resurface"), "Resurface");
+    await pressAt(verb("Later, Park, Resurface"), "Later group");
+    await pressAt(item("Resurface"), "Resurface");
     await press(item("Tomorrow"), "the chooser's Tomorrow");
     expect(menu("Resurface"), "the chooser stayed open after an answer").toBeNull();
     /* The horizon's own mutation: `EngineMutation` is keyed by `kind`, never by `type`. Tomorrow's horizon is the
@@ -220,7 +226,7 @@ describe("answering is not cancelling", () => {
     await waitFor(() => sent().some((m) => m.kind === "triage_set"), "the answer never reached the engine");
     expect(sent().flatMap((m) => (m.kind === "triage_set" ? [m.state] : []))).toContain("bubbled_up");
     expect(
-      document.activeElement === barVerb(document, "Resurface"),
+      document.activeElement === barVerb(document, "Later, Park, Resurface"),
       "an answered ceremony returned the keyboard to the control that asked",
     ).toBe(false);
   });
@@ -229,7 +235,8 @@ describe("answering is not cancelling", () => {
     /* Split out of "choosing a horizon does NOT send the keyboard back to the trigger", as it stood: the act a person
        must never lose (the horizon reaches the engine, the chooser closes). */
     await readerOpen();
-    await pressAt(verb("Resurface"), "Resurface");
+    await pressAt(verb("Later, Park, Resurface"), "Later group");
+    await pressAt(item("Resurface"), "Resurface");
     await press(item("Now"), "the chooser's Now");
     expect(menu("Resurface"), "the chooser stayed open after an answer").toBeNull();
     await waitFor(() => sent().some((m) => m.kind === "triage_set"), "the answer never reached the engine");

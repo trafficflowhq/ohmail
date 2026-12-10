@@ -1,3 +1,4 @@
+import { RowPlaceMenu } from "../reader/actions/RowPlaceMenu.js";
 /**
  * THE OHBOX'S LIST: its head, its own scroller with the three groups (Resurfaced, New, Earlier), the end of the
  * list, the way back to the top, and the selection's verbs at its foot. New and Earlier are a window over one index
@@ -11,11 +12,13 @@ import {
   useSyncStatus,
 } from "@ohmail/app-logic/engine/context";
 import { useOhboxModel } from "@ohmail/app-logic/ohbox";
+import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { JumpBack } from "@ohmail/ui/base";
 import { ListTail, Sheet } from "@ohmail/ui/mail";
 import { useListPosition } from "../frame/list-position.js";
 import type { PaneProps } from "../frame/contract.js";
 import { useMovingRows } from "../place-list/use-moving-rows.js";
+import { QuickElsewhere, QuickNone } from "../place-list/QuickFind.js";
 import { SelectionStatus } from "../place-list/SelectionFoot.js";
 import { MailboxProfileOffer } from "../profile-import/ground.js";
 import { useText } from "../text/index.js";
@@ -301,6 +304,9 @@ function OhboxPresentation({
           }}
         />
       )}
+      {!held && !model.picked.size && model.selected ? (
+        <RowPlaceMenu key={model.selected.id} letter={model.selected} scroller={scroller} />
+      ) : null}
       {held ? null : <SelectionStatus count={model.pickedRowCount} />}
       {!held && model.picked.size > 0 ? (
         <OhboxSelection model={model} beside={beside} phone={plan.device === "phone"} />
@@ -316,6 +322,7 @@ function OhboxRows({
   counts,
 }: ReturnType<typeof useListPresentation> & { counts: boolean }) {
   const t = useText("ohbox");
+  const quick = quickTerms(useQuickState("ohbox").words).length > 0;
   return (
     <>
       {model.groupedResurfaced.length > 0 ? (
@@ -363,9 +370,11 @@ function OhboxRows({
         />
       ) : null}
       {model.win.padBottom > 0 ? <div aria-hidden style={{ height: model.win.padBottom }} /> : null}
-      {model.all.length === 0 ? (
+      <QuickNone place="ohbox" matched={model.navRows.length} />
+      <QuickElsewhere place="ohbox" />
+      {model.all.length === 0 && !quick ? (
         <OhboxEmpty model={model} beside={beside} />
-      ) : (
+      ) : quick ? null : (
         <ListTail way={{ label: t("end.history"), onPress: beside.go.history }}>{t("end.older")}</ListTail>
       )}
     </>

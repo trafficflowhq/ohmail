@@ -34,6 +34,16 @@ export interface FindFieldProps {
   suggests?: SuggestionField;
   /** The keys the app answers in the field: Enter, the arrows, Escape. */
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
+  /** "m": the quieter field a list's head carries under its title, one control high. */
+  size?: "m";
+  /** The phone keyboard's Enter key, as what it does: "search". */
+  enterKeyHint?: "search";
+  /** The key that reaches the field, in `aria-keyshortcuts`' spelling ("/"). */
+  keyShortcuts?: string;
+  /** The list the field narrows, by its id. */
+  controls?: string;
+  /** The field took the caret, or left it. */
+  onFocusChange?: (focused: boolean) => void;
   ref?: Ref<HTMLInputElement>;
 }
 
@@ -53,6 +63,11 @@ export function FindField(props: FindFieldProps) {
     clear,
     suggests,
     onKeyDown,
+    size,
+    enterKeyHint,
+    keyShortcuts,
+    controls,
+    onFocusChange,
     ref,
   } = props;
   const typed = suggests ?? {
@@ -66,7 +81,7 @@ export function FindField(props: FindFieldProps) {
     if (event.target === event.currentTarget) event.currentTarget.querySelector("input")?.focus();
   };
   return (
-    <div className="oh-findfield" data-chip={chip ? "" : undefined} onClick={toWords}>
+    <div className="oh-findfield" data-chip={chip ? "" : undefined} data-size={size} onClick={toWords}>
       <Icon name={sign} size={20} />
       {chip ? (
         <button
@@ -90,6 +105,12 @@ export function FindField(props: FindFieldProps) {
         spellCheck={false}
         {...typed}
         {...(onKeyDown ? { onKeyDown } : null)}
+        enterKeyHint={enterKeyHint}
+        aria-keyshortcuts={keyShortcuts}
+        aria-controls={controls}
+        {...(onFocusChange
+          ? { onFocus: () => onFocusChange(true), onBlur: () => onFocusChange(false) }
+          : null)}
       />
       {took ? (
         <span className="oh-findfield-took">

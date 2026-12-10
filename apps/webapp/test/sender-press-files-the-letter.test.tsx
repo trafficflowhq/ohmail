@@ -281,13 +281,8 @@ describe("the sender sheet's rule press files the letter it was made on", () => 
     await tick(100);
     const news = async () => {
       const actions = within(screen.getByRole("toolbar", { name: "Actions" }));
-      const screening = actions.queryByRole("button", { name: "Screening" });
-      if (screening) {
-        await act(async () => { screening.click(); });
-      } else {
-        await act(async () => { actions.getByRole("button", { name: "More" }).click(); });
-        await act(async () => { screen.getByRole("menuitem", { name: "Screening" }).click(); });
-      }
+      await act(async () => { actions.getByRole("button", { name: / goes to/ }).click(); });
+      await act(async () => { screen.getByRole("menuitem", { name: /^Screening for / }).click(); });
       const sheet = within(screen.getByRole("dialog", { name: /^Screening for / }));
       await act(async () => { sheet.getByRole("radio", { name: "News" }).click(); });
       await tick(100);

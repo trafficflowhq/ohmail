@@ -1,3 +1,4 @@
+import { SwipeHeading, type RowSwipe } from "../Lists/row-swipe.js";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../base/index.js";
 import "./message.css";
@@ -20,6 +21,8 @@ export interface MessageClip {
 }
 
 export interface MessageProps {
+  /** A folded stream card can swipe its heading without capturing gestures on the letter. */
+  headingSwipe?: { id: string; swipe: RowSwipe };
   /** The shared reader marks its cards so the host can keep their outer width stable. */
   readerCard?: boolean;
   /** Its head: who wrote it, to whom, when. */
@@ -53,6 +56,7 @@ export interface MessageProps {
 /** One message of a conversation: a sheet of its own. */
 export function Message({
   readerCard,
+  headingSwipe,
   head,
   unread,
   back,
@@ -90,7 +94,7 @@ export function Message({
       data-back={back ? "" : undefined}
       data-reader-card={readerCard ? "" : undefined}
     >
-      {head}
+      {headingSwipe ? <SwipeHeading {...headingSwipe}>{head}</SwipeHeading> : head}
       {line ? <p className="oh-text oh-message-line">{line}</p> : null}
       {amount ? (
         <div className="oh-message-heading" data-preview={shut ? "" : undefined}>

@@ -1,6 +1,7 @@
 /**
  * WHAT STANDS ABOVE A STREAM PLACE'S COLUMNS (News, Receipts): the model, made once, for the list and the stream.
  */
+import { StepPastSenderContext, nextOtherSender, type StepPastSender } from "@ohmail/app-logic/reading";
 import { createContext, type ReactNode } from "react";
 import { StreamModelContext, useStream, type StreamInput, type StreamModel } from "@ohmail/app-logic/streams";
 import { useFrame } from "../frame/commands.js";
@@ -15,9 +16,20 @@ export function StreamState({ model, children }: { model: StreamModel; children:
   const reader = host.features.reader;
   const useInlineReply = reader === NONE ? noReply : (reader.useInlineReply ?? noReply);
   const reply = useInlineReply(model.items);
+  const pastSender: StepPastSender = (letter, open) => {
+    const next = nextOtherSender(
+      model.items,
+      model.items.findIndex((m) => m.id === letter.id),
+      letter.from.address,
+    );
+    if (next) model.open(next.id);
+    else open(null);
+  };
   return (
     <StreamModelContext.Provider value={model}>
-      <StreamReplyContext.Provider value={reply}>{children}</StreamReplyContext.Provider>
+      <StreamReplyContext.Provider value={reply}>
+        <StepPastSenderContext.Provider value={pastSender}>{children}</StepPastSenderContext.Provider>
+      </StreamReplyContext.Provider>
     </StreamModelContext.Provider>
   );
 }

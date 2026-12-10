@@ -87,6 +87,100 @@
     padding: var(--oh-actionpanel-pad-signed);
   }
 
+  /* A verb that opens a menu upward: its caret turns while the menu stands. */
+  .oh-actionpanel-caret {
+    display: inline-flex;
+    color: var(--ink2);
+    transform: rotate(180deg);
+    transition: transform var(--d-pop) var(--e-pop);
+  }
+
+  .oh-actionpanel-verb[data-open] .oh-actionpanel-caret {
+    transform: none;
+  }
+
+  /* The place: its sign in a filled circle, its word said and not drawn. */
+  .oh-actionpanel-verb[data-circle] {
+    gap: var(--s1);
+    padding: 0 var(--s2) 0 var(--s1);
+  }
+
+  .oh-actionpanel-verb[data-circle] .oh-actionpanel-label {
+    display: none;
+  }
+
+  .oh-actionpanel-circle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--r-pill);
+    background: var(--slot-soft);
+    color: var(--ink);
+    transition: background-color var(--d-fade) var(--e-std);
+  }
+
+  .oh-actionpanel-verb[data-circle]:is(:hover, [data-open]) .oh-actionpanel-circle {
+    background: var(--slot-soft-on);
+  }
+
+  .oh-actionpanel-verb[data-circle="outline"] .oh-actionpanel-circle {
+    background: transparent;
+    --oh-circle-ring: inset 0 0 0 1.5px var(--ctl-ring);
+    box-shadow: var(--oh-circle-ring);
+  }
+
+  .oh-actionpanel-verb[data-circle]:hover {
+    background: transparent;
+  }
+
+  /* Short of room a circle has no word to give up: it keeps its circle and caret, never squeezed to an oval. */
+  .oh-actionpanel-verb[data-circle][data-short] {
+    width: auto;
+    padding: 0 var(--s2) 0 var(--s1);
+  }
+
+  .oh-actionpanel-circle {
+    flex: none;
+  }
+
+  :root[data-touch="1"] .oh-actionpanel-circle {
+    width: 36px;
+    height: 36px;
+  }
+
+  .oh-actionpanel-caret > .oh-icon {
+    width: 14px;
+    height: 14px;
+  }
+
+  .oh-actionpanel-verb[data-close]:is([data-circle], [data-more]) {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: var(--r-pill);
+    background: var(--slot-soft-on);
+    color: var(--ink);
+    box-shadow: none;
+  }
+
+  .oh-actionpanel-verb[data-close] :is(.oh-actionpanel-caret, .oh-key) {
+    display: none;
+  }
+
+  .oh-actionpanel-verb[data-close] .oh-actionpanel-circle {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .oh-actionpanel-caret {
+      transition: none;
+    }
+  }
+
   .oh-actionpanel-verb[data-apart] {
     margin-left: var(--oh-actionpanel-apart);
   }

@@ -47,14 +47,14 @@ const read = (rel: string): string => readFileSync(resolve(ROOT, rel), "utf8");
 describe("the premise that drafting is disabled, checked in the four places it would have to be", () => {
   it("a reader can ask for a drafted reply — the verb is in the message menu", () => {
     /* More uses the reader's draft verb, which drafts for the conversation's current reply target. */
-    const bar = read("packages/app/src/reader/actions/ActionBar.tsx");
+    const panelWords = read("packages/app/src/reader/actions/panel-verbs.ts");
     const verbs = read("packages/app/src/reader/actions/use-verbs.ts");
     const menu = read("packages/app/src/reader/actions/ActionMenus.tsx");
     expect(
       /const draft = separate \? null : verbs\.draft;/.test(menu)
         && /<DraftReplyItem draft=\{draft\} close=\{close\} words=\{words\} \/>/.test(menu)
         && /<MenuItem[\s\S]{0,180}?\bdraft\(\);[\s\S]{0,35}?\{words\.draftReply\}/.test(menu)
-        && /t\("verb\.draftReply"\)/.test(bar)
+        && /t\("verb\.draftReply"\)/.test(panelWords)
         && /const replyTo = latest \?\? message;/.test(verbs)
         && /draft:\s*drafter !== null && replyTo !== null \? \(\) => drafter\(replyTo\.id\)/.test(verbs),
       "the ⋯ menu no longer offers Draft reply",

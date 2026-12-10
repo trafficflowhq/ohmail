@@ -329,4 +329,22 @@
     width: var(--oh-menu-icon);
     height: var(--oh-menu-icon);
   }
+
+  .oh-over[data-toolbar-menu] .oh-veil {
+    pointer-events: none;
+    background: transparent;
+  }
+
+  .oh-over[data-toolbar-menu] .oh-menu-title {
+    overflow-wrap: anywhere;
+  }
+
+  :root[data-device="phone"] .oh-over[data-toolbar-menu] .oh-menu {
+    --oh-menu-width: calc(100% - 2 * var(--s2));
+    --oh-menu-max: var(--oh-menu-width);
+  }
+
+  :root[data-device="phone"] .oh-over[data-toolbar-menu] .oh-menu-item {
+    min-height: 56px;
+  }
 }

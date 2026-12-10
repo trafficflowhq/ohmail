@@ -43,7 +43,8 @@ export function useReaderKeys(on: boolean, now: { verbs: Verbs; visit: ListVisit
 }
 
 /** The panel's menus a key opens as their buttons open them. */
-export type PanelMenu = "resurface" | "move" | "more" | "cardDelete" | "screening" | "tag";
+export type PanelMenu =
+  "resurface" | "move" | "more" | "cardDelete" | "screening" | "tag" | "place" | "later";
 export const REPLY_KEY = "r";
 export const FORWARD_KEY = "shift+f";
 export const CARD_DELETE_KEY = "d";
@@ -120,6 +121,17 @@ export function useCardKeys(
       ? [
           ...(showPanel ? answerKeys(t, open) : []),
           ...filingKeys(t, open),
+          ...(showPanel && open.screeningLabel
+            ? [
+                {
+                  chord: "s",
+                  group: "message" as const,
+                  label: open.screeningLabel,
+                  when: outsideText,
+                  run: () => open.menu("place"),
+                },
+              ]
+            : []),
           {
             chord: "m",
             group: "message",

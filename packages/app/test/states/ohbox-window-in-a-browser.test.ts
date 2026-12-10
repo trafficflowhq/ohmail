@@ -686,3 +686,222 @@ it("a conversation's row carries its sender's address after the name, as a singl
     await page.close();
   }
 }, 60_000);
+
+// The browser's routing journal uses the secure Web Crypto surface.
+const routeOrigin = ORIGIN.replace("http:", "https:");
+
+it.each([1440, 1024, 840, 600, 390, 360])(
+  "offers the reader actions within a %i pixel window",
+  async (width) => {
+    const page = await browser!.newPage({ reducedMotion: "reduce", viewport: { width, height: 880 } });
+    try {
+      await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: html }));
+      const device = width < 700 ? "phone" : width <= 840 ? "fold" : "desktop";
+      await page.goto(`${routeOrigin}/?routeSender&routeAll&open=flurina-workshop&device=${device}`);
+      const bar = page.locator(".rd-stop [role=toolbar]");
+      await bar.waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForFunction(
+        () =>
+          document.documentElement.dataset.device ===
+          (innerWidth < 700 ? "phone" : innerWidth <= 840 ? "fold" : "desktop"),
+      );
+      await bar.evaluate((el) =>
+        Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))),
+      );
+      const bounds = await bar.boundingBox();
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+      const listHead = page.locator(".ob-head").first();
+      if (await listHead.isVisible()) {
+        const head = (await listHead.boundingBox())!;
+        expect(head.y + head.height).toBeLessThan(bounds!.y);
+      }
+      for (const circle of await bar.locator(".oh-actionpanel-circle").all()) {
+        const round = (await circle.boundingBox())!;
+        expect(round.width, "a circle, never an oval").toBe(round.height);
+      }
+      const available = await bar.getByRole("button").allTextContents();
+      for (const group of ["later", "place", "more"]) {
+        const button = bar.locator(group === "more" ? "[data-more]" : `[data-id="${group}"]`);
+        await button.focus();
+        await button.press("ArrowUp");
+        const menu = page.getByRole("menu");
+        await menu.waitFor();
+        await menu.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished.catch(() => {}))));
+        const box = (await menu.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        const openBounds = (await bar.boundingBox())!;
+        expect(Math.abs(box.y + box.height - (openBounds.y - 8))).toBeLessThan(2);
+        available.push(
+          ...(await menu.getByRole("menuitem").allTextContents()),
+          ...(await menu.getByRole("menuitemradio").allTextContents()),
+        );
+        if (device === "phone") {
+          expect(Math.abs(box.width - openBounds.width)).toBeLessThan(2);
+          expect(Math.abs(box.x - openBounds.x), `${group} stands over the bar`).toBeLessThan(2);
+          const close = bar.getByRole("button", { name: "Close", exact: true });
+          const circle = await close.boundingBox();
+          expect(circle?.width).toBe(36);
+          expect(circle?.height).toBe(36);
+          expect((await menu.locator("button").first().boundingBox())?.height).toBe(56);
+        }
+        await page.keyboard.press("Escape");
+        expect(await button.evaluate((el) => el === document.activeElement)).toBe(true);
+      }
+      for (const verb of [
+        "Reply",
+        "Reply all",
+        "Forward",
+        "Mark unread",
+        "Later",
+        "Park",
+        "Resurface",
+        "Ohbox",
+        "News",
+        "Receipts",
+        "Screen out",
+        "Screening for",
+        "Tag",
+        "Move",
+        "Delete",
+      ])
+        expect(
+          available.some((label) => label.includes(verb)),
+          verb,
+        ).toBe(true);
+    } finally {
+      await page.close();
+    }
+  },
+  25000,
+);
+
+it("shows the other three places as circles on hover", async () => {
+  const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.route(`${routeOrigin}/**`, (r) => r.fulfill({ contentType: "text/html", body: html }));
+    await page.goto(`${routeOrigin}/?routeSender&open=flurina-workshop`);
+    const row = page.locator('.oh-row[data-id="flurina-workshop"]');
+    await row.hover();
+    const circles = row.locator("..").locator("[data-place-verb]");
+    expect(await circles.count()).toBe(3);
+    for (const button of await circles.all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.width).toBe(26);
+      expect(box.height).toBe(26);
+      expect(
+        await button.evaluate((el) => parseFloat(getComputedStyle(el).borderRadius)),
+      ).toBeGreaterThanOrEqual(13);
+    }
+  } finally {
+    await page.close();
+  }
+});
+
+it("opens the four-place tray on a long swipe and restores the reader from its plain back button", async () => {
+  const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    await page.route(`${routeOrigin}/**`, (r) => r.fulfill({ contentType: "text/html", body: html }));
+    await page.goto(`${routeOrigin}/?routeSender&device=phone&open=flurina-workshop`);
+    const back = page.getByRole("button", { name: "Ohbox", exact: true }).filter({ visible: true }).last();
+    expect(await back.evaluate((el) => getComputedStyle(el).boxShadow)).toBe("none");
+    await back.tap();
+    const row = page.locator('.oh-row[data-id="flurina-workshop"]');
+    await row.waitFor();
+    await row.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const pointer = (type: string, dx: number) =>
+      row.dispatchEvent(type, {
+        pointerType: "touch",
+        pointerId: 9,
+        isPrimary: true,
+        button: 0,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX: 70 + dx,
+        clientY: 220,
+      });
+    await pointer("pointerdown", 0);
+    await pointer("pointermove", 168);
+    await pointer("pointerup", 168);
+    const tray = page.getByRole("group", { name: "Choose a place" });
+    await tray.waitFor();
+    expect(await tray.getByRole("button").allTextContents()).toEqual([
+      "Ohbox",
+      "News",
+      "Receipts",
+      "Screen out",
+      "More",
+    ]);
+    await tray.getByRole("button", { name: "News", exact: true }).tap({ timeout: 3500 });
+    await page.getByRole("button", { name: /Undo/ }).waitFor({ timeout: 4000 });
+    expect(await tray.count()).toBe(0);
+  } finally {
+    await page.close();
+  }
+}, 30000);
+
+it("routes to the next letter in the dark reader and Undo restores the first", async () => {
+  const page = await browser!.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await page.route(`${routeOrigin}/**`, (r) => r.fulfill({ contentType: "text/html", body: html }));
+    await page.goto(`${routeOrigin}/?routeSender&open=flurina-workshop&scheme=dark`);
+    const place = page.locator('.rd-stop button[data-id="place"]');
+    const title = await place.getAttribute("aria-label");
+    const circle = place.locator(".oh-actionpanel-circle");
+    const rest = await circle.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await place.press("ArrowUp");
+    expect(await circle.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(rest);
+    await page.keyboard.press("r");
+    await page.waitForFunction(
+      (name) => {
+        const button = document.querySelector('.rd-stop button[data-id="place"]');
+        return button && button.getAttribute("aria-label") !== name;
+      },
+      title,
+      { timeout: 4000 },
+    );
+    await page.keyboard.press("z");
+    await page.waitForFunction(
+      (name) =>
+        document.querySelector('.rd-stop button[data-id="place"]')?.getAttribute("aria-label") === name,
+      title,
+      { timeout: 4000 },
+    );
+  } finally {
+    await page.close();
+  }
+});
+
+it("opens the sender sheet by holding the place on the phone", async () => {
+  const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    await page.route(`${routeOrigin}/**`, (r) => r.fulfill({ contentType: "text/html", body: html }));
+    await page.goto(`${routeOrigin}/?routeSender&open=flurina-workshop&device=phone`);
+    const place = page.locator('.rd-stop button[data-id="place"]');
+    await place.dispatchEvent("pointerdown", { pointerType: "touch", button: 0 });
+    await page.getByRole("dialog").waitFor({ timeout: 2500 });
+    await place.dispatchEvent("pointerup", { pointerType: "touch", button: 0 });
+    expect(await page.getByRole("menu").count()).toBe(0);
+  } finally {
+    await page.close();
+  }
+});
+
+it.each(["later", "place"])(
+  "a tap on a tablet opens the %s popover and keeps it open",
+  async (group) => {
+    const page = await browser!.newPage({ viewport: { width: 1024, height: 768 }, hasTouch: true });
+    try {
+      await page.route(`${routeOrigin}/**`, (r) => r.fulfill({ contentType: "text/html", body: html }));
+      await page.goto(`${routeOrigin}/?routeSender&open=flurina-workshop`);
+      const trigger = page.locator(`.rd-stop button[data-id="${group}"]`);
+      await trigger.tap();
+      await page.waitForTimeout(300);
+      expect(await page.getByRole("menu").count()).toBe(1);
+    } finally {
+      await page.close();
+    }
+  },
+  20000,
+);

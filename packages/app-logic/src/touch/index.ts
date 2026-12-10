@@ -10,6 +10,7 @@ export {
   type SwipeVerb,
 } from "./row-swipe.js";
 export {
+  SWIPE_TRAY_DX,
   swipeDrawn,
   swipeEnd,
   swipeMove,

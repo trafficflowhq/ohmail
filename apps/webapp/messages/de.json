@@ -1704,7 +1704,21 @@
     "addressEmptyTo": "Nichts an {address} geschickt.",
     "addressRetry": "Erneut versuchen",
     "addressOffline": "ohmail Cloud ist nicht erreichbar. Das sind die Mails auf diesem Computer.",
-    "addressKeyClose": "Diese Adresse verlassen"
+    "addressKeyClose": "Diese Adresse verlassen",
+    "backToOhbox": "Zurück zur Ohbox",
+    "backToNews": "Zurück zu News",
+    "backToReceipts": "Zurück zu Belegen",
+    "backToLater": "Zurück zu Später antworten",
+    "backToParked": "Zurück zu Geparkt",
+    "backToResurface": "Zurück zu Wieder auftauchen",
+    "backToScreener": "Zurück zum Screener",
+    "backLabelOhbox": "Ohbox",
+    "backLabelNews": "News",
+    "backLabelReceipts": "Belege",
+    "backLabelLater": "Später antworten",
+    "backLabelParked": "Geparkt",
+    "backLabelResurface": "Wieder auftauchen",
+    "backLabelScreener": "Screener"
   },
   "compose": {
     "title": "Schreiben",
@@ -2402,6 +2416,7 @@
       "deleteKey": "In den Papierkorb"
     },
     "verb": {
+      "laterGroup": "Später, Parken, Wieder auftauchen",
       "reply": "Antworten",
       "replyToLatest": "Auf die neueste Nachricht antworten",
       "replyAll": "Allen antworten",
@@ -4218,7 +4233,8 @@
     "deleteConfirm": "Löschen bestätigen",
     "deleteKey": "In den Papierkorb",
     "panelClose": "Offene Zeile schließen",
-    "needsCursor": "Wähle zuerst eine Nachricht — ↑/↓ oder Klick auf eine Zeile"
+    "needsCursor": "Wähle zuerst eine Nachricht — ↑/↓ oder Klick auf eine Zeile",
+    "searchList": "Diese Liste durchsuchen"
   },
   "cursor": {
     "placed": "Erste Nachricht ausgewählt. Noch einmal drücken: {label}"
@@ -4230,7 +4246,7 @@
     "tryAgain": "Erneut versuchen",
     "title": "Diese Ansicht wurde nicht geladen.",
     "paneTitle": "Diese Ansicht wurde nicht geladen",
-    "body": "Diese Ansicht konnte nicht geöffnet werden.",
+    "body": "Beim Anzeigen dieser Ansicht ist etwas schiefgegangen. Deine Mails sind unverändert.",
     "action": "Neu laden",
     "details": "{kind} · Build {build} · Ansicht {place}",
     "detailsWithVersion": "{kind} · {version} · Build {build} · Ansicht {place}",
@@ -4339,8 +4355,8 @@
     "unsavedMoveForbidden": "Du kannst keine Nachrichten in diesen Ordner verschieben.",
     "unsavedReview": "Änderungen prüfen",
     "unsavedReviewMore": "{count, plural, one {Eine weitere Änderung muss geprüft werden.} other {# weitere Änderungen müssen geprüft werden.}}",
-    "unsavedOneFailed": "{kind, select, move {Eine Nachricht konnte nicht verschoben werden.} message_delete {Eine Nachricht konnte nicht gelöscht werden.} mail_send {Eine Nachricht konnte nicht gesendet werden.} draft_save {Ein Entwurf konnte nicht gespeichert werden.} draft_discard {Ein Entwurf konnte nicht verworfen werden.} rule_create {Eine Regel konnte nicht gespeichert werden.} rule_update {Eine Regel konnte nicht gespeichert werden.} rule_delete {Eine Regel konnte nicht gelöscht werden.} screener_decide {Eine Entscheidung im Screener konnte nicht gespeichert werden.} tag_assign {Eine Tag-Änderung konnte nicht gespeichert werden.} tag_create {Eine Tag-Änderung konnte nicht gespeichert werden.} tag_rename {Eine Tag-Änderung konnte nicht gespeichert werden.} tag_recolor {Eine Tag-Änderung konnte nicht gespeichert werden.} tag_delete {Eine Tag-Änderung konnte nicht gespeichert werden.} folder_create {Eine Ordneränderung konnte nicht gespeichert werden.} folder_rename {Eine Ordneränderung konnte nicht gespeichert werden.} folder_delete {Eine Ordneränderung konnte nicht gespeichert werden.} triage_set {Eine Änderung zur Wiedervorlage konnte nicht gespeichert werden.} draft_schedule_cancel {Ein geplanter Versand konnte nicht abgebrochen werden.} draft_accept {Eine Änderung an einem Entwurf konnte nicht gespeichert werden.} draft_resolve {Eine Änderung an einem Entwurf konnte nicht gespeichert werden.} other {Eine deiner Änderungen konnte nicht gespeichert werden.}}",
-    "unsavedOneWaiting": "{kind, select, move {Eine Nachricht wartet noch darauf, verschoben zu werden.} message_delete {Eine Nachricht wartet noch darauf, gelöscht zu werden.} mail_send {Eine Nachricht wartet noch darauf, gesendet zu werden.} draft_save {Ein Entwurf wartet noch darauf, gespeichert zu werden.} draft_discard {Ein Entwurf wartet noch darauf, verworfen zu werden.} rule_create {Eine Regel wartet noch darauf, gespeichert zu werden.} rule_update {Eine Regel wartet noch darauf, gespeichert zu werden.} rule_delete {Eine Regel wartet noch darauf, gelöscht zu werden.} screener_decide {Eine Entscheidung im Screener wartet noch darauf, gespeichert zu werden.} tag_assign {Eine Tag-Änderung wurde noch nicht gespeichert.} tag_create {Eine Tag-Änderung wurde noch nicht gespeichert.} tag_rename {Eine Tag-Änderung wurde noch nicht gespeichert.} tag_recolor {Eine Tag-Änderung wurde noch nicht gespeichert.} tag_delete {Eine Tag-Änderung wurde noch nicht gespeichert.} folder_create {Eine Ordneränderung wartet noch darauf, gespeichert zu werden.} folder_rename {Eine Ordneränderung wartet noch darauf, gespeichert zu werden.} folder_delete {Eine Ordneränderung wartet noch darauf, gespeichert zu werden.} triage_set {Eine Änderung zur Wiedervorlage wartet noch darauf, gespeichert zu werden.} draft_schedule_cancel {Ein geplanter Versand wartet noch darauf, abgebrochen zu werden.} draft_accept {Eine Änderung an einem Entwurf wartet noch darauf, gespeichert zu werden.} draft_resolve {Eine Änderung an einem Entwurf wartet noch darauf, gespeichert zu werden.} other {Eine deiner Änderungen wartet noch darauf, gespeichert zu werden.}}",
+    "unsavedOneFailed": "{kind, select, move {Eine Nachricht konnte nicht verschoben werden.} message_delete {Eine Nachricht konnte nicht gelöscht werden.} mail_send {Eine Nachricht konnte nicht gesendet werden.} draft_save {Ein Entwurf konnte nicht gespeichert werden.} draft_discard {Ein Entwurf konnte nicht verworfen werden.} rule_create {Eine Regel konnte nicht gespeichert werden.} rule_update {Eine Regel konnte nicht gespeichert werden.} rule_delete {Eine Regel konnte nicht gelöscht werden.} screener_decide {Eine Entscheidung im Screener konnte nicht gespeichert werden.} tag_assign {Eine Tag-Änderung konnte nicht gespeichert werden.} tag_create {Eine Tag-Änderung konnte nicht gespeichert werden.} tag_rename {Eine Tag-Änderung konnte nicht gespeichert werden.} tag_recolor {Eine Tag-Änderung konnte nicht gespeichert werden.} tag_delete {Eine Tag-Änderung konnte nicht gespeichert werden.} folder_create {Eine Ordneränderung konnte nicht gespeichert werden.} folder_rename {Eine Ordneränderung konnte nicht gespeichert werden.} folder_delete {Eine Ordneränderung konnte nicht gespeichert werden.} triage_set {Eine Änderung bei «Wieder auftauchen» konnte nicht gespeichert werden.} draft_schedule_cancel {Ein geplanter Versand konnte nicht abgebrochen werden.} draft_accept {Eine Änderung an einem Entwurf konnte nicht gespeichert werden.} draft_resolve {Eine Änderung an einem Entwurf konnte nicht gespeichert werden.} other {Eine deiner Änderungen konnte nicht gespeichert werden.}}",
+    "unsavedOneWaiting": "{kind, select, move {Eine Nachricht wartet noch darauf, verschoben zu werden.} message_delete {Eine Nachricht wartet noch darauf, gelöscht zu werden.} mail_send {Eine Nachricht wartet noch darauf, gesendet zu werden.} draft_save {Ein Entwurf wartet noch darauf, gespeichert zu werden.} draft_discard {Ein Entwurf wartet noch darauf, verworfen zu werden.} rule_create {Eine Regel wartet noch darauf, gespeichert zu werden.} rule_update {Eine Regel wartet noch darauf, gespeichert zu werden.} rule_delete {Eine Regel wartet noch darauf, gelöscht zu werden.} screener_decide {Eine Entscheidung im Screener wartet noch darauf, gespeichert zu werden.} tag_assign {Eine Tag-Änderung wurde noch nicht gespeichert.} tag_create {Eine Tag-Änderung wurde noch nicht gespeichert.} tag_rename {Eine Tag-Änderung wurde noch nicht gespeichert.} tag_recolor {Eine Tag-Änderung wurde noch nicht gespeichert.} tag_delete {Eine Tag-Änderung wurde noch nicht gespeichert.} folder_create {Eine Ordneränderung wartet noch darauf, gespeichert zu werden.} folder_rename {Eine Ordneränderung wartet noch darauf, gespeichert zu werden.} folder_delete {Eine Ordneränderung wartet noch darauf, gespeichert zu werden.} triage_set {Eine Änderung bei «Wieder auftauchen» wartet noch darauf, gespeichert zu werden.} draft_schedule_cancel {Ein geplanter Versand wartet noch darauf, abgebrochen zu werden.} draft_accept {Eine Änderung an einem Entwurf wartet noch darauf, gespeichert zu werden.} draft_resolve {Eine Änderung an einem Entwurf wartet noch darauf, gespeichert zu werden.} other {Eine deiner Änderungen wartet noch darauf, gespeichert zu werden.}}",
     "unsavedShow": "Anzeigen",
     "unsavedHide": "Ausblenden",
     "unsavedRetry": "Erneut versuchen",
@@ -4587,7 +4603,17 @@
     "subjectConfirmAlready": "Diese Regel hast du schon. Es wird nichts geschrieben.",
     "subjectConfirmGo": "Regel erstellen",
     "subjectTermPlaceholder": "Rechnung",
-    "subjectMatchCount": "Geht nach · {hit} von {total} passen"
+    "subjectMatchCount": "Geht nach · {hit} von {total} passen",
+    "closeGroup": "Schliessen",
+    "routeUnsubscribe": "{sender} · Aussortiert + abbestellen.",
+    "routeReport": "{sender} · {place}.",
+    "routeKey": "Absender einordnen",
+    "goesTo": "{sender} landet in",
+    "goesToPlace": "{sender} landet in {place}",
+    "screeningFor": "{sender} einordnen",
+    "placeKeys": "Absender einordnen",
+    "moveSenderTo": "Absender nach {place} verschieben",
+    "choosePlace": "Ort wählen"
   },
   "reply": {
     "deletedElsewhere": "Der Entwurf dieser Antwort wurde auf einem anderen Gerät gelöscht. Was du jetzt schreibst, wird als neuer Entwurf gespeichert.",
@@ -5371,36 +5397,8 @@
     "engineStarting": "Startet…",
     "engineRestarting": "Startet neu…",
     "engineStopped": "Angehalten",
-    "engineFailed": "ohmail konnte nicht starten.",
-    "selfHostProbeFailed": "ohmail konnte den Server nicht prüfen. Versuche es erneut.",
-    "selfHostProbeNeedsSetup": "Öffne die Adresse deines Servers im Browser und schliesse die Einrichtung ab, bevor du dich anmeldest.",
-    "selfHostProbeManaged": "Das ist ohmail Cloud. Geh zurück und wähle ohmail Cloud.",
-    "selfHostProbeLocal": "Öffne auf dem anderen Computer Einstellungen → Geräte und aktiviere den Zugriff für deine anderen Geräte. Verwende dann den angezeigten Kopplungscode.",
-    "installSignOutFailed": "ohmail konnte dich nicht vollständig abmelden. Versuche es erneut.",
-    "selfHostProbeAddress": "Prüfe die Serveradresse und versuche es erneut.",
-    "selfHostProbeRefused": "Unter {address} antwortet nichts. Prüfe die Adresse und den Port.",
-    "selfHostProbeWrongServer": "Unter {address} antwortet kein ohmail-Server.",
-    "selfHostProbeTrust": "Dieser Computer vertraut dem Zertifikat unter {address} nicht. Speichere das Stammzertifikat des Servers als {file} am oben angegebenen Ort und öffne ohmail erneut.",
-    "selfHostProbeName": "Das Zertifikat gilt für eine andere Adresse. Verwende die Adresse, für die es ausgestellt wurde.",
-    "selfHostProbeValidity": "Das Zertifikat des Servers ist derzeit ungültig. Prüfe das Datum und die Uhrzeit auf beiden Geräten.",
-    "gateShellUnavailable": "ohmail konnte das Postfach nicht öffnen. Versuche es erneut.",
-    "gateReload": "Lade die App neu.",
-    "selfHostSignInCredentials": "Prüfe deine Anmeldedaten und versuche es erneut.",
-    "selfHostSignInCode": "Der Code wurde abgelehnt. Versuche es mit dem aktuellen Code aus deiner Authenticator-App.",
-    "selfHostSignInUnreachable": "Der Server war nicht erreichbar. Versuche es erneut.",
-    "selfHostSignInAccount": "Diese App ist für einen anderen Account eingerichtet.",
-    "selfHostSignInRateLimit": "Es gab zu viele Anmeldeversuche. Warte ein paar Minuten und versuche es erneut.",
-    "selfHostSignInLocked": "Es gab zu viele fehlgeschlagene Anmeldeversuche. Warte fünfzehn Minuten und versuche es erneut.",
-    "selfHostSignInEnrollment": "Richte die Authenticator-App im Browser ein und melde dich danach hier an.",
-    "selfHostSignInFailed": "Die Anmeldung ist fehlgeschlagen. Versuche es erneut.",
-    "selfHostNoAddress": "Die Adresse deines Servers fehlt.",
-    "selfHostInvalidAddress": "Das sieht nicht wie eine Serveradresse aus. Gib die Adresse ein, unter der du ohmail im Browser öffnest.",
-    "selfHostNoMailbox": "Deine ohmail-Adresse auf diesem Server fehlt.",
-    "selfHostInvalidMailbox": "Das sieht nicht wie eine Mailadresse aus.",
-    "selfHostCouldNotUndo": "Dieser Computer ist jetzt für diese Adresse eingerichtet. Öffne die Anmeldung erneut, um eine andere Adresse einzugeben.",
-    "selfHostConfigureFailed": "ohmail konnte die Servereinstellungen nicht speichern. Versuche es erneut.",
-    "selfHostStillStarting": "ohmail startet noch. Versuche es gleich erneut.",
-    "engineNoKey": "Der Schlüsselspeicher dieses {machine} hat nicht geantwortet.",
+    "engineFailed": "Stehen geblieben und nicht zurückgekommen",
+    "engineNoKey": "Der Schlüsselspeicher dieses {machine} hat nicht geantwortet",
     "engineNotConfigured": "Kein Postfach gewählt",
     "engineUnknown": "Nicht in diesem Build",
     "installChangingHead": "Anmeldung",
@@ -7996,5 +7994,47 @@
     "refused": "Dieser Link ist abgelaufen oder wurde bereits verwendet.",
     "refusedLine": "Fordere einen neuen Link an.",
     "newLink": "Neuen Link anfordern"
+  },
+  "quickFind": {
+    "label": {
+      "ohbox": "In der Ohbox suchen",
+      "news": "In News suchen",
+      "receipts": "In Belegen suchen",
+      "later": "In Später antworten suchen",
+      "parked": "In Geparkt suchen",
+      "resurface": "In Wieder auftauchen suchen",
+      "screener": "Im Screener suchen"
+    },
+    "none": {
+      "ohbox": "Nichts in der Ohbox passt zu „{q}“.",
+      "news": "Nichts in News passt zu „{q}“.",
+      "receipts": "Nichts in Belegen passt zu „{q}“.",
+      "later": "Nichts in Später antworten passt zu „{q}“.",
+      "parked": "Nichts in Geparkt passt zu „{q}“.",
+      "resurface": "Nichts in Wieder auftauchen passt zu „{q}“.",
+      "screener": "Nichts im Screener passt zu „{q}“."
+    },
+    "said": {
+      "ohbox": "{count} in der Ohbox",
+      "news": "{count} in News",
+      "receipts": "{count} in Belegen",
+      "later": "{count} in Später antworten",
+      "parked": "{count} in Geparkt",
+      "resurface": "{count} in Wieder auftauchen",
+      "screener": "{count} im Screener"
+    },
+    "saidWide": {
+      "ohbox": "{count} in der Ohbox, {elsewhere} anderswo",
+      "news": "{count} in News, {elsewhere} anderswo",
+      "receipts": "{count} in Belegen, {elsewhere} anderswo",
+      "later": "{count} in Später antworten, {elsewhere} anderswo",
+      "parked": "{count} in Geparkt, {elsewhere} anderswo",
+      "resurface": "{count} in Wieder auftauchen, {elsewhere} anderswo",
+      "screener": "{count} im Screener, {elsewhere} anderswo"
+    },
+    "clear": "Leeren",
+    "all": "„{q}“ in allen Mails suchen",
+    "filters": "Mit Filtern suchen",
+    "elsewhere": "Anderswo"
   }
 }

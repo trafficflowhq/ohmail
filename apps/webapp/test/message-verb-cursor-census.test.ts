@@ -73,6 +73,7 @@ const naming = declaring.filter((n) => /disabledReason:\s*"no_cursor"/.test(read
  * under test, not a note about it.
  */
 const EXEMPT: Record<string, string> = {
+  "reader/actions/RowPlaceMenu.tsx": "The list mounts this binding only for its current letter and opens the menu at that letter’s row.",
   "place-list/use-row-selection.ts": "Escape clears the rows picked in a list; the binding exists only while at least one row is picked, and it acts on the picks, never on a cursor row",
   "write/draft/Draft.tsx":
     "The draft shortcut acts on the letter already open in the composer, which supplies its message id.",

@@ -15,7 +15,7 @@ const ICON = {
   ohbox: "ohbox",
   reads: "news",
   receipts: "receipts",
-  screened: "screenout",
+  screened: "out",
   spam: "spam",
 } as const;
 

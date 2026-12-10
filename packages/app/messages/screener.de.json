@@ -699,6 +699,16 @@
     "subjectConfirmAlready": "Diese Regel hast du schon. Es wird nichts geschrieben.",
     "subjectConfirmGo": "Regel erstellen",
     "subjectTermPlaceholder": "Rechnung",
-    "subjectMatchCount": "Geht nach · {hit} von {total} passen"
+    "subjectMatchCount": "Geht nach · {hit} von {total} passen",
+    "closeGroup": "Schliessen",
+    "routeUnsubscribe": "{sender} · Aussortiert + abbestellen.",
+    "routeReport": "{sender} · {place}.",
+    "routeKey": "Absender einordnen",
+    "goesTo": "{sender} landet in",
+    "goesToPlace": "{sender} landet in {place}",
+    "screeningFor": "{sender} einordnen",
+    "placeKeys": "Absender einordnen",
+    "moveSenderTo": "Absender nach {place} verschieben",
+    "choosePlace": "Ort wählen"
   }
 }

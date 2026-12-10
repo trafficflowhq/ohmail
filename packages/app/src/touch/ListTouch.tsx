@@ -124,7 +124,7 @@ export function ListTouch({
   live.current = { off, pull };
   const pulls = pull !== NONE;
   const touchPull = touch && frame?.plan.device === "phone" && pulls;
-  const touchRows = touch && rowSwipe;
+  const touchRows = touch && Boolean(rowSwipe);
   const mailbox = pull === NONE ? undefined : pull.result?.mailboxId;
   const asked = useSyncExternalStore(store.subscribe, store.askedOf, store.askedOf);
   const held = useHold(asked, touchPull && pull.busy);
@@ -136,8 +136,12 @@ export function ListTouch({
   useEffect(() => {
     const el = scroller.current;
     if ((!touchRows && !touchPull) || !el) return;
-    return store.attach(el, () => live.current, { swipe: touchRows, pull: touchPull });
-  }, [touchRows, scroller, store, touchPull]);
+    return store.attach(el, () => live.current, {
+      swipe: touchRows,
+      pull: touchPull,
+      headings: rowSwipe === "headings",
+    });
+  }, [touchRows, scroller, store, touchPull, rowSwipe]);
   /* One shape in both cases, so a change of pointer never mounts the list's content again. */
   return (
     <ListTouchContext.Provider value={touchRows ? store : null}>

@@ -17,9 +17,12 @@ export interface SwipeTrack {
 
 /** Which sides of the row carry a verb. A side without one is not drawn and fires nothing. */
 export interface SwipeSides {
+  readonly tray?: boolean;
   readonly right: boolean;
   readonly left: boolean;
 }
+
+export const SWIPE_TRAY_DX = 168;
 
 const BOTH: SwipeSides = { right: true, left: true };
 
@@ -36,12 +39,12 @@ export function swipeMove(track: SwipeTrack, x: number, y: number, travel: numbe
   return { ...track, claimed, dx: claimed ? travel : 0 };
 }
 
-const sideOf = (dx: number): keyof SwipeSides => (dx > 0 ? "right" : "left");
+const sideOf = (dx: number): "left" | "right" => (dx > 0 ? "right" : "left");
 
 /** How far the row is drawn now, in the page's px: 0 until claimed, and 0 toward a side with no verb. */
 export function swipeDrawn(track: SwipeTrack, has: SwipeSides = BOTH): number {
   if (!track.claimed || track.dx === 0 || !has[sideOf(track.dx)]) return 0;
-  return swipeOffset(track.dx);
+  return has.tray && track.dx > 0 ? track.dx : swipeOffset(track.dx);
 }
 
 /** The finger let go (or the system took it): the verb it presses, or null. A cancel presses nothing. */
@@ -51,6 +54,7 @@ export function swipeEnd(
   has: SwipeSides = BOTH,
 ): keyof SwipeSides | null {
   if (cancelled || !track.claimed || Math.abs(track.dx) < SWIPE_FIRE_DX) return null;
+  if (has.right && has.tray && track.dx >= SWIPE_TRAY_DX) return "tray";
   const side = sideOf(track.dx);
   return has[side] ? side : null;
 }

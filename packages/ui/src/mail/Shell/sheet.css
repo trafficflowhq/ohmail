@@ -424,7 +424,7 @@
     min-width: 0;
     height: var(--sheet-back-height);
     background: var(--sheet);
-    box-shadow: var(--oh-ring-ctl);
+    box-shadow: none;
     color: var(--ink);
     font-weight: var(--w-bold);
   }

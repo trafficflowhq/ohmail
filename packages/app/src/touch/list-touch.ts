@@ -12,6 +12,8 @@ import {
   pullEnd,
   pullMove,
   pullStart,
+  SWIPE_FIRE_DX,
+  SWIPE_TRAY_DX,
   swipeDrawn,
   swipeEnd,
   swipeMove,
@@ -33,6 +35,8 @@ export interface ListLive {
 export interface ListTouchStore {
   /** How far the row `id` is drawn now, in px; 0 at rest. */
   pulledOf(id: string): number;
+  trayOf(id: string): boolean;
+  showTray(id: string | null): void;
   /** How far the list is drawn down by a claimed pull, in px, or null between gestures. */
   pullOf(): number | null;
   /** How many releases have pulled: each one holds the spinner while the pull it asked for runs. */
@@ -41,7 +45,11 @@ export interface ListTouchStore {
   /** The verbs at a row's sides, by the row's id (its `data-id`). */
   sides(id: string, sides: RowSides): () => void;
   /** Listen on the list's scroller; the returned call takes every listener and the mark away. */
-  attach(scroller: HTMLElement, live: () => ListLive, enabled: { swipe: boolean; pull: boolean }): () => void;
+  attach(
+    scroller: HTMLElement,
+    live: () => ListLive,
+    enabled: { swipe: boolean; pull: boolean; headings?: boolean },
+  ): () => void;
 }
 
 /** A press on a control inside a row is the control's, never the start of a swipe. */
@@ -83,6 +91,7 @@ function swallowRelease(scroller: HTMLElement, press: Press): void {
 
 /** What the listeners tell the store. */
 interface Drawn {
+  tray(id: string | null): void;
   row(next: { id: string; dx: number } | null): void;
   pull(down: number | null): void;
   /** A release past the mark: the spinner holds, whether this release starts the pull or one already runs. */
@@ -111,6 +120,7 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
     const sides = id === undefined ? undefined : drawn.verbs(id);
     if (id === undefined || !sides) return;
     const has = {
+      tray: Boolean(sides.tray),
       right: Boolean(sides.right) && !startsAtDrawerEdge(target, event.clientX),
       left: Boolean(sides.left),
     };
@@ -126,6 +136,7 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
   const move = (event: PointerEvent) => {
     const s = press.swiping;
     if (!s || event.pointerId !== s.pointer) return;
+    const previous = s.track.dx;
     const was = s.track.claimed;
     s.track = swipeMove(s.track, event.clientX, event.clientY, cssPoint(event).x - s.at);
     if (!s.track.claimed) return;
@@ -142,6 +153,12 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
         /* A pointer the browser already let go of: the moves still reach the list. */
       }
     }
+    if (
+      s.has.tray &&
+      s.has.right &&
+      [SWIPE_FIRE_DX, SWIPE_TRAY_DX].some((limit) => previous < limit && s.track.dx >= limit)
+    )
+      scroller.ownerDocument.defaultView?.navigator.vibrate?.(10);
     drawn.row({ id: s.id, dx: swipeDrawn(s.track, s.has) });
   };
   const up = (event: PointerEvent, cancelled: boolean) => {
@@ -151,7 +168,8 @@ function swipeListeners(scroller: HTMLElement, press: Press, drawn: Drawn, live:
     const verb = swipeEnd(s.track, cancelled, s.has);
     press.swiping = null;
     drawn.row(null);
-    if (verb !== null) drawn.verbs(s.id)?.[verb]?.press();
+    if (verb === "tray") drawn.tray(s.id);
+    else if (verb !== null) drawn.verbs(s.id)?.[verb]?.press();
   };
   return [
     ["pointerdown", down, PASSIVE],
@@ -234,12 +252,19 @@ export function createListTouch(): ListTouchStore {
   const told = new Set<() => void>();
   const verbs = new Map<string, RowSides>();
   let pulled: { id: string; dx: number } | null = null;
+  let tray: string | null = null;
   let pull: number | null = null;
   let asked = 0;
   const tell = () => {
     for (const changed of [...told]) changed();
   };
+  const showTray = (id: string | null) => {
+    if (id === tray) return;
+    tray = id;
+    tell();
+  };
   const drawn: Drawn = {
+    tray: showTray,
     row(next) {
       if (next?.id === pulled?.id && next?.dx === pulled?.dx) return;
       pulled = next;
@@ -258,6 +283,8 @@ export function createListTouch(): ListTouchStore {
   };
 
   return {
+    showTray,
+    trayOf: (id) => tray === id,
     pulledOf: (id) => (pulled?.id === id ? pulled.dx : 0),
     pullOf: () => pull,
     askedOf: () => asked,
@@ -273,6 +300,13 @@ export function createListTouch(): ListTouchStore {
     },
     attach(scroller, live, enabled) {
       const press: Press = { swiping: null, pulling: null, swallow: false };
+      const outside = (event: PointerEvent) => {
+        if (!tray || !(event.target instanceof Element)) return;
+        if (event.target.closest("[data-swipe-tray]")) return;
+        const row = event.target.closest("[data-id]");
+        if (row?.getAttribute("data-id") !== tray) showTray(null);
+      };
+      scroller.ownerDocument.addEventListener("pointerdown", outside, true);
       const click = (event: MouseEvent) => {
         if (!press.swallow) return;
         press.swallow = false;
@@ -284,14 +318,18 @@ export function createListTouch(): ListTouchStore {
         ...(enabled.swipe ? swipeListeners(scroller, press, drawn, live) : []),
         ...(enabled.pull ? pullListeners(scroller, press, drawn, live) : []),
       ];
-      if (enabled.swipe) scroller.setAttribute(MARK, "");
+      if (enabled.swipe && !enabled.headings) scroller.setAttribute(MARK, "");
       if (enabled.pull) scroller.setAttribute(PULL_MARK, "");
       for (const [type, listener, options] of listens)
         scroller.addEventListener(type, listener as EventListener, options);
       return () => {
-        scroller.removeAttribute(MARK);
-        scroller.removeAttribute(PULL_MARK);
-        scroller.removeAttribute(AT_TOP);
+        scroller.ownerDocument.removeEventListener("pointerdown", outside, true);
+        showTray(null);
+        if (enabled.swipe && !enabled.headings) scroller.removeAttribute(MARK);
+        if (enabled.pull) {
+          scroller.removeAttribute(PULL_MARK);
+          scroller.removeAttribute(AT_TOP);
+        }
         for (const [type, listener, options] of listens)
           scroller.removeEventListener(type, listener as EventListener, options);
         drawn.row(null);

@@ -12,6 +12,7 @@ import { Doorbell, ListHead } from "@ohmail/ui/mail";
 import type { FrameNotice, LayoutPlan } from "../frame/contract.js";
 import { useFrame, useNotice } from "../frame/index.js";
 import { useLastMailCheckLabel } from "../place-list/ListMenu.js";
+import { QuickFind } from "../place-list/QuickFind.js";
 import { useShortcutsMenu } from "../keys/ShortcutsMenuItem.js";
 import { NONE } from "../host/index.js";
 import { useLocale, useText } from "../text/index.js";
@@ -57,6 +58,11 @@ export function OhboxHead({
         title={t("title")}
         hot={model.mayState && unread > 0}
         lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
+        below={
+          displayOnly ? undefined : (
+            <QuickFind place="ohbox" matched={model.navRows.length} phone={plan.device === "phone"} />
+          )
+        }
         aside={
           <>
             <OhboxDoor model={model} beside={beside} />

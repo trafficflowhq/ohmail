@@ -1,3 +1,7 @@
+import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
+import { whoOf } from "@ohmail/app-logic/ohbox/people";
+import type { OhboxRow } from "@ohmail/client-engine";
+import type { OhboxBeside } from "./beside.js";
 /**
  * WHAT A ROW SAYS, from its letters: who it speaks for, their circles, and what a screen reader hears. Pure: the
  * names come through the shell's words, the voices from the model.
@@ -47,4 +51,37 @@ export function spokenOf(parts: {
   return [parts.when ?? null, parts.unread, parts.marks, parts.file, parts.identity ?? null]
     .filter((p): p is string => p !== null && p !== "")
     .join(" · ");
+}
+
+export function rowPeople(
+  voices: ReturnType<OhboxListModel["groupVoices"]>,
+  all: ReturnType<OhboxListModel["groupPeople"]>,
+  row: OhboxRow,
+  w: OhboxBeside["words"],
+  sent: ReturnType<OhboxBeside["words"]["sentTo"]>,
+  you: string,
+  locale: string,
+) {
+  const face = row.face;
+  const who = whoOf(voices, w.name, w.address, sent);
+  const to = sent !== null ? face.to[0] : undefined;
+  const lead =
+    to === undefined
+      ? -1
+      : all.findIndex((p) => !p.you && p.letter.from.address.toLowerCase() === to.address.toLowerCase());
+  const ordered = lead > 0 ? [all[lead]!, ...all.slice(0, lead), ...all.slice(lead + 1)] : all;
+  const everybody = peopleOf(ordered, w.name, you, locale);
+  const alone = to !== undefined && everybody.count === 1 ? to : undefined;
+  const people =
+    alone === undefined ? everybody.people : [{ name: alone.name ?? alone.address, address: alone.address }];
+  /* "Me → name" stands for the one it went to: where they wrote in the conversation, their name and address open
+     their screening as a sender's do, from the newest letter they wrote. */
+  const answered = lead >= 0 ? all[lead]!.letter : undefined;
+  const contactWho =
+    answered === undefined
+      ? who
+      : { ...who, byline: [{ letter: answered, name: w.name(answered), text: who.who }] };
+  /* "Me → name" says the one it went to by address too, as a sender's row does; not for several. */
+  const sentAddress = to?.name && face.to.length === 1 ? w.mailbox(to.address) : undefined;
+  return { who, people, everybody, contactWho, sentAddress };
 }

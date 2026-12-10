@@ -14,6 +14,8 @@
  * is the frame's, from each place's registration; a place's keys are its own seat's. A second binding of any of
  * these would answer one press twice.
  */
+import { isQuickPlace } from "@ohmail/app-logic/lists/quick-find";
+import { focusQuickField } from "../../place-list/QuickFind.js";
 import {
   DRAFT_REPLY_KEY,
   LEAVE_KEY,
@@ -52,6 +54,30 @@ function useFallbackResurfaceOffer() {
       run: () => pressKey("b"),
     },
   ] as const;
+}
+
+/** `/` on a list is the list's own field; anywhere else it opens Search, as Mod+/ does in Search's field. */
+function searchKey(
+  chord: string,
+  route: ReturnType<typeof useFrame>["route"],
+  t: ReturnType<typeof useText>,
+  commands: ReturnType<typeof useFrame>["commands"],
+): KeyBinding {
+  const list = chord === "/" && isQuickPlace(route.place);
+  return {
+    chord,
+    group: "navigate",
+    place: "lists",
+    label: list ? t("searchList") : t("search"),
+    inInput: chord === "mod+/",
+    run: () => {
+      if (list && focusQuickField()) return;
+      commands.go(
+        { place: "search", open: null, words: route.place === "search" ? route.words : {} },
+        { selectSearch: true },
+      );
+    },
+  };
 }
 
 export function MailKeys(): null {
@@ -113,18 +139,7 @@ export function MailKeys(): null {
     });
   if (search !== NONE) {
     for (const chord of route.place === "search" ? ["/", "mod+/"] : ["/"])
-      keys.push({
-        chord,
-        group: "navigate",
-        place: "lists",
-        label: t("search"),
-        inInput: chord === "mod+/",
-        run: () =>
-          commands.go(
-            { place: "search", open: null, words: route.place === "search" ? route.words : {} },
-            { selectSearch: true },
-          ),
-      });
+      keys.push(searchKey(chord, route, t, commands));
   }
   if (write !== NONE) {
     keys.push({ chord: compose.chord, group: "app", place: "lists", label: t("compose"), run: compose.run });

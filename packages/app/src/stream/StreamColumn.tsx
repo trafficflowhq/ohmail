@@ -42,6 +42,23 @@ export function StreamColumn(props: StreamColumnProps) {
   return place === "receipts" ? <ReceiptEvents>{column}</ReceiptEvents> : column;
 }
 
+/** The card's expected height before it renders, so the window keeps its scroll length. */
+function cardEstimate(
+  m: Parameters<typeof receiptAmount>[0],
+  text: string | null,
+  width: number,
+  phone: boolean,
+): number {
+  return estimateCardHeight({
+    width,
+    subject: m.subject || "",
+    preview: text ?? m.snippet ?? "",
+    recipients: m.to.length + m.cc.length > 1,
+    touch: phone,
+    clamped: text === null,
+  });
+}
+
 function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
   const showActions = !selection?.active;
   const state = useStreamColumnModel({ phone, keysHere, showActions });
@@ -87,80 +104,89 @@ function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
         <StreamBackToTop scroller={model.scroller} keysHere={keysHere} onPress={() => backToTop(model)} />
       }
     >
-      <div
-        ref={column}
-        className="st-window"
-        data-stream-window={model.place}
-        data-receipts={model.place === "receipts" ? "" : undefined}
-      >
-        {state.marker}
-        {drawCards && padTopPx > 0 ? <div aria-hidden data-stream-head style={{ height: padTopPx }} /> : null}
-        {shown.map((m, i) => {
-          const conversation = reply?.conversations.get(m.id);
-          const pick = selection?.rowProps(m.id);
-          const folded = clip.linked !== m.id && !clip.whole.has(m.id) && conversation === undefined;
-          const text = model.textOf(m.id);
-          const amount = model.place === "receipts" ? receiptAmount(m, text) : undefined;
-          const estimate = estimateCardHeight({
-            width,
-            subject: m.subject || "",
-            preview: text ?? m.snippet ?? "",
-            recipients: m.to.length + m.cc.length > 1,
-            touch: phone,
-            clamped: text === null,
-          });
-          return (
-            <div
-              key={m.id}
-              className="st-window-card"
-              data-stream-window-item={m.id}
-              data-folded={folded ? "" : undefined}
-              style={{ containIntrinsicBlockSize: `auto ${estimate}px` }}
-              ref={replyHost === m.id ? setReplyCard : undefined}
-            >
-              {model.lineShown && start + i === model.freshCount ? (
-                <GroupHeading count={lineStamp}>{t("waterline.label")}</GroupHeading>
-              ) : null}
-              <StreamItem
-                m={amount && amount !== m.amount ? { ...m, amount } : m}
-                selection={
-                  pick?.selection ? { control: pick.selection, picked: pick.picked ?? false } : undefined
-                }
-                reader={reader}
-                t={t}
-                locale={locale}
-                now={now}
-                text={text}
-                place={model.place}
-                bodyState={model.bodyStateOf(m.id)}
-                phone={phone}
-                whole={!phone && (clip.linked === m.id || clip.whole.has(m.id))}
-                addressed={model.addressedId === m.id}
-                linked={clip.linked === m.id}
-                opened={model.openId === m.id}
-                active={model.actionId === m.id}
-                marked={state.markedId === m.id}
-                preview={(near.has(m.id) || model.actionId === m.id) && model.hasPreviewMarkup(m.id)}
-                scroller={model.scroller}
-                open={open}
-                closeAddress={closeAddress}
-                enter={model.read.enter}
-                hydrateOpened={model.hydrateOpened}
-                setWhole={clip.set}
-                markUnread={model.markUnread}
-                conversation={conversation}
-              />
-              {replyHost === m.id ? reply?.sheet(panelKeys && actionId === m.id) : null}
-            </div>
-          );
-        })}
-        {drawCards && padBottomPx > 0 ? (
-          <div aria-hidden data-stream-tail style={{ height: padBottomPx }} />
-        ) : null}
-      </div>
+      <ListTouch scroller={column} pull={NONE} rowSwipe={phone && "headings"} off={!showActions} run={false}>
+        <div
+          ref={column}
+          className="st-window"
+          data-stream-window={model.place}
+          data-receipts={model.place === "receipts" ? "" : undefined}
+        >
+          {state.marker}
+          {drawCards && padTopPx > 0 ? (
+            <div aria-hidden data-stream-head style={{ height: padTopPx }} />
+          ) : null}
+          {shown.map((m, i) => {
+            const conversation = reply?.conversations.get(m.id);
+            const pick = selection?.rowProps(m.id);
+            const folded = clip.linked !== m.id && !clip.whole.has(m.id) && conversation === undefined;
+            const text = model.textOf(m.id);
+            const amount = model.place === "receipts" ? receiptAmount(m, text) : undefined;
+            const estimate = cardEstimate(m, text, width, phone);
+            return (
+              <div
+                key={m.id}
+                className="st-window-card"
+                data-stream-window-item={m.id}
+                data-folded={folded ? "" : undefined}
+                style={{ containIntrinsicBlockSize: `auto ${estimate}px` }}
+                ref={replyHost === m.id ? setReplyCard : undefined}
+              >
+                {model.lineShown && start + i === model.freshCount ? (
+                  <GroupHeading count={lineStamp}>{t("waterline.label")}</GroupHeading>
+                ) : null}
+                <StreamItem
+                  m={amount && amount !== m.amount ? { ...m, amount } : m}
+                  selection={
+                    pick?.selection ? { control: pick.selection, picked: pick.picked ?? false } : undefined
+                  }
+                  reader={reader}
+                  t={t}
+                  locale={locale}
+                  now={now}
+                  text={text}
+                  place={model.place}
+                  bodyState={model.bodyStateOf(m.id)}
+                  phone={phone}
+                  routeHeading={phone && showActions}
+                  whole={!phone && (clip.linked === m.id || clip.whole.has(m.id))}
+                  addressed={model.addressedId === m.id}
+                  linked={clip.linked === m.id}
+                  opened={model.openId === m.id}
+                  active={model.actionId === m.id}
+                  marked={state.markedId === m.id}
+                  preview={(near.has(m.id) || model.actionId === m.id) && model.hasPreviewMarkup(m.id)}
+                  scroller={model.scroller}
+                  open={open}
+                  closeAddress={closeAddress}
+                  enter={model.read.enter}
+                  hydrateOpened={model.hydrateOpened}
+                  setWhole={clip.set}
+                  markUnread={model.markUnread}
+                  conversation={conversation}
+                />
+                {replyHost === m.id ? reply?.sheet(panelKeys && actionId === m.id) : null}
+              </div>
+            );
+          })}
+          {drawCards && padBottomPx > 0 ? (
+            <div aria-hidden data-stream-tail style={{ height: padBottomPx }} />
+          ) : null}
+        </div>
+      </ListTouch>
       {phone ? olderReceiptsLink(model, viewport) : null}
     </Sheet>
   );
+}
+
+function previewHeight(m: StreamModel["items"][number], text: string | null, width: number, phone: boolean) {
+  return estimateCardHeight({
+    width,
+    subject: m.subject || "",
+    preview: text ?? m.snippet ?? "",
+    recipients: m.to.length + m.cc.length > 1,
+    touch: phone,
+    clamped: text === null,
+  });
 }
 
 function backToTop(model: StreamModel): void {

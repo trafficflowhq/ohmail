@@ -5,6 +5,7 @@ import { Icon, type IconName } from "../../icons/Icon.js";
 export interface RowSwipeVerb {
   label: string;
   icon: IconName;
+  press?(): void;
 }
 
 /**
@@ -13,6 +14,14 @@ export interface RowSwipeVerb {
  */
 export interface RowSwipe {
   /** What a swipe to the right lands on, and one to the left. A side left out does not move. */
+  tray?: {
+    label: string;
+    choices: readonly { label: string; icon: IconName; press(at: HTMLElement): void }[];
+    threshold: number;
+    open: boolean;
+    show(): void;
+    close(): void;
+  };
   right?: RowSwipeVerb;
   left?: RowSwipeVerb;
   /** How far the finger has pulled the row, in the page's px, to the right or (negative) to the left; 0 at rest. */
@@ -42,6 +51,35 @@ interface Swiping {
 /** What a pulled row draws: its place while it is pulled, and the verb behind it. */
 export function rowSwipe(swipe: RowSwipe | undefined): Swiping {
   const dx = swipe?.pulled ?? 0;
+  const tray = swipe?.tray;
+  if (tray && (tray.open || dx >= tray.threshold)) {
+    return {
+      moving: true,
+      style: { transform: "translateX(min(304px, 92%))" },
+      back: (
+        <div className="oh-row-tray" role="group" aria-label={tray.label} data-swipe-tray="">
+          {tray.choices.map((choice) => (
+            <button
+              type="button"
+              className="oh-row-tray-button"
+              key={choice.label}
+              disabled={!tray.open}
+              onClick={(event) => {
+                const row = event.currentTarget
+                  .closest("[data-swipe-slot]")
+                  ?.querySelector<HTMLElement>("[data-id]");
+                tray.close();
+                if (row) choice.press(row);
+              }}
+            >
+              <Icon name={choice.icon} size={20} />
+              {choice.label}
+            </button>
+          ))}
+        </div>
+      ),
+    };
+  }
   const side = dx > 0 ? "right" : "left";
   const verb = dx === 0 ? undefined : swipe?.[side];
 
@@ -62,4 +100,51 @@ export function rowSwipe(swipe: RowSwipe | undefined): Swiping {
     moving: Boolean(verb),
     style: verb ? { transform: `translateX(${travel(dx)}px)`, transition: "none" } : undefined,
   };
+}
+
+export function SwipeActions({ swipe }: { swipe: RowSwipe }) {
+  if (!swipe.tray || swipe.tray.open) return null;
+  return (
+    <div className="oh-row-swipe-actions">
+      {swipe.right?.press && (
+        <button type="button" onClick={swipe.right.press}>
+          {swipe.right.label}
+        </button>
+      )}
+      <button type="button" onClick={swipe.tray.show}>
+        {swipe.tray.label}
+      </button>
+      {swipe.left?.press && (
+        <button type="button" onClick={swipe.left.press}>
+          {swipe.left.label}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** A letter preview exposes row gestures on its heading so its body can scroll sideways. */
+export function SwipeHeading({ id, swipe, children }: { id: string; swipe?: RowSwipe; children: ReactNode }) {
+  if (!swipe?.tray) return <>{children}</>;
+  const surface = rowSwipe(swipe);
+  return (
+    <div className="oh-swipe-heading" data-swipe-slot="">
+      <SwipeActions swipe={swipe} />
+      {surface.back}
+      <div
+        data-id={id}
+        className="oh-swipe-heading-paper"
+        style={surface.style}
+        onClickCapture={(event) => {
+          if (swipe.tray?.open) {
+            event.preventDefault();
+            event.stopPropagation();
+            swipe.tray.close();
+          }
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
 }

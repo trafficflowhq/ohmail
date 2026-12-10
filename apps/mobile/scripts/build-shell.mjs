@@ -54,7 +54,7 @@ const CALENDAR_NAMESPACES = [
   "settings", "settingsMenu", "settingsGeneral", "settingsNotifications", "phoneSettings", ...ACCOUNT_NAMESPACES, "servers",
 ];
 export const PAGE_NAMESPACES = [
-  ...FRAME_NAMESPACES, "rail", "cursor", "viewError", "sync", "sendingLine", "place", "relativeTime",
+  ...FRAME_NAMESPACES, "rail", "cursor", "viewError", "sync", "sendingLine", "place", "relativeTime", "quickFind",
   "ohbox", "markAll", "reader", "body", "message", "mailBody", "bodyText", "attachments", "icsEvent",
   "attachmentPreview", "aiRefusal", "compose", "draftReply", "sentCopy", "reply", "write",
   "screener", "seed", "screening", "reads", "stream", "news", "receipts", "triage", "later", "parked", "resurface",

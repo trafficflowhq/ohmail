@@ -2297,7 +2297,12 @@ export const DE: Deck = {
 
   /* "geht nach" + a place name has the same case problem; the web client's own heading for this
      pane asks the question instead (`screening.sectionWhere`: "Wohin ihre Mails gehen"). */
-  screeningFor: (sender: string) => `Wohin die Mails von ${sender} gehen`,
+  screeningFor: (sender: string) => screenerLabels.screening.screeningFor.replace("{sender}", () => sender),
+  laterGroup: "Später, Parken, Wieder auftauchen",
+  closeRouteGroup: screenerLabels.screening.closeGroup,
+  senderGoesTo: (sender: string) => screenerLabels.screening.goesTo.replace("{sender}", () => sender),
+  senderRouteReport: (sender: string, place: string) =>
+    screenerLabels.screening.routeReport.replace("{place}", () => place).replace("{sender}", () => sender),
   unsavedSendAlreadyWent: "Diese Nachricht wurde bereits gesendet. Sie wurde nicht nochmal gesendet.",
   unsavedRetry: "Erneut versuchen",
   unsavedDiscard: "Verwerfen",
