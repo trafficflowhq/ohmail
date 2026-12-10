@@ -142,7 +142,8 @@ function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean) {
   useReplyVerbs(reply, gate, () => then("send"));
   /* The drafter writes replies: a forward's note is never drafted into; a host with no draft wire offers none. */
   const drafted = useDraftOffer(reply.messageId, forward, keysHere);
-  useForwardAsksWhom(forward, reply.messageId, sheet, t("to"));
+  const focusOnOpen = reply.focusOnOpen !== false;
+  useForwardAsksWhom(forward && focusOnOpen, reply.messageId, sheet, t("to"));
   const emoji = useEmoji(handle, going || drafted?.drafting === true);
   const placeholder = forward
     ? t("reply.forwardPlaceholder")
@@ -270,7 +271,7 @@ function ReplyLetter({
             label={forward ? t("reply.forwardText") : t("reply.text")}
             placeholder={m.placeholder}
             editable={!going && drafted?.drafting !== true}
-            focusAtMount={!forward}
+            focusAtMount={!forward && reply.focusOnOpen !== false}
             onSendKey={() => {
               if (!modalIsOpen()) send();
             }}
@@ -314,15 +315,15 @@ function ReplySendStatus({
  * forward's own sheet, as the reply's opened people find theirs.
  */
 function useForwardAsksWhom(
-  forward: boolean,
+  focusTo: boolean,
   messageId: string,
   sheet: RefObject<HTMLElement | null>,
   toWord: string,
 ): void {
   useEffect(() => {
-    if (!forward) return;
+    if (!focusTo) return;
     fieldIn(sheet.current, toWord)?.focus({ preventScroll: true });
-  }, [forward, messageId, sheet, toWord]);
+  }, [focusTo, messageId, sheet, toWord]);
 }
 
 function useReplyModalKeys(

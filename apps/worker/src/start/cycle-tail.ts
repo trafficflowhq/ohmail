@@ -415,13 +415,13 @@ export function cycleTailSection(scope: WorkerScope): void {
       },
       gap_catchup: {
         // MAIL FROM A GAP: what arrived while nothing organized a mailbox this install now
-        // organizes, COUNTED for the person and filed by their rules only on their press. After the
-        // visit, so the observed folders are this tenure's. Desired state only.
+        // organizes. Standing decisions file on promotion. The remaining mail is counted for the offer.
+        // After the visit, so the observed folders are this tenure's. Desired state only.
         run: async (accountId) => {
           // Our database only, so its throw is named as the database's: a refused connection is a
           // bare `ECONNREFUSED`, which reads as the shard's only when tagged.
           await scope.runTailStage("cycle.gapCatchupPass", "database", async () => {
-            const { offered, moved, completed } = await gapCatchupPass(
+            const { offered, moved, completed, pending } = await gapCatchupPass(
               scope.forAccount(accountId).db as unknown as Tx,
               {
                 accountId, log: scope.log, trustedAuthservIdsFor: mailboxProviderAuthservIds,
@@ -433,6 +433,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             if (offered + moved + completed > 0) {
               scope.log.info("gap_catchup_pass", { accountId, offered, moved, completed });
             }
+            if (moved > 0 || pending?.length) scope.wakeAccount(accountId);
           }, (err) => {
             scope.log.error("gap_catchup_failed", {
               accountId, err,

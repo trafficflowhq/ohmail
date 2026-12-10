@@ -50,6 +50,7 @@ import {
   heldSortKey,
   notGoneSql,
   readGoneMailboxIds,
+  readOwnAddresses,
   readListAddressesLetIn,
   decisionCanBeApplied,
   readRequestEligibility,
@@ -73,6 +74,8 @@ import {
   BILLING_ADVISORY_REASON,
   billingFilingPolicy,
   canonicalDestination,
+  customMailDomain,
+  isAuthenticatedOwnDomain,
   denyMayRuleTheAddress,
   effectForDestination,
   silentLogger,
@@ -278,6 +281,7 @@ export function plannedDecision(
         actRefusal?: string | null;
         /** Required: an advice shape without the verdict must not read as confirmed. */
         authVerdict: string | null;
+        mailboxAddress: string;
         /** Required: an advice shape without the reason must not read as one that may rule. */
         senderReason: string | null;
         fromName?: string | null;
@@ -288,8 +292,10 @@ export function plannedDecision(
   bars: { deny: number },
   /** A list address the person let in (mail 0150): anyone on it writes as it, so one letter is all a deny may reach. */
   letInList: boolean,
+  ownDomains?: ReadonlySet<string>,
 ): ActPlan | null {
   if (!advice || advice.senderReason === BILLING_ADVISORY_REASON) return null;
+  if (isAuthenticatedOwnDomain(address, advice.mailboxAddress, advice.authVerdict)) return null;
   const billing = billingFilingPolicy({
     fromAddress: address,
     fromName: advice.fromName ?? null,
@@ -332,7 +338,13 @@ export function plannedDecision(
     suggestionId: advice.id,
     refused: advice.actRefusal != null,
     confirmed,
-    standing: confirmed && billing !== "urgent" && denyMayRuleTheAddress(advice.senderReason) && !letInList,
+    // An account-wide rule would also reach authenticated colleagues in another mailbox.
+    standing:
+      confirmed &&
+      billing !== "urgent" &&
+      denyMayRuleTheAddress(advice.senderReason) &&
+      !letInList &&
+      !ownDomains?.has(customMailDomain(address)),
   };
 }
 
@@ -421,10 +433,14 @@ export async function screenerAutoActPass(
     accountId,
     waiting.map((w) => w.address),
   );
+  const ownDomains =
+    advice.size > 0
+      ? new Set([...(await readOwnAddresses(db, accountId))].map(customMailDomain).filter(Boolean))
+      : undefined;
   const plans = new Map(
     waiting.map((w) => [
       w.address,
-      plannedDecision(w.address, advice.get(w.address), bars, lists.has(w.address)),
+      plannedDecision(w.address, advice.get(w.address), bars, lists.has(w.address), ownDomains),
     ]),
   );
   const advisedHeld = await advisedLettersFileable(

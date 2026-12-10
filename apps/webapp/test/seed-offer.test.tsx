@@ -55,6 +55,16 @@ describe("the seed offer", () => {
   it("is owed to an account that never answered it", async () => {
     await load();
     expect(offer!.owed).toBe(true);
+
+    await load({
+      ...OWED,
+      silentSent: true,
+      seedConfirmedAt: new Date(Date.UTC(2026, 10, 2)).toISOString(),
+      historyThrough: new Date(Date.UTC(2026, 10, 3)).toISOString(),
+    });
+    expect(offer!.owed).toBe(false);
+    await act(async () => { offer!.reopen(); });
+    expect(offer!.owed).toBe(true);
   });
 
   it("'Not now' holds across a reload on this device", async () => {

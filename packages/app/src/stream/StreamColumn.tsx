@@ -16,6 +16,7 @@ import { estimateCardHeight } from "@ohmail/ui/stream-estimate";
 import { useFrame, useSelectionBar } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
+import { useOpenMessageDraft } from "../write/open-message-draft.js";
 import { ListTouch, useGroundPull } from "../touch/index.js";
 import { OlderReceipts } from "./OlderReceipts.js";
 import { ReceiptEvents } from "./ReceiptEvents.js";
@@ -211,6 +212,7 @@ function useStreamColumnModel({
   const reader = host.features.reader;
   const inline = phone && keysHere && model.addressedId !== null;
   const panelKeys = phone ? inline : keysHere;
+  useOpenMessageDraft(phone ? null : (model.items.find((item) => item.id === model.addressedId) ?? null));
   const reply = useContext(StreamReplyContext);
   useHoldForReply(model, reply);
   const [replyCard, setReplyCard] = useState<HTMLDivElement | null>(null);

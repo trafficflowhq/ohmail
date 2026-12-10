@@ -886,6 +886,12 @@ export function authVerdictFromHeaders(
   if (dkim.some((r) => r.result === "pass" && dkimAligned(dkimSigner(r), authorDomain))) return "pass";
   if (dkim.some((r) => r.result === "fail" && dkimAligned(dkimSigner(r), authorDomain))) return "fail";
 
+  // A trusted SPF pass for the exact author domain can establish alignment.
+  // The HELO identity and unrelated envelope sender domains cannot.
+  if (authorDomain && results.some((r) =>
+    r.method === "spf" && r.result === "pass" && domainPart(r.props["smtp.mailfrom"] ?? "") === authorDomain
+  )) return "pass";
+
   // Everything else — `none`, `neutral`, `softfail`, `policy`, `temperror`, `permerror`, an spf
   // failure on its own, a header we could not parse — is the ABSENCE of evidence, and absence
   // never selects the destructive branch.

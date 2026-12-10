@@ -1322,9 +1322,10 @@ export async function startWorkerWithLock(
           bar: accountSettings.ohboxBar,
           baselineAt: accountSettings.screeningBaselineAt,
           dormancyDays: accountSettings.dormancyDays,
+          scope: accountSettings.screeningScope,
           blockAutoUnsubscribeAt: accountSettings.blockAutoUnsubscribeAt,
         }).from(accountSettings).where(eq(accountSettings.accountId, accountId)).limit(1);
-        const cutoff = resolveScreeningCutoff(row?.baselineAt, row?.dormancyDays);
+        const cutoff = resolveScreeningCutoff(row?.baselineAt, row?.dormancyDays, row?.scope);
         const value: ScreeningDeps = {
           ohboxPolicy: resolveOhboxPolicy(row?.policy ?? null),
           ...(row?.bar ? { ohboxBar: row.bar } : {}),

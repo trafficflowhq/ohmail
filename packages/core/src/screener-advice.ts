@@ -2,7 +2,7 @@ import type { SenderReasonCode } from "@ohmail/wire";
 import { canonicalDestination, type Destination } from "./types.js";
 import { CLASSIFY_DESTINATIONS, rationaleHoldsAtGate } from "./classify-prompt.js";
 import type { OhboxPolicy } from "./rules.js";
-import type { CheckedSuggestion, SenderSignals } from "./sender-check.js";
+import { guardScreenerSuggestion, type CheckedSuggestion, type SenderSignals } from "./sender-check.js";
 
 /** Choose the Screener disposition from the classifier's verdict and the account's posture. */
 /** The bulk-actionable reading of one verdict. See {@link SCREEN_DISPOSITION} for `hold`. */
@@ -94,8 +94,20 @@ export function screenerAdviceSnapshot(verdict: CheckedSuggestion, signals: Send
   reasonCode?: SenderReasonCode; reasonBrand?: string; reasonCount?: number;
 } {
   return {
-    ...suggestionAdvice(verdict.destination, verdict.spam, verdict.rationale, policy),
+    ...suggestionAdvice(verdict.destination, verdict.spam, verdict.rationale,
+      signals.ownDomainDestination ? "people_and_replied" : policy),
     confidence: verdict.confidence,
     ...(verdict.reasonCode ? { reasonCode: verdict.reasonCode, ...reasonDetail(signals, verdict.reasonCode) } : {}),
   };
+}
+
+/** Retain a purchase's presentation unless the current safety boundary changes the advice. */
+export function recheckScreenerSnapshot(
+  snapshot: ReturnType<typeof screenerAdviceSnapshot>, rationale: string, signals: SenderSignals,
+  storedReason: string | null,
+): ReturnType<typeof screenerAdviceSnapshot> & { rationale: string } {
+  const proposal = { ...snapshot, rationale };
+  const checked = guardScreenerSuggestion(proposal, signals, storedReason);
+  if (checked === proposal && !(signals.ownDomainDestination && snapshot.decision !== "yes")) return proposal;
+  return { ...screenerAdviceSnapshot(checked, signals, "people_and_replied"), rationale: checked.rationale };
 }

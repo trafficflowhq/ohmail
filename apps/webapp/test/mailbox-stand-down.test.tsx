@@ -333,7 +333,12 @@ vi.mock("../app/api-client", () => ({
 }));
 
 vi.mock("@ohmail/app-logic/mail-state/mail-state-binding", () => ({
-  useMailState: () => ({ state: mockMailState, freshness: { state: "unknown" as const, asOf: null }, refresh: () => {} }),
+  useMailState: () => ({
+    state: mockMailState,
+    mailboxes: listed,
+    freshness: { state: "unknown" as const, asOf: null },
+    refresh: () => {},
+  }),
 }));
 
 const dto = (over: Partial<MailboxDTO>): MailboxDTO => ({
@@ -526,6 +531,15 @@ describe("the row says WHY, and never claims mail is on its way", () => {
     const mb = messages.mailboxes as unknown as Record<string, string>;
     expect(rowsOf(el)[0]?.textContent ?? "").toContain(mb.status_connecting!);
     expect(el.textContent ?? "", "the status-honesty fix was undone").not.toMatch(/\bconnected\b/i);
+
+    const at = new Date(NOW).toISOString();
+    const added = await mount(dto({
+      createdAt: at, organizerRole: "reader", organizerChecked: false,
+      organizedBy: null, organizeConsentedAt: at, takeoverAuthorizedAt: at,
+    }));
+    await open(rowsOf(added)[0]!);
+    expect(added.textContent).not.toContain(messages.mailboxes.standDownLapsed);
+    expect(added.textContent).not.toContain(messages.mailboxes.organizerCheck);
   });
 });
 

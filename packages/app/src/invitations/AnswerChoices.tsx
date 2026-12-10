@@ -12,6 +12,7 @@ export function AnswerChoices({
   on,
   fill,
   readOnly,
+  allowCurrent,
   propose,
 }: {
   readonly answer: InvitationRow["answer"];
@@ -20,6 +21,7 @@ export function AnswerChoices({
   readonly on?: "sheet";
   readonly fill?: boolean;
   readonly readOnly?: boolean;
+  readonly allowCurrent?: boolean;
 }) {
   const t = useText("invitations");
   return (
@@ -32,7 +34,8 @@ export function AnswerChoices({
         options: ANSWERS.map((value) => ({ value, label: t(`answer.${value}`) })),
         value: isAnswer(answer) ? answer : null,
         readOnly,
-        onChange: (value, anchor) => isAnswer(value) && value !== answer && onAnswer(value, anchor),
+        onChange: (value, anchor) =>
+          isAnswer(value) && (allowCurrent || value !== answer) && onAnswer(value, anchor),
       }}
     />
   );
