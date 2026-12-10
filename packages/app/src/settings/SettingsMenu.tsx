@@ -51,8 +51,10 @@ export function SettingsMenu({ menu, current, phone, leading, calendarFirst, too
         scroller.scrollTop = offsetTop + 2 * offsetHeight - clientHeight;
       }
     };
-    reveal();
-    if (typeof ResizeObserver !== "function") return;
+    if (typeof ResizeObserver !== "function") {
+      reveal();
+      return;
+    }
     const resize = new ResizeObserver(reveal);
     resize.observe(scroller);
     return () => resize.disconnect();

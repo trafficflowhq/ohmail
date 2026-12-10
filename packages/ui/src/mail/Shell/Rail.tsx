@@ -30,32 +30,41 @@ type Clip = RailProps["clip"];
 
 /* The places fade at the edge that hides more. */
 function clipOf(scroll: HTMLElement): Clip {
-  if (scroll.scrollHeight <= scroll.clientHeight + 1) return undefined;
-  if (scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 1) return "top";
-  return scroll.scrollTop <= 0 ? "bottom" : "both";
+  const { scrollHeight, clientHeight, scrollTop } = scroll;
+  if (scrollHeight <= clientHeight + 1) return undefined;
+  if (scrollTop + clientHeight >= scrollHeight - 1) return "top";
+  return scrollTop <= 0 ? "bottom" : "both";
 }
 
 /** Every place in the app's order, the way to write, and the account. */
 export function Rail({ label, switcher, write, groups, foot, drawer, focused, clip }: RailProps) {
   const scroll = useRef<HTMLDivElement>(null);
+  const drawerFoot = drawer ? foot : null;
+  const watchedGroups = typeof ResizeObserver === "function" ? groups.length : groups;
 
   useLayoutEffect(() => {
     const el = scroll.current;
     if (!el) return;
     const say = () => {
       const now = clipOf(el);
+      if (now === el.dataset.clip) return;
       if (now) el.dataset.clip = now;
       else delete el.dataset.clip;
     };
-    say();
     el.addEventListener("scroll", say, { passive: true });
+    // Observe the contents too. Opening a group changes the scroll height without resizing the rail.
     const watch = typeof ResizeObserver === "function" ? new ResizeObserver(say) : null;
-    watch?.observe(el);
+    if (watch) {
+      watch.observe(el);
+      for (const child of el.children) watch.observe(child);
+    } else {
+      say();
+    }
     return () => {
       el.removeEventListener("scroll", say);
       watch?.disconnect();
     };
-  }, [groups]);
+  }, [watchedGroups, drawerFoot, clip]);
 
   const Surface = label === undefined ? "div" : "nav";
   return (
@@ -93,7 +102,7 @@ export function Rail({ label, switcher, write, groups, foot, drawer, focused, cl
             {group}
           </div>
         ))}
-        {drawer ? foot : null}
+        {drawerFoot}
       </div>
       {drawer ? null : foot}
     </Surface>

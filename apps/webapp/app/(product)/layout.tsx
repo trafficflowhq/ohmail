@@ -155,7 +155,15 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body className="mo-canvas app-body today" style={{ backgroundColor: "var(--ground)", margin: 0 }}>
         {deferProductStyles ? null : <ProductStyles />}
         <LocaleShell initialLocale={locale} initialMessages={messages}>
-          <Providers nonce={nonce} deferLinuxFace={deferLinuxFace} owner={owner} rememberedOwner={rememberedOwner}>{children}</Providers>
+          <Providers
+            nonce={nonce}
+            deferLinuxFace={deferLinuxFace}
+            owner={owner}
+            rememberedOwner={rememberedOwner}
+            sessionClaimed={claimsSession(cookie)}
+          >
+            {children}
+          </Providers>
         </LocaleShell>
         {deferProductStyles ? <DeferredProductStyles /> : null}
       </body>

@@ -1089,6 +1089,8 @@
 
   .oh-swipe-heading {
     position: relative;
+  }
+  .oh-swipe-heading:has(> .oh-row-back, > [data-swipe-tray]) {
     overflow: hidden;
   }
   .oh-swipe-heading-paper {

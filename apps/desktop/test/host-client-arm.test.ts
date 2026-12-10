@@ -89,7 +89,9 @@ describe("the entry keeps the window's guard OUT and the window keeps it IN", ()
     expect(main).toContain("installOfflineGuard();");
     // …and installation precedes the mount CALL (not the import line), which is the property
     // that makes it a guard.
-    expect(main.indexOf("installOfflineGuard();")).toBeLessThan(main.indexOf("createRoot(root)"));
+    const mount = /\bcreateRoot\(\s*root\s*[,)]/.exec(main);
+    expect(mount, "the window mounts its root").not.toBeNull();
+    expect(main.indexOf("installOfflineGuard();")).toBeLessThan(mount!.index);
   });
 });
 

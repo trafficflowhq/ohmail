@@ -7,6 +7,16 @@
     border-radius: var(--av-r);
   }
 
+  :root[data-touch="1"] .oh-selection-circle:not(.oh-row-slot > *) {
+    position: relative;
+  }
+
+  :root[data-touch="1"] .oh-selection-circle:not(.oh-row-slot > *)::after {
+    position: absolute;
+    inset: min(0px, calc((var(--av) - var(--h-s)) / 2));
+    content: "";
+  }
+
   .oh-selection-circle-mark {
     display: grid;
     place-items: center;
