@@ -66,7 +66,7 @@ import { stampSynced } from "./sync-stamp.js";
 import { createFirstSyncReporter } from "./first-sync.js";
 import { announceExclusiveThreads, deleteMailboxRows, mirroredMessageCount } from "./local-mirror.js";
 import type { Diagnostic } from "./log.js";
-import { loopHold, loopTurn } from "./loop-hold.js";
+import { loopHold, loopTurn, STORE_TURN_MS } from "./loop-hold.js";
 
 /**
  * The cloud mirror: pull the hosted account's `/sync` feed into the local mail schema so the
@@ -499,6 +499,8 @@ export interface CloudMirrorConfig {
   now?: () => Date;
   /** `/sync` page size. Production takes the default; a test shrinks it to force multiple pages. */
   pageLimit?: number;
+  /** How long one turn of a page may hold the store. Production takes {@link STORE_TURN_MS}. */
+  storeTurnMs?: number;
   /**
    * The overflow ledger's ceiling; production takes {@link OVERFLOW_MAX}, a test shrinks it to reach
    * the floor. Test-only: the cursor file's read still caps at {@link OVERFLOW_MAX}.
@@ -536,6 +538,12 @@ export interface CloudMirrorConfig {
    * a server that serves no window. Never throws into the pull.
    */
   onFirstWindow?: () => void;
+  /**
+   * A page landed this many changes in the store. Awaited between pages, outside every
+   * transaction: the engine keeps the store's planner statistics by it (`store-statistics.ts`).
+   * Never throws into the pull.
+   */
+  onLanded?: (rows: number) => Promise<unknown>;
 }
 
 export interface CloudMirror {
@@ -988,6 +996,14 @@ function abortedByStop(err: unknown): boolean {
     cur = (cur as { cause?: unknown }).cause;
   }
   return false;
+}
+
+/** A page left between two of its turns because the mirror was asked to stop: its cursor has not moved. */
+class PageCut extends Error {
+  constructor() {
+    super("the mirror was asked to stop between two turns of a page; the page is asked for again");
+    this.name = "AbortError";
+  }
 }
 
 /**
@@ -2400,11 +2416,6 @@ async function applyDelete(
 }
 
 /**
- * Apply one `/sync` page in ONE transaction, emitting a local change-log row per applied entity.
- * `gen`, when present, is the bootstrap generation this page belongs to: every upsert marks the row
- * it touched so the trailing sweep can tell survivors from phantoms.
- */
-/**
  * THE SEARCH DOCUMENTS OF THE LETTERS A PAGE STORED, in the page's own transaction. A Postgres
  * store finds a letter by its document alone (mail 0200 took the columns that read a letter
  * without one), and no pass builds documents on a mirror, so the mirror writes each letter's with
@@ -2421,6 +2432,68 @@ async function writeSearchDocuments(
   }
 }
 
+type PageStep = { ch: SyncChange; remove: boolean };
+
+/** Keep a letter and its placement in the Ohbox in the same store transaction. */
+async function groupPageLetters(db: LocalDb, accountId: string, steps: PageStep[]): Promise<PageStep[][]> {
+  const messagesById = new Map<string, PageStep>();
+  const stateDeletes = new Set<string>();
+  for (const step of steps) {
+    const { ch, remove } = step;
+    if (ch.type === "message") {
+      const earlier = messagesById.get(ch.id);
+      // Keep all dependents between a message upsert and its later tombstone.
+      if (earlier && earlier.remove !== remove) return [steps];
+      if (!earlier) messagesById.set(ch.id, step);
+    } else if (ch.type === "message_state" && remove) {
+      stateDeletes.add(ch.id);
+    }
+  }
+  if (messagesById.size === 0) return steps.map((step) => [step]);
+
+  // The wire names a state tombstone by row ID. It has no message ID in its payload.
+  const deletedStateOwners = new Map<string, string>();
+  const stateIds = [...stateDeletes];
+  for (let i = 0; i < stateIds.length; i += DETACHED_BATCH_MAX) {
+    const rows = await db.select({ id: messageStates.id, messageId: messageStates.messageId })
+      .from(messageStates).where(and(
+        eq(messageStates.accountId, accountId),
+        inArray(messageStates.id, stateIds.slice(i, i + DETACHED_BATCH_MAX)),
+      ));
+    for (const row of rows) deletedStateOwners.set(row.id, row.messageId);
+  }
+  for (const { ch, remove } of steps) {
+    if (ch.type !== "message_state" || remove || !stateDeletes.has(ch.id)) continue;
+    const state = ch.entity as MessageStateDTO | undefined;
+    if (!state) continue;
+    const previousOwner = deletedStateOwners.get(ch.id);
+    if (previousOwner && previousOwner !== state.messageId) return [steps];
+    deletedStateOwners.set(ch.id, state.messageId);
+  }
+
+  const groups = new Map<PageStep, PageStep[]>();
+  for (const step of steps) {
+    const { ch, remove } = step;
+    const messageId = ch.type === "message" ? ch.id
+      : ch.type === "message_state" ? (remove ? deletedStateOwners.get(ch.id) : (ch.entity as MessageStateDTO | undefined)?.messageId)
+        : undefined;
+    const anchor = (messageId ? messagesById.get(messageId) : undefined) ?? step;
+    const group = groups.get(anchor);
+    if (group) group.push(step);
+    else groups.set(anchor, [step]);
+  }
+  // Put each group at the message's position. Its own steps retain parent-first upserts and
+  // child-first deletes. Other entities keep their original order.
+  return steps.flatMap((step) => {
+    const group = groups.get(step);
+    return group ? [group] : [];
+  });
+}
+
+/**
+ * Apply one `/sync` page in store turns, recording each applied entity with its store write.
+ * `gen` marks touched rows so the bootstrap sweep can tell survivors from phantoms.
+ */
 async function applyPage(
   db: LocalDb,
   world: LocalWorld,
@@ -2444,6 +2517,10 @@ async function applyPage(
    * this function rather than a second one.
    */
   quarantine?: QuarantineSink | null,
+  /** How long one turn may hold the store; see {@link STORE_TURN_MS}. */
+  turnMs: number = STORE_TURN_MS,
+  /** Asked between turns: true leaves the page there ({@link PageCut}), for a quit to wait a turn. */
+  leave?: () => boolean,
 ): Promise<number> {
   const changes: SyncChange[] = [
     ...resp.changes.creates, ...resp.changes.updates, ...resp.changes.moves, ...resp.changes.deletes,
@@ -2468,12 +2545,30 @@ async function applyPage(
   const supersededInPage = (ch: SyncChange): boolean =>
     (latestSeq.get(`${ch.type}:${ch.id}`) ?? ch.seq) > ch.seq;
 
-  const landed = await db.transaction(async (tx) => {
-    /* ONE TRANSACTION, ITS CPU WORK IN TURNS (`loop-hold.ts`): the page commits whole or not at
-       all, and no stretch of it holds this process's event loop past the budget. */
+  /* Every create in APPLY_ORDER, then every delete in reverse. */
+  const steps: PageStep[] = [];
+  for (const type of APPLY_ORDER) {
+    for (const ch of nonDeletes) if (ch.type === type) steps.push({ ch, remove: false });
+  }
+  for (const type of [...APPLY_ORDER].reverse()) {
+    for (const ch of deletes) if (ch.type === type && !supersededInPage(ch)) steps.push({ ch, remove: true });
+  }
+  /* A mailbox erasure and the savepoint retry both keep the original whole-page order. */
+  const whole = quarantine != null || changes.some((c) => c.type === "mailbox" && c.op === "delete");
+  const groups = whole ? [steps] : await groupPageLetters(db, world.accountId, steps);
+  const orderedSteps = groups.flatMap((group) =>
+    group.map((step, index) => ({ ...step, startsGroup: index === 0 })),
+  );
+  const movesFolders = changes.some((c) => c.type === "folder");
+  let at = 0;
+  const turn = async (tx: Tx): Promise<number> => {
+    /* ONE TURN OF THE PAGE, ITS CPU WORK IN TURNS OF THE LOOP (`loop-hold.ts`). A turn commits
+       whole or not at all. The page's cursor moves only after its last turn, so a page cut by a
+       fault or a quit is asked for again and its upserts land a second time on the same rows. */
     const hold = loopHold();
+    const began = performance.now();
     let applied = 0;
-    /** The messages this page changed upstream — the bodies it re-owes; see the sweep below. */
+    /** The messages this turn changed upstream — the bodies it re-owes; see the sweep below. */
     const touchedMessages: string[] = [];
     const record = async (t: Tx, type: EntityType, id: string, op: ChangeOp, move?: SyncChange["move"]): Promise<void> => {
       await recordChange(t, {
@@ -2539,20 +2634,14 @@ async function applyPage(
       }
     };
 
-    for (const type of APPLY_ORDER) {
-      for (const ch of nonDeletes) {
-        if (ch.type !== type) continue;
-        await hold();
-        await guarded((t) => upsertOne(t, ch), ch);
-      }
-    }
-    for (const type of [...APPLY_ORDER].reverse()) {
-      for (const ch of deletes) {
-        if (ch.type !== type) continue;
-        if (supersededInPage(ch)) continue;
-        await hold();
-        await guarded((t) => deleteOne(t, ch), ch);
-      }
+    let folders = false;
+    // Finish the whole group even if its first write spends the budget.
+    for (let taken = 0; at < orderedSteps.length; at++, taken++) {
+      if (taken > 0 && orderedSteps[at]!.startsGroup && performance.now() - began >= turnMs) break;
+      const { ch, remove } = orderedSteps[at]!;
+      await hold();
+      await guarded(remove ? (t) => deleteOne(t, ch) : (t) => upsertOne(t, ch), ch);
+      folders ||= ch.type === "folder";
     }
     /* A MESSAGE THAT CHANGED UPSTREAM RE-OWES A REFILLABLE HUSK OF ITS BODY. The hosted side
        refills a `junk_filed`/`expunged`/`storage_cap` husk on its own and records THAT message
@@ -2562,7 +2651,7 @@ async function applyPage(
        marks the body owed, and the same pull's body pass fetches it. A husk whose message did not
        change is never re-asked, and a `too_large` one is not refillable ({@link
        REFILLABLE_WITHHELD}) so its row stands. Chunked for the reason the detached batch is —
-       PGlite's bind-parameter cap. */
+       PGlite's bind-parameter cap. With the letters of its own turn, as their documents are. */
     for (let i = 0; i < touchedMessages.length; i += DETACHED_BATCH_MAX) {
       await hold();
       await tx.delete(messageBodies).where(and(
@@ -2573,14 +2662,21 @@ async function applyPage(
     await writeSearchDocuments(tx, world, touchedMessages, hold);
     // A page that moved the folder inventory also settles the local flag it is read behind —
     // same transaction, so the local /sync can never see rows the flag disowns or vice versa.
-    if (changes.some((c) => c.type === "folder")) {
+    // In the turn that moved it, and in the page's last turn as the whole page always did.
+    if (folders || (movesFolders && at >= orderedSteps.length)) {
       await reconcileLocalFoldersFlag(tx, dialect(db), world, now);
     }
     await loopTurn();
     return applied;
-  });
-  // The commit is a stretch of its own: what follows it (the marks' fsync, the cursor) waits a turn.
-  await loopTurn();
+  };
+  let landed = 0;
+  do {
+    landed += await db.transaction(turn);
+    // The commit is a stretch of its own: what follows it (the next turn, the marks' fsync, the
+    // cursor) waits a turn of the loop, and a reader waiting for the store takes its place here.
+    await loopTurn();
+    if (at < orderedSteps.length && leave?.() === true) throw new PageCut();
+  } while (at < orderedSteps.length);
   return landed;
 }
 
@@ -2766,6 +2862,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
   let calendarRetryAt: number | null = null;
   let calendarPagesLeft = 0;
   const pageLimit = cfg.pageLimit ?? DEFAULT_PAGE_LIMIT;
+  const storeTurnMs = cfg.storeTurnMs ?? STORE_TURN_MS;
   const cursor = readCursor(cfg.cursorPath);
   /** The bootstrap generation's on-disk marks, beside the cursor. See {@link BootstrapGen}. */
   const genPath = genPathFor(cfg.cursorPath);
@@ -2778,6 +2875,8 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
    * been asked to leave does not come back, it is replaced by the next launch's.
    */
   let aborted = false;
+  /** Asked between a page's turns: a stop leaves the page there, and the next launch asks for it again. */
+  const leaving = (): boolean => aborted;
   let timer: ReturnType<typeof setTimeout> | null = null;
   /** Optimistic: a mirror is assumed reachable until a pull proves otherwise. */
   let reachable = true;
@@ -3189,7 +3288,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
         throw await refusal(res, `the hosted /sync answered HTTP ${res.status} to the rules-first pass`);
       }
       const body = (await res.json()) as SyncResponse;
-      applied += await applyPage(cfg.db, cfg.world, body, now(), gen, knownMailboxes);
+      applied += await applyPage(cfg.db, cfg.world, body, now(), gen, knownMailboxes, undefined, null, storeTurnMs, leaving);
       gen?.flush();
       reachable = true;
       since = body.cursor;
@@ -3280,7 +3379,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     if (body.changes.deletes.some((d) => d.type === "mailbox")) cfg.onMailboxErased?.();
     let applied: number;
     try {
-      applied = await applyPage(cfg.db, cfg.world, body, now(), gen, knownMailboxes, appliedKeys);
+      applied = await applyPage(cfg.db, cfg.world, body, now(), gen, knownMailboxes, appliedKeys, null, storeTurnMs, leaving);
     } catch (err) {
       /* A ROW-LEVEL REFUSAL MUST NOT WEDGE THE MIRROR. An integrity error (23503 and kin) is
          deterministic: the retry-with-backoff above this replays the identical page for ever while
@@ -3321,6 +3420,9 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
     // AFTER the commit: the generation's marks land BEFORE either cursor moves past the page they
     // describe — the ordering {@link BootstrapGen.flush} rests on.
     gen?.flush();
+    if (applied > 0) {
+      try { await cfg.onLanded?.(applied); } catch { /* upkeep is a courtesy; the pull goes on */ }
+    }
     return applied;
   };
 
@@ -3452,7 +3554,7 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
         }
         const body = (await res.json()) as SyncResponse;
         const landed = new Set<string>();
-        await applyPage(cfg.db, cfg.world, body, now(), null, knownMailboxes, landed);
+        await applyPage(cfg.db, cfg.world, body, now(), null, knownMailboxes, landed, null, storeTurnMs, leaving);
         for (const ch of [...body.changes.creates, ...body.changes.updates, ...body.changes.moves, ...body.changes.deletes]) {
           const key = `${ch.type}:${ch.id}`;
           if (!landed.has(key)) continue;
@@ -3788,7 +3890,13 @@ export function createCloudMirror(cfg: CloudMirrorConfig): CloudMirror {
       }
       // The pre-scan, the apply and the marks flush are {@link landPage}'s — the window's pages
       // go through the identical sequence, which is what keeps the two phases one mirror.
-      applied += await landPage(body, sweep ?? calendarSweep);
+      try {
+        applied += await landPage(body, sweep ?? calendarSweep);
+      } catch (err) {
+        // A page left between its turns is the stop between pages, one page early.
+        if (aborted && err instanceof PageCut) return { applied, sweep: null, cut: true };
+        throw err;
+      }
       // AFTER the commit and the flush: a crash before this line re-applies the page next launch,
       // which converges, and the marks are already on disk ahead of the cursor that names them.
       cursor.sync = body.cursor;
