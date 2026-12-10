@@ -21,6 +21,26 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.11] — 2026-12-10
+
+### See only pending mail changes that need attention
+
+Routine read updates and short retries stay quiet. The sidebar shows what needs reviewing when a change fails or has been waiting unusually long while you’re online.
+
+Changes whose targets are gone clear automatically. Matching failures appear together, and you can discard the whole list at once.
+
+### The pull arrow turns while the desktop app catches up on mail
+
+The sidebar and Mailboxes settings stay quiet while the desktop copy catches up.
+
+### The desktop app stays usable while a large Cloud account catches up
+
+On a large ohmail Cloud account the desktop app could show an empty Ohbox and keep changes waiting while it caught up, even after a restart. Catch-up is now faster on large local copies, and smaller batches let the window keep responding. When the Cloud sends a letter and its parking state together, the app saves them together so an interrupted batch cannot put that letter back in the Ohbox. Quitting during catch-up can stop between batches.
+
+### Exchange mail history imports faster
+
+During large Exchange imports, older mail outside the screening window no longer waits for AI filing suggestions. An import can pick up its pace when the account's other mailboxes are quiet.
+
 ## [2.1.10] — 2026-12-10
 
 ### Calendar confirms your reply to a repeating Google invitation
@@ -23073,7 +23093,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.10...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.11...HEAD
+[2.1.11]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.11
 [2.1.10]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.10
 [2.1.9]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.9
 [2.1.8]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.8

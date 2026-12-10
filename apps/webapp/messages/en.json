@@ -4325,6 +4325,13 @@
     "unreachable": "Can't reach the mail server.",
     "pullUnreachable": "Can't reach the mail server, so nothing new could be checked.",
     "unsavedCount": "{count, plural, one {# change could not be saved} other {# changes could not be saved}}",
+    "unsavedDiscardAll": "Discard all",
+    "unsavedGroupReason": "{count, number} changes met the same problem. {reason}",
+    "unsavedMoveForbidden": "You cannot move mail to this folder.",
+    "unsavedReview": "Review changes",
+    "unsavedReviewMore": "{count, plural, one {One other change needs review.} other {# other changes need review.}}",
+    "unsavedOneFailed": "{kind, select, move {A message could not be moved.} message_delete {A message could not be deleted.} mail_send {A message could not be sent.} draft_save {A draft could not be saved.} draft_discard {A draft could not be discarded.} rule_create {A rule could not be saved.} rule_update {A rule could not be saved.} rule_delete {A rule could not be deleted.} screener_decide {A Screener decision could not be saved.} tag_assign {A tag change could not be saved.} tag_create {A tag change could not be saved.} tag_rename {A tag change could not be saved.} tag_recolor {A tag change could not be saved.} tag_delete {A tag change could not be saved.} folder_create {A folder change could not be saved.} folder_rename {A folder change could not be saved.} folder_delete {A folder change could not be saved.} triage_set {A change to a message’s follow-up could not be saved.} draft_schedule_cancel {A scheduled send could not be cancelled.} draft_accept {A draft change could not be saved.} draft_resolve {A draft change could not be saved.} other {One of your changes could not be saved.}}",
+    "unsavedOneWaiting": "{kind, select, move {A message is still waiting to be moved.} message_delete {A message is still waiting to be deleted.} mail_send {A message is still waiting to be sent.} draft_save {A draft is still waiting to be saved.} draft_discard {A draft is still waiting to be discarded.} rule_create {A rule is still waiting to be saved.} rule_update {A rule is still waiting to be saved.} rule_delete {A rule is still waiting to be deleted.} screener_decide {A Screener decision is still waiting to be saved.} tag_assign {A tag change is still waiting to be saved.} tag_create {A tag change is still waiting to be saved.} tag_rename {A tag change is still waiting to be saved.} tag_recolor {A tag change is still waiting to be saved.} tag_delete {A tag change is still waiting to be saved.} folder_create {A folder change is still waiting to be saved.} folder_rename {A folder change is still waiting to be saved.} folder_delete {A folder change is still waiting to be saved.} triage_set {A change to a message’s follow-up is still waiting to be saved.} draft_schedule_cancel {A scheduled send is still waiting to be cancelled.} draft_accept {A draft change is still waiting to be saved.} draft_resolve {A draft change is still waiting to be saved.} other {One of your changes is still waiting to be saved.}}",
     "unsavedShow": "Show",
     "unsavedHide": "Hide",
     "unsavedRetry": "Try again",
@@ -5945,6 +5952,7 @@
     "phoneStateMailboxFull": "Not syncing — your mailbox on that mail server is full, and ohmail needs a little room there to organize it. Free up space in your provider's webmail or another mail app; ohmail starts again on its own.",
     "phoneStateMetaFolderFull": "Not syncing — the ohmail/_meta folder on that server holds more messages than ohmail can read. Move mail that was filed into it to another folder and leave the messages ohmail wrote (their subject starts with \"ohmail\"). ohmail starts again on its own.",
     "phoneStateMetaUndeletable": "Not syncing — the mail server will not let ohmail remove its own messages from ohmail/_meta. Give that folder delete permission, or ask your provider. ohmail starts again on its own.",
+    "phoneStateOrganizerFoldersUnavailable": "Mail keeps syncing. Filing and shared organizer settings are paused because your mail server does not allow the folders ohmail needs.",
     "pinChanged": "This computer’s identity has changed since you paired with it, so ohmail stopped rather than trusting it. If you reinstalled ohmail on that computer or restored it from a backup, open Settings › Devices there and pair this phone again with a fresh code. If you did not, something on your network is answering for it.",
     "serverSettingsHostHeld": "{0} organizes this mailbox on that server. Nothing on this phone changed.",
     "serverSettingsHostHeldUnnamed": "Another install organizes this mailbox on that server. Nothing on this phone changed.",
@@ -6364,8 +6372,7 @@
       },
       "behind": {
         "title": "Catching up",
-        "asOf": "As of {time, date, ::HHmm}, catching up",
-        "desktopCopy": "The desktop app is catching up on mail."
+        "asOf": "As of {time, date, ::HHmm}, catching up"
       },
       "serviceUpdating": {
         "title": "ohmail is updating",

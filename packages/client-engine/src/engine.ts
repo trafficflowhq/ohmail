@@ -35,7 +35,7 @@ export {
 } from "./engine/mutation-views.js";
 export {
   type AbandonedMutation, joinableStandingSend, NO_WAITING, OUTBOX_ABANDONED_TYPE, OUTBOX_ENTRY_VERSION,
-  OUTBOX_TYPE, PRESS_AGE_KINDS, type QueuedChange, targetOf, type WaitingSend,
+  OUTBOX_ATTENTION_DELAY_MS, OUTBOX_TYPE, PRESS_AGE_KINDS, type QueuedChange, quietOutboxChange, targetOf, type WaitingSend,
 } from "./engine/outbox-record.js";
 export {
   BODIES_IDS_MAX, DEFAULT_STORE_POLICY, errorClassOf, type FetchBodiesFn, type FetchMessageOutcome,

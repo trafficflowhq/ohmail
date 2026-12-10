@@ -751,6 +751,7 @@ export {
   type AbandonedMutation,
   // A verb waiting on the queue as the strip lists it — `OhmailEngine.queuedDiscards`.
   type QueuedChange,
+  OUTBOX_ATTENTION_DELAY_MS, quietOutboxChange,
   // A send that waits to go, as Drafts lists it — `OhmailEngine.waitingSends`.
   type WaitingSend,
   NO_WAITING,
@@ -1155,3 +1156,5 @@ export { FILING_REFUSAL_REASONS, filingRefusalReason } from "./filing-reasons.js
 export { IMPORT_FLOOR_MAX_MS, importFloorInWindow } from "./import-floor.js";
 // One row per conversation in the Screener: the fold over the waiting rows and what a row's decision moves.
 export { conversationKey, foldConversations, rowDecisions } from "./screener-conversations.js";
+
+export { isMissingOutboxTarget } from "./adapters/refusal-shape.js";

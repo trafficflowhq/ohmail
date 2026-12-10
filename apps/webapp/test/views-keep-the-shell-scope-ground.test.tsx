@@ -13,6 +13,8 @@ import { NextIntlClientProvider } from "next-intl";
 import {
   MemoryMirrorStore, OhmailEngine, mutationEffects, type MirrorStore, type SyncChange,
 } from "@ohmail/client-engine";
+import { useMailState } from "@ohmail/app-logic/mail-state";
+import type { MailState } from "@ohmail/app-logic/mail-state/mail-state";
 import { forgetOpenVerdict, markOpenVerdict } from "@ohmail/app-logic/session/access-window";
 import { namesOwner, resetStorageOwnerForTest, setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import messages from "../messages/en.json";
@@ -112,17 +114,24 @@ afterEach(async () => {
 });
 
 describe("the mail state asks the access window for the scope its host handed", () => {
-  const behind = (messages as unknown as { frame: { connection: { behind: { title: string; asOf: string } } } })
-    .frame.connection.behind;
-  /* The catalogue's own words around the time of the dated sentence. */
-  const [before, after] = behind.asOf.split(/\{[^}]*\}/) as [string, string];
-  /* The copy on screen last finished a sync three days ago, as the host's copy-age read says it. */
   const asOf = new Date(Date.now() - 3 * 86_400_000).toISOString();
-  const staleCopy = { mirrorFreshness: async () => ({ state: "stale" as const, asOf }) };
-  /** What the frame's notices say of a copy that is catching up: with its date, or without. */
-  const catchingUp = (el: HTMLElement): string[] =>
-    [...el.querySelectorAll<HTMLElement>('[role="status"]')].map((n) => (n.textContent ?? "").trim())
-      .filter((said) => said.includes(behind.title) || (said.includes(before) && said.includes(after)));
+  async function readCopy(scope: string): Promise<MailState> {
+    let reading: MailState | undefined;
+    await shellIn(scope, {
+      mirrorFreshness: async () => ({ state: "stale" as const, asOf }),
+      stageNotice: function useCopyReading() {
+        const { state } = useMailState();
+        React.useEffect(() => { reading = state; }, [state]);
+        return [];
+      },
+    });
+    await waitFor(
+      () => reading?.key === "stale" || reading?.key === "catchingUp",
+      "the desktop copy's catch-up state",
+      5000,
+    );
+    return reading!;
+  }
 
   /* The service said open for B over a stored refusal a moment ago, and the storage owner has come to name B. */
   beforeEach(() => {
@@ -132,16 +141,11 @@ describe("the mail state asks the access window for the scope its host handed", 
   afterEach(() => { forgetOpenVerdict(); });
 
   it("another account's reopening withholds no date of the copy this shell shows", async () => {
-    const el = await shellIn(A, staleCopy);
-    await waitFor(() => catchingUp(el).length > 0, "the catching-up notice", 5000);
-    expect(catchingUp(el).join(" | "), "B's reopening withheld the date of A's copy").toContain(before);
+    expect(await readCopy(A)).toMatchObject({ key: "stale", asOf });
   }, 30_000);
 
   it("CONTROL: the reopening of the account its host named withholds the date from before it", async () => {
-    const el = await shellIn(B, staleCopy);
-    await waitFor(() => catchingUp(el).length > 0, "the catching-up notice", 5000);
-    expect(catchingUp(el).join(" | ")).not.toContain(before);
-    expect(catchingUp(el).join(" | ")).toContain(behind.title);
+    expect(await readCopy(B)).toMatchObject({ key: "catchingUp", asOf: null });
   }, 30_000);
 });
 

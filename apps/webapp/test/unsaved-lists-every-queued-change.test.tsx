@@ -73,9 +73,7 @@ describe("the Unsaved changes panel over the queue", () => {
       queued("d2", "draft_discard", { code: "timeout", message: "no answer within 75000 ms", status: null }),
       queued("d3", "draft_discard", { code: "offline_read_only", message: "the session could not be renewed", status: 503 }),
     ])).toEqual([
-      [S.unsavedKindDraftDiscard, S.unsavedQueuedWhy],
-      [S.unsavedKindDraftDiscard, S.unsavedQueuedWhy],
-      [S.unsavedKindDraftDiscard, S.unsavedQueuedWhy],
+      [S.unsavedKindDraftDiscard, words("sync.unsavedGroupReason", { count: 3, reason: S.unsavedQueuedWhy })],
     ]);
   });
 

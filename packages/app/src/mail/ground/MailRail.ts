@@ -97,7 +97,13 @@ export function useMailRailFoot(): RailFootModel {
   const hasPalette = host.features.overs.palette !== NONE;
   /* The ground's one binding (`PullMount`): the foot, its key and the places' pulls are one flight. */
   const binding = useContext(PullContext) ?? NO_PULL;
-  const syncing = usePullSyncActivity(binding.available);
+  const engineSyncing = usePullSyncActivity(binding.available);
+  const { state, freshness } = useMailState();
+  const desktopCatchUp =
+    host.reads.copyAge !== NONE &&
+    freshness.state === "stale" &&
+    (state.key === "stale" || state.key === "catchingUp");
+  const syncing = engineSyncing || desktopCatchUp;
   /* Its key, as the shipped shell bound it: listed always, resting where pulling is not offered or one is out. */
   const keys = useText("shortcuts");
   useKeyBindings(

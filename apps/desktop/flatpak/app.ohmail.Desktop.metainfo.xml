@@ -78,6 +78,16 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.11" date="2026-12-10">
+      <description>
+        <ul>
+          <li>See only pending mail changes that need attention</li>
+          <li>The pull arrow turns while the desktop app catches up on mail</li>
+          <li>The desktop app stays usable while a large Cloud account catches up</li>
+          <li>Exchange mail history imports faster</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.10" date="2026-12-10">
       <description>
         <ul>
@@ -170,13 +180,6 @@
           <li>Sent blind recipients work with new and upgraded phone databases</li>
           <li>Announce a sealed message as read-only</li>
           <li>Mailbox setup keeps your place and shows what comes next</li>
-          <li>New IMAP mailboxes import history without long pauses</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.6" date="2026-12-09">
-      <description>
-        <ul>
           <li>New IMAP mailboxes import history without long pauses</li>
         </ul>
       </description>

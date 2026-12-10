@@ -68,6 +68,7 @@ import { answerCloudProbe, CLOUD_PROBE_ROUTE } from "./cloud-probe.js";
 import { ATTACHMENT_FILE_ROUTE, relayAttachmentToFile } from "./attachment-file.js";
 import { isPersonRequest } from "./attention.js";
 import { forWindow } from "./store-lanes.js";
+import { createStatisticsUpkeep } from "./store-statistics.js";
 /* Re-exported so the probe's existing importers keep one address for it. */
 export { describeProbeFailure, probeCloudDoor, probeCloudServer, PROBE_DEADLINE_MS } from "./cloud-probe.js";
 import type { Diagnostic } from "./log.js";
@@ -918,6 +919,9 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
   config.onPhase?.("preparing");
   try {
     const db = opened.db;
+    /* The planner statistics as the copy takes mail in: PGlite has no autovacuum, and a foreign-key
+       check planned on the empty store reads every letter of the account for each one it files. */
+    const statisticsUpkeep = createStatisticsUpkeep(() => opened.analyzeSearchIfStale());
     const tWorld = Date.now();
     const world = await ensureLocalWorld(db, {
       address: config.address,
@@ -1240,6 +1244,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
         /* The new mirror's first window has landed: the 1.0 mirror set aside for it is done with,
            and the next start removes it. */
         onFirstWindow: () => markProven(config.dataDir, "refill"),
+        onLanded: (rows) => statisticsUpkeep.noteIngested(rows),
         cursorPath: join(config.dataDir, "cloud-cursor.json"),
         ...(log ? { log } : {}),
         now,

@@ -1059,6 +1059,7 @@ export const DEFAULT_FETCH_RAW_MAX_BYTES = 8 * 1024 * 1024;
 interface InternalCreate {
   folder: string; uidValidity: bigint; uid: number; raw: Buffer; seen: boolean; messageId: string | null; rfc822Size?: number;
   internalDate?: Date;
+  exchangeHistory?: true;
   /** Refused on size: `raw` is the header block alone — see {@link Change.oversizeBytes}. */
   oversizeBytes?: number;
   /** The server's BODYSTRUCTURE from the same FETCH as `raw` — see {@link Change.structure}. */
@@ -5740,6 +5741,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     let scanFailure: Error | undefined;
     // The pass still holds one shared budget across all folders.
     const exchangeTargetMs = this.exchangeHistoryTarget(asked?.exchangeHistoryTargetMs);
+    const exchangeSliceMs = this.exchangeHistoryTarget(asked?.exchangeHistorySliceMs) ?? exchangeTargetMs;
     const messageCap = this.opts.maxBatchMessages
       ?? (exchangeTargetMs !== undefined ? policy?.candidates : undefined) ?? DEFAULT_SYNC_BATCH_MAX_MESSAGES;
     const budget = {
@@ -6059,7 +6061,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const providerHistory = meteredHistory && !historyPaused;
         if (providerHistory && policy && this.turn) {
           this.turn.history = true;
-          this.historyDeadline = this.historyTurnStarted + (exchangeTargetMs ?? HISTORY_TURN_MS);
+          this.historyDeadline = this.historyTurnStarted + (exchangeSliceMs ?? HISTORY_TURN_MS);
           this.historyBodyUids = policy.bodyUids;
         }
         let throughUid = historyDone || historyPaused ? fromUid - 1
@@ -6333,6 +6335,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         this.chargeHistoryMIME = false;
         if (genericHistory && capped.fetched.length > 0) {
           this.accountHistoricalImport(capped.fetched.reduce((sum, row) => sum + row.raw.length, 0));
+        }
+        if (exchangeBackfill) {
+          for (const row of capped.fetched) row.exchangeHistory = true;
         }
         if (arrivalBatch) {
           capped.fetched.unshift(...arrivalBatch.fetched);
@@ -6873,6 +6878,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         // The server's receive time, for the pipeline's screening cutoff. Only on pure creates:
         // a correlated MOVE is the user filing an existing message and never reaches the gate.
         ...(c.internalDate ? { internalDate: c.internalDate } : {}),
+        ...(c.exchangeHistory ? { exchangeHistory: true } : {}),
         ...(sentFolder !== null && c.folder === sentFolder ? { ownAuthored: true } : {}),
         // Passive presence, stamped by the only component that knows. `Change.passive` is on
         // `ownAuthored`'s precedent: the pipeline cannot derive it, because "is this one of the
