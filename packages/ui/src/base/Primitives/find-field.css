@@ -21,6 +21,11 @@
     cursor: text;
   }
 
+  .oh-findfield[data-size="m"] {
+    min-height: var(--h-m);
+    height: var(--h-m);
+  }
+
   .oh-findfield:focus-within {
     --oh-findfield-ring: var(--oh-ring-focus);
   }

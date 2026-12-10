@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 import { Button } from "../Primitives/Button.js";
+import { ITEM, firstStop, repairMenuFocus, menuKeys } from "./menu-keys.js";
 import "./menu.css";
 import {
   clearMenuReport,
@@ -19,8 +20,8 @@ import {
   type Point,
 } from "./menu-place.js";
 import { cssRect } from "../ui-zoom.js";
-import { closeTopmost, useOverlayEscape } from "./overlay-escape.js";
-import { cycleTab, useOverlayFocus } from "./overlay-focus.js";
+import { useOverlayEscape } from "./overlay-escape.js";
+import { useOverlayFocus } from "./overlay-focus.js";
 import { POPOVER_REPORT, popoverHost, portalRenderer } from "./portal-renderer.js";
 import "./overlay.css";
 
@@ -55,6 +56,8 @@ export interface MenuProps {
    * it out and holds a `MenuGroup` for each, so that each group is said by its own title.
    */
   title?: string;
+  titleHint?: string;
+  toolbarMenu?: boolean;
   aside?: string;
   /** Open upwards; align its right edge to the anchor's; twice as wide. */
   up?: boolean;
@@ -86,8 +89,6 @@ export interface MenuProps {
   children: ReactNode;
 }
 
-const ITEM = '[role^="menuitem"]:not(:disabled)';
-
 /**
  * A box that cuts what is drawn inside it, a fixed overlay too (the rail's places fade at their edges by a mask): a
  * menu that comes out of something in it stands in the window's overlay layer instead.
@@ -97,80 +98,6 @@ export const MENUS_LEAVE = "[data-menus-leave]";
 /** Whether a menu out of this control must stand over the window, whatever its caller asked. */
 const leavesItsBox = (opener: Element | null | undefined): boolean =>
   typeof Element !== "undefined" && opener instanceof Element && opener.closest(MENUS_LEAVE) !== null;
-const visible = (el: HTMLElement) => getComputedStyle(el).display !== "none";
-const menuItems = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(ITEM)];
-const firstStop = (el: HTMLElement) =>
-  menuItems(el).find(visible) ?? [...el.querySelectorAll<HTMLElement>("button:not(:disabled)")].find(visible);
-
-function focusMenuRow(box: HTMLElement, row: HTMLElement | undefined): void {
-  if (!row) return;
-  row.focus({ preventScroll: true });
-  const pane = cssRect(box);
-  const item = cssRect(row);
-  const scale = pane.height / box.offsetHeight;
-  if (!scale) return;
-  const top = (item.top - pane.top) / scale - box.clientTop;
-  const bottom = top + row.offsetHeight;
-  if (top < 0) box.scrollTop += top;
-  else if (bottom > box.clientHeight) box.scrollTop += bottom - box.clientHeight;
-}
-
-function moveMenuFocus(box: HTMLElement, key: string): void {
-  const items = menuItems(box).filter(visible);
-  const at = items.indexOf(box.ownerDocument.activeElement as HTMLElement);
-  const move = key === "ArrowDown" ? 1 : -1;
-  const to =
-    key === "Home" ? 0 : key === "End" ? items.length - 1 : (at + move + items.length) % items.length;
-  focusMenuRow(box, items[to]);
-}
-
-function repairMenuFocus(box: HTMLElement, held: HTMLElement, onClose: () => void): void {
-  const { activeElement, body, documentElement } = box.ownerDocument;
-  if (activeElement && activeElement !== held && activeElement !== body && activeElement !== documentElement)
-    return;
-  const items = menuItems(box);
-  const at = items.indexOf(held);
-  if (at >= 0 && visible(held)) return;
-  const next = items.slice(at + 1).find(visible) ?? items.slice(0, Math.max(0, at)).reverse().find(visible);
-  if (next) focusMenuRow(box, next);
-  else onClose();
-}
-
-function claimKey(e: KeyboardEvent<HTMLDivElement>): void {
-  e.preventDefault();
-  e.stopPropagation();
-  e.nativeEvent.stopImmediatePropagation();
-}
-
-function menuKeys(
-  e: KeyboardEvent<HTMLDivElement>,
-  dialog: boolean,
-  onClose: MenuProps["onClose"],
-  onKey: MenuProps["onKey"],
-): void {
-  const el = e.currentTarget;
-  if (dialog || onKey) e.stopPropagation();
-  if (onKey?.(e)) return;
-  if (e.key === "Escape") {
-    claimKey(e);
-    closeTopmost();
-  } else if (e.key === "Tab") {
-    if (dialog) cycleTab(e, el);
-    else onClose();
-  } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") {
-    if (e.target instanceof HTMLInputElement && (e.target.type === "date" || e.target.type === "time")) {
-      e.stopPropagation();
-      return;
-    }
-    moveMenuFocus(el, e.key);
-    claimKey(e);
-  } else if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
-    // Keep typing local without blocking the default action of an input inside the menu.
-    e.stopPropagation();
-    e.nativeEvent.stopImmediatePropagation();
-  }
-}
-
 function MenuVeil({ dim, onClose }: { dim: boolean; onClose: () => void }) {
   return (
     <div
@@ -258,7 +185,11 @@ export function Menu(props: MenuProps) {
   };
 
   const drawn = (
-    <div className="oh-over" data-popover={portal ? "" : undefined}>
+    <div
+      className="oh-over"
+      data-toolbar-menu={props.toolbarMenu ? "" : undefined}
+      data-popover={portal ? "" : undefined}
+    >
       <MenuVeil dim={!anchor} onClose={onClose} />
       <div
         ref={box}
@@ -275,7 +206,7 @@ export function Menu(props: MenuProps) {
         data-sheet={anchor ? undefined : ""}
         onFocusCapture={rememberItem}
         onBlurCapture={releaseItem}
-        onKeyDown={(e) => menuKeys(e, dialog, onClose, onKey)}
+        onKeyDown={(e) => menuKeys(e, dialog, onClose, onKey, props.toolbarMenu)}
       >
         {full && closeWhenFull ? (
           <div className="oh-menu-close" ref={closeBar}>
@@ -283,7 +214,7 @@ export function Menu(props: MenuProps) {
           </div>
         ) : null}
         {title ? (
-          <h4 className="oh-text oh-menu-title">
+          <h4 className="oh-text oh-menu-title" title={props.titleHint}>
             {title}
             {aside ? <small className="oh-menu-aside">{aside}</small> : null}
           </h4>
@@ -298,7 +229,19 @@ export function Menu(props: MenuProps) {
 }
 
 function useMenuPosition(
-  { open, portal, avoidReport, anchor, up, upFrom, belowFrom, right, fit, closeWhenFull }: MenuProps,
+  {
+    open,
+    portal,
+    avoidReport,
+    anchor,
+    up,
+    upFrom,
+    belowFrom,
+    right,
+    fit,
+    closeWhenFull,
+    toolbarMenu,
+  }: MenuProps,
   box: RefObject<HTMLDivElement | null>,
   closeBar: RefObject<HTMLDivElement | null>,
   setFull: (full: boolean) => void,
@@ -314,6 +257,17 @@ function useMenuPosition(
     const report = portal || avoidReport ? el.ownerDocument.querySelector(POPOVER_REPORT) : null;
     const position = () => {
       const room = cssRect(stage);
+      /* On the phone a toolbar's menu stands at the bar's full width, over the bar, whichever control opened it. */
+      const bar =
+        toolbarMenu && upFrom && el.ownerDocument.documentElement.dataset.device === "phone"
+          ? cssRect(upFrom)
+          : null;
+      if (bar) {
+        const wide = `${Math.min(bar.width, room.width - EDGE * 2)}px`;
+        el.style.width = wide;
+        el.style.minWidth = wide;
+        el.style.maxWidth = wide;
+      }
       const height =
         fit || closeWhenFull || avoidReport
           ? Math.max(el.offsetHeight, el.scrollHeight + el.offsetHeight - el.clientHeight)
@@ -337,9 +291,9 @@ function useMenuPosition(
         x !== undefined && y !== undefined
           ? { x: x - room.left, y: y - room.top }
           : r && {
-              left: r.left - room.left,
+              left: (bar ?? r).left - room.left,
               top: (upFrom ? cssRect(upFrom).top : r.top) - room.top,
-              right: r.right - room.left,
+              right: (bar ?? r).right - room.left,
               bottom: (belowFrom ? cssRect(belowFrom).bottom : r.bottom) - room.top,
             };
       if (!at) return;
@@ -370,6 +324,7 @@ function useMenuPosition(
     open,
     portal,
     avoidReport,
+    toolbarMenu,
     x,
     y,
     from,

@@ -28,6 +28,7 @@
       "deleteKey": "Move to Trash"
     },
     "verb": {
+      "laterGroup": "Later, Park, Resurface",
       "reply": "Reply",
       "replyToLatest": "Reply to the latest message",
       "replyAll": "Reply all",

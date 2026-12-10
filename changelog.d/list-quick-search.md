@@ -1,0 +1,3 @@
+### Search inside every list
+
+Every mail list (Ohbox, News, Receipts, Answer Later, Parked, Resurface and the Screener) has its own search field under its title. Typing narrows the list on the spot, matching the sender, everyone in the conversation, addresses, subject and preview, and on Receipts the amount. Enter adds matches from the rest of your mail under Elsewhere; Enter again opens Search with the same words, and its back button or Esc returns you to the list where you left it. The / key now goes to the field of the open list. On a phone the Search button leaves the bar at the bottom, and Search stays under More.

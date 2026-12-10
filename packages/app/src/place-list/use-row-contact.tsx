@@ -10,7 +10,8 @@ import { useText } from "../text/index.js";
 export function useRowContact() {
   const [person, show, close] = useOpenCard();
   const t = useText("message");
-  const reader = useContext(FrameContext)?.api.host.features.reader;
+  const host = useContext(FrameContext)?.api.host;
+  const reader = host?.features.reader;
   const own = useOwnAddresses();
   const screen = (m: EngineMessage) => {
     const { address, name } = m.from;
@@ -18,7 +19,7 @@ export function useRowContact() {
       !address ||
       !reader ||
       reader === NONE ||
-      !reader.Screening ||
+      (!reader.Screening && host?.features.places.screener === NONE) ||
       own.some((mine) => mine.toLowerCase() === address.toLowerCase())
     )
       return undefined;

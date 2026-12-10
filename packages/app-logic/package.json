@@ -298,6 +298,18 @@
       "node": "./dist/lists/held-window.js",
       "default": "./src/lists/held-window.ts"
     },
+    "./lists/quick-elsewhere": {
+      "types": "./src/lists/quick-elsewhere.ts",
+      "ohmail-source": "./src/lists/quick-elsewhere.ts",
+      "node": "./dist/lists/quick-elsewhere.js",
+      "default": "./src/lists/quick-elsewhere.ts"
+    },
+    "./lists/quick-find": {
+      "types": "./src/lists/quick-find.ts",
+      "ohmail-source": "./src/lists/quick-find.ts",
+      "node": "./dist/lists/quick-find.js",
+      "default": "./src/lists/quick-find.ts"
+    },
     "./lists/list-window": {
       "types": "./src/lists/list-window.ts",
       "ohmail-source": "./src/lists/list-window.ts",

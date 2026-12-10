@@ -6,11 +6,12 @@ import { cssPoint, cssRect } from "../../base/ui-zoom.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import "./row.css";
 import { SelectionCircle, SelectionMark, type CircleSelection } from "./SelectionCircle.js";
+import { RowVerbs } from "./RowVerbs.js";
 import { RowFirst, type RowNameAction } from "./row-first.js";
 import { RowSecond } from "./row-second.js";
 import { RowPlaceFace, type RowPlace } from "./row-place.js";
 import { useKeysFollowStop } from "./row-stop.js";
-import { rowSwipe, type RowSwipe } from "./row-swipe.js";
+import { rowSwipe, SwipeActions, type RowSwipe } from "./row-swipe.js";
 import { RowTickMark, type RowTick } from "./row-tick.js";
 
 export type { RowPlace } from "./row-place.js";
@@ -131,6 +132,8 @@ export interface RowProps {
   leaving?: "rail" | "fade";
   /** The verb a row offers while the pointer or the keys are on it: Done. */
   quick?: { label: string; icon: IconName; onPress?: () => void };
+  /** Where else the sender's mail could go, beside the quick verb: one press each, named with its keys. */
+  places?: readonly RowPlaceVerb[];
   /** A button of its own that always stands: Discard, Cancel send. */
   own?: { label: string; icon?: IconName; onPress?: () => void };
   /** Where a waiting sender's mail would go, at the end of the last line: accepted by one press, or chosen. */
@@ -159,8 +162,6 @@ export interface RowProps {
   messageId?: string;
 }
 
-const stop = (event: { stopPropagation(): void }) => event.stopPropagation();
-
 function rowContextMenu(onMenu: RowProps["onMenu"]) {
   const menu = onMenu
     ? (event: MouseEvent<HTMLDivElement>) => {
@@ -180,6 +181,14 @@ function rowContextMenu(onMenu: RowProps["onMenu"]) {
   return { menu, openKeyMenu };
 }
 
+/** A place a row's sender can be sent to from the row: its sign, its name ("News · s r"), its press. */
+export interface RowPlaceVerb {
+  readonly id: string;
+  readonly label: string;
+  readonly icon: IconName;
+  onPress(): void;
+}
+
 /** One conversation: who, what about, how far read. */
 export function Row(props: RowProps) {
   const { subject, preview, unread, open, picked, entry, quick, own, leaving, onOpen, onContact, onMenu } =
@@ -188,12 +197,12 @@ export function Row(props: RowProps) {
   const { listing, mark, place, selection, tick } = props;
   const el = useKeysFollowStop(listing?.stop);
   const circle = props.people[0] ? selection : undefined;
-  const slotted = Boolean(props.swipe || quick || own || place || circle);
+  const slotted = Boolean(props.swipe || quick || props.places?.length || own || place || circle);
   /* WebKitGTK does not expose aria-description; a description a hidden node carries, it does. */
   const saidId = useId();
   const said = listing?.spoken ? saidId : undefined;
   /* A row whose ticks were taken takes no press. */
-  const press = tick?.settled ? undefined : onOpen;
+  const press = props.swipe?.tray?.open ? props.swipe.tray.close : tick?.settled ? undefined : onOpen;
   /* A section of Settings is named by its section alone; what line two says is its description. */
   const section = entry && !listing;
   const hasSecond = !section || subject !== "" || Boolean(preview) || Boolean(place);
@@ -201,6 +210,11 @@ export function Row(props: RowProps) {
 
   const { menu, openKeyMenu } = rowContextMenu(onMenu);
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (props.swipe?.tray?.open && ["Escape", "Enter", " "].includes(event.key)) {
+      event.preventDefault();
+      props.swipe.tray.close();
+      return;
+    }
     if (onMenu && isContextMenuKey(event)) {
       openKeyMenu(event);
       return;
@@ -279,16 +293,18 @@ export function Row(props: RowProps) {
   return (
     <div
       className="oh-row-slot"
+      data-swipe-slot={props.swipe?.tray ? "" : undefined}
       data-index={props.swipe ? mark?.index : undefined}
       data-leaving={leaving}
       inert={leaving !== undefined}
       onContextMenu={menu}
       onKeyDown={openKeyMenu}
     >
+      {props.swipe?.tray && <SwipeActions swipe={props.swipe} />}
       {swipe.back}
       {row}
       {circle ? <SelectionCircle selection={circle} picked={picked} style={swipe.style} /> : null}
-      <RowVerbs quick={quick} own={own} travel={swipe.style} />
+      <RowVerbs quick={quick} places={props.places} own={own} travel={swipe.style} />
       {place ? <RowBeside {...props} place={place} travel={swipe.style} /> : null}
     </div>
   );
@@ -358,43 +374,5 @@ function OwnRoom({ own }: { own: NonNullable<RowProps["own"]> }) {
       {own.icon ? <Icon name={own.icon} size={16} /> : null}
       <span data-label={own.label} />
     </span>
-  );
-}
-
-/** The row's verbs, beside it: the quick one, and its own button, which travels with a pulled row. */
-function RowVerbs({ quick, own, travel }: Pick<RowProps, "quick" | "own"> & { travel?: CSSProperties }) {
-  return (
-    <>
-      {quick ? (
-        <span className="oh-row-quick">
-          <button
-            type="button"
-            className="oh-control oh-row-verb"
-            onClick={(event) => (stop(event), quick.onPress?.())}
-            onKeyDown={(event) => {
-              if (!isContextMenuKey(event)) stop(event);
-            }}
-          >
-            <Icon name={quick.icon} size={16} />
-            <span>{quick.label}</span>
-          </button>
-        </span>
-      ) : null}
-      {own ? (
-        <button
-          type="button"
-          className="oh-control oh-row-verb"
-          data-own=""
-          style={travel}
-          onClick={(event) => (stop(event), own.onPress?.())}
-          onKeyDown={(event) => {
-            if (!isContextMenuKey(event)) stop(event);
-          }}
-        >
-          {own.icon ? <Icon name={own.icon} size={16} /> : null}
-          <span>{own.label}</span>
-        </button>
-      ) : null}
-    </>
   );
 }

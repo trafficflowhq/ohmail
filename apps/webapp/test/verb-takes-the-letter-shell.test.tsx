@@ -123,14 +123,14 @@ const openRow = async (host: HTMLElement): Promise<void> => {
  * A verb on the open letter's action panel, by the name the new reader's panel gives it (`barVerb` of the seated
  * Ohbox's finders): today's bar found it by its class (`abar-later`, `abar-aside`, `abar-resurface`, ...).
  */
-const BAR_NAMES: Readonly<Record<string, string>> = {
-  "abar-later": "Later", "abar-aside": "Park", "abar-resurface": "Resurface", "abar-done": "Done", "abar-move": "Move",
-};
-const bar = (host: HTMLElement, cls: string): HTMLElement => {
-  const b = barVerb(host, BAR_NAMES[cls] ?? cls);
-  expect(b, `the bar's ${cls}`).toBeTruthy();
-  return b!;
-};
+async function pressLaterItem(host: HTMLElement, word: string) {
+  const group = barVerb(host, "Later, Park, Resurface");
+  expect(group).toBeTruthy();
+  await click(group!);
+  const choice = menuItem(word);
+  expect(choice).toBeTruthy();
+  await click(choice!);
+}
 /**
  * The focused panel: the letter of the open conversation the address names (`#/ohbox/m/<id>`), as
  * `conversation-bar-acts-on-the-opened-panel` reads the ringed panel at the seated Ohbox; a single letter rings none.
@@ -188,21 +188,21 @@ describe("an answered conversation's row in the shipped shell", () => {
     // The grouped row opens the whole conversation under its own address.
     expect(window.location.hash).toBe("#/ohbox/t/a1");
     expect(lettersShown(host)).toEqual(["a1", "x2"]);
-    await click(bar(host, "abar-later"));
+    await pressLaterItem(host, "Later");
     expect(sortedPosts()).toEqual([["a1", "reply_later"], ["x2", "reply_later"]]);
   }, 60_000);
 
   it("opened, the bar's Park parks the letter and our reply", async () => {
     const host = await mount(answered());
     await openRow(host);
-    await click(bar(host, "abar-aside"));
+    await pressLaterItem(host, "Park");
     expect(sortedPosts()).toEqual([["a1", "set_aside"], ["x2", "set_aside"]]);
   }, 60_000);
 
   it("opened, the bar's Resurface Tomorrow takes the row", async () => {
     const host = await mount(answered());
     await openRow(host);
-    await click(bar(host, "abar-resurface"));
+    await pressLaterItem(host, "Resurface");
     /* The new reader's Resurface opens its menu of days (an item a day, its time beside it). */
     const tomorrow = menuItem(en.ohbox.resurfaceTomorrow);
     expect(tomorrow, "the strip's Tomorrow").toBeTruthy();
@@ -227,9 +227,7 @@ describe("an answered conversation's row in the shipped shell", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 390 });
     const host = await mount(answered());
     await openRow(host);
-    const later = barVerb(document, "Later");
-    expect(later, "the sheet's Later").toBeTruthy();
-    await click(later!);
+    await pressLaterItem(host, "Later");
     expect(sortedPosts()).toEqual([["a1", "reply_later"], ["x2", "reply_later"]]);
   }, 60_000);
 
@@ -419,7 +417,7 @@ describe("Park on a conversation's row parks the row", () => {
   it("opened, the bar's Park parks both Ohbox members", async () => {
     const host = await mount(conversation());
     await openRow(host);
-    await click(bar(host, "abar-aside"));
+    await pressLaterItem(host, "Park");
     expect(sorted()).toEqual([["a1", "set_aside"], ["b2", "set_aside"]]);
   }, 60_000);
 
@@ -785,7 +783,7 @@ describe("Answer later, Parked and Resurface hold a conversation as one row", ()
     return done!;
   };
   const strip = async (host: HTMLElement, label: string): Promise<void> => {
-    await click(bar(host, "abar-resurface"));
+    await pressLaterItem(host, "Resurface");
     /* The new reader's Resurface opens its menu of days. */
     const b = menuItem(label);
     expect(b, `the strip's ${label}`).toBeTruthy();

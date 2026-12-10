@@ -3211,7 +3211,12 @@ const TABLE = {
    */
   connectSuperseded: "a newer connection attempt took over.",
 
-  screeningFor: (sender: string) => `Mail from ${sender} goes to`,
+  screeningFor: (sender: string) => screenerLabels.screening.screeningFor.replace("{sender}", () => sender),
+  laterGroup: "Later, Park, Resurface",
+  closeRouteGroup: screenerLabels.screening.closeGroup,
+  senderGoesTo: (sender: string) => screenerLabels.screening.goesTo.replace("{sender}", () => sender),
+  senderRouteReport: (sender: string, place: string) =>
+    screenerLabels.screening.routeReport.replace("{place}", () => place).replace("{sender}", () => sender),
   unsavedSendAlreadyWent: "This message had already been sent. It was not sent again.",
   unsavedRetry: "Try again",
   unsavedDiscard: "Discard",

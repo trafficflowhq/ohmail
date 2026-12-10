@@ -14,6 +14,7 @@ export interface PanelVerb {
    * messages as read" beside "Mark read"): what a screen reader says and the pointer's hint reads. Left out: `label`.
    */
   name?: string;
+  tooltip?: string;
   icon?: IconName;
   /** The key that runs it, as it is printed: in the pointer's hint, and on the verb where key hints are shown. */
   keyHint?: string;
@@ -38,6 +39,13 @@ export interface PanelVerb {
   /** A toggle: whether it holds. */
   pressed?: boolean;
   dialog?: { readonly id: string; readonly open: boolean };
+  /** It opens a menu of its own, upward: a caret after its word, turned while the menu stands. */
+  opens?: "menu";
+  /** Its menu stands open. */
+  expanded?: boolean;
+  closeLabel?: string;
+  /** Its sign in a circle, its word said and not drawn: the place (`fill`), the Later group (`outline`). */
+  circle?: "fill" | "outline";
   disabled?: boolean;
   /** The reason shown in the pointer hint for a disabled verb. */
   disabledHint?: string;
@@ -88,6 +96,7 @@ export interface ActionPanelProps {
     behind: boolean;
     apart?: boolean;
     expanded?: boolean;
+    closeLabel?: string;
     onPress?: (at: HTMLElement, event: MouseEvent<HTMLButtonElement>) => void;
   };
   /** Key hints are switched on. */
@@ -167,13 +176,14 @@ export function ActionPanel({ label, items, more, keysShown, folded, short, onFo
             data-behind={more.behind ? "" : undefined}
             data-apart={segment || more.apart ? "" : undefined}
             hidden={!more.behind && !anyFolded}
-            aria-label={more.label}
+            aria-label={more.closeLabel ?? more.label}
+            data-close={more.closeLabel ? "" : undefined}
             title={more.label}
             aria-haspopup="menu"
             aria-expanded={more.expanded ?? false}
             onClick={(event) => more.onPress?.(event.currentTarget, event)}
           >
-            <Icon name="more" size={20} />
+            <Icon name={more.closeLabel ? "x" : "more"} size={20} />
           </button>
         ) : null}
       </div>
@@ -207,12 +217,14 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
       data-hot-icon={verb.hotIcon ? "" : undefined}
       data-short={short ? "" : undefined}
       hidden={folded}
-      aria-label={verb.name ?? verb.label}
+      aria-label={verb.closeLabel ?? verb.name ?? verb.label}
+      data-close={verb.closeLabel ? "" : undefined}
       aria-keyshortcuts={verb.shortcut}
       data-shortcut-hint={verb.shortcut && !verb.shortcutWhileWriting ? verb.keyHint : undefined}
       data-shortcut-send={verb.shortcutWhileWriting ? "" : undefined}
       title={
         verb.disabledHint ??
+        verb.tooltip ??
         (verb.refused !== undefined && !verb.disabled
           ? verb.refused
           : verb.keyHint
@@ -220,8 +232,11 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
             : (verb.name ?? verb.label))
       }
       aria-pressed={verb.pressed}
-      aria-haspopup={verb.dialog ? "dialog" : undefined}
-      aria-expanded={verb.dialog?.open}
+      aria-haspopup={verb.dialog ? "dialog" : verb.opens}
+      aria-expanded={verb.dialog?.open ?? (verb.opens ? verb.expanded === true : undefined)}
+      data-opens={verb.opens}
+      data-open={verb.expanded ? "" : undefined}
+      data-circle={verb.circle}
       aria-controls={verb.dialog?.open ? verb.dialog.id : undefined}
       disabled={verb.disabled}
       aria-disabled={(verb.resting || verb.refused !== undefined) && !verb.disabled ? true : undefined}
@@ -231,7 +246,13 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
         verb.onPress?.(event.currentTarget);
       }}
     >
-      {verb.icon ? <Icon name={verb.icon} size={20} /> : null}
+      {verb.icon && verb.circle ? (
+        <span className="oh-actionpanel-circle">
+          <Icon name={verb.closeLabel ? "x" : verb.icon} size={18} />
+        </span>
+      ) : verb.icon ? (
+        <Icon name={verb.icon} size={20} />
+      ) : null}
       <span
         className="oh-actionpanel-label"
         data-wide={verb.widest ? "" : undefined}
@@ -253,6 +274,11 @@ function Verb({ verb, apart, keysShown, folded, short }: VerbProps) {
           </i>
         ) : null}
       </span>
+      {verb.opens ? (
+        <span className="oh-actionpanel-caret" aria-hidden="true">
+          <Icon name="down" size={16} />
+        </span>
+      ) : null}
       {verb.keyHint ? (
         <KeyHint shown={keysShown} unsaid>
           {verb.keyHint}

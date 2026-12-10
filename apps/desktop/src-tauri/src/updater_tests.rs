@@ -1719,7 +1719,8 @@ fn a_line_another_thread_writes_inside_the_window_is_not_this_cases() {
         wrote.recv().unwrap();
     });
     assert_eq!(lines.len(), 1, "a neighbour's line read as this case's: {lines:?}");
-    assert!(lines[0].contains("own.json"), "{}", lines[0]);
+    assert!(lines[0].contains("updater_check"), "{}", lines[0]);
+    assert!(lines[0].contains("0.16.2"), "{}", lines[0]);
 }
 
 fn as_json(line: &str) -> serde_json::Value {

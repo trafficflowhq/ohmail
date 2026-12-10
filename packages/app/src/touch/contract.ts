@@ -17,6 +17,10 @@ export interface SideVerb {
 
 /** What each swipe direction lands on. A side left out does not move. */
 export interface RowSides {
+  readonly tray?: {
+    label: string;
+    choices: readonly { label: string; icon: IconName; press(at: HTMLElement): void }[];
+  };
   readonly right?: SideVerb;
   readonly left?: SideVerb;
 }
@@ -33,8 +37,8 @@ export interface ListTouchProps {
   readonly scroller: RefObject<HTMLElement | null>;
   /** No swipe starts while this holds (a selection stands). Read at the claim. */
   readonly off?: boolean;
-  /** A stream has previews with sideways scrolling instead of row swipe actions. */
-  readonly rowSwipe?: boolean;
+  /** Stream headings can swipe while their preview bodies retain horizontal scrolling. */
+  readonly rowSwipe?: boolean | "headings";
   /** The list's pull, or none: then the layer has no pull and no room for one. */
   readonly pull: ListPull | None;
   /** The end of the run below the rows, the glass's inset (the Ohbox's); a list that ends on its own sheet says no. */

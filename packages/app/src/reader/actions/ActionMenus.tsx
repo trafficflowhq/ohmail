@@ -4,6 +4,8 @@ import { useScreenerAcknowledgements } from "@ohmail/app-logic/consent";
 import type { RefObject } from "react";
 import type { TagEntity } from "@ohmail/wire";
 import { Dialog, Menu, MenuItem, MenuRule } from "@ohmail/ui/base";
+import { PlaceMenu, type PlaceMenuModel } from "./PlaceMenu.js";
+import { LaterMenu } from "./LaterMenu.js";
 import { MovePicker } from "@ohmail/ui/mail";
 import type { useResurfaceTime } from "../../frame/room.js";
 import { TagPicker } from "../../tags/TagPicker.js";
@@ -22,7 +24,8 @@ function openScreening(root: HTMLElement | null, fallback?: () => void): void {
 }
 
 function menuAnchor(root: HTMLElement | null, which: PanelMenu): HTMLElement | null {
-  const target = which === "resurface" || which === "tag" || which === "move" ? which : null;
+  const target =
+    which === "resurface" || which === "tag" || which === "move" || which === "place" ? which : null;
   const own = target ? root?.querySelector<HTMLElement>(`[data-id="${target}"]:not([hidden])`) : null;
   return own ?? root?.querySelector<HTMLElement>("[data-more]") ?? null;
 }
@@ -34,6 +37,7 @@ export function useActionMenu(
   onScreenKey?: () => void,
 ) {
   const [menu, setMenu] = useState<OpenPanel>(null);
+  const [armed, setArmed] = useState(false);
   const anchor = useRef<HTMLElement | null>(null);
   const acknowledgements = useScreenerAcknowledgements();
   const trashAcknowledged = acknowledgements.has("moveToTrash");
@@ -47,16 +51,21 @@ export function useActionMenu(
     trash();
   };
   const toggle = (which: Exclude<OpenPanel, null>) => (at: HTMLElement) => {
+    setArmed(false);
     anchor.current = at;
     setMenu((open) => (open === which ? null : which));
   };
   const byKey = (which: PanelMenu) => {
     if (which === "cardDelete" && trashAcknowledged) return trash();
-    if (which === "screening") return openScreening(stop.current, onScreenKey);
+    /* s: where the pill has the place, its popover opens; s again there is the sender card. */
+    if (which === "screening" && stop.current?.querySelector('[data-id="place"]:not([hidden])'))
+      which = "place";
+    else if (which === "screening") return openScreening(stop.current, onScreenKey);
+    setArmed(which === "place");
     anchor.current = menuAnchor(stop.current, which);
     setMenu((open) => (open === which ? null : which));
   };
-  return { anchor, menu, setMenu, close, toggle, byKey, trash, confirmTrash, trashAcknowledged };
+  return { armed, anchor, menu, setMenu, close, toggle, byKey, trash, confirmTrash, trashAcknowledged };
 }
 
 const MORE_REPEAT_MS = 300;
@@ -96,6 +105,7 @@ export function useReaderMore(
 }
 
 interface ActionMenusProps {
+  armed: boolean;
   phone: boolean;
   words: ActionWords;
   anchor: RefObject<HTMLElement | null>;
@@ -111,9 +121,12 @@ interface ActionMenusProps {
   confirm: boolean;
   separate?: boolean;
   calendarAction?: { label: string; onPress: () => void };
+  /** The place's popover: where the sender's mail goes, the four places, and the sender card. */
+  place?: PlaceMenuModel;
 }
 
 export function ActionMenus({
+  armed,
   phone,
   anchor,
   words,
@@ -129,6 +142,7 @@ export function ActionMenus({
   confirm,
   separate = false,
   calendarAction,
+  place,
 }: ActionMenusProps) {
   const t = useText("reader");
   const tp = useText("place");
@@ -137,12 +151,23 @@ export function ActionMenus({
   const more = menu === "more" || menu === "cardDelete";
   const draft = separate ? null : verbs.draft;
   const folders = useConversationMovePicker(menu === "move" ? verbs.moving : null, close);
-  const actions = [
-    ...behind.filter((verb) => verb.id !== "read"),
-    ...behind.filter((verb) => verb.id === "read"),
-  ];
+  const actions =
+    place && phone
+      ? [...behind.filter((v) => v.id === "read"), ...behind.filter((v) => v.id !== "read")]
+      : [...behind.filter((verb) => verb.id !== "read"), ...behind.filter((verb) => verb.id === "read")];
   return (
     <>
+      {place ? (
+        <PlaceMenu armed={armed} place={place} open={menu === "place"} anchor={anchor} close={close} />
+      ) : null}
+      <LaterMenu
+        open={menu === "later"}
+        anchor={anchor}
+        close={close}
+        words={words}
+        verbs={verbs}
+        setMenu={setMenu}
+      />
       <ResurfaceMenu
         phone={phone}
         open={menu === "resurface"}
@@ -152,26 +177,7 @@ export function ActionMenus({
         stored={hour.stored}
         store={hour.store}
       />
-      {menu === "tag" && verbs.tag !== null ? (
-        <TagPicker
-          anchor={anchor}
-          tags={tags}
-          assigned={verbs.tagged}
-          onToggle={(id, assigned) => {
-            const tag = tags.find((tag) => tag.id === id);
-            if (tag) verbs.tag?.(id, tag.name, assigned);
-          }}
-          onCreate={
-            verbs.createTag === null
-              ? undefined
-              : (name) => {
-                  close();
-                  verbs.createTag?.(name);
-                }
-          }
-          onClose={close}
-        />
-      ) : null}
+      {menu === "tag" && verbs.tag !== null && <PanelTags {...{ anchor, verbs, tags, close }} />}
       <MovePicker
         avoidReport
         open={menu === "move"}
@@ -186,6 +192,11 @@ export function ActionMenus({
         })}
       />
       <Menu
+        toolbarMenu={Boolean(place)}
+        initialFocusOnTouch={Boolean(place)}
+        anchored={Boolean(place)}
+        upFrom={place ? (anchor.current?.closest(".oh-actionpanel-bar") ?? undefined) : undefined}
+        fit="beside"
         open={more}
         onClose={close}
         anchor={anchor}
@@ -206,17 +217,17 @@ export function ActionMenus({
         ))}
         {draft && actions.length > 0 ? <MenuRule /> : null}
         <DraftReplyItem draft={draft} close={close} words={words} />
-        {separate && behind.length > 0 ? <MenuRule /> : null}
+        {(separate || place) && behind.length > 0 ? <MenuRule /> : null}
         <MenuItem
           icon="trash"
-          keyHint={menu === "cardDelete" ? deleteKey?.chord.toUpperCase() : undefined}
-          shortcut={menu === "cardDelete" ? deleteKey?.chord : undefined}
+          keyHint={deleteKey?.chord ?? (place ? CARD_DELETE_KEY : undefined)}
+          shortcut={deleteKey?.chord ?? (place ? CARD_DELETE_KEY : undefined)}
           onPress={confirm ? () => setMenu("confirmDelete") : trash}
         >
           {words.delete}
         </MenuItem>
         {calendarAction ? <CalendarItem action={calendarAction} close={close} /> : null}
-        {menu === "more" ? shortcuts.item : null}
+        {menu === "more" && !place ? shortcuts.item : null}
       </Menu>
       {confirm ? (
         <Dialog
@@ -300,6 +311,8 @@ function BehindMore({
       {rule ? <MenuRule /> : null}
       <MenuItem
         icon={verb.icon}
+        keyHint={verb.keyHint ?? (verb.id === "tag" ? "t" : verb.id === "move" ? "m" : undefined)}
+        shortcut={verb.shortcut ?? (verb.id === "tag" ? "t" : verb.id === "move" ? "m" : undefined)}
         label={verb.name}
         disabled={verb.disabled}
         description={verb.disabledHint}
@@ -312,5 +325,33 @@ function BehindMore({
         {verb.label}
       </MenuItem>
     </>
+  );
+}
+
+function PanelTags({
+  anchor,
+  verbs,
+  tags,
+  close,
+}: Pick<ActionMenusProps, "anchor" | "verbs" | "tags" | "close">) {
+  return (
+    <TagPicker
+      anchor={anchor}
+      tags={tags}
+      assigned={verbs.tagged}
+      onToggle={(id, assigned) => {
+        const tag = tags.find((tag) => tag.id === id);
+        if (tag) verbs.tag?.(id, tag.name, assigned);
+      }}
+      onCreate={
+        verbs.createTag === null
+          ? undefined
+          : (name) => {
+              close();
+              verbs.createTag?.(name);
+            }
+      }
+      onClose={close}
+    />
   );
 }

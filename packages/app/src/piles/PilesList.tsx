@@ -1,3 +1,6 @@
+import { RowPlaceMenu } from "../reader/actions/RowPlaceMenu.js";
+import { useRowRoutes } from "../reader/contact/route-sender.js";
+import { useRowSwipe } from "../touch/index.js";
 import { MailRow } from "../place-list/MailRowMenu.js";
 /**
  * THE PILES' LIST: one view, Triage, three piles. The switch with its counts heads each (the rail keeps all three); Answer
@@ -13,6 +16,8 @@ import { ListHead, Rows } from "@ohmail/ui/mail";
 import type { PaneProps } from "../frame/contract.js";
 import { useFrame } from "../frame/index.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
+import { QuickElsewhere, QuickFind, QuickNone } from "../place-list/QuickFind.js";
+import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { useRowPeople } from "../place-list/people.js";
 import { useLocale, useText, type Text } from "../text/index.js";
 import { backStamp } from "./words.js";
@@ -47,8 +52,21 @@ function PileItem({
   const subject = m?.subject || row.entry.subtitle || row.entry.title;
   const open = m !== null && model.cursor === m.id;
   const pick = selection.rowProps(row.key);
+  const route = useRowRoutes(null)(selection.active ? null : m, m ? contact.screen(m) : undefined);
+  const read = useText("reader")("verb.markRead");
+  const swipe = useRowSwipe(
+    row.key,
+    route && m
+      ? {
+          ...route,
+          left: { label: read, icon: "read", press: () => model.verbs?.bulkVerbs.run("read", [m.id]) },
+        }
+      : {},
+  );
   return (
     <MailRow
+      places={route?.places}
+      swipe={route ? swipe : undefined}
       {...pick}
       {...(m ? contact.rowProps(m.from, m.id) : {})}
       who={name}
@@ -96,6 +114,7 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
   const selection = useRowSelection(model.rows.flatMap(({ key, message }) => (message ? [{ id: key }] : [])));
   const contact = useRowContact();
   const { cursor } = model;
+  const selected = model.rows.find((row) => row.key === cursor)?.message;
   const win = useListWindow({
     scrollerRef: scroller,
     count: model.rows.length,
@@ -134,6 +153,7 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
     { value: "parked", label: segment(tp("title"), model.counts.parked) },
     { value: "resurface", label: segment(tr("title"), model.counts.resurface) },
   ];
+  const quick = quickTerms(useQuickState(model.pile).words).length > 0;
   return (
     <ListColumn
       plan={plan}
@@ -155,18 +175,25 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
             </>
           }
           below={
-            <Seg
-              label={tl("switch.label")}
-              options={options}
-              value={model.pile}
-              onChange={(pile) => commands.go({ place: pile })}
-            />
+            <>
+              <Seg
+                label={tl("switch.label")}
+                options={options}
+                value={model.pile}
+                onChange={(pile) => commands.go({ place: pile })}
+              />
+              <QuickFind place={model.pile} matched={model.rows.length} phone={plan.device === "phone"} />
+            </>
           }
         />
       }
     >
       {model.mayState && model.rows.length === 0 ? (
-        <Empty label={t("empty")} />
+        quick ? (
+          <QuickNone place={model.pile} matched={0} />
+        ) : (
+          <Empty label={t("empty")} />
+        )
       ) : (
         <Rows label={t("title")} many>
           <div aria-hidden data-window-top="" style={{ height: win.padTop }} />
@@ -186,6 +213,10 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
           {win.padBottom > 0 ? <div aria-hidden style={{ height: win.padBottom }} /> : null}
         </Rows>
       )}
+      {!selection.active && selected ? (
+        <RowPlaceMenu key={selected.id} letter={selected} scroller={scroller} />
+      ) : null}
+      <QuickElsewhere place={model.pile} />
       {contact.card}
     </ListColumn>
   );

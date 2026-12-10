@@ -1704,7 +1704,21 @@
     "addressEmptyTo": "Nothing sent to {address}.",
     "addressRetry": "Try again",
     "addressOffline": "ohmail Cloud cannot be reached, so this is the mail on this computer.",
-    "addressKeyClose": "Leave this address"
+    "addressKeyClose": "Leave this address",
+    "backToOhbox": "Back to the Ohbox",
+    "backToNews": "Back to News",
+    "backToReceipts": "Back to Receipts",
+    "backToLater": "Back to Answer Later",
+    "backToParked": "Back to Parked",
+    "backToResurface": "Back to Resurface",
+    "backToScreener": "Back to the Screener",
+    "backLabelOhbox": "Ohbox",
+    "backLabelNews": "News",
+    "backLabelReceipts": "Receipts",
+    "backLabelLater": "Answer Later",
+    "backLabelParked": "Parked",
+    "backLabelResurface": "Resurface",
+    "backLabelScreener": "Screener"
   },
   "compose": {
     "title": "Compose",
@@ -2402,6 +2416,7 @@
       "deleteKey": "Move to Trash"
     },
     "verb": {
+      "laterGroup": "Later, Park, Resurface",
       "reply": "Reply",
       "replyToLatest": "Reply to the latest message",
       "replyAll": "Reply all",
@@ -4218,7 +4233,8 @@
     "deleteConfirm": "Confirm the delete",
     "deleteKey": "Move to Trash",
     "panelClose": "Close the open row",
-    "needsCursor": "Select a message first — ↑/↓ or click a row"
+    "needsCursor": "Select a message first — ↑/↓ or click a row",
+    "searchList": "Search this list"
   },
   "cursor": {
     "placed": "First message selected. Press again: {label}"
@@ -4587,7 +4603,17 @@
     "subjectConfirmAlready": "You already have this rule. Nothing will be written.",
     "subjectConfirmGo": "Make rule",
     "subjectTermPlaceholder": "invoice",
-    "subjectMatchCount": "Goes to · {hit} of {total} match"
+    "subjectMatchCount": "Goes to · {hit} of {total} match",
+    "closeGroup": "Close",
+    "routeUnsubscribe": "{sender} · Screened out + unsubscribe.",
+    "routeReport": "{sender} · {place}.",
+    "routeKey": "Send this sender to a place",
+    "goesTo": "{sender} goes to",
+    "goesToPlace": "{sender} goes to {place}",
+    "screeningFor": "Screening for {sender}",
+    "placeKeys": "Send this sender to a place",
+    "moveSenderTo": "Move sender to {place}",
+    "choosePlace": "Choose a place"
   },
   "reply": {
     "deletedElsewhere": "This reply's draft was deleted on another device. Anything you type now is kept as a new draft.",
@@ -5371,36 +5397,8 @@
     "engineStarting": "Starting…",
     "engineRestarting": "Restarting…",
     "engineStopped": "Stopped",
-    "engineFailed": "ohmail could not start.",
-    "selfHostProbeFailed": "ohmail could not check that server. Try again.",
-    "selfHostProbeNeedsSetup": "Open your server’s address in a browser and finish setup before signing in.",
-    "selfHostProbeManaged": "This is ohmail Cloud. Go back and choose ohmail Cloud.",
-    "selfHostProbeLocal": "On the other computer, open Settings → Devices and turn on access for your other devices. Then use the pairing code it shows.",
-    "installSignOutFailed": "ohmail could not finish signing out. Try again.",
-    "selfHostProbeAddress": "Check the server address and try again.",
-    "selfHostProbeRefused": "Nothing is answering at {address}. Check the address and port.",
-    "selfHostProbeWrongServer": "Something answered at {address}, but it is not an ohmail server.",
-    "selfHostProbeTrust": "This computer does not trust the certificate at {address}. Save the server’s root certificate as {file} at the location shown above, then open ohmail again.",
-    "selfHostProbeName": "The certificate is for another address. Use the address it was issued for.",
-    "selfHostProbeValidity": "The server’s certificate is not currently valid. Check the date and time on both computers.",
-    "gateShellUnavailable": "ohmail could not open the mailbox. Try again.",
-    "gateReload": "Reload the app to try again.",
-    "selfHostSignInCredentials": "Check your sign-in details and try again.",
-    "selfHostSignInCode": "The code was refused. Try the current code from your authenticator app.",
-    "selfHostSignInUnreachable": "The server could not be reached. Try again.",
-    "selfHostSignInAccount": "This app is set up for a different account.",
-    "selfHostSignInRateLimit": "There were too many sign-in attempts. Wait a few minutes and try again.",
-    "selfHostSignInLocked": "There were too many failed sign-in attempts. Wait fifteen minutes and try again.",
-    "selfHostSignInEnrollment": "Set up an authenticator in your browser, then sign in here.",
-    "selfHostSignInFailed": "Sign-in failed. Try again.",
-    "selfHostNoAddress": "Your server's address is missing.",
-    "selfHostInvalidAddress": "That does not look like a server address. Enter the address you use to open ohmail in your browser.",
-    "selfHostNoMailbox": "Your ohmail address on that server is missing.",
-    "selfHostInvalidMailbox": "That does not look like a mailbox address.",
-    "selfHostCouldNotUndo": "This computer is now set up for that address. Open this door again to give a different one.",
-    "selfHostConfigureFailed": "ohmail could not save the server settings. Try again.",
-    "selfHostStillStarting": "ohmail is still starting. Try again in a moment.",
-    "engineNoKey": "This {machine}'s keystore would not answer.",
+    "engineFailed": "Stopped and did not come back",
+    "engineNoKey": "This {machine}'s keystore would not answer",
     "engineNotConfigured": "No mailbox chosen",
     "engineUnknown": "Not in this build",
     "installChangingHead": "Sign-in",
@@ -7996,5 +7994,47 @@
     "refused": "This link has expired or was already used.",
     "refusedLine": "Ask for a new one.",
     "newLink": "Ask for a new link"
+  },
+  "quickFind": {
+    "label": {
+      "ohbox": "Search the Ohbox",
+      "news": "Search News",
+      "receipts": "Search Receipts",
+      "later": "Search Answer Later",
+      "parked": "Search Parked",
+      "resurface": "Search Resurface",
+      "screener": "Search the Screener"
+    },
+    "none": {
+      "ohbox": "Nothing in the Ohbox matches “{q}”.",
+      "news": "Nothing in News matches “{q}”.",
+      "receipts": "Nothing in Receipts matches “{q}”.",
+      "later": "Nothing in Answer Later matches “{q}”.",
+      "parked": "Nothing in Parked matches “{q}”.",
+      "resurface": "Nothing in Resurface matches “{q}”.",
+      "screener": "Nothing in the Screener matches “{q}”."
+    },
+    "said": {
+      "ohbox": "{count} in the Ohbox",
+      "news": "{count} in News",
+      "receipts": "{count} in Receipts",
+      "later": "{count} in Answer Later",
+      "parked": "{count} in Parked",
+      "resurface": "{count} in Resurface",
+      "screener": "{count} in the Screener"
+    },
+    "saidWide": {
+      "ohbox": "{count} in the Ohbox, {elsewhere} elsewhere",
+      "news": "{count} in News, {elsewhere} elsewhere",
+      "receipts": "{count} in Receipts, {elsewhere} elsewhere",
+      "later": "{count} in Answer Later, {elsewhere} elsewhere",
+      "parked": "{count} in Parked, {elsewhere} elsewhere",
+      "resurface": "{count} in Resurface, {elsewhere} elsewhere",
+      "screener": "{count} in the Screener, {elsewhere} elsewhere"
+    },
+    "clear": "Clear",
+    "all": "Search all mail for “{q}”",
+    "filters": "Search with filters",
+    "elsewhere": "Elsewhere"
   }
 }

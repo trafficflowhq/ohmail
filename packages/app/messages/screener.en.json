@@ -699,6 +699,16 @@
     "subjectConfirmAlready": "You already have this rule. Nothing will be written.",
     "subjectConfirmGo": "Make rule",
     "subjectTermPlaceholder": "invoice",
-    "subjectMatchCount": "Goes to · {hit} of {total} match"
+    "subjectMatchCount": "Goes to · {hit} of {total} match",
+    "closeGroup": "Close",
+    "routeUnsubscribe": "{sender} · Screened out + unsubscribe.",
+    "routeReport": "{sender} · {place}.",
+    "routeKey": "Send this sender to a place",
+    "goesTo": "{sender} goes to",
+    "goesToPlace": "{sender} goes to {place}",
+    "screeningFor": "Screening for {sender}",
+    "placeKeys": "Send this sender to a place",
+    "moveSenderTo": "Move sender to {place}",
+    "choosePlace": "Choose a place"
   }
 }

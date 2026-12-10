@@ -107,6 +107,8 @@ export interface SearchListInput {
   readonly dismissPreview?: () => void;
   /** Escape's second press: back to where Search was opened; `none` stops at clearing the box. */
   readonly onExit: (() => void) | "none";
+  /** Opened from a list's own field: Escape goes straight back there, words and all. */
+  readonly straightBack?: boolean;
   /** The box, where the caret is put back. */
   readonly boxRef: RefObject<HTMLInputElement | null>;
   /** The list's scroller, which the window over the store's slots reads. */

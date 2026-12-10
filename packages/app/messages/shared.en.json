@@ -9,5 +9,47 @@
   },
   "relativeTime": {
     "justNow": "just now"
+  },
+  "quickFind": {
+    "label": {
+      "ohbox": "Search the Ohbox",
+      "news": "Search News",
+      "receipts": "Search Receipts",
+      "later": "Search Answer Later",
+      "parked": "Search Parked",
+      "resurface": "Search Resurface",
+      "screener": "Search the Screener"
+    },
+    "none": {
+      "ohbox": "Nothing in the Ohbox matches “{q}”.",
+      "news": "Nothing in News matches “{q}”.",
+      "receipts": "Nothing in Receipts matches “{q}”.",
+      "later": "Nothing in Answer Later matches “{q}”.",
+      "parked": "Nothing in Parked matches “{q}”.",
+      "resurface": "Nothing in Resurface matches “{q}”.",
+      "screener": "Nothing in the Screener matches “{q}”."
+    },
+    "said": {
+      "ohbox": "{count} in the Ohbox",
+      "news": "{count} in News",
+      "receipts": "{count} in Receipts",
+      "later": "{count} in Answer Later",
+      "parked": "{count} in Parked",
+      "resurface": "{count} in Resurface",
+      "screener": "{count} in the Screener"
+    },
+    "saidWide": {
+      "ohbox": "{count} in the Ohbox, {elsewhere} elsewhere",
+      "news": "{count} in News, {elsewhere} elsewhere",
+      "receipts": "{count} in Receipts, {elsewhere} elsewhere",
+      "later": "{count} in Answer Later, {elsewhere} elsewhere",
+      "parked": "{count} in Parked, {elsewhere} elsewhere",
+      "resurface": "{count} in Resurface, {elsewhere} elsewhere",
+      "screener": "{count} in the Screener, {elsewhere} elsewhere"
+    },
+    "clear": "Clear",
+    "all": "Search all mail for “{q}”",
+    "filters": "Search with filters",
+    "elsewhere": "Elsewhere"
   }
 }

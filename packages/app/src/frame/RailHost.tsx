@@ -346,15 +346,20 @@ export function DockRail({
           expanded,
           drawer: true,
           /* More stands for every place the dock does not show: it is current where the app stands on one. */
-          current: here !== "search" && here !== "write" && !shown.some((s) => s.id === here),
+          current: (here !== "search" || !upright) && here !== "write" && !shown.some((s) => s.id === here),
           onPress: () => commands.rail(true),
         }}
-        search={{
-          label: t("dock.search"),
-          current: route.place === "search",
-          keyHint: search?.keyHint ?? boundSearch?.chord,
-          onPress: () => commands.go({ place: "search" }),
-        }}
+        /* At the foot every list has its own field: Search stays under More. */
+        search={
+          upright
+            ? {
+                label: t("dock.search"),
+                current: route.place === "search",
+                keyHint: search?.keyHint ?? boundSearch?.chord,
+                onPress: () => commands.go({ place: "search" }),
+              }
+            : undefined
+        }
         write={{
           label: t("dock.write"),
           keyHint: model?.write?.keyHint ?? boundWrite?.chord,

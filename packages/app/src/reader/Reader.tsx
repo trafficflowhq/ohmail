@@ -229,6 +229,7 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
             onScreenKey={view.canScreen ? view.screenByKey : undefined}
             screeningDialog={view.screeningDialog}
             onCalendar={calendarAction}
+            sender={view.canScreen && route.place !== "screener" && route.place !== "drafts" ? opened : null}
           />
         }
         jump={threaded && <WayToLatest walk={walk} index={latest} newestFirst={newestFirst} />}

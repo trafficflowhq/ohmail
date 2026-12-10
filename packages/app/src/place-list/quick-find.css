@@ -1,0 +1,58 @@
+/* A list's own field in its head, and the rest of the mail under its rows. Placement; the looks are the kit's. */
+.pl-quick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+  padding-top: var(--s1);
+}
+.pl-quick-on {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-width: 0;
+  padding: 0 var(--s3);
+  min-height: var(--h-s);
+  border: 0;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: var(--ink2);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.pl-quick-on:hover {
+  color: var(--ink);
+}
+.pl-quick-on-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-quick-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.pl-quick-elsewhere {
+  animation: pl-quick-rise var(--d-in) var(--e-out) both;
+}
+@keyframes pl-quick-rise {
+  from {
+    opacity: 0;
+    transform: var(--x-in);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-quick-elsewhere {
+    animation: none;
+  }
+}
+::highlight(oh-quick) {
+  background-color: var(--wash);
+  color: inherit;
+}

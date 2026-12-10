@@ -565,6 +565,10 @@ document.documentElement.setAttribute("data-theme", look.scheme);
 /* The mirror the reader reads: every letter of the list, and the members of its conversations. */
 const MIRRORED = new Map<string, EngineMessage>();
 for (const m of [hostwerk, ...NEW, ...EARLIER, ...[...CONVERSED.values()].flat()]) MIRRORED.set(m.id, m);
+if (q.has("routeAll") && open) {
+  const current = MIRRORED.get(open);
+  if (current) MIRRORED.set(open, { ...current, cc: [EARLIER[0]!.from] });
+}
 /* The account's tags, as the reading head names them. */
 const TAG_ROWS = Object.fromEntries(
   Object.entries(TAGS).map(([id, tag]) => [`tag:${id}`, { id, name: tag.name, hue: tag.hue }]),
@@ -623,6 +627,9 @@ const { host } = fakeHost({
   scope: "mila",
   places: {
     ohbox,
+    ...(q.has("routeSender")
+      ? { screener: { ...ohbox, id: "screener" as const, body: "screener" as const } }
+      : {}),
     history: {
       id: "history",
       body: "history",
@@ -686,7 +693,12 @@ const { host } = fakeHost({
       organizerRole: "organizer",
     },
   ],
-  window: fakeWindow({ ...room, posture: "flat", reducedMotion: q.get("motion") !== "full" }),
+  window: fakeWindow({
+    ...room,
+    ...(q.has("routeSender") ? { width: innerWidth, height: innerHeight } : {}),
+    posture: "flat",
+    reducedMotion: q.get("motion") !== "full",
+  }),
   address,
   appearance: fakeAppearance(look),
 });

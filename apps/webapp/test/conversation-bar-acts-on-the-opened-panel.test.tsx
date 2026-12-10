@@ -106,14 +106,12 @@ const deletesOf = (id: string): number =>
 const triagesOf = (id: string): number =>
   wire().filter((w) => w.method === "POST" && w.url.includes(`/messages/${id}/triage`)).length;
 
-/**
- * The bar's Delete, as a person presses it: More, Delete. At the seated Ohbox More's Delete moves the letter to
- * Trash at once into its Undo window, with no ask of its own (declared: the Undo window is the confirm); the
- * window then passes, as after today's ask.
- */
+/** Confirm the first move to Trash, then let its Undo window pass. */
 const pressBarDelete = async (host: HTMLElement): Promise<void> => {
   await click(moreButton(host), "the bar's More");
   await click(menuItem("Delete"), "Delete in the bar's menu");
+  const question = document.querySelector<HTMLElement>('[role="dialog"]');
+  if (question) await click(within(question).getByRole("button", { name: /^Move/ }), "confirm the move to Trash");
   await tick(UNDO_MS * 2);
 };
 
@@ -157,7 +155,8 @@ describe("the bar acts on the panel the conversation opened at", () => {
     const rowTakesX2 = label === "our own reply";
     it(`with ${label} newer than a1, Later files ${rowTakesX2 ? "a1 and our reply" : "a1 alone"}`, async () => {
       const host = await mountOpenedAtA1(over);
-      await click(barVerb(host, "Later"), "the bar's Later");
+      await click(barVerb(host, "Later, Park, Resurface"), "the bar group");
+      await click(menuItem("Later"), "Later in the group");
       expect(triagesOf("a1"), "a1's Later reached the wire").toBe(1);
       expect(triagesOf("x2"), "x2's filing").toBe(rowTakesX2 ? 1 : 0);
     }, 30_000);
