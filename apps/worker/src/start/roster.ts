@@ -292,6 +292,7 @@ export function rosterSection(scope: WorkerScope): void {
       for (const id of [...scope.awaitingCreds.keys()]) if (!desired.has(id)) scope.awaitingCreds.delete(id);
       for (const id of [...scope.quarantine.keys()]) if (!desired.has(id)) scope.quarantine.delete(id);
       for (const id of [...scope.leaseBlocked.keys()]) if (!desired.has(id)) scope.leaseBlocked.delete(id);
+      for (const id of scope.closeGrace.keys()) if (!desired.has(id)) scope.closeGrace.delete(id);
       const now = Date.now();
 
       // Schedule what is missing. The pass leaves attaches on their own pool: each one
@@ -516,7 +517,7 @@ export function rosterSection(scope: WorkerScope): void {
     }
 
     /**
-     * A roster pass is owed from NOW. Called by the roster timer, and by nothing else.
+     * A roster pass is owed now, whether the timer ticked or a mailbox needs attention.
      *
      * Sets the flag AND queues an entry. The flag lets a cycle already in flight serve the pass
      * at its next safe point; the entry is what runs it when no cycle is in flight at all.
