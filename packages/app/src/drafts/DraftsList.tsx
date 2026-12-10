@@ -18,6 +18,7 @@ import { useWritingIfMounted } from "../write/above.js";
 import type { Writing } from "../write/ports.js";
 import { letterDiscardHeld } from "../write/verbs/Verbs.js";
 import { DraftOpenedAtContext } from "./DraftsAbove.js";
+import { currentDraftOf } from "./current-draft.js";
 import { draftVersionDetails, recipientsOf, refusalKey, type VersionDetails } from "./words.js";
 import "./scheduled.css";
 import "./list.css";
@@ -35,7 +36,7 @@ export function DraftsList({ route, plan }: PaneProps) {
   const writing = route.place === "write" ? composer : null;
   const boundDraft = writing?.plan.mutation.draftId;
   const openDraft = boundDraft ?? route.open;
-  const unsaved = writing && openDraft == null ? writing : undefined;
+  const unsaved = currentDraftOf(route, writing);
   const openedAt = useContext(DraftOpenedAtContext);
   const composerDiscard =
     writing && !letterDiscardHeld(writing.composeSend)

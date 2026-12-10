@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { HttpAdapter, MutationRejectedError, OhmailEngine } from "@ohmail/client-engine";
+import { getFixtures } from "@ohmail/testing";
 import { FixturesAdapter } from "@ohmail/testing/adapter";
 import { createEngine } from "../app/shell/engine-config.js";
 import { createSyncGate, transportOf } from "@ohmail/app-logic/session/sync-scheduler";
@@ -232,11 +233,19 @@ describe("SPREAD, not always-defined — an adapter without the capability keeps
   });
 
   it("a demo attachment with DISPLAY fields only is not listed — a paperclip over a silent strip", async () => {
-    // `ready with zero items` and `unavailable` are different answers, and the demo now gives
-    // the first: petra's Speaker_Info.pdf fixture has no `content`, so nothing claims bytes
-    // nobody holds — the tile that cannot download simply never appears.
-    const engine = createEngine(true, ARMED);
+    // A fixture with display metadata and no bytes still has a ready, empty list.
+    const fixtures = getFixtures();
+    const ohbox = fixtures.ohbox.map((message) => {
+      if (message.id !== "petra" || !message.attachment) return message;
+      const { filename, size } = message.attachment;
+      return { ...message, attachment: { filename, size } };
+    });
+    const engine = new OhmailEngine({
+      adapter: new FixturesAdapter({ fixtures: { ...fixtures, ohbox } }),
+      storePolicy: { mode: "full" },
+    });
     expect(await engine.loadAttachments("petra")).toEqual({ state: "ready", items: [] });
+    expect(calls).toEqual([]);
   });
 
   it("guarding a capability-less adapter does not MANUFACTURE the three methods", () => {
@@ -392,12 +401,18 @@ describe("the surface consumes it — a paperclip is reachable, not merely fetch
       /const download = \{[\s\S]*?onPress: \(\) => files\.open\(messageId, item\.id\)/s,
     );
     expect(pane, "the preview action must look at the attachment").toMatch(
-      /const inspect = look\s*\?[\s\S]*?onPress: \(\) => look\(item\.id\)[\s\S]*?: null;/,
+      /const inspect = look\s*\?[\s\S]*?onPress: \(event: React\.MouseEvent<HTMLButtonElement>\) => start\(event\.currentTarget\),\s*}\s*:\s*null;/,
+    );
+    expect(pane, "the preview must use this tile's attachment id").toMatch(
+      /const \{ failed, busy, start, trigger \} = useFilePreview\(look, item\.id\);/,
+    );
+    expect(pane, "the preview must open that attachment and give focus back to its trigger").toMatch(
+      /const result = look\(id, \(\) => \(anchor\.isConnected \? anchor : trigger\.current\)\);/,
     );
     // The predicate is what keeps an SVG — a document that executes script — from being
     // offered a render. Dropping it makes every attachment previewable.
     expect(pane, "the strip is not told which files may be rendered").toMatch(
-      /const look = fileLookOf\(item\.mimeType\) !== "other" \? preview : null;/,
+      /const look = fileLookOf\(item\.mimeType\) !== "other" && \(shows\?\.\(item\.mimeType\) \?\? true\) \? preview : null;/,
     );
   });
 
@@ -464,9 +479,9 @@ describe("the surface consumes it — a paperclip is reachable, not merely fetch
       .toMatch(/<LetterFiles\s+messageId=\{message\.id\}\s+selection=\{previewSelection\}\s+parts=\{parts\}\s+omit=\{parts\.invitationFile\?\.\(message\)\}\s+\/>/);
     const files = code(read("../../../packages/app/src/reader/files/Files.tsx"));
     expect(files, "a changed selection must stop drawing the old preview immediately")
-      .toMatch(/const activeId = picked\?\.selection === selection \? picked\?\.id : undefined;/);
+      .toMatch(/const active = picked\?\.messageId === messageId && picked\.selection === selection \? picked : null;/);
     expect(files, "a disappeared attachment cannot keep the preview open")
-      .toMatch(/activeId && typeof look === "object" && items\.some\(\(item\) => item\.id === activeId\)/);
+      .toMatch(/active && typeof look === "object" && items\.some\(\(item\) => item\.id === active\.id\)/);
     expect(files, "the last pane's unmount releases its hold on the opened letter")
       .toMatch(/useEffect\(\(\) => hold\?\.\(messageId\), \[hold, messageId\]\);/);
     const seam = code(read("../../../packages/app-logic/src/reader/attachments.ts"));

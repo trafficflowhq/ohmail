@@ -6,6 +6,7 @@ import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { Message, MessageHead, type MessageHeadProps } from "@ohmail/ui/mail";
 import { NONE, type ReaderEntry } from "../host/index.js";
 import { BodyLoadStatus } from "../reader/BodyLoadStatus.js";
+import { inlineArtBody } from "../reader/InlineArtBody.js";
 import type { Text } from "../text/index.js";
 import { useStreamItem } from "./use-stream-item.js";
 import { senderOf, stampOf } from "./words.js";
@@ -220,12 +221,15 @@ function FoldedCard({
           <BodyLoadStatus state={bodyState} messageId={m.id} preview />
           <div className="oh-message-body">{m.snippet}</div>
         </>
-      ) : PreviewBody ? (
-        <div className="oh-message-body">
-          <PreviewBody message={m}>{text ?? m.snippet ?? ""}</PreviewBody>
-        </div>
       ) : (
-        (text ?? m.snippet ?? "")
+        (inlineArtBody(text ?? "", m.art) ??
+        (PreviewBody ? (
+          <div className="oh-message-body">
+            <PreviewBody message={m}>{text ?? m.snippet ?? ""}</PreviewBody>
+          </div>
+        ) : (
+          (text ?? m.snippet ?? "")
+        )))
       )}
     </Message>
   );

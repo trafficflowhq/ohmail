@@ -19,7 +19,7 @@ export interface EngineMessageExtras {
   rationale?: string;
   trackerNote?: string;
   amount?: string;
-  art?: { ariaLabel: string; caption: string };
+  art?: { ariaLabel: string; caption: string; svg?: string };
   /**
    * Where this message actually is on the mail server, when `folder` is showing where it is
    * PRESENTED instead.
