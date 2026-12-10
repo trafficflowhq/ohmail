@@ -926,6 +926,11 @@ describe("SCR-AUTOACT — the Screener acts on a confident suggestion", () => {
       await heldAbout(w, "orders@shop-b.test", "Welcome to our loyalty club"),
       await heldAbout(w, "orders@shop-c.test", "Password policy update notice"),
     ];
+    const junk = "Junk";
+    await db.update(mailboxes).set({ junkFolder: junk }).where(eq(mailboxes.id, w.mailboxId));
+    for (const id of letters) {
+      await db.update(folderState).set({ observedFolder: junk }).where(eq(folderState.messageId, id));
+    }
     expect(await buy(w, answering({ destination: SPAM, confidence: 0.95, rationale: "bulk", spam: true })))
       .toMatchObject({ bought: 3 });
     for (const id of letters) {
@@ -1184,6 +1189,7 @@ describe("plannedDecision — advice becomes the decision a press would make, or
     letInList = false, personalized = false,
   ) => plannedDecision("who@x.test", {
     id: "s1", messageId: "m1", destination, confidence, authVerdict, senderReason, personalized,
+    mailboxAddress: "reader" + "@elsewhere.invalid",
     ...(senderReason === "impersonation" ? { fromName: "PostFinance", subject: "Your payment method expired" } : {}),
   }, bars, letInList);
 

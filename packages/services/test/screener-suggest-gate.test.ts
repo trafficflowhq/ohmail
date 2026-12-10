@@ -3,10 +3,10 @@ import { fakeSpendPort } from "./helpers/spend-port-fake.js";
 import { randomUUID } from "node:crypto";
 import { accounts, changeScreenerLearning, readScreenerLearning, screenerLearningContext, recordScreenerChoice, routingDecisions, updateScreenerLearning, type LedgerTx, type Tx } from "@trafficflow/db";
 import { carryDialect } from "@trafficflow/db/dialect";
-import { CLASSIFY_DESTINATIONS } from "@trafficflow/core/mail";
+import { CAP_CONFIDENCE, CLASSIFY_DESTINATIONS } from "@trafficflow/core/mail";
 import type { ClassifierPort, ClassifierInput, ClassifierResult, Destination } from "@trafficflow/core";
 import { ScreenerService, screenerLearningSettings, setScreeningPreference } from "../src/index.js";
-import { makeSuggestionCtx, seedMessage, FakeAdapter } from "./helpers.js";
+import { makeSuggestionCtx, seedMessage, seedProviderJunk, FakeAdapter } from "./helpers.js";
 import { eq } from "drizzle-orm";
 import { PLANE_PRICING } from "./helpers/plane-pricing.js";
 
@@ -196,7 +196,8 @@ describe("totality — every taxonomy label has a decided, non-accidental answer
   for (const destination of CLASSIFY_DESTINATIONS) {
     it(`${destination} ⇒ ${EXPECTED[destination]}`, async () => {
       const w = await billable();
-      await seedMessage(w.db, w.accountId, w.mailboxId, { from: "who@example.com" });
+      if (destination === "ohmail/Quarantine") await seedProviderJunk(w, "who@example.com");
+      else await seedMessage(w.db, w.accountId, w.mailboxId, { from: "who@example.com" });
       const res = await service(w, new Stub({
         destination, confidence: 0.8, rationale: "a plain verdict", spam: false,
       })).suggest(w.ctx, { senders: ["who@example.com"] });
@@ -275,13 +276,15 @@ describe("the consistency check — prose that concludes `hold` outranks a field
 
 /** The two behaviours that were already correct, so the fix is provably not a rewrite of them. */
 describe("what did NOT change", () => {
-  it("spam is still a hard `no`, whatever the label says", async () => {
+  it("provider-backed Spam is a hard no even with an inconsistent destination", async () => {
     const w = await billable();
-    await seedMessage(w.db, w.accountId, w.mailboxId, { from: "spam@example.com" });
+    await seedProviderJunk(w, "spam@example.com");
     const res = await service(w, new Stub({
       destination: "INBOX", confidence: 0.6, rationale: "phishing", spam: true,
     })).suggest(w.ctx, { senders: ["spam@example.com"] });
-    expect(res.suggestions[0]!.decision).toBe("no");
+    expect(res.suggestions[0]).toMatchObject({
+      decision: "no", destination: "ohmail/Quarantine", spam: true, confidence: CAP_CONFIDENCE,
+    });
   });
 
   it("`people_only` still demotes Reads to `no`, and the lenient default still admits it", async () => {

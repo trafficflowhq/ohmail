@@ -1,6 +1,7 @@
 import { MAX_SECTIONS } from "../mime-sections.js";
 import type { EmailAddress } from "@ohmail/wire";
-import { classifierHeaderFacts, type ClassifierHeaderFacts } from "../classify-prompt.js";
+import { classifierHeaderFacts } from "../classify-prompt.js";
+import { customMailDomain, type ScreeningEvidence } from "../sender-check.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn, PgInsertValue } from "drizzle-orm/pg-core";
 import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, approvals, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upgradeContactsToPerson, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite } from "@trafficflow/db";
@@ -57,7 +58,7 @@ import type { ImapHistoryState, ImapHistoryStore } from "./imap-history.js";
 import type { BudgetStop, FolderBudgetStop, ImapConfig, LetterAsk, MailboxAdapter } from "./imap-types.js";
 import { outgoingHostOf } from "./imap-auth.js";
 import { providerAuthservIds } from "../authserv-ids.js";
-import { correspondentsAmong, inSentFolderSql, ownSentCopies, type CorrespondentEvidence } from "../correspondent.js";
+import { correspondentsAmong, inSentFolderSql, ownSentCopies, recipientsOfOwnWriting, type CorrespondentEvidence } from "../correspondent.js";
 import {
   acceptedConversationOf, conversationStillAccepts, hasWrittenTo, THREAD_ADMISSION_LETTERS,
   type ThreadAdmissionEvidence, type ThreadReplyQuestion,
@@ -4693,23 +4694,33 @@ function headerArray(value: unknown): unknown {
   }
 }
 
-/** Read only the header fields that can produce a fixed classifier label, for this account's batch. */
-export async function readScreeningHeaderFacts(
+/** Read the mailbox, Sent history and fixed header facts for the advised letters. */
+export async function readScreeningEvidence(
   db: Tx,
   accountId: string,
   messageIds: readonly string[],
-): Promise<Map<string, ClassifierHeaderFacts>> {
+  opts: { includeWriting?: boolean } = {},
+): Promise<Map<string, ScreeningEvidence>> {
   if (messageIds.length === 0) return new Map();
   const d = dialect(db);
   const rows = await db
     .select({
       id: messages.id,
+      fromAddress: messages.fromAddress,
+      mailboxAddress: mailboxes.address,
+      observedFolder: folderState.observedFolder,
+      junkFolder: mailboxes.junkFolder,
       unsubscribe: d.jsonGet(messageBodies.headers, "list-unsubscribe").as("classifier_unsubscribe"),
       precedence: d.jsonGet(messageBodies.headers, "precedence").as("classifier_precedence"),
       submitted: d.jsonGet(messageBodies.headers, "auto-submitted").as("classifier_submitted"),
       attachments: messages.hasAttachments,
     })
     .from(messages)
+    .innerJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, messages.accountId)))
+    .leftJoin(folderState, and(
+      eq(folderState.messageId, messages.id),
+      d.name === "pg" ? eq(folderState.accountId, messages.accountId) : undefined,
+    ))
     .leftJoin(
       messageBodies,
       and(
@@ -4718,17 +4729,29 @@ export async function readScreeningHeaderFacts(
       ),
     )
     .where(and(eq(messages.accountId, accountId), inArray(messages.id, [...messageIds])));
+  const writtenDomains = new Set<string>();
+  if (opts.includeWriting && rows.some((row) => customMailDomain(row.fromAddress))) {
+    for (const address of (await recipientsOfOwnWriting(db, accountId)).keys()) {
+      const domain = customMailDomain(address);
+      if (domain) writtenDomains.add(domain);
+    }
+  }
   return new Map(
     rows.map((row) => [
       row.id,
-      classifierHeaderFacts(
-        {
-          "list-unsubscribe": headerArray(row.unsubscribe),
-          precedence: headerArray(row.precedence),
-          "auto-submitted": headerArray(row.submitted),
-        },
-        row.attachments,
-      ),
+      {
+        mailboxAddress: row.mailboxAddress,
+        writtenToDomain: writtenDomains.has(customMailDomain(row.fromAddress)),
+        providerSpam: row.junkFolder !== null && row.junkFolder === row.observedFolder,
+        headers: classifierHeaderFacts(
+          {
+            "list-unsubscribe": headerArray(row.unsubscribe),
+            precedence: headerArray(row.precedence),
+            "auto-submitted": headerArray(row.submitted),
+          },
+          row.attachments,
+        ),
+      },
     ]),
   );
 }
