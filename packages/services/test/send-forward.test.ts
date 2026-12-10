@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { accountStorage, attachments, drafts, messages, messageBodies, outboundSends, threads } from "@trafficflow/db";
+import { accountSettings, accountStorage, attachments, drafts, mailboxes, messages, messageBodies, outboundSends, threads } from "@trafficflow/db";
 import { eq } from "drizzle-orm";
 import { FORWARD_MAX_RAW_BYTES, dbFor, forwardedDate, draftsService, sendService } from "@trafficflow/services/mail";
 import type { ServiceContext, AttachmentAdapter, OpenAdapter } from "@trafficflow/services/mail";
@@ -1370,3 +1370,81 @@ describe("forwardParts — the draft row's kept list", () => {
     expect(s.send.delivered, "one forward, two claim digests").toHaveLength(1);
   });
 });
+
+it("delivers a reply with the original attributed in both parts", async () => {
+  const w = await world({ note: "Noon works for me." });
+  const [original] = await w.db.select().from(messages).where(eq(messages.id, w.originalId));
+  await w.db.update(drafts).set({
+    inReplyToMessageId: w.originalId,
+    subject: "Re: Workshop plan",
+    to: [{ name: original!.fromName, address: original!.fromAddress }],
+  }).where(eq(drafts.id, w.draftId));
+  const send = sendSpy();
+  await expect(sendService.send(w.ctx, w.draftId, "reply-with-history", send))
+    .resolves.toMatchObject({ status: "sent" });
+  expect(send.delivered).toHaveLength(1);
+  const bytes = await new MailComposer({
+    ...outboundToMail(send.delivered[0]!, "<reply@example.invalid>", FIXED_NOW),
+    disableFileAccess: true,
+    disableUrlAccess: true,
+  }).compile().build();
+  const message = await normalizeMime(bytes);
+  expect(message.htmlBody).toMatch(/Noon works for me\.[\s\S]*On .+ wrote:<\/p><blockquote>Here is the plan\.<br>Regards, Lena<\/blockquote>/);
+  expect(message.textBody).toMatch(/Noon works for me\.\n\nOn .+ wrote:\n> Here is the plan\.\n> Regards, Lena$/);
+});
+
+it.each(["reply all", "reply to a sent letter", "German reply"] as const)(
+  "delivers attributed history for %s",
+  async (kind) => {
+    const w = await world({ note: "Noon works for me." });
+    const [original] = await w.db.select().from(messages).where(eq(messages.id, w.originalId));
+    const correspondent = { name: "Chris", address: "chris@example.invalid" };
+    const sender = { name: original!.fromName, address: original!.fromAddress };
+    if (kind === "reply all") {
+      await w.db.update(messages).set({ ccAddresses: [correspondent] }).where(eq(messages.id, w.originalId));
+    }
+    if (kind === "reply to a sent letter") {
+      const [draft] = await w.db.select().from(drafts).where(eq(drafts.id, w.draftId));
+      const [mailbox] = await w.db.select().from(mailboxes).where(eq(mailboxes.id, draft!.mailboxId));
+      await w.db.update(messages).set({
+        fromAddress: mailbox!.address,
+        toAddresses: [correspondent],
+      }).where(eq(messages.id, w.originalId));
+    }
+    if (kind === "German reply") {
+      await w.db.insert(accountSettings).values({ accountId: w.ctx.accountId, locale: "de" })
+        .onConflictDoUpdate({ target: accountSettings.accountId, set: { locale: "de" } });
+    }
+    await w.db.update(drafts).set({
+      inReplyToMessageId: w.originalId,
+      subject: "Re: Workshop plan",
+      to: [kind === "reply to a sent letter" ? correspondent : sender],
+      cc: kind === "reply all" ? [correspondent] : [],
+    }).where(eq(drafts.id, w.draftId));
+    const send = sendSpy();
+    await expect(sendService.send(w.ctx, w.draftId, "reply-with-history", send))
+      .resolves.toMatchObject({ status: "sent" });
+    expect(send.delivered[0]?.text).toContain("\n> Here is the plan.\n> Regards, Lena");
+    expect(send.delivered[0]?.html).toContain("<blockquote>Here is the plan.<br>Regards, Lena</blockquote>");
+    if (kind === "German reply") {
+      expect(send.delivered[0]?.text).toMatch(/\nAm .+ schrieb .+:\n>/);
+      expect(send.delivered[0]?.html).toMatch(/<p>Am .+ schrieb .+:<\/p><blockquote>/);
+    }
+    if (kind === "reply all") {
+      const [readdressed] = await w.db.insert(drafts).values({
+        accountId: w.ctx.accountId,
+        mailboxId: original!.mailboxId,
+        inReplyToMessageId: w.originalId,
+        to: [sender],
+        cc: [correspondent, { name: null, address: "guest@example.invalid" }],
+        subject: "Re: Workshop plan",
+        body: "Noon works for me.",
+        status: "draft",
+      }).returning();
+      await expect(sendService.send(w.ctx, readdressed!.id, "reply-to-a-new-recipient", send))
+        .resolves.toMatchObject({ status: "sent" });
+      expect(send.delivered[1]?.text).toBe("Noon works for me.");
+      expect(send.delivered[1]?.html).toBeUndefined();
+    }
+  },
+);
