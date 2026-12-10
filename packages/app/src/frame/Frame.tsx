@@ -64,6 +64,22 @@ import { Scoped } from "./scope.js";
 import { useStageEntry } from "./stage-entry.js";
 import "./touch-keys.css";
 
+function updateSearchFocus(
+  focus: FrameInner["searchFocus"],
+  pointer: LayoutPlan["pointer"],
+  from: Route,
+  next: Route,
+  how?: GoHow,
+) {
+  if (next.place === "search" && next.open === null && how?.history !== "dismiss-preview") {
+    const select = how?.selectSearch === true;
+    // A touch navigation press opens Search without summoning the keyboard.
+    focus.set(pointer !== "coarse" || from.place === "search" || select ? { select } : null);
+  } else if (next.place !== "search" && from.place === "search") {
+    focus.set(null);
+  }
+}
+
 function useCommands(
   host: FrameHost,
   route: Route,
@@ -100,8 +116,7 @@ function useCommands(
       if (host.device.address.heldBefore(fragment, () => go(to, how))) return;
       if (next.place !== now.current.place || next.sub !== now.current.sub) beginSwitch(placeSwitchKey(next));
       arrival.moved(now.current, next);
-      if (next.place === "search" && next.open === null && how?.history !== "dismiss-preview")
-        searchFocus.set({ select: how?.selectSearch === true });
+      updateSearchFocus(searchFocus, layout.current.pointer, now.current, next, how);
       entered.set(how?.entered === true && next.open !== null ? { fragment, letter: next.open } : null);
       if (how?.entered && next.open !== null && fragment === host.device.address.read()) {
         setReaderOpen((count) => count + 1);

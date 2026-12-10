@@ -29,7 +29,7 @@ function DoorRoute() {
   const [asked] = useState(takeDoorAsk);
   return (
     <View style={{ flex: 1, paddingTop: pad, backgroundColor: ground }}>
-      <DoorScreen asked={asked} />
+      <DoorScreen asked={asked} top={pad} />
     </View>
   );
 }

@@ -183,6 +183,10 @@
   content: "";
 }
 
+:root[data-touch="1"] .fr-reading[data-over] {
+  outline: none;
+}
+
 .fr-reading[data-backdrop] {
   background: transparent;
 }
@@ -214,15 +218,27 @@
   display: none;
 }
 
-/* A phone's dock floats over the foot of the pane, inset from the window's edges. */
+/* Keep scrolled content outside the dock's strip, including the space between and beside its capsules. */
+:root[data-product="mail"] .fr-frame[data-rail="dock"]:has(.fr-dockbox) > .fr-columns {
+  margin-block-end: var(--fr-dock-clearance);
+}
+
+:root[data-product="mail"] .fr-frame[data-rail="dock"] .st-phone-list {
+  --oh-sheet-foot-offset: 0px;
+}
+
 .fr-frame[data-rail="dock"] {
+  --fr-dock-bottom: max(var(--s4), var(--oh-inset-foot));
+  --fr-dock-clearance: calc(var(--fr-dock-bottom) + var(--h-xl) + var(--s2));
+
   position: relative;
 }
 
-/* What floats over the foot of the pane (a column's way back to its start) stands this much higher while the dock
-   stands there: the dock's height and a step. One measure for every list under the dock. */
 .fr-frame[data-rail="dock"]:has(.fr-dockbox) {
   --oh-dock-room: calc(var(--h-xl) + var(--s3));
+}
+
+:root:not([data-product="mail"]) .fr-frame[data-rail="dock"]:has(.fr-dockbox) {
   --oh-jumpback-lift: var(--oh-dock-room);
 }
 
@@ -230,7 +246,7 @@
   position: absolute;
   left: var(--s3);
   right: var(--s3);
-  bottom: var(--s4);
+  bottom: var(--fr-dock-bottom);
   z-index: var(--fr-layer-dock);
 }
 

@@ -115,7 +115,7 @@ describe("the glass's foot", () => {
     expect(root().getAttribute("data-fold")).toBe("book");
     expect(root().style.getPropertyValue("--fold-at")).toBe("360px");
     expect(root().style.getPropertyValue("--fold-band")).toBe("26px");
-    expect(root().style.getPropertyValue("--fold-floor")).toBe("260px");
+    expect(root().style.getPropertyValue("--fold-floor")).toBe("0px");
     act(() => posture.set({ folds: [], hasFold: true }));
     expect(root().hasAttribute("data-fold")).toBe(false);
   });

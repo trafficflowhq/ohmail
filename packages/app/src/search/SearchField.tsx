@@ -1,7 +1,7 @@
 /**
  * SEARCH'S FIELD: the kit's find field, named Search, in no form and with no name, so what is typed is asked by the
- * app and never kept by the browser. It takes the keyboard when Search opens; Enter asks the whole mailbox at once
- * (the arrows, Enter on a result and Escape are the list's own keys in the registry). The time the search took
+ * app and never kept by the browser. On touch, first navigation leaves focus outside the field. Enter asks the whole
+ * mailbox at once (the arrows, Enter on a result and Escape are the list's own keys in the registry). The time the search took
  * stands at its end. A person set stands before the words as one control that lets them go, and so does Backspace
  * in an empty field; what is typed then searches their mail.
  */
@@ -31,7 +31,7 @@ export function SearchField({
   const { boxRef, person } = model;
   const focusInitially = useRef(focusOnMount);
   const searchFocus = useSignal(useSearchFocus());
-  const seenFocus = useRef(searchFocus);
+  const seenFocus = useRef<typeof searchFocus>(null);
   useLayoutEffect(() => {
     const request = searchFocus !== seenFocus.current ? searchFocus : null;
     const first = focusInitially.current;

@@ -25,7 +25,8 @@ export function useReplyDock(
   const [expanded, setExpanded] = useState(false);
   const [aside, setAside] = useState(false);
   const none = useRef<HTMLElement | null>(null);
-  const measured = useDock(docked ? sheet : none, plan?.device === "phone", aside);
+  const landscape = plan?.device === "fold" && plan.pose === "land" && plan.pointer === "coarse";
+  const measured = useDock(docked ? sheet : none, plan?.device === "phone", aside, landscape);
   const compact = docked ? measured : false;
   /* Under a finger the marks wait behind "Aa"; a short window puts them there once it is measured. */
   const [marksShown] = useState(() => !docked || plan?.pointer !== "coarse");

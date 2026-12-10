@@ -126,6 +126,7 @@ export function SenderRow({
       who={who}
       address={name && !sender.conversation ? sender.from.address : undefined}
       keepAddressDomain={plan.device !== "phone" || sender.segment !== "screened_out"}
+      senderLayout={plan.pointer === "coarse"}
       people={peopleOf(sender, who)}
       subject={subject}
       preview={newest?.snippet}
@@ -144,7 +145,7 @@ export function SenderRow({
       leaving={leaving}
       unread={unread}
       open={open && plan.device !== "phone"}
-      cursor={open}
+      cursor={open && plan.pointer !== "coarse"}
       listing={{
         name: subject ? `${who}: ${subject}` : who,
         spoken: [ohbox(unread ? "row.unread" : "row.read"), spoken, deliveredTo].filter(Boolean).join(" · "),

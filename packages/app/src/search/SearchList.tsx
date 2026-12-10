@@ -339,7 +339,7 @@ export function SearchList({ route, plan }: PaneProps) {
               onType={typed}
               onEnter={enter}
               named={named}
-              focusOnMount={route.open === null}
+              focusOnMount={route.open === null && plan.pointer !== "coarse"}
             />
             {people ? <SearchPersonRow model={model} beside={beside} /> : null}
             <SearchFilters
@@ -351,7 +351,7 @@ export function SearchList({ route, plan }: PaneProps) {
         }
       />
       <div
-        className="sr-scroll"
+        className={asked ? "sr-scroll" : "sr-scroll sr-blank"}
         ref={(el) => {
           scrollerRef.current = el;
         }}

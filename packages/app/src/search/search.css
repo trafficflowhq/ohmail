@@ -33,6 +33,20 @@
   min-height: 100%;
   padding-bottom: var(--oh-sheet-foot-room);
 }
+:root[data-device="phone"] .sr-scroll.sr-blank > :only-child {
+  min-height: 0;
+  padding-bottom: 0;
+}
+
+:root[data-product="mail"] .sr-scroll > :only-child {
+  padding-bottom: var(--s2);
+}
+
+:root[data-device="phone"] .sr-scroll.sr-blank > :only-child:has(> :empty) {
+  background: transparent;
+  box-shadow: none;
+}
+
 /* A result's slot while its page is owed: the kit's row with no words holds the row's room, so the list does not jump
    when the page lands (a stand-in until the kit draws a row as shape), and nothing in it is seen or reached. */
 .sr-owed {
