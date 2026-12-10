@@ -7,6 +7,10 @@
  */
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { MailStateContext, type MailboxFacts, type MailStateBinding } from "@ohmail/app-logic/mail-state";
+import type { RuleEntity } from "@ohmail/wire";
+import en from "../../messages/screener.en.json" with { type: "json" };
+import de from "../../messages/screener.de.json" with { type: "json" };
 import type { PlaceEntry } from "../../src/frame/contract.js";
 import { letter, mountReader, READER_PLACE, WRITE_PLACE } from "./support/mail.js";
 
@@ -81,4 +85,88 @@ describe("a person's card in the letter's head", () => {
     ).toBeNull();
     expect(within(card()!).getByRole("menuitem", { name: "Write" })).toBeTruthy();
   });
+});
+
+function openSenderCard(locale: "en" | "de", stopped = false) {
+  const seed = letter("seed");
+  const sibling = "other-mailbox";
+  const rule: RuleEntity = {
+    id: "sender-news",
+    kind: "sender",
+    match: seed.from.address,
+    destination: "ohmail/News",
+    subjectContains: null,
+    bodyContains: null,
+    enabled: true,
+    priority: 0,
+    provenance: "manual",
+    stats: { hits: 0, lastHitAt: null, demotions: 0 },
+    createdAt: seed.updatedAt,
+    updatedAt: seed.updatedAt,
+  };
+  const mailboxes = [seed.mailboxId, sibling].map((id): MailboxFacts => {
+    const reader = stopped && id === sibling;
+    return {
+      id,
+      status: "connected",
+      address: seed.to[0]!.address,
+      createdAt: seed.updatedAt,
+      initialImportCompletedAt: seed.updatedAt,
+      organizeConsentedAt: seed.updatedAt,
+      errorCode: null,
+      disabledReason: null,
+      syncBlockedReason: null,
+      syncBlockedSince: null,
+      lastSyncAt: seed.updatedAt,
+      organizerRole: reader ? "reader" : "organizer",
+      organizerState: reader ? "stopped" : null,
+      organizedBy: reader ? { kind: "local", name: "Office computer", since: seed.updatedAt } : null,
+      organizerChecked: true,
+    };
+  });
+  mountReader({
+    letters: [
+      seed,
+      ...["first-news", "second-news"].map((id) => letter(id, { mailboxId: sibling, folder: "ohmail/News" })),
+    ],
+    open: seed.id,
+    size: "phone",
+    lang: locale,
+    rows: { ["rule:" + rule.id]: rule },
+    host: {
+      places: { ohbox: READER_PLACE, screener: { ...READER_PLACE, id: "screener", body: "screener" } },
+    },
+    wrapper: ({ children }) => (
+      <MailStateContext.Provider value={{ mailboxes } as MailStateBinding}>
+        {children}
+      </MailStateContext.Provider>
+    ),
+  });
+  return async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Ben Kiln / }));
+    });
+    return within(screen.getByRole("dialog", { name: /Ben Kiln$/ }));
+  };
+}
+
+it.each([
+  ["en", "Now in 2 places", "2 messages"],
+  ["de", "Jetzt an 2 Orten", "2 Nachrichten"],
+] as const)(
+  "counts places and the rule's filed mail in the phone reader (%s)",
+  async (locale, places, filed) => {
+    const open = openSenderCard(locale);
+    const card = await open();
+    expect(card.getByText(places)).toBeTruthy();
+    const rule = card.getByText((locale === "en" ? en : de).screening.ruleAll);
+    expect(rule.parentElement?.textContent).toContain(filed);
+  },
+);
+
+it("keeps the phone reader's organizer notice about its open mailbox", async () => {
+  const open = openSenderCard("en", true);
+  const card = await open();
+  expect(card.getByText(en.screening.ruleAll)).toBeTruthy();
+  expect(card.queryByText(en.screening.orgNobody)).toBeNull();
 });

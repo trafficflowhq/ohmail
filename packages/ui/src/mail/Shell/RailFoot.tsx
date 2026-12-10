@@ -16,8 +16,15 @@ export interface RailFootTool {
 export interface RailFootProps {
   /** The one notice slot. */
   notice?: ReactNode;
-  /** Pull new mail: while it works its arrow turns once. */
-  pull?: { label: string; keyHint?: string; keyShown?: boolean; busy?: boolean; onPress?: () => void };
+  /** Pull new mail: its arrow moves during a pull or background sync. */
+  pull?: {
+    label: string;
+    keyHint?: string;
+    keyShown?: boolean;
+    busy?: boolean;
+    syncing?: boolean;
+    onPress?: () => void;
+  };
   /** The account: its circle, its name, and one line under it (how many mailboxes). Left out while nobody is known: the tools stand alone. */
   account?: {
     name: string;
@@ -47,6 +54,7 @@ export function RailFoot({ notice, pull, account, tools }: RailFootProps) {
             keyHint={pull.keyHint}
             keyShown={pull.keyShown}
             busy={pull.busy}
+            syncing={pull.syncing}
             title={pull.label}
             onPress={pull.onPress}
           >

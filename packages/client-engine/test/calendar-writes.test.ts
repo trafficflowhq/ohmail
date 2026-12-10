@@ -127,6 +127,31 @@ describe("an answer to one day of a series", () => {
   const series = record("series", { uid: "monthly", myAnswer: "none", repeat: { rules: ["FREQ=MONTHLY"], added: [], excluded: [] } });
   const answer: CalendarEventAct = { kind: "calendar_event_answer", eventId: series.id, base: BASE, scope: { kind: "occurrence", at }, answer: "accepted" };
 
+  it("sends a new answer to a reviewed occurrence without the previous answer's key", () => {
+    const keys = new CalendarActKeys();
+    const reviewed = { ...answer, eventId: "changed-day", base: `${BASE}/${BASE}` };
+    keys.stamp(reviewed, "first-answer");
+    const no = { ...reviewed, answer: "declined" as const };
+    expect(keys.stamp(no, "new-answer")).toEqual(no);
+  });
+
+  it("keeps a server refusal on the requested occurrence and preserves its reason", async () => {
+    const store = new MemoryMirrorStore();
+    await store.load();
+    await store.applyChanges([{ type: "calendar_event", op: "create", id: series.id, entity: series, seq: 3, updatedAt: BASE }]);
+    const { t } = transport(async () => {
+      throw new MutationRejectedError("Rejected", { status: 400, code: "validation_failed", retryable: false });
+    });
+    const queue = new CalendarWriteQueue(store, t, { uuid: () => "reply", now: () => Date.UTC(2026, 10, 15) });
+    const { key } = await queue.press(answer);
+    await queue.flush();
+    expect(queue.result(key)).toEqual({ kind: "refused", word: "validation_failed" });
+    expect(queue.events()).toMatchObject([{
+      refusal: null,
+      answers: [{ at, answer: null, refusal: "validation_failed", asked: "accepted" }],
+    }]);
+  });
+
   it("waits on that day alone: the series keeps its own answer and no wait, the day carries the answer while it waits", () => {
     const [shown] = eventsWithWrites([{ ...series, writes: [mark(answer)] }], []);
     expect(shown).toMatchObject({ record: { myAnswer: "none" }, waiting: null, refusal: null });
@@ -189,6 +214,16 @@ describe("the selector", () => {
       .toMatchObject({ record: { myAnswer: "accepted" }, refusal: "answer_unconfirmed", refusedWriteId: stalled.id });
     const changed = mark({ ...answer, answer: "declined" }, { id: "w-2", at: "2026-11-15T10:00:00.000Z" });
     expect(eventsWithWrites([{ ...event, writes: [stalled, changed] }], [])[0])
+      .toMatchObject({ record: { myAnswer: "declined" }, refusal: null, refusedWriteId: null });
+  });
+
+  it("clears an unverified Google reply when the provider sync confirms it", () => {
+    const event = record("invitation", { myAnswer: "none" });
+    const answer = { kind: "calendar_event_answer" as const, eventId: event.id, base: BASE, scope: { kind: "record" as const }, answer: "declined" as const };
+    const write = mark(answer, { state: "refused", reason: "answer_unverified" });
+    expect(eventsWithWrites([{ ...event, writes: [write] }], [])[0])
+      .toMatchObject({ record: { myAnswer: "none" }, refusal: "answer_unverified" });
+    expect(eventsWithWrites([{ ...event, myAnswer: "declined", writes: [write] }], [])[0])
       .toMatchObject({ record: { myAnswer: "declined" }, refusal: null, refusedWriteId: null });
   });
 

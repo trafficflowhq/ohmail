@@ -3929,6 +3929,33 @@ describe("an invitation already answered", () => {
     );
   });
 
+  it("lets a saved occurrence No become a No for the whole series", async () => {
+    const series = daily({ myAnswer: "none" });
+    const world = openDay(series);
+    const occurrence = daily({
+      id: "answered-day",
+      recurrenceId: String(at),
+      repeat: null,
+      occurrenceAt: new Date(at).toISOString(),
+      myAnswer: "declined",
+    });
+    act(() => world.put("calendar_event", occurrence.id, occurrence));
+    const no = await screen.findByRole("button", { name: "No" });
+    expect(no.getAttribute("aria-pressed")).toBe("true");
+    const press = vi.fn(async () => ({ key: "series-reply" }));
+    world.port.press = press;
+    fireEvent.click(no);
+    expect(screen.queryByRole("menuitem", { name: "This event" })).toBeNull();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "All events" }));
+    expect(press).toHaveBeenCalledWith({
+      kind: "calendar_event_answer",
+      eventId: series.id,
+      base: series.updatedAt,
+      scope: { kind: "record" },
+      answer: "declined",
+    });
+  });
+
   it("shows an answer to one day on that day while it waits, and the other days as the series stands", async () => {
     openDay(daily({ myAnswer: "none" }), dayAnswer("pending"));
     const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
@@ -4045,6 +4072,26 @@ describe("an invitation already answered", () => {
     openDay(daily({ myAnswer: "none" }), refusal);
     const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
     expect(card.getByText("The calendar's copy could not be read, so nothing was sent.")).toBeTruthy();
+  });
+
+  it("explains that Google needs permission to save an occurrence answer", async () => {
+    openDay(daily({ myAnswer: "none" }), { ...dayAnswer("refused"), refusal: "answer_scope_missing" });
+    const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
+    expect(
+      card.getByText("Reconnect your calendar to give it permission to save invitation replies."),
+    ).toBeTruthy();
+    expect((await screen.findByRole("button", { name: "No" })).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("shows an unverified Google occurrence reply without offering to send it again", async () => {
+    const refusal = { ...dayAnswer("refused"), refusal: "answer_unverified" as const };
+    openDay(daily({ myAnswer: "none" }), refusal);
+    const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
+    expect(card.getByText("Reply unconfirmed")).toBeTruthy();
+    expect(card.getByText("Google accepted the request. Your reply could not be verified.")).toBeTruthy();
+    expect(card.queryByText("Not saved")).toBeNull();
+    expect(card.queryByRole("button", { name: /send again|send reply again/i })).toBeNull();
+    expect((await screen.findByRole("button", { name: "No" })).getAttribute("aria-pressed")).toBe("false");
   });
 
   it("asks the attendee to look again when the calendar cannot verify an answer", async () => {

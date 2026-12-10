@@ -94,6 +94,8 @@ export function useSeedOffer(input: {
   demo: boolean;
   known: boolean;
   supported: boolean;
+  /** The organizer accepts Sent correspondents as it imports their letters. */
+  silentSent?: boolean;
   seedConfirmedAt: string | null;
   hasMailbox: boolean | null;
   /** {@link historyThroughOf} of the account's mailboxes; absent where the caller holds no mailbox facts. */
@@ -135,7 +137,7 @@ export function useSeedOffer(input: {
     input.known &&
     input.hasMailbox === true &&
     input.supported &&
-    (reopened || ((first || again) && !handedBack && !notNow));
+    (reopened || (!input.silentSent && (first || again) && !handedBack && !notNow));
 
   const reopen = useCallback(() => setReopened(true), []);
   const keep = useCallback(() => {

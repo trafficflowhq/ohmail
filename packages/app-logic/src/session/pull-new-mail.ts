@@ -25,7 +25,15 @@
  * honoured, the spinner just stops claiming to watch.
  */
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useDemoMode, useEngine } from "../engine/context.js";
 import { mailboxErrorNeedsAction, serverUnreachable } from "../mail-state/mail-state.js";
 import type { MailboxProbe } from "../mail-state/mail-state-binding.js";
@@ -88,6 +96,17 @@ export const PullContext = createContext<PullBinding | null>(null);
 export function usePull(): PullBinding | null {
   const binding = useContext(PullContext);
   return binding !== null && binding.available ? binding : null;
+}
+
+const NO_SYNC = () => false;
+const NO_SYNC_SUBSCRIPTION = () => () => {};
+
+/** The pull arrow also reflects background work on this account's engine. */
+export function usePullSyncActivity(available: boolean): boolean {
+  const engine = useEngine();
+  const subscribe = available ? engine.subscribeSyncActivity : undefined;
+  const read = available ? engine.syncInFlight : undefined;
+  return useSyncExternalStore(subscribe ?? NO_SYNC_SUBSCRIPTION, read ?? NO_SYNC, NO_SYNC);
 }
 
 type Engine = ReturnType<typeof useEngine>;

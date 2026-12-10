@@ -28,6 +28,8 @@ export const PASS_NAMES = [
   "imap_history",
   /** Per mailbox: the organizer's confirmed Quarantine-to-Junk request. */
   "junk_sweep",
+  /** Per mailbox tenure: standing rules applied to mail mirrored during the organizer gap. */
+  "gap_catchup",
   /** Per mailbox: the once-per-mailbox inbox-shaping pass at connect ran. */
   "kickstart",
   /** Per mailbox: the one-time re-evaluation of mail the sensitivity override misrouted. */

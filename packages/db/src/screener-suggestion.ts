@@ -1,6 +1,6 @@
 import { and, asc, eq, exists, gt, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { ScreenerSuggestionDTO } from "@ohmail/wire";
-import { accountSettings, folderState, messages, routingDecisions, rules } from "./schema-mail.js";
+import { accountSettings, folderState, mailboxes, messages, routingDecisions, rules } from "./schema-mail.js";
 import { recordChanges, type Tx } from "./change-log.js";
 import { ruleMatchKeySql } from "./rule-match-sql.js";
 import { dialect, type Dialect } from "./dialect/index.js";
@@ -291,6 +291,7 @@ export interface StoredSenderSuggestion {
   actRefusal: string | null;
   /** The advised message's `auth_verdict`: whether its provider confirmed the sender (`pass`), or NULL. */
   authVerdict: string | null;
+  mailboxAddress: string;
   /** The advised letter's identity and subject, for interpreting its verdict. */
   fromName: string | null;
   subject: string;
@@ -376,6 +377,7 @@ async function readScreenerSuggestions(
     actRefusal: forFiling ? sql<string | null>`case when ${shown.id} is not null then ${shown.actRefusal}
       else ${routingDecisions.actRefusal} end`.as("suggestion_act_refusal") : routingDecisions.actRefusal,
     authVerdict: messages.authVerdict,
+    mailboxAddress: mailboxes.address,
     fromName: messages.fromName,
     subject: messages.subject,
     snippet: forFiling ? sql<null>`null`.as("advice_snippet") : messages.snippet,
@@ -396,7 +398,8 @@ async function readScreenerSuggestions(
       // `account_id` on BOTH sides of the join, so the sender identity is resolved inside this
       // account even if a `routing_decisions` row ever named a message that is not its own.
       eq(messages.accountId, accountId),
-    ));
+    ))
+    .innerJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, accountId)));
   const withAdvice = forFiling ? offered.leftJoin(shown, and(
     eq(shown.messageId, routingDecisions.messageId),
     eq(routingDecisions.inputProvenance, SCREENER_FILING_PROVENANCE),
@@ -435,6 +438,7 @@ async function readScreenerSuggestions(
     spam: ranked.spam,
     actRefusal: ranked.actRefusal,
     authVerdict: ranked.authVerdict,
+    mailboxAddress: ranked.mailboxAddress,
     fromName: ranked.fromName,
     subject: ranked.subject,
     snippet: ranked.snippet,
@@ -453,6 +457,7 @@ async function readScreenerSuggestions(
       spam: r.spam,
       actRefusal: r.actRefusal ?? null,
       authVerdict: r.authVerdict ?? null,
+      mailboxAddress: r.mailboxAddress,
       fromName: r.fromName,
       subject: r.subject,
       snippet: r.snippet ?? "",

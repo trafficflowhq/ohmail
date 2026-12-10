@@ -2,7 +2,8 @@
  * THE INVITATIONS' ROW, as a type: what the list draws of one invitation. Worked out from the mirror on every version
  * and kept by nobody.
  */
-import type { CalendarAnswer, CalendarReason, CalendarWriteFault } from "@ohmail/wire";
+import type { CalendarAnswer } from "@ohmail/wire";
+import type { EventWithWrites } from "@ohmail/client-engine/calendar-acts";
 import type { DaySpan } from "../spans/days.js";
 
 /** One event as a list names it: the event, the day of a series it stands for (null: not a series), and its day. */
@@ -33,7 +34,7 @@ export interface InvitationRow {
   /** Where an answer waits: on this device, or with the calendar. */
   readonly waiting: "device" | "provider" | null;
   readonly replyUnconfirmed?: true;
-  readonly refusal: CalendarWriteFault | CalendarReason | null;
+  readonly refusal: EventWithWrites["refusal"];
   /** The refused write that can be sent again or let go. */
   readonly refusedWriteId: string | null;
   /** Its calendar can be looked at and not answered from here. */

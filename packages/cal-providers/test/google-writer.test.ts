@@ -1886,6 +1886,146 @@ describe("Google's writer", () => {
     },
   );
 
+  it.each(["series", "occurrence"] as const)(
+    "confirms a No to an outside organizer on the %s when Google omits attendees from the PATCH response",
+    async (scope) => {
+      const g = google({ omitPatchAttendees: true });
+      const host = ["host", "outside.test"].join("@");
+      const self = ["guest", "custom.test"].join("@");
+      const first = Date.UTC(2026, 10, 18, 9);
+      const next = first + 7 * 86_400_000;
+      const start = (ms: number) => ({ dateTime: new Date(ms).toISOString(), timeZone: "UTC" });
+      const master = g.plant("weekly-invitation", {
+        organizer: { email: host },
+        attendees: [{ email: self, self: true, responseStatus: "needsAction" }],
+        recurrence: ["RRULE:FREQ=WEEKLY"],
+        start: start(first),
+        end: start(first + 3_600_000),
+      });
+      const day = {
+        ...g.records.get(master.id),
+        id: "weekly-occurrence",
+        recurrence: undefined,
+        recurringEventId: master.id,
+        originalStartTime: start(next),
+        start: start(next),
+        end: start(next + 3_600_000),
+      };
+      g.generated.set(master.id, day);
+      const occurrence = scope === "occurrence" ? instant(next) : null;
+      const id = occurrence ? day.id : master.id;
+      const expected = {
+        kind: "upsert",
+        id,
+        event: { attendees: [expect.objectContaining({ email: self, partstat: "DECLINED" })] },
+      };
+      const result = await g.writer.answer(
+        connection,
+        calendar,
+        { ...target(master), recurringSeries: true, occurrence },
+        { as: self, reply: "DECLINED" },
+        never,
+      );
+      expect(result).toMatchObject({ ok: true, items: [expected] });
+      const page = await g.reader.readChanges(
+        connection,
+        calendar,
+        null,
+        { limit: 250, cursor: null, window: null },
+        never,
+      );
+      if (!page.ok) throw new Error(page.reason);
+      expect(page.value.items.find((item) => "id" in item && item.id === id)).toMatchObject(expected);
+      if (occurrence)
+        expect(g.records.get(master.id)?.attendees).toMatchObject([{ responseStatus: "needsAction" }]);
+      expect(g.sent.filter(({ method }) => method === "PATCH")).toMatchObject([
+        { url: `${BASE}/${id}?sendUpdates=all` },
+      ]);
+    },
+  );
+
+  it("says when Google refused an RSVP because the connection lacks write permission", async () => {
+    const g = google({
+      refuse: ({ method }) =>
+        method === "PATCH"
+          ? { status: 403, body: { error: { errors: [{ reason: "insufficientPermissions" }] } } }
+          : null,
+    });
+    const self = ["guest", "custom.test"].join("@");
+    const master = g.plant("weekly-invitation", {
+      organizer: { email: ["host", "outside.test"].join("@") },
+      attendees: [{ email: self, self: true, responseStatus: "needsAction" }],
+      recurrence: ["RRULE:FREQ=WEEKLY"],
+    });
+    expect(
+      word(
+        await g.writer.answer(connection, calendar, target(master), { as: self, reply: "DECLINED" }, never),
+      ),
+    ).toBe("answer_scope_missing");
+    expect(g.records.get(master.id)?.attendees).toMatchObject([{ responseStatus: "needsAction" }]);
+  });
+
+  it.each(["omitted attendee", "omitted response", "unavailable read"] as const)(
+    "leaves a stored Google reply unverified after a successful write and an %s",
+    async (readback) => {
+      const self = ["guest", "custom.test"].join("@");
+      const g: ReturnType<typeof google> = google({
+        omitPatchAttendees: true,
+        refuse: ({ method, url }) => {
+          const saved = g.records.get("weekly-invitation");
+          if (
+            method !== "GET" ||
+            url !== `${BASE}/weekly-invitation` ||
+            !saved ||
+            !g.sent.some((request) => request.method === "PATCH")
+          )
+            return null;
+          if (readback === "unavailable read") return { status: 503 };
+          return {
+            status: 200,
+            body: {
+              ...saved,
+              attendeesOmitted: true,
+              attendees: readback === "omitted attendee" ? [] : [{ email: self, self: true }],
+            },
+          };
+        },
+      });
+      const master = g.plant("weekly-invitation", {
+        organizer: { email: ["host", "outside.test"].join("@") },
+        attendees: [{ email: self, self: true, responseStatus: "needsAction" }],
+        recurrence: ["RRULE:FREQ=WEEKLY"],
+      });
+      const result = await g.writer.answer(
+        connection,
+        calendar,
+        target(master),
+        { as: self, reply: "DECLINED" },
+        never,
+      );
+      expect(g.records.get(master.id)?.attendees).toMatchObject([{ responseStatus: "declined" }]);
+      expect(word(result)).toBe("answer_unverified");
+      expect(g.sent.map(({ method }) => method)).toEqual(["GET", "PATCH", "GET"]);
+    },
+  );
+
+  it("refuses to mark a No as saved when Google's exact read still shows no answer", async () => {
+    const self = ["guest", "custom.test"].join("@");
+    const g: ReturnType<typeof google> = google({
+      refuse: ({ method }) =>
+        method === "PATCH" ? { status: 200, body: g.records.get("unanswered") } : null,
+    });
+    const event = g.plant("unanswered", {
+      organizer: { email: ["host", "outside.test"].join("@") },
+      attendees: [{ email: self, self: true, responseStatus: "needsAction" }],
+    });
+    expect(
+      word(
+        await g.writer.answer(connection, calendar, target(event), { as: self, reply: "DECLINED" }, never),
+      ),
+    ).toBe("answer_not_kept");
+  });
+
   it("answers the named occurrence against its own tag and never patches the master", async () => {
     const g = google();
     const host = "host" + "@example.test";

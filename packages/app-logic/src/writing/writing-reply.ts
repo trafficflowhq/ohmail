@@ -30,7 +30,7 @@ export function replyOf(compose: ShellCompose, ctx: ReplyContext) {
   if (ctx.replyTo === null) return null;
   const mode = compose.replyMode;
   const message =
-    ctx.engine.read().get<EngineMessage>("message", ctx.replyTo) ??
+    compose.inlineOriginal(ctx.replyTo) ??
     (mode === "forward" ? ctx.engine.verbRead().get<EngineMessage>("message", ctx.replyTo) : undefined);
   if (!message) return null;
   const own = ctx.options.map((o) => o.address);

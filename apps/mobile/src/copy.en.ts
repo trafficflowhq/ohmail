@@ -3691,8 +3691,6 @@ const TABLE = {
   seedLede:
     "You wrote to these people. Their mail goes straight to your Ohbox instead of the Screener. Untick anyone you'd rather screen.",
   seedLaterLine: "Not now: they stay in the Screener for now.",
-  seedTruncated: (scanned: number) =>
-    `Read from your ${scanned} most recent sent messages. Anyone you wrote to before that will still reach the Screener if they write again.`,
   seedFilterPlaceholder: "Find someone…",
   seedSelectShown: (n: number) => (n === 1 ? "Tick all 1 shown" : `Tick all ${n} shown`),
   seedDeselectShown: (n: number) => (n === 1 ? "Untick 1 shown" : `Untick all ${n} shown`),
@@ -3711,7 +3709,7 @@ const TABLE = {
   seedClose: "Close",
   seedLoading: "Reading your sent mail…",
   seedErrorTitle: "That didn't work.",
-  seedErrorGeneric: "Something went wrong reading your sent mail.",
+  seedErrorGeneric: "Something went wrong with the sent mail review.",
   seedErrorRetry: "Your ticks are still here — press the button again.",
   seedSettingsLabel: "People you write to",
   seedReopenBody:

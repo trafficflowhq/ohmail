@@ -142,6 +142,19 @@ describe("authVerdictFromHeaders — what counts as a failure, and what delibera
     )).toBe("fail");
   });
 
+  it("recognises a trusted SPF pass for the author's exact domain", () => {
+    const author = "person" + "@bank.example";
+    expect(authVerdictFromHeaders(
+      ar("mx.provider.example; spf=pass smtp.mailfrom=bank.example"), author, PROVIDER,
+    )).toBe("pass");
+    expect(authVerdictFromHeaders(
+      ar("mx.provider.example; spf=pass smtp.mailfrom=relay.example"), author, PROVIDER,
+    )).toBe("unavailable");
+    expect(authVerdictFromHeaders(
+      ar("mx.provider.example; spf=pass smtp.helo=bank.example"), author, PROVIDER,
+    )).toBe("unavailable");
+  });
+
   it("spf=fail ALONE is NOT a failure — every ordinary forward fails SPF", () => {
     expect(authVerdictFromHeaders(
       ar("mx.provider.example; spf=fail smtp.mailfrom=relay.example"), "anna@bank.example", PROVIDER,
