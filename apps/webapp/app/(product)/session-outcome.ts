@@ -91,11 +91,15 @@ export async function resolveOwnerOutcome(
       if (familyId !== undefined && currentFamily !== null && familyId !== currentFamily) return UNKNOWN;
       healOwner(accountId);
       const family = familyId === undefined ? {} : { familyId };
-      return includeAddress && user.emailVerified === true && typeof user.email === "string" && user.email.trim()
-        ? { kind: "owner", accountId, address: user.email, ...family,
-            ...(typeof user.displayName === "string" && user.displayName.trim()
-              ? { displayName: user.displayName.trim() } : {}) }
-        : { kind: "owner", accountId, ...family };
+      const address = includeAddress && user.emailVerified === true && typeof user.email === "string"
+        ? user.email.trim()
+        : "";
+      const displayName = includeAddress && typeof user.displayName === "string" ? user.displayName.trim() : "";
+      return {
+        kind: "owner", accountId, ...family,
+        ...(address ? { address } : {}),
+        ...(displayName ? { displayName } : {}),
+      };
     }
     /*
      * `scope: "full"` with no account id is our server answering something it cannot mean.

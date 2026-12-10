@@ -93,9 +93,11 @@ describe("owner — the server named an account", () => {
     });
   });
 
-  it("withholds an unverified address even when the account itself is confirmed", async () => {
+  it("supplies the profile name while withholding an unverified address", async () => {
     wire(() => json({ ...fullBody, user: { ...fullBody.user, emailVerified: false } }, 200));
-    expect(await resolveOwnerOutcome({ includeAddress: true })).toEqual({ kind: "owner", accountId: ACCOUNT });
+    expect(await resolveOwnerOutcome({ includeAddress: true })).toEqual({
+      kind: "owner", accountId: ACCOUNT, displayName: fullBody.user.displayName,
+    });
   });
 
   it("200 with scope full and an account id", async () => {

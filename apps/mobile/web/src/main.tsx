@@ -29,8 +29,9 @@ import { mailWidgetFragment } from "./mail-widget";
 import { otherAppDoor } from "./other-app";
 import { note, type Bridge } from "./bridge";
 import { readCalendarDevice } from "./calendar-device";
-import { phoneSettingsFactor } from "./hosted-settings";
-import { accountFetch } from "./account-fetch";
+import { hasHostedAccount } from "./account-data-panes";
+import { phoneSettingsFactor, readHostedUser } from "./hosted-settings";
+import { accountFetch, accountSession } from "./account-fetch";
 import { bridgeFetch } from "./bridge-fetch";
 import { phoneFileShell } from "./file-shell";
 import { createPhoneEngine, keptStoreOf } from "./engine";
@@ -187,6 +188,10 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   } : undefined;
   const facts = { setting: config.setting, serverName: config.serverName, scope: config.scope, accountId: config.accountId, build: config.build };
   const read = bridgeFetch(bridge, config.scope);
+  const requestAccount = accountFetch(bridge, config.scope);
+  const readAccount = !calendarOnly && hasHostedAccount(config.setting)
+    ? (signal: AbortSignal) => readHostedUser(accountSession(read, signal), config.accountId, "full")
+    : undefined;
   const readDrafting = !calendarOnly && config.setting === "selfHosted"
     ? async (signal: AbortSignal): Promise<boolean | null> => {
         const response = await read("/hello", { signal });
@@ -206,7 +211,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
         return value !== null && (await bridge.request("keep", { key, value })).kept;
       },
       files: phoneFileShell(bridge, config.scope),
-      accountFetch: accountFetch(bridge, config.scope),
+      accountFetch: requestAccount,
       search: {
         by: config.setting === "standalone" ? "people" : () => readSearchBy(read),
         mailboxTotal: async () => {
@@ -255,6 +260,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
       <NetworkContext.Provider value={signals.online}>
         <PhonePage
           host={host}
+          readAccount={readAccount}
           readDrafting={readDrafting}
           language={{
             locale: config.language,

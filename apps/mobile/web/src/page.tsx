@@ -24,6 +24,7 @@ import { useText } from "@ohmail/app/text";
 import { ThemeProvider } from "@ohmail/ui/theme";
 import type { NoticeChoices } from "./engine-package";
 import { calendarPublisher, snapshotFromMirror, type calendarRecordClearer, type calendarRecordSender } from "./calendar-record";
+import type { readHostedUser } from "./hosted-settings";
 import { PhoneNotices, storedWidgetChoices } from "./notices";
 import { usePhoneCalendarDevice } from "./calendar-device";
 import { PhoneLanguage, type PhoneLanguageDoor } from "./phone-language";
@@ -73,6 +74,7 @@ function PhoneCalendarFrame({ host, openServers }: { readonly host: HostContract
 
 export interface PhonePageProps {
   readonly host: HostContract;
+  readonly readAccount?: (signal: AbortSignal) => ReturnType<typeof readHostedUser>;
   readonly readDrafting?: (signal: AbortSignal) => Promise<boolean | null>;
   readonly language: PhoneLanguageDoor;
   /** The page's catalogue in both languages; German is drawn filled over English. */
@@ -91,15 +93,27 @@ export interface PhonePageProps {
   readonly openServers?: () => Promise<unknown>;
 }
 
-export function PhonePage({ host: initialHost, readDrafting, language, catalogue, timeZone, sync, drawn, noticeChoices, widgets, widgetRefresh, sendMailWidget, wantsMailWidgetDetails, openServers }: PhonePageProps) {
+export function PhonePage({ host: initialHost, readAccount, readDrafting, language, catalogue, timeZone, sync, drawn, noticeChoices, widgets, widgetRefresh, sendMailWidget, wantsMailWidgetDetails, openServers }: PhonePageProps) {
   const [drafting, setDrafting] = useState<boolean | null>(null);
+  const [identity, setIdentity] = useState<{
+    read: PhonePageProps["readAccount"];
+    user: Awaited<ReturnType<typeof readHostedUser>>;
+  } | null>(null);
+  const sessionUser = identity?.read === readAccount && identity?.user.accountId === initialHost.session.account
+    ? identity.user
+    : null;
   const host = useMemo(() => {
-    const draftReply = initialHost.wires.draftReply;
-    if (drafting === null || draftReply === NONE) return initialHost;
+    const { session, wires } = initialHost;
+    const { draftReply } = wires;
     return {
       ...initialHost,
-      wires: {
-        ...initialHost.wires,
+      session: sessionUser ? {
+        ...session,
+        accountAddress: typeof sessionUser.email === "string" ? sessionUser.email.trim() || null : null,
+        accountDisplayName: typeof sessionUser.displayName === "string" ? sessionUser.displayName.trim() || null : null,
+      } : session,
+      wires: drafting === null || draftReply === NONE ? wires : {
+        ...wires,
         draftReply: {
           ...draftReply,
           availability: drafting ? undefined : "needsSetup" as const,
@@ -107,7 +121,7 @@ export function PhonePage({ host: initialHost, readDrafting, language, catalogue
         },
       },
     };
-  }, [initialHost, drafting]);
+  }, [initialHost, drafting, sessionUser]);
   const widgetRevision = useSyncExternalStore(widgetRefresh?.subscribe ?? noAppearanceEvents, widgetRefresh?.read ?? zero);
   const previewRevision = useSyncExternalStore(widgetRefresh?.subscribe ?? noAppearanceEvents, widgetRefresh?.readCalendarPreview ?? zero);
   const calendarOnly = host.capabilities.products === "calendar";
@@ -117,6 +131,14 @@ export function PhonePage({ host: initialHost, readDrafting, language, catalogue
   const synced = !status.bootstrapping && status.failures === 0;
   const [pageReady, setPageReady] = useState(false);
   useEffect(() => sync(setStatus), [sync]);
+  useEffect(() => {
+    if (!readAccount || sessionUser) return;
+    const request = new AbortController();
+    void readAccount(request.signal).then((user) => {
+      if (!request.signal.aborted) setIdentity({ read: readAccount, user });
+    }, () => undefined);
+    return () => request.abort();
+  }, [readAccount, sessionUser, synced]);
   useEffect(() => {
     if (!readDrafting || drafting !== null) return;
     const request = new AbortController();
