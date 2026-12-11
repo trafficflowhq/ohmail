@@ -156,16 +156,17 @@ describe.skipIf(!PG_UP)("a released organizer rewrites the settings copy this tr
         destination: spam, enabled: true, applyRetro: false },
     }));
     const payload = await serializeOrganizerProfile(newDb, writer.accountId, writer.mailboxId);
-    expect(payload.rules[0]).toMatchObject({ provenance: "manual", byOhmail: false });
-    expect(payload.rules[0]?.personDecidedAt).toBeUndefined();
+    expect(payload.rules[0]).toMatchObject({ provenance: "manual", personDecidedAt: BORN.toISOString() });
+    expect(payload.rules[0]?.byOhmail).toBeUndefined();
     const older = await olderReaderOf(makeDoc(payload));
     await released.fencedAccountWrite(oldDb, { accountId: older.accountId }, (tx) => released.applyOrganizerProfile(tx, {
       accountId: older.accountId, mailboxId: older.mailboxId, doc: older.doc, fingerprint: older.key, now: BORN,
     }));
     const republished = await released.serializeOrganizerProfile(oldDb, older.accountId, older.mailboxId) as typeof payload;
-    expect(republished.rules[0]).toMatchObject({ provenance: "manual", destination: spam });
+    expect(republished.rules[0]).toMatchObject({
+      provenance: "manual", destination: spam, personDecidedAt: BORN.toISOString(),
+    });
     expect(republished.rules[0]?.byOhmail).toBeUndefined();
-    expect(republished.rules[0]?.personDecidedAt).toBeUndefined();
     await older.tick();
     await older.tick();
     await older.tick();
@@ -175,6 +176,7 @@ describe.skipIf(!PG_UP)("a released organizer rewrites the settings copy this tr
     if (read.state !== "found") throw new Error("The republished profile was not found.");
     expect(read.installId).toBe(RELEASED);
     expect(read.doc.rules[0]?.byOhmail).toBeUndefined();
+    expect(read.doc.rules[0]?.personDecidedAt).toBe(BORN.toISOString());
 
     const [held] = await newDb.insert(messages).values({
       ...receiver, bodyHash: randomUUID(), dedupKey: randomUUID(), subject: "Appointment",

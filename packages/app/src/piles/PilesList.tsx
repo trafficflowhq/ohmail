@@ -18,6 +18,7 @@ import { useFrame } from "../frame/index.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
 import { QuickElsewhere, QuickFind, QuickNone } from "../place-list/QuickFind.js";
 import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
+import { useQuickElsewhere } from "@ohmail/app-logic/lists/quick-elsewhere";
 import { useRowPeople } from "../place-list/people.js";
 import { useLocale, useText, type Text } from "../text/index.js";
 import { backStamp } from "./words.js";
@@ -154,6 +155,7 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
     { value: "resurface", label: segment(tr("title"), model.counts.resurface) },
   ];
   const quick = quickTerms(useQuickState(model.pile).words).length > 0;
+  const elsewhere = useQuickElsewhere(model.pile);
   return (
     <ListColumn
       plan={plan}
@@ -182,7 +184,12 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
                 value={model.pile}
                 onChange={(pile) => commands.go({ place: pile })}
               />
-              <QuickFind place={model.pile} matched={model.rows.length} phone={plan.device === "phone"} />
+              <QuickFind
+                place={model.pile}
+                matched={model.rows.length}
+                phone={plan.device === "phone"}
+                elsewhere={elsewhere.length}
+              />
             </>
           }
         />
@@ -216,7 +223,7 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
       {!selection.active && selected ? (
         <RowPlaceMenu key={selected.id} letter={selected} scroller={scroller} />
       ) : null}
-      <QuickElsewhere place={model.pile} />
+      <QuickElsewhere place={model.pile} rest={elsewhere} />
       {contact.card}
     </ListColumn>
   );

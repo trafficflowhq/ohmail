@@ -295,11 +295,14 @@ describe("failure semantics (user-always-wins until a hard verdict)", () => {
     expect(engine.pendingMutations()).toHaveLength(0);
   });
 
-  it("an unknown target rejects without leaving an overlay", async () => {
+  it("a move whose target is gone clears quietly without a retry", async () => {
     const engine = await demoEngine();
     const res = await engine.mutate({ kind: "move", messageId: "no-such-id", folder: "ohmail/News" });
-    expect(res.status).toBe("rolled_back");
-    expect(res.error?.code).toBe("not_found");
+    expect(res.status).toBe("superseded");
+    expect(res.error).toBeUndefined();
+    expect(engine.read().get<EngineMessage>("message", "no-such-id")).toBeUndefined();
+    expect(engine.pendingMutations()).toEqual([]);
+    expect(engine.abandoned()).toEqual([]);
   });
 
   it("a network failure keeps the optimistic state queued; the retry replays the SAME key without double-applying", async () => {

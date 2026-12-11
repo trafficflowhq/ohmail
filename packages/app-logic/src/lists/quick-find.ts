@@ -4,8 +4,12 @@
  * on the device and instant: the sender, every person on the letter, their addresses, the subject and the preview
  * (and what a list adds, a receipt's amount). After Enter the list is widened: the same words from the rest of the
  * mail stand under its own matches.
+ *
+ * TYPING NEVER WAITS FOR THE LIST. What the field shows (`typed`) changes within the keystroke, and only the field
+ * hears it. The words the lists narrow by follow as a transition: React draws them between keys and drops a drawing
+ * a newer key has overtaken, so the newest words always win and the caret never stalls behind a long list.
  */
-import { useMemo, useSyncExternalStore } from "react";
+import { startTransition, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { EmailAddress, EngineMessage } from "@ohmail/wire";
 
 export type QuickPlace = "ohbox" | "news" | "receipts" | "later" | "parked" | "resurface" | "screener";
@@ -28,27 +32,59 @@ export interface QuickState {
 }
 const IDLE: QuickState = { words: "", widened: false };
 const states = new Map<string, QuickState>();
+/** What each field shows: ahead of `states` while the list catches up with a key. */
+const typedWords = new Map<string, string>();
 const shown = new Map<string, ReadonlySet<string>>();
 const listeners = new Set<() => void>();
+const fieldListeners = new Set<() => void>();
 const tell = () => {
   for (const listener of listeners) listener();
 };
+const tellFields = () => {
+  for (const listener of fieldListeners) listener();
+};
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+const subscribeField = (listener: () => void) => {
+  fieldListeners.add(listener);
+  return () => {
+    fieldListeners.delete(listener);
+  };
 };
 
 export function quickStateOf(place: string): QuickState {
   return states.get(place) ?? IDLE;
 }
+/** What the field shows: the words as typed, which the list's own words follow. */
+export function quickTypedOf(place: string): string {
+  return typedWords.get(place) ?? quickStateOf(place).words;
+}
+function setTyped(place: string, words: string): void {
+  if (quickTypedOf(place) === words) return;
+  typedWords.set(place, words);
+  tellFields();
+}
+/** The list's words, at once: the field and the list together (a clear, Escape). */
 export function setQuickWords(place: string, words: string): void {
+  setTyped(place, words);
   const was = quickStateOf(place);
   if (was.words === words) return;
   /* New words are asked of this list again: Enter widens them anew. */
   states.set(place, { words, widened: words.trim() === "" ? false : was.widened && words === was.words });
   tell();
 }
+/** A key in the field: the field shows it now, the list narrows to it as soon as the keys leave room. */
+export function typeQuickWords(place: string, words: string): void {
+  setTyped(place, words);
+  startTransition(() => setQuickWords(place, words));
+}
+/** Enter: the words in the field, not the ones the list has caught up to, are widened. */
 export function widenQuick(place: string): void {
+  setQuickWords(place, quickTypedOf(place));
   const was = quickStateOf(place);
   if (was.widened || was.words.trim() === "") return;
   states.set(place, { ...was, widened: true });
@@ -56,16 +92,36 @@ export function widenQuick(place: string): void {
 }
 /** Every list's words go, as when the account changes. */
 export function forgetQuick(): void {
-  if (states.size === 0) return;
+  if (states.size === 0 && typedWords.size === 0) return;
   states.clear();
+  typedWords.clear();
   shown.clear();
   tell();
+  tellFields();
 }
+/**
+ * The list's words. Not an external-store read: a list that hears them inside a transition draws them as one, which
+ * a store read would turn into a blocking drawing.
+ */
 export function useQuickState(place: string): QuickState {
+  const [held, hold] = useState(() => ({ place, state: quickStateOf(place) }));
+  useLayoutEffect(() => {
+    const follow = () =>
+      hold((was) => {
+        const state = quickStateOf(place);
+        return was.place === place && was.state === state ? was : { place, state };
+      });
+    follow();
+    return subscribe(follow);
+  }, [place]);
+  return held.place === place ? held.state : quickStateOf(place);
+}
+/** What the field shows, within the keystroke. */
+export function useQuickTyped(place: string): string {
   return useSyncExternalStore(
-    subscribe,
-    () => quickStateOf(place),
-    () => IDLE,
+    subscribeField,
+    () => quickTypedOf(place),
+    () => "",
   );
 }
 
@@ -88,14 +144,24 @@ export function quickTerms(words: string): readonly string[] {
 }
 const said = (a: EmailAddress | undefined) => (a ? `${a.name ?? ""} ${a.address}` : "");
 
-/** Every term is somewhere in the letter's sender, people, subject, preview, or the list's own extra words. */
-export function letterMatches(m: EngineMessage, terms: readonly string[], extra = ""): boolean {
-  if (terms.length === 0) return true;
+/** Each letter's words, folded once: a letter is a snapshot (a change is a new object), so a key only compares. */
+const folded = new WeakMap<EngineMessage, { readonly extra: string; readonly hay: string }>();
+function hayOf(m: EngineMessage, extra: string): string {
+  const kept = folded.get(m);
+  if (kept !== undefined && kept.extra === extra) return kept.hay;
   const hay = foldWords(
     [said(m.from), ...m.to.map(said), ...m.cc.map(said), m.subject, m.snippet, m.amount ?? "", extra].join(
       "\n",
     ),
   );
+  folded.set(m, { extra, hay });
+  return hay;
+}
+
+/** Every term is somewhere in the letter's sender, people, subject, preview, or the list's own extra words. */
+export function letterMatches(m: EngineMessage, terms: readonly string[], extra = ""): boolean {
+  if (terms.length === 0) return true;
+  const hay = hayOf(m, extra);
   return terms.every((term) => hay.includes(term));
 }
 

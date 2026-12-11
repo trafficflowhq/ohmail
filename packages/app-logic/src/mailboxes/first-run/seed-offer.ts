@@ -16,9 +16,9 @@ export function seedNotNowKey(owner: StorageScope): string {
   return `ohmail.ui.seed.notNow.${scopeSuffix(owner)}`;
 }
 
-/** Whether the polled `/mailboxes` facts hold a live mailbox (`null` while unread) — the sync strip's `noMailbox` rule. */
-export function hasLiveMailbox(facts: readonly { status: string }[] | null): boolean | null {
-  return facts === null ? null : facts.some((m) => m.status !== "disabled");
+/** Whether the mailbox facts hold a live mailbox, or `null` while the facts are unavailable. */
+export function hasLiveMailbox(facts: readonly { status: string }[] | null | undefined): boolean | null {
+  return facts?.some((m) => m.status !== "disabled") ?? null;
 }
 
 /**

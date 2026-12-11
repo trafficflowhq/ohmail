@@ -558,7 +558,8 @@ describe("the desktop's door serves its copy's calendar by the switch it copied"
       if (url.pathname === "/auth/refresh") return send({ tokens: { accessToken: "a2", refreshToken: "r2", expiresIn: 900 } });
       if (url.pathname === "/consent") return send({ settings: {} });
       if (url.pathname === "/messages/bodies") return send({ items: [], nextCursor: null });
-      if (url.pathname === "/sync" && url.searchParams.get("types") !== "rule") {
+      // Only replay pages advance the test clock. Live-arrival peeks still use the hosted feed.
+      if (url.pathname === "/sync" && url.searchParams.get("types") === CLOUD_SYNC_TYPES.join(",")) {
         const answer = await opts.beforeReplay?.(url.searchParams.get("since"));
         if (answer) return answer;
       }

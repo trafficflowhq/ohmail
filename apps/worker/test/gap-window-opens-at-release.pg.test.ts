@@ -49,7 +49,7 @@ describe.skipIf(!AVAILABLE)("the gap window a hand-back opens", () => {
     await sql?.end({ timeout: 5 });
   });
 
-  /** A mailbox this install organizes, a sender rule older than any letter, and the person's stop standing. */
+  /** A mailbox this install organizes, a domain rule older than any letter, and the person's stop standing. */
   async function organizedWithAStop(): Promise<{ accountId: string; mailboxId: string }> {
     const accountId = randomUUID();
     await db.insert(accounts).values({ id: accountId, name: `handback-${accountId.slice(0, 8)}` });
@@ -58,7 +58,7 @@ describe.skipIf(!AVAILABLE)("the gap window a hand-back opens", () => {
       organizerRole: "organizer", organizeConsentedAt: RULE_MADE, releaseRequestedAt: new Date(),
     }).returning();
     await db.insert(rules).values({
-      accountId, kind: "sender", match: SENDER, destination: NEWS,
+      accountId, kind: "domain", match: "news.test", destination: NEWS,
       provenance: "manual", enabled: true, createdAt: RULE_MADE, updatedAt: RULE_MADE,
     });
     return { accountId, mailboxId: mb!.id };
@@ -361,7 +361,7 @@ describe.skipIf(!AVAILABLE)("the gap window a hand-back opens", () => {
       organizerRole: "reader", organizeConsentedAt: RULE_MADE, ...row,
     }).returning();
     await db.insert(rules).values({
-      accountId, kind: "sender", match: SENDER, destination: NEWS,
+      accountId, kind: "domain", match: "news.test", destination: NEWS,
       provenance: "manual", enabled: true, createdAt: RULE_MADE, updatedAt: RULE_MADE,
     });
     return { accountId, mailboxId: mb!.id };
@@ -405,7 +405,7 @@ describe.skipIf(!AVAILABLE)("the gap window a hand-back opens", () => {
   }
 
   it("no key: today's rule, the window opens at the look and the letter before it is not offered", async () => {
-    const { w } = await handedBackElsewhere("the-laptop");
+    const { w } = await handedBackElsewhere("the-laptop", { organizerEventAt: RULE_MADE });
     const lookedAt = await storeNow();
     expect(await look(w.mailboxId, null)).toBe(true);
     expect((await rowOf(w.mailboxId)).since!.getTime()).toBeGreaterThanOrEqual(lookedAt.getTime() - 5);

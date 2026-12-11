@@ -66,7 +66,7 @@ class MemoryMeta implements LeaseIo, ProfileIo {
 const LAPTOP_DOC = makeProfileDoc({
   screener: [], notifyRules: [], awayResponder: null, tagNames: [], signature: null,
   rules: [{
-    kind: "sender", match: "letters@news.test", destination: NEWS, priority: 0, enabled: true, provenance: "manual",
+    kind: "domain", match: "news.test", destination: NEWS, priority: 0, enabled: true, provenance: "manual",
     updatedAt: RULE_MADE.toISOString(),
   }],
 }, { updatedAt: RULE_MADE, producer: { kind: "local", version: "dev" } });

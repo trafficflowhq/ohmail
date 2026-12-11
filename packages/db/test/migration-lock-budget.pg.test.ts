@@ -7,7 +7,8 @@ import { realPgAvailable, throwawayDb } from "../src/testing.js";
 const up = await realPgAvailable();
 const ground = throwawayDb("migration_lock_budget");
 const mail = readJournals().find(({ spec }) => spec.name === "mail")!;
-const pending = mail.entries.find(({ tag }) => tag === "0236_draft_attachment_names")!;
+// Released in 2.1.7, applied on the managed Cloud; bytes fixed by the release lock.
+const pending = mail.entries.find(({ tag }) => tag === "0242_outbound_sent_bcc")!;
 
 describe.skipIf(!up)("setup stops waiting on a contested relation", () => {
   beforeAll(() => ground.create(runMigrations), 150_000);
@@ -18,24 +19,25 @@ describe.skipIf(!up)("setup stops waiting on a contested relation", () => {
     const probe = postgres(ground.url, { max: 1, onnotice: () => {} });
     const opts = { ddlLockTimeoutMs: 1000 };
     try {
-      // Drizzle starts after the newest recorded migration, so rewind through the drafts change.
+      // Restore the relation and journal to just before the bare column add.
+      await probe`alter table outbound_sends drop column sent_bcc`;
       await probe`delete from drizzle_mail.__drizzle_migrations where created_at >= ${String(pending.when)}`;
       await reader.begin(async (tx) => {
-        await tx`select id from drafts limit 1`;
+        await tx`select id from outbound_sends limit 1`;
         const setup = setupProdDatabase(ground.url, opts).then(() => null, (err: unknown) => err);
         const end = Date.now() + 5_000;
         let waiting = false;
         while (!waiting && Date.now() < end) {
           const [r] = await probe`select exists (
             select 1 from pg_locks where database = (select oid from pg_database where datname = current_database())
-              and relation = 'public.drafts'::regclass and mode = 'AccessExclusiveLock' and not granted
+              and relation = 'public.outbound_sends'::regclass and mode = 'AccessExclusiveLock' and not granted
           ) as waiting`;
           waiting = r!.waiting === true;
           if (!waiting) await new Promise((resolve) => setTimeout(resolve, 20));
         }
         expect(waiting).toBe(true);
         await probe`set statement_timeout = '3s'`;
-        await expect(probe`select id from drafts limit 1`).resolves.toEqual([]);
+        await expect(probe`select id from outbound_sends limit 1`).resolves.toEqual([]);
         const outcome = await setup;
         expect(outcome).toBeInstanceOf(Error);
         const [marker] = await probe`select count(*)::int as n from drizzle_mail.__drizzle_migrations where created_at = ${String(pending.when)}`;
@@ -44,6 +46,7 @@ describe.skipIf(!up)("setup stops waiting on a contested relation", () => {
       await setupProdDatabase(ground.url, opts);
       const [marker] = await probe`select count(*)::int as n from drizzle_mail.__drizzle_migrations where created_at = ${String(pending.when)}`;
       expect(marker?.n).toBe(1);
+      await expect(probe`select sent_bcc from outbound_sends limit 1`).resolves.toEqual([]);
     } finally {
       await reader.end({ timeout: 5 });
       await probe.end({ timeout: 5 });

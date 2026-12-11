@@ -1981,7 +1981,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    */
   private closing = false;
   /**
-   * Rejects the dial in flight (the auth fetch, then imapflow's `connect()`). imapflow's `close()`
+   * Rejects the dial in flight (history pacing, auth, then imapflow's `connect()`). imapflow's `close()`
    * before its socket's `connect` event, or inside the TLS handshake, clears its own connect timer
    * and settles nothing, so a closed dial would otherwise stay pending for ever.
    */
@@ -2349,17 +2349,16 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     }
   }
 
-  private async prepareHistoryPace(): Promise<void> {
+  private async prepareHistoryPace(): Promise<HistoryPace | undefined> {
     const policy = historyPolicy(this.config.host, false);
     if (!policy) return;
     const key = createHash("sha256").update(policy.provider)
       .update("\0").update(this.config.auth.user.toLowerCase()).digest("hex");
     if (this.historyStore) {
-      this.pace = await this.readHistoryPace(this.historyStore) ?? new HistoryPace(this.now());
-    } else {
-      // An injected client owns its fixture connection and has no shared provider account.
-      this.pace = this.opts.client ? (this.pace ?? new HistoryPace(this.now())) : historyPace(key, this.now());
+      return await this.readHistoryPace(this.historyStore) ?? new HistoryPace(this.now());
     }
+    // An injected client owns its fixture connection and has no shared provider account.
+    return this.opts.client ? (this.pace ?? new HistoryPace(this.now())) : historyPace(key, this.now());
   }
 
   private historyWait(): number {
@@ -2376,8 +2375,6 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   }
 
   async connect(): Promise<void> {
-    await this.prepareHistoryPace();
-    if (this.historyWait() > 0) throw this.historyCooldownError();
     // Deadlines on both transports (see `ImapConfig.timeouts`), and the TLS floor on both
     // (see `imapTlsFloor`) — every option either transport gets is assembled by the two
     // exported builders, so there is exactly one place where a `secure: false` from the
@@ -2393,13 +2390,24 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // no-op; for an OAuth config it awaits `fetchAccessToken()` into a literal token. Doing it here
     // — above the injected-client branch too — is what makes "connect() fetches a token, and a
     // re-dial fetches a FRESH one" true regardless of how the client was constructed.
-    // A close from here until the dial is up rejects this call (see `abortDial`).
+    // A close can arrive before even the history pacing read has finished.
+    let closed: Error | undefined;
     let abort!: (err: Error) => void;
-    const aborted = new Promise<never>((_, reject) => { abort = reject; });
-    aborted.catch(() => { /* raced below */ });
+    const aborted = new Promise<never>((_, reject) => {
+      abort = (err) => {
+        closed = err;
+        reject(err);
+      };
+    });
+    void aborted.catch(() => { /* raced below */ });
     this.abortDial = abort;
     try {
+      const pace = await Promise.race([this.prepareHistoryPace(), aborted]);
+      if (closed) throw closed;
+      if (pace) this.pace = pace;
+      if (this.historyWait() > 0) throw this.historyCooldownError();
       const resolvedAuth = await Promise.race([resolveImapAuth(this.config.auth), aborted]);
+      if (closed) throw closed;
       if (this.opts.client) {
         this.client = this.opts.client as ImapFlow;
         sliceRowStreams(this.client);
@@ -2423,6 +2431,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const dial = this.client.connect();
         dial.catch(() => { /* abandoned once aborted: its socket is already destroyed */ });
         await Promise.race([dial, aborted]);
+        if (closed) throw closed;
         // STARTTLS may replace the original socket. Use the transport the session ended on.
         const socket = (this.client as unknown as { socket?: { setNoDelay?: (enabled: boolean) => unknown } }).socket;
         if (typeof socket?.setNoDelay === "function") socket.setNoDelay(true);

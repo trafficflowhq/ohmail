@@ -501,7 +501,7 @@ describe("a mailbox nobody is syncing says so wherever you are standing", () => 
     }
 
     await goTo("settings/mailboxes");
-    expect(text(c)).toContain("ohmail cannot read its own folder");
+    await vi.waitFor(() => expect(text(c)).toContain("ohmail cannot read its own folder"));
     expect(text(c)).toContain("desk@trafficflow.invalid");
     expect(text(c)).toContain("for 7 minutes");
     expect(text(c)).not.toMatch(/try again later|contact|sorry|don't worry/i);

@@ -301,7 +301,9 @@ export const KNOWN_SET_NEUTRAL: ReadonlySet<string> = new Set([
   /* The correspondent predicate's reply arm, the bounce arm's question over the same Sent copies,
      and the consent point they are read from: reads of Sent copies, `mailboxes.created_at` and the
      seed stamp — nothing this projection remembers. */
-  "isCorrespondent", "citesOwnWriting", "correspondenceSince",
+  "isCorrespondent", "citesOwnWriting", "correspondenceSince", "correspondenceScope",
+  // Reads the identity of stored attachment parts without changing the locator projection.
+  "listStoredPartIdentity",
   // The thread arm's read: letters of one conversation, rules, list and own addresses — nothing projected.
   "acceptedConversation",
   // Thread Undo changes desired placement, rules and contacts. It preserves instance locators and read state.

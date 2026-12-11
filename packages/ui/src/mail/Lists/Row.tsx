@@ -104,6 +104,8 @@ export interface RowProps {
   tag?: ReactNode;
   /** The place the letter is in, as a word. */
   where?: string;
+  /** The place stands by the name, in the address's quiet words, and leaves line one's end to the time. */
+  whereByName?: boolean;
   /** Whole sender labels before the time, such as "Needs you" or "2 held".
    * When the name needs room, labels drop from the end. */
   labels?: readonly string[];

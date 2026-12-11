@@ -756,6 +756,14 @@ export function createSyncGate(mirrorOwner: string | null): SyncGate {
         ...(adapter.draftFromCreate
           ? { draftFromCreate: gatedRead(adapter.draftFromCreate.bind(adapter), "a draft's first save") }
           : {}),
+        ...(adapter.draftUndoCreateFor
+          ? {
+              draftUndoCreateFor: gatedRead(
+                adapter.draftUndoCreateFor.bind(adapter),
+                "a draft's undo receipt",
+              ),
+            }
+          : {}),
 
         /**
          * FORWARDED, NOT GATED ON CADENCE, REFUSED WHEN CONTRADICTED — `fetchBody`'s rule, both halves. One request

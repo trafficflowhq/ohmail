@@ -25,15 +25,7 @@
  * honoured, the spinner just stops claiming to watch.
  */
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useDemoMode, useEngine } from "../engine/context.js";
 import { mailboxErrorNeedsAction, serverUnreachable } from "../mail-state/mail-state.js";
 import type { MailboxProbe } from "../mail-state/mail-state-binding.js";
@@ -98,15 +90,43 @@ export function usePull(): PullBinding | null {
   return binding !== null && binding.available ? binding : null;
 }
 
-const NO_SYNC = () => false;
-const NO_SYNC_SUBSCRIPTION = () => () => {};
+const SYNC_ACTIVITY_DELAY_MS = 150;
 
-/** The pull arrow also reflects background work on this account's engine. */
+/** Show sustained background work without flashing the pull arrow for a quick poll. */
 export function usePullSyncActivity(available: boolean): boolean {
   const engine = useEngine();
-  const subscribe = available ? engine.subscribeSyncActivity : undefined;
-  const read = available ? engine.syncInFlight : undefined;
-  return useSyncExternalStore(subscribe ?? NO_SYNC_SUBSCRIPTION, read ?? NO_SYNC, NO_SYNC);
+  const [activeEngine, setActiveEngine] = useState<Engine | null>(null);
+  useEffect(() => {
+    setActiveEngine(null);
+    if (!available || !engine.subscribeSyncActivity || !engine.syncInFlight) return;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let shown = false;
+    const update = (): void => {
+      if (engine.syncInFlight()) {
+        if (shown || timer !== undefined) return;
+        timer = setTimeout(() => {
+          timer = undefined;
+          shown = true;
+          setActiveEngine(engine);
+        }, SYNC_ACTIVITY_DELAY_MS);
+        return;
+      }
+      clearTimeout(timer);
+      timer = undefined;
+      if (shown) {
+        shown = false;
+        setActiveEngine(null);
+      }
+    };
+    const unsubscribe = engine.subscribeSyncActivity(update);
+    update();
+    return () => {
+      unsubscribe();
+      clearTimeout(timer);
+    };
+  }, [available, engine]);
+  return available && activeEngine === engine;
 }
 
 type Engine = ReturnType<typeof useEngine>;
