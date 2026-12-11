@@ -3,12 +3,14 @@ import type { EngineMessage } from "@ohmail/wire";
 import type { ConversationShown } from "@ohmail/app-logic/reader";
 import type { StreamModel } from "@ohmail/app-logic/streams";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
+import { Button } from "@ohmail/ui/base";
 import { Message, MessageHead, type MessageHeadProps } from "@ohmail/ui/mail";
 import { useStreamModel } from "@ohmail/app-logic/streams";
 import { useRowRoutes } from "../reader/contact/route-sender.js";
 import { useRowContact } from "../place-list/use-row-contact.js";
 import { useRowSwipe } from "../touch/index.js";
 import { useText } from "../text/index.js";
+import { useWritingIfMounted } from "../write/above.js";
 import { NONE, type ReaderEntry } from "../host/index.js";
 import { BodyLoadStatus } from "../reader/BodyLoadStatus.js";
 import { inlineArtBody } from "../reader/InlineArtBody.js";
@@ -100,6 +102,7 @@ export const StreamItem = memo(function StreamItem(props: StreamItemProps) {
       onFocus={(event) => {
         const card = event.currentTarget;
         if (
+          !phone &&
           (whole || conversation !== undefined) &&
           !addressed &&
           card.contains(event.target) &&
@@ -164,6 +167,9 @@ function FoldedCard({
   const amountInHead = place === "receipts" && !m.subject;
   const headingAmount = amountInHead ? undefined : m.amount;
   const PreviewBody = reader !== NONE && preview ? reader.PreviewBody : undefined;
+  const writing = useWritingIfMounted();
+  const reply = useText("reader")("verb.reply");
+  const canReply = phone && place === "news" && routeHeading && reader !== NONE && reader.useInlineReply;
   const previewHead =
     reader !== NONE && reader.PreviewHead ? (
       <reader.PreviewHead
@@ -203,6 +209,13 @@ function FoldedCard({
       amount={hasReceiptEvents ? undefined : headingAmount}
       files={
         hasReceiptEvents && m.hasAttachments ? <span className="oh-vh">{t("item.file")}</span> : undefined
+      }
+      clipAction={
+        canReply && writing ? (
+          <Button kind="two" size="s" icon="reply" onPress={() => writing.openReply(m.id, false)}>
+            {reply}
+          </Button>
+        ) : undefined
       }
       clip={
         phone

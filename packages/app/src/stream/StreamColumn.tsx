@@ -13,9 +13,10 @@ import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { lineStampOf, useStreamModel, type StreamModel } from "@ohmail/app-logic/streams";
 import { BlankColumn, GroupHeading, Sheet } from "@ohmail/ui/mail";
 import { estimateCardHeight } from "@ohmail/ui/stream-estimate";
-import { useFrame, useSelectionBar } from "../frame/commands.js";
+import { useFrame, useRailOpen, useSelectionBar } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
+import { useWritingIfMounted } from "../write/above.js";
 import { useOpenMessageDraft } from "../write/open-message-draft.js";
 import { ListTouch, useGroundPull } from "../touch/index.js";
 import { OlderReceipts } from "./OlderReceipts.js";
@@ -78,6 +79,7 @@ function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
     clip,
     viewport,
   } = state;
+  useStreamReplyBack(phone && keysHere && model.place === "news" && replyHost !== null);
   const { armed, restores, start, end, attach, root, column, width, padTopPx, padBottomPx, near } = viewport;
   const pull = useGroundPull();
   const open = useStableCallback(model.open);
@@ -218,6 +220,21 @@ function streamPanel(state: ReturnType<typeof useStreamColumnModel>, phone: bool
   ) : undefined;
 }
 
+/** A reply opened in the feed has no reader route for native Back to close. */
+function useStreamReplyBack(active: boolean): void {
+  const { host, route } = useFrame();
+  const [railOpen] = useRailOpen();
+  const back = host.signals.back;
+  const close = useWritingIfMounted()?.closeReply;
+  useLayoutEffect(() => {
+    if (!active || route.open !== null || railOpen || back === NONE || close === undefined) return;
+    return back.subscribe(() => {
+      close();
+      return true;
+    });
+  }, [active, route.open, railOpen, back, close]);
+}
+
 function useStreamColumnModel({
   phone,
   keysHere,
@@ -236,12 +253,13 @@ function useStreamColumnModel({
   const now = useDayClock(null, useTimeZone());
   const lineStamp = model.lineAt ? lineStampOf(model.lineAt, now, locale) || undefined : undefined;
   const reader = host.features.reader;
-  const inline = phone && keysHere && model.addressedId !== null;
-  const panelKeys = phone ? inline : keysHere;
   useOpenMessageDraft(phone ? null : (model.items.find((item) => item.id === model.addressedId) ?? null));
   const reply = useContext(StreamReplyContext);
   useHoldForReply(model, reply);
   const [replyCard, setReplyCard] = useState<HTMLDivElement | null>(null);
+  const inline =
+    phone && keysHere && (model.addressedId !== null || (model.place === "news" && reply?.messageId != null));
+  const panelKeys = phone ? inline : keysHere;
   const replyHost = !phone || inline ? (reply?.messageId ?? null) : null;
   /* From a desk's width the panel stays where it is and acts on the card at the reading line. On a phone there is no
      standing panel: the one card opened in place carries it, and the keys are that card's. */
@@ -270,15 +288,14 @@ function useStreamColumnModel({
     viewport,
   );
   const { start, end } = viewport;
-  const { scroll, read, toolbar } = model;
+  const { scroll, toolbar } = model;
+  const { settled: settleRead, windowChanged: refreshRead } = model.read;
   const cardsMounted = viewport.armed && model.items.length > 0;
-  const settleRead = read.settled;
   useLayoutEffect(() => {
     // Seed the read rule after the opening cards have painted.
     if (cardsMounted) settleRead();
   }, [cardsMounted, settleRead]);
   const lastWindow = useRef({ start, end });
-  const refreshRead = read.windowChanged;
   useEffect(() => {
     const previous = lastWindow.current;
     lastWindow.current = { start, end };

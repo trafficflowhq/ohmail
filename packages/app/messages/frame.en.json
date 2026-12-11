@@ -360,6 +360,7 @@
       "write": "Write"
     },
     "microsoftApproval": {
+      "support": "Contact support",
       "fallback": "Ask your administrator to approve ohmail in Microsoft Entra.",
       "title": "Admin approval",
       "forward": "Your administrator opens this link once and approves ohmail for the organisation.",

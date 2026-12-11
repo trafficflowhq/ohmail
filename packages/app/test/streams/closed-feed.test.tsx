@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import type { Editor } from "@tiptap/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { issue, mountStreamFrame, receipt } from "./registered-world.js";
 beforeEach(() => {
@@ -39,4 +40,31 @@ it("uses an explicit receipt total in both the list and the preview", () => {
   expect(within(row).getByText("CHF 96.00", { exact: true })).toBeTruthy();
   const preview = screen.getByRole("region", { name: "Receipts stream" });
   expect(within(preview).getByText("CHF 96.00", { exact: true })).toBeTruthy();
+});
+
+it("replies to a News card without leaving the compact feed", async () => {
+  const { address, mail } = mountStreamFrame({
+    at: "#/reads",
+    phone: true,
+    withReply: true,
+    letters: [issue("first", 21), issue("chosen", 20)],
+  });
+  const feed = within(screen.getByRole("region", { name: "News stream" }));
+  const card = feed.getByRole("heading", { name: "Issue 20" }).closest("article")!;
+  fireEvent.click(within(card).getByRole("button", { name: "Reply" }));
+
+  const editor = await feed.findByRole("textbox", { name: "Reply body" });
+  expect(editor.closest("[data-stream-window-item]")?.getAttribute("data-stream-window-item")).toBe("chosen");
+  expect(address.read()).toBe("#/reads");
+  expect(feed.getByRole("heading", { name: "Issue 21" })).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Open message" })).toBeNull();
+  await act(async () => {
+    (editor as HTMLElement & { editor: Editor }).editor.commands.setContent("<p>Thanks for the news.</p>");
+  });
+  fireEvent.click(feed.getByRole("button", { name: "Send" }));
+  await waitFor(() => {
+    expect(mail.mutations.filter((mutation) => mutation.kind === "mail_send")).toMatchObject([
+      { inReplyTo: "chosen" },
+    ]);
+  });
 });
