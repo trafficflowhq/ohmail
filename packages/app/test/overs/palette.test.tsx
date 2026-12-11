@@ -59,6 +59,7 @@ describe("the palette", () => {
     ));
     expect(screen.queryByRole("listbox")).toBeNull();
     open();
+    expect(screen.getByText("Ctrl K", { exact: true })).toBeTruthy();
     expect(rows().map((r) => r.textContent?.replace(/[^A-Za-z ]/g, "").trim())).toEqual([
       "New messagec",
       "Search everything",

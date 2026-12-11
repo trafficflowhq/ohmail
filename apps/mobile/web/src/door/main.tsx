@@ -22,11 +22,11 @@ import { keyboardRoom } from "./keyboard-room";
 import { pages } from "./pages";
 
 /** The document's own element: the stage stamps the look's attributes there and takes them back. */
-function device(win: Window): DoorDevice {
+function device(win: Window, appearance: DoorDevice["appearance"]): DoorDevice {
   const root = win.document.documentElement;
   return {
     window: browserWindowFacts(win),
-    appearance: systemAppearance(win),
+    appearance,
     root: {
       read: (name) => root.getAttribute(name),
       write: (name, value) => {
@@ -57,6 +57,7 @@ function Door({ door, made }: { door: DoorHandle; made: () => DoorDevice }) {
 }
 
 async function start(bridge: DoorBridge, element: HTMLElement): Promise<void> {
+  const appearance = systemAppearance(window, bridge);
   const config = await bridge.request("config", {});
   if (__OHMAIL_CALENDAR_DOOR__ && config.app === "ohcal" && config.erasedCalendarScopes !== null) {
     try {
@@ -78,7 +79,7 @@ async function start(bridge: DoorBridge, element: HTMLElement): Promise<void> {
   let held: DoorDevice | null = null;
   createRoot(element).render(
     <portalRenderer.Provider value={createPortal}>
-      <Door door={door} made={() => (held ??= device(window))} />
+      <Door door={door} made={() => (held ??= device(window, appearance))} />
     </portalRenderer.Provider>,
   );
 }

@@ -295,7 +295,7 @@ export function SearchList({ route, plan }: PaneProps) {
         <ListLine>{t("mailboxTotal", { count: model.mailboxTotal })}</ListLine>
       ) : null}
     </div>
-  ) : model.length === 0 || model.found === 0 ? (
+  ) : model.length === 0 || (model.found === 0 && !model.awaitingTagRows) ? (
     <>
       {meant}
       <SearchEmpty model={model} beside={beside} lines={said.lines} />
@@ -339,19 +339,19 @@ export function SearchList({ route, plan }: PaneProps) {
               onType={typed}
               onEnter={enter}
               named={named}
-              focusOnMount={route.open === null}
+              focusOnMount={route.open === null && plan.pointer !== "coarse"}
             />
             {people ? <SearchPersonRow model={model} beside={beside} /> : null}
             <SearchFilters
               model={model}
               beside={beside}
-              more={people ? <SearchRefine model={model} today={new Date()} /> : null}
+              more={people ? <SearchRefine model={model} /> : null}
             />
           </div>
         }
       />
       <div
-        className="sr-scroll"
+        className={asked ? "sr-scroll" : "sr-scroll sr-blank"}
         ref={(el) => {
           scrollerRef.current = el;
         }}

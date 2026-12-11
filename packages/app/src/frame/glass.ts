@@ -5,11 +5,12 @@
  * added; under a keyboard the inset counts 0. A host that answers none of these keys gets nothing written.
  */
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { foldLineOf } from "@ohmail/app-logic/touch";
+import { foldLineOf, type FoldLine } from "@ohmail/app-logic/touch";
 import { NONE } from "../host/contract.js";
 import type { Signal } from "../host/signals.js";
 import { useFrame, useRailOpen } from "./commands.js";
 import { useSignal } from "./feeds.js";
+import { watchKeyboardRoom } from "./keyboard-room.js";
 import "./foot.css";
 
 const SILENT: Signal<null> = { read: () => null, subscribe: () => () => undefined };
@@ -20,7 +21,7 @@ const px = (n: number) => `${n}px`;
 function marksOf(
   insets: { bottom: number; left: number; right: number } | null,
   keyboard: number | null,
-  fold: { at: number; band: number; floor: number } | null,
+  fold: FoldLine | null,
 ): Record<string, string> {
   const marks: Record<string, string> = {};
   if (insets !== null || keyboard !== null) marks["data-foot"] = "glass";
@@ -32,7 +33,7 @@ function marksOf(
   }
   if (keyboard !== null) marks["--kb"] = px(keyboard);
   if (fold !== null) {
-    marks["data-fold"] = "book";
+    marks["data-fold"] = fold.orientation === "vertical" ? "book" : "table";
     marks["--fold-at"] = px(fold.at);
     marks["--fold-band"] = px(fold.band);
     marks["--fold-floor"] = px(fold.floor);
@@ -77,6 +78,12 @@ export function useGlass(drawn: RefObject<HTMLElement | null>): void {
       }
     };
   }, [drawn, key]);
+
+  useLayoutEffect(() => {
+    const root = drawn.current?.ownerDocument.documentElement;
+    if (root && facts.pointer === "coarse")
+      return watchKeyboardRoom(root, keyboard === NONE ? SILENT : keyboard);
+  }, [drawn, facts.pointer, keyboard]);
 
   /* The system's back closes the rail first, then an open sender or letter. */
   const now = useRef({ railOpen, route });

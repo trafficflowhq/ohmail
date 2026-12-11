@@ -20,6 +20,9 @@
   min-height: 0;
 }
 .sc-scroll {
+  /* Keep the sender's name readable while the address gives up room. */
+  --oh-row-domain-name-shrink: 1;
+  --oh-row-domain-address-shrink: 1000;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;

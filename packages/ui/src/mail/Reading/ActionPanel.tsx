@@ -139,7 +139,7 @@ export function ActionPanel({ label, items, more, keysShown, folded, short, onFo
   let segment = "";
   const anyFolded = Boolean(folded?.length);
   return (
-    <div ref={wrap} className="oh-actionpanel">
+    <div ref={wrap} className="oh-actionpanel" data-folds={onFold ? "" : undefined}>
       <div className="oh-actionpanel-bar" role="toolbar" aria-label={label}>
         {items.map((item, index) => {
           if (isNote(item)) {

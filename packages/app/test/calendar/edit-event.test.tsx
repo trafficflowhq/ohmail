@@ -1630,7 +1630,10 @@ it("lets the calendar app review and send a saved time proposal under its origin
   expect(recovered.getByText(record.title)).toBeTruthy();
   expect(recovered.getByText(/10:00.*11:30/)).toBeTruthy();
   expect(review).not.toHaveBeenCalled();
-  fireEvent.click(recovered.getByRole("button", { name: "Send proposal" }));
+  const send = recovered.getByRole("button", { name: "Send proposal" });
+  expect(send.classList.contains("oh-button")).toBe(true);
+  expect(recovered.getByRole("button", { name: /Discard/ }).classList.contains("oh-button")).toBe(true);
+  fireEvent.click(send);
   expect(review).toHaveBeenCalledWith("original", true);
 });
 
@@ -4372,7 +4375,11 @@ it("changes only the ending in Custom on a read-back last-Friday rule", async ()
   const form = within(screen.getByRole("dialog", { name: "Edit event" }));
   fireEvent.click(form.getByRole("button", { name: "Repeat" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Custom…" }));
-  fireEvent.change(screen.getByLabelText("On date"), { target: { value: "2027-04-30" } });
+  const custom = within(screen.getByRole("dialog", { name: "Custom…" }));
+  expect(custom.getByRole("group", { name: "Repeat" })).toBeTruthy();
+  const onDate = custom.getByLabelText("On date");
+  expect(onDate.classList.contains("oh-field-input")).toBe(true);
+  fireEvent.change(onDate, { target: { value: "2027-04-30" } });
   const done = screen.getByRole<HTMLButtonElement>("button", { name: "Done" });
   expect(done.disabled).toBe(false);
   fireEvent.click(done);

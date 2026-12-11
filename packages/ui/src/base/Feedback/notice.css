@@ -85,6 +85,18 @@
     gap: var(--s1);
     font-size: var(--t-meta);
   }
+  .oh-notice[data-compact="inline"] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s2);
+  }
+  .oh-notice[data-compact="inline"] .oh-notice-say {
+    display: block;
+  }
+  .oh-notice[data-compact="inline"] .oh-notice-acts {
+    flex: none;
+  }
   .oh-notice[data-compact]:not([data-progress]) .oh-notice-say + .oh-notice-acts {
     margin-top: 0;
   }

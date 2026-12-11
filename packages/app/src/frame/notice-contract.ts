@@ -26,7 +26,7 @@ interface NoticeSaid {
   readonly hot?: boolean;
   readonly collapsible?: boolean;
   readonly line?: string;
-  readonly compact?: boolean;
+  readonly compact?: boolean | "inline";
   readonly progressPercent?: number | null;
   /** The notice has reached the front of the rendered slot. */
   readonly onPresented?: () => void;

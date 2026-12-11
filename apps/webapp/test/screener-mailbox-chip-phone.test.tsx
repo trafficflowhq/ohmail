@@ -43,6 +43,8 @@ async function visit(width: number, check: (page: Page) => Promise<void>, screen
 it("keeps a long address on one line with its mailbox chip in Screened out at 390 wide", async () => {
   await visit(390, async (page) => {
     const address = await row(page).locator(".oh-row-address-words").evaluate((words) => {
+      // The address now has its own line, so use enough text to exercise the ellipsis there.
+      words.textContent = (words.textContent ?? "").repeat(2);
       const range = document.createRange();
       range.selectNodeContents(words);
       const lines = new Set(Array.from(range.getClientRects())
@@ -218,9 +220,10 @@ it("at 412 wide the mailbox chip gives way before the sender's name", async () =
 it.each([300, 412])("at %i wide the whole sender domain stays visible when Tab focuses the name", async (width) => {
   await visit(width, async (page) => {
     const option = row(page);
-    await option.locator(".oh-address-domain").evaluate((domain) => {
-      domain.textContent = "@" + "w".repeat(28) + ".invalid";
-    });
+    // The place controls mirror the row. Give both copies the same sender when exercising a long domain.
+    await option.locator("..").locator(".oh-address-domain").evaluateAll((domains, width) => {
+      for (const domain of domains) domain.textContent = "@" + "w".repeat(width < 400 ? 28 : 38) + ".invalid";
+    }, width);
     const address = "[role=option] .oh-row-address";
     const before = await page.evaluate(readAddress, address);
     expect(before.domainLines, "the fixture must wrap its domain").toBe(2);
@@ -232,14 +235,16 @@ it.each([300, 412])("at %i wide the whole sender domain stays visible when Tab f
     expect(await name.evaluate((button) => button.matches(":focus-visible"))).toBe(true);
     whole(await page.evaluate(readAddress, address), "with keyboard focus on the sender name");
     const senderFits = await option.evaluate((option) => {
-      const sender = option.querySelector(".oh-row-sender")!.getBoundingClientRect();
+      const sender = option.querySelector(".oh-row-first")!.getBoundingClientRect();
       const subject = option.querySelector(".oh-row-subject")!.getBoundingClientRect();
       return sender.top >= option.getBoundingClientRect().top - 0.5 && sender.bottom <= subject.top + 0.5;
     });
     expect(senderFits, "the sender stays in the row above the subject").toBe(true);
     const choose = await page.getByRole("button", { name: "Choose a place" }).boundingBox();
+    const sender = await option.locator(".oh-row-who").boundingBox();
     const preview = await option.getByText("snippet of held").boundingBox();
-    expect(choose!.y + choose!.height / 2, "the place button stays on the preview line").toBeGreaterThan(preview!.y);
+    expect(Math.abs(choose!.y + choose!.height / 2 - sender!.y - sender!.height / 2)).toBeLessThan(8);
+    expect(choose!.y + choose!.height, "the place button remains above the preview").toBeLessThan(preview!.y);
     const ringVisible = await name.evaluate((button) => {
       const style = getComputedStyle(button);
       const stroke = parseFloat(style.outlineWidth);

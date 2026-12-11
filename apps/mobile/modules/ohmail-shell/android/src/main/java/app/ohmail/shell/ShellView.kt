@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -108,10 +109,17 @@ class ShellView(context: Context, appContext: AppContext) : ExpoView(context, ap
     ShellRuntime.attach(this)
   }
 
-  /** A text size changed in the system's settings while the app ran: the page follows at once. */
-  override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+  /** The page follows both system text size and appearance while it is open. */
+  override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     web?.settings?.textZoom = (newConfig.fontScale * 100).toInt().coerceIn(85, 200)
+    if (proxy != null) sayAppearance(newConfig)
+  }
+
+  private fun sayAppearance(config: Configuration) {
+    val night = config.uiMode and Configuration.UI_MODE_NIGHT_MASK
+    val scheme = if (night == Configuration.UI_MODE_NIGHT_YES) "dark" else "light"
+    post(epoch, JSONObject().put("epoch", epoch).put("type", "appearance").put("scheme", scheme).toString())
   }
 
   /** The view itself goes: its web view, and its place among the live views. */
@@ -281,7 +289,9 @@ class ShellView(context: Context, appContext: AppContext) : ExpoView(context, ap
     val head = try { JSONObject(text) } catch (e: Exception) { return ShellRuntime.count("bridgeDropped") }
     if (head.optString("epoch") != epoch) return ShellRuntime.count("bridgeDropped")
     proxy = reply
-    when (head.optString("kind")) {
+    val kind = head.optString("kind")
+    if (kind == "config") sayAppearance(resources.configuration)
+    when (kind) {
       "piece" -> takePiece(head)
       "joined" -> join(head, origin, isMainFrame)
       else -> route(text, head, origin, isMainFrame)

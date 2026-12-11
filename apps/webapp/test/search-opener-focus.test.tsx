@@ -35,7 +35,9 @@ it("selecting Search again in the phone More drawer focuses the existing query",
   };
   const opener = await openMore();
   await act(async () => { fireEvent.click(opener); });
-  await waitFor(() => document.activeElement === search(), "Search field takes focus");
+  await waitFor(() => view.queryByRole("textbox", { name: "Search" }) !== null, "Search opens");
+  expect(document.activeElement).not.toBe(search());
+  search().focus();
   fireEvent.change(search(), { target: { value: "Cypress" } });
   const again = await openMore();
   again.focus();

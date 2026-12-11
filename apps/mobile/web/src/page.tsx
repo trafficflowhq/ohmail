@@ -122,6 +122,11 @@ export function PhonePage({ host: initialHost, readAccount, readDrafting, langua
       },
     };
   }, [initialHost, drafting, sessionUser]);
+  const appearance = host.device.appearance;
+  const systemScheme = useMemo(
+    () => ({ get: () => appearance.read().scheme, subscribe: appearance.subscribe }),
+    [appearance],
+  );
   const widgetRevision = useSyncExternalStore(widgetRefresh?.subscribe ?? noAppearanceEvents, widgetRefresh?.read ?? zero);
   const previewRevision = useSyncExternalStore(widgetRefresh?.subscribe ?? noAppearanceEvents, widgetRefresh?.readCalendarPreview ?? zero);
   const calendarOnly = host.capabilities.products === "calendar";
@@ -177,7 +182,14 @@ export function PhonePage({ host: initialHost, readAccount, readDrafting, langua
         {sendMailWidget && pageReady && <PhoneMailWidgets key={widgetRevision} send={sendMailWidget} wantsDetails={wantsMailWidgetDetails} />}
         {widgets && pageReady && host.session.scope !== null &&
           <PhoneCalendarWidgets revision={widgetRevision} previewRevision={previewRevision} scope={host.session.scope} zone={zone} widgets={widgets} />}
-        <ThemeProvider storage={themeStorage} faces stampPaper={host.capabilities.products === "calendar"} deferLinuxFace accountFaceScope={host.session.scope}>
+        <ThemeProvider
+          storage={themeStorage}
+          faces
+          stampPaper={host.capabilities.products === "calendar"}
+          deferLinuxFace
+          accountFaceScope={host.session.scope}
+          systemScheme={systemScheme}
+        >
           <PhoneFrame host={host} openServers={openServers} />
         </ThemeProvider>
       </EngineContext.Provider>

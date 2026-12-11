@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { Button } from "@ohmail/ui/base";
 import { useTranslations } from "next-intl";
 import { fullDateTime } from "./format";
 import type { ReuseSweepLine } from "./reuse-sweeps";
@@ -124,16 +125,16 @@ export function ReuseSweepNotice({ sweeps, onAcknowledge, onRecheck }: {
     <div className="acct-note acct-note-one" role="status">
       <div className={open ? "acct-note-row acct-note-row-open" : "acct-note-row"}>
         <span className="acct-note-said">{t("reuseSweepsTitle", { count: shown.length })}</span>
-        <button
-          type="button"
-          className="acct-later"
-          aria-expanded={open}
-          aria-controls={open ? panel : undefined}
-          onClick={() => setOpen((was) => !was)}
+        <Button
+          kind="quiet"
+          size="s"
+          expanded={open}
+          controls={open ? panel : undefined}
+          onPress={() => setOpen((was) => !was)}
         >
           {t("reuseSweepsDetails")}
-        </button>
-        <button type="button" className="acct-later" onClick={acknowledge}>{t("reuseSweepsOk")}</button>
+        </Button>
+        <Button kind="quiet" size="s" onPress={acknowledge}>{t("reuseSweepsOk")}</Button>
       </div>
       {open ? (
         <div id={panel} className="acct-note-more">

@@ -12,7 +12,7 @@
     "undo": "Undo"
   },
   "ribbon": {
-    "label": "<b>Demo.</b> Invented mail. Nothing leaves this tab.",
+    "label": "<b>Demo.</b> The messages are fictional. Nothing leaves this tab.",
     "dismiss": "Dismiss"
   },
   "gate": {
@@ -1240,8 +1240,9 @@
     "pendingReason_unhandled_kind": "it does not know how to carry out that decision",
     "pendingReason_invalid_payload": "it could not read the decision",
     "pendingReason_wrong_mailbox": "the decision named a mailbox it does not organize",
-    "toastBulkDecided": "{count} decided — {parts}{unsub, select, true {. ohmail also asks to unsubscribe you where the confirmed waiting mail offers one-click unsubscribe. Sent requests cannot be taken back.} other {}}",
-    "toastBulkSpam": "{count} moved to Spam{unsub, select, true {. ohmail also asks to unsubscribe you where the confirmed waiting mail offers one-click unsubscribe. Sent requests cannot be taken back.} other {}}",
+    "toastBulkApplying": "The Screener is applying your decisions.",
+    "toastBulkDecided": "{count, plural, =0 {The Screener applied no decisions.} one {The Screener applied # decision ({parts}).} other {The Screener applied # decisions ({parts}).}}{unsub, select, true { ohmail also asks to unsubscribe you where the confirmed waiting mail offers one-click unsubscribe. Sent requests cannot be taken back.} other {}}",
+    "toastBulkSpam": "{count, plural, =0 {The Screener moved no mail to Spam.} one {The Screener moved mail from # sender to Spam.} other {The Screener moved mail from # senders to Spam.}}{unsub, select, true { ohmail also asks to unsubscribe you where the confirmed waiting mail offers one-click unsubscribe. Sent requests cannot be taken back.} other {}}",
     "toastAllowed": "Allowed — {count} held + future mail from {sender} go to {dest}.",
     "toastReleased": "{dest} — {count} held from {sender} released. No rule was made, so future mail is unchanged.",
     "toastReleasedRuled": "{dest} — {count} held from {sender} released. Their rule now files future mail here too.",
@@ -1613,6 +1614,7 @@
     "nothingMatched": "Nothing matched",
     "facetFrom": "From",
     "facetPlace": "Place",
+    "facetPlaceSelected": "Place: {name}",
     "facetRefine": "Refine",
     "facetAttachment": "Has attachment",
     "facetUnread": "Unread",
@@ -4240,6 +4242,7 @@
     "placed": "First message selected. Press again: {label}"
   },
   "viewError": {
+    "openingDemo": "The demo is loading",
     "loading": "Loading this view…",
     "updated": "ohmail was updated. Reload to continue.",
     "loadFailed": "This part of ohmail couldn't load. Check the connection and try again.",
@@ -7621,6 +7624,8 @@
     "notChanged": "Not changed"
   },
   "settingsTags": {
+    "useTags": "Use tags",
+    "useTagsDescription": "Your tags and their message assignments are kept when tags are off.",
     "colours": "Colours"
   },
   "settingsSignatures": {
@@ -7940,6 +7945,7 @@
     "notOn": "Not on your calendar",
     "goes": "{title} goes to <calendar></calendar>",
     "on": "{title} is on {calendar}",
+    "demoAnswer": "You can respond to invitations from your own mailbox.",
     "answerPending": "The answer is still being sent",
     "answerUnverified": "We couldn't confirm whether your reply was sent. Check Sent before answering again.",
     "calendarDisabled": "Calendar is unavailable on this server. Save the event in your calendar app.",

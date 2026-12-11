@@ -8,6 +8,7 @@
 import {
   CANNOT, FEATURE_NAMES, NONE, type FrameSupplies, type HostCapabilities, type HostContract, type HostDevice,
 } from "@ohmail/app/host";
+import { browserPosture, postureWindow } from "@ohmail/app/host/browser";
 import { DEMO_STORAGE_OWNER } from "@ohmail/app-logic/storage/storage-owner";
 import { DEMO_DAY } from "../../shell/engine-config";
 import { browserNotificationHost } from "../../shell/notification-settings";
@@ -33,6 +34,7 @@ export interface DemoSays {
 export function demoHost(
   engine: HostContract["engine"], frame: FrameSupplies, says: DemoSays, language: HostDevice["language"],
 ): HostContract {
+  const posture = typeof window === "undefined" ? NONE : browserPosture(window);
   return {
     engine,
     /* The demo keeps its frozen day, as today's did: its invented letters are dated around it. */
@@ -58,8 +60,8 @@ export function demoHost(
       firstRunDoor: CANNOT.firstRunDoor,
       mailboxes: CANNOT.mailboxes,
       language: CANNOT.language,
-      // The demo asks no server: no hello, so no person on the wire.
-      searchBy: CANNOT.searchBy,
+      // The demo filters the mail already on the device.
+      searchBy: "people",
       products: CANNOT.products,
     },
     features: {
@@ -78,12 +80,12 @@ export function demoHost(
       notifications: browserNotificationHost,
       badge: NONE, language, openLink: NONE, pickFile: NONE, saveFile: NONE, defaultMail: NONE,
       textSize: NONE, fold: NONE, liveTheme: NONE,
-      address: frame.address, window: frame.window, appearance: frame.appearance,
+      address: frame.address, window: postureWindow(frame.window, posture), appearance: frame.appearance,
     },
     signals: {
       hostConnection: NONE, linkIn: NONE, sessionState: NONE, copyAge: NONE, access: NONE, updateOffer: NONE, droppedFiles: NONE,
       // A page in a browser: the browser owns the window's edges, its keyboard and its back.
-      posture: NONE, insets: NONE, keyboard: NONE, back: NONE, wake: NONE,
+      posture, insets: NONE, keyboard: NONE, back: NONE, wake: NONE,
     },
   };
 }

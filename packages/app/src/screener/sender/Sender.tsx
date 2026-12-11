@@ -143,7 +143,7 @@ export function Sender({
           />
         ))}
       </div>
-      <PlaceMenu view={view} sender={sender} open={view.shown === "place"} anchor={slotAt} card={false} />
+      <PlaceMenu view={view} sender={sender} anchor={slotAt} belowFrom={scopeAt.current ?? undefined} />
       {SubjectRule && held.some((letter) => letter.id === messageId) ? (
         <SubjectRule
           key={`${sender.id}:${messageId}`}

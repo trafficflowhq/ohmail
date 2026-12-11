@@ -40,10 +40,10 @@ import { startWindowAttentionRelay } from "./window-attention.js";
 import { omarchyFollowSource, omarchySchemeSource, startOmarchyFeed } from "./omarchy.js";
 import { configureSchemeTransitions } from "./scheme-platform.js";
 import { startLeaveSave, startUpdateCadence } from "./update-cadence.js";
-import { DesktopBootStatus, DesktopGate } from "./DesktopGate.js";
 import { DOOR_COPY } from "./door-copy.js";
 import { desktopRootErrors, GateBoundary } from "./GateBoundary.js";
 import { GateNotice } from "./GateNotice.js";
+import { DesktopBootStatus, DesktopGate } from "./DesktopGate.js";
 import { installOfflineGuard } from "./offline-guard.js";
 import { claimCalendarFile, onCalendarFile, reportRenderedLinksToShell, reportUiVitals, reportWindowReady, watchWindowCanvas } from "./native.js";
 
@@ -216,16 +216,7 @@ const RENDERER_RELOADED = takeReloadedMark();
 const root = document.getElementById("root");
 if (!root) throw new Error("ohmail Desktop: #root is missing from index.html");
 
-/**
- * PAINT, AND REPAINT IF THE BOOT CHECK COMES BACK BAD. NOT a top-level `await` on the check —
- * the render check loads this bundle as a CLASSIC script in a headless DOM, where a top-level
- * await is a syntax error that aborts the whole file and draws nothing (the same trap
- * `vite.config.ts` neutralises `import.meta.url` for). The window paints immediately, which
- * costs nothing: `DesktopGate`'s first render draws one quiet line before the shell answers,
- * and the notice replaces that rather than a chooser somebody had started reading. Repainted
- * only on FAILURE — the success path never calls this twice, so the gate mounts once and
- * keeps its state.
- */
+/** Open the engine and draw the opening frame while the mailbox views load. */
 const reactRoot = createRoot(root, desktopRootErrors);
 
 const paint = (bootFailed: boolean): void =>

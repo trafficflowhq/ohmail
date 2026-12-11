@@ -2,11 +2,12 @@
 
 /**
  * THE DEMO'S SHELL: invented mail in the frame. The frame lays out by the window, which a server does not know, so
- * the server and the first client render draw the product's empty gate, as the signed-in page's do; the provider and
- * the frame mount after hydration.
+ * the server and the first client render draw an opening state. The provider and frame mount after hydration.
  */
 import { NO_PANE_PARTS } from "@ohmail/app/mail";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
+import { Opening } from "@ohmail/ui/base";
 import { NONE, type HostDevice } from "@ohmail/app/host";
 import { browserMailParts, MailFrame, useBrowserMail } from "../../shell/browser-mail";
 import { EngineProvider, useEngine } from "../../shell/engine";
@@ -46,12 +47,21 @@ export function DemoFrame({ says }: { says: DemoSays }) {
   return <MailFrame host={host} />;
 }
 
-export function DemoShell({ serverDemo, says }: { serverDemo: boolean; says: DemoSays }) {
-  /* The server's snapshot is `false`, and hydration reads it again: both draw the gate, so the markup agrees. The gate
+export function DemoOpening() {
+  const t = useTranslations("viewError");
+  return <Opening kind="web" label={t("openingDemo")} />;
+}
+
+export function DemoShell({ serverDemo, says, opening }: { serverDemo: boolean; says: DemoSays; opening?: ReactNode }) {
+  /* The server's snapshot is `false`, and hydration reads it again, so the markup agrees. The gate
      names the demo (`data-demo`) only where the SERVER decided it, from the prop, never from the address: the one sign
      in the served document that the request was the demo (`?demo=1` reaches this gate through `CloudShell`). */
   const hydrated = useSyncExternalStore(noSubscription, () => true, () => false);
-  if (!hydrated) return <div className="gate" aria-busy="true" data-demo={serverDemo ? "" : undefined} />;
+  if (!hydrated) return (
+    <div className={opening ? undefined : "gate"} aria-busy="true" data-demo={serverDemo ? "" : undefined}>
+      {opening}
+    </div>
+  );
   return (
     <EngineProvider demo={serverDemo}>
       <DemoFrame says={says} />

@@ -5,7 +5,7 @@
  * stays ink when nothing stands open.
  */
 import { ThemeProvider } from "@ohmail/ui/theme";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, renderHook, screen, within } from "@testing-library/react";
 import { PANE_IDS, type SettingsPane } from "../../src/settings/contract.js";
 import { paneOf } from "../../src/settings/facts.js";
@@ -51,6 +51,36 @@ it("draws no summary when a section has no data", () => {
 
 /** Every section of the contract stands in the menu; the device's answer comes from the mounted model alone. */
 const MENU: readonly SettingsPane[] = PANE_IDS.map((id) => paneOf(id, { Body: () => null }));
+
+it("reveals the selected section after layout without reading geometry during the switch", () => {
+  const deliver = vi.fn<() => void>();
+  class Observer {
+    constructor(callback: () => void) {
+      deliver.mockImplementation(callback);
+    }
+    observe() {}
+    disconnect() {}
+  }
+  vi.stubGlobal("ResizeObserver", Observer);
+  const offset = vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(160);
+  try {
+    const view = (current: SettingsPane["id"]) => (
+      <TextProvider locale="en" messages={WORDS}>
+        <SettingsMenu menu={MENU} current={current} go={() => {}} />
+      </TextProvider>
+    );
+    const { container, rerender } = render(view("general"));
+    rerender(view("about"));
+    expect(offset).not.toHaveBeenCalled();
+    const scroll = container.querySelector<HTMLElement>(".settings-menu-scroll")!;
+    Object.defineProperty(scroll, "clientHeight", { value: 100 });
+    deliver();
+    expect(scroll.scrollTop).toBe(60);
+  } finally {
+    offset.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
 
 const modelOf = (permission: "denied" | "granted"): NotificationsModel => ({
   channels: { master: true, ohbox: true, screener: true, scheduled: true, pairing: true },

@@ -81,6 +81,23 @@ function prependHit(slots: Slots, hit: SearchHit, similar: boolean): Slots {
   };
 }
 
+function countSlots(slots: Slots, walked: number, openId: SearchListInput["openId"]) {
+  let removed = 0;
+  let confirmed = 0;
+  let openShown = false;
+  let hasOwed = false;
+  for (let i = 0; i < walked; i++) {
+    const hit = slots.hitAt(i);
+    if (hit === "gone") removed++;
+    else if (hit === null) hasOwed = true;
+    else {
+      confirmed++;
+      if (hit.message.id === openId) openShown = true;
+    }
+  }
+  return { removed, confirmed, openShown, hasOwed };
+}
+
 /** Keep the store's slot positions and apply the latest scope to rows the reader may have changed. */
 export function useResultSlots(
   { engine, holds, openId, openResult }: Pick<SearchListInput, "engine" | "holds" | "openId" | "openResult">,
@@ -89,7 +106,12 @@ export function useResultSlots(
   pressed: Pressed,
   { narrowing, storeFilters, isNarrowed }: Question,
 ) {
-  const { result, tookMs } = useLocalPass(engine, text, narrowing.person);
+  const { result, tookMs } = useLocalPass(
+    engine,
+    text,
+    narrowing.person,
+    isNarrowed && !engine.serverSearchAvailable(),
+  );
   const store = useStorePass(engine, text, sort, storeFilters, result, isNarrowed);
   const { walker, ready } = store;
   const storeLength = ready === null ? 0 : walker.length();
@@ -97,6 +119,7 @@ export function useResultSlots(
   const similarOn = ready === null ? paint.similarOn : ready.tier === "similar" && storeLength > 0;
   // The store owns sender and attachment matches. Reader actions can change placement or read state.
   const place = pressed.find((facet) => facet.group === "folder");
+  const tag = pressed.find((facet) => facet.group === "tag");
   const before = narrowing.before === undefined ? null : Date.parse(narrowing.before);
   const present = (message: EngineMessage): EngineMessage | null => {
     if (holds?.held.has(message.id) || (message.id !== openId && narrowing.unread && !message.unread))
@@ -104,19 +127,12 @@ export function useResultSlots(
     if (before !== null && (message.date === null || !(Date.parse(message.date) < before))) return null;
     const folder = holds?.places.get(message.id);
     const shown = folder !== undefined && folder !== message.folder ? { ...message, folder } : message;
+    if (tag && !matchesFacet(shown, tag)) return null;
     return place === undefined || matchesFolder(shown, place) ? shown : null;
   };
   const slots = useSlots(result, walker, ready !== null, paint, similarOn, present);
   const walked = ready === null ? paint.shown.length : storeLength;
-  let removed = 0;
-  let openShown = false;
-  let hasOwed = false;
-  for (let i = 0; i < walked; i++) {
-    const hit = slots.hitAt(i);
-    if (hit === "gone") removed++;
-    else if (hit === null) hasOwed = true;
-    else if (hit.message.id === openId) openShown = true;
-  }
+  const { removed, confirmed, openShown, hasOwed } = countSlots(slots, walked, openId);
   const liveOpen =
     ready !== null && narrowing.unread && !openShown && openResult && openResult.id === openId
       ? engine.storePageRow(openResult)
@@ -149,12 +165,21 @@ export function useResultSlots(
   const offset = retained === null ? 0 : 1;
   const length = walked + offset;
   const count = ready === null ? 0 : Math.max(0, ready.total - removed) + offset;
-  const found = ready !== null && pressed.length === 0 ? Math.max(count, length - removed) : length - removed;
+  const visibleCount = (tag ? confirmed : walked - removed) + offset;
+  const found = ready !== null && pressed.length === 0 ? Math.max(count, visibleCount) : visibleCount;
+  const awaitingTagRows = tag !== undefined && hasOwed;
+  const verdictReady =
+    ready && tag
+      ? { ...ready, total: found, about: null, totalExact: ready.totalExact && walker.atEnd() && !hasOwed }
+      : ready && count !== ready.total
+        ? { ...ready, total: count }
+        : ready;
+  const emptyTagPage = tag !== undefined && ready !== null && found === 0 && !walker.atEnd();
   const verdict = verdictModel(
     {
       text,
       passState: store.passState,
-      ready: ready && count !== ready.total ? { ...ready, total: count } : ready,
+      ready: verdictReady,
       cause: store.cause,
       filtered: isNarrowed,
     },
@@ -176,7 +201,12 @@ export function useResultSlots(
     present,
     length,
     found,
-    verdict,
+    awaitingTagRows,
+    verdict: {
+      ...verdict,
+      ...(awaitingTagRows || emptyTagPage ? { nothingMatched: false, settledEmpty: false } : {}),
+      bounded: awaitingTagRows && found === 0 ? null : emptyTagPage ? storeLength : verdict.bounded,
+    },
     offset,
     openMatches,
     ...(retained === null ? slots : prependHit(slots, retained, similarOn)),

@@ -78,6 +78,17 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.14" date="2026-12-11">
+      <description>
+        <ul>
+          <li>A visible opening screen and less work at startup</li>
+          <li>Mailboxes reconnect after a brief connection drop</li>
+          <li>Search filters, Screener Undo and calendar controls</li>
+          <li>The phone dock, keyboard, and Screener fit the screen</li>
+          <li>Tags can be switched off in Settings</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.13" date="2026-12-10">
       <description>
         <ul>
@@ -127,19 +138,6 @@
           <li>The Screener recognizes authenticated mail from your own domain</li>
           <li>Apply sender rules when a mailbox starts organizing</li>
           <li>The reply button in a thread just says Reply</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.9" date="2026-12-10">
-      <description>
-        <ul>
-          <li>Compose attachments line up with your message</li>
-          <li>Add links from a compact desktop panel</li>
-          <li>Desktop mail catches up after reopening</li>
-          <li>Exchange history keeps importing</li>
-          <li>Faster Exchange imports</li>
-          <li>Replace a search with the keyboard</li>
-          <li>Thread squares glide into the reader</li>
         </ul>
       </description>
     </release>

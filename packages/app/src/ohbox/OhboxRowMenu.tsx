@@ -2,6 +2,7 @@ import type { OhboxRow } from "@ohmail/client-engine";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
 import type { MessageAction } from "@ohmail/app-logic/press/actions";
 import { MailRowMenu, useMailRowItems } from "../place-list/MailRowMenu.js";
+import { useTagsPreference } from "../tags/preference.js";
 import { useMessageWindow } from "../frame/windows.js";
 import { useOwnAddresses } from "../frame/room.js";
 import { hasReplyAll } from "../reader/actions/use-verbs.js";
@@ -26,6 +27,7 @@ export function OhboxRowMenu({
   onAsk?: (ask: RowAsk) => void;
   canDelete: boolean;
 }) {
+  const { enabled: tagsEnabled } = useTagsPreference();
   const windows = useMessageWindow(row.openTarget.id);
   const picked = row.members.every((m) => model.picked.has(m.id));
   const replyAll = hasReplyAll(row.openTarget, useOwnAddresses());
@@ -41,7 +43,7 @@ export function OhboxRowMenu({
       later: act("later"),
       park: act("aside"),
       resurface: act("resurface"),
-      tag: () => model.tagRow(row, anchor, at),
+      tag: tagsEnabled ? () => model.tagRow(row, anchor, at) : undefined,
       screen: onScreen,
       move: onAsk ? ask("move") : undefined,
       ...(model.doneOffered(row)

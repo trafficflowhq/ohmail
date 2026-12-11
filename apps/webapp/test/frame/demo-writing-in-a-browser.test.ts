@@ -40,7 +40,7 @@ afterEach(async () => {
 });
 afterAll(async () => browser?.close());
 
-async function open(at: string, phone = false, touch = phone): Promise<Page> {
+async function open(at: string, phone = false, touch = phone, lang = "en"): Promise<Page> {
   page = await browser.newPage({
     viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
     hasTouch: touch,
@@ -61,7 +61,7 @@ async function open(at: string, phone = false, touch = phone): Promise<Page> {
         <div id="app" style="display:contents"></div><script src="/page.js"></script></body></html>`,
     });
   });
-  await page.goto(`${ORIGIN}/demo#/${at}`);
+  await page.goto(`${ORIGIN}/demo?lang=${lang}#/${at}`);
   return page;
 }
 
@@ -247,4 +247,172 @@ it("renders the newsletter figure where the marker stood", async () => {
   await figure.first().evaluate((element) => element.scrollIntoView({ block: "center" }));
   await capture(page, "newsletter-figure");
   expect(await page.getByText(/\[\[img\]\]/).count()).toBe(0);
+}, 20_000);
+
+it("narrows a blank Search by place, recipients, unread state and date", async () => {
+  const page = await open("search");
+  const filters = page.locator(".sr-filters");
+  const place = filters.getByRole("button", { name: "Place", exact: true });
+  await place.waitFor();
+  await capture(page, "search-facets");
+  const to = filters.getByRole("button", { name: "To", exact: true });
+  const unread = filters.getByRole("button", { name: "Unread", exact: true });
+  const date = filters.getByRole("button", { name: "Date", exact: true });
+  expect(await Promise.all([place, to, unread, date].map((button) => button.isEnabled()))).toEqual([
+    true, true, true, true,
+  ]);
+  await place.click();
+  await page.getByRole("menuitem", { name: /^Ohbox/ }).click();
+  await filters.getByRole("button", { name: /Place.*Ohbox/ }).waitFor();
+  await unread.click();
+  expect(await unread.getAttribute("aria-pressed")).toBe("true");
+  const results = page.getByRole("list", { name: "Search", exact: true }).getByRole("listitem");
+  await expect.poll(() => results.count()).toBeGreaterThan(0);
+  await date.click();
+  await page.getByRole("menuitem", { name: "This week" }).click();
+  await filters.getByRole("button", { name: "This week" }).waitFor();
+  await expect.poll(() => results.count()).toBeGreaterThan(0);
+}, 20_000);
+
+it("shows the entire Screener batch report with Undo in the list pane", async () => {
+  const page = await open("screener");
+  await page.getByRole("button", { name: /^Apply/ }).click();
+  const said = page.locator(".fr-report .oh-report-said");
+  const undo = page.locator(".fr-report").getByRole("button", { name: /^Undo/ });
+  await undo.waitFor();
+  await page.waitForFunction(() => document.querySelector(".fr-report")?.textContent?.includes("The Screener applied"));
+  expect(await undo.isVisible()).toBe(true);
+  await capture(page, "screener-apply");
+  expect(await said.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+}, 20_000);
+
+it("keeps complete palette rows above the footer and reaches the last command", async () => {
+  const page = await open("ohbox");
+  await page.locator(".fr-frame").waitFor();
+  await page.keyboard.press("Control+k");
+  const list = page.getByRole("listbox", { name: "Command palette" });
+  await list.waitFor();
+  const first = list.getByRole("option").first();
+  const heights = await first.evaluate((row) => [row.parentElement!.clientHeight, (row as HTMLElement).offsetHeight]);
+  expect(heights[0]! % heights[1]!).toBe(0);
+  await page.keyboard.press("ArrowUp");
+  const last = list.getByRole("option").last();
+  const [listBox, lastBox] = await Promise.all([list.boundingBox(), last.boundingBox()]);
+  expect(lastBox!.y + lastBox!.height).toBeLessThanOrEqual(listBox!.y + listBox!.height + 1);
+  await capture(page, "palette");
+}, 20_000);
+
+it("adds a batch screen-out to its badge and restores the waiting counts on Undo", async () => {
+  const page = await open("screener");
+  const screened = page.getByRole("button", { name: /^Screened out/ });
+  await screened.waitFor();
+  const waiting = page.getByRole("button", { name: /^Waiting\b/ });
+  const railCount = async (label: RegExp) => Number(await page
+    .getByRole("button", { name: label })
+    .locator(".oh-railentry-count")
+    .innerText());
+  const before = [await railCount(/^Ohbox\b/), await railCount(/^News\b/)];
+  expect(await screened.innerText()).toMatch(/2$/);
+  await page.getByRole("button", { name: /^Apply/ }).click();
+  const undo = page.locator(".fr-report").getByRole("button", { name: /^Undo/ });
+  await undo.waitFor();
+  await page.waitForFunction(() => document.querySelector(".fr-report")?.textContent?.includes("The Screener applied"));
+  expect(await screened.innerText()).toMatch(/3$/);
+  expect(await railCount(/^Ohbox\b/)).toBeGreaterThan(before[0]!);
+  expect(await railCount(/^News\b/)).toBeGreaterThan(before[1]!);
+  await undo.click();
+  expect(await waiting.innerText()).toMatch(/3$/);
+  expect([await railCount(/^Ohbox\b/), await railCount(/^News\b/)]).toEqual(before);
+  expect(await screened.innerText()).toMatch(/2$/);
+}, 20_000);
+
+it("moves a screened sender back to Waiting when asked again", async () => {
+  const page = await open("screener");
+  const screened = page.getByRole("button", { name: /^Screened out/ });
+  await screened.click();
+  await page.getByRole("option").first().click();
+  await page.getByRole("button", { name: /^Ask me again/ }).click();
+  expect(await screened.innerText()).toMatch(/1$/);
+  expect(await page.getByRole("button", { name: /^Waiting\b/ }).innerText()).toMatch(/4$/);
+}, 20_000);
+
+it("says why the demo invitation cannot be answered", async () => {
+  const page = await open("ohbox", true);
+  await page.getByRole("option", { name: /Invitation: Tech check/ }).tap();
+  const card = page.locator(".rd-invitation .ics-card");
+  await card.waitFor();
+  await capture(page, "invitation");
+  expect(await card.innerText()).toContain("You can respond to invitations from your own mailbox.");
+}, 20_000);
+
+it("gives Undo to the batch while it is running after a single decision", async () => {
+  const page = await open("screener");
+  await page.getByRole("option").first().locator(".oh-row-subject").click();
+  await page.keyboard.press("n");
+  const undo = page.locator(".fr-report").getByRole("button", { name: /^Undo/ });
+  await undo.waitFor();
+  await page.getByRole("button", { name: /^Apply/ }).click();
+  await undo.click();
+  await page.waitForFunction(() => !document.querySelector(".sc-applying"));
+  expect(await page.getByRole("button", { name: /^Waiting\b/ }).innerText()).toMatch(/2$/);
+}, 20_000);
+
+it.each(["progress", "summary"])("undoes the whole batch from its %s after switching sections", async (when) => {
+  const page = await open("screener", when === "summary");
+  const waiting = page.getByRole("button", { name: /^Waiting\b/ });
+  const screened = page.getByRole("button", { name: /^Screened out/ });
+  const before = await waiting.innerText();
+  const beforeScreened = await screened.innerText();
+  await page.getByRole("button", { name: /^Apply/ }).click();
+  await expect.poll(() => waiting.innerText()).toMatch(/2$/);
+  await screened.click();
+  const report = page.locator(".fr-report");
+  if (when === "summary") await expect.poll(() => report.innerText()).toMatch(/The Screener applied/);
+  else await expect.poll(() => report.innerText()).toMatch(/applying/i);
+  await report.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(() => waiting.innerText()).toBe(before);
+  expect(await screened.innerText()).toBe(beforeScreened);
+  await capture(page, `apply-after-section-${when}`);
+}, 20_000);
+
+it("keeps the German invitation's last line above the phone actions", async () => {
+  const page = await open("ohbox", true, true, "de");
+  await page.getByRole("option", { name: /Tech check/ }).first().tap();
+  const status = page.getByText("Du kannst Einladungen in deinem eigenen Postfach beantworten.", { exact: true });
+  const pill = page.locator(".oh-actionpanel-bar").filter({ visible: true }).first();
+  await status.waitFor();
+  await pill.waitFor();
+  await expect.poll(async () => {
+    const bottom = await status.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getBoundingClientRect().bottom;
+    });
+    return bottom - (await pill.boundingBox())!.y;
+  }).toBeLessThanOrEqual(0);
+  await capture(page, "invitation-phone-de");
+}, 15_000);
+
+it("keeps Screener sender names legible and opens the place menu clear of scope", async () => {
+  const page = await open("screener");
+  const names = page.getByRole("option", { name: /Lena Kaufmann|JackpotJodel Promo/ });
+  await names.first().waitFor();
+  const width = await names.locator(".oh-row-who").evaluateAll((nodes) =>
+    nodes.map((name) => {
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      return [range.getBoundingClientRect().width, name.clientWidth];
+    }),
+  );
+  await names.first().locator(".oh-row-subject").click();
+  const place = page.locator(".fr-reading h2 button[aria-haspopup=menu]");
+  await place.click();
+  const scope = page.locator(".sc-sentence-tools button[aria-haspopup=menu]");
+  const menu = page.getByRole("menu");
+  await menu.waitFor();
+  await capture(page, "screener-menu");
+  expect(width).toHaveLength(2);
+  for (const [text, cell] of width) expect(text!).toBeLessThanOrEqual(cell! + 1);
+  const [menuBox, scopeBox] = await Promise.all([menu.boundingBox(), scope.boundingBox()]);
+  expect(menuBox!.y).toBeGreaterThanOrEqual(scopeBox!.y + scopeBox!.height - 1);
 }, 20_000);

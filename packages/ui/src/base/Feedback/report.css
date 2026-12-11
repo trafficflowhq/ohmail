@@ -22,12 +22,7 @@
   .oh-report-said {
     min-width: 0;
   }
-  .oh-report:not([data-multiline]):has(> .oh-button) .oh-report-said {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .oh-report:not(:has(> .oh-button)) .oh-report-said {
+  .oh-report:not([data-multiline]) .oh-report-said {
     padding-block: var(--s2);
     overflow-wrap: anywhere;
   }

@@ -23,6 +23,7 @@ import { OrganizerProfileSync } from "@ohmail/organizer/profile";
 import { type OrganizerWriteAuthority, cycleWriteAuthority, writeDoorOf, LeaseUnavailableError, leaseBlockReason, organizerFoldersUnavailable } from "@ohmail/organizer/lease";
 import { deriveRequestKey } from "@trafficflow/core/adapters/organizer-lease";
 import { type MailboxRuntime, JUNK_SWEEP_PER_CYCLE } from "../index.js";
+import { imapCloseOf } from "./quarantine.js";
 import type { WorkerScope } from "./scope.js";
 
 /** Ring the new mailbox and name its first cycle once the boot roster has settled. */
@@ -73,6 +74,9 @@ export function attachSection(scope: WorkerScope): void {
       // stable oldest-first, so the same bad row led every pass and healthy mailboxes behind it stayed
       // unsynced for ever. `adapter` is therefore nullable and the catch null-guards its close — every
       // per-mailbox failure now happens where that mailbox's own catch can see it.
+      const grace = scope.closeGrace.get(mb.mailboxId);
+      const retryingClose = grace?.retryPending === true;
+      if (grace) grace.retryPending = false;
       let adapter: MailboxAdapter | null = null;
       let unwatch: (() => Promise<void>) | null = null;
       try {
@@ -729,6 +733,16 @@ export function attachSection(scope: WorkerScope): void {
         // would re-dial a hung provider every pass with no backoff.
         if (aborted === "deadline") {
           await scope.quarantineMailbox(mb.mailboxId, mb.accountId, new AttachDeadlineError(scope.attachDeadlineMs), "attach", mb.kickStamp);
+          return;
+        }
+        const close = imapCloseOf(err, imapCloseOf(ticket.lost?.err));
+        if (close !== undefined) {
+          if (!retryingClose && scope.grantCloseRetry(mb.mailboxId, mb.accountId)) {
+            // Let this job release the mailbox and host slots before asking for another attach.
+            void scope.attachPool.settled([mb.mailboxId]).then(() => scope.requestRoster());
+            return;
+          }
+          await scope.quarantineMailbox(mb.mailboxId, mb.accountId, close, "attach", mb.kickStamp);
           return;
         }
         // A lease we could not read is not a broken mailbox, and must not be quarantined into an

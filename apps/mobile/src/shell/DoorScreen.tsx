@@ -24,12 +24,12 @@ import { useConnection } from "../net/connection";
 import { networkNow, onNetworkChange } from "../net/network-door";
 import { NotifyPermission } from "../ui/NotifyPermission";
 import { AppLockSetting } from "../ui/AppLock";
-import { usePosture } from "../ui/posture";
 import { nativePosture } from "../ui/posture/posture-native";
+import { foldReading, pageKeyboardHeight, watchFolds } from "./glass-facts";
 import { useNotifyPermission } from "../ui/useNotifyPermission";
 import { APP } from "../variant-native";
 import { markCalendarCopiesPrepared } from "./shell-stores-native";
-import type { FoldReading, SafeInsets } from "./bridge-kinds";
+import type { SafeInsets } from "./bridge-kinds";
 import { DoorHost } from "./door-host";
 import type { DoorAt, Rect } from "./door-kinds";
 import { wakeShell } from "./doors";
@@ -41,13 +41,14 @@ import { webViewVerdict } from "./webview-check";
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
-export function DoorScreen({ asked }: { asked: DoorAt | null }) {
+export function DoorScreen({ asked, top = 0 }: { asked: DoorAt | null; top?: number }) {
   const native = shellNative();
   const conn = useConnection();
   /* The page's own ground: what stands until the page has drawn. */
   const ground = usePageGround();
   const insets = useSafeAreaInsets();
-  const posture = usePosture();
+  const topInset = useRef(top);
+  topInset.current = top;
   const [permission, requestPermission] = useCameraPermissions();
   const notify = useNotifyPermission();
   const [drawn, setDrawn] = useState(false);
@@ -70,9 +71,9 @@ export function DoorScreen({ asked }: { asked: DoorAt | null }) {
       language: activeLocale() === "de" ? "de" : "en",
       build: { version: appRelease() ?? null, commit: buildCommit(process.env.EXPO_PUBLIC_COMMIT) },
       facts: {
-        posture: foldReading(),
+        posture: foldReading(nativePosture(), topInset.current),
         insets: pageInsets(now.current.insets),
-        keyboard: { height: keyboard.current },
+        keyboard: { height: pageKeyboardHeight(Platform.OS, keyboard.current, now.current.insets.bottom) },
         online: networkNow() !== "offline",
       },
     }),
@@ -145,13 +146,16 @@ export function DoorScreen({ asked }: { asked: DoorAt | null }) {
   useEffect(() => {
     host.send({ type: "insets", insets: pageInsets(insets) });
   }, [host, insets.top, insets.right, insets.bottom, insets.left]);
+  useEffect(() => watchFolds(nativePosture(), (reading) => host.send({ type: "posture", reading }), top), [host, top]);
   useEffect(() => {
-    host.send({ type: "posture", reading: foldReading() });
-  }, [host, posture.hasFold, posture.fold]);
+    if (keyboard.current > 0) {
+      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(Platform.OS, keyboard.current, insets.bottom) } });
+    }
+  }, [host, insets.bottom]);
   useEffect(() => {
     const shown = Keyboard.addListener("keyboardDidShow", (e) => {
       keyboard.current = e.endCoordinates.height;
-      host.send({ type: "keyboard", reading: { height: keyboard.current } });
+      host.send({ type: "keyboard", reading: { height: pageKeyboardHeight(Platform.OS, keyboard.current, now.current.insets.bottom) } });
     });
     const hidden = Keyboard.addListener("keyboardDidHide", () => {
       keyboard.current = 0;
@@ -214,12 +218,6 @@ export function DoorScreen({ asked }: { asked: DoorAt | null }) {
 /** The edges the page pads itself by: the route pads the top (the status bar) natively. */
 function pageInsets(i: SafeInsets): SafeInsets {
   return { top: 0, right: i.right, bottom: i.bottom, left: i.left };
-}
-
-/** The folds as the platform states them now, in the window's coordinates. */
-function foldReading(): FoldReading {
-  const p = nativePosture();
-  return { folds: p?.getFolds() ?? [], hasFold: p?.getHasFold() ?? false };
 }
 
 const styles = StyleSheet.create({

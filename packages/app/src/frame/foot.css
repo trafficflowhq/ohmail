@@ -1,35 +1,74 @@
-/*
- * The glass's foot and fold. Every rule stands under a mark only a phone's host has written (`glass.ts`), so no other
- * host moves; and each carries the root's mark because this sheet loads before `placement.css`, whose rules it
- * outweighs on the same nodes. A fixed control keeps the larger of its own margin and the system's inset, never the sum.
- */
-
-/* The dock at a phone's foot. */
-:root[data-foot="glass"] .fr-dockbox {
-  bottom: max(var(--s4), var(--sys-b, 0px));
+/* Keep fixed controls within the system edges and the portion of the glass above the keyboard. */
+:root[data-foot="glass"] .fr-frame[data-rail="dock"] {
+  --fr-left-inset: var(--sys-l, 0px);
+  --fr-right-inset: var(--sys-r, 0px);
 }
 
-/* The report rises with the dock, and over the letter's panel with it. */
+:root[data-foot="glass"] .fr-frame[data-rail="dock"] .fr-dockbox {
+  left: max(var(--s3), var(--fr-left-inset));
+  right: max(var(--s3), var(--fr-right-inset));
+}
+
+:root[data-foot="glass"] .fr-frame[data-rail="dock"][data-size="medium"] .fr-dockbox {
+  left: max(var(--s3), var(--fr-left-inset), calc(50% - 220px));
+  right: max(var(--s3), var(--fr-right-inset), calc(50% - 220px));
+}
+
 :root[data-foot="glass"] .fr-frame[data-rail="dock"] .fr-report {
-  bottom: calc(max(var(--s4), var(--sys-b, 0px)) + var(--h-xl) + var(--s3));
+  left: max(var(--s4), var(--fr-left-inset));
+  right: max(var(--s4), var(--fr-right-inset));
+  bottom: calc(var(--fr-dock-bottom) + var(--h-xl) + var(--s3));
+}
+
+:root[data-foot="glass"] .fr-frame[data-rail="dock"][data-size="medium"] .fr-report {
+  left: max(var(--s4), var(--fr-left-inset), calc(50% - 220px));
+  right: max(var(--s4), var(--fr-right-inset), calc(50% - 220px));
 }
 
 :root[data-foot="glass"] .fr-frame[data-rail="dock"][data-letter] .fr-report {
-  bottom: calc(max(var(--s4), var(--sys-b, 0px)) + var(--h-m) + var(--s3) + var(--s4));
+  bottom: calc(var(--fr-dock-bottom) + var(--h-m) + var(--s3) + var(--s4) + var(--fr-keyboard-cover, 0px));
 }
 
-/* In two columns the report keeps its own margin or the inset, the larger. */
 :root[data-foot="glass"] .fr-frame:not([data-rail="dock"]) .fr-report {
   bottom: calc(max(var(--edge) + var(--s3), var(--sys-b, 0px)) + var(--fr-report-selection-clearance, 0px));
 }
 
-/* A book: the list ends at the fold, less half the larger of the gap and the band the hinge keeps clear. */
-:root[data-fold][data-device] .fr-root {
+/* Search uses the room left by the keyboard. The dock returns when the keyboard closes. */
+:root[data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"]:has(.fr-dockbox) {
+  height: calc(100% - var(--fr-keyboard-cover, 0px));
+}
+
+:root[data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"]:has(.fr-dockbox) > .fr-columns {
+  margin-block-end: 0;
+}
+
+:root[data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"]:has(.fr-dockbox) .fr-dockbox {
+  display: none;
+}
+
+:root[data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"]:has(.fr-dockbox) .fr-report {
+  bottom: var(--s4);
+}
+
+/* A book's two panes leave the hinge band between them. */
+:root[data-fold="book"][data-device] .fr-root {
+  --fr-fold-gap: max(var(--gap), var(--fold-band));
   --fr-listw: max(
     var(--fold-floor),
-    round(
-      var(--fold-at) - max(var(--gap), var(--fold-band)) / 2 - var(--edge) - var(--fr-rail) - var(--gap),
-      1px
-    )
+    round(var(--fold-at) - var(--fr-fold-gap) / 2 - var(--edge) - var(--fr-rail) - var(--gap), 1px)
   );
+}
+
+:root[data-fold="book"][data-device] .fr-main {
+  column-gap: var(--fr-fold-gap);
+}
+
+/* In tabletop posture the frame stays on the upper pane. */
+:root[data-fold="table"][data-device] .fr-root {
+  height: min(100%, calc(var(--fold-at) - var(--fold-band) / 2));
+}
+
+/* Keys below the crease take room from the upper pane only when they reach it. */
+:root[data-fold="table"][data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"]:has(.fr-dockbox) {
+  height: min(100%, calc(100dvh - var(--fr-keyboard-cover, 0px)));
 }

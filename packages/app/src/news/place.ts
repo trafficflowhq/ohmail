@@ -5,12 +5,16 @@
  * own model stands only with its columns. A visit opens at the top of the stream: no open item is kept.
  */
 import { useStreamNew } from "@ohmail/app-logic/streams";
+import { useContext } from "react";
+import { ScreenerAboveContext } from "../screener/contract.js";
 import type { PlaceEntry } from "../frame/contract.js";
 import { NewsSeat, StreamList, StreamReading } from "../stream/index.js";
 
 function useNewsCount(): { count: string; hot: boolean } | null {
   const fresh = useStreamNew("news");
-  return fresh !== null && fresh > 0 ? { count: String(fresh), hot: false } : null;
+  const pendingCounts = useContext(ScreenerAboveContext)?.model.pendingCounts;
+  const count = fresh === null ? 0 : fresh + (pendingCounts?.reads ?? 0);
+  return count > 0 ? { count: String(count), hot: false } : null;
 }
 
 export const newsPlace: PlaceEntry = {

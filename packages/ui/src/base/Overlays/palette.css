@@ -5,11 +5,7 @@
     --oh-palette-top: var(--s8);
     display: flex;
     flex-direction: column;
-    /* The line, and eleven and a half rows: the half row says there is more. */
-    max-height: min(
-      calc(var(--h-xl) + 2 * var(--s2) + 11.5 * var(--h-m)),
-      calc(100% - 2 * var(--oh-palette-top))
-    );
+    max-height: calc(100% - 2 * var(--oh-palette-top));
     margin-top: var(--oh-palette-top);
     padding: var(--s2);
   }
@@ -46,6 +42,7 @@
     position: relative;
     flex: 1;
     min-height: 0;
+    max-height: calc(11 * var(--h-m));
     overflow: hidden auto;
     scrollbar-width: none;
   }
@@ -87,6 +84,9 @@
   }
   :root[data-touch="1"] .oh-palette-foot {
     display: none;
+  }
+  :root[data-device="phone"] .oh-palette-list {
+    max-height: none;
   }
   :root[data-device="phone"] .oh-palette {
     --oh-palette-top: var(--s6);

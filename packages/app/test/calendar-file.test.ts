@@ -62,3 +62,29 @@ it("hands the file to the unsaved editor and cancel makes no calendar write", as
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(press).not.toHaveBeenCalled();
 });
+
+it("closes the chooser for a calendar file with several events on Escape", async () => {
+  const world = mirror();
+  world.put("calendar_connection", "conn-1", connectionRecord());
+  world.put("calendar", "cal-1", calendarRecord());
+  const press = vi.fn(async () => ({ key: "unused" }));
+  world.port.press = press;
+  mountFrame("#/cal/week/2026-12-08", world, NONE);
+  const events = ["Planning", "Review"].flatMap((title) => [
+    "BEGIN:VEVENT",
+    `SUMMARY:${title}`,
+    "DTSTART;VALUE=DATE:20261208",
+    "DTEND;VALUE=DATE:20261209",
+    "END:VEVENT",
+  ]);
+  window.dispatchEvent(
+    new CustomEvent("ohmail:calendar-file", {
+      detail: ["BEGIN:VCALENDAR", ...events, "END:VCALENDAR"].join("\r\n"),
+    }),
+  );
+  const dialog = await screen.findByRole("dialog", { name: "Choose an event" });
+  expect(document.activeElement?.closest('[role="dialog"]')).toBe(dialog);
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(screen.queryByRole("dialog", { name: "Choose an event" })).toBeNull();
+  expect(press).not.toHaveBeenCalled();
+});

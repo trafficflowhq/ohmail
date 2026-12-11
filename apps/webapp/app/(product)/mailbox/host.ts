@@ -4,6 +4,7 @@
  * still handed its inputs one by one (`CloudShell.tsx`), and this is the same decisions, said
  * once, in the record the next shell takes.
  */
+import { browserPosture, postureWindow } from "@ohmail/app/host/browser";
 import {
   CANNOT, NONE,
   type DeviceNotifications, type Entries, type FrameSupplies, type HostConnectionState, type HostContract, type HostDevice, type HostReads, type HostSession,
@@ -108,6 +109,7 @@ export interface WebSupplies {
 }
 
 export function webHost(engine: Engine, facts: WebFacts, has: WebSupplies): HostContract {
+  const posture = typeof window === "undefined" ? NONE : browserPosture(window);
   const { selfHost, server } = facts;
   const calendar = server.calendar === true && facts.scope !== null && facts.scope === facts.account
     ? has.wires.calendar : NONE;
@@ -191,7 +193,7 @@ export function webHost(engine: Engine, facts: WebFacts, has: WebSupplies): Host
       saveFile: NONE,
       defaultMail: NONE,
       address: has.frame.address,
-      window: has.frame.window,
+      window: postureWindow(has.frame.window, posture),
       appearance: has.frame.appearance,
       textSize: NONE,
       fold: NONE,
@@ -206,7 +208,7 @@ export function webHost(engine: Engine, facts: WebFacts, has: WebSupplies): Host
       updateOffer: NONE,
       droppedFiles: NONE,
       // A page in a browser: the browser owns the window's edges, its keyboard and its back.
-      posture: NONE,
+      posture,
       insets: NONE,
       keyboard: NONE,
       back: NONE,

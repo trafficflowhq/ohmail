@@ -175,7 +175,7 @@ const NO_FIXTURES_REFUSAL = "ohmail Desktop carries no sample mail";
  * chunk's one CommonJS marker and converted the whole thing to an ES module, jsdom died on the
  * `export`, and the map was never registered at runtime. **This byte check would have been green
  * through all of it**, because the string was in the artifact the entire time; only its execution
- * was gone. The guard for that is the smoke's Script-goal parse of the emitted chunk
+ * was gone. The guard for that is the smoke's execution of the emitted module graph
  * (`scripts/smoke.mjs`), which is where a behavioural claim belongs. This one is a byte claim and
  * is only ever evidence that the module reached the right artifact and only the right artifact.
  */

@@ -23,9 +23,14 @@ import { wordsOver } from "@ohmail/app-logic/reader";
 import { MailRowMenu, type MenuTarget } from "../place-list/MailRowMenu.js";
 import { TagDelete, TagRename } from "./TagAsks.js";
 import { tagHue } from "./colours.js";
+import { useTagsPreference } from "./preference.js";
 import "./tags.css";
 
 export function TagsRail() {
+  return useTagsPreference().enabled ? <EnabledTagsRail /> : null;
+}
+
+function EnabledTagsRail() {
   const t = useText("tags");
   const { route, commands } = useFrame();
   const { tags } = useTagsRailLive();

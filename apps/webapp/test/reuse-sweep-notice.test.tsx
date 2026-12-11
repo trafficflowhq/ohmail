@@ -313,6 +313,7 @@ describe("the reuse notice in the window", () => {
       await mountTodays(locale);
       const html = host.innerHTML;
       expect(html).toContain("acct-note");
+      expect(details()?.classList.contains("oh-button")).toBe(true);
       await pressDetails();
       const opened = host.innerHTML;
       for (const face of ["", "mono"]) {

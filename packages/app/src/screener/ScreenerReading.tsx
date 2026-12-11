@@ -52,7 +52,7 @@ export function ScreenerReading({ route }: PaneProps) {
     return <Failed view={view} letter={view.failedOpen} />;
   if (view !== null && view.open !== null && !view.full)
     return (
-      <div ref={nextSender} className="sc-next-sender">
+      <div ref={nextSender} className="sc-next-sender" data-screener-reading="">
         <Sender view={view} />
       </div>
     );

@@ -37,6 +37,7 @@ import { Squares } from "./Squares.js";
 import { useWritingIfMounted } from "../write/above.js";
 import { useOpenMessageDraft } from "../write/open-message-draft.js";
 import { readSubjectDisplay } from "./subject-display.js";
+import { useTagsPreference } from "../tags/preference.js";
 import { Tags } from "./Tags.js";
 import "./column.css";
 
@@ -152,6 +153,7 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
     closeCard,
     scroller,
   } = view;
+  const { enabled: tagsEnabled } = useTagsPreference();
   const threaded = messages.length > 1;
   useOpenMessageDraft(route.place === "drafts" ? null : opened, messages);
   const back = phone ? readerBack(from, text("reader")("back"), view.commands) : undefined;
@@ -170,7 +172,6 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
   const eachSubject = readSubjectDisplay(view.host.session.scope) === "each";
   const subject = baseSubject(shownSubject);
   const current = walk.here < 0 ? latest : walk.here;
-  const barSubject = phone && !eachSubject && shownSubject ? shownSubject : undefined;
   const people = facesOf(threaded ? view.people : []);
   return (
     <div
@@ -191,7 +192,7 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
         manualScrollAnchor={threaded}
         label={text("reader")("pane")}
         back={back}
-        title={barSubject}
+        title={phone && !eachSubject && shownSubject ? shownSubject : undefined}
         top={phone ? squares : undefined}
         gutter={place === "column" ? squares : undefined}
         head={
@@ -203,7 +204,7 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
             squares={narrow ? squares : undefined}
             subject={eachSubject || phone ? undefined : shownSubject}
             {...people}
-            tags={opened.labels.length > 0 ? <Tags labels={opened.labels} /> : undefined}
+            tags={tagsEnabled && opened.labels?.length > 0 ? <Tags labels={opened.labels} /> : undefined}
             mailbox={
               mailbox ? (
                 <DeliveryLabel title={text("message")("deliveredToTitle", { label: mailbox })}>

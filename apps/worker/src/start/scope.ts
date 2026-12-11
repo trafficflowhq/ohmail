@@ -267,7 +267,10 @@ export interface WorkerScope {
   markRecovered: (mb: { mailboxId: string; accountId: string }, authKickAsRead?: string | null) => Promise<void>;
   recoverableReadBreaches: WeakSet<object>;
   closedOwed: Map<string, MailboxRuntime>;
-  CLOSED_DETACH_REASON: string;
+  closeGrace: Map<string, { expiresAt: number; retryPending: boolean }>;
+  grantCloseRetry: (mailboxId: string, accountId: string, seenAt?: number) => boolean;
+  noteImapClose: (rt: MailboxRuntime, err: unknown) => boolean;
+  detachClosedConnection: (rt: MailboxRuntime) => Promise<void>;
   handleConnectionError: (mailboxId: string, accountId: string, err: unknown, raisedOn?: MailboxAdapter | null) => void;
 
   /* ── start/attach.ts ── */

@@ -1021,7 +1021,7 @@ describe("APPLY-ALL FINISHES THE QUEUE — spam included", () => {
       await act(async () => { mounted.applyAll(); });
       await tick(4 * 240 + 160);
       expect(text()).not.toContain("Applying ");
-      expect(screenerReport()).toContain("4 decided");
+      expect(screenerReport()).toContain("The Screener applied 4 decisions");
       await drain(4);
 
       // EVERY row was dispatched — the refusal is a failure of one write, not of the run.
@@ -1847,11 +1847,11 @@ describe("APPLY-PROGRESS — a staged bulk publishes how far it has got", () => 
       await act(async () => { await vi.advanceTimersByTimeAsync(240); });
       expect(text()).toContain("Applying 3 of 3…");
 
-      // …and the summary timer clears it. A full bar beside "3 decided" is two surfaces
+      // …and the summary timer clears it. A full bar beside the summary is two surfaces
       // disagreeing about whether the work is over.
       await act(async () => { await vi.advanceTimersByTimeAsync(400); });
       expect(text()).not.toContain("Applying ");
-      expect(screenerReport()).toContain("3 decided");
+      expect(screenerReport()).toContain("The Screener applied 3 decisions");
 
       // Drain the commit timers so nothing is left pending on the fake clock.
       await act(async () => { await vi.advanceTimersByTimeAsync(COMMIT_MS + 100); });
