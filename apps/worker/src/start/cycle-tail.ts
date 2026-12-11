@@ -114,7 +114,7 @@ export function cycleTailSection(scope: WorkerScope): void {
     const forAccount = (accountId: string): Tx => scope.forAccount(accountId).db as unknown as Tx;
     const senderCheckTail = senderCheckRetirement({ forAccount });
     // BEGIN TAIL_IMPL — the no-IMAP census reads this block: no adapter, runtime or lease here.
-    const TAIL_IMPL: { readonly [K in TailSectionName]: Omit<TailSection, "name"> } = {
+    const TAIL_IMPL = {
       screener_suggest_owed: {
         // ── SERVE THE SUGGEST-OWED ACCOUNTS FIRST (cloud 0039) ──────────────────────────────
         // Accounts whose ingest HELD a first-contact sender since their last suggest visit, served
@@ -146,7 +146,7 @@ export function cycleTailSection(scope: WorkerScope): void {
           }
           return owed;
         },
-        run: async (accountId, walk) => {
+        run: async (accountId, walk, readAt = scope.owedReadAt) => {
           scope.suggestOwedHints.delete(accountId);
           // MIXED: the suggest pass buys from the model and the entitlements program, so only the
           // database-only calls around it carry the tag.
@@ -174,7 +174,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             // Cleared after ANY non-throwing pass, opted-in or not: a stale mark for an account
             // that opted out would otherwise lead every cycle for ever.
             await asDatabaseFault("cycle.clearScreenerSuggestOwed",
-              () => clearScreenerSuggestOwed(scope.forAccount(accountId).db as unknown as Tx, accountId, scope.owedReadAt));
+              () => clearScreenerSuggestOwed(scope.forAccount(accountId).db as unknown as Tx, accountId, readAt));
             // AND ACT ON WHAT IS NOW STORED, on the act's own consent. Here rather than a cycle
             // later so advice bought this serve is acted on this serve.
             const acted = await asDatabaseFault("cycle.screenerAutoActPass", () => screenerAutoActPass(
@@ -1057,10 +1057,12 @@ export function cycleTailSection(scope: WorkerScope): void {
           });
         },
       },
-    };
+    } satisfies { readonly [K in TailSectionName]: Omit<TailSection, "name"> };
     // END TAIL_IMPL
     const TAIL_SECTIONS: readonly TailSection[] =
       TAIL_SECTION_PLAN.map((p) => ({ name: p.name, ...TAIL_IMPL[p.name] }));
+    const owedSection = TAIL_SECTIONS.findIndex((s) => s.name === "screener_suggest_owed");
+    let hintedSinceSlice = false;
 
     function kickTail(): void {
       if (scope.stopped || scope.tailQueued) return;
@@ -1087,6 +1089,20 @@ export function cycleTailSection(scope: WorkerScope): void {
       walk.turns++;
       const clockIn = (at: number): void => { walk.sectionMs[walk.section]! += Date.now() - at; };
       try {
+        // Intake can hold a new sender after the owed snapshot. On resume, serve one hint
+        // outside the remaining snapshot, then let the scheduled slices advance.
+        const pendingOwed = walk.section === owedSection ? walk.list?.slice(walk.index) : undefined;
+        if (!hintedSinceSlice && (walk.section > owedSection || pendingOwed !== undefined)) {
+          const accountId = [...scope.suggestOwedHints].find((id) =>
+            !pendingOwed?.includes(id) && (walk.accounts.includes(id) || scope.dutyAccounts.includes(id)));
+          if (accountId !== undefined) {
+            hintedSinceSlice = true;
+            const at = Date.now();
+            await scope.config.tailSliceHook?.("screener_suggest_owed", 0);
+            await TAIL_IMPL.screener_suggest_owed.run(accountId, walk, new Date(at));
+            walk.sectionMs[owedSection]! += Date.now() - at;
+          }
+        }
         for (; walk.section < TAIL_SECTIONS.length; walk.section++, walk.list = null) {
           const s = TAIL_SECTIONS[walk.section]!;
           if (walk.list === null) {
@@ -1108,6 +1124,7 @@ export function cycleTailSection(scope: WorkerScope): void {
               return;
             }
             await scope.config.tailSliceHook?.(s.name, walk.index);
+            hintedSinceSlice = false;
             const at = Date.now();
             await scope.runTailStage(`cycle.tail.${s.name}`, "mixed", () => s.run(walk.list![walk.index]!, walk), (err) => {
               scope.log.error("cycle_tail_section_failed", {

@@ -6,6 +6,7 @@
  * contract's word for "cannot" until the change that wires it hands its transport in.
  */
 import type { CalendarPort } from "@ohmail/app-logic/calendar";
+import { suggestVia } from "@ohmail/app-logic/screener";
 import {
   autoFiledVia, CANNOT, draftReplyVia, folderSummaryVia, gapLettersVia, imagePipeVia, junkVia, NONE,
   organizerNoticeVia, screeningVia, seedReviewVia, trashVia,
@@ -77,6 +78,7 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
    * desktop's engine. The phone's own engine fetches none in this release: no gate of the server's stands on the phone.
    */
   const pictures = mailFetch !== undefined && !own;
+  const suggestionWire = setting === "managed" && mailFetch ? suggestVia(mailFetch, () => true) : NONE;
   // A paired phone drafts through its server's or its desktop's model; its own engine carries none.
   const draftReply = mailFetch && !own
     ? {
@@ -119,7 +121,7 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
       olderBody: mailFetch ? olderBodyVia(mailFetch) : NONE,
       junk: mailFetch ? junkVia(mailFetch) : NONE,
       trash: mailFetch ? trashVia(mailFetch) : NONE,
-      suggest: NONE,
+      suggest: suggestionWire,
       draftReply,
       firstRun: NONE,
       screening: mailFetch ? screeningVia(mailFetch) : NONE,
@@ -142,7 +144,7 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
       imagesFrom: !pictures ? CANNOT.imagesFrom : setting === "desktopHost" ? "computer" : "service",
       unsubscribeFrom: setting === "managed" || setting === "selfHosted" ? "service" : "computer",
       foldersStorable: mailboxWires !== undefined && mailFetch !== undefined,
-      suggest: CANNOT.suggest,
+      suggest: suggestionWire === NONE ? CANNOT.suggest : "pressed",
       pairing: managesAccount ? "account" : CANNOT.pairing,
       account: managesAccount ? "here" : own ? CANNOT.account : "signOutOnly",
       firstRunDoor: CANNOT.firstRunDoor,

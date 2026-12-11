@@ -168,6 +168,21 @@ describe("a waiting row", () => {
   });
   const suggested = (dest: string) => ({ ai: { dest, confidence: 0.9, rationale: "" } });
 
+  it("opens the AI review result even when there is no suggestion to apply", () => {
+    const queued = sender("rowan", "Rowan Reed", { ai: { dest: "screener", confidence: 0, rationale: "" } });
+    mountPlace(modelOf(asked, { waiting: [queued], waitingCount: 1 }));
+
+    const review = within(list()).getByRole("button", { name: "Review AI result" });
+    expect(review.textContent).toBe("Review AI result");
+    expect(column().queryByRole("button", { name: /^Apply/ })).toBeNull();
+    fireEvent.click(review);
+
+    expect(screen.getByRole("menu").textContent).toContain("AI left this letter for you to review.");
+    expect(asked.decided).toBeUndefined();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Receipts" }));
+    expect(asked.decided).toEqual([{ id: "rowan", dest: "receipts", read: false, scope: "sender" }]);
+  });
+
   it("speaks for its newest letter, says how many it holds, and carries a claimed company's warning", () => {
     const paula = sender("paula", "Paula Pay", {
       held: [
@@ -180,7 +195,7 @@ describe("a waiting row", () => {
     mountPlace(modelOf(asked, { waiting: [paula, ...QUEUE], waitingCount: 4 }));
     const row = within(list()).getByRole("option", { name: "Paula Pay: The newest one" });
     expect(row.textContent).toContain("3 held");
-    expect(row.textContent).toContain("Not Paybank");
+    expect(row.textContent).toContain("This sender is not Paybank.");
     expect(within(list()).getByRole("img", { name: "Lookalike" })).toBeTruthy();
     expect(within(list()).getByRole("option", { name: /Ben Kiln/ }).textContent).not.toContain("held");
   });

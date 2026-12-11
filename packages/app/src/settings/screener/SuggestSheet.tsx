@@ -72,10 +72,15 @@ export function UnsubscribeSwitch({ control }: { readonly control: ScreenerUnsub
  * On explains what the quote sends. The quote and the consent write each need a press. Off writes at once: turning it off spends
  * nothing and removes an authorisation, so nothing stands between a person and the brake.
  */
-function AutoSuggest({ suggest }: { readonly suggest: ScreenerSuggest }) {
+export function AutoSuggest({
+  suggest,
+  offer = false,
+}: {
+  readonly suggest: ScreenerSuggest;
+  readonly offer?: boolean;
+}) {
   const write = useWrite();
   const t = useText("screener");
-  const own = useText("settingsScreener");
   const [reviewing, setReviewing] = useState(false);
   useEffect(() => {
     if (suggest.on !== false) setReviewing(false);
@@ -94,25 +99,40 @@ function AutoSuggest({ suggest }: { readonly suggest: ScreenerSuggest }) {
     });
   return (
     <>
-      <SettingLine
-        label={said.title}
-        toggle={{
-          on: suggest.on === true,
-          onChange: (next) => {
-            if (suggest.on === null) return;
-            if (!next) {
-              turn(false);
-            } else if (!reviewing) {
-              suggest.cancel();
-              setReviewing(true);
-            }
-          },
-        }}
-        off={write.pending || suggest.on === null}
-      />
+      {offer ? (
+        <Button
+          kind="quiet"
+          size="s"
+          expanded={confirming}
+          disabled={write.pending}
+          onPress={() => {
+            suggest.cancel();
+            setReviewing(!confirming);
+          }}
+        >
+          {t("suggest.offerOpen")}
+        </Button>
+      ) : (
+        <SettingLine
+          label={said.title}
+          toggle={{
+            on: suggest.on === true,
+            onChange: (next) => {
+              if (suggest.on === null) return;
+              if (!next) {
+                turn(false);
+              } else if (!reviewing) {
+                suggest.cancel();
+                setReviewing(true);
+              }
+            },
+          }}
+          off={write.pending || suggest.on === null}
+        />
+      )}
       {confirming ? (
         <>
-          <SettingNote>{said.what}</SettingNote>
+          <SettingNote>{offer ? t("suggest.offerWhat") : said.what}</SettingNote>
           {said.cost ? <SettingNote>{said.cost}</SettingNote> : null}
           <SettingNote>{said.decides}</SettingNote>
           {said.quote ? <SettingNote>{said.quote}</SettingNote> : null}

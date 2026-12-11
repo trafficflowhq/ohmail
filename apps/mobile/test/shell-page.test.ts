@@ -120,6 +120,31 @@ describe("the phone shell's answers, per setting", () => {
     phoneHost(engine, {
       setting, scope: "p0123456789abcdef0123456789abcdef", accountId: "acct-1", build: { version: "2.0.0", commit: "abc" },
     }, { ...has, frame: { ...has.frame, calendar }, calendarOnly });
+
+  it("quotes Screener suggestions on the managed phone through its account transport", async () => {
+    const sender = ["new-sender", "example.invalid"].join("@");
+    const requests: Array<{ path: string; init?: RequestInit }> = [];
+    const host = phoneHost(engine, {
+      setting: "managed", scope: "managed-mail", accountId: "acct-1", build: { version: null, commit: null },
+    }, {
+      ...has,
+      mailFetch: async (path, init) => {
+        requests.push({ path, init });
+        return Response.json({ quoted: 1, quotedCredits: 1 });
+      },
+    });
+
+    expect(host.capabilities.suggest).toBe("pressed");
+    const wire = host.wires.suggest;
+    if (wire === NONE) throw new Error("No Screener suggestions on the managed phone");
+    await expect(wire.suggest([sender], { dryRun: true, automatic: true })).resolves.toMatchObject({
+      quoted: 1, quotedCredits: 1,
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ path: "/screener/suggest", init: { method: "POST" } });
+    expect(JSON.parse(String(requests[0]?.init?.body))).toEqual({ senders: [sender], dryRun: true, automatic: true });
+  });
+
   it("keeps mail readers and mail usage panes closed on the calendar phone", () => {
     const host = of("managed", named("calendar"), true);
     expect(host.reads.mailboxes).toBe(NONE);
@@ -186,6 +211,9 @@ describe("the phone shell's answers, per setting", () => {
       wires: {
         ...NO_WIRE,
         consent: expect.objectContaining({ state: expect.any(Function) }),
+        ...(setting === "managed" ? {
+          suggest: expect.objectContaining({ list: expect.any(Function), suggest: expect.any(Function) }),
+        } : {}),
         screening: {
           read: expect.any(Function), change: expect.any(Function),
           readLearning: expect.any(Function), changeLearning: expect.any(Function),
@@ -208,6 +236,7 @@ describe("the phone shell's answers, per setting", () => {
       },
       capabilities: {
         ...w.capabilities,
+        ...(setting === "managed" ? { suggest: "pressed" } : {}),
         ...(setting === "standalone" ? {} : { imagesFrom: setting === "desktopHost" ? "computer" : "service" }),
         ...(calendar === NONE ? {} : { products: "calendar" }),
         ...(hosted ? { pairing: "account", account: "here" } : {}),
