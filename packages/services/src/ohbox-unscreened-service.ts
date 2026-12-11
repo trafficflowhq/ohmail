@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { mailboxes, type LedgerTx, type Tx } from "@trafficflow/db";
+import { mailboxes, ReadDeadlineError, readFlightOf, type LedgerTx, type Tx } from "@trafficflow/db";
 import {
   makeDrizzleRepo, OHBOX_UNSCREENED_AUDIT_ACTION, OHBOX_UNSCREENED_GROUPS_MAX,
   OHBOX_UNSCREENED_MESSAGES_MAX, UNSCREENED_CURSOR_MAX_CHARS, UNSCREENED_FIRST_CURSOR, agreeWindowCutoff, isUnscreenedPile, unscreenedCursorOf,
@@ -29,9 +29,8 @@ export {
 export type { UnscreenedPile, UnscreenedSenderGroup };
 
 /**
- * How long one read of the offer or of a pile's note may walk, read before each of the walk's
- * statements. A request answers in about this plus one statement and its wait for a connection:
- * well inside the hosted API's limit. What it did not reach, the next call reads.
+ * How long one read of the offer or of a pile's note may walk, including its database waits.
+ * What it did not reach, the next call reads.
  */
 export const UNSCREENED_WALK_BUDGET_MS = 4_000;
 
@@ -156,14 +155,17 @@ export async function unscreenedSummary(
     throw new ServiceError("validation_failed", 400, "after must be the next of an earlier answer");
   }
   const budget = read.budgetMs ?? UNSCREENED_WALK_BUDGET_MS;
+  const deadline = Date.now() + budget;
   const asked = (read.clock ?? Date.now)();
   // No turn inside the budget: nothing was read, and the same place is where the next call goes on.
-  if (!await takeTurn(budget)) {
-    return { groups: [], total: 0, complete: false, next: unscreenedCursorText(from ?? UNSCREENED_FIRST_CURSOR) };
-  }
+  const unread = (): UnscreenedSummary => ({
+    groups: [], total: 0, complete: false, next: unscreenedCursorText(from ?? UNSCREENED_FIRST_CURSOR),
+  });
+  if (!await takeTurn(budget)) return unread();
   try {
-    const walk = await unscreenedWalk(db, knowledgeOf(db), accountId, {
-      lock: false, stopAt: OHBOX_UNSCREENED_MESSAGES_MAX, scope: await scopeFor(db, accountId, now, pile, from),
+    const reader = readFlightOf(db, { deadline }) ?? db;
+    const walk = await unscreenedWalk(reader, knowledgeOf(reader), accountId, {
+      lock: false, stopAt: OHBOX_UNSCREENED_MESSAGES_MAX, scope: await scopeFor(reader, accountId, now, pile, from),
       ...(turn ? { turn } : {}), ...walkBudget(budget, asked, read.clock),
     });
     const groups = unscreenedGroups(walk.rows);
@@ -174,6 +176,9 @@ export async function unscreenedSummary(
       // A part that had to leave groups out is a full offer: going on would pass them by unshown.
       ...(walk.next === null || !shown ? {} : { next: unscreenedCursorText(walk.next) }),
     };
+  } catch (err) {
+    if (err instanceof ReadDeadlineError) return unread();
+    throw err;
   } finally {
     endTurn();
   }
