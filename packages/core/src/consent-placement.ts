@@ -493,6 +493,7 @@ export interface PlacementInput {
   own: ReadonlySet<string>;
   gone: ReadonlySet<string>;
   heldAhead: ReadonlySet<string>;
+  routingReviews?: ReadonlySet<string>;
   inUserFolder(message: EngineMessage): boolean;
   isOwnSent(message: EngineMessage): boolean;
   notWaiting(message: EngineMessage, sender: string): boolean;
@@ -507,7 +508,7 @@ export interface PlacementInput {
 
 /** Use the same History and presentation rules over the store and the device mirror. */
 export function partitionMail({
-  messages, live, index, opts, own, gone, heldAhead, inUserFolder, isOwnSent, notWaiting,
+  messages, live, index, opts, own, gone, heldAhead, routingReviews, inUserFolder, isOwnSent, notWaiting,
   decision, userFolderDecision, placement, senderActivity, newestFirst, threadEvidence = counterpartyEvidence, cutOf = cutlineOfMailbox(opts),
 }: PlacementInput): ConsentPartition {
   const rulesOnly = opts.rulesOnly === true;
@@ -675,6 +676,9 @@ export function partitionMail({
         historyIds.add(m.id);
         if (m.folder === "ohmail/Screener") goneHeld.add(m.id);
       }
+    } else if (m.folder === "ohmail/Screener" && routingReviews?.has(m.id)) {
+      placeOf.set(m.id, m.folder);
+      if (!rulesOnly) activeUndecided.add(key);
     } else if (m.folder === "ohmail/Screener" && isUnconfirmedHold(m)
         && claimInside(m, cutOf(m.mailboxId).cutoff, opts.firstImportDoneAt) && !personSkip(index, m, key)) {
       // The gate kept this letter for individual review despite the sender's standing.

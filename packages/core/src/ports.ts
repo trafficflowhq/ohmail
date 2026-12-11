@@ -714,30 +714,18 @@ export interface RepoPort {
   setMessageThread(messageId: string, threadId: string): Promise<boolean>;
 }
 
-// ── Routing / approval persistence for the AI branch ──
+// ── Routing persistence for the AI branch ──
 
 export interface RoutingDecisionInput {
   accountId: string;
   messageId: string;
-  inputProvenance: "rule" | "header" | "screener" | "ai";
+  inputProvenance: "rule" | "header" | "screener" | "ai" | "screener_suggestion";
   matchedRuleId?: string | null;
   destination: string;
   confidence?: number | null;
   rationale?: string | null;
   spam?: boolean;
-  status: "auto_applied" | "pending_approval" | "approved" | "rejected";
-}
-
-export interface ApprovalInput {
-  accountId: string;
-  kind: "routing";
-  messageId?: string | null;
-  routingDecisionId?: string | null;
-  action: string;
-  summary?: string;
-  payload?: unknown;
-  confidence?: number | null;
-  expiresAt?: Date | null;
+  status: "auto_applied" | "suggestion_review";
 }
 
 /**
@@ -752,7 +740,6 @@ export interface RoutingPort {
   /** Account-scoped: the `graduations` unique key is (accountId, patternKey, action),
    *  so a pattern that graduated for one account must NOT read as graduated for another. */
   isGraduated(accountId: string, patternKey: string, action: "route"): Promise<boolean>;
-  enqueueApproval(a: ApprovalInput): Promise<{ id: string }>;
   /**
    * A person moved a message AWAY from where a learned route filed it: record the override. Once
    * enough stand inside the window the outcome says `demoted`, and the switch-off is OWED to the

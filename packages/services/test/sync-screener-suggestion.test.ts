@@ -1,13 +1,14 @@
 import type { SyncChange } from "@ohmail/wire";
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { makeTestDb } from "@trafficflow/db/testing";
 import {
-  accountSettings, changeLog, mailboxes, messages, routingDecisions,
+  accountSettings, approvals, changeLog, contacts, folderState, mailboxes, messages, routingDecisions,
   storeScreenerSuggestion, SCREENER_SUGGESTION_PROVENANCE,
 } from "@trafficflow/db";
-import { SyncService, dbFor, type ServiceContext } from "../src/index.js";
+import { ScreenerService, SyncService, dbFor, type ServiceContext } from "../src/index.js";
 import { resetScreeningState } from "../src/consent-reset.js";
 
 /**
@@ -59,6 +60,75 @@ const suggestionChanges = (resp: { changes: { creates: SyncChange[]; updates: Sy
 });
 
 describe("a bought suggestion rides /sync as the narrow verdict entity", () => {
+  it("shows a pipeline review for a known sender on the waiting page and on sync", async () => {
+    const { db, accountId, mailboxId, ctx } = await setup();
+    const sender = ["known", "example.test"].join("@");
+    const messageId = await screenerMessage(db, accountId, mailboxId, sender);
+    await db.insert(contacts).values({ accountId, address: sender });
+    await db.insert(folderState).values({
+      accountId, messageId, lastSetBy: "us", desiredFolder: "ohmail/Screener", observedFolder: "ohmail/Screener",
+    });
+    const [suggestion] = await db.insert(routingDecisions).values({
+      accountId, messageId, inputProvenance: SCREENER_SUGGESTION_PROVENANCE, status: "suggestion_review",
+      destination: "ohmail/Screener", confidence: 0.4,
+    }).returning();
+    await db.insert(changeLog).values({
+      accountId, seq: 1n, entityType: "screener_suggestion", entityId: suggestion!.id, op: "create",
+    });
+
+    const page = await new ScreenerService({}).list(ctx, {});
+    expect(page.items.map((item) => item.aiSuggestion)).toEqual([
+      expect.objectContaining({ decision: "hold", destination: "ohmail/Screener", confidence: 0.4 }),
+    ]);
+    const { creates } = suggestionChanges(await svc.getChanges(ctx, {}));
+    expect(creates.map((change) => change.entity)).toEqual([
+      expect.objectContaining({ decision: "hold", destination: "ohmail/Screener", review: true }),
+    ]);
+  });
+
+  it("includes a held pipeline review in a new mirror's snapshot", async () => {
+    const { db, accountId, mailboxId, ctx } = await setup();
+    const messageId = await screenerMessage(db, accountId, mailboxId, ["review", "example.test"].join("@"));
+    await db.insert(folderState).values({
+      accountId, messageId, lastSetBy: "us", desiredFolder: "ohmail/Screener", observedFolder: "ohmail/Screener",
+    });
+    await db.insert(routingDecisions).values({
+      accountId, messageId, inputProvenance: SCREENER_SUGGESTION_PROVENANCE, status: "suggestion_review",
+      destination: "ohmail/Screener", confidence: 0.4,
+    });
+    const page = await svc.getSnapshot(ctx);
+    expect(page.changes.filter((change) => change.type === "screener_suggestion").map((change) => change.entity))
+      .toEqual([expect.objectContaining({ messageId, decision: "hold", review: true })]);
+  });
+
+  it("expires only queued AI routing work and tells existing mirrors", async () => {
+    const { db, accountId, mailboxId, ctx } = await setup();
+    const messageId = await screenerMessage(db, accountId, mailboxId, ["sender", "example.test"].join("@"));
+    const [pending, settled, unrelated] = await db.insert(routingDecisions).values([
+      { accountId, messageId, inputProvenance: "ai", destination: "INBOX", status: "pending_approval" },
+      { accountId, messageId, inputProvenance: "ai", destination: "INBOX", status: "approved" },
+      { accountId, messageId, inputProvenance: "rule", destination: "INBOX", status: "pending_approval" },
+    ]).returning();
+    const [queued, approved, unrelatedApproval] = await db.insert(approvals).values([
+      { accountId, messageId, routingDecisionId: pending!.id, kind: "routing", action: "move" },
+      { accountId, messageId, routingDecisionId: settled!.id, kind: "routing", action: "move", status: "approved" },
+      { accountId, messageId, routingDecisionId: unrelated!.id, kind: "routing", action: "move" },
+    ]).returning();
+    const migration = readFileSync(new URL("../../db-mail/drizzle/0249_expire_routing_approvals.sql", import.meta.url), "utf8");
+    await db.execute(sql.raw(migration));
+    const sync = await svc.getChanges(ctx, {});
+    expect(sync.changes.updates).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "routing_decision", id: pending!.id, entity: expect.objectContaining({ status: "expired" }) }),
+      expect.objectContaining({ type: "approval", id: queued!.id, entity: expect.objectContaining({ status: "expired" }) }),
+    ]));
+    const decisions = new Map((await db.select().from(routingDecisions)).map(({ id, status }) => [id, status]));
+    expect(decisions.get(settled!.id)).toBe("approved");
+    expect(decisions.get(unrelated!.id)).toBe("pending_approval");
+    const queue = new Map((await db.select().from(approvals)).map(({ id, status }) => [id, status]));
+    expect(queue.get(approved!.id)).toBe("approved");
+    expect(queue.get(unrelatedApproval!.id)).toBe("pending");
+  });
+
   it("one purchase, one change row; the entity carries exactly the admitted keys", async () => {
     const { db, accountId, mailboxId, ctx } = await setup();
     const messageId = await screenerMessage(db, accountId, mailboxId, "Stranger@Corp.test");
@@ -176,4 +246,45 @@ describe("a bought suggestion rides /sync as the narrow verdict entity", () => {
     const tail = await svc.getChanges(ctx, { since: before.cursor });
     expect(suggestionChanges(tail).deletes).toHaveLength(2);
   });
+});
+
+it("a waiting contact counts in the consent summary", async () => {
+  const { cutlineCounts } = await import("../src/index.js");
+  const { db, accountId, mailboxId, ctx } = await setup();
+  const sender = ["review", "example.test"].join("@");
+  const messageId = await screenerMessage(db, accountId, mailboxId, sender);
+  await db.insert(contacts).values({ accountId, address: sender });
+  await db.insert(folderState).values({
+    accountId, messageId, lastSetBy: "us", desiredFolder: "ohmail/Screener", observedFolder: "ohmail/Screener",
+  });
+  await db.insert(routingDecisions).values({
+    accountId, messageId, inputProvenance: SCREENER_SUGGESTION_PROVENANCE, status: "suggestion_review",
+    destination: "ohmail/Screener",
+  });
+  const screener = new ScreenerService({});
+  expect((await screener.list(ctx, {})).items).toHaveLength(1);
+  expect((await screener.waitingCount(ctx, mailboxId)).senders).toBe(1);
+  expect((await cutlineCounts(ctx, { scope: "all_time" })).activeUndecidedSenders).toBe(1);
+});
+
+it("list and sync both omit arbitrary classifier rationale", async () => {
+  const { db, accountId, mailboxId, ctx } = await setup();
+  const messageId = await screenerMessage(db, accountId, mailboxId, ["review", "example.test"].join("@"));
+  await db.insert(folderState).values({
+    accountId, messageId, lastSetBy: "us", desiredFolder: "ohmail/Screener", observedFolder: "ohmail/Screener",
+  });
+  const sentinel = "Synthetic text from the classifier.";
+  const [verdict] = await db.insert(routingDecisions).values({
+    accountId, messageId, inputProvenance: SCREENER_SUGGESTION_PROVENANCE, status: "suggestion_review",
+    destination: "ohmail/Screener", confidence: 0.4, rationale: sentinel,
+  }).returning();
+  await db.insert(changeLog).values({
+    accountId, seq: 1n, entityType: "screener_suggestion", entityId: verdict!.id, op: "create",
+  });
+  const sync = suggestionChanges(await svc.getChanges(ctx, {})).creates;
+  expect(sync).toHaveLength(1);
+  expect(JSON.stringify(sync[0]!.entity).includes(sentinel)).toBe(false);
+  const page = await new ScreenerService({}).list(ctx, {});
+  expect(page.items).toHaveLength(1);
+  expect(page.items[0]!.aiSuggestion).toMatchObject({ decision: "hold", rationale: "" });
 });

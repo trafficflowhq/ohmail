@@ -1,4 +1,4 @@
-import type { CalendarWindow, EngineDraft, EngineMessage } from "@ohmail/wire";
+import type { CalendarWindow, EngineDraft, EngineMessage, ScreenerSuggestionEntity } from "@ohmail/wire";
 import { CASCADE_TYPES } from "../mirror-bounds.js";
 import { CALENDAR_WINDOW_DEFAULT, calendarSpanVictims, type CalendarSpan } from "./calendar-span.js";
 import { winningStates } from "../selectors.js";
@@ -225,6 +225,11 @@ export abstract class EngineWindowed extends EngineReads {
     }
     for (const r of this.store.list<PendingRoutingDecision>("routing_decision")) {
       if (r.status === "pending_approval" && r.messageId) pinned.add(r.messageId);
+    }
+    for (const review of this.store.list<ScreenerSuggestionEntity>("screener_suggestion")) {
+      if (review.review && this.store.get<EngineMessage>("message", review.messageId)?.folder === "ohmail/Screener") {
+        pinned.add(review.messageId);
+      }
     }
     for (const a of this.store.list<PendingApproval>("approval")) {
       if (a.status === "pending" && a.messageId) pinned.add(a.messageId);

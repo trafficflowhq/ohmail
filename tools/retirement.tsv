@@ -1219,6 +1219,7 @@ packages/api/test/account-header-census.test.ts	source-text	reads source as text
 packages/api/test/admin-overview-plane-bound.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/admin-routes.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/admin-sync-roster.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
+packages/api/test/approvals.test.ts	behaviour	HTTP approval queue and decision routes	none	route-removal	gone:packages/api/src/routes/approvals.ts
 packages/api/test/attachment-staging.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/client-identity.test.ts	source-text	walks source files: where the client's name is spelled	layer 1	services-proof	
 packages/api/test/cloud-health-markers-from-the-journal.test.ts	data	through packages/api/test/journal-marker-derivation.ts: reads the migrations	none	services-proof	
@@ -1530,6 +1531,7 @@ packages/services/test/sender-unverified.test.ts	data	through packages/services/
 packages/services/test/sensitive-rescreen.no-imap.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/services/test/suggest-lane-gate.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/services/test/swallowed-fault-lines.test.ts	data	through packages/services/test/helpers/plane-pricing.ts: reads a recorded answer	none	services-proof	
+packages/services/test/sync-screener-suggestion.test.ts	data	replays the mail migration that expires queued routing work	none	services-proof	
 packages/services/test/unsubscribe-drain-bounds.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/testing/test/shape.test.ts	data	through test/support/guard-list.ts: reads a list the environment names	none	engine	
 packages/testing/test/shipped-importers.test.ts	source-text	an import census: reads source as text (by walk: cjs, cts, js, jsx, mjs, mts, ts, tsx); and the members' manifests	ohmail/package-borders	tools	

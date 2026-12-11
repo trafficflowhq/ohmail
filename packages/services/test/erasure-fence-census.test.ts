@@ -632,7 +632,6 @@ const ALLOWLIST: Record<string, string> = {
   "packages/core/src/adapters/drizzle-repo.ts insert threads": "the ingest repository, on the caller's tx",
   "packages/core/src/adapters/drizzle-repo.ts insert contacts": "the ingest repository, on the caller's tx",
   "packages/core/src/adapters/drizzle-repo.ts insert listAddresses": "the ingest repository, on the caller's tx",
-  "packages/core/src/adapters/drizzle-repo.ts insert approvals": "the ingest repository, on the caller's tx",
   // The profile import's one merge (moved from the services door so the organizer can run it): on
   // the CALLER'S tx, and both callers fence — the confirm route through `withAccountTx`, the
   // organizer's job through `fencedAccountWrite` with the mailbox scope. Pinned by the call-site

@@ -303,3 +303,24 @@ describe("a decision on a sender only the store holds", () => {
     expect(sent.map((m) => (m as { senderId: string }).senderId)).toEqual(["w"]);
   });
 });
+
+it.each([false, true])("a stored-only waiting row shows a mirrored hold (routing review=%s)", async (review) => {
+  const { engine, pages } = rig(() => page(["remote"]));
+  const sender = item("remote");
+  pages.push([{
+    type: "screener_suggestion", op: "create", id: "hold", seq: 1, updatedAt: NOW.toISOString(),
+    entity: {
+      id: "hold", messageId: sender.messageId, senderKey: sender.address, decision: "hold",
+      destination: "ohmail/Screener", spam: false, confidence: 0.4,
+      boughtAt: NOW.toISOString(), updatedAt: NOW.toISOString(), ...(review ? { review: true } : {}),
+    },
+  }]);
+  await engine.start();
+  await engine.refreshScreenerWaiting();
+  const reader = engine.read();
+  expect(reader.get("message", sender.messageId)).toBeUndefined();
+  expect(reader.get("screener_suggestion", "hold")).toBeDefined();
+  const segments = screenerSegments(reader, NOW);
+  expect(segments.source).toBe("store");
+  expect(segments.waiting.map((row) => row.ai?.dest ?? null)).toEqual(["screener"]);
+});

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
+import { dataOnlySql } from "./journal-marker-derivation.js";
 import {
   MAIL_SCHEMA_MARKERS,
   MAIL_SCHEMA_MARKER_JOURNAL_TAG,
@@ -37,10 +38,14 @@ describe("mail /health markers, derived from the mail journal", () => {
     if (tag) markedFacets.add(`${tag}|${table}`);
   }
 
-  it("reports the last mail migration in its readiness diagnostics", () => {
+  it("reports the last schema-changing mail migration in its readiness diagnostics", () => {
     const path = new URL("../../db-mail/drizzle/meta/_journal.json", import.meta.url);
     const journal = JSON.parse(readFileSync(path, "utf8")) as { entries: { tag: string }[] };
-    expect(MAIL_SCHEMA_MARKER_JOURNAL_TAG).toBe(journal.entries.at(-1)?.tag);
+    const latestSchemaChange = journal.entries.findLast(({ tag }) => {
+      const migration = new URL(`../${tag}.sql`, path);
+      return !dataOnlySql(readFileSync(migration, "utf8"));
+    });
+    expect(MAIL_SCHEMA_MARKER_JOURNAL_TAG).toBe(latestSchemaChange?.tag);
   });
 
   it("(a) every column-facet a migration creates is probed, or grandfathered with a reason", () => {

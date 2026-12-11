@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, sql, type SQL, type Table } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql, type SQL, type Table } from "drizzle-orm";
 import { foldersEnabled, userFolderById, type UserFolderRow } from "../folders.js";
 import { ownSentReaderCopy } from "../sent-reader-audience.js";
 import {
@@ -11,7 +11,7 @@ import {
   invitationWithoutEventWhere, itipReplyHeaderWhere, listAddresses, heldForIdentitySql,
   messages, folderState, messageBodies, messageStates, threads, routingDecisions, approvals, rules, drafts,
   tags, messageTags, messageInvitations, invitationFieldOf, changeLog, outboundSends,
-  rulesTheActWrote, pendingRefileFrom, refileOwed,
+  rulesTheActWrote, pendingRefileFrom, refileOwed, SCREENER_REVIEW_STATUS, SCREENER_SUGGESTION_PROVENANCE,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import type {
@@ -26,6 +26,7 @@ import type {
   MessageDTO,
   MessageStateDTO,
   RoutingDecisionDTO,
+  ScreenerSuggestionDTO,
   RuleDTO,
   SenderCheckDTO,
   SensitivityFlags,
@@ -751,9 +752,19 @@ export async function materializeApprovals(
   return out;
 }
 
+export function routingReviewDTO(row: Pick<typeof routingDecisions.$inferSelect,
+  "id" | "messageId" | "confidence" | "createdAt" | "updatedAt"> & { fromAddress: string }): ScreenerSuggestionDTO {
+  return {
+    id: row.id, messageId: row.messageId, senderKey: row.fromAddress.toLowerCase(),
+    decision: "hold", destination: "ohmail/Screener", spam: false, confidence: row.confidence ?? 0, review: true,
+    boughtAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
+    actRefusedAt: null, actRefusal: null,
+  };
+}
+
 /**
  * One change per CHILD row of the messages on a page — three queries, whatever the page holds.
- * `message_state`, a pending `routing_decision` and an `approval` all describe a message, so the
+ * Message state, pending routing work and approvals all describe a message, so the
  * snapshot reads them BY PARENT rather than by account: at most `limit` parents is at most
  * `limit` children, and a child can never be delivered without the row it describes. Keyed on
  * `messageId`, not the child's own id — what separates this from the readers above, which
@@ -762,9 +773,9 @@ export async function materializeApprovals(
  * `messageId` filter, belt and braces: a page naming another account's message must fail closed.
  */
 export interface MessageChildChange {
-  type: "message_state" | "routing_decision" | "approval";
+  type: "message_state" | "routing_decision" | "approval" | "screener_suggestion";
   id: string;
-  entity: MessageStateDTO | RoutingDecisionDTO | ApprovalDTO;
+  entity: MessageStateDTO | RoutingDecisionDTO | ApprovalDTO | ScreenerSuggestionDTO;
   updatedAt: string;
 }
 
@@ -784,15 +795,23 @@ export async function materializeMessageChildren(
     });
   }
 
-  const decisionRows = await db.select().from(routingDecisions).where(and(
-    eq(routingDecisions.accountId, accountId),
-    eq(routingDecisions.status, "pending_approval"),
-    inArray(routingDecisions.messageId, ids),
-  ));
-  for (const d of decisionRows) {
+  const decisionRows = await db.select({ decision: routingDecisions, fromAddress: messages.fromAddress })
+    .from(routingDecisions)
+    .innerJoin(messages, and(eq(messages.id, routingDecisions.messageId), eq(messages.accountId, accountId)))
+    .leftJoin(folderState, and(eq(folderState.messageId, messages.id), eq(folderState.accountId, accountId),
+      eq(folderState.desiredFolder, "ohmail/Screener")))
+    .where(and(eq(routingDecisions.accountId, accountId), inArray(routingDecisions.messageId, ids), or(
+      eq(routingDecisions.status, "pending_approval"),
+      and(eq(routingDecisions.status, SCREENER_REVIEW_STATUS),
+        eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE), isNotNull(folderState.messageId)),
+    )));
+  for (const { decision, fromAddress } of decisionRows) {
+    const review = decision.status === SCREENER_REVIEW_STATUS;
     out.push({
-      type: "routing_decision", id: d.id, entity: routingDecisionRowToDTO(d),
-      updatedAt: d.updatedAt.toISOString(),
+      type: review ? "screener_suggestion" : "routing_decision",
+      id: decision.id,
+      entity: review ? routingReviewDTO({ ...decision, fromAddress }) : routingDecisionRowToDTO(decision),
+      updatedAt: decision.updatedAt.toISOString(),
     });
   }
 

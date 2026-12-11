@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import {
-  approvals, changeLog, drafts, messages, messageStates, messageTags, prunedThroughSeq, routingDecisions, seqBounds,
+  SCREENER_REVIEW_STATUS, SCREENER_SUGGESTION_PROVENANCE, approvals, changeLog, drafts, folderState, messages, messageStates, messageTags, prunedThroughSeq, routingDecisions, seqBounds,
   rules, tags, rulesTheActWrote, isCalendarRecordKind, type EntityType,
 } from "@trafficflow/db";
 import type {
@@ -1348,6 +1348,13 @@ export class SyncService {
       union
       select ${routingDecisions.messageId} from ${routingDecisions}
         where ${routingDecisions.accountId} = ${accountId} and ${routingDecisions.status} = 'pending_approval'
+      union
+      select ${routingDecisions.messageId} from ${routingDecisions}
+        join ${folderState} on ${folderState.messageId} = ${routingDecisions.messageId}
+        where ${routingDecisions.accountId} = ${accountId} and ${folderState.accountId} = ${accountId}
+          and ${routingDecisions.inputProvenance} = ${SCREENER_SUGGESTION_PROVENANCE}
+          and ${routingDecisions.status} = ${SCREENER_REVIEW_STATUS}
+          and ${folderState.desiredFolder} = 'ohmail/Screener'
       union
       select ${messages.id} from ${messages}
         where ${messages.accountId} = ${accountId} and ${inArray(messages.id, repliedTo)}

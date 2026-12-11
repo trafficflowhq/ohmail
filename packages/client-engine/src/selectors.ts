@@ -1652,11 +1652,19 @@ function checkedOf(newestFirst: readonly EngineMessage[]): { checked?: ScreenerS
  * pair, so ordinarily there is one row per sender; `boughtAt` breaks the tie inside the one
  * page where both are momentarily present.
  */
-function newestAdviceBySender(reader: EntityReader): Map<string, ScreenerSuggestionEntity> {
+function newestAdviceBySender(
+  reader: EntityReader, routingReviews?: Set<string>, waitingMessageIds?: ReadonlySet<string>,
+): Map<string, ScreenerSuggestionEntity> {
   const advice = new Map<string, ScreenerSuggestionEntity>();
   for (const s of reader.list<ScreenerSuggestionEntity>("screener_suggestion")) {
+    if (s.review) {
+      const message = reader.get<EngineMessage>("message", s.messageId);
+      if (message === undefined ? !waitingMessageIds?.has(s.messageId) : message.folder !== FOLDER_OF_VIEW.screener) continue;
+      if (message !== undefined) routingReviews?.add(s.messageId);
+    }
     const prev = advice.get(s.senderKey);
-    if (!prev || (prev.failed && !s.failed) || (prev.failed === s.failed && s.boughtAt > prev.boughtAt)) {
+    if (!prev || (s.review && !prev.review) || (s.review === prev.review
+        && ((prev.failed && !s.failed) || (prev.failed === s.failed && s.boughtAt > prev.boughtAt)))) {
       advice.set(s.senderKey, s);
     }
   }
@@ -1814,7 +1822,8 @@ function joinStore(
   derived: ReadonlyMap<string, ScreenerSenderDTO>, own: ReadonlySet<string>,
   now: Date, locale: string, zone: string,
 ): { rows: ScreenerSenderDTO[]; leftTheGate: number } {
-  const advice = newestAdviceBySender(reader);
+  const waitingMessageIds = new Set(senders.map((sender) => sender.messageId));
+  const advice = newestAdviceBySender(reader, undefined, waitingMessageIds);
   const out: ScreenerSenderDTO[] = [];
   let leftTheGate = 0;
   for (const s of senders) {
@@ -1955,7 +1964,8 @@ export function screenerSegments(
   // The newest bought advice per sender — see {@link newestAdviceBySender}. This is what fills
   // a WAITING row's `ai` on every surface that renders these rows — the phone's badge included —
   // the second the delta lands.
-  const advice = newestAdviceBySender(reader);
+  const routingReviews = new Set<string>();
+  const advice = newestAdviceBySender(reader, routingReviews);
   const inertDomains = inertSharedDomains(reader);
 
   // Letters each sender has PAST the gate as the lists show them: a waiting row is first contact only
@@ -1981,7 +1991,7 @@ export function screenerSegments(
     if (segment === "waiting" && own.has(key)) continue;
     // An earlier decision can release a sender's backlog. Any letter still marked for review waits.
     // See {@link heldReleaseClaim}.
-    if (segment === "waiting" && alreadyDecided(key) && !isUnconfirmedHold(m)) continue;
+    if (segment === "waiting" && alreadyDecided(key) && !isUnconfirmedHold(m) && !routingReviews.has(m.id)) continue;
     const bucket = grouped[segment].get(key);
     if (bucket) bucket.push(m);
     else grouped[segment].set(key, [m]);

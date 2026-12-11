@@ -4,11 +4,12 @@ import {
 } from "@trafficflow/core/mail";
 import {
   accountSettings, isScreenerActRefusal, messages, readScreenerAdvice, routingDecisions,
-  type ScreenerAdviceSnapshot, SCREENER_LEARNED_SUGGESTION_STATUS, SCREENER_SUGGESTION_FAILED, SCREENER_SUGGESTION_PROVENANCE, senderIsDecidedSql,
+  type ScreenerAdviceSnapshot, SCREENER_LEARNED_SUGGESTION_STATUS, SCREENER_SUGGESTION_FAILED, SCREENER_SUGGESTION_PROVENANCE, SCREENER_REVIEW_STATUS, senderIsDecidedSql,
 } from "@trafficflow/db";
 import { readScreeningEvidence } from "@trafficflow/core/adapters/drizzle-repo";
 import { dialect } from "@trafficflow/db/dialect";
 import type { ScreenerSuggestionDTO } from "@ohmail/wire";
+import { routingReviewDTO } from "./materialize.js";
 import { bridgeTx, type Db } from "../context.js";
 import { conversationsOf, markCorrespondents, senderSignalsByMessage } from "../screener-service.js";
 
@@ -53,7 +54,8 @@ export async function materializeScreenerSuggestion(
       eq(routingDecisions.id, id),
       eq(routingDecisions.accountId, accountId),
       eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
-      sql`not ${senderIsDecidedSql(dialect(db), accountId, sql`lower(${messages.fromAddress})`)}`,
+      sql`(${routingDecisions.status} = ${SCREENER_REVIEW_STATUS} or
+        not ${senderIsDecidedSql(dialect(db), accountId, sql`lower(${messages.fromAddress})`)})`,
     )).limit(1);
   if (!r) return null;
   if (r.status === SCREENER_SUGGESTION_FAILED) return {
@@ -63,6 +65,7 @@ export async function materializeScreenerSuggestion(
     actRefusedAt: null, actRefusal: null,
   };
   const { senderReason, snapshot } = readScreenerAdvice(r.senderReason);
+  if (r.status === SCREENER_REVIEW_STATUS) return routingReviewDTO(r);
   const display = await readScreenerAdviceForLetter(db, accountId, r, senderReason, snapshot);
   return {
     id: r.id,

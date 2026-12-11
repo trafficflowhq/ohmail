@@ -3,6 +3,7 @@ import type { Dialect } from "./dialect/index.js";
 import { autoReplyByUsWhere } from "./auto-reply-by-us.js";
 import { notFailedAuthSql } from "./own-mail.js";
 import { ruleNamesSenderSql } from "./rule-match-sql.js";
+import { hasScreenerReview } from "./screener-suggestion.js";
 import { contacts, messages } from "./schema-mail.js";
 
 /**
@@ -16,6 +17,7 @@ import { contacts, messages } from "./schema-mail.js";
 export function contactOnlyHeldWhere(d: Dialect, o: { ownAddresses: readonly string[] }): SQL[] {
   const filters: SQL[] = [
     notFailedAuthSql(messages),
+    sql`not ${hasScreenerReview(messages.accountId, messages.id)}`,
     sql`not exists (
       select 1 from rules rg
        where rg.account_id = ${messages.accountId}
