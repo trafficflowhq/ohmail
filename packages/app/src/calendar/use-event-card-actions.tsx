@@ -119,14 +119,16 @@ export function useEventCardActions({
   ) : (
     panel
   );
+  const moveLabel = t("actions.moveTo");
+  const closeMoveMenu = () => setMoveMenu(null);
   const menu =
     moveMenu && canTransfer ? (
-      <Menu open anchor={moveMenu} label={t("actions.moveTo")} onClose={() => setMoveMenu(null)}>
+      <Menu open portal fitChoices anchor={moveMenu} label={moveLabel} onClose={closeMoveMenu}>
         {moveRestriction && <MenuNote>{t(`actions.moveRestriction.${moveRestriction}`)}</MenuNote>}
         <CalendarMenuItems
           choices={destinations}
           choose={(target) => {
-            setMoveMenu(null);
+            closeMoveMenu();
             actions.start(event, { kind: "calendar", target }, moveMenu);
           }}
         />

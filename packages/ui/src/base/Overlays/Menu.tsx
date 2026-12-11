@@ -9,13 +9,15 @@ import {
   type RefObject,
 } from "react";
 import { Button } from "../Primitives/Button.js";
-import { ITEM, firstStop, repairMenuFocus, menuKeys } from "./menu-keys.js";
+import { ITEM, checkedStop, firstStop, repairMenuFocus, menuKeys } from "./menu-keys.js";
 import "./menu.css";
+import { fitMenuChoices, markMenuScroll, sizeMenuChoices } from "./menu-choices.js";
 import {
   clearMenuReport,
   EDGE,
   placeMenu,
   placeMenuAboveReport,
+  watchMenuPosition,
   type MenuFit,
   type Point,
 } from "./menu-place.js";
@@ -75,6 +77,8 @@ export interface MenuProps {
   anchored?: boolean;
   /** Keep an anchored card whole, or let a row menu scroll beside its trigger. */
   fit?: MenuFit;
+  /** Fit an anchored list of choices and show where more rows can be scrolled into view. */
+  fitChoices?: boolean;
   /** Show a named close control if the menu takes the viewport's full height. */
   closeWhenFull?: string;
   /** The control that takes focus when the overlay opens. */
@@ -141,10 +145,11 @@ export function Menu(props: MenuProps) {
     aside,
     wide,
     fitContent,
+    fitChoices,
     anchored,
     closeWhenFull,
     initialFocus,
-    initialFocusOnTouch = initialFocus !== undefined,
+    initialFocusOnTouch = initialFocus !== undefined || fitChoices === true,
     onKey,
     children,
   } = props;
@@ -159,7 +164,7 @@ export function Menu(props: MenuProps) {
   useOverlayFocus(
     open,
     box,
-    (el) => initialFocus?.current ?? firstStop(el),
+    (el) => initialFocus?.current ?? (fitChoices ? checkedStop(el) : undefined) ?? firstStop(el),
     () => (from && "current" in from ? from.current : from),
     !initialFocusOnTouch,
     false,
@@ -187,10 +192,27 @@ export function Menu(props: MenuProps) {
     }
   };
 
+  const contents = (
+    <>
+      {full && closeWhenFull ? (
+        <div className="oh-menu-close" ref={closeBar}>
+          <Button kind="quiet" icon="x" label={closeWhenFull} onPress={onClose} />
+        </div>
+      ) : null}
+      {title ? (
+        <h4 className="oh-text oh-menu-title" title={props.titleHint}>
+          {title}
+          {aside ? <small className="oh-menu-aside">{aside}</small> : null}
+        </h4>
+      ) : null}
+      {children}
+    </>
+  );
   const drawn = (
     <div
       className="oh-over"
       data-inline={inline ? "" : undefined}
+      data-fit-choices={fitChoices ? "" : undefined}
       data-toolbar-menu={props.toolbarMenu ? "" : undefined}
       data-popover={portal ? "" : undefined}
     >
@@ -206,24 +228,19 @@ export function Menu(props: MenuProps) {
         data-kind={kind}
         data-wide={wide ? "" : undefined}
         data-fit-content={fitContent ? "" : undefined}
-        data-anchored={anchored || inline ? "" : undefined}
+        data-anchored={anchored || inline || fitChoices ? "" : undefined}
         data-sheet={anchor ? undefined : ""}
         onFocusCapture={rememberItem}
         onBlurCapture={releaseItem}
         onKeyDown={(e) => menuKeys(e, dialog, onClose, onKey, props.toolbarMenu)}
       >
-        {full && closeWhenFull ? (
-          <div className="oh-menu-close" ref={closeBar}>
-            <Button kind="quiet" icon="x" label={closeWhenFull} onPress={onClose} />
+        {fitChoices ? (
+          <div className="oh-menu-scroll" onScroll={(event) => markMenuScroll(event.currentTarget)}>
+            <div className="oh-menu-choices">{contents}</div>
           </div>
-        ) : null}
-        {title ? (
-          <h4 className="oh-text oh-menu-title" title={props.titleHint}>
-            {title}
-            {aside ? <small className="oh-menu-aside">{aside}</small> : null}
-          </h4>
-        ) : null}
-        {children}
+        ) : (
+          contents
+        )}
       </div>
     </div>
   );
@@ -243,7 +260,8 @@ function useMenuPosition(
     upFrom,
     belowFrom,
     right,
-    fit,
+    fit: requestedFit,
+    fitChoices,
     closeWhenFull,
     toolbarMenu,
   }: MenuProps,
@@ -251,16 +269,21 @@ function useMenuPosition(
   closeBar: RefObject<HTMLDivElement | null>,
   setFull: (full: boolean) => void,
 ): void {
+  const fit = fitChoices ? "beside" : requestedFit;
   const point = anchor && "x" in anchor ? anchor : null;
-  const x = point?.x;
-  const y = point?.y;
+  const { x, y } = point ?? {};
   const from = anchor && !("x" in anchor) ? anchor : null;
   useLayoutEffect(() => {
     const el = box.current;
     const stage = el?.parentElement;
     if (!open || inline || !el || !stage) return;
+    const pane = fitChoices ? el.querySelector<HTMLElement>(".oh-menu-scroll") : null;
+    const content = pane?.querySelector<HTMLElement>(".oh-menu-choices");
+    const opener = () => (from && "current" in from ? from.current : from);
     const report = portal || avoidReport ? el.ownerDocument.querySelector(POPOVER_REPORT) : null;
-    const position = () => {
+    const selected = content ? checkedStop(content) : undefined;
+    let choiceHeight = 0;
+    const position = (opening = false) => {
       const room = cssRect(stage);
       /* On the phone a toolbar's menu stands at the bar's full width, over the bar, whichever control opened it. */
       const bar =
@@ -274,9 +297,11 @@ function useMenuPosition(
         el.style.maxWidth = wide;
       }
       const height =
-        fit || closeWhenFull || avoidReport
-          ? Math.max(el.offsetHeight, el.scrollHeight + el.offsetHeight - el.clientHeight)
-          : el.offsetHeight;
+        pane && content
+          ? Math.min(content.offsetHeight, Number.parseFloat(getComputedStyle(pane).maxHeight) || Infinity)
+          : fit || closeWhenFull || avoidReport
+            ? Math.max(el.offsetHeight, el.scrollHeight + el.offsetHeight - el.clientHeight)
+            : el.offsetHeight;
       if (closeWhenFull && room.height > EDGE * 2)
         setFull(height - (closeBar.current?.offsetHeight ?? 0) >= room.height - EDGE * 2);
       if (getComputedStyle(el).getPropertyValue("--oh-menu-sheet").trim() === "1") {
@@ -290,7 +315,7 @@ function useMenuPosition(
         return;
       }
       if (portal || avoidReport) el.style.removeProperty("--oh-menu-clearance");
-      const control = from && "current" in from ? from.current : from;
+      const control = opener();
       const r = control ? cssRect(control) : undefined;
       const at =
         x !== undefined && y !== undefined
@@ -305,26 +330,22 @@ function useMenuPosition(
       const width = el.offsetWidth;
       const to = placeMenu(at, { width, height }, room, { up: up || !!upFrom, right, fit });
       if (avoidReport && report) placeMenuAboveReport(to, { width, height }, room, report);
+      const start = content ? fitMenuChoices(content, room, to, height, selected) : 0;
       el.style.left = `${to.left}px`;
       el.style.top = `${to.top}px`;
-      if (fit || avoidReport) el.style.maxHeight = to.maxHeight === undefined ? "" : `${to.maxHeight}px`;
-      if (to.up) el.dataset.up = "";
-      else delete el.dataset.up;
+      const maxHeight = to.maxHeight === undefined ? "" : `${to.maxHeight}px`;
+      if (pane) choiceHeight = sizeMenuChoices(pane, maxHeight, choiceHeight, opening ? start : undefined);
+      else if (fit || avoidReport) el.style.maxHeight = maxHeight;
+      el.toggleAttribute("data-up", to.up);
     };
-    position();
+    position(true);
     if (!fit && !closeWhenFull && !report) return;
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(position) : null;
-    observer?.observe(el);
-    observer?.observe(stage);
-    if (report) observer?.observe(report);
-    if (belowFrom) observer?.observe(belowFrom);
-    if (upFrom) observer?.observe(upFrom);
-    const window = el.ownerDocument.defaultView;
-    window?.addEventListener("resize", position);
-    return () => {
-      observer?.disconnect();
-      window?.removeEventListener("resize", position);
-    };
+    return watchMenuPosition(
+      stage,
+      () => position(),
+      [el, stage, report, belowFrom, upFrom, pane, content, fitChoices ? opener() : null],
+      fitChoices ? opener : undefined,
+    );
   }, [
     open,
     inline,
@@ -339,6 +360,7 @@ function useMenuPosition(
     belowFrom,
     right,
     fit,
+    fitChoices,
     closeWhenFull,
     box,
     closeBar,
