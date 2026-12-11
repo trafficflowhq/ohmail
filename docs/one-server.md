@@ -113,7 +113,7 @@ program.
 | `requireVerified` | no: a pairing invite verifies nobody by mail | yes, before any costly route |
 | `signup` | pairing invites only | invites, and open sign-up where configured with a mailer |
 | `metering` | never: the operator's disk and keys | the entitlements program, where its pair is set |
-| `owedCopy` | an owed Sent copy is kept with its files | kept without them: attachment bytes are never written down |
+| `owedCopy` | an owed Sent copy is kept with its attachments | prepared with its attachments before SMTP release, eligible after delivery is confirmed |
 | `staffDoor` | none; the alert pass runs on the server's own handle | cross-account reads on the content-blind role only |
 | `ai` | the operator's provider and bill | the shipped models, inside the plan's credits |
 | `privateDials` | the operator's two switches | never |
@@ -317,11 +317,11 @@ list above, or inputs of a door. *Accidental* ones are gone: the program does on
 | The release `/hello` states (added after 1.0.11) | the root manifest's version, written in by the build and read where `/hello` was wired | the version the bundler baked in, else the checkout's manifest, read on every request | intended | the door hands in what its build wrote, read once; one line of the wiring states it on both |
 | Verified address for costly routes | required (`:669`) | not required (`:621`) | intended | line `requireVerified` |
 | Entitlements port, storage cap, mailbox allowance, access verdict, live-body admission, alert readers, refunds | the client or unmetered (`:166-172, 254-261, 385-408, 510-538, 820-822`) | unmetered, stated (`:78-80, 281, 343, 348-353, 715-718`) | intended | line `metering` |
-| Owed Sent copy | without files (`:156`) | with files (`:276`) | intended | line `owedCopy` |
+| Owed Sent copy | with attachments, prepared before SMTP release | with attachments | intended | line `owedCopy` |
 | Staff door and the alert pass's handle | `admin`, `adminDb`; no handle of its own for the pass (`:852-870`) | no staff door; `alerts.db` (`:720`) | intended | line `staffDoor` |
 | Probe and wake guards | strict (`:134-146`) | strict unless the operator's switch (`:253-270`) | intended | line `privateDials` |
 | Invite redemption, waitlist, DNS discovery, connect records | waitlist, DNS, records (`:436-438, 826-829, 882`) | invite redemption (`:341`) | intended | lines `signup`, `funnel` |
-| A Sent copy retried after the answer | no | yes (`:274`) | intended | the door: a process nothing ends |
+| The request process keeps retrying a Sent copy after answering | no | yes (`:274`) | intended | the worker retries copies left by the managed request |
 | Send surface ceiling | 3 MiB (`:153`) | 32 MiB (`:272`) | intended | the door |
 | Drafting and screener time budget | the invocation's 60 s (`:208, 313`) | none (`:321, 383`) | intended | the door |
 | Service bag | lazy getters (`:98-108`) | built at start (`:229`) | intended | the door |

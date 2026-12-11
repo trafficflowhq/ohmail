@@ -4,12 +4,13 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { brandDialect } from "@trafficflow/db/dialect";
 import { eq, sql } from "drizzle-orm";
-import { accounts, drafts, mailboxes, outboundSends, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS } from "@trafficflow/db";
+import { accounts, drafts, mailboxes, outboundSends, outboundSentCopies, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS } from "@trafficflow/db";
 import { makeOwnedDb, schema } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import type { OpenSendAdapter, OutboundMessage, SendOptions } from "@trafficflow/core";
-import { SendService, dbFor } from "../src/index.js";
+import { OWED_COPY_CLOUD, SendService, dbFor } from "../src/index.js";
+import { owedCopiesDueNow } from "../src/send-service.js";
 import type { ServiceContext } from "../src/index.js";
 import { deleteAccount } from "../src/account-deletion-service.js";
 import { accountScopedTables, EXPIRED_NOT_DELETED, RETAINED, rowsOf, type Db } from "./helpers/erasure-fixture.js";
@@ -130,26 +131,33 @@ async function rowIs(table: "drafts" | "outbound_sends", id: string): Promise<st
  * A transport shaped as production's: the release gate is passed, the server's 250 is held until
  * `accept()`, and the Sent copy is the caller's to file.
  */
-function transport() {
+function transport(copyUnavailable: boolean) {
   let arrived: () => void = () => {};
   const atServer = new Promise<"at the server">((r) => { arrived = () => r("at the server"); });
   let accept: () => void = () => {};
   const accepted = new Promise<void>((r) => { accept = r; });
+  const calls = { accepted: 0, copy: 0 };
   const open: OpenSendAdapter = async () => ({
     async send(msg: OutboundMessage, opts?: SendOptions) {
-      await opts?.beforeRelease?.();
+      const copy = Buffer.from("the sent copy");
+      await opts?.beforeRelease?.(copy);
       arrived();
       await accepted;
+      calls.accepted += 1;
       return {
         providerMessageId: msg.messageId!,
-        ...(opts?.copy === "caller" ? { unfiledCopy: Buffer.from("the sent copy") } : {}),
+        ...(opts?.copy === "caller" ? { unfiledCopy: copy } : {}),
       };
     },
-    async fileSentCopy() { return null; },
+    async fileSentCopy() {
+      calls.copy += 1;
+      if (copyUnavailable) throw Object.assign(new Error("Mailbox full"), { responseStatus: "NO", serverResponseCode: "OVERQUOTA" });
+      return null;
+    },
     async messageInSent() { return false; },
     async close() { /* nothing to tear down */ },
   });
-  return { open, atServer, accept: (): void => accept() };
+  return { open, atServer, calls, accept: (): void => accept() };
 }
 
 /** An account with its row, one mailbox, and a draft to one person. */
@@ -165,17 +173,20 @@ async function world() {
   }).returning();
   const ctx = (p: Party): ServiceContext =>
     ({ db: dbFor(p.owned.db, accountId), accountId, userId: null, now: () => NOW, requestId: p.app });
-  return { accountId, draftId: d!.id, ctx };
+  return { accountId, draftId: d!.id, mailboxId: mb!.id, ctx };
 }
 type World = Awaited<ReturnType<typeof world>>;
 
 /** The press, carried to the moment its letter is at the server and the 250 is held. */
-async function pressed(w: World, p: Party) {
-  const t = transport();
-  const press = settled(new SendService().send(w.ctx(p), w.draftId, `key-${randomUUID()}`, { openSendAdapter: t.open }));
+async function pressed(w: World, p: Party, withFile = false, copyUnavailable = withFile) {
+  const t = transport(copyUnavailable);
+  const press = settled(new SendService().send(w.ctx(p), w.draftId, `key-${randomUUID()}`, {
+    openSendAdapter: t.open,
+    ...(withFile ? { keepOwedCopy: { ...OWED_COPY_CLOUD, files: true } } : {}),
+  }, withFile ? { attachments: [{ filename: "note.txt", contentType: "text/plain", content: Buffer.from("note") }] } : {}));
   expect(await Promise.race([t.atServer, press.then(() => "answered before its 250")])).toBe("at the server");
   const [row] = await dbW.select({ id: outboundSends.id }).from(outboundSends).where(eq(outboundSends.draftId, w.draftId));
-  return { press, accept: t.accept, sendId: row!.id };
+  return { press, accept: t.accept, sendId: row!.id, calls: t.calls };
 }
 
 /** What stands of the account, table by table out of the catalogue: every table that carries it, less what an erasure keeps by ruling. */
@@ -225,12 +236,116 @@ beforeAll(async () => { if (PG_UP) await runMigrations(PG_TEST_URL); }, 120_000)
 afterAll(async () => { await watch.end({ timeout: 5 }); });
 
 describe.skipIf(!PG_UP)("a late delivery's settle against the account's erasure", () => {
+  it("Cloud keeps the bytes before release and records acceptance before draft settlement", async () => {
+    const sender = party("copy-settle");
+    const third = holder("draft-settle");
+    try {
+      const w = await world();
+      const { press, accept, sendId } = await pressed(w, sender, true);
+      await owedCopiesDueNow(w.ctx(sender), w.mailboxId);
+      const copies = () => dbW.select().from(outboundSentCopies).where(eq(outboundSentCopies.sendId, sendId));
+      const beforeAcceptance = await copies();
+      await third.hold((tx) => tx`select id from drafts where id = ${w.draftId} for update`);
+      accept();
+      const waiting = await blockedOn(sender.app, third.app);
+      const [send] = await dbW.select().from(outboundSends).where(eq(outboundSends.id, sendId));
+      const beforeSettlement = await copies();
+      await third.release();
+      expect(await press).toMatchObject({ ok: true, v: { status: "sent", sentCopy: "pending" } });
+      expect(waitOf(waiting)).toBe("the draft row");
+      expect(beforeAcceptance).toHaveLength(1);
+      expect(beforeAcceptance[0]!.nextAttemptAt.getTime()).toBeGreaterThan(NOW.getTime());
+      expect(send).toMatchObject({ status: "pending", offerState: "accepted" });
+      expect(beforeSettlement).toHaveLength(1);
+      expect(await copies()).toHaveLength(1);
+      await deleteAccount(w.ctx(sender));
+      expect(await copies()).toEqual([]);
+    } finally {
+      await third.end();
+      await sender.owned.close();
+    }
+  }, 60_000);
+
+  it("a prepared Cloud copy cannot settle a send that has no acceptance evidence", async () => {
+    const sender = party("copy-awaiting-acceptance");
+    const w = await world();
+    const { press, accept, sendId } = await pressed(w, sender, true);
+    try {
+      const [row] = await dbW.select().from(outboundSends).where(eq(outboundSends.id, sendId));
+      const restarted = new SendService();
+      const ctx = w.ctx(sender);
+      expect(await restarted.resolveStale(ctx, row!, w.mailboxId, null, "defer")).toMatchObject({ status: "pending" });
+      expect(await restarted.recheckUnverified(ctx, { ...row!, status: "unverified" }, w.mailboxId, null))
+        .toMatchObject({ status: "unverified", by: "none" });
+      expect(await restarted.fileOwedCopy(ctx, { sendId, mailboxId: w.mailboxId, attempts: 0 }, async () => {
+        throw new Error("the prepared copy must stay dormant");
+      }, {})).toEqual({ step: "skipped" });
+    } finally {
+      accept();
+      await press;
+      await sender.owned.close();
+    }
+  }, 60_000);
+
+  it("an owed-copy insert failure cannot undo confirmed delivery or a successful APPEND", async () => {
+    const sender = party("copy-insert-failure");
+    try {
+      await watch`alter table outbound_sent_copies add constraint reject_capture_probe check (false) not valid`;
+      const w = await world();
+      const { press, accept, sendId, calls } = await pressed(w, sender, true, false);
+      accept();
+      const result = await press;
+      const [send] = await dbW.select({ status: outboundSends.status }).from(outboundSends).where(eq(outboundSends.id, sendId));
+      expect(calls).toEqual({ accepted: 1, copy: 1 });
+      expect({ status: send?.status, result }).toMatchObject({ status: "sent", result: { ok: true, v: { status: "sent", sentCopy: "filed" } } });
+    } finally {
+      await watch`alter table outbound_sent_copies drop constraint if exists reject_capture_probe`;
+      await sender.owned.close();
+    }
+  }, 60_000);
+
+  it("a restarted reconciler settles a recorded acceptance before it checks for Sent", async () => {
+    const sender = party("copy-restart");
+    try {
+      const w = await world();
+      const { press, accept, sendId } = await pressed(w, sender, true);
+      await watch`alter table drafts add constraint reject_settle_probe check (status <> 'sent') not valid`;
+      accept();
+      expect((await press).ok).toBe(false);
+      await watch`alter table drafts drop constraint reject_settle_probe`;
+
+      const [row] = await dbW.select().from(outboundSends).where(eq(outboundSends.id, sendId));
+      const restarted = new SendService();
+      const recovered = await restarted.resolveStale(w.ctx(sender), row!, w.mailboxId, null, "defer");
+      expect(recovered.status).toBe("sent");
+      const [copy] = await dbW.select().from(outboundSentCopies).where(eq(outboundSentCopies.sendId, sendId));
+      expect(copy!.nextAttemptAt.getTime()).toBe(NOW.getTime());
+      let appended: Buffer | undefined;
+      const filed = await restarted.fileOwedCopy(w.ctx(sender), { sendId, mailboxId: w.mailboxId, attempts: 0 }, async () => ({
+        async send() { throw new Error("a Sent retry cannot submit mail"); },
+        async messageInSent() { return false; },
+        async fileSentCopy(raw, _id, options) {
+          expect(options?.look).toBe(true);
+          appended = raw;
+          return null;
+        },
+        async close() {},
+      }), {});
+      expect(filed.step).toBe("filed");
+      expect(appended?.equals(Buffer.from("the sent copy"))).toBe(true);
+      expect(await dbW.select().from(outboundSentCopies).where(eq(outboundSentCopies.sendId, sendId))).toEqual([]);
+    } finally {
+      await watch`alter table drafts drop constraint if exists reject_settle_probe`;
+      await sender.owned.close();
+    }
+  }, 60_000);
+
   it("erased while the letter was at the server: the press is still answered sent, and nothing of the account is written", async () => {
     const sender = party("erased-settle");
     const eraser = party("erased-sweep");
     try {
       const w = await world();
-      const { press, accept } = await pressed(w, sender);
+      const { press, accept } = await pressed(w, sender, true);
 
       const erased = await settled(deleteAccount(w.ctx(eraser)));
       accept();

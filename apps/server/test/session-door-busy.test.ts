@@ -189,7 +189,7 @@ describe("the session door under a held pool", () => {
 });
 
 describe("each host's send door keeps its owed Sent copies", () => {
-  it("self-host keeps every letter's; the managed host only a letter's without files", () => {
+  it("self-host and the managed host keep the copy's attachments", () => {
     const cfg = loadServerConfig({
       OHMAIL_ORIGIN: "https://mail.example.com", DATABASE_URL: "postgres://held:unused@127.0.0.1:1/never_dialed", [KEY_RING_V1]: KEK,
     } as NodeJS.ProcessEnv);
@@ -202,7 +202,7 @@ describe("each host's send door keeps its owed Sent copies", () => {
       DATABASE_URL_POOLED: "postgres://held:unused@127.0.0.1:1/never_dialed", [KEY_RING_V1]: KEK,
     } as NodeJS.ProcessEnv));
     expect(managed.services?.sendKeepOwedCopy).toEqual(OWED_COPY_CLOUD);
-    expect(OWED_COPY_CLOUD.files, "Cloud never writes attachment bytes down").toBe(false);
+    expect(OWED_COPY_CLOUD.files).toBe(true);
   });
 });
 

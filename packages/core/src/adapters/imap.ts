@@ -7985,7 +7985,15 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     // One Date for every compile: each stamped its own, and a slow submission dated the copies apart.
     const mail = outboundToMail(msg, messageId, new Date(this.now()));
     // Read by `releaseGatePlugin`; `armed` stays false on a transporter built without it.
-    const gate: ReleaseGate = { armed: false, released: false, settled: false, beforeRelease: opts.beforeRelease };
+    let preparedCopy: Buffer | undefined;
+    const beforeRelease: ReleaseGate["beforeRelease"] = opts.copy === "caller" && opts.prepareSentCopy === true
+      ? async () => {
+        preparedCopy = await buildRaw(mail).catch(() => undefined);
+        if (gate.settled || gate.stopped) throw new Error("the send had already ended");
+        await opts.beforeRelease?.(preparedCopy);
+      }
+      : opts.beforeRelease;
+    const gate: ReleaseGate = { armed: false, released: false, settled: false, beforeRelease };
     (mail as Record<symbol, unknown>)[RELEASE_GATE] = gate;
     const stop = (): void => {
       gate.stopped = true;
@@ -8028,7 +8036,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     }
     if (opts.copy === "caller") {
       let unfiledCopy: Buffer;
-      try { unfiledCopy = await buildRaw(mail); } catch (err) { throw new SentCopyAppendFailed(messageId, err); }
+      try { unfiledCopy = preparedCopy ?? await buildRaw(mail); } catch (err) { throw new SentCopyAppendFailed(messageId, err); }
       return { providerMessageId: messageId, sentLocator: null, raw: null, unfiledCopy };
     }
     // A server that filed the submission itself already holds the one Sent copy: find it, never
