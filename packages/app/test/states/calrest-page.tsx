@@ -7,6 +7,8 @@
  * calendar's panes once its registration names them, and is compared then.
  */
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
+import { portalRenderer } from "@ohmail/ui/portal-renderer";
 import { createRoot } from "react-dom/client";
 import { calendar } from "../../src/calendar/entry.js";
 import { calendarAccountsPane, calendarViewPane } from "../../src/calsettings/index.js";
@@ -251,7 +253,13 @@ const host = {
 createRoot(document.getElementById("root")!).render(
   <TextProvider locale={lang} messages={fillOver(WORDS.en, WORDS[lang])} timeZone={ZONE}>
     <SetupPortProvider value={world.setup}>
-      <Frame host={host} />
+      {state === "calendar-choices" ? (
+        <portalRenderer.Provider value={createPortal}>
+          <Frame host={host} />
+        </portalRenderer.Provider>
+      ) : (
+        <Frame host={host} />
+      )}
     </SetupPortProvider>
   </TextProvider>,
 );

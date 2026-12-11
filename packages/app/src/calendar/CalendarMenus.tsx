@@ -249,20 +249,8 @@ export function EventContextMenu(props: EventContextMenuProps) {
   const propose = !event.viewOnly && actions.proposal.baseOf(event);
   if (response.reviewing) return response.question;
   if (closed || removeOnOpen) return removalQuestion ?? null;
-  const hasActions = [
-    answer,
-    propose,
-    duplicate,
-    removal,
-    mail,
-    hide,
-    retry,
-    current,
-    removable,
-    destinations.length,
-    letters.length,
-    call,
-  ].some(Boolean);
+  const eventActions = [answer, propose, duplicate, removal, mail, hide, retry, current, removable];
+  const hasActions = [...eventActions, destinations.length, letters.length, call].some(Boolean);
   if (route.open === event.id && !hasActions) return null;
   const onPress = (run: () => void) => () => {
     close();
@@ -272,7 +260,12 @@ export function EventContextMenu(props: EventContextMenuProps) {
     onPress(() => actions.start(event, { kind: "calendar", target }, opener))();
   const label = t(moving ? "actions.moveTo" : "actions.panel");
   return (
-    <Menu open kind="context" {...{ anchor: at, returnFocus: opener, label, onClose: close }}>
+    <Menu
+      open
+      kind="context"
+      fitChoices={moving}
+      {...{ anchor: at, returnFocus: opener, label, onClose: close }}
+    >
       {moveRestriction && (moving || destinations.length === 0) && (
         <MenuNote>{t(`actions.moveRestriction.${moveRestriction}`)}</MenuNote>
       )}
