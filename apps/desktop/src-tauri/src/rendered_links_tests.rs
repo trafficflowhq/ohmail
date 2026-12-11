@@ -218,6 +218,25 @@ fn the_shells_own_links_need_no_report() {
     }
 }
 
+#[test]
+fn support_opens_from_the_fixed_table_on_a_persons_click() {
+    let support = "https://ohmail.app/support";
+    let empty = Rendered::default();
+    assert_eq!(
+        popup_route(support, Some(&empty), Activation::Person),
+        PopupRoute::Browser(support.to_string())
+    );
+    assert_eq!(crate::engine::link_for("support"), Some(support));
+    assert!(matches!(
+        popup_route(support, Some(&empty), Activation::Script),
+        PopupRoute::Refused { why: Why::Gesture, .. }
+    ));
+    for suffix in ["?different", "/other"] {
+        let other = format!("{support}{suffix}");
+        assert_eq!(admitted(&other, Some(&empty)).map_err(|r| r.why), Err(Why::Unrendered));
+    }
+}
+
 /// NO SET, NO OPEN — the injected default is the refusing branch. Mutation: answer `Ok` when the
 /// state is missing → every row goes red.
 #[test]

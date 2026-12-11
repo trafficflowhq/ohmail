@@ -608,6 +608,8 @@ jobs:
               'https://ohmail.app/subprocessors'*) : ;;
               'https://ohmail.app/join'*) : ;;
               'https://ohmail.app/forgot-password') : ;;
+              # Support after a refused sign-in approval or an unconfirmed cancellation.
+              'https://ohmail.app/support') : ;;
               'https://ohmail.app/login?next=join&fresh=1'*) : ;;
               *) echo "  unexpected first-party URL: $u" >&2; BAD=1 ;;
             esac
@@ -1569,6 +1571,8 @@ jobs:
               'https://ohmail.app/subprocessors'*) : ;;
               'https://ohmail.app/join'*) : ;;
               'https://ohmail.app/forgot-password') : ;;
+              # Support after a refused sign-in approval or an unconfirmed cancellation.
+              'https://ohmail.app/support') : ;;
               'https://ohmail.app/login?next=join&fresh=1'*) : ;;
               *) echo "  unexpected first-party URL: $u" >&2; BAD=1 ;;
             esac
@@ -2425,6 +2429,8 @@ jobs:
               'https://ohmail.app/subprocessors'*) : ;;
               'https://ohmail.app/join'*) : ;;
               'https://ohmail.app/forgot-password') : ;;
+              # Support after a refused sign-in approval or an unconfirmed cancellation.
+              'https://ohmail.app/support') : ;;
               'https://ohmail.app/login?next=join&fresh=1'*) : ;;
               *) echo "  unexpected first-party URL: $u" >&2; BAD=1 ;;
             esac
@@ -3596,6 +3602,8 @@ jobs:
               'https://ohmail.app/subprocessors'*) : ;;
               'https://ohmail.app/join'*) : ;;
               'https://ohmail.app/forgot-password') : ;;
+              # Support after a refused sign-in approval or an unconfirmed cancellation.
+              'https://ohmail.app/support') : ;;
               'https://ohmail.app/login?next=join&fresh=1'*) : ;;
               *) echo "  unexpected first-party URL: $u" >&2; BAD=1 ;;
             esac
