@@ -203,10 +203,24 @@ describe("the kit's stylesheets read the design's tokens", () => {
         [...readFileSync(join(root, file), "utf8").matchAll(/["'`]--([\w-]+)["'`]/g)].map((m) => m[1]!),
       ),
   ]);
-  // The compose dock measures its actual height and hands it to the sheet.
-  const dock = readFileSync(join(root, "packages/app/src/write/dock/use-dock.ts"), "utf8");
-  const dockHeight = /\.style\.setProperty\("--(oh-sheet-dock-h)",/.exec(dock)?.[1];
-  if (dockHeight) own.add(dockHeight);
+  // Some components accept custom properties supplied by a specific caller.
+  const callerProperties = [
+    ["packages/app/src/calendar/repeat.css", ["oh-button-padding", "oh-field-row-width"]],
+    [
+      "packages/app/src/screener/screener.css",
+      ["oh-menu-sheet-offset", "oh-row-domain-name-shrink", "oh-row-domain-address-shrink"],
+    ],
+    ["packages/app/src/stream/use-stream-column.ts", ["oh-stream-scrollbar-gutter"]],
+    ["packages/app/src/stream/use-stream-marker.ts", ["stream-marker-top", "stream-marker-height"]],
+    ["packages/app/src/write/dock/use-dock.ts", ["oh-sheet-dock-h"]],
+  ] as const;
+  for (const [file, names] of callerProperties) {
+    const source = text(file);
+    for (const name of names) {
+      const setter = file.endsWith(".css") ? `--${name}:` : `.style.setProperty("--${name}",`;
+      if (source.includes(setter)) own.add(name);
+    }
+  }
   const reads = sheets.flatMap((file) => readsOf(file, text(file)));
 
   it("reads something: the walk found the kit's stylesheets and their reads of the design", () => {

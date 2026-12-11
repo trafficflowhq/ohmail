@@ -334,6 +334,12 @@
       "node": "./dist/lists/place-live.js",
       "default": "./src/lists/place-live.ts"
     },
+    "./lists/row-hold": {
+      "types": "./src/lists/row-hold.ts",
+      "ohmail-source": "./src/lists/row-hold.ts",
+      "node": "./dist/lists/row-hold.js",
+      "default": "./src/lists/row-hold.ts"
+    },
     "./lists/stream-landing-read": {
       "types": "./src/lists/stream-landing-read.ts",
       "ohmail-source": "./src/lists/stream-landing-read.ts",
@@ -1761,6 +1767,12 @@
       "ohmail-source": "./src/drafts/index.ts",
       "node": "./dist/drafts/index.js",
       "default": "./src/drafts/index.ts"
+    },
+    "./drafts/stand-down": {
+      "types": "./src/drafts/stand-down.ts",
+      "ohmail-source": "./src/drafts/stand-down.ts",
+      "node": "./dist/drafts/stand-down.js",
+      "default": "./src/drafts/stand-down.ts"
     },
     "./history": {
       "types": "./src/history/index.ts",
