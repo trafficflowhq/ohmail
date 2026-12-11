@@ -15,8 +15,8 @@ import { DARK_BLOCK, FONT_BLOCK } from "../src/mail/frame.js";
  *     not change by accident.
  *  2. The HTML loads only the first-party wordmark PNG. ohmail strips tracking pixels out of other
  *     people's mail; a third-party image, webfont or stylesheet in our own would be the same beacon.
- *     The one style element is the frame's dark block, and the one conditional comment is the
- *     capsule's Outlook fallback, which is parsed and held to its own allow-list.
+ *     The head allows the font and dark blocks and one conditional Outlook font fallback.
+ *     The capsule's Outlook fallback is parsed and held to its own allow-list.
  *  3. Every value is text: a hostile value in any field renders as its own characters.
  *  4. The html says what the text part says.
  */
@@ -254,6 +254,12 @@ const ALLOWED_ATTRS = new Set([
 /** The capsule's Outlook fallback, parsed on its own, may hold only these. */
 const MSO_ELEMENTS = new Set(["v:roundrect", "w:anchorlock", "center"]);
 const MSO_ATTRS = new Set(["xmlns:v", "xmlns:w", "href", "style", "arcsize", "stroke", "fillcolor"]);
+const MSO_FONT_COMMENT = [
+  "[if mso]><style>",
+  "body,table,td,p,a,span,strong,h1,img{font-family:Arial,sans-serif !important}",
+  ".q{font-family:'Courier New',monospace !important}",
+  "</style><![endif]",
+].join("\n");
 const URNS: Record<string, string> = {
   "xmlns:v": "urn:schemas-microsoft-com:vml",
   "xmlns:o": "urn:schemas-microsoft-com:office:office",
@@ -270,11 +276,15 @@ function hrefProblem(href: string): string | null {
   } catch { return `href ${href}`; }
 }
 
-function commentsOf(doc: Document): string[] {
-  const out: string[] = [];
+function commentNodes(doc: Document): Comment[] {
+  const out: Comment[] = [];
   const walk = doc.createTreeWalker(doc, 128 /* NodeFilter.SHOW_COMMENT */);
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) out.push((n as Comment).data);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) out.push(n as Comment);
   return out;
+}
+
+function commentsOf(doc: Document): string[] {
+  return commentNodes(doc).map((comment) => comment.data);
 }
 
 /** Every reason this document is not a self-contained mail; empty when it is. */
@@ -314,7 +324,13 @@ function problems(html: string): string[] {
     if (s.textContent !== `\n${FONT_BLOCK}\n${DARK_BLOCK}\n`) found.push("style is not the font and dark blocks");
   }
   const capsule = doc.querySelector("a.k")?.getAttribute("href") ?? null;
-  for (const c of commentsOf(doc)) {
+  let fontComments = 0;
+  for (const comment of commentNodes(doc)) {
+    const c = comment.data;
+    if (c === MSO_FONT_COMMENT && comment.parentNode === doc.head) {
+      fontComments += 1;
+      continue;
+    }
     if (c === "[if !mso]><!" || c === "<![endif]") continue;
     const mso = /^\[if mso\]>([\s\S]*)<!\[endif\]$/.exec(c);
     if (!mso) { found.push(`comment ${c.slice(0, 40)}`); continue; }
@@ -327,6 +343,7 @@ function problems(html: string): string[] {
       if (el.hasAttribute("href") && el.getAttribute("href") !== capsule) found.push("mso href is not the capsule's");
     }
   }
+  if (fontComments !== 1) found.push(`${fontComments} conditional font styles in head`);
   return found;
 }
 
@@ -378,6 +395,26 @@ describe("the shared frame loads the app's 2.0 faces", () => {
     const html = renderTemplate("email_verification", FIXTURES.email_verification).html;
     expect(html).toContain("font:800 28px/32px 'Bricolage Grotesque'");
     expect(html).toContain("font:400 17px/27px 'Hanken Grotesk'");
+  });
+
+  it("gives classic Outlook sans-serif text and a monospaced invite code", () => {
+    const html = renderTemplate("invite", FIXTURES.invite).html;
+    const document = new JSDOM(html).window.document;
+    expect(document.querySelector("td.q")?.textContent).toBe(FIXTURES.invite.code);
+    const styles = commentNodes(document)
+      .filter((comment) => comment.parentNode === document.head)
+      .map((comment) => /^\[if mso\]><style>([\s\S]+)<\/style><!\[endif\]$/.exec(comment.data))
+      .filter((match) => match !== null);
+    expect(styles).toHaveLength(1);
+    const { sheet } = new JSDOM(`<style>${styles[0]![1]}</style>`).window.document.querySelector("style")!;
+    const rules = [...sheet!.cssRules] as CSSStyleRule[];
+    for (const element of document.querySelectorAll("h1, p, td[style*='font:'], td.q, img")) {
+      const rule = rules.filter((rule) => element.matches(rule.selectorText)).at(-1);
+      expect(rule?.style.getPropertyValue("font-family")).toBe(
+        element.matches(".q") ? "'Courier New',monospace" : "Arial,sans-serif",
+      );
+      expect(rule?.style.getPropertyPriority("font-family")).toBe("important");
+    }
   });
 });
 
@@ -497,7 +534,7 @@ describe("templates — no remote resource, in any state", () => {
     for (const s of CUSTOMER) {
       const doc = new JSDOM(render(s).html).window.document;
       const capsule = doc.querySelector("a.k");
-      const mso = commentsOf(doc).filter((c) => c.startsWith("[if mso]"));
+      const mso = commentsOf(doc).filter((c) => c.startsWith("[if mso]") && c !== MSO_FONT_COMMENT);
       if (!capsule) { expect(mso, s.id).toEqual([]); continue; }
       expect(mso, s.id).toHaveLength(1);
       expect(mso[0], s.id).toContain(`href="${esc(capsule.getAttribute("href")!)}"`);
@@ -537,6 +574,9 @@ describe("templates — no remote resource, in any state", () => {
       ["image-set", base.replace(".g{background:#0E0D0C !important}", `.g{background:image-set("https://tracker.example.com/x" 1x)}`)],
       ["a second style element", base.replace("</head>", "<style>.x{color:#000000}</style></head>")],
       ["a style with an attribute", base.replace("<style>", `<style media="all">`)],
+      ["a second conditional font style", base.replace("</head>", `<!--${MSO_FONT_COMMENT}--></head>`)],
+      ["a conditional font style outside the head", base.replace(`<!--${MSO_FONT_COMMENT}-->`, "").replace("<h1 ", `<!--${MSO_FONT_COMMENT}--><h1 `)],
+      ["an extra rule in the conditional font style", base.replace("Arial,sans-serif !important}", "Arial,sans-serif !important;background:red}")],
       ["an image inside the mso comment", base.replace("<w:anchorlock", `<v:imagedata src="https://tracker.example.com/o.gif"/><w:anchorlock`)],
       ["a fill inside the mso comment", base.replace("<w:anchorlock", `<v:fill type="tile" color="#000000"/><w:anchorlock`)],
       ["another mso href", base.replace(/(<v:roundrect[^>]*href=")[^"]*/, "$1https://app.ohmail.app/elsewhere")],

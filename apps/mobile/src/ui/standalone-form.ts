@@ -16,7 +16,7 @@ import {
   stopAndRemoveLines as linesOfStopAndRemove, stopAndRemoveVerb as verbOfStopAndRemove,
   type StopAndRemoveAsk, type StopAndRemoveLine,
 } from "@ohmail/app-logic/phone/stop-and-remove";
-import { Copy } from "../copy";
+import { Copy, copyWithHolder } from "../copy";
 /* TYPE ONLY, so the session's module state does not travel into every consumer of this module.
    The mapping from the instruction to a chip is a DECISION and belongs here rather than in a
    component — the header's rule. */
@@ -428,7 +428,7 @@ export function claimChipLabel(claim: PhoneClaim): string | null {
     case "parked":
       return Copy.phoneStateParked;
     case "theirs":
-      return Copy.phoneStateReader(claim.name);
+      return copyWithHolder(Copy.phoneStateReader, claim.name);
     case "theirsUnnamed":
       return Copy.phoneStateReaderLegacy;
     case "blocked":
@@ -792,8 +792,8 @@ export function claimNoteLine(
       return Copy.phoneStateHandedBackWhy;
     case "theirs":
       return claim.kind === "mobile"
-        ? Copy.phoneStateReaderWhyPhone(claim.name)
-        : Copy.phoneStateReaderWhy(claim.name);
+        ? copyWithHolder(Copy.phoneStateReaderWhyPhone, claim.name)
+        : copyWithHolder(Copy.phoneStateReaderWhy, claim.name);
     case "theirsUnnamed":
       /* A relaunch is where this arm lives: the engine reassembles a stood-down mailbox from its
          own row, which remembers the REASON and not the holder. The kind survives that and the
@@ -871,12 +871,12 @@ export function pressSaidLine(said: PressSaid, claim: PhoneClaim): string | null
   /* HELD, CONSENT KEPT: both facts, while a holder still stands. Once nothing holds it the card
      offers Start again and the sentence would describe a holder that left. */
   if (said === "startHeldConsented") {
-    if (claim.k === "theirs") return Copy.settingsStartHeldConsented(claim.name);
+    if (claim.k === "theirs") return copyWithHolder(Copy.settingsStartHeldConsented, claim.name);
     return claim.k === "theirsUnnamed" || claim.k === "unknown" ? Copy.settingsStartHeldConsentedUnknown : null;
   }
   /* …and over a mailbox this phone organized, the claim watch takes it back with no press. */
   if (said === "startHeldReturns") {
-    if (claim.k === "theirs") return Copy.settingsStartHeldReturns(claim.name);
+    if (claim.k === "theirs") return copyWithHolder(Copy.settingsStartHeldReturns, claim.name);
     return claim.k === "theirsUnnamed" || claim.k === "unknown" ? Copy.settingsStartHeldReturnsUnknown : null;
   }
   return said === "stopRefused" ? Copy.settingsStopHereFailed

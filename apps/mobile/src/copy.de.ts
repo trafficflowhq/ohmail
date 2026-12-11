@@ -289,11 +289,11 @@ export const DE: Deck = {
   phoneStateReaderWhy: (name: string) =>
     `${name} organisiert dieses Postfach. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.`,
   phoneStateReaderWhyPhone: (name: string) =>
-    `${name} organisiert dieses Postfach, und ein Handy organisiert nur, solange ohmail darauf offen ist. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.`,
+    `${name} organisiert dieses Postfach, und es organisiert nur, solange ohmail darauf offen ist. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.`,
   phoneStateReaderWhyUnnamed:
     "Eine andere Installation organisiert dieses Postfach. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.",
   phoneStateReaderWhyUnnamedPhone:
-    "Ein anderes Handy organisiert dieses Postfach, und ein Handy organisiert nur, solange ohmail darauf offen ist. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.",
+    "Ein anderes Mobilgerät organisiert dieses Postfach. Es organisiert nur, solange ohmail darauf offen ist. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.",
   settingsStopHere: "Hier nicht mehr organisieren",
   settingsStopHereWhat:
     "Dieses Handy sortiert dieses Postfach nicht mehr ein und liest es weiter. Deine Ordner und alles darin bleiben, wo sie sind. Danach kann jede Installation es übernehmen, auch diese.",
