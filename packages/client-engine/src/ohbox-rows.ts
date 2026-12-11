@@ -19,6 +19,7 @@ import {
 } from "./selectors.js";
 import { canonicalDestination } from "@trafficflow/core/folder-name";
 import { isHeldFolder } from "@trafficflow/core/destinations";
+import { NOT_DERIVED_FROM } from "./derived-stamp.js";
 import { moveLanding } from "./mutations.js";
 import type { EntityReader } from "./store.js";
 import { FOLDER_OF_VIEW } from "./types.js";
@@ -402,13 +403,15 @@ const rowsCache = new WeakMap<
 /**
  * THE OHBOX AS ROWS — {@link ohboxView}'s groups and the engine's Resurfaced rows, folded once.
  * The phone draws exactly these; the web folds its session-placed lists through the same
- * {@link foldOhboxRows}. Memoized on (version, openHeld), like `ohboxView`.
+ * {@link foldOhboxRows}. Memoized on (the derived stamp, openHeld): a text arriving moves no row.
  */
 export function ohboxRows(
   reader: EntityReader,
   openHeld: string | null = null,
 ): Record<OhboxRowSection, OhboxRow[]> {
-  const v = reader.version();
+  /* No row reads a letter's text, and an open writes one three times. A reader that keeps no stamp per type (a
+     hand-made one) answers its version. */
+  const v = typeof reader.stampExcept === "function" ? reader.stampExcept(NOT_DERIVED_FROM) : reader.version();
   const hit = rowsCache.get(reader);
   if (hit && hit.v === v && hit.openHeld === openHeld) return hit.rows;
   const view = ohboxView(reader, openHeld);

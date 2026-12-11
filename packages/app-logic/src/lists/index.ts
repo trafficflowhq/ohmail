@@ -1,5 +1,6 @@
 /** The door of `lists`. Each file here was moved out of the web app's shell as it stood. */
 export * from "./bar-density.js";
+export * from "./bodies-ahead.js";
 export * from "./column-pick.js";
 export * from "./column-store.js";
 export * from "./folder-gone.js";

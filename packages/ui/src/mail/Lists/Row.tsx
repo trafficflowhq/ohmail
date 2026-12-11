@@ -298,9 +298,7 @@ export function Row(props: RowProps) {
   return (
     <div
       className="oh-row-slot"
-      data-swipe-slot={props.swipe?.tray ? "" : undefined}
-      data-index={props.swipe ? mark?.index : undefined}
-      data-leaving={leaving}
+      {...slotMarks(props)}
       inert={leaving !== undefined}
       onContextMenu={menu}
       onKeyDown={openKeyMenu}
@@ -313,6 +311,20 @@ export function Row(props: RowProps) {
       {place ? <RowBeside {...props} place={place} travel={swipe.style} /> : null}
     </div>
   );
+}
+
+/** Mirror the row's state on its slot so a cursor move can style the slot directly. */
+function slotMarks({ open, cursor, picked, located, swipe, mark, leaving }: RowProps) {
+  const on = (flag: unknown) => (flag ? "" : undefined);
+  return {
+    "data-open": on(open),
+    "data-cursor": on(cursor),
+    "data-picked": on(picked),
+    "data-located": on(located),
+    "data-swipe-slot": on(swipe?.tray),
+    "data-index": swipe ? mark?.index : undefined,
+    "data-leaving": leaving,
+  };
 }
 
 /** The circle or circles, the sign of a section, and the check a pick turns it into. */

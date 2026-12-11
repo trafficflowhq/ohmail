@@ -1090,6 +1090,54 @@ describe("a row you were taken to", () => {
   }, 60_000);
 });
 
+describe("a row in its slot, painted by its own marks", () => {
+  const slotted = (marks: Partial<RowProps>) => (
+    <div className="oh-rows" role="list">
+      <Row
+        who="Petra Wyss"
+        people={[]}
+        subject="Your talk is on the programme"
+        when="08:47"
+        quick={{ label: "Done", icon: "check" }}
+        {...marks}
+      />
+    </div>
+  );
+  const read = () => {
+    const paint = (token: string) => {
+      const probe = document.createElement("i");
+      probe.style.backgroundColor = `var(${token})`;
+      document.body.append(probe);
+      return getComputedStyle(probe).backgroundColor;
+    };
+    document.getAnimations().forEach((a) => a.finish());
+    const fade = document.querySelector<HTMLElement>(".oh-row-quick-fade")!;
+    return {
+      hover: paint("--hover"),
+      open: paint("--row-open"),
+      row: getComputedStyle(document.querySelector<HTMLElement>(".oh-row")!).backgroundColor,
+      under: getComputedStyle(fade).backgroundImage,
+      focused: document.activeElement?.classList.contains("oh-row") ?? false,
+    };
+  };
+
+  it("the open row keeps its paint, with the keys on it or not", async () => {
+    const still = await drawn(slotted({ open: true }), read, { entry: "mail" });
+    const keyed = await drawn(slotted({ open: true }), read, { entry: "mail", keys: ["Tab"] });
+    expect(keyed.focused).toBe(true);
+    expect([still.row, keyed.row]).toEqual([still.open, still.open]);
+  }, 60_000);
+
+  it("the row the keys are on is washed as under the pointer, its verbs over the same wash", async () => {
+    const keyed = await drawn(slotted({}), read, { entry: "mail", keys: ["Tab"] });
+    const cursor = await drawn(slotted({ cursor: true }), read, { entry: "mail" });
+    const pointed = await drawn(slotted({}), read, { entry: "mail", hover: ".oh-row-slot" });
+    expect(keyed.focused).toBe(true);
+    expect([keyed.row, cursor.row, pointed.row]).toEqual([keyed.hover, keyed.hover, keyed.hover]);
+    expect([keyed.under, cursor.under]).toEqual([pointed.under, pointed.under]);
+  }, 60_000);
+});
+
 describe("the open row's pressable time", () => {
   it.each(["light", "dark"] as const)(
     "keeps the open row's ink under the pointer, as its address does, in paper %s",

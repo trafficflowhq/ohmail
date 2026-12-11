@@ -34,19 +34,19 @@
 }
 
 /* Search uses the room left by the keyboard. The dock returns when the keyboard closes. */
-:root[data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"]:has(.fr-dockbox) {
+:root[data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"][data-docked] {
   height: calc(100% - var(--fr-keyboard-cover, 0px));
 }
 
-:root[data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"]:has(.fr-dockbox) > .fr-columns {
+:root[data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"][data-docked] > .fr-columns {
   margin-block-end: 0;
 }
 
-:root[data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"]:has(.fr-dockbox) .fr-dockbox {
+:root[data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"][data-docked] .fr-dockbox {
   display: none;
 }
 
-:root[data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"]:has(.fr-dockbox) .fr-report {
+:root[data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"][data-docked] .fr-report {
   bottom: var(--s4);
 }
 
@@ -69,6 +69,6 @@
 }
 
 /* Keys below the crease take room from the upper pane only when they reach it. */
-:root[data-fold="table"][data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"]:has(.fr-dockbox) {
+:root[data-fold="table"][data-product="mail"][data-keys-up] .fr-frame[data-rail="dock"][data-docked] {
   height: min(100%, calc(100dvh - var(--fr-keyboard-cover, 0px)));
 }

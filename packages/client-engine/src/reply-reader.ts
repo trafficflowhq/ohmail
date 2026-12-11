@@ -84,6 +84,11 @@ export function awaitsReplyCopy(store: EntityReader | undefined, id: string | nu
   return store !== undefined && id != null && replyCopies(store).pending.has(id);
 }
 
+/** Whether any sent reply still awaits its mailbox copy: when none does, nothing needs a letter's pile walked. */
+export function awaitsAnyReplyCopy(store: EntityReader | undefined): boolean {
+  return store !== undefined && replyCopies(store).pending.size > 0;
+}
+
 /** Keep the confirmation before the draft and outbox can retire. No outgoing words or files are stored here. */
 export async function rememberSentReply(
   store: MirrorStore, sourceId: string, message: EngineMessage, retryUntil: number,

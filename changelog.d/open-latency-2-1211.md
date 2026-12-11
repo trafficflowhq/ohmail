@@ -1,0 +1,3 @@
+### Every list moves first, and the letter follows
+
+In News, Receipts, History, your folders and the other lists, the arrow keys and a click now move the highlight right away, and the letter follows. Holding an arrow key keeps the highlighted row in view, and message shortcuts use the highlighted letter. A letter shows its sender and subject first and its text a moment later, so a long letter no longer holds up the next key press. The letters next to the one you are reading are fetched ahead of time. On a phone, a tapped letter opens sooner. Long conversations open faster, and the dock and the notices at the bottom of the phone screen no longer slow down every change in the list.

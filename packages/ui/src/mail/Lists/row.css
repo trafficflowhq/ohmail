@@ -88,17 +88,25 @@
     }
   }
 
-  /* The studio uses the same wash under the pointer and the keyboard cursor. */
+  /* The studio uses the same wash under the pointer and the keyboard cursor. The slot's part is weightless, so
+     the open row's paint below wins on a slot the pointer or the keyboard is on too. */
   .oh-row:not(.oh-row-slot > .oh-row):is(:hover, :focus-visible, [data-cursor], [data-picked]),
-  .oh-row-slot:is(
-    :hover,
-    :has(> .oh-row:is([data-cursor], [data-picked], :focus-visible), > .oh-row-quick:focus-within)
-  ) {
+  .oh-row-slot:where(:hover, [data-cursor], [data-picked], :has(> .oh-row-quick:focus-within)) {
     --oh-row-paint: var(--hover);
   }
 
+  /* A slotted row the keys are on paints itself and the verbs beside it, where nothing paints its slot: a :has()
+     on the row's focus made every step of the keys restyle the whole frame. */
+  .oh-row-slot:not([data-open], [data-located]) > .oh-row:focus-visible {
+    --oh-row-paint: var(--hover);
+  }
+
+  .oh-row-slot:not([data-open], [data-located]) > .oh-row:focus-visible ~ .oh-row-quick {
+    --oh-under: var(--hover);
+  }
+
   .oh-row[data-open]:not(.oh-row-slot > .oh-row),
-  .oh-row-slot:has(> .oh-row[data-open]) {
+  .oh-row-slot[data-open] {
     --oh-row-paint: var(--row-open);
   }
 
@@ -903,7 +911,7 @@
     padding-block: var(--s3);
   }
 
-  .oh-row-slot:has(> .oh-row[data-open]) {
+  .oh-row-slot[data-open] {
     color: var(--on-row-open);
   }
 

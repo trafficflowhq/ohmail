@@ -147,7 +147,7 @@ interface ConversationProps {
   keyboard: MutableRefObject<boolean>;
 }
 
-function Conversation(props: ConversationProps) {
+const Conversation = memo(function Conversation(props: ConversationProps) {
   const { route, openId, pending, composeLanding, phone, keysHere, keyboard } = props;
   const { pressedBody, from, narrow, room } = props;
   const view = useConversationColumn(route, openId, keysHere, keyboard, phone, composeLanding, pending);
@@ -264,7 +264,7 @@ function Conversation(props: ConversationProps) {
       {readerWindow.menu}
     </div>
   );
-}
+});
 
 function ConversationHeading({
   view,

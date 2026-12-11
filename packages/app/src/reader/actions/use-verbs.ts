@@ -9,6 +9,7 @@ import type { EngineMessage } from "@ohmail/wire";
 import { useContext, useMemo } from "react";
 import { useMailboxFacts } from "@ohmail/app-logic/mail-state";
 import {
+  awaitsAnyReplyCopy,
   awaitsReplyCopy,
   isOwnVerb,
   markSeenOver,
@@ -248,6 +249,8 @@ function usePendingReplyCopy(
   const { host, route } = useFrame();
   const presented = usePresentedMirror();
   const waiting = (messageId: string | undefined) => awaitsReplyCopy(host.engine.store, messageId);
+  /* Nothing waits on most opens: the pile is walked only while a sent reply's copy is still on its way. */
+  if (!awaitsAnyReplyCopy(host.engine.store)) return false;
   return (
     waiting(id) ||
     members.some((member) => waiting(member.id)) ||
