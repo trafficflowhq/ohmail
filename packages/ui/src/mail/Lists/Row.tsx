@@ -138,6 +138,8 @@ export interface RowProps {
   own?: { label: string; icon?: IconName; onPress?: () => void };
   /** Where a waiting sender's mail would go, at the end of the last line: accepted by one press, or chosen. */
   place?: RowPlace;
+  /** Sender rows keep their routing action by the name. */
+  senderLayout?: boolean;
   /** Under a finger: the verb at each side, and how far the list's layer says the row is pulled. */
   swipe?: RowSwipe;
   onOpen?: () => void;
@@ -260,6 +262,7 @@ export function Row(props: RowProps) {
       data-unread={unread ? "" : undefined}
       data-open={open ? "" : undefined}
       data-cursor={props.cursor ? "" : undefined}
+      data-sender-layout={props.senderLayout ? "" : undefined}
       data-picked={picked ? "" : undefined}
       data-located={props.located ? "" : undefined}
       data-leaving={slotted ? undefined : leaving}
@@ -350,9 +353,13 @@ function RowFace({ people, peopleMore, peopleLabel, sign, entry, unread, tick, s
  */
 function RowBeside(props: RowProps & { place: RowPlace; travel?: CSSProperties }) {
   return (
-    <span className="oh-row-beside" style={props.travel}>
+    <span
+      className="oh-row-beside"
+      data-sender-layout={props.senderLayout ? "" : undefined}
+      style={props.travel}
+    >
       <RowFirst {...props} onWhen={undefined} twin />
-      <span className="oh-row-second" data-place="">
+      <span className="oh-row-second" data-place={props.senderLayout ? undefined : ""}>
         <span className="oh-row-subject" aria-hidden="true">
           {props.subject}
         </span>
@@ -361,7 +368,7 @@ function RowBeside(props: RowProps & { place: RowPlace; travel?: CSSProperties }
             {props.preview}
           </span>
         ) : null}
-        <RowPlaceFace place={props.place} />
+        {props.senderLayout ? null : <RowPlaceFace place={props.place} />}
       </span>
     </span>
   );

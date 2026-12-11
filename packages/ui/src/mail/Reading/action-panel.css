@@ -363,7 +363,7 @@
   /* A kept Spam letter can expose five direct destinations. On a phone the capsule itself scrolls
      horizontally so every label stays a single, tappable word instead of shrinking into a column. */
   @media (max-width: 500px) {
-    .oh-actionpanel {
+    .oh-actionpanel:not([data-folds]) {
       justify-content: flex-start;
       overflow-x: auto;
       scrollbar-width: none;
@@ -373,7 +373,7 @@
       display: none;
     }
 
-    .oh-actionpanel-bar {
+    .oh-actionpanel:not([data-folds]) > .oh-actionpanel-bar {
       max-width: max-content;
     }
   }

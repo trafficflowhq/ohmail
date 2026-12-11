@@ -63,7 +63,7 @@ const NO_SPAM: ScreenerState["spam"] = [];
 const NO_JUNK: readonly ScreenerJunkItem[] = [];
 const NO_BODY = (): void => undefined;
 
-/** Where the list stands: leaving the place or the section commits what waits in the undo window, at once. */
+/** Where the list stands. Moving commits individual presses and leaves an Apply batch's Undo window open. */
 export function useStanding(place: string, sub: string | null): void {
   const { standing } = useScreenerAbove();
   const where = `${place}/${segmentOf(sub)}`;
@@ -198,11 +198,11 @@ function waitingVerbs(view: ScreenerView, ids: readonly string[], t: Text) {
   }));
 }
 
-/** On a phone the rows stand on the list's sheet, as the Ohbox's do; with room at its foot for the dock. */
-function OnSheet({ phone, picking, children }: { phone: boolean; picking: boolean; children: ReactNode }) {
+/** On a phone the rows stand on the list's sheet, as the Ohbox's do. */
+function OnSheet({ phone, children }: { phone: boolean; children: ReactNode }) {
   if (!phone) return children;
   return (
-    <Sheet kind="plain" phoneListPadding={picking ? "top" : "dock"}>
+    <Sheet kind="plain" phoneListPadding="top">
       {children}
     </Sheet>
   );
@@ -279,13 +279,13 @@ export function ScreenerList(pane: PaneProps) {
       </>
     );
   return (
-    <div className="sc-list">
+    <div className="sc-list" data-screener-list="">
       <Head view={view} go={go} spamCount={spamCount} quick={quickField(segment, found, phone)} />
       <Notices view={view} />
       {junkOn && junk.sweep ? <QuarantineMove sweep={junk.sweep} /> : null}
       <div className="sc-work">
         <PullScroll className="sc-scroll" scroller={listScroller}>
-          <OnSheet phone={phone} picking={selection.ids.length > 0}>
+          <OnSheet phone={phone}>
             {junkOn ? (
               <>
                 <Tools

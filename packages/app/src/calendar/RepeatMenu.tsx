@@ -10,7 +10,7 @@ import {
   formatRRule,
   normalizeRepeatPosition,
 } from "@ohmail/app-logic/calendar";
-import { Button, Menu, MenuItem } from "@ohmail/ui/base";
+import { Button, Field, Menu, MenuItem, NativeSelect, Seg } from "@ohmail/ui/base";
 import { useLocale, useText, useTimeZone } from "../text/index.js";
 import { repeatLine } from "./EventActionQuestion.js";
 import type { EventDraft } from "./event-draft.js";
@@ -111,18 +111,19 @@ function Weekdays({ locale, days, day, toggle }: WeekdayProps) {
         const weekday = (width: "long" | "narrow") =>
           new Intl.DateTimeFormat(locale, { weekday: width, timeZone: "UTC" }).format(date);
         return (
-          <button
-            type="button"
+          <Button
+            kind="two"
+            size="s"
             key={d}
-            aria-label={weekday("long")}
-            aria-pressed={days.includes(d)}
+            label={weekday("long")}
+            pressed={days.includes(d)}
             disabled={d === day}
-            onClick={() => {
+            onPress={() => {
               toggle(d);
             }}
           >
             {weekday("narrow")}
-          </button>
+          </Button>
         );
       })}
     </div>
@@ -240,23 +241,27 @@ function CustomRepeat(props: CustomProps) {
   return (
     <div className="cal-custom-repeat">
       <div className="cal-repeat-controls">
-        <label className="cal-repeat-label">
-          {t("repeat.every")}{" "}
-          <input
-            className="cal-repeat-input"
+        <div className="cal-repeat-interval">
+          <Field
+            label={t("repeat.every")}
+            row
             type="number"
             min="1"
             value={interval}
-            onChange={(e) => setInterval(e.target.value)}
+            onChange={setInterval}
           />
-        </label>
-        <div className="cal-repeat-segment">
-          {frequencies.map((f) => (
-            <button type="button" key={f} aria-pressed={freq === f} onClick={() => changeFrequency(f)}>
-              {t("repeat." + f, { count: Number(interval) || 1 })}
-            </button>
-          ))}
         </div>
+        <Seg
+          label={t("edit.repeatLabel")}
+          options={frequencies.map((value) => ({
+            value,
+            label: t("repeat." + value, { count: Number(interval) || 1 }),
+          }))}
+          value={frequencies.find((value) => value === freq) ?? ""}
+          onChange={(value) => {
+            if (value !== "") changeFrequency(value);
+          }}
+        />
       </div>
       {freq === "WEEKLY" && (
         <Weekdays
@@ -276,47 +281,37 @@ function CustomRepeat(props: CustomProps) {
       {freq === "MONTHLY" && (
         <div className="cal-repeat-month">
           {monthly.map((choice) => (
-            <button
-              type="button"
+            <Button
+              kind="two"
+              size="s"
+              wrap
               key={choice}
-              aria-pressed={choice === pattern}
-              onClick={() => setPattern(choice)}
+              pressed={choice === pattern}
+              onPress={() => setPattern(choice)}
             >
               {words(choice)}
-            </button>
+            </Button>
           ))}
         </div>
       )}
       <div className="cal-repeat-controls">
         <label className="cal-repeat-label">
           {t("repeat.ends")}{" "}
-          <select className="cal-repeat-input" value={ending} onChange={(e) => setEnding(e.target.value)}>
+          <NativeSelect value={ending} onChange={(e) => setEnding(e.target.value)}>
             {["never", "onDate", "after"].map((k) => (
               <option key={k} value={k}>
                 {t("repeat." + k)}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </label>
         {ending === "onDate" && (
-          <input
-            className="cal-repeat-input"
-            aria-label={t("repeat.onDate")}
-            type="date"
-            value={end}
-            min={draft.day}
-            onChange={(e) => setEnd(e.target.value)}
-          />
+          <Field bare label={t("repeat.onDate")} type="date" value={end} min={draft.day} onChange={setEnd} />
         )}
         {ending === "after" && (
-          <input
-            className="cal-repeat-input"
-            aria-label={t("repeat.times")}
-            type="number"
-            min="1"
-            value={count}
-            onChange={(e) => setCount(e.target.value)}
-          />
+          <div className="cal-repeat-count">
+            <Field bare label={t("repeat.times")} type="number" min="1" value={count} onChange={setCount} />
+          </div>
         )}
       </div>
       <p className="cal-repeat-preview" aria-live="polite">

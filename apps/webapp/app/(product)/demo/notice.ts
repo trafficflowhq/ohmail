@@ -24,6 +24,7 @@ const useDemoNotice: NonNullable<FeatureEntry["notice"]> = () => {
   const [title, line] = t.markup("label", { b: (heading) => `${heading}\n` }).split("\n", 2);
   return [{
     kind: "demo",
+    compact: "inline",
     title: title!,
     line: line?.trimStart(),
     acts: [{

@@ -35,6 +35,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { apiConfigured, auth, codeOf, messageOf, pair } from "../../api-client";
 import { serverHello } from "../../hello";
 import { checkAnswered, revokedWipeSettled } from "../../revoked-door";
+import { usePublicSessionClaim } from "../public-session";
 
 /**
  * What this page knows about the server, in order of discovery. `checking` is the mount state;
@@ -63,6 +64,7 @@ export function useSetupDoor(): SetupCeremony {
   const t = useTranslations("setup");
   const locale = useLocale() === "de" ? "de" : "en";
   const router = useRouter();
+  const mayHaveSession = usePublicSessionClaim();
 
   const [phase, setPhase] = useState<Phase>("checking");
   const [busy, setBusy] = useState(false);
@@ -97,16 +99,18 @@ export function useSetupDoor(): SetupCeremony {
       return;
     }
     let live = false;
-    await checkAnswered(null, async (signal) => {
-      await auth.session({ signal });
-      live = !signal.aborted;
-    });
+    if (mayHaveSession()) {
+      await checkAnswered(null, async (signal) => {
+        await auth.session({ signal });
+        live = !signal.aborted;
+      });
+    }
     // A revoke this read heard: that account's copy is gone before the page sends anyone on.
     await revokedWipeSettled();
     // Any live session — enrollment or full. `/join`'s bootstrap derives the true step.
     if (live) router.replace("/join");
     else setPhase("settled");
-  }, [router]);
+  }, [router, mayHaveSession]);
 
   useEffect(() => { void checkServer(); }, [checkServer]);
 

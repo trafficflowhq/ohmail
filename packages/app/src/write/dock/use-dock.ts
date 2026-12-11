@@ -14,6 +14,7 @@ import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-s
 
 const FULL = { lines: 6, keep: 200, peek: 148 } as const;
 const COMPACT = { lines: 5, keep: 112, peek: 64 } as const;
+const LANDSCAPE = { lines: 3, keep: 230, peek: 96 } as const;
 const CAP_LINES = 8;
 const CAP_SHARE = 0.4;
 /** A reading column lower than this is compact. */
@@ -25,8 +26,9 @@ export type DockForm = "full" | "compact" | "line";
 export function dockRoom(
   o: { readonly pane: number; readonly chrome: number; readonly line: number },
   compact: boolean,
+  landscape = false,
 ): { readonly lines: number; readonly cap: number; readonly wide: number } {
-  const m = compact ? COMPACT : FULL;
+  const m = landscape ? LANDSCAPE : compact ? COMPACT : FULL;
   const least = m.lines * o.line;
   const grows = Math.max(CAP_LINES * o.line, o.pane * CAP_SHARE);
   return {
@@ -44,6 +46,7 @@ export function useDock(
   composer: RefObject<HTMLElement | null>,
   phone: boolean,
   aside: boolean,
+  landscape: boolean,
 ): boolean | null {
   const [compact, setCompact] = useState<boolean | null>(phone ? true : null);
   useLayoutEffect(() => {
@@ -70,7 +73,7 @@ export function useDock(
       if (dock) sheet.style.setProperty("--oh-sheet-dock-h", `${dock.offsetHeight}px`);
       /* Everything of the column that is neither the conversation nor the text. */
       const chrome = pane - (thread.clientHeight - under) - text.clientHeight;
-      const room = dockRoom({ pane, chrome, line }, small);
+      const room = dockRoom({ pane, chrome, line }, small, small && landscape);
       el.style.setProperty("--oh-dock-min", String(room.lines));
       el.style.setProperty("--oh-dock-cap", `${room.cap}px`);
       el.style.setProperty("--oh-dock-wide", `${room.wide}px`);
@@ -87,7 +90,7 @@ export function useDock(
       watch?.disconnect();
       delete sheet.dataset.dock;
     };
-  }, [composer, phone, aside]);
+  }, [composer, phone, aside, landscape]);
   return compact;
 }
 

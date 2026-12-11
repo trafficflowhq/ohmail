@@ -11,6 +11,7 @@ import { MovePicker, Row, type RowProps } from "@ohmail/ui/mail";
 import { useMessageWindow } from "../frame/windows.js";
 import { FrameContext } from "../frame/commands.js";
 import { MailRowMenu, type ContextItem, type MenuTarget } from "../frame/ContextMenu.js";
+import { useTagsPreference } from "../tags/preference.js";
 import { TagPicker } from "../tags/TagPicker.js";
 import { useOwnAddresses } from "../frame/room.js";
 import { hasReplyAll } from "../reader/actions/use-verbs.js";
@@ -162,6 +163,7 @@ function LetterRowMenu({
   pick?: RowProps["selection"];
   onClose: () => void;
 }) {
+  const { enabled: tagsEnabled } = useTagsPreference();
   const own = useOwnAddresses();
   const host = useContext(FrameContext)?.api.host;
   const trashAcknowledged = useScreenerAcknowledgements().has("moveToTrash");
@@ -198,7 +200,7 @@ function LetterRowMenu({
             later: act("later"),
             park: act("aside"),
             resurface: act("resurface"),
-            tag: { onPress: () => setAsk("tag"), keepOpen: true },
+            tag: tagsEnabled ? { onPress: () => setAsk("tag"), keepOpen: true } : undefined,
           }
         : {}),
       screen: screen ? () => screen(target.anchor) : undefined,
@@ -217,7 +219,7 @@ function LetterRowMenu({
     items,
     windowItem,
   );
-  if (ask && verbs && message) {
+  if (ask && (ask !== "tag" || tagsEnabled) && verbs && message) {
     return (
       <LetterRowAsk
         ask={ask}

@@ -17,6 +17,7 @@
     "nothingMatched": "Nichts gefunden",
     "facetFrom": "Von",
     "facetPlace": "Ort",
+    "facetPlaceSelected": "Ort: {name}",
     "facetRefine": "Eingrenzen",
     "facetAttachment": "Mit Anhang",
     "facetUnread": "Ungelesen",

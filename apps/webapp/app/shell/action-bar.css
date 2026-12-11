@@ -520,7 +520,7 @@
    `.mbx-bad` idiom. Color only: the shape stays the bar's own capsule, because the ceremony is
    the ask, not a louder button. */
 .abar-danger {
-  color: var(--danger, #b3261e);
+  color: var(--danger-ink);
 }
 .abar-chev {
   transform: rotate(90deg);

@@ -14,8 +14,8 @@
  *      mail are in the DOM, not an empty <div id="root">;
  *   3. nothing collapsed: no "N more" style placeholder stands in for mail
  *      (all mail is always rendered, never summarised into a count);
- *   4. it is offline: the document requested nothing but its own two local
- *      files, and calling `fetch` from inside the page throws.
+ *   4. it is offline: the document requested only files in the window bundle,
+ *      and calling `fetch` from inside the page throws.
  *
  * jsdom, not a real browser: this runs on every runner with no download and no
  * display, and layout is not what is at risk here — the Blanc geometry is
@@ -51,11 +51,21 @@
  *
  *   node scripts/smoke.mjs [--dist dist] --expect engine
  */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { JSDOM, ResourceLoader } from "jsdom";
+
+// jsdom provides the window and Node evaluates the actual module graph in that window.
+if (typeof vm.SourceTextModule !== "function") {
+  const run = spawnSync(process.execPath, ["--experimental-vm-modules", ...process.argv.slice(1)], {
+    stdio: "inherit",
+  });
+  if (run.error) throw run.error;
+  process.exit(run.status ?? 1);
+}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(HERE, "..");
@@ -687,92 +697,124 @@ function installShellStub(window) {
   };
 }
 
-/* jsdom has no ESM loader, and the bundle is a single self-contained chunk with
-   no import/export statements — `vite.config.ts` DECLARES that by building the
-   window arm as an IIFE (`rollupOptions.output.format`, whose comment carries the
-   mechanism). Dropping the type attribute is therefore a no-op semantically and
-   lets jsdom run it.
-
-   This used to say the property came from `modulePreload: false`, and that was the
-   trouble: nothing declared it, so one new import could take it away, and it did.
-   A chunk whose only top-level module marker was a UMD `module.exports` got read as
-   CommonJS and converted to ESM, ending in `export default …`. jsdom died on the
-   `export` and TEN checks fell together under a `SyntaxError` that named none of
-   them. So the invariant is now asserted where it is relied upon, by name — and it
-   is read off the emitted chunk rather than off the config, because the config is
-   the intention and the chunk is the fact. */
 const html = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
-const classic = html.replace(/<script\s+type="module"\s+/g, "<script ");
-check("index.html has a script to run", classic !== html || /<script /.test(classic));
+const documentUrl = pathToFileURL(path.join(DIST, "index.html")).href;
 
-const entryScripts = [...classic.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)]
-  .map((m) => m[1])
-  .filter((src) => !/^[a-z]+:/i.test(src));
-/* The loop below asserts nothing when the list is empty, and an empty list is
-   reachable — an inlined entry, a renamed emission — so say that out loud here.
-   Same rule as the missing-bundle exit above: a check that CANNOT LOOK must not
-   read as a check that found nothing wrong. */
-check("index.html names an entry script to inspect", entryScripts.length > 0);
+function localModule(specifier, parent) {
+  if (!specifier.startsWith("./") && !specifier.startsWith("../")) {
+    throw new Error("a module must import a relative path");
+  }
+  const url = new URL(specifier, parent);
+  if (url.protocol !== "file:" || !fileURLToPath(url).startsWith(DIST + path.sep)) {
+    throw new Error("a module must stay inside the window bundle");
+  }
+  return url.href;
+}
 
-/* Runtime module-fetching, which a Script-goal parse does NOT catch: `import()`
-   is legal in a classic script, so a chunk carrying one parses cleanly and then
-   goes to the network for a module the artifact does not contain. Matched
-   anywhere rather than at a statement boundary, because there is no position
-   this may legally appear in. A string could in principle say `import(` and fail
-   this wrongly — that direction is loud and fixable; the other is a silent green.
-   ONE import is admitted, by its exact expression: `src/window-pdfjs.ts` loading
-   pdf.js on the first PDF from the dist's own `pdf.min.mjs`, which must be there. */
+const entries = [...html.matchAll(/<script\b([^>]*)>/g)].flatMap(([, attributes]) => {
+  if (!/\btype="module"/.test(attributes)) return [];
+  const src = attributes.match(/\bsrc="([^"]+)"/)?.[1];
+  if (!src) throw new Error("the window module needs a local source");
+  return [localModule(src, documentUrl)];
+});
+check("index.html names a module to run", entries.length > 0);
+
+const moduleSources = new Map(
+  fs.readdirSync(path.join(DIST, "assets"))
+    .filter((name) => name.endsWith(".js"))
+    .map((name) => {
+      const file = path.join(DIST, "assets", name);
+      return [pathToFileURL(file).href, fs.readFileSync(file, "utf8")];
+    }),
+);
+
+const dependencies = new Map();
 const DYNAMIC_IMPORT = /\bimport\s*\(/g;
+const LOCAL_CHUNK = /^import\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/;
 const OWN_PDFJS = /^import\(\s*new URL\(\s*"pdf\.min\.mjs"\s*,\s*document\.baseURI\s*\)\.href\s*\)/;
 
-for (const src of entryScripts) {
-  const file = path.join(DIST, src.replace(/^\.?\//, ""));
-  if (!fs.existsSync(file)) {
-    check(`${src} is in the bundle`, false, "index.html names a script the dist does not hold");
-    continue;
-  }
-  const code = fs.readFileSync(file, "utf8");
-  /* ASK THE PARSER, DO NOT PATTERN-MATCH FOR IT. This started life as a regex over
-     the chunk and that regex was not a proof of its own claim: `export` and `import`
-     also occur inside the shell's own copy ("import them into this one?"), so it
-     matched only at a statement boundary — and `const url = import.meta.url` is at
-     no statement boundary, so the one construct most likely to reappear here would
-     have passed the check while jsdom died on it, which is the nameless failure the
-     check exists to replace. Compiling in the SCRIPT goal is the invariant itself
-     rather than a proxy for it: it is exactly what jsdom does below once the `type`
-     attribute is dropped, it accepts every construct a classic script may contain,
-     and it rejects `export`, a static `import`, `import.meta` and top-level `await`
-     wherever they sit — inside a comment-separated statement or not. It compiles
-     only; nothing here runs. */
-  let parseError = null;
+let pdfImports = 0;
+for (const [url, code] of moduleSources) {
+  const name = path.basename(fileURLToPath(url));
   try {
-    new vm.Script(code, { filename: file });
-  } catch (err) {
-    parseError = err;
+    const module = new vm.SourceTextModule(code);
+    const imports = module.dependencySpecifiers.map((specifier) => localModule(specifier, url));
+    dependencies.set(url, imports);
+    check(`${name} has local static imports`, imports.every((dep) => moduleSources.has(dep)));
+    const calls = [...code.matchAll(DYNAMIC_IMPORT)];
+    pdfImports += calls.filter(({ index }) => OWN_PDFJS.test(code.slice(index))).length;
+    const valid = calls.every(({ index }) => {
+      const expression = code.slice(index);
+      const specifier = expression.match(LOCAL_CHUNK)?.[1];
+      if (specifier) return moduleSources.has(localModule(specifier, url));
+      return OWN_PDFJS.test(expression) && fs.existsSync(path.join(DIST, "pdf.min.mjs"));
+    });
+    check(`${name} has local dynamic imports`, valid);
+  } catch (error) {
+    check(`${name} parses as a local module`, false, String(error));
   }
-  check(
-    `${src} compiles as a classic script`,
-    parseError === null,
-    parseError === null
-      ? ""
-      : `${parseError.message} — the window arm must build as an IIFE ` +
-        "(vite.config.ts rollupOptions.output.format), which is what keeps module-only syntax out",
-  );
-  const imports = [...code.matchAll(DYNAMIC_IMPORT)];
-  const own = imports.filter((m) => OWN_PDFJS.test(code.slice(m.index)));
-  const dynamic = imports.find((m) => !own.includes(m));
-  check(
-    `${src} pulls in no further module at runtime but the dist's own pdf.js`,
-    dynamic === undefined,
-    dynamic === undefined
-      ? ""
-      : `dynamic import at offset ${dynamic.index}: ${JSON.stringify(code.slice(dynamic.index, dynamic.index + 48))}` +
-        " — the chunk is meant to be self-contained (build.rollupOptions.output.inlineDynamicImports)",
-  );
-  if (own.length > 0) {
-    check(`${src} imports pdf.js once, from a file the dist holds`,
-      own.length === 1 && fs.existsSync(path.join(DIST, "pdf.min.mjs")), `${own.length} import(s)`);
+}
+
+check("at most one call site imports the bundled PDF module", pdfImports <= 1, String(pdfImports));
+
+const startup = new Set();
+function addStartup(url) {
+  if (startup.has(url)) return;
+  startup.add(url);
+  for (const dep of dependencies.get(url) ?? []) addStartup(dep);
+}
+entries.forEach(addStartup);
+check("each entry is present in the bundle", entries.every((url) => moduleSources.has(url)));
+check(
+  "the desktop sign-in gate is available without a dynamic import",
+  [...startup].some((url) => moduleSources.get(url)?.includes('"join-note"')),
+);
+check(
+  "the rich editor is outside the startup module graph",
+  [...moduleSources].some(([url, code]) => !startup.has(url) && code.includes("ProseMirror")) &&
+    [...startup].every((url) => !moduleSources.get(url)?.includes("ProseMirror")),
+);
+
+async function runModules(dom) {
+  const modules = new Map();
+  const imports = new Map();
+  const context = dom.getInternalVMContext();
+  let linked = Promise.resolve();
+  const linker = (specifier, parent) => sourceModule(localModule(specifier, parent.identifier));
+
+  function sourceModule(url) {
+    if (modules.has(url)) return modules.get(url);
+    const source = moduleSources.get(url);
+    if (source === undefined) throw new Error("module missing from the window bundle");
+    requested.push(url);
+    const module = new vm.SourceTextModule(source, {
+      context,
+      identifier: url,
+      initializeImportMeta: (meta) => { meta.url = url; },
+      importModuleDynamically: (specifier, parent) => runModule(localModule(specifier, parent.identifier)),
+    });
+    modules.set(url, module);
+    return module;
   }
+
+  function runModule(url) {
+    if (imports.has(url)) return imports.get(url);
+    const module = sourceModule(url);
+    const ready = linked.then(() => module.status === "unlinked" ? module.link(linker) : undefined);
+    linked = ready.catch(() => {});
+    const evaluated = ready.then(async () => {
+      await module.evaluate();
+      return module;
+    });
+    imports.set(url, evaluated);
+    return evaluated;
+  }
+
+  // The HTML owns the paint stamp and the stylesheet, as in the window.
+  if (dom.window.document.readyState !== "complete") {
+    await new Promise((resolve) => dom.window.addEventListener("load", resolve, { once: true }));
+  }
+  await Promise.all(entries.map(runModule));
 }
 
 const consoleErrors = [];
@@ -781,8 +823,8 @@ const uncaught = [];
 /** Anything the page managed to send before the guard sealed the API. */
 const leaked = [];
 
-const bootWindow = () => new JSDOM(classic, {
-  url: pathToFileURL(path.join(DIST, "index.html")).href,
+const makeWindow = () => new JSDOM(html, {
+  url: documentUrl,
   runScripts: "dangerously",
   resources: new DistOnlyLoader(),
   pretendToBeVisual: true,
@@ -871,6 +913,12 @@ const bootWindow = () => new JSDOM(classic, {
     };
   },
 });
+
+function bootWindow() {
+  const dom = makeWindow();
+  void runModules(dom).catch((error) => uncaught.push(String(error)));
+  return dom;
+}
 
 /* ── THE TWO RUNS, AND WHY TWO ─────────────────────────────────────────────
    The gate check needs a NEGATIVE observation (no mail while the /health verdict is pending) and a

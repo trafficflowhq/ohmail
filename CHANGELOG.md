@@ -21,6 +21,28 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.14] — 2026-12-11
+
+### A visible opening screen and less work at startup
+
+Both web demo links show an opening screen while mail loads. Public sign-in and setup pages skip session checks in a fresh browser, and signing in during setup takes you to the second-factor step. The desktop opens the mailbox without waiting for the writing editor. Message selection in News and Receipts has a larger touch target.
+
+### Mailboxes reconnect after a brief connection drop
+
+When the mail server closes a connection, ohmail tries a fresh connection right away and keeps the mailbox status as it was. A failed reconnect or repeated drops can still show a sync error.
+
+### Search filters, Screener Undo and calendar controls
+
+Filter Search without typing first. Screener counts follow decisions and Undo, even when you switch sections during Apply, and reports keep the whole sentence visible. Shift-click selects messages without highlighting text. Calendar files show an ICS badge, and calendar invitations respect reduced motion. Invitation text stays clear of the phone actions. The Android app follows the system appearance while open.
+
+### The phone dock, keyboard, and Screener fit the screen
+
+Mail stays clear of the dock as you scroll. Write leaves room for the keyboard. On touch screens, Search waits for you to tap the field the first time you open it from More. The Screener keeps the sender and routing choice together. On foldables, the layout follows the hinge as you rotate.
+
+### Tags can be switched off in Settings
+
+Tags are on by default. Switching them off hides tag controls while keeping your tags and message assignments. Switch them on again to use them.
+
 ## [2.1.13] — 2026-12-10
 
 ### Clearer mail and calendar messages
@@ -23170,7 +23192,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.13...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.14...HEAD
+[2.1.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.14
 [2.1.13]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.13
 [2.1.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.12
 [2.1.11]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.11

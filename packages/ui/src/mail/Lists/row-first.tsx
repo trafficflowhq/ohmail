@@ -4,6 +4,7 @@ import { useMeasuredMark } from "../../base/measured-mark.js";
 import { cssRect } from "../../base/ui-zoom.js";
 import { Icon } from "../../icons/Icon.js";
 import { AddressText } from "../AddressText.js";
+import { RowPlaceFace } from "./row-place.js";
 import type { RowProps } from "./Row.js";
 import { RowAmount } from "./row-tick.js";
 
@@ -123,8 +124,6 @@ export function RowFirst(
   const name = rowName(shownWho, { href: address ? undefined : href, contact, nameAction, nameActions });
   const line = useFirstLineFit(!keepAddressDomain && Boolean(props.tag));
   useMeasuredMark(line, line, "foldVerb", Boolean(props.own && props.labels?.length && !props.twin));
-  const mailbox =
-    typeof props.mailbox === "string" ? { label: props.mailbox, title: props.mailbox } : props.mailbox;
   const flip = onWhen
     ? (event: MouseEvent<HTMLElement>) => {
         event.stopPropagation();
@@ -162,9 +161,9 @@ export function RowFirst(
       {props.when}
     </time>
   ) : null;
-  const first = (
-    <span ref={line} className="oh-row-first" aria-hidden={props.twin ? true : undefined}>
-      {groupSender ? (
+  const contents = (
+    <>
+      {groupSender && !props.senderLayout ? (
         <span className="oh-row-sender">
           {sender}
           {addressControl}
@@ -180,11 +179,42 @@ export function RowFirst(
               </span>
               <Tag>{props.flag.word}</Tag>
             </span>
-          ) : (
+          ) : props.senderLayout ? null : (
             addressControl
           )}
         </>
       )}
+      <FirstLineMarks {...props} />
+      {props.amount ? <RowAmount figure={props.amount} said={props.amountSaid} /> : expanded ? null : time}
+      {props.senderLayout && props.place ? <RowPlaceFace place={props.place} room={!props.twin} /> : null}
+    </>
+  );
+  return (
+    <>
+      {expanded ? time : null}
+      <span
+        ref={line}
+        className="oh-row-first"
+        aria-hidden={props.twin && !props.senderLayout ? true : undefined}
+      >
+        {props.senderLayout ? (
+          <>
+            <span className="oh-row-sender-line">{contents}</span>
+            <span className="oh-row-sender-address">{addressControl}</span>
+          </>
+        ) : (
+          contents
+        )}
+      </span>
+    </>
+  );
+}
+
+function FirstLineMarks(props: RowProps) {
+  const mailbox =
+    typeof props.mailbox === "string" ? { label: props.mailbox, title: props.mailbox } : props.mailbox;
+  return (
+    <>
       <span className="oh-row-room" />
       {props.labels && props.labels.length > 0 ? (
         <span className="oh-row-labels">
@@ -206,13 +236,6 @@ export function RowFirst(
           <Icon name="clip" size={16} />
         </span>
       ) : null}
-      {props.amount ? <RowAmount figure={props.amount} said={props.amountSaid} /> : expanded ? null : time}
-    </span>
-  );
-  return (
-    <>
-      {expanded ? time : null}
-      {first}
     </>
   );
 }

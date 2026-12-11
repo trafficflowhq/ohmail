@@ -123,7 +123,8 @@ describe("the shell's verdict sentence names the one staying place", () => {
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark as spam" }));
         await vi.advanceTimersByTimeAsync(1_000);
       });
-      expect(report(shell.el)).toContain("2 moved to Spam");
+      expect(report(shell.el)).toContain("The Screener moved mail from 2 senders to Spam");
+      expect(shell.el.querySelector(".oh-report-said .oh-dot")).not.toBeNull();
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: /^Screened out/ }));
         await vi.advanceTimersByTimeAsync(COMMIT_MS);

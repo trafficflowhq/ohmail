@@ -683,6 +683,30 @@
   }
 }
 
+/* Fill a tall touch sheet down to its actions. Above the keyboard the measured room takes over. */
+@media (min-height: 840px) {
+  :root[data-touch="1"]:not([data-device="phone"])
+    .oh-sheet:not([data-writing-keyboard])
+    .oh-composer[data-fill],
+  :root[data-touch="1"]:not([data-device="phone"])
+    .oh-sheet:not([data-writing-keyboard])
+    .oh-composer[data-fill]
+    > .oh-composer-editor,
+  :root[data-touch="1"]:not([data-device="phone"])
+    .oh-sheet:not([data-writing-keyboard])
+    .oh-composer[data-fill]
+    .oh-composer-scroll {
+    flex: 1 1 auto;
+  }
+
+  :root[data-touch="1"]:not([data-device="phone"])
+    .oh-sheet:not([data-writing-keyboard])
+    .oh-composer[data-fill]
+    > .oh-composer-editor {
+    max-block-size: none;
+  }
+}
+
 .oh-sheet-scroll:has(.oh-composer-editor) {
   container-type: size;
 }
@@ -738,5 +762,14 @@
     .oh-composer-editor:has(> .oh-composer-scroll ~ :not(.oh-composer-foot))
     > .oh-composer-marks {
     display: none;
+  }
+}
+
+@media (max-height: 640px) {
+  :root[data-device="fold"][data-pose="land"][data-touch="1"]
+    [data-read-column]
+    .oh-composer[data-docked]:not([data-expanded])
+    .oh-composer-scroll {
+    max-block-size: max(var(--oh-dock-least), var(--oh-dock-cap, 40dvh));
   }
 }

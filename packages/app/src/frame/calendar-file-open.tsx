@@ -1,3 +1,4 @@
+import { Button, Dialog } from "@ohmail/ui/base";
 import { useCallback, useEffect, useState } from "react";
 import {
   ICS_PARSE_MAX_CHARS,
@@ -118,21 +119,22 @@ export function CalendarFileChooser({
 }) {
   const t = useText("calendar");
   return (
-    <dialog open className="cal-file-chooser" aria-label={t("file.chooseTitle")}>
-      <h2>{t("file.chooseTitle")}</h2>
-      <p>{t("file.chooseBody")}</p>
-      <ul>
-        {events.map((event, index) => (
-          <li key={`${event.uid ?? "event"}-${index}`}>
-            <button type="button" onClick={() => choose(event)}>
-              {event.summary || t("file.untitled")} · {calendarFileDay(event.start)}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <button type="button" onClick={cancel}>
-        {t("closeEvent")}
-      </button>
-    </dialog>
+    <Dialog
+      open
+      onClose={cancel}
+      title={t("file.chooseTitle")}
+      line={t("file.chooseBody")}
+      product="cal"
+      list
+      cancel={{ label: t("closeEvent") }}
+    >
+      {events.map((event, index) => (
+        <div key={`${event.uid ?? "event"}-${index}`} role="listitem">
+          <Button kind="two" wrap onPress={() => choose(event)}>
+            {`${event.summary || t("file.untitled")} · ${calendarFileDay(event.start)}`}
+          </Button>
+        </div>
+      ))}
+    </Dialog>
   );
 }

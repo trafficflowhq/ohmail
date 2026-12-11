@@ -372,6 +372,8 @@ describe("leader-lock loss (split-brain guard)", () => {
     const b = await instance("b", mailboxId);
     expect(b.sup.state()).toBe("standby");
 
+    await waitFor(() => a.turns.started > 0, 8000, "A to begin a sync turn");
+
     // The whole case: A's lock session is held by the door, and the server ends its half. The lock is
     // free and A's own connections (its pool) work on.
     a.door.freeze(1);

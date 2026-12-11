@@ -7,6 +7,7 @@ import { awaitsReplyCopy, useMirror } from "@ohmail/app-logic/reader";
 import { EndDot, Menu, MenuItem } from "@ohmail/ui/base";
 import type { PanelVerb } from "@ohmail/ui/mail";
 import { useFrame } from "../frame/commands.js";
+import { useTagsPreference } from "../tags/preference.js";
 import { TagPicker } from "../tags/TagPicker.js";
 import { useText } from "../text/index.js";
 import { PickedFoot, SelectionStatus } from "./SelectionFoot.js";
@@ -30,6 +31,7 @@ export function MailSelectionFoot({ verbs, ...props }: MailSelectionProps) {
 }
 
 function MailActions({ selection, verbs, done, moveToFolder }: MailSelectionProps & { verbs: ListVerbs }) {
+  const { enabled: tagsEnabled } = useTagsPreference();
   const t = useText("ohbox");
   const reader = useText("reader");
   const places = useText("place");
@@ -63,7 +65,7 @@ function MailActions({ selection, verbs, done, moveToFolder }: MailSelectionProp
     action("unread", t("pickedMarkUnseen"), "unread"),
     ...(done ? [action("done", t("actionDone"), "check")] : []),
     { ...ask("move", t("actionMove"), "move"), ...(moveToFolder ? { onPress: moveToFolder } : {}) },
-    ask("tag", t("actionTag"), "tags"),
+    ...(tagsEnabled ? [ask("tag", t("actionTag"), "tags")] : []),
     {
       ...action("later", t("actionLater"), "later"),
       ...(filingHint ? { disabled: true, disabledHint: filingHint } : {}),
@@ -72,7 +74,7 @@ function MailActions({ selection, verbs, done, moveToFolder }: MailSelectionProp
       ? action("delete", t("actionDelete"), "trash")
       : ask("delete", t("actionDelete"), "trash"),
   ];
-  const read = menu?.kind === "tag" ? host.engine.verbRead() : null;
+  const read = tagsEnabled && menu?.kind === "tag" ? host.engine.verbRead() : null;
   const tags = read?.list<TagDTO>("tag") ?? [];
   const assigned = tags
     .filter(({ id }) =>
@@ -100,7 +102,7 @@ function MailActions({ selection, verbs, done, moveToFolder }: MailSelectionProp
           </MenuItem>
         ))}
       </Menu>
-      {menu?.kind === "tag" ? (
+      {tagsEnabled && menu?.kind === "tag" ? (
         <TagPicker
           anchor={menu.anchor}
           tags={tags}

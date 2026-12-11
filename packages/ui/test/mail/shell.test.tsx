@@ -97,6 +97,45 @@ describe("ColumnHandle", () => {
 });
 
 describe("Rail and RailEntry, for a host that is not mail", () => {
+  it("updates the overflow fade after layout without measuring when the current place changes", () => {
+    const deliver = vi.fn<() => void>();
+    class Observer {
+      constructor(callback: () => void) {
+        deliver.mockImplementation(callback);
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", Observer);
+    const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(240);
+    try {
+      const rail = (current: boolean) => (
+        <Rail
+          label="Places"
+          groups={[
+            <RailEntry key="news" kind="place" current={current}>
+              News
+            </RailEntry>,
+          ]}
+        />
+      );
+      const { container, rerender } = render(rail(false));
+      const scroll = container.querySelector<HTMLElement>(".oh-rail-scroll")!;
+      expect(height).not.toHaveBeenCalled();
+      deliver();
+      expect(scroll.dataset.clip).toBe("bottom");
+      height.mockClear();
+      rerender(rail(true));
+      expect(height).not.toHaveBeenCalled();
+      scroll.scrollTop = 40;
+      fireEvent.scroll(scroll);
+      expect(scroll.dataset.clip).toBe("both");
+    } finally {
+      height.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("the head's one act wears the sign it is given, and stays named by its word", () => {
     const { container, rerender } = render(<Rail label="Places" write={{ label: "Write" }} groups={[]} />);
     const pen = container.querySelector("button svg")?.innerHTML;

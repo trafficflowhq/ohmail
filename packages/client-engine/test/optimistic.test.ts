@@ -63,6 +63,16 @@ describe("screener decisions", () => {
     expect(after.previouslySeen).toHaveLength(8);
   });
 
+  it("puts a demo Spam decision in Spam and leaves Screened out alone", async () => {
+    const engine = await demoEngine();
+    const before = screenerSegments(engine.read(), DEMO_NOW);
+    const res = await engine.mutate({ kind: "screener_decide", senderId: "jackpot", decision: "no", dest: "spam" });
+    expect(res.status).toBe("confirmed");
+    const after = screenerSegments(engine.read(), DEMO_NOW);
+    expect(after.spam).toEqual(expect.arrayContaining([expect.objectContaining({ id: "jackpot" })]));
+    expect(after.screenedOut).toHaveLength(before.screenedOut.length);
+  });
+
   it("No (scope: domain) screens the sender out and promotes a domain rule to Screened", async () => {
     const engine = await demoEngine();
     const res = await engine.mutate({ kind: "screener_decide", senderId: "jackpot", decision: "no", scope: "domain" });

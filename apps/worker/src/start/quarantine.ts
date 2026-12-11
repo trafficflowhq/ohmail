@@ -1,4 +1,5 @@
 import { isImapBoundExceeded, type MailboxAdapter, ImapConnectionClosedError, MAX_PROVIDER_WAIT_MS, providerRefusal } from "@trafficflow/core/adapters/imap";
+import { LeaseUnavailableError } from "@ohmail/organizer/lease";
 import { breachSetAside } from "@ohmail/organizer/dead-letter";
 import {
   type MailboxErrorPhase, classifyMailboxError, isProviderRefusal, markMailboxReadLimited,
@@ -6,6 +7,20 @@ import {
 } from "../mailboxes.js";
 import type { MailboxRuntime } from "../index.js";
 import type { WorkerScope } from "./scope.js";
+
+const CLOSE_GRACE_MS = 60_000;
+
+/** Recognize a pending dial that ended or a closure reported by the adapter. */
+export function imapCloseOf(err: unknown, reported?: unknown): unknown {
+  const cause = err instanceof LeaseUnavailableError ? err.cause : err;
+  const { code, reason } = (cause as { code?: unknown; reason?: unknown } | null | undefined) ?? {};
+  if (cause instanceof ImapConnectionClosedError || code === "EIMAPCLOSED") return cause;
+  // ImapFlow rejects an interrupted connect with a transport-specific code and carries a BYE reason if one arrived.
+  if ((code === "ClosedAfterConnectText" || code === "ClosedAfterConnectTLS")
+    && !reason && !isProviderRefusal(cause) && classifyMailboxError(cause, "attach") !== "auth") return cause;
+  if (code === "NoConnection" || code === "EConnectionClosed") return reported;
+  return undefined;
+}
 
 /** The worker's start function, one section: a failing mailbox set aside and taken back, and what a dropped connection means. */
 export function quarantineSection(scope: WorkerScope): void {
@@ -119,74 +134,83 @@ export function quarantineSection(scope: WorkerScope): void {
       }
     }
 
-    /**
-     * One mailbox's connection died asynchronously — contain it to that mailbox. This is the callback
-     * every adapter is handed. `ImapFlow` reports a socket that FAILED by EMITTING `error`; with no
-     * listener Node raises an uncaught exception and `entry.ts` exits the process, so one customer's
-     * hiccup took down the shard and restarted the container every ~26 s. It now also hears a socket
-     * that merely ENDED: imapflow calls `close()` on `_socketClose`/a failed IDLE recovery, which
-     * emits `close`, never `error` — nothing listened, so a total outage had zero connection events.
-     * The two shapes are separated BY CLASS (never a driver string): ERRORED → detach AND quarantine;
-     * merely ENDED → DETACH ONLY (no `error`, no backoff), so the next roster pass re-dials in 30 s rather than waiting out `retryBaseMs`. ON THE QUEUE, so a detach never closes an adapter a cycle is using. An error on a connection whose attach is still running goes to that attach (`AttachPool.noteLost`), never to the rotation.
-     */
-    /* THE CYCLE'S OWN VERDICT on a breach it ended on, keyed on the error object: the connection
-       handler runs later on the queue, and by then another cycle's `beginCycle` may have cleared
-       the ledger's record of what the breaching cycle wrote. */
     const recoverableReadBreaches = new WeakSet<object>();
-
-    /**
-     * CLOSED CONNECTIONS A RUNNING PASS DETACHES BETWEEN TWO TURNS. The queue entry below waits for
-     * the whole cycle, and a pass held open by one slow lane kept eight dead connections attached for
-     * 6.7 min on 2026-10-09 (their wakes failing `NoConnection`). `detachClosedBetweenTurns` serves
-     * them at the dispatcher's top, where the roster yield already detaches; the queued entry then
-     * finds a different runtime (or none) and does nothing — never the re-attached one.
-     */
     const closedOwed = new Map<string, MailboxRuntime>();
-    const CLOSED_DETACH_REASON = "the provider connection closed — the next roster pass re-attaches it on a fresh one";
+    const runtimeCloses = new WeakMap<MailboxRuntime, { reason: unknown; seenAt: number }>();
+    const connectionFaults = new WeakSet<MailboxRuntime>();
+    const closeGrace = new Map<string, { expiresAt: number; retryPending: boolean }>();
+
+    function grantCloseRetry(mailboxId: string, accountId: string, seenAt = performance.now()): boolean {
+      if (seenAt < (closeGrace.get(mailboxId)?.expiresAt ?? 0)) return false;
+      closeGrace.set(mailboxId, { expiresAt: seenAt + CLOSE_GRACE_MS, retryPending: true });
+      scope.log.info("mailbox_connection_closed", { mailboxId, accountId });
+      return true;
+    }
+
+    function noteImapClose(rt: MailboxRuntime, err: unknown): boolean {
+      const previous = runtimeCloses.get(rt);
+      const close = imapCloseOf(err, previous?.reason);
+      if (close === undefined || connectionFaults.has(rt)) return false;
+      if (!previous) {
+        runtimeCloses.set(rt, { reason: close, seenAt: performance.now() });
+        closedOwed.set(rt.mailboxId, rt);
+        scope.nudgeCycle();
+      }
+      return true;
+    }
+
+    // Called on the serial queue or between cycle turns when no lane is using this adapter.
+    async function detachClosedConnection(rt: MailboxRuntime): Promise<void> {
+      const { mailboxId, accountId } = rt;
+      if (closedOwed.get(mailboxId) !== rt) return;
+      closedOwed.delete(mailboxId);
+      if (scope.stopped || scope.runtimes.get(mailboxId) !== rt) return;
+      const close = runtimeCloses.get(rt);
+      await scope.detach(rt, close
+        ? "the provider connection closed"
+        : "the cycle checkpointed before the connection retired");
+      if (scope.stopped) return;
+      if (close && !grantCloseRetry(mailboxId, accountId, close.seenAt)) {
+        await quarantineMailbox(mailboxId, accountId, close.reason, "sync");
+      } else {
+        scope.requestRoster();
+      }
+    }
 
     function handleConnectionError(
       mailboxId: string, accountId: string, err: unknown, raisedOn: MailboxAdapter | null = null,
     ): void {
       if (scope.stopped) return;
-      const ended = err instanceof ImapConnectionClosedError;
-      const current = scope.runtimes.get(mailboxId);
-      // ROUTED BY ADAPTER. Attaches run beside the queue now, so an error can come from a connection
-      // whose attach has not finished (it is not in `runtimes` yet): that attach is told, and throws at
-      // its next checkpoint. One from a connection no longer in the rotation is about nothing current.
-      if (raisedOn !== null && current?.adapter !== raisedOn) {
+      const atError = scope.runtimes.get(mailboxId);
+      // An attaching adapter reports to its own ticket. Events from a retired adapter cannot
+      // affect the replacement.
+      if (raisedOn !== null && atError?.adapter !== raisedOn) {
         scope.attachPool.noteLost(mailboxId, raisedOn, err);
-        scope.log.error("mailbox_connection_error", {
-          mailboxId, accountId, err,
-          reason: "a connection that is not in the rotation failed; an attach still using it gives up " +
-            "at its next step, and nothing in the rotation is touched",
-        });
+        if (imapCloseOf(err) === undefined) {
+          scope.log.error("mailbox_connection_error", {
+            mailboxId, accountId, err,
+            reason: "a connection outside the rotation failed",
+          });
+        }
         return;
       }
-      const atError = current;
-      if (ended && atError) { closedOwed.set(mailboxId, atError); scope.nudgeCycle(); }
-      scope.log.error("mailbox_connection_error", {
-        mailboxId, accountId, err,
-        reason: ended
-          ? "the provider connection ENDED (imapflow emitted `close`, which nothing listened for " +
-            "until the dead-connection fix); detaching THIS mailbox so the next roster pass re-dials it — NOT " +
-            "quarantined, because a socket that closed is not a broken mailbox"
-          : "the provider connection emitted an error; detaching THIS mailbox and quarantining it " +
-            "unless a read bound retired it after setting a message aside — before this listener " +
-            "existed the same event exited the process",
-      });
-      void scope.serialize(async () => {
-        const rt = scope.runtimes.get(mailboxId);
-        // Already gone: the attach path's own catch owns it, a roster pass detached it, or a
-        // second `error` followed the first. Nothing to do, and nothing to double-count.
-        if (!rt || scope.stopped) return;
-        // The error belongs to the runtime it was raised on: any detach since (between two turns,
-        // a roster pass, the reconnect list) and re-attach made a NEW one, which this must not close.
-        if (atError && rt !== atError) return;
-        if (ended) {
-          if (closedOwed.get(mailboxId) === rt) closedOwed.delete(mailboxId);
-          await scope.detach(rt, CLOSED_DETACH_REASON);
-          return;
+      if (imapCloseOf(err) !== undefined) {
+        if (atError && noteImapClose(atError, err)) {
+          void scope.serialize(() => detachClosedConnection(atError)).catch((err: unknown) => {
+            scope.log.error("connection_error_handling_failed", { mailboxId, accountId, err });
+          });
         }
+        return;
+      }
+      // A socket can emit a real error and then close. Let the error own that retirement.
+      if (atError) {
+        connectionFaults.add(atError);
+        if (runtimeCloses.delete(atError) && closedOwed.get(mailboxId) === atError) closedOwed.delete(mailboxId);
+      }
+      scope.log.error("mailbox_connection_error", { mailboxId, accountId, err });
+      void scope.serialize(async () => {
+        if (!atError || scope.stopped || scope.runtimes.get(mailboxId) !== atError) return;
+        const rt = atError;
         /* After the cycle on this queue: a breach whose message the cycle set aside is progress,
            so the mailbox is re-attached by the next roster pass and not quarantined. */
         const progress = (typeof err === "object" && err !== null && recoverableReadBreaches.has(err))
@@ -205,6 +229,9 @@ export function quarantineSection(scope: WorkerScope): void {
     scope.markRecovered = markRecovered;
     scope.recoverableReadBreaches = recoverableReadBreaches;
     scope.closedOwed = closedOwed;
-    scope.CLOSED_DETACH_REASON = CLOSED_DETACH_REASON;
+    scope.closeGrace = closeGrace;
+    scope.grantCloseRetry = grantCloseRetry;
+    scope.noteImapClose = noteImapClose;
+    scope.detachClosedConnection = detachClosedConnection;
     scope.handleConnectionError = handleConnectionError;
 }

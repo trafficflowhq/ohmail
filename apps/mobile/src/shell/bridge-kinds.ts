@@ -453,6 +453,7 @@ export type LinkInTarget =
 
 /** Native to page, unasked. */
 export type ShellEvent =
+  | { readonly type: "appearance"; readonly scheme: "light" | "dark" }
   | { readonly type: "posture"; readonly reading: FoldReading }
   | { readonly type: "insets"; readonly insets: SafeInsets }
   | { readonly type: "keyboard"; readonly reading: KeyboardReading }

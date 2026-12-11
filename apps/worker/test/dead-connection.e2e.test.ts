@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
+import { createServer } from "node:net";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { mailboxes, mailboxCredentials, messages } from "@trafficflow/db";
 import { makeDb } from "@trafficflow/db/cloud";
+import { ImapAdapter, ImapConnectionClosedError } from "@trafficflow/core/adapters/imap";
 import { StaticKeyProvider } from "@trafficflow/core";
 import { startWorker, type RunningWorker } from "../src/index.js";
 import type { WorkerConfig } from "../src/config.js";
@@ -383,6 +385,163 @@ describe("a dead connection is detached and re-dialled, and the row says so", ()
     expect(fleet.indicesOf(B.mailboxId, "connect").length,
       "the innocent mailbox was re-dialled too").toBe(1);
   }, 180_000);
+
+  it("reconnects an idle mailbox immediately and keeps its status throughout", async () => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const rec = recorder();
+    const mb = await seedMailbox(db);
+    const row = async () => (await db.select().from(mailboxes).where(eq(mailboxes.id, mb.mailboxId)))[0];
+
+    const worker = await startWorker(cfgFor(fleet, {
+      logger: rec.logger, rosterIntervalMs: 120_000, pollIntervalMs: 120_000,
+    }));
+    closers.push(() => worker.stop());
+    await waitFor(async () => (await row())?.lastSyncAt != null, 20_000, "the first sync");
+
+    fleet.closeConnection(mb.mailboxId);
+    fleet.closeConnection(mb.mailboxId);
+
+    await waitFor(() => rec.of("mailbox_attached").length === 2, 8_000, "the immediate reconnect");
+    expect(await row()).toMatchObject({ status: "connected", errorCode: null, retryCount: 0 });
+    expect(worker.stats().quarantined).toBe(0);
+    expect(rec.of("mailbox_quarantined")).toEqual([]);
+    expect(rec.of("mailbox_connection_error")).toEqual([]);
+  }, 60_000);
+
+  it("reconnects after a sync command reports a closed connection", async () => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const rec = recorder();
+    const mb = await seedMailbox(db);
+    const row = async () => (await db.select().from(mailboxes).where(eq(mailboxes.id, mb.mailboxId)))[0];
+
+    const worker = await startWorker(cfgFor(fleet, {
+      logger: rec.logger, rosterIntervalMs: 120_000, maxSyncFailures: 1,
+      adapterFactory(cfg, ctx) {
+        fleet.behave(mb.mailboxId, { syncError: undefined });
+        return fleet.factory(cfg, ctx);
+      },
+    }));
+    closers.push(() => worker.stop());
+    await waitFor(async () => (await row())?.lastSyncAt != null, 20_000, "the first sync");
+
+    fleet.behave(mb.mailboxId, { syncError: new ImapConnectionClosedError() });
+
+    await waitFor(() => rec.of("mailbox_attached").length === 2, 8_000, "the sync reconnect");
+    expect(await row()).toMatchObject({ status: "connected", errorCode: null, retryCount: 0 });
+    expect(worker.stats().quarantined).toBe(0);
+    expect(rec.of("mailbox_quarantined")).toEqual([]);
+    expect(rec.of("sync_cycle_failed")).toEqual([]);
+  }, 60_000);
+
+  it("quarantines a second connection that closes shortly after reconnecting", async () => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const rec = recorder();
+    const mb = await seedMailbox(db);
+    const worker = await startWorker(cfgFor(fleet, {
+      logger: rec.logger, rosterIntervalMs: 500, mailboxRetryMs: 60_000,
+    }));
+    closers.push(() => worker.stop());
+    await waitFor(() => rec.of("mailbox_attached").length === 1, 20_000, "the first connection");
+
+    fleet.closeConnection(mb.mailboxId);
+    await waitFor(() => rec.of("mailbox_attached").length === 2, 8_000, "the replacement connection");
+    fleet.closeConnection(mb.mailboxId);
+
+    await waitFor(() => rec.of("mailbox_quarantined").length === 1, 8_000, "the repeat close to quarantine");
+    const [row] = await db.select().from(mailboxes).where(eq(mailboxes.id, mb.mailboxId));
+    expect(row).toMatchObject({ status: "error", retryCount: 1 });
+    expect(worker.stats().quarantined).toBe(1);
+  }, 60_000);
+
+  it("quarantines a failed immediate reconnect", async () => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const rec = recorder();
+    const mb = await seedMailbox(db);
+    const worker = await startWorker(cfgFor(fleet, {
+      logger: rec.logger, rosterIntervalMs: 120_000, pollIntervalMs: 120_000, mailboxRetryMs: 60_000,
+    }));
+    closers.push(() => worker.stop());
+    await waitFor(async () => {
+      const [row] = await db.select().from(mailboxes).where(eq(mailboxes.id, mb.mailboxId));
+      return row?.lastSyncAt != null;
+    }, 20_000, "the first sync");
+
+    fleet.behave(mb.mailboxId, { failConnect: true });
+    fleet.closeConnection(mb.mailboxId);
+
+    await waitFor(() => rec.of("mailbox_quarantined").length === 1, 8_000, "the failed reconnect to quarantine");
+    const [row] = await db.select().from(mailboxes).where(eq(mailboxes.id, mb.mailboxId));
+    expect(row).toMatchObject({ status: "error", retryCount: 1 });
+    expect(worker.stats().quarantined).toBe(1);
+    expect(rec.of("mailbox_connection_error")).toEqual([]);
+  }, 60_000);
+
+  it("retries a connection that closes during the first attach", async () => {
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const rec = recorder();
+    const mb = await seedMailbox(db);
+    let first = true;
+    const worker = await startWorker(cfgFor(fleet, {
+      logger: rec.logger, rosterIntervalMs: 120_000, mailboxRetryMs: 60_000,
+      adapterFactory(cfg, ctx) {
+        fleet.behave(mb.mailboxId, { connectError: first ? new ImapConnectionClosedError() : undefined });
+        first = false;
+        return fleet.factory(cfg, ctx);
+      },
+    }));
+    closers.push(() => worker.stop());
+    await waitFor(() => rec.of("mailbox_attached").length === 1, 8_000, "the retry to attach");
+    expect(rec.of("mailbox_quarantined")).toEqual([]);
+    expect(worker.stats().quarantined).toBe(0);
+  }, 60_000);
+
+  it.each([
+    { scenario: "retries when the server closes before the greeting", reply: "", retries: true },
+    { scenario: "keeps the failure path when the server explicitly refuses the greeting", reply: "* BYE Too many connections\r\n", retries: false },
+  ])("$scenario", async ({ reply, retries }) => {
+    const server = createServer((socket) => {
+      socket.on("error", () => { /* The client can close first. */ });
+      setTimeout(() => socket.end(reply), 100);
+    });
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    closers.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const listening = server.address();
+    if (!listening || typeof listening === "string") throw new Error("expected a TCP listener");
+    const db = makeDb(DB);
+    const fleet = new FakeAdapterFleet();
+    const rec = recorder();
+    const mb = await seedMailbox(db);
+    let dials = 0;
+    const worker = await startWorker(cfgFor(fleet, {
+      logger: rec.logger, rosterIntervalMs: 120_000, pollIntervalMs: 120_000, mailboxRetryMs: 60_000,
+      adapterFactory(cfg, ctx) {
+        dials++;
+        if (dials > 1) return fleet.factory(cfg, ctx);
+        return new ImapAdapter(
+          { ...cfg, host: "127.0.0.1", port: listening.port, secure: false },
+          { onConnectionError: ctx.onConnectionError },
+        );
+      },
+    }));
+    closers.unshift(() => worker.stop());
+    await waitFor(() => rec.of("mailbox_attached").length > 0 || rec.of("mailbox_quarantined").length > 0,
+      8_000, "greeting close handling");
+    const [row] = await db.select().from(mailboxes).where(eq(mailboxes.id, mb.mailboxId));
+    expect({ dials, status: row?.status, retryCount: row?.retryCount, quarantined: worker.stats().quarantined })
+      .toEqual(retries
+        ? { dials: 2, status: "connected", retryCount: 0, quarantined: 0 }
+        : { dials: 1, status: "error", retryCount: 1, quarantined: 1 });
+    expect(rec.of("mailbox_connection_closed")).toHaveLength(retries ? 1 : 0);
+    expect(rec.of("mailbox_quarantined")).toHaveLength(retries ? 0 : 1);
+  }, 60_000);
 
   /**
    * THE CLOCK IS PER EPISODE, AND A RECOVERED CYCLE ENDS THE EPISODE.

@@ -22,17 +22,18 @@ import { whoOf } from "./Sentence.js";
 export function PlaceMenu({
   view,
   sender,
-  open,
   anchor,
+  belowFrom,
   card,
 }: {
   view: ScreenerView;
   sender: ScreenerSenderDTO;
-  open: boolean;
   anchor: RefObject<Element | null> | Point;
+  belowFrom?: Element;
   /** The row's menu also opens the card. */
-  card: boolean;
+  card?: boolean;
 }) {
+  const open = view.shown === (card ? "row" : "place");
   const t = useText("screener");
   const screening = useText("screening");
   const words = suggestionWords(sender, useNoAdvice());
@@ -47,6 +48,7 @@ export function PlaceMenu({
       open={open}
       onClose={() => view.show(null)}
       anchor={anchor}
+      belowFrom={belowFrom}
       label={t("rowMoreAria")}
       kind={card ? "context" : undefined}
       fit={card ? "beside" : undefined}

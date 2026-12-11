@@ -76,10 +76,10 @@ export function ScreenerAbove({
   flush.current = model.flush;
   const where = useRef<string | null>(null);
   const standing = useCallback((now: string | null) => {
-    if (where.current !== null && now !== where.current) flush.current();
+    if (where.current !== null && now !== where.current) flush.current({ individualOnly: true });
     where.current = now;
   }, []);
-  /* Taken down with the frame: nothing in its window is left uncommitted. */
+  /* Settle the frame's individual presses and completed batches when it is taken down. */
   useEffect(() => () => flush.current(), []);
   const value: ScreenerAboveValue = useMemo(
     () => ({

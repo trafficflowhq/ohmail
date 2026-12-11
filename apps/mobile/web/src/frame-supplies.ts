@@ -8,6 +8,8 @@ import { PLACE_IDS, STAGE_IDS, type FramePlaces, type FrameStages } from "@ohmai
 import type { Appearance, FrameSupplies, HostAddress, HostContract, Signal } from "@ohmail/app/host";
 import { NONE } from "@ohmail/app/host/contract";
 import { browserWindowFacts, fragmentAddress } from "@ohmail/app/host/browser";
+import type { Bridge } from "./bridge";
+import type { DoorBridge } from "./door/bridge";
 
 /** What an app mounts. One file per app answers it (`./mounted`, the page's build picks it). */
 export interface Mounted {
@@ -43,19 +45,35 @@ export function keptAddress(inner: HostAddress, kept: (fragment: string) => void
 
 const DARK = "(prefers-color-scheme: dark)";
 
-/** The look the system asks for: the phone's face is paper, its scheme the system's. One object while nothing moved. */
-export function systemAppearance(win: Window = window): Signal<Appearance> {
+/** Android reports its configuration even when the WebView's media query stays light. */
+export function systemAppearance(
+  win: Window = window,
+  bridge?: Pick<Bridge, "on"> | Pick<DoorBridge, "on">,
+): Signal<Appearance> {
   const query = win.matchMedia?.(DARK) ?? null;
+  const listeners = new Set<() => void>();
+  let native: "light" | "dark" | undefined;
   let held: Appearance = { face: "paper", scheme: query?.matches ? "dark" : "light" };
+  const read = () => {
+    const scheme = native ?? (query?.matches ? "dark" : "light");
+    if (scheme !== held.scheme) held = { face: "paper", scheme };
+    return held;
+  };
+  const announce = () => {
+    const previous = held;
+    if (read() !== previous) for (const changed of listeners) changed();
+  };
+  bridge?.on((event) => {
+    if (event.type !== "appearance" || (event.scheme !== "light" && event.scheme !== "dark")) return;
+    native = event.scheme;
+    announce();
+  });
+  query?.addEventListener("change", announce);
   return {
-    read() {
-      const scheme = query?.matches ? "dark" : "light";
-      if (scheme !== held.scheme) held = { face: "paper", scheme };
-      return held;
-    },
+    read,
     subscribe(changed) {
-      query?.addEventListener("change", changed);
-      return () => query?.removeEventListener("change", changed);
+      listeners.add(changed);
+      return () => { listeners.delete(changed); };
     },
   };
 }
@@ -67,6 +85,7 @@ export function systemAppearance(win: Window = window): Signal<Appearance> {
  */
 export function phoneFrameSupplies(
   mounted: Mounted, place: string | null, kept: (fragment: string) => void, win: Window = window,
+  appearance = systemAppearance(win),
 ): FrameSupplies {
   const address = fragmentAddress(win);
   if (place !== null && place !== "" && address.read() !== place) address.write(place, "replace");
@@ -79,7 +98,7 @@ export function phoneFrameSupplies(
     overs: { palette: NONE, keys: NONE },
     address: keptAddress(address, kept),
     window: browserWindowFacts(win),
-    appearance: systemAppearance(win),
+    appearance,
     calendar: mounted.calendar ?? NONE,
     recover: NONE,
   };

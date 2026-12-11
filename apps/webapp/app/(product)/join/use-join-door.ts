@@ -34,6 +34,7 @@ import { SELF_HOST_BUILD } from "../../hello";
 import { confirmAccountReturn } from "../../account-return";
 import { forgetPlanHint, recalledPlanHint, rememberPlanHint, type PlanHint } from "../../plan-hint";
 import { readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
+import { usePublicSessionClaim } from "../public-session";
 import { bootCacheKey, readBootCache, writeBootCache } from "@ohmail/app-logic/session/boot-cache";
 import { durableRemove } from "@ohmail/app-logic/storage/durable";
 import { usePendingSignOut } from "../login/pending-sign-out";
@@ -134,6 +135,7 @@ export interface JoinProps {
 
 export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, planHint, signedIn = false }: JoinProps) {
   const t = useTranslations("join");
+  const mayHaveSession = usePublicSessionClaim();
   const lang = useLocale() === "de" ? "de" : "en";
 
   /**
@@ -383,9 +385,10 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
       void pending.finish(() => cancelled);
       return () => { cancelled = true; };
     }
-    void bootstrap();
+    if (mayHaveSession()) void bootstrap();
+    else setResolving(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `pending.finish` is the page's for its life
-  }, [bootstrap]);
+  }, [bootstrap, mayHaveSession]);
 
   /**
    * MINT THE LINK to the page that takes the plan, and — while this step is on screen — keep asking whether the

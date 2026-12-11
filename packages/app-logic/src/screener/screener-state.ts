@@ -215,7 +215,7 @@ interface PendingEntry {
   /** A confirmed quick-route request lives only for this open window. Replay can only file mail. */
   quickUnsubscribeIds?: readonly string[];
   /** The Undo capsule this decision is offered under, shared by a bulk's rows (`commit` ends it). */
-  offer?: { ids: readonly string[]; ends: AbortController };
+  offer?: AbortController;
   /**
    * WHEN THE READER PRESSED — the same stamp the durable intent carries.
    *
@@ -371,6 +371,8 @@ export interface ScreenerState {
    * the summary toast.
    */
   applying: { done: number; total: number } | null;
+  /** Destinations already chosen in this window, while the decision can still be undone. */
+  pendingCounts?: Readonly<Record<DecisionDestination, number>>;
   screenedOut: ScreenerSenderDTO[];
   spam: SpamRow[];
   isExiting: (id: string) => boolean;
@@ -425,8 +427,8 @@ export interface ScreenerState {
    * up on after it was queued carries the same mark while its record stands (`screener-given-up.ts`).
    */
   refused: (id: string) => boolean;
-  /** Commit every pending decision now (route/segment changes). */
-  flush: () => void;
+  /** Commit individual decisions and, when settling the frame, whole staged batches. */
+  flush: (options?: { individualOnly: boolean }) => void;
   /**
    * What this install may do with a decision — three-way, not a boolean. `organizer`: every verb works as always.
    * `pending`: a reader whose organizer can take a decision — the press is real, the mail does not move here, the
@@ -546,14 +548,19 @@ function decisionIds(
 
 function offerDecisionUndo(
   entry: PendingEntry,
-  id: string,
   message: string,
   action: string,
   toast: UndoToastFn,
   onAction: () => void,
 ) {
-  entry.offer = { ids: [id], ends: new AbortController() };
-  toast(message, { action, duration: UNDO_MS, undo: true, onAction, signal: entry.offer.ends.signal });
+  entry.offer = new AbortController();
+  toast(message, {
+    action,
+    duration: UNDO_MS,
+    undo: true,
+    onAction,
+    signal: entry.offer.signal,
+  });
 }
 
 const BULK_STEP_MS = 240;
@@ -1520,10 +1527,9 @@ export function useScreenerState(
     windows.release([id]);
     s.pending.delete(id);
     s.out.delete(id);
-    // THE OFFER ENDS WITH ITS LAST PENDING ROW: committed early (leaving the Screener), its Undo
-    // capsule is withdrawn rather than left standing above the decision's own outcome.
-    if (entry.offer && entry.offer.ids.every((x) => !s.pending.has(x))) entry.offer.ends.abort();
-    if (entry.dest === "spam") {
+    // Once any row is sent, the offer can no longer reverse the whole decision.
+    entry.offer?.abort();
+    if (entry.dest === "spam" && entry.sender.derived) {
       const ids =
         entry.confirmedIds === undefined ? null : new Set([...entry.confirmedIds, ...(entry.inboxIds ?? [])]);
       const held =
@@ -2028,27 +2034,19 @@ export function useScreenerState(
 
   const decide = (sender: ScreenerSenderDTO, dest: DecisionDestination, opts: DecideOptions) => {
     const id = sender.id;
-    if (s.pending.has(id)) return;
+    if (s.pending.has(id)) return false;
     // THE SENDER, NOT ONLY THE ROW. A newer arrival re-mints a pending sender under a new
     // representative id, and a press on that row inside the undo window would be two decisions
     // for one sender. The derivation already hides the re-mint (`pendingKeys`); this is the belt
     // for a path that holds a stale row — the bulk's timers, a queued keypress.
     for (const e of s.pending.values()) {
-      if (senderKey(e.sender.from.address) === senderKey(sender.from.address)) return;
+      if (senderKey(e.sender.from.address) === senderKey(sender.from.address)) return false;
     }
     // A FRESH ATTEMPT CLEARS THE OLD REFUSAL. The note answers "your last decision about this row
     // did not land"; leaving it on a row the reader has just decided again would make it say that
     // about the new one before the wire has been asked. See {@link ScreenerState.refused}.
     s.refused.delete(id);
-    // ── THE ONE PLACE "MARK READ" IS CLAMPED FOR THE DEMOTING PILES ─────────────────────────
-    //
-    // You do not read what you triage out: filing to Screen out or Spam carries no read verb.
-    // The ✓ is gone from those capsules and their ⇧-twin keys are unbound — but this is the
-    // funnel every decision path converges on (the ✓, o/r/c/n/x, ⇧Enter accepting an AI
-    // suggestion of a demoting destination), so clamping HERE is what makes the guarantee
-    // structural rather than three UI branches that each have to remember. `commit` reads
-    // `entry.read` for both the wire `read` flag and the derived-row `mark_seen` batch, so a
-    // false here stops both — the demote-stays-unread rule.
+    // A demotion keeps the read state of the mail it files.
     const read = opts.read && !DECISION_QUIET.has(dest);
     // A manual Spam press files the waiting mail in view at the press, as Apply All does.
     // An explicit past-mail or outside-card choice still belongs to the sender sheet.
@@ -2124,7 +2122,8 @@ export function useScreenerState(
     } else {
       clearTimeout(entry.outTimer);
       clearTimeout(entry.commitTimer);
-      if (dest === "spam" && entry.sender.held.length) s.pins = [entry.sender, ...s.pins];
+      if (dest === "spam" && entry.sender.derived && entry.sender.held.length)
+        s.pins = [entry.sender, ...s.pins];
       s.overrides.delete(id);
       dispatchDecision({
         ...intentOf(id, entry),
@@ -2135,23 +2134,24 @@ export function useScreenerState(
     }
     bump();
     opts.quick?.advance?.();
-    if (message === null) return;
+    if (message === null) return true;
     if (!holds) {
       toast(written === "stored" ? message : `${message} ${tSession("noUndoHere")}`);
-      return;
+      return true;
     }
-    offerDecisionUndo(entry, id, message, t("toastUndo"), toast, () => {
+    offerDecisionUndo(entry, message, t("toastUndo"), toast, () => {
       undo([id]);
       opts.quick?.restore?.();
     });
+    return true;
   };
 
   const withSuggestion = (x: ScreenerSenderDTO): ScreenerSenderDTO => joinSuggestion(x, suggestions);
 
-  const overriddenCount = segments.spam.filter((x) => s.overrides.has(x.id)).length;
+  const overrides = [...segments.screenedOut, ...segments.spam].filter((x) => s.overrides.has(x.id));
+  const overriddenCount = overrides.length;
   const waiting = useMemo(() => {
-    const overridden = segments.spam.filter((x) => s.overrides.has(x.id));
-    return [...segments.waiting, ...onwardRows, ...overridden].map(withSuggestion);
+    return [...segments.waiting, ...onwardRows, ...overrides].map(withSuggestion);
   }, [segments, onwardRows, version, s.overrides.size, suggestions]);
   const waitingNow = useRef(waiting);
   waitingNow.current = waiting;
@@ -2402,69 +2402,92 @@ export function useScreenerState(
     const sendsNow = items.some(
       (item) => confirmed?.get(senderKey(item.from.address))?.unsubscribeIds.length,
     );
+    const applying = new AbortController();
+    let reversible = !sendsNow;
     const apply = (item: ScreenerSenderDTO) => {
       const snapshot = confirmed?.get(senderKey(item.from.address));
       const dest = snapshot?.dest ?? destOf(item);
       const decisionScope = snapshot?.scope ?? scopeOf(item);
-      decide(item, dest, {
+      const accepted = decide(item, dest, {
         read: false,
         scope: decisionScope,
         quiet: true,
         ...(snapshot ? { confirmedIds: snapshot.ids, unsubscribeIds: snapshot.unsubscribeIds } : {}),
       });
+      if (!accepted) return;
       // THE BULK COMMITS AS ONE: its own timer below, not one per row. Each commit is a write
       // to the mirror, and every write re-derives the whole window; a row's own clock spread
       // two hundred of them over a minute and the app stuttered the whole time.
       const entry = s.pending.get(item.id);
       if (entry) clearTimeout(entry.commitTimer);
+      else if (reversible) {
+        reversible = false;
+        applying.abort();
+      }
       snaps.push({ id: item.id, dest, claim: snapshot?.unsubscribeIds.length ? "may_send" : "none" });
     };
-    // AT MOST `BULK_STEPS` STEPS, one render each: a short queue still leaves a row at a time, a
-    // long one leaves in a dozen steps rather than one row every quarter second for a minute.
+    // Keep the whole run reversible while its rows leave in steps.
     const per = Math.max(1, Math.ceil(items.length / BULK_STEPS));
     const steps = sendsNow ? 1 : Math.ceil(items.length / per);
-    for (let k = 0; k < steps; k++) {
-      const chunk = sendsNow ? items : items.slice(k * per, (k + 1) * per);
-      const step = () => {
-        for (const item of chunk) apply(item);
-        s.applying = { done: snaps.length, total };
-        bump();
-      };
-      if (sendsNow) step();
-      else setTimeout(step, k * BULK_STEP_MS);
-    }
+    const finishAfter = sendsNow ? 0 : (steps - 1) * BULK_STEP_MS + 160;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const endRun = () => {
+      s.bulkBusy = false;
+      s.applying = null;
+      applying.abort();
+      bump();
+    };
+    const runStep = (k: number) => {
+      for (const item of sendsNow ? items : items.slice(k * per, (k + 1) * per)) apply(item);
+      s.applying = { done: snaps.length, total };
+      bump();
+    };
+    if (sendsNow) runStep(0);
+    else for (let k = 0; k < steps; k++) timers.push(setTimeout(() => runStep(k), k * BULK_STEP_MS));
     // Committed in the same steps, so no one task carries the whole bulk's writes.
     const commitAll = (from = 0) => {
       for (const { id } of snaps.slice(from, from + BULK_CHUNK)) if (s.pending.has(id)) commit(id);
       if (from + BULK_CHUNK < snaps.length) setTimeout(() => commitAll(from + BULK_CHUNK), BULK_STEP_MS);
     };
-    setTimeout(
-      () => {
-        s.bulkBusy = false;
-        // Cleared on the same timer that raises the summary — the toast is what states the
-        // finished numbers, and a bar still on screen beside it would claim work is in flight.
-        s.applying = null;
-        bump();
-        // One clock for the whole bulk, started with its summary, so the Undo on that capsule
-        // covers every row it names for the whole window.
-        const ids = snaps.filter((x) => s.pending.has(x.id)).map((x) => x.id);
-        if (!ids.length && sendsNow) {
-          toast(summary(snaps));
-          return;
-        }
-        setTimeout(() => commitAll(), COMMIT_MS);
-        const offer = { ids, ends: new AbortController() };
-        for (const id of ids) s.pending.get(id)!.offer = offer;
-        toast(summary(snaps), {
-          action: t("toastUndo"),
-          duration: UNDO_MS,
-          undo: true,
-          onAction: () => undo(ids),
-          signal: offer.ends.signal,
-        });
-      },
-      sendsNow ? 0 : (steps - 1) * BULK_STEP_MS + 160,
-    );
+    const finish = setTimeout(() => {
+      endRun();
+      const ids = snaps.map(({ id }) => id);
+      if (!reversible || !ids.length) {
+        commitAll();
+        toast(summary(snaps));
+        return;
+      }
+      const offer = new AbortController();
+      const commitTimer = setTimeout(() => commitAll(), COMMIT_MS);
+      for (const id of ids) s.pending.get(id)!.offer = offer;
+      toast(summary(snaps), {
+        action: t("toastUndo"),
+        duration: UNDO_MS,
+        undo: true,
+        onAction: () => {
+          if (offer.signal.aborted) return;
+          offer.abort();
+          clearTimeout(commitTimer);
+          undo(ids);
+        },
+        signal: offer.signal,
+      });
+    }, finishAfter);
+    if (!sendsNow) {
+      toast(t("toastBulkApplying"), {
+        action: t("toastUndo"),
+        undo: true,
+        signal: applying.signal,
+        onAction: () => {
+          if (applying.signal.aborted) return;
+          clearTimeout(finish);
+          for (const timer of timers) clearTimeout(timer);
+          endRun();
+          const ids = snaps.filter(({ id }) => s.pending.has(id)).map(({ id }) => id);
+          if (ids.length) undo(ids);
+        },
+      });
+    }
   };
 
   /**
@@ -2616,32 +2639,7 @@ export function useScreenerState(
       release(sender, dest, "screened");
       return;
     }
-    // A FIXTURE row's decide, and it is watched for the same reason the derived moves are. It is
-    // served in-process by `FixturesAdapter` so it opens no socket, but `Engine.mutate` still
-    // answers `rolled_back` with nothing sent when `mutationEffects` finds no target — a sender
-    // whose fixture row has been drained away between the render and the press. That rolls the
-    // overlay back and put the row straight back into Screened out under a toast saying "Allowed".
-    void engine
-      .mutate({
-        kind: "screener_decide",
-        senderId: sender.id,
-        decision: "yes",
-        dest,
-        scope: "sender",
-      })
-      .then(
-        (res) => {
-          if (res.status === "rolled_back") refuseRelease(sender, "screened");
-        },
-        () => refuseRelease(sender, "screened"),
-      );
-    toast(
-      t("toastAllowed", {
-        count: sender.held.length,
-        sender: displayAddress(sender.from.address),
-        dest: piles[dest],
-      }),
-    );
+    decide(sender, dest, { read: false, scope: "sender" });
   };
 
   const askAgain = (sender: ScreenerSenderDTO, segment: "screened" | "spam") => {
@@ -2779,21 +2777,8 @@ export function useScreenerState(
       release(row.sender, "ohbox", "spam");
       return;
     } else {
-      // The fixture decide, watched for the reason `allowScreened`'s is.
-      void engine
-        .mutate({
-          kind: "screener_decide",
-          senderId: row.sender.id,
-          decision: "yes",
-          dest: "ohbox",
-          scope: "sender",
-        })
-        .then(
-          (res) => {
-            if (res.status === "rolled_back") refuseRelease(row.sender, "spam");
-          },
-          () => refuseRelease(row.sender, "spam"),
-        );
+      decide(row.sender, "ohbox", { read: false, scope: "sender" });
+      return;
     }
     toast(
       widened === null
@@ -2816,21 +2801,7 @@ export function useScreenerState(
       release(row.sender, dest, "spam");
       return;
     }
-    void engine
-      .mutate({
-        kind: "screener_decide",
-        senderId: row.sender.id,
-        decision: "yes",
-        dest,
-        scope: "sender",
-      })
-      .then(
-        (res) => {
-          if (res.status === "rolled_back") refuseRelease(row.sender, "spam");
-        },
-        () => refuseRelease(row.sender, "spam"),
-      );
-    toast(t("toastNotSpamPlace", { sender: senderLabel(row.sender), dest: piles[dest] }));
+    decide(row.sender, dest, { read: false, scope: "sender" });
   };
 
   const deleteSpam = (row: SpamRow) => {
@@ -2872,8 +2843,11 @@ export function useScreenerState(
     else toast(sentence);
   };
 
-  const flush = () => {
-    for (const id of [...s.pending.keys()]) commit(id);
+  const flush: ScreenerState["flush"] = (options) => {
+    for (const [id, entry] of s.pending) {
+      // A batch becomes flushable once every row has been staged under its shared offer.
+      if (!entry.quiet || (!options?.individualOnly && entry.offer)) commit(id);
+    }
   };
 
   /**
@@ -3012,6 +2986,10 @@ export function useScreenerState(
   // pin is this session's memory of a decision whose mail the mirror now reports sitting
   // in `ohmail/Quarantine`. Without the address filter, marking a sender spam lists them
   // twice the moment the move lands.
+  const screenedOut =
+    s.overrides.size || s.pending.size
+      ? segments.screenedOut.filter((row) => !s.overrides.has(row.id) && !s.pending.has(row.id))
+      : segments.screenedOut;
   const pinnedKeys = new Set(s.pins.map((p) => senderKey(p.from.address)));
   const spam: SpamRow[] = [
     ...s.pins.map((p) => ({ sender: p, pinned: true })),
@@ -3019,11 +2997,35 @@ export function useScreenerState(
       .filter(
         (x) =>
           !s.overrides.has(x.id) &&
+          !s.pending.has(x.id) &&
           !s.hidden.has(senderKey(x.from.address)) &&
           !pinnedKeys.has(senderKey(x.from.address)),
       )
       .map((x) => ({ sender: x, pinned: false })),
   ];
+  const pendingCounts: Record<DecisionDestination, number> = {
+    ohbox: 0,
+    reads: 0,
+    receipts: 0,
+    screened: 0,
+    spam: 0,
+  };
+  const keptKeys =
+    s.pending.size === 0
+      ? null
+      : {
+          screened: new Set(screenedOut.map(({ from }) => senderKey(from.address))),
+          spam: new Set(spam.map(({ sender }) => senderKey(sender.from.address))),
+        };
+  for (const { dest, read, sender } of s.pending.values()) {
+    if (role.mode !== "organizer") break;
+    if (dest === "screened" || dest === "spam") {
+      if (!keptKeys?.[dest].has(senderKey(sender.from.address))) pendingCounts[dest]++;
+    } else if (!sender.derived && !read) {
+      // Fixture letters have no mirror row until the decision lands.
+      pendingCounts[dest] += sender.held.length;
+    }
+  }
   /* Every row `refused` may be asked about. Empty unless something was given up on, which is rare. */
   const givenUp = givenUpRowIds(
     abandonedNow,
@@ -3225,7 +3227,8 @@ export function useScreenerState(
     unsuggestedSenders,
     suggestedSenders,
     applying: s.applying,
-    screenedOut: segments.screenedOut,
+    screenedOut,
+    pendingCounts,
     spam,
     isExiting: (id) => s.pending.has(id),
     leavingOf: (id) => {

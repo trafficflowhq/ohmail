@@ -65,8 +65,9 @@
     overflow: hidden;
   }
 
-  :root[data-face="mono"]:not([data-zone="rail"]) .oh-sheet[data-kind="list"][data-focused],
-  :root[data-face="mono"]:not([data-zone="rail"]) .oh-sheet[data-kind="wide"][data-focused] {
+  :root[data-face="mono"]:not([data-zone="rail"], [data-touch="1"]) .oh-sheet[data-kind="list"][data-focused],
+  :root[data-face="mono"]:not([data-zone="rail"], [data-touch="1"])
+    .oh-sheet[data-kind="wide"][data-focused] {
     box-shadow: 0 0 0 var(--ringw) var(--focus);
   }
 
@@ -697,7 +698,7 @@
     margin-block: var(--s2) var(--oh-sheet-foot-own);
   }
 
-  :root[data-face="mono"]:not([data-device="phone"], [data-zone="rail"])
+  :root[data-face="mono"]:not([data-device="phone"], [data-zone="rail"], [data-touch="1"])
     .oh-sheet[data-kind="reading"][data-focused]::after {
     content: "";
     position: absolute;
@@ -718,6 +719,69 @@
 
 [data-stream-phone-list] .oh-sheet-scroll {
   padding-block-start: var(--s1);
+}
+
+/* Tall touch columns run the writing sheet down to its verbs without a second blank pane between them. */
+@media (min-height: 840px) {
+  :root[data-touch="1"]:not([data-device="phone"])
+    .oh-sheet[data-kind="reading"]:has(.oh-composer[data-fill]):not([data-writing-keyboard]) {
+    --oh-sheet-foot-room: var(--s2);
+  }
+
+  :root[data-touch="1"]:not([data-device="phone"])
+    .oh-sheet:not([data-writing-keyboard])
+    .oh-sheet-run:has(> .oh-composer[data-fill]) {
+    min-height: 100%;
+  }
+
+  :root[data-touch="1"]:not([data-device="phone"])
+    .oh-sheet[data-kind="reading"]:has(.oh-composer[data-fill]):not([data-writing-keyboard])
+    > .oh-sheet-foot {
+    position: relative;
+    inset: auto;
+    margin-block: var(--s3) var(--oh-sheet-foot-own);
+  }
+}
+
+/* On a tall touch display the action row follows the message while long threads still scroll. */
+@media (min-height: 840px) {
+  :root[data-device="fold"][data-touch="1"] [data-read-column][data-reader-actions] > .oh-sheet {
+    --oh-sheet-foot-room: var(--s2);
+  }
+
+  :root[data-device="fold"][data-touch="1"]
+    [data-read-column][data-reader-actions]
+    > .oh-sheet
+    > .oh-sheet-body {
+    flex: 0 1 auto;
+  }
+
+  :root[data-device="fold"][data-touch="1"]
+    [data-read-column][data-reader-actions]
+    > .oh-sheet
+    > .oh-sheet-foot {
+    position: relative;
+    inset-block: auto;
+    flex: none;
+    margin-block: var(--s3) var(--oh-sheet-foot-own);
+  }
+}
+
+/* A short Screener list ends at its rows. Long lists still use the column's scrollport. */
+:root[data-touch="1"] .oh-sheet[data-kind="list"]:has(> [data-screener-list]) {
+  align-self: start;
+  max-block-size: 100%;
+}
+
+:root[data-touch="1"] [data-screener-reading] .oh-sheet-fixed-head {
+  padding-block-end: var(--s2);
+}
+
+/* A sliver of the previous letter can sit at the clip edge when reading starts on the newest. */
+@media (max-height: 640px) {
+  :root[data-pose="land"][data-touch="1"] [data-screener-reading] .oh-sheet-scroll {
+    mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--s3));
+  }
 }
 
 /* A folded card offscreen reserves its estimated size until layout can measure it. An open overlay

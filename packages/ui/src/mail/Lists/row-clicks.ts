@@ -19,7 +19,12 @@ export function rowClickProps(
   openWindow: (() => void) | undefined,
 ) {
   if (selection?.active)
-    return { onClick: (event: MouseEvent<HTMLDivElement>) => selection.onPress(event.shiftKey) };
+    return {
+      onMouseDown: (event: MouseEvent<HTMLDivElement>) => {
+        if (event.button === 0 && event.shiftKey) event.preventDefault();
+      },
+      onClick: (event: MouseEvent<HTMLDivElement>) => selection.onPress(event.shiftKey),
+    };
   if (!openWindow) return { onClick: press };
   const rowSurface = (event: MouseEvent<HTMLDivElement>) =>
     !event.defaultPrevented &&

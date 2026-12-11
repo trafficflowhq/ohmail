@@ -56,7 +56,7 @@ export function saidOf(model: SearchListModel, t: Text, locale: string): Said {
     lines.push({ say: t("saidIndexing", { percent: model.storeIndexing }), busy: true });
   if (model.bounded !== null) {
     lines.push(
-      model.length === 0
+      model.found === 0
         ? { say: t("saidBoundedEmpty"), further: true }
         : { say: t("saidBounded", { count: model.bounded.toLocaleString(locale) }) },
     );

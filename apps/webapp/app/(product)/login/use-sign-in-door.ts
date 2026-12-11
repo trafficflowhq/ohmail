@@ -25,6 +25,7 @@ import { CONFIRM_ATTEMPTS, nextConfirmDelay } from "@ohmail/app-logic/session/co
 import { readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
 import { refreshSettled } from "../../session-refresh";
 import { checkAnswered, revokedWipeSettled } from "../../revoked-door";
+import { usePublicSessionClaim } from "../public-session";
 import { resolveOwnerOutcome } from "../session-outcome";
 import { takeSharedSignedOutNote, takeSignedOutNote, type SignedOutReason } from "../resume/signed-out-note";
 import { usePendingSignOut, type PendingSignOut } from "./pending-sign-out";
@@ -103,6 +104,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
   freshJoinSignIn?: boolean;
 }): SignInCeremony {
   const router = useRouter();
+  const mayHaveSession = usePublicSessionClaim();
   const [invalidHandoff, setInvalidHandoff] = useState(false);
 
   /** Once navigation begins, a second session answer moves nothing. */
@@ -227,6 +229,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
     }
     // A live session can still be too old to add a mailbox or create recovery codes.
     if (freshJoinSignIn) return;
+    if (handoff === null && !mayHaveSession()) return;
     const ask = async (attempt: number): Promise<void> => {
       // `resolveOwnerOutcome` answers rather than rejects for every network and server
       // reason; the one thing it rethrows is an unarmed build, which `configured` above has
@@ -262,7 +265,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
       abort.abort();
     };
     // `proceed` is left out: it reads `next`, a server prop, which is listed.
-  }, [configured, router, next, handoff, freshJoinSignIn]);
+  }, [configured, router, next, handoff, freshJoinSignIn, mayHaveSession]);
 
   /**
    * A fresh self-host server has nobody to sign in. Self-host builds only (compile-time —
@@ -370,7 +373,7 @@ export function useSignInDoor({ next = null, handoff = null, freshJoinSignIn = f
        * read would renew.
        */
       const askOnce = async (signal: AbortSignal): Promise<void> => {
-        if (verdictRef.current || readOwnerMarker().kind === "signed-out") return;
+        if (verdictRef.current || readOwnerMarker().kind === "signed-out" || !mayHaveSession()) return;
         if ((await resolveOwnerOutcome({ signal })).kind !== "unknown") verdictRef.current = true;
       };
       await Promise.all([checkAnswered(check, askOnce), refreshSettled()]);

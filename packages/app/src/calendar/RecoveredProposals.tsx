@@ -1,3 +1,4 @@
+import { Button } from "@ohmail/ui/base";
 import { useSyncExternalStore } from "react";
 import { daySpanOf, eventTimeOf, readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { useReport } from "../frame/commands.js";
@@ -49,12 +50,12 @@ export function RecoveredProposals({ port }: { port: CalendarPort }) {
               {reviewRefused && <span role="status">{t("proposal.failed")}</span>}
               {needsReview ? (
                 <div className="cal-recovered-proposal-actions">
-                  <button type="button" onClick={() => void review(key, true)}>
+                  <Button kind="two" size="s" wrap onPress={() => void review(key, true)}>
                     {t("proposal.sendRecovered")}
-                  </button>
-                  <button type="button" onClick={() => void review(key, false)}>
+                  </Button>
+                  <Button kind="quiet" size="s" wrap onPress={() => void review(key, false)}>
                     {t("proposal.discardRecovered")}
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <span role="status">{t("proposal.sending")}</span>

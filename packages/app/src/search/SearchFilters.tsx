@@ -26,6 +26,8 @@ export function SearchFilters({
   const nameOf = (it: SearchFacetItem): string =>
     it.pick.group === "folder" ? beside.words.placeOfFolder(it.pick.key) : it.label;
   const group = (g: SearchFacetGroup["group"]) => model.facets.find((x) => x.group === g);
+  const tagTitle = useText("tags")("title");
+  const tags = group("tag");
   const from = group("from");
   const folder = group("folder");
   const files = group("refine")?.items[0];
@@ -49,6 +51,7 @@ export function SearchFilters({
         <FacetMenu
           word={t("facetPlace")}
           title={t("facetPlace")}
+          selected={(name) => t("facetPlaceSelected", { name })}
           items={folder?.items ?? []}
           nameOf={nameOf}
           pick={model.pick}
@@ -62,6 +65,9 @@ export function SearchFilters({
         >
           {t("facetAttachment")}
         </Button>
+        {tags ? (
+          <FacetMenu word={tagTitle} title={tagTitle} items={tags.items} nameOf={nameOf} pick={model.pick} />
+        ) : null}
         {more ?? (
           <>
             <Button kind="two" size="s" disabled>
@@ -79,7 +85,7 @@ export function SearchFilters({
 
 function itemKey({ pick }: SearchFacetItem): string {
   if (pick.group === "refine") return "refine";
-  return pick.group === "folder" ? (pick.raw ?? pick.key) : pick.key;
+  return pick.group === "folder" || pick.group === "tag" ? (pick.raw ?? pick.key) : pick.key;
 }
 
 function FacetMenu({
@@ -87,12 +93,14 @@ function FacetMenu({
   title,
   items,
   nameOf,
+  selected,
   pick,
 }: {
   word: string;
   title: string;
   items: readonly SearchFacetItem[];
   nameOf: (it: SearchFacetItem) => string;
+  selected?: (name: string) => string;
   pick: SearchListModel["pick"];
 }) {
   const [openedWith, setOpenedWith] = useState<readonly string[] | null>(null);
@@ -102,7 +110,7 @@ function FacetMenu({
   if (set) {
     return (
       <Button kind="two" size="s" mark="x" pressed onPress={() => pick(set.pick)}>
-        {nameOf(set)}
+        {selected ? selected(nameOf(set)) : nameOf(set)}
       </Button>
     );
   }
@@ -128,7 +136,16 @@ function FacetMenu({
       >
         {word}
       </Button>
-      <Menu open={open} onClose={() => setOpenedWith(null)} anchor={opener} label={word} title={title}>
+      <Menu
+        open={open}
+        onClose={() => setOpenedWith(null)}
+        anchor={opener}
+        label={word}
+        title={title}
+        portal
+        anchored
+        fit="beside"
+      >
         {ordered.map((it) => (
           <MenuItem
             key={itemKey(it)}

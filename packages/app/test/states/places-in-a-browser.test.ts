@@ -389,3 +389,33 @@ it.each([
   },
   30_000,
 );
+
+it("opens the phone Invitations panel without travel in reduced motion", async () => {
+  const page = await browser!.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    reducedMotion: "reduce",
+  });
+  try {
+    await openCalRestPage(page, "screen=invitations&device=phone");
+    const panel = page.locator(".cal-invitations");
+    await panel.waitFor();
+    const from = await panel.evaluate((element) => {
+      const animation = element.getAnimations().find((value) => value instanceof CSSAnimation);
+      animation!.pause();
+      animation!.currentTime = 0;
+      const transform = getComputedStyle(element).transform;
+      animation!.finish();
+      return transform;
+    });
+    const proof = process.env.OHMAIL_CALENDAR_PROOF;
+    if (proof)
+      await page.screenshot({
+        path: resolve(proof, "invitations-motion.png"),
+        mask: [page.getByText(/[^\s]+@[^\s]+/)],
+      });
+    expect(from).toBe("none");
+  } finally {
+    await page.context().close();
+  }
+}, 60_000);

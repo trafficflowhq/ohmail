@@ -95,7 +95,7 @@ function ShellRoute() {
   if (verdict.to === "wall") return <AccountWall facts={verdict.facts} session={session} />;
   return (
     <View style={{ flex: 1, paddingTop: pad, backgroundColor: ground }}>
-      {mayPaint && !session.lifetime.aborted ? <ShellScreen key={session.ownerKey} session={session} /> : null}
+      {mayPaint && !session.lifetime.aborted ? <ShellScreen key={session.ownerKey} session={session} top={pad} /> : null}
     </View>
   );
 }

@@ -15,15 +15,30 @@ const upright = (x: number, w = 0, state: FoldShape["state"] = "flat"): FoldShap
 
 describe("a book's fold", () => {
   it("a Book of 750 open flat: the fold at its middle, no band, the list's floor of 260", () => {
-    expect(foldLineOf({ width: 750 }, [upright(375)])).toEqual({ at: 375, band: 0, floor: 260 });
+    expect(foldLineOf({ width: 750 }, [upright(375)])).toEqual({
+      at: 375,
+      band: 0,
+      floor: 260,
+      orientation: "vertical",
+    });
   });
 
   it("an unfolded phone of 719", () => {
-    expect(foldLineOf({ width: 719 }, [upright(359.5)])).toEqual({ at: 359.5, band: 0, floor: 260 });
+    expect(foldLineOf({ width: 719 }, [upright(359.5)])).toEqual({
+      at: 359.5,
+      band: 0,
+      floor: 260,
+      orientation: "vertical",
+    });
   });
 
   it("half open keeps the hinge's width and 8 on each side clear", () => {
-    expect(foldLineOf({ width: 750 }, [upright(370, 10, "half")])).toEqual({ at: 375, band: 26, floor: 260 });
+    expect(foldLineOf({ width: 750 }, [upright(370, 10, "half")])).toEqual({
+      at: 375,
+      band: 26,
+      floor: 0,
+      orientation: "vertical",
+    });
   });
 
   it("673 wide is a phone open flat, and two columns with no floor half open", () => {
@@ -32,14 +47,32 @@ describe("a book's fold", () => {
       at: 336.5,
       band: 16,
       floor: 0,
+      orientation: "vertical",
     });
   });
 
-  it("is no book with a side under 300, a fold lying across, a hardware hinge, or no fold", () => {
+  it("is no book with a side under 300, an unmeasured fold lying across, or no fold", () => {
     expect(foldLineOf({ width: 900 }, [upright(290)])).toBeNull();
     expect(foldLineOf({ width: 900 }, [upright(610)])).toBeNull();
     expect(foldLineOf({ width: 750 }, [{ ...upright(375), orientation: "horizontal" }])).toBeNull();
-    expect(foldLineOf({ width: 750 }, [{ ...upright(370, 10), occlusion: "full" }])).toBeNull();
     expect(foldLineOf({ width: 750 }, [])).toBeNull();
   });
+});
+
+it("reserves the full width of a hardware hinge", () => {
+  expect(foldLineOf({ width: 674 }, [{ ...upright(325, 24), occlusion: "full" }])).toMatchObject({
+    at: 337,
+    band: 24,
+  });
+});
+
+it("reserves the crease across a tabletop window", () => {
+  const window = { width: 842, height: 522 };
+  const bounds = { x: 0, y: 258, w: 842, h: 6 };
+  expect(foldLineOf(window, [{ ...upright(0, 0, "half"), bounds, orientation: "horizontal" }])).toMatchObject(
+    {
+      at: 261,
+      band: 22,
+    },
+  );
 });
