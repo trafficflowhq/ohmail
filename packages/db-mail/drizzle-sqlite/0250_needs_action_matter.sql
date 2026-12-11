@@ -1,5 +1,5 @@
--- 0251_needs_action_matter — the shared entry's twin: the Screened out switch, the matter key, and the
--- signature as read at intake, added beside 0250.
+-- 0250_needs_action_matter — the shared entry's twin: the Screened out switch, the matter key, and the
+-- signature as read at intake, added beside 0249.
 ALTER TABLE "account_settings" ADD COLUMN "needs_action_screened_at" integer;
 --> statement-breakpoint
 ALTER TABLE "needs_action_letters" ADD COLUMN "matter" text

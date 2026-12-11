@@ -227,7 +227,7 @@ const MAIL_TABLES = [
   "message_invitations",
   // The mailbox’s private note and decision log, present on each organizer.
   "screener_learning",
-  // Needs action (mail 0250) — MAIL: the check runs on whichever install organizes the mailbox
+  // Needs action (mail 0249) — MAIL: the check runs on whichever install organizes the mailbox
   // (the hosted worker, a desktop engine), and its answers are children of that store's letters.
   "needs_action_letters", "needs_action_exclusions",
   // The calendar's ten tables (mail 0205) — MAIL, by where they are made and by who holds them:
@@ -4422,11 +4422,11 @@ describe("the closure rule holds over both journals as they stand right now", ()
     // 127 → 128 for `cal_push_channels` (cloud 0105) — a calendar's notice channels, CLOUD.
     // The mailbox learning data is kept in the mail journal.
     // 129 → 130 for `worker_topology` (cloud 0108), CLOUD.
-    // 130 → 132 for `needs_action_letters` and `needs_action_exclusions` (mail 0250), MAIL.
+    // 130 → 132 for `needs_action_letters` and `needs_action_exclusions` (mail 0249), MAIL.
     expect(SIDE.size).toBe(132);   // 70 → 71 for `pairing_tokens` (mail 0059); 0060 MOVED a table
     // 44 → 45 and 27 → 26 for `refresh_tokens` (mail 0060) — the first MOVE in the partition's
     // history rather than an addition, so the total stayed 71 while both halves changed together.
-    expect(MAIL_TABLES).toHaveLength(75);   // 73 → 75: needs_action_letters + needs_action_exclusions (mail 0250)   // 62 → 72: the calendar's ten (mail 0205)   // 61 → 62: message_invitations (mail 0204)   // 60 → 61: pass_progress (mail 0203)   // 59 → 60: scheduled_send_files (mail 0179)   // 58 → 59: rule_removals (mail 0178)   // 57 → 58: outbound_sent_copies (mail 0170)   // 56 → 57: list_addresses (mail 0150)   // 55 → 56: message_search (mail 0125)   // 54 → 55: junk_rescues (mail 0117)   // 52 → 54: unsubscribe_examined + unsubscribe_drain_state (mail 0116)   // 51 → 52: mailbox_profile_mirror (mail 0094)   // 50 → 51: outbound_send_fingerprints (mail 0093)   // 49 → 50: organizer_requests (mail 0088)   // 47 → 49: away_replies + away_sender_state (mail 0087)   // 46 → 47: folder_ops (mail 0074)
+    expect(MAIL_TABLES).toHaveLength(75);   // 73 → 75: needs_action_letters + needs_action_exclusions (mail 0249)   // 62 → 72: the calendar's ten (mail 0205)   // 61 → 62: message_invitations (mail 0204)   // 60 → 61: pass_progress (mail 0203)   // 59 → 60: scheduled_send_files (mail 0179)   // 58 → 59: rule_removals (mail 0178)   // 57 → 58: outbound_sent_copies (mail 0170)   // 56 → 57: list_addresses (mail 0150)   // 55 → 56: message_search (mail 0125)   // 54 → 55: junk_rescues (mail 0117)   // 52 → 54: unsubscribe_examined + unsubscribe_drain_state (mail 0116)   // 51 → 52: mailbox_profile_mirror (mail 0094)   // 50 → 51: outbound_send_fingerprints (mail 0093)   // 49 → 50: organizer_requests (mail 0088)   // 47 → 49: away_replies + away_sender_state (mail 0087)   // 46 → 47: folder_ops (mail 0074)
     // 30 → 33: credit_usage_daily + credit_usage_totals + credit_rollup_runs (cloud 0028)
     // 33 → 36: billing_invoices + platform_costs + ai_usage_daily (cloud 0029)
     // 36 → 38: alert_pass_runs + platform_signals (cloud 0030)

@@ -1,4 +1,4 @@
--- 0250_needs_action — the shared entry's twin: the opt-in column and the two side tables. The
+-- 0249_needs_action — the shared entry's twin: the opt-in column and the two side tables. The
 -- letter's row goes with its letter; the key is its single-column form, since one account owns a
 -- device's store.
 ALTER TABLE "account_settings" ADD COLUMN "needs_action_at" integer;

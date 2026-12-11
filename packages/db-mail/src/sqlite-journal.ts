@@ -950,7 +950,7 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
     ]
   },
   {
-    "name": "0250_needs_action.sql",
+    "name": "0249_needs_action.sql",
     "statements": [
       "ALTER TABLE \"account_settings\" ADD COLUMN \"needs_action_at\" integer;",
       "CREATE TABLE \"needs_action_letters\" (\n  \"message_id\" text PRIMARY KEY NOT NULL REFERENCES \"messages\"(\"id\") ON DELETE CASCADE,\n  \"account_id\" text NOT NULL,\n  \"domain\" text NOT NULL,\n  \"verdict\" text NOT NULL,\n  \"reason\" text,\n  \"deadline\" text,\n  \"outcome\" text,\n  \"place\" text,\n  \"opened_at\" integer,\n  \"attempts\" integer NOT NULL DEFAULT 0,\n  \"checked_at\" integer NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),\n  \"resolved_at\" integer,\n  CONSTRAINT \"needs_action_letters_verdict_check\" CHECK (\"verdict\" IN ('pending', 'yes', 'no', 'skipped')),\n  CONSTRAINT \"needs_action_letters_outcome_check\" CHECK (\"outcome\" IS NULL OR \"outcome\" IN ('done', 'not_action', 'off', 'moved')),\n  CONSTRAINT \"needs_action_letters_reason_length\" CHECK (\"reason\" IS NULL OR length(\"reason\") <= 200),\n  CONSTRAINT \"needs_action_letters_deadline_length\" CHECK (\"deadline\" IS NULL OR length(\"deadline\") <= 10),\n  CONSTRAINT \"needs_action_letters_place_length\" CHECK (\"place\" IS NULL OR length(\"place\") <= 200)\n);",
@@ -959,7 +959,7 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
     ]
   },
   {
-    "name": "0251_needs_action_matter.sql",
+    "name": "0250_needs_action_matter.sql",
     "statements": [
       "ALTER TABLE \"account_settings\" ADD COLUMN \"needs_action_screened_at\" integer;",
       "ALTER TABLE \"needs_action_letters\" ADD COLUMN \"matter\" text\n  CONSTRAINT \"needs_action_letters_matter_length\" CHECK (\"matter\" IS NULL OR length(\"matter\") <= 400);",
@@ -968,7 +968,7 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
     ]
   },
   {
-    "name": "0252_needs_action_off.sql",
+    "name": "0251_needs_action_off.sql",
     "statements": [
       "ALTER TABLE \"account_settings\" ADD COLUMN \"needs_action_off\" text;"
     ]

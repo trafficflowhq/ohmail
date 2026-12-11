@@ -2353,14 +2353,14 @@ export const accountSettings = sqliteTable("account_settings", {
   subjectHeadingAt: integer("subject_heading_at", { mode: "timestamp_ms" }),
   draftReplies: integer("draft_replies", { mode: "boolean" }).notNull().default(true),
   screenerAcknowledgements: integer("screener_acknowledgements").notNull().default(0),
-  /** Mail 0250 — "Needs action" on since, or NULL for off. See the server twin. LAST. */
+  /** Mail 0249 — "Needs action" on since, or NULL for off. See the server twin. LAST. */
   needsActionAt: integer("needs_action_at", { mode: "timestamp_ms" }),
-  /** Mail 0251 — "Also check Screened out" on since, or NULL for off. See the server twin. LAST. */
+  /** Mail 0250 — "Also check Screened out" on since, or NULL for off. See the server twin. LAST. */
   needsActionScreenedAt: integer("needs_action_screened_at", { mode: "timestamp_ms" }),
   needsActionOff: text("needs_action_off", { mode: "json" }).$type<{ settledAt: string; since: string; screenedSince: string | null }>(),
 });
 
-/** Mail 0250 — one row per letter the needs-action check judged. See the server twin. */
+/** Mail 0249 — one row per letter the needs-action check judged. See the server twin. */
 export const needsActionLetters = sqliteTable("needs_action_letters", {
   messageId: text("message_id").primaryKey().notNull().references(() => messages.id, { onDelete: "cascade" }),
   accountId: text("account_id").notNull(),
@@ -2370,18 +2370,18 @@ export const needsActionLetters = sqliteTable("needs_action_letters", {
   deadline: text("deadline"),
   outcome: text("outcome").$type<"done" | "not_action" | "off" | "moved">(),
   place: text("place"),
-  matter: text("matter"),
-  signature: text("signature"),
   openedAt: integer("opened_at", { mode: "timestamp_ms" }),
   attempts: integer("attempts").notNull().default(0),
   checkedAt: integer("checked_at", { mode: "timestamp_ms" }).default(NOW_MS).notNull(),
   resolvedAt: integer("resolved_at", { mode: "timestamp_ms" }),
+  matter: text("matter"),
+  signature: text("signature"),
 }, (t) => ({
   accountDomain: index("needs_action_letters_account_domain_idx").on(t.accountId, t.domain, t.resolvedAt),
   accountMatter: index("needs_action_letters_account_matter_idx").on(t.accountId, t.matter),
 }));
 
-/** Mail 0250 — the senders the needs-action check leaves alone. See the server twin. */
+/** Mail 0249 — the senders the needs-action check leaves alone. See the server twin. */
 export const needsActionExclusions = sqliteTable("needs_action_exclusions", {
   accountId: text("account_id").notNull(),
   value: text("value").notNull(),

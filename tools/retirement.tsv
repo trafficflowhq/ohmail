@@ -1432,7 +1432,7 @@ packages/db/test/migration-idempotent-forms.test.ts	data	reads data files (sql)	
 packages/db/test/migration-lock-cost.test.ts	source-text	reads source as text (mjs)	layer 1	services-proof	
 packages/db/test/migration-provenance-record.test.ts	data	reads data files (sql): the migrations	none	services-proof	
 packages/db/test/migration-replay-idempotence.pg.test.ts	data	through packages/db/test/_migration-forms.ts: reads the migrations	none	services-proof	
-packages/db/test/needs-action-migration-upgrade.test.ts	data	reads data files (sql): the 0250 twins, their outcome CHECK	none	services-proof	
+packages/db/test/needs-action-migration-upgrade.test.ts	data	reads data files (sql): the 0249 twins, their outcome CHECK	none	services-proof	
 packages/db/test/no-drizzle-kit.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/db/test/no-organizer-one-predicate.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/db/test/notice-sink.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
@@ -1534,7 +1534,6 @@ packages/services/test/sender-unverified.test.ts	data	through packages/services/
 packages/services/test/sensitive-rescreen.no-imap.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/services/test/suggest-lane-gate.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/services/test/swallowed-fault-lines.test.ts	data	through packages/services/test/helpers/plane-pricing.ts: reads a recorded answer	none	services-proof	
-packages/services/test/sync-screener-suggestion.test.ts	data	replays the mail migration that expires queued routing work	none	services-proof	
 packages/services/test/unsubscribe-drain-bounds.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/testing/test/shape.test.ts	data	through test/support/guard-list.ts: reads a list the environment names	none	engine	
 packages/testing/test/shipped-importers.test.ts	source-text	an import census: reads source as text (by walk: cjs, cts, js, jsx, mjs, mts, ts, tsx); and the members' manifests	ohmail/package-borders	tools	

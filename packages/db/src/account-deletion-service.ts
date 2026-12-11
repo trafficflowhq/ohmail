@@ -617,7 +617,7 @@ async function sweepAccount(
     // surviving row),
     // so both go, and both were red in that sweep until they did.
     await drop("away_replies", tx.delete(awayReplies).where(page(awayReplies, eq(awayReplies.accountId, accountId))));
-    // Needs action (mail 0250): the check's answers and reasons about letters (before `messages`,
+    // Needs action (mail 0249): the check's answers and reasons about letters (before `messages`,
     // which they reference), and the Excluded list — the senders a person named, so their data.
     await drop("needs_action_letters", tx.delete(needsActionLetters).where(page(needsActionLetters, eq(needsActionLetters.accountId, accountId))));
     await drop("needs_action_exclusions", tx.delete(needsActionExclusions).where(page(needsActionExclusions, eq(needsActionExclusions.accountId, accountId))));

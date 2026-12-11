@@ -236,7 +236,7 @@ export async function deleteMailboxRows(
   await db.delete(messageStates).where(inArray(messageStates.messageId, ownMessages));
   /* The invitations' identities (mail 0204): by the mailbox, which the row names itself. */
   await db.delete(messageInvitations).where(eq(messageInvitations.mailboxId, mailboxId));
-  // The Needs action answers (mail 0250) reference the messages and carry the check's reason.
+  // The Needs action answers (mail 0249) reference the messages and carry the check's reason.
   await db.delete(needsActionLetters).where(inArray(needsActionLetters.messageId, ownMessages));
   /* `approvals` before `routing_decisions`, the server's order: it references both, and mail 0118
      keys it to the messages too — the Cloud door writes these rows, so without this the same page

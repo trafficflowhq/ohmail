@@ -946,12 +946,12 @@ export const MAIL_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
   // Mailbox reads include when organizer folder access became blocked.
   ["mailboxes", "organizer_folder_block_since"],
   ["rules", "route_updated_at"],
-  // mail 0250_needs_action — every message read joins the open lift, the switch is read per account
+  // mail 0249_needs_action — every message read joins the open lift, the switch is read per account
   // by the pass, and the Excluded list by the settings. Deploy order migration → API → worker.
   ["needs_action_letters", "verdict"],
   ["needs_action_exclusions", "learned"],
   ["account_settings", "needs_action_at"],
-  // mail 0251_needs_action_matter — the pass selects the matter and the signature read at intake, and
+  // mail 0250_needs_action_matter — the pass selects the matter and the signature read at intake, and
   // the settings read the Screened out switch. Deploy order migration → API → worker.
   ["needs_action_letters", "signature"],
   ["account_settings", "needs_action_screened_at"],
@@ -1399,7 +1399,7 @@ export const MAIL_EXPECTED_MARKERS =
 // mail 0165_account_storage_recount (one recount of the accounts with an erased mailbox) adds no
 // object: no marker.
 // mail 0220_caldav_host_retry resets poll times without changing the schema.
-export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0252_needs_action_off";
+export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0251_needs_action_off";
 
 /** The whole mail tier, in one frozen record: what a mail-tier Postgres host is probed against. */
 export interface MailTier {

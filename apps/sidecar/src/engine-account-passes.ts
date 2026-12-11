@@ -29,6 +29,7 @@ import { listAddressBackfillPass } from "@ohmail/organizer/list-address-backfill
 import {
   screenerImpersonationPass, type ImpersonationCutlineSettings, type ImpersonationWalk,
 } from "@ohmail/organizer/screener-impersonation";
+import { expireRoutingApprovalsPass } from "@ohmail/organizer/routing-approval-expiry";
 import { retireActAdmissionsPass } from "@ohmail/organizer/act-admission-retire";
 import { GONE_LETTER_TIDY_BATCH, goneLetterTidyPass } from "@ohmail/organizer/gone-letter-tidy";
 // The HISTORICAL-NAME REPAIR, from the same package and for the fourth instance of the same
@@ -559,6 +560,18 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
       });
     });
     const retireActAdmissions = async (): Promise<void> => { if (!scope.stopping) await retireOnce(); };
+    let routingApprovalsExpired = false;
+    const expireRoutingApprovals = async (): Promise<void> => {
+      if (routingApprovalsExpired || scope.stopping) return;
+      try {
+        routingApprovalsExpired = await expireRoutingApprovalsPass(
+          scope.db as unknown as Tx, scope.world.accountId, scope.now(),
+        );
+      } catch (err) {
+        scope.log("routing_approval_expiry_failed", { err });
+      }
+    };
+    scope.expireRoutingApprovals = expireRoutingApprovals;
     scope.screeningNow = screeningNow;
     scope.resurfaceDue = resurfaceDue;
     scope.retroDue = retroDue;

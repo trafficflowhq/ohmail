@@ -93,6 +93,7 @@ export default defineConfig({
       "packages/db/test/sqlite-matrix.test.ts",
       "packages/db/test/sqlite-baseline.test.ts",
       "packages/db/test/sqlite-journal-inlined.test.ts",
+      "packages/services/test/sync-screener-suggestion.test.ts",
       "packages/db/test/journal-lockstep.test.ts",
       "packages/db/test/schema-twin-parity.test.ts",
       "packages/db/test/dialect.test.ts",
