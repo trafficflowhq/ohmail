@@ -244,9 +244,10 @@ describe("TRI-F6 — the footer button is the same toggle", () => {
     expect(segment("Answer Later 2")).not.toBeNull();
 
     // The reading column's action bar — the button and the key dispatch one code path.
-    const later = reading().getByRole("button", { name: /Later/ });
-    expect(later, "no Later button on the pane").toBeDefined();
-    await act(async () => later!.click());
+    const later = reading().getByRole("button", { name: "Later, Park, Resurface" });
+    await act(async () => later.click());
+    const menu = within(screen.getByRole("menu", { name: "Later" }));
+    await act(async () => menu.getByRole("menuitemradio", { name: "Later", checked: true }).click());
     await waitFor(() => segment("Answer Later 1") !== null, "the button un-queued it");
   }, 20000);
 });

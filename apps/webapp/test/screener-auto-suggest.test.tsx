@@ -176,7 +176,7 @@ async function mountView(
   const go = async (place: "Ohbox" | "Screener") => {
     const rail = within(host!).getByRole("navigation", { name: "Places" });
     const target = within(rail).getByRole("button", {
-      name: (name) => name === place || name.startsWith(`${place} `),
+      name: (name) => name === place || name.startsWith(`${place}, `),
     });
     await act(async () => { target.click(); });
     await tick(1000);

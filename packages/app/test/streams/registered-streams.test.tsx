@@ -446,7 +446,10 @@ describe("News and Receipts on their own seats, over the mail ground", () => {
     expect(within(menu).getAllByRole("menuitem")[0]?.textContent).toContain("Ohbox");
     fireEvent.keyDown(menu, { key: "Escape" });
     fireEvent.click(
-      within(screen.getByRole("toolbar", { name: "Actions" })).getByRole("button", { name: "Move" }),
+      within(screen.getByRole("toolbar", { name: "Actions" })).getByRole("button", { name: "More" }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("menu", { name: "More" })).getByRole("menuitem", { name: "Move" }),
     );
     menu = screen.getByRole("menu", { name: "Move" });
     expect(within(menu).getAllByRole("menuitem")[0]?.textContent).toContain("Ohbox");
@@ -787,7 +790,10 @@ describe("News and Receipts on their own seats, over the mail ground", () => {
     );
     expect(address.read()).toBe(at);
     const panel = within(screen.getByRole("toolbar", { name: "Actions" }));
-    fireEvent.click(panel.getByRole("button", { name: "Move" }));
+    fireEvent.click(panel.getByRole("button", { name: "More" }));
+    fireEvent.click(
+      within(screen.getByRole("menu", { name: "More" })).getByRole("menuitem", { name: "Move" }),
+    );
     fireEvent.click(
       within(screen.getByRole("menu", { name: "Move" })).getByRole("menuitem", { name: "Ohbox" }),
     );

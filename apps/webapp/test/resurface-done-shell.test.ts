@@ -125,6 +125,19 @@ const todaysVerb = (label: string): HTMLButtonElement | undefined =>
 const barButton = (label: string): HTMLElement | undefined =>
   barVerb(host!, label) ?? menuItem(label) ?? todaysVerb(label);
 
+async function openResurface(): Promise<void> {
+  await vi.waitFor(() => {
+    expect(barVerb(host!, "Later, Park, Resurface") ?? barVerb(host!, "Resurface")).not.toBeNull();
+  });
+  const filing = barVerb(host!, "Later, Park, Resurface");
+  if (filing) {
+    await click(filing);
+    await click(menuItem("Resurface"));
+  } else {
+    await click(barVerb(host!, "Resurface"));
+  }
+}
+
 const kinds = (kind: string) => sent.filter((m) => m.kind === kind);
 /** The Done a pinned row offers beside it: today's piles stand `.rsf-done` there, the Ohbox's row its quick verb in
  *  its slot, named Done. */
@@ -171,7 +184,7 @@ async function pinSelected(): Promise<string> {
   const id = cursorRow(host!)?.dataset.id;
   expect(id, "no row under the cursor").toBeTruthy();
   await key("Enter");
-  await click(barButton("Resurface"));
+  await openResurface();
   await click(barButton("Now"));
   expect(idsInGroup("Resurfaced")).toContain(id!);
   return id!;
@@ -321,7 +334,7 @@ describe("Done on a SCHEDULED row — the same release, plus the cancelled booki
     const id = cursorRow(host!)?.dataset.id;
     expect(id).toBeTruthy();
     await key("Enter");
-    await click(barButton("Resurface"));
+    await openResurface();
     await click(barButton("Tomorrow"));
 
     // To the Resurface pile — by the hash, the way a link arrives, because jsdom's own

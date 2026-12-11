@@ -115,7 +115,9 @@ describe("the active letter outside Ohbox", () => {
     await click(screen.getByRole("button", { name: /Message 2 of 3 from Maple/ }), "the middle letter's square");
     expect(active(/Message 2 of 3 from Maple/)).toBeTruthy();
     const actions = within(screen.getByRole("toolbar", { name: "Actions" }));
-    await click(actions.getByRole("button", { name: "Move" }), "Move");
+    await click(actions.getByRole("button", { name: "More" }), "More");
+    const more = within(screen.getByRole("menu", { name: "More" }));
+    await click(more.getByRole("menuitem", { name: "Move" }), "Move");
     await click(screen.getByRole("menuitem", { name: "Screened out" }), "Screened out");
     await settle();
     expect(moved).toEqual(["middle"]);

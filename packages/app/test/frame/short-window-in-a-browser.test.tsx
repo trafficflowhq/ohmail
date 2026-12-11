@@ -72,7 +72,9 @@ async function list(room: Room) {
     await page.setContent(pageOf(drawn(room, "#/ohbox")));
     return await page.evaluate(() => {
       const r = document.querySelector('section[aria-label="Messages"]')!.getBoundingClientRect();
+      const dock = document.querySelector(".oh-dock:not([data-upright])")?.getBoundingClientRect();
       return {
+        dockTop: dock?.top ?? null,
         top: r.top,
         bottom: r.bottom,
         height: r.height,
@@ -95,9 +97,19 @@ describe("a short window keeps the list most of the height", () => {
   for (const [name, room] of SHORT) {
     it(`${name}: nothing stands above the list to take its room`, async () => {
       const m = await list(room);
-      expect(m.height / m.window, "the list keeps under nine tenths of the window").toBeGreaterThanOrEqual(
-        0.9,
-      );
+      if (room.width === 640) {
+        expect(m.top, "something takes room above the list").toBeLessThanOrEqual(0.5);
+        expect(m.dockTop, "the narrow layout has a dock at the foot").not.toBeNull();
+        const dockTop = m.dockTop!;
+        expect(dockTop, "the dock stays at the foot").toBeGreaterThanOrEqual(0.8 * m.window);
+        expect(m.bottom, "the list runs under the dock").toBeLessThanOrEqual(dockTop + 0.5);
+        expect(dockTop - m.bottom, "unused room between the list and dock").toBeLessThanOrEqual(12);
+      } else {
+        expect(m.dockTop).toBeNull();
+        expect(m.height / m.window, "the list keeps under nine tenths of the window").toBeGreaterThanOrEqual(
+          0.9,
+        );
+      }
     });
     it(`${name}: the list's column is one window tall, and the page does not scroll`, async () => {
       const m = await list(room);
