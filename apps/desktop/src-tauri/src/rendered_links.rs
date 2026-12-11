@@ -3,16 +3,15 @@
 //! the window named. It now opens an address only when it is a link the window's renderers reported
 //! as they drew it (a message frame's anchors, the prose path's, the editor's in a draft or a
 //! signature, the Screener's unsubscribe link, the minted account page), kept here per surface in a
-//! bounded set, or one of the shell's own constant links ([`OWN_LINKS`]).
+//! bounded set, or a fixed app link ([`OWN_LINKS`] or Support from the engine table).
 //!
 //! The set is what the RENDERER reports, so a script already running in the window can report an
 //! address. It cannot open one: the command is gone, and the door opens a link only on a click or a
 //! key press the webview itself counted as the person's (`link_gate.rs`, `engine::Activation`).
 //! What a script can still do is ride the person's own action — inside that event's handling on
 //! macOS and Linux (under about a second, and more than one open per click), within Chromium's
-//! activation on Windows (about 5 s, one open) — and only to a link on screen. Addresses are
-//! compared in the URL parser's own serialisation, so the webview's navigation URL and the
-//! browser's `URL.href` agree; the opener is always handed the caller's own bytes. A refusal is one
+//! activation on Windows (about 5 s, one open). Reported links are compared in the URL parser's
+//! serialisation, so the webview's navigation URL and the browser's `URL.href` agree. A refusal is one
 //! log line naming the door, the reason and the host's class, never the address: the log travels
 //! in diagnostic files.
 
@@ -20,7 +19,7 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::Mutex;
 use tauri::Url;
 
-use crate::engine::external_url;
+use crate::engine::{external_url, link_for};
 
 /// Surfaces kept, oldest evicted past it. One per mounted renderer, and a conversation mounts one
 /// per message with no bound on the thread's length, so this sits past any thread a person reads;
@@ -269,7 +268,7 @@ pub fn read_managed<R: tauri::Runtime, T>(app: &tauri::AppHandle<R>, f: impl FnO
 pub enum Why {
     /// [`external_url`] refused it, or it does not parse.
     Shape,
-    /// Not a link on screen and not one of [`OWN_LINKS`].
+    /// The address is neither on screen nor a fixed app link.
     Unrendered,
     /// A link on screen that a script asked for: the webview counted no click or key of the
     /// person's behind the request (`engine::Activation`).
@@ -296,18 +295,18 @@ pub struct Refusal {
     pub sentence: String,
 }
 
-/// THE PREDICATE THE DOOR ASKS. [`external_url`]'s shape first, then the address must be one of
-/// [`OWN_LINKS`] or a link some surface reported, compared in [`key_of`]'s form. No set (the state
-/// is not managed yet) refuses everything. Answers the caller's own bytes, never the comparison
-/// form: what was judged is what is spawned.
+/// Check the URL shape first, then require the fixed Support page, one of [`OWN_LINKS`], or a
+/// link a surface reported. Support opens from the engine table. Other links are compared in
+/// [`key_of`]'s form and open as supplied. Missing managed state refuses every link.
 pub fn admitted<'a>(url: &'a str, set: Option<&Rendered>) -> Result<&'a str, Refusal> {
     let shaped = external_url(url).map_err(|sentence| Refusal { why: Why::Shape, sentence })?;
     let key = Url::parse(shaped).map(String::from).map_err(|_| Refusal {
         why: Why::Shape,
         sentence: "ohmail: this is not an address the app opens (it does not parse)".to_string(),
     })?;
-    match set {
-        Some(set) if OWN_LINKS.contains(&key.as_str()) || set.holds(&key) => Ok(shaped),
+    match (set, link_for("support")) {
+        (Some(_), Some(support)) if shaped == support => Ok(support),
+        (Some(set), _) if OWN_LINKS.contains(&key.as_str()) || set.holds(&key) => Ok(shaped),
         _ => Err(Refusal { why: Why::Unrendered, sentence: UNRENDERED.to_string() }),
     }
 }
