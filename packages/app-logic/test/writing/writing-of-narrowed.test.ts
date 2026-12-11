@@ -80,6 +80,7 @@ function composeOver(onScreen: never, lane: SendState, replyBody = "a reply to s
     plan: { mutation: onScreen },
     mailSend: { stateOf: () => lane, pressHere: () => true },
     replyMode: "reply",
+    inlineOriginal: (id: string) => engine.read().get<EngineMessage>("message", id) ?? null,
     replyAll: false,
     replyEnvelope: null,
     replyBody: { text: replyBody, html: "" },

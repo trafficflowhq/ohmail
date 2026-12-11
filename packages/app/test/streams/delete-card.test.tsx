@@ -41,6 +41,7 @@ it.each(places)("two deliberate d presses on a %s card file only that letter", a
     { isComposing: true },
   ]) {
     fireEvent.keyDown(choice, { key: "d", ...init });
+    expect(screen.queryByRole("dialog", { name: "Move to Trash" })).toBeNull();
   }
   await act(async () => vi.advanceTimersByTimeAsync(30_000));
   expect(screen.queryByRole("button", { name: /Undo/ })).toBeNull();

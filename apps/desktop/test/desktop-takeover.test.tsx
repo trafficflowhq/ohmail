@@ -3,15 +3,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { TextProvider } from "@ohmail/app/text";
 import { en as messages } from "../../../test/support/web-catalogues.js";
 
 import { DoorChooser } from "../src/DoorChooser.js";
 import { GateNotice } from "../src/GateNotice.js";
 import { DOOR_COPY, machineWord } from "../src/door-copy.js";
+import { readMailboxRowsVia } from "../src/mailbox-facts-wire.js";
 
 /**
  * ═══ LEAVING THE OTHER COMPUTER — the consequences, and the list that only exists until you do ══
@@ -127,19 +125,22 @@ describe("the takeover card states what it costs before it asks for anything", (
    * arrives pre-filled. It said "the servers are filled in" and that was a promise the following
    * screen could not keep.
    */
-  it("CLAIM: it does not promise servers it cannot fill in", () => {
-    const wire = fs.readFileSync(
-      path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/mailbox-facts-wire.ts"),
-      "utf8",
-    );
-    const shape = /interface MailboxWire \{[\s\S]*?\n\}/.exec(wire)?.[0] ?? "";
-    expect(shape, "the wire shape was not found — this case is vacuous").toContain("address");
-    /* If the answer ever DOES carry a server, this case fails and the sentence may be restored —
-       which is the right direction for a claim to move. */
-    expect(shape.toLowerCase(), "the roster wire now carries a server; the copy may say so")
-      .not.toMatch(/imaphost|smtphost/);
-    expect(DOOR_COPY.takeoverRest(2)).not.toContain("servers are filled in");
-    expect(DOOR_COPY.takeoverWhy("kestrel", "Mac")).not.toContain("filled in");
+  it("CLAIM: it does not promise servers it cannot fill in", async () => {
+    const items = ROSTER.map((mailbox) => ({
+      ...mailbox,
+      status: "connected",
+      imapHost: "imap.example.invalid",
+      smtpHost: "smtp.example.invalid",
+    }));
+    const roster = await readMailboxRowsVia(async () => Response.json({ items }));
+    expect(roster.map(({ id, address }) => ({ id, address }))).toEqual(ROSTER);
+    for (const mailbox of roster) {
+      expect(mailbox).not.toHaveProperty("imapHost");
+      expect(mailbox).not.toHaveProperty("smtpHost");
+    }
+    const el = render(<DoorChooser start="takeover" host="kestrel" roster={roster} onEntered={() => {}} />);
+    for (const { address } of ROSTER) expect(el.textContent).toContain(address);
+    expect(el.textContent).not.toContain("filled in");
   });
 });
 

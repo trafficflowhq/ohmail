@@ -21,9 +21,8 @@ const SURFACES: Array<{ file: string; door: RegExp }> = [
   { file: "../../../packages/app-logic/src/search/store-pass.ts", door: /new StoreSearchWalker\(/ },
   { file: "../../../packages/app-logic/src/search/search-list.ts", door: /useResultSlots\(/ },
   { file: "../../../packages/app-logic/src/search/slots.ts", door: /useStorePass\(/ },
-  { file: "../../mobile/app/history.tsx", door: /useStoreHistory\(\)/ },
-  { file: "../../mobile/app/search.tsx", door: /useStoreSearch\(/ },
-  { file: "../../mobile/src/state/store-views.ts", door: /walker\.(start|want)\(/ },
+  { file: "../../../packages/app/src/search/Seat.tsx", door: /useSearchLive\(/ },
+  { file: "../../mobile/web/src/mounted.ohmail.ts", door: /mailPlaces\(/ },
 ];
 
 /** What reading the window, or the device's partition as a list, looks like in source. */
@@ -62,7 +61,8 @@ describe("History and Search read the store, never the mirror's window", () => {
     "../../../packages/app-logic/src/search/search-list.ts",
     "../../../packages/app-logic/src/search/slots.ts",
     "../../../packages/app-logic/src/search/store-pass.ts",
-    "../../mobile/src/state/store-views.ts",
+    "../../../packages/app/src/search/Seat.tsx",
+    "../../mobile/web/src/mounted.ohmail.ts",
   ]) {
     it(`${file.replace(/^(\.\.\/)+/, "")}: holds no page array of its own`, () => {
       expect(read(file).match(OWN_PAGING)?.[0] ?? null, "a surface paging the store itself").toBeNull();

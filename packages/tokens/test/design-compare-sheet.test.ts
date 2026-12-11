@@ -164,14 +164,18 @@ describe("the comparison", () => {
   });
 
   it("is never green on an empty sheet: every shipped value is reported", () => {
-    const { open, rows } = compare({ ...shipped(), sheet: {}, sheetIcons: {}, sheetCss: { "tokens.css": [], "motion.css": [] } });
-    const { design } = shipped().product;
+    const input = shipped();
+    const { open, rows } = compare({ ...input, sheet: {}, sheetIcons: {}, sheetCss: { "tokens.css": [], "motion.css": [] } });
+    const { design } = input.product;
     expect(open.length).toBeGreaterThan(Object.keys(design.faces.paper.light).length);
     expect(open.some((r) => r.where === "faces.paper.light" && r.token === "ink" && r.kind === "product-only")).toBe(true);
     expect(said(open)).toEqual(expect.arrayContaining(["css :root * product-only", 'css :root[data-rm="1"] * product-only', 'css :root[data-product="cal"] * product-only']));
-    // Every shipped icon is reported; the three the place suggestions took from the studio's head are declared.
-    expect(rows.filter((r) => r.where === "icons" && r.kind === "product-only")).toHaveLength(85);
-    expect(open.filter((r) => r.where === "icons" && r.kind === "product-only")).toHaveLength(82);
+    const reportedIcons = (entries: typeof rows) =>
+      entries.filter((r) => r.where === "icons" && r.kind === "product-only").map((r) => r.token).sort();
+    const shippedIcons = Object.keys(input.productIcons.icons).sort();
+    const declaredIcons = ["house", "road", "town"];
+    expect(reportedIcons(rows)).toEqual(shippedIcons);
+    expect(reportedIcons(open)).toEqual(shippedIcons.filter((icon) => !declaredIcons.includes(icon)));
     expect(toTsv(rows).split("\n")[0]).toBe("where\ttoken\tkind\tproduct\tsheet\tdeclared");
   });
 

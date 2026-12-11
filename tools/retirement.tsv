@@ -48,7 +48,6 @@ apps/desktop/test/desktop-search-supersede.test.ts	source-text	reads source as t
 apps/desktop/test/desktop-sender-sheet-now-in.test.ts	source-text	reads source as text (tsx)	layer 2	desktop-layer	
 apps/desktop/test/desktop-sender-sheet-twin-winner.test.ts	source-text	reads source as text (tsx)	layer 2	desktop-layer	
 apps/desktop/test/desktop-shell.test.ts	source-text	an import census: reads source as text (js, mjs, rs, ts, tsx)	ohmail/package-borders	tools	
-apps/desktop/test/desktop-takeover.test.tsx	source-text	reads source as text (ts)	layer 2	desktop-layer	
 apps/desktop/test/desktop-trash-wire.test.ts	source-text	reads source as text (ts)	layer 2	desktop-layer	
 apps/desktop/test/desktop-update-cadence.test.ts	source-text	reads source as text (ts)	layer 2	desktop-layer	
 apps/desktop/test/desktop-update-closing.test.tsx	source-text	reads source as text (rs)	layer 2	desktop-layer	

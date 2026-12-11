@@ -8,6 +8,7 @@ import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import { DesktopGate, LIFECYCLE_POLL_MS } from "../src/DesktopGate.js";
 import type { EngineStatus } from "../src/bridge-fetch.js";
+import { DOOR_COPY } from "../src/door-copy.js";
 import messages from "../../webapp/messages/en.json";
 
 /**
@@ -180,8 +181,9 @@ describe("the gate owns the engine lifecycle past serving", () => {
     shell.set({ ...LOCAL_SERVING, state: "failed", reason: "the engine stopped and did not come back" });
     await advance(LIFECYCLE_POLL_MS + 50);
 
-    expect(text(), "the window still describes the run that ended")
-      .toContain("the engine stopped and did not come back");
+    expect(text()).toContain(DOOR_COPY.engineFailed);
+    expect(text()).toContain(DOOR_COPY.gateTryAgain);
+    expect(text()).not.toContain("the engine stopped and did not come back");
     expect(mounted(), "the mail app is still on screen over a dead engine").toBe(false);
   });
 

@@ -95,7 +95,7 @@ describe("a standalone drain files a held impersonation to Spam", () => {
     const at = l.at ?? new Date(Date.now() - 60_000);
     const [m] = await s.db.insert(messages).values({
       accountId: s.world.accountId, mailboxId: s.world.mailboxId, bodyHash: `imp-${n}`, dedupKey: `imp:${n}@test`,
-      subject: "Erinnerung: Bitte aktualisieren Sie Ihre Zahlungsinformationen",
+      subject: "Letzte Erinnerung: Ihre Zahlungsmethode ist abgelaufen",
       fromName: l.name, fromAddress: l.from, date: at, arrivedAt: at, createdAt: at,
       senderCheck: "impersonation", senderCheckBrand: "Metanet", noAi: true,
       nativeLocator: { folder: "ohmail/Screener", ref: `9:${n}` },

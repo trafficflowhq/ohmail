@@ -55,7 +55,16 @@ export function menuKeys(
   const el = e.currentTarget;
   if (dialog || onKey) e.stopPropagation();
   if (onKey?.(e)) return;
-  if (toolbarMenu && /^[a-z]$/i.test(e.key) && !e.altKey && !e.metaKey && !e.ctrlKey) {
+  if (
+    toolbarMenu &&
+    /^[a-z]$/i.test(e.key) &&
+    !e.repeat &&
+    !e.nativeEvent.isComposing &&
+    !e.altKey &&
+    !e.metaKey &&
+    !e.ctrlKey &&
+    !e.shiftKey
+  ) {
     const row = [...el.querySelectorAll<HTMLButtonElement>("button[aria-keyshortcuts]")].find(
       (item) => item.getAttribute("aria-keyshortcuts")?.toLowerCase() === e.key.toLowerCase(),
     );

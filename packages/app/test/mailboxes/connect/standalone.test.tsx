@@ -8,13 +8,7 @@ import { standaloneSaid } from "@ohmail/app-logic/mailboxes/connect/standalone-s
 import type { Refusal } from "@ohmail/app-logic/mailboxes/connect/types";
 import { NONE, type ConnectWire } from "../../../src/host/index.js";
 import { sentenceOf } from "../../../src/mailboxes/connect/sentence.js";
-import {
-  TextProvider,
-  useTextLookup,
-  type Locale,
-  type Messages,
-  type Text,
-} from "../../../src/text/index.js";
+import { TextProvider, useTextLookup, type Messages, type Text } from "../../../src/text/index.js";
 import phoneDe from "../../../messages/phone.de.json" with { type: "json" };
 import phone from "../../../messages/phone.en.json" with { type: "json" };
 import { J, O, P, WORDS, draw, fakeDoor, id, later, no } from "./support.js";
@@ -169,17 +163,19 @@ describe("opened for a phone's own mailbox", () => {
   it.each(["en", "de"] as const)(
     "every code of the phone's refusals is said as a sentence with what the form hands it, never as a blank line (%s)",
     (locale) => {
-      const catalogue: Record<Locale, Messages> = { en: phone as Messages, de: phoneDe as Messages };
+      const catalogue = { en: phone, de: phoneDe }[locale];
       let lookup: ((namespace: string) => Text) | null = null;
       const Take = (): ReactNode => {
         lookup = useTextLookup();
         return null;
       };
-      render(h(TextProvider, { locale, messages: catalogue[locale], timeZone: "UTC", children: h(Take) }));
+      render(
+        h(TextProvider, { locale, messages: catalogue as Messages, timeZone: "UTC", children: h(Take) }),
+      );
       const text = lookup as unknown as (namespace: string) => Text;
       const unknown = text("phoneRefusal")("unknown");
-      const keys = Object.keys(phone.phoneRefusal);
-      expect(keys.length).toBeGreaterThan(250);
+      const keys = Object.keys(catalogue.phoneRefusal).sort();
+      expect(keys).toEqual(Object.keys(phone.phoneRefusal).sort());
       const worded = keys.filter((key) => {
         const said = standaloneSaid(refused(key));
         if ("server" in said) throw new Error(`${key} is said in words that crossed`);

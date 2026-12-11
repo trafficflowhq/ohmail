@@ -25,8 +25,8 @@ vi.setConfig({ testTimeout: PGLITE_STANDUP_BUDGET_MS });
  *
  * On this door a step-up is not a guard but a permanent refusal. The launch session's
  * `lastTwofaAt` is written ONCE at boot (`identity.ts#mintLaunchSession`, "there is no second
- * factor on a local install"), so `withStepUp` admits requests for `stepUpWindowMs` — five
- * minutes — and refuses every one after that for the life of the process.
+ * factor on a local install"), so `withStepUp` admits requests for the mailbox setup window of fifteen
+ * minutes and refuses them after that for the life of the process.
  *
  * IT WAS SAFE BY ACCIDENT UNTIL THIS RELEASE, and the accident is worth writing down because it
  * is the shape of the defect: the flow's connect FORM was withheld the moment a mailbox existed,
@@ -38,12 +38,10 @@ vi.setConfig({ testTimeout: PGLITE_STANDUP_BUDGET_MS });
  * flow's primary stays DISABLED until a verdict exists — so on the shared route "Add mailbox" is
  * a dead end on every window that has been open longer than a coffee, which is every real one.
  *
- * MEASURED, not reasoned. Against a real sidecar behind the built window bundle, the shared route
- * answered the mail server's own refusal 170 s after boot and `403 step_up_required` at 330 s.
- * The cases below reproduce both halves in-process by AGEING THE SESSION ROW rather than by
- * waiting: `withStepUp` compares `now()` against `last_twofa_at`, so moving the stamp back six
- * minutes is the same arithmetic seen from the other side, and it is the only half a test can
- * move without a clock injection the engine does not offer.
+ * Under the previous five-minute window, the shared route answered the mail server's refusal
+ * 170 s after boot and `403 step_up_required` at 330 s. The cases below exercise the same split
+ * at the current setup window by aging the session row. `withStepUp` compares `now()` against
+ * `last_twofa_at`, so the test can exercise expiry with the session still live.
  */
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -181,12 +179,11 @@ const probeVia = async (s: Sidecar, path: string, over: ProbeBody = body): Promi
 /**
  * A WINDOW THAT HAS BEEN OPEN LONGER THAN THE STEP-UP WINDOW.
  *
- * The stamp moves rather than the clock, for the reason the header gives. Six minutes: the window
- * is five, and a value just past it would make this case sensitive to how long the boot took.
+ * Age the verification beyond the mailbox setup window while keeping the launch session live.
  */
 async function ageTheSession(s: Sidecar): Promise<void> {
   await s.db.execute(
-    sql`update sessions set last_twofa_at = now() - interval '6 minutes'`,
+    sql`update sessions set last_twofa_at = now() - interval '16 minutes'`,
   );
 }
 
@@ -211,7 +208,7 @@ describe("testing a connection on the standalone door", () => {
     /* ── THE MEASUREMENT, IN-PROCESS ────────────────────────────────────────────────────────
      * This is the mutation "route the flow's probe back at the shared path" as a permanent case
      * rather than a one-off: if the window ever goes back to `POST /mailboxes/probe`, the walk it
-     * breaks is "Settings → Add mailbox" on any install open more than five minutes, and the
+     * breaks is "Settings → Add mailbox" after the setup verification expires, and the
      * person sees a refusal about two-factor authentication on a door that has no second factor.
      */
     const s = await boot();

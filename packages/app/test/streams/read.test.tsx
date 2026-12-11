@@ -327,7 +327,7 @@ describe("News is read by scrolling through it", () => {
     act(() => void fireEvent.keyDown(scroller, { key: "ArrowDown", repeat: true }));
     expect(address.read()).toBe("#/reads/m/n7");
     for (let i = 0; i < 8; i += 1) nextFrame();
-    expect(scroller.scrollTop).toBe(7 * ITEM - 14);
+    expect(scroller.scrollTop).toBe(7 * ITEM - (VIEW - ITEM) / 2);
   });
 
   it("leaves the address where it was on j or k with Ctrl, Cmd or Alt, on j at the last item and on k at the first", () => {

@@ -311,8 +311,9 @@ describe("Settings → Desktop → Sign out, read where it lands", () => {
   it("control: a sign-out the shell refused keeps them", { timeout: 30_000 }, async () => {
     fakeShell(MANAGED, { status: "signed_out", revokedAtHost: true }, "throw");
     let keys: WindowKeys = { gone: [], kept: [] };
-    await signOutFromSettings("en", () => { keys = seedWindowKeys(); }, () => text().includes(LOGOUT_REFUSED));
+    await signOutFromSettings("en", () => { keys = seedWindowKeys(); }, () => text().includes(DOOR_COPY.installSignOutFailed));
     await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
     expectKept(keys, "refused");
+    expect(text()).not.toContain(LOGOUT_REFUSED);
   });
 });

@@ -536,7 +536,7 @@ describe("quiet connection notices", () => {
   it("says our own side's states calmly, with a line and nothing to press", () => {
     const view = said(input(ladder("behind", { serviceState: "updating", asOf: ago(12) })));
     expect(screen.getByRole("status").textContent).toBe(
-      "ohmail is updating New mail arrives in a few minutes. Nothing is lost.",
+      "ohmail is updating New mail arrives in a few minutes.",
     );
     expect(screen.queryByRole("button", { name: "Open Mailboxes" })).toBeNull();
     view.again(input(ladder("behind", { serviceState: "catching_up", asOf: ago(12) })));

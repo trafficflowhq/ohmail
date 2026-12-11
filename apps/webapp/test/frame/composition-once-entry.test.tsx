@@ -222,6 +222,9 @@ describe("the mail ground's composition over the web's real entry", () => {
     const reader = within(screen.getByRole("region", { name: "Open message" }));
     await act(async () => { fireEvent.click(reader.getByRole("button", { name: "More" })); });
     await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Delete" })); });
+    const confirm = within(screen.getByRole("dialog", { name: "Move to Trash" }));
+    expect(row()).toBeTruthy();
+    await act(async () => { fireEvent.click(confirm.getByRole("button", { name: "Move" })); });
     await tick(50);
     expect(row()).toBeNull();
     expect(heldDeletes()).toHaveLength(0);

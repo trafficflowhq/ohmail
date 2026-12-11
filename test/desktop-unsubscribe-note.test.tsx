@@ -201,7 +201,7 @@ async function confirmNote(locale: Locale, fromComputer: boolean): Promise<strin
   await act(async () => { sender.click(); });
   await tick(0);
   const actions = within(el).getByRole("toolbar", { name: copy.place.panel });
-  const screenOut = within(actions).getByRole("button", { name: copy.pileScreenOut });
+  const screenOut = within(actions).getByRole("button", { name: copy.place.screenOutPlusUnsub });
   await act(async () => { screenOut.click(); });
   await tick(0);
   const confirm = within(document.body).getByRole("dialog", { name: copy.place.unsub.screened });
