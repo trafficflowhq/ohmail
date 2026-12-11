@@ -1,6 +1,6 @@
-import { sendsGoFirst, sendWaits } from "@ohmail/app-logic/doors/app-update";
+import { hasSendRelay, sendBlocksSignOut, SENDS_GO_FIRST_MS, sendsGoFirst } from "@ohmail/app-logic/doors/app-update";
 import { forgetNewNoticeChoices } from "@ohmail/app-logic/notices/browser-channels";
-import { clearAllMirrors, mirrorDbName } from "@ohmail/client-engine";
+import { clearAllMirrors, detachedSendMayWait, mirrorDbName } from "@ohmail/client-engine";
 import { auth } from "./api-client";
 import { signOutTrouble } from "./sign-out-trouble";
 import { sendsElsewhereGoFirst } from "./sends-elsewhere";
@@ -79,6 +79,7 @@ export interface SignOutResult {
   /** The server refused or was unreachable. The local half ran anyway; the caller is told. */
   serverRefused: string | null;
   replaced?: true;
+  sendWaiting?: true;
   cacheCleanup?: {
     readonly state: "pending" | "complete" | "failed";
     readonly settled: Promise<void>;
@@ -496,25 +497,37 @@ export async function signOut(
   opts: { mayProceed?: () => boolean; expectedFamily?: string; pending?: PendingSignOut | null } = {},
 ): Promise<SignOutResult | null> {
   /*
-   * A SEND THAT STILL WAITS GOES FIRST. The wipe below takes the account's outbox, and from the marker on every
-   * request is refused: a letter inside its undo window would be wiped unsent, with nothing said. So the press is
-   * held, as a restart is held for a waiting send: the send machine ends every open window and hands its sends to
-   * the server, and the sign-out goes on once it has answered (bounded: `sendsGoFirst`). Held only while a send
-   * waits here or other tabs can be asked, so every other sign-out is pending from the press with no await before
-   * it. The finisher asks nothing: its jar is already pending and holds no send machine. A send waiting in ANOTHER tab of the account is held the
-   * same way, in parallel and under the same bound (`sends-elsewhere.ts`): a tab standing for the account asks the
-   * account's other tabs at the press and waits a short while for their answers, and a tab whose send waits sends
-   * it before the wipe; that tab leaves at the post below.
+   * Give mounted send machines a bounded chance to drain before their account can be wiped.
+   * A detached page also checks the durable queue because an unmounted composer cannot report it.
+   * The finisher already owns a pending sign-out and does not start another drain.
    */
   if (opts.mayProceed === undefined) {
-    const asker = owner ?? readOwner();
+    const marked = readOwner();
+    const bound = boundApiOwner?.() ?? null;
+    const family = readSessionFamily();
+    const asker = owner ?? marked ?? bound;
     const elsewhere = asker === null ? null : sendsElsewhereGoFirst(asker);
-    if (sendWaits() || elsewhere !== null) {
-      await Promise.all([sendWaits() ? sendsGoFirst() : undefined, elsewhere]);
+    const waitsHere = sendBlocksSignOut();
+    const detached = !hasSendRelay() && asker !== null && (asker === marked || asker === bound);
+    if (waitsHere || elsewhere !== null || (detached && typeof indexedDB !== "undefined")) {
+      const deadline = performance.now() + SENDS_GO_FIRST_MS;
+      const [here, there] = await Promise.all([waitsHere ? sendsGoFirst() : true, elsewhere ?? true]);
+      const isolated = detached ? readIsolatedScope(asker, family) : undefined;
+      const diskWaits = here && there && detached && (await Promise.all(
+        [asker, ...(isolated === undefined ? [] : [isolated])].map((scope) =>
+          detachedSendMayWait(scope, Math.max(0, deadline - performance.now())),
+        ),
+      )).some(Boolean);
+      if (readOwner() !== marked || (boundApiOwner?.() ?? null) !== bound || readSessionFamily() !== family) {
+        return { cleared: false, remaining: [], inventoryComplete: false, serverRefused: null, replaced: true };
+      }
+      if (!here || !there || diskWaits || sendBlocksSignOut()) {
+        return { cleared: false, remaining: [], inventoryComplete: false, serverRefused: null, sendWaiting: true };
+      }
     }
   }
   /*
-   * PENDING FROM THE PRESS, before any await: from here every gate reads a sign-out (the edge sends a
+   * PENDING ONCE THE SEND CHECK IS CLEAR: from here every gate reads a sign-out (the edge sends a
    * new tab to the sign-in page, the manage hand-off, the sync gate, this client's verdict, a tab booting
    * from an earlier answer) and the account's other tabs leave. The serialized clear retires it once revocation and cleanup finish.
    * The finisher's jar is already pending.
@@ -787,7 +800,8 @@ async function purgeDepartedCache(ownsJar: () => boolean): Promise<boolean> {
 
 
 /** A live account with unfinished browser cleanup keeps the Account pane open. */
-export function signOutStayReason(outcome: SignOutResult): "unverified" | "blocked" | null {
+export function signOutStayReason(outcome: SignOutResult): "unverified" | "blocked" | "sendWaiting" | null {
+  if (outcome.sendWaiting) return "sendWaiting";
   const trouble = signOutTrouble(outcome);
   if (trouble === null || trouble.key === "signOutServerRefused"
     || outcome.replaced || readOwnerMarker().kind !== "account") return null;

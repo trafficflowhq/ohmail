@@ -942,5 +942,11 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
     "statements": [
       "ALTER TABLE \"rules\" ADD COLUMN \"route_updated_at\" integer;"
     ]
+  },
+  {
+    "name": "0248_storage_blocked_cap.sql",
+    "statements": [
+      "ALTER TABLE \"account_storage\" ADD COLUMN \"blocked_at_cap\" integer;"
+    ]
   }
 ] as const;

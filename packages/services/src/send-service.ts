@@ -1,6 +1,6 @@
 import type { DraftForwardSource, EmailAddress } from "@ohmail/wire";
 import { FORWARD_MAX_RAW_BYTES } from "@trafficflow/core/attachment-limits";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notExists, or, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import {
   accountSettings, accountSyncState, attachments, CERT_CODES, contacts, drafts, isSafeMailboxErrorDetail, mailboxes, messageBodies, messages, outboundSends,
@@ -11,7 +11,7 @@ import {
   createLogger, cutFileParts, HTML_TRUNCATION_MARKER, htmlWords, isMessageGone, mintMessageId, normalizeMessageId, normalizeMime,
   prepareHtmlForStorage, recordSentMessage, SendNotSubmitted, SentCopyAppendFailed, spliceFileParts, type SentCopyFilePart,
   type AppendedSent, type Logger, type NativeLocator, type OutboundAddress, type OutboundMessage,
-  type OpenSendAdapter, type RepoPort, type RoutingPort, type SendAdapter, type StorageCap,
+  type OpenSendAdapter, type RepoPort, type RoutingPort, type SendAdapter, type SentStoragePolicy,
 } from "@trafficflow/core/mail";
 import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 import type { WorkerRepo } from "@trafficflow/core/adapters/drizzle-repo";
@@ -174,7 +174,7 @@ export interface SendDeps {
    * pass writes the row on its next cycle. A host nobody read gets a loud log line per send — and
    * can never get uncapped storage.
    */
-  resolveStorageCap?: (ctx: ServiceContext) => Promise<StorageCap>;
+  resolveStorageCap?: (ctx: ServiceContext) => Promise<SentStoragePolicy>;
   /**
    * THE PLATFORM CEILING OF THE HOST SERVING THIS SEND, in raw attachment bytes — and `undefined`
    * is not a fourth spelling of `null`. A NUMBER: this host's pipeline refuses a body above it,
@@ -300,8 +300,7 @@ export function ownAttempts(attempts: number): number {
 export const SEND_COPY_OWED_PIECE_CHARS = 4 * 1024 * 1024;
 
 /**
- * A SERVER DOOR'S OWED COPY. `files`: a letter carrying files is kept too (Cloud keeps none: its
- * published promise is that attachment bytes are never written down). `endsWithAnswer`: the host
+ * A SERVER DOOR'S OWED COPY. `files`: a letter carrying files is kept in full. `endsWithAnswer`: the host
  * may be suspended once it answers, so the request's own IMAP work ends at its deadline and the
  * row is first due {@link SEND_COPY_OWED_SETTLE_MS} after it.
  */
@@ -311,7 +310,12 @@ export interface OwedCopyPolicy {
   readonly stagedFiles: boolean;
 }
 export const OWED_COPY_SELF_HOST: OwedCopyPolicy = { files: true, endsWithAnswer: false, stagedFiles: false };
-export const OWED_COPY_CLOUD: OwedCopyPolicy = { files: false, endsWithAnswer: true, stagedFiles: true };
+export const OWED_COPY_CLOUD: OwedCopyPolicy = { files: true, endsWithAnswer: true, stagedFiles: false };
+
+interface PreparedCopy {
+  dueAt: Date;
+  committed?: boolean;
+}
 
 /**
  * AN OWED COPY KEPT WITHOUT ITS FILES (mail 0183 `staged_parts`): the copy with each upload's body cut
@@ -329,6 +333,17 @@ export interface StagedCopyParts { v: 1; sha256: string; skeleton: string; parts
  * never takes the row, and deletes it once {@link SEND_COPY_OWED_HOLD_MS} has passed.
  */
 export const SEND_COPY_OWED_STAGED_NOT_DUE = new Date(Date.UTC(9999, 11, 31));
+
+/** Prepared MIME has no retry time until delivery is confirmed. */
+const SEND_COPY_AWAITING_ACCEPTANCE = SEND_COPY_OWED_STAGED_NOT_DUE;
+
+/** Cloud prepares its MIME before the SMTP answer. Only active copies are acceptance evidence. */
+function acceptedCopyPredicate() {
+  return or(
+    isNull(outboundSentCopies.filesUntil), ne(outboundSentCopies.filesUntil, SEND_COPY_AWAITING_ACCEPTANCE),
+    isNotNull(outboundSentCopies.stagedParts),
+  );
+}
 
 /** `staged_parts` read back, or null when it is not one this build wrote. */
 function stagedPartsOf(text: string): StagedCopyParts | null {
@@ -454,23 +469,17 @@ export interface StagedAttachmentSource {
   fetch(accountId: string, ids: readonly string[], now: Date): Promise<SendAttachment[]>;
 }
 
-/** The decoded attachment shape carried on the SEND REQUEST — bytes only, never persisted. */
+/** The decoded attachment bytes carried on the send request. */
 export type SendAttachment = NonNullable<OutboundMessage["attachments"]>[number];
 
 /**
- * WHAT RIDES THE SEND REQUEST BODY BEYOND THE DRAFT — and why none of it is stored. The draft row
- * is the message as composed; these parts exist only for the one delivery and are DELIBERATELY
- * not persisted (§13.2/§14): the attached files are handed straight to the transport and written
- * to no table. Absent for an ordinary send. "Not persisted" is a statement about THIS DATABASE
- * and stays exactly true: staged bytes reached this process from object storage, at rest for a
- * bounded window (24 hours at most, private bucket, swept either way) — a fact about the
- * TRANSPORT, stated in the privacy copy; from here the bytes go to the one `OutboundMessage`, and
- * no row.
+ * Delivery inputs carried alongside the saved draft. Cloud can temporarily retain
+ * the outgoing MIME, including these attachments, to recover the provider's Sent copy.
  */
 export interface SendInput {
   /**
-   * UPLOADED FILES — decoded bytes, on the request itself. Never written to any table; see
-   * `OutboundMessage`. THE PRIMARY TRANSPORT, not a legacy one — the field a future "can we drop
+   * UPLOADED FILES — decoded bytes on the request. THE PRIMARY TRANSPORT, not a legacy one — the
+   * field a future "can we drop
    * it yet" lands on. Every shipping client still emits it: the browser stages only ABOVE the
    * inline ceiling, so every send at or under 3 MB arrives here, and the desktop never stages on
    * either door. Update uptake does not bear on that and cannot be measured — no client-version
@@ -483,8 +492,8 @@ export interface SendInput {
    * second accepted shape of one thing, and the narrower: it exists for the sends the request
    * body cannot carry at all. A send may carry either or both — the lists are concatenated,
    * inline first, and the cap applies to the total. The bytes reach exactly the same place an
-   * inline attachment's do: the one `OutboundMessage`, and no table. The difference is a bounded
-   * window in a bucket on the way here, which is why the privacy copy says so.
+   * inline attachment's do, on the same `OutboundMessage`. The staged upload has a separate
+   * lifetime in object storage.
    */
   stagedAttachmentIds?: string[];
   /**
@@ -1155,7 +1164,7 @@ export interface SendWithdrawResult {
 
 /**
  * HOW a stale reservation was decided — the half of `ResolveStaleOutcome` the reconciling pass
- * counts and the client path discards. `mirror` — the account's own `messages` mirror holds the
+ * counts and the client path discards. `accepted` uses a recorded SMTP reply. `mirror` — the account's own `messages` mirror holds the
  * minted id; no dial. `probe` — the Sent folder was searched over a live connection and answered.
  * `undialable` — no dial was possible or permitted and the caller asked for a decision anyway (a
  * `disabled` mailbox, credentials gone, a give-up). `elsewhere` — the compare-and-swap matched
@@ -1165,7 +1174,7 @@ export interface SendWithdrawResult {
  * `earlier_unverified` — a Send again that offered nothing: held `unverified` again, as its earlier attempt was.
  */
 export type ResolveStaleBy =
-  | "mirror" | "probe" | "undialable" | "elsewhere" | "deferred" | "not_offered" | "earlier_unverified";
+  | "accepted" | "mirror" | "probe" | "undialable" | "elsewhere" | "deferred" | "not_offered" | "earlier_unverified";
 
 /**
  * What became of one stale reservation. `status` is `pending` only alongside `by: "deferred"`,
@@ -2107,16 +2116,41 @@ export class SendService {
        */
       const ceilingAt = deps.submissionCeilingMs === undefined ? null
         : reservation.reservedAt.getTime() + deps.submissionCeilingMs;
-      const beforeRelease = async (): Promise<void> => {
+      // Only an adapter that can file the copy itself is asked to leave it to us.
+      const callerCopy = typeof adapter.fileSentCopy === "function";
+      const carriesFiles = (msg.attachments?.length ?? 0) > 0;
+      const policy = deps.keepOwedCopy;
+      const prepareSentCopy = callerCopy && carriesFiles && typeof policy === "object" && policy.files && policy.endsWithAnswer;
+      const log = deps.log ?? defaultLog;
+      let copyPrepared = false;
+      const rememberAcceptance = (messageId: string) =>
+        this.recordSmtpAcceptance(ctx, sendId, reservation.attempt, messageId).then(
+          () => true,
+          (err: unknown) => {
+            log.warn("send_acceptance_receipt_unrecorded", { accountId: ctx.accountId, sendId, err });
+            return false;
+          },
+        );
+      const beforeRelease = async (raw?: Buffer): Promise<void> => {
         if (ceilingAt !== null && ctx.now().getTime() > ceilingAt) throw new Error("the upload ran past its ceiling");
-        if (!(await this.markComplete(ctx, sendId))) throw new Error("the reservation is no longer this attempt's");
+        if (prepareSentCopy && raw !== undefined) {
+          try {
+            copyPrepared = await withAccountTx(ctx, async (tx) => {
+              if (!(await this.markComplete(ctx, sendId, reservation.attempt, tx))) return false;
+              await this.recordOwedCopy(ctx, log, sendId, mailboxId, raw, draftId, SEND_COPY_AWAITING_ACCEPTANCE, null, tx);
+              return true;
+            }, { mailboxId });
+          } catch (err) {
+            log.warn("send_sent_copy_unrecorded", { draftId, accountId: ctx.accountId, sendId, err });
+          }
+          if (copyPrepared) return;
+        }
+        if (!(await this.markComplete(ctx, sendId, reservation.attempt))) throw new Error("the reservation is no longer this attempt's");
       };
       const stop = new AbortController();
       const ceilingTimer = ceilingAt === null ? null
         : setTimeout(() => stop.abort(), Math.max(0, ceilingAt - ctx.now().getTime()));
       (ceilingTimer as { unref?: () => void } | null)?.unref?.();
-      // Only an adapter that can file the copy itself is asked to leave it to us.
-      const callerCopy = typeof adapter.fileSentCopy === "function";
 
       /**
        * THE SUBMISSION — one promise, so the ceiling can stop waiting for it WITHOUT stopping it.
@@ -2130,7 +2164,6 @@ export class SendService {
        */
       // Stops a copy that ends with the answer (`OwedCopyPolicy.endsWithAnswer`) once it is given.
       const copyStop = new AbortController();
-      // Set by the copy once it is owed without its files: the answer names its end even when the deadline answers first.
       const keptUntil: { at?: Date } = {};
       const submitting = (async (): Promise<{ result: SendResult; copy?: Promise<SentCopyAnswer> }> => {
         let handedOff = false;
@@ -2146,7 +2179,7 @@ export class SendService {
           let unfiled: Buffer | undefined;
           const tSubmit = Date.now();
           try {
-            const res = await adapter.send(msg, { copy: callerCopy ? "caller" : "inline", beforeRelease, signal: stop.signal });
+            const res = await adapter.send(msg, { copy: callerCopy ? "caller" : "inline", beforeRelease, prepareSentCopy, signal: stop.signal });
             providerMessageId = res.providerMessageId;
             appended = res.appended;
             unfiled = res.unfiledCopy;
@@ -2160,7 +2193,15 @@ export class SendService {
               (deps.log ?? defaultLog).warn("send_sent_copy_append_failed", {
                 draftId, accountId: ctx.accountId, sendId, err: err.cause, ...copyFailureFields(err.cause, carries, null),
               });
-              const seq = await this.finalizeSent(ctx, sendId, err.providerMessageId, draftId, mailboxId, "accepted");
+              if (prepareSentCopy) await rememberAcceptance(err.providerMessageId);
+              let seq: number | null;
+              try {
+                seq = await this.finalizeSent(ctx, sendId, err.providerMessageId, draftId, mailboxId, "accepted");
+              } catch (settleError) {
+                log.error("send_accepted_not_settled", { draftId, accountId: ctx.accountId, sendId, err: settleError });
+                if (!await this.recordOwedCopy(ctx, log, sendId, mailboxId, null, draftId, ctx.now())) throw settleError;
+                seq = null;
+              }
               const reason = sentCopyRefusalOf(err.cause, carries);
               return {
                 result: {
@@ -2174,12 +2215,15 @@ export class SendService {
               // died securing or logging in, or the end of the message never left. Failed with the
               // step named, never `unverified`.
               phases.submitMs = Date.now() - tSubmit;
+              if (copyPrepared) await this.dropOwedCopy(ctx, sendId).catch((dropError: unknown) => {
+                log.warn("send_sent_copy_cleanup_failed", { accountId: ctx.accountId, sendId, err: dropError });
+              });
               throw await this.endInWindow(ctx, deps, reservation, draftId, notSubmittedRefusal(err), phases, started);
             }
             // SMTP threw after the release → the delivery is AMBIGUOUS. The row is `complete`
             // whatever the adapter did, so a later resolver looks by Message-ID. VERIFY by Sent
             // rather than assume either way; NEVER blindly resend.
-            await this.markComplete(ctx, sendId).catch(() => false);
+            await this.markComplete(ctx, sendId, reservation.attempt).catch(() => false);
             let probe: SendAdapter = adapter;
             let reopened = false;
             let inSent: boolean;
@@ -2205,7 +2249,8 @@ export class SendService {
             }
             phases.submitMs = Date.now() - tSubmit;
             if (inSent) {
-              const seq = await this.finalizeSent(ctx, sendId, mintedMessageId, draftId, mailboxId);
+              const prepared = copyPrepared ? { dueAt: ctx.now() } : undefined;
+              const seq = await this.finalizeSent(ctx, sendId, mintedMessageId, draftId, mailboxId, null, prepared);
               return { result: { status: "sent", providerMessageId: mintedMessageId, draftId, seq } };
             }
             const seq = await this.finalizeUnverified(ctx, sendId, draftId);
@@ -2213,43 +2258,85 @@ export class SendService {
           }
           phases.submitMs = Date.now() - tSubmit;
 
-          // ── 3. FINALIZE (short tx) — on the 250, before the copy ─────────────────────────
+          const carriesFiles = (msg.attachments?.length ?? 0) > 0;
+          const staged = reservation.staged;
+          const uploads = staged !== undefined && (input.attachments?.length ?? 0) === 0
+            && (reservation.forward?.parts.length ?? 0) === 0 && msg.attachments?.length === staged.ids.length
+            ? { ...staged, contents: msg.attachments.map((a) => a.content) } : null;
+          // Preserve the accepted copy before trying the wider settle transaction.
+          let kept = !prepareSentCopy && unfiled !== undefined && policy !== undefined && policy !== false
+            ? await this.keepCopy(ctx, deps, sendId, mailboxId, unfiled, draftId, carriesFiles, uploads)
+            : null;
+
           const tFinalize = Date.now();
-          let seq: number | null;
-          try {
-            seq = await this.finalizeSent(ctx, sendId, providerMessageId, draftId, mailboxId, "accepted");
-          } catch (err) {
-            // ACCEPTED, AND THE RECORD COULD NOT BE WRITTEN (the settle's tries are spent, or the
-            // database failed it another way). The row stays `pending` and `complete`, so the copy is
-            // filed all the same: the mailbox is the master, and with the letter in Sent a later
-            // verify-by-Sent settles it `sent` and a Send again finds it there. Without the copy it
-            // closed `unverified` beside an empty Sent folder, and a Send again delivered it twice.
-            (deps.log ?? defaultLog).error("send_accepted_not_settled", { draftId, accountId: ctx.accountId, sendId, err });
-            if (unfiled !== undefined) {
-              handedOff = true;
-              // The settle's error is the one thrown, whatever became of the copy.
-              await this.fileCopy(
-                ctx, deps, adapter, mailboxId, unfiled, providerMessageId, draftId, sendId, (msg.attachments?.length ?? 0) > 0, copyStop.signal,
-              ).catch(() => undefined);
+          let cloudDeadline: number | undefined;
+          let acceptanceRemembered = false;
+          let preparedCopy: PreparedCopy | undefined;
+          if (prepareSentCopy) {
+            const { deadlineMs } = this.copyTiming(deps);
+            cloudDeadline = tFinalize + deadlineMs;
+            // Keep positive SMTP evidence even if the draft settlement cannot finish.
+            acceptanceRemembered = await rememberAcceptance(providerMessageId);
+            if (!copyPrepared && unfiled !== undefined) {
+              copyPrepared = await this.recordOwedCopy(ctx, log, sendId, mailboxId, unfiled, draftId, SEND_COPY_AWAITING_ACCEPTANCE);
             }
-            throw err;
+            if (copyPrepared) {
+              preparedCopy = { dueAt: new Date(ctx.now().getTime() + deadlineMs + SEND_COPY_OWED_SETTLE_MS) };
+            }
+          }
+          let seq: number | null;
+          let recovered = false;
+          try {
+            seq = await this.finalizeSent(ctx, sendId, providerMessageId, draftId, mailboxId, "accepted", preparedCopy);
+            if (preparedCopy !== undefined) {
+              kept = { recorded: true, owed: preparedCopy.committed === true, filesUntil: undefined };
+            }
+          } catch (err) {
+            log.error("send_accepted_not_settled", { draftId, accountId: ctx.accountId, sendId, err });
+            const recoverPrepared = preparedCopy !== undefined && acceptanceRemembered;
+            if (preparedCopy !== undefined && !recoverPrepared) {
+              const { dueAt } = preparedCopy;
+              const activated = await withAccountTx(ctx, (tx) =>
+                this.activatePreparedCopy(tx, ctx, sendId, mailboxId, dueAt), { mailboxId },
+              ).catch(() => false);
+              kept = { recorded: activated, owed: activated, filesUntil: undefined };
+            } else if (kept?.recorded === false && unfiled !== undefined) {
+              kept = await this.keepCopy(ctx, deps, sendId, mailboxId, unfiled, draftId, carriesFiles, uploads);
+            }
+            const recorded = kept?.recorded || (preparedCopy === undefined && await this.recordOwedCopy(
+              ctx, log, sendId, mailboxId, null, draftId, new Date(ctx.now().getTime() + SEND_COPY_OWED_SETTLE_MS),
+            ));
+            if (!recorded) {
+              if (unfiled !== undefined) {
+                handedOff = true;
+                await this.fileCopy(
+                  ctx, deps, adapter, mailboxId, unfiled, providerMessageId, draftId, sendId, carriesFiles,
+                  copyStop.signal, kept, recoverPrepared, cloudDeadline,
+                ).catch(() => undefined);
+              }
+              throw err;
+            }
+            // The recovery pass can confirm delivery from the receipt even if filing fails.
+            recovered = true;
+            seq = null;
           }
           phases.finalizeMs = Date.now() - tFinalize;
+          keptUntil.at = kept?.filesUntil;
           const result: SendResult = { status: "sent", providerMessageId, draftId, seq, sentCopy: "filed" };
 
-          // ── 4. THE SENT COPY, filed by the caller: it owns the connection from here.
           if (unfiled !== undefined) {
+            if (!copyPrepared && seq !== null && kept?.recorded && !kept.owed) {
+              await this.dropOwedCopy(ctx, sendId).then(
+                () => { kept.recorded = false; },
+                () => { /* The copy pass can retire the receipt. */ },
+              );
+            }
             handedOff = true;
-            const carriesFiles = (msg.attachments?.length ?? 0) > 0;
-            // Only a letter whose every file is an upload: no inline file, no forwarded part.
-            const staged = reservation.staged;
-            const uploads = staged !== undefined && (input.attachments?.length ?? 0) === 0
-              && (reservation.forward?.parts.length ?? 0) === 0 && msg.attachments?.length === staged.ids.length
-              ? { ...staged, contents: msg.attachments.map((a) => a.content) } : null;
             return {
               result,
               copy: this.fileCopy(
-                ctx, deps, adapter, mailboxId, unfiled, providerMessageId, draftId, sendId, carriesFiles, copyStop.signal, uploads, keptUntil,
+                ctx, deps, adapter, mailboxId, unfiled, providerMessageId, draftId, sendId, carriesFiles,
+                copyStop.signal, kept, recovered, cloudDeadline,
               ),
             };
           }
@@ -2315,6 +2402,33 @@ export class SendService {
     return { ...SEND_COPY_TIMING, ...deps.copyTiming };
   }
 
+  private async keepCopy(
+    ctx: ServiceContext, deps: SendDeps, sendId: string, mailboxId: string,
+    raw: Buffer, draftId: string, carriesFiles: boolean,
+    uploads: { ids: readonly string[]; until: Date; contents: readonly Uint8Array[] } | null,
+  ) {
+    const policy = deps.keepOwedCopy;
+    const ends = typeof policy === "object" && policy.endsWithAnswer;
+    const dueAt = ends
+      ? new Date(ctx.now().getTime() + SEND_COPY_OWED_SETTLE_MS + this.copyTiming(deps).deadlineMs)
+      : ctx.now();
+    const whole = policy === true || (typeof policy === "object" && (policy.files || !carriesFiles));
+    const trimmed = !whole && typeof policy === "object" && policy.stagedFiles && uploads !== null
+      && uploads.until.getTime() > dueAt.getTime() + SEND_COPY_OWED_SETTLE_MS ? cutFileParts(raw, uploads.contents) : null;
+    const staged = trimmed === null || uploads === null ? null : {
+      parts: {
+        v: 1 as const, sha256: createHash("sha256").update(raw).digest("hex"), skeleton: trimmed.skeleton.toString("base64"),
+        parts: trimmed.parts.map((p, i) => ({ ticket: uploads.ids[i]!, ...p })),
+      },
+      until: uploads.until,
+    };
+    const owed = whole || staged !== null;
+    const recorded = await this.recordOwedCopy(
+      ctx, deps.log ?? defaultLog, sendId, mailboxId, whole ? raw : null, draftId, dueAt, staged,
+    );
+    return { recorded, owed: recorded && owed, filesUntil: recorded ? staged?.until : undefined };
+  }
+
   /**
    * FILE THE SENT COPY OF A DELIVERED SEND, exactly once. First on the submission's own connection;
    * a connection-class failure closes it, waits out the back-off and dials again, and every retry
@@ -2323,13 +2437,14 @@ export class SendService {
    * recorded first, and a copy the ladder gives up on is `pending` for a late pass. A policy that
    * ends with the answer abandons an APPEND still running at the deadline, and its row is first due
    * {@link SEND_COPY_OWED_SETTLE_MS} later, so the late pass never files beside it. A copy the server
-   * refuses for its size or a full mailbox ({@link sentCopyRefusalOf}) is not tried again here, and one
-   * too big is never owed. Never rejects: the message has left.
+   * refuses for its size or a full mailbox ({@link sentCopyRefusalOf}) is not tried again here.
+   * If the send still needs settling, leave its acceptance receipt for recovery.
    */
   private async fileCopy(
     ctx: ServiceContext, deps: SendDeps, lease: SendAdapter, mailboxId: string,
     raw: Buffer, messageId: string, draftId: string, sendId: string, carriesFiles: boolean, stop: AbortSignal,
-    uploads: { ids: readonly string[]; until: Date; contents: readonly Uint8Array[] } | null = null, keptUntil: { at?: Date } = {},
+    kept: { recorded: boolean; owed: boolean; filesUntil?: Date } | null, preserveReceipt = false,
+    cloudDeadline?: number,
   ): Promise<SentCopyAnswer> {
     this.filingCopies.add(sendId);
     try {
@@ -2337,34 +2452,18 @@ export class SendService {
       const log = deps.log ?? defaultLog;
       const policy = deps.keepOwedCopy;
       const ends = typeof policy === "object" && policy.endsWithAnswer;
-      // Ending with the answer, the deadline runs from before the row is written: its due time is measured from it.
-      const answeredBy = ends ? Date.now() + timing.deadlineMs : null;
-      const whole = policy === true || (typeof policy === "object" && (policy.files || !carriesFiles));
-      const dueAt = ends ? new Date(ctx.now().getTime() + timing.deadlineMs + SEND_COPY_OWED_SETTLE_MS) : ctx.now();
-      // Without its files: only while the uploads outlive the row's first try.
-      const trimmed = !whole && typeof policy === "object" && policy.stagedFiles && uploads !== null
-        && uploads.until.getTime() > dueAt.getTime() + SEND_COPY_OWED_SETTLE_MS ? cutFileParts(raw, uploads.contents) : null;
-      const staged: StagedCopyParts | null = trimmed === null || uploads === null ? null : {
-        v: 1, sha256: createHash("sha256").update(raw).digest("hex"), skeleton: trimmed.skeleton.toString("base64"),
-        parts: trimmed.parts.map((p, i) => ({ ticket: uploads.ids[i]!, ...p })),
-      };
-      // After the finalize and outside it: the window between the accept and the finalize stays as it was.
-      // After a finalize that could not be written the row is owed all the same, and a late pass drops it
-      // (`fileOwedCopy`: only a send recorded `sent`): that copy is this request's to file.
-      const owed = (whole || staged !== null) && await this.recordOwedCopy(
-        ctx, log, sendId, mailboxId, staged !== null ? null : raw, draftId, dueAt,
-        staged !== null && uploads !== null ? { parts: staged, until: uploads.until } : null,
-      );
-      const filesUntil = owed && staged !== null ? uploads?.until : undefined;
-      if (filesUntil !== undefined) keptUntil.at = filesUntil;
+      const answeredBy = cloudDeadline ?? (ends ? Date.now() + timing.deadlineMs : null);
+      const owed = kept?.owed === true;
+      const filesUntil = kept?.filesUntil;
+      const forgetReceipt = () => preserveReceipt ? Promise.resolve() : this.dropOwedCopy(ctx, sendId);
       const until = answeredBy ?? (deps.copyOutlivesAnswer === true ? null : Date.now() + timing.deadlineMs);
-      const cut = owed && ends ? until : null;
+      const cut = ends && (owed || cloudDeadline !== undefined) ? until : null;
       const owedAnswer = (attempts: number, err: unknown): SentCopyAnswer => {
-        log.warn("send_sent_copy_owed", {
+        log.warn(owed ? "send_sent_copy_owed" : "send_sent_copy_missing", {
           draftId, accountId: ctx.accountId, sendId, attempts, err, ...copyFailureFields(err, carriesFiles, raw.length),
         });
         const reason = sentCopyRefusalOf(err, carriesFiles);
-        return { state: "pending", ...(reason !== null ? { reason } : {}), ...(filesUntil !== undefined ? { until: filesUntil } : {}) };
+        return { state: owed ? "pending" : "missing", ...(reason !== null ? { reason } : {}), ...(filesUntil !== undefined ? { until: filesUntil } : {}) };
       };
       let current: SendAdapter | null = lease;
       let abandoned: SendAdapter | null = null;
@@ -2380,6 +2479,7 @@ export class SendService {
       for (;;) {
         if (current !== null) {
           try {
+            if (cut !== null && (stop.aborted || Date.now() >= cut)) throw new CopyCut();
             if (typeof current.fileSentCopy !== "function") throw new Error("this connection cannot file a Sent copy");
             const filing = current.fileSentCopy(raw, messageId, { look: current !== lease });
             const at = cut === null ? await filing : await beforeCut(filing, cut, stop);
@@ -2387,8 +2487,8 @@ export class SendService {
             current = null;
             await used.close().catch(() => { /* the connection is already broken */ });
             if (at !== null) await this.projectSentCopy(ctx, mailboxId, at, deps);
-            if (owed) {
-              await this.dropOwedCopy(ctx, sendId)
+            if (kept?.recorded) {
+              await forgetReceipt()
                 .then(() => (policy === true ? this.reclaimOwedSpace(ctx) : undefined), () => { /* the late pass looks first and finds it */ });
             }
             // Its mailbox has room: the copies it still owes go at the next pass, not at their ladder's step.
@@ -2420,8 +2520,8 @@ export class SendService {
           || (lastErr as { code?: unknown } | null)?.code === "EIMAPBOUND");
         if (!retryable || wait === undefined || (until !== null && Date.now() + wait >= until)) {
           if (owed && reason !== "too_big") return owedAnswer(attempt + 1, lastErr);
-          if (owed) {
-            await this.dropOwedCopy(ctx, sendId)
+          if (kept?.recorded) {
+            await forgetReceipt()
               .then(() => (policy === true ? this.reclaimOwedSpace(ctx) : undefined), () => { /* the late pass finds it refused */ });
           }
           log.warn("send_sent_copy_missing", {
@@ -2447,20 +2547,28 @@ export class SendService {
   }
 
   /**
-   * Record a delivered send's copy as owed; false (logged) when the store refused, and the copy is owed in
-   * memory only. A copy kept without its files (`raw` null) is one row: its skeleton rides in `staged`.
+   * Write the owed copy in the acceptance transaction when supplied. A standalone write returns false
+   * if the store refuses it. A copy kept without its files stores its skeleton in `staged`.
    */
   private async recordOwedCopy(
     ctx: ServiceContext, log: Logger, sendId: string, mailboxId: string, raw: Buffer | null, draftId: string, dueAt: Date,
     staged: { parts: StagedCopyParts; until: Date } | null = null,
+    transaction?: LedgerTx,
   ): Promise<boolean> {
     const b64 = raw === null ? "" : raw.toString("base64");
     const piece = SEND_COPY_OWED_PIECE_CHARS;
+    const preparing = dueAt === SEND_COPY_AWAITING_ACCEPTANCE;
     try {
-      await withAccountTx(ctx, async (tx) => {
+      const write = async (tx: LedgerTx): Promise<void> => {
+        // A reused reservation needs the current capture, including each of its pieces.
+        if (preparing) await this.dropPreparedCopy(tx, ctx, sendId);
         const row = (seq: number) => ({
           sendId, seq, accountId: ctx.accountId, mailboxId, rawB64: b64.slice(seq * piece, (seq + 1) * piece),
-          ...(staged === null ? { nextAttemptAt: dueAt } : {
+          ...(staged === null ? {
+            nextAttemptAt: dueAt,
+            // Both retry clocks must stay dormant, including for workers on the previous build.
+            ...(preparing ? { filesUntil: SEND_COPY_AWAITING_ACCEPTANCE } : {}),
+          } : {
             nextAttemptAt: SEND_COPY_OWED_STAGED_NOT_DUE, stagedParts: JSON.stringify(staged.parts), filesUntil: staged.until,
             filesNextAttemptAt: dueAt,
           }),
@@ -2473,11 +2581,17 @@ export class SendService {
           // scoped-by: row() as above, ctx.accountId under the same (send_id, account_id) key
           await tx.insert(outboundSentCopies).values(row(seq));
         }
-      }, { mailboxId });
+      };
+      if (transaction !== undefined) {
+        await write(transaction);
+        return true;
+      }
+      await withAccountTx(ctx, write, { mailboxId });
       // After the commit, so a drain that read none owed before it reads again (`owedCopiesRecorded`).
       this.owedRecorded.set(mailboxId, this.owedCopiesRecorded(mailboxId) + 1);
       return true;
     } catch (err) {
+      if (transaction !== undefined) throw err;
       log.warn("send_sent_copy_unrecorded", { draftId, accountId: ctx.accountId, sendId, err });
       return false;
     }
@@ -2500,6 +2614,13 @@ export class SendService {
   private async dropOwedCopy(ctx: ServiceContext, sendId: string): Promise<void> {
     await asTx(ctx).delete(outboundSentCopies)
       .where(and(eq(outboundSentCopies.sendId, sendId), eq(outboundSentCopies.accountId, ctx.accountId)));
+  }
+
+  private async dropPreparedCopy(tx: LedgerTx, ctx: ServiceContext, sendId: string): Promise<void> {
+    await tx.delete(outboundSentCopies).where(and(
+      eq(outboundSentCopies.sendId, sendId), eq(outboundSentCopies.accountId, ctx.accountId),
+      eq(outboundSentCopies.filesUntil, SEND_COPY_AWAITING_ACCEPTANCE), isNull(outboundSentCopies.stagedParts),
+    ));
   }
 
   /**
@@ -2614,8 +2735,8 @@ export class SendService {
   }
 
   /**
-   * FILE ONE OWED COPY — the step every late pass runs per row. Filed only for a send recorded
-   * `sent` under this account (otherwise the row is dropped, with no dial), looking in Sent first,
+   * FILE ONE OWED COPY. The receipt can settle a pending send before its copy is filed.
+   * Only a confirmed send under this account is filed, looking in Sent first,
    * and the row deleted only once the copy is there. `connect` is asked only when a copy is to be
    * filed. A refusal is returned uncharged ({@link chargeOwedCopy}). A copy this process is still
    * filing is `skipped`. A copy kept without its files ({@link StagedCopyParts}) is filed only with
@@ -2632,21 +2753,30 @@ export class SendService {
     if (this.filingCopies.has(row.sendId)) return { step: "skipped" };
     this.filingCopies.add(row.sendId);
     try {
-      const [send] = await db.select({ status: outboundSends.status, providerMessageId: outboundSends.providerMessageId })
-        .from(outboundSends)
+      const [send] = await db.select().from(outboundSends)
         .where(and(eq(outboundSends.id, row.sendId), eq(outboundSends.accountId, ctx.accountId))).limit(1);
-      // A Sent copy is what verify-by-Sent reads as delivered: only a send recorded `sent` gets one.
-      if (send?.status !== "sent" || !send.providerMessageId) {
+      let messageId = send?.status === "sent" ? send.providerMessageId : null;
+      const [head] = await db.select({ stagedParts: outboundSentCopies.stagedParts, filesUntil: outboundSentCopies.filesUntil })
+        .from(outboundSentCopies)
+        .where(and(
+          eq(outboundSentCopies.sendId, row.sendId), eq(outboundSentCopies.accountId, ctx.accountId),
+          eq(outboundSentCopies.mailboxId, row.mailboxId), eq(outboundSentCopies.seq, 0),
+        )).limit(1);
+      if (!head || (head.stagedParts === null
+        && head.filesUntil?.getTime() === SEND_COPY_AWAITING_ACCEPTANCE.getTime())) return { step: "skipped" };
+      if (send && send.sentAt === null && send.resolvedBy === null
+        && (send.status === "pending" || send.status === "unverified") && send.offerState === "complete") {
+        if (this.liveAttempts.has(send.id) || (send.status === "pending"
+          && ctx.now().getTime() - send.createdAt.getTime() < SEND_STALE_AFTER_MS)) return { step: "skipped" };
+        const outcome = await this.settleSent(ctx, send, row.mailboxId, "accepted");
+        if (outcome.status === "pending") return { step: "skipped" };
+        messageId = outcome.providerMessageId;
+      }
+      if (!messageId) {
         await this.dropOwedCopy(ctx, row.sendId);
         log.warn("send_sent_copy_owed_dropped", { accountId: ctx.accountId, sendId: row.sendId, status: send?.status ?? null });
         return { step: "dropped" };
       }
-      const [head] = await db.select({ stagedParts: outboundSentCopies.stagedParts, filesUntil: outboundSentCopies.filesUntil })
-        .from(outboundSentCopies)
-        .where(and(
-          eq(outboundSentCopies.sendId, row.sendId), eq(outboundSentCopies.accountId, ctx.accountId), eq(outboundSentCopies.seq, 0),
-        )).limit(1);
-      if (!head) return { step: "skipped" };
       let raw: Buffer | null = null;
       let gone: "files_expired" | "files_changed" | "no_bytes" | null = null;
       if (head.stagedParts !== null) {
@@ -2677,7 +2807,7 @@ export class SendService {
       }
       try {
         if (typeof adapter.fileSentCopy !== "function") throw new Error("this connection cannot file a Sent copy");
-        const at = await adapter.fileSentCopy(raw, send.providerMessageId, { look: true });
+        const at = await adapter.fileSentCopy(raw, messageId, { look: true });
         if (at !== null) await this.projectSentCopy(ctx, row.mailboxId, at, deps);
         await this.dropOwedCopy(ctx, row.sendId);
         log.info("send_sent_copy_filed_late", { accountId: ctx.accountId, sendId: row.sendId, attempts: ownAttempts(row.attempts) });
@@ -2828,7 +2958,7 @@ export class SendService {
 
     // STAGED: PULL THE BYTES FROM OBJECT STORAGE onto the outgoing message — outside the
     // reservation tx (network), BEFORE `send`, where the forward's IMAP stream runs and for the
-    // same reasons: the files must be on the one `OutboundMessage`, never persisted. A failure is
+    // same reasons: the files must be on the one `OutboundMessage`. A failure is
     // NOT swallowed: `fetch` throws when an object is gone or bigger than its ticket declared,
     // ending the send as a DEFINITE non-delivery (`finalizeFailed`) — nothing has been offered to
     // any server. This used to read "the user retries under the same key", which is how a
@@ -2853,8 +2983,8 @@ export class SendService {
     // ── FORWARD: STREAM THE ORIGINAL'S ATTACHMENTS, then send them with the message ──────────
     //
     // Done here, outside the reservation tx (it is IMAP network) and BEFORE `send`, so the
-    // forwarded files are on the one `OutboundMessage` that goes out and is appended to Sent —
-    // never persisted. A fetch failure is not swallowed: a forward that silently dropped the
+    // forwarded files are on the one `OutboundMessage` that goes out and is appended to Sent.
+    // A fetch failure is not swallowed: a forward that silently dropped the
     // original's files would be a wrong send, so it fails the whole send — definitively, and
     // recorded as such by the window's handler. Bounded by count and total bytes against a
     // serverless OOM.
@@ -2903,11 +3033,11 @@ export class SendService {
       const resolve = deps.resolveStorageCap ?? (async () => {
         throw new ServiceError("server_error", 500, "no storage-cap policy is configured for this host");
       });
-      const storageCap = await resolve(ctx);
+      const policy = await resolve(ctx);
       await recordSentMessage(appended, {
         accountId: ctx.accountId,
         mailboxId,
-        storageCap,
+        ...(typeof policy === "object" ? policy : { storageCap: policy }),
         log: deps.log ?? defaultLog,
         // The read phase runs on the request's own handle, outside a transaction — the same shape
         // the worker's plan phase has.
@@ -3454,12 +3584,8 @@ export class SendService {
         ...(fwdBody ?? replyBody ?? { text, ...(html ? { html } : {}) }),
         messageId: mintedMessageId,
         ...(inReplyTo && threadHeadersFit(input.calendar, inReplyTo, references) ? { inReplyTo, references } : {}),
-        // ── ATTACHMENTS RIDE THE REQUEST, NOT THE ROW ──────────────────────────────────────
-        //
-        // The bytes are the send request's, decoded by the route. They go onto the `OutboundMessage`
-        // and no further: `outboundToMail` builds the multipart AND the Sent-folder append from this
-        // one object, so both copies carry the files and neither this transaction nor any other
-        // writes a byte of them to disk. Empty ⇒ omitted, so a plain send is unchanged.
+        // Attachments arrive on the request. The same outbound message supplies the
+        // SMTP submission and the Sent copy, and the draft reservation holds no file bytes.
         ...(input.attachments && input.attachments.length ? { attachments: input.attachments } : {}),
         ...(input.calendar ? { calendar: { method: input.calendar.method, text: input.calendar.text } } : {}),
       };
@@ -3667,6 +3793,9 @@ export class SendService {
       })
       .where(and(eq(outboundSends.id, existing.id), eq(outboundSends.accountId, ctx.accountId), eq(outboundSends.status, "failed")))
       .returning({ attempts: outboundSends.attempts });
+    if (swapped && existing.offerState === "complete") {
+      await this.dropPreparedCopy(tx, ctx, existing.id);
+    }
     return swapped?.attempts ?? null;
   }
 
@@ -3918,14 +4047,25 @@ export class SendService {
    * Commit `complete` before the end-of-data mark may leave: a compare-and-swap on `pending` +
    * `uploading`. False means a resolver decided the row first, and the mark must not be released.
    */
-  private async markComplete(ctx: ServiceContext, sendId: string): Promise<boolean> {
-    const won = await asTx(ctx).update(outboundSends).set({ offerState: "complete" })
+  private async markComplete(ctx: ServiceContext, sendId: string, attempt: number, db: Tx = asTx(ctx)): Promise<boolean> {
+    const won = await db.update(outboundSends).set({ offerState: "complete" })
       .where(and(
         eq(outboundSends.id, sendId), eq(outboundSends.accountId, ctx.accountId),
-        eq(outboundSends.status, "pending"), eq(outboundSends.offerState, "uploading"),
+        eq(outboundSends.status, "pending"), eq(outboundSends.offerState, "uploading"), eq(outboundSends.attempts, attempt),
       ))
       .returning({ id: outboundSends.id });
     return won.length > 0;
+  }
+
+  /** Commit SMTP's positive reply independently of the draft settlement. */
+  private async recordSmtpAcceptance(ctx: ServiceContext, sendId: string, attempt: number, providerMessageId: string): Promise<void> {
+    await asTx(ctx).update(outboundSends).set({ offerState: "accepted", providerMessageId })
+      .where(and(
+        eq(outboundSends.id, sendId), eq(outboundSends.accountId, ctx.accountId), eq(outboundSends.attempts, attempt),
+        or(eq(outboundSends.status, "pending"), and(
+          eq(outboundSends.status, "unverified"), eq(outboundSends.offerState, "complete"), isNull(outboundSends.resolvedBy),
+        )),
+      ));
   }
 
   /**
@@ -4040,6 +4180,9 @@ export class SendService {
     if (this.liveAttempts.has(row.id)) {
       return { status: "pending", providerMessageId: null, draftId: draftOfOpenAttempt(row), seq: null, by: "deferred" };
     }
+    if (row.offerState === "accepted" && row.providerMessageId !== null) {
+      return this.settleSent(ctx, row, mailboxId, "accepted");
+    }
     // 0. THE UNOFFERED ARM (mail 0162), no dial: an attempt that never committed its offer sent
     // nothing, so the row is forgotten and the person's own press, replayed under its key, sends it.
     // A scheduled draft and a staged press keep the arms below, or end `failed` from `uploading`.
@@ -4047,6 +4190,9 @@ export class SendService {
     if (SENT_NOTHING.has(row.offerState)) {
       const forgotten = await this.forgetUnoffered(ctx, row);
       if (forgotten !== null) return forgotten;
+    }
+    if (row.offerState === "complete" && await this.hasAcceptedCopy(ctx, row.id, mailboxId)) {
+      return this.settleSent(ctx, row, mailboxId, "accepted");
     }
     // 1. The mirror arm. Account-scoped like every read in this service. NORMALIZED, and this is
     // the whole arm: `mintedMessageId` is `<uuid@domain>` WITH angle brackets (`mintMessageId`),
@@ -4125,7 +4271,17 @@ export class SendService {
     row: typeof outboundSends.$inferSelect,
     mailboxId: string,
     openAdapter: OpenSendAdapter | null,
-  ): Promise<{ status: "sent" | "unverified"; by: "mirror" | "probe" | "none" | "elsewhere"; seq: number | null }> {
+  ): Promise<{ status: "sent" | "unverified"; by: "accepted" | "mirror" | "probe" | "none" | "elsewhere"; seq: number | null }> {
+    if (row.offerState === "accepted" && row.providerMessageId !== null) {
+      const outcome = await this.settleSent(ctx, row, mailboxId, "accepted");
+      return outcome.status === "sent"
+        ? { status: "sent", by: "accepted", seq: outcome.seq }
+        : { status: "unverified", by: "elsewhere", seq: null };
+    }
+    if (row.offerState === "complete" && row.sentAt === null && await this.hasAcceptedCopy(ctx, row.id, mailboxId)) {
+      const outcome = await this.settleSent(ctx, row, mailboxId, "accepted");
+      return { status: outcome.status === "sent" ? "sent" : "unverified", by: "elsewhere", seq: outcome.seq };
+    }
     const mintedKey = normalizeMessageId(row.mintedMessageId);
     const mirrored = mintedKey === null ? [] : await ctx.db.select({ id: messages.id })
       .from(messages)
@@ -4171,6 +4327,9 @@ export class SendService {
         ))
         .returning({ id: outboundSends.id });
       if (won.length === 0) return null;
+      if (erasedAt == null && row.offerState === "complete") {
+        await this.activatePreparedCopy(tx, ctx, row.id, mailboxId, now);
+      }
       await tx.update(drafts).set({ status: "sent", replyAlternate: null, sendAt: null, sendKey: null, updatedAt: now })
         .where(and(
           eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId), eq(drafts.status, "unverified"),
@@ -4186,6 +4345,15 @@ export class SendService {
     return seq === null ? null : Number(seq);
   }
 
+  private async hasAcceptedCopy(ctx: ServiceContext, sendId: string, mailboxId: string): Promise<boolean> {
+    const [copy] = await asTx(ctx).select({ sendId: outboundSentCopies.sendId }).from(outboundSentCopies)
+      .where(and(
+        eq(outboundSentCopies.sendId, sendId), eq(outboundSentCopies.accountId, ctx.accountId),
+        eq(outboundSentCopies.mailboxId, mailboxId), eq(outboundSentCopies.seq, 0), acceptedCopyPredicate(),
+      )).limit(1);
+    return copy !== undefined;
+  }
+
   /** `finalizeSent`, plus the CAS-loser re-read. See {@link SendService.resolveStale}. */
   private async settleSent(
     ctx: ServiceContext, row: typeof outboundSends.$inferSelect, mailboxId: string,
@@ -4199,9 +4367,13 @@ export class SendService {
     // leaving it untagged would let the reconciling pass apply its give-up to a row whose probe
     // had already spoken.
     try {
-      const seq = await this.finalizeSent(ctx, row.id, row.mintedMessageId, draftOfOpenAttempt(row), mailboxId);
+      const accepted = by === "accepted";
+      const providerMessageId = accepted ? row.providerMessageId ?? row.mintedMessageId : row.mintedMessageId;
+      const preparedCopy = accepted || row.offerState === "complete" ? { dueAt: ctx.now() } : undefined;
+      const seq = await this.finalizeSent(ctx, row.id, providerMessageId, draftOfOpenAttempt(row), mailboxId,
+        accepted ? "accepted" : null, preparedCopy);
       if (seq === null) return await this.answerWinner(ctx, row);
-      return { status: "sent", providerMessageId: row.mintedMessageId, draftId: draftOfOpenAttempt(row), seq, by };
+      return { status: "sent", providerMessageId, draftId: draftOfOpenAttempt(row), seq, by };
     } catch (err) {
       throw new SettleFailed("sent", err);
     }
@@ -4267,14 +4439,14 @@ export class SendService {
   private async finalizeSent(
     ctx: ServiceContext, sendId: string, providerMessageId: string, draftId: string, mailboxId: string,
     evidence: "accepted" | "sent_folder" | null = null,
+    preparedCopy?: PreparedCopy,
   ): Promise<number | null> {
     const now = ctx.now();
     const accepted = evidence === "accepted";
-    const seq = await settling(ctx, sendId, () => asTx(ctx).transaction(async (tx) => {
+    const result = await settling(ctx, sendId, () => asTx(ctx).transaction(async (tx) => {
       /* The account's erasure stamp, FIRST — the fence's lock order against `deleteAccount` — and
-         then the draft row (`settleLocks`). The stamp is read, never thrown on: a message already
-         delivered must still finalize `sent`, and all it decides is whether this send may teach the
-         address book (the contacts write below). */
+         then the draft row (`settleLocks`). An accepted send still finalizes after erasure. The
+         stamp prevents retaining its copy or learning its recipients again. */
       const { erasedAt, status, bcc } = await settleLocks(tx, ctx, draftId);
       const draftMatchesAttempt = status === "sending" || (accepted && status === "unverified");
       const sentBcc = erasedAt == null && draftMatchesAttempt && bcc.length > 0
@@ -4285,7 +4457,7 @@ export class SendService {
       const pending = eq(outboundSends.status, "pending");
       const canSettle = accepted ? or(pending, and(
         eq(outboundSends.status, "unverified"),
-        eq(outboundSends.offerState, "complete"),
+        inArray(outboundSends.offerState, ["complete", "accepted"]),
         isNull(outboundSends.resolvedBy),
       )) : pending;
       // scoped-by: sendId names the reservation this request minted; the status predicate makes the CAS single-winner
@@ -4300,6 +4472,8 @@ export class SendService {
       // run: the draft belongs to whoever won, and a `recordChange` here would publish a `draft`
       // update announcing a state this call did not write.
       if (!won) return null;
+      const keptCopy = preparedCopy !== undefined && erasedAt == null && status !== undefined
+        && await this.activatePreparedCopy(tx, ctx, sendId, mailboxId, preparedCopy.dueAt);
       // `sendAt`/`sendKey` cleared IN THE SAME transaction that records the terminal outcome
       // (mail 0077): they are the scheduled-send recovery predicate, and an appointment that
       // outlived its delivery would be re-claimed by the sweep and replayed forever. A manual
@@ -4340,9 +4514,35 @@ export class SendService {
         select ${mailboxes.id} from ${mailboxes} where ${mailboxes.id} = ${mailboxId}
         ${dialect(ctx.db).lockClause({ mode: "update", skipLocked: true })}
       )`);
-      return publishSentReaderChanges(tx, ctx.accountId, draftId, sentBcc?.mailboxId, won.mintedMessageId);
+      const seq = await publishSentReaderChanges(tx, ctx.accountId, draftId, sentBcc?.mailboxId, won.mintedMessageId);
+      return { seq, keptCopy };
     }));
-    return seq === null ? null : Number(seq);
+    if (preparedCopy !== undefined && result?.keptCopy) {
+      preparedCopy.committed = true;
+      this.owedRecorded.set(mailboxId, this.owedCopiesRecorded(mailboxId) + 1);
+    }
+    return result === null ? null : Number(result.seq);
+  }
+
+  /** A copy-store failure must leave the confirmed delivery recorded. */
+  private async activatePreparedCopy(tx: LedgerTx, ctx: ServiceContext, sendId: string, mailboxId: string, dueAt: Date): Promise<boolean> {
+    try {
+      return await tx.transaction(async (savepoint) => {
+        // Mailbox erasure removes the reservation and cascades to the copy.
+        const [mailbox] = await savepoint.select({ erasedAt: mailboxes.erasedAt }).from(mailboxes)
+          .where(and(eq(mailboxes.id, mailboxId), eq(mailboxes.accountId, ctx.accountId))).limit(1);
+        if (mailbox?.erasedAt !== null) return false;
+        const pieces = await savepoint.update(outboundSentCopies).set({ nextAttemptAt: dueAt, filesUntil: null })
+          .where(and(
+            eq(outboundSentCopies.sendId, sendId), eq(outboundSentCopies.accountId, ctx.accountId),
+            eq(outboundSentCopies.filesUntil, SEND_COPY_AWAITING_ACCEPTANCE), isNull(outboundSentCopies.stagedParts),
+          )).returning({ seq: outboundSentCopies.seq });
+        return pieces.some(({ seq }) => seq === 0);
+      });
+    } catch (err) {
+      defaultLog.warn("send_sent_copy_unrecorded", { accountId: ctx.accountId, sendId, err });
+      return false;
+    }
   }
 
   /**
@@ -4393,7 +4593,7 @@ export class SendService {
       const won = await tx.update(outboundSends)
         .set({ status: "failed", retryUntil: offer?.until ?? null, retryRefusal: offer?.refusal ?? finalCode })
         .where(and(
-          eq(outboundSends.id, sendId), eq(outboundSends.status, "pending"),
+          eq(outboundSends.id, sendId), eq(outboundSends.status, "pending"), ne(outboundSends.offerState, "accepted"),
           ...(onlyFrom === null ? [] : [eq(outboundSends.offerState, onlyFrom)]),
         ))
         .returning({ id: outboundSends.id });
@@ -4457,7 +4657,12 @@ export class SendService {
       const won = await tx.update(outboundSends).set({ status: "unverified" })
         .where(and(
           eq(outboundSends.id, sendId), eq(outboundSends.accountId, ctx.accountId), eq(outboundSends.status, "pending"),
+          ne(outboundSends.offerState, "accepted"),
           ...(onlyFrom === null ? [] : [eq(outboundSends.offerState, onlyFrom)]),
+          notExists(tx.select({ id: outboundSentCopies.sendId }).from(outboundSentCopies).where(and(
+            eq(outboundSentCopies.sendId, sendId), eq(outboundSentCopies.accountId, ctx.accountId), eq(outboundSentCopies.seq, 0),
+            acceptedCopyPredicate(),
+          ))),
         ))
         .returning({ id: outboundSends.id });
       // THE SHARPEST OF THE THREE. Without this predicate a reconciling pass that probed while a

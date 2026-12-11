@@ -68,8 +68,8 @@ export const gapLettersOverApi: GapLettersWire = (id, answer) => mailboxApi.answ
 export const webRecover = (how: "signIn" | "reload"): void => window.location.assign(how === "signIn" ? "/login" : "/mailbox");
 
 const signOutHere = async (): Promise<void> => {
-  await signOutAndSettle(readOwner() ?? undefined);
-  window.location.assign("/");
+  const result = await signOutAndSettle(readOwner() ?? undefined);
+  if (!result.sendWaiting) window.location.assign("/");
 };
 
 /** Keep the account whose mounted wire General is using, even if the browser marker has moved. */

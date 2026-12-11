@@ -49,6 +49,7 @@ export interface DesktopFacts {
 
 /** What the window has to hand in: its calls over the pipe, the entries it imports, its shell's verbs. */
 export interface DesktopSupplies {
+  readonly setup?: HostContract["setup"];
   /** No caller today: the window signs out in its own Settings pane. `none` until the first caller arrives. */
   readonly signOut: HostSession["signOut"];
   readonly search?: HostContract["capabilities"]["searchBy"];
@@ -104,6 +105,7 @@ export function desktopHost(engine: Engine, facts: DesktopFacts, has: DesktopSup
       : facts.subscriptionPage ? "linkOut" : CANNOT.prices;
   return {
     engine,
+    setup: has.setup ?? NONE,
     session: {
       resolve: NONE,
       confirmed: NONE,

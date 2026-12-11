@@ -489,6 +489,26 @@ export const SCREENER_WAITING_TYPE = "screener_waiting";
 export const SCREENER_WAITING_PAGE_ID = "page" satisfies ScreenerWaitingPageDTO["id"];
 
 export const OUTBOX_TYPE = "outbox_entry";
+
+/** A mail send that still needs its local outbox entry after sign-out or a reload. */
+export function isPendingOutboxSend(row: unknown): boolean {
+  const entry = row as {
+    mutation?: { kind?: string };
+    confirmed?: boolean;
+    withdrawn?: boolean;
+    withdrawOwed?: boolean;
+    wired?: boolean;
+  } | null | undefined;
+  return entry?.mutation?.kind === "mail_send" && entry.confirmed !== true
+    && (entry.withdrawn !== true || (entry.withdrawOwed === true && entry.wired === true));
+}
+
+/** The save before Send could not vouch for the message, so its picked files are still draft material. */
+export function isSendSaveRefusal(code: string | null | undefined): boolean {
+  return code === "validation_failed" || code === "from_mailbox_unconfirmed"
+    || code === "bcc_unsupported" || code === "draft_unsaved";
+}
+
 export const OUTBOX_ABANDONED_TYPE = "outbox_abandoned";
 export const CALENDAR_OUTBOX_TYPE = "calendar_outbox";
 export const CALENDAR_SETTLEMENT_TYPE = "calendar_settlement";

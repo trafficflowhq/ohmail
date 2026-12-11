@@ -162,9 +162,10 @@ describe("each line, through the loaded settings or the built program", () => {
     expect(managedDeps(bare).refundObligations).toBeUndefined();
   });
 
-  it("owedCopy: kept with its files on a self-hosted server; without them on the managed service", () => {
+  it("owedCopy: both servers keep attachments with the copy, and the managed copy has a request deadline", () => {
     expect(plain().services.sendKeepOwedCopy).toEqual(OWED_COPY_SELF_HOST);
     expect(managed().services.sendKeepOwedCopy).toEqual(OWED_COPY_CLOUD);
+    expect(OWED_COPY_CLOUD).toMatchObject({ files: true, endsWithAnswer: true });
   });
 
   it("staffDoor: the alert pass on the server's own handle, or everything cross-account on the blind role", () => {

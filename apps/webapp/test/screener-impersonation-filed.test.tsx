@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { AutoFiledItemWire, EngineMessage } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
 import {
   OhmailEngine, MemoryMirrorStore, type SyncChange,
@@ -10,39 +10,38 @@ import { impersonationSeenKey } from "@ohmail/app-logic/screener/impersonation-f
 import { setStorageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { act, installShellEnv, mailbox, mountShell, teardownShellEnv, tick } from "./fixtures/live-walk-shell.js";
 
-/**
- * "N LETTERS THAT CLAIMED TO BE A COMPANY WENT TO SPAM" — the Screener's one quiet line (owner,
- * 2026-11-09). The organizer files such a letter on its own; the person sees it here, with each
- * letter's reason and Put back, and the quiet line marks itself seen on this device until the next filing. A
- * filing for any other reason is not this line's, and a door that cannot say draws nothing.
- */
-
-const NOW = new Date("2026-11-09T12:00:00.000Z");
+const NOW = new Date(Date.UTC(2026, 10, 9, 12));
+const earlier = (hours: number) => new Date(NOW.getTime() - hours * 60 * 60 * 1000).toISOString();
 let seq = 0;
 
 function held(id: string, from: string, folder: EngineMessage["folder"] = "ohmail/Screener"): EngineMessage {
   return {
     id, accountId: "acct_live_1", mailboxId: "mb_1", threadId: null, messageIdHeader: null,
     subject: `Subject ${id}`, from: { name: null, address: from }, to: [], cc: [],
-    date: "2026-11-09T09:00:00.000Z", folder, snippet: `snippet ${id}`, unread: true,
+    date: earlier(3), folder, snippet: `snippet ${id}`, unread: true,
     hasAttachments: false, attachmentCount: 0,
     sensitivity: { sensitive: false, category: null, no_ai: false, no_forward: false, no_kb: false, priority: false },
-    triage: null, labels: [], remoteContent: "none", updatedAt: "2026-11-09T09:00:00.000Z",
+    triage: null, labels: [], remoteContent: "none", updatedAt: earlier(3),
   };
 }
 
 const PHISH: AutoFiledItemWire = {
   messageId: "p1", from: "billing@hosting-renewals.example", subject: "Erinnerung: Zahlungsinformationen",
-  to: "ohmail/Quarantine", filedAt: "2026-11-09T11:00:00.000Z", why: "impersonation", brand: "Metanet",
+  to: "ohmail/Quarantine", filedAt: earlier(1), why: "impersonation", brand: "Metanet",
 };
 const ACT: AutoFiledItemWire = {
   messageId: "a1", from: "deals@shop.example", subject: "Sale", to: "ohmail/Quarantine",
-  filedAt: "2026-11-09T11:30:00.000Z", why: null, brand: null,
+  filedAt: earlier(0.5), why: null, brand: null,
 };
 const LATER_PHISH: AutoFiledItemWire = {
   messageId: "p2", from: "accounts@hostwerk-billing.example", subject: "Later filing", to: "ohmail/Quarantine",
-  filedAt: "2026-11-09T11:30:00.000Z", why: "impersonation", brand: "Hostwerk",
+  filedAt: earlier(0.5), why: "impersonation", brand: "Hostwerk",
 };
+
+const seenPhish = JSON.stringify({
+  through: "",
+  letters: { [PHISH.messageId]: Date.parse(PHISH.filedAt) + 24 * 60 * 60 * 1000 },
+});
 
 let filed: AutoFiledItemWire[] = [];
 let undone: Array<readonly string[]> = [];
@@ -119,6 +118,7 @@ async function flush(): Promise<void> {
 }
 
 async function mount(engine: OhmailEngine, scope = ACCOUNT): Promise<void> {
+  vi.setSystemTime(NOW);
   setStorageOwner(scope);
   window.location.hash = "#/screener";
   host = await mountShell([mailbox({
@@ -136,12 +136,13 @@ async function remount(engine: OhmailEngine, scope = ACCOUNT) {
   await mount(engine, scope);
 }
 
-const TITLE = "1 letter that claimed to be a company went to Spam";
+const TITLE = "1 letter in Spam poses as a company.";
 const lead = () => within(host).queryByRole("button", {
-  name: /letters? that claimed to be a company went to Spam/,
+  name: /letters? in Spam poses? as/,
 });
 const button = (name: string) => within(host).getByRole("button", { name });
-const review = () => within(document.body).getByRole("dialog", { name: TITLE });
+const REVIEW_TITLE = TITLE.slice(0, -1);
+const review = () => within(document.body).getByRole("dialog", { name: REVIEW_TITLE });
 
 const press = async (el: HTMLElement): Promise<void> => {
   await act(async () => { el.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
@@ -151,7 +152,7 @@ const press = async (el: HTMLElement): Promise<void> => {
 describe("the Screener's line for letters filed to Spam for claiming a company", () => {
   it("shows each new impersonation filing with its reason and Put back", async () => {
     await remount(await engineWith(true));
-    expect(lead()?.textContent).toBe("1 letter that claimed to be a company went to Spam");
+    expect(lead()?.textContent).toBe(TITLE);
     expect(lead()?.parentElement?.textContent ?? "").not.toContain("deals@shop.example");
     await press(button(TITLE));
     const text = review().textContent ?? "";
@@ -167,7 +168,7 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     filed = [PHISH, LATER_PHISH, ACT];
     localStorage.setItem(impersonationSeenKey(ACCOUNT), PHISH.filedAt);
     await remount(await engineWith(true));
-    expect(lead()?.textContent).toBe("1 letter that claimed to be a company went to Spam");
+    expect(lead()?.textContent).toBe(TITLE);
     await press(button(TITLE));
     // The review's own title carries the line's count: the batch, not every claimed letter still in Spam.
     const text = review().textContent ?? "";
@@ -183,7 +184,7 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     await press(button(TITLE));
     await press(within(review()).getByRole("button", { name: /billing@hosting-renewals\.example/ }));
     await tick(50);
-    expect(within(document.body).queryByRole("dialog", { name: TITLE }), "the review stayed over the letter").toBeNull();
+    expect(within(document.body).queryByRole("dialog", { name: REVIEW_TITLE }), "the review stayed over the letter").toBeNull();
     expect(window.location.hash).toBe("#/screener/spam");
     expect(host.querySelector('.oh-row[data-open]')?.textContent ?? "", "the letter's sender is not open").toContain(
       "hosting-renewals.example",
@@ -192,14 +193,14 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
 
   it("marks the reviewed batch on this device until a newer filing", async () => {
     const engine = await engineWith(true);
-    await mount(engine);
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    await mount(engine);
     await tick(5000);
     expect(lead(), "a hidden Screener lost the filing line").not.toBeNull();
     expect(localStorage.getItem(impersonationSeenKey(ACCOUNT))).toBeNull();
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
     await press(button(TITLE));
-    expect(localStorage.getItem(impersonationSeenKey(ACCOUNT))).toBe(PHISH.filedAt);
+    expect(localStorage.getItem(impersonationSeenKey(ACCOUNT))).toBe(seenPhish);
     await press(within(review()).getByRole("button", { name: "Hide" }));
     expect(lead(), "closing the seen review left its line behind").toBeNull();
     const manual = held("manual", "manual@elsewhere.invalid", "ohmail/Quarantine");
@@ -218,9 +219,21 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     expect(spam.getByRole("option", { name: /Subject manual/ }).textContent).not.toContain("Auto-detected");
     await remount(engine);
     expect(lead(), "the same letters returned after the next visit").toBeNull();
-    filed = [...filed, { ...PHISH, messageId: "p2", filedAt: "2026-11-09T11:45:00.000Z" }];
+    filed = [...filed, { ...PHISH, messageId: "p2", filedAt: earlier(0.25) }];
     await remount(engine);
-    expect(lead()?.textContent).toBe("1 letter that claimed to be a company went to Spam");
+    expect(lead()?.textContent).toBe(TITLE);
+    const go = async (hash: string) => {
+      await act(async () => {
+        window.location.hash = hash;
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await tick(300);
+    };
+    await go("#/ohbox");
+    expect(host.querySelector("[data-screener-list]")).toBeNull();
+    await go("#/screener");
+    expect(host.querySelector("[data-screener-list]")).not.toBeNull();
+    expect(lead()).toBeNull();
   });
 
   it("a letter the organizer files while the Screener is open shows in the line and Review at once", async () => {
@@ -231,7 +244,7 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     filed = [PHISH, ACT];
     incoming = [created(held("p1", PHISH.from!, "ohmail/Quarantine"))];
     await pull(engine);
-    expect(lead()?.textContent).toBe("1 letter that claimed to be a company went to Spam");
+    expect(lead()?.textContent).toBe(TITLE);
     await press(button(TITLE));
     expect(review().textContent ?? "").toContain("billing@hosting-renewals.example");
     expect(review().textContent ?? "").toContain("Erinnerung: Zahlungsinformationen");
@@ -251,7 +264,7 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     filed = [LATER_PHISH, ACT];
     incoming = [created(held("p2", LATER_PHISH.from!, "ohmail/Quarantine"))];
     await pull(engine);
-    expect(lead()?.textContent).toBe("1 letter that claimed to be a company went to Spam");
+    expect(lead()?.textContent).toBe(TITLE);
   });
 
   it("asks again only when Spam's letters change, and once for filings landing during a read", async () => {
@@ -274,7 +287,7 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     await act(async () => { open(); });
     await flush();
     expect(reads, "the filings during the read were not asked about after it").toBe(first + 2);
-    expect(lead()?.textContent).toBe("1 letter that claimed to be a company went to Spam");
+    expect(lead()?.textContent).toBe(TITLE);
   });
 
   it("a door that cannot say draws nothing", async () => {
@@ -293,14 +306,16 @@ describe("the Screener's line for letters filed to Spam for claiming a company",
     const A = "mailbox-aaaa1111";
     const B = "mailbox-bbbb2222";
     try {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
       await mount(await engineWith(true), A);
       setStorageOwner(B);
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
       await press(button(TITLE));
-      expect(localStorage.getItem(impersonationSeenKey(A)), "the mark was not kept for its own mount").toBe(PHISH.filedAt);
+      expect(localStorage.getItem(impersonationSeenKey(A)), "the mark was not kept for its own mount").toBe(seenPhish);
       expect(localStorage.getItem(impersonationSeenKey(B)), "another mailbox's mark was written").toBeNull();
       await remount(await engineWith(true), B);
       expect(lead()?.textContent, "another mailbox's line was acknowledged")
-        .toBe("1 letter that claimed to be a company went to Spam");
+        .toBe(TITLE);
     } finally {
       setStorageOwner(null);
       localStorage.removeItem(impersonationSeenKey(A));

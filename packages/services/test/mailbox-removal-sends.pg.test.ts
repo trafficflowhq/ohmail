@@ -1,19 +1,16 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { fixturePassword } from "../../../test/support/fixture-credentials.js";
 import { randomUUID } from "node:crypto";
-import postgres from "postgres";
-import { drizzle } from "drizzle-orm/postgres-js";
-import { brandDialect } from "@trafficflow/db/dialect";
 import { and, eq } from "drizzle-orm";
 import {
   changeLog, closeStoodDownAppointments, drafts, mailboxes, mailboxCredentials,
   REMOVED_MAILBOX_SEND_SENTENCE, STAND_DOWN_SEND_SENTENCES,
 } from "@trafficflow/db";
-import { schema } from "@trafficflow/db/cloud";
+import { makeOwnedDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import { StaticKeyProvider } from "@trafficflow/core";
-import { makeMailboxService, ScheduleService, type ServiceContext } from "@trafficflow/services";
+import { dbFor, makeMailboxService, ScheduleService, type ServiceContext } from "@trafficflow/services";
 
 /**
  * ══════════════════════════════════════════════════════════════════════════════════════════
@@ -60,8 +57,8 @@ import { makeMailboxService, ScheduleService, type ServiceContext } from "@traff
  */
 const PG_UP = await realPgAvailable();
 
-const sqlA = postgres(PG_TEST_URL, { max: 10, onnotice: () => {} });
-const dbA = brandDialect(drizzle(sqlA, { schema }), "pg");
+const owned = makeOwnedDb(PG_TEST_URL);
+const dbA = owned.db;
 
 const NOW = new Date("2026-09-02T12:00:00.000Z");
 /** Twelve minutes out, the sibling file's interval. */
@@ -72,7 +69,7 @@ const KP = StaticKeyProvider.fromSecret(Buffer.alloc(32, 9), 1);
 const svc = makeMailboxService({ keyProvider: KP });
 
 const ctxOf = (accountId: string): ServiceContext => ({
-  db: dbA as unknown as ServiceContext["db"],
+  db: dbFor(dbA, accountId),
   accountId, userId: null, now: () => NOW, requestId: "r",
 });
 
@@ -120,7 +117,7 @@ const rowOf = async (id: string) => {
 };
 
 beforeAll(async () => { if (PG_UP) await runMigrations(PG_TEST_URL); }, 120_000);
-afterAll(async () => { await sqlA.end({ timeout: 5 }); });
+afterAll(async () => { await owned.close(); });
 
 describe.skipIf(!PG_UP)("removing a mailbox closes the appointments it orphans", () => {
   it("the removal closes the appointment, deletes the credentials, and keeps the row", async () => {

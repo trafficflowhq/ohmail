@@ -168,6 +168,7 @@ const create = (e: unknown, type = "message"): SyncChange =>
   }) as SyncChange;
 
 let filed: EngineMessage | null = null;
+let filedHtml: string | null = null;
 const incoming: SyncChange[] = [];
 const store = new MemoryMirrorStore();
 const engine = new OhmailEngine({
@@ -209,6 +210,7 @@ const engine = new OhmailEngine({
             snippet: m.body,
           });
           BODIES[filed.id] = m.body;
+          filedHtml = m.html ?? null;
         }
         return { changes: [], seq: null, providerMessageId: `<sent-${o.idempotencyKey}@mail.example>` };
       }
@@ -228,7 +230,7 @@ const engine = new OhmailEngine({
       if (q.get("body") === "slow" && id === "g3") await new Promise((r) => setTimeout(r, 60_000));
       return {
         text: BODIES[id] ?? "",
-        html: null,
+        html: id === filed?.id ? filedHtml : null,
         loadedRemoteContent: false,
         unsubscribe: "no_header",
         unsubscribeUrl: null,

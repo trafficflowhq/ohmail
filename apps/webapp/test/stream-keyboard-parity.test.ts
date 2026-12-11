@@ -50,12 +50,12 @@ it.each([
     const item = selected.locator("..");
     const title = await selected.getByRole("heading").textContent();
     const card = (await item.elementHandle())!;
-    const replyButton = stream.getByRole("button", { name: "Reply", exact: true });
+    const bar = stream.getByRole("toolbar", { name: "Actions", exact: true });
+    const replyButton = bar.getByRole("button", { name: "Reply", exact: true });
     await replyButton.waitFor({ timeout: 3000 });
     await waitForSettledScroll(scroller);
     await expect.poll(() => replyButton.getAttribute("aria-keyshortcuts")).toBe("r");
     if (face === "mono") {
-      const bar = stream.getByRole("toolbar", { name: "Actions", exact: true });
       for (const [name, key, hint] of [
         ["Reply", "r", "r"], ["Forward", "Shift+F", "⇧ f"], ["Later", "a", "a"],
         ["Park", "e", "e"], ["Resurface", "b", "b"],
@@ -128,7 +128,8 @@ it.each([
     const selected = stream.locator("[data-stream-item][data-open]");
     await selected.waitFor();
     const card = (await selected.elementHandle())!;
-    const replyButton = stream.getByRole("button", { name: "Reply", exact: true });
+    const bar = stream.getByRole("toolbar", { name: "Actions", exact: true });
+    const replyButton = bar.getByRole("button", { name: "Reply", exact: true });
     await replyButton.waitFor();
     const hint = replyButton.locator("kbd");
     if (face === "mono") await hint.waitFor();

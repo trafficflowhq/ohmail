@@ -1,5 +1,5 @@
 import { DEFAULT_LIMITS, readCalendar } from "@ohmail/cal-core";
-import { isRecord } from "./json-answers.js";
+import { isRecord, MAX_REMINDER_MINUTES } from "./json-answers.js";
 
 const CORE = new Set([
   "UID",
@@ -173,8 +173,31 @@ function googleTime(value: unknown) {
   );
 }
 
-export function portableGoogle(raw: Readonly<Record<string, unknown>>) {
-  const r = raw.reminders;
+export function portableGoogleReminders(list: unknown): boolean {
+  return (
+    Array.isArray(list) &&
+    list.every(
+      (reminder) =>
+        isRecord(reminder) &&
+        reminder.method === "popup" &&
+        typeof reminder.minutes === "number" &&
+        Number.isInteger(reminder.minutes) &&
+        reminder.minutes >= 0 &&
+        reminder.minutes <= MAX_REMINDER_MINUTES,
+    )
+  );
+}
+
+function portableGoogleReminderSettings(r: unknown, portableDefaults: boolean): boolean {
+  if (r === undefined) return portableDefaults;
+  if (!isRecord(r) || !Object.keys(r).every((key) => key === "useDefault" || key === "overrides"))
+    return false;
+  return r.useDefault === true
+    ? portableDefaults && empty(r.overrides)
+    : r.useDefault === false && (r.overrides == null || portableGoogleReminders(r.overrides));
+}
+
+export function portableGoogle(raw: Readonly<Record<string, unknown>>, portableDefaults = false) {
   return (
     within(raw, GOOGLE) &&
     optional(raw.eventType, "default") &&
@@ -190,19 +213,7 @@ export function portableGoogle(raw: Readonly<Record<string, unknown>>) {
     (raw.visibility == null || ["default", "private"].includes(String(raw.visibility))) &&
     googleTime(raw.start) &&
     googleTime(raw.end) &&
-    isRecord(r) &&
-    r.useDefault === false &&
-    (empty(r.overrides) ||
-      (Array.isArray(r.overrides) &&
-        r.overrides.every(
-          (reminder) =>
-            isRecord(reminder) &&
-            reminder.method === "popup" &&
-            typeof reminder.minutes === "number" &&
-            Number.isInteger(reminder.minutes) &&
-            reminder.minutes >= 0,
-        ))) &&
-    Object.keys(r).every((key) => key === "useDefault" || key === "overrides")
+    portableGoogleReminderSettings(raw.reminders, portableDefaults)
   );
 }
 

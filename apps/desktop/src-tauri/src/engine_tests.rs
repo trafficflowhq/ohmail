@@ -4189,7 +4189,7 @@ fn the_browser_can_only_be_sent_where_this_table_says() {
         ("mailboxes", "settings=mailboxes"),
         ("devices", "settings=devices"),
         ("storage", "settings=storage"),
-        ("setup", "next=join"),
+        ("setup", "next=join&fresh=1"),
     ];
     for (key, url) in LINKS {
         assert_eq!(link_for(key), Some(url));
@@ -4217,7 +4217,7 @@ fn the_browser_can_only_be_sent_where_this_table_says() {
 #[test]
 fn sign_up_and_setup_are_fixed_pages() {
     assert_eq!(link_for("join"), Some("https://ohmail.app/join"));
-    assert_eq!(link_for("setup"), Some("https://ohmail.app/login?next=join"));
+    assert_eq!(link_for("setup"), Some("https://ohmail.app/login?next=join&fresh=1"));
     const GOOD: &str = "0123456789abcdefghijklmnopqrstuvwxyzABCDEF_";
     const ID: &str = "4f9a3c1e-2b7d-4e8f-9a01-23456789abcd";
     for key in ["join", "setup", "forgot-password"] {

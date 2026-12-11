@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { drafts, mailboxes } from "./schema-mail.js";
-import { recordChanges, type LedgerTx, type Tx } from "./change-log.js";
+import { recordChanges, type ChangeInput, type LedgerTx, type Tx } from "./change-log.js";
 import { isMailboxDisabledReason, type MailboxDisabledReason } from "./mailbox-errors.js";
 import { dialect } from "./dialect/index.js";
 
@@ -121,12 +121,9 @@ export interface StandDownSendsResult {
  * and putting the read in here would hide the one ordering decision this module makes.
  */
 async function closeAppointmentsWithSentence(
-  // `LedgerTx` and not `Tx`: `recordChanges` allocates change sequence numbers and needs a real
-  // transaction handle, not any query runner. Both callers already have one — they are inside
-  // `db.transaction` — so this is the type the shared core has always effectively required.
   tx: LedgerTx,
   input: { accountId: string; mailboxId: string; sentence: string; now: Date },
-): Promise<StandDownSendsResult> {
+): Promise<ChangeInput[]> {
   const closed = await tx.update(drafts)
     .set({
       status: "draft",
@@ -145,15 +142,9 @@ async function closeAppointmentsWithSentence(
       eq(drafts.status, "scheduled"),
     ))
     .returning({ id: drafts.id });
-  let seq: bigint | null = null;
-  if (closed.length > 0) {
-    const seqs = await recordChanges(tx, closed.map((r) => ({
-      accountId: input.accountId, entityType: "draft" as const, entityId: r.id,
-      op: "update" as const, meta: null,
-    })));
-    seq = seqs[seqs.length - 1] ?? null;
-  }
-  return { closed: closed.length, draftIds: closed.map((r) => r.id), seq };
+  return closed.map(({ id }) => ({
+    accountId: input.accountId, entityType: "draft", entityId: id, op: "update", meta: null,
+  }));
 }
 
 /**
@@ -179,12 +170,9 @@ export async function closeStoodDownAppointments(
     // process-local; the durable stand-down is a row, and they can disagree where it matters: on
     // Cloud the lifecycle write is FENCED — a deposed instance's close must be refused with it,
     // or it cancels an appointment the successor accepted; reading the row inherits the fence's
-    // answer. `FOR UPDATE`, mailbox before any draft: a plain read stood here one round and was
-    // wrong — separate snapshots under READ COMMITTED. No deadlock with scheduling: the scheduler
-    // locks the DRAFT and only reads the mailbox. The residual — a schedule committing after this
-    // UPDATE — is bounded: a desktop store is one serialized connection, and the hosted pass
-    // refuses a `disabled` mailbox at due time. The predicate is `organizer_role = 'reader'`
-    // (mail 0083): the loser is now a READER; the old predicate would close nothing forever.
+    // answer. Take the mailbox before its drafts, in the same order as scheduling. Scheduling
+    // holds a share lock through its role check, so it either finishes before stand-down or sees
+    // the new role.
     /* THE ROW LOCK THROUGH THE SEAM. On the device store it is the identity, and that is not a
        weakening: the store is reached through ONE serialized connection, so there is no second
        writer for a lock to exclude — a second connection to the same file does not contend, it
@@ -197,7 +185,7 @@ export async function closeStoodDownAppointments(
     if (!mb || mb.role !== "reader") {
       return { closed: 0, draftIds: [], seq: null };
     }
-    return closeAppointmentsWithSentence(tx, {
+    const changes = await closeAppointmentsWithSentence(tx, {
       accountId: input.accountId,
       mailboxId: input.mailboxId,
       // An explicit sentence wins; otherwise the reason chooses. See `StandDownSendsInput.sentence`
@@ -205,6 +193,8 @@ export async function closeStoodDownAppointments(
       sentence: input.sentence ?? STAND_DOWN_SEND_SENTENCES[reason],
       now: input.now,
     });
+    const seqs = await recordChanges(tx, changes);
+    return { closed: changes.length, draftIds: changes.map((change) => change.entityId), seq: seqs.at(-1) ?? null };
   });
 }
 
@@ -222,11 +212,12 @@ export interface RemovedMailboxSendsInput {
  * disconnected. The precondition is the mirror image: `disabled` with a reason is a stand-down,
  * with none a removal. One module, one UPDATE, two preconditions, two sentences. Runs INSIDE the
  * caller's transaction: `MailboxService.delete` already holds the mailbox row `FOR UPDATE` —
- * closing anywhere else leaves a window with no credentials and a live appointment.
+ * closing anywhere else leaves a window with no credentials and a live appointment. Returns the
+ * draft changes for the caller to record after its other draft writes.
  */
 export async function closeRemovedMailboxAppointments(
   db: Tx, input: RemovedMailboxSendsInput,
-): Promise<StandDownSendsResult> {
+): Promise<ChangeInput[]> {
   return db.transaction(async (tx) => {
     // The stand-down's read, with the mirrored predicate. The row lock for the same reason and
     // in the same order (mailbox before draft): the caller holds this row already, so this is a
@@ -236,7 +227,7 @@ export async function closeRemovedMailboxAppointments(
     const [mb] = await d.forUpdate(tx.select({ status: mailboxes.status, reason: mailboxes.disabledReason })
       .from(mailboxes).where(eq(mailboxes.id, input.mailboxId)).limit(1));
     if (!mb || mb.status !== "disabled" || mb.reason !== null) {
-      return { closed: 0, draftIds: [], seq: null };
+      return [];
     }
     return closeAppointmentsWithSentence(tx, {
       accountId: input.accountId,

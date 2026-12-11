@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, isNotNull, isNull, ne, notExists, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNotNull, isNull, ne, notExists, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { dialect, type Dialect } from "./dialect/index.js";
 import {
   ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS,
@@ -10,7 +10,7 @@ import {
   scheduledSendFiles, screenerLearning,
   threadNotes, threads, trackerEvents, unsubscribeExamined, unsubscribeRecords,
 } from "./schema-mail.js";
-import { recordChanges, recordMailboxRemoved, type LedgerTx, type Tx } from "./change-log.js";
+import { recordChanges, recordMailboxRemoved, type ChangeInput, type LedgerTx, type Tx } from "./change-log.js";
 import { eraseIdempotentResponses } from "./idempotency.js";
 import { SETTINGS_HASH_KEYS, settingsHashRows } from "./profile-import-ask.js";
 import { readAccountErasedAt } from "./erasure-fence.js";
@@ -60,6 +60,13 @@ export type MailboxSweepResult = Omit<MailboxSweepStep, "done">;
 
 const countOf = () => sql<number>`count(*)`.mapWith(Number);
 
+interface MailboxErasureInput {
+  accountId: string;
+  mailboxId: string;
+  now: Date;
+  erasingMailboxIds?: string[];
+}
+
 /**
  * THE STAMP, inside the removal's transaction (the caller holds the account row, the lock and the
  * mailbox row, in that order). `isNull` keeps the FIRST stamp on a retry, and it is not a
@@ -67,9 +74,23 @@ const countOf = () => sql<number>`count(*)`.mapWith(Number);
  * The sibling anchors are cleared here, while every anchored message still exists, so the receipt
  * can count them; the sweep clears any written later before it deletes their message.
  */
-export async function stampMailboxErasure(
-  tx: Tx, args: { accountId: string; mailboxId: string; now: Date; erasingMailboxIds?: string[] },
-): Promise<MailboxErasureStamp> {
+export async function stampMailboxErasure(tx: Tx, args: MailboxErasureInput): Promise<MailboxErasureStamp> {
+  const changes: ChangeInput[] = [];
+  const { stamp, changedDraftIds } = await prepareMailboxErasure(tx, args, changes);
+  const seqs = await recordChanges(tx as LedgerTx, changes);
+  if (!stamp.done) {
+    await eraseIdempotentResponses(tx, args.accountId, args.now, { mailboxId: args.mailboxId, affectedIds: changedDraftIds });
+  }
+  return { ...stamp, seq: seqs.at(-1) ?? null };
+}
+
+/**
+ * Write the stamp and collect its draft changes. The caller scrubs cached responses after
+ * allocating sequences, in this same transaction, so replays stop at the stamp's commit.
+ */
+export async function prepareMailboxErasure(
+  tx: Tx, args: MailboxErasureInput, changes: ChangeInput[],
+): Promise<{ stamp: Omit<MailboxErasureStamp, "seq">; changedDraftIds: string[] }> {
   const { accountId, mailboxId, now } = args;
   await tx.update(mailboxes).set({
     erasedAt: now,
@@ -87,7 +108,9 @@ export async function stampMailboxErasure(
   await forgetSettingsHashes(tx, accountId, mailboxId);
   const [row] = await tx.select({ done: mailboxes.erasureDoneAt }).from(mailboxes)
     .where(eq(mailboxes.id, mailboxId)).limit(1);
-  if (row?.done) return { messages: 0, drafts: 0, draftsUnanchored: 0, seq: null, done: true };
+  if (row?.done) {
+    return { stamp: { messages: 0, drafts: 0, draftsUnanchored: 0, done: true }, changedDraftIds: [] };
+  }
 
   // The sweep clears links in drafts that are themselves going to be erased.
   const retainedDraft = notInArray(drafts.mailboxId, args.erasingMailboxIds ?? [mailboxId]);
@@ -104,16 +127,15 @@ export async function stampMailboxErasure(
       ))),
     )).returning({ id: drafts.id });
   const changedDraftIds = [...new Set([...replies.changed, ...forwards].map(({ id }) => id))];
-  // THE RESPONSE CACHE, AT THE STAMP: a stored DTO is a second copy of a draft, and a retry
-  // served it for as long as the sweep ran. From this commit a replay of THIS mailbox answers 410;
-  // a response that names only another mailbox keeps replaying.
-  await eraseIdempotentResponses(tx, accountId, now, { mailboxId, updatedDraftIds: changedDraftIds });
   const [m] = await tx.select({ c: countOf() }).from(messages)
     .where(and(eq(messages.accountId, accountId), eq(messages.mailboxId, mailboxId)));
   const [d] = await tx.select({ c: countOf() }).from(drafts)
     .where(and(eq(drafts.accountId, accountId), eq(drafts.mailboxId, mailboxId)));
-  const seq = await publishUnanchoredDrafts(tx as LedgerTx, accountId, changedDraftIds);
-  return { messages: m?.c ?? 0, drafts: d?.c ?? 0, draftsUnanchored: replies.detached + forwards.length, seq, done: false };
+  queueDraftUpdates(changes, accountId, changedDraftIds);
+  return {
+    stamp: { messages: m?.c ?? 0, drafts: d?.c ?? 0, draftsUnanchored: replies.detached + forwards.length, done: false },
+    changedDraftIds,
+  };
 }
 
 /** Remove source words from both versions while the source messages still exist. */
@@ -163,11 +185,8 @@ async function eraseReplyHistory(tx: Tx, accountId: string, mailboxId: string, r
   return { changed, detached };
 }
 
-async function publishUnanchoredDrafts(tx: LedgerTx, accountId: string, ids: readonly string[]): Promise<bigint | null> {
-  const seqs = await recordChanges(tx, ids.map((id) => ({
-    accountId, entityType: "draft", entityId: id, op: "update", meta: null,
-  })));
-  return seqs.at(-1) ?? null;
+function queueDraftUpdates(changes: ChangeInput[], accountId: string, ids: readonly string[]): void {
+  for (const entityId of ids) changes.push({ accountId, entityType: "draft", entityId, op: "update", meta: null });
 }
 
 /**
@@ -178,7 +197,20 @@ async function publishUnanchoredDrafts(tx: LedgerTx, accountId: string, ids: rea
  * it: without that a message-keyed delete is a scan of the whole deployment's table.
  */
 export async function sweepMailboxStep(
-  tx: LedgerTx, d: Dialect, args: { accountId: string; mailboxId: string; now: Date },
+  tx: LedgerTx, d: Dialect, args: MailboxErasureInput,
+): Promise<MailboxSweepStep> {
+  const changes: ChangeInput[] = [];
+  const step = await applyMailboxSweepStep(tx, d, args, changes);
+  const seq = step.done ? await recordMailboxRemoved(tx, args.accountId, args.mailboxId)
+    : (await recordChanges(tx, changes)).at(-1) ?? step.seq;
+  if (step.done) {
+    step.deleted["idempotency_keys"] = await eraseIdempotentResponses(tx, args.accountId, args.now, { mailboxId: args.mailboxId });
+  }
+  return { ...step, seq };
+}
+
+async function applyMailboxSweepStep(
+  tx: LedgerTx, d: Dialect, args: MailboxErasureInput, changes: ChangeInput[], removedIds?: Set<string>,
 ): Promise<MailboxSweepStep> {
   const { accountId, mailboxId, now } = args;
   const deleted: Record<string, number> = {};
@@ -191,28 +223,34 @@ export async function sweepMailboxStep(
     deleted, messagesErased: 0, draftsErased: 0, draftsUnanchored: 0, seq: null, ...part,
   });
 
-  /* DRAFTS FIRST, the one-transaction sweep's order: a draft of this mailbox can reply to its own
-     messages, and that anchor is a foreign key into the page the next step deletes. */
-  const draftPage = await tx.select({ id: drafts.id }).from(drafts)
+  // A send reservation names its draft. Lock the draft page before deleting its reservations,
+  // and keep the link until those are gone. Record the draft receipts after the deletes.
+  const draftPage = await d.forUpdate(tx.select({ id: drafts.id }).from(drafts)
     .where(and(eq(drafts.accountId, accountId), eq(drafts.mailboxId, mailboxId)))
-    .limit(ERASE_BATCH);
+    .orderBy(asc(drafts.id)).limit(ERASE_BATCH));
   if (draftPage.length > 0) {
     const ids = draftPage.map((r) => r.id);
-    const seqs = await recordChanges(tx, ids.map((id) => ({
-      accountId, entityType: "draft" as const, entityId: id, op: "delete" as const, meta: null,
-    })));
-    // A send record names a draft; its `on delete set null` would cut the link it is selected by.
     await drop("outbound_sends", tx.delete(outboundSends)
       .where(and(eq(outboundSends.accountId, accountId), inArray(outboundSends.draftId, ids))));
     // scoped-by: ids — a page of this mailbox's drafts read just above
     await drop("drafts", tx.delete(drafts).where(inArray(drafts.id, ids)));
-    return out({ draftsErased: ids.length, seq: seqs[seqs.length - 1] ?? null, done: false });
+    for (const entityId of ids) {
+      removedIds?.add(entityId);
+      changes.push({ accountId, entityType: "draft", entityId, op: "delete", meta: null });
+    }
+    return out({ draftsErased: ids.length, done: false });
   }
 
   const page = await tx.select({ id: messages.id, threadId: messages.threadId }).from(messages)
     .where(and(eq(messages.accountId, accountId), eq(messages.mailboxId, mailboxId)))
     .limit(ERASE_BATCH);
-  if (page.length > 0) return out({ ...(await eraseMessages(tx, d, accountId, mailboxId, page, drop)), done: false });
+  if (page.length > 0) {
+    if (removedIds) for (const row of page) {
+      removedIds.add(row.id);
+      if (row.threadId) removedIds.add(row.threadId);
+    }
+    return out({ ...(await eraseMessages(tx, d, accountId, mailboxId, page, drop, changes)), done: false });
+  }
 
   // Finished drafts can already have been removed. Wipe their retained blind audience by mailbox.
   const blindAudience = tx.select({ id: outboundSends.id }).from(outboundSends)
@@ -279,13 +317,11 @@ export async function sweepMailboxStep(
   // Where this mailbox's one-time passes stood (mail 0203): keyed by the mailbox as their subject.
   await drop("pass_progress", tx.delete(passProgress)
     .where(and(eq(passProgress.accountId, accountId), eq(passProgress.subjectId, mailboxId))));
-  deleted["idempotency_keys"] = await eraseIdempotentResponses(tx, accountId, now, { mailboxId });
-  const seq = await recordMailboxRemoved(tx, accountId, mailboxId);
   // The receipt retains nothing for the mailbox, its signature included, nor a hash of it or the settings.
   await forgetSettingsHashes(tx, accountId, mailboxId);
   await tx.update(mailboxes).set({ erasureDoneAt: now, signature: null, signatureHtml: null })
     .where(and(eq(mailboxes.id, mailboxId), eq(mailboxes.accountId, accountId)));
-  return out({ seq, done: true });
+  return out({ done: true });
 }
 
 /**
@@ -303,17 +339,14 @@ async function forgetSettingsHashes(tx: Tx, accountId: string, mailboxId: string
 }
 
 /**
- * One page of messages and everything keyed on them. The receipts come first, while the ids are
- * still readable: one `delete` change per message, so a mirror tombstones instead of rendering
- * mail the server no longer holds. Child before parent throughout; `approvals` before
- * `routing_decisions`, which it references. The counter row is locked before the receipts, the
- * order ingest takes it in (reserve, then the change), and loses the deleted bodies' bytes.
+ * Delete one message page, child before parent. Hold the storage row while accounting for freed
+ * bodies, and publish the message, thread and draft changes after the row writes.
  */
 async function eraseMessages(
   tx: LedgerTx, d: Dialect, accountId: string, mailboxId: string,
   page: Array<{ id: string; threadId: string | null }>,
-  drop: (table: string, run: Promise<unknown>) => Promise<void>,
-): Promise<Pick<MailboxSweepStep, "messagesErased" | "draftsUnanchored" | "seq">> {
+  drop: (table: string, run: Promise<unknown>) => Promise<void>, changes: ChangeInput[],
+): Promise<Pick<MailboxSweepStep, "messagesErased" | "draftsUnanchored">> {
   const ids = page.map((r) => r.id);
   await lockAccountStorage(tx, d, accountId);
   // A reply or a forward drafted in a SIBLING mailbox after the stamp: it keeps its text, loses its anchor.
@@ -324,9 +357,6 @@ async function eraseMessages(
       inArray(drafts.forwardOfMessageId, ids),
     )).returning({ id: drafts.id });
   const changedDraftIds = [...new Set([...replies.changed, ...forwards].map(({ id }) => id))];
-  const seqs = await recordChanges(tx, ids.map((id) => ({
-    accountId, entityType: "message" as const, entityId: id, op: "delete" as const, meta: null,
-  })));
   const decisions = tx.select({ id: routingDecisions.id }).from(routingDecisions).where(and(
     eq(routingDecisions.accountId, accountId), inArray(routingDecisions.messageId, ids)));
   await drop("approvals", tx.delete(approvals).where(and(
@@ -384,13 +414,14 @@ async function eraseMessages(
   // scoped-by: ids — a page of this mailbox's messages read by the step
   await drop("flag_state", tx.delete(flagState).where(inArray(flagState.messageId, ids)));
 
-  const threadSeq = await eraseExclusiveThreads(tx, accountId, mailboxId, page, drop);
+  const erasedThreads = await eraseExclusiveThreads(tx, accountId, mailboxId, page, drop);
 
   // scoped-by: ids — a page of this mailbox's messages read by the step
   await drop("messages", tx.delete(messages).where(inArray(messages.id, ids)));
-  const draftSeq = await publishUnanchoredDrafts(tx, accountId, changedDraftIds);
-  return { messagesErased: ids.length, draftsUnanchored: replies.detached + forwards.length,
-    seq: draftSeq ?? threadSeq ?? seqs.at(-1) ?? null };
+  for (const entityId of ids) changes.push({ accountId, entityType: "message", entityId, op: "delete", meta: null });
+  for (const entityId of erasedThreads) changes.push({ accountId, entityType: "thread", entityId, op: "delete", meta: null });
+  queueDraftUpdates(changes, accountId, changedDraftIds);
+  return { messagesErased: ids.length, draftsUnanchored: replies.detached + forwards.length };
 }
 
 /**
@@ -399,18 +430,18 @@ async function eraseMessages(
  * answers with its own mail. Shared threads survive and lose only this mailbox's messages. For an
  * exclusive one, every message of this mailbox in it is unhooked (later pages included) and a
  * sibling's draft keeps its text and loses the thread, before the thread row goes. Each one gets
- * a `thread` delete in the same transaction, so every mirror drops it; returns the last seq.
+ * a `thread` delete in the same transaction, so every mirror drops it; returns the deleted ids.
  */
 async function eraseExclusiveThreads(
   tx: LedgerTx, accountId: string, mailboxId: string,
   page: Array<{ threadId: string | null }>,
   drop: (table: string, run: Promise<unknown>) => Promise<void>,
-): Promise<bigint | null> {
+): Promise<string[]> {
   // Both counts on every page, zero included: "no thread was this mailbox's alone" is an answer.
   await drop("threads", Promise.resolve(0));
   await drop("thread_notes", Promise.resolve(0));
   const touched = [...new Set(page.map((r) => r.threadId).filter((t): t is string => t !== null))];
-  if (touched.length === 0) return null;
+  if (touched.length === 0) return [];
   const exclusive = (await tx.select({ id: threads.id }).from(threads).where(and(
     eq(threads.accountId, accountId),
     inArray(threads.id, touched),
@@ -419,10 +450,7 @@ async function eraseExclusiveThreads(
       ne(messages.mailboxId, mailboxId),
     ))),
   ))).map((r) => r.id);
-  if (exclusive.length === 0) return null;
-  const seqs = await recordChanges(tx, exclusive.map((id) => ({
-    accountId, entityType: "thread" as const, entityId: id, op: "delete" as const, meta: null,
-  })));
+  if (exclusive.length === 0) return [];
   await drop("thread_notes", tx.delete(threadNotes)
     .where(and(eq(threadNotes.accountId, accountId), inArray(threadNotes.threadId, exclusive))));
   await tx.update(drafts).set({ threadId: null })
@@ -433,7 +461,7 @@ async function eraseExclusiveThreads(
   ));
   // scoped-by: exclusive — this account's threads the mailbox alone holds, read just above
   await drop("threads", tx.delete(threads).where(inArray(threads.id, exclusive)));
-  return seqs[seqs.length - 1] ?? null;
+  return exclusive;
 }
 
 /**
@@ -444,15 +472,25 @@ async function eraseExclusiveThreads(
 export async function sweepMailboxData(
   tx: LedgerTx, d: Dialect, args: { accountId: string; mailboxId: string; now: Date },
 ): Promise<MailboxSweepResult> {
-  const stamp = await stampMailboxErasure(tx, args);
+  const changes: ChangeInput[] = [];
+  const { stamp, changedDraftIds } = await prepareMailboxErasure(tx, args, changes);
   const total: MailboxSweepResult = {
-    deleted: {}, messagesErased: 0, draftsErased: 0, draftsUnanchored: stamp.draftsUnanchored, seq: stamp.seq,
+    deleted: {}, messagesErased: 0, draftsErased: 0, draftsUnanchored: stamp.draftsUnanchored, seq: null,
   };
   if (stamp.done) return total;
+  // Preserve attribution after the rows are gone, since this path stamps and sweeps together.
+  const affectedIds = new Set(changedDraftIds);
   for (;;) {
-    const step = await sweepMailboxStep(tx, d, args);
+    const step = await applyMailboxSweepStep(tx, d, args, changes, affectedIds);
     addStep(total, step);
-    if (step.done) return total;
+    if (step.done) {
+      await recordChanges(tx, changes);
+      const seq = await recordMailboxRemoved(tx, args.accountId, args.mailboxId);
+      total.deleted["idempotency_keys"] = await eraseIdempotentResponses(tx, args.accountId, args.now, {
+        mailboxId: args.mailboxId, affectedIds,
+      });
+      return { ...total, seq };
+    }
   }
 }
 

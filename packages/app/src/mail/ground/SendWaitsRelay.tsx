@@ -43,12 +43,12 @@ export function SendWaitsRelay({
     setSendWaits(waits);
   }, [waits]);
   useEffect(() => () => setSendWaits(false), []);
-  const { sendAllNow } = api;
+  const { sendAllNow, waits: hasPendingSend } = api;
   useEffect(() => {
     if (sendAllNow === undefined) return undefined;
-    setSendsGoFirst(sendAllNow);
+    setSendsGoFirst(sendAllNow, hasPendingSend);
     return () => setSendsGoFirst(null);
-  }, [sendAllNow]);
+  }, [sendAllNow, hasPendingSend]);
   return null;
 }
 

@@ -361,6 +361,8 @@ it.each(["progress", "summary"])("undoes the whole batch from its %s after switc
   const page = await open("screener", when === "summary");
   const waiting = page.getByRole("button", { name: /^Waiting\b/ });
   const screened = page.getByRole("button", { name: /^Screened out/ });
+  await expect.poll(() => waiting.innerText()).toMatch(/3$/);
+  await expect.poll(() => screened.innerText()).toMatch(/2$/);
   const before = await waiting.innerText();
   const beforeScreened = await screened.innerText();
   await page.getByRole("button", { name: /^Apply/ }).click();

@@ -16,7 +16,7 @@
 import {
   SENDS_GO_FIRST_MS,
   sendsGoFirst,
-  sendWaits,
+  sendBlocksSignOut,
   subscribeSendWaits,
 } from "@ohmail/app-logic/doors/app-update";
 import { thisTabName } from "./signed-out-signal";
@@ -63,10 +63,10 @@ export interface TabSends {
   readonly waits: () => boolean;
   readonly subscribe: (tell: (waits: boolean) => void) => () => void;
   /** Every waiting send handed to the server, bounded; never throws. */
-  readonly sendNow: () => Promise<void>;
+  readonly sendNow: () => Promise<boolean>;
 }
 
-const OWN_SENDS: TabSends = { waits: sendWaits, subscribe: subscribeSendWaits, sendNow: () => sendsGoFirst() };
+const OWN_SENDS: TabSends = { waits: sendBlocksSignOut, subscribe: subscribeSendWaits, sendNow: () => sendsGoFirst() };
 
 /**
  * This tab stands for `owner` on the channel until the returned call: it answers another tab's sign-out question,
@@ -83,8 +83,8 @@ export function standForSends(owner: string, tab: string = thisTabName(), sends:
   let going: Promise<void> = Promise.resolve();
   const sendNowFor = (ask: string): void => {
     going = going.then(async () => {
-      if (sends.waits()) await sends.sendNow().catch(() => undefined);
-      say(bus, { t: "sent", from: tab, ask });
+      const drained = sends.waits() ? await sends.sendNow().catch(() => false) : true;
+      if (drained) say(bus, { t: "sent", from: tab, ask });
     });
   };
   bus.onmessage = (e: MessageEvent) => {
@@ -123,7 +123,7 @@ export function standForSends(owner: string, tab: string = thisTabName(), sends:
 /**
  * Asks every other tab of `owner` whether a send waits in it, and tells each that answers to send it now. Answered
  * after {@link SENDS_ELSEWHERE_ASK_MS} when no tab said a send waits, else when each that did has said it is done
- * (or that nothing waits there any more), or at the ceiling. `null`, with nothing asked, where this tab does not
+ * or at the ceiling with a negative answer. `null`, with nothing asked, where this tab does not
  * stand for `owner` or no tab can hear it: the caller then has nothing to await. Never throws.
  */
 export function sendsElsewhereGoFirst(
@@ -131,7 +131,7 @@ export function sendsElsewhereGoFirst(
   tab: string = thisTabName(),
   askMs = SENDS_ELSEWHERE_ASK_MS,
   ceilingMs = SENDS_GO_FIRST_MS,
-): Promise<void> | null {
+): Promise<boolean> | null {
   if (stands.get(tab) !== owner) return null;
   const bus = open(owner);
   if (bus === null) return null;
@@ -139,10 +139,10 @@ export function sendsElsewhereGoFirst(
   const owed = new Set<string>();
   let asking = true;
   const timers: ReturnType<typeof setTimeout>[] = [];
-  return new Promise<void>((done) => {
+  return new Promise<boolean>((done) => {
     const settle = (from: string): void => {
       owed.delete(from);
-      if (!asking && owed.size === 0) done();
+      if (!asking && owed.size === 0) done(true);
     };
     bus.onmessage = (e: MessageEvent) => {
       const m: unknown = e.data;
@@ -150,15 +150,15 @@ export function sendsElsewhereGoFirst(
       if (m.t === "waits" && m.waits) {
         owed.add(m.from);
         say(bus, { t: "send-now", from: tab, ask });
-      } else if ((m.t === "sent" && m.ask === ask) || (m.t === "waits" && !m.waits)) {
+      } else if (m.t === "sent" && m.ask === ask) {
         settle(m.from);
       }
     };
     timers.push(setTimeout(() => {
       asking = false;
-      if (owed.size === 0) done();
+      if (owed.size === 0) done(true);
     }, askMs));
-    timers.push(setTimeout(done, Math.max(askMs, ceilingMs)));
+    timers.push(setTimeout(() => done(false), Math.max(askMs, ceilingMs)));
     say(bus, { t: "ask", from: tab, ask });
   }).finally(() => {
     for (const timer of timers) clearTimeout(timer);

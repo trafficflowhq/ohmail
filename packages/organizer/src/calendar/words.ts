@@ -98,8 +98,12 @@ export const FORCED_REREAD_EVERY_MS = 15 * MINUTE;
 /**
  * A calendar read under an older revision gets a paced whole read when next due.
  * Shared writable calendars also refresh the distinction between organizer and guest copies.
+ * Google refreshes copy eligibility from the calendar's default reminders.
  */
-export const readerRevisionFor = (access: string) => (access === "writer" ? 3 : 1);
+export function readerRevisionFor(access: string, provider: string) {
+  if (provider === "google") return access === "writer" ? 5 : 4;
+  return access === "writer" ? 3 : 1;
+}
 /** Of those, one pass of a connection begins at most this many: an account's calendars are read again one at a time. */
 export const REREADS_PER_PASS = 1;
 /** And the worker begins at most this many within `REREAD_WINDOW_MS`, across every account it reads. */

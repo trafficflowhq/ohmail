@@ -1,7 +1,7 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { hueOf, type CalendarRecord } from "@ohmail/app-logic/calendar";
 import { accountsOf } from "@ohmail/app-logic/calendar/setup";
-import { Menu, MenuItem, MenuNote, MenuRule } from "@ohmail/ui/base";
+import { Menu, MenuGroup, MenuItem, MenuNote, MenuRule } from "@ohmail/ui/base";
 import { CalendarSquare, type CalendarTone, type EventFormRow } from "@ohmail/ui/calendar";
 import { useCalendarMirror } from "../calsetup/index.js";
 import { useText, type Text } from "../text/index.js";
@@ -10,6 +10,8 @@ import type { EventMoveOptions } from "./editable-event.js";
 
 export interface CalendarChooser {
   choices: readonly CalendarRecord[];
+  selected?: CalendarRecord;
+  inline?: boolean;
   choose?: (id: string, anchor: HTMLElement) => void;
   label?: string;
   note?: string;
@@ -20,10 +22,17 @@ export type EventCalendarMove = EventMoveOptions & {
   start: NonNullable<CalendarChooser["choose"]>;
 };
 
-export function moveChooser(move: EventCalendarMove, dirty: boolean, t: Text): CalendarChooser {
-  return {
-    choices: move.destinations,
-    choose: move.destinations.length && !dirty ? move.start : undefined,
+export function useMoveChooser(move: EventCalendarMove, calendar: CalendarRecord, dirty: boolean, t: Text) {
+  const [pick, setPick] = useState<{ target: string; anchor: HTMLElement } | null>(null);
+  const selected = !dirty && pick ? move.destinations.find(({ id }) => id === pick.target) : undefined;
+  const chooser: CalendarChooser = {
+    choices: [calendar, ...move.destinations],
+    selected,
+    inline: true,
+    choose:
+      move.destinations.length && !dirty
+        ? (target, anchor) => setPick(target === calendar.id ? null : { target, anchor })
+        : undefined,
     label: t("actions.moveTo"),
     note:
       dirty && move.destinations.length
@@ -31,6 +40,10 @@ export function moveChooser(move: EventCalendarMove, dirty: boolean, t: Text): C
         : move.moveRestriction
           ? t(`actions.moveRestriction.${move.moveRestriction}`)
           : undefined,
+  };
+  return {
+    chooser,
+    saveMove: selected && pick ? () => move.start(selected.id, pick.anchor) : undefined,
   };
 }
 
@@ -40,6 +53,7 @@ export function DraftCalendarMenu({
   label,
   note,
   current,
+  inline,
   choose,
   close,
 }: {
@@ -48,12 +62,20 @@ export function DraftCalendarMenu({
   label?: string;
   note?: string;
   current: string | undefined;
+  inline?: boolean;
   choose: (id: string) => void;
   close: () => void;
 }) {
   const t = useText("calendar");
   return (
-    <Menu open up anchor={anchor} label={label ?? t("create.calendar")} onClose={close}>
+    <Menu
+      open
+      inline={inline}
+      up={!inline}
+      anchor={anchor}
+      label={label ?? t("create.calendar")}
+      onClose={close}
+    >
       {note && <MenuNote>{note}</MenuNote>}
       <CalendarMenuItems {...{ choices, choose }} selection={{ current }} />
     </Menu>
@@ -73,23 +95,29 @@ export function CalendarMenuItems({
 }) {
   const settings = useText("calsettings");
   const mirror = useCalendarMirror();
-  const accounts = accountsOf(mirror?.connections ?? [], choices).filter(({ calendars }) => calendars.length);
+  const ids = new Set(choices.map(({ id }) => id));
+  const calendars = mirror?.calendars.filter(({ id }) => ids.has(id)) ?? [];
+  const accounts = accountsOf(mirror?.connections ?? [], calendars).filter(
+    ({ calendars }) => calendars.length,
+  );
   return accounts.map(({ connection, way, calendars }, index) => (
     <Fragment key={connection.id}>
       {index > 0 && <MenuRule />}
-      {calendars.map((choice) => (
-        <MenuItem
-          key={choice.id}
-          leading={<CalendarSquare tone={mirror?.tones.get(choice.id) ?? hueOf(choice.color)} />}
-          checked={selection && choice.id === selection.current}
-          label={selection ? undefined : choice.name}
-          note={settings(`way.${way}`)}
-          disabled={disabled}
-          onPress={() => choose(choice.id)}
-        >
-          {choice.name}
-        </MenuItem>
-      ))}
+      <MenuGroup title={connection.label || settings(`way.${way}`)}>
+        {calendars.map((choice) => (
+          <MenuItem
+            key={choice.id}
+            leading={<CalendarSquare tone={mirror?.tones.get(choice.id) ?? hueOf(choice.color)} />}
+            checked={selection && choice.id === selection.current}
+            label={selection ? undefined : choice.name}
+            note={settings(`way.${way}`)}
+            disabled={disabled}
+            onPress={() => choose(choice.id)}
+          >
+            {choice.name}
+          </MenuItem>
+        ))}
+      </MenuGroup>
     </Fragment>
   ));
 }

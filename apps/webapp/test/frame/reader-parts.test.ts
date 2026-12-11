@@ -308,10 +308,10 @@ describe("a reply's send, with the send held on the wire", () => {
       await waitFor(() => sends(s).length === 1, "the send on the wire");
       // From the press on the reply is a message of the thread, which says its send; its editor is gone.
       const onItsWay = (): boolean =>
-        within(reader()).queryAllByRole("status").some((n) => n.textContent === messages.write.status.shortSending);
+        within(reader()).queryAllByRole("status").some((n) => n.textContent === messages.write.status.sending);
       await waitFor(onItsWay, "the message in the thread says it is on its way");
       expect(within(reader()).queryByRole("textbox", { name: "Reply body" }), "the editor stood beside its message").toBeNull();
-      expect(within(reader()).getByRole("textbox", { name: messages.write.out.text }).textContent).toContain("Noted, thanks");
+      expect(reader().querySelector("[data-outgoing] [data-read-body]")?.textContent).toContain("Noted, thanks");
       await act(async () => { release(); });
       await waitFor(() => !onItsWay(), "the send answered");
       await rounds(10);

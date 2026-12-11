@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   auditAction, auditLog, contacts, fencedAccountWrite, folderState, learningSignals, lockAccountRuleKeys, messageBodies,
   messages, notFailedAuthSql, readListAddresses, recordChange, recordRuleDelta, ruleMatchKeySql, rules as rulesTbl,
-  SCREENER_FOLDER, admitsDestination, SCREENER_ACT_TRIGGER_PREFIX, type LedgerTx, type Tx, upgradeContactsToPerson,
+  SCREENER_FOLDER, admitsDestination, SCREENER_ACT_TRIGGER_PREFIX, type LedgerTx, type Tx, upgradeContactsToPerson, upsertPersonContacts,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import {
@@ -77,18 +77,13 @@ export async function screenerCorrespondentRetroPass(
   // table the account's sweep empties, and this pass may be past its reads when the sweep lands.
   const written = await recipientsOfOwnWriting(db, accountId);
   if (written.size > 0) {
-    const fresh = [...written.keys()].filter((a) => a.includes("@"));
+    const fresh = [...written.keys()].filter((a) => a.includes("@")).sort();
     result.learned = await fencedAccountWrite(db, { accountId }, async (tx) => {
       let learned = 0;
       for (let i = 0; i < fresh.length; i += 500) {
         const part = fresh.slice(i, i + 500);
         // The account WROTE to them: a person's act (mail 0148).
-        const inserted = await tx.insert(contacts)
-          .values(part.map((address) => ({ accountId, address, source: "person" })))
-          .onConflictDoNothing({ target: [contacts.accountId, contacts.address] })
-          .returning({ id: contacts.id });
-        learned += inserted.length;
-        await upgradeContactsToPerson(tx, accountId, part);
+        learned += await upsertPersonContacts(tx.insert(contacts), accountId, part);
       }
       return learned;
     });

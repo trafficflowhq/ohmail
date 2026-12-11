@@ -2,9 +2,9 @@
 
 /**
  * SETUP RESUMES, ONCE PER TAB. An account that never connected a mailbox returned to an empty mail client and
- * nothing brought it back to setup. On a door with a setup page (`FirstRunHost.setupHref`, the web) the shell
+ * nothing brought it back to setup. On a host with a setup page the shell
  * sends it there once per tab, and only on answers: `GET /mailboxes` answered empty, the live consent read
- * answered with no finished setup, the default view with nothing in the URL, and no sign-in return on this
+ * answered with no finished setup, the default view with no navigation query, and no sign-in return on this
  * load. The setup page's "Do this later" lands on `/?setup=later`, which marks the tab instead.
  */
 
@@ -17,6 +17,11 @@ const SETUP_OFFERED_KEY = "ohmail.setup.offered";
 /** The default view: the Ohbox, with no open message and no other place named. */
 const DEFAULT_HASHES = new Set(["", "#", "#/", "#/ohbox"]);
 
+export type SetupResumeDoor = Pick<FirstRunHost, "setupHref" | "resume" | "oauthPending"> & {
+  /** The fixed query a host needs to boot its page, without the leading question mark. */
+  bootQuery?: string;
+};
+
 export interface SetupResumeFacts {
   /** `GET /mailboxes`; `null` until it has answered, and a failed read is not an answer. */
   mailboxes: readonly unknown[] | null;
@@ -28,12 +33,15 @@ export interface SetupResumeFacts {
 type SetupResumeVerdict = "wait" | "route" | "stay";
 
 function setupResumeVerdict(
-  f: SetupResumeFacts, at: { hash: string; search: string }, oauthPending: boolean,
+  f: SetupResumeFacts,
+  at: { hash: string; search: string },
+  oauthPending: boolean,
+  bootQuery: string | undefined,
 ): SetupResumeVerdict {
   if (f.mailboxes === null || !f.consentAnswered) return "wait";
   if (f.mailboxes.length > 0 || f.onboardingCompletedAt !== null) return "stay";
-  // Any query is somebody else's: a pane name, a consent return, a payment return.
-  if (oauthPending || !DEFAULT_HASHES.has(at.hash) || new URLSearchParams(at.search).toString() !== "") return "stay";
+  const search = new URLSearchParams(at.search).toString();
+  if (oauthPending || !DEFAULT_HASHES.has(at.hash) || (search !== "" && search !== bootQuery)) return "stay";
   return "route";
 }
 
@@ -72,10 +80,11 @@ function takeSetupLater(): boolean {
 }
 
 /** Decided once per mount, on the first answer; a door with no setup page never routes. */
-export function useSetupResume(host: FirstRunHost | undefined, facts: SetupResumeFacts): void {
+export function useSetupResume(host: SetupResumeDoor | undefined, facts: SetupResumeFacts): void {
   const decided = useRef(false);
   const resume = host?.resume;
   const oauthPending = host?.oauthPending;
+  const bootQuery = host?.bootQuery;
   const { mailboxes, consentAnswered, onboardingCompletedAt } = facts;
   useEffect(() => {
     if (!resume || decided.current) return;
@@ -84,12 +93,15 @@ export function useSetupResume(host: FirstRunHost | undefined, facts: SetupResum
       return;
     }
     const verdict = setupResumeVerdict(
-      { mailboxes, consentAnswered, onboardingCompletedAt }, window.location, oauthPending?.() ?? false,
+      { mailboxes, consentAnswered, onboardingCompletedAt },
+      window.location,
+      oauthPending?.() ?? false,
+      bootQuery,
     );
     if (verdict === "wait") return;
     decided.current = true;
     if (verdict === "route" && claimSetupResume(tabStorage())) resume();
-  }, [resume, oauthPending, mailboxes, consentAnswered, onboardingCompletedAt]);
+  }, [resume, oauthPending, bootQuery, mailboxes, consentAnswered, onboardingCompletedAt]);
 }
 
 /**
@@ -98,7 +110,7 @@ export function useSetupResume(host: FirstRunHost | undefined, facts: SetupResum
  * on this door; absent: Settings → Mailboxes.
  */
 export function useShellSetup(
-  host: FirstRunHost | undefined, demo: boolean, mailboxes: SetupResumeFacts["mailboxes"],
+  host: SetupResumeDoor | undefined, demo: boolean, mailboxes: SetupResumeFacts["mailboxes"],
   consent: { onboardingKnown: boolean; onboardingCompletedAt: string | null },
 ): string | undefined {
   const door = demo ? undefined : host;

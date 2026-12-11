@@ -22,7 +22,7 @@ export interface WayStepProps {
   readonly startOAuth?: CalendarSetupPort["startOAuth"];
   readonly oauthInBrowser?: boolean;
   readonly via?: CalendarOAuthProvider;
-  readonly status?: string;
+  readonly status: CalendarOAuthResult | null;
   readonly microsoftApproval?: CalendarSetupPort["microsoftApproval"];
   readonly busy?: boolean;
 }
@@ -58,11 +58,11 @@ export function WayStep({
       asking.current = false;
     }
   };
-  const result = startResult === null ? status : t(`oauth.${startResult}`);
+  const result = startResult ?? status;
   const outcome = result ? (
     <>
-      <span role="status">{result}</span>
-      {startResult === null && microsoftApproval ? <MicrosoftApproval read={microsoftApproval} /> : null}
+      <span role="status">{t(`oauth.${result}`)}</span>
+      {result === "admin_consent_required" ? <MicrosoftApproval read={microsoftApproval} /> : null}
     </>
   ) : undefined;
   // A browser handoff names the provider chosen on the previous device.

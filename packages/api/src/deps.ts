@@ -24,7 +24,7 @@ import type {
 import type { SessionLifecycle } from "@trafficflow/services/auth";
 import type { PlaceLanguage, PlaceSuggestAnswer, StagedUploadGrantWire } from "@ohmail/wire";
 import type {
-  DraftPort, OpenSendAdapter, KekEnvIdentity, Logger, OAuthTokenProvider, StorageCap,
+  DraftPort, OpenSendAdapter, KekEnvIdentity, Logger, OAuthTokenProvider, SentStoragePolicy,
 } from "@trafficflow/core/mail";
 /* What a completed SMTP login proved. From the adapter entrypoint rather than the mail barrel
  * because it belongs to the dial, and `imap-probe.ts` — the only implementor — imports it there. */
@@ -464,7 +464,7 @@ export interface ApiServices {
    * (swallow-and-log; the send answered `sent` already, and the worker's Sent-folder pass is
    * the metered backstop). For a storage cap the absent-config default is the dangerous branch.
    */
-  storageCapOf?: (ctx: ServiceContext) => Promise<StorageCap>;
+  storageCapOf?: (ctx: ServiceContext) => Promise<SentStoragePolicy>;
 }
 
 /**

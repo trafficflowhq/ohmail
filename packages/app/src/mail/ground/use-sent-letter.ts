@@ -7,6 +7,7 @@ import { composeLandingMessage, landingFor } from "@ohmail/app-logic/writing/wri
 import { useFrame } from "../../frame/index.js";
 import { useWindowHost } from "../../frame/windows.js";
 import type { Writing } from "../../write/ports.js";
+import { outgoingBody } from "../../write/send/Outgoing.js";
 
 interface Letter {
   pending: EngineMessage;
@@ -50,15 +51,14 @@ export function useSentLetter(
   }, [arriving, request, out, scope, writing.composeFrom.address, writing.compose.attachments, commands]);
   const header = receipt.press === letter?.press ? receipt.header : null;
   const version = header ? reader.version() : null;
-  const landing = useMemo(
-    () =>
-      letter &&
-      landingFor(
-        { pending: letter.pending, header, filed: letter.filed },
-        version !== null ? reader.list<EngineMessage>("message") : [],
-      ),
-    [reader, letter, version, header],
-  );
+  const landing = useMemo(() => {
+    if (!letter) return null;
+    const found = landingFor(
+      { pending: letter.pending, header, filed: letter.filed },
+      version !== null ? reader.list<EngineMessage>("message") : [],
+    );
+    return found ? { ...found, body: outgoingBody(letter.out) } : null;
+  }, [reader, letter, version, header]);
   const stored = landing && !landing.message.local ? landing.message.id : null;
   useLayoutEffect(() => {
     if (!letter || !stored || letter.filed) return;

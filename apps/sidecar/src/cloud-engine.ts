@@ -91,6 +91,8 @@ import { approvalAt, approvalPending, type ApprovalVerdict } from "./approval-ve
  */
 
 export interface CloudSidecarConfig {
+  /** The desktop entry supplies its threaded store. */
+  store?: typeof openLocalDb;
   /** Where the local mirror lives. Created if absent; locked while open. */
   dataDir: string;
   /** The shell's staging folder for a save (`OHMAIL_ATTACHMENT_STAGING_DIR`); absent, a save is refused. */
@@ -902,7 +904,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
   // The mirror belongs to exactly one hosted account ON ONE SERVER; discard it whole if either has
   // changed. Run UNDER the data directory's lock and before the database opens — a second engine
   // is refused before it can remove a running one's seal or store (see {@link enforceMirrorOwner}).
-  const opened: OpenLocalDb = await openLocalDb(config.dataDir, {
+  const opened: OpenLocalDb = await (config.store ?? openLocalDb)(config.dataDir, {
     ...(log ? { log } : {}),
     ...(config.onPhase ? { onPhase: config.onPhase } : {}),
     ...(config.onStoreFatal ? { onFatal: config.onStoreFatal } : {}),

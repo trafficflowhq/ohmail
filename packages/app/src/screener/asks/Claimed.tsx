@@ -18,7 +18,13 @@ const domainOf = (from: string | null): string => {
   return at < 0 ? "" : (from ?? "").slice(at + 1).toLowerCase();
 };
 
-export function Claimed({ notice }: { notice: ImpersonationFiledNotice }) {
+export function Claimed({
+  notice,
+  returnFocus,
+}: {
+  notice: ImpersonationFiledNotice;
+  returnFocus: () => HTMLElement | null;
+}) {
   const t = useText("screener");
   const locale = useLocale();
   const { commands } = useFrame();
@@ -37,6 +43,7 @@ export function Claimed({ notice }: { notice: ImpersonationFiledNotice }) {
     <Dialog
       open={notice.open}
       onClose={notice.toggle}
+      returnFocus={returnFocus}
       title={t("impersonationFiled", { count })}
       list
       confirm={{

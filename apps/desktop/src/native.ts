@@ -151,6 +151,13 @@ export async function openServerPasswordReset(expectedServer: string): Promise<v
   await shell.invoke(OPEN_COMMAND, { key: "server-forgot-password", expectedServer });
 }
 
+/** Open the configured server's setup in the browser. */
+export async function openServerSetup(expectedServer: string): Promise<void> {
+  const shell = internals();
+  if (!shell) return;
+  await shell.invoke(OPEN_COMMAND, { key: "server-setup", expectedServer });
+}
+
 export type ServerSettingsPane =
   | "account" | "security" | "devices" | "storage" | "mailboxes"
   | "calendar-google" | "calendar-microsoft";

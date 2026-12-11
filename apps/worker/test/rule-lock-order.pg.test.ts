@@ -320,6 +320,67 @@ describe.skipIf(!AVAILABLE)("writers under a sender's key keep one lock order", 
       .toMatchObject({ filed: 0, kept: 1, failed: 0, unconfirmedDenies: 0 });
   }, 60_000);
 
+  it.each([false, true])("the correspondent retro locks contacts in address order (existing first: %s)", async (existing) => {
+    const accountId = randomUUID();
+    const tag = accountId.slice(0, 8);
+    const domain = "contacts.test";
+    const first = `a@${domain}`;
+    const last = `z@${domain}`;
+    const sender = `writer@${domain}`;
+    await base.db.insert(accounts).values({ id: accountId, name: "contact order" });
+    const [mailbox] = await base.db.insert(mailboxes).values({
+      accountId, provider: "imap", address: sender, createdAt: CONNECT,
+    }).returning({ id: mailboxes.id });
+    const mailboxId = mailbox!.id;
+    await base.db.insert(mailboxFolders).values({
+      accountId, mailboxId, folder: "Sent", uidvalidity: 1n, uidnext: 2n,
+    });
+    const [message] = await base.db.insert(messages).values({
+      accountId, mailboxId, fromAddress: sender, subject: "a note", date: WROTE,
+      bodyHash: randomUUID(), dedupKey: randomUUID(),
+      toAddresses: [last, first].map((address) => ({ address, name: null })),
+    }).returning({ id: messages.id });
+    await base.db.insert(messageInstances).values({
+      accountId, mailboxId, messageId: message!.id, folder: "Sent", uidvalidity: 1n, uid: 1, isPrimary: true,
+    });
+    if (existing) await base.db.insert(contacts).values({ accountId, address: first, source: "inferred" });
+
+    const ready = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const gate = open(`hold-contact-${tag}`).db.transaction(async (tx) => {
+      if (existing) {
+        await tx.select({ id: contacts.id }).from(contacts)
+          .where(and(eq(contacts.accountId, accountId), eq(contacts.address, first))).for("no key update");
+      } else {
+        await tx.insert(contacts).values({ accountId, address: first });
+      }
+      ready.resolve();
+      await release.promise;
+    });
+    const writerName = `retro-contacts-${tag}`;
+    const writer = dbFor(open(writerName).db, accountId) as unknown as Tx;
+    let probe: string | undefined;
+    const run = ready.promise.then(() => screenerCorrespondentRetroPass(writer, { accountId, now: () => NOW }))
+      .then((result) => result.learned, (err: unknown) => codeOf(err) ?? "failed");
+    try {
+      await untilWaiting(writerName, 4_000);
+      probe = await base.db.transaction(async (tx) => {
+        await tx.execute(sql`set local lock_timeout = '250ms'`);
+        await tx.insert(contacts).values({ accountId, address: last });
+        await tx.delete(contacts).where(and(eq(contacts.accountId, accountId), eq(contacts.address, last)));
+        return "free";
+      }).catch((err: unknown) => codeOf(err) ?? "failed");
+    } finally {
+      release.resolve();
+      await gate;
+    }
+    expect(probe).toBe("free");
+    expect(await run).toBe(1);
+    const stored = await base.db.select({ address: contacts.address, source: contacts.source }).from(contacts)
+      .where(and(eq(contacts.accountId, accountId), eq(contacts.address, last)));
+    expect(stored.map(({ source }) => source)).toEqual(["person"]);
+  });
+
   it("the correspondent retro's release and a Screener decision on one sender: both commit", async () => {
     const accountId = randomUUID();
     const tag = accountId.slice(0, 8);

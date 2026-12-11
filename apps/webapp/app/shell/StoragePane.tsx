@@ -40,7 +40,7 @@ export function StoragePane({ facts, linksOut, change, mail }: {
   const b = (chunks: ReactNode) => <b>{chunks}</b>;
   const estimate = facts.estimate;
   const expected = estimate?.expectedBytes ?? 0;
-  const full = facts.card === "full" || facts.usedBytes >= facts.limitBytes;
+  const full = facts.card === "full" || facts.emptyingNow || facts.usedBytes >= facts.limitBytes;
   const percent = storagePercent(facts);
   const room = storageRoomLine(facts, locale);
   const offer = facts.offer;
@@ -134,7 +134,7 @@ export function StoragePane({ facts, linksOut, change, mail }: {
 
         {facts.emptiedForSpace > 0 ? (
           <p className="oh-text">
-            {facts.keptFrom !== null
+            {facts.keptFrom !== null && facts.withheldOnArrival === 0
               ? t.rich("storageKeptFrom", { month: storageMonthName(facts.keptFrom, locale), b })
               : t.rich("storageKeptSome", { count: facts.emptiedForSpace, b })}
             {refill === "runs" ? <>{" "}{t("storageRefill")}</> : null}

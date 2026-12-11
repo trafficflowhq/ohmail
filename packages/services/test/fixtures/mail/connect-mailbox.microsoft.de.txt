@@ -4,13 +4,11 @@ ohmail.
 
 Verbinde dein Postfach.
 
-Du hast eine ohmail-Testphase gestartet, und noch ist kein Postfach verbunden. ohmail hat also keine Mails, die es für dich organisieren kann.
+Noch ist kein Postfach verbunden. Du kannst die Einrichtung dort fortsetzen, wo du aufgehört hast.
 
 Für eine Outlook.com- oder Hotmail-Adresse antworte auf diese Mail, und ein Mensch hilft dir beim Verbinden. Liegen deine Mails in einem Microsoft-365-Postfach deiner Arbeit oder Schule, verbinde es über Einstellungen › Postfächer › Postfach hinzufügen › Outlook / Microsoft 365: Du meldest dich bei Microsoft an und brauchst kein App-Passwort.
 
-Der Button unten öffnet den Postfach-Schritt, falls nötig über die Anmeldung. Das Verbinden dauert ein paar Minuten.
-
-Postfach verbinden:
+Einrichtung abschließen:
 https://app.ohmail.app/login?next=join
 
 --

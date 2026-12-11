@@ -17,12 +17,9 @@ import { mountShell, stubDom, unmountAll } from "./_draft-shell.js";
  * so. `scheduleLabel` prints a past instant as an ordinary weekday and clock with no past-tense
  * marker, so the promise renders identically before and after its own moment — for ever.
  *
- * The fix does not touch this view. It makes the ROW true, and this file is the assertion that a
- * true row renders as the truth on this client: the appointment leaves the "Scheduled" list
- * entirely, lands in Drafts under the standing `scheduleFailedNote` frame, and quotes the
- * server's sentence. That is the send-window contract's existing shape for a schedule that could
- * not be kept (`send_error` is schedule-only; a failed schedule wears the sentence), reused
- * rather than extended — which is why no new copy key was needed on this surface.
+ * The stored row moves the appointment from Scheduled to Drafts. The view explains the failure
+ * in the standing `scheduleFailedNote` frame, translating known handover reasons for German
+ * readers and keeping details of other failures.
  *
  * ── HOW TO WATCH IT FAIL ─────────────────────────────────────────────────────────────────
  *
@@ -114,5 +111,21 @@ describe("a scheduled send a handover ended", () => {
     );
     // The message itself is still here — the whole point of failing rather than dropping it.
     expect(text).toContain("Invoice for the paper order");
+  });
+
+  it("explains a known handover in German and keeps other failure details", async () => {
+    const otherReason = "The server returned a temporary failure.";
+    const shell = await mountShell("#/drafts", [], [
+      draft({ sendError: SENTENCE }),
+      draft({ id: "other", subject: "A separate message", sendError: otherReason }),
+    ]);
+    await shell.setLocale("de");
+    await screen.findByRole("option", { name: /Invoice for the paper order/ });
+    const text = shell.el.textContent ?? "";
+    expect(text).toContain(
+      "Diese Nachricht wurde zur geplanten Zeit nicht gesendet: ohmail Cloud hat die Organisation "
+      + "dieses Postfachs übernommen. Plane den Versand dort erneut, wo das Postfach jetzt organisiert wird.",
+    );
+    expect(text).toContain(otherReason);
   });
 });

@@ -52,8 +52,18 @@ export function InlineReply({
 }
 
 /** The messages on their way, at the conversation's end. */
-export function SentReplies({ reply, letters }: { reply: ReaderParts["reply"]; letters: readonly string[] }) {
-  return reply === "none" || reply.Sent === undefined ? null : <reply.Sent letters={letters} />;
+export function SentReplies({
+  reply,
+  letters,
+  newestFirst,
+}: {
+  reply: ReaderParts["reply"];
+  letters: readonly string[];
+  newestFirst?: boolean;
+}) {
+  return reply === "none" || reply.Sent === undefined ? null : (
+    <reply.Sent letters={letters} newestFirst={newestFirst} />
+  );
 }
 
 const noOutgoingReply = (): boolean => false;

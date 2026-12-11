@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { type Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { isMainThread, workerData } from "node:worker_threads";
 import { blankRepairModeFrom } from "@trafficflow/core/mail";
 import { makeDnsDkimKeys } from "@trafficflow/core/adapters/dkim-keys";
 import type { QuitReport, Sidecar, SidecarConfig } from "./engine.js";
@@ -593,14 +594,14 @@ export async function runSidecar(): Promise<void> {
   });
 
   try {
-    const { createSidecar } = await import("./engine.js");
+    const [{ createSidecar }, { openDesktopLocalDb }] = await Promise.all([import("./engine.js"), import("./db.js")]);
     // The narration is only valid while nothing else writes frames — see `bootPhaseEmitter`.
     // The constructor returns before `serveOverStdio` below is built, which is that window.
     // The power reader and the DKIM key lookup are this entry's to supply: the engine is also the
     // phone's, and must not import either.
     sidecar = await createSidecar({
       ...configFromEnv(), log, logger, hostPower: createHostPower(), loopDelay: nodeLoopDelay, onPhase: bootPhaseEmitter(stdout),
-      onStoreFatal: exitOnStoreFatal, dkimKeys: makeDnsDkimKeys(),
+      store: openDesktopLocalDb, onStoreFatal: exitOnStoreFatal, dkimKeys: makeDnsDkimKeys(),
     });
   } catch (err) {
     log("start_failed", { err });
@@ -741,12 +742,12 @@ export async function runCloudSidecar(): Promise<void> {
   };
 
   try {
-    const { createCloudSidecar } = await import("./cloud-engine.js");
+    const [{ createCloudSidecar }, { openDesktopLocalDb }] = await Promise.all([import("./cloud-engine.js"), import("./db.js")]);
     // Same single-voiced window as the local door's — see `bootPhaseEmitter`.
     cloud = await createCloudSidecar({
       ...cloudConfigFromEnv(), log, onPhase: bootPhaseEmitter(stdout),
       ...(BAKED_ENGINE_VERSION ? { engineRelease: BAKED_ENGINE_VERSION } : {}),
-      onStoreFatal: exitOnStoreFatal,
+      store: openDesktopLocalDb, onStoreFatal: exitOnStoreFatal,
       // The mirror starts after `ready`, so the host exists by the time a mailbox can be named.
       onSignedIn: (signedIn) => {
         void host?.hostedSession(signedIn).catch(() => { void shutdown("transport_fatal", 1); });
@@ -849,6 +850,11 @@ async function main(): Promise<void> {
   }
 }
 
-if (isRunAsProgram()) {
+if (!isMainThread && workerData?.localStoreThread === true) {
+  // In the packaged engine the worker starts the same bundle under its own entry.
+  void import("./store-thread.js").then(({ serveStoreThread }) => serveStoreThread()).catch((err: unknown) => {
+    setImmediate(() => { throw err; });
+  });
+} else if (isMainThread && isRunAsProgram()) {
   void main();
 }

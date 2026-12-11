@@ -259,6 +259,18 @@ describe("a stand-down closes the appointments it orphans", () => {
     }
   });
 
+  it("recognizes every stored handover sentence in the English drafts catalogues", () => {
+    for (const file of ["packages/app/messages/drafts.en.json", "apps/webapp/messages/en.json"]) {
+      const { drafts } = JSON.parse(readFileSync(join(REPO, file), "utf8"));
+      expect(drafts).toMatchObject({
+        standDownSendCloud: STAND_DOWN_SEND_SENTENCES["organized_elsewhere:cloud"],
+        standDownSendLocal: STAND_DOWN_SEND_SENTENCES["organized_elsewhere:local"],
+        standDownSendMobile: STAND_DOWN_SEND_SENTENCES["organized_elsewhere:mobile"],
+        standDownSendUnknown: STAND_DOWN_SEND_SENTENCES["organized_elsewhere:unknown"],
+      });
+    }
+  });
+
   /**
    * A `send_error` OUTLIVES ITS OWN OCCASION — it is read whenever the person next opens Drafts,
    * which can be after the mailbox has come back to this install ("Organize from this machine").

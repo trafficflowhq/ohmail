@@ -436,7 +436,7 @@ async function settle(): Promise<void> {
  * its time. No report says it a second time.
  */
 const saidSent = (): boolean =>
-  [...host!.querySelectorAll(`${OPEN} [role="status"]`)].some((n) => /^Sent · \d/.test(n.textContent ?? ""));
+  [...host!.querySelectorAll(`${OPEN} [role="status"]`)].some((n) => /^Your message was sent at \d/.test(n.textContent ?? ""));
 
 async function settleClosed(): Promise<void> {
   await settle();

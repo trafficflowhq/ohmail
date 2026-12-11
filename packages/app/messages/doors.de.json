@@ -547,6 +547,7 @@
     "doneNote": "Öffne es in einem beliebigen Mailprogramm, und die ohmail-Ordner sind noch da.",
     "doneSubCancelled": "Abo gekündigt",
     "doneSubFailed": "Die Kündigung deines Abos ist noch offen. Wir versuchen es automatisch weiter, bis der Zahlungsanbieter sie bestätigt.",
+    "doneBillingSupport": "Abrechnungssupport kontaktieren",
     "erasedMirrorBlocked": "Die in diesem Browser gespeicherten Mails ließen sich nicht entfernen, weil ein anderer ohmail-Tab sie offen hält. Schließ die anderen ohmail-Tabs und lade diese Seite neu.",
     "doneHome": "Zu ohmail.app",
     "doneHomeSelfHost": "Fertig",

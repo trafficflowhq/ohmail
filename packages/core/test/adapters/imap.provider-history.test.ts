@@ -20,6 +20,7 @@ function fixture(
     sizes?: Map<number, number>;
     maxBatchMessages?: number;
     sentFolder?: string;
+    receivedDates?: Map<number, Date>;
     emailIds?: Readonly<Record<string, string>>;
     onConnectionError?: (error: unknown) => void;
   } = {},
@@ -89,10 +90,13 @@ function fixture(
       this.mailbox = selected(path);
       return { release() {} };
     },
-    async fetchOne(uid: string) {
+    async fetchOne(value: string, _query: unknown, opts?: { uid?: boolean }) {
       const folder = this.mailbox.path;
-      if (!folderUids[folder]?.includes(Number(uid))) return false;
-      return { uid: Number(uid), emailId: options.emailIds?.[folder + ":" + uid] };
+      const members = folderUids[folder] ?? [];
+      const seq = opts?.uid ? members.indexOf(Number(value)) + 1 : Number(value);
+      const uid = members[seq - 1];
+      if (uid === undefined) return false;
+      return { seq, uid, emailId: options.emailIds?.[folder + ":" + uid] };
     },
     async *fetch(set: string | number[], query: Record<string, unknown>, opts?: { changedSince?: bigint }) {
       const folder = this.mailbox.path;
@@ -104,9 +108,13 @@ function fixture(
               return [Number(start), end === "*" ? Infinity : Number(end ?? start)];
             })
           : [];
-      const uids = (folderUids[folder] ?? []).filter((uid) =>
-        uidSet ? uidSet.has(uid) : ranges.some(([from, through]) => uid >= from! && uid <= through!),
-      );
+      const bySequence = opts === undefined && Object.keys(query).length === 1 && query.uid === true;
+      const uids = (folderUids[folder] ?? []).flatMap((uid, index) => {
+        const seq = index + 1;
+        const value = bySequence ? seq : uid;
+        return (uidSet ? uidSet.has(value) : ranges.some(([from, through]) => value >= from! && value <= through!))
+          ? [{ uid, seq }] : [];
+      });
       const kind = query.source
         ? "body"
         : query.bodyParts
@@ -123,12 +131,12 @@ function fixture(
         if (failure) throw failure;
         now += bodyDelay;
       }
-      for (const uid of uids) {
+      for (const { uid, seq } of uids) {
         const head = Buffer.from(
           `Message-ID: <fixture-${uid}>\r\nContent-Type: multipart/mixed; boundary=fixture\r\n\r\n`,
         );
         yield {
-          uid,
+          uid, seq,
           ...(attachmentHeavy.has(uid) && kind === "head"
             ? {
                 bodyStructure: structure,
@@ -140,7 +148,7 @@ function fixture(
           ...(query.size
             ? {
                 size: options.sizes?.get(uid) ?? options.size ?? (attachmentHeavy.has(uid) ? fileSize + head.length + text.length : source.length),
-                internalDate: new Date(uid),
+                internalDate: options.receivedDates?.get(uid) ?? new Date(uid),
                 envelope: { messageId: `<fixture-${uid}>` },
               }
             : {}),
@@ -1014,6 +1022,88 @@ describe("arrivals during a held history sweep", () => {
       expect(next.newCursor.folders.INBOX).toMatchObject({ uidValidity: "17", uidNext: 1202, scanNextUid: 1 });
       expect(next.hasBacklog).toBe(true);
     } finally { await f.adapter.close(); }
+  });
+
+  it("opens a trial's Gmail history at the newest window and resumes below it", async () => {
+    const uids = Array.from({ length: 600 }, (_, index) => index + 1);
+    const budget = { ...asked, messages: 80, newestHistoryFirst: true };
+    let cursor: ImapCursor = { folders: {} };
+    const imported: number[] = [];
+    for (let turn = 0; imported.length < 601 && turn < 20; turn++) {
+      const f = fixture({ INBOX: uids }, true);
+      await f.adapter.connect();
+      try {
+        const batch = await f.adapter.changesSince(cursor, budget);
+        expect(batch.creates.length).toBeGreaterThan(0);
+        imported.push(...batch.creates.map(uid));
+        if (turn === 0) {
+          expect(imported[0]).toBe(600);
+          uids.push(601);
+        }
+        cursor = apply(cursor, batch);
+      } finally {
+        await f.adapter.close();
+      }
+    }
+    expect(imported.filter((value) => value !== 601)).toEqual(
+      Array.from({ length: 600 }, (_, index) => 600 - index),
+    );
+    expect(imported.filter((value) => value === 601)).toHaveLength(1);
+  });
+
+  it("prefers the newest receive date outside the top Gmail UID window", async () => {
+    const f = fixture({ INBOX: Array.from({ length: 600 }, (_, index) => index + 1) }, true, {
+      receivedDates: new Map([[1, new Date(Date.UTC(2026, 11, 9))]]),
+    });
+    await f.adapter.connect();
+    try {
+      const batch = await f.adapter.changesSince({ folders: {} }, { ...asked, messages: 1, newestHistoryFirst: true });
+      expect(batch.creates.map(uid)).toEqual([1]);
+    } finally {
+      await f.adapter.close();
+    }
+  });
+
+  it.each([1, 2])("starts with a newer Sent letter with a body budget of %s", async (messages) => {
+    const f = fixture({ INBOX: [1], Sent: [2] }, true, { sentFolder: "Sent" });
+    await f.adapter.connect();
+    try {
+      const batch = await f.adapter.changesSince({ folders: {} }, { ...asked, messages, newestHistoryFirst: true });
+      expect(batch.creates.map(uid)).toEqual([2, 1].slice(0, messages));
+    } finally {
+      await f.adapter.close();
+    }
+  });
+
+  it("skips sparse gaps when reading Gmail history newest first", async () => {
+    const f = fixture({ INBOX: [1, 1_000_000] }, true);
+    await f.adapter.connect();
+    try {
+      let cursor: ImapCursor = { folders: {} };
+      const imported: number[] = [];
+      for (let turn = 0; turn < 4; turn++) {
+        const batch = await f.adapter.changesSince(cursor, { ...asked, newestHistoryFirst: true });
+        imported.push(...batch.creates.map(uid));
+        cursor = apply(cursor, batch);
+      }
+      expect(imported).toEqual([1_000_000, 1]);
+    } finally {
+      await f.adapter.close();
+    }
+  });
+
+  it("resumes a sparse descending window after the trial order is disabled", async () => {
+    const f = fixture({ INBOX: [1, 1_000_000] }, true);
+    await f.adapter.connect();
+    try {
+      let cursor = historyCursor(1_000_001, [known(1_000_000)], -999_488, 1_000_001);
+      const skipped = await f.adapter.changesSince(cursor, asked);
+      expect(skipped.creates).toEqual([]);
+      cursor = apply(cursor, skipped);
+      expect((await f.adapter.changesSince(cursor, asked)).creates.map(uid)).toEqual([1]);
+    } finally {
+      await f.adapter.close();
+    }
   });
 
   it("imports a new Exchange arrival on the next turn with thousands of older messages pending", async () => {

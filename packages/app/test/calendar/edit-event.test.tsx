@@ -1317,15 +1317,33 @@ it("withholds the move when the event cannot be copied", async () => {
   expect(screen.getByText("This event cannot move to another calendar.")).toBeTruthy();
 });
 
-it("withholds a Google native move when the shared event has no verified organizer", async () => {
-  const { world } = open(meeting());
+it("uses a verified copy when a shared Google event has no verified organizer", async () => {
+  const record = meeting();
+  const { world } = open(record);
+  const press = vi.fn(async () => ({ key: "move" }));
+  world.port.press = press;
+  world.port.verdict = () => ({ kind: "taken", write: null });
   act(() => {
     world.put("calendar_connection", "conn-1", connectionRecord({ provider: "google" }));
     world.put("calendar", "cal-1", calendarRecord({ access: "writer" }));
     world.put("calendar", "other", calendarRecord({ id: "other", name: "Other work" }));
   });
   const toolbar = within(await screen.findByRole("toolbar", { name: "Event actions" }));
-  expect(toolbar.queryByRole("button", { name: "Move to another calendar" })).toBeNull();
+  fireEvent.click(toolbar.getByRole("button", { name: "Move to another calendar" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Other work" }));
+  await vi.waitFor(() =>
+    expect(press.mock.calls).toEqual([
+      [
+        {
+          kind: "calendar_event_move",
+          eventId: record.id,
+          base: record.updatedAt,
+          toCalendarId: "other",
+          copyThenRemove: true,
+        },
+      ],
+    ]),
+  );
 });
 
 it.each(["actions", "editor"] as const)("moves an owned CalDAV event from its %s", async (entry) => {
@@ -1352,6 +1370,7 @@ it.each(["actions", "editor"] as const)("moves an owned CalDAV event from its %s
   const role = entry === "editor" ? "menuitemradio" : "menuitem";
   expect(screen.queryByRole(role, { name: /^Read only/ })).toBeNull();
   fireEvent.click(await screen.findByRole(role, { name: /^Home/ }));
+  if (entry === "editor") fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await vi.waitFor(() =>
     expect(press.mock.calls).toEqual([
       [{ kind: "calendar_event_move", eventId: record.id, base: record.updatedAt, toCalendarId: "home" }],
@@ -1387,6 +1406,7 @@ it.each(["actions", "editor"] as const)(
         fireEvent.click(screen.getByRole("menuitem", { name: "Move to another calendar" }));
       }
       fireEvent.click(screen.getByRole(entry === "editor" ? "menuitemradio" : "menuitem", { name: /^Home/ }));
+      if (entry === "editor") fireEvent.click(screen.getByRole("button", { name: "Save" }));
     };
     await choose();
     expect(press).not.toHaveBeenCalled();
@@ -1430,6 +1450,7 @@ it.each(["unchanged", "changed"] as const)(
     const editor = within(screen.getByRole("dialog", { name: "Edit event" }));
     fireEvent.click(editor.getByRole("button", { name: "Calendar" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: /^Home/ }));
+    fireEvent.click(editor.getByRole("button", { name: "Save" }));
     const question = within(screen.getByRole("dialog", { name: "Move all events to Home" }));
     expect(question.getByText(/Morgan Glass/)).toBeTruthy();
     expect(press).not.toHaveBeenCalled();
@@ -1470,6 +1491,7 @@ it.each(["non-default event", "changed occurrence", "excluded date"] as const)(
     const record = meeting({
       organizer,
       ownOrganizer: true,
+      portableCopy: restriction === "non-default event" ? undefined : true,
       ...(restriction !== "non-default event" && {
         googleDefaultEvent: true as const,
         start: { kind: "date", value: "20261116" } as const,
@@ -1506,13 +1528,23 @@ it.each(["non-default event", "changed occurrence", "excluded date"] as const)(
 );
 
 it("moves an event to another writable calendar of its Google connection", async () => {
-  const record = meeting({ organizer, ownOrganizer: true, googleDefaultEvent: true });
+  const record = meeting({
+    organizer,
+    ownOrganizer: true,
+    googleDefaultEvent: true,
+    portableCopy: undefined,
+  });
   const { world } = open(record);
   const press = vi.fn(async () => ({ key: "move" }));
   world.port.press = press;
   world.port.verdict = () => ({ kind: "taken", write: null });
   act(() => {
     world.put("calendar_connection", "conn-1", connectionRecord({ provider: "google" }));
+    world.put(
+      "calendar_connection",
+      "elsewhere",
+      connectionRecord({ id: "elsewhere", provider: "microsoft" }),
+    );
     world.put("calendar", "other", calendarRecord({ id: "other", name: "Other work" }));
     world.put(
       "calendar",
@@ -4725,6 +4757,83 @@ it("keeps the edited thirty minutes when shortening every occurrence of a spring
   });
 });
 
+it("withholds copy destinations for a Google event whose fields cannot be copied", async () => {
+  const record = meeting({ googleDefaultEvent: true, portableCopy: undefined });
+  const { world } = open(record);
+  act(() => {
+    world.put("calendar_connection", "conn-1", connectionRecord({ provider: "google" }));
+    world.put("calendar_connection", "work", connectionRecord({ id: "work", provider: "microsoft" }));
+    world.put("calendar", "team", calendarRecord({ id: "team", name: "Team", access: "writer" }));
+    world.put("calendar", "work", calendarRecord({ id: "work", name: "Work", connectionId: "work" }));
+  });
+  const read = within(await screen.findByRole("dialog", { name: record.title }));
+  fireEvent.click(read.getByRole("button", { name: "Edit" }));
+  const editor = within(await screen.findByRole("dialog", { name: "Edit event" }));
+  expect(editor.getByRole("button", { name: "Calendar" })).toHaveProperty("disabled", true);
+  expect(editor.getByText("This event cannot move to another calendar.")).toBeTruthy();
+});
+
+it("offers writable calendars by account and saves the selected destination from the month editor", async () => {
+  const record = meeting({
+    start: { kind: "date", value: "20261121" },
+    end: { kind: "date", value: "20261122" },
+    startsAt: new Date(Date.UTC(2026, 10, 21)).toISOString(),
+  });
+  const world = mirror();
+  world.put("calendar_event", record.id, record);
+  const press = vi.fn(async () => ({ key: "move" }));
+  world.port.press = press;
+  world.port.verdict = () => ({ kind: "taken", write: null });
+  for (const [id, label, provider] of [
+    ["conn-1", "Studio Google", "google"],
+    ["personal", "Personal Google", "google"],
+    ["work", "Work Outlook", "microsoft"],
+  ] as const)
+    world.put("calendar_connection", id, connectionRecord({ id, label, provider }));
+  for (const [id, name, connectionId, access] of [
+    ["alder", "Alder", "conn-1", "owner"],
+    ["cal-1", "Studio", "conn-1", "owner"],
+    ["studio-team", "Studio team", "conn-1", "writer"],
+    ["home", "Home", "personal", "owner"],
+    ["work-team", "Work team", "work", "writer"],
+    ["holidays", "Holidays", "personal", "reader"],
+  ] as const)
+    world.put("calendar", id, calendarRecord({ id, name, connectionId, access }));
+  mountFrame("#/cal/month/2026-11-21/e/firing", world, NONE);
+
+  const read = within(await screen.findByRole("dialog", { name: record.title }));
+  fireEvent.click(read.getByRole("button", { name: "Edit" }));
+  const editor = within(await screen.findByRole("dialog", { name: "Edit event" }));
+  fireEvent.click(editor.getByRole("button", { name: "Calendar" }));
+  const menu = within(await editor.findByRole("menu", { name: "Move to another calendar" }));
+  const studio = within(menu.getByRole("group", { name: "Studio Google" }));
+  expect(studio.getAllByRole("menuitemradio")).toEqual([
+    studio.getByRole("menuitemradio", { name: /^Alder/ }),
+    studio.getByRole("menuitemradio", { name: /^Studio(?: Google)?$/, checked: true }),
+    studio.getByRole("menuitemradio", { name: /^Studio team/, checked: false }),
+  ]);
+  expect(
+    within(menu.getByRole("group", { name: "Personal Google" })).getByRole("menuitemradio", {
+      name: /^Home/,
+    }),
+  ).toBeTruthy();
+  const work = within(menu.getByRole("group", { name: "Work Outlook" }));
+  expect(menu.getAllByRole("menuitemradio")).toHaveLength(5);
+  fireEvent.click(work.getByRole("menuitemradio", { name: /^Work team/ }));
+  expect(press).not.toHaveBeenCalled();
+  expect(editor.getByRole("button", { name: "Calendar" }).textContent).toBe("Work team");
+  fireEvent.click(editor.getByRole("button", { name: "Save" }));
+  await vi.waitFor(() =>
+    expect(press).toHaveBeenCalledWith({
+      kind: "calendar_event_move",
+      eventId: record.id,
+      base: record.updatedAt,
+      toCalendarId: "work-team",
+      copyThenRemove: true,
+    }),
+  );
+});
+
 it.each(["same account", "another account"])(
   "moves an Outlook all-day event from the editor to %s",
   async (route) => {
@@ -4759,6 +4868,8 @@ it.each(["same account", "another account"])(
     const editor = within(await screen.findByRole("dialog", { name: "Edit event" }));
     fireEvent.click(editor.getByRole("button", { name: "Calendar" }));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: /^Home/ }));
+    expect(press).not.toHaveBeenCalled();
+    fireEvent.click(editor.getByRole("button", { name: "Save" }));
     await vi.waitFor(() =>
       expect(press).toHaveBeenCalledWith({
         kind: "calendar_event_move",
@@ -4807,6 +4918,8 @@ it("warns an organizer before moving a meeting to another account", async () => 
   const editor = within(await screen.findByRole("dialog", { name: "Edit event" }));
   fireEvent.click(editor.getByRole("button", { name: "Calendar" }));
   fireEvent.click(await screen.findByRole("menuitemradio", { name: /^Personal/ }));
+  expect(press).not.toHaveBeenCalled();
+  fireEvent.click(editor.getByRole("button", { name: "Save" }));
   expect(press).not.toHaveBeenCalled();
   const confirmation = within(await screen.findByRole("dialog", { name: "Move to Personal" }));
   expect(

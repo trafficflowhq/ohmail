@@ -196,7 +196,7 @@ describe("the storage card atop the Ohbox", () => {
   it("full: from which month text is kept and where the rest is; drop: when the plan's own room applies", async () => {
     access = open({ ...NEAR, usedBytes: 4_000_000_000, card: "full", emptiedForSpace: 9_000, keptFrom: "2019-03", importing: false });
     await mount("card");
-    expect(cardText()).toContain("Storage full");
+    expect(cardText()).toContain("Your storage is full");
     expect(cardText()).toContain("Text kept from March 2019.");
     await act(async () => { root.unmount(); });
     root = createRoot(host);

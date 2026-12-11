@@ -8,7 +8,7 @@ import {
   accountSettings, carryBinding, clearRuleRemovals, clearScreenerSuggestionRetries, contacts, mailboxes, mailboxProfileMirror, messageBodies,
   messageInResolvedSentSql, messages, lockAccountRuleKeys, knownOrDecidedCorrespondents, readAccountSettings, recordChanges, recordRuleDelta, ruleMatchKeySql, rules, statePreference,
   PROFILE_SIGNATURE_MAX,
-  TRAVELLING_SIGNATURE_HTML_MAX_BYTES, type LedgerTx, type OrganizedBy, type Tx, upgradeContactsToPerson,
+  TRAVELLING_SIGNATURE_HTML_MAX_BYTES, type LedgerTx, type OrganizedBy, type Tx, upsertPersonContacts,
 } from "@trafficflow/db";
 import { listMailboxUserFolders, listUserFolders } from "./folders.js";
 import { bridgeTx, type ServiceContext } from "./context.js";
@@ -605,15 +605,10 @@ export async function confirmSeed(
     // connect-time pass this seed replaces wrote the own-address rows on every attach; the seed
     // is now their only writer, so dropping the line would look like nothing at all until
     // somebody mailed themselves and found it screened.
-    const contactAddresses = [...new Set([...own, ...write.map((c) => c.address)])];
+    const contactAddresses = [...new Set([...own, ...write.map((c) => c.address)])].sort();
     let contactsCreated = 0;
     for (const part of chunked(contactAddresses, WRITE_CHUNK)) {
-      const inserted = await tx.insert(contacts)
-        .values(part.map((address) => ({ accountId: ctx.accountId, address, source: "person" })))
-        .onConflictDoNothing()
-        .returning({ id: contacts.id });
-      contactsCreated += inserted.length;
-      await upgradeContactsToPerson(tx, ctx.accountId, part);
+      contactsCreated += await upsertPersonContacts(tx.insert(contacts), ctx.accountId, part);
     }
 
     let lastSeq: bigint | null = null;

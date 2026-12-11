@@ -196,9 +196,12 @@ describe("the outcome", () => {
     expect(deleteAccountStateOf(door)).toBe("done");
   });
 
-  it("erased, the subscription not cancelled: said as a warning", () => {
+  it("links to billing support when the account is erased and the subscription may be active", () => {
     const { door } = draw({ at: "done", subscription: "cancel_failed", unclean: false });
     expect(screen.getByRole("alert").textContent).toContain(stop(W.doneSubFailed));
+    expect(screen.getByRole("link", { name: "Contact billing support" }).getAttribute("href")).toBe(
+      "https://ohmail.app/support",
+    );
     expect(deleteAccountStateOf(door)).toBe("donepay");
   });
 

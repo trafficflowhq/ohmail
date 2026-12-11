@@ -578,6 +578,27 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
     expect(alarms).toEqual([{ minutesBefore: 30, method: "notice" }]);
   }, 60_000);
 
+  it("refreshes Google copy proof on calendars read with the previous revision", async () => {
+    const item = upsert("kiln", "same-version", single("kiln", 17));
+    const readings = new Map<string, readonly ScriptedPage[]>([
+      ["", [{ items: [item] }]],
+      ["g1", [{ items: [] }]],
+    ]);
+    const account = await googleWorld(readings);
+    await account.turn();
+    await w.db
+      .update(calCalendars)
+      .set({ readerRevision: 3 })
+      .where(eq(calCalendars.accountId, account.accountId));
+    readings.set("", [{ items: [{ ...item, portableCopy: true }] }]);
+    await account.turn();
+    const events = await w.db
+      .select({ portableCopy: calEvents.portableCopy })
+      .from(calEvents)
+      .where(eq(calEvents.accountId, account.accountId));
+    expect(events).toEqual([{ portableCopy: true }]);
+  });
+
   it("reads each Google calendar read whole under an older reader whole once more, one a pass, and its events take their reminders", async () => {
     const seeded = await seedConnection(w, { provider: "google", credential: google });
     const reminder = ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Reminder", "TRIGGER:-PT30M", "END:VALARM"];
@@ -595,7 +616,7 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
     await pass();
     // Each calendar was read whole by this reader: none asks again.
     const revisions = async () => (await w.db.select({ r: calCalendars.readerRevision }).from(calCalendars).where(eq(calCalendars.accountId, seeded.accountId))).map((c) => c.r);
-    expect(await revisions()).toEqual([1, 1, 1]);
+    expect(await revisions()).toEqual([5, 5, 5]);
     // As calendars stand that an older reader read whole: their events stored without the reminder Google keeps.
     await w.db.update(calCalendars).set({ readerRevision: null }).where(eq(calCalendars.accountId, seeded.accountId));
     readings.set("", [{ items: [upsert("kiln", "same-version", single("kiln", 17, "Event kiln", reminder))] }]);
@@ -606,7 +627,7 @@ describe.skipIf(!AVAILABLE)("the calendar's sync, page by page", () => {
     expect([wholeReads() - before, await alarmed()]).toEqual([1, 1]);
     await pass();
     await pass();
-    expect([wholeReads() - before, await alarmed(), await revisions()]).toEqual([3, 3, [1, 1, 1]]);
+    expect([wholeReads() - before, await alarmed(), await revisions()]).toEqual([3, 3, [5, 5, 5]]);
     await pass();
     expect(wholeReads() - before).toBe(3);
   }, 60_000);

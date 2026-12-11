@@ -436,8 +436,7 @@ export async function runReconcileCron(
       trustedAuthservIds: providerAuthservIds(config.imap.host),
       // Where it names none, the sender's own signature, as the loop this pass stands in for.
       signatures: { ...makeSignatureCheck({ keys: makeDnsDkimKeys() }), listLetters },
-      storageCap: await capFor(accountId),
-      storagePlanLimit: await capFor.planLimit(accountId),
+      ...await capFor.policy(accountId),
       // The leader fence, on this path too. Same builder, same shard-leadership definition, same
       // synchronous tripwire — see the block at the top of this file.
       fence: makeSyncWriteFence(own.db, mailboxId, fence, () => lockLost),

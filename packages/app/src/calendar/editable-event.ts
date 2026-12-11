@@ -260,7 +260,8 @@ export function nativeMoveTo(source: NonNullable<ReturnType<typeof writableEvent
     target.connectionId === source.connection?.id &&
     ((source.connection.provider === "google" &&
       source.verifiedOrganizer &&
-      !googleMoveBlocked(source.record)) ||
+      (source.record.googleDefaultEvent === true || source.record.portableCopy === true) &&
+      !hasChangedMoveDays(source.record)) ||
       (source.connection.provider === "caldav" &&
         source.calendar.nativeMove === true &&
         target.nativeMove === true))
@@ -285,11 +286,10 @@ export function seriesMoveAudience(record: CalendarEventRecord) {
   return record.deleteMembers ? deleteAudienceOf(record.deleteMembers, { kind: "record" }) : null;
 }
 
-function googleMoveBlocked(record: CalendarEventRecord): boolean {
+function hasChangedMoveDays(record: CalendarEventRecord): boolean {
   return (
-    record.googleDefaultEvent !== true ||
-    (record.repeat !== null &&
-      (record.repeat.excluded.length > 0 || record.deleteMembers?.some(({ at }) => at !== null) === true))
+    record.repeat !== null &&
+    (record.repeat.excluded.length > 0 || record.deleteMembers?.some(({ at }) => at !== null) === true)
   );
 }
 
@@ -312,7 +312,7 @@ export function eventMoveOptions(
   const eligible = host.engine.store
     .entries<CalendarRecord | null>("calendar")
     .flatMap(({ entity: target }) => {
-      if (!target || target.id === source.calendar.id || target.access !== "owner") return [];
+      if (!target || target.id === source.calendar.id) return [];
       const destination = calendarRecord<CalendarConnectionRecord>(
         host,
         "calendar_connection",
@@ -321,14 +321,8 @@ export function eventMoveOptions(
       return viewOnlyOf(target, destination) ? [] : [target];
     });
   const canCopy =
-    (connection?.provider !== "google" || !googleMoveBlocked(record)) &&
-    (!record.repeat ||
-      (!record.repeat.excluded.length && !record.deleteMembers?.some(({ at }) => at !== null)));
-  const destinations = eligible.filter(
-    (target) =>
-      nativeMoveTo(source, target) ||
-      (canCopy && (connection?.provider !== "google" || target.connectionId !== connection.id)),
-  );
+    (connection?.provider !== "google" || record.portableCopy === true) && !hasChangedMoveDays(record);
+  const destinations = canCopy ? eligible : eligible.filter((target) => nativeMoveTo(source, target));
   return {
     destinations,
     moveRestriction: destinations.length ? null : eligible.length ? "event" : "account",

@@ -27,6 +27,8 @@ import { useVerbs, type Verbs } from "./use-verbs.js";
 
 interface ActionBarProps {
   verbs: Verbs;
+  /** Reserve the panel’s room while a newly sent letter awaits its stored copy. */
+  inactive?: boolean;
   room?: PanelRoom;
   /** The letter the panel acts on, where the column has the keyboard: its verbs are bound by key too. */
   keys?: EngineMessage | null;
@@ -198,7 +200,9 @@ export function ActionBar(props: ActionBarProps) {
   return (
     <div
       className="rd-stop"
-      data-read-stop={bar.showPanel ? "" : undefined}
+      data-read-stop={bar.showPanel && !props.inactive ? "" : undefined}
+      inert={props.inactive}
+      style={props.inactive ? { visibility: "hidden" } : undefined}
       ref={bar.stop}
       {...bar.groups}
       onClickCapture={(event) => {

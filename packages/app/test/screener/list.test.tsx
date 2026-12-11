@@ -168,6 +168,21 @@ describe("a waiting row", () => {
   });
   const suggested = (dest: string) => ({ ai: { dest, confidence: 0.9, rationale: "" } });
 
+  it("opens the AI review result even when there is no suggestion to apply", () => {
+    const queued = sender("rowan", "Rowan Reed", { ai: { dest: "screener", confidence: 0, rationale: "" } });
+    mountPlace(modelOf(asked, { waiting: [queued], waitingCount: 1 }));
+
+    const review = within(list()).getByRole("button", { name: "Review AI result" });
+    expect(review.textContent).toBe("Review AI result");
+    expect(column().queryByRole("button", { name: /^Apply/ })).toBeNull();
+    fireEvent.click(review);
+
+    expect(screen.getByRole("menu").textContent).toContain("AI left this letter for you to review.");
+    expect(asked.decided).toBeUndefined();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Receipts" }));
+    expect(asked.decided).toEqual([{ id: "rowan", dest: "receipts", read: false, scope: "sender" }]);
+  });
+
   it("speaks for its newest letter, says how many it holds, and carries a claimed company's warning", () => {
     const paula = sender("paula", "Paula Pay", {
       held: [
@@ -180,7 +195,7 @@ describe("a waiting row", () => {
     mountPlace(modelOf(asked, { waiting: [paula, ...QUEUE], waitingCount: 4 }));
     const row = within(list()).getByRole("option", { name: "Paula Pay: The newest one" });
     expect(row.textContent).toContain("3 held");
-    expect(row.textContent).toContain("Not Paybank");
+    expect(row.textContent).toContain("This sender is not Paybank.");
     expect(within(list()).getByRole("img", { name: "Lookalike" })).toBeTruthy();
     expect(within(list()).getByRole("option", { name: /Ben Kiln/ }).textContent).not.toContain("held");
   });
@@ -689,7 +704,10 @@ describe("the place's own notices", () => {
       busy: false,
       said: null,
       putBack: (ids: readonly string[]) => void calls.back.push([...ids]),
-      markSeen: () => undefined,
+      lineCount: over.open ? 0 : 2,
+      present: () => undefined,
+      hold: () => undefined,
+      leave: () => undefined,
       ...over,
     };
     return { impersonationFiled: impersonationFiled as never, calls };
@@ -698,11 +716,9 @@ describe("the place's own notices", () => {
   it("letters filed to Spam for claiming a company: the quiet line opens a design-system review sheet", () => {
     const { impersonationFiled, calls } = claimedOf();
     const world = mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, impersonationFiled }));
-    expect(document.body.textContent).toContain("2 letters that claimed to be a company went to Spam");
+    expect(document.body.textContent).toContain("2 letters in Spam pose as companies.");
     expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "2 letters that claimed to be a company went to Spam" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "2 letters in Spam pose as companies." }));
     expect(calls.toggles).toBe(1);
     const open = claimedOf({ open: true });
     world.again(
@@ -718,6 +734,23 @@ describe("the place's own notices", () => {
     expect(asked.decided).toBeUndefined();
   });
 
+  it.each([
+    [1, "1 Nachricht im Spam gibt sich als Firma aus."],
+    [2, "2 Nachrichten im Spam geben sich als Firmen aus."],
+  ])("uses short German notice copy for %i", (count, name) => {
+    const { impersonationFiled } = claimedOf();
+    const notice = impersonationFiled as { items: unknown[] };
+    mountPlace(
+      modelOf(asked, {
+        waiting: QUEUE,
+        waitingCount: 3,
+        impersonationFiled: { ...notice, items: notice.items.slice(0, count), lineCount: count } as never,
+      }),
+      { lang: "de", room: "phone" },
+    );
+    expect(screen.getByRole("button", { name })).toBeTruthy();
+  });
+
   it("a Put back that did not work says so on the line", () => {
     const { impersonationFiled } = claimedOf({ said: "failed" });
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, impersonationFiled }));
@@ -728,9 +761,7 @@ describe("the place's own notices", () => {
     const { impersonationFiled } = claimedOf({ busy: true });
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, impersonationFiled }));
     expect(screen.queryByRole("button", { name: "OK" })).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "2 letters that claimed to be a company went to Spam" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "2 letters in Spam pose as companies." })).toBeTruthy();
   });
 
   it("a Put back that did not work is said in the dialog where it was pressed, over its answers, no item of the list", () => {
@@ -754,7 +785,7 @@ describe("the place's own notices", () => {
   it("gives the impersonation notice the first line, with no held-mail banner", () => {
     const { impersonationFiled } = claimedOf();
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, impersonationFiled }));
-    expect(document.body.textContent).toContain("2 letters that claimed to be a company went to Spam");
+    expect(document.body.textContent).toContain("2 letters in Spam pose as companies.");
     expect(document.body.textContent).not.toContain("held, already decided");
     expect(screen.queryByRole("button", { name: "More that needs you here" })).toBeNull();
   });

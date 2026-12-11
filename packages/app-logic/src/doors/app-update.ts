@@ -271,26 +271,32 @@ export const subscribeSendWaits = (tell: (waits: boolean) => void): (() => void)
  * the account, its outbox included: a send still inside its undo window would be wiped unsent, with nothing
  * said. So that door is held as a restart is held, and for the length of one act: the one send machine ends
  * every open window and hands its sends to the server (`sendAllNow`), and the door goes on once it has
- * answered. The wait is bounded: a send that cannot go now (no connection) waits as it did before.
+ * answered. The answer confirms whether the outbox can be cleared.
  */
 export const SENDS_GO_FIRST_MS = 10_000;
-let sendAllNow: (() => Promise<void>) | null = null;
+let sendAllNow: (() => Promise<boolean>) | null = null;
+let sendStillOwed: (() => boolean) | undefined;
 
 /** The one send machine's own "send everything that waits, now", while its relay stands; null with it gone. */
-export const setSendsGoFirst = (run: (() => Promise<void>) | null): void => {
+export const setSendsGoFirst = (run: (() => Promise<boolean>) | null, waits?: () => boolean): void => {
   sendAllNow = run;
+  sendStillOwed = waits;
 };
 
-/** Every waiting send is handed to the server, or the ceiling is over. Never throws: the door goes on. */
-export async function sendsGoFirst(ceilingMs = SENDS_GO_FIRST_MS): Promise<void> {
+export const hasSendRelay = (): boolean => sendStillOwed !== undefined;
+
+export const sendBlocksSignOut = (): boolean => sendStillOwed?.() ?? sendWaits();
+
+/** Whether the send machine drained before the ceiling. */
+export async function sendsGoFirst(ceilingMs = SENDS_GO_FIRST_MS): Promise<boolean> {
   const run = sendAllNow;
-  if (run === null) return;
+  if (run === null) return !sendBlocksSignOut();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const ceiling = new Promise<void>((over) => {
-    timer = setTimeout(over, ceilingMs);
+  const ceiling = new Promise<false>((over) => {
+    timer = setTimeout(() => over(false), ceilingMs);
   });
   try {
-    await Promise.race([run().catch(() => undefined), ceiling]);
+    return await Promise.race([run().catch(() => false), ceiling]);
   } finally {
     clearTimeout(timer);
   }

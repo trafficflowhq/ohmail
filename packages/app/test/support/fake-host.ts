@@ -114,6 +114,7 @@ export function fakeHost(input: FakeHostInput): FakeHost {
   const appearance = input.appearance ?? fakeAppearance();
   const host: FrameHost = {
     engine: input.engine,
+    setup: NONE,
     session: {
       resolve: NONE,
       confirmed: NONE,

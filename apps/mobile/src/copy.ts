@@ -53,3 +53,8 @@ function liveDeck(): Deck {
 }
 
 export const Copy: Deck = liveDeck();
+
+/** Localize the sentence before inserting the other device's stored name. */
+export function copyWithHolder(sentence: (name: string) => string, name: string): string {
+  return sentence("{holder}").replaceAll("{holder}", () => name);
+}

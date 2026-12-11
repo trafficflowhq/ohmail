@@ -55,7 +55,7 @@ export const DIFFERENCES = [
   },
   {
     id: "owedCopy", plain: OWED_COPY_SELF_HOST, managed: OWED_COPY_CLOUD,
-    says: "an owed Sent copy: kept until filed with its files, or without them (attachment bytes are never written down)",
+    says: "an owed Sent copy: kept with its attachments, with request-scoped retries on the managed service",
   },
   {
     id: "staffDoor", plain: "none", managed: "blind-role",

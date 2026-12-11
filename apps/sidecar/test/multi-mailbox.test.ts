@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import {
   accounts, changeLog, drafts, mailboxCredentials, mailboxes, messages, messageStates,
 } from "@trafficflow/db";
-import { ScheduleService } from "@trafficflow/services/mail";
+import { dbFor, ScheduleService } from "@trafficflow/services/mail";
 import { decryptMailboxCredential, mailboxCredentialAssociatedData } from "@trafficflow/core/mail";
 import { StaticKeyProvider } from "@trafficflow/core";
 import { HttpAdapter, OhmailEngine, draftsList } from "@ohmail/client-engine";
@@ -407,7 +407,7 @@ describe("one install, two mailboxes", () => {
        the crash-safety hinge — rather than a key this test invented. Then dated into the past, so
        the next drain finds it due without anybody waiting. */
     const ctx = {
-      db: s.db as never, accountId: s.world.accountId, userId: null,
+      db: dbFor(s.db as never, s.world.accountId), accountId: s.world.accountId, userId: null,
       now: () => new Date(), requestId: "test",
     };
     await new ScheduleService().schedule(ctx, d!.id, new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString());

@@ -6,13 +6,13 @@ import {
 import type { AccountsAtCapReader, PlaneOpsReader, RetiredKekReferences } from "@trafficflow/db/cloud";
 import {
   HOSTED_IMAP_ADMISSION, webhookAlertSink, telegramAlertSink, refusingAlertSink,
-  recordApiFault, entitlementsFaultRecorder, accountsAtCapOf, planeOpsReaderOf, ALERT_PARKED_READ_BOUND,
+  recordApiFault, recordApiFaultBatch, POOLER_REFUSAL_ERROR_CLASSES, entitlementsFaultRecorder, accountsAtCapOf, planeOpsReaderOf, ALERT_PARKED_READ_BOUND,
   resolveOAuthProviderConfig, rotateMailboxOAuthSecret, MICROSOFT_PROVIDER,
   makeSupabaseStagingStorage, makeS3StagingStorage,
   // How the organizer stands: its last completed pass (mail 0097), and whether fetching is behind.
   organizerStandingReader,
   accountRows, ACCOUNT_VIEW_RELATIONS, acquireCeilingHandle, SESSION_ACQUIRE_TIMEOUT_MS, makePooledDb, readDbTls, alertHeartbeatFor,
-  makeEntitlementsClient, refundObligationsOn, heldStorageLimitOf, freshConnectProbe,
+  makeEntitlementsClient, refundObligationsOn, heldStorageLimitOf, preservesTrialBodies, freshConnectProbe,
   kekRetiredReferences, retiredVersionInUseFault, retiredVersionUnreadFault,
   adminDbFor, attestStaffDbFault, GOOGLE_MAIL_SIGN_IN_CAP,
   type AdminDb, type AlertHeartbeat, type AlertSink, type AttachmentStagingStorage,
@@ -55,6 +55,7 @@ import {
 import type { ApiDeps, ApiServices, ChangeWakeHub, ConnectAttemptFacts } from "@trafficflow/api";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { schema } from "@trafficflow/db/cloud";
+import { bufferBusyFaults } from "./busy-faults.js";
 import { allowCookieAuthForRequest } from "./cookie-auth.js";
 import {
   serverConfigOf, configuredAiProvider, BODY_MAX_BYTES, SELF_HOST_SEND_MAX_TOTAL_BYTES,
@@ -492,7 +493,10 @@ export function buildServices(cfg: Wiring, door: DoorInput, parts: BagParts): Ap
       : async (ctx: ServiceContext) => {
         const verdict = await accessOf(entitlementsComposition(), ctx.accountId);
         const limit = await heldStorageLimitOf(ctx.db as unknown as Tx, ctx.accountId, verdict, ctx.now());
-        return limit === null ? UNMETERED_STORAGE_CAP : limit.capBytes;
+        if (limit === null) return UNMETERED_STORAGE_CAP;
+        return preservesTrialBodies(verdict)
+          ? { storageCap: limit.capBytes, preserveStoredBodies: true }
+          : limit.capBytes;
       },
     // Load it now's admission: the service that empties letters for space bounds the loads, per account.
     ...(chosen.metering === "never" ? {} : { liveBodyAdmit: liveBodyAdmitter(throttleKeysFor(keyProvider)) }),
@@ -1004,6 +1008,23 @@ function kekRetirementFor(rt: Runtime): () => Promise<{ error: string; detail: s
 
 const searchThroughViews = new SearchService({ indexFills: true, relations: ACCOUNT_VIEW_RELATIONS });
 
+const busyFaultRecorders = new WeakMap<Runtime, ReturnType<typeof bufferBusyFaults>>();
+
+function busyFaultRecorder(rt: Runtime): ReturnType<typeof bufferBusyFaults> {
+  let recorder = busyFaultRecorders.get(rt);
+  if (!recorder) {
+    recorder = bufferBusyFaults(
+      async (faults) => {
+        await rt.db.brief(API_FAULT_RECORD_BUDGET_MS).transaction((tx) => recordApiFaultBatch(tx, faults));
+      },
+      rt.door.afterAnswer,
+      (count, errorClass) => rt.logger.warn("api_busy_faults_unrecorded", { count, errorClass }),
+    );
+    busyFaultRecorders.set(rt, recorder);
+  }
+  return recorder;
+}
+
 /** Build the per-request container. `req` is the ALREADY-NORMALIZED request (see `handler.ts`). */
 export function depsFor(req: Request, rt: Runtime): ApiDeps {
   const { cfg, door } = rt;
@@ -1158,6 +1179,10 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
      */
     faultLog: {
       record: async (fault) => {
+        if (rt.cfg.database.kind === "pooled" &&
+            POOLER_REFUSAL_ERROR_CLASSES.some((errorClass) => fault.errorClass === errorClass)) {
+          return busyFaultRecorder(rt)(fault);
+        }
         await recordApiFault(rt.db.brief(API_FAULT_RECORD_BUDGET_MS) as unknown as Tx, { ...fault, arm: "api" });
       },
     },

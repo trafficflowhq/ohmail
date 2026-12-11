@@ -873,6 +873,7 @@ export interface CommitDeps {
    * IMAP server is the master and never suffers.
    */
   storageCap: StorageCap;
+  preserveStoredBodies?: boolean | undefined;
   /**
    * THE REMOVAL FENCE, FOLDED INTO THE ONE STATEMENT THAT CAN CARRY IT.
    *
@@ -2274,6 +2275,7 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
     await repo.insertMessageBody(stored.id, bodyWrite.body, {
       accountId,
       capBytes: deps.storageCap === UNMETERED_STORAGE_CAP ? null : deps.storageCap,
+      preserveStoredBodies: deps.preserveStoredBodies,
     }, bodyWrite.search);
 
     // Threading, here and not anywhere else. In the persist phase because it is a pure DB
@@ -2534,6 +2536,7 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
     await repo.restoreWithheldBody?.(e.messageId, e.body, {
       accountId,
       capBytes: deps.storageCap === UNMETERED_STORAGE_CAP ? null : deps.storageCap,
+      preserveStoredBodies: deps.preserveStoredBodies,
     });
     // A letter back from the server: what its expunge emptied besides the text, from these bytes.
     if (resurrected) {

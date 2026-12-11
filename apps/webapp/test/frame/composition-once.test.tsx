@@ -426,7 +426,7 @@ describe("at the seated Ohbox the app is whole", () => {
     /* THE SEND IN THE THREAD (owner, 2.1.0): the letter stands where its editor stood as the message on its way and
        says so there; the notices no longer carry a send that its letter shows, and its ending is said by the frame's
        report wherever the person is. That report is the notice this case reads at the seated Ohbox. */
-    await waitFor(() => said().includes(en.write.status.shortSending), "the letter says it is on its way, where it was written");
+    await waitFor(() => said().includes(en.write.status.sending), "the letter says it is on its way, where it was written");
     await visit("#/history");
     await waitFor(() => screen.queryByRole("heading", { name: "History" }) !== null, "the mounted History list");
     const entries = railEntries();

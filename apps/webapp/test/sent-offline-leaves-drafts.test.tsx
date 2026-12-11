@@ -120,7 +120,7 @@ const toasts = (): string => [...document.querySelectorAll('.fr-report [role="st
  * "Sent" instead.
  */
 const saidSent = (): boolean =>
-  [...document.querySelectorAll('[role="status"]')].some((n) => /^Sent · \d/.test(n.textContent ?? ""))
+  [...document.querySelectorAll('[role="status"]')].some((n) => /^Your message was sent at \d/.test(n.textContent ?? ""))
   || toasts().includes(en.reply.toastSent);
 const online = async (): Promise<void> => { await act(async () => { window.dispatchEvent(new Event("online")); }); };
 const rounds = async (n: number): Promise<void> => {

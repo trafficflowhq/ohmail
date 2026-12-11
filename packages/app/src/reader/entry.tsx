@@ -98,15 +98,14 @@ export function readerEntryFrom(useParts: () => ReaderParts): ReaderEntry {
     );
   };
   function useInlineReply(items: readonly EngineMessage[]) {
-    const { reply } = useParts();
-    const { host, conversations } = useAnsweredInPlace(reply, items);
+    const parts = useParts();
+    const { host, conversations } = useAnsweredInPlace(parts.reply, items);
     if (conversations.size === 0) return null;
     const members = host === null ? undefined : conversations.get(host)?.messages;
     return {
       messageId: host,
       conversations,
-      sheet: (keysHere: boolean) =>
-        members && <InlineReply reply={reply} letters={members.map((m) => m.id)} keysHere={keysHere} />,
+      sheet: (keysHere: boolean) => members && inlineReplySheet(parts, members, keysHere),
     };
   }
   const PreviewHead = previewHeadOf(useParts);
@@ -199,6 +198,14 @@ export function readerEntryFrom(useParts: () => ReaderParts): ReaderEntry {
     );
   };
   return { Reading, Actions, PreviewHead, PreviewBody, OpenCard, useInlineReply, useHeldParts: useParts };
+}
+
+function inlineReplySheet(parts: ReaderParts, members: readonly EngineMessage[], keysHere: boolean) {
+  return (
+    <PartsContext.Provider value={parts}>
+      <InlineReply reply={parts.reply} letters={members.map((message) => message.id)} keysHere={keysHere} />
+    </PartsContext.Provider>
+  );
 }
 
 /** The entry over parts that never change: a test's, a states page's. */

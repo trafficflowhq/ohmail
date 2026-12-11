@@ -605,8 +605,8 @@ journeysOf("compose", () => {
     await person.see("reader-subject", { named: "Friday" });
     expect(await person.text("compose-outgoing")).toBe("See you at the kiln.");
     await finishUndoWindow(person);
-    const sent = `${say("write.status.shortSent", {}, person.lang)} ·`;
-    await person.until(() => person.shows(sent), "the letter to say it was sent");
+    const [sent] = say("write.status.sentAt", { time: "{time}" }, person.lang).split("{time}");
+    await person.until(() => person.shows(sent!), "the letter to say it was sent");
   });
   journey(GUARDS[2]!, async (b) => {
     const person = await b.person({ clock: "driven" });
@@ -622,8 +622,8 @@ journeysOf("compose", () => {
     await person.see("reader-subject", { named: "Friday" });
     expect(await person.text("compose-outgoing")).toBe("Plain words.");
     await finishUndoWindow(person);
-    const sent = `${say("write.status.shortSent", {}, person.lang)} ·`;
-    await person.until(() => person.shows(sent), "the letter to say it was sent");
+    const [sent] = say("write.status.sentAt", { time: "{time}" }, person.lang).split("{time}");
+    await person.until(() => person.shows(sent!), "the letter to say it was sent");
   });
 
   [...OFFLINE, ...WHILE_LOADING].forEach((guard, index) => journey(guard, async (b) => {

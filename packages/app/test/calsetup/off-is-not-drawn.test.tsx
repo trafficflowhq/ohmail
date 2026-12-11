@@ -66,6 +66,18 @@ describe("the ways drawn", () => {
     expect(screen.getByText(sentence, { selector: "[role=status]" })).toBeTruthy();
   });
 
+  it("offers support when Microsoft requires admin approval and no approval link is available", async () => {
+    mountFrame(
+      "#/cal/cal-setup",
+      mirror(),
+      setupPort(async () => ["microsoft"], { startOAuth: async () => "admin_consent_required" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Microsoft Outlook" }));
+    expect((await screen.findByRole("link", { name: "Contact support" })).getAttribute("href")).toBe(
+      "https://ohmail.app/support",
+    );
+  });
+
   it("uses an existing Apple ID without sending any typed sign-in", async () => {
     const port = setupPort(async () => ["icloud"], {
       icloudMailboxes: async () => [{ id: "mailbox-id", address: ["studio", "example.test"].join("@") }],

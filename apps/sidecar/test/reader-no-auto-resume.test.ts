@@ -14,7 +14,7 @@ import {
   drafts, folderState, mailboxes, messages, organizerRequests, outboundSends, threads,
   RELEASED_ORGANIZER_SEND_SENTENCE, STAND_DOWN_SEND_SENTENCES,
 } from "@trafficflow/db";
-import { ScheduleService } from "@trafficflow/services";
+import { dbFor, ScheduleService } from "@trafficflow/services";
 import type { ServiceContext } from "@trafficflow/services";
 import { createSidecar, type Sidecar } from "../src/engine.js";
 import { requestOrganizerTakeover } from "../src/organize-here.js";
@@ -312,7 +312,7 @@ describe("a reader does not resume organizing on its own", () => {
       status: "draft",
     }).returning();
     const ctx: ServiceContext = {
-      db: sidecar.db as never, accountId: sidecar.world.accountId, userId: null,
+      db: dbFor(sidecar.db as never, sidecar.world.accountId), accountId: sidecar.world.accountId, userId: null,
       now: () => new Date(), requestId: "test",
     };
     await schedules.schedule(ctx, d!.id, new Date(Date.now() + 2 * HOUR).toISOString());
