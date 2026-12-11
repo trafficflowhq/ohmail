@@ -17,8 +17,8 @@ export function OhboxEmpty({ model, beside }: { model: OhboxListModel; beside: O
   const shape = useContext(OhboxShapeContext);
   const speak = useLoadingGrace(owed && !beside.mail.quietPull);
   if (beside.mail.mailboxes === 0 && !beside.mail.quietPull) {
-    const { mailboxesHref: href, mailboxes } = beside.go;
-    const way = href !== undefined ? { href } : { onPress: mailboxes };
+    const { mailboxesHref: href, mailboxes, connectMailbox } = beside.go;
+    const way = href !== undefined ? { href } : { onPress: connectMailbox ?? mailboxes };
     return <Empty label={t("connectTitle")} act={{ label: t("connectAction"), ...way }} />;
   }
   if (owed) {

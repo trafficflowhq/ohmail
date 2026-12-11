@@ -1,23 +1,18 @@
 "use client";
 
-/**
- * THE LETTERS OHMAIL FILED TO SPAM FOR CLAIMING A COMPANY — the Screener's one quiet line (owner,
- * 2026-11-09). Read through the engine (`GET /screener/auto-filed`) at mount, after a Put back and
- * whenever Spam's letters change (the organizer filed one), never mirrored; only `impersonation` filings newer than this device's mark count. A visible review press records
- * the newest as seen on this device, and a refused storage keeps it for the session. Put back returns
- * letters to the Screener for good. One line per batch, no toast.
- */
-
+/** Recent impersonation filings can be reviewed from the Screener. */
 import type { AutoFiledItemWire } from "@ohmail/wire";
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { FOLDER_OF_VIEW, type OhmailEngine } from "@ohmail/client-engine";
-import { durableSet } from "../storage/durable.js";
+import { localStorageDoor } from "../storage/durable.js";
 import { scopeSuffix, usePinnedScope, type StorageScope } from "../storage/scope.js";
 
-/**
- * This device's mark, per account (`searchSortKey`'s keying): the newest filing it has acknowledged,
- * as its ISO instant. A timestamp, no mail in it, so it survives sign-out.
- */
+const NOTICE_MAX_AGE = 24 * 60 * 60 * 1000;
+const NOTICE_DWELL = 6000;
+const storage = localStorageDoor("screener.impersonationSeen");
+const expiresAt = (item: AutoFiledItemWire): number => Date.parse(item.filedAt) + NOTICE_MAX_AGE;
+
+/** This device's acknowledgement, per account. */
 export const IMPERSONATION_SEEN_PREFIX = "ohmail.screener.impersonationSeen.";
 export const impersonationSeenKey = (scope: StorageScope): string =>
   `${IMPERSONATION_SEEN_PREFIX}${scopeSuffix(scope)}`;
@@ -35,28 +30,41 @@ export interface ImpersonationFiledNotice {
   /** What the last Put back answered when it did not simply take the letters back. */
   said: "requested" | "failed" | null;
   putBack: (ids: readonly string[]) => void;
-  /** Records the current filings as seen after the rendered notice receives a visible review press. */
-  markSeen: () => void;
+  /** The badge count, independent of the batch still open for review. */
+  lineCount: number;
+  /** Starts the dwell and remembers the letters once the badge is visible. */
+  present: () => void;
+  /** Keeps the notice available while its review button has focus. */
+  hold: (focused: boolean) => void;
+  /** Ends the display window when the list leaves. */
+  leave: () => void;
 }
 
-/** The device's mark, or `""` when there is none or storage cannot be read. */
-export function readImpersonationSeen(scope: StorageScope): string {
-  const key = impersonationSeenKey(scope);
+interface SeenFilings {
+  through: string;
+  letters: Record<string, number>;
+}
+
+export function readImpersonationSeen(scope: StorageScope): SeenFilings {
   try {
-    const v = (globalThis as { localStorage?: Storage }).localStorage?.getItem(key);
-    return typeof v === "string" ? v : "";
+    const stored = storage.get(impersonationSeenKey(scope)) ?? "";
+    if (stored.startsWith("{")) {
+      const { through, letters } = JSON.parse(stored) as SeenFilings;
+      if (typeof through === "string" && letters && typeof letters === "object") return { through, letters };
+      return { through: "", letters: {} };
+    }
+    // Earlier installs saved only a filing timestamp.
+    return { through: stored, letters: {} };
   } catch {
-    return "";
+    return { through: "", letters: {} };
   }
 }
 
-/** The filings the line counts: impersonations filed after the mark (ISO instants compare as text). */
-export function unseenImpersonations(items: readonly AutoFiledItemWire[], seen: string): AutoFiledItemWire[] {
-  return items.filter((i) => i.why === "impersonation" && i.filedAt > seen);
-}
-
-function newestSeen(items: readonly AutoFiledItemWire[], seen: string): string {
-  return items.reduce((mark, item) => (item.filedAt > mark ? item.filedAt : mark), seen);
+export function unseenImpersonations(
+  items: readonly AutoFiledItemWire[],
+  seen: SeenFilings,
+): AutoFiledItemWire[] {
+  return items.filter((item) => item.filedAt > seen.through && !Object.hasOwn(seen.letters, item.messageId));
 }
 
 /**
@@ -76,30 +84,10 @@ export function spamLettersMark(rows: readonly { held: readonly { id: string }[]
   return `${n}:${(h >>> 0).toString(36)}`;
 }
 
-/**
- * The proved Spam filings and the separate unacknowledged notice. Marking a notice seen does
- * not change how its mail arrived. `spamMark` is {@link spamLettersMark} of the Spam shelf.
- */
-export function useImpersonationFiled(
-  engine: OhmailEngine,
-  blocked: boolean,
-  spamMark: string,
-  scope: StorageScope,
-): { notice: ImpersonationFiledNotice | null; autoFiledSpam: ReadonlySet<string> } {
-  const owner = useRef(usePinnedScope(scope));
+/** Read again after a put back or Spam change, coalescing changes during a pending read. */
+function useAutoFiledPage(engine: OhmailEngine, spamMark: string) {
   const [page, setPage] = useState<{ engine: OhmailEngine; items: AutoFiledItemWire[] } | null>(null);
   const items = page?.engine === engine ? page.items : null;
-  const autoFiledSpam = useMemo(
-    () => new Set(items?.filter((item) => item.to === FOLDER_OF_VIEW.spam).map((item) => item.messageId)),
-    [items],
-  );
-  const [seen, setSeen] = useState<string>(() => readImpersonationSeen(owner.current));
-  const [open, setOpen] = useState(false);
-  // The batch the line announced, taken when the review opens: marking it seen empties `unseen`, and older filings
-  // still in Spam are not this batch, so the review's count stays the line's.
-  const [batch, setBatch] = useState<readonly string[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<"requested" | "failed" | null>(null);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -137,10 +125,77 @@ export function useImpersonationFiled(
     read();
   }, [engine, asked, spamMark]);
 
-  const unseen = useMemo(
-    () => (items === null || blocked ? [] : unseenImpersonations(items, seen)),
-    [blocked, items, seen],
+  return { items, ask, alive };
+}
+
+function useFilingLine(recent: AutoFiledItemWire[], unseen: AutoFiledItemWire[], now: number) {
+  const [dwell, setDwell] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const [focused, hold] = useState(false);
+  const [, advanceClock] = useReducer((n: number) => n + 1, 0);
+  const leave = useCallback(() => {
+    hold(false);
+    setDwell((current) => (current.size ? new Map() : current));
+  }, []);
+  const dwellUntil = (item: AutoFiledItemWire): number => {
+    const until = dwell.get(item.messageId);
+    return until === undefined ? 0 : focused ? Infinity : until;
+  };
+  const line = recent.filter((item) => dwellUntil(item) > now || unseen.includes(item));
+  const deadline = Math.min(
+    ...line.map((item) => {
+      const until = dwellUntil(item);
+      return Math.min(expiresAt(item), until > now ? until : Infinity);
+    }),
   );
+  useEffect(() => {
+    if (!Number.isFinite(deadline)) return;
+    const timer = setTimeout(advanceClock, Math.max(0, deadline - Date.now()));
+    return () => clearTimeout(timer);
+  }, [deadline]);
+
+  const start = (items: AutoFiledItemWire[], visibleAt: number): void => {
+    setDwell((current) => {
+      const next = new Map([...current].filter(([, until]) => focused || until > visibleAt));
+      for (const item of items) next.set(item.messageId, visibleAt + NOTICE_DWELL);
+      return next;
+    });
+  };
+  return { line, start, hold, leave };
+}
+
+/**
+ * The proved Spam filings and the separate unacknowledged notice. Marking a notice seen does
+ * not change how its mail arrived. `spamMark` is {@link spamLettersMark} of the Spam shelf.
+ */
+export function useImpersonationFiled(
+  engine: OhmailEngine,
+  blocked: boolean,
+  spamMark: string,
+  scope: StorageScope,
+): { notice: ImpersonationFiledNotice | null; autoFiledSpam: ReadonlySet<string> } {
+  const owner = useRef(usePinnedScope(scope));
+  const { items, ask, alive } = useAutoFiledPage(engine, spamMark);
+  const autoFiledSpam = useMemo(
+    () => new Set(items?.filter((item) => item.to === FOLDER_OF_VIEW.spam).map((item) => item.messageId)),
+    [items],
+  );
+  const [seen, setSeen] = useState(() => readImpersonationSeen(owner.current));
+  const [open, setOpen] = useState(false);
+  // Keep the reviewed batch available while its dialog is open.
+  const [batch, setBatch] = useState<readonly string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<"requested" | "failed" | null>(null);
+
+  const now = Date.now();
+  const recent =
+    items === null || blocked || open
+      ? []
+      : items.filter(
+          (item) => item.why === "impersonation" && item.to === FOLDER_OF_VIEW.spam && expiresAt(item) > now,
+        );
+  const unseen = unseenImpersonations(recent, seen);
+  const { line, start, hold, leave } = useFilingLine(recent, unseen, now);
+
   // An opened batch whose letters have all left Spam (put back, or moved elsewhere) is over: without
   // this the review would stay "open" on an empty batch and hide every later filing.
   const batchSpent =
@@ -151,8 +206,7 @@ export function useImpersonationFiled(
     setBatch(null);
   }, [batchSpent]);
   if (items === null || blocked) return { notice: null, autoFiledSpam };
-  const shown =
-    open && batch !== null && !batchSpent ? items.filter((item) => batch.includes(item.messageId)) : unseen;
+  const shown = open && batch !== null ? items.filter((item) => batch.includes(item.messageId)) : line;
   if (shown.length === 0) return { notice: null, autoFiledSpam };
 
   const putBack = (ids: readonly string[]): void => {
@@ -179,16 +233,38 @@ export function useImpersonationFiled(
   };
   const toggle = (): void => {
     if (open) return close();
-    setBatch(unseen.map((item) => item.messageId));
+    leave();
+    setBatch(line.map((item) => item.messageId));
     setOpen(true);
   };
-  const markSeen = (): void => {
-    const newest = newestSeen(unseen, seen);
-    setSeen(newest);
-    durableSet(impersonationSeenKey(owner.current), newest, "screener.impersonationSeen");
+  const present = (): void => {
+    const visibleAt = Date.now();
+    const fresh = unseen.filter((item) => expiresAt(item) > visibleAt);
+    if (fresh.length === 0) return;
+    const saved = readImpersonationSeen(owner.current);
+    const letters = Object.fromEntries(
+      Object.entries({ ...seen.letters, ...saved.letters }).filter(([, until]) => until > visibleAt),
+    );
+    for (const item of fresh) letters[item.messageId] = expiresAt(item);
+    const next = { through: seen.through > saved.through ? seen.through : saved.through, letters };
+    setSeen(next);
+    start(fresh, visibleAt);
+    storage.set(impersonationSeenKey(owner.current), JSON.stringify(next));
   };
   return {
     autoFiledSpam,
-    notice: { items: shown, open, toggle, close, busy, said, putBack, markSeen },
+    notice: {
+      items: shown,
+      open,
+      toggle,
+      close,
+      busy,
+      said,
+      putBack,
+      lineCount: line.length,
+      present,
+      hold,
+      leave,
+    },
   };
 }

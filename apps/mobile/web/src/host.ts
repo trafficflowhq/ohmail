@@ -39,6 +39,8 @@ export interface PhoneFacts {
 /** What the page hands in: the native ceremonies as acts, the notice reader, the frame's supplies, the bridge's signals. */
 export interface PhoneSupplies {
   readonly calendarOnly?: boolean;
+  readonly resumeSetup?: () => void;
+  readonly bridgeEpoch?: string;
   /** Native's sign-out ceremony. Never the page's own: the credential is not the page's. */
   readonly signOut: () => Promise<void>;
   readonly notifications: DeviceNotifications;
@@ -92,6 +94,13 @@ export function phoneHost(engine: Engine, facts: PhoneFacts, has: PhoneSupplies)
     : NONE;
   return {
     engine,
+    setup: !calendarOnly && (setting === "managed" || setting === "selfHosted") && has.resumeSetup
+      ? {
+          setupHref: "/join",
+          resume: has.resumeSetup,
+          ...(has.bridgeEpoch ? { bootQuery: new URLSearchParams({ epoch: has.bridgeEpoch }).toString() } : {}),
+        }
+      : NONE,
     session: {
       resolve: NONE,
       confirmed: NONE,

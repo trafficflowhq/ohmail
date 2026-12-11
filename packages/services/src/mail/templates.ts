@@ -654,32 +654,30 @@ export interface ConnectReminderData {
  * Microsoft 365 work or school mail connects by signing in with Microsoft in Settings › Mailboxes.
  */
 const CONNECT_COPY: Record<MailLocale, {
-  subject: string; title: string; action: string; intro: string; advice: Record<ConnectProvider, string>; how: string; once: string;
+  subject: string; title: string; action: string; intro: string; advice: Record<ConnectProvider, string>; once: string;
 }> = {
   en: {
     subject: "Connect your mailbox to ohmail",
     title: "Connect your mailbox.",
-    action: "Connect your mailbox",
-    intro: "You started an ohmail trial, and no mailbox is connected yet. So ohmail has no mail to organize for you.",
+    action: "Finish setup",
+    intro: "No mailbox is connected yet. You can pick up where you left off.",
     advice: {
       gmail: "Gmail takes an app password, not your Google password. Turn on 2-Step Verification in your Google account, create an app password with any name and paste its 16 letters into the mailbox step.",
       microsoft: "For an Outlook.com or Hotmail address, reply to this mail and a person helps you connect it. If your mail is in a Microsoft 365 work or school account, connect it through Settings › Mailboxes › Add a mailbox › Outlook / Microsoft 365: you sign in with Microsoft and need no app password.",
       other: "Most providers ask for an app password in place of your usual password, and the mailbox step says where to make one. If your mail is in a Microsoft 365 work or school account, connect it through Settings › Mailboxes › Add a mailbox › Outlook / Microsoft 365 instead: you sign in with Microsoft and need no app password.",
     },
-    how: "The button below opens the mailbox step, through sign-in if needed. Connecting takes a few minutes.",
     once: "We send this reminder once. If you have questions or are stuck, reply to this mail and a person answers.",
   },
   de: {
     subject: "Verbinde dein Postfach mit ohmail",
     title: "Verbinde dein Postfach.",
-    action: "Postfach verbinden",
-    intro: "Du hast eine ohmail-Testphase gestartet, und noch ist kein Postfach verbunden. ohmail hat also keine Mails, die es für dich organisieren kann.",
+    action: "Einrichtung abschließen",
+    intro: "Noch ist kein Postfach verbunden. Du kannst die Einrichtung dort fortsetzen, wo du aufgehört hast.",
     advice: {
       gmail: "Gmail nimmt ein App-Passwort, nicht dein Google-Passwort. Schalte in deinem Google-Konto die Bestätigung in zwei Schritten ein, erstelle ein App-Passwort mit beliebigem Namen und füge seine 16 Buchstaben im Postfach-Schritt ein.",
       microsoft: "Für eine Outlook.com- oder Hotmail-Adresse antworte auf diese Mail, und ein Mensch hilft dir beim Verbinden. Liegen deine Mails in einem Microsoft-365-Postfach deiner Arbeit oder Schule, verbinde es über Einstellungen › Postfächer › Postfach hinzufügen › Outlook / Microsoft 365: Du meldest dich bei Microsoft an und brauchst kein App-Passwort.",
       other: "Die meisten Anbieter verlangen ein App-Passwort statt deines üblichen Passworts, und der Postfach-Schritt sagt dir, wo du es erstellst. Liegen deine Mails in einem Microsoft-365-Postfach deiner Arbeit oder Schule, verbinde es stattdessen über Einstellungen › Postfächer › Postfach hinzufügen › Outlook / Microsoft 365: Du meldest dich bei Microsoft an und brauchst kein App-Passwort.",
     },
-    how: "Der Button unten öffnet den Postfach-Schritt, falls nötig über die Anmeldung. Das Verbinden dauert ein paar Minuten.",
     once: "Wir schicken diese Erinnerung nur einmal. Hast du Fragen oder hängst du fest, antworte auf diese Mail, und ein Mensch antwortet dir.",
   },
 };
@@ -693,7 +691,7 @@ function connectReminder(d: ConnectReminderData): MailDoc {
     lang,
     subject: c.subject,
     title: c.title,
-    blocks: [p(c.intro), p(advice), p(c.how)],
+    blocks: [p(c.intro), p(advice)],
     action: { label: c.action, url },
     footer: [noButton(lang, url), line(c.once), line(COMPANY[lang])],
     replyTo: d.supportEmail,

@@ -85,7 +85,7 @@ import { organizerNoticeOverBridge } from "./local-organizer-notice.js";
 import { profileImportOverBridge } from "./local-profile-import.js";
 import { checkMailboxHere } from "./local-self-check.js";
 import { desktopEmitterFor } from "./notice-emitter.js";
-import { openServerSettings, openWeb, watchNoticeOpening, type ServerSettingsPane } from "./native.js";
+import { openServerSettings, openServerSetup, openWeb, watchNoticeOpening, type ServerSettingsPane } from "./native.js";
 import { desktopNotificationHost, desktopNotificationPreferences } from "./notify-host.js";
 import { reuseSweepsOverBridge } from "./reuse-sweeps-wire.js";
 import type { ReuseSweepLine } from "../../webapp/app/shell/reuse-sweeps";
@@ -374,6 +374,12 @@ export function DesktopFrame(p: DesktopFrameProps) {
     (pane: ServerSettingsPane) => openServerSettings(pane, status.cloudUrl, session === "live" ? p.account : null),
     [status.cloudUrl, session, p.account],
   );
+  const resumeSetup = useCallback(() => {
+    const open = status.cloudUrl && server !== null ? openServerSetup(status.cloudUrl) : openWeb("setup");
+    void open.catch(() => undefined);
+  }, [status.cloudUrl, server]);
+  const offerSetup = hostedAccount && p.account !== null && !p.sessionRefused &&
+    (server !== null || (flavor === "managed" && mayLinkOut));
   const openMailboxes = useCallback(() => openServerPane("mailboxes"), [openServerPane]);
   const openStorage = useCallback(() => openServerPane("storage"), [openServerPane]);
   const mailboxes = useMemo(() => {
@@ -579,6 +585,7 @@ export function DesktopFrame(p: DesktopFrameProps) {
     accountDisplayName: p.hostedDisplayName,
     build: { version: BUILD_VERSION, commit: BUILD_SHA || null },
   }, {
+    ...(offerSetup ? { setup: { setupHref: "/join", resume: resumeSetup } } : {}),
     signOut: NONE,
     reads: { mailboxes: readMailboxFacts, copyAge: readMirrorFreshness, access: NONE },
     search: status.mode === "local" ? LOCAL_SEARCH : REMOTE_SEARCH,

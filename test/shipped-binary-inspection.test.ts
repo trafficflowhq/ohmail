@@ -108,7 +108,7 @@ describe("every platform job reads its shipped binary", () => {
         const binary = [
           CSP,
           FEED,
-          "https://ohmail.app/forgot-passwordsetuphttps://ohmail.app/login?next=join",
+          "https://ohmail.app/forgot-passwordsetuphttps://ohmail.app/login?next=join&fresh=1",
           "https://ohmail.app/mailbox#/cal/cal-setup?step=signin&way=icloud",
           "https://ohmail.appohmail: diagnostic text",
         ].join("\0");
@@ -116,11 +116,13 @@ describe("every platform job reads its shipped binary", () => {
         expect(err).toBe("");
         expect(code).toBe(0);
         expect(out.split("\n")).toContain("https://ohmail.app/forgot-password");
+        expect(out.split("\n")).toContain("https://ohmail.app/login?next=join&fresh=1");
         expect(out.split("\n")).toContain("https://ohmail.app");
         expect(out).not.toMatch(/forgot-passwordsetup|appohmail:/);
 
         const unlisted = [
           "https://ohmail.app/forgot-password-extra",
+          "https://ohmail.app/login?next=join",
           "https://ohmail.app/mailbox#/cal/cal-setup?step=signin&way=icloud&extra=1",
           "https://ohmail.app.example.com",
         ];

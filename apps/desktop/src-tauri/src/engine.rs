@@ -6600,11 +6600,10 @@ const LINKS: [(&str, &str); 14] = [
     ("approve", "https://ohmail.app/approve"),
     ("privacy", "https://ohmail.app/privacy"),
     ("subprocessors", "https://ohmail.app/subprocessors"),
-    // The Cloud door's way to an account: sign-up, and setup behind a sign-in. `next=join` is a
-    // constant like every character here; `engine_tests.rs` admits it for `setup` by name.
+    // Setup asks for sign-in before it can use a session already held by the browser.
     ("join", "https://ohmail.app/join"),
     ("forgot-password", "https://ohmail.app/forgot-password"),
-    ("setup", "https://ohmail.app/login?next=join"),
+    ("setup", "https://ohmail.app/login?next=join&fresh=1"),
 ];
 
 /// The address a key names, or `None`. Split out so the rule is testable without a browser.
@@ -7058,6 +7057,21 @@ fn open_link(
         let target = {
             let _door = shell.door.lock().expect("shell door");
             server_password_reset_target(shell.paths.config().as_ref(), expected_server.as_deref())?
+        };
+        return spawn_opener(&target);
+    }
+    if key == "server-setup" {
+        if named(challenge.as_deref()) || named(request.as_deref()) || named(expected_account.as_deref()) {
+            return Err("ohmail: setup takes only the configured server".to_string());
+        }
+        let target = {
+            let _door = shell.door.lock().expect("shell door");
+            let origin = expected_server.as_deref()
+                .and_then(|server| server_settings_origin(shell.paths.config().as_ref(), server, "setup"))
+                .ok_or_else(|| "ohmail: this install's server changed".to_string())?;
+            let target = format!("{origin}/login?next=join&fresh=1");
+            external_url(&target)?;
+            target
         };
         return spawn_opener(&target);
     }

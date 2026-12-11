@@ -1,8 +1,13 @@
 /** The Screener notices that need attention on Waiting. */
-import { useEffect, useState } from "react";
-import { OHBOX_UNSCREENED_MESSAGES_MAX, refused, type ScreenerView } from "@ohmail/app-logic/screener";
-import { documentHidden } from "@ohmail/app-logic/session/document-hidden";
-import { Button, NoticeSlot, type NoticeAct, type SlotNotice } from "@ohmail/ui/base";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  OHBOX_UNSCREENED_MESSAGES_MAX,
+  refused,
+  type ImpersonationFiledNotice,
+  type ScreenerView,
+} from "@ohmail/app-logic/screener";
+import { pageModal } from "@ohmail/app-logic/session/modal-gate";
+import { NoticeSlot, Tag, type NoticeAct, type SlotNotice } from "@ohmail/ui/base";
 import { useFrame } from "../../frame/commands.js";
 import { useSuggestionSettings } from "../../settings/browser/ScreenerSettings.js";
 import { AutoSuggest } from "../../settings/screener/SuggestSheet.js";
@@ -71,6 +76,113 @@ function useLearningNotice(waiting: boolean): SlotNotice | null {
   };
 }
 
+function canReview(button: HTMLButtonElement): boolean {
+  const doc = button.ownerDocument;
+  if (
+    !button.isConnected ||
+    doc.visibilityState === "hidden" ||
+    button.closest("[inert], [hidden], [aria-hidden='true']")
+  )
+    return false;
+  const modal = pageModal(doc);
+  return modal === null || modal.contains(button);
+}
+
+function ClaimedLine({
+  notice,
+  returnFocus,
+}: {
+  notice: ImpersonationFiledNotice | null | undefined;
+  returnFocus: () => HTMLButtonElement | null;
+}) {
+  const t = useText("screener");
+  const count = notice?.lineCount ?? 0;
+  // Keep the label in place while the collapsed row fades out.
+  const [lastCount, setLastCount] = useState(count);
+  if (count && count !== lastCount) setLastCount(count);
+
+  const [focused, setFocused] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const present = notice?.present;
+  const leave = notice?.leave;
+  useEffect(() => {
+    const control = button.current;
+    if (!present || !count || !control) return;
+    if (canReview(control)) {
+      present();
+      return;
+    }
+    const doc = control.ownerDocument;
+    const Watch = doc.defaultView?.MutationObserver;
+    const stop = () => {
+      observer?.disconnect();
+      doc.removeEventListener("visibilitychange", show);
+    };
+    const show = () => {
+      if (!canReview(control)) return;
+      stop();
+      present();
+    };
+    const observer = Watch ? new Watch(show) : null;
+    observer?.observe(doc.body, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ["inert", "hidden", "aria-hidden", "aria-modal"],
+    });
+    doc.addEventListener("visibilitychange", show);
+    return stop;
+  }, [count, present]);
+  useEffect(() => () => leave?.(), [leave]);
+  const open = notice?.open ?? false;
+  useLayoutEffect(() => {
+    if (count || !focused || open) return;
+    const control = button.current;
+    if (control && control.ownerDocument.activeElement === control)
+      returnFocus()?.focus({ preventScroll: true });
+    setFocused(false);
+  }, [count, focused, open, returnFocus]);
+
+  const focus = (inside: boolean) => {
+    setFocused(inside);
+    notice?.hold(inside);
+  };
+
+  return (
+    <div
+      className="sc-claimed-line"
+      data-shown={count ? "" : undefined}
+      aria-hidden={!count && !focused}
+      inert={!count && !focused}
+    >
+      <div className="sc-claimed-content">
+        {lastCount ? (
+          <button
+            ref={button}
+            type="button"
+            className="oh-control sc-claimed-press"
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onFocus={() => focus(true)}
+            onBlur={() => focus(false)}
+            onClick={(event) => {
+              if (!canReview(event.currentTarget)) return;
+              present?.();
+              notice?.toggle();
+            }}
+          >
+            <Tag wrap>{t("impersonationFiled", { count: count || lastCount })}</Tag>
+          </button>
+        ) : null}
+        {notice?.said ? (
+          <span className="oh-text sc-claimed-said" role="status">
+            {t(notice.said === "failed" ? "impersonationFailed" : "impersonationRequested")}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function AutomaticSuggestionOffer() {
   const { host } = useFrame();
   const { suggest } = useSuggestionSettings(true, true, host.capabilities.rulesMarked);
@@ -89,6 +201,14 @@ export function Notices({ view }: { view: ScreenerView }) {
   const { commands, host } = useFrame();
   const [front, setFront] = useState<string | undefined>(undefined);
   const [open, setOpen] = useState(false);
+  const region = useRef<HTMLDivElement>(null);
+  const returnFocus = useCallback(
+    () =>
+      region.current
+        ?.closest("[data-screener-list]")
+        ?.querySelector<HTMLButtonElement>("header[data-sections] button[aria-pressed='true']") ?? null,
+    [],
+  );
   const learning = useLearningNotice(view.segment === "waiting");
   const waiting = view.segment === "waiting";
   const offer =
@@ -144,32 +264,10 @@ export function Notices({ view }: { view: ScreenerView }) {
     });
   }
   if (learning) notices.push(learning);
-  if (notices.length === 0 && !(claimed && claimed.items.length > 0) && !offer) return null;
   return (
     <>
-      <div className="sc-notices">
-        {claimed && claimed.items.length > 0 ? (
-          <div className="sc-claimed-line">
-            <Button
-              kind="quiet"
-              size="s"
-              wrap
-              opens="dialog"
-              expanded={claimed.open}
-              onPress={() => {
-                if (!documentHidden()) claimed.markSeen();
-                claimed.toggle();
-              }}
-            >
-              {t("impersonationFiled", { count: claimed.items.length })}
-            </Button>
-            {claimed.said ? (
-              <span className="oh-text sc-claimed-said" role="status">
-                {t(claimed.said === "failed" ? "impersonationFailed" : "impersonationRequested")}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
+      <div className="sc-notices" ref={region}>
+        <ClaimedLine notice={claimed} returnFocus={returnFocus} />
         <NoticeSlot
           place="bar"
           notices={notices}
@@ -185,7 +283,7 @@ export function Notices({ view }: { view: ScreenerView }) {
         />
         {offer ? <AutomaticSuggestionOffer /> : null}
       </div>
-      {claimed && claimed.items.length > 0 ? <Claimed notice={claimed} /> : null}
+      {claimed?.open ? <Claimed notice={claimed} returnFocus={returnFocus} /> : null}
     </>
   );
 }

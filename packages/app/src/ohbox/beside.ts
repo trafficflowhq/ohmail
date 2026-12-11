@@ -62,8 +62,9 @@ export interface OhboxBeside {
     screener(): void;
     history(): void;
     mailboxes(): void;
-    /** Where `mailboxes` goes, when it is an address the browser can follow: the empty Ohbox's way on is then a link
-     *  there. Left out (a window whose address is its own), it is the press. */
+    /** A host that opens setup in the system browser uses this for the empty Ohbox. */
+    connectMailbox?: () => void;
+    /** An address the empty Ohbox can link to directly. */
     mailboxesHref?: string;
     /** The first run again, for one mailbox nobody agreed to organize. */
     organize(mailboxId: string): void;

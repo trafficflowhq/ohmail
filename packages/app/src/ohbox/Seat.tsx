@@ -252,6 +252,7 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
   useSwitchEnded(route, live.onScreen);
   useOhboxListFocus(model, page);
   const { doorbell, setupHref } = own;
+  const resume = host.setup === NONE ? undefined : host.setup.resume;
   /* The ground's one Pull new mail: the list under a finger and "Ohbox actions" ring the same flight as the foot. */
   const pull = usePull();
   const beside: OhboxBeside = useMemo(
@@ -289,7 +290,7 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
         screener: () => commands.go({ place: "screener" }),
         history: () => commands.go({ place: "history" }),
         mailboxes: () => commands.go({ place: "settings", sub: "mailboxes" }),
-        /* The web's setup page is an address: the empty Ohbox's way on is a link to it. A window has none. */
+        ...(resume ? { connectMailbox: resume } : {}),
         ...(setupHref ? { mailboxesHref: setupHref } : {}),
         /* The first run again, for one mailbox nobody agreed to organize. */
         organize: (mailboxId) =>
@@ -317,6 +318,7 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
       located,
       commands,
       setupHref,
+      resume,
       pull,
     ],
   );

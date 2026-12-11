@@ -115,6 +115,7 @@ export function webHost(engine: Engine, facts: WebFacts, has: WebSupplies): Host
     ? has.wires.calendar : NONE;
   return {
     engine,
+    setup: NONE,
     session: {
       resolve: has.session.resolve,
       confirmed: has.session.confirmed,

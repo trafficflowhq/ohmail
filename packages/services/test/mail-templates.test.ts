@@ -971,6 +971,20 @@ describe("the connect reminder — once per trial, both languages, advice by log
     });
   }
 
+  it.each([
+    ["en", "Finish setup", "No mailbox is connected yet."],
+    ["de", "Einrichtung abschließen", "Noch ist kein Postfach verbunden."],
+  ] as const)("%s: asks the reader to finish setup in a short mail", (locale, action, intro) => {
+    for (const provider of providers) {
+      const out = renderAs(locale, provider);
+      const document = new JSDOM(out.html).window.document;
+      expect([...document.links].filter((link) => link.getAttribute("href") === SETUP).map((link) => link.textContent?.trim())).toContain(action);
+      expect(out.text).toContain(intro);
+      const body = out.text.split(intro)[1]?.split(action)[0] ?? "";
+      expect(body.trim().split(/\s+/).length).toBeLessThan(75);
+    }
+  });
+
   it("says it is sent once and that a person answers, in both languages", () => {
     expect(renderAs("en", "other").text).toMatch(/We send this reminder once\.[^\n]*a person answers/);
     expect(renderAs("de", "other").text).toMatch(/Wir schicken diese Erinnerung nur einmal\.[^\n]*ein Mensch antwortet dir/);
