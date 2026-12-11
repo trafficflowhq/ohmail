@@ -29,6 +29,7 @@ import {
   type WriteAnswer,
   type WriteTarget,
 } from "@ohmail/cal-providers";
+import { confirmedDeleteAudience } from "@ohmail/cal-providers/series";
 import type { Logger } from "@trafficflow/core";
 import {
   calAttendees,
@@ -52,6 +53,7 @@ import {
   ownOrganizerAddresses,
   parseWritePayload,
   isAttendeeCopy,
+  sharedCalDavCalendar,
   sharedCopyNeedsProtection,
   writeRowOf,
   type CalendarWritePayload,
@@ -75,6 +77,7 @@ import {
 } from "./write-request.js";
 import { moveRefusal, retryTransfer, transferPersonalEvent } from "./personal-transfer.js";
 import {
+  claimed,
   refuseInTx,
   settleApplied,
   settleGivenBack,
@@ -466,6 +469,7 @@ async function claimNext(
         copied: payload?.transfer !== undefined,
         toCalendarId: payload?.act.kind === "calendar_event_move" ? payload.act.toCalendarId : null,
         kept: appliedPayloadOf(payload?.act ?? null),
+        draftSession: payload?.draftSession,
       };
       // A press's second part whose first is done is the repair of a press half carried out (the series ends at the provider, and
       // the days after it are nowhere else): it is never too old to make. Every other write is never sent late.
@@ -1142,7 +1146,7 @@ async function carryOut(
       (!claim.write.eventId || (submitted.kind !== "calendar_event_update" && !reviewedAnswer)))
   )
     return refused("content_refused");
-  const act =
+  let act =
     claim.exception && claim.write.eventId && submitted.kind !== "calendar_event_create"
       ? {
           ...submitted,
@@ -1150,6 +1154,31 @@ async function carryOut(
           base: paired?.[1] ?? claim.event?.updatedAt?.toISOString() ?? submitted.base,
         }
       : submitted;
+  if (claim.payload.followDelete || (claim.payload.draftSession && act.kind === "calendar_event_update")) {
+    const { event, write } = claim;
+    const writableDraft =
+      write.calendarAccess === "owner" || sharedCalDavCalendar(write.calendarAccess, word);
+    if (
+      !writableDraft ||
+      !event ||
+      event.partial ||
+      writeRowOf(event) !== "single" ||
+      !write.baseVersionTag ||
+      (event.versionTag !== write.baseVersionTag && event.versionTag !== claim.payload.draftEditVersion)
+    )
+      return refused("version_stale");
+    if (act.kind !== "calendar_event_delete" && act.kind !== "calendar_event_update")
+      return refused("content_refused");
+    const audience = confirmedDeleteAudience(claim.place, event, false, act.scope, undefined, deps.zones);
+    if (!audience) return refused("version_stale");
+    // A local draft has no provider organizer yet. Recheck its confirmed copy before writing.
+    act =
+      act.kind === "calendar_event_delete"
+        ? { ...act, audience: undefined }
+        : act.audience?.organizer === null
+          ? { ...act, audience }
+          : act;
+  }
   let to = claim.to?.providerId ?? null;
   const reader = input.provider.reader;
   if (claim.to?.needsGrant && reader.readWriteAccess) {
@@ -1322,7 +1351,15 @@ async function carryOut(
                   rememberMasterReceipt: saveMasterReceipt,
                 }),
               }
-            : call.target,
+            : word === "google" && claim.payload.draftSession
+              ? {
+                  ...call.target,
+                  draftEdit: {
+                    acceptedVersion: claim.payload.draftEditVersion,
+                    rememberVersion: (version) => rememberDraftEditVersion(input, claim.write, version),
+                  },
+                }
+              : call.target,
           call.change,
           input.signal,
         );
@@ -1473,6 +1510,23 @@ async function carryTransfer(
     signal: input.signal,
     remember,
   });
+}
+
+/** Record the exact response before returning the edit to the drain for settlement. */
+async function rememberDraftEditVersion(
+  input: CalendarWriteDrainInput,
+  write: ClaimedWrite,
+  version: string,
+) {
+  const saved = await inConnection(input.db, input.key, async ({ tx }) => {
+    const [row] = await tx
+      .update(calWrites)
+      .set({ payload: sql`${calWrites.payload} || ${JSON.stringify({ draftEditVersion: version })}::jsonb` })
+      .where(and(claimed(write, input.key.accountId), eq(calWrites.calendarId, write.calendarId)))
+      .returning({ id: calWrites.id });
+    return row !== undefined;
+  });
+  if (saved !== true) throw new Error("the draft edit is no longer queued");
 }
 
 /**

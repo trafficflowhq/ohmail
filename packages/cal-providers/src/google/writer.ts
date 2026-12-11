@@ -1291,6 +1291,14 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       if (body === "field_unwritable") return refused(body);
       const signedIn = await bearerOf(c, signal);
       if (!signedIn.ok) return signedIn;
+      if (target.draftEdit?.acceptedVersion) {
+        const current = await readEvent(signedIn.token, events, target.id, signal);
+        if ("ok" in current) return current;
+        // The receipt names the exact result of this queued edit. A later version belongs to a different write.
+        return current.raw.etag === target.draftEdit.acceptedVersion
+          ? wrote([current.item])
+          : refused("version_stale");
+      }
       const pre = await precondition(signedIn.token, events, id, target, signal);
       if ("ok" in pre) return pre;
       const notifications = target.sharedCopy && !target.audience ? "sendUpdates=none" : NOTIFY;
@@ -1299,6 +1307,12 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       if (res.status === 412) return afterStale(signedIn.token, events, id, change, signal);
       if (res.status !== 200) return refusalOf(res, "event_gone");
       const held = itemOf(res);
+      if (target.draftEdit) {
+        const saved = held?.item;
+        if (saved?.kind !== "upsert" || saved.id !== target.id || !sendableTag(saved.version))
+          return refused("unreadable");
+        await target.draftEdit.rememberVersion(saved.version);
+      }
       return held === null ? refused("unreadable") : wrote(held.item === null ? [] : [held.item]);
     },
 

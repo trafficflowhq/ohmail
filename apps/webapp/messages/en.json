@@ -7426,7 +7426,7 @@
       "deleteAudience": "Cancellation sent to {guests}",
       "create": "Event added",
       "update": "Changed",
-      "delete": "Deleted",
+      "delete": "The event was deleted.",
       "move": "Event moved",
       "answer": "Answer saved",
       "retry": "Sending again",

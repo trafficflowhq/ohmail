@@ -7426,7 +7426,7 @@
       "deleteAudience": "Absage an {guests} gesendet",
       "create": "Termin hinzugefügt",
       "update": "Geändert",
-      "delete": "Gelöscht",
+      "delete": "Der Termin wurde gelöscht.",
       "move": "Termin verschoben",
       "answer": "Antwort gespeichert",
       "retry": "Wird erneut gesendet",
