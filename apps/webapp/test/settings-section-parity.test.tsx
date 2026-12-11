@@ -116,6 +116,9 @@ const DESKTOP_CLOUD_DOOR: Record<PaneId, Ruling> = {
   notifications: { kind: "shared" },
   tags: { kind: "shared" },
   rules: { kind: "shared" },
+  /* Needs action: one body every host shares (`packages/app/src/settings/needs-action`), listed wherever the Screener
+     is and the host's screening wire carries it; the desktop's hosted door reaches it over the same relayed wire. */
+  "needs-action": { kind: "shared" },
 
   // ── PARITY: the same control over the same account row, reached by forwarding ──────────────
   mailboxes: { kind: "wired", prop: "mailboxSection", via: "DesktopMailboxes" },

@@ -112,6 +112,8 @@ export const MAP_2_0: Readonly<Record<string, MappedTable>> = {
   message_states: t("mail", true),
   message_tags: t("mail", true),
   messages: t("mail", true),
+  needs_action_exclusions: { ...t("mail", true, "empty"), afterWindow: true }, // mail migration 0250
+  needs_action_letters: { ...t("mail", true, "empty"), afterWindow: true }, // mail migration 0250
   notify_rules: t("mail", true),
   organizer_requests: t("mail", true),
   outbound_send_fingerprints: t("mail", true),

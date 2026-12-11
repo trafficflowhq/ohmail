@@ -1,6 +1,12 @@
 import { sql, type AnyColumn, type SQL } from "drizzle-orm";
 import type { Dialect } from "./dialect/index.js";
-import { NEWS_FOLDER, LEGACY_NEWS_FOLDER } from "./screener-apply.js";
+import {
+  CUTLINE_ACTIVITY_FOLDERS, CUTLINE_ALLOW_DESTINATIONS, CUTLINE_DECIDED_DESTINATIONS, CUTLINE_GATE_FOLDER,
+} from "./screener-apply.js";
+export {
+  CUTLINE_ACTIVITY_FOLDERS, CUTLINE_ALLOW_DESTINATIONS, CUTLINE_DECIDED_DESTINATIONS, CUTLINE_GATE_FOLDER,
+  CUTLINE_PRESENTED_FOLDERS, CUTLINE_SPAM_FOLDER,
+} from "./screener-apply.js";
 import { ruleMatchKeySql, ruleNamesSenderSql, ruleSetNamesSenderSql } from "./rule-match-sql.js";
 import { SCREENER_ACT_TRIGGER_PREFIX } from "./rule-decided-by.js";
 
@@ -14,31 +20,6 @@ import { SCREENER_ACT_TRIGGER_PREFIX } from "./rule-decided-by.js";
  * store, and no cutline test would refuse a Postgres-only spelling — every one is a Postgres
  * twin. Casts and timestamps go through the {@link Dialect}.
  */
-
-/**
- * Every folder the product presents. Activity is measured over them, Spam excepted
- * ({@link CUTLINE_ACTIVITY_FOLDERS}) — plus the News pile's pre-0.22 spelling, because these lists reach SQL membership over STORED rows and a row filed
- * before the folder rename still says `ohmail/Reads`.
- */
-export const CUTLINE_PRESENTED_FOLDERS: readonly string[] = [
-  "INBOX", "ohmail/Screener", NEWS_FOLDER, LEGACY_NEWS_FOLDER, "ohmail/Receipts", "ohmail/Screened", "ohmail/Quarantine",
-];
-
-/** The Spam place. Mail the provider's own Junk folder holds is mirrored into it (`Change.junk`). */
-export const CUTLINE_SPAM_FOLDER = "ohmail/Quarantine";
-
-/**
- * THE FOLDERS WHOSE MAIL CAN MAKE ITS SENDER WORTH A DECISION: every presented folder but Spam.
- *
- * A letter in Spam is mail somebody already judged — the provider's filter, the person's own
- * verdict, or the automatic filing — so it is no sign that its sender is owed an answer. While it
- * counted, reading a provider's Junk folder into Spam made every address that junk mail names
- * active again, and that sender's letters held at the gate since years before the screening window
- * came back into Waiting with nothing new at the gate. The client engine's `senderActivity` skips
- * the same folder; the parity cases pin the two.
- */
-export const CUTLINE_ACTIVITY_FOLDERS: readonly string[] =
-  CUTLINE_PRESENTED_FOLDERS.filter((f) => f !== CUTLINE_SPAM_FOLDER);
 
 /**
  * RE-DECLARED, not imported: `db` may not depend on `@trafficflow/core` (see
@@ -281,35 +262,6 @@ function activeSenderRowsSql(
        and ${active}
        and fsc.desired_folder in ${folders}`;
 }
-
-/**
- * THE DESTINATIONS THAT SAY YES — `rules.ts#effectForDestination`'s allow side, as data.
- *
- * RE-DECLARED for {@link CUTLINE_DEFAULT_DORMANCY_DAYS}' reason, and DERIVED from that function by
- * `screener-cutline-one-owner.test.ts`, so a seventh folder reddens rather than widening what the
- * rule engine reads as an admission. This is the ALLOW side and nothing else: which destinations
- * amount to a DECISION is {@link CUTLINE_DECIDED_DESTINATIONS}, a wider list, and the two were one
- * list until 0.19.2 — see that constant for what that cost.
- */
-export const CUTLINE_ALLOW_DESTINATIONS: readonly string[] = [
-  "INBOX", NEWS_FOLDER, LEGACY_NEWS_FOLDER, "ohmail/Receipts",
-];
-
-/** The gate itself. Pinned equal to `screener-apply.ts#SCREENER_FOLDER` by the one-owner test. */
-export const CUTLINE_GATE_FOLDER = "ohmail/Screener";
-
-/**
- * THE DESTINATIONS THAT MEAN THE PERSON ANSWERED — every folder the product presents except the
- * gate, and the ONE list every reader of "has this account decided about this sender" uses.
- *
- * RULED 2026-09-16: a DENY destination IS a decision. The queue read only
- * {@link CUTLINE_ALLOW_DESTINATIONS}, so a sender sent to Spam stayed in it as first-time while
- * the release screen called them decided — three senders on one account were in both lists, with
- * two counts on one screen. Only the gate means "keep asking me"; a string outside the six is
- * nobody's answer and leaves the sender in the queue.
- */
-export const CUTLINE_DECIDED_DESTINATIONS: readonly string[] =
-  CUTLINE_PRESENTED_FOLDERS.filter((f) => f !== CUTLINE_GATE_FOLDER);
 
 /** {@link CUTLINE_DECIDED_DESTINATIONS} as a predicate — the same question off the wire. */
 export function destinationIsDecision(destination: string | null | undefined): boolean {

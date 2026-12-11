@@ -1792,6 +1792,12 @@
       "node": "./dist/folder/index.js",
       "default": "./src/folder/index.ts"
     },
+    "./action": {
+      "types": "./src/action/index.ts",
+      "ohmail-source": "./src/action/index.ts",
+      "node": "./dist/action/index.js",
+      "default": "./src/action/index.ts"
+    },
     "./address": {
       "types": "./src/address/index.ts",
       "ohmail-source": "./src/address/index.ts",

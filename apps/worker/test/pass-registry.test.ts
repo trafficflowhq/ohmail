@@ -123,6 +123,7 @@ const IN_WORKER_PASSES: readonly string[] = [
   "junk-sweep.ts::junkSweepPass",
   "kickstart.ts::runKickstart",
   "mailbox-erasure-pass.ts::mailboxErasurePass",
+  "needs-action-pass.ts::needsActionPass",
   "account-erasure-pass.ts::accountErasurePass",
   "news-fold.ts::newsFoldPass",
   "news-repair.ts::legacyNewsRepairPass",

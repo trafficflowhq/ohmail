@@ -64,6 +64,8 @@ export interface FakeMail {
   readonly add: (m: EngineMessage) => void;
   /** How often the Ohbox's visit mark was moved (`markOhboxVisit`). */
   readonly visitMarks: { count: number };
+  /** Every Needs action lift settled here or put back, in order: "settle a", "unsettle a". */
+  readonly lifts: string[];
 }
 
 export function fakeMail(
@@ -101,6 +103,7 @@ export function fakeMail(
   const told = { cutlines: [] as unknown[], sentFolders: [] as unknown[] };
   const visitMarks = { count: 0 };
   const held = { id: null as string | null, said: [] as string[] };
+  const lifts: string[] = [];
   const engine = {
     read: () => reader,
     store: reader,
@@ -151,6 +154,9 @@ export function fakeMail(
       held.id = id;
       held.said.push(`restore ${id}`);
       return true;
+    },
+    settleNeedsAction: (id: string, settled: boolean) => {
+      lifts.push(`${settled ? "settle" : "unsettle"} ${id}`);
     },
     trashAvailable: () => true,
     replayDelete: async () => ({ status: "confirmed" }),
@@ -206,5 +212,6 @@ export function fakeMail(
       tell();
     },
     visitMarks,
+    lifts,
   };
 }

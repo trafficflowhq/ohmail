@@ -26,6 +26,7 @@ import { screenerImpersonationPass } from "@ohmail/organizer/screener-impersonat
 import { retireActAdmissionsPass } from "@ohmail/organizer/act-admission-retire";
 import { CORRESPONDENT_RETRO_EVERY_MS, screenerCorrespondentRetroPass } from "@ohmail/organizer/screener-correspondent-retro";
 import { screenerAutoSuggestPass } from "@ohmail/organizer/screener-auto-suggest";
+import { needsActionMeter, needsActionPass } from "@ohmail/organizer/needs-action-pass";
 import { refundObligationDrainPass } from "../refund-obligation-drain.js";
 import { throttleKeysFor } from "@trafficflow/db/auth-throttle-keys";
 import { accountErasurePass } from "../account-erasure-pass.js";
@@ -747,6 +748,40 @@ export function cycleTailSection(scope: WorkerScope): void {
               reason: "no sender was filed past the failure and nothing is marked — a filed sender " +
                 "leaves the Screener and stops being a candidate, so the next cycle resumes at the " +
                 "next waiting sender and every one of them still carries its own Apply",
+            });
+          });
+        },
+      },
+      needs_action: {
+        // ── NEEDS ACTION: ONE SMALL QUESTION PER NEW LETTER OUTSIDE THE OHBOX ───────────────
+        // Off by default; on, each letter that arrived since the switch in News, Receipts, Screened out or
+        // Spam from an authenticated sender is asked once whether a real person or service needs the
+        // reader to act. It spends like filing one letter (`classify_ingest`), `spend()` before every
+        // question and the first refusal stopping the account. A yes only shows the letter in the
+        // Ohbox; it never moves it. A host with no ledger (self-hosted, with a model) runs it unmetered,
+        // as its other AI passes do; only a stored answer is ever charged where there is one.
+        run: async (accountId) => {
+          await scope.runTailStage("cycle.needsActionPass", "mixed", async () => {
+            const done = await needsActionPass(scope.forAccount(accountId).db as unknown as Tx, {
+              accountId, log: scope.log, until: sliceUntil(),
+              noteFault: scope.tailFaultNote("cycle.needsActionPass"),
+              classifier: scope.classifierCircuit?.port(),
+              ...needsActionMeter(scope.spend),
+              ...(scope.obligations ? { obligations: scope.obligations } : {}),
+              ...(scope.usageRelay ? { usageHook: scope.usageRelay.hook } : {}),
+              // A signature kept at intake has its key looked up here, within the pass's own allowance.
+              signatures: scope.signatureCheck,
+            });
+            if (done.ran && (done.asked > 0 || done.stopped)) {
+              scope.log.info("needs_action_pass", {
+                accountId, asked: done.asked, lifted: done.lifted, skipped: done.skipped, stopped: done.stopped,
+              });
+            }
+          }, (err) => {
+            scope.log.error("needs_action_failed", {
+              accountId, err,
+              reason: "a claimed letter stays pending and is asked again next cycle; a charge without "
+                + "a stored answer is given back; nothing was moved",
             });
           });
         },

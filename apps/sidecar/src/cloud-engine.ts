@@ -8,7 +8,7 @@ import { mailboxes, recordMailboxRemoved, type LedgerTx, type Tx } from "@traffi
 import { deleteMailboxRows } from "./local-mirror.js";
 import { wipeCalendarCopy } from "./cloud-mirror-calendar.js";
 import { calendarFeed } from "@trafficflow/services/calendar";
-import { hostedDevices } from "./cloud-mirror-devices.js";
+import { hostedAction, hostedDevices } from "./cloud-mirror-devices.js";
 import {
   resolveSession, syncService, ServiceError, dbFor, isUuid,
   type EntityType, type ServiceContext,
@@ -2383,6 +2383,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
               calendar: calendarFeed,
               // The hosted account's devices, as the mirror last read them (`cloud-mirror-devices.ts`).
               devices: hostedDevices,
+              hostedAction,
             });
           };
           // Sample before reading the local feed. Every change covered by this watermark

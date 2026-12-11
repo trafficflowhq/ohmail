@@ -304,7 +304,7 @@ async function brandWorld() {
   await db.insert(accountSettings).values({ accountId, screeningScope: "all_time" });
   const fleet = new FakeAdapterFleet();
   const keys = fakeKeys({ "s1._domainkey.paypal.com": KEY.record });
-  const signatures = { ...makeSignatureCheck({ keys }), listLetters: false };
+  const signatures = { ...makeSignatureCheck({ keys }), listLetters: false, needsAction: false };
   const box = async (name: string, host: string, importing = false) => {
     // A live mailbox: its first import is done, so what arrives now is new mail; or one still importing.
     const [mb] = await db.insert(mailboxes).values({

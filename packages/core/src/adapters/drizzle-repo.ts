@@ -4,7 +4,7 @@ import { classifierHeaderFacts } from "../classify-prompt.js";
 import { customMailDomain, type ScreeningEvidence } from "../sender-check.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn, PgInsertValue } from "drizzle-orm/pg-core";
-import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite } from "@trafficflow/db";
+import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite, keepNeedsActionSignature } from "@trafficflow/db";
 import type {
   RepoPort, RoutingPort, ExternalOverrideInput, ExternalOverrideOutcome,
   StoredMessage, MessageIdCandidate, InsertedMessage, InsertMessageInput, FolderStateRow, FlagStateRow,
@@ -22,6 +22,7 @@ import {
   messageSearchUpsert, reindexMessageSearch, storedSearchInputWith, upsertMessageSearch, type MessageSearchInput,
 } from "../message-search.js";
 import { deferredAttachmentId } from "../identity.js";
+import { needsActionSenderKey } from "../needs-action.js";
 import type { NormalizedMessage } from "../types.js";
 import type { PlannedInvitation } from "../invitation-mail.js";
 import { valueFaultOf, type MessageFailureCode } from "../statement-fault.js";
@@ -1527,6 +1528,13 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       // `onConflictDoNothing` returning nothing means the row already existed, and re-asserting
       // its primary instance would drag it back to an arrival locator that may no longer exist.
       await this.setPrimaryInstance(inserted[0].id, input.nativeLocator);
+      // Needs action's pending row, born with its letter: the signature for that pass's own key lookup.
+      if (input.needsActionSignature !== undefined) {
+        await keepNeedsActionSignature(this.db as unknown as Tx, {
+          accountId: input.accountId, messageId: inserted[0].id,
+          domain: needsActionSenderKey(input.fromAddress), signature: input.needsActionSignature,
+        });
+      }
       return { ...rowToStored(inserted[0]), created: true };
     }
     // AN EMPTY `RETURNING` IS THE ANSWER, and it is now reported instead of discarded — see

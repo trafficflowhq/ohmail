@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sourceFor } from "@trafficflow/db";
+import { NeedsActionSenderExcluded, sourceFor } from "@trafficflow/db";
 import type { SpendOutcome, SpendPort } from "@trafficflow/db";
 import { ModelDeclinedError, type ClassifierPort, type ClassifierResult } from "@trafficflow/core";
 import { makeClassifierCircuit, ClassifierFaultError } from "../src/ai-circuit.js";
@@ -573,3 +573,25 @@ it("counts background note rewrite failures against the worker's classifier brea
   await expect(circuit.port()!.rewriteScreener!(request)).rejects.toBeInstanceOf(ClassifierFaultError);
   expect(circuit.port()).toBeUndefined();
 });
+
+/**
+ * A SENDER EXCLUDED WHILE ITS QUESTION WAITED is Needs action stopping on purpose before anything left: no
+ * provider fault. Counted, two exclusions on consecutive retry waits opened the shared circuit and withheld
+ * the model from every other account.
+ */
+describe("a deliberate Needs action stop never opens the circuit", () => {
+  it("passes through unwrapped and counts nothing", async () => {
+    const port: ClassifierPort = {
+      async classify(): Promise<never> {
+        throw new NeedsActionSenderExcluded();
+      },
+    };
+    const circuit = makeClassifierCircuit(port, { faultThreshold: 2 });
+    for (let i = 0; i < 4; i++) {
+      const err = await circuit.port("mbx-1")!.classify(INPUT).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(NeedsActionSenderExcluded);
+    }
+    expect(circuit.state()).toMatchObject({ open: false, consecutiveFaults: 0, opens: 0 });
+  });
+});
+

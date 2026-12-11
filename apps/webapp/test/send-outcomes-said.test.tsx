@@ -609,7 +609,7 @@ const answerLater = (id: string) => message(id, {
 
 /** The Reply Run's first step answered with `words` and Done, and what the editor and report say meanwhile. */
 async function runStep(s: DraftShell, words: string): Promise<string[]> {
-  const later = () => within(s.el).queryByRole("listbox", { name: "Answer Later" });
+  const later = () => within(s.el).queryByRole("listbox", { name: "Later" });
   await waitFor(() => later() !== null && within(later()!).queryAllByRole("option").length > 0, "the Answer Later pile");
   await key("f");
   await waitFor(() => replySurface(s.el) !== null, "the Reply Run's reply editor");

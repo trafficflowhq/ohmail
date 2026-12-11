@@ -233,6 +233,7 @@ describe("the phone shell's answers, per setting", () => {
         screening: {
           read: expect.any(Function), change: expect.any(Function),
           readLearning: expect.any(Function), changeLearning: expect.any(Function),
+          readNeedsAction: expect.any(Function), changeNeedsAction: expect.any(Function),
         },
         // The windows and acts every engine door serves, over the page's one transport, as the desktop's.
         organizerNotice: expect.any(Function), gapLetters: expect.any(Function), liveBody: expect.any(Function),

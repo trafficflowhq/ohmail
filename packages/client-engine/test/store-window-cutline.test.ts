@@ -4,6 +4,7 @@ import {
   MemoryMirrorStore,
   OhmailEngine,
   senderActivity,
+  actionView,
   type EngineAdapter,
   type StorePolicy,
   type SyncChange,
@@ -228,4 +229,18 @@ describe("a cutline wider than the window", () => {
 
     expect(ids(store)).toHaveLength(4);
   });
+});
+
+it("an unread Action lift survives the Earlier cut on a windowed device", async () => {
+  const action = msg("action-old-unread", daysAgo(200), {
+    folder: "ohmail/News", unread: true, needsAction: { place: "ohmail/News", reason: "Update card", deadline: null },
+  });
+  const earlier = { ...action, id: "action-old-read", unread: false };
+  const full = await seeded([...BALLAST, action, earlier]);
+  const windowed = await seeded([...BALLAST, action, earlier]);
+  expect(actionView(full).unread).toBe(1);
+  expect(actionView(full).earlier.map(({ id }) => id)).toEqual([earlier.id]);
+  await prune(windowed, BROWSER);
+  expect(actionView(windowed).unread).toBe(1);
+  expect(actionView(windowed).earlier).toEqual([]);
 });

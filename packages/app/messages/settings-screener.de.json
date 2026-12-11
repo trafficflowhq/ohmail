@@ -60,6 +60,36 @@
     "notApplied": "Nicht übernommen",
     "suggestions": "Vorschläge",
     "details": "Über {title}",
-    "confidence": "Nur Aussortieren und Spam, ab 90 % Sicherheit."
+    "confidence": "Nur Aussortieren und Spam, ab 90 % Sicherheit.",
+    "needsAction": {
+      "switch": "Mails prüfen, die eine Aktion brauchen",
+      "description": "Prüft neue Mails in News und Belege.",
+      "screened": "Auch Aussortiert prüfen",
+      "screenedNote": "Braucht viel mehr Prüfungen und findet selten etwas.",
+      "noModel": "Bitte die Administration deines Servers, ein KI-Modell zu verbinden, damit Mails geprüft werden können, die eine Aktion brauchen.",
+      "noModelHere": "Auf diesem Computer ist kein KI-Modell eingerichtet. Wähle eines unter Einstellungen → Desktop.",
+      "aiDisabled": "Schalte KI ein, damit Mails geprüft werden, die eine Aktion brauchen.",
+      "openAiSettings": "KI-Einstellungen öffnen",
+      "price": "Jede geprüfte Mail kostet 1 Credit.",
+      "excluded": "Ausgenommen",
+      "excludedEmpty": "Keine Absender ausgenommen.",
+      "excludedEverywhere": "Ausgenommene Absender gelten für alle deine Postfächer.",
+      "learned": "Keine Aktion",
+      "remove": "{value} wieder prüfen",
+      "add": "Absender ausnehmen",
+      "addPlaceholder": "example.com oder name@example.com",
+      "addAction": "Ausnehmen",
+      "recent": "Letzte Absender",
+      "pick": "{value} ausnehmen",
+      "failed": "Aktion konnte nicht geladen oder geändert werden.",
+      "offReport": "{count} · zurück in {places}",
+      "offEmptyReport": "Handlungsbedarf ist aus",
+      "excludedReport": "{value} · Ausgenommen",
+      "includedReport": "{value} · Wieder geprüft",
+      "undo": "Rückgängig",
+      "summaryUnread": "{count, plural, one {1 ungelesen} other {# ungelesen}}",
+      "summaryAllRead": "Alles gelesen",
+      "summaryExcluded": "{count} ausgenommen"
+    }
   }
 }

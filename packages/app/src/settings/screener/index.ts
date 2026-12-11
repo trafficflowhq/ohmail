@@ -9,6 +9,7 @@ export {
   type ScreenerAct,
   type ScreenerFiled,
   type ScreenerModel,
+  type ScreenerNeedsAction,
   type ScreenerOffers,
   type ScreenerOhbox,
   type ScreenerOwnSuggest,

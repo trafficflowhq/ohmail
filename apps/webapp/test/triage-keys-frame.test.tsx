@@ -110,13 +110,13 @@ async function waitFor(predicate: () => boolean, what: string, timeout = 3000): 
 
 const segment = (label: string) =>
   within(screen.getByRole("group", { name: "Piles" })).queryByRole("button", { name: label });
-const laterRows = () => within(screen.getByRole("listbox", { name: "Answer Later" })).getAllByRole("option");
+const laterRows = () => within(screen.getByRole("listbox", { name: "Later" })).getAllByRole("option");
 const reading = () => within(screen.getByRole("region", { name: "Reading" }));
 const forwardEditor = () => screen.queryByRole("textbox", { name: "Forward body" });
 
 async function openLater(): Promise<void> {
   await shell();
-  await screen.findByRole("listbox", { name: "Answer Later" });
+  await screen.findByRole("listbox", { name: "Later" });
   await screen.findByRole("region", { name: "Reading" });
 }
 
@@ -179,7 +179,7 @@ describe("the NARROW reader and the view's cursor are the same message", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     try {
       await shell();
-      await screen.findByRole("listbox", { name: "Answer Later" });
+      await screen.findByRole("listbox", { name: "Later" });
       const [first, second] = laterRows();
       expect(second, "the fixture pile needs a second row").toBeDefined();
       expect(second!.getAttribute("aria-label")).not.toBe(first!.getAttribute("aria-label"));

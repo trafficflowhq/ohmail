@@ -41,7 +41,7 @@ function expectPile(store: MemoryMirrorStore, count: number) {
   expect(rows.some((row) => row.textContent?.includes(GHOST) || row.getAttribute("aria-label")?.includes(GHOST)))
     .toBe(false);
   const segments = within(screen.getByRole("group", { name: "Piles" }));
-  expect(segments.getByRole("button", { name: `Answer Later ${count}`, pressed: true })).toBeTruthy();
+  expect(segments.getByRole("button", { name: `Later ${count}`, pressed: true })).toBeTruthy();
   expect(screen.queryByText(`${count} items`)).toBeNull();
 }
 

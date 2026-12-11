@@ -1432,6 +1432,7 @@ packages/db/test/migration-idempotent-forms.test.ts	data	reads data files (sql)	
 packages/db/test/migration-lock-cost.test.ts	source-text	reads source as text (mjs)	layer 1	services-proof	
 packages/db/test/migration-provenance-record.test.ts	data	reads data files (sql): the migrations	none	services-proof	
 packages/db/test/migration-replay-idempotence.pg.test.ts	data	through packages/db/test/_migration-forms.ts: reads the migrations	none	services-proof	
+packages/db/test/needs-action-migration-upgrade.test.ts	data	reads data files (sql): the 0250 twins, their outcome CHECK	none	services-proof	
 packages/db/test/no-drizzle-kit.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/db/test/no-organizer-one-predicate.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/db/test/notice-sink.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	

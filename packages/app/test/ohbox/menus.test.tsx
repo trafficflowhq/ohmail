@@ -13,11 +13,12 @@ const two = () => [
 ];
 
 describe("the menus", () => {
-  it("Mark all read names the engine's unread letters while the first sync is still owed, as the shipped head did", () => {
+  it("Mark all read names the engine's unread letters while the first sync is still owed, from the list's menu", () => {
     const world = ohbox({ newForYou: two(), settled: false, owed: true });
-    const button = screen.getByRole("button", { name: "Mark all 2 unread messages read" });
-    expect(button.hasAttribute("disabled") || button.getAttribute("aria-disabled") === "true").toBe(false);
-    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: "Ohbox actions" }));
+    const item = screen.getByRole("menuitem", { name: /Mark all read/ });
+    expect(item.hasAttribute("disabled") || item.getAttribute("aria-disabled") === "true").toBe(false);
+    fireEvent.click(item);
     expect(world.said.markedAll).toEqual([["a", "b"]]);
   });
 
@@ -72,12 +73,11 @@ describe("the menus", () => {
     expect(screen.getByRole("menuitem", { name: /Mark all read/ }).textContent).toContain("2");
   });
 
-  it("the head's Mark all read stands only while something is unread; the list's menu keeps it", () => {
-    ohbox({ previouslySeen: [msg({ id: "r", unread: false })] });
-    expect(screen.queryByRole("button", { name: /^Mark all/ })).toBeNull();
-    cleanup();
+  it("the head carries no Mark all read, also while something is unread; the list's menu keeps it", () => {
     ohbox({ newForYou: two() });
-    expect(screen.getByRole("button", { name: "Mark all 2 unread messages read" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: /^Mark all/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ohbox actions" }));
+    expect(screen.getByRole("menuitem", { name: /Mark all read/ })).not.toBeNull();
   });
 
   it("Mark all read stands disabled with nothing unread, and Pull is absent where the host cannot pull", () => {

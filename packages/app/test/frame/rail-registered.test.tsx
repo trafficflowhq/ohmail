@@ -13,7 +13,8 @@ import { setComposeDoor } from "@ohmail/app-logic/writing/compose-door";
 import { RailEntry } from "@ohmail/ui/mail";
 import { Frame } from "../../src/frame/Frame.js";
 import { calendar } from "../../src/calendar/entry.js";
-import { placeChords } from "../../src/frame/chords.js";
+import { placeChords, placeDigits } from "../../src/frame/chords.js";
+import { HiddenPlaces } from "../../src/frame/hidden-places.js";
 import { useFrame, useRailFoot } from "../../src/frame/commands.js";
 import {
   PLACE_IDS,
@@ -97,6 +98,7 @@ const WORDS = {
   ohbox: { ...(FRAME_WORDS.en.ohbox as object), ...title("Ohbox") },
   screener: { ...(FRAME_WORDS.en.screener as object), ...title("Screener") },
   news: title("News"),
+  action: title("Action"),
   later: title("Answer Later"),
   history: title("History"),
   search: title("Search"),
@@ -194,6 +196,19 @@ function groups(): string[][] {
 }
 const press = (key: string, on: Element = document.body) => fireEvent.keyDown(on, { key });
 
+/** A place that stands only while the ground shows it (Action): the ground names what it hides. */
+const hides = { set: (_: ReadonlySet<string>): void => undefined };
+function Hiding({ children }: { children: ReactNode }) {
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set(["action"]));
+  hides.set = setHidden;
+  return (
+    <HiddenPlaces.Provider value={hidden}>
+      <Above>{children}</Above>
+    </HiddenPlaces.Provider>
+  );
+}
+const ACTION = place("action", entry("main", { keyHint: "g a", noDigit: true }));
+
 beforeEach(() => {
   table = [];
   localStorage.clear();
@@ -284,7 +299,7 @@ describe("the rail from the registrations", () => {
         "g o|navigate|Go to the Ohbox",
         "g r|navigate|Go to News",
         "g s|navigate|Go to the Screener",
-        "g l|navigate|Go to Answer Later",
+        "g l|navigate|Go to Later",
         "g h|navigate|History",
         "g d|navigate|Go to Drafts",
         "g ,|navigate|Go to Settings",
@@ -292,12 +307,48 @@ describe("the rail from the registrations", () => {
         "1|navigate|Go to the Ohbox",
         "2|navigate|Go to News",
         "3|navigate|Go to the Screener",
-        "4|navigate|Go to Answer Later",
+        "4|navigate|Go to Later",
         /* And the room's own key, which stands in the same table since the room binds it there, under the key
            sheet's own word for it (the shipped shell's table: `fixtures/keys-at-the-ohbox.base.json`). */
         "z|app|Undo last action",
       ].sort(),
     );
+  });
+
+  it("a place its ground hides is not drawn, in the rail or behind the dock's More, and its keys go nowhere; shown, it stands under the Ohbox with its keys and no digit", () => {
+    const { address, window } = mount({ places: { ...PLACES, action: ACTION }, above: Hiding });
+    expect(absent("Action")).toBe(true);
+    press("g");
+    press("a");
+    expect(address.read()).toBe("#/ohbox");
+    expect(table.some((row) => row.startsWith("g a|"))).toBe(false);
+    act(() => hides.set(new Set()));
+    const after = (a: Element, b: Element) =>
+      (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(after(named("Ohbox"), named("Action")) && after(named("Action"), named("News"))).toBe(true);
+    press("g");
+    press("a");
+    expect(address.read()).toBe("#/action");
+    expect(table).toContain("g a|navigate|Action");
+    expect(table).toContain("2|navigate|Go to News");
+    act(() => window.resize(390, 844, "coarse"));
+    expect(named("Action", rail())).toBeTruthy();
+    press("g");
+    press("o");
+    act(() => hides.set(new Set(["action"])));
+    expect(absent("Action", rail())).toBe(true);
+    fireEvent.click(named("More", rail()));
+    expect(absent("Action", screen.getByRole("dialog", { name: "More" }))).toBe(true);
+  });
+
+  it("numbers no place that takes no digit", () => {
+    const digits = placeDigits({ ...NO_PLACES, ...PLACES, action: ACTION });
+    expect(digits.map((d) => `${d.digit} ${d.place.id}`)).toEqual([
+      "1 ohbox",
+      "2 news",
+      "3 screener",
+      "4 later",
+    ]);
   });
 
   it("refuses two places that print one chord, by their names", () => {

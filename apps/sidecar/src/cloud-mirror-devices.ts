@@ -19,6 +19,7 @@
  * Read closed, as the client's `devicesOf` reads them: the record's own three members, each a whole
  * number from nothing up, all three or none. Numbers alone: no label, kind, id or address.
  */
+import type { SettingsDTO } from "@ohmail/wire";
 import type { DeviceNumbers, DeviceNumbersPort } from "@trafficflow/services/mail";
 
 /** A whole number from nothing up. */
@@ -36,10 +37,23 @@ export function hostedDevicesOf(record: unknown): DeviceNumbers | null {
 
 // A null entry means the settings record was read and did not supply usable counts.
 const held = new Map<string, DeviceNumbers | null>();
+type ActionState = Pick<SettingsDTO, "needsActionOn" | "needsActionExcluded">;
+const action = new Map<string, ActionState | null>();
+
+function actionOf(record: unknown): ActionState | null {
+  if (typeof record !== "object" || record === null) return null;
+  const { needsActionOn, needsActionExcluded } = record as Partial<SettingsDTO>;
+  return typeof needsActionOn === "boolean" && count(needsActionExcluded)
+    ? { needsActionOn, needsActionExcluded }
+    : null;
+}
+
+export const hostedAction = (accountId: string): ActionState | null => action.get(accountId) ?? null;
 
 /** What the mirror read of the account's devices in a hosted settings record: kept, or forgotten where it said none. */
 export function keepHostedDevices(accountId: string, record: unknown): void {
   held.set(accountId, hostedDevicesOf(record));
+  action.set(accountId, actionOf(record));
 }
 
 /**
@@ -56,13 +70,16 @@ export function keepHostedDevicesAtStart(accountId: string, page: unknown): void
     (c: unknown) => typeof c === "object" && c !== null && Object.hasOwn(c, "type") && (c as { type: unknown }).type === "settings",
   );
   if (records.length !== 1 || !Object.hasOwn(records[0], "entity")) return;
-  const numbers = hostedDevicesOf((records[0] as { entity: unknown }).entity);
+  const { entity } = records[0] as { entity: unknown };
+  const numbers = hostedDevicesOf(entity);
   if (numbers !== null) held.set(accountId, numbers);
+  if (!action.has(accountId)) action.set(accountId, actionOf(entity));
 }
 
 /** A mirror starts or stops for the account: nothing is known of its devices. */
 export function forgetHostedDevices(accountId: string): void {
   held.delete(accountId);
+  action.delete(accountId);
 }
 
 /** The port the window's feed is handed. */

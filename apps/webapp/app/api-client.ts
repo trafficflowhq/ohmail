@@ -2827,6 +2827,12 @@ export const screeningSettings = {
     api<import("@ohmail/wire").ScreenerLearningView>("/account/screening", {
       method: "PATCH", body: { learningMailbox: mailboxId, learningEdit }, expectedOwner,
     }),
+  readNeedsAction: (expectedOwner?: string) =>
+    api<import("@ohmail/wire").NeedsActionView>("/account/screening?needsAction=1", { expectedOwner }),
+  changeNeedsAction: (needsActionEdit: import("@ohmail/wire").NeedsActionEdit, expectedOwner?: string) =>
+    api<import("@ohmail/wire").NeedsActionView>("/account/screening", {
+      method: "PATCH", body: { needsActionEdit }, expectedOwner,
+    }),
 };
 
 /** One message the Screener filed on its own, still where it put it (`GET /screener/auto-filed`). */

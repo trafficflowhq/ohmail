@@ -24,6 +24,7 @@ export const PANE_FACTS: Readonly<Record<PaneId, PaneFacts>> = {
   notifications: fact("mail", "bell", said("notifications"), always),
   mailboxes: fact("mail", "mail", said("mailboxes"), byHost("mailboxes")),
   screener: fact("mail", "screener", said("screener"), byHost("screener")),
+  "needs-action": fact("mail", "bolt", said("needsAction"), byHost("needs-action")),
   ai: fact("mail", "spark", said("ai"), byHost("ai")),
   away: fact("mail", "reply", said("away"), byHost("away")),
   rules: fact("mail", "go", said("rules"), byHost("rules")),

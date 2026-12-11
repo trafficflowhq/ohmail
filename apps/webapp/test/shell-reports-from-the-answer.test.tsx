@@ -346,7 +346,7 @@ describe("the seam: nine families, each refused, each told", () => {
     refusing = true;
     await key("e");
     await waitFor(() => said(REFUSED), "the refusal is never rendered");
-    expect(said("queued in Answer Later"), "the set claimed a count nothing applied").toBe(false);
+    expect(said("queued in Later"), "the set claimed a count nothing applied").toBe(false);
   }, 20000);
 });
 

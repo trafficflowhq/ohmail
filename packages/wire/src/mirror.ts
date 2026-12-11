@@ -135,6 +135,12 @@ export interface EngineMessage extends EngineMessageExtras {
   /** The invitation and answer projected onto this device by the server. */
   invitation?: MessageInvitationDTO;
   /**
+   * NEEDS ACTION (`MessageDTO.needsAction`): the check said this letter outside the Ohbox asks the
+   * person to act; it stands in the Ohbox until Done or Not important, and only while the letter
+   * stays in `place`, where it was lifted from. Absent: no open lift.
+   */
+  needsAction?: { reason: string; deadline: string | null; place?: string; openedAt?: string };
+  /**
    * TRUE ⇒ the message declares `method=REPLY`, on its top-level `Content-Type` or on a
    * calendar part's stored type. One arm of
    * {@link isItipAcknowledgement}, which is what holds a machine's calendar

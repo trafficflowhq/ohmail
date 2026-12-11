@@ -140,8 +140,8 @@ describe("the triage piles render one order, whatever order the claims arrived i
     world.pile = "replyLater";
     world.ids = ids;
     await shell("#/triage");
-    await waitFor(() => pileRows("Answer Later").length === 6, "the six Answer Later rows");
-    expect(pileRows("Answer Later")).toEqual(NEWEST_FIRST);
+    await waitFor(() => pileRows("Later").length === 6, "the six Answer Later rows");
+    expect(pileRows("Later")).toEqual(NEWEST_FIRST);
 
     await key("f");
     await waitFor(() => runSubject() !== "", "the Reply Run to open");

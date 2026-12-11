@@ -17,6 +17,7 @@ import { leaveRailAfterGoTo, useKeyBindings, type KeyBinding } from "@ohmail/app
 import { useFrame, usePaletteOffers } from "./commands.js";
 import { NONE } from "../host/contract.js";
 import { useTextLookup } from "../text/index.js";
+import { useHiddenPlaces } from "./hidden-places.js";
 import {
   RAIL_GROUPS,
   RAIL_ORDER,
@@ -72,7 +73,7 @@ export function placeDigits(places: FramePlaces): readonly PlaceDigit[] {
     if (!NUMBERED.includes(group)) continue;
     for (const id of RAIL_ORDER) {
       const place = places[id];
-      if (place === NONE || place.rail === null || place.rail.group !== group) continue;
+      if (place === NONE || place.rail === null || place.rail.group !== group || place.rail.noDigit) continue;
       drawn.push({ place, rail: place.rail });
     }
   }
@@ -136,7 +137,9 @@ function Bound({
 
 /** Mounted once by the frame, under its registry. Where no place prints a chord or takes a digit, nothing is declared. */
 export function PlaceChords({ places, go }: { places: FramePlaces; go: FrameCommands["go"] }): ReactNode {
-  const chords = useMemo(() => placeChords(places), [places]);
+  /* A place its ground hides takes no keys: its chord goes nowhere until it stands again. */
+  const hidden = useHiddenPlaces();
+  const chords = useMemo(() => placeChords(places).filter((c) => !hidden.has(c.place.id)), [places, hidden]);
   const digits = useMemo(() => placeDigits(places), [places]);
   return chords.length + digits.length === 0 ? null : <Bound chords={chords} digits={digits} go={go} />;
 }

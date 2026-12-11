@@ -1,0 +1,52 @@
+{
+  "action": {
+    "title": "Action",
+    "empty": "Nothing here",
+    "list": {
+      "label": "Action",
+      "menu": "List"
+    },
+    "group": {
+      "new": "New",
+      "earlier": "Earlier"
+    },
+    "end": {
+      "older": "Older mail",
+      "history": "History"
+    },
+    "row": {
+      "by": "by {date}",
+      "unread": "Unread",
+      "read": "Read",
+      "file": "Has an attachment",
+      "done": "Done",
+      "notAction": "Not action"
+    },
+    "verb": {
+      "done": "Done",
+      "toOhbox": "To Ohbox",
+      "notAction": "Not action"
+    },
+    "key": {
+      "done": "Done",
+      "toOhbox": "To Ohbox",
+      "notAction": "Not action"
+    },
+    "report": {
+      "done": "Done",
+      "returned": "{sender} · {place}",
+      "undo": "Undo",
+      "failed": "Nothing changed. Try it again."
+    },
+    "circle": "{count, plural, one {1 unread} other {# unread}}, Action",
+    "blank": {
+      "unread": "{count, plural, one {1 unread} other {# unread}}",
+      "clear": "All read"
+    },
+    "step": {
+      "up": "Newer",
+      "down": "Older"
+    },
+    "unavailable": "Action is not available here."
+  }
+}

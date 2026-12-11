@@ -17,7 +17,7 @@ const cases = [
   { list: "Search", hash: "#/search", folder: "INBOX" },
   { list: "News", hash: "#/reads", folder: "ohmail/News" },
   { list: "Receipts", hash: "#/receipts", folder: "ohmail/Receipts" },
-  { list: "Answer Later", hash: "#/triage", folder: "INBOX", state: "reply_later" },
+  { list: "Later", hash: "#/triage", folder: "INBOX", state: "reply_later" },
   { list: "Parked", hash: "#/triage/aside", folder: "INBOX", state: "set_aside" },
   { list: "Resurface", hash: "#/triage/resurface", folder: "INBOX", state: "bubbled_up" },
   { list: "Screener", hash: "#/screener", folder: "ohmail/Screener" },

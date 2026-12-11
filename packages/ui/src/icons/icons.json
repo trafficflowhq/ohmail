@@ -116,6 +116,10 @@
       "words": "unknown",
       "svg": "<circle cx=\"12\" cy=\"12\" r=\"8.5\" stroke-dasharray=\"3 3.2\"/><path d=\"M 12 8v5\"/><path d=\"M 12 16.2v.4\"/>"
     },
+    "bolt": {
+      "words": "action urgent needs you",
+      "svg": "<path d=\"M 13.5 3L6 13.2h5.2L10.5 21L18 10.8h-5.2z\"/>"
+    },
     "warn": {
       "words": "warning lookalike refusal",
       "svg": "<path d=\"M 12 4l9 15.5H3z\"/><path d=\"M 12 10v4.5\"/><path d=\"M 12 16.8v.4\"/>"

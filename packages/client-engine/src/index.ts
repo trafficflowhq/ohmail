@@ -118,6 +118,7 @@ export {
   mailboxCheckedAt, ohboxVisitMark,
 } from "./ohbox-where.js";
 export type { CheckedRow, FiledPile, FiledSince, OhboxVisitMeta } from "./ohbox-where.js";
+export { actionOriginOf, isLifted, withSettledLifts, type ActionOrigin } from "./needs-action.js";
 export type { ListSurface, ListSurfaceInput, MirrorCountFacts, WaitingSurfaceFacts, WaitingWhy } from "./list-surface.js";
 
 /**
@@ -464,6 +465,12 @@ export {
   feedPartition,
   readsPartition,
   receiptsByDay,
+  // ACTION, its own place: the list per letter, its one count, and what the other places leave out.
+  actionView,
+  actionIds,
+  isInAction,
+  placeViewOf,
+  type ActionView,
   type ReceiptsWords,
   draftsList,
   // Whether a draft row carries its text at all — see {@link EngineDraft.body}. Exported so the

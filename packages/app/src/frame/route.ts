@@ -16,6 +16,7 @@ import { CALENDAR_HOME, isCalendarPlace } from "./product.js";
 /** Each place's address, the way it is written today. */
 export const ADDRESS: Readonly<Record<PlaceId, string>> = {
   ohbox: "ohbox",
+  action: "action",
   news: "reads",
   receipts: "receipts",
   screener: "screener",
@@ -36,6 +37,7 @@ export const ADDRESS: Readonly<Record<PlaceId, string>> = {
 /** The places that list letters, where an address may carry the open one. */
 const LISTS_LETTERS: ReadonlySet<string> = new Set<PlaceId>([
   "ohbox",
+  "action",
   "news",
   "receipts",
   "history",
@@ -52,6 +54,7 @@ const LISTS_LETTERS: ReadonlySet<string> = new Set<PlaceId>([
 /** The places a bare name reaches. */
 const PLAIN: ReadonlyMap<string, PlaceId> = new Map([
   ["ohbox", "ohbox"],
+  ["action", "action"],
   ["reads", "news"],
   ["receipts", "receipts"],
   ["history", "history"],
@@ -84,6 +87,7 @@ export const PANES: ReadonlySet<string> = new Set([
   "notifications",
   "mailboxes",
   "screener",
+  "needs-action",
   "ai",
   "away",
   "billing",

@@ -14,7 +14,7 @@
     "span": "{from}–{to}",
     "count": "{count, number}",
     "top": "Back to top",
-    "answerLater": "Answer Later",
+    "answerLater": "Later",
     "month": "Month"
   }
 }

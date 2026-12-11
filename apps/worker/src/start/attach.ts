@@ -368,9 +368,10 @@ export function attachSection(scope: WorkerScope): void {
           // not name, which routes exactly as before this field existed; for Gmail/Microsoft it
           // is what lets a forged known-contact `From` be demoted to the Screener.
           trustedAuthservIds: providerAuthservIds(creds.imap.host),
-          // Where that set is empty, the sender's own signature. The account's one-click switch is
-          // the cycle's (`screeningFor`); until it is read, one-click letters are not checked.
-          signatures: { ...scope.signatureCheck, listLetters: false },
+          // Where that set is empty, the sender's own signature. The account's one-click and Needs action
+          // switches are the cycle's (`screeningFor`); until they are read, only a company's letters are checked
+          // and no signature is kept for Needs action.
+          signatures: { ...scope.signatureCheck, listLetters: false, needsAction: false },
           // One ledger per attachment, and that lifetime is the design. Per mailbox, because a
           // written-off UID is meaningless in another mailbox's folders. Built HERE rather than per
           // cycle, because the two things it remembers are cross-cycle: how many times a message has

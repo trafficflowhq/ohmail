@@ -403,11 +403,16 @@ export async function runReconcileCron(
       },
     });
     await profileSync.armHoldFromFolder();
-    /* The account's one-click switch, read once for the sweep: while a screen-out may unsubscribe,
-       a one-click letter's sender is worth confirming. A failed read confirms none of them. */
-    const listLetters = await own.db.select({ at: accountSettings.blockAutoUnsubscribeAt })
+    /* The account's one-click and Needs action switches, read once for the sweep: while a screen-out may
+       unsubscribe, a one-click letter's sender is worth confirming; while Needs action checks new mail, a
+       letter's signature is kept as read, with no lookup. A failed read does neither. */
+    const { listLetters, needsAction } = await own.db
+      .select({ at: accountSettings.blockAutoUnsubscribeAt, needsActionAt: accountSettings.needsActionAt })
       .from(accountSettings).where(eq(accountSettings.accountId, accountId)).limit(1)
-      .then(([settings]) => (settings?.at ?? null) === null, () => false);
+      .then(
+        ([settings]) => ({ listLetters: (settings?.at ?? null) === null, needsAction: (settings?.needsActionAt ?? null) !== null }),
+        () => ({ listLetters: false, needsAction: false }),
+      );
     // METERED, like the loop this pass stands in for: the backstop ingests the same mail the
     // worker would have, so it asks the same port for the same cap (and, inside a trial's floor,
     // the plan's own limit the refill fills to) — read once here and held on the deps below for
@@ -435,7 +440,7 @@ export async function runReconcileCron(
       // The same host string the adapter above dials names whose report may be believed.
       trustedAuthservIds: providerAuthservIds(config.imap.host),
       // Where it names none, the sender's own signature, as the loop this pass stands in for.
-      signatures: { ...makeSignatureCheck({ keys: makeDnsDkimKeys() }), listLetters },
+      signatures: { ...makeSignatureCheck({ keys: makeDnsDkimKeys() }), listLetters, needsAction },
       ...await capFor.policy(accountId),
       // The leader fence, on this path too. Same builder, same shard-leadership definition, same
       // synchronous tripwire — see the block at the top of this file.

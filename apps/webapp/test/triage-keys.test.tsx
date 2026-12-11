@@ -120,13 +120,13 @@ async function waitFor(predicate: () => boolean, what: string, timeout = 3000): 
 
 const segment = (label: string) =>
   within(screen.getByRole("group", { name: "Piles" })).queryByRole("button", { name: label });
-const laterRows = () => within(screen.getByRole("listbox", { name: "Answer Later" })).getAllByRole("option");
+const laterRows = () => within(screen.getByRole("listbox", { name: "Later" })).getAllByRole("option");
 const reading = () => within(screen.getByRole("region", { name: "Reading" }));
 const forwardEditor = () => screen.queryByRole("textbox", { name: "Forward body" });
 
 async function openLater(): Promise<void> {
   await shell();
-  await screen.findByRole("listbox", { name: "Answer Later" });
+  await screen.findByRole("listbox", { name: "Later" });
   fireEvent.click(laterRows()[0]!);
   await screen.findByRole("region", { name: "Open message" });
 }
@@ -135,25 +135,25 @@ describe("TRI-F4 — a/e/b act INSIDE the Triage view", () => {
   it("`e` on the shown Answer-Later message parks it — key, not footer", async () => {
     await openLater();
     // The fixture world queues two message-backed entries; the first openable is shown.
-    expect(segment("Answer Later 2")).not.toBeNull();
+    expect(segment("Later 2")).not.toBeNull();
 
     await key("e");
-    await waitFor(() => segment("Answer Later 1") !== null, "the pile shrank");
+    await waitFor(() => segment("Later 1") !== null, "the pile shrank");
     // Parked grew: one fixture orphan plus the message just parked.
     expect(segment("Parked 2")).not.toBeNull();
   }, 20000);
 
   it("`a` on a message already queued takes it OUT — the un-triage path (TRI-F6)", async () => {
     await openLater();
-    expect(segment("Answer Later 2")).not.toBeNull();
+    expect(segment("Later 2")).not.toBeNull();
 
     // The shown message is IN the Answer Later pile, so the verb that put it there is the
     // verb that takes it out. Before the toggle this keypress was a silent no-op (and in
     // the Ohbox, a "{name} is already queued" toast) — the pile count is what bites.
     await key("a");
-    await waitFor(() => segment("Answer Later 1") !== null, "the message left the pile");
+    await waitFor(() => segment("Later 1") !== null, "the message left the pile");
     await waitFor(
-      () => (document.body.textContent ?? "").includes("Out of Answer Later"),
+      () => (document.body.textContent ?? "").includes("Out of Later"),
       "the toast states the direction",
     );
   }, 20000);
@@ -217,7 +217,7 @@ describe("the NARROW reader and the view's cursor are the same message", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     try {
       await shell();
-      await screen.findByRole("listbox", { name: "Answer Later" });
+      await screen.findByRole("listbox", { name: "Later" });
       const [first, second] = laterRows();
       expect(second, "the fixture pile needs a second row").toBeDefined();
       expect(second!.getAttribute("aria-label")).not.toBe(first!.getAttribute("aria-label"));
@@ -241,14 +241,14 @@ describe("the NARROW reader and the view's cursor are the same message", () => {
 describe("TRI-F6 — the footer button is the same toggle", () => {
   it("the pane's Later button un-queues a queued message", async () => {
     await openLater();
-    expect(segment("Answer Later 2")).not.toBeNull();
+    expect(segment("Later 2")).not.toBeNull();
 
     // The reading column's action bar — the button and the key dispatch one code path.
     const later = reading().getByRole("button", { name: "Later, Park, Resurface" });
     await act(async () => later.click());
     const menu = within(screen.getByRole("menu", { name: "Later" }));
     await act(async () => menu.getByRole("menuitemradio", { name: "Later", checked: true }).click());
-    await waitFor(() => segment("Answer Later 1") !== null, "the button un-queued it");
+    await waitFor(() => segment("Later 1") !== null, "the button un-queued it");
   }, 20000);
 });
 

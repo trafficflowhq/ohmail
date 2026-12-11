@@ -1,0 +1,304 @@
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  actionSettingsPresses,
+  isActionSettings,
+  setActionSwitch,
+  useActionReturns,
+  type ActionEdit,
+  type ActionSettings,
+} from "@ohmail/app-logic/action";
+import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
+import { Button, Field } from "@ohmail/ui/base";
+import { SettingActs, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
+import { useSyncedActionSettings } from "../../action/wire.js";
+import { FrameContext } from "../../frame/commands.js";
+import { usePressWhereOn } from "../../frame/room.js";
+import { usePlaceLabel } from "../../place-list/own.js";
+import { useLocale, useText } from "../../text/index.js";
+import type { ScreenerNeedsAction } from "../screener/model.js";
+import { SCREENER_NAMESPACE } from "../screener/namespace.js";
+import "../screener/learning-controls.css";
+import "./needs-action.css";
+
+/**
+ * ACTION, its own section of Settings after the Screener: one switch (off until turned on) and the one line of where
+ * it checks; once on, a second switch for Screened out (off by default: many more checks, rarely a find) and, on the
+ * Cloud, the price. Then the senders it never checks: one typed by hand, or one Not action taught (said under it). A
+ * sender is added by typing a domain or an address, or by one press on a sender checked lately; × takes it off.
+ * Without AI the line says why and nothing under it stands.
+ *
+ * Off sends every letter in Action back to where it came from, at once on this device: one report says how many
+ * and where, and its Undo turns the switch back on with every letter. An exclusion by hand sends that sender's
+ * letters back the same way.
+ */
+export function NeedsActionSheet({ needsAction }: { readonly needsAction: ScreenerNeedsAction }) {
+  const t = useText(SCREENER_NAMESPACE);
+  const descriptionId = useId();
+  const screenedNoteId = useId();
+  /* The account the switch is heard for; none where the sheet is drawn alone. */
+  const frame = useContext(FrameContext)?.api ?? null;
+  const scope = frame?.host.session.scope ?? null;
+  const press = usePressWhereOn();
+  const { standing, settle } = useActionReturns();
+  const where = usePlacesWord();
+  const { view, busy, failed, change } = useActionSettings(needsAction, scope);
+  const [typed, setTyped] = useState("");
+  /* Through the room's one undo door where a room is on (`z` takes it back), else the frame's report. */
+  const report = (said: string, undo?: () => void) => {
+    const options = undo ? { action: t("needsAction.undo"), onAction: undo, duration: UNDO_MS } : undefined;
+    if (press !== null) press.undoToast(said, options && { ...options, undo: true });
+    else frame?.report(said, options);
+  };
+  const { turn, exclude, include } = actionSettingsPresses({
+    change,
+    settle,
+    standing,
+    report,
+    words: {
+      off: (count, places) =>
+        count === 0
+          ? t("needsAction.offEmptyReport")
+          : t("needsAction.offReport", { count, places: where(places) }),
+      excluded: (value) => t("needsAction.excludedReport", { value }),
+      included: (value) => t("needsAction.includedReport", { value }),
+    },
+  });
+  const unavailable = view?.aiUnavailable ?? (view?.aiEnabled === false ? "disabled" : null);
+  const on = view?.on === true && unavailable === null;
+  const add = () => {
+    const value = typed.trim();
+    if (value) exclude(value, () => setTyped(""));
+  };
+  return (
+    <>
+      <SettingsSheet>
+        {failed ? <SettingNote warn>{t("needsAction.failed")}</SettingNote> : null}
+        {view ? (
+          <>
+            <SettingLine
+              label={t("needsAction.switch")}
+              describedBy={descriptionId}
+              toggle={{ on: view.on, onChange: turn }}
+              off={busy || (unavailable !== null && !view.on)}
+            />
+            <SettingNote id={descriptionId}>
+              {t(
+                unavailable === "no_model"
+                  ? "needsAction.noModel"
+                  : unavailable === "no_model_here"
+                    ? "needsAction.noModelHere"
+                    : unavailable === "disabled"
+                      ? "needsAction.aiDisabled"
+                      : "needsAction.description",
+              )}
+            </SettingNote>
+            {unavailable === "disabled" && needsAction.openAiSettings ? (
+              <SettingActs>
+                <Button kind="quiet" size="s" onPress={needsAction.openAiSettings}>
+                  {t("needsAction.openAiSettings")}
+                </Button>
+              </SettingActs>
+            ) : null}
+            {on ? (
+              <>
+                <SettingLine
+                  label={t("needsAction.screened")}
+                  describedBy={screenedNoteId}
+                  toggle={{
+                    on: view.screened === true,
+                    onChange: (enabled) => change({ kind: "screened", enabled }),
+                  }}
+                  off={busy}
+                />
+                <SettingNote id={screenedNoteId}>{t("needsAction.screenedNote")}</SettingNote>
+                {needsAction.metered ? <SettingNote>{t("needsAction.price")}</SettingNote> : null}
+              </>
+            ) : null}
+          </>
+        ) : null}
+      </SettingsSheet>
+      {view && on ? (
+        <ExcludedList
+          view={view}
+          busy={busy}
+          typed={typed}
+          setTyped={setTyped}
+          add={add}
+          pick={(value) => exclude(value)}
+          remove={include}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The section's settings as the server last answered them, and its one change at a time (also for a second Enter
+ * that comes before the field has drawn the first). Each answer is what the sidebar, the dock and the circle hear.
+ */
+function useActionSettings(needsAction: ScreenerNeedsAction, scope: string | null) {
+  const [view, setView] = useState<ActionSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  const [failed, setFailed] = useState(false);
+  const read = needsAction.read;
+  const synced = useSyncedActionSettings();
+  useEffect(() => {
+    if (busy) return;
+    let active = true;
+    void read().then(
+      (next) => {
+        if (!active || saving.current || !isActionSettings(next)) return;
+        setView(next);
+        if (scope !== null) setActionSwitch(scope, next.on, next.excluded.length);
+      },
+      () => {
+        if (active) setFailed(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [read, scope, synced, busy]);
+  const change = (edit: ActionEdit, after?: (next: ActionSettings) => void) => {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
+    setFailed(false);
+    void needsAction
+      .change(edit)
+      .then(
+        (next) => {
+          if (!isActionSettings(next)) {
+            setFailed(true);
+            return;
+          }
+          setView(next);
+          if (scope !== null) setActionSwitch(scope, next.on, next.excluded.length);
+          after?.(next);
+        },
+        () => setFailed(true),
+      )
+      .finally(() => {
+        saving.current = false;
+        setBusy(false);
+      });
+  };
+  return { view, busy, failed, change };
+}
+
+/** The places letters went back to, in the person's words, joined as a sentence joins them: "News and Receipts". */
+function usePlacesWord(): (places: readonly string[]) => string {
+  const place = useText("place");
+  const label = usePlaceLabel();
+  const locale = useLocale();
+  return useMemo(() => {
+    const list = new Intl.ListFormat(locale === "en" ? "en-GB" : locale, { type: "conjunction" });
+    return (places) => list.format(places.map((p) => (place.has(p) ? place(p) : label(p))));
+  }, [place, label, locale]);
+}
+
+function ExcludedList({
+  view,
+  busy,
+  typed,
+  setTyped,
+  add,
+  pick,
+  remove,
+}: {
+  readonly view: ActionSettings;
+  readonly busy: boolean;
+  readonly typed: string;
+  readonly setTyped: (value: string) => void;
+  readonly add: () => void;
+  readonly pick: (value: string) => void;
+  readonly remove: (value: string) => void;
+}) {
+  const t = useText(SCREENER_NAMESPACE);
+  const locale = useLocale();
+  const keys = useRemoveKeys(view.excluded, busy);
+  const recent = view.recent.filter((r) => !view.excluded.some((e) => e.value === r));
+  return (
+    <SettingsSheet title={t("needsAction.excluded")} aside={view.excluded.length.toLocaleString(locale)}>
+      {view.excluded.length === 0 ? <SettingNote>{t("needsAction.excludedEmpty")}</SettingNote> : null}
+      {view.excluded.map((sender, i) => (
+        <SettingLine
+          key={sender.value}
+          label={sender.value}
+          description={sender.learned ? t("needsAction.learned") : undefined}
+          dense
+        >
+          <Button
+            kind="quiet"
+            size="s"
+            icon="x"
+            label={t("needsAction.remove", { value: sender.value })}
+            disabled={busy}
+            ref={(el) => {
+              keys.buttons.current[i] = el;
+            }}
+            onPress={() => {
+              keys.gone.current = i;
+              remove(sender.value);
+            }}
+          />
+        </SettingLine>
+      ))}
+      {/* The exclusions are the account's: one list for every mailbox, said where the list ends. */}
+      <SettingNote afterAction>{t("needsAction.excludedEverywhere")}</SettingNote>
+      <div className="na-add">
+        <Field
+          label={t("needsAction.add")}
+          placeholder={t("needsAction.addPlaceholder")}
+          value={typed}
+          onChange={setTyped}
+          onEnter={add}
+          name="needs-action-exclude"
+          maxLength={254}
+          ref={keys.field}
+        />
+        <Button kind="two" size="s" disabled={busy || !typed.trim()} onPress={add}>
+          {t("needsAction.addAction")}
+        </Button>
+      </div>
+      {recent.length ? (
+        <div className="na-recent">
+          <h4 className="oh-text screener-learning-label">{t("needsAction.recent")}</h4>
+          <SettingActs>
+            {recent.map((domain) => (
+              <Button
+                key={domain}
+                kind="two"
+                size="s"
+                label={t("needsAction.pick", { value: domain })}
+                disabled={busy}
+                onPress={() => pick(domain)}
+              >
+                {domain}
+              </Button>
+            ))}
+          </SettingActs>
+        </div>
+      ) : null}
+    </SettingsSheet>
+  );
+}
+
+/**
+ * After × the keys go to the sender that took its place, or to the field after the last one: never back to
+ * the page. Once the change has drawn and the buttons take presses again.
+ */
+function useRemoveKeys(excluded: ActionSettings["excluded"], busy: boolean) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const field = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  const gone = useRef<number | null>(null);
+  useEffect(() => {
+    const at = gone.current;
+    if (at === null || busy) return;
+    gone.current = null;
+    buttons.current.length = excluded.length;
+    (at < excluded.length ? buttons.current[at] : field.current)?.focus();
+  }, [excluded, busy]);
+  return { buttons, field, gone };
+}
