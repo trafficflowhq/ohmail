@@ -978,6 +978,7 @@ apps/webapp/test/search-locate.test.ts	source-text	reads source as text (css)	st
 apps/webapp/test/search-open-exact.test.tsx	source-text	reads source as text (tsx)	layer 2	search	
 apps/webapp/test/search-open-keyboard.test.tsx	data	through apps/webapp/test/_search-mount.tsx: reads the process's own scheduler reading	none	removals	
 apps/webapp/test/search-render-budget.test.tsx	data	through apps/webapp/test/_search-mount.tsx: reads the process's own scheduler reading	none	removals	
+apps/webapp/test/search-return.test.tsx	duplicate	the primary Search Escape suite covers every case from this copy	layer 2: every duplicate case passed in the primary test file	removals	held:apps/webapp/test/search-escape.test.tsx#first press clears the query, second returns to the view Search was opened from
 apps/webapp/test/search-screen/german-in-a-browser.test.ts	artifact	builds Search's states page (the feature bundled, the tokens' sheets) and reads the comparison's manifest for every state's window, and draws each in German and English at Text size 1.5 in a real browser	none	search	
 apps/webapp/test/search-sort.r12.test.tsx	data	through apps/webapp/test/_search-mount.tsx: reads the process's own scheduler reading	none	removals	
 apps/webapp/test/secondary-ink-contrast.test.ts	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	removals	
