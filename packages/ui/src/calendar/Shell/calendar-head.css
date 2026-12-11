@@ -15,7 +15,8 @@
     container: oh-calhead / inline-size;
   }
   .oh-calhead-date,
-  .oh-calhead-date-content {
+  .oh-calhead-date-content,
+  .oh-calhead-tools {
     display: contents;
   }
   /* The samples size the date slot. Only that slot gives up room to the controls. */
@@ -231,24 +232,86 @@
     font-weight: var(--w-bold);
   }
 
-  @container oh-calhead (max-width: 340px) {
-    :root[data-device="phone"]
-      .oh-calhead[data-phone-navigation]
-      .oh-calhead-part:is([data-part="before"], [data-part="after"])
-      > .oh-button {
-      width: var(--h-bell);
+  .oh-calhead-part[data-part="today"] > .oh-button > .oh-icon {
+    display: none;
+  }
+
+  @container oh-calhead (max-width: 420px) {
+    :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-title {
+      --oh-calhead-phone: min(var(--t-title), 20px);
+      margin-right: 0;
+    }
+    :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-date[data-measured] {
+      flex-grow: 1;
+    }
+    :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-gap {
+      display: none;
+    }
+    :root[data-device="phone"] .oh-calhead-part[data-part="today"][data-always] > .oh-button {
+      width: var(--h-s);
+      padding: 0;
     }
     :root[data-device="phone"]
-      .oh-calhead[data-phone-navigation]
-      .oh-calhead-part[data-part="today"]
-      > .oh-button {
-      --oh-button-pad: 0 var(--s2);
+      .oh-calhead-part[data-part="today"][data-always]
+      > .oh-button
+      > :not(.oh-icon) {
+      display: none;
+    }
+    :root[data-device="phone"] .oh-calhead-part[data-part="today"][data-always] > .oh-button > .oh-icon {
+      display: block;
     }
     :root[data-device="phone"] .oh-calhead[data-phone-navigation] > .oh-switcher-round {
       margin-right: 0;
     }
-    :root[data-device="phone"] .oh-calhead[data-phone-navigation] > .oh-doorbell {
+    :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-doorbell {
       --oh-calhead-bell: 0;
+    }
+  }
+
+  @media (min-width: 360px) {
+    :root[data-device="phone"] .oh-calhead[data-phone-navigation] {
+      height: auto;
+      min-height: 64px;
+      padding-block: var(--s1);
+      flex-wrap: wrap;
+      align-content: center;
+      row-gap: var(--s1);
+    }
+
+    @container oh-calhead (max-width: 420px) {
+      :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-tools {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: var(--oh-calhead-gap);
+        margin-inline-start: auto;
+      }
+      :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-date[data-measured] {
+        /* Reserve room for a date, and let the controls move together if it runs short. */
+        flex: 1 0 110px;
+      }
+      :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-date-measure {
+        display: none;
+      }
+      :root[data-device="phone"]
+        .oh-calhead[data-phone-navigation]
+        .oh-calhead-date[data-measured]
+        > .oh-calhead-date-content {
+        position: static;
+      }
+      :root[data-device="phone"] .oh-calhead[data-phone-navigation] .oh-calhead-goto {
+        white-space: normal;
+        text-wrap: balance;
+      }
+    }
+  }
+
+  @container oh-calhead (max-width: 380px) {
+    :root[data-device="phone"]
+      .oh-calhead[data-phone-navigation]
+      .oh-calhead-part:is([data-part="before"], [data-part="after"], [data-part="more"])
+      > .oh-button {
+      width: var(--h-bell);
     }
   }
 
