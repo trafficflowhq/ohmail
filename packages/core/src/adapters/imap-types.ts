@@ -1147,7 +1147,9 @@ export type SendResult = {
  */
 export interface SendOptions {
   copy?: "inline" | "caller";
-  beforeRelease?: () => Promise<void>;
+  /** Prepare the caller's exact Sent MIME at the release gate. */
+  prepareSentCopy?: boolean;
+  beforeRelease?: (sentCopy?: Buffer) => Promise<void>;
   /** Aborted while the upload runs: it is stopped before its end-of-data mark (a refusal). Ignored after. */
   signal?: AbortSignal;
 }
