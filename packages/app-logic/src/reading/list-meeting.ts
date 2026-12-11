@@ -82,3 +82,12 @@ export function useArchiveHit(openId: string): EngineMessage | null {
   const hit = useContext(ListMeetingContext)?.archiveHit;
   return hit?.id === openId ? hit : null;
 }
+
+/** A list knows which letter survives routing the current sender, including grouped rows. */
+export type StepPastSender = (letter: EngineMessage, open: (id: string | null) => void) => void;
+export const StepPastSenderContext = createContext<StepPastSender | null>(null);
+
+export function nextOtherSender(rows: readonly EngineMessage[], index: number, sender: string) {
+  const address = sender.toLowerCase();
+  return rows.slice(index + 1).find((m) => m.from.address.toLowerCase() !== address) ?? null;
+}

@@ -1,99 +1,16 @@
 //! The auto-updater — Rust-side, and deliberately nowhere near the webview.
 //!
-//! ── WHY THIS LIVES IN RUST AND NOT IN THE UI ──────────────────────────────────
+//! The process owns the pinned feed, signature verification, and installation. The window
+//! reads a report and can ask the updater to check or proceed. It supplies no release parameters.
 //!
-//! The shell's promise is that the webview reaches nothing: `capabilities/main.json`
-//! grants it no permission, its CSP names one source, the in-process command scheme (this module's
-//! progress page declares `connect-src 'none'`), and `offline-guard.ts`
-//! seals `fetch`/`XMLHttpRequest`/`WebSocket` inside the page. Putting a
-//! "Check for updates" button in the React UI would mean granting the webview an
-//! updater permission and breaking all of that. So the updater lives entirely
-//! here, and everything it puts on screen is native: one menu item and, at most,
-//! one dialog. The webview gains nothing; the PROCESS makes the requests.
+//! At launch and on a daily poll, the installed app checks the feed. The automatic install setting
+//! also downloads and verifies newer releases in the background. Update starts the download on
+//! copies set to ask first. The sidebar receives byte counts and
+//! offers Restart when the verified payload is ready. With automatic installs enabled, a ready
+//! release may also be applied at quit or the next launch.
 //!
-//! ── AND WHY SETTINGS NOW HAS THE SAME AFFORDANCE, WHICH THIS HEADER USED TO ───
-//!    ARGUE AGAINST
-//!
-//! This paragraph used to read: a banner needs a button, a button needs a command,
-//! and a command is the exact permission this design exists to withhold. The first
-//! two clauses are still true. The third was true of the PREVIEW build and stopped
-//! being true of the one people download, whose window already calls twenty of this
-//! shell's commands — so "no command" had quietly become a rule that held in the
-//! artifact nobody installs. What is actually withheld is the NETWORK, and that is
-//! untouched: `update_state` takes no argument and answers a value, `update_press`
-//! takes no argument and does exactly what picking the menu item does. The request,
-//! the minisign verification, the version guard, the dialog and the install all stay
-//! in this file. The window can ask for a check; it cannot name a feed, see a
-//! payload, or install anything.
-//!
-//! It has to be that way now, because THE MENU BAR IS NOT ALWAYS THERE. On a tiling
-//! Wayland compositor the app draws no menu bar at all (`frame.rs`), and a menu item
-//! that is the app's only update interface is, on those desktops, no update interface.
-//! The preview build keeps the bar as its only affordance, and its launch check and
-//! dialog still work; the engine build has both.
-//!
-//! ── WHAT THE USER ACTUALLY SEES ───────────────────────────────────────────────
-//!
-//! One decision, asked once, at the end:
-//!
-//!   1. The app checks the feed shortly after launch, once a day while it stays
-//!      open (`update_poll`, driven by `src/update-cadence.ts` on a wall clock),
-//!      and whenever the menu item is picked. While a check runs the item says so
-//!      and is disabled, so a slow feed is visible where the user just pressed
-//!      rather than as dead air.
-//!   2. A newer signed release is FETCHED in the background. Nothing is installed
-//!      by that: `Update::download` streams the payload, minisign-verifies it and
-//!      hands back bytes. A check the user asked for also opens the small progress
-//!      window (`src/updater-window.ts`) so the wait is visible; a check nobody
-//!      asked for stays silent, and the menu item is the only sign of it.
-//!   3. When the payload is verified and waiting, the engine build's window says so in
-//!      one quiet line at the foot of its sidebar (`src/update-cadence.ts`), with
-//!      Restart beside it; the preview asks natively. With Settings' "Install updates
-//!      automatically" on (the default) the release goes in when the app quits, or at
-//!      the next launch for an AppImage staged beside itself; with it off it waits for
-//!      Restart, and the menu item says "Restart to Install".
-//!
-//! The app restarts on that press, and at a launch that applied a staged release
-//! before any window showed. The installs at quit and at launch happen while no
-//! window is on screen, and none happens while a send waits or a draft holds files.
-//! A quit that is a restart (the relaunch card's) installs too, and Windows' installer
-//! then starts the app again in its place. An install at quit or launch that fails is
-//! kept for the next launch, whose window says so; no quit tries that release again.
-//!
-//! ── WHAT THE WINDOW ADDS TO THAT, AND WHY IT IS NOT A SECOND POLICY ───────────
-//!
-//! Two of the sentences above are true of THIS FILE and were, for a window nobody
-//! closes, the whole story: the check happens once at launch, and "Later" is spent
-//! for the run. A mail client is the archetype of a program left running for weeks,
-//! so on those installs "checks at launch" meant "checked once", and a verified
-//! payload could sit unmentioned for as long as the window stayed open.
-//!
-//! `src/update-cadence.ts` closes both, from the window and on a wall clock. It
-//! gains nothing this file withholds: it calls `update_poll`, which takes no
-//! argument and is `check(app, false)` — the launch check's own path — and it calls
-//! it only where `Flow::press` already answers `Check`, so it can start a check and
-//! cannot install.
-//!
-//! NOT `update_press`, and that is worth stating because the press was the obvious
-//! thing to reuse and is wrong. A press is a person asking, and this file answers a
-//! person out loud: a press that finds nothing says "ohmail is up to date", a press
-//! that cannot reach the feed says so with a Try-again, a press that finds a release
-//! opens the progress window. Each of those is right for somebody who pressed a
-//! button and would otherwise face dead air; each is wrong once a day for ever, and
-//! a scheduled press would have shown a modal over somebody's mail every twenty-four
-//! hours on an install that was already current.
-//!
-//! The window's ask is a quiet strip, never a dialog: at the first sight of a ready
-//! payload, then at most once a day, and at once for a ready a press produced
-//! (`pressedAt`). A failing install is bounded on the window's side too —
-//! one scheduled check after a refusal, then it stops — so an install that cannot
-//! succeed does not turn the one dialog into a daily one.
-//!
-//! The stamp that makes the cadence possible is `Check::at_unix_ms`, which is wall
-//! clock rather than monotonic for the reason its own comment gives. That choice
-//! turns out to be load-bearing twice: a suspended machine stops every monotonic
-//! clock the platforms offer, so a cadence built on one would postpone itself for
-//! as long as a laptop was shut.
+//! The interface preview uses the native menu, progress window and ready dialog. The installed
+//! app keeps update feedback in its own window.
 //!
 //! ── WHAT IT WILL AND WILL NOT DO ──────────────────────────────────────────────
 //!
@@ -122,17 +39,11 @@
 //!     signed, or that offers a payload with no signed version at all, is
 //!     treated as "nothing to offer" rather than reported: it is not a fact a
 //!     user can act on. `signed_release`'s own comment carries the mechanism.
-//!   * IT WRITES DOWN WHAT IT DID — three lines per cycle, in the engine log's own JSON shape:
-//!     the feed it asked and the version it asked about, what the check found, and what became
-//!     of a payload, plus on Windows whether the engine had left before the installer started.
-//!     It used to log nothing at all, so answering "which feed did this install
-//!     reach" meant reading the compiled endpoint out of the binary. The endpoint
-//!     comes from the config rather than a literal here, no payload url is logged, and a failure
-//!     is a CLASS rather than a library's error text.
-//!   * NO ERROR DEAD ENDS. A failed check or a failed download says one plain
-//!     sentence, and only when the user asked for the check; the dialog's other
-//!     button tries again. A check nobody asked for fails silently and leaves the
-//!     menu item where it was.
+//!   * The update log records the running version, the check outcome, and the install verdict.
+//!     On Windows it also records whether the engine left before the installer started.
+//!     Failures are recorded by class.
+//!   * A failed download reports a plain sentence and Retry. A scheduled check that
+//!     fails to reach the feed stays quiet.
 //!
 //! The menu item that triggers it is built by `menu.rs`, which owns the whole bar;
 //! this module owns its id, its text, the handler for it, and everything below.
@@ -196,6 +107,8 @@ pub enum Stage {
     Idle,
     /// The feed is being asked.
     Checking,
+    /// A newer release is available to download.
+    Available(String),
     /// A newer release is being fetched. Nothing is installed by this.
     Downloading(String),
     /// A verified payload is in memory, one press away from being installed.
@@ -212,7 +125,9 @@ pub enum Signal {
     /// The feed answered, and there is nothing newer to offer. A refused downgrade is this too:
     /// from the user's side, an update that must not be installed and no update are the same fact.
     NothingOffered,
+    Available(String),
     Offered(String),
+    DownloadProgress { downloaded: u64, total: Option<u64> },
     Downloaded,
     Failed,
     /// The user answered "Later" to the one dialog. Asked once per run, never twice.
@@ -684,6 +599,8 @@ pub struct Flow {
     /// When the press that started this cycle was made; none for a cycle nobody pressed for. The
     /// window asks about that cycle's ready at once, keyed by this instant.
     pressed_at: Option<u64>,
+    download: Option<(u64, u64)>,
+    download_failed: bool,
 }
 
 impl Flow {
@@ -708,7 +625,7 @@ impl Flow {
     /// The release being fetched or waiting, in the two stages that have one.
     pub fn offered(&self) -> Option<&str> {
         match &self.stage {
-            Stage::Downloading(version) | Stage::Ready(version) => Some(version),
+            Stage::Available(version) | Stage::Downloading(version) | Stage::Ready(version) => Some(version),
             _ => None,
         }
     }
@@ -717,8 +634,17 @@ impl Flow {
     /// asserted on: they arrive from spawned work, and a task finishing after the flow has moved on
     /// must not be able to drag it backwards.
     pub fn apply(&mut self, signal: Signal) {
+        if let Signal::DownloadProgress { downloaded, total } = signal {
+            if matches!(self.stage, Stage::Downloading(_)) {
+                if let Some(total) = total.filter(|total| *total > 0) {
+                    self.download = Some((downloaded.min(total), total));
+                }
+            }
+            return;
+        }
         self.stage = match (&self.stage, &signal) {
-            (Stage::Idle | Stage::Failed, Signal::CheckStarted) => {
+            (Stage::Idle | Stage::Available(_) | Stage::Failed, Signal::CheckStarted) => {
+                self.download_failed = false;
                 self.pressed_at = None;
                 Stage::Checking
             }
@@ -727,9 +653,14 @@ impl Flow {
                 Stage::Checking
             }
             (Stage::Checking, Signal::NothingOffered) => Stage::Idle,
+            (Stage::Checking, Signal::Available(version)) => Stage::Available(version.clone()),
             (Stage::Checking, Signal::Offered(version)) => Stage::Downloading(version.clone()),
             (Stage::Downloading(version), Signal::Downloaded) => Stage::Ready(version.clone()),
-            (Stage::Checking | Stage::Downloading(_), Signal::Failed) => Stage::Failed,
+            (Stage::Downloading(_), Signal::Failed) => {
+                self.download_failed = true;
+                Stage::Failed
+            }
+            (Stage::Checking, Signal::Failed) => Stage::Failed,
             // The one signal that changes nothing but the question. A payload stays ready after
             // "Later"; what is spent is the app's one chance to ask about it.
             (Stage::Ready(version), Signal::Deferred) => {
@@ -751,6 +682,9 @@ impl Flow {
             }
             (stage, _) => stage.clone(),
         };
+        if !matches!(self.stage, Stage::Downloading(_)) {
+            self.download = None;
+        }
         if self.stage == Stage::Checking {
             self.not_started_at = None;
             // A NEW CYCLE GETS A NEW CHANCE TO ASK — and what can start a cycle has changed, so
@@ -775,7 +709,7 @@ impl Flow {
     /// May a check start now? False while one is running and false once a payload is waiting —
     /// re-checking then would replace a verified download with an identical one.
     pub fn may_start_check(&self) -> bool {
-        matches!(self.stage, Stage::Idle | Stage::Failed)
+        matches!(self.stage, Stage::Idle | Stage::Available(_) | Stage::Failed)
     }
 
     /// Is the one dialog still owed? Only in `Ready`, and only until "Later" is pressed.
@@ -785,7 +719,7 @@ impl Flow {
 
     pub fn press(&self) -> Press {
         match self.stage {
-            Stage::Idle | Stage::Failed => Press::Check,
+            Stage::Idle | Stage::Available(_) | Stage::Failed => Press::Check,
             Stage::Checking | Stage::Downloading(_) => Press::Nothing,
             Stage::Ready(_) => Press::Restart,
         }
@@ -795,7 +729,7 @@ impl Flow {
     /// announce an update, so the bar has to carry the sentence.
     pub fn menu_label_in(&self, w: &Words) -> String {
         match &self.stage {
-            Stage::Idle | Stage::Failed => idle_label(w).to_string(),
+            Stage::Idle | Stage::Available(_) | Stage::Failed => idle_label(w).to_string(),
             Stage::Checking => w.update_checking.to_string(),
             Stage::Downloading(version) => fill(w.update_downloading, version),
             Stage::Ready(version) => fill(w.update_restart, version),
@@ -1352,7 +1286,7 @@ impl<P> Waiting<P> {
 pub(crate) trait Payload {
     type Error: std::fmt::Debug;
     /// Fetch the payload again and verify its signature against the shipped key.
-    fn fetch(&self) -> Result<Vec<u8>, Self::Error>;
+    fn fetch(&self, on_chunk: impl FnMut(usize, Option<u64>)) -> Result<Vec<u8>, Self::Error>;
     /// On Windows the plugin prepares the installer, runs the hook, starts the installer and exits,
     /// and returns only when preparing or starting it failed.
     fn install(&self, bytes: &[u8]) -> Result<(), Self::Error>;
@@ -1379,8 +1313,8 @@ impl Payload for Plugin {
 
     /// The plugin's `download`, which verifies the signature before it returns any byte. Called on
     /// the install's own thread, never on a thread the async runtime drives.
-    fn fetch(&self) -> Result<Vec<u8>, Self::Error> {
-        tauri::async_runtime::block_on(self.0.download(|_, _| {}, || {}))
+    fn fetch(&self, on_chunk: impl FnMut(usize, Option<u64>)) -> Result<Vec<u8>, Self::Error> {
+        tauri::async_runtime::block_on(self.0.download(on_chunk, || {}))
     }
 
     fn install(&self, bytes: &[u8]) -> Result<(), Self::Error> {
@@ -1494,6 +1428,7 @@ pub fn report(
     let (state, offered) = match flow.stage() {
         Stage::Idle => ("idle", None),
         Stage::Checking => ("checking", None),
+        Stage::Available(version) => ("available", Some(version.clone())),
         Stage::Downloading(version) => ("downloading", Some(version.clone())),
         Stage::Ready(version) => ("ready", Some(version.clone())),
         Stage::Failed => ("failed", None),
@@ -1502,6 +1437,9 @@ pub fn report(
         "version": installed,
         "state": state,
         "offered": offered,
+        "downloaded": flow.download.map(|(downloaded, _)| downloaded),
+        "total": flow.download.map(|(_, total)| total),
+        "downloadFailed": flow.download_failed,
         "installKind": kind.as_str(),
         // THE KIND IS FOLDED IN HERE, so the pane and the strip cannot offer a press this module
         // would refuse. One flow, one install, one policy — never two.
@@ -1629,14 +1567,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 // ── WHAT THE UPDATER WRITES DOWN ─────────────────────────────────────────────────────────────
 //
-// Three lines per cycle: `updater_check` names the feed and the running version, `updater_offer`
-// what the check found, `updater_verdict` what became of a payload; on Windows `updater_hook`
-// says whether the engine left before the installer was started. This module used to log
-// nothing at all, so answering "which feed did this install reach, and what did it decide"
-// meant reading the one compiled endpoint out of the binary and watching the process's sockets.
-//
-// Nothing identifying is in them. The endpoint is the pinned feed the config names and never a
-// payload url, and a failure is reported as a CLASS rather than as a library's error text.
+// Three events record the running version, the feed's answer, and the payload's verdict.
+// On Windows, the hook also records whether the engine left before the installer started.
 
 /// The `service` every line here carries. `engine.log` holds the engine's own JSON lines too, so
 /// one grep for `"service":"updater"` is the whole read.
@@ -1722,9 +1654,9 @@ fn emit(text: String) {
     write_line(&text);
 }
 
-/// A check is starting: the feed it is about to ask, and the version it is asking about.
-fn log_check(endpoint: &str, installed: &str) {
-    emit(line("updater_check", &[("endpoint", endpoint), ("version", installed)]));
+/// A check is starting for the running version.
+fn log_check(installed: &str) {
+    emit(line("updater_check", &[("version", installed)]));
 }
 
 /// What a check found: the signed version it will fetch, or `none` and the class of the answer.
@@ -1775,30 +1707,6 @@ pub fn error_class(debug: &str) -> &str {
         "" => "Unknown",
         class => class,
     }
-}
-
-/// The feed this build asks, read from the config the plugin itself reads
-/// (`plugins.updater.endpoints` in `tauri.conf.json`).
-///
-/// READ rather than restated. A second copy of the endpoint in Rust would be a second thing to
-/// keep true, and the `strings` audit the README describes rests on the binary naming exactly one
-/// first-party address. Joined by a space if a config ever lists more than the one this project
-/// pins; empty when it names none, which is a build that cannot check at all.
-fn feed_endpoints<R: Runtime>(app: &AppHandle<R>) -> String {
-    app.config()
-        .plugins
-        .0
-        .get("updater")
-        .and_then(|updater| updater.get("endpoints"))
-        .and_then(|endpoints| endpoints.as_array())
-        .map(|endpoints| {
-            endpoints
-                .iter()
-                .filter_map(|endpoint| endpoint.as_str())
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
-        .unwrap_or_default()
 }
 
 /// Register the updater, the dialog it prompts through, its state and the handler
@@ -1898,41 +1806,14 @@ pub fn update_hold<R: Runtime>(window: tauri::WebviewWindow<R>, waits: bool) -> 
     Ok(())
 }
 
-/// SETTINGS → UPDATES, THE PRESS. Exactly what picking the menu item does, and nothing else.
-///
-/// It routes through [`pressed`], which is the same function the bar's `on_menu_event` calls, so
-/// the pane is a second WAY to one implementation and never a second policy: what a press means
-/// in each stage is [`Flow::press`]'s answer for both. In particular there is no "install" verb
-/// here — a press in `Ready` restarts into a payload this module already fetched, verified and
-/// version-checked, and a press anywhere else cannot install anything at all.
+/// Request the action the window displayed. The current flow may have advanced since it rendered.
 #[cfg(feature = "local-engine")]
 #[tauri::command]
-pub fn update_press<R: Runtime>(app: AppHandle<R>) {
-    pressed(app);
+pub fn update_press<R: Runtime>(app: AppHandle<R>, restart: bool) {
+    pressed(app, if restart { Press::Restart } else { Press::Check });
 }
 
-/// SETTINGS → UPDATES, THE CHECK NOBODY ASKED FOR — the launch check, on a schedule.
-///
-/// ── WHY THIS IS NOT `update_press`, WHICH IS THE WHOLE REASON IT EXISTS ────────────────
-///
-/// A press is a person asking, and this module treats that as the licence to SPEAK: a press
-/// that finds nothing says "ohmail is up to date", a press that cannot reach the feed says so
-/// with a Try-again button, and a press that finds a release opens the progress window. All
-/// three are right for somebody who just pressed a button and would otherwise face dead air.
-/// All three are wrong for a check on a timer, and the file's own header says why — *"a window
-/// appearing by itself over somebody's mail is the interruption this flow exists to remove"*.
-///
-/// Routing a daily cadence through `update_press` would therefore put a modal over a person's
-/// mail every twenty-four hours for as long as the app stayed open and current, which is the
-/// exact nag the cadence was written to replace. The shell cannot tell the two apart from the
-/// call alone — `update_press` takes no argument, deliberately — so the difference is a second
-/// command rather than a flag the window supplies.
-///
-/// It is the LAUNCH CHECK's path exactly: `check(app, false)`, the same call [`on_launch`]
-/// makes. Silent unless it finds something; when it does, the one dialog is raised by
-/// `prompt_ready` as it always was. It names nothing, takes no argument, and can no more start
-/// an install than the press can: `may_start_check` refuses in every stage where a payload is
-/// waiting.
+/// The daily feed check. It reports a newer release for the sidebar to offer.
 #[cfg(feature = "local-engine")]
 #[tauri::command]
 pub fn update_poll<R: Runtime>(app: AppHandle<R>) {
@@ -1959,11 +1840,11 @@ fn menu_pressed<R: Runtime>(app: AppHandle<R>) {
         menu_pick(&flow, state.hold.held(Instant::now()), window_saves)
     };
     match pick {
-        MenuPick::Press(_) => pressed(app),
+        MenuPick::Press(action) => pressed(app, action),
         #[cfg(feature = "local-engine")]
         MenuPick::AskWindow => ask_the_window(app),
         #[cfg(not(feature = "local-engine"))]
-        MenuPick::AskWindow => pressed(app),
+        MenuPick::AskWindow => pressed(app, Press::Restart),
     }
 }
 
@@ -1990,9 +1871,7 @@ fn ask_the_window<R: Runtime>(app: AppHandle<R>) {
     }
 }
 
-/// A lapsed ask installs only a release still ready and not held. Never a check: that would raise
-/// a press's dialogs nobody asked for.
-#[cfg(feature = "local-engine")]
+/// A restart installs only a release that is still ready and free of a send or draft hold.
 fn restart_if_ready<R: Runtime>(app: AppHandle<R>) {
     let what = {
         let state = app.state::<Updater<R>>();
@@ -2004,19 +1883,14 @@ fn restart_if_ready<R: Runtime>(app: AppHandle<R>) {
     }
 }
 
-/// A press: the menu's, the pane's or the window's line. What that means depends on where the flow is.
-fn pressed<R: Runtime>(app: AppHandle<R>) {
-    // The window's press answers a standing menu ask, so the ask's timer cannot press again.
-    app.state::<Updater<R>>().ask.answer();
-    let what = {
-        let state = app.state::<Updater<R>>();
-        let flow = lock(&state.flow);
-        press_now(&flow, state.hold.held(Instant::now()))
-    };
-    match what {
+/// A menu or window press carries the action that was offered.
+fn pressed<R: Runtime>(app: AppHandle<R>, action: Press) {
+    match action {
         Press::Check => check(app, true),
-        Press::Restart => start_install(app),
-        // Disabled in the bar; belt and braces for a platform that lets a disabled item fire.
+        Press::Restart => {
+            app.state::<Updater<R>>().ask.answer();
+            restart_if_ready(app);
+        }
         Press::Nothing => {}
     }
 }
@@ -2043,7 +1917,7 @@ fn check<R: Runtime>(app: AppHandle<R>, user_initiated: bool) {
        the window reads). Nothing is suppressed on the three kinds that CAN install. */
     if !install_kind().self_applies() {
         // Logged, and logged HERE rather than as a check that found nothing: no feed was asked,
-        // so an `updater_check` line naming an endpoint would be a line about a request this
+        // so an `updater_check` event would be a line about a request this
         // build never made.
         log_offer("installKind", None, install_kind());
         return;
@@ -2060,12 +1934,13 @@ fn check<R: Runtime>(app: AppHandle<R>, user_initiated: bool) {
         }
     }
     relabel(&app);
-    log_check(&feed_endpoints(&app), env!("CARGO_PKG_VERSION"));
+    log_check(env!("CARGO_PKG_VERSION"));
     tauri::async_runtime::spawn(async move { run(app, user_initiated).await });
 }
 
 /// The whole flow, in the order a person experiences it.
 async fn run<R: Runtime>(app: AppHandle<R>, user_initiated: bool) {
+    let dialogs = user_initiated && asks_natively();
     /* OUR HOOK REPLACES THE PLUGIN'S DEFAULT, Tauri's `cleanup_before_exit`, which on Windows hides
        every window and clears the tray and the resource tables before the installer starts, and
        must be followed by the exit. The plugin returns when the start fails, and an app it had
@@ -2076,13 +1951,13 @@ async fn run<R: Runtime>(app: AppHandle<R>, user_initiated: bool) {
         let hook = Arc::clone(&hook);
         match app.updater_builder().on_before_exit(move || hook.run()).build() {
             Ok(updater) => updater,
-            Err(_) => return failed(&app, user_initiated),
+            Err(_) => return failed(&app, dialogs),
         }
     };
     let update = match updater.check().await {
         Ok(Some(update)) => update,
-        Ok(None) => return nothing_to_offer(&app, user_initiated),
-        Err(_) => return failed(&app, user_initiated),
+        Ok(None) => return nothing_to_offer(&app, dialogs),
+        Err(_) => return failed(&app, dialogs),
     };
 
     // THE DOWNGRADE GUARD. Every reason it is shaped the way it is lives on
@@ -2105,9 +1980,9 @@ async fn run<R: Runtime>(app: AppHandle<R>, user_initiated: bool) {
         // signed without the version stops every client, and "up to date" is precisely the
         // report that makes nobody look.
         return if refusal_is_unverifiable(&update.version, &update.signature, EXPECTED_ASSET) {
-            unverifiable_offer(&app, user_initiated)
+            unverifiable_offer(&app, dialogs)
         } else {
-            nothing_to_offer(&app, user_initiated)
+            nothing_to_offer(&app, dialogs)
         };
     };
 
@@ -2115,33 +1990,24 @@ async fn run<R: Runtime>(app: AppHandle<R>, user_initiated: bool) {
     // They are equal here by construction — `should_install` refuses otherwise — so this
     // is a statement about which one is authoritative rather than a change of value.
     let version = offered.to_string();
+    if !user_initiated && !asks_natively() && policy(&app) == Policy::Ask {
+        record(&app, CheckResult::Offered, Some(&version));
+        signal(&app, Signal::Available(version));
+        return;
+    }
     record(&app, CheckResult::Offered, Some(&version));
     signal(&app, Signal::Offered(version.clone()));
 
-    /* THE PROGRESS WINDOW, and only for a check the user asked for. A tiny, bundled, offline page
-       (`updater.html`, emitted from `src/updater-window.ts` by `vite.config.ts`) in its OWN window,
-       granted only `core:event:allow-listen` by `capabilities/updater.json`. The download's
-       byte-count is pushed to it over `PROGRESS_EVENT`; the main webview is never told an update is
-       downloading and its permission list stays empty. A check nobody asked for opens nothing —
-       a window appearing by itself over somebody's mail is the interruption this flow exists to
-       remove. If the window cannot be built we still download; the bar is a courtesy, not the
-       mechanism. */
-    let progress = if user_initiated { show_progress_window(&app) } else { None };
-
-    // `download` hands `on_chunk` the size of THIS chunk, not the running total, so we accumulate.
-    // `content_len` is the server's Content-Length when it sent one (`None` otherwise, which the
-    // page renders as an indeterminate bar). A failed emit is never a reason to abort a download —
-    // the window may already be closed.
-    let emitter = app.clone();
-    let mut downloaded: u64 = 0;
+    let progress = if dialogs { show_progress_window(&app) } else { None };
+    let mut downloaded = 0;
     let fetched = update
         .download(
-            move |chunk_len, content_len| {
+            |chunk_len, total| {
                 downloaded += chunk_len as u64;
-                let _ = emitter.emit(
-                    PROGRESS_EVENT,
-                    serde_json::json!({ "downloaded": downloaded, "total": content_len }),
-                );
+                signal(&app, Signal::DownloadProgress { downloaded, total });
+                if progress.is_some() {
+                    let _ = app.emit(PROGRESS_EVENT, serde_json::json!({ "downloaded": downloaded, "total": total }));
+                }
             },
             || {},
         )
@@ -2157,7 +2023,7 @@ async fn run<R: Runtime>(app: AppHandle<R>, user_initiated: bool) {
     // all of them "this did not work", none of them anything installed.
     let bytes = match fetched {
         Ok(bytes) => bytes,
-        Err(_) => return failed(&app, user_initiated),
+        Err(_) => return failed(&app, dialogs),
     };
 
     // With the switch on, an AppImage's or a Windows setup's release is staged beside it and freed
@@ -2684,12 +2550,16 @@ fn install_and_restart<R: Runtime>(app: &AppHandle<R>) {
         Attempt::FetchFailed(err) => {
             log_verdict(Verdict::Failed, Some(error_class(&format!("{err:?}"))));
             signal(app, Signal::Failed);
-            say_it_failed(app, UpdateFailure::Fetch);
+            if asks_natively() {
+                say_it_failed(app, UpdateFailure::Fetch);
+            }
         }
         Attempt::NotPrepared(err) => {
             log_verdict(Verdict::Failed, Some(error_class(&format!("{err:?}"))));
             signal(app, Signal::Failed);
-            say_it_failed(app, UpdateFailure::Install);
+            if asks_natively() {
+                say_it_failed(app, UpdateFailure::Install);
+            }
         }
         // The installer did not start. The person closed the app meanwhile: it goes, silently.
         // Otherwise the release stays on offer and the window says so in its own language.
@@ -2786,7 +2656,11 @@ fn attempt_held<P: Payload>(
         Some(bytes) => bytes,
         None => {
             tell(Signal::Refetching);
-            match waiting.payload.fetch() {
+            let mut downloaded = 0;
+            match waiting.payload.fetch(|chunk_len, total| {
+                downloaded += chunk_len as u64;
+                tell(Signal::DownloadProgress { downloaded, total });
+            }) {
                 Ok(bytes) => {
                     tell(Signal::Downloaded);
                     bytes
@@ -3274,7 +3148,17 @@ fn say_it_failed<R: Runtime>(app: &AppHandle<R>, failure: UpdateFailure) {
 fn signal<R: Runtime>(app: &AppHandle<R>, signal: Signal) {
     {
         let state = app.state::<Updater<R>>();
-        lock(&state.flow).apply(signal);
+        let mut flow = lock(&state.flow);
+        let progress = matches!(signal, Signal::DownloadProgress { .. });
+        let percent = |value: Option<(u64, u64)>| {
+            value.map(|(downloaded, total)| u128::from(downloaded) * 100 / u128::from(total))
+        };
+        let before = flow.download;
+        flow.apply(signal);
+        // Chunk callbacks may run far more frequently than the displayed percentage changes.
+        if progress && percent(before) == percent(flow.download) {
+            return;
+        }
     }
     relabel(app);
 }
@@ -3304,7 +3188,7 @@ fn relabel<R: Runtime>(app: &AppHandle<R>) {
         // A bar that has not been built yet (this runs before `menu.rs` hands the item over on a
         // very early check) has nothing to relabel; `adopt_menu_item` relabels once on arrival. On
         // a session where the compositor owns the frame there is no bar at ALL — `frame.rs` — and
-        // the settings pane below is then the only surface, which is why it is not optional.
+        // the sidebar and Settings carry the update controls.
         let item = lock(&state.item);
         if let Some(item) = item.as_ref() {
             let _ = item.set_text(label);

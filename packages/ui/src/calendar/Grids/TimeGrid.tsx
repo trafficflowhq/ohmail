@@ -273,7 +273,7 @@ export function TimeGrid(props: TimeGridProps) {
         <div className="oh-tg-grid">
           <div className="oh-tg-axis">
             {hourLabels.map((label, i) =>
-              hourGivesWay(firstHour + i, nowAt) ? null : (
+              hourGivesWay(firstHour + i, nowAt, hourHeight) ? null : (
                 <span key={i} className="oh-tg-hr" style={{ top: i * hourHeight }}>
                   {label}
                 </span>

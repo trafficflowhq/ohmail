@@ -108,7 +108,21 @@
     "addressEmptyTo": "Nothing sent to {address}.",
     "addressRetry": "Try again",
     "addressOffline": "ohmail Cloud cannot be reached, so this is the mail on this computer.",
-    "addressKeyClose": "Leave this address"
+    "addressKeyClose": "Leave this address",
+    "backToOhbox": "Back to the Ohbox",
+    "backToNews": "Back to News",
+    "backToReceipts": "Back to Receipts",
+    "backToLater": "Back to Answer Later",
+    "backToParked": "Back to Parked",
+    "backToResurface": "Back to Resurface",
+    "backToScreener": "Back to the Screener",
+    "backLabelOhbox": "Ohbox",
+    "backLabelNews": "News",
+    "backLabelReceipts": "Receipts",
+    "backLabelLater": "Answer Later",
+    "backLabelParked": "Parked",
+    "backLabelResurface": "Resurface",
+    "backLabelScreener": "Screener"
   },
   "palette": {
     "placeholder": "Type a command…",
@@ -191,6 +205,7 @@
     "deleteConfirm": "Confirm the delete",
     "deleteKey": "Move to Trash",
     "panelClose": "Close the open row",
-    "needsCursor": "Select a message first — ↑/↓ or click a row"
+    "needsCursor": "Select a message first — ↑/↓ or click a row",
+    "searchList": "Search this list"
   }
 }

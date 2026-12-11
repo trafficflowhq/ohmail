@@ -519,14 +519,18 @@ export function indexingPercent(r: { done: number; total: number }): number {
 export async function readMirrorFreshness(): Promise<{
   state: "unknown" | "stale" | "current";
   asOf: string | null;
+  catchingUp?: boolean;
 }> {
   const res = await bridgeFetch("/mirror/freshness");
   if (!res.ok) throw new Error(`the mail engine answered ${res.status} for the mirror freshness`);
-  const wire = (await res.json()) as { state?: unknown; asOf?: unknown };
+  const wire = (await res.json()) as { state?: unknown; asOf?: unknown; catchingUp?: unknown };
   if (wire.state !== "unknown" && wire.state !== "stale" && wire.state !== "current") {
     throw new Error("the mail engine answered something that is not a freshness verdict");
   }
-  return { state: wire.state, asOf: typeof wire.asOf === "string" ? wire.asOf : null };
+  return {
+    state: wire.state, asOf: typeof wire.asOf === "string" ? wire.asOf : null,
+    ...(typeof wire.catchingUp === "boolean" ? { catchingUp: wire.catchingUp } : {}),
+  };
 }
 
 /**

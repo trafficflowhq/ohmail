@@ -669,8 +669,8 @@
     min-height: 100%;
   }
 
-  /* Under a finger the marks are a line that travels sideways, its far end fading where more waits. */
-  :root[data-touch="1"] .oh-composer-marks {
+  /* The narrow strip scrolls sideways, its far end fading where more waits. */
+  :root:is([data-touch="1"], [data-device="phone"]) .oh-composer-marks {
     --oh-composer-fade: 28px;
 
     padding-right: var(--s5);

@@ -48,9 +48,12 @@ function titleOf(t: Text, offer: UpdateOffer): string {
   switch (offer.kind) {
     case "reload":
       return t("lineReload");
+    case "available":
+      return t("lineAvailable", { offered: version });
     case "downloading":
-      return t("lineDownloading", { version });
+      return t("lineDownloadProgress");
     case "failed":
+      if (offer.failed === "download") return t("lineDownloadFailed");
       return t(offer.failed === "install" ? "lineInstallFailed" : "lineCheckFailed");
     case "tooOld":
       return t("lineTooOld");
@@ -68,10 +71,12 @@ function verbOf(t: Text, offer: UpdateOffer): string {
       return t("lineReloadAction");
     case "tooOld":
       return t(offer.verb === "update" ? "lineUpdateAction" : "lineReloadAction");
+    case "available":
+      return t("lineUpdateAction");
     case "failed":
       return t("lineRetry");
     default:
-      return t("lineRestart");
+      return t("lineRestartToUpdate");
   }
 }
 
@@ -80,22 +85,33 @@ export function updateNotice(t: Text, offer: UpdateOffer, hold: RestartHold): Fr
   const holds = offer.kind === "ready" || offer.kind === "reload";
   const held = holds && hold !== null;
   const reload = offer.kind === "reload";
+  const compact =
+    offer.kind === "available" ||
+    offer.kind === "downloading" ||
+    offer.kind === "ready" ||
+    offer.kind === "failed";
+  const later = {
+    label: t(compact ? "lineDesktopLater" : "lineLater"),
+    onPress: putUpdateAway,
+    kind: compact ? ("quiet" as const) : undefined,
+  };
   const act = offer.act;
-  const later = { label: t("lineLater"), onPress: putUpdateAway };
   /* An open editor's unsaved words are written first; a hold that began meanwhile stops the press. */
   const press = async (): Promise<void> => {
-    await flushBeforeRestart();
-    if (holds && restartHold() !== null) return;
+    if (holds || offer.failed === "install" || offer.kind === "tooOld") {
+      await flushBeforeRestart();
+      if (holds && restartHold() !== null) return;
+    }
     act?.();
   };
   return {
     kind: "update",
-    title: titleOf(t, offer),
-    ...(held ? { line: t(hold === "files" ? "lineAfterFiles" : "lineAfterSend") } : {}),
-    acts:
-      act && !held && offer.kind !== "downloading"
-        ? [{ label: verbOf(t, offer), onPress: () => void press() }, later]
-        : [later],
+    title: held && compact ? t(hold === "files" ? "lineWaitForFiles" : "lineWaitForSend") : titleOf(t, offer),
+    ...(held && !compact ? { line: t(hold === "files" ? "lineAfterFiles" : "lineAfterSend") } : {}),
+    ...(compact ? { compact } : {}),
+    ...(offer.kind === "downloading"
+      ? { progressPercent: offer.progressPercent ?? null }
+      : { acts: act && !held ? [{ label: verbOf(t, offer), onPress: () => void press() }, later] : [later] }),
     ...(reload && !held ? { hot: true } : {}),
   };
 }

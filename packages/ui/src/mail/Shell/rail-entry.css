@@ -42,6 +42,19 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  .oh-railentry[data-wrap-label] {
+    column-gap: var(--s2);
+    min-block-size: var(--h-m);
+    block-size: auto;
+    padding-block: var(--s1);
+    padding-inline-end: var(--s1);
+    white-space: normal;
+  }
+
+  .oh-railentry[data-wrap-label] .oh-railentry-name {
+    overflow-wrap: anywhere;
+  }
+
   .oh-railentry:hover {
     background: var(--oh-railentry-ground);
   }

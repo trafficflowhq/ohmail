@@ -129,7 +129,7 @@ export interface ShellDispatch {
   toastWithUndo: (
     sentence: string,
     inverses: readonly EngineMutation[] | (() => EngineMutation[]),
-    held?: { cancel?: () => boolean; undone: string; skipInversesOnCancel?: boolean },
+    held?: { cancel?: () => boolean; undone: string | (() => void); skipInversesOnCancel?: boolean },
     claim?: UndoClaim,
     owner?: UndoOwner,
   ) => void;
@@ -478,7 +478,7 @@ export function useShellDispatch({
   const toastWithUndo = useStableCallback((
     sentence: string,
     given: readonly EngineMutation[] | (() => EngineMutation[]),
-    held?: { cancel?: () => boolean; undone: string; skipInversesOnCancel?: boolean },
+    held?: { cancel?: () => boolean; undone: string | (() => void); skipInversesOnCancel?: boolean },
     claim?: UndoClaim,
     owner?: UndoOwner,
   ) => {
@@ -489,13 +489,18 @@ export function useShellDispatch({
       toast(sentence, owner && { signal: owner.signal, ...(owner.line !== undefined ? { line: owner.line } : {}) });
       return;
     }
+    const restored = () => {
+      if (typeof held?.undone === "function") held.undone();
+      else toast(held?.undone ?? t("ohbox.toastUndone"));
+    };
     const fire = (cancelled: boolean) => {
       if (owner?.signal.aborted) return;
       const inverses = cancelled && held?.skipInversesOnCancel
         ? []
         : typeof offer === "function" ? undoInOrder(offer()) : offer;
       if (inverses.length === 0) {
-        toast(cancelled && held ? held.undone : t("ohbox.toastUndoExpired"));
+        if (cancelled && held) restored();
+        else toast(t("ohbox.toastUndoExpired"));
         return;
       }
       /* THE VIEW IS ASKED BEFORE THE ROW COMES BACK, so a re-held row lands in New, not Earlier. */
@@ -510,7 +515,8 @@ export function useShellDispatch({
            window the rule is on its way and the honest sentence is the plain one. */
         // An Undo stands as a press does: applied, or queued for retry and landing on the next drive.
         if (outs.some(stands)) {
-          toast(held && (cancelled || !held.cancel) ? held.undone : t("ohbox.toastUndone"));
+          if (held && (cancelled || !held.cancel)) restored();
+          else toast(t("ohbox.toastUndone"));
           return;
         }
         // Every inverse replaced by a newer press for the same thing: that press says the sentence.

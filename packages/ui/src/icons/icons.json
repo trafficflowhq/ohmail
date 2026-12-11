@@ -208,6 +208,10 @@
       "words": "screen out door",
       "svg": "<path d=\"M 7 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15\"/><path d=\"M 4 20h16\"/><path d=\"M 9.5 12h5\"/>"
     },
+    "out": {
+      "words": "screen out leave box arrow",
+      "svg": "<path d=\"M 13.5 5 H 7 a1.5 1.5 0 0 0-1.5 1.5v11 A 1.5 1.5 0 0 0 7 19h6.5\"/><path d=\"M 10.5 12h9\"/><path d=\"M 16.5 8.5 20 12l-3.5 3.5\"/>"
+    },
     "spam": {
       "words": "spam",
       "svg": "<path d=\"M 8.5 3.5h7l5 5v7l-5 5h-7l-5-5v-7z\"/><path d=\"M 8.5 12h7\"/>"

@@ -1,31 +1,35 @@
 /**
- * THE LANDING, carried over from the web shell's `StreamShell.scrollTo`: bring one card to the reading line and keep
- * it there until it IS there. A card laid out near the fold is flown to smoothly, reported at once and followed while
- * cards above it measure in; a far one is put at the line at once and re-measured every frame until it holds there
- * for ANCHOR_STABLE_FRAMES (a resting state, not an instant), or ANCHOR_FRAMES are spent. While it flies, the spy
- * stands down; a far jump ends the leave's tracked run, and the next starts where the landing rests.
+ * Land an active card while its neighbours measure in. The spy stands down during the move, and a far landing
+ * starts a new leave range at the destination.
  */
 import { cssRect } from "../geometry/index.js";
-import { ANCHOR_TOLERANCE_PX, LANDING_LEAD_PX, type StreamScrollCore } from "./stream-scroll-core.js";
+import { ANCHOR_TOLERANCE_PX, type StreamScrollCore } from "./stream-scroll-core.js";
 
+/** Where a landed card sits: 14px below the top of the scrollport. */
+const LANDING_LEAD_PX = 14;
+
+export type StreamAlignment = "start" | "center";
+
+function streamLandingOf(el: HTMLElement, card: HTMLElement, align: StreamAlignment) {
+  const box = cssRect(card);
+  const offset = box.top - cssRect(el).top;
+  const view = el.clientHeight;
+  const lead = align === "center" ? (view - box.height) / 2 : LANDING_LEAD_PX;
+  const raw = el.scrollTop + offset - lead;
+  const top = Math.min(Math.max(raw, 0), Math.max(0, el.scrollHeight - view));
+  return { offset, height: box.height, raw, top };
+}
 /** Frames a landing may correct for before it is reported anyway. */
 const ANCHOR_FRAMES = 90;
 /** Frames the landing must hold before it is reported. */
 const ANCHOR_STABLE_FRAMES = 3;
 
-/** The landing's geometry over one scroller. */
-function aimer(el: HTMLElement) {
-  /** How far below the top of the scrollport the card sits right now. */
-  const lineOf = (c: HTMLElement): number => cssRect(c).top - cssRect(el).top;
-  /** The offset that would put the card exactly at the reading line. May be unreachable. */
-  const rawTop = (c: HTMLElement): number => lineOf(c) + el.scrollTop - LANDING_LEAD_PX;
-  /** The same offset clamped to what this scroller can reach (`scrollHeight` grows as cards render). */
-  const aimTop = (c: HTMLElement): number =>
-    Math.min(Math.max(rawTop(c), 0), Math.max(0, el.scrollHeight - el.clientHeight));
-  return { lineOf, rawTop, aimTop };
-}
-
-export function landOn(core: StreamScrollCore, id: string, onLanded?: () => void): void {
+export function landOn(
+  core: StreamScrollCore,
+  id: string,
+  onLanded?: () => void,
+  align: StreamAlignment = "start",
+): void {
   const el = core.el;
   if (!el) return;
   const find = (): HTMLElement | null => core.one(el, id);
@@ -39,14 +43,20 @@ export function landOn(core: StreamScrollCore, id: string, onLanded?: () => void
   // One landing at a time.
   if (core.anchor) cancelAnimationFrame(core.anchor);
   core.anchor = 0;
-  const { lineOf, aimTop } = aimer(el);
+  const { offset, top: flying } = streamLandingOf(el, card, align);
+  const topFor = (target: HTMLElement): number => streamLandingOf(el, target, align).top;
   // Protect the landing from the scroll-spy for the flight's duration; re-stamped on every correction.
   const protect = (): void => {
-    core.jump = { id, until: Date.now() + 1500 };
+    core.jump = { id, until: Date.now() + 1500, topFor };
   };
   protect();
   /** Is the card already laid out near the fold: measured on the card, never on an offset. */
-  const near = lineOf(card) > -el.clientHeight && lineOf(card) < el.clientHeight * 2;
+  const near = offset > -el.clientHeight && offset < el.clientHeight * 2;
+  const reduced =
+    align === "center" &&
+    (el.closest('[data-rm="1"]') !== null ||
+      el.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
+  const smooth = !reduced && (near || (align === "center" && el.clientHeight > 0));
   // A far jump ends the tracked run; the next one starts where the landing rests.
   if (!near) {
     core.landing = true;
@@ -58,13 +68,19 @@ export function landOn(core: StreamScrollCore, id: string, onLanded?: () => void
     core.restart();
     core.measure();
   }
-  // `behavior` is always explicit: a stream may scroll smoothly by default.
-  const flying = aimTop(card);
-  if (near) el.scrollTo({ top: flying, behavior: "smooth" });
-  else core.own(() => el.scrollTo({ top: flying, behavior: "instant" }));
-  // Reported at once on a near landing: the card is laid out, and its own height does not move its own top.
+  if (smooth) {
+    if (!near) {
+      // Start the approach inside the destination window, past the skipped virtual rows.
+      const distance = el.scrollTop - flying;
+      const approach = Math.min(el.clientHeight / 2, Math.abs(distance));
+      const top = flying + Math.sign(distance) * approach;
+      core.own(() => el.scrollTo({ top, behavior: "instant" }));
+    }
+    el.scrollTo({ top: flying, behavior: "smooth" });
+  } else core.own(() => el.scrollTo({ top: flying, behavior: "instant" }));
+  // Expand a near card now so the landing can account for the change in its height.
   if (near) onLanded?.();
-  const settle = settler(core, el, { id, near, flying, find, protect, onLanded });
+  const settle = settler(core, el, { id, near, smooth, align, flying, find, protect, onLanded });
   core.anchor = requestAnimationFrame(settle);
   core.positionChanged();
 }
@@ -72,6 +88,8 @@ export function landOn(core: StreamScrollCore, id: string, onLanded?: () => void
 interface Flight {
   readonly id: string;
   readonly near: boolean;
+  readonly smooth: boolean;
+  readonly align: StreamAlignment;
   flying: number;
   readonly find: () => HTMLElement | null;
   readonly protect: () => void;
@@ -80,11 +98,9 @@ interface Flight {
 
 /** One frame of the landing, again each frame until it holds at the line, or parks at the reachable end on screen. */
 function settler(core: StreamScrollCore, el: HTMLElement, f: Flight): () => void {
-  const { lineOf, rawTop, aimTop } = aimer(el);
-  const { id, near, find } = f;
+  const { id, near, smooth, align, find } = f;
   let frames = 0;
   let held = 0;
-  /* A near flight is followed too; it ends when the person takes the pane or the cursor, or the card leaves. */
   const hands = core.hands();
   let last = el.scrollTop;
   let gap = Math.abs(f.flying - last);
@@ -102,6 +118,10 @@ function settler(core: StreamScrollCore, el: HTMLElement, f: Flight): () => void
     }
     core.positionChanged();
   };
+  const cancel = (): void => {
+    if (!near) rest();
+    flown();
+  };
   const done = (): void => {
     if (!near) {
       rest();
@@ -113,31 +133,24 @@ function settler(core: StreamScrollCore, el: HTMLElement, f: Flight): () => void
   const settle = (): void => {
     core.anchor = 0;
     const c = find();
-    if (near && (!c || core.hands() !== hands || core.held !== id)) return flown();
-    if (!c) {
-      // The card left the stream mid-flight.
-      rest();
-      core.positionChanged();
-      return;
-    }
-    const aim = aimTop(c);
-    const line = lineOf(c);
-    const atLine = Math.abs(rawTop(c) - el.scrollTop) <= ANCHOR_TOLERANCE_PX;
-    const onScreen = line < el.clientHeight - 1 && line + cssRect(c).height > 1;
+    if (!c || ((near || smooth) && (core.hands() !== hands || core.held !== id))) return cancel();
+    const { offset, height, raw, top: aim } = streamLandingOf(el, c, align);
+    const atLine = Math.abs(raw - el.scrollTop) <= ANCHOR_TOLERANCE_PX;
+    const onScreen = offset < el.clientHeight - 1 && offset + height > 1;
     const parked = Math.abs(aim - el.scrollTop) <= ANCHOR_TOLERANCE_PX && onScreen;
     if (atLine || parked) {
       if (++held >= ANCHOR_STABLE_FRAMES) return done();
-    } else if (near) {
+    } else if (smooth) {
       held = 0;
       // Moved away from the flight's end: somebody else scrolled (a scrollbar), and it is theirs.
-      if (Math.abs(f.flying - el.scrollTop) > gap + ANCHOR_TOLERANCE_PX) return flown();
+      if (near && Math.abs(f.flying - el.scrollTop) > gap + ANCHOR_TOLERANCE_PX) return cancel();
       still = el.scrollTop === last ? still + 1 : 0;
       // The card moved under the flight: fly on to where it is now; at rest, put it there.
       if (Math.abs(aim - f.flying) > ANCHOR_TOLERANCE_PX) {
         f.flying = aim;
         still = 0;
         el.scrollTo({ top: aim, behavior: "smooth" });
-      } else if (still >= 2) {
+      } else if (still >= (align === "center" ? 6 : 2)) {
         core.own(() => el.scrollTo({ top: aim, behavior: "instant" }));
       }
     } else {

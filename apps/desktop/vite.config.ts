@@ -152,6 +152,9 @@ const BASE_MESSAGE_NAMESPACES = [
   // a sync age does, so omitting it ships a binary whose German reader gets the English
   // fallback on every "Synced … ago" line.
   "relativeTime",
+  // `quickFind` is the search field under every mail list's title (`packages/app/src/place-list/QuickFind.tsx`,
+  // read through `@ohmail/app/text`): the window draws the lists, so it reads these sentences.
+  "quickFind",
   // `draftReply`, `history` and `seed` are the three the shell started reading without this
   // array following, which is precisely the omission `desktop-messages.test.ts` exists to
   // catch — and it was catching it: the guard has been red since those surfaces landed.

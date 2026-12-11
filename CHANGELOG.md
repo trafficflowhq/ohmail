@@ -21,6 +21,48 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.13] — 2026-12-10
+
+### Clearer mail and calendar messages
+
+Desktop errors explain what went wrong in plain language. German labels and dates read consistently, and ohcal keeps manual event creation available while it looks for events in mail.
+
+### Draft counts agree while you write
+
+Quote applies to the selected list items and preserves their numbering. The Send shortcut sits beside its label. At phone width, the reply toolbar shows when more formats are available. The demo shows the speaker attachment and the newsletter illustration.
+
+### New mail and your changes show sooner while the desktop catches up
+
+New arrivals show while the desktop is still copying older mail. Moves, read changes and Screener decisions stay visible while the copy catches up. When the Ohbox cannot tell whether it is empty, it leaves the list in place or shows its skeleton.
+
+### Keep mail columns steady when scrollbars appear
+
+Mail lists fit their columns without scrolling sideways, and vertical scrollbars use the app’s light and dark colours on desktop and the web.
+
+### Desktop updates show download progress in the sidebar
+
+Start the download from the sidebar and restart when it’s ready. If the download fails, retry from the same card, or choose Later to put the reminder away.
+
+### Search inside every list
+
+Every mail list (Ohbox, News, Receipts, Answer Later, Parked, Resurface and the Screener) has its own search field under its title. Typing narrows the list on the spot, matching the sender, everyone in the conversation, addresses, subject and preview, and on Receipts the amount. Enter adds matches from the rest of your mail under Elsewhere; Enter again opens Search with the same words, and its back button or Esc returns you to the list where you left it. The / key now goes to the field of the open list. On a phone the Search button leaves the bar at the bottom, and Search stays under More.
+
+### Mail and calendar fit narrower windows
+
+The mail reader keeps room for the letter as you resize the window or enlarge text. The calendar keeps date controls in reach, gives each weekday and date its own space, and clears space around the current time. Desktop setup cards scroll in short windows. Rules and Tags stay inside their rows, and Done has room beside a message preview.
+
+### News keeps its letters aligned as you read
+
+Thread squares sit beside the open letter. Selecting a letter from the list or with the keyboard brings it to the middle of the reader, and the active tab glides along the card edges. Rounded corners and shadows have room to show as you scroll.
+
+### Quoted reply history stays folded
+
+Quoted history folds behind Show history in plain-text and HTML messages, including after an inline picture or signature. Replies include the original in a format that mail clients can recognize as quoted history.
+
+### Route mail from the sender’s place menu
+
+Change where a sender’s mail goes from the open letter or the mail list. The place menu can file existing mail and set the rule for future letters in one press. Undo brings the letters back.
+
 ## [2.1.12] — 2026-12-10
 
 ### The account row shows your ohmail account
@@ -23128,7 +23170,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.12...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.13...HEAD
+[2.1.13]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.13
 [2.1.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.12
 [2.1.11]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.11
 [2.1.10]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.10

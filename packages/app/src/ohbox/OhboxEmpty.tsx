@@ -6,7 +6,7 @@
 import { useContext } from "react";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
 import { useLoadingGrace } from "@ohmail/app-logic/session/loading-grace";
-import { Empty } from "@ohmail/ui/base";
+import { Empty, RowsShape } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
 import { OhboxShapeContext, type OhboxBeside } from "./beside.js";
 
@@ -15,8 +15,8 @@ export function OhboxEmpty({ model, beside }: { model: OhboxListModel; beside: O
   const places = useText("place");
   const owed = model.surface !== "empty";
   const shape = useContext(OhboxShapeContext);
-  const speak = useLoadingGrace(owed);
-  if (beside.mail.mailboxes === 0) {
+  const speak = useLoadingGrace(owed && !beside.mail.quietPull);
+  if (beside.mail.mailboxes === 0 && !beside.mail.quietPull) {
     const { mailboxesHref: href, mailboxes } = beside.go;
     const way = href !== undefined ? { href } : { onPress: mailboxes };
     return <Empty label={t("connectTitle")} act={{ label: t("connectAction"), ...way }} />;
@@ -29,7 +29,7 @@ export function OhboxEmpty({ model, beside }: { model: OhboxListModel; beside: O
         ) : (
           <div className="ob-wait" role="status" aria-busy="true" />
         )}
-        {beside.shape ?? shape}
+        {beside.shape ?? shape ?? (beside.mail.quietPull ? <RowsShape within /> : null)}
       </>
     );
   }

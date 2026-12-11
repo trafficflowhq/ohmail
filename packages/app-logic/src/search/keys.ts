@@ -10,6 +10,8 @@ export interface SearchKeysInput {
   readonly text: string;
   readonly onQuery: (q: string) => void;
   readonly onExit: (() => void) | "none";
+  /** Opened from a list's own field: Escape goes straight back there, words and all. */
+  readonly straightBack?: boolean;
   readonly boxRef: RefObject<HTMLInputElement | null>;
   readonly count: number;
   readonly cursor: number;
@@ -48,7 +50,7 @@ export function useSearchKeys(k: SearchKeysInput): void {
         : k.previewOpen || !inList || (k.text === "" && k.onExit === "none"),
       run: () => {
         if (beside) k.closePreview?.();
-        else if (k.text !== "") {
+        else if (k.text !== "" && !(k.straightBack && k.onExit !== "none")) {
           k.onQuery("");
           k.boxRef.current?.focus();
         } else if (k.onExit !== "none") k.onExit();

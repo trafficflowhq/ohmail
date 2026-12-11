@@ -3,7 +3,7 @@
  * shell over a memory mirror with the app's stylesheets) bundled and run in Chromium.
  *
  * - News at a desk's width: the message the panel acts on wears the marker on its sheet's edge, level with the
- *   sender, and the marker goes with the sheet; it leaves one message and comes up on the next with a fade. The
+ *   sender, and the marker glides between sheets. The
  *   raised sheet's shadow is whole at the column's sides and top, folded or open.
  * - A docked reply: the conversation runs on under the reply's top edge, with no gap between them.
  * - A phone: the subject stands in the bar beside the way back, at 390 and 360 px, in English and German.
@@ -122,7 +122,7 @@ async function streamNow(page: Page) {
 }
 
 describe("News at a desk's width: the panel's message, its marker and its shadow", () => {
-  it("the marker slides with the design's line, at the sender, and moves on with a fade; the list keeps its own line", async () => {
+  it("the marker follows the design's line and glides between senders; the list keeps its own line", async () => {
     const page = await open(1440, 900);
     try {
       await page.evaluate(() => (window as unknown as { __sf: { go: (h: string) => void } }).__sf.go("#/reads"));
@@ -145,27 +145,28 @@ describe("News at a desk's width: the panel's message, its marker and its shadow
       expect(now.highlighted).toContain(atStream.heading);
       const marker = await page.evaluate(() => {
         const card = document.querySelector<HTMLElement>("[data-marked]")!;
-        const next = card
-          .closest("[data-stream-window-item]")!
-          .nextElementSibling!.querySelector<HTMLElement>("[data-stream-item]")!;
-        const mark = getComputedStyle(card, "::before");
-        const rest = getComputedStyle(next, "::before");
+        const scroller = card.closest("[data-reading-scroll]")!;
+        const marks = scroller.querySelectorAll<HTMLElement>("[data-stream-marker]");
+        const tab = marks[0]!;
+        const style = getComputedStyle(tab);
+        const fromEdge = tab.getBoundingClientRect().left - card.getBoundingClientRect().left;
+        const fromTop = tab.getBoundingClientRect().top - card.getBoundingClientRect().top;
         return {
-          position: mark.position,
-          top: mark.top,
-          opacity: mark.opacity,
-          transition: mark.transitionProperty,
-          resting: { content: rest.content, opacity: rest.opacity },
+          count: marks.length,
+          position: style.position,
+          fromEdge,
+          fromTop,
+          opacity: style.opacity,
+          transition: style.transitionProperty,
         };
       });
-      /* On the sheet's edge, level with the sender, going with the sheet, never held at
-         the column's edge; the next message holds its marker unseen, to come up on it with a fade. */
+      expect(marker.count).toBe(1);
       expect(marker.position).toBe("absolute");
-      expect(marker.top).toBe("24px");
+      expect(marker.fromEdge).toBeGreaterThanOrEqual(0);
+      expect(marker.fromEdge).toBeLessThanOrEqual(2);
+      expect(marker.fromTop).toBeCloseTo(24, 0);
       expect(marker.opacity).toBe("1");
-      expect(marker.transition).toMatch(/opacity/);
       expect(marker.transition).toMatch(/transform/);
-      expect(marker.resting).toEqual({ content: '""', opacity: "0" });
     } finally {
       await page.context().close();
     }

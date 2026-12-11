@@ -114,6 +114,7 @@ describe("the wait after a return from the account page", () => {
     expect(ui.host.textContent, "gave up before two minutes").not.toContain(en.join.planPending);
     await ui.advance(15_000);
     expect(ui.host.textContent, "never said 'not yet'").toContain(en.join.planPending);
+    expect(ui.host.textContent).not.toMatch(/nothing is lost/i);
     expect(ui.host.textContent).not.toContain(en.join.planStarting);
     /* The way to the account page: the link to the address the step was handed for it. */
     expect([...ui.host.querySelectorAll("a")].find((a) => a.getAttribute("href") === "https://plane.example/manage?token=t")?.textContent).toBe(en.join.planStartTrial);

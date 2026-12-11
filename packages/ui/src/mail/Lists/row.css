@@ -365,9 +365,18 @@
     font-variant-numeric: tabular-nums;
   }
 
-  :root[data-touch="1"] [data-keep-row-date] .oh-row-when {
+  :root[data-touch="1"] [data-keep-row-date] .oh-row-first > .oh-row-when {
     min-inline-size: max-content;
     white-space: nowrap;
+  }
+
+  .oh-row > .oh-row-when {
+    grid-column: 2;
+    justify-self: end;
+    min-inline-size: 0;
+    text-align: end;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   /* A time that turns every time of the list to its other form: pressed as the address is. */
@@ -756,16 +765,40 @@
 
   /* The verb under the pointer or the keys: it stands at the end of the last line, over a fade of what it covers. */
   .oh-row-quick {
+    --oh-row-quick-in: calc(var(--s5) + var(--s3));
+
     position: absolute;
     right: 0;
     bottom: var(--oh-row-verb-at);
     z-index: var(--oh-row-layer);
     display: flex;
-    padding: 0 var(--s3) 0 var(--s6);
-    background: linear-gradient(to right, transparent, var(--oh-under) var(--s5));
+    padding: 0 var(--s3) 0 var(--oh-row-quick-in);
+    background: linear-gradient(to right, transparent, var(--oh-under) var(--s3));
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--d-fade) var(--e-std);
+  }
+
+  /* The other places a sender could go: circles, a little apart, before the quick verb. */
+  .oh-row-quick {
+    gap: var(--s1);
+  }
+
+  .oh-row-verb[data-place-verb] {
+    border-radius: var(--r-pill);
+    height: 26px;
+    justify-content: center;
+    width: 26px;
+    min-width: 26px;
+    padding: 0;
+  }
+
+  .oh-row-verb[data-place-verb] + .oh-row-verb:not([data-place-verb]) {
+    margin-left: var(--s1);
+  }
+
+  .oh-row-slot:has(> .oh-row > .oh-row-when) > .oh-row-quick {
+    bottom: var(--s1);
   }
 
   :root[data-touch="1"] .oh-row-quick {
@@ -1054,6 +1087,53 @@
       color var(--d-fade) var(--e-std);
   }
 
+  .oh-swipe-heading {
+    position: relative;
+    overflow: hidden;
+  }
+  .oh-swipe-heading-paper {
+    position: relative;
+    background: var(--sheet);
+    touch-action: pan-y;
+  }
+  .oh-row-swipe-actions:not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .oh-row-swipe-actions:focus-within {
+    position: absolute;
+    inset: 0;
+    z-index: var(--oh-row-layer-up);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    background: var(--sheet);
+  }
+  [data-swipe-slot]:has([data-swipe-tray]) {
+    overflow: hidden;
+  }
+  .oh-row-slot:has(> .oh-row-tray) > :is(.oh-selection-circle, .oh-row-quick, .oh-row-verb, .oh-row-first) {
+    visibility: hidden;
+  }
+  .oh-row-tray {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 64px)) minmax(0, 48px);
+    width: min(304px, 92%);
+    background: var(--sheet);
+  }
+  .oh-row-tray-button {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: var(--s1);
+    color: var(--ink);
+    font-size: var(--t-meta);
+  }
   .oh-row-back[data-side="left"] {
     justify-content: end;
   }

@@ -4,3 +4,12 @@ export { LetterRows, type LetterRowsProps } from "./LetterRows.js";
 export { PlaceMeeting } from "./PlaceMeeting.js";
 export { ListMenu, type ListMenuItem } from "./ListMenu.js";
 export { AT, usePlaceLabel, usePlaceListOwn, type PlaceListOwn } from "./own.js";
+export {
+  QuickFind,
+  QuickElsewhere,
+  QuickNone,
+  focusQuickField,
+  quickSearchFrom,
+  leftQuickSearch,
+  useQuickSearchFrom,
+} from "./QuickFind.js";

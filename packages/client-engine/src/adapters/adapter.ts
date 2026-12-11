@@ -124,9 +124,16 @@ export interface DraftBodyRead {
   contentRevision?: string;
 }
 
+export type SyncPage = SyncResponse & {
+  /** The hosted cursor already committed when the sidecar read this local page. */
+  copiedThrough?: number;
+  /** The sidecar is still taking in hosted history. */
+  copyCatchingUp?: boolean;
+};
+
 export interface EngineAdapter {
   /** Fetch one /sync page. Throws CursorExpiredError on a 410 (§3.2). */
-  sync(params: SyncParams): Promise<SyncResponse>;
+  sync(params: SyncParams): Promise<SyncPage>;
   /**
    * `POST /sync/pull` — ring the worker's doorbell
    * (`mailboxes.sync_requested_at`) so the next IMAP scan happens now: a
@@ -182,7 +189,7 @@ export interface EngineAdapter {
        */
       signal?: AbortSignal;
     },
-  ): Promise<MutationAnswer>;
+  ): Promise<MutationAnswer & { /** Hosted cursor that will carry this confirmed write. */ copyEcho?: number }>;
   /**
    * Fetch one message's body text, or `null` when this adapter serves no
    * bodies at all. `null` is the FixturesAdapter's answer and not a stub:

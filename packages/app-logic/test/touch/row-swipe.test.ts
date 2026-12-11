@@ -4,6 +4,9 @@ import {
   SWIPE_CLAIM_RATIO,
   SWIPE_FIRE_DX,
   SWIPE_MAX_DX,
+  swipeEnd,
+  swipeStart,
+  swipeMove,
   swipeClaims,
   swipeOffset,
   swipeVerbFor,
@@ -57,5 +60,19 @@ describe("the drawn travel", () => {
     [-4000, -88],
   ])("a finger at %d draws the row at %d", (dx, drawn) => {
     expect(swipeOffset(dx)).toBeCloseTo(drawn, 10);
+  });
+});
+
+describe("sender routing swipes", () => {
+  it.each([
+    [75, null],
+    [76, "right"],
+    [167, "right"],
+    [168, "tray"],
+    [-168, "left"],
+  ] as const)("releases at %i into %s", (dx, result) => {
+    const track = swipeMove(swipeStart(0, 0), dx, 0, dx);
+    expect(swipeEnd(track, false, { left: true, right: true, tray: true })).toBe(result);
+    expect(swipeEnd(track, true, { left: true, right: true, tray: true })).toBeNull();
   });
 });

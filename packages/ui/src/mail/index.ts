@@ -37,6 +37,7 @@ export type {
   RowPlace,
   RowProps,
   RowSwipe,
+  RowPlaceVerb,
   RowSwipeVerb,
   RowTick,
 } from "./Lists/Row.js";

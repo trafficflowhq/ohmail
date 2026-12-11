@@ -399,3 +399,207 @@ it("a waiting receipt reserves room for its own body below the clip ceiling", as
     await page.close();
   }
 }, 60_000);
+
+async function newsLayoutPage(reducedMotion: "reduce" | "no-preference" = "no-preference") {
+  const page = await browser.newPage({ viewport: { width: 1600, height: 960 }, reducedMotion });
+  page.setDefaultTimeout(5000);
+  await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+  await page.goto(`${ORIGIN}/?layout&scheme=light`);
+  const stream = page.getByRole("region", { name: "News stream", exact: true });
+  const scroll = stream.locator("[data-reading-scroll]");
+  const card = (index: number) => stream.locator(`[data-stream-item="news-${index}"]`);
+  const open = (index: number) => page.locator(`.oh-row[data-id="news-${index}"]`).click();
+  await card(0).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  return { page, scroll, card, open };
+}
+
+it("keeps the same paper edges when a threaded letter opens beside the squares", async () => {
+  const { page, scroll, card } = await newsLayoutPage();
+  try {
+    const portBefore = (await scroll.boundingBox())!;
+    await card(1).getByRole("heading").click();
+    await card(1).locator(".rd-stream-letters").waitFor({ timeout: 5000 });
+    const single = (await card(1).getByRole("article").boundingBox())!;
+    await card(2).getByRole("heading").click();
+    const squares = card(2).getByRole("group", { name: /^2 messages/ });
+    await squares.waitFor();
+    const port = (await scroll.boundingBox())!;
+    const paper = (await card(2).getByRole("article").first().boundingBox())!;
+    const rail = (await squares.boundingBox())!;
+    expect.soft(port.x).toBeCloseTo(portBefore.x, 1);
+    expect.soft(port.width).toBeCloseTo(portBefore.width, 1);
+    expect.soft(paper.x).toBeCloseTo(single.x, 1);
+    expect.soft(paper.width).toBeCloseTo(single.width, 1);
+    expect.soft(rail.x).toBeGreaterThanOrEqual(port.x);
+    expect.soft(rail.x + rail.width).toBeLessThanOrEqual(paper.x);
+    expect(rail.y).toBeGreaterThanOrEqual(Math.max(port.y, paper.y) - 1);
+    expect(rail.y).toBeLessThanOrEqual(Math.max(port.y, paper.y) + 18);
+
+    const neighbour = card(3).getByRole("article");
+    await card(3).evaluate((node) => {
+      const scroller = node.closest<HTMLElement>("[data-reading-scroll]")!;
+      const offset = node.getBoundingClientRect().top - scroller.getBoundingClientRect().bottom;
+      scroller.scrollTo({ top: scroller.scrollTop + offset + 72, behavior: "instant" });
+    });
+    const entering = (await neighbour.boundingBox())!;
+    expect(entering.y).toBeGreaterThan(port.y + port.height - 90);
+    expect(entering.y).toBeLessThan(port.y + port.height - 50);
+    expect([entering.x, entering.width]).toEqual([single.x, single.width]);
+  } finally {
+    await page.close();
+  }
+}, 60_000);
+
+it("glides one active tab between cards and disables its motion on request", async () => {
+  const { page, scroll, card, open } = await newsLayoutPage();
+  try {
+    const tab = scroll.locator("[data-stream-marker]");
+    await open(1);
+    await card(1).and(scroll.locator("[data-open]")).waitFor({ timeout: 5000 });
+    await scroll.focus();
+    const distance = async (index: number) => {
+      const marker = await tab.boundingBox();
+      const next = await card(index).boundingBox();
+      const inset = await tab.evaluate((node) => parseFloat(getComputedStyle(node).insetBlockStart));
+      return Math.abs((marker?.y ?? -1000) - (next?.y ?? 0) - inset);
+    };
+    await expect.poll(() => distance(1), { timeout: 5000 }).toBeLessThanOrEqual(2);
+    const moved = await tab.evaluateHandle((node) => {
+      const properties: string[] = [];
+      node.addEventListener("transitionrun", (event) => {
+        if (event.target === node && event instanceof TransitionEvent) properties.push(event.propertyName);
+      });
+      return properties;
+    });
+    await page.keyboard.press("j");
+    await expect.poll(() => moved.jsonValue(), { timeout: 5000 }).toContain("transform");
+    await expect.poll(() => distance(2), { timeout: 5000 }).toBeLessThanOrEqual(2);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.keyboard.press("k");
+    expect(await tab.evaluate((node) => getComputedStyle(node).transitionDuration)).toBe("0s");
+  } finally {
+    await page.close();
+  }
+}, 60_000);
+
+it("centres a listed letter and keyboard steps, clamping only at the stream ends", async () => {
+  const { page, scroll, card, open } = await newsLayoutPage();
+  try {
+    const distance = (index: number) => card(index).evaluate((node) => {
+      const port = node.closest("[data-reading-scroll]")!;
+      const a = node.getBoundingClientRect();
+      const b = port.getBoundingClientRect();
+      return Math.abs((a.top + a.bottom - b.top - b.bottom) / 2);
+    });
+    await open(4);
+    const centred = (index: number) => expect.poll(() => distance(index), { timeout: 5000 }).toBeLessThanOrEqual(3);
+    await centred(4);
+    await scroll.focus();
+    await page.keyboard.press("j");
+    await centred(5);
+    await page.keyboard.press("ArrowDown");
+    await centred(6);
+    await page.keyboard.press("ArrowUp");
+    await centred(5);
+
+    await scroll.hover();
+    const beforeWheel = await scroll.evaluate((node) => node.scrollTop);
+    await page.mouse.wheel(0, 1100);
+    await expect.poll(
+      () => scroll.evaluate((node, previous) => node.scrollTop - previous, beforeWheel),
+      { timeout: 5000 },
+    ).toBeGreaterThan(700);
+    await expect.poll(
+      () => scroll.locator("[data-stream-item][data-marked]").getAttribute("data-stream-item"),
+    ).not.toBe("news-5");
+    await open(5);
+    await centred(5);
+
+    const endApproach = await scroll.evaluateHandle((node) => {
+      const remaining: number[] = [];
+      node.addEventListener("scroll", () => {
+        const distance = node.scrollHeight - node.clientHeight - node.scrollTop;
+        if (distance > 4 && distance < node.clientHeight / 2) remaining.push(distance);
+      });
+      return remaining;
+    });
+    await open(19);
+    await expect.poll(
+      () => scroll.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop),
+      { timeout: 5000 },
+    ).toBeLessThanOrEqual(2);
+    expect(new Set(await endApproach.jsonValue()).size).toBeGreaterThan(2);
+    await open(0);
+    await expect.poll(() => scroll.evaluate((node) => node.scrollTop), { timeout: 5000 }).toBeLessThanOrEqual(2);
+  } finally {
+    await page.close();
+  }
+}, 60_000);
+
+it("leaves shadow room around the stream and softens the scroll edges", async () => {
+  const { page, scroll } = await newsLayoutPage("reduce");
+  try {
+    const edge = await scroll.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        inlineStart: parseFloat(style.paddingInlineStart),
+        inlineEnd: parseFloat(style.paddingInlineEnd),
+        blockStart: parseFloat(style.paddingBlockStart),
+        blockEnd: parseFloat(style.paddingBlockEnd),
+        shadowRoom: parseFloat(style.getPropertyValue("--s5")),
+        overflow: style.overflowY,
+        mask: style.maskImage,
+      };
+    });
+    expect.soft(edge.inlineStart).toBeGreaterThanOrEqual(edge.shadowRoom);
+    expect.soft(edge.inlineEnd).toBeGreaterThanOrEqual(edge.shadowRoom);
+    expect.soft(edge.blockStart).toBeGreaterThanOrEqual(edge.shadowRoom);
+    expect.soft(edge.blockEnd).toBeGreaterThanOrEqual(edge.shadowRoom);
+    expect.soft(edge.overflow).toBe("auto");
+    expect.soft(edge.mask).toContain("linear-gradient");
+    expect(edge.mask).not.toContain("radial-gradient");
+  } finally {
+    await page.close();
+  }
+}, 60_000);
+
+it("brings the latest reply into view when following a link to a long News thread", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, reducedMotion: "reduce" });
+  try {
+    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+    await page.goto(`${ORIGIN}/?layout&long-thread&scheme=light`);
+    const stream = page.getByRole("region", { name: "News stream", exact: true });
+    const reply = stream.locator('[data-conv-id="thread-reply"]');
+    await reply.waitFor({ timeout: 5000 });
+    await expect.poll(() => reply.evaluate((node) => {
+      const port = node.closest("[data-reading-scroll]")!.getBoundingClientRect();
+      return node.getBoundingClientRect().top - port.top;
+    }), { timeout: 3000 }).toBeCloseTo(14, 0);
+  } finally {
+    await page.close();
+  }
+}, 20_000);
+
+it("keeps the narrow Mono stream in place when a thread opens", async () => {
+  const page = await browser.newPage({ viewport: { width: 1024, height: 960 }, reducedMotion: "reduce" });
+  try {
+    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+    await page.goto(`${ORIGIN}/?layout&scheme=light&face=mono`);
+    const stream = page.getByRole("region", { name: "News stream", exact: true });
+    const card = (index: number) => stream.locator(`[data-stream-item="news-${index}"]`);
+    const edges = (index: number) => card(index).evaluate((node) => {
+      const port = node.closest("[data-reading-scroll]")!.getBoundingClientRect();
+      const paper = node.querySelector("article")!.getBoundingClientRect();
+      return { scrollX: port.x, scrollWidth: port.width, paperX: paper.x, paperWidth: paper.width };
+    });
+    await card(1).getByRole("heading").click();
+    await card(1).locator(".rd-stream-letters").waitFor({ timeout: 5000 });
+    const single = await edges(1);
+    await card(2).getByRole("heading").click();
+    await card(2).getByRole("group", { name: /^2 messages/ }).waitFor({ timeout: 5000 });
+    expect(await edges(2)).toEqual(single);
+  } finally {
+    await page.close();
+  }
+}, 20_000);

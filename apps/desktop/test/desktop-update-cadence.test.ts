@@ -367,17 +367,17 @@ describe("which request the schedule makes", () => {
     expect(declarationOf(module, "poll").initializer?.getText(module), "the timer's default request")
       .toBe("options.poll ?? updatePoll");
 
-    /* `updatePress` is still imported and still called — it is what the STRIP's button does, and
-       that press IS a person asking. The distinction is which of the two the timer takes, so the
-       count is what pins it: one call, and it is the button's. */
-    expect(callsTo(module, "updatePress"), "one press, and it is the strip's button").toBe(1);
+    /* A press comes from the strip or the native menu. The schedule uses the silent poll. */
+    expect(callsTo(module, "updatePress"), "one press for each interactive route").toBe(2);
+    const menuPress = writesTo(module, "press").find(({ value }) => value.getText(module).startsWith("options.press"));
+    expect(menuPress?.value.getText(module)).toBe("options.press ?? (() => updatePress(true))");
     const press = theOne(
       module,
       "offer with something to press",
       (n): n is ts.PropertyAssignment =>
         ts.isPropertyAssignment(n) && ts.isIdentifier(n.name) && n.name.text === "act",
     );
-    expect(press.initializer.getText(module)).toBe("() => void updatePress()");
+    expect(press.initializer.getText(module)).toBe('() => void updatePress(report.state === "ready").catch(() => {})');
   });
 });
 
@@ -988,8 +988,11 @@ describe("the cadence, running", () => {
       expect(currentUpdateOffer()?.kind, `${kind} was withdrawn by a report with no line`).toBe(kind);
     }
 
-    // A release that is ready is the fix: it takes the line.
+    // The sign-in screen uses this remedy until the new release starts downloading.
     announceUpdate({ kind: "tooOld", key: "answer:tooOld", verb: "update", act: () => {} });
+    s.tell(report({ state: "available", offered: NEXT, lastResult: "offered" }));
+    expect(currentUpdateOffer()?.kind).toBe("tooOld");
+
     now = report({ state: "ready", offered: NEXT, canInstall: true, lastResult: "offered" });
     await vi.advanceTimersByTimeAsync(POLL_EVERY_MS);
     expect(currentUpdateOffer()?.kind).toBe("ready");
@@ -1092,7 +1095,10 @@ describe("the cadence, running", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(currentUpdateOffer()?.kind).toBe("ready");
 
+    clock.at += 25 * HOUR;
     putUpdateAway();
+    s.tell(ready);
+    expect(currentUpdateOffer(), "Later starts the wait even on an old notice").toBeNull();
     clock.at += 6 * HOUR;
     s.tell(ready);
     expect(currentUpdateOffer(), "the same day").toBeNull();

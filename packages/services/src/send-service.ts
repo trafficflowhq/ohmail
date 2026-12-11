@@ -3,7 +3,7 @@ import { FORWARD_MAX_RAW_BYTES } from "@trafficflow/core/attachment-limits";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import {
-  accountSyncState, attachments, CERT_CODES, contacts, drafts, isSafeMailboxErrorDetail, mailboxes, messageBodies, messages, outboundSends,
+  accountSettings, accountSyncState, attachments, CERT_CODES, contacts, drafts, isSafeMailboxErrorDetail, mailboxes, messageBodies, messages, outboundSends,
   outboundSendFingerprints, outboundSentCopies, readAccountErasedAt, reclaimSpace, recordChange,
   SERVER_UNAVAILABLE_RESPONSE_CODES, threads, type LedgerTx, type Tx,
 } from "@trafficflow/db";
@@ -118,6 +118,27 @@ function forwardedQuote(
 
 /** Plain text as html: escaped, line breaks as `<br>`, no formatting added. */
 const plainAsHtml = (s: string): string => escapeHtml(s).replace(/\n/g, "<br>");
+
+/** Use the same original words in both alternatives of an ordinary reply. */
+function composeReply(
+  note: { text: string; html: string | null },
+  original: { fromAddress: string; fromName: string | null; date: Date | null; locale: string | null },
+  words: string,
+): { text: string; html: string } {
+  const sender = original.fromName?.replace(/\s+/g, " ").trim() || original.fromAddress;
+  const german = original.locale?.split("-")[0] === "de";
+  const date = original.date ? forwardedDate(original.date, undefined, german ? "de" : "en") : null;
+  const attribution = german
+    ? (date ? `Am ${date} schrieb ${sender}:` : `${sender} schrieb:`)
+    : (date ? `On ${date}, ${sender} wrote:` : `${sender} wrote:`);
+  const quoted = words.split("\n").map((line) => line === "" ? ">" : `> ${line}`).join("\n");
+  const blankNote = note.text.trim() === "";
+  const noteHtml = note.html || (blankNote ? "" : `<p>${plainAsHtml(note.text)}</p>`);
+  return {
+    text: forwardJoin(note.text, `${attribution}\n${quoted}`, "\n\n", blankNote),
+    html: `${noteHtml}<p>${escapeHtml(attribution)}</p><blockquote>${plainAsHtml(words)}</blockquote>`,
+  };
+}
 
 /** A Content-ID as a `cid:` url names it: no angle brackets. */
 const bareCid = (contentId: string): string => contentId.replace(/[<>]/g, "");
@@ -3273,6 +3294,32 @@ export class SendService {
       const html = delivery?.html ?? null;
       const text = delivery?.text ?? d.body;
 
+      let replyBody: ReturnType<typeof composeReply> | undefined;
+      if (d.inReplyToMessageId && !forwardOf && !input.calendar && !hasEditedQuotedHistory(d.html)) {
+        // A readdressed reply may reach new people. Quote only to the original's visible audience.
+        const recipients = new Set([...to, ...cc, ...bcc].map((person) => person.address.toLowerCase()));
+        const audience = [...recipients].map((address) => or(
+          sql`lower(${messages.fromAddress}) = ${address}`,
+          dialect(ctx.db).search.recipient({ accountId: ctx.accountId, address, message: sql`${messages}` }),
+        ));
+        const [original] = await tx.select({
+          fromAddress: messages.fromAddress, fromName: messages.fromName, date: messages.date,
+          text: messageBodies.text, html: messageBodies.html, locale: accountSettings.locale,
+        }).from(messages)
+          .innerJoin(messageBodies, eq(messageBodies.messageId, messages.id))
+          .leftJoin(accountSettings, eq(accountSettings.accountId, messages.accountId))
+          .where(and(
+            eq(messages.id, d.inReplyToMessageId), eq(messages.accountId, ctx.accountId),
+            isNull(messages.deletedAt), eq(messages.noForward, false), isNull(messageBodies.withheldReason),
+            ...audience,
+          )).limit(1);
+        if (original) {
+          const words = (original.text?.trim() || (original.html ? htmlToPlainText(sanitizeQuotedHtml(original.html, new Set())) : ""))
+            .replace(/\r\n?/g, "\n").trim();
+          if (words) replyBody = composeReply({ text, html }, original, words);
+        }
+      }
+
       // ── FORWARD: THE ORIGINAL IS QUOTED SERVER-SIDE, AND A no_forward ONE IS REFUSED ────────
       //
       // The client sent only `forwardOf`. Here — where the body is assembled and nothing the
@@ -3402,10 +3449,9 @@ export class SendService {
         ...(bcc.length ? { bcc: bcc.map(outboundAddress) } : {}),
         subject: d.subject,
         // The user's text, then the quoted original on a forward whose words the store holds
-        // (`composeForward`); otherwise the note alone — a normal send, or a forward whose words
-        // are read from the mailbox at send and composed there by the same function. The html
-        // half exists when the draft is rich or a forwarded original has html of its own.
-        ...(fwdBody ?? { text, ...(html ? { html } : {}) }),
+        // (`composeForward`), or the original of a reply. A forward whose words are read
+        // from the mailbox starts with the note and adds its original after the reservation.
+        ...(fwdBody ?? replyBody ?? { text, ...(html ? { html } : {}) }),
         messageId: mintedMessageId,
         ...(inReplyTo && threadHeadersFit(input.calendar, inReplyTo, references) ? { inReplyTo, references } : {}),
         // ── ATTACHMENTS RIDE THE REQUEST, NOT THE ROW ──────────────────────────────────────

@@ -1,15 +1,12 @@
+import { rowPlace, shelfFacts } from "./shelf-facts.js";
+import { useScreenedRow } from "./use-screened-row.js";
+import { ListTouch } from "../../touch/index.js";
+import { NONE } from "../../host/index.js";
 import { useFrame } from "../../frame/commands.js";
 import { MailRow } from "../../place-list/MailRowMenu.js";
 /* Sender rows and letters decided individually share a list. Opening a row leaves its read state alone. */
 import type { ScreenerSenderDTO } from "@ohmail/wire";
-import {
-  acceptDestOf,
-  PILE_VERB_KEY,
-  refused,
-  viewRowId,
-  viewSender,
-  type ScreenerView,
-} from "@ohmail/app-logic/screener";
+import { refused, viewRowId, viewSender, type ScreenerView } from "@ohmail/app-logic/screener";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { revealInScroller, useListWindow } from "@ohmail/app-logic/lists/list-window";
@@ -114,6 +111,7 @@ export function SenderRow({
   const mailbox = sender.mailboxId ? mailboxWord(sender.mailboxId, "short") : null;
   const deliveredTo = mailbox ? t("place.deliveredTo", { label: mailbox }) : undefined;
   const newest = sender.held[sender.held.length - 1];
+  const routing = useScreenedRow(sender, newest?.id, contact, selection?.active);
   const name = sender.from.name?.trim();
   const who = participantsOf(sender) ?? (name || sender.from.address);
   const subject = newest?.subject ?? "";
@@ -121,6 +119,7 @@ export function SenderRow({
   const pick = selection?.rowProps(sender.id);
   return (
     <MailRow
+      {...routing}
       messageId={newest?.id}
       {...pick}
       {...contact?.rowProps(sender.from, newest?.id ?? sender.id)}
@@ -264,25 +263,6 @@ function useQueueMotion(view: ScreenerView, scroller?: RefObject<HTMLDivElement 
   );
 }
 
-function shelfFacts(
-  row: ScreenerView["rows"][number],
-  segment: ScreenerView["segment"],
-  model: ReturnType<typeof useScreener>,
-  t: Text,
-) {
-  const sender = viewSender(row);
-  const labels = model.refused(viewRowId(row)) ? [t("rowNotSaved")] : [];
-  if (segment === "screened") labels.push(t("place.heldLabel", { count: sender.held.length }));
-  else if ("pinned" in row && row.pinned) labels.push(t("markedByYou"));
-  else {
-    const newest = sender.held.at(-1);
-    if (sender.detection || (newest && model.wasAutoFiledSpam?.(newest.id))) labels.push(t("autoDetected"));
-  }
-  if (segment === "spam" && sender.held.length > 1)
-    labels.push(t("place.heldLabel", { count: sender.held.length }));
-  return { labels };
-}
-
 export function Rows({
   view,
   label,
@@ -316,24 +296,7 @@ export function Rows({
    * The place at the row's end: the suggestion accepted in one press, another chosen from the row's menu. Where the
    * press would also send an unsubscribe request its accessible name says so, and it asks first.
    */
-  const placeOf = (sender: ScreenerSenderDTO): RowPlace | undefined => {
-    if (!deciding) return undefined;
-    const choose = {
-      label: t("place.choose"),
-      expanded: view.shown === "row" && view.openId === sender.id,
-      onPress: (at: HTMLElement) => {
-        setMenuAt({ current: at });
-        view.select(sender.id, "row");
-      },
-    };
-    const dest = acceptDestOf(sender);
-    if (dest === null) return { word: t("place.chooseWord"), choose };
-    const demoting = dest === "screened" || dest === "spam";
-    const claim = demoting ? model.unsubClaimOf(sender, view.scopeOf(sender)) : "none";
-    const word = t(PILE_VERB_KEY[dest]);
-    const label = claim === "none" ? word : t(`place.unsub.${dest}${claim === "may_send" ? "Maybe" : ""}`);
-    return { word, accept: { label, onPress: () => view.acceptRow(sender.id) }, choose };
-  };
+  const placeOf = rowPlace(deciding, view, model, t, setMenuAt);
   const renderRow = (row: ScreenerView["rows"][number], slot?: SenderSlot) => {
     const sender = viewSender(row);
     const id = viewRowId(row);
@@ -355,7 +318,6 @@ export function Rows({
       />
     );
   };
-  const name = label ?? t("title");
   return (
     <>
       {failed.length > 0 ? (
@@ -387,9 +349,21 @@ export function Rows({
         </>
       ) : null}
       {scroller && (view.rows.length > 0 || (waiting && view.decided.length > 0)) ? (
-        <SenderRowsWindow view={view} label={name} scroller={scroller} renderRow={renderRow} />
+        <ListTouch
+          scroller={scroller}
+          pull={NONE}
+          off={selection?.active || view.segment !== "screened"}
+          run={false}
+        >
+          <SenderRowsWindow
+            view={view}
+            label={label ?? t("title")}
+            scroller={scroller}
+            renderRow={renderRow}
+          />
+        </ListTouch>
       ) : view.rows.length > 0 ? (
-        <KitRows label={name}>{view.rows.map((row) => renderRow(row))}</KitRows>
+        <KitRows label={label ?? t("title")}>{view.rows.map((row) => renderRow(row))}</KitRows>
       ) : null}
       {open !== null && menuAt !== null ? (
         <PlaceMenu view={view} sender={open} open={view.shown === "row"} anchor={menuAt} card />

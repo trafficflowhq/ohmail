@@ -55,7 +55,15 @@ describe("app.css — the two properties the columns hang on, and the numbers th
       expect(frame).toContain('from "./Columns.js"');
       expect(frame).toContain("<Columns");
     }
-    expect(placement).toContain(`clamp(${RAIL.min}px, var(${RAIL_VAR}, var(--rail)), ${RAIL.max}px)`);
+    const rules = placement.replace(/\s+/g, " ");
+    expect(rules).toContain(
+      `clamp(${RAIL.min}px, var(${RAIL_VAR}, var(--rail)), min(${RAIL.max}px, var(--fr-rail-room)))`,
+    );
+    expect(rules).toContain(`--fr-list-min: ${LIST.min}px;`);
+    expect(rules).toContain("--fr-list-room: calc(100% - var(--gap) - var(--fr-read-min));");
+    expect(rules).toContain(
+      `grid-template-columns: var( ${SPLIT_VAR}, minmax(var(--fr-list-min), min(var(--fr-listw), var(--fr-list-room))) minmax(0, 1fr) )`,
+    );
     expect(placement).toContain(`grid-template-columns: var(${SPLIT_VAR}, var(--fr-listw) minmax(0, 1fr))`);
   });
 

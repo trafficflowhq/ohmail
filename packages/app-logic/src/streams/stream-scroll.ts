@@ -23,7 +23,7 @@ import {
   type StreamScrollSeam,
 } from "./stream-scroll-core.js";
 import { attachHold } from "./stream-scroll-hold.js";
-import { landOn } from "./stream-scroll-land.js";
+import { landOn, type StreamAlignment } from "./stream-scroll-land.js";
 
 export type { StreamCardNames, StreamRange, StreamScrollSeam } from "./stream-scroll-core.js";
 export { STREAM_HOLD_QUIET_MS } from "./stream-scroll-hold.js";
@@ -49,8 +49,8 @@ export interface StreamScrollOptions {
 }
 
 export interface StreamScroll {
-  /** Bring one card to the reading line and keep it there until it IS there; `onLanded` once, when it is. */
-  scrollTo(id: string, onLanded?: () => void): void;
+  /** Land a card at the requested alignment and correct for layout shifts along the way. */
+  scrollTo(id: string, onLanded?: () => void, align?: StreamAlignment): void;
   /** Announce a keyboard selection once, before its landing scroll. */
   select(id: string): void;
   /** Is this card in the port right now? */
@@ -89,7 +89,7 @@ function handleOf(core: StreamScrollCore): StreamScroll {
     for (const update of listeners) update();
   };
   core.positionChanged = positionChanged;
-  const scrollTo = (id: string, onLanded?: () => void): void => landOn(core, id, onLanded);
+  const scrollTo: StreamScroll["scrollTo"] = (id, onLanded, align) => landOn(core, id, onLanded, align);
   return {
     scrollTo,
     select: (id) => {

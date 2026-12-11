@@ -10,10 +10,16 @@ export function stampFrameAttributes(doc: Document, win: Window): void {
   const dark =
     theme === "dark" || (theme !== "light" && !!win.matchMedia?.("(prefers-color-scheme: dark)").matches);
   const coarse = !!win.matchMedia?.("(pointer: coarse)").matches;
-  const width = win.innerWidth;
+  const zoom = Number.parseFloat(root.style.getPropertyValue("--ui-zoom"));
+  const viewportWidth = win.innerWidth;
+  const width = viewportWidth / (Number.isFinite(zoom) && zoom > 0 ? zoom : 1);
+  const splitFloor = width < viewportWidth ? 840 : 700;
   root.setAttribute("data-scheme", dark ? "dark" : "light");
-  /* One column under 700 wide, as `layoutPlan` draws it; this script's text stands alone, so the number is written. */
-  root.setAttribute("data-device", width < 700 ? "phone" : width < 840 || coarse ? "fold" : "desktop");
+  /* The same breakpoints as layoutPlan. This function also runs as a standalone script. */
+  root.setAttribute(
+    "data-device",
+    width < splitFloor ? "phone" : width <= 1024 || coarse ? "fold" : "desktop",
+  );
   root.setAttribute("data-touch", coarse ? "1" : "0");
 }
 

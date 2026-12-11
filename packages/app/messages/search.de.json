@@ -108,13 +108,27 @@
     "addressEmptyTo": "Nichts an {address} geschickt.",
     "addressRetry": "Erneut versuchen",
     "addressOffline": "ohmail Cloud ist nicht erreichbar. Das sind die Mails auf diesem Computer.",
-    "addressKeyClose": "Diese Adresse verlassen"
+    "addressKeyClose": "Diese Adresse verlassen",
+    "backToOhbox": "Zurück zur Ohbox",
+    "backToNews": "Zurück zu News",
+    "backToReceipts": "Zurück zu Belegen",
+    "backToLater": "Zurück zu Später antworten",
+    "backToParked": "Zurück zu Geparkt",
+    "backToResurface": "Zurück zu Wieder auftauchen",
+    "backToScreener": "Zurück zum Screener",
+    "backLabelOhbox": "Ohbox",
+    "backLabelNews": "News",
+    "backLabelReceipts": "Belege",
+    "backLabelLater": "Später antworten",
+    "backLabelParked": "Geparkt",
+    "backLabelResurface": "Wieder auftauchen",
+    "backLabelScreener": "Screener"
   },
   "palette": {
     "placeholder": "Befehl eingeben …",
     "empty": "Kein Befehl — probier „screener“, „tag“, „erscheinungsbild“ …",
     "screenerScreened": "Screener: Aussortiert",
-    "screenerSpam": "Screener: Spam",
+    "screenerSpam": "Spam im Screener",
     "startFR": "Antwortrunde starten",
     "search": "Alles durchsuchen",
     "newMessage": "Neue Nachricht",
@@ -191,6 +205,7 @@
     "deleteConfirm": "Löschen bestätigen",
     "deleteKey": "In den Papierkorb",
     "panelClose": "Offene Zeile schließen",
-    "needsCursor": "Wähle zuerst eine Nachricht — ↑/↓ oder Klick auf eine Zeile"
+    "needsCursor": "Wähle zuerst eine Nachricht — ↑/↓ oder Klick auf eine Zeile",
+    "searchList": "Diese Liste durchsuchen"
   }
 }

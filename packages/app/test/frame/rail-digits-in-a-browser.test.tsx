@@ -6,14 +6,22 @@
  * The frame's rail is drawn in jsdom, then laid out in Chromium under every sheet the product page loads.
  */
 import { act, cleanup, render } from "@testing-library/react";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Frame } from "../../src/frame/Frame.js";
 import type { FramePlaces, PaneProps, PlaceEntry, PlaceRail } from "../../src/frame/contract.js";
-import { TextProvider } from "../../src/text/index.js";
+import { TextProvider, type Messages } from "../../src/text/index.js";
 import { chromium, pageOf } from "../support/browser-page.js";
 import { fakeHost, NO_ENGINE } from "../support/fake-host.js";
 import { fakeAddress, fakeWindow } from "../support/fake-window.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
+
+import { Button } from "@ohmail/ui/base";
+import { RailEntry, SettingLine, SettingsSheet } from "@ohmail/ui/mail";
+import piles from "../../messages/piles.de.json";
+import notifications from "../../messages/settings-notifications.de.json";
+import screener from "../../messages/screener.de.json";
+import write from "../../messages/write.de.json";
+import { Quality } from "../../src/write/files/Quality.js";
 
 function Wide({ route }: PaneProps) {
   return <p>at {route.place}</p>;
@@ -131,5 +139,109 @@ describe("the rail's digits", () => {
     expect(await keys("Ohbox"), "the single key gives way to the digit in the rail").toEqual(["1"]);
     expect(await keys("News"), "the keys in the rail").toEqual(["2"]);
     await page.close();
+  });
+});
+
+afterEach(cleanup);
+
+async function wordingAt(
+  width: number,
+  scheme: string,
+  name: string,
+  markup: string,
+  check: (page: Awaited<ReturnType<Browser["newPage"]>>) => Promise<void>,
+) {
+  const page = await browser!.newPage({
+    viewport: { width, height: 800 },
+    colorScheme: scheme === "dark" ? "dark" : "light",
+  });
+  try {
+    const device = width < 500 ? "phone" : "desktop";
+    await page.setContent(
+      pageOf(
+        {
+          html: markup,
+          root: `data-device="${device}" data-touch="${device === "phone" ? 1 : 0}" data-scheme="${scheme}"`,
+        },
+        ".oh-root { padding: 12px; box-sizing: border-box }",
+      ).replace('data-theme="light"', `data-theme="${scheme}"`),
+    );
+    const evidence = process.env.OHMAIL_COPY_EVIDENCE;
+    if (evidence) await page.screenshot({ path: `${evidence}/${name}-${width}-${scheme}.png` });
+    await check(page);
+  } finally {
+    await page.close();
+  }
+}
+
+it.each([360, 390])("fits the German controls and draws the quality dot at %s pixels", async (width) => {
+  const words = { ...write } as unknown as Messages;
+  const { container } = render(
+    <TextProvider locale="de" messages={words} timeZone="UTC">
+      <div className="oh-root">
+        <SettingsSheet>
+          <SettingLine
+            label={notifications.settingsNotifications.answer}
+            toggle={{ on: false, onChange: () => {} }}
+          />
+        </SettingsSheet>
+        <Button kind="ink">{screener.screener.junkSweepAction}</Button>
+        <Button kind="quiet">{write.write.history.hide}</Button>
+        <p data-quality>
+          <Quality level="high" locked={false} onLevel={() => {}} />
+        </p>
+      </div>
+    </TextProvider>,
+  );
+  await wordingAt(width, "light", "german-controls", container.innerHTML, async (page) => {
+    for (const label of ["In Spam verschieben", "Zitate ausblenden", "Antwort auf Einladung"]) {
+      const text = page.getByText(label, { exact: true });
+      expect(await text.count()).toBe(1);
+      const fits = await text.evaluate((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const textBox = range.getBoundingClientRect();
+        const row = node.closest("button, .oh-settingline")?.getBoundingClientRect();
+        return (
+          row !== undefined &&
+          textBox.left >= row.left &&
+          textBox.right <= row.right &&
+          row.right <= innerWidth
+        );
+      });
+      expect(fits, label).toBe(true);
+    }
+    expect(await page.locator("[data-quality] > .oh-dot").count()).toBe(1);
+  });
+});
+
+it.each([
+  [390, "light"],
+  [390, "dark"],
+  [1440, "light"],
+  [1440, "dark"],
+] as const)("shows readable German rail labels at %s pixels in %s mode", async (width, scheme) => {
+  const { container } = render(
+    <div className="oh-root">
+      <nav lang="de" style={{ width: 145 }}>
+        <span className="fr-railtarget" data-rail-id="later">
+          <RailEntry kind="place" icon="later" count="2" wrapLabel>
+            {piles.later.title}
+          </RailEntry>
+        </span>
+        <span className="fr-railtarget" data-rail-id="resurface">
+          <RailEntry kind="place" icon="resurface" count="2" wrapLabel>
+            {piles.resurface.title}
+          </RailEntry>
+        </span>
+      </nav>
+    </div>,
+  );
+  await wordingAt(width, scheme, "german-rail", container.innerHTML, async (page) => {
+    expect(
+      await page
+        .locator(".oh-railentry-name")
+        .evaluateAll((names) => names.every((node) => node.scrollWidth <= node.clientWidth)),
+    ).toBe(true);
   });
 });

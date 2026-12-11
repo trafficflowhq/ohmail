@@ -20,8 +20,9 @@ document.documentElement.dataset.face = face;
 document.documentElement.dataset.theme = look.scheme;
 
 const geometry = query.has("geometry");
+const layout = query.has("layout");
 const place = query.get("geometry") === "receipts" ? "receipts" : "reads";
-const letters = Array.from({ length: geometry ? 2 : 8 }, (_, i) => letter(`news-${i}`, {
+const letters = Array.from({ length: layout ? 20 : geometry ? 2 : 8 }, (_, i) => letter(`news-${i}`, {
   folder: place === "receipts" ? "ohmail/Receipts" : "ohmail/News",
   ...(geometry && place === "receipts" ? {
     amount: "CHF 36.00",
@@ -31,7 +32,11 @@ const letters = Array.from({ length: geometry ? 2 : 8 }, (_, i) => letter(`news-
     subject: i === 0 ? "Short letter" : "Long letter",
     body: i === 0 ? (query.has("waiting") ? undefined : "One line of mail.") : Array.from({ length: 30 }, () => "One line of mail.").join("\n"),
   } : {}),
-  ...(i === 0 ? { threadId: "example-thread" } : {}),
+  ...(layout ? {
+    subject: `Letter ${i + 1}`,
+    body: Array.from({ length: query.has("long-thread") && i === 2 ? 300 : 5 }, (_, line) => `Paragraph ${line + 1} of this letter.`).join("\n\n"),
+  } : {}),
+  ...(i === 0 || (layout && i === 2) ? { threadId: i === 0 ? "example-thread" : "layout-thread" } : {}),
   ...(i === 0 && query.has("recipients") ? {
     to: ["Adelheid Stephanie Winterfeld", "Theodor Maximilian Mühlenberg", "Cora"].map((name, n) => ({
       name,
@@ -40,6 +45,15 @@ const letters = Array.from({ length: geometry ? 2 : 8 }, (_, i) => letter(`news-
   } : {}),
   date: new Date(Date.UTC(2026, 10, 20 - i, 9)).toISOString(),
 }));
+if (layout) {
+  letters.push(letter("thread-reply", {
+    folder: "Sent" as EngineMessage["folder"],
+    threadId: "layout-thread",
+    local: true,
+    subject: "Following up",
+    date: new Date(Date.UTC(2026, 10, 18, 10)).toISOString(),
+  }));
+}
 const bodies = query.has("waiting") ? { "news-0": { state: "loading" } } : {};
 const { engine, add } = fakeMail(letters, [], bodies, query.has("filing") ? {
   "view_meta:reads_waterline": { newestSeenId: "news-7", at: letters[7]!.date },
@@ -59,12 +73,12 @@ window.addEventListener("example-reply", () => {
   }));
 });
 const viewport = fakeWindow("desktop");
-if (geometry || query.has("filing")) {
+if (geometry || layout || query.has("filing")) {
   viewport.resize(innerWidth, innerHeight, matchMedia("(pointer: coarse)").matches ? "coarse" : "fine");
 }
 const { host } = fakeHost({
   engine, service: "self", scope: "acct-1",
-  address: fakeAddress(query.has("linked") ? "#/reads/m/news-1" : `#/${place}`),
+  address: fakeAddress(query.has("long-thread") ? "#/reads/m/news-2" : query.has("linked") ? "#/reads/m/news-1" : `#/${place}`),
   window: viewport,
   ...(query.has("delivery") ? { mailboxes: async () => [
     { id: "mb-1", address: "work@example.test", displayName: "Work", status: "connected" },

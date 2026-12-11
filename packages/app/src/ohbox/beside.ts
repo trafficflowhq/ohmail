@@ -16,7 +16,7 @@ export interface OhboxWords {
   /** The address after the name, as it is printed (the domain in its own script). */
   address(m: EngineMessage): string | undefined;
   /** When it arrived, as the row prints it, the exact instant for the pointer, and as a screen reader says it. */
-  stamp(m: EngineMessage): { when: string; title?: string; spoken?: string };
+  stamp(m: EngineMessage): { when: string; title?: string; spoken?: string; expanded?: boolean };
   /** Our own letter: who it went to, as "Me → Nora" says it; null for a letter somebody else wrote. */
   sentTo(m: EngineMessage): { label: string } | null;
   /** A mailbox's address as it is printed (the domain in its own script). */
@@ -34,6 +34,7 @@ export interface OhboxBeside {
     screenerCandidate: boolean;
     /** How many letters arrived and were filed elsewhere, for the empty Ohbox's sentence. */
     arrived: number;
+    quietPull?: boolean;
   };
   doorbell: { count: number; settled: boolean };
   notOrganizing: NotOrganizingYet | null;

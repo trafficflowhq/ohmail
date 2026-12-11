@@ -192,7 +192,7 @@ describe("tauri.conf.json", () => {
     // from the file it is asserting — an assertion that reads its own subject
     // asserts nothing — so it MUST be bumped by hand with the rest. Every
     // release.
-    expect(conf.version).toBe("2.1.12");
+    expect(conf.version).toBe("2.1.13");
     expect(conf.identifier).toBe("io.ohmail.desktop");
   });
 
@@ -2240,6 +2240,12 @@ describe("the auto-updater", () => {
    * callback instead of a parked thread, so the app stays usable with the question on screen.
    */
   it("the setting gates the INSTALL, a held release is taken and verified again, and nothing blocks", () => {
+    const manualOffer = /if !user_initiated && !asks_natively\(\) && policy\(&app\) == Policy::Ask \{([^}]+)\}/.exec(updater);
+    expect(manualOffer?.[1]).toMatch(/Signal::Available\(version\)[\s\S]*return;/);
+    expect(updater.slice(manualOffer!.index + manualOffer![0].length)).toMatch(
+      /Signal::Offered\(version.clone\(\)\)[\s\S]*let fetched = update\s*\.download\(/,
+    );
+
     // The two calls are separate, and the fused one is not used.
     expect(updater).toMatch(/\.download\(/);
     expect(updater).toMatch(/fenced\(fence, \|\| waiting\.payload\.install\(&bytes\)\)/);
@@ -2247,7 +2253,7 @@ describe("the auto-updater", () => {
     // A retry after an installer that did not start fetches through the plugin's `download`, which
     // verifies the signature before it returns a byte; the bytes the installer was handed are not
     // kept, and a staged release is read back through the check that verifies it again.
-    expect(updater).toMatch(/fn fetch\(&self\) -> Result<Vec<u8>, Self::Error> \{\s*tauri::async_runtime::block_on\(self\.0\.download\(/);
+    expect(updater).toMatch(/fn fetch\(&self, on_chunk: impl FnMut\(usize, Option<u64>\)\) -> Result<Vec<u8>, Self::Error> \{\s*tauri::async_runtime::block_on\(self\.0\.download\(on_chunk,/);
     expect(updater).toMatch(/let kept = match std::mem::replace\(&mut waiting\.held, Held::Nothing\) \{\s*Held::Memory\(bytes\) => Some\(bytes\),\s*Held::Staged => waiting\.payload\.read_staged\(\)\.ok\(\),/);
 
     // Non-blocking, both for the question and for every notice. Matched as a CALL, so the
@@ -2383,12 +2389,14 @@ describe("the auto-updater", () => {
       expect(engineCode, `engine.rs reaches into the updater: ${forbidden}`).not.toContain(forbidden);
     }
 
-    /* THE PANE IS THE SAME FLOW, NOT A SECOND ONE. `update_press` routes through `pressed`, which
-       is the function the bar's own `on_menu_event` calls — so what a press means in each stage is
-       decided once. A settings command that reimplemented the ladder could offer a restart into a
-       payload the bar knows is gone. */
-    expect(updater).toMatch(/pub fn update_press<R: Runtime>\(app: AppHandle<R>\) \{\s*pressed\(app\);/);
-    // Neither command takes an argument: no feed, no version, no path the window may name.
+    // The window and menu share the native flow. The only window input is the intended action.
+    expect(updater).toMatch(/pub fn update_press<R: Runtime>\(app: AppHandle<R>, restart: bool\) \{\s*pressed\(app, if restart \{ Press::Restart \} else \{ Press::Check \}\);/);
+    expect(updater).toMatch(/MenuPick::Press\(action\) => pressed\(app, action\)/);
+    expect(updater).toMatch(/Press::Check => check\(app, true\)/);
+    expect(updater).toMatch(/Press::Restart => \{[^}]*restart_if_ready\(app\);/);
+    const restart = /fn restart_if_ready<R: Runtime>([\s\S]*?)\n\}/.exec(updater)?.[1] ?? "";
+    expect(restart).toMatch(/press_now\(&flow, state.hold.held\(Instant::now\(\)\)\)/);
+    expect(restart).toMatch(/if what == Press::Restart \{\s*start_install\(app\)/);
     expect(updater).toMatch(/pub fn update_state<R: Runtime>\(app: AppHandle<R>\)/);
   });
 
@@ -2875,7 +2883,7 @@ describe("the auto-updater", () => {
        date is a false sentence — and it is exactly the report that would hide a release signed
        without its version, which stops every client at once and produces no complaint. */
     expect(updater).toMatch(
-      /return if refusal_is_unverifiable\(&update\.version, &update\.signature, EXPECTED_ASSET\) \{\s*unverifiable_offer\(&app, user_initiated\)\s*\} else \{\s*nothing_to_offer\(&app, user_initiated\)\s*\};/,
+      /return if refusal_is_unverifiable\(&update\.version, &update\.signature, EXPECTED_ASSET\) \{\s*unverifiable_offer\(&app, dialogs\)\s*\} else \{\s*nothing_to_offer\(&app, dialogs\)\s*\};/,
     );
     expect(updater).toMatch(/pub fn refusal_is_unverifiable\(/);
     // The refusal's sentence is `words.rs`'s, in the run's language, and only it is said there.
@@ -2909,26 +2917,6 @@ describe("the auto-updater", () => {
     expect(updater).not.toMatch(/Ignoring offered version/);
   });
 
-  /**
-   * DOWNLOAD PROGRESS RENDERS IN ITS OWN WINDOW, GRANTED ONLY EVENT-LISTEN.
-   *
-   * The plugin hands `on_chunk` the size of each chunk and the total; the old code discarded both
-   * (`|_downloaded, _total| {}`), so a download looked like a hang. It now ACCUMULATES the running
-   * total and emits `updater://progress { downloaded, total }`, which a tiny bundled page renders in
-   * a dedicated `updater` window. The main webview is never told and gains no permission — that is
-   * the whole reason the progress is a separate window rather than a call into the page.
-   *
-   * The event name and the window label are written in two languages (Rust here, the page in
-   * `src/updater-window.ts`) because a binary and a static page share no artifact to import one
-   * from — the same reason the menu's events are, and held together the same way.
-   *
-   * ── AND IT OPENS ONLY FOR A CHECK SOMEBODY ASKED FOR ────────────────────────────────────────
-   *
-   * A window that appears by itself, centred and focused, over the mail you are reading is the
-   * interruption this flow was rewritten to remove. So the launch check opens nothing at all — its
-   * download is silent and the menu item is the only sign of it — and the window a menu press does
-   * open is built `focused(false)`: it reports, it does not take the keyboard.
-   */
   it("renders download progress in a dedicated window, hearing one event and nothing else", () => {
     // The Rust side accumulates and emits — not the discarded callbacks it used to have.
     expect(updater).toMatch(/PROGRESS_EVENT: &str = "updater:\/\/progress"/);
@@ -2941,10 +2929,13 @@ describe("the auto-updater", () => {
     // is opened anywhere in this module.
     expect(updater).toMatch(/WebviewUrl::App\("updater\.html"\.into\(\)\)/);
     expect(updater.match(/WebviewWindowBuilder::new/g)).toHaveLength(1);
-    // Opened for a user-initiated check and for nothing else, and never with the keyboard.
+    // Only a user-initiated check in the interface preview can open it, without taking focus.
     expect(updater).toMatch(
-      /let progress = if user_initiated \{ show_progress_window\(&app\) \} else \{ None \};/,
+      /let progress = if dialogs \{ show_progress_window\(&app\) \} else \{ None \};/,
     );
+    expect(updater).toMatch(/let dialogs = user_initiated && asks_natively\(\);/);
+    expect(updater).toMatch(/fn asks_natively\(\) -> bool \{\s*!cfg!\(feature = "local-engine"\)/);
+    expect(updater).toMatch(/signal\(&app, Signal::DownloadProgress \{ downloaded, total \}\)/);
     expect(updater).toMatch(/\.focused\(false\)/);
 
     // The page listens for the SAME event by name, over the runtime's own event plugin, and never
@@ -2979,12 +2970,10 @@ describe("the auto-updater", () => {
       expect([...updater.matchAll(new RegExp(`"${event}"`, "g"))], event).toHaveLength(1);
     }
 
-    /* THE CHECK LINE NAMES THE FEED FROM THE CONFIG, never a literal of its own. A second copy of
-       the endpoint in Rust would be a second thing to keep true and a second first-party URL in
-       the binary, which is what the README's `strings` audit rests on. */
-    expect(updater).toMatch(/log_check\(&feed_endpoints\(&app\), env!\("CARGO_PKG_VERSION"\)\)/);
-    expect(updater).toMatch(/\.get\("updater"\)/);
-    expect(updater).toMatch(/\.get\("endpoints"\)/);
+    // The check event names the running version. The pinned feed stays in the plugin config.
+    expect(updater).toMatch(/log_check\(env!\("CARGO_PKG_VERSION"\)\)/);
+    expect(updater).toMatch(/emit\(line\("updater_check", &\[\("version", installed\)\]\)\)/);
+    expect(updater).not.toContain('"endpoint"');
     expect(updater, "the module restates an address instead of reading the config")
       .not.toMatch(/"https?:\/\//);
 
@@ -3260,6 +3249,8 @@ describe("the UI bundle's build config", () => {
     expect(main).toMatch(/installOfflineGuard\(\)/);
     // …and the boot check runs only where there is a shell to check against, `readShell`'s rule.
     expect(main).toContain("const initialStatus = bridgeAvailable() ? connectLocalEngine() : undefined;");
+    expect(main).toContain('console.warn("ohmail: no local engine");');
+    expect(main).not.toContain("String(failure)");
     expect(read("src/doors.ts")).toMatch(/function readShell\([^)]*\)[^{]*\{\s*if \(!bridgeAvailable\(\)\) return \{ kind: "none" \};/);
 
     // A bare build names no artifact and is refused — the retired preview was the default, and a

@@ -4,6 +4,7 @@
  * keyboard's zones are declared here: the arrows walk the senders as `j` and `k` do, and the list has no reading zone
  * (a sender is decided, not read). On one column the open sender stands over the list.
  */
+import { QuickElsewhere, QuickFind, QuickNone } from "../place-list/QuickFind.js";
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { quarantineShelf, shelfRowMatches } from "@ohmail/app-logic/press/quarantine-shelf";
@@ -29,7 +30,7 @@ import { segmentOf, useScreenerAbove, useScreenerBeside, type ScreenerSegment } 
 import { BulkDecision } from "./asks/BulkDecision.js";
 import { Unsubscribe } from "./asks/Unsubscribe.js";
 import { Empty } from "./list/Empty.js";
-import { ScreenedFind, ScreenedNone, useScreenedSearch } from "./list/Find.js";
+import { ScreenedFind, ScreenedNone, useScreenedSearch, type ScreenedSearch } from "./list/Find.js";
 import { Head } from "./list/Head.js";
 import { Junk } from "./list/Junk.js";
 import { QuarantineMove } from "./list/QuarantineMove.js";
@@ -55,7 +56,7 @@ const PICK_DECISIONS = [
   { id: "ohbox", icon: "ohbox" },
   { id: "reads", icon: "news" },
   { id: "receipts", icon: "receipts" },
-  { id: "screened", icon: "screenout" },
+  { id: "screened", icon: "out" },
 ] as const;
 
 const NO_SPAM: ScreenerState["spam"] = [];
@@ -207,8 +208,35 @@ function OnSheet({ phone, picking, children }: { phone: boolean; picking: boolea
   );
 }
 
+/** The waiting senders' own field, in the head; the other sections have none. */
+function quickField(segment: ScreenerSegment, found: ScreenedSearch, phone: boolean) {
+  return segment === "waiting" ? (
+    <QuickFind place="screener" matched={found.model.waiting.length} phone={phone} />
+  ) : undefined;
+}
+
+/** Under the rows: what the field found nowhere, the rest of the mail after Enter, or the section's own end. */
+function WaitingEnd({
+  segment,
+  found,
+  view,
+}: {
+  segment: ScreenerSegment;
+  found: ScreenedSearch;
+  view: ScreenerView;
+}) {
+  if (segment !== "waiting") return <Empty view={view} />;
+  const narrowed = found.model.waiting.length < found.all.waiting.length;
+  return (
+    <>
+      {narrowed ? <QuickNone place="screener" matched={found.model.waiting.length} /> : <Empty view={view} />}
+      <QuickElsewhere place="screener" />
+    </>
+  );
+}
+
 export function ScreenerList(pane: PaneProps) {
-  const found = useScreenedSearch(segmentOf(pane.route.sub) === "screened");
+  const found = useScreenedSearch(segmentOf(pane.route.sub));
   const { t, segment, go, phoneWindow, listScroller, setShelfPicked, view, junk, junkView, quarantine } =
     useScreenerList(pane, found.model);
   const junkOn = junk !== null;
@@ -252,7 +280,7 @@ export function ScreenerList(pane: PaneProps) {
     );
   return (
     <div className="sc-list">
-      <Head view={view} go={go} spamCount={spamCount} />
+      <Head view={view} go={go} spamCount={spamCount} quick={quickField(segment, found, phone)} />
       <Notices view={view} />
       {junkOn && junk.sweep ? <QuarantineMove sweep={junk.sweep} /> : null}
       <div className="sc-work">
@@ -313,7 +341,7 @@ export function ScreenerList(pane: PaneProps) {
                 <Tools view={view} touch={pane.plan.pointer === "coarse"} />
                 <ScreenedFind search={found} />
                 <Rows view={view} scroller={listScroller} selection={selection} contact={contact} />
-                <ScreenedNone search={found} empty={<Empty view={view} />} />
+                <ScreenedNone search={found} empty={<WaitingEnd {...{ segment, found, view }} />} />
                 {segment === "waiting" ? <Tail /> : null}
               </>
             )}

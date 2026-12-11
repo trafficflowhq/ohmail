@@ -1,3 +1,5 @@
+@import "./scrollbars.css";
+
 @layer oh {
   :root {
     --oh-sheet-run-start: 0px;
@@ -205,7 +207,10 @@
       :root:not([data-device="phone"], [data-rm="1"])
         .oh-sheet-run
         > :not([role="feed"], [data-stream-window], .oh-composer),
-      :root:not([data-device="phone"], [data-rm="1"]) .oh-sheet-run > [data-stream-window] .oh-message,
+      :root:not([data-device="phone"], [data-rm="1"])
+        .oh-sheet-run
+        > [data-stream-window]:not([data-stream-window="news"])
+        .oh-message,
       :root:not([data-device="phone"], [data-rm="1"]) .oh-sheet-run > [role="feed"] > [aria-posinset] {
         transform-origin: 50% 0;
         animation: oh-sheet-pull linear both;
@@ -217,7 +222,7 @@
 
   /* Room for a raised sheet's shadow: a stream's column (News, Receipts) reaches a gap further on each side, and its
      sheets stand where they stood, so the shadow of the one the panel holds is never cut at the column's
-     sides. Its foot ends in the sheets' corners by a mask, as the round edge does elsewhere. */
+     sides. */
   :root:not([data-device="phone"])
     .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window])
     > .oh-sheet-body
@@ -225,15 +230,22 @@
     --oh-sheet-room: var(--gap);
     --oh-sheet-room-out: calc(-1 * var(--oh-sheet-room));
     --oh-sheet-edge: calc(var(--oh-sheet-room) + var(--ringw));
+    /* Share the room at the outer edge with the classic scrollbar, keeping the card's ring inside. */
+    --oh-sheet-edge-end: max(
+      var(--ringw),
+      calc(var(--oh-sheet-edge) - var(--oh-stream-scrollbar-gutter, 0px))
+    );
     --oh-sheet-corner: var(--r-sheet);
     --oh-sheet-dim-mask: linear-gradient(var(--ink), var(--ink));
 
     margin-inline: var(--oh-sheet-room-out);
-    padding-inline: var(--oh-sheet-edge);
+    padding-inline: var(--oh-sheet-edge) var(--oh-sheet-edge-end);
   }
 
   :root:not([data-device="phone"])
-    .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window]):not(
+    .oh-sheet[data-kind="reading"]:has(
+      > .oh-sheet-body [data-stream-window]:not([data-stream-window="news"])
+    ):not(
       :has(> .oh-sheet-dock :is(.oh-composer, .oh-composerline), > .oh-sheet-body .oh-composer[data-reply])
     )
     > .oh-sheet-body
@@ -270,7 +282,9 @@
 
   @media (prefers-reduced-motion: no-preference) {
     :root:not([data-device="phone"], [data-rm="1"])
-      .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window])
+      .oh-sheet[data-kind="reading"]:has(
+        > .oh-sheet-body [data-stream-window]:not([data-stream-window="news"])
+      )
       > .oh-sheet-body
       > .oh-sheet-scroll {
       --oh-sheet-dim-mask: linear-gradient(
@@ -280,6 +294,45 @@
         var(--oh-sheet-dimmer)
       );
     }
+  }
+
+  /* Keep full-size News paper centred and take the gutter from the available space beside it. */
+  :root[data-face="paper"][data-device="desktop"]
+    .oh-sheet[data-kind="reading"]
+    > .oh-sheet-body:has([data-stream-window="news"]) {
+    --oh-sheet-paper-margin: calc((100% - var(--readw)) / 2 - var(--s5) + var(--gap));
+    --oh-sheet-news-margin-start: max(0px, calc(var(--oh-sheet-paper-margin) - var(--sq-gutter)));
+    --oh-sheet-news-margin-end: max(0px, var(--oh-sheet-paper-margin));
+
+    margin-inline: var(--oh-sheet-news-margin-start) var(--oh-sheet-news-margin-end);
+  }
+
+  /* The paper and its shadow have room at rest. A card crossing the viewport edge fades out. */
+  :root:not([data-device="phone"])
+    .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window="news"])
+    > .oh-sheet-body
+    > .oh-sheet-scroll {
+    --oh-news-shadow-room: var(--s5);
+    --oh-news-pad-start: calc(var(--sq-gutter) + var(--oh-news-shadow-room));
+    --oh-news-pad-top: max(var(--oh-sheet-scroll-top), var(--s5));
+
+    border-radius: 0;
+    padding-inline: var(--oh-news-pad-start) var(--oh-news-shadow-room);
+    padding-block-start: var(--oh-news-pad-top);
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      var(--ink) var(--s1),
+      var(--ink) calc(100% - var(--s1)),
+      transparent
+    );
+  }
+
+  :root[data-face="mono"]:not([data-device="phone"])
+    .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window="news"])
+    > .oh-sheet-body
+    > .oh-sheet-scroll {
+    --oh-news-shadow-room: var(--oh-sheet-edge);
   }
 
   @keyframes oh-sheet-pull {
@@ -371,7 +424,7 @@
     min-width: 0;
     height: var(--sheet-back-height);
     background: var(--sheet);
-    box-shadow: var(--oh-ring-ctl);
+    box-shadow: none;
     color: var(--ink);
     font-weight: var(--w-bold);
   }
@@ -488,33 +541,43 @@
   /* THE PANEL'S MESSAGE, where a column holds several and one panel acts on the one at the reading line: what can
      wear the marker is markable (`data-markable`), and what holds that message is marked (`data-marked`). A short ink
      tab stands on its sheet's edge, level with the sender, and goes with the sheet; the sheet stands a little off
-     the ground. When the reading line passes to the next message the tab leaves the one and comes up on the other.
+     the ground. In News one tab travels between the sheets.
      While the pointer or the keys are on the panel the tab runs the sheet's whole edge. */
-  .oh-sheet-run [data-markable] {
+  .oh-sheet-run {
     --oh-sheet-mark: 5px;
     --oh-sheet-mark-layer: 1;
     --oh-sheet-mark-lift: 0 0 0 var(--ringw) var(--ring), var(--lift);
+  }
 
+  .oh-sheet-run [data-markable] {
     position: relative;
   }
 
-  .oh-sheet-run [data-markable]::before {
-    content: "";
+  .oh-sheet-run [data-markable]::before,
+  .oh-sheet-run [data-stream-marker] {
     position: absolute;
     z-index: var(--oh-sheet-mark-layer);
-    top: var(--s5);
-    left: var(--ringw);
+    inset-block-start: var(--s5);
+    inset-inline-start: var(--ringw);
     width: var(--oh-sheet-mark);
     height: var(--av);
     border-radius: 0 var(--r-sq) var(--r-sq) 0;
     background: var(--ink);
-    opacity: 0;
-    transform: scaleY(0.3);
-    transform-origin: 50% 0;
     pointer-events: none;
   }
 
-  .oh-sheet-run [data-marked]::before {
+  .oh-sheet-run [data-markable]::before {
+    content: "";
+    opacity: 0;
+    transform: scaleY(0.3);
+    transform-origin: 50% 0;
+  }
+
+  .oh-sheet-run [data-stream-marker] {
+    transform: translateY(var(--stream-marker-top, 0px));
+  }
+
+  .oh-sheet-run [data-markable][data-marked]::before {
     opacity: 1;
     transform: none;
   }
@@ -523,11 +586,23 @@
     box-shadow: var(--oh-sheet-mark-lift);
   }
 
-  .oh-sheet:has(> .oh-sheet-foot:hover, > .oh-sheet-foot:focus-within) .oh-sheet-run [data-marked]::before {
+  .oh-sheet:has(> .oh-sheet-foot:hover, > .oh-sheet-foot:focus-within)
+    .oh-sheet-run
+    [data-markable][data-marked]::before {
     height: calc(100% - 2 * var(--s5));
   }
 
+  .oh-sheet:has(> .oh-sheet-foot:hover, > .oh-sheet-foot:focus-within) .oh-sheet-run [data-stream-marker] {
+    height: max(var(--av), calc(var(--stream-marker-height, 0px) - 2 * var(--s5)));
+  }
+
   @media (prefers-reduced-motion: no-preference) {
+    :root:not([data-rm="1"]) .oh-sheet-run [data-stream-marker] {
+      transition:
+        transform var(--d-move) var(--e-move),
+        height var(--d-in) var(--e-out);
+    }
+
     :root:not([data-rm="1"]) .oh-sheet-run [data-markable]::before {
       transition:
         opacity var(--d-pop) var(--e-std),

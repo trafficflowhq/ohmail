@@ -33,7 +33,7 @@ import frameEn from "../../messages/frame.en.json" with { type: "json" };
 import { fakeHost, NO_ENGINE } from "../support/fake-host.js";
 
 /** The fixture has no sent replies awaiting a mailbox copy. Other engine reads stay guarded. */
-export function engineWithEmptyReplyMirror() {
+export function engineWithEmptyReplyMirror(extra: Readonly<Record<string, unknown>> = {}) {
   const store = {
     stampOf(kind: string) {
       if (kind !== "message" && kind !== "view_meta") throw new Error(`unexpected mirror stamp for ${kind}`);
@@ -46,6 +46,7 @@ export function engineWithEmptyReplyMirror() {
   };
   return new Proxy(NO_ENGINE, {
     get(engine, key) {
+      if (typeof key === "string" && key in extra) return extra[key];
       return key === "store" ? store : Reflect.get(engine, key);
     },
   });
@@ -186,6 +187,8 @@ function Ohbox({
 export interface World {
   said: Said;
   view: RenderResult;
+  /** The address bar the frame writes. */
+  address: { read(): string; readonly writes: readonly { next: string }[] };
   again(next: Partial<OhboxListInput>, side?: Partial<OhboxBeside>): void;
 }
 
@@ -269,6 +272,8 @@ export function ohbox(
     lang?: "en" | "de";
     open?: string | null;
     mailboxes?: readonly MailboxLabelFact[];
+    /** What the engine answers beyond the empty reply mirror: this device's search, for one. */
+    engine?: Readonly<Record<string, unknown>>;
   } = {},
 ): World {
   const said: Said = { marked: [], bulk: [], went: [], pulled: 0, markedAll: [] };
@@ -286,8 +291,8 @@ export function ohbox(
     const list = <Ohbox input={props} side={side} plan={opts.plan ?? DESKTOP} open={opts.open ?? null} />;
     return room ? <RoomContext.Provider value={room}>{list}</RoomContext.Provider> : list;
   }
-  const { host } = fakeHost({
-    engine: engineWithEmptyReplyMirror(),
+  const { host, address } = fakeHost({
+    engine: engineWithEmptyReplyMirror(opts.engine),
     service: "self",
     scope: "a",
     places: {
@@ -310,6 +315,7 @@ export function ohbox(
   return {
     said,
     view,
+    address,
     again(next, over) {
       props = { ...props, ...next };
       if (over) side = { ...side, ...over };

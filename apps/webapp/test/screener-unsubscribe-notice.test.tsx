@@ -64,6 +64,7 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 const NOW = new Date("2026-08-10T12:00:00.000Z");
 let seq = 0;
 let toasts: string[] = [];
+let undoQuick: (() => void) | undefined;
 
 function msg(id: string, from: string, folder: Folder): EngineMessage {
   return {
@@ -112,6 +113,7 @@ async function engineWith(held: EngineMessage[]): Promise<OhmailEngine> {
 }
 
 type DecisionSurface = {
+  state: import("@ohmail/app-logic/screener/screener-state").ScreenerState;
   one: ReturnType<typeof useDecide>;
   bulk: ReturnType<typeof useBulkAsk>;
 };
@@ -141,7 +143,7 @@ async function mountState(
     const state = useScreenerState(
       engine,
       null, v,
-      ((message: string) => { toasts.push(message); }) as never,
+      ((message: string, options?: { onAction?: () => void }) => { toasts.push(message); undoQuick = options?.onAction; }) as never,
       useScreenerWords(), opts.suggestions as never,
       undefined,
       opts.autoUnsubscribe,
@@ -161,7 +163,7 @@ async function mountState(
       closeShown: () => {},
     });
     const bulk = useBulkAsk(state, "waiting", scopeOf, false);
-    latest = { one, bulk };
+    latest = { one, bulk, state };
     return null;
   }
 
@@ -342,4 +344,25 @@ describe("the Screener says that a screen-out also unsubscribes", () => {
     expect(text).toContain("Ein-Klick-Abmeldung");
     expect(text).toContain("Ein-Klick");
   });
+});
+
+it("Undo cancels a quick route before it can unsubscribe a waiting sender", async () => {
+  const engine = await engineWith(HELD);
+  const sends = vi.spyOn(engine, "mutate");
+  const mounted = await mountState(engine);
+  const model = mounted.get().state;
+  const sender = model.waiting[0]!;
+  const restore = vi.fn();
+  await act(() => model.decide(sender, "screened", {
+    scope: "sender", read: false, applyRetro: true,
+    unsubscribeIds: sender.held.map(letter => letter.id),
+    quick: { sentence: "Screened out.", withUnsubscribe: "Screened out + unsubscribe.", restore },
+  }));
+  expect(toasts.at(-1)).toBe("Screened out + unsubscribe.");
+  expect(undoQuick).toBeTypeOf("function");
+  await act(() => undoQuick!());
+  await act(async () => { await vi.runOnlyPendingTimersAsync(); });
+  expect(restore).toHaveBeenCalledOnce();
+  expect(sends.mock.calls.some(([mutation]) => mutation.kind === "screener_decide")).toBe(false);
+  expect(mounted.get().state.waiting.some(row => row.id === sender.id)).toBe(true);
 });

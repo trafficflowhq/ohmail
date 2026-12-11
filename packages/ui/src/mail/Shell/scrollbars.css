@@ -1,0 +1,68 @@
+/* The browser paints these scrollbars and follows the system's overlay preference. */
+@media screen and (hover: hover) and (pointer: fine) {
+  :root[data-device] {
+    --oh-scrollbar-width: thin;
+    --oh-scrollbar-thumb: color-mix(in srgb, var(--ink3) 65%, transparent);
+    --oh-scrollbar-track: color-mix(in srgb, var(--soft-sheet) 65%, transparent);
+
+    @media (forced-colors: none) {
+      scrollbar-color: var(--oh-scrollbar-thumb) var(--oh-scrollbar-track);
+
+      @supports not (scrollbar-color: currentColor transparent) {
+        --oh-scrollbar-width: auto;
+
+        & ::-webkit-scrollbar:vertical {
+          width: var(--s2);
+        }
+
+        & ::-webkit-scrollbar-track:vertical {
+          background: var(--oh-scrollbar-track);
+          border-radius: var(--r-pill);
+        }
+
+        & ::-webkit-scrollbar-thumb:vertical {
+          background: var(--oh-scrollbar-thumb);
+          border-radius: var(--r-pill);
+        }
+
+        & ::-webkit-scrollbar-thumb:vertical:hover {
+          background: var(--ink3);
+        }
+      }
+    }
+  }
+
+  :is(
+    .oh-rail-scroll,
+    .oh-rail:not([data-drawer]):has(.oh-notice),
+    .oh-sheet[data-scroll],
+    .oh-sheet-scroll,
+    .oh-composer-scroll,
+    .oh-dialog-body,
+    .oh-keyhelp
+  ) {
+    scrollbar-gutter: stable;
+    scrollbar-width: var(--oh-scrollbar-width);
+
+    @supports not (scrollbar-gutter: stable) {
+      /* When the notice scrolls with the rail, its inner list still has no scrollport. */
+      &:not(.oh-rail:not([data-drawer]):has(.oh-notice) > .oh-rail-scroll) {
+        overflow-y: scroll;
+      }
+    }
+
+    @media (forced-colors: none) {
+      &:hover,
+      &:focus-within {
+        scrollbar-color: var(--ink3) var(--oh-scrollbar-track);
+      }
+    }
+  }
+}
+
+/* Letter tables, code and formatting strips keep their own sideways scroll. */
+@media screen {
+  :is(.oh-sheet[data-scroll], .oh-composer-scroll) {
+    overflow-x: hidden;
+  }
+}

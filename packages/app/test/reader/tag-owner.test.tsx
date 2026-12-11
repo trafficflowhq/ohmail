@@ -55,8 +55,9 @@ it("filters the reader's tags, applies with the keyboard and removes with the po
     words: { ...WORDS.en, ...tagWords },
   });
   const bar = within(screen.getByRole("toolbar", { name: "Actions" }));
-  const button = bar.getByRole("button", { name: "Tag" });
+  const button = bar.getByRole("button", { name: "More" });
   fireEvent.click(button);
+  fireEvent.click(screen.getByRole("menuitem", { name: "Tag" }));
   const menu = within(screen.getByRole("menu", { name: "Tag" }));
   expect(menu.getByRole("heading", { name: "Tag" })).toBeTruthy();
   const field = menu.getByRole("textbox", { name: "Tag this message…" });

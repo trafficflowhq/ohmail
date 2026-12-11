@@ -1,3 +1,5 @@
+@import "./scrollbars.css";
+
 /* The frame: placement only, from the design's tokens. Unlayered, so it wins over the kit's layer on its own nodes. */
 .fr-root {
   --fr-rail: var(--rail);
@@ -8,8 +10,9 @@
   overflow: hidden;
 }
 
-/* Browser focus movement must stay inside the phone reader's scrollport. */
-:root[data-device="phone"] .fr-root {
+/* A focus change belongs to the reader's scrollport, even when its shadow extends past the frame. */
+:root[data-device="phone"] .fr-root,
+:root[data-face="mono"] .fr-root:has([data-stream-window="news"]) {
   overflow: clip;
 }
 
@@ -24,7 +27,12 @@
 
 /* The person's own widths, on the desktop alone: the stored rail width, and the split the pre-paint stamp writes. */
 :root[data-device="desktop"] .fr-root {
-  --fr-rail: clamp(200px, var(--rail-w, var(--rail)), 360px);
+  --fr-read-min: 400px;
+  --fr-list-min: 320px;
+  --fr-rail-room: calc(
+    100vw / var(--ui-zoom, 1) - var(--fr-list-min) - var(--fr-read-min) - 2 * var(--edge) - 2 * var(--gap)
+  );
+  --fr-rail: clamp(200px, var(--rail-w, var(--rail)), min(360px, var(--fr-rail-room)));
 }
 
 /*
@@ -32,7 +40,7 @@
  * reading column is the other half (the reference's rule: 300 at 719, 327 at 841).
  */
 :root[data-device="fold"] .fr-root {
-  --fr-listw: max(300px, round(50vw - var(--edge) - var(--rail) - 1.5 * var(--gap), 1px));
+  --fr-listw: max(300px, round(50vw / var(--ui-zoom, 1) - var(--edge) - var(--rail) - 1.5 * var(--gap), 1px));
 }
 
 /* The frame's two layers, named once as the kit names its own: the reading column over the list, the dock over all. */
@@ -91,7 +99,16 @@
   min-height: 0;
 }
 
-:root[data-device="desktop"] .fr-main,
+:root[data-device="desktop"] .fr-main {
+  --fr-list-room: calc(100% - var(--gap) - var(--fr-read-min));
+
+  position: relative;
+  grid-template-columns: var(
+    --split-user,
+    minmax(var(--fr-list-min), min(var(--fr-listw), var(--fr-list-room))) minmax(0, 1fr)
+  );
+}
+
 .fr-columns[data-ribbon="split"] .fr-main {
   position: relative;
   grid-template-columns: var(--split-user, var(--fr-listw) minmax(0, 1fr));
@@ -129,6 +146,10 @@
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+}
+
+:root[data-device="desktop"] .fr-list {
+  container: mail-list / inline-size;
 }
 
 /* One column: the reading column stands over the list, which keeps its place under it. */

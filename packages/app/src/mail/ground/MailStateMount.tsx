@@ -23,6 +23,7 @@ export function MailStateMount({ children }: { readonly children: ReactNode }): 
   return (
     <MailStateHost
       scope={host.session.scope}
+      desktopWindow={host.device.build.surface === "desktop"}
       probe={mailboxes === NONE ? undefined : (mailboxes as MailboxProbe)}
       freshnessProbe={copyAge === NONE ? undefined : (copyAge as FreshnessProbe)}
     >
@@ -50,7 +51,19 @@ function RefreshRosterOnWake({ wake }: { wake: WakeSignal }) {
  * needs it. Nothing else moved; the existing consumers read a context,
  * not a position. `scope` is the host's, as the frame hands it: whose mail state this is.
  */
-export function MailStateHost({ scope, probe, freshnessProbe, children }: { scope: string | null; probe?: MailboxProbe; freshnessProbe?: FreshnessProbe; children: ReactNode }) {
+export function MailStateHost({
+  scope,
+  probe,
+  freshnessProbe,
+  desktopWindow,
+  children,
+}: {
+  scope: string | null;
+  probe?: MailboxProbe;
+  freshnessProbe?: FreshnessProbe;
+  desktopWindow?: boolean;
+  children: ReactNode;
+}) {
   const engine = useEngine();
   /* THE DERIVED STAMP, not the global version: the one thing this host computes is a count of
      messages, and a body landing moves neither the count nor anything under it. `children` is a
@@ -75,7 +88,14 @@ export function MailStateHost({ scope, probe, freshnessProbe, children }: { scop
    */
   const received = useMemo(() => engine.receivedMessages(), [engine, derived]);
   return (
-    <MailStateProvider scope={scope} probe={probe} freshnessProbe={freshnessProbe} mirrored={mirrored} received={received}>
+    <MailStateProvider
+      scope={scope}
+      probe={probe}
+      freshnessProbe={freshnessProbe}
+      desktopWindow={desktopWindow}
+      mirrored={mirrored}
+      received={received}
+    >
       {children}
     </MailStateProvider>
   );

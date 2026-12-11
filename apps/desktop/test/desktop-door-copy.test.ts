@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { DEFAULT_LOCALE, fillFrom, setActiveCatalog } from "../../webapp/app/shell/locale";
 import { DOOR_COPY, machineWord } from "../src/door-copy.js";
 import { bootSentence } from "../src/BootStatus.js";
-import { errorSentence } from "../src/GateBoundary.js";
 import { afterRequestSentence, stateValue } from "../src/DesktopDefaultMail.js";
 import { mailboxRowWhy } from "../src/install-role.js";
 import { desktopPaneLabel } from "../src/DesktopSettings.js";
@@ -129,7 +128,7 @@ describe("with a German catalogue set, the standalone window answers German", ()
     expect(DOOR_COPY.credReadyWhy("Mac"))
       .toBe("Mit dem Schlüssel dieser Installation versiegelt — er liegt im Schlüsselbund dieses "
         + "Mac und in einer Datei neben den Daten der App — und es funktioniert.");
-    expect(DOOR_COPY.engineNoKey("PC")).toBe("Der Schlüsselspeicher dieses PC hat nicht geantwortet");
+    expect(DOOR_COPY.engineNoKey("PC")).toBe("Der Schlüsselspeicher dieses PC hat nicht geantwortet.");
     expect(DOOR_COPY.changesWaiting(1, "anna@example.com", "Mac")).toBe(
       "Eine Änderung für anna@example.com wartet auf diesem Mac. Sie wird gesendet, sobald sich anna@example.com hier wieder anmeldet.",
     );
@@ -222,7 +221,7 @@ describe("with a German catalogue set, the standalone window answers German", ()
     expect(bootSentence("replaying_wal")).toBe("Letzte Änderungen werden nachgezogen…");
     expect(bootSentence("a phase this build has never heard of"))
       .toBe("Postfach wird geöffnet…");
-    expect(errorSentence(new Error(""))).toBe("Etwas ist schiefgegangen und hat nicht gesagt, was.");
+    expect(DOOR_COPY.gateReload).toBe("Lade die App neu.");
     expect(afterRequestSentence("settings-opened", "not-default"))
       .toBe("Die Windows-Einstellungen sind offen — wähle dort ohmail unter Standard-Apps.");
     expect(stateValue("not-default")).toBe("Eine andere App");

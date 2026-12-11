@@ -434,7 +434,8 @@ describe("a Move out of a domain rule's pile holds an address rule, and Undo tak
     expect(row, "the domain-held letter is in News").toBeTruthy();
     await click(row!);
     const panel = s.frame.getByRole("toolbar", { name: "Actions" });
-    await click(within(panel).getByRole("button", { name: "Move" }));
+    await click(within(panel).getByRole("button", { name: "More" }));
+    await click(within(document.body).getByRole("menuitem", { name: /^Move/ }));
     await click(within(document.body).getByRole("menuitem", { name: "Ohbox" }));
     expect(moves(s.writes)).toEqual([move("p1", "INBOX", true)]);
     return s;

@@ -122,7 +122,8 @@ const routing = () => sent.filter((m) => m.kind.startsWith("rule_") || m.kind ==
 /** Enter the focused row, open its Move menu, and pick a destination. */
 async function moveFocusedTo(place: string): Promise<void> {
   if (openLetter(document) === null) { await key("Enter"); await flush(); }
-  await click(barVerb(document, "Move") ?? undefined);
+  await click(barVerb(document, "More") ?? undefined);
+  await click((menuItem("Move") as HTMLButtonElement | null) ?? undefined);
   await click((menuItem(place) as HTMLButtonElement | null) ?? undefined);
 }
 

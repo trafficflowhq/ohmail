@@ -840,17 +840,17 @@ const TABLE = {
   lateHide: "Hide",
   lateTitle: "New mail is late.",
   lateTitleDays: (days: number) => (days === 1 ? "New mail is a day late." : `New mail is ${days} days late.`),
-  lateLineCloud: (since: string) => `ohmail Cloud has not checked since ${since}. Nothing is lost, and it arrives as soon as checking runs again.`,
-  lateLineCloudNoTime: "ohmail Cloud is not checking right now. Nothing is lost, and it arrives as soon as checking runs again.",
-  lateLineCloudDay: (since: string) => `ohmail Cloud has not checked since ${since}, and that is on us. Nothing is lost, and it arrives as soon as checking runs again.`,
-  lateLineServer: (since: string) => `Your ohmail server has not checked since ${since}. Nothing is lost, and it arrives as soon as checking runs again.`,
-  lateLineServerNoTime: "Your ohmail server is not checking right now. Nothing is lost, and it arrives as soon as checking runs again.",
+  lateLineCloud: (since: string) => `ohmail Cloud has not checked since ${since}.`,
+  lateLineCloudNoTime: "ohmail Cloud is not checking right now.",
+  lateLineCloudDay: (since: string) => `ohmail Cloud has not checked since ${since}.`,
+  lateLineServer: (since: string) => `Your ohmail server has not checked since ${since}.`,
+  lateLineServerNoTime: "Your ohmail server is not checking right now.",
   pullBehind: "Not now, checking resumes by itself",
   pullBehindServer: "Not now, checking resumes by itself",
-  notCheckedNoteCloud: (since: string) => `ohmail Cloud has not checked this mailbox since ${since}. Nothing is lost, and its mail arrives as soon as checking runs again.`,
-  notCheckedNoteCloudNoTime: "ohmail Cloud is not checking this mailbox right now. Nothing is lost, and its mail arrives as soon as checking runs again.",
-  notCheckedNoteServer: (since: string) => `Your ohmail server has not checked this mailbox since ${since}. Nothing is lost, and its mail arrives as soon as checking runs again.`,
-  notCheckedNoteServerNoTime: "Your ohmail server is not checking this mailbox right now. Nothing is lost, and its mail arrives as soon as checking runs again.",
+  notCheckedNoteCloud: (since: string) => `ohmail Cloud has not checked this mailbox since ${since}.`,
+  notCheckedNoteCloudNoTime: "ohmail Cloud is not checking this mailbox right now.",
+  notCheckedNoteServer: (since: string) => `Your ohmail server has not checked this mailbox since ${since}.`,
+  notCheckedNoteServerNoTime: "Your ohmail server is not checking this mailbox right now.",
 
   /* NOTHING HAS BEEN READ FROM THIS MAILBOX, and that is a different fact from the two above —
      both are true at once and both are shown. It deliberately makes NO claim about the link: a
@@ -3211,7 +3211,12 @@ const TABLE = {
    */
   connectSuperseded: "a newer connection attempt took over.",
 
-  screeningFor: (sender: string) => `Mail from ${sender} goes to`,
+  screeningFor: (sender: string) => screenerLabels.screening.screeningFor.replace("{sender}", () => sender),
+  laterGroup: "Later, Park, Resurface",
+  closeRouteGroup: screenerLabels.screening.closeGroup,
+  senderGoesTo: (sender: string) => screenerLabels.screening.goesTo.replace("{sender}", () => sender),
+  senderRouteReport: (sender: string, place: string) =>
+    screenerLabels.screening.routeReport.replace("{place}", () => place).replace("{sender}", () => sender),
   unsavedSendAlreadyWent: "This message had already been sent. It was not sent again.",
   unsavedRetry: "Try again",
   unsavedDiscard: "Discard",

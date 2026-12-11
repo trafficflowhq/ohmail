@@ -642,7 +642,7 @@ describe("the frame", () => {
     expect(keys(/Compose/)).toBeNull();
   });
 
-  it("says a fed rail's keys on the dock's Write and Search too, upright beside the columns and at the foot", () => {
+  it("says a fed rail's keys on the dock's Write and Search too, upright beside the columns, and Write at the foot", () => {
     const model: RailModel = {
       groups: [
         {
@@ -675,7 +675,12 @@ describe("the frame", () => {
       );
       const dock = within(screen.getByRole("navigation", { name: "Places" }));
       expect(dock.getByRole("button", { name: "Write" }).getAttribute("aria-keyshortcuts"), room).toBe("c");
-      expect(dock.getByRole("button", { name: "Search" }).getAttribute("aria-keyshortcuts"), room).toBe("/");
+      /* At the foot every list has its own field: Search stays under More. */
+      if (room === "phone") expect(dock.queryByRole("button", { name: "Search" }), room).toBeNull();
+      else
+        expect(dock.getByRole("button", { name: "Search" }).getAttribute("aria-keyshortcuts"), room).toBe(
+          "/",
+        );
       expect(dock.getByRole("button", { name: "More" }).getAttribute("aria-keyshortcuts"), room).toBeNull();
       cleanup();
     }
@@ -908,7 +913,7 @@ describe("the frame", () => {
       within(dock)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Ohbox", "Screener", "News", "Receipts", "More", "Search", "Write"]);
+    ).toEqual(["Ohbox", "Screener", "News", "Receipts", "More", "Write"]);
   });
 
   it("marks More current where the app stands on a place the dock does not show, and no fed entry is marked", () => {

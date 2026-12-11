@@ -787,6 +787,8 @@ const bootWindow = () => new JSDOM(classic, {
   resources: new DistOnlyLoader(),
   pretendToBeVisual: true,
   beforeParse(window) {
+    // This fixture checks the full desktop rail.
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
     /* The three observer APIs jsdom lacks and the design system uses. Stubbed,
        not faked: the seen-on-scroll waterline simply never fires here. */
     window.IntersectionObserver = class {

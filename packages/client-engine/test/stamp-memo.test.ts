@@ -1,3 +1,4 @@
+import { fullDateTime } from "../src/stamp.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { describe, expect, it, vi } from "vitest";
 import { messageDisplayTime } from "../src/selectors.js";
@@ -59,4 +60,12 @@ describe("messageDisplayTime's per-entity memo", () => {
       }
     }
   });
+});
+
+
+it("uses German month forms in the dated message stamp", () => {
+  const july = new Date(Date.UTC(2026, 6, 29, 12));
+  const september = new Date(Date.UTC(2026, 8, 11, 12));
+  expect(fullDateTime(july, "Europe/Zurich", "de-CH")).toContain("Juli");
+  expect(fullDateTime(september, "Europe/Zurich", "de-CH")).toContain("Sept.");
 });

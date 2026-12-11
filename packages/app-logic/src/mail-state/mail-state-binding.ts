@@ -214,6 +214,7 @@ export interface MailStateInput {
   probe?: MailboxProbe;
   /** See {@link FreshnessProbe} — the desktop's sidecar-truth override; absent everywhere else. */
   freshnessProbe?: FreshnessProbe;
+  desktopWindow?: boolean;
   /** Messages in the MIRROR — every folder. What this device HOLDS, not what it has taken in. */
   mirrored: number;
   /**
@@ -224,7 +225,14 @@ export interface MailStateInput {
   received?: number | null;
 }
 
-export function useMailStateBinding({ scope, probe, freshnessProbe, mirrored, received }: MailStateInput): MailStateBinding {
+export function useMailStateBinding({
+  scope,
+  probe,
+  freshnessProbe,
+  desktopWindow,
+  mirrored,
+  received,
+}: MailStateInput): MailStateBinding {
   const sync = useSyncStatus();
   const demo = useDemoMode();
   const engineFreshness = useFreshness();
@@ -233,6 +241,15 @@ export function useMailStateBinding({ scope, probe, freshnessProbe, mirrored, re
      the callbacks that close over it. `EngineProvider`'s adoption rule — a different engine is a
      different mailbox — is what makes this identity meaningful. */
   const probeEngine = useEngine();
+  // The desktop pull can report a copying sidecar between hosted freshness probes.
+  const copyCatchingUp = useSyncExternalStore(
+    useCallback(
+      (listener: () => void) => (desktopWindow ? probeEngine.subscribe(listener) : () => {}),
+      [desktopWindow, probeEngine],
+    ),
+    () => desktopWindow === true && probeEngine.copyCatchingUp(),
+    () => false,
+  );
   const [facts, setFacts] = useState<MailboxFacts[] | null>(null);
   const [rosterFailed, setRosterFailed] = useState(false);
   const [probedFreshness, setProbedFreshness] = useState<FreshnessFacts | null>(null);
@@ -260,7 +277,7 @@ export function useMailStateBinding({ scope, probe, freshnessProbe, mirrored, re
    * one (web, mobile-shaped hosts, the demo): the engine's own verdict, live via subscription.
    */
   const freshness: FreshnessFacts = freshnessProbe
-    ? (probedFreshness ?? { state: "unknown", asOf: null })
+    ? (probedFreshness ?? { state: "unknown", asOf: null, catchingUp: desktopWindow === true })
     : engineFreshness;
 
   /**
@@ -286,7 +303,8 @@ export function useMailStateBinding({ scope, probe, freshnessProbe, mirrored, re
       deriveMailState({
         sync,
         failureStreak: SYNC_FAILURE_STREAK,
-        freshness,
+        freshness: copyCatchingUp ? { ...freshness, catchingUp: true } : freshness,
+        desktopWindow,
         // The rendered engine's own verdict — the settled wrapper's evidence, never the probe's.
         engineFreshness,
         mailboxes: facts,
@@ -297,7 +315,20 @@ export function useMailStateBinding({ scope, probe, freshnessProbe, mirrored, re
         demo,
         scope,
       }),
-    [sync, freshness, engineFreshness, facts, mirrored, pulled, growth, beat, demo, scope],
+    [
+      sync,
+      freshness,
+      copyCatchingUp,
+      desktopWindow,
+      engineFreshness,
+      facts,
+      mirrored,
+      pulled,
+      growth,
+      beat,
+      demo,
+      scope,
+    ],
   );
 
   // The clock, armed only while something on screen depends on elapsed time.

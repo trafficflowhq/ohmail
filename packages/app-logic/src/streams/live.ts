@@ -14,6 +14,7 @@
  * A hit opened INTO the stream as entered (the frame's one-shot) drives the stream once its item is the open one, so
  * the item it lands on is read by the rule at rest; a landing by address, a reload or Back drives nothing.
  */
+import { useQuickLetters } from "../lists/quick-find.js";
 import type { EngineMessage, FeedView, MessageBody } from "@ohmail/wire";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -116,13 +117,28 @@ function readableText(body: MessageBody | undefined): string | null {
   return body?.state === "full" || body?.state === "withheld" ? body.text : null;
 }
 
+/** The stream's own field narrows it: each side of the line keeps the letters the words find, and the open one. */
+function useQuickPartition(place: StreamPlace, partition: FeedPartition, open: string | null): FeedPartition {
+  const both = useMemo(() => [...partition.fresh, ...partition.seen], [partition.fresh, partition.seen]);
+  useQuickLetters(place, both);
+  const fresh = useQuickLetters(place, partition.fresh, open, false);
+  const seen = useQuickLetters(place, partition.seen, open, false);
+  return useMemo(
+    () =>
+      fresh === partition.fresh && seen === partition.seen
+        ? partition
+        : { ...partition, fresh: fresh as EngineMessage[], seen: seen as EngineMessage[] },
+    [partition, fresh, seen],
+  );
+}
+
 export function useStreamLive(place: StreamPlace, args: PlaceLiveArgs, own: StreamLiveOwn): StreamModel {
   const engine = useEngine();
   const presented = usePresented(); // throws where no ground stands above
   const { state: mail } = useMailState();
   const { press, scope, route, commands, entered } = args;
   const view = FEED_OF[place];
-  const partition = useGroundPartition(view);
+  const partition = useQuickPartition(place, useGroundPartition(view), route.open);
   /* The items' words are their bodies: the place draws again as one lands. */
   useBodyStamp();
   const now = useDayClock(null, own.zone);

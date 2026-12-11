@@ -12,6 +12,9 @@ import { updateAnswerSentence, updateVerbLabel } from "../../webapp/app/shell/up
 import { UpdateLine } from "../../webapp/app/shell/UpdateLine";
 import { bridgeFetch } from "../src/bridge-fetch.js";
 import { listenForUpdateAnswers } from "../src/update-answer-door.js";
+import { HostedDoorProblem } from "../src/DoorProblem.js";
+import { startUpdateCadence } from "../src/update-cadence.js";
+import { reportOfPayload, type UpdateReport } from "../src/update.js";
 
 /**
  * A SERVER THAT SAYS THIS APP IS TOO OLD IS HEARD IN THE WINDOW, and the one line offers the verb that
@@ -78,6 +81,49 @@ describe("the desktop window and a server that says this app is too old", () => 
     expect(verb()!.textContent).toBe("Update");
     await act(async () => { verb()!.click(); });
     expect(press).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      root!.render(h(NextIntlClientProvider, {
+        locale: "en",
+        messages: en as never,
+        children: h(HostedDoorProblem, { problem: en.update.lineTooOld }),
+      }));
+    });
+    const buttons = () => [...line.querySelectorAll("button")];
+    expect(buttons().map((button) => button.textContent)).toEqual(["Update"]);
+
+    let emit: ((report: UpdateReport) => void) | undefined;
+    const stop = startUpdateCadence({
+      listen: async (show) => { emit = show; return () => {}; },
+      asked: async () => () => {},
+      read: async () => null,
+    });
+    try {
+      const show = async (shape: Record<string, unknown>) => {
+        await act(async () => emit!(reportOfPayload({ version: "2.1.11", offered: "2.1.12", ...shape })!));
+      };
+      await show({ state: "downloading", downloaded: 4, total: 8 });
+      await show({ state: "failed", lastResult: "failed", downloadFailed: true, canCheck: true });
+      expect(line.textContent).toContain(en.update.lineTooOld);
+      expect(buttons().map((button) => button.textContent)).toEqual(["Retry"]);
+      expect(line.textContent).toContain(en.update.downloadFailed);
+
+      const shell = vi.fn(async (_command: string, _args?: Record<string, unknown>) => undefined);
+      host.__TAURI_INTERNALS__ = { invoke: shell, transformCallback: () => 0 } as Host["__TAURI_INTERNALS__"];
+      const requests = () => shell.mock.calls.filter(([command]) => command === "update_press");
+      await act(async () => { buttons()[0].click(); });
+      expect(requests()).toEqual([["update_press", { restart: false }]]);
+
+      await show({ state: "ready", canInstall: true });
+      expect(buttons().map((button) => button.textContent)).toEqual(["Restart to update"]);
+      await act(async () => { buttons()[0].click(); });
+      expect(requests()).toEqual([
+        ["update_press", { restart: false }],
+        ["update_press", { restart: true }],
+      ]);
+    } finally {
+      stop();
+    }
   });
 
   it("says it in German, with Aktualisieren", async () => {

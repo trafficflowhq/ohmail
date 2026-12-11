@@ -1,4 +1,5 @@
 import { type PanelVerb } from "@ohmail/ui/mail";
+import type { IconName } from "@ohmail/ui/base";
 import { ariaShortcut, chordKeys, useBinding, useModGlyph } from "@ohmail/app-logic/keys";
 import { useText } from "../../text/index.js";
 import { FORWARD_KEY, REPLY_KEY, type PanelMenu } from "../keys.js";
@@ -38,6 +39,101 @@ export type OpenPanel = Exclude<PanelMenu, "screening"> | "tag" | "confirmDelete
  * Tag stands where the reader can assign or create one.
  */
 export function panelVerbs(
+  t: ReturnType<typeof useText>,
+  words: ActionWords,
+  ohbox: ReturnType<typeof useText>,
+  verbs: Verbs,
+  canTag: boolean,
+  toggle: (which: Exclude<OpenPanel, null>) => (at: HTMLElement) => void,
+  room: PanelRoom,
+  hints: ReturnType<typeof usePanelHints>,
+  conversation: boolean,
+  screening?: {
+    label: string;
+    dialog?: PanelVerb["dialog"];
+    onPress: (anchor: HTMLElement) => void;
+    /** Where the sender's mail goes: the place's own control in the pill, its popover holding the four places. */
+    place?: PlaceTrigger;
+  },
+): Placed[] {
+  const placed = basePanelVerbs(t, words, ohbox, verbs, canTag, toggle, room, hints, conversation, screening);
+  return screening?.place
+    ? placePill(placed, screening.place, t("verb.laterGroup"), verbs, toggle, hints, room)
+    : placed;
+}
+
+/** The place trigger in the pill: the current place's sign, named for the sender and where their mail goes. */
+export interface PlaceTrigger {
+  readonly tooltip: string;
+  readonly icon: IconName;
+  readonly word: string;
+  readonly name: string;
+}
+
+/**
+ * THE PILL WITH THE PLACE: Reply · Forward · Mark unread · Later ▴ · the place ▴ · ⋯. Later ▴ holds Later, Park and
+ * Resurface; Tag and Move stand behind ⋯; Screening is the place's own popover's last line.
+ */
+function placePill(
+  placed: Placed[],
+  place: PlaceTrigger,
+  laterGroup: string,
+  verbs: Verbs,
+  toggle: (which: Exclude<OpenPanel, null>) => (at: HTMLElement) => void,
+  hints: ReturnType<typeof usePanelHints>,
+  room: PanelRoom,
+): Placed[] {
+  const filedHere =
+    verbs.filed === "reply_later" || verbs.filed === "set_aside" || verbs.filed === "bubbled_up";
+  const pill: Placed[] = [];
+  for (const verb of placed) {
+    if (verb.id === "screening" || verb.id === "aside" || verb.id === "resurface") continue;
+    if (verb.id === "later") continue;
+    if (verb.id === "read") pill.push({ ...verb, rank: 3, keepLabel: true, wordFirst: false });
+    else if (verb.id === "reply_all") pill.push({ ...verb, keepLabel: true });
+    else if (verb.id === "forward")
+      pill.push({
+        ...verb,
+        rank: room === "phone" ? 0 : 2,
+        keepLabel: room !== "phone",
+        wordFirst: room === "phone",
+      });
+    else if (verb.id === "tag" || verb.id === "move") pill.push({ ...verb, behind: true });
+    else pill.push(verb);
+  }
+  const verb = placed.find((item) => item.id === "later");
+  if (verb)
+    pill.push({
+      ...verb,
+      name: laterGroup,
+      disabled: false,
+      disabledHint: undefined,
+      rank: 0,
+      behind: false,
+      ...hints.later,
+      pressed: filedHere,
+      circle: "outline",
+      opens: "menu",
+      onPress: toggle("later"),
+    });
+  pill.push({
+    id: "place",
+    label: place.word,
+    name: place.name,
+    tooltip: place.tooltip,
+    icon: place.icon,
+    segment: "place",
+    apart: true,
+    rank: 0,
+    circle: "fill",
+    ...hints.screening,
+    opens: "menu",
+    onPress: toggle("place"),
+  });
+  return pill;
+}
+
+function basePanelVerbs(
   t: ReturnType<typeof useText>,
   words: ActionWords,
   ohbox: ReturnType<typeof useText>,
@@ -236,5 +332,49 @@ function moveVerb(
     behind: compact,
     ...hint,
     onPress,
+  };
+}
+
+export function actionWords(
+  t: ReturnType<typeof useText>,
+  tm: ReturnType<typeof useText>,
+  replyToNewest?: boolean,
+): ActionWords {
+  const file = (id: "later" | "aside") => t(`verb.${id}`);
+  return {
+    get reply() {
+      return t("verb.reply");
+    },
+    replyToNewest,
+    get replyAll() {
+      return tm("menuReplyAll");
+    },
+    get forward() {
+      return tm("menuForward");
+    },
+    get later() {
+      return file("later");
+    },
+    get aside() {
+      return file("aside");
+    },
+    get resurface() {
+      return t("verb.resurface");
+    },
+    get tag() {
+      return t("verb.tag");
+    },
+    get move() {
+      return t("verb.move");
+    },
+    get more() {
+      return t("verb.more");
+    },
+    get delete() {
+      return t("verb.delete");
+    },
+    get draftReply() {
+      return t("verb.draftReply");
+    },
   };
 }

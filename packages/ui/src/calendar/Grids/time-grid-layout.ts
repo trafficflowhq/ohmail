@@ -8,10 +8,13 @@ export function minuteTop(minutes: number, firstHour: number, hourHeight: number
   return ((minutes - firstHour * 60) * hourHeight) / 60;
 }
 
-/* An hour's label gives way to the time of now from this many minutes. */
+/* Room for two lines of axis text, including the current time's padding. */
+const AXIS_LABEL_CLEARANCE = 22;
 const NEAR = 14;
 
-/** Whether the hour's label at `hour` gives way to the time of now. */
-export function hourGivesWay(hour: number, nowMinutes: number | null): boolean {
-  return nowMinutes !== null && Math.abs(nowMinutes - hour * 60) < NEAR;
+/** Whether the hour's label would collide with the current time at this grid scale. */
+export function hourGivesWay(hour: number, nowMinutes: number | null, hourHeight: number): boolean {
+  if (nowMinutes === null) return false;
+  const minutes = Math.abs(nowMinutes - hour * 60);
+  return minutes < NEAR || (minutes * hourHeight) / 60 < AXIS_LABEL_CLEARANCE;
 }

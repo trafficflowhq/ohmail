@@ -212,6 +212,11 @@ export abstract class EngineLifecycle extends EngineTrash {
   /** Whether this engine is sending or pulling changes. */
   syncInFlight = (): boolean => this.syncing !== null || this.inFlight.size > 0;
 
+  /** The desktop's window can be current with a sidecar that is still copying its account. */
+  copyCatchingUp(): boolean {
+    return this.upstreamCopyCatchingUp;
+  }
+
   /** Observe the flight without publishing mirror changes on every poll. */
   subscribeSyncActivity = (listener: () => void): (() => void) => {
     this.syncActivityListeners.add(listener);
@@ -1050,7 +1055,8 @@ export abstract class EngineLifecycle extends EngineTrash {
       // THE OVERLAY SWEEP, only on this successful exit: every overlay whose POST returned
       // before this drain began now has its echo IN the mirror, so retiring it changes what is
       // rendered from "the overlay's claim" to "the server's identical statement".
-      this.sweepAwaitingEcho(epoch);
+      this.upstreamCopyCatchingUp = resp.copyCatchingUp === true;
+      this.sweepAwaitingEcho(epoch, resp.copiedThrough);
       this.drainsDone += 1;
       this.reaskInlineParts();
       this.settledEpoch = epoch;
@@ -1079,10 +1085,11 @@ export abstract class EngineLifecycle extends EngineTrash {
    * proof. Entries registered DURING the drain (`registered === epoch`) stay — that drain read
    * the log before their POST committed and proves nothing about them.
    */
-  protected sweepAwaitingEcho(epoch: number): void {
+  protected sweepAwaitingEcho(epoch: number, copiedThrough?: number): void {
     let swept = false;
     for (const [overlayId, registered] of this.awaitingEcho) {
       if (registered.epoch >= epoch) continue;
+      if (registered.copyEcho !== undefined && (copiedThrough ?? -1) < registered.copyEcho) continue;
       this.awaitingEcho.delete(overlayId);
       // The drain proves the log was read, not that this mirror shows the rows: those stay
       // masked until they agree (see `settleConfirmed`). A verb with no overlay (its target was

@@ -1,29 +1,10 @@
 /**
- * THE APP LOOKS FOR ITS OWN UPDATE AT LEAST ONCE A DAY — from the window, on a wall clock.
- * The shell (`src-tauri/src/updater.rs`) checks the signed feed at launch and on a press; a
- * window never closed never asks again, and a mail client is left running for weeks. The
- * cadence lives HERE because the check is not moving: the pinned endpoint, minisign
- * verification, version guard and install stay native — `update_poll` takes no argument and
- * makes the same request `on_launch` makes. NOT `update_press`: a press answers a person out
- * loud (dialog, error, progress window), each wrong once a day forever; the poll is silent
- * unless it finds something and starts only where a press WOULD — never a silent install.
- */
-
-/*
- * WALL CLOCK, NEVER TICKS: a 24 h timer fires after 24 h of the machine being AWAKE — suspend
- * stops every monotonic clock, so a lid closed nightly would be checked every three or four
- * days. Nothing counts firings: a short interval wakes, asks the shell when its last check
- * finished (a wall-clock instant it already keeps) and compares two instants; the arithmetic
- * is `periodElapsed` in the shared `app-update.ts`, backwards-clock guard included. What it
- * found is said HERE, in ohmail's own window, as one quiet line at the rail's foot
- * (`app/shell/UpdateLine.tsx`): ready, downloading, or failed. It also tells the shell when a
- * send waits or a draft holds files, which holds every install until they are gone.
+ * Check the pinned update feed at least once a day while the window is open. The native process
+ * also checks at launch. A wall-clock comparison handles machines that sleep between checks.
  *
- * THE SHELL'S REPORT IS NOT THE ONLY SOURCE OF A LINE. A server's own answer, "this app is too old for
- * this server" or "the server is being updated", reaches the window by its own door (`bridge-fetch.ts`,
- * told to the line by `DesktopGate.tsx`) and stands on the same line. A report with no line of its
- * own therefore never withdraws it; a line the report does have (ready, downloading, failed) still
- * replaces it, because the update is the fix.
+ * The sidebar follows the native report as an update becomes available, downloads, and is ready
+ * to install. It can also carry the server's own update notice. A waiting send or a draft with
+ * files holds installation until the work is safe.
  */
 import { saveStartListOnClose } from "./start-list.js";
 import {
@@ -134,9 +115,16 @@ export function lineOf(report: UpdateReport): UpdateOffer | null {
     kind,
     version,
     key,
-    act: () => void updatePress(),
+    act: () => void updatePress(report.state === "ready").catch(() => {}),
     ...(failed ? { failed } : {}),
   });
+  if (report.state === "available") return line("available", `available:${version}`);
+  if (report.state === "downloading" && report.progressPercent !== undefined) {
+    return { kind: "downloading", version, key: `downloading:${version}`, progressPercent: report.progressPercent };
+  }
+  if (report.state === "failed" && report.downloadFailed) {
+    return line("failed", `failed:download@${report.pressedAt ?? report.lastCheckedAt}`, "download");
+  }
   if (report.state === "ready" && typeof report.notStartedAt === "number") {
     return line("failed", `failed:${version}@${report.notStartedAt}`, "install");
   }
@@ -193,11 +181,12 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
   const hold = options.hold ?? updateHold;
   const renewEvery = options.renewEvery ?? HOLD_RENEW_MS;
   const asked = options.asked ?? onRestartAsked;
-  const press = options.press ?? updatePress;
+  const press = options.press ?? (() => updatePress(true));
 
   const armedAt = now();
   let stopped = false;
   let release: (() => void) | null = null;
+  let pushes = 0;
   /** When this cadence last asked — the second half of `checkDue`'s floor. */
   let askedAt: number | null = null;
   /**
@@ -257,6 +246,7 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
   const mayStand = (line: UpdateOffer, report: UpdateReport): boolean => {
     const key = line.key ?? line.kind;
     if (line.kind === "downloading") return true;
+    if (line.kind === "available") return !putAwayThisRun(key);
     if (line.kind === "ready" && report.autoInstall === true) return !putAwayThisRun(key);
     const memory = readAskMemory();
     if (!askDue(memory, key, now())) return false;
@@ -270,18 +260,29 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
    */
   const say = (report: UpdateReport): void => {
     announceVersion(report.version);
-    const line = lineOf(report);
+    const standing = currentUpdateOffer();
+    // A press from this card rechecks the feed before it can start streaming bytes.
+    const startingDownload =
+      report.state === "checking" &&
+      report.pressedAt !== null &&
+      (standing?.kind === "available" ||
+        (standing?.kind === "failed" && standing.failed === "download") ||
+        (standing?.kind === "downloading" && standing.key === "starting"));
+    const line: UpdateOffer | null = startingDownload
+      ? { kind: "downloading", key: "starting", progressPercent: null }
+      : lineOf(report);
     if (line === null) {
-      /* A SERVER'S OWN ANSWER ("too old", "being updated") is not this report's to withdraw: the
-         shell's report says nothing about it, and a report with no line is not a retraction. A line
-         the report does have (ready, downloading, failed) still replaces it, because the update
-         is the fix. */
-      const standing = currentUpdateOffer();
       if (standing !== null && isUpdateAnswerKind(standing.kind)) return;
       announceUpdate(null);
       return;
     }
-    const standing = currentUpdateOffer();
+    // Before sign-in, the server's Update action is the only one the app can show.
+    if (standing?.kind === "tooOld" && line.kind === "available") return;
+
+    const key = line.key;
+    if (key && (line.kind === "ready" || line.kind === "failed")) {
+      line.onDismiss = () => writeAskMemory(rememberAsk(readAskMemory(), key, now()));
+    }
     if (standing !== null && standing.key === line.key) {
       announceUpdate(line);
       return;
@@ -341,8 +342,9 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
 
   const tick = async (): Promise<void> => {
     if (stopped) return;
+    const at = pushes;
     const report = await read();
-    if (stopped || report === null) return;
+    if (stopped || report === null || pushes !== at) return;
     note(report);
     say(report);
 
@@ -396,12 +398,24 @@ export function startUpdateCadence(options: UpdateCadenceOptions = {}): () => vo
     say(report);
   };
   void (async () => {
-    const off = await listen(observe);
-    if (stopped) off();
-    else release = off;
+    const off = await listen((report) => {
+      pushes += 1;
+      observe(report);
+    });
+    if (stopped) {
+      off();
+      return;
+    }
+    release = off;
+    // Subscribe before taking a snapshot. A pushed state wins over an older response.
+    const at = pushes;
+    try {
+      const report = await read();
+      if (pushes === at) observe(report);
+    } catch {
+      /* The next scheduled read can recover a refused snapshot. */
+    }
   })();
-  // A payload already waiting when this window opens (a reload, a late window) is asked about now.
-  read().then(observe, () => {});
 
   return () => {
     stopped = true;

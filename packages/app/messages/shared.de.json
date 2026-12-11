@@ -9,5 +9,47 @@
   },
   "relativeTime": {
     "justNow": "gerade eben"
+  },
+  "quickFind": {
+    "label": {
+      "ohbox": "In der Ohbox suchen",
+      "news": "In News suchen",
+      "receipts": "In Belegen suchen",
+      "later": "In Später antworten suchen",
+      "parked": "In Geparkt suchen",
+      "resurface": "In Wieder auftauchen suchen",
+      "screener": "Im Screener suchen"
+    },
+    "none": {
+      "ohbox": "Nichts in der Ohbox passt zu „{q}“.",
+      "news": "Nichts in News passt zu „{q}“.",
+      "receipts": "Nichts in Belegen passt zu „{q}“.",
+      "later": "Nichts in Später antworten passt zu „{q}“.",
+      "parked": "Nichts in Geparkt passt zu „{q}“.",
+      "resurface": "Nichts in Wieder auftauchen passt zu „{q}“.",
+      "screener": "Nichts im Screener passt zu „{q}“."
+    },
+    "said": {
+      "ohbox": "{count} in der Ohbox",
+      "news": "{count} in News",
+      "receipts": "{count} in Belegen",
+      "later": "{count} in Später antworten",
+      "parked": "{count} in Geparkt",
+      "resurface": "{count} in Wieder auftauchen",
+      "screener": "{count} im Screener"
+    },
+    "saidWide": {
+      "ohbox": "{count} in der Ohbox, {elsewhere} anderswo",
+      "news": "{count} in News, {elsewhere} anderswo",
+      "receipts": "{count} in Belegen, {elsewhere} anderswo",
+      "later": "{count} in Später antworten, {elsewhere} anderswo",
+      "parked": "{count} in Geparkt, {elsewhere} anderswo",
+      "resurface": "{count} in Wieder auftauchen, {elsewhere} anderswo",
+      "screener": "{count} im Screener, {elsewhere} anderswo"
+    },
+    "clear": "Leeren",
+    "all": "„{q}“ in allen Mails suchen",
+    "filters": "Mit Filtern suchen",
+    "elsewhere": "Anderswo"
   }
 }
