@@ -30,7 +30,7 @@ export {
   authRoutes, apiRoutes, desktopApprovalRoutes,
   syncRoutesGroup, eventsRoutesGroup, pushRoutesGroup, mailboxRoutesGroup, rulesRoutesGroup,
   messageRoutesGroup, threadRoutesGroup,
-  screenerRoutesGroup, approvalRoutesGroup, triageRoutesGroup, searchRoutesGroup, privacyRoutesGroup,
+  screenerRoutesGroup, triageRoutesGroup, searchRoutesGroup, privacyRoutesGroup,
   unsubscribeRoutesGroup,
   contactsRoutesGroup, snippetsRoutesGroup, notifyRoutesGroup, awayRoutesGroup, attachmentRoutesGroup,
   kbRoutesGroup, draftsRoutesGroup, workflowsRoutesGroup, healthRoutesGroup,

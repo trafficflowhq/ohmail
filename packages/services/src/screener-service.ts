@@ -12,7 +12,7 @@ import {
   claimIdempotencyKey, settleIdempotencyKey, releasePendingIdempotencyKey,
   IDEMPOTENCY_PENDING_STATUS, IDEMPOTENCY_PENDING_BODY,
   screenerAttemptKey,
-  storeScreenerSuggestion, readScreenerAdvice, type ScreenerAdviceSnapshot, screenerMessageRef, readScreenerLearning, screenerLearningContext, learningSnapshotIsCurrent, screenerTopic, type ScreenerLearningState,
+  hasScreenerReview, SCREENER_REVIEW_STATUS, storeScreenerSuggestion, readScreenerAdvice, type ScreenerAdviceSnapshot, screenerMessageRef, readScreenerLearning, screenerLearningContext, learningSnapshotIsCurrent, screenerTopic, type ScreenerLearningState,
   screenerSuggestionsBySender,
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_FAILED, screenerSuggestionExhausted, recordScreenerSuggestionRetry,
   UNPRICED,
@@ -957,7 +957,8 @@ export class ScreenerReadService {
       const signals = checked.get(r.messageId);
       const sender = r.fromAddress.trim().toLowerCase();
       const fact = checkedOfSender(r, signals, lists.has(sender), alone.has(sender));
-      const advice = r.decided ? null : stored.get(sender) ?? null;
+      const suggestion = stored.get(sender);
+      const advice = !r.decided || suggestion?.review ? suggestion ?? null : null;
       const adviceSignals = advice?.letter ? checked.get(advice.letter.messageId) : signals;
       return toItem(r, withSenderCheck(advice, adviceSignals, posture), fact);
     });
@@ -1680,6 +1681,8 @@ export class ScreenerReadService {
       senderMarked: sql<number>`max(case when ${heldForIdentitySql({ senderCheck: messages.senderCheck, unconfirmed: messages.unconfirmedHold })} then 1 else 0 end) over (
         partition by ${sender}
       )`.as("sender_marked"),
+      reviewHeld: sql<number>`max(case when ${hasScreenerReview(messages.accountId, messages.id)} then 1 else 0 end)
+        over (partition by ${sender})`.as("review_held"),
       senderHeld: sql<number>`max(case when ${messages.unconfirmedHold} is true then 1 else 0 end) over (
         partition by ${sender}
       )`.as("sender_held"),
@@ -1859,13 +1862,12 @@ export class ScreenerReadService {
     const active = cutline && (useSets ? sql`${sender} in (select sender from active_senders)` : senderIsActiveSql(d, ctx.accountId, sender, cutline, gone));
     // A held letter that arrived inside the cutline whatever its Date, as the gate dated it.
     const arrival = useSets ? sql`(${reps.heldArrival} = 1 or ${reps.heldActive} = 1)` : sql`${reps.heldArrival} = 1`;
+    const review = eq(reps.reviewHeld, 1);
     return [
       eq(reps.rank, 1),
-      active ? sql`(${arrival} or ${claim} or ${active})` : undefined,
+      active ? sql`(${arrival} or ${claim} or ${active} or ${review})` : undefined,
       // A decided sender is waiting again while the gate holds such a claim of theirs.
-      claim
-        ? sql`(not ${senderIsDecidedSql(d, ctx.accountId, sender)} or ${claim})`
-        : sql`not ${senderIsDecidedSql(d, ctx.accountId, sender)}`,
+      sql`(not ${senderIsDecidedSql(d, ctx.accountId, sender)} or ${review} ${claim ? sql`or ${claim}` : sql``})`,
       // The account is not one of its own correspondents: its mail at the gate is no decision.
       sql`not ${senderIsOwnSql(d, ctx.accountId, sender)}`,
     ];
@@ -1932,6 +1934,7 @@ export class ScreenerReadService {
         }),
         ...(r.rationale === SCREENER_WEBINAR_REASON ? { learnedReason: "webinar" as const } : {}),
         ...(r.failed ? { failed: true } : {}),
+        ...(r.review ? { review: true } : {}),
       });
     }
     return out;
@@ -1965,6 +1968,7 @@ export class ScreenerReadService {
         eq(routingDecisions.accountId, ctx.accountId),
         eq(routingDecisions.inputProvenance, SUGGESTION_PROVENANCE),
         ne(routingDecisions.status, SCREENER_SUGGESTION_FAILED),
+        ne(routingDecisions.status, SCREENER_REVIEW_STATUS),
         inArray(routingDecisions.messageId, messageIds),
       ))
       .orderBy(desc(routingDecisions.createdAt), desc(routingDecisions.id));
@@ -2894,6 +2898,7 @@ type SenderSignalRow = Pick<ScreenerRow, "messageId" | "fromAddress" | "fromName
 type StoredAdvice = NonNullable<ScreenerItem["aiSuggestion"]> & {
   senderReason: string | null;
   snapshot?: ScreenerAdviceSnapshot;
+  review?: true;
   letter?: SenderSignalRow;
 };
 
@@ -2964,8 +2969,8 @@ function withSenderCheck(
   advice: StoredAdvice | null, signals: SenderSignals | undefined, ohboxPolicy: OhboxPolicy,
 ): ScreenerItem["aiSuggestion"] {
   if (!advice) return null;
-  const { senderReason, snapshot, letter: _, ...shown } = advice;
-  if (shown.failed || !signals) return shown;
+  const { senderReason, snapshot, letter: _, review, ...shown } = advice;
+  if (review || shown.failed || !signals) return shown;
   if (snapshot) {
     const reviewed = recheckScreenerSnapshot(snapshot, shown.rationale, signals, senderReason);
     return {

@@ -775,9 +775,7 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   "GET /trash/window/body": { bounds: [TRASH_BODY_MAX_BYTES, IMAP_UINT32_MAX] },
   "GET /trash/window/search": { bounds: [TRASH_SEARCH_MAX_CHARS], door: "per-envelope header bytes, and the provider SEARCH result the adapter sorts before slicing" },
 
-  // ── approvals + triage ──────────────────────────────────────────────────────────────────
-  "GET /approvals": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT] },
-  "POST /approvals/:id": { scalarsOnly: true },
+  // ── triage ──────────────────────────────────────────────────────────────────
   "GET /triage": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT] },
 
   // ── search ──────────────────────────────────────────────────────────────────────────────
@@ -1327,11 +1325,6 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   // Each key is capped at SEND_KEY_MAX, with at most UNDO_CREATE_LOOKUP_MAX lookups per request.
   "routes/drafts.ts#undoCreate": "length-capped",
 
-  "routes/approvals.ts#cursor": "identifier",
-  // `=== "all"` is the whole comparison: one word widens the window, anything else is the
-  // default. Never parsed as a number, never reaches a query.
-  "routes/approvals.ts#limit": "clamped",
-  "routes/approvals.ts#status": "closed-set",
   "routes/attachments.ts#cursor": "identifier",
   "routes/attachments.ts#limit": "clamped",
   // `listFiles` does not use `q` at all today; it is read here and dropped, so it reaches no

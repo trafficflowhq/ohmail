@@ -350,7 +350,7 @@ describe("passive presence — the customer's own folders", () => {
     expect((await repo.getFolderState(res.messageId))!.desiredFolder).toBe(ARCHIVE);
     // No routing decision, no approval: nothing was proposed about this message.
     expect(routing.decisions).toEqual([]);
-    expect(routing.approvals).toEqual([]);
+    expect(repo.changes.some((change) => change.entityType === "approval")).toBe(false);
 
     // THE PREMISE: the same message from the same known sender DOES reach the classifier when it
     // arrives the ordinary way. Without this the assertions above could hold because nothing in this

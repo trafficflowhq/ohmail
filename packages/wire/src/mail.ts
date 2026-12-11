@@ -271,7 +271,7 @@ export interface RoutingDecisionDTO {
   confidence: number | null;
   rationale: string | null;
   spam: boolean;
-  status: "auto_applied" | "pending_approval" | "approved" | "rejected";
+  status: "auto_applied" | "pending_approval" | "approved" | "rejected" | "expired";
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
 }

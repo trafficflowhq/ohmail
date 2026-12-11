@@ -56,7 +56,7 @@ import type { ThreadAdmissionEvidence } from "./correspondent.js";
 // what makes that a property instead of a coincidence.
 import { classifyAttemptKey } from "@trafficflow/db/ledger-source";
 import {
-  modelConsentGate, ModelConsentWithdrawn, reverseCharge,
+  modelConsentGate, ModelConsentWithdrawn, reverseCharge, SCREENER_SUGGESTION_PROVENANCE, SCREENER_REVIEW_STATUS,
   type MailboxMustBeLive, type RefundObligationPort, type SpendOutcome,
 } from "@trafficflow/db";
 import { aiSpendPermitted } from "./ports.js";
@@ -339,8 +339,9 @@ export interface ProcessResult {
 
 export interface AiPlan {
   result: ClassifierResult;
-  patternKey: string;          // "sender:<from>→<destination>"
+  patternKey: string;
   graduated: boolean;
+  review: boolean;
   autoApplied: boolean;        // trained routing met the confidence and filing checks
 }
 
@@ -1758,8 +1759,12 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
           || automaticQuarantineAdmits(authVerdict, senderCheck, normalized.subject))
           && billingFiling !== "advisory";
         const autoApplied = canFile && !sensitivity.flags.no_ai && graduated && result.confidence >= AUTO_APPLY_CONFIDENCE_BAR;
+        const review = !autoApplied && canFile && !sensitivity.sensitive && !sensitivity.flags.no_ai && screenerAdmits({
+          arrivedAt, cutoff: deps.screeningCutoff, source: "screener", authFailed: authScreens(authVerdict),
+        });
         if (autoApplied) desired = result.destination;
-        ai = { result, patternKey, graduated, autoApplied };
+        else if (review) desired = SCREENER_HOLD;
+        ai = { result, patternKey, graduated, autoApplied, review };
       }
     }
 
@@ -2386,36 +2391,22 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
     const move = newMoveDeltaOf(p, accountId, stored.id);
     if (move !== null) deltas.push(move);
 
-    // AI branch persistence: routing_decision (+ change), and — unless graduated —
-    // an approval that gates the move until the user acts.
-    if (p.ai && routing) {
-      const status = p.ai.autoApplied ? "auto_applied" : "pending_approval";
+    if (p.ai && (p.ai.autoApplied || p.ai.review) && routing) {
+      const { result, autoApplied } = p.ai;
       const rd = await routing.recordRoutingDecision({
         accountId,
         messageId: stored.id,
-        inputProvenance: "ai",
-        destination: p.ai.result.destination,
-        confidence: p.ai.result.confidence,
-        rationale: p.ai.result.rationale,
-        spam: p.ai.result.spam,
-        status,
+        inputProvenance: autoApplied ? "ai" : SCREENER_SUGGESTION_PROVENANCE,
+        destination: autoApplied ? result.destination : SCREENER_HOLD,
+        confidence: result.confidence,
+        rationale: autoApplied ? result.rationale : null,
+        spam: autoApplied && result.spam,
+        status: autoApplied ? "auto_applied" : SCREENER_REVIEW_STATUS,
       });
-      deltas.push({ accountId, entityType: "routing_decision", entityId: rd.id, op: "create", meta: null });
-
-      if (!p.ai.autoApplied) {
-        const appr = await routing.enqueueApproval({
-          accountId,
-          kind: "routing",
-          messageId: stored.id,
-          routingDecisionId: rd.id,
-          action: "move",
-          summary: `Route to ${p.ai.result.destination}`,
-          payload: { folder: p.ai.result.destination },
-          confidence: p.ai.result.confidence,
-          expiresAt: null,
-        });
-        deltas.push({ accountId, entityType: "approval", entityId: appr.id, op: "create", meta: null });
-      }
+      deltas.push({
+        accountId, entityType: autoApplied ? "routing_decision" : "screener_suggestion",
+        entityId: rd.id, op: "create", meta: null,
+      });
     }
 
     // The whole message's deltas, in ONE append, in collection order. Separately, the thread,

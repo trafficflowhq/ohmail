@@ -138,7 +138,6 @@ async function run(
       changes: repo.changes.map((c) => ({ ...c, seq: String(c.seq) })),
       audits: repo.audits,
       decisions: routing.decisions,
-      approvals: routing.approvals,
     }),
     classifierCalls: opts.classifier?.calls ?? 0,
   };
@@ -154,7 +153,7 @@ describe("a REFUSING credit gate degrades to rules-only, byte-identically", () =
     // THE assertion: the serialized plan is character-for-character the same.
     expect(refused.plan).toBe(noClassifier.plan);
     // …and so is everything the commit wrote — rows, folder_state, change_log, audits, and
-    // the routing_decisions/approvals the AI branch would otherwise have produced.
+    // the routing decisions or Screener suggestions the AI branch would otherwise have produced.
     expect(refused.committed).toBe(noClassifier.committed);
     // Supporting evidence, not the claim: the model was never reached.
     expect(refused.classifierCalls).toBe(0);

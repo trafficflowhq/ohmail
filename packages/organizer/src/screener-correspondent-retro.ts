@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
-  auditAction, auditLog, contacts, fencedAccountWrite, folderState, learningSignals, lockAccountRuleKeys, messageBodies,
+  hasScreenerReview, auditAction, auditLog, contacts, fencedAccountWrite, folderState, learningSignals, lockAccountRuleKeys, messageBodies,
   messages, notFailedAuthSql, readListAddresses, recordChange, recordRuleDelta, ruleMatchKeySql, rules as rulesTbl,
   SCREENER_FOLDER, admitsDestination, SCREENER_ACT_TRIGGER_PREFIX, type LedgerTx, type Tx, upgradeContactsToPerson, upsertPersonContacts,
 } from "@trafficflow/db";
@@ -145,6 +145,7 @@ function heldWhere(accountId: string): SQL[] {
     eq(folderState.lastSetBy, "us"),
     isNull(messages.deletedAt),
     notFailedAuthSql(messages),
+    sql`not ${hasScreenerReview(messages.accountId, messages.id)}`,
     sql`not exists (
       select 1 from mailboxes mb
        where mb.id = ${messages.mailboxId}

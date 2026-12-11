@@ -144,7 +144,8 @@ describe("the projection the sidecar reads matches the table", () => {
       expect(declared.get(`GET ${path}`)?.route).toMatchObject({ relay: true, wire: true, cost: "read" });
       expect(mayRelay("GET", path)).toBe(true);
     }
-    expect(RELAY_ALLOWLIST.length).toBe(216);
+    // The two retired mail-routing approval routes no longer relay.
+    expect(RELAY_ALLOWLIST.length).toBe(214);
   });
 
   it("every pattern in the projection is a real route", () => {

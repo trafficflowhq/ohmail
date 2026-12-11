@@ -102,6 +102,8 @@ export interface ScreenerSuggestionDTO {
   topic?: string;
   learnedReason?: "webinar";
   failed?: true;
+  /** The advised letter is held for a person to review. */
+  review?: true;
   reasonCode?: SenderReasonCode;
   reasonBrand?: string;
   reasonCount?: number;
@@ -138,6 +140,8 @@ export interface ScreenerSuggestionEntity {
   topic?: string;
   learnedReason?: "webinar";
   failed?: true;
+  /** The advised letter is held for a person to review. */
+  review?: true;
   reasonCode?: string;
   reasonBrand?: string;
   reasonCount?: number;

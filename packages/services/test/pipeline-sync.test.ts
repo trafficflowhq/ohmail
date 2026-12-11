@@ -115,16 +115,24 @@ describe("pipeline → change_log → SyncService (real DrizzleRepo + PGlite)", 
     expect((move!.entity as { folder: string }).folder).toBe("ohmail/News");
   });
 
-  it("unclear + not graduated surfaces an approval create via /sync (and no move)", async () => {
+  it("an untrained routing result and its Screener hold arrive together via /sync", async () => {
     const { db, accountId, mailboxId, ctx } = await setup({ graduated: false });
     const classifier = new ProbeClassifier({ ...FEED, confidence: 0.9 }, () => false);
     const repo = makeDrizzleRepo(db);
     const plan = await planChange(createChange("INBOX", eml()), { repo, accountId, mailboxId, classifier, routing: repo });
-    await repo.transaction((tx) => commitChange(plan, { repo: tx, routing: tx, accountId, mailboxId, storageCap: UNMETERED_STORAGE_CAP }));
+    const result = await repo.transaction((tx) => commitChange(plan, { repo: tx, routing: tx, accountId, mailboxId, storageCap: UNMETERED_STORAGE_CAP }));
 
     const resp = await svc.getChanges(ctx, {});
-    expect(resp.changes.creates.some((c) => c.type === "approval")).toBe(true);
-    expect(resp.changes.creates.some((c) => c.type === "routing_decision")).toBe(true);
-    expect(resp.changes.moves).toHaveLength(0); // left in place until approved
+    expect(resp.changes.creates.filter((c) => c.type === "approval" || c.type === "routing_decision")).toEqual([]);
+    expect(resp.changes.creates.filter((c) => c.type === "screener_suggestion")).toEqual([
+      expect.objectContaining({
+        entity: expect.objectContaining({
+          messageId: result.messageId, decision: "hold", destination: "ohmail/Screener", review: true,
+        }),
+      }),
+    ]);
+    expect(resp.changes.moves).toEqual([
+      expect.objectContaining({ type: "message", id: result.messageId, move: { from: "INBOX", to: "ohmail/Screener" } }),
+    ]);
   });
 });

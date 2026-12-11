@@ -100,8 +100,6 @@ export type ServerOnlyReason = "operator" | "platform" | "provider" | "oauth-cal
 
 /** The routes no client of this tree calls, each with its reason. */
 export const SERVER_ONLY_ROUTES: Readonly<Record<string, ServerOnlyReason>> = Object.freeze({
-  "GET /approvals": "no-caller-found",
-  "POST /approvals/:id": "no-caller-found",
   "GET /attachments/:id/meta": "no-caller-found",
   "GET /auth/audit": "no-caller-found",
   "POST /calendar/notices/google": "provider",

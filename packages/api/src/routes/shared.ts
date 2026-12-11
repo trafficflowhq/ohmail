@@ -2,7 +2,7 @@ import {
   ServiceError, generateToken, profileImportService, syncService,
   type SyncService, type PushService, type MailboxService, type RulesService,
   type MessageService, type ThreadService,
-  type ScreenerService, type ApprovalService, type TriageService, type SearchService,
+  type ScreenerService, type TriageService, type SearchService,
   type PrivacyService, type UnsubscribeService,
   type ContactsService, type SnippetsService, type NotifyRulesService, type AwayResponderService,
   type AttachmentsService, type KbService, type TagsService, type FolderOpsService, type DraftsService, type DraftingService,
@@ -144,12 +144,6 @@ export function thread(deps: ApiDeps): ThreadService {
 export function screener(deps: ApiDeps): ScreenerService {
   const svc = deps.services?.screener;
   if (!svc) throw new ServiceError("internal", 500, "screener service not configured");
-  return svc;
-}
-
-export function approval(deps: ApiDeps): ApprovalService {
-  const svc = deps.services?.approval;
-  if (!svc) throw new ServiceError("internal", 500, "approval service not configured");
   return svc;
 }
 
