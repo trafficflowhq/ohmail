@@ -978,3 +978,10 @@ describe("the streams' count line", () => {
     }
   });
 });
+
+it("uses short filing notices in both languages, singular and plural", () => {
+  expect(EN.impersonationFiled(1)).toBe("1 letter in Spam poses as a company.");
+  expect(EN.impersonationFiled(3)).toBe("3 letters in Spam pose as companies.");
+  expect(DE.impersonationFiled(1)).toBe("1 Nachricht im Spam gibt sich als Firma aus.");
+  expect(DE.impersonationFiled(3)).toBe("3 Nachrichten im Spam geben sich als Firmen aus.");
+});

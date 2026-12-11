@@ -215,6 +215,11 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
       },
       files: phoneFileShell(bridge, config.scope),
       accountFetch: requestAccount,
+      bridgeEpoch: bridge.epoch,
+      resumeSetup: () => {
+        void bridge.request("phone.account", { scope: config.scope, do: "settingsPage", pane: "setup" })
+          .catch(() => undefined);
+      },
       search: {
         by: config.setting === "standalone" ? "people" : () => readSearchBy(read),
         mailboxTotal: async () => {

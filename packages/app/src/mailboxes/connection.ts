@@ -24,10 +24,11 @@ export function useMailConnectionReading() {
   const setupHref = useSetupHref();
   const locale = useLocale();
   const zone = useTimeZone();
-  const firstRun = host.wires.firstRun;
+  const { firstRun } = host.wires;
+  const door = host.setup === NONE ? firstRun : host.setup;
   const follow = useStableCallback((href: string): void => {
     if (href.startsWith("#")) commands.go(routeOf(href));
-    else if (firstRun !== NONE && href === firstRun.setupHref) firstRun.resume?.();
+    else if (door !== NONE && href === door.setupHref) door.resume?.();
   });
   return {
     mail,

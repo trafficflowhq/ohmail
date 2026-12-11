@@ -145,6 +145,21 @@ describe("the phone shell's answers, per setting", () => {
     expect(JSON.parse(String(requests[0]?.init?.body))).toEqual({ senders: [sender], dryRun: true, automatic: true });
   });
 
+  it("hands signed-in mail accounts back to browser setup", () => {
+    const resumeSetup = vi.fn();
+    for (const setting of ["managed", "selfHosted"] as const) {
+      const facts = { setting, scope: "phone", accountId: "account", build: { version: null, commit: null } };
+      const setup = phoneHost(engine, facts, { ...has, resumeSetup }).setup;
+      if (setup && setup !== NONE) setup.resume();
+      expect(phoneHost(engine, facts, { ...has, resumeSetup, calendarOnly: true }).setup).toBe(NONE);
+    }
+    expect(resumeSetup).toHaveBeenCalledTimes(2);
+    for (const setting of ["standalone", "desktopHost"] as const) {
+      const facts = { setting, scope: "phone", accountId: "account", build: { version: null, commit: null } };
+      expect(phoneHost(engine, facts, { ...has, resumeSetup }).setup).toBe(NONE);
+    }
+  });
+
   it("keeps mail readers and mail usage panes closed on the calendar phone", () => {
     const host = of("managed", named("calendar"), true);
     expect(host.reads.mailboxes).toBe(NONE);
@@ -202,6 +217,7 @@ describe("the phone shell's answers, per setting", () => {
     const host = of(setting, calendar);
     expect(host).toEqual({
       engine,
+      setup: NONE,
       session: {
         resolve: NONE, confirmed: NONE, state: w.session.state, scope: "p0123456789abcdef0123456789abcdef",
         account: w.session.account, mirrorAccount: null, accountAddress: null, accountDisplayName: null, signOut: w.session.signOut,

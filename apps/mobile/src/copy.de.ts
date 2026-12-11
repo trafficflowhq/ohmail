@@ -1132,7 +1132,7 @@ export const DE: Deck = {
   impersonationDescription:
     "Gibt sich eine wartende Nachricht als Firma aus, von der sie nicht stammen kann, sortiert ohmail sie ohne KI selbst in Spam ein. Der Screener zeigt jede an, und du kannst sie zurücklegen. Standardmäßig an.",
   impersonationFiled: (n: number) =>
-    n === 1 ? "1 Nachricht, die sich als Firma ausgab, ist in Spam" : `${n} Nachrichten, die sich als Firma ausgaben, sind in Spam`,
+    n === 1 ? "1 Nachricht im Spam gibt sich als Firma aus." : `${n} Nachrichten im Spam geben sich als Firmen aus.`,
   impersonationRow: (from: string, subject: string) => `${from} · ${subject}`,
   impersonationOk: "OK",
   autoActFailed: "Diese Einstellung wurde nicht gespeichert. Sie ist unverändert.",

@@ -231,7 +231,7 @@
     "askApplySuggestions": "{count, plural, one {Apply # suggestion?} other {Apply # suggestions?}}",
     "askApplySuggestionsYes": "{count, plural, one {Apply # suggestion} other {Apply # suggestions}}",
     "bulkUnsubscribeConfirm": "{count, plural, one {Later mail goes too, with # unsubscribe request and no undo.} other {Later mail goes too, with # unsubscribe requests and no undo.}}",
-    "impersonationFiled": "{count, plural, one {1 letter that claimed to be a company went to Spam} other {# letters that claimed to be a company went to Spam}}",
+    "impersonationFiled": "{count, plural, one {1 letter in Spam poses as a company.} other {# letters in Spam pose as companies.}}",
     "impersonationHide": "Hide",
     "impersonationPutBack": "Put back",
     "impersonationPutBackAll": "Put back all {count}",

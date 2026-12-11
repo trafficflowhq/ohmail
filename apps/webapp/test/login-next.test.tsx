@@ -75,14 +75,14 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function mount(next: Continuation | null): Promise<void> {
+async function mount(next: Continuation | null, freshJoinSignIn = false): Promise<void> {
   const { SignInRoute: LoginScreen } = await import("../app/(product)/login/SignInRoute.js");
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(h(NextIntlClientProvider, {
-      locale: "en", messages, timeZone: "UTC", children: h(LoginScreen, { next }),
+      locale: "en", messages, timeZone: "UTC", children: h(LoginScreen, { next, freshJoinSignIn }),
     }));
   });
   for (let i = 0; i < 20; i += 1) await act(async () => { await Promise.resolve(); });
@@ -179,4 +179,19 @@ describe("the continuation stays off the form", () => {
     expect(host.textContent).toContain(messages.resume.expiredBody);
     expect(host.querySelector("#login-email")).not.toBeNull();
   });
+});
+
+it("asks for a new sign-in when setup requests one, even if the browser has a session", async () => {
+  const { default: LoginPage } = await import("../app/(product)/login/page.js");
+  const page = (await LoginPage({ searchParams: Promise.resolve({ next: "join", fresh: "1" }) })) as React.ReactElement<{
+    next: Continuation | null;
+    freshJoinSignIn: boolean;
+  }>;
+  expect(page.props.next).toBe("/join");
+
+  session = () => json({ ...FULL, user: { ...FULL.user, accountId: "existing-browser-account" } }, 200);
+  await mount(page.props.next, page.props.freshJoinSignIn);
+  expect(assigned).toEqual([]);
+  expect(routed).toEqual([]);
+  expect(host.querySelector('input[type="password"]')).not.toBeNull();
 });

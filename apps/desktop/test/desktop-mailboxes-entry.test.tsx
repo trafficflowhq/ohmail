@@ -15,6 +15,7 @@ import { en as messages } from "../../../test/support/web-catalogues.js";
 interface Handed {
   readonly features: Record<string, { readonly notice?: { readonly name: string } } | "none">;
   readonly wires: Record<string, unknown>;
+  readonly setup?: { resume: () => void } | "none";
 }
 /** The host contract's word for an answer a host does not have. */
 const NONE = "none";
@@ -34,6 +35,7 @@ vi.mock("../../webapp/app/shell/browser-mail", async () => {
 import type { EngineStatus } from "../src/bridge-fetch.js";
 import { CLOUD_URL } from "../src/doors.js";
 import { DesktopFrame, type DesktopFrameProps } from "../src/DesktopFrame.js";
+import * as native from "../src/native.js";
 import { linkSlot } from "../src/link-in.js";
 
 const named = <T,>(name: string) => ({ named: name }) as unknown as T;
@@ -79,5 +81,41 @@ describe("the desktop's Mailboxes entry", () => {
     expect(entry.notice?.name).toBe("useMailboxNotices");
     expect(host.wires.organizerNotice).not.toBe(NONE);
     expect(host.wires.gapLetters).not.toBe(NONE);
+  });
+});
+
+describe("returning to mailbox setup", () => {
+  it("opens the signed-in managed account's setup in the browser", async () => {
+    const open = vi.spyOn(native, "openWeb").mockResolvedValue(undefined);
+    try {
+      const host = await hostOf(props(managed));
+      if (host.setup && host.setup !== NONE) host.setup.resume();
+      expect(open.mock.calls).toEqual([["setup"]]);
+      expect(host.wires.firstRun).toBe(NONE);
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it("opens setup on the account's own server", async () => {
+    const invoke = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("__TAURI_INTERNALS__", { invoke, transformCallback: vi.fn() });
+    try {
+      const cloudUrl = "https://mail.example.invalid/api";
+      const ownServer = status({ mode: "cloud", flavor: "selfhost", cloudUrl });
+      const host = await hostOf(props(ownServer));
+      if (host.setup && host.setup !== NONE) host.setup.resume();
+      expect(invoke.mock.calls.map(([, payload]) => payload)).toContainEqual({
+        key: "server-setup", expectedServer: cloudUrl,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("leaves local and refused accounts on their current door", async () => {
+    expect((await hostOf(props(onItsOwn))).setup).toBe(NONE);
+    const refused = { ...props(managed), sessionRefused: true };
+    expect((await hostOf(refused)).setup).toBe(NONE);
   });
 });

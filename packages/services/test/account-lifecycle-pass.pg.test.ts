@@ -3,7 +3,7 @@
 import { describe, it, expect, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { accounts, users, mailboxes, closedSetValue, ClosedSetViolation, bindDb } from "@trafficflow/db";
+import { accounts, accountSettings, users, mailboxes, closedSetValue, ClosedSetViolation, bindDb } from "@trafficflow/db";
 import {
   accountLifecycleNotices, makeEntitlementsClient, makeOwnedDb, ACCESS_TTL_MS,
 } from "@trafficflow/db/cloud";
@@ -801,6 +801,22 @@ describe.skipIf(!PG_UP)("the connect reminder", () => {
     const m2 = fakeMail();
     await runAccountLifecyclePass(bindDb(db, { account: null }), { ...SEND, port, mail: m2.mail, now: () => new Date(NOW.getTime() + DAY) });
     expect(remindersTo(m2, email), "at most one per trial").toEqual([]);
+  });
+
+  it("keeps finished setup out of the reminder pass even when no mailbox was connected", async () => {
+    const done = await seedAccount();
+    const unfinished = await seedAccount();
+    await db.insert(accountSettings).values({ accountId: done.accountId, onboardingCompletedAt: NOW })
+      .onConflictDoUpdate({ target: accountSettings.accountId, set: { onboardingCompletedAt: NOW } });
+    const port = trialsPort(new Map([[done.accountId, STARTED], [unfinished.accountId, STARTED]]));
+    const mailer = fakeMail();
+    const result = await runAccountLifecyclePass(bindDb(db, { account: null }), {
+      ...SEND, port, mail: mailer.mail, now: () => NOW,
+    });
+    expect(result.sent.connect_reminder).toBe(1);
+    expect(remindersTo(mailer, unfinished.email)).toHaveLength(1);
+    expect(remindersTo(mailer, done.email)).toHaveLength(0);
+    expect(await reminderRows(done.accountId)).toHaveLength(0);
   });
 
   it("send reminds only trials begun at its cutoff or after: one a millisecond earlier never, on any pass", async () => {

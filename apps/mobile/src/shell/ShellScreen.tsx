@@ -241,6 +241,11 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
         const { flavor, origin } = session.profile;
         if (flavor !== "managed" && flavor !== "selfhost") return { refused: "notReady" };
         const base = flavor === "managed" ? WEB_APP_URL : origin;
+        if (request.do === "settingsPage" && request.pane === "setup") {
+          if (calendarOnly || accessLock() !== null) return { refused: "notReady" };
+          return Linking.openURL(new URL("/login?next=join&fresh=1", base).href)
+            .then(() => ({}), () => ({ refused: "notReady" as const }));
+        }
         const page = request.do === "deletePage"
           ? new URL("/account/delete", base)
           : new URL(request.pane === "calendar" ? `/mailbox#/cal/cal-setup?step=signin&way=${CALENDAR_WAYS[0]}` : `/mailbox#/settings/${request.pane}`, base);

@@ -231,7 +231,7 @@
     "askApplySuggestions": "{count, plural, one {# Vorschlag übernehmen?} other {# Vorschläge übernehmen?}}",
     "askApplySuggestionsYes": "{count, plural, one {# Vorschlag übernehmen} other {# Vorschläge übernehmen}}",
     "bulkUnsubscribeConfirm": "{count, plural, one {Spätere Mails gehen auch dorthin. Für die wartenden Absender wird # Abmeldeanfrage gesendet, die sich nicht rückgängig machen lässt.} other {Spätere Mails gehen auch dorthin. Für die wartenden Absender werden # Abmeldeanfragen gesendet, die sich nicht rückgängig machen lassen.}}",
-    "impersonationFiled": "{count, plural, one {1 Nachricht, die sich als Firma ausgab, ist in Spam} other {# Nachrichten, die sich als Firma ausgaben, sind in Spam}}",
+    "impersonationFiled": "{count, plural, one {1 Nachricht im Spam gibt sich als Firma aus.} other {# Nachrichten im Spam geben sich als Firmen aus.}}",
     "impersonationHide": "Ausblenden",
     "impersonationPutBack": "Zurücklegen",
     "impersonationPutBackAll": "Alle {count} zurücklegen",

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { ThrottleKeys } from "./auth/throttle-keys.js";
-import { and, asc, eq, exists, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { accounts, users, accountSettings, mailboxes } from "@trafficflow/db";
 import { accountLifecycleNotices } from "@trafficflow/db/cloud";
 import type { AccessLifecycle, AccessTrial, AccessVerdict, ReleaseOutcome } from "@trafficflow/db";
@@ -633,7 +633,7 @@ async function claimAndSend(
 }
 
 /**
- * THE CONNECT REMINDER for an account with no mailbox row, once per trial: keyed (account,
+ * THE CONNECT REMINDER for unfinished setup with no mailbox row, once per trial: keyed (account,
  * `connect_reminder`, the trial's start). Log-only unless the switch says `send`, and `send` reminds
  * only a trial begun at or after its cutoff: one begun before the switch-on is never claimed.
  */
@@ -643,6 +643,10 @@ async function remindToConnect(
 ): Promise<void> {
   if (sw.mode === "refused" || (sw.mode === "send" && !fromCutoff(anchor, sw.since))) return;
   if (await anyMailboxRow(db, accountId)) return;
+  const [finished] = await db.select({ accountId: accountSettings.accountId }).from(accountSettings)
+    .where(and(eq(accountSettings.accountId, accountId), isNotNull(accountSettings.onboardingCompletedAt)))
+    .limit(1);
+  if (finished) return;
   if (sw.mode === "log") {
     result.connectReminder.owed += 1;
     if (sw.since !== null && fromCutoff(anchor, sw.since)) {
