@@ -37,6 +37,7 @@ import {
   MutationRejectedError,
   isOwnOutbound,
   isProtectedMessage,
+  isSendSaveRefusal,
   pressVerdict,
   replySubject,
   intentOf,
@@ -51,6 +52,7 @@ import {
   type TriagePileEntry,
   type WaitingSend as AskingSend,
 } from "@ohmail/client-engine";
+import { readLetterBody } from "../reader/open-conversation.js";
 import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { draftOverCeiling, repairLegacyDraftHtml } from "@trafficflow/core/outbound-text";
 import { letterCap, type SendSurface } from "../write/file-rules.js";
@@ -185,7 +187,14 @@ import {
 import { sendLine } from "./send-line.js";
 import { useSendText } from "./mail-send-text.js";
 import type { MailboxFacts } from "../mail-state/mail-state.js";
-import { appendRich, EMPTY_RICH, hasEditedQuotedHistory, isRichEmpty, type RichValue } from "./rich-text.js";
+import {
+  appendRich,
+  EMPTY_RICH,
+  escapeAsParagraphs,
+  hasEditedQuotedHistory,
+  isRichEmpty,
+  type RichValue,
+} from "./rich-text.js";
 import { joinRecipients, splitRecipients } from "./recipient-lines.js";
 import { documentHidden } from "../session/document-hidden.js";
 import { RESTART_FLUSH_MS, holdFilesForRestart, holdForRestart } from "../doors/app-update.js";
@@ -351,14 +360,14 @@ function laneWordsAfterRow(
 export const SENT_CARD_MS = 2_400;
 
 /**
- * A send as it was pressed, for the thread to draw: its words as their editor held them (the signature is sealed
- * into what goes, not drawn here), who it goes to, and when it was pressed.
+ * A send as it was pressed, with the sealed body and its envelope.
  */
 export interface OutgoingPress {
   /** `Date.now()` at the press. */
   readonly at: number;
   readonly body: string;
   readonly html: string | null;
+  readonly history?: string;
   readonly subject: string | null;
   readonly to: readonly EmailAddress[];
   readonly cc: readonly EmailAddress[];
@@ -371,6 +380,29 @@ export interface OutgoingPress {
 export interface OutgoingSend extends OutgoingPress {
   readonly lane: string;
   readonly send: SendState;
+}
+
+/** Preview the automatic quote only when its full text and permitted audience are known. */
+function outgoingHistory(
+  engine: OhmailEngine,
+  mutation: MailSendMutation,
+  parent: EngineMessage,
+  to: readonly EmailAddress[],
+): string | undefined {
+  if (parent.sensitivity?.no_forward || hasEditedQuotedHistory(mutation.html)) return undefined;
+  if (!mutation.forwardOf) {
+    const visible = new Set(
+      [parent.from, ...parent.to, ...parent.cc].map((person) => person.address.toLowerCase()),
+    );
+    if (
+      ![...to, ...(mutation.cc ?? []), ...(mutation.bcc ?? [])].every((person) =>
+        visible.has(person.address.toLowerCase()),
+      )
+    )
+      return undefined;
+  }
+  const body = readLetterBody(engine, parent);
+  return body.state === "full" ? body.text.trim() || undefined : undefined;
 }
 
 /** A mail server's clock may run a little behind the device's. */
@@ -661,18 +693,22 @@ export function useShellCompose({
     });
   });
   const noteOutgoing = useStableCallback(
-    (lane: string, m: MailSendMutation, parent: EngineMessage | null, written: RichValue) => {
+    (lane: string, m: MailSendMutation, parent: EngineMessage | null) => {
       if (undoSendMs === undefined || m.sendAt) return;
       const timer = sentCards.current.get(lane);
       if (timer !== undefined) clearTimeout(timer);
       sentCards.current.delete(lane);
+      const to = m.to ?? (parent && m.inReplyTo !== null ? [parent.from] : []);
+      const original =
+        parent ?? (m.forwardOf ? engine.read().get<EngineMessage>("message", m.forwardOf) : null);
+      const history = original ? outgoingHistory(engine, m, original, to) : undefined;
       const press: OutgoingPress = {
-        // The words as their editor holds them: the message is drawn as it was written, line for line.
         at: Date.now(),
-        body: written.text,
-        html: written.html === "" ? null : written.html,
-        subject: m.subject ?? null,
-        to: m.to ?? (parent && m.inReplyTo !== null ? [parent.from] : []),
+        body: m.body,
+        html: m.html || (history ? escapeAsParagraphs(m.body) : null),
+        history,
+        subject: m.subject ?? (parent ? replySubject(parent.subject) : null),
+        to,
         cc: m.cc ?? [],
         mailboxId: m.mailboxId ?? parent?.mailboxId ?? null,
       };
@@ -2710,7 +2746,9 @@ export function useShellCompose({
    */
   const openNotSent = useStableCallback(
     (lane: string, left: RefusedRow | undefined, m?: MailSendMutation, live = false): boolean => {
-      const row = left === undefined ? undefined : drafts.find((d) => d.id === left.rowId);
+      const handedRow = handedPress.current.get(lane)?.row;
+      const rowId = left?.rowId ?? (lane === COMPOSE_SEND_KEY && handedRow === m?.draftId ? handedRow : null);
+      const row = rowId == null ? undefined : drafts.find((d) => d.id === rowId);
       const blocked = (): boolean => {
         if (row === undefined || !composerHoldsOther(row.id)) return false;
         toast(t("compose.notSentOpenBlocked"));
@@ -2870,7 +2908,7 @@ export function useShellCompose({
   const onSendOutcome = useStableCallback(
     (
       key: string,
-      _m: MailSendMutation,
+      m: MailSendMutation,
       accepted: boolean,
       phase?: SendPhase,
       detail?: OutcomeDetail,
@@ -2889,9 +2927,15 @@ export function useShellCompose({
       // door back (the report's Open, Drafts, Reply) opens the words in their editor with what happened over them.
       if (!accepted && detail?.shown === false) dropOutgoing(key);
       if (!accepted && phase === "failed") handBackLane(key);
-      // The row a refusal left is the lane's own: the Drafts door to it gets the press back too.
+      // The pressed draft can return the files even if the save refusal did not name a row.
       const owed = handedPress.current.get(key);
-      if (!accepted && owed !== undefined && leftRow !== undefined) owed.row = leftRow.rowId;
+      if (!accepted && owed !== undefined) {
+        const saveRefused = isSendSaveRefusal(detail?.ended?.code);
+        const row =
+          leftRow?.rowId ??
+          (key === COMPOSE_SEND_KEY && owed.m === m && saveRefused ? (m.draftId ?? null) : null);
+        if (row !== null) owed.row = row;
+      }
       // Withdrawn before the wire (a Cancel answered late, or pressed in another window): the words are a
       // draft again, in the row the send named or made, which its ending names.
       if (!accepted && phase === "idle") {
@@ -3472,7 +3516,7 @@ export function useShellCompose({
         replyAutosave.sending(fwdLane);
         handedPress.current.delete(fwdLane);
         pressRows.current.set(fwdLane, atPress);
-        noteOutgoing(fwdLane, fwdPressed, parent, replyBody);
+        noteOutgoing(fwdLane, fwdPressed, parent);
       } else unsealFwd();
       return;
     }
@@ -3565,7 +3609,7 @@ export function useShellCompose({
       replyAutosave.sending(messageId);
       handedPress.current.delete(messageId);
       pressRows.current.set(messageId, atPress);
-      noteOutgoing(messageId, replyPressed, parent ?? null, replyBody);
+      noteOutgoing(messageId, replyPressed, parent ?? null);
     } else {
       // Refused at the door: nothing was sent, and the lane's waiting create is still its row.
       unseal();
@@ -4163,9 +4207,10 @@ export function useShellCompose({
       const owedFiles = [...handedPress.current].find(([, p]) => p.row === d.id);
       if (owedFiles !== undefined) handedPress.current.delete(owedFiles[0]);
       const live = d.status === "draft" && autosave.rowNow() === d.id ? composeRef.current : undefined;
+      const storedFiles = parked ? undefined : engine.recoveredDraftFiles?.(d.id);
       const files = parked
         ? []
-        : (owedFiles?.[1].m.attachments ?? pressed ?? live?.attachments ?? undoFiles ?? []);
+        : (owedFiles?.[1].m.attachments ?? pressed ?? live?.attachments ?? undoFiles ?? storedFiles ?? []);
       // `formatRecipientChips`, never a bare join: the seeded string must end in a separator
       // or the LAST stored recipient reopens as raw text in the input — no ×, typing appends
       // to the address — while the others are chips.
@@ -4266,7 +4311,12 @@ export function useShellCompose({
         if (recovered === null && d.contentRevision) {
           composeBaseline.current = { id: d.id, revision: d.contentRevision, sig: holdsSig(seeded) };
         }
-        setCompose(recovered?.fields ?? seeded);
+        const fields = recovered?.fields ?? seeded;
+        setCompose(
+          recovered !== null && storedFiles?.length && !fields.attachments?.length
+            ? { ...fields, attachments: storedFiles, missingAttachmentNames: seeded.missingAttachmentNames }
+            : fields,
+        );
         /**
          * A DIFFERENT MESSAGE, SO A DIFFERENT COMPOSE SESSION. The id is what parks an unresolved send (`compose.ts`),
          * and leaving it in place made one session span every draft this surface opened: a send of the FIRST one that
@@ -4868,6 +4918,16 @@ export function useShellCompose({
       if (missing.length !== input.missingAttachmentNames.length)
         next = { ...next, missingAttachmentNames: missing };
     }
+    const draftId = autosave.rowNow();
+    if (
+      draftId !== null &&
+      next.attachments !== prev.attachments &&
+      engine.recoveredDraftFiles?.(draftId) !== undefined
+    ) {
+      void engine.updateRecoveredDraftFiles(draftId, next.attachments ?? []).catch(() => {
+        /* storage reports refusal */
+      });
+    }
     setCompose(next);
     writeComposeDraft(next, scope);
     if (
@@ -5048,7 +5108,7 @@ export function useShellCompose({
     };
     const composePressed = withWhen(withSignature(pressed, sigText, sigHtml));
     if (mailSend.send(composePressed, pressOpts)) {
-      noteOutgoing(COMPOSE_SEND_KEY, composePressed, null, { text: compose.body, html: compose.html ?? "" });
+      noteOutgoing(COMPOSE_SEND_KEY, composePressed, null);
       lastComposePress.current = pressed;
       autosave.sending(firstSave?.key);
       handedPress.current.delete(COMPOSE_SEND_KEY);

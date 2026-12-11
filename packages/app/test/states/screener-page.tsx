@@ -830,7 +830,10 @@ const model = {
                 ? "failed"
                 : null,
           putBack: nothing,
-          markSeen: nothing,
+          lineCount: state === "claimed-list" ? 0 : 2,
+          present: nothing,
+          hold: nothing,
+          leave: nothing,
         }
       : null,
   unscreened: null,

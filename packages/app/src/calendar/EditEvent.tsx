@@ -22,7 +22,7 @@ import { DraftTimeNotice } from "./DraftTimeNotice.js";
 import { draftWhen, eventWhen } from "./event-words.js";
 import { EditQuestions } from "./EditQuestions.js";
 import type { EditableEvent } from "./editable-event.js";
-import { moveChooser, type CalendarChooser, type EventCalendarMove } from "./DraftCalendarMenu.js";
+import { useMoveChooser, type CalendarChooser, type EventCalendarMove } from "./DraftCalendarMenu.js";
 import type { CalendarEventFace } from "./faces.js";
 import { useEditDraft, type EditRecovery } from "./kept-event-edit.js";
 
@@ -88,8 +88,10 @@ export function EditEvent({
   const duplicate = useOpenNewDraft(port);
   const saving = useEditLeave(port, snapshot, allowed, patch, face.ref.occurrence, edit);
   const { busy, conflict, clear, discard, question, scopeAsked, submit } = saving;
+  const { chooser, saveMove } = useMoveChooser(move, calendar, dirty, t);
   const blocked = busy || scopeAsked || question !== null || move.blocked;
-  const ready = !blocked && !conflict && patch !== null && Object.keys(patch).length > 0;
+  const ready = !blocked && !conflict && (!!saveMove || (patch !== null && Object.keys(patch).length > 0));
+  const save = saveMove ?? submit;
   const cancelEdit = () => {
     if (blocked) return;
     edit.onLeave();
@@ -130,11 +132,11 @@ export function EditEvent({
           readOnly: blocked,
         }}
         close={{ label: t("closeEvent"), onPress: () => commands.event(null) }}
-        onKeyDown={(event) => editorKeys(event, ready, cancelEdit, submit)}
+        onKeyDown={(event) => editorKeys(event, ready, cancelEdit, save)}
         editor={
           <EditorContents
-            chooser={moveChooser(move, dirty, t)}
             {...{
+              chooser,
               draft,
               today,
               calendar,
@@ -148,6 +150,7 @@ export function EditEvent({
               when,
               blocked,
               saving,
+              save,
               allowed,
               ordinaryOnly,
             }}
@@ -179,6 +182,7 @@ function EditorContents({
   when,
   blocked,
   saving,
+  save,
   shown,
   allowed,
   ordinaryOnly,
@@ -194,6 +198,7 @@ function EditorContents({
   ready: boolean;
   blocked: boolean;
   saving: ReturnType<typeof useEditLeave>;
+  save: () => void;
   shown: CalendarEventRecord;
   allowed: Props["allowed"];
   ordinaryOnly: boolean;
@@ -203,7 +208,7 @@ function EditorContents({
 }) {
   const t = useText("calendar");
   const provider = connection?.provider;
-  const { failure, conflict, busy, mine, discard, submit } = saving;
+  const { failure, conflict, busy, mine, discard } = saving;
   const { host } = useFrame();
   const locale = useLocale();
   const current = conflict ? allowed() : null;
@@ -221,7 +226,7 @@ function EditorContents({
           repeatShapes={connection?.repeatShapes}
           placeSource={original.id}
           cancel={{ label: t("edit.cancel"), onPress: cancelEdit }}
-          submit={{ label: t("edit.save"), keyHint: "↵", disabled: !ready, onPress: submit }}
+          submit={{ label: t("edit.save"), keyHint: "↵", disabled: !ready, onPress: save }}
           fixedTime={timeEditable ? undefined : when}
           timeZone={zone}
           edit={{

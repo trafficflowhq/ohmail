@@ -61,13 +61,15 @@ describe("ImapAdapter.send (GreenMail SMTP + \\Sent append)", () => {
     await adapter.ensureFolders(FIXTURE_DOOR);
     const id = "<caller-copy@trafficflow.test>";
     let released = 0;
+    let prepared: Buffer | undefined;
     const res = await adapter.send(
       { from: cfg.auth.user, to: cfg.auth.user, subject: "the copy is ours", text: "body", messageId: id },
-      { copy: "caller", beforeRelease: async () => { released += 1; } },
+      { copy: "caller", prepareSentCopy: true, beforeRelease: async (raw) => { released += 1; prepared = raw; } },
     );
     expect({ released, locator: res.sentLocator }).toEqual({ released: 1, locator: null });
     const raw = (res as { unfiledCopy?: Buffer }).unfiledCopy!;
     expect(raw.toString()).toContain("the copy is ours");
+    expect(prepared?.equals(raw)).toBe(true);
     expect(await copiesInSent(cfg, id, "Sent"), "the send itself filed nothing").toBe(0);
 
     const first = await adapter.fileSentCopy(raw, id);

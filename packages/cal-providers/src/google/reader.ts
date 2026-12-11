@@ -12,7 +12,7 @@ import { CURSOR_MAX_CHARS, MAX_CALENDAR_NAME_CHARS, MAX_COLOR_CHARS, MAX_MASTERS
 import { addressOf, bearerOf, isRecord, jsonOf, MAX_PROVIDER_ID_CHARS, pathSegment, refuse, type Json, type Left, type Refused } from "../json-answers.js";
 import type { Answer, CalendarInfo, CalendarReader, ChangeItem, ChangePage, Connection } from "../port.js";
 import { retryAfterMs, type AdapterDeps, type Authorization } from "../request/index.js";
-import { convertEvent, remindersOf } from "./convert.js";
+import { convertEvent, googleDefaultReminders } from "./convert.js";
 import { GOOGLE_API_HOST, GOOGLE_CALENDAR_BASE } from "./hosts.js";
 
 /**
@@ -172,7 +172,7 @@ export function makeReader(deps: AdapterDeps): CalendarReader {
       /** The UID of each series met, by Google's id of it: from the page itself, or asked for once. `null`: the series is gone. */
       const uidOf = new Map<string, string | null>();
       // The reminders of an event that keeps the calendar's own are the defaults the list names beside it.
-      const defaults = Array.isArray(defaultReminders) ? remindersOf(defaultReminders) : undefined;
+      const defaults = googleDefaultReminders(defaultReminders);
       // An event that names no zone of its own is in the calendar's, as the list names it.
       const calendarZone = text(timeZone, MAX_ZONE_NAME_CHARS) ?? undefined;
       const converted = records.map((record) => convertEvent(record, deps.zones, now, defaults, calendarZone));

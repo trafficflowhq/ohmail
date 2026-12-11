@@ -74,7 +74,10 @@ describe("the card being read carries the message's verbs", () => {
       await press(card, "the first News card");
       const bar = shell.el.querySelector<HTMLElement>('.fr-reading [role="toolbar"][aria-label="Actions"]');
       expect(bar, "the selected card's actions").not.toBeNull();
-      const later = within(bar!).getByRole("button", { name: "Later" });
+      const filing = within(bar!).getByRole("button", { name: "Later, Park, Resurface" });
+      await press(filing, "open the selected card's filing menu");
+      const menu = within(document.body).getByRole("menu", { name: "Later" });
+      const later = within(menu).getByRole("menuitemradio", { name: "Later" });
       await press(later, "Later on the selected card");
       const writes = () => shell.sent.filter(m => m.kind === "triage_set");
       await waitFor(() => writes().length > 0, "the letter's Later command reaches the engine");

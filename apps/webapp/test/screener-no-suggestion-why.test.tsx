@@ -5,6 +5,7 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 import * as screener from "@ohmail/app/screener";
 import { NONE } from "@ohmail/app/host";
+import { PairedScreenerSettings } from "@ohmail/app/settings/browser";
 import { noSuggestionReason } from "@ohmail/app-logic/screener/no-suggestion";
 import { within } from "@testing-library/react";
 import { TextProvider, useText } from "@ohmail/app/text";
@@ -75,12 +76,15 @@ afterEach(async () => {
 
 async function mountView(
   mail: EngineMessage[],
-  opts: { optedIn?: boolean; subscriptionPane?: boolean; storedSuggestions?: () => Promise<Response>; chooseSender?: boolean } = {},
+  opts: {
+    optedIn?: boolean; subscriptionPane?: boolean; storedSuggestions?: () => Promise<Response>; chooseSender?: boolean;
+    saveAutomatic?: (body: unknown) => void; pairedSettings?: boolean;
+  } = {},
 ): Promise<void> {
   const Above = screener.ScreenerAbove;
   vi.spyOn(screener, "ScreenerAbove").mockImplementation((props) => {
     model = props;
-    return <Above {...props} />;
+    return <><Above {...props} />{opts.pairedSettings ? <PairedScreenerSettings /> : null}</>;
   });
   scriptSync(() => {
     const creates: SyncResponse["changes"]["creates"] = mail.map((entity, index) => ({
@@ -92,6 +96,7 @@ async function mountView(
     } satisfies SyncResponse);
   });
   const fixture = globalThis.fetch;
+  let optedIn = opts.optedIn === true;
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input), window.location.origin);
     const path = url.pathname.replace(/^\/api/, "");
@@ -108,7 +113,13 @@ async function mountView(
     }
     if (method === "GET" && path === "/consent") {
       const base = await (await fixture(input, init)).json();
-      return json({ ...base, autoSuggestAt: opts.optedIn ? ISO : null });
+      return json({ ...base, autoSuggestAt: optedIn ? ISO : null });
+    }
+    if (method === "PATCH" && path === "/consent/settings" && opts.saveAutomatic) {
+      const body = JSON.parse(String(init?.body));
+      opts.saveAutomatic(body);
+      optedIn = body.autoSuggest === true;
+      return json({ autoSuggestAt: optedIn ? ISO : null });
     }
     if (method === "POST" && path === "/screener/suggest") {
       const body = JSON.parse(String(init?.body)) as { senders: string[]; dryRun?: boolean };
@@ -170,10 +181,35 @@ const MANY = Array.from({ length: 12 }, (_, i) => msg(`m${i}`, `s${i}@ex.example
 
 describe("why a waiting sender has no suggestion", () => {
   it("PENDING — nobody has asked, and that is the one state that may say 'yet'", async () => {
-    await mountView(MANY);
+    const save = vi.fn();
+    await mountView(MANY, { saveAutomatic: save, pairedSettings: true });
+    const automaticSetting = () => within(host!).getByRole("switch", { name: copy.suggest.autoTitle });
+    expect(automaticSetting()).toHaveProperty("disabled", true);
     expect(why()).toBe("pending");
     expect(text()).not.toContain("No suggestion yet for this sender");
     expect(within(host!).getByRole("button", { name: "Choose where this sender's mail goes" }).textContent).toBe("a place");
+
+    await press("Turn on automatic AI suggestions");
+    expect(save).not.toHaveBeenCalled();
+    expect(purchases).toBe(0);
+
+    await press("Get a quote");
+    expect(save).not.toHaveBeenCalled();
+    expect(purchases).toBe(0);
+
+    await press("Turn on");
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ autoSuggest: true });
+    expect(within(host!).queryByRole("button", { name: "Turn on automatic AI suggestions" })).toBeNull();
+
+    const toggle = automaticSetting();
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    await act(async () => { toggle.click(); });
+    await tick(50);
+    expect(save.mock.calls).toEqual([[{ autoSuggest: true }], [{ autoSuggest: false }]]);
+    expect(automaticSetting().getAttribute("aria-checked")).toBe("false");
+    expect(automaticSetting()).toHaveProperty("disabled", true);
+    expect(within(host!).getByRole("button", { name: "Turn on automatic AI suggestions" })).toBeTruthy();
   });
 
   it("shows the ordinary pending state for sign-in mail", async () => {

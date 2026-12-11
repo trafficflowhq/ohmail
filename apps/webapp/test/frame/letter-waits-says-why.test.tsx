@@ -81,7 +81,7 @@ describe("a letter whose send waits, and a new letter asked for", () => {
       [...document.querySelectorAll("h1, h2, h3")].map((h) => (h.textContent ?? "").trim()),
       "the waiting letter left the screen",
     ).toContain("Plans typed");
-    expect(document.querySelector(`[role="textbox"][aria-label="${en.write.out.text}"]`)?.textContent).toContain("Shall we meet?");
+    expect(document.querySelector("[data-outgoing] [data-read-body]")?.textContent).toContain("Shall we meet?");
     expect(said(), "the letter does not say why no new letter opened").toContain(en.compose.waitingNotSaved);
     expect(said().indexOf(en.compose.waitingNotSaved), "the wait sentence stands before the send line's words").toBeLessThan(
       said().findIndex((line) => line.includes(en.compose.statusQueued ?? "\u0000")) === -1

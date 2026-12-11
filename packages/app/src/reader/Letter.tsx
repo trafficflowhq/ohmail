@@ -4,14 +4,7 @@
  */
 import type { EngineMessage, MessageBody } from "@ohmail/wire";
 import { useLayoutEffect, useRef, useState } from "react";
-import {
-  LetterHistory,
-  LetterViews,
-  Message,
-  MessageHead,
-  type MessageClip,
-  TextNotKept,
-} from "@ohmail/ui/mail";
+import { LetterHistory, LetterViews, Message, MessageHead, TextNotKept } from "@ohmail/ui/mail";
 import {
   emptiedForSpace,
   letterPictures,
@@ -30,12 +23,11 @@ import { useMailboxStatus } from "../frame/room.js";
 import { NONE } from "../host/index.js";
 import { useText } from "../text/index.js";
 import { BodyLoadStatus } from "./BodyLoadStatus.js";
-import type { ContactOf } from "./contact/Contact.js";
 import { LetterFiles } from "./files/Files.js";
 import { inlineArtBody } from "./InlineArtBody.js";
 import { useLetterHeadPresentation, type LetterHeadProps } from "./LetterHead.js";
 import { useParts } from "./parts.js";
-import type { LetterControl, LetterNotice } from "./ports.js";
+import type { LetterControl, LetterNotice, LetterViewProps, PendingSend } from "./ports.js";
 
 /** A load the mail server refused: its own sentence. */
 const REFUSED = {
@@ -54,41 +46,13 @@ const KEPT = {
   withheldTooLarge: "tooLarge",
 } as const;
 
-export interface LetterViewProps {
-  readonly message: EngineMessage;
-  readonly onBodyLayout?: () => void;
-  readonly offMirrorBody?: MessageBody;
-  readonly retryBody?: () => void;
-  readonly clip?: MessageClip;
-  readonly streamCard?: "open";
-  readonly markUnread?: LetterHeadProps["markUnread"];
-  readonly showSubject?: boolean;
-  readonly compactSubject?: boolean;
-  /** A heading inside the latest sheet when the conversation heading can scroll out of view. */
-  readonly subject?: string;
-  /** The addressed letter, whose text ends the route’s opening measurement. */
-  readonly opened: boolean;
-  readonly current?: boolean;
-  readonly previewSelection?: string;
-  /** Unread as the column presents it. */
-  readonly unread: boolean;
-  /** `tint`: the sheet is washed and a hidden word says unread; `dot`: the head's dot. */
-  readonly look: "tint" | "dot";
-  /** Read, not only peeked at: its embedded pictures may be asked for. */
-  readonly reading: boolean;
-  /** The row is the presented mirror's; false: the hold is unknown and no picture loads by itself. */
-  readonly presented: boolean;
-  /** The head is narrow: its stamp prints the day and the month, the full form on a press. */
-  readonly narrow?: boolean;
-  readonly onPerson: (person: ContactOf) => void;
-  /** The name whose card stands open (its `slot`), or null. */
-  readonly card?: string | null;
-}
-
 export function Letter({
   message,
+  pendingSend,
+  detailsState,
   onBodyLayout,
   offMirrorBody,
+  previewBody,
   retryBody,
   showSubject,
   compactSubject,
@@ -108,60 +72,54 @@ export function Letter({
   card,
 }: LetterViewProps) {
   const [t, messageText] = [useText("reader"), useText("message")];
-  const content = useLetterContent({ message, offMirrorBody, opened, look, unread, reading, presented }, t);
-  const {
-    parts,
-    body,
-    refillExpired,
-    live,
-    notice,
-    tinted,
-    textFirst,
-    copy,
-    views,
-    history,
-    invitation,
-    Body,
-    renderedText,
-    loaded,
-    loadedRemote,
-    scheme,
-    setNotice,
-    setControls,
-  } = content;
-  const text = inlineArtBody(renderedText, message.art) ?? (
+  const content = useLetterContent(
+    { message, pendingSend, offMirrorBody, previewBody, opened, look, unread, reading, presented },
+    t,
+  );
+  const { parts, body, views, history, invitation, Body, loaded, loadedRemote, copy } = content;
+  const text = inlineArtBody(content.renderedText, message.art) ?? (
     <Body
       {...letterPictures(message, loadedRemote, parts.pictures, parts.files, reading, presented, current)}
       onBodyLayout={onBodyLayout}
       messageId={message.id}
-      text={renderedText}
+      text={content.renderedText}
       html={loaded ? loaded.html : body.html}
       subject={message.subject}
-      scheme={scheme}
-      owner={content.owner}
-      onNotice={setNotice}
-      onControls={setControls}
+      scheme={content.scheme}
+      owner={pendingSend ? null : content.owner}
+      onNotice={content.setNotice}
+      onControls={content.setControls}
     />
   );
-  const textState = (
-    <TextState message={message} body={body} live={live} retry={retryBody} refillExpired={refillExpired} />
+  const textState = !pendingSend && (
+    <TextState
+      message={message}
+      body={body}
+      live={content.live}
+      retry={retryBody}
+      refillExpired={content.refillExpired}
+    />
   );
-  const files = (
+  const files = !pendingSend ? (
     <LetterFiles
       messageId={message.id}
       selection={previewSelection}
       parts={parts}
       omit={parts.invitationFile?.(message)}
     />
-  );
+  ) : undefined;
   return (
     <div
-      className="rd-letter"
-      data-conv-id={message.id}
+      className={pendingSend ? "rd-letter write-out" : "rd-letter"}
+      ref={pendingSend?.card}
+      data-outgoing={pendingSend?.phase}
+      data-lane={pendingSend?.lane}
+      data-conv-id={pendingSend ? undefined : message.id}
       aria-current={current ? "true" : undefined}
       data-unseen={message.unread ? "" : undefined}
       data-body-ready={letterReady(message, body) ? "" : undefined}
     >
+      {sendAnnouncement(pendingSend)}
       {look === "tint" && unread ? <span className="oh-vh">{messageText("rowUnread")}</span> : null}
       <Message
         readerCard
@@ -172,8 +130,11 @@ export function Letter({
         head={
           <LetterHead
             message={message}
+            detailsState={detailsState}
+            pending={!!pendingSend}
+            sendControls={pendingSend?.controls}
             unread={look === "dot" && unread}
-            notice={notice}
+            notice={content.notice}
             pictures={views.find((control) => control.id === "pictures")}
             copy={copy}
             narrow={narrow ?? false}
@@ -183,7 +144,7 @@ export function Letter({
             card={card ?? null}
           />
         }
-        unread={tinted}
+        unread={content.tinted}
         lead={
           views.length ? (
             <LetterViews
@@ -192,28 +153,45 @@ export function Letter({
             />
           ) : undefined
         }
-        after={invitation || history ? <LetterAfter invitation={invitation} history={history} /> : undefined}
+        after={letterAfter(invitation, history, pendingSend)}
         files={files}
       >
         {invitation && <div className="rd-invitation-compact-slot" ref={content.invitationSlot} />}
-        <div data-read-body="">
-          {textFirst ? null : textState}
+        <div data-read-body="" {...outgoingText(pendingSend)}>
+          {content.textFirst ? null : textState}
           {text}
-          {textFirst ? textState : null}
+          {content.textFirst ? textState : null}
         </div>
       </Message>
     </div>
   );
 }
 
-function LetterAfter({
-  invitation,
-  history,
-}: Pick<ReturnType<typeof useLetterContent>, "invitation" | "history">) {
+function outgoingText(pending?: PendingSend) {
+  return pending ? { "data-outgoing-text": "", role: "group", "aria-label": pending.bodyLabel } : undefined;
+}
+
+function sendAnnouncement(pending?: PendingSend) {
+  if (!pending) return undefined;
+  return (
+    <span role="status" className="oh-vh">
+      {pending.announcement}
+    </span>
+  );
+}
+
+function letterAfter(
+  invitation: ReturnType<typeof useLetterContent>["invitation"],
+  history: LetterControl | undefined,
+  pending?: PendingSend,
+) {
+  if (!invitation && !history && !pending?.history && !pending?.status) return undefined;
   return (
     <>
       {invitation && <div className="rd-invitation">{invitation}</div>}
       {history && <LetterHistory label={history.label} open={history.expanded} onPress={history.onPress} />}
+      {pending?.history}
+      {pending?.status}
     </>
   );
 }
@@ -221,7 +199,9 @@ function LetterAfter({
 function useLetterContent(
   {
     message,
+    pendingSend,
     offMirrorBody,
+    previewBody,
     opened,
     look,
     unread,
@@ -229,7 +209,15 @@ function useLetterContent(
     presented,
   }: Pick<
     LetterViewProps,
-    "message" | "offMirrorBody" | "opened" | "look" | "unread" | "reading" | "presented"
+    | "message"
+    | "pendingSend"
+    | "offMirrorBody"
+    | "previewBody"
+    | "opened"
+    | "look"
+    | "unread"
+    | "reading"
+    | "presented"
   >,
   t: ReturnType<typeof useText>,
 ) {
@@ -237,7 +225,9 @@ function useLetterContent(
   const { host } = useFrame();
   const scheme = useSignal(host.device.appearance).scheme;
   const mirrorBody = useLetterBody(message);
-  const body = offMirrorBody ?? mirrorBody;
+  const fetched = offMirrorBody ?? mirrorBody;
+  const body =
+    previewBody && (fetched.state === "snippet" || fetched.state === "loading") ? previewBody : fetched;
   const refillExpired = useJunkRefill(message, body);
   /* THE OPEN'S MEASURE ENDS HERE, in the commit that put the opened letter's text in the document: never on a text
      still owed (its snippet, its loading), which would report the wait as over. Held as on screen until it leaves. */
@@ -257,11 +247,11 @@ function useLetterContent(
   /* What is said of the text stands under it where the text is kept elsewhere, and while it is on its way: what is
      kept of it then stands first, quieter, over the one line that says so. */
   const textFirst = kept || body.state === "snippet" || body.state === "loading";
-  const copy = parts.sentCopy === NONE ? null : parts.sentCopy(message.id);
+  const copy = !pendingSend && parts.sentCopy !== NONE ? parts.sentCopy(message.id) : null;
   const views = controls.filter((c) => c.id !== "history");
   const history = controls.find((c) => c.id === "history");
   const Body = parts.body;
-  const Invitation = parts.invitation;
+  const Invitation = pendingSend ? NONE : parts.invitation;
   const invitationSlot = useRef<HTMLDivElement>(null);
   const renderedText = loaded ? loaded.text : body.text;
   /* What the shell says of the letter's invitation stands below and outside its text. */

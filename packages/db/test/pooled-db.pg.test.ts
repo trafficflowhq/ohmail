@@ -58,6 +58,30 @@ describe.skipIf(!AVAILABLE)("makePooledDb — serverless pooled Db", () => {
   });
 });
 
+describe.skipIf(!AVAILABLE)("a read with its own deadline", () => {
+  afterAll(async () => { await closePooledDbs(); });
+
+  it("releases a direct Postgres backend before its long statement finishes", async () => {
+    const url = new globalThis.URL(URL);
+    url.searchParams.set("application_name", "read-deadline-probe");
+    const db = makePooledDb(url.toString(), { max: 1 });
+    await db.execute(raw`select 1`);
+
+    const flight = readFlightOf(db, { deadline: Date.now() + 350 })!;
+    await expect(flight.execute(raw`select pg_sleep(4)`)).rejects.toMatchObject({ name: "ReadDeadlineError" });
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const recovery = db.execute(raw`select 7 as recovered`);
+    try {
+      const stillBusy = new Promise<string>((resolve) => { timer = setTimeout(() => resolve("backend still busy"), 1_500); });
+      expect(await Promise.race([recovery, stillBusy])).toMatchObject([{ recovered: 7 }]);
+    } finally {
+      clearTimeout(timer);
+      await recovery;
+    }
+  }, 20_000);
+});
+
 /**
  * ── THE GATEWAY-TIMEOUT FAMILY, AND WHY A COMMENT WAS NOT A CEILING ───────────────────────────
  *
@@ -373,6 +397,27 @@ describe.skipIf(!AVAILABLE)("a head the pooler holds", () => {
       const out = flight.transaction((tx) => (tx as Tx).execute(raw`select ${2}::int`)).then(() => null, (e: unknown) => e);
       setTimeout(() => pooler.refuse(...CHECKOUT_REFUSED), 300);
       expect(isDbAcquireTimeout(await out)).toBe(true);
+    } finally { pooler.close(); }
+  }, 30_000);
+
+  it("ends a read at its deadline while the pooler still holds the backend and recovers the pool", async () => {
+    const { pooler, db } = await scene(5_000);
+    try {
+      const bound = view(db);
+      await bound.execute(raw`select 1`);
+      pooler.hold();
+      const flight = readFlightOf(bound, { deadline: Date.now() + 150 })!;
+      const read = flight.execute(raw`select 2`).then(() => "read", (err: Error) => err.name);
+      let watchdog: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const stillWaiting = new Promise<string>((resolve) => { watchdog = setTimeout(() => resolve("pending"), 1_000); });
+        expect(await Promise.race([read, stillWaiting])).toBe("ReadDeadlineError");
+      } finally {
+        clearTimeout(watchdog);
+        pooler.release();
+        await read;
+      }
+      await expect(bound.execute(raw`select 3`)).resolves.toMatchObject([{ "?column?": 3 }]);
     } finally { pooler.close(); }
   }, 30_000);
 

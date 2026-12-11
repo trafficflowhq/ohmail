@@ -43,7 +43,7 @@ const TEXT_PER_STATEMENT = 8 * 1024 * 1024;
 /** The most message ids one parent read names. */
 const IDS_PER_STATEMENT = 5_000;
 
-/** How many letters, from the first, fit under the cap: `reserveBodyBytes`' test, before adding. */
+/** How much of a rolling-window run fits before the counter first reaches the cap. */
 export function fittingUnderCap(start: number, bytes: ReadonlyArray<number | null>, cap: number | null): number {
   if (cap === null) return bytes.length;
   let used = start;
@@ -109,16 +109,18 @@ export async function persistNewRun(
   if (bytes.some((b) => b !== null)) {
     const held = await lockStorageCounter(db, d, accountId);
     const total = bytes.reduce<number>((sum, b) => sum + (b ?? 0), 0);
-    if (capBytes === null || fittingUnderCap(held.bytes, bytes, capBytes) === bytes.length) {
+    if (capBytes === null || (ctx.preserveStoredBodies
+      ? held.bytes + total <= capBytes
+      : fittingUnderCap(held.bytes, bytes, capBytes) === bytes.length)) {
       await db.update(accountStorage)
         .set({ bytes: sql`${accountStorage.bytes} + ${total}`, updatedAt: d.now() })
         .where(eq(accountStorage.accountId, accountId));
     } else {
-      const page = await oldestStoredBodies(db, d, accountId, EVICT_INLINE_MAX_BODIES * members.length);
+      const page = ctx.preserveStoredBodies ? [] : await oldestStoredBodies(db, d, accountId, EVICT_INLINE_MAX_BODIES * members.length);
       const replay = replayReserveEvicting(held, capBytes, members.map((m, i) => ({
         messageId: messageIds[i]!, bytes: bytes[i]!, at: inserted[i]!.at, atMicros: inserted[i]!.atMicros,
         holdsContent: writes[i]!.body.text.length > 0 || writes[i]!.body.html !== null,
-      })), page);
+      })), page, ctx.preserveStoredBodies);
       holds = replay.holds;
       if (replay.emptied.length > 0) {
         await db.update(messageBodies).set({ text: "", html: null, withheldReason: "storage_cap" })
@@ -127,6 +129,7 @@ export async function persistNewRun(
       await db.update(accountStorage).set({
         bytes: replay.counter.bytes, huskedForSpace: replay.counter.huskedForSpace,
         withheldOnArrival: replay.counter.withheldOnArrival, keptFrom: replay.counter.keptFrom,
+        ...(ctx.preserveStoredBodies && replay.counter.huskedForSpace > held.huskedForSpace ? { blockedAtCap: capBytes } : {}),
         ...(replay.trimmed ? { firstHuskedAt: sql`coalesce(${accountStorage.firstHuskedAt}, ${d.now()})`, lastHuskedAt: d.now() } : {}),
         updatedAt: d.now(),
       }).where(eq(accountStorage.accountId, accountId));

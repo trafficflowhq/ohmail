@@ -30,6 +30,7 @@ const copy: Record<string, string> = messages.mailboxes;
 const microsoft = "/api/mailboxes/oauth/microsoft";
 const authorize = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?x=1";
 let mockApprovalFailure: boolean;
+let mockApprovalGate: Promise<void> | undefined;
 const approvalUrl = "https://login.microsoftonline.com/organizations/adminconsent?client_id=fixture-app";
 const startRefusal = "Connecting a Microsoft mailbox is not available on this deployment yet.";
 
@@ -57,6 +58,7 @@ beforeAll(warmCloudShell);
 
 beforeEach(() => {
   mockApprovalFailure = false;
+  mockApprovalGate = undefined;
   mockStartCalls = [];
   mockCompleteCalls = [];
   mockStartRefused = false;
@@ -134,6 +136,7 @@ async function mount(items: MailboxDTO[], search = "", isolated = false): Promis
         await availability;
       }
       const approval = new URL(String(input), window.location.origin).searchParams.has("approval");
+      if (approval && mockApprovalGate) await mockApprovalGate;
       if (approval && mockApprovalFailure) return new Response(null, { status: 503 });
       return Response.json({
         available: mockAvailable,
@@ -455,15 +458,31 @@ describe("coming back from Microsoft", () => {
   it("an ADMIN-CONSENT refusal asks for one approval and offers the link to copy", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     const clipboard = Object.getOwnPropertyDescriptor(window.navigator, "clipboard");
+    const lookup = Promise.withResolvers<void>();
+    mockApprovalGate = lookup.promise;
     Object.defineProperty(window.navigator, "clipboard", { configurable: true, value: { writeText } });
     try {
       const el = await mount([], "?oauth=error&reason=admin_consent_required");
       expect(mockCompleteCalls).toHaveLength(0);
-      expect(pane(el).getByRole("alert").textContent).toBe("Your organisation’s administrator needs to approve ohmail once.");
-      expect(pane(el).getByText("Your administrator opens this link once and approves ohmail for the organisation.")).toBeTruthy();
-      await click(pane(el).getByRole("button", { name: "Copy" }));
+      const mailboxes = pane(el);
+      expect(mailboxes.getByRole("alert").textContent).toBe("Your organisation’s administrator needs to approve ohmail once.");
+      expect(mailboxes.getByRole("link", { name: "Contact support" }).getAttribute("href")).toBe(
+        "https://ohmail.app/support",
+      );
+      expect(mailboxes.queryByRole("link", { name: "Approval link" })).toBeNull();
+      expect(mailboxes.queryByRole("button", { name: "Copy" })).toBeNull();
+
+      await act(async () => { lookup.resolve(); });
+      await settle();
+      expect(mailboxes.getByText("Your administrator opens this link once and approves ohmail for the organisation.")).toBeTruthy();
+      expect(mailboxes.getByRole("link", { name: "Approval link" }).getAttribute("href")).toBe(approvalUrl);
+      expect(mailboxes.getByRole("link", { name: "Contact support" }).getAttribute("href")).toBe(
+        "https://ohmail.app/support",
+      );
+      await click(mailboxes.getByRole("button", { name: "Copy" }));
       expect(writeText).toHaveBeenCalledWith(approvalUrl);
     } finally {
+      lookup.resolve();
       if (clipboard) Object.defineProperty(window.navigator, "clipboard", clipboard);
       else Reflect.deleteProperty(window.navigator, "clipboard");
     }
@@ -472,8 +491,10 @@ describe("coming back from Microsoft", () => {
   it("asks for approval in Microsoft Entra when the approval link read fails", async () => {
     mockApprovalFailure = true;
     const el = await mount([], "?oauth=error&reason=admin_consent_required");
-    expect(pane(el).getAllByRole("status").map((status) => status.textContent))
-      .toContain("Ask your administrator to approve ohmail in Microsoft Entra");
+    const support = pane(el).getByRole("link", { name: "Contact support" });
+    const fallback = support.closest('[role="status"]')?.querySelector("b");
+    expect(fallback?.textContent).toBe("Ask your administrator to approve ohmail in Microsoft Entra");
+    expect(support.getAttribute("href")).toBe("https://ohmail.app/support");
     expect(pane(el).queryByRole("button", { name: "Copy" })).toBeNull();
   });
 

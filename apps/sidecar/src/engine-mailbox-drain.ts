@@ -201,7 +201,7 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
         // injected `now()`: a test may freeze that clock, and a frozen clock would report every
         // cycle as 0 ms.
         const cycleMs: number[] = [];
-        /* What the store's own fsyncs cost this drain: on PGlite they run on the engine's thread. */
+        /* Time spent syncing this drain to disk, measured at the store filesystem. */
         const syncsAtStart = scope.opened.storeSyncs();
         /* WHAT THIS DRAIN DID, counted — the reading behind the idle-cost gates below. `census`
            is the shared loop's own (mailbox-sized derivations, the rows they walked, and what the

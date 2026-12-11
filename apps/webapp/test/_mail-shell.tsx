@@ -199,6 +199,7 @@ export function hostFromTodaysInputs(
      beside others: a test that draws panes of its own in the frame mounts no old shell over them. */
   return {
     engine,
+    setup: NONE,
     session: {
       resolve: NONE, confirmed: NONE, state: props.sessionRefused === true ? "refused" : NONE,
       /* Whose partition the views write in: the scope the test hands, else the storage owner it named (the demo's own

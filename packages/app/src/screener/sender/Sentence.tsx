@@ -227,6 +227,7 @@ export function DecisionLines({ sender }: { sender: ScreenerSenderDTO }) {
       {!learned && words.why !== null ? (
         <p className="oh-text">{t(words.why.key, words.why.values)}</p>
       ) : null}
+      {words.badge === "aiHoldChip" ? <p className="oh-text">{t("aiReviewLine")}</p> : null}
       {words.lines.map((line) => (
         <p key={line.key} className="oh-text">
           {line.key === "aiActRefused"

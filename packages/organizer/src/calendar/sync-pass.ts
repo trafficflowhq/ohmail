@@ -203,7 +203,7 @@ async function openMoveDestination(
     const provider = deps.providers.get(held.provider);
     return calendar &&
       provider?.writer?.readForMove &&
-      (provider.reader.readWriteAccess || calendar.access === "owner")
+      (provider.reader.readWriteAccess || calendar.access === "owner" || calendar.access === "writer")
       ? {
           held,
           calendar,
@@ -224,7 +224,7 @@ async function openMoveDestination(
   if (checkAccess && reader.readWriteAccess) {
     const access = await reader.readWriteAccess(connection, gate.calendar, gate.held.principal, signal);
     if (access === null || signal.aborted) return "retry" as const;
-    if (access !== "owner") return null;
+    if (access !== "owner" && access !== "writer") return null;
     const destinationDb = credentialBound(db, key, opened.signIn.stillStored);
     if ((await inConnection(destinationDb, key, async () => true)) === "gone") return "retry" as const;
   }
@@ -641,7 +641,7 @@ async function turnOf(
       (cal) =>
         cal.errorCode !== "ended" &&
         cal.syncToken !== null &&
-        cal.readerRevision !== readerRevisionFor(cal.access),
+        cal.readerRevision !== readerRevisionFor(cal.access, w),
     );
   // Both rollout triggers share one slice for the entire Outlook connection, including delta.
   const paced = upgrades.size > 0 || olderOutlookReader || upgradeDue > deps.clock.now();

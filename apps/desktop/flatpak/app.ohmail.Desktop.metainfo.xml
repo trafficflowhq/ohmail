@@ -78,6 +78,31 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.15" date="2026-12-11">
+      <description>
+        <ul>
+          <li>Move events to writable calendars across accounts</li>
+          <li>Remove new calendar events after working offline</li>
+          <li>Cloud recovers Sent copies with attachments</li>
+          <li>Desktop stays responsive while saving synced mail</li>
+          <li>Draft and contact changes are more reliable</li>
+          <li>Removed the focus outline around mail lists</li>
+          <li>The News marker moves instantly with reduced motion</li>
+          <li>Correct organizer names on iPad and fonts in classic Outlook</li>
+          <li>Reply from News on your phone</li>
+          <li>Pick up where you left off connecting your first mailbox</li>
+          <li>Mail list quick actions leave more of the message visible</li>
+          <li>The Screener shows when AI leaves a letter for you to review</li>
+          <li>The Screener stays responsive when the database is busy</li>
+          <li>The Screener’s Spam notice is shorter</li>
+          <li>Search with excluded words can return results sooner</li>
+          <li>Keep unsent messages safe</li>
+          <li>Sending mail opens the finished message straight away</li>
+          <li>Find support when you need it</li>
+          <li>Keep the mail already imported when trial storage fills</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.14" date="2026-12-11">
       <description>
         <ul>
@@ -125,19 +150,6 @@
           <li>The pull arrow turns while the desktop app catches up on mail</li>
           <li>The desktop app stays usable while a large Cloud account catches up</li>
           <li>Exchange mail history imports faster</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.10" date="2026-12-10">
-      <description>
-        <ul>
-          <li>Calendar confirms your reply to a repeating Google invitation</li>
-          <li>Reply and forward drafts reopen under their messages</li>
-          <li>Added mailboxes screen mail from the first sync</li>
-          <li>See when mail is syncing</li>
-          <li>The Screener recognizes authenticated mail from your own domain</li>
-          <li>Apply sender rules when a mailbox starts organizing</li>
-          <li>The reply button in a thread just says Reply</li>
         </ul>
       </description>
     </release>

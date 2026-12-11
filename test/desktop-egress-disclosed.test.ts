@@ -65,3 +65,12 @@ describe("every published account of what the desktop contacts names each kind o
     }
   });
 });
+
+it("gives security reports a private contact and sends general requests to GitHub issues", () => {
+  const policy = read(publicRel("SECURITY.md"));
+  const reporting = policy.split("## Scope")[0]!;
+  expect(reporting.includes("https://ohmail.app/support")).toBe(true);
+  expect(reporting.includes("https://github.com/trafficflowhq/ohmail/issues")).toBe(true);
+  expect(reporting.includes("Do not open a public issue for a vulnerability")).toBe(true);
+  expect(/\bmonitored\b|within \d+ working days/i.test(policy)).toBe(false);
+});

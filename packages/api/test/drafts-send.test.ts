@@ -250,7 +250,7 @@ describe("POST /drafts/:id/send — `sentCopy`", () => {
     }
   });
 
-  it("Cloud keeps no copy of a letter with an attachment: `missing`, and no row", async () => {
+  it("Cloud keeps a letter with an attachment when Sent is unavailable", async () => {
     const { db, deps } = await makeDeps(FIXED_NOW, {}, { sendAdapter: filingAdapter("refused").factory });
     deps.services = { ...deps.services!, sendKeepOwedCopy: OWED_COPY_CLOUD };
     const s = await seedSession(db, { now: FIXED_NOW });
@@ -259,8 +259,8 @@ describe("POST /drafts/:id/send — `sentCopy`", () => {
       bearer: s.token, headers: { "idempotency-key": "owed-2" },
       body: JSON.stringify({ attachments: [{ filename: "a.csv", contentType: "text/csv", contentBase64: Buffer.from("a\n1\n").toString("base64") }] }),
     }), deps);
-    expect(await res.json()).toMatchObject({ status: "sent", sentCopy: "missing" });
-    expect(await db.select().from(outboundSentCopies)).toEqual([]);
+    expect(await res.json()).toMatchObject({ status: "sent", sentCopy: "pending" });
+    expect(await db.select().from(outboundSentCopies)).toHaveLength(1);
   });
 
   it("a copy the server refused for its size says why: `sentCopyReason: too_big`", async () => {
@@ -281,7 +281,7 @@ describe("POST /drafts/:id/send — `sentCopy`", () => {
     expect((await filed.json()).sentCopyReason, "a filed copy carries no reason").toBeUndefined();
   });
 
-  it("a Cloud letter whose file is an upload and whose copy cannot land yet says until when it is tried", async () => {
+  it("an upload-backed copy that cannot land yet says until when it is tried", async () => {
     const until = new Date(FIXED_NOW.getTime() + 20 * 60 * 60 * 1000);
     const photo = Buffer.alloc(40_000, 9);
     const factory: OpenSendAdapter = async () => ({
@@ -298,7 +298,7 @@ describe("POST /drafts/:id/send — `sentCopy`", () => {
     });
     const { db, deps } = await makeDeps(FIXED_NOW, {}, { sendAdapter: factory });
     deps.services = {
-      ...deps.services!, sendKeepOwedCopy: OWED_COPY_CLOUD,
+      ...deps.services!, sendKeepOwedCopy: { files: false, stagedFiles: true, endsWithAnswer: true },
       attachmentStaging: (() => ({
         source: {
           declare: async (_a: string, ids: readonly string[]) => ids.map((id) => ({

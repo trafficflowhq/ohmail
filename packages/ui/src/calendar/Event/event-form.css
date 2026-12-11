@@ -37,6 +37,10 @@
     min-width: 0;
     min-height: var(--oh-evform-row);
   }
+  .oh-evform-below {
+    grid-column: 2;
+    margin-block-start: var(--s1);
+  }
   /* A word that opens a menu is cut where the row ends; one nobody has chosen yet is quiet. */
   .oh-evform .oh-slot {
     max-width: 100%;

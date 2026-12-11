@@ -13,7 +13,7 @@ import { typeInto } from "../fixtures/rich-editor-driver";
 const saysCopyIsPending = (pane: HTMLElement): boolean =>
   [...pane.querySelectorAll('[role="status"]')].some((status) =>
     status.textContent?.trim() === "Sending…" ||
-    (status.closest('[data-outgoing="sent"]') !== null && status.textContent?.trim().startsWith("Sent ·") === true),
+    (status.closest('[data-outgoing="sent"]') !== null && /^Your message was sent at \d/.test(status.textContent?.trim() ?? "")),
   );
 
 beforeEach(() => {

@@ -547,6 +547,7 @@
     "doneNote": "Open it in any mail app and the ohmail folders are still there.",
     "doneSubCancelled": "Subscription cancelled",
     "doneSubFailed": "We have not confirmed your subscription cancellation yet. We’ll keep retrying automatically until the payment provider confirms it.",
+    "doneBillingSupport": "Contact billing support",
     "erasedMirrorBlocked": "The mail kept in this browser could not be removed, because another ohmail tab is holding it open. Close ohmail’s other tabs and reload this page.",
     "doneHome": "Go to ohmail.app",
     "doneHomeSelfHost": "Done",

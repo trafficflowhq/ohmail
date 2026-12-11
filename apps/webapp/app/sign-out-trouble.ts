@@ -6,9 +6,11 @@ export type SignOutTrouble =
   | { key: "signOutCleanupPending" }
   | { key: "signOutReplaced" }
   | { key: "signOutBlocked" }
+  | { key: "signOutSendWaiting" }
   | { key: "signOutServerRefused"; reason: string; cleanupIncomplete?: boolean };
 
 export function signOutTrouble(outcome: SignOutResult): SignOutTrouble | null {
+  if (outcome.sendWaiting) return { key: "signOutSendWaiting" };
   if (outcome.replaced) return { key: "signOutReplaced" };
   if (outcome.serverRefused !== null) return { key: "signOutServerRefused", reason: outcome.serverRefused, cleanupIncomplete: outcome.cleared === false };
   if (outcome.cacheCleanup?.state === "pending") return { key: "signOutCleanupPending" };

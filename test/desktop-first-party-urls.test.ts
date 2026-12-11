@@ -161,6 +161,14 @@ describe("the desktop's first-party addresses are written down identically in fo
     expect(engine).toContain("https://ohmail.app/mailbox?settings=devices#/settings");
   });
 
+  it("opens native setup with an explicit browser sign-in", () => {
+    const setup = "/login?next=join&fresh=1";
+    expect(engine).toContain(`${HOST_ORIGIN}${setup}`);
+    expect(readFileSync(ENGINE_RS, "utf8")).toContain(`format!("{origin}${setup}")`);
+    const phone = join(ROOT, "apps/mobile/src/shell/ShellScreen.tsx");
+    expect(readFileSync(phone, "utf8")).toContain(`new URL("${setup}", base).href`);
+  });
+
   it("every job that inspects an artifact carries a first-party allow-list", () => {
     expect([...allowLists.keys()].sort()).toEqual(jobs);
   });

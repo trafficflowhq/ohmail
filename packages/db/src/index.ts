@@ -27,7 +27,7 @@ export {
 } from "./sender-check-values.js";
 export { autoReplyByUsWhere } from "./auto-reply-by-us.js";
 export { contactOnlyHeldWhere } from "./contact-only-held.js";
-export { upgradeContactsToPerson } from "./contact-source.js";
+export { upgradeContactsToPerson, upsertPersonContacts } from "./contact-source.js";
 export {
   consentListBrands, forgetListConsents, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses,
   readListAddressesLetIn,
@@ -122,7 +122,7 @@ export {
   AccountErasedError, MailboxErasedError, type FenceScope,
 } from "./erasure-fence.js";
 // The pooled handle's one-flight read transaction, asked by the search's session (`read-flight.ts`).
-export { readFlightOf } from "./read-flight.js";
+export { readFlightOf, ReadDeadlineError } from "./read-flight.js";
 // The account's binding on a handle: the two types and the one function that mints them (`bound.ts`).
 export {
   bindDb, doorKeyDb, isCredentialKey, rebindTx, carryBinding, bindingOf, poolKeyOf, assertBinding, refuseBound, onServerPool,
@@ -324,7 +324,7 @@ export {
 // Erasing ohmail's copy of ONE mailbox, in bounded steps — the request's stamp and the worker
 // pass's step, one module so the table walk has one spelling. Mail schema and change log only.
 export {
-  ERASE_BATCH, stampMailboxErasure, sweepMailboxStep, sweepMailboxData, eraseOwedMailbox,
+  ERASE_BATCH, stampMailboxErasure, prepareMailboxErasure, sweepMailboxStep, sweepMailboxData, eraseOwedMailbox,
   erasureRemaining, clearErasedSignatures, clearErasedSettingsHashes, repairFinishedMailboxErasure,
   type MailboxErasureStamp, type MailboxSweepStep, type MailboxSweepResult, type OwedErasureRun,
 } from "./mailbox-erasure.js";

@@ -9,7 +9,7 @@ import {
   isOrganizerRole, isOrganizerKind, isOrganizerState,
   hasCapability, CAPABILITY_REQUESTS,
   standDownMemory, mailboxCountsAsOwn,
-  closeRemovedMailboxAppointments, lockAccountRuleKeys, settlePressesLeavingMailbox,
+  closeRemovedMailboxAppointments, eraseIdempotentResponses, lockAccountRuleKeys, prepareMailboxErasure, recordChanges, settlePressesLeavingMailbox,
   filingDue, filingDeferred, filingStuck, ourOutstandingFiling, outstandingFilingsOf, isFilingRefusalClass,
   ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS,
   OrganizedElsewhereError, auditAction, auditLog,
@@ -23,7 +23,7 @@ import { ServiceError } from "./errors.js";
 import { ACCOUNT_MAILBOXES_MAX_READ, accountMailboxesProbe, refuseOverAccountMailboxes } from "./read-bounds.js";
 import { fenceErasedAccount, fenceErasedMailboxOnly } from "./erasure-fence.js";
 import { fenceSignedOutMailbox, signedOutTransportMeta, type CredentialOrigin } from "./signed-out-fence.js";
-import { erasureRemaining, lockRetainedMailboxCopies, stampMailboxErasure, type MailboxErasureStamp } from "./mailbox-erasure.js";
+import { erasureRemaining, lockRetainedMailboxCopies, type MailboxErasureStamp } from "./mailbox-erasure.js";
 /* The DEFAULT policy is registered rather than imported, so the paid gate is not an import edge
  * out of a module the desktop engine bundles — this one is mounted by the local API too. The
  * full `@trafficflow/services` barrel, which only a hosted process imports, registers the gate
@@ -2329,38 +2329,37 @@ export class MailboxService {
         .where(and(eq(mailboxes.id, id), eq(mailboxes.accountId, ctx.accountId)));
       if (opts.revokeGoogle) googleGrant = await this.googleGrantOn(tx, ctx, id, row.address);
       await tx.delete(mailboxCredentials).where(eq(mailboxCredentials.mailboxId, id));
-      // The presses its rule legs held back are asked of the belt, before the counter below.
-      const left = await settlePressesLeavingMailbox(bridgeTx(tx), { accountId: ctx.accountId, mailboxId: id });
-      // And the appointments this removal orphans, in the same transaction. A removal deletes the
-      // credentials, so there is no longer a submission server — and until now nothing closed the
-      // row: `send_at` stayed in the future and Drafts said "Sends Tue 14:50" for a time that had
-      // gone. The stand-down's close cannot cover it BY CONSTRUCTION: its precondition requires a
-      // `disabled_reason`, which the statement above clears because a removal is not a handover.
-      // AFTER the tombstone write (the close reads the row), inside the same transaction (between
-      // them: no credentials, a live appointment). THROWS: a half-happened removal is worse than
-      // one that can be retried. ITS SEQ IS THE ANSWER: dropping it left a bare 204 with no
-      // `X-Sync-Seq` to wait for — every write advances the sequence it echoes.
       const now = ctx.now();
-      const closed = await closeRemovedMailboxAppointments(tx, { accountId: ctx.accountId, mailboxId: id, now });
-      // The highest seq this transaction wrote: the close's, else the belt's last rule delta.
-      const seq = closed.seq ?? left.lastSeq;
-      const erasingMailboxIds = earlier.length > 0 ? [id, ...earlier.map((mailbox) => mailbox.id)] : undefined;
-      const stampArgs = { accountId: ctx.accountId, now, erasingMailboxIds };
-      if (!opts.erase) return { seq };
-      /* THE STAMP, LAST and inside this transaction, with the tombstone and the credentials: from
-       * its commit every writer is fenced off the mailbox. The sweep itself is the worker's
-       * `mailbox_erasure` pass — one transaction over a large mailbox measured past the request's
-       * own ceiling — resumed from this stamp alone. */
-      const erasing = await stampMailboxErasure(tx, { ...stampArgs, mailboxId: id });
-      for (const mailbox of earlier) {
-        const stamp = await stampMailboxErasure(tx, { ...stampArgs, mailboxId: mailbox.id });
-        erasing.messages += stamp.messages;
-        erasing.drafts += stamp.drafts;
-        erasing.draftsUnanchored += stamp.draftsUnanchored;
-        erasing.done &&= stamp.done;
-        erasing.seq = stamp.seq ?? erasing.seq;
+      const changes = await closeRemovedMailboxAppointments(tx, { accountId: ctx.accountId, mailboxId: id, now });
+
+      // A grouped erasure may detach drafts on other mailboxes. Do every draft write before
+      // settling the rule presses or recording any change, since both can take the counter.
+      const closedCount = changes.length;
+      const responseScopes: Array<{ mailboxId: string; affectedIds: string[] }> = [];
+      const erasing: MailboxErasureStamp | undefined = opts.erase
+        ? { messages: 0, drafts: 0, draftsUnanchored: 0, done: true, seq: null }
+        : undefined;
+      if (erasing) {
+        const erasingMailboxIds = [id, ...earlier.map((mailbox) => mailbox.id)];
+        for (const mailboxId of erasingMailboxIds) {
+          const { stamp, changedDraftIds } = await prepareMailboxErasure(
+            tx, { accountId: ctx.accountId, mailboxId, now, erasingMailboxIds }, changes,
+          );
+          if (!stamp.done) responseScopes.push({ mailboxId, affectedIds: changedDraftIds });
+          erasing.messages += stamp.messages;
+          erasing.drafts += stamp.drafts;
+          erasing.draftsUnanchored += stamp.draftsUnanchored;
+          erasing.done &&= stamp.done;
+        }
       }
-      return { seq: erasing.seq ?? seq, erasing };
+      const left = await settlePressesLeavingMailbox(bridgeTx(tx), { accountId: ctx.accountId, mailboxId: id });
+      const seqs = await recordChanges(tx, changes);
+      // Draft creation allocates its sequence before claiming a response key.
+      for (const scope of responseScopes) await eraseIdempotentResponses(tx, ctx.accountId, now, scope);
+      const seq = seqs.at(-1) ?? left.lastSeq;
+      if (!erasing) return { seq };
+      if (changes.length > closedCount) erasing.seq = seqs.at(-1) ?? null;
+      return { seq, erasing };
     });
     if (googleGrant !== null && opts.revokeGoogle) {
       // After the commit, once, best effort: the removal stands whatever Google answers.

@@ -114,6 +114,7 @@ interface Over {
   readonly consent?: object;
   readonly stages?: Partial<FrameStages>;
   readonly wires?: Partial<HostWires>;
+  readonly setup?: FrameHost["setup"];
   readonly demo?: boolean;
 }
 function mount(o: Over) {
@@ -142,6 +143,7 @@ function mount(o: Over) {
   });
   const host: FrameHost = {
     ...made.host,
+    ...(o.setup ? { setup: o.setup } : {}),
     capabilities: { ...made.host.capabilities, firstRunDoor: "cloud" },
   };
   const frame = (
@@ -277,5 +279,28 @@ describe("the organize question, once per launch", () => {
     const bare = mount({ mailboxes: async () => [undecided("mbx-1")], stages: {} });
     await answered();
     expect(bare.address.writes).toEqual([]);
+  });
+});
+
+describe("setup on a host with a browser handoff", () => {
+  it("waits for the mailbox list, then resumes setup once without a local stage", async () => {
+    const resume = vi.fn();
+    let deliver: (rows: MailboxFacts[]) => void = () => {};
+    const roster = new Promise<MailboxFacts[]>((resolve) => {
+      deliver = resolve;
+    });
+    const wires = { firstRun: NONE };
+    const setup = { setupHref: "/join", resume };
+    mount({ mailboxes: () => roster, wires, setup, stages: {} });
+    await answered();
+    expect(resume).not.toHaveBeenCalled();
+    deliver([]);
+    await answered();
+    expect(resume).toHaveBeenCalledTimes(1);
+    expect(stage()).toBeNull();
+    cleanup();
+    mount({ mailboxes: async () => [], wires, setup, stages: {} });
+    await answered();
+    expect(resume).toHaveBeenCalledTimes(1);
   });
 });

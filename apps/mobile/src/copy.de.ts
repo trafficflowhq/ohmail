@@ -289,11 +289,11 @@ export const DE: Deck = {
   phoneStateReaderWhy: (name: string) =>
     `${name} organisiert dieses Postfach. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.`,
   phoneStateReaderWhyPhone: (name: string) =>
-    `${name} organisiert dieses Postfach, und ein Handy organisiert nur, solange ohmail darauf offen ist. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.`,
+    `${name} organisiert dieses Postfach, und es organisiert nur, solange ohmail darauf offen ist. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.`,
   phoneStateReaderWhyUnnamed:
     "Eine andere Installation organisiert dieses Postfach. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.",
   phoneStateReaderWhyUnnamedPhone:
-    "Ein anderes Handy organisiert dieses Postfach, und ein Handy organisiert nur, solange ohmail darauf offen ist. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.",
+    "Ein anderes Mobilgerät organisiert dieses Postfach. Es organisiert nur, solange ohmail darauf offen ist. Dieses Handy liest es; es verschiebt nichts und sortiert nichts aus.",
   settingsStopHere: "Hier nicht mehr organisieren",
   settingsStopHereWhat:
     "Dieses Handy sortiert dieses Postfach nicht mehr ein und liest es weiter. Deine Ordner und alles darin bleiben, wo sie sind. Danach kann jede Installation es übernehmen, auch diese.",
@@ -1132,7 +1132,7 @@ export const DE: Deck = {
   impersonationDescription:
     "Gibt sich eine wartende Nachricht als Firma aus, von der sie nicht stammen kann, sortiert ohmail sie ohne KI selbst in Spam ein. Der Screener zeigt jede an, und du kannst sie zurücklegen. Standardmäßig an.",
   impersonationFiled: (n: number) =>
-    n === 1 ? "1 Nachricht, die sich als Firma ausgab, ist in Spam" : `${n} Nachrichten, die sich als Firma ausgaben, sind in Spam`,
+    n === 1 ? "1 Nachricht im Spam gibt sich als Firma aus." : `${n} Nachrichten im Spam geben sich als Firmen aus.`,
   impersonationRow: (from: string, subject: string) => `${from} · ${subject}`,
   impersonationOk: "OK",
   autoActFailed: "Diese Einstellung wurde nicht gespeichert. Sie ist unverändert.",

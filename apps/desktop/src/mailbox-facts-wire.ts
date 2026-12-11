@@ -185,7 +185,9 @@ export async function readMailboxFactsVia(
   fetchImpl: (url: string, init?: unknown) => Promise<Response>,
   opts: MailboxListOptions = {},
 ): Promise<(MailboxFacts & FirstReadProjection)[]> {
-  return ((await readMailboxWire(fetchImpl, opts)) ?? []).map(mailboxFactsOf);
+  const rows = await readMailboxWire(fetchImpl, opts);
+  if (!Array.isArray(rows)) throw new Error("The engine did not answer with a mailbox list");
+  return rows.map(mailboxFactsOf);
 }
 
 /** Search only prints a count when the response explicitly supplies the complete counted roster. */

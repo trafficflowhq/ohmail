@@ -7,10 +7,10 @@ import { isEnginePart, readAsUnit } from "../../../test/support/engine-unit.js";
 /**
  * THE ORDER every writer under a sender's key keeps, first take of each, in one transaction: the
  * account row; the thread-structure lock; account_settings; the rule-key lock; the profile import's
- * lock; a mailbox row FOR UPDATE; contacts; held folder_state rows; the change-log counter; the
- * graduation row. One exception: a writer holding the rule-key lock takes the counter at its delta
- * write, and never once it holds a graduation row; a mailbox row, FOR SHARE too, still comes before
- * it. A class may be taken again once held; every `rules` write follows the rule-key lock. The writers are DERIVED by parse (an opener whose
+ * lock; a mailbox row; the draft row; a send row; contacts; held folder_state rows; the
+ * change-log counter; the graduation row. One exception: a writer holding the rule-key lock takes the counter at its delta
+ * write, and never once it holds a graduation row. Mailbox, draft and send row locks still come
+ * before the counter. A class may be taken again once held; every `rules` write follows the rule-key lock. The writers are DERIVED by parse (an opener whose
  * closure reaches a rules or graduations write, the counter or a learning door), read from the
  * outermost transaction, every path, helpers followed; a shape the walk cannot read is refused.
  */
@@ -18,14 +18,14 @@ const ROOT = resolve(import.meta.dirname ?? ".", "../../..");
 
 const CHAIN = [
   "the account row", "the thread-structure lock", "account_settings", "the rule-key lock",
-  "the profile import lock", "a mailbox row FOR UPDATE", "contacts", "held folder_state rows",
+  "the profile import lock", "a mailbox row FOR UPDATE", "the draft row", "a send row", "contacts", "held folder_state rows",
   "the change-log counter", "the graduation row",
 ] as const;
-const ACCOUNT = 0, THREAD = 1, SETTINGS = 2, RULE_KEY = 3, IMPORT = 4, MAILBOX_X = 5, CONTACTS = 6,
-  FOLDER_STATE = 7, COUNTER = 8, GRADUATION = 9;
+const ACCOUNT = 0, THREAD = 1, SETTINGS = 2, RULE_KEY = 3, IMPORT = 4, MAILBOX_X = 5, DRAFT = 6, SEND = 7,
+  CONTACTS = 8, FOLDER_STATE = 9, COUNTER = 10, GRADUATION = 11;
 
 type Ev =
-  | { kind: "class"; cls: number; label: string }
+  | { kind: "class"; cls: number; label: string; exclusiveAccount?: boolean }
   | { kind: "share"; label: string }
   | { kind: "rules"; label: string }
   | { kind: "unread"; label: string };
@@ -121,12 +121,23 @@ function importOf(name: string, file: string): { file: string; name: string } | 
   return null;
 }
 
+type ResolvedCall = { file: string; decl: Decl };
+const resolvedCalls = new Map<string, Map<string, ResolvedCall | null>>();
+
 /** A call's helper: one declared in the caller's file, else the one its import names. */
-function resolveCall(name: string, file: string): { file: string; decl: Decl } | null {
+function resolveCall(name: string, file: string): ResolvedCall | null {
+  let calls = resolvedCalls.get(file);
+  if (!calls) {
+    calls = new Map();
+    resolvedCalls.set(file, calls);
+  }
+  const cached = calls.get(name);
+  if (cached !== undefined) return cached;
   const own = declsOf(file).get(name);
-  if (own) return { file, decl: own };
-  const imported = importOf(name, file);
-  return imported ? findExport(imported.name, imported.file) : null;
+  const imported = own ? null : importOf(name, file);
+  const resolved = own ? { file, decl: own } : imported ? findExport(imported.name, imported.file) : null;
+  calls.set(name, resolved);
+  return resolved;
 }
 
 /* ── what one call takes ─────────────────────────────────────────────────────────────────── */
@@ -162,7 +173,29 @@ function fromTable(node: ts.Node): string | null {
   });
   return found;
 }
-const ev = (cls: number, label: string): Ev => ({ kind: "class", cls, label });
+const ev = (cls: number, label: string, exclusiveAccount = false): Ev =>
+  ({ kind: "class", cls, label, exclusiveAccount });
+
+/** A mailbox nudge updates only the row its subquery locked without waiting. */
+function skipsLockedMailbox(update: ts.CallExpression): boolean {
+  const set = update.parent?.parent;
+  const where = set?.parent?.parent;
+  if (!set || !where || !ts.isCallExpression(set) || callName(set) !== "set"
+    || !ts.isCallExpression(where) || callName(where) !== "where") return false;
+  const values = bare(set.arguments[0]);
+  if (!values || !ts.isObjectLiteralExpression(values) || values.properties.length !== 1
+    || prop(values, "syncRequestedAt") === undefined) return false;
+  const condition = where.arguments[0];
+  if (!condition || !ts.isTaggedTemplateExpression(condition) || !ts.isTemplateExpression(condition.template)) return false;
+  const { head, templateSpans: spans } = condition.template;
+  if (head.text.trim() || spans.length !== 6) return false;
+  const normalize = (part: string) => part.replace(/\s+/g, " ").trim();
+  if (spans.map(({ literal }) => normalize(literal.text)).join("|") !== "in ( select|from|where|=||)") return false;
+  if (spans.slice(0, 4).map(({ expression }) => expression.getText()).join("|") !== "mailboxes.id|mailboxes.id|mailboxes|mailboxes.id") return false;
+  const clause = spans[5]!.expression;
+  return ts.isCallExpression(clause) && callName(clause) === "lockClause"
+    && prop(clause.arguments[0], "mode") === "update" && prop(clause.arguments[0], "skipLocked") === "true";
+}
 const COUNTER_CALLS = new Set(["recordChange", "recordChanges", "recordRuleDelta", "allocateSeq", "allocateSeqRange"]);
 
 /** A primitive's events, or `null` when the call is not one (then it may be followed). */
@@ -172,10 +205,12 @@ function primitive(c: ts.CallExpression): Ev[] | null {
   const table = (t: string | null, mode: "share" | "strong", label: string): Ev[] => {
     switch (t) {
       case "accountSettings": return [ev(SETTINGS, label)];
+      case "drafts": return [ev(DRAFT, label)];
+      case "outboundSends": return [ev(SEND, label)];
       case "contacts": return [ev(CONTACTS, label)];
       case "folderState": return [ev(FOLDER_STATE, label)];
       case "accountSyncState": return [ev(COUNTER, label)];
-      case "accounts": return [ev(ACCOUNT, label)];
+      case "accounts": return [ev(ACCOUNT, label, mode === "strong" && !label.startsWith(".insert"))];
       case "mailboxes": case "mailboxesTbl": return mode === "strong" ? [ev(MAILBOX_X, label)] : [{ kind: "share", label }];
       case "rules": case "rulesTbl": return [{ kind: "rules", label }];
       case "graduations": return [ev(GRADUATION, label)];
@@ -185,7 +220,7 @@ function primitive(c: ts.CallExpression): Ev[] | null {
   if (COUNTER_CALLS.has(name)) return [ev(COUNTER, name)];
   switch (name) {
     case "withAccountTx": case "fencedAccountWrite": case "transaction": return [];
-    case "fenceErased": {
+    case "fenceErasedScope": case "fenceErased": {
       const out: Ev[] = [ev(ACCOUNT, "fenceErased")];
       if (prop(a[2], "mailboxId") !== undefined) {
         out.push(strong(prop(a[2], "mailboxLock") ?? prop(a[2], "lock"))
@@ -193,7 +228,10 @@ function primitive(c: ts.CallExpression): Ev[] | null {
       }
       return out;
     }
-    case "fenceErasedAccount": case "readAccountErasedAt": return [ev(ACCOUNT, name)];
+    case "fenceErasedAccount": case "readAccountErasedAt": {
+      const mode = bare(a[3]);
+      return [ev(ACCOUNT, name, mode !== undefined && ts.isStringLiteral(mode) && strong(mode.text))];
+    }
     case "fenceErasedMailbox": case "readMailboxErasedAt": {
       const m = bare(a[3]);
       return strong(m && ts.isStringLiteral(m) ? m.text : undefined) ? [ev(MAILBOX_X, name)] : [{ kind: "share", label: name }];
@@ -218,15 +256,16 @@ function primitive(c: ts.CallExpression): Ev[] | null {
       const t = bare(a[0]);
       if (!t || !ts.isIdentifier(t)) return null;
       if ((t.text === "mailboxes" || t.text === "mailboxesTbl") && name === "insert") return [];
+      if (t.text === "mailboxes" && name === "update" && skipsLockedMailbox(c)) return [];
       return table(t.text, "strong", `.${name}(${t.text})`);
     }
     case "forUpdate": {
       const q = a[0];
-      return q ? table(fromTable(q), prop(a[1], "mode") === "share" ? "share" : "strong", `forUpdate(${fromTable(q) ?? "?"})`) : [];
+      return q ? table(fromTable(q), ["share", "key share"].includes(prop(a[1], "mode") ?? "") ? "share" : "strong", `forUpdate(${fromTable(q) ?? "?"})`) : [];
     }
     case "for": {
       const m = bare(a[0]);
-      return table(fromTable(c.expression), m && ts.isStringLiteral(m) && m.text === "share" ? "share" : "strong", `.for(${fromTable(c.expression) ?? "?"})`);
+      return table(fromTable(c.expression), m && ts.isStringLiteral(m) && ["share", "key share"].includes(m.text) ? "share" : "strong", `.for(${fromTable(c.expression) ?? "?"})`);
     }
     default: return null;
   }
@@ -251,7 +290,7 @@ function rawText(c: ts.CallExpression): string | null {
  * graduations write the graduation row, an account_sync_state write or lock the counter, a plain
  * read nothing. One it cannot classify is refused by name rather than read as nothing.
  */
-const RAW_TABLES = ["rules", "graduations", "account_sync_state"] as const;
+const RAW_TABLES = ["rules", "graduations", "account_sync_state", "drafts", "outbound_sends"] as const;
 function rawStatement(c: ts.CallExpression): Ev[] | null {
   const text = rawText(c);
   if (text === null) return null;
@@ -263,14 +302,20 @@ function rawStatement(c: ts.CallExpression): Ev[] | null {
   if (named.length > 1 || !["insert", "update", "delete", "select"].includes(verb)) return [{ kind: "unread", label }];
   if (verb === "select" && !locks) return [];
   const t = named[0]!;
-  return t === "rules" ? [{ kind: "rules", label }] : [ev(t === "graduations" ? GRADUATION : COUNTER, label)];
+  switch (t) {
+    case "rules": return [{ kind: "rules", label }];
+    case "graduations": return [ev(GRADUATION, label)];
+    case "drafts": return [ev(DRAFT, label)];
+    case "outbound_sends": return [ev(SEND, label)];
+    case "account_sync_state": return [ev(COUNTER, label)];
+  }
 }
 
 /* ── the walk: every path, as a set of lock states ───────────────────────────────────────── */
 
-interface St { held: readonly number[]; top: number; shared: boolean }
+interface St { held: readonly number[]; top: number; shared: boolean; exclusiveAccount?: boolean }
 type States = Map<string, St>;
-const keyOf = (s: St): string => `${s.held.join(",")}|${s.top}|${s.shared ? 1 : 0}`;
+const keyOf = (s: St): string => `${s.held.join(",")}|${s.top}|${s.shared ? 1 : 0}|${s.exclusiveAccount ? 1 : 0}`;
 const single = (s: St): States => new Map([[keyOf(s), s]]);
 const union = (...xs: States[]): States => {
   const m: States = new Map();
@@ -280,17 +325,24 @@ const union = (...xs: States[]): States => {
 const EMPTY: States = new Map();
 
 interface Ctx {
-  file: string; stack: readonly string[]; off: ReadonlySet<string>; out: Set<string>; seen: Set<number>;
+  file: string; root?: string; stack: readonly string[]; off: ReadonlySet<string>; out: Set<string>; seen: Set<number>;
   /** Every lock-taking event's label, for the callback refusal; set by `step`. */
   took?: string[];
   /** Whether the closure reached what makes it a writer; set by `step` and `expr`. */
   reach?: { hit: boolean };
 }
 
+// The cloud mirror writes its own single-connection store. Its draft and send rows are never
+// shared with hosted writers. Keep checking the other classes in those paths as before.
+const LOCAL_MIRROR_FILES = new Set(["apps/sidecar/src/cloud-engine.ts", "apps/sidecar/src/cloud-mirror.ts"]);
+
 /** One event on every state; what it breaks goes to `out`, by name. */
 function step(states: States, e: Ev, cx: Ctx): States {
+  if (e.kind === "class" && (e.cls === DRAFT || e.cls === SEND) && LOCAL_MIRROR_FILES.has(cx.root ?? cx.file)) return states;
   cx.took?.push(e.label);
   if (cx.reach && (e.kind === "rules" || (e.kind === "class" && REACH_CLASSES.has(e.cls)))) cx.reach.hit = true;
+  // Derivation asks only whether any path reaches a qualifying lock.
+  if (cx.reach && !cx.took) return states;
   if (e.kind === "unread") {
     cx.out.add(`a raw statement the census cannot classify (${e.label})`);
     return states;
@@ -315,10 +367,13 @@ function step(states: States, e: Ev, cx: Ctx): States {
       if (e.cls === RULE_KEY && s.shared) cx.out.add(`the rule-key lock (${e.label}) taken after a shared mailbox lock`);
       // The counter's early take under the rule-key lock ends at the graduation row.
       const excepted = e.cls === COUNTER && s.held.includes(RULE_KEY) && s.top < GRADUATION;
-      if (!excepted && e.cls < s.top) cx.out.add(`${CHAIN[e.cls]} (${e.label}) taken after ${CHAIN[s.top]}`);
-      // The exception covers the classes after the row; the row itself still comes before the counter.
-      else if (e.cls === MAILBOX_X && s.held.includes(COUNTER)) cx.out.add(`${CHAIN[e.cls]} (${e.label}) taken after ${CHAIN[COUNTER]}`);
-      t = { held: [...s.held, e.cls].sort((x, y) => x - y), top: excepted ? s.top : Math.max(s.top, e.cls), shared: s.shared };
+      // Account erasure already excludes all fenced draft and send writers for this account.
+      const sweepingAccount = s.exclusiveAccount && e.label === ".delete(drafts)" && s.top === SEND;
+      if (!excepted && !sweepingAccount && e.cls < s.top) cx.out.add(`${CHAIN[e.cls]} (${e.label}) taken after ${CHAIN[s.top]}`);
+      // The early rule delta never precedes the mailbox, draft or send locks.
+      else if ((e.cls === MAILBOX_X || e.cls === DRAFT || e.cls === SEND) && s.held.includes(COUNTER)) cx.out.add(`${CHAIN[e.cls]} (${e.label}) taken after ${CHAIN[COUNTER]}`);
+      t = { ...s, held: [...s.held, e.cls].sort((x, y) => x - y), top: excepted ? s.top : Math.max(s.top, e.cls),
+        exclusiveAccount: s.exclusiveAccount || (e.exclusiveAccount && s.top === -1 && !s.shared) };
     }
     next.set(keyOf(t), t);
   }
@@ -344,8 +399,8 @@ function falseFlags(c: ts.CallExpression): Set<string> {
  * walk reads the callback where it is passed. Any other callee may skip it or run it twice.
  */
 const RUNNERS = new Set(["withAccountTx", "fencedAccountWrite", "transaction"]);
-/** The classes that make a closure a writer: the counter, the key's own locks, contacts, the graduation row. */
-const REACH_CLASSES: ReadonlySet<number> = new Set([RULE_KEY, IMPORT, CONTACTS, COUNTER, GRADUATION]);
+/** The classes that make a closure a writer: the counter, the key's own locks, drafts, sends, contacts and the graduation row. */
+const REACH_CLASSES: ReadonlySet<number> = new Set([RULE_KEY, IMPORT, DRAFT, SEND, CONTACTS, COUNTER, GRADUATION]);
 /** Calls that make a closure a writer although the walk sees no table: the learning doors. */
 const learningDoor = (name: string): boolean => name.startsWith("endGraduation")
   || ["clearGraduation", "recordLearningSignal", "recordRouteOverride", "demoteRoute"].includes(name);
@@ -355,16 +410,21 @@ function callbackLocks(n: ts.CallExpression, states: States, cx: Ctx): void {
   const name = callName(n) || "an unnamed callee";
   if (RUNNERS.has(name)) return;
   const callbacks: ts.Node[] = [];
-  for (const a of n.arguments) {
-    const x = bare(a);
+  const collect = (arg: ts.Expression): void => {
+    const x = bare(arg);
     if (x && (ts.isArrowFunction(x) || ts.isFunctionExpression(x))) callbacks.push(x);
+    if (x && ts.isConditionalExpression(x)) {
+      collect(x.whenTrue);
+      collect(x.whenFalse);
+    }
     if (x && ts.isObjectLiteralExpression(x)) {
       for (const p of x.properties) {
         if (ts.isPropertyAssignment(p) && (ts.isArrowFunction(p.initializer) || ts.isFunctionExpression(p.initializer))) callbacks.push(p.initializer);
         if (ts.isMethodDeclaration(p)) callbacks.push(p);
       }
     }
-  }
+  };
+  for (const arg of n.arguments) collect(arg);
   for (const cb of callbacks) {
     const took: string[] = [];
     const body = (cb as ts.FunctionLikeDeclaration).body;
@@ -374,7 +434,7 @@ function callbackLocks(n: ts.CallExpression, states: States, cx: Ctx): void {
 }
 
 function expr(n: ts.Node, states: States, cx: Ctx): States {
-  if (states.size === 0) return states;
+  if (states.size === 0 || (cx.reach?.hit && !cx.took)) return states;
   if (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) return fn(n.body, states, cx);
   if (ts.isConditionalExpression(n)) {
     const c = expr(n.condition, states, cx);
@@ -392,7 +452,7 @@ function expr(n: ts.Node, states: States, cx: Ctx): States {
   if (ts.isCallExpression(n)) {
     const prim = primitive(n);
     if (cx.reach && learningDoor(callName(n))) cx.reach.hit = true;
-    callbackLocks(n, states, cx);
+    if (!cx.reach || cx.took) callbackLocks(n, states, cx);
     let s = states;
     n.forEachChild((c) => { s = expr(c, s, cx); });
     if (prim !== null) {
@@ -488,13 +548,40 @@ function stmt(n: ts.Node, states: States, cx: Ctx): Flow {
 
 const start = (held: readonly number[]): St => ({ held, top: held.length ? Math.max(...held) : -1, shared: false });
 
-/** An opener call with its callback inline, and how its transaction starts. */
-function openerOf(n: ts.Node): { call: ts.CallExpression; name: string; body: ts.ArrowFunction | ts.FunctionExpression } | null {
+type InlineCallback = ts.ArrowFunction | ts.FunctionExpression;
+type TransactionCallback = InlineCallback | ts.FunctionDeclaration;
+const isInlineCallback = (n: ts.Node): n is InlineCallback => ts.isArrowFunction(n) || ts.isFunctionExpression(n);
+
+/** A named callback declared in the same lexical scope or an enclosing one. */
+function namedTransactionCallback(arg: ts.Identifier): TransactionCallback | undefined {
+  for (let scope: ts.Node | undefined = arg.parent; scope; scope = scope.parent) {
+    if (ts.isFunctionLike(scope) && scope.parameters.some((p) => ts.isIdentifier(p.name) && p.name.text === arg.text)) return undefined;
+    if (!ts.isBlock(scope) && !ts.isSourceFile(scope)) continue;
+    for (const statement of scope.statements) {
+      if (ts.isFunctionDeclaration(statement) && statement.name?.text === arg.text && statement.body) return statement;
+      if (!ts.isVariableStatement(statement)) continue;
+      const decl = statement.declarationList.declarations.find((d) => ts.isIdentifier(d.name) && d.name.text === arg.text);
+      if (decl) {
+        const constant = (statement.declarationList.flags & ts.NodeFlags.Const) !== 0;
+        return constant && decl.initializer && isInlineCallback(decl.initializer) ? decl.initializer : undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+/** An opener call and how its transaction starts. */
+function openerOf(n: ts.Node): {
+  call: ts.CallExpression; name: string; callback: TransactionCallback; body: ts.ConciseBody;
+} | null {
   if (!ts.isCallExpression(n)) return null;
   const name = callName(n);
   if (!RUNNERS.has(name)) return null;
-  const body = n.arguments.find((x) => ts.isArrowFunction(x) || ts.isFunctionExpression(x)) as ts.ArrowFunction | ts.FunctionExpression | undefined;
-  return body ? { call: n, name, body } : null;
+  const arg = n.arguments[name === "transaction" ? 0 : name === "withAccountTx" ? 1 : 2];
+  if (!arg) return null;
+  const callback = n.arguments.find(isInlineCallback)
+    ?? (ts.isIdentifier(arg) ? namedTransactionCallback(arg) : undefined);
+  return callback?.body ? { call: n, name, callback, body: callback.body } : null;
 }
 
 /** The state an opener's callback starts in: its own fence and mailbox arm, taken first. */
@@ -519,8 +606,8 @@ function readingOf(file: string, node: ts.Node, label: string): { opened: number
     const o = openerOf(n);
     if (!o) return;
     opened++;
-    const cx: Ctx = { file, stack: [label], off: new Set(), out, seen };
-    fn(o.body.body, openingState(o, cx), cx);
+    const cx: Ctx = { file, root: file, stack: [label], off: new Set(), out, seen };
+    fn(o.body, openingState(o, cx), cx);
   });
   return { opened, out: [...out].sort(), seen };
 }
@@ -578,8 +665,8 @@ function deriveWriters(files: readonly string[]): Writer[] {
       const o = openerOf(n);
       if (!o) return;
       const reach = { hit: false };
-      const cx: Ctx = { file, stack: ["<derive>"], off: new Set(), out: new Set(), seen: new Set(), reach };
-      fn(o.body.body, openingState(o, cx), cx);
+      const cx: Ctx = { file, root: file, stack: ["<derive>"], off: new Set(), out: new Set(), seen: new Set(), reach };
+      fn(o.body, openingState(o, cx), cx);
       if (!reach.hit) return;
       let owner: ts.Node = o.call;
       for (let p: ts.Node | undefined = o.call.parent; p; p = p.parent) {
@@ -652,7 +739,10 @@ const EXPECTED: ReadonlyArray<{ file: string; fn?: string; closure?: string; tak
   { file: "packages/services/src/message-service.ts", fn: "move", takes: [ACCOUNT, FOLDER_STATE, COUNTER, GRADUATION] },
 ];
 
-const DERIVED = deriveWriters(SCANNED_ROOTS.flatMap(sourcesUnder));
+let writers: Writer[] | undefined;
+function derivedWriters(): Writer[] {
+  return writers ??= deriveWriters(SCANNED_ROOTS.flatMap(sourcesUnder));
+}
 
 /**
  * THE READINGS NAMED BEFORE THE DERIVATION: writers outside this census's subject (the device
@@ -709,23 +799,20 @@ const KNOWN_READINGS: ReadonlySet<string> = new Set<string>([
   "packages/db/src/account-deletion-service.ts#resumeAccountErasure: a rules write (.delete(rules)) before the rule-key lock",
   "packages/db/src/account-deletion-service.ts#resumeAccountErasure: contacts (.delete(contacts)) taken after held folder_state rows",
   "packages/db/src/account-deletion-service.ts#resumeAccountErasure: the change-log counter (.delete(accountSyncState)) taken after the graduation row",
-  // Mailbox erasure: the same, for one mailbox.
-  "packages/db/src/mailbox-erasure.ts#eraseOwedMailbox: held folder_state rows (.delete(folderState)) taken after the change-log counter",
-  // The sent letter's doorbell takes its mailbox row SKIP LOCKED after contacts: it never waits.
-  "packages/services/src/send-service.ts#finalizeSent: a mailbox row FOR UPDATE (.update(mailboxes)) taken after contacts",
 ]);
 
 describe("every writer under a sender's key takes one lock order", () => {
   it("the writers are derived, and every named one is among them", () => {
-    console.log(`rule-lock-order census: ${DERIVED.length} writers derived by parse`);
-    const derived = new Set(DERIVED.map((w) => `${w.file}#${w.name}`));
+    const writers = derivedWriters();
+    console.log(`rule-lock-order census: ${writers.length} writers derived by parse`);
+    const derived = new Set(writers.map((w) => `${w.file}#${w.name}`));
     const named = EXPECTED.filter((w) => w.fn !== undefined).map((w) => `${w.file}#${w.fn}`);
     expect(named.filter((k) => !derived.has(k)), "a named writer the derivation no longer finds").toEqual([]);
-    expect(DERIVED.length).toBeGreaterThan(named.length);
+    expect(writers.length).toBeGreaterThan(named.length);
   });
 
   it("every derived writer keeps the order, but for the readings named before the derivation", () => {
-    const red = DERIVED.flatMap((w) => readingOf(w.file, w.node, w.name).out.map((o) => `${w.file}#${w.name}: ${o}`));
+    const red = derivedWriters().flatMap((w) => readingOf(w.file, w.node, w.name).out.map((o) => `${w.file}#${w.name}: ${o}`));
     expect(red.filter((r) => !KNOWN_READINGS.has(r)), "a writer out of order").toEqual([]);
     expect([...KNOWN_READINGS].filter((r) => !red.includes(r)), "a named reading that is gone: remove it").toEqual([]);
     // Every derived writer read in one synchronous walk: up to 9.2 s on the CI VMs and 190 s under 10%
@@ -745,7 +832,7 @@ describe("every writer under a sender's key takes one lock order", () => {
     const rulesIn = (file: string, node: ts.Node): string[] => {
       const took: string[] = [];
       const cx: Ctx = { file, stack: ["<rules>"], off: new Set(), out: new Set(), seen: new Set(), took };
-      walkAll(node, (n) => { const o = openerOf(n); if (o) fn(o.body.body, openingState(o, cx), cx); });
+      walkAll(node, (n) => { const o = openerOf(n); if (o) fn(o.body, openingState(o, cx), cx); });
       if (openerOf(node) === null && !walkAllHasOpener(node)) fn((node as ts.FunctionLikeDeclaration).body!, single(start([ACCOUNT])), cx);
       return took.filter((l) => /rules|rulesTbl/.test(l));
     };
@@ -1023,6 +1110,90 @@ describe("the derivation's and the new refusals' own controls", () => {
     return readingOf(file, declsOf(file).get("f")!, "f").out;
   };
 
+  it("derives a send writer and refuses taking its reservation before the draft", () => {
+    const file = "planted/send-writer.ts";
+    sourceOf(file, `async function settle(db) {
+      return db.transaction(async (tx) => {
+        await tx.update(outboundSends).set({});
+        await tx.update(drafts).set({});
+      });
+    }`);
+    const writers = deriveWriters([file]);
+    expect(writers.map((w) => w.name)).toEqual(["settle"]);
+    expect(writers.flatMap((w) => readingOf(w.file, w.node, w.name).out))
+      .toEqual(["the draft row (.update(drafts)) taken after a send row"]);
+  });
+
+  it("derives and checks a send writer with a named transaction body", () => {
+    const file = "planted/named-send-writer.ts";
+    sourceOf(file, `async function settle(db) {
+      const write = async (tx) => {
+        await tx.update(outboundSends).set({});
+        await tx.update(drafts).set({});
+      };
+      return db.transaction(write);
+    }`);
+    const writers = deriveWriters([file]);
+    expect(writers.map((w) => w.name)).toEqual(["settle"]);
+    expect(writers.flatMap((w) => readingOf(w.file, w.node, w.name).out))
+      .toEqual(["the draft row (.update(drafts)) taken after a send row"]);
+  });
+
+  it("derives a send writer whose transaction callback is a hoisted function", () => {
+    const file = "planted/declared-send-writer.ts";
+    sourceOf(file, `async function settle(ctx) {
+      return withAccountTx(ctx, write);
+      async function write(tx) {
+        await tx.update(outboundSends).set({});
+        await tx.update(drafts).set({});
+      }
+    }`);
+    const writers = deriveWriters([file]);
+    expect(writers.map((w) => w.name)).toEqual(["settle"]);
+    expect(writers.flatMap((w) => readingOf(w.file, w.node, w.name).out))
+      .toEqual(["the draft row (.update(drafts)) taken after a send row"]);
+  });
+
+  it("refuses a new draft or send lock after an early rule delta", () => {
+    expect(plant(`async function f(db) {
+      return db.transaction(async (tx) => {
+        await writeRuleUnderKey(tx, rule);
+        await tx.update(drafts).set({});
+        await tx.update(outboundSends).set({});
+      });
+    }`)).toEqual([
+      "a send row (.update(outboundSends)) taken after the change-log counter",
+      "the draft row (.update(drafts)) taken after the change-log counter",
+    ]);
+  });
+
+  it("skips a mailbox nudge only when its row selection cannot wait", () => {
+    const settle = (skipLocked: boolean) => `async function f(db) {
+      return db.transaction(async (tx) => {
+        await tx.update(drafts).set({});
+        await tx.update(outboundSends).set({});
+        await tx.update(mailboxes).set({ syncRequestedAt: now }).where(sql\`\${mailboxes.id} in (
+          select \${mailboxes.id} from \${mailboxes} where \${mailboxes.id} = \${mailboxId}
+          \${dialect(db).lockClause({ mode: "update", skipLocked: ${skipLocked} })}
+        )\`);
+      });
+    }`;
+    expect(plant(settle(true))).toEqual([]);
+    expect(plant(settle(false))).toEqual(["a mailbox row FOR UPDATE (.update(mailboxes)) taken after a send row"]);
+  });
+
+  it("requires an exclusive account fence before taking the erasure order", () => {
+    const erase = (mode: string) => `async function f(db) {
+      return db.transaction(async (tx) => {
+        await tx.select().from(accounts).where(eq(accounts.id, id)).for("${mode}");
+        await tx.delete(outboundSends);
+        await tx.delete(drafts);
+      });
+    }`;
+    expect(plant(erase("update"))).toEqual([]);
+    expect(plant(erase("share"))).toEqual(["the draft row (.delete(drafts)) taken after a send row"]);
+  });
+
   it("a planted opener with a rules write is DERIVED with no list edit, and one with no write is not", () => {
     sourceOf("planted/derive-yes.ts", `async function f(ctx) { return withAccountTx(ctx, async (tx) => { await lockAccountRuleKeys(tx, a); await tx.update(rulesTbl).set({}); }); }`);
     sourceOf("planted/derive-no.ts", `async function g(ctx) { return withAccountTx(ctx, async (tx) => { await tx.select().from(rulesTbl); }); }`);
@@ -1294,7 +1465,7 @@ function mailboxStatementsOf(file: string): MailboxStatement[] {
 function transactionOf(n: ts.Node): ts.Node | null {
   for (let p: ts.Node | undefined = n.parent; p; p = p.parent) {
     if (ts.isArrowFunction(p) || ts.isFunctionExpression(p)) {
-      return p.parent && ts.isCallExpression(p.parent) && openerOf(p.parent)?.body === p ? p : null;
+      return p.parent && ts.isCallExpression(p.parent) && openerOf(p.parent)?.callback === p ? p : null;
     }
     if (ts.isFunctionLike(p)) return null;
   }

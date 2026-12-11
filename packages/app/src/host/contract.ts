@@ -1,5 +1,5 @@
 /**
- * THE HOST CONTRACT. What a shell hands the shared views, in eight parts.
+ * THE HOST CONTRACT. What a shell hands the shared views.
  *
  * Every key of every part is present in every shell. No key is optional. A shell that cannot do
  * a thing says so in words: `none` for a wire, a read, a feature, a device verb or a signal, and
@@ -36,4 +36,7 @@ export interface HostContract {
   readonly features: HostFeatures;
   readonly device: HostDevice;
   readonly signals: HostSignals;
+  /** Browser setup for an account on a host without a local setup stage. */
+  readonly setup:
+    { readonly setupHref: string; readonly resume: () => void; readonly bootQuery?: string } | None;
 }

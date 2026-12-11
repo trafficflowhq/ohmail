@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } 
 import { randomUUID } from "node:crypto";
 import { eq, sql as raw } from "drizzle-orm";
 import {
-  API_MAX_DURATION_MS, apiFaults, closePooledDbs, evaluateAlerts, makeOwnedDb, makePooledDb, POOLED_ACQUIRE_TIMEOUT_MS, POOLED_IDLE_TIMEOUT_S,
+  API_MAX_DURATION_MS, apiFaults, closePooledDbs, DbAcquireTimeoutError, evaluateAlerts, makeOwnedDb, makePooledDb, POOLED_ACQUIRE_TIMEOUT_MS, POOLED_IDLE_TIMEOUT_S,
   POOLER_REFUSAL_ERROR_CLASS,
   POOLED_MAX_CONNECTIONS, POOLED_WRITE_MAX_CONNECTIONS, SESSION_ACQUIRE_TIMEOUT_MS,
 } from "@trafficflow/db/cloud";
@@ -11,9 +11,9 @@ import { accounts, drafts, mailboxes, refreshTokens, scheduledSendFiles, session
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import { generateToken, hashToken } from "@trafficflow/services";
 import { EVENTS_MAX_DURATION_S, PROD_SSE_LIFETIME_MS, loadHostConfig, resetHostState } from "../src/config.js";
-import { buildDeps, resetServices } from "../src/deps.js";
+import { buildDeps, programFor, resetServices } from "../src/deps.js";
 import { handleApiRequest, QUIET_HOLD_MS } from "../src/handler.js";
-import { API_FAULT_RECORD_BUDGET_MS, csrfTokenFor } from "@trafficflow/api";
+import { API_FAULT_RECORD_BUDGET_MS, csrfTokenFor, withErrorEnvelope } from "@trafficflow/api";
 import { KEY_RING_V1 } from "../../../test/support/key-ring-env.js";
 import { FIXTURE_SHAPES, stripeTestKey } from "../../../test/support/fixture-credentials.js";
 
@@ -255,6 +255,49 @@ describe.skipIf(!PG_UP)("apps/api-vercel — handleApiRequest against real Postg
       await inspector.close();
     }
   }, 90_000);
+
+  it("records every busy refusal when the upstream backend returns after the answers", async () => {
+    const cfg = loadHostConfig(process.env);
+    const program = programFor(cfg);
+    const brief = program.runtime.db.brief;
+    const inspector = makeOwnedDb(PG_TEST_URL);
+    await inspector.db.delete(apiFaults);
+
+    const unavailable = new DbAcquireTimeoutError(1);
+    const checkout = vi.spyOn(program.runtime.db, "brief").mockImplementation(() => { throw unavailable; });
+    const handOff = vi.spyOn(program.runtime.door, "afterAnswer");
+    const handler = async () => { throw unavailable; };
+    const route = { method: "GET", pattern: "/mailboxes", handler };
+    const answer = withErrorEnvelope(handler, route);
+    const request = at(route.pattern);
+    try {
+      const responses = await Promise.all(Array.from({ length: 10 }, () => {
+        const deps = buildDeps(request, cfg);
+        return answer(request, { ...deps, requestId: randomUUID() }, {});
+      }));
+      expect(responses.map((res) => res.status)).toEqual(Array(10).fill(503));
+      expect(checkout).toHaveBeenCalled();
+      expect(handOff).toHaveBeenCalledTimes(10);
+      expect(await inspector.db.select().from(apiFaults)).toHaveLength(0);
+
+      checkout.mockImplementation(brief);
+      const until = Date.now() + 3_000;
+      let rows = await inspector.db.select().from(apiFaults);
+      while (rows.length < 10 && Date.now() < until) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        rows = await inspector.db.select().from(apiFaults);
+      }
+
+      expect(rows.map((row) => row.errorClass)).toEqual(Array(10).fill(POOLER_REFUSAL_ERROR_CLASS));
+      expect(new Set(rows.map((row) => row.requestId)).size).toBe(10);
+      const alerts = await evaluateAlerts(inspector.db as never, { now: new Date() });
+      expect(alerts.find((alert) => alert.kind === "pooler_refusals")).toMatchObject({ count: 10 });
+    } finally {
+      checkout.mockRestore();
+      handOff.mockRestore();
+      await inspector.close();
+    }
+  }, 20_000);
 
   it("HEAD /health → 200 with NO body — the monitor case that used to 405", async () => {
     const res = await handleApiRequest(at("/health", { method: "HEAD" }));

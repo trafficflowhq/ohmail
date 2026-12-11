@@ -7,7 +7,7 @@
  * core's view of that component. Every string that keys or names something is held to the reader's
  * ceiling at this door; a record that breaks one is left out by the reader's word.
  */
-import { portableGoogle } from "../portable.js";
+import { portableGoogle, portableGoogleReminders } from "../portable.js";
 import {
   eventOf,
   floating,
@@ -163,7 +163,7 @@ function recurrenceOf(v: unknown): readonly Property[] | LeftReason {
 const REMINDER_WAYS: Readonly<Record<string, boolean>> = { popup: false, email: true };
 
 /** A list of Google's `{ method, minutes }` as reminders, each once; what Google could not have written is not taken. */
-export function remindersOf(list: unknown): readonly Component[] {
+function remindersOf(list: unknown): readonly Component[] {
   if (!Array.isArray(list)) return [];
   const out = new Map<string, Component>();
   for (const one of list) {
@@ -172,6 +172,12 @@ export function remindersOf(list: unknown): readonly Component[] {
     if (alarm !== null) out.set(`${one.method}|${String(one.minutes)}`, alarm);
   }
   return [...out.values()];
+}
+
+export function googleDefaultReminders(list: unknown) {
+  return Array.isArray(list)
+    ? { alarms: remindersOf(list), portable: portableGoogleReminders(list) }
+    : undefined;
 }
 
 /**
@@ -212,7 +218,13 @@ export function isDefaultGoogleEvent(raw: Readonly<Record<string, unknown>>): bo
  * A record that is cancelled is a removal: of the stored object itself, or, where it names a series
  * and the day it stood on, of that one day. Everything else is the object as it now stands.
  */
-export function convertEvent(raw: unknown, zones: ZoneSource, nowMs: number, defaults?: readonly Component[], calendarZone?: string): Converted {
+export function convertEvent(
+  raw: unknown,
+  zones: ZoneSource,
+  nowMs: number,
+  defaults?: ReturnType<typeof googleDefaultReminders>,
+  calendarZone?: string,
+): Converted {
   const left = (id: string, reason: LeftReason): Converted => ({ kind: "left", left: leftOut(id, reason) });
   if (!isRecord(raw)) return left("", "unreadable");
   const id = text(raw.id);
@@ -272,11 +284,22 @@ export function convertEvent(raw: unknown, zones: ZoneSource, nowMs: number, def
   if (created !== null) more.push(timeProperty("CREATED", instant(created)));
   if (updated !== null) more.push(timeProperty("LAST-MODIFIED", instant(updated)));
   if (typeof raw.visibility === "string" && Object.hasOwn(CLASS, raw.visibility)) more.push({ name: "CLASS", params: [], value: CLASS[raw.visibility]! });
-  const reminders = eventReminders(raw.reminders, defaults);
+  const reminders = eventReminders(raw.reminders, defaults?.alarms);
   const event: CalEvent = eventOf({ ...made, properties: [...made.properties, ...more], components: [...(reminders ?? [])] });
   // The entity tag is what a change is made against. A record without one (a recorded exchange keeps none) is told apart by its last change.
   const version = text(raw.etag) ?? text(raw.updated) ?? "";
   const selfAttendee = googleSelfAttendee(raw.attendees);
   const calendarOrganizer = isRecord(raw.organizer) && raw.organizer.self === true && raw.locked !== true;
-  return { kind: "item", item: { kind: "upsert", id, version: version.length > MAX_PROVIDER_ID_CHARS ? "" : version, event, text: null, ...(isDefaultGoogleEvent(raw) && { googleDefaultEvent: true as const }), ...(selfAttendee !== undefined && { selfAttendee }), ...(calendarOrganizer && { calendarOrganizer: true as const }), ...(portableGoogle(raw) && { portableCopy: true as const }), ...(incompleteAudience(raw, event) && { audienceIncomplete: true }), ...(reminders === null && { remindersUnread: true as const }) } };
+  return {
+    kind: "item",
+    item: {
+      kind: "upsert", id, version: version.length > MAX_PROVIDER_ID_CHARS ? "" : version, event, text: null,
+      ...(isDefaultGoogleEvent(raw) && { googleDefaultEvent: true as const }),
+      ...(selfAttendee !== undefined && { selfAttendee }),
+      ...(calendarOrganizer && { calendarOrganizer: true as const }),
+      ...(portableGoogle(raw, defaults?.portable) && { portableCopy: true as const }),
+      ...(incompleteAudience(raw, event) && { audienceIncomplete: true }),
+      ...(reminders === null && { remindersUnread: true as const }),
+    },
+  };
 }

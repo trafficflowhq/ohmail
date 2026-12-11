@@ -2,21 +2,18 @@
 
 ## Reporting a vulnerability
 
-Email **support@ohmail.app** with `SECURITY` in the subject. That address is the
-one published on [ohmail.app](https://ohmail.app) and is monitored by the team at
-TrafficFlow GmbH; there is no separate security alias yet, and we would rather
-say so than publish an address nobody reads.
+Send vulnerability reports to the email address listed on the
+[ohmail support page](https://ohmail.app/support) with `SECURITY` in the subject.
 
-Please include: what you found, how to reproduce it, the version or commit you
-tested, and what you think the impact is. If you have a patch, send it in the
-mail rather than opening a PR.
+Include what you found, how to reproduce it, the version or commit you tested,
+and the likely impact. Send any patch with your report.
 
-**Do not open a public issue for a vulnerability.** Everything else — crashes,
-layout bugs, wrong copy — belongs in an issue.
+**Do not open a public issue for a vulnerability.** Use
+[GitHub issues](https://github.com/trafficflowhq/ohmail/issues) for other bugs
+and feature requests.
 
-We will acknowledge within 5 working days, tell you our assessment and a rough
-timeline, and credit you in the release notes if you want the credit. We do not
-run a bug bounty. We will not threaten you for reporting in good faith.
+We do not run a bug bounty. We will not threaten you for reporting in good
+faith. Let us know if you would like credit in the release notes.
 
 ## Scope
 
@@ -31,12 +28,9 @@ this repository.
 
 ## ohmail Cloud
 
-The same address, the same commitments, and the same 5-working-day
-acknowledgement cover **ohmail.app, app.ohmail.app and the Cloud backend** — the code
-is not published, but the disclosure policy is, and reports about it are as
-welcome as reports about this repository. Two limits, stated so nobody has to
-guess: please do not test against another person's account or mailbox, and
-please do not run load or denial-of-service tests against the hosted service.
+Use the same private reporting channel for **ohmail.app, app.ohmail.app and
+the Cloud backend**. Please do not test against another person's account or
+mailbox or run load or denial-of-service tests against the hosted service.
 Cloud mail is encrypted in transit and at rest but is **not** end-to-end
 encrypted — the service has to read mail to file and search it. The subprocessor
 list and the retention table are published at

@@ -25,10 +25,8 @@ export function Outcome({ d }: { d: Drawn }): ReactNode {
   const calm = guarded === null && state.shown?.calm === true;
   /* The refusal is brought into view and takes the keys. */
   const saidAt = useRefusalAtThePress<HTMLParagraphElement>(shown !== null && !calm ? shown : null);
-  const approval =
-    guarded === null && state.lastReason === "admin_consent_required" && door.signIn !== NONE
-      ? door.signIn.microsoftApproval
-      : undefined;
+  const needsApproval = guarded === null && state.lastReason === "admin_consent_required";
+  const approval = door.signIn === NONE ? undefined : door.signIn.microsoftApproval;
   const picker = text("providerPicker");
   const suggestion = guarded === null ? state.suggestion : null;
   const servers = form.found
@@ -63,7 +61,7 @@ export function Outcome({ d }: { d: Drawn }): ReactNode {
               {shown}
             </RefusalLine>
           )}
-          {approval ? <MicrosoftApproval read={approval} /> : null}
+          {needsApproval ? <MicrosoftApproval read={approval} /> : null}
           {state.authHint !== null && authHintWantsLinks(state.authHint) ? (
             <ProviderHelp preset={authHintPreset()} picker={picker} />
           ) : null}

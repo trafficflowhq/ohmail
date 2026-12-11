@@ -204,9 +204,16 @@ function DonePage({
       note={cancelled ? undefined : t("doneNote")}
       afterLine={state.retained ? <Note>{state.retained}</Note> : undefined}
       acts={
-        <Button size="l" onPress={door.home}>
-          {t(door.service === "self" ? "doneHomeSelfHost" : "doneHome")}
-        </Button>
+        <>
+          <Button size="l" onPress={door.home}>
+            {t(door.service === "self" ? "doneHomeSelfHost" : "doneHome")}
+          </Button>
+          {state.subscription === "cancel_failed" && door.service === "managed" ? (
+            <Button kind="quiet" size="l" href="https://ohmail.app/support">
+              {t("doneBillingSupport")}
+            </Button>
+          ) : null}
+        </>
       }
     >
       <Said text={t(state.pending ? "pendingTitle" : "doneTitle")} dot="ink" />

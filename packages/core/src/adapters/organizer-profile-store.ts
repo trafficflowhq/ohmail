@@ -570,7 +570,8 @@ export async function applyOrganizerProfile(
     const name = s.name !== undefined && !hasNul(s.name) ? s.name : null;
     byAddress.set(address, { name, source: s.source === "person" ? "person" : "inferred" });
   }
-  for (const [address, { name, source }] of byAddress) {
+  for (const address of [...byAddress.keys()].sort()) {
+    const { name, source } = byAddress.get(address)!;
     /* The entry's source as the document states it, absent read as inferred (mail 0148): an
        older document fails closed for the identity fact. A document never upgrades a row this
        install holds, so an inferred contact stays inferred whatever a document says. */

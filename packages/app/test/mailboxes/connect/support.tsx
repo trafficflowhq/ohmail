@@ -26,10 +26,10 @@ import type {
 import { TextProvider } from "../../../src/text/index.js";
 import account from "../../../messages/account.en.json" with { type: "json" };
 import doors from "../../../messages/doors.en.json" with { type: "json" };
+import frame from "../../../messages/frame.en.json" with { type: "json" };
 import mailboxes from "../../../messages/mailboxes.en.json" with { type: "json" };
 
-/** The words the form reads, from the three places that hold them. */
-export const WORDS = { ...account, ...doors, ...mailboxes };
+export const WORDS = { ...account, ...doors, ...mailboxes, ...frame };
 export const M = mailboxes.mailboxes;
 export const J = doors.join;
 export const O = mailboxes.onboarding;

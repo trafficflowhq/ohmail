@@ -734,6 +734,7 @@ describe("a slow submission: the Sent copy follows every accepted send exactly o
  */
 describe("a delivered send's Sent copy, owed on disk until it is filed", () => {
   const cap = async (): Promise<StorageCap> => UNMETERED_STORAGE_CAP;
+  const uploadBackedPolicy = { files: false, endsWithAnswer: true, stagedFiles: true };
   const owedRows = async (db: Awaited<ReturnType<typeof setup>>["db"]) => db.select().from(outboundSentCopies);
   /** Delivered, its copy dead on the lease and the re-dial refused: answered, the copy owed. */
   async function owedSend(
@@ -1061,26 +1062,67 @@ describe("a delivered send's Sent copy, owed on disk until it is filed", () => {
     expect(await owedRows(o.db)).toEqual([]);
   });
 
-  it("Cloud: a letter with a photo writes no row, and a copy that cannot land is `missing`", async () => {
+  it("the upload-backed policy cannot keep an inline photo, and a copy that cannot land is `missing`", async () => {
     const photo = { filename: "photo.jpg", contentType: "image/jpeg", content: Buffer.alloc(1024, 7) };
-    const o = await owedSend({ keepOwedCopy: OWED_COPY_CLOUD }, 0, {}, { attachments: [photo] });
+    const o = await owedSend({ keepOwedCopy: uploadBackedPolicy }, 0, {}, { attachments: [photo] });
     expect({ status: o.res.status, sentCopy: o.res.sentCopy }).toEqual({ status: "sent", sentCopy: "missing" });
     expect(await owedRows(o.db)).toEqual([]);
     const plain = await owedSend({ keepOwedCopy: OWED_COPY_CLOUD });
     expect({ sentCopy: plain.res.sentCopy, rows: (await owedRows(plain.db)).length }).toEqual({ sentCopy: "pending", rows: 1 });
   });
 
-  // Not held today: Cloud keeps no copy of a letter that carries a file in its request, so a
-  // restart between the accept and the APPEND leaves the letter out of Sent. `.fails` goes with
-  // the change that keeps it.
-  it.fails("Cloud: a letter with a photo whose copy cannot land yet is in Sent after a later instance's pass", async () => {
+  it("Cloud files the current capture when a reservation has older prepared bytes", async () => {
+    const w = await setup();
+    const draftId = await w.newDraft();
+    const stale = Buffer.from("previous capture").toString("base64");
+    const raw = Buffer.from("current capture");
+    let sendId: string | undefined;
+    const open: OpenSendAdapter = async () => ({
+      async send(msg, options) {
+        const [attempt] = await w.db.select().from(outboundSends).where(eq(outboundSends.draftId, draftId));
+        sendId = attempt!.id;
+        await w.db.execute(sql`
+          insert into outbound_sent_copies (send_id, account_id, mailbox_id, raw_b64, next_attempt_at, files_until)
+          values (${sendId}, ${w.A}, ${w.mailboxId}, ${stale}, ${SEND_COPY_OWED_STAGED_NOT_DUE.toISOString()}, ${SEND_COPY_OWED_STAGED_NOT_DUE.toISOString()})
+        `);
+        await options?.beforeRelease?.(raw);
+        return { providerMessageId: msg.messageId!, unfiledCopy: raw };
+      },
+      async fileSentCopy() { throw refusedWith("OVERQUOTA"); },
+      async messageInSent() { return false; },
+      async close() {},
+    });
+    const answer = await svc.send(w.ctx, draftId, "current-capture", {
+      openSendAdapter: open, keepOwedCopy: OWED_COPY_CLOUD,
+    }, { attachments: [{ filename: "note.txt", contentType: "text/plain", content: Buffer.from("note") }] });
+    expect(answer.sentCopy).toBe("pending");
+    let filed: Buffer | undefined;
+    const later = await new SendService().fileOwedCopy(w.ctx, { sendId: sendId!, mailboxId: w.mailboxId, attempts: 0 }, async () => ({
+      ...await open(w.mailboxId),
+      async fileSentCopy(copy) { filed = copy; return null; },
+    }), {});
+    expect(later.step).toBe("filed");
+    expect(filed?.equals(raw)).toBe(true);
+  });
+
+  it.each(["before", "after"] as const)("Cloud recovers a photo when the API loses its APPEND reply %s filing", async (appendHangs) => {
     const photo = { filename: "photo.jpg", contentType: "image/jpeg", content: Buffer.alloc(1024, 7) };
-    const o = await owedSend({ keepOwedCopy: OWED_COPY_CLOUD }, 0, {}, { attachments: [photo] });
-    expect(o.res.status).toBe("sent");
+    const deadlineMs = 500;
+    const o = await owedSend({ keepOwedCopy: OWED_COPY_CLOUD, copyTiming: { deadlineMs, waitsMs: [0] } }, 0,
+      { composes: true, copyDiesOnFirst: false, appendHangs }, { attachments: [photo] });
+    expect(o.res).toMatchObject({ status: "sent", sentCopy: "pending" });
+    expect(await owedRows(o.db)).toHaveLength(1);
+    expect(o.forceClosedBy).toBe(1);
+    expect(o.smtp.state.filed).toHaveLength(appendHangs === "after" ? 1 : 0);
     o.reachable();
-    await serverPass(o, { now: () => new Date(NOW.getTime() + 2_000 + SEND_COPY_OWED_SETTLE_MS) });
+    const afterRestart = { now: () => new Date(NOW.getTime() + deadlineMs + SEND_COPY_OWED_SETTLE_MS) };
+    expect((await serverPass(o, afterRestart)).filed).toBe(1);
     expect(o.smtp.sentFolder, "the delivered letter, in its Sent folder").toEqual([o.res.providerMessageId]);
+    expect(o.smtp.state.filed).toHaveLength(1);
     expect(o.smtp.state.filed[0]?.equals(o.smtp.state.raws[0]!), "with the delivered bytes, the photo included").toBe(true);
+    expect(o.smtp.state.released).toBe(1);
+    expect(await owedRows(o.db)).toEqual([]);
+    expect((await serverPass(o, afterRestart)).claimed).toBe(0);
   });
 
   /** A refused APPEND as imapflow 1.7.8 raises Dovecot's answer: no `code`, the server's words in `responseText`. */
@@ -1103,8 +1145,8 @@ describe("a delivered send's Sent copy, owed on disk until it is filed", () => {
     expect({ status: o.res.status, sentCopy: o.res.sentCopy, reason: o.res.sentCopyReason, appends: o.appends, rows: o.rows })
       .toEqual({ status: "sent", sentCopy: "missing", reason: "too_big", appends: 1, rows: 0 });
     const full = await refusedCopy("OVERQUOTA", true);
-    expect({ sentCopy: full.res.sentCopy, reason: full.res.sentCopyReason, appends: full.appends })
-      .toEqual({ sentCopy: "missing", reason: "full", appends: 1 });
+    expect({ sentCopy: full.res.sentCopy, reason: full.res.sentCopyReason, appends: full.appends, rows: full.rows })
+      .toEqual({ sentCopy: "pending", reason: "full", appends: 1, rows: 1 });
   });
 
   it("Cloud without files: a full mailbox keeps the row, a too-big copy drops it, LIMIT is a retried refusal", async () => {
@@ -1142,17 +1184,27 @@ describe("a delivered send's Sent copy, owed on disk until it is filed", () => {
     return { source, state, files };
   };
   const FILES_UNTIL = new Date(NOW.getTime() + 20 * HOUR);
-  /** Cloud: a letter whose two files are uploads, its first APPEND hung past a 200 ms deadline. */
+  /** A letter whose two files are uploads, its first APPEND hung past the deadline. */
   const stagedSend = async (more: Record<string, unknown> = {}, input: Record<string, unknown> = {}) => {
     const up = uploads(FILES_UNTIL);
     const o = await owedSend(
-      { keepOwedCopy: OWED_COPY_CLOUD, stagedAttachments: up.source, copyTiming: { graceMs: 200, deadlineMs: 200, waitsMs: [0] }, ...more }, 0,
+      { keepOwedCopy: uploadBackedPolicy, stagedAttachments: up.source, copyTiming: { graceMs: 200, deadlineMs: 200, waitsMs: [0] }, ...more }, 0,
       { copyDiesOnFirst: false, appendHangs: "before", composes: true }, { stagedAttachmentIds: ["t-photo", "t-note"], ...input },
     );
     return { ...o, up, due: NOW.getTime() + 200 + SEND_COPY_OWED_SETTLE_MS };
   };
 
-  it("Cloud: a copy whose files are all uploads is owed without them until the uploads expire", async () => {
+  it("Cloud can recover a Sent copy after the original uploads expire", async () => {
+    const o = await stagedSend({ keepOwedCopy: OWED_COPY_CLOUD });
+    o.reachable();
+    const result = await serverPass(o, { now: () => new Date(FILES_UNTIL.getTime() + MIN) });
+    expect(result.filed).toBe(1);
+    expect(o.smtp.state.filed).toHaveLength(1);
+    expect(o.smtp.state.filed[0]?.equals(o.smtp.state.raws[0]!)).toBe(true);
+    expect(await owedRows(o.db)).toEqual([]);
+  });
+
+  it("the upload-backed policy keeps a copy without its files until the uploads expire", async () => {
     const o = await stagedSend();
     expect({ status: o.res.status, sentCopy: o.res.sentCopy, until: o.res.sentCopyUntil })
       .toEqual({ status: "sent", sentCopy: "pending", until: FILES_UNTIL.toISOString() });
@@ -1243,7 +1295,7 @@ describe("a delivered send's Sent copy, owed on disk until it is filed", () => {
     }).returning();
     const smtp = slowSmtp({ appendHangs: "before", composes: true });
     const res = await svc.send(b ? o.ctxB : o.ctx, d!.id, `owed-${randomUUID()}`, {
-      openSendAdapter: smtp.factory, resolveStorageCap: cap, keepOwedCopy: OWED_COPY_CLOUD, stagedAttachments: o.up.source,
+      openSendAdapter: smtp.factory, resolveStorageCap: cap, keepOwedCopy: uploadBackedPolicy, stagedAttachments: o.up.source,
       copyTiming: { graceMs: 200, deadlineMs: 200, waitsMs: [0] },
     }, { stagedAttachmentIds: ["t-photo", "t-note"] } as never);
     return { res, mailboxId };
@@ -1460,14 +1512,14 @@ describe("a delivered send's Sent copy, owed on disk until it is filed", () => {
 
   it("an unavailable server and a dead connection are still tried again", async () => {
     const busy = await refusedCopy("UNAVAILABLE", true);
-    expect({ sentCopy: busy.res.sentCopy, reason: busy.res.sentCopyReason, appends: busy.appends })
-      .toEqual({ sentCopy: "missing", reason: "unreachable", appends: 4 });
+    expect({ sentCopy: busy.res.sentCopy, reason: busy.res.sentCopyReason, appends: busy.appends, rows: busy.rows })
+      .toEqual({ sentCopy: "pending", reason: "unreachable", appends: 4, rows: 1 });
     const dead = await refusedCopy(() => Object.assign(new Error("Connection not available"), { code: "NoConnection" }), true);
-    expect({ sentCopy: dead.res.sentCopy, reason: dead.res.sentCopyReason, appends: dead.appends })
-      .toEqual({ sentCopy: "missing", reason: "unreachable", appends: 4 });
+    expect({ sentCopy: dead.res.sentCopy, reason: dead.res.sentCopyReason, appends: dead.appends, rows: dead.rows })
+      .toEqual({ sentCopy: "pending", reason: "unreachable", appends: 4, rows: 1 });
   });
 
-  it("the missing copy's line names the server's answer by its code and the copy's size, never its words", async () => {
+  it("the failed APPEND log names the server's answer by its code and the copy's size", async () => {
     const lines: string[] = [];
     const log = createLogger({ service: "send", sink: (l) => { lines.push(l); } });
     const o = await refusedCopy("LIMIT", true, log);
@@ -1479,7 +1531,7 @@ describe("a delivered send's Sent copy, owed on disk until it is filed", () => {
     expect(lines.join("\n")).not.toMatch(/maximum size|Command failed/);
     lines.length = 0;
     await refusedCopy(() => Object.assign(imapNo("LIMIT"), { serverResponseCode: "LIMIT mila@lichtgrat.example" }), true, log);
-    const forged = lines.map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l.event === "send_sent_copy_missing");
+    const forged = lines.map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l.event === "send_sent_copy_owed");
     expect(forged).toMatchObject({ kind: "refused", state: "NO" });
     expect(forged!.detail, "a code outside the known set is not logged").toBeUndefined();
     expect(lines.join("\n")).not.toContain("mila@");

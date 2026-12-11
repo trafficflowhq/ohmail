@@ -51,6 +51,7 @@ export interface MessageProps {
   position?: { at: number; total: number };
   /** In a stream: cut until it is opened. A letter that fits, with nothing waiting under it, is whole and has no control. */
   clip?: MessageClip;
+  clipAction?: ReactNode;
 }
 
 /** One message of a conversation: a sheet of its own. */
@@ -71,6 +72,7 @@ export function Message({
   id,
   position,
   clip,
+  clipAction,
 }: MessageProps) {
   const text = typeof children === "string" ? <div className="oh-message-body">{children}</div> : children;
   const heading = subject ? (
@@ -83,6 +85,7 @@ export function Message({
   const shut = clip ? !clip.open : false;
   const waits = Boolean(lead || after || files || clip?.incomplete || clip?.pending);
   const [cut, fits] = useFits(shut);
+  const showClip = clip && !(shut && fits && !waits);
   return (
     <article
       className="oh-message"
@@ -122,18 +125,21 @@ export function Message({
       )}
       {shut ? null : after}
       {shut ? null : files}
-      {clip && !(shut && fits && !waits) ? (
-        <div className="oh-message-more" data-open={clip.open ? "" : undefined}>
-          <Button
-            kind="two"
-            size="s"
-            mark={clip.goes ? "go" : "down"}
-            expanded={clip.goes ? undefined : clip.open}
-            controls={clip.goes ? undefined : cutId}
-            onPress={clip.onPress}
-          >
-            {clip.word}
-          </Button>
+      {showClip || clipAction ? (
+        <div className="oh-message-more" data-open={clip?.open ? "" : undefined}>
+          {showClip ? (
+            <Button
+              kind="two"
+              size="s"
+              mark={clip.goes ? "go" : "down"}
+              expanded={clip.goes ? undefined : clip.open}
+              controls={clip.goes ? undefined : cutId}
+              onPress={clip.onPress}
+            >
+              {clip.word}
+            </Button>
+          ) : null}
+          {clipAction}
         </div>
       ) : null}
     </article>

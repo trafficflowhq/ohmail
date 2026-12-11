@@ -13,7 +13,7 @@ import {
   suggestionWords,
   type ScreenerView,
 } from "@ohmail/app-logic/screener";
-import { Menu, MenuItem } from "@ohmail/ui/base";
+import { Menu, MenuItem, MenuNote } from "@ohmail/ui/base";
 import type { Point } from "@ohmail/ui/base";
 import { useText } from "../../text/index.js";
 import { useNoAdvice, useScreener } from "../contract.js";
@@ -54,6 +54,7 @@ export function PlaceMenu({
       fit={card ? "beside" : undefined}
       title={card ? undefined : whoOf(sender)}
     >
+      {words.badge === "aiHoldChip" ? <MenuNote>{t("aiReviewLine")}</MenuNote> : null}
       {DECISION_ORDER.map((dest) => {
         const note = [
           words.dest === dest && words.sure !== null ? t("place.suggested", { sure: words.sure }) : "",

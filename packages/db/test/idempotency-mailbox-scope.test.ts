@@ -2,8 +2,9 @@ import { describe, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { makeTestDb } from "../src/testing.js";
+import { dialect } from "../src/dialect/index.js";
 import {
-  accounts, idempotencyKeys, mailboxes, messages, threads, drafts, eraseIdempotentResponses, type Tx,
+  accounts, idempotencyKeys, mailboxes, messages, threads, drafts, eraseIdempotentResponses, sweepMailboxData, type LedgerTx, type Tx,
 } from "../src/index.js";
 
 /*
@@ -68,6 +69,21 @@ describe("the response cache at a mailbox erasure, on this store", () => {
       .toEqual({ erasedAt: null, json: { id: expect.any(String), mailboxId: w.B, body: "kept" }, hash: "h-other" });
     // A retried erasure keeps the first stamp and blanks nothing new.
     expect(await eraseIdempotentResponses(w.db as unknown as Tx, w.accountId, NOW, { mailboxId: w.A })).toBe(0);
+  });
+
+  it("keeps receipt attribution when a whole sweep has already deleted the source rows", async () => {
+    const w = await world();
+    await w.store("other", { mailboxId: w.B });
+    await w.store("other+message", { mailboxId: w.B, inReplyToMessageId: w.messageId });
+    await w.store("other+thread", { mailboxId: w.B, threadId: w.threadId });
+    await w.store("other+draft", { mailboxId: w.B, draftId: w.draftId });
+
+    await w.db.transaction((tx) => sweepMailboxData(tx as unknown as LedgerTx, dialect(w.db), {
+      accountId: w.accountId, mailboxId: w.A, now: NOW,
+    }));
+
+    expect(await w.erasedKeys()).toEqual(["other+draft", "other+message", "other+thread"]);
+    expect((await w.row("other")).responseJson).toEqual({ mailboxId: w.B });
   });
 
   it("THE CONTROL: without a mailbox every row of the account is blanked", async () => {

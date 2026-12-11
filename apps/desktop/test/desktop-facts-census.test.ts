@@ -324,3 +324,8 @@ describe("the mapper keeps 'the engine did not say' apart from 'nobody organizes
       .toEqual({ kind: "cloud", name: null, since: null });
   });
 });
+
+it("needs an explicit empty mailbox list before reporting an empty account", async () => {
+  await expect(readMailboxFactsVia(async () => Response.json({}))).rejects.toThrow(/mailbox list/);
+  await expect(readMailboxFactsVia(async () => Response.json({ items: [] }))).resolves.toEqual([]);
+});

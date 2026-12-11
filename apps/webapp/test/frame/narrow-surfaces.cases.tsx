@@ -271,11 +271,13 @@ export function narrowSurfaceCases(browser: () => Browser) {
         .evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       await capture(page, `done-${width}`);
       const gap = await page.getByRole("button", { name: "Done" }).evaluate((button) => {
-        const cover = button.parentElement!;
-        const fade = getComputedStyle(cover).backgroundImage.match(/\s(\d+(?:\.\d+)?)px\)$/);
-        return button.getBoundingClientRect().left - cover.getBoundingClientRect().left - Number(fade?.[1]);
+        const fade = button.parentElement!.querySelector(".oh-row-quick-fade")!;
+        const solidAt = getComputedStyle(fade).backgroundImage.match(/\s(\d+(?:\.\d+)?)px\)$/);
+        const room = button.getBoundingClientRect().left - fade.getBoundingClientRect().left;
+        return { room, solidAt: Number(solidAt?.[1]) };
       });
-      expect(gap).toBeGreaterThanOrEqual(24);
+      expect(gap.room).toBeGreaterThanOrEqual(24);
+      expect(gap.solidAt).toBeGreaterThanOrEqual(gap.room);
     });
   });
 }

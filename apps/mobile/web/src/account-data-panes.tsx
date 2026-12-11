@@ -28,6 +28,9 @@ type AccountData = {
 type StorageUsage = {
   usedBytes: number;
   limitBytes: number;
+  card?: "near" | "full" | "drop" | null;
+  withheldOnArrival?: number;
+  emptyingNow?: boolean;
   offer?: { current?: { plan?: "solo" | "plus" | "pro" | null } };
   planLimitBytes?: number;
   limitReason?: "trial" | "held" | "plan";
@@ -90,7 +93,7 @@ function PhoneAi({ request, readAccess, managed }: {
   />;
 }
 
-function Usage({ usage, roster }: { usage: StorageUsage; roster: StorageMailbox[] }) {
+function Usage({ usage, roster, manageOnWeb }: { usage: StorageUsage; roster: StorageMailbox[]; manageOnWeb: boolean }) {
   const t = useText("settings");
   const locale = useLocale();
   const size = (bytes: number) => formatFileSize(bytes, locale);
@@ -127,14 +130,19 @@ function Usage({ usage, roster }: { usage: StorageUsage; roster: StorageMailbox[
       sum={total ? { name: t("storageTotal"), figures: [number.format(next.letters), used, size(next.expected)] } : undefined}
     /> : null}
   </SettingsSheet>
+  {(usage.card === "full" || usage.emptyingNow || usage.usedBytes >= usage.limitBytes) ? <SettingsSheet title={t("storageCardFull")}>
+    <SettingNote>{t((usage.withheldOnArrival ?? 0) > 0 ? "storageCardNotKept" : "storageCardKeptOlder")}</SettingNote>
+    {manageOnWeb ? <SettingNote>{t("storageManageAtSite")}</SettingNote> : null}
+  </SettingsSheet> : null}
   <StorageExplanation t={t} plan={{ kind: "keeps", plan: usage.offer?.current?.plan ?? null,
     limit: size(usage.planLimitBytes ?? usage.limitBytes) }} />
   </>;
 }
 
-function AccountUsage({ read, readRoster }: {
+function AccountUsage({ read, readRoster, manageOnWeb = false }: {
   read: (signal: AbortSignal) => Promise<AccountData>;
   readRoster?: (signal: AbortSignal) => Promise<StorageMailbox[]>;
+  manageOnWeb?: boolean;
 }) {
   const t = useText("phoneSettings");
   const sub = useText("accountSubscription");
@@ -153,7 +161,7 @@ function AccountUsage({ read, readRoster }: {
       !Number.isSafeInteger(usage.limitBytes) || usage.limitBytes <= 0) {
       return <PhoneNoAccount label="storageEmpty" />;
     }
-    return <Usage usage={usage} roster={Array.isArray(roster) ? roster : []} />;
+    return <Usage usage={usage} roster={Array.isArray(roster) ? roster : []} manageOnWeb={manageOnWeb} />;
   }
   if (!access.metered) return <PhoneNoAccount label="subscriptionEmpty" />;
   const plan = usage?.offer?.current?.plan;
@@ -215,6 +223,6 @@ export function accountDataPanes(
     ai: hosted ? () => <PhoneAi request={request} readAccess={read} managed={setting === "managed"} /> : NONE,
     away: () => <><PhoneAwaySettings />{setting === "standalone" ? <OrganizerNote bridge={bridge} /> : null}</>,
     billing: hosted ? () => <AccountUsage read={read} /> : NONE,
-    storage: hosted ? () => <AccountUsage read={read} readRoster={roster} /> : NONE,
+    storage: hosted ? () => <AccountUsage read={read} readRoster={roster} manageOnWeb={setting === "managed"} /> : NONE,
   };
 }

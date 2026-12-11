@@ -1,4 +1,5 @@
 import { parse, protocol, type PGlite, type QueryOptions, type Results, type Transaction } from "@electric-sql/pglite";
+import type { StoreClient } from "./store-thread.js";
 import { currentStoreLane } from "./store-lanes.js";
 
 /**
@@ -49,11 +50,11 @@ interface Prepared { name: string; types: number[]; uses: number }
  * transaction, and the first result set parsed by PGlite's parser.
  */
 export class IngestPlans {
-  readonly #client: PGlite;
+  readonly #client: StoreClient;
   readonly #held = new Map<string, Prepared>(); // insertion order is recency
   #seq = 0;
 
-  constructor(client: PGlite) { this.#client = client; }
+  constructor(client: StoreClient) { this.#client = client; }
 
   /** Only the ingest lane's parameterised statements, never a COPY with a blob, never a refused text. */
   routes(text: string, params: unknown[] | undefined, options: QueryOptions | undefined): boolean {
@@ -121,7 +122,7 @@ export class IngestPlans {
  * `query` of every transaction it opens — so drizzle, the lanes and the relaxed commits keep the one
  * object they were handed. Installed first, so the scheduler still admits the whole statement.
  */
-export function keepIngestPlans(client: PGlite): IngestPlans {
+export function keepIngestPlans(client: StoreClient): IngestPlans {
   const plans = new IngestPlans(client);
   const query = client.query.bind(client) as Query;
   const transaction = client.transaction.bind(client);

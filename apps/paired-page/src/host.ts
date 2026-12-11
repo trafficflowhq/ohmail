@@ -111,6 +111,7 @@ export function PairedSettingsAbove({ children }: { children: ReactNode }) {
 export function pairedHost(engine: Engine, facts: PairedFacts, has: PairedSupplies): HostContract {
   return {
     engine,
+    setup: NONE,
     session: {
       resolve: NONE,
       confirmed: NONE,

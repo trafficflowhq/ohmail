@@ -242,9 +242,15 @@ export class CalendarWriteQueue {
     if (!this.mayRun()) throw new MutationRejectedError("calendar session unavailable", { retryable: true });
     const key = this.opts.uuid();
     const at = this.opts.now();
-    // A deferred deletion is stamped with the visible base. It is not a predecessor until sent.
-    const stamped = delay !== undefined || isProposal(act) || act.kind === "calendar_write_retry" || act.kind === "calendar_write_dismiss"
-      ? act : this.keys.stamp(act, key);
+    const heldDelete = delay !== undefined && act.kind === "calendar_event_delete" &&
+      !act.localOnly && act.scope.kind === "record" && !act.audience?.guests.length;
+    // Undo can remove a held deletion, so it never becomes the predecessor of a later act.
+    const stamped = isProposal(act) || act.kind === "calendar_write_retry" || act.kind === "calendar_write_dismiss" ||
+      (delay !== undefined && !heldDelete) ? act : this.keys.stamp(act, key, {
+        remember: delay === undefined,
+        localPredecessor: () => this.owed().reverse().find((row) => row.notBefore === undefined &&
+          eventOf(row.act) === act.eventId)?.key,
+      });
     const eventId = eventOf(stamped);
     const record: CalendarOutboxRecord = {
       key, act: stamped, at, n: this.n++,

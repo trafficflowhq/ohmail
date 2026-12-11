@@ -1,5 +1,7 @@
-import fs, { appendFileSync, existsSync } from "node:fs";
-import { isMainThread } from "node:worker_threads";
+import fs, { appendFileSync, existsSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { isMainThread, workerData } from "node:worker_threads";
 import { PGlite } from "@electric-sql/pglite";
 
 /**
@@ -14,6 +16,9 @@ import { PGlite } from "@electric-sql/pglite";
 const SHAPE = process.env.STORE_FAULT_SHAPE;
 const TRIGGER = process.env.STORE_FAULT_TRIGGER;
 const OUT = process.env.STORE_FAULT_OUT;
+const DATA_DIR = isMainThread ? process.env.OHMAIL_DATA_DIR
+  : workerData?.localStoreThread === true ? dirname(workerData.pgDataDir) : undefined;
+const diskMarker = (stage: string): string => join(DATA_DIR!, "fault-sync-" + stage);
 
 interface Store {
   query(text: string, params?: unknown[]): Promise<{ rows: Array<Record<string, unknown>> }>;
@@ -34,32 +39,45 @@ async function drive(store: Store): Promise<void> {
   );
   await rule("kept@rig.invalid");
   say("ANSWERED kept");
-  const f = fs as unknown as Record<string, unknown>;
+  writeFileSync(diskMarker("armed"), "");
   if (SHAPE === "commit") {
-    f.fsyncSync = () => { throw eio(); };
     answer("failing commit", rule("failing@rig.invalid"));
     answer("queued insert", rule("queued@rig.invalid"));
+    say("ISSUED");
   } else {
-    f.fsyncSync = () => {
-      f.fsyncSync = () => { throw eio(); };
-      answer("queued insert", rule("queued@rig.invalid"));
-      answer("queued update", store.query("UPDATE rules SET destination = 'Moved' WHERE match = 'kept@rig.invalid'"));
-      say("QUEUED");
-      throw eio();
-    };
     answer("failing checkpoint", store.query("CHECKPOINT"));
+    say("ISSUED");
+    // Admit these while the checkpoint is waiting in fsync on the store thread.
+    while (!existsSync(diskMarker("entered"))) await sleep(10);
+    answer("queued insert", rule("queued@rig.invalid"));
+    answer("queued update", store.query(
+      "UPDATE rules SET destination = 'Moved' WHERE match = $1",
+      ["kept@rig.invalid"],
+    ));
+    say("QUEUED");
   }
-  say("ISSUED");
+  writeFileSync(diskMarker("release"), "");
 }
 
-if (isMainThread && SHAPE && TRIGGER && OUT) {
-  /* The engine's store is whichever PGlite reached Postgres last and is still open. */
+if (!isMainThread && DATA_DIR) {
+  const sync = fs.fsyncSync;
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  fs.fsyncSync = (fd) => {
+    if (!existsSync(diskMarker("armed"))) return sync(fd);
+    writeFileSync(diskMarker("entered"), "");
+    for (let i = 0; i < 500 && !existsSync(diskMarker("release")); i++) Atomics.wait(wait, 0, 0, 20);
+    throw eio();
+  };
+}
+
+if (isMainThread && SHAPE && TRIGGER && OUT && DATA_DIR) {
+  // Observe the engine-side client through the query method it inherits from PGlite's base.
   const seen = new Set<Store>();
-  const proto = PGlite.prototype as unknown as { execProtocolRaw: (...args: unknown[]) => unknown };
-  const raw = proto.execProtocolRaw;
-  proto.execProtocolRaw = function (this: Store, ...args: unknown[]) {
+  const proto = Object.getPrototypeOf(PGlite).prototype as { query: Store["query"] };
+  const query = proto.query;
+  proto.query = function (this: Store, ...args: Parameters<Store["query"]>) {
     seen.add(this);
-    return raw.apply(this, args);
+    return query.apply(this, args);
   };
   const poll = setInterval(() => {
     if (!existsSync(TRIGGER)) return;

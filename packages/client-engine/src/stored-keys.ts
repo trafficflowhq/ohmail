@@ -357,7 +357,7 @@ export const STORED_KEYS = [
   {
     key: "ohmail.screener.impersonationSeen.", family: true, store: "localStorage", owner: "web",
     at: ["packages/app-logic/src/screener/impersonation-filed.ts"],
-    holds: "the newest filing this device acknowledged, an instant, per account",
+    holds: "recent filing identifiers and expiry times acknowledged on this device, per account",
     words: false, erased: "account-erase", mark: "kept",
   },
   {

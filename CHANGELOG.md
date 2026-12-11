@@ -21,6 +21,86 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.15] — 2026-12-11
+
+### Move events to writable calendars across accounts
+
+The Calendar picker opens below the Calendar chip, groups writable calendars by account, and marks the current calendar. Choose a destination and press Save to move the event.
+
+### Remove new calendar events after working offline
+
+If you create, edit, and remove a one-time event without guests while offline, the removal syncs after you reconnect. This works on your own calendar and on shared CalDAV calendars you can edit.
+
+### Cloud recovers Sent copies with attachments
+
+Cloud keeps a temporary copy of a message with attachments. After Cloud records that your mail server accepted the message, it can finish saving the copy to Sent even if the send request is interrupted. Before retrying, Cloud checks whether the copy is already there.
+
+### Desktop stays responsive while saving synced mail
+
+Saving synced mail to disk no longer pauses the desktop engine.
+
+### Draft and contact changes are more reliable
+
+Rescheduling a message or removing a mailbox is less likely to stall while a draft is being updated. Screener setup and settings imports can save contacts while mail is being sent.
+
+In the German interface, Drafts explains why a scheduled message was left unsent after another device or ohmail Cloud took over your mailbox.
+
+### Removed the focus outline around mail lists
+
+The focused message row stays highlighted.
+
+### The News marker moves instantly with reduced motion
+
+The reading marker jumps straight to the letter you select when reduced motion is on.
+
+### Correct organizer names on iPad and fonts in classic Outlook
+
+The mailbox banner and Start messages on iPad show the organizing device’s saved name when available. Emails from ohmail use Arial for regular text in classic Outlook for Windows.
+
+### Reply from News on your phone
+
+Use Reply on a News card to write and send your answer while staying in the feed. On Android, Back closes the reply and keeps your draft.
+
+### Pick up where you left off connecting your first mailbox
+
+Desktop and phone can reopen unfinished mailbox setup in your browser after you sign in. The trial reminder is shorter and links back to your setup.
+
+### Mail list quick actions leave more of the message visible
+
+The quick actions sit below the sender at the right edge of the row. The subject fades behind them without a hard strip across the list.
+
+### The Screener shows when AI leaves a letter for you to review
+
+New senders get their AI results sooner. You can turn on automatic suggestions from Waiting and turn them off in Screener settings on your phone. You can apply filing suggestions one at a time or together.
+
+### The Screener stays responsive when the database is busy
+
+The Screener returns what it has found so far and can continue from there when the database is ready. Database alerts count requests refused during short outages once the connection recovers.
+
+### The Screener’s Spam notice is shorter
+
+A small notice links to the letters that posed as companies and were filed in Spam. It fades after a few seconds, and only new letters bring it back. Filings older than a day no longer show a notice.
+
+### Search with excluded words can return results sooner
+
+Results can appear sooner in large mailboxes when you exclude a word and Search finds matches inside longer words.
+
+### Keep unsent messages safe
+
+If a message is still waiting to send on the web, ohmail keeps you signed in and tells you why, even if Write has closed. If ohmail cannot save a message before sending, selected pictures come back when you reopen the draft, even after a reload, so you can check the message and try again. When your mail server accepts a message, ohmail can use the saved copy to confirm delivery and file it in Sent even if the first attempt to record the send fails.
+
+### Sending mail opens the finished message straight away
+
+The signature and message details are visible from the moment you press Send, and the conversation stays in place when sending finishes.
+
+### Find support when you need it
+
+Microsoft approval errors and unconfirmed subscription cancellations after account deletion now link to support. The Microsoft support link is available while the approval link loads.
+
+### Keep the mail already imported when trial storage fills
+
+ohmail starts with the most recent mail and keeps the text that fits in trial storage. The Storage notice shows how to get more room, and the phone’s Storage settings explain where to change your plan.
+
 ## [2.1.14] — 2026-12-11
 
 ### A visible opening screen and less work at startup
@@ -23192,7 +23272,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.14...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.15...HEAD
+[2.1.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.15
 [2.1.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.14
 [2.1.13]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.13
 [2.1.12]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.12

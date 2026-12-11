@@ -1,11 +1,15 @@
 /** @vitest-environment jsdom */
+import { IndexedDbMirrorStore, MutationRejectedError } from "@ohmail/client-engine";
+import * as imageQuality from "@ohmail/app-logic/write/image-quality";
+import { fireEvent, within } from "@testing-library/react";
+import { IDBFactory } from "fake-indexeddb";
 import { setSendsInThreadForTest } from "@ohmail/app-logic/writing/mail-send";
-import type { EngineDraft } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { EngineDraft, EngineMutation } from "@ohmail/wire";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { typeInto } from "./fixtures/rich-editor-driver";
 import en from "../messages/en.json";
 import {
-  act, message, mountShell, press, ROSTER, stubDom, unmountAll, waitFor, type DraftShell,
+  act, DraftServer, message, mountShell, press, ROSTER, stubDom, unmountAll, waitFor, type DraftShell,
 } from "./_draft-shell.js";
 import {
   attach, composeSend, composeSubject, composerOn, holdTheWire, letter, navigate, openDraftRow, rounds, sends, shape,
@@ -308,6 +312,74 @@ describe("a refused handed-off reply, by every door back", () => {
   }, 60_000);
 });
 
+class SaveRefusedServer extends DraftServer {
+  refuse = true;
+
+  override answer(m: Parameters<DraftServer["answer"]>[0]): ReturnType<DraftServer["answer"]> {
+    if (m.kind === "mail_send" && this.refuse) {
+      throw new MutationRejectedError("The draft update was refused.", {
+        code: "validation_failed",
+        retryable: false,
+        status: 400,
+      });
+    }
+    return super.answer(m);
+  }
+}
+
+function sentFiles(mutation: EngineMutation | undefined): string[] | undefined {
+  return mutation?.kind === "mail_send" ? mutation.attachments?.map((file) => file.filename) : undefined;
+}
+
+async function checkPictureAfterSaveRefusal(reload = false): Promise<void> {
+  const pictureDraft = letter("picture", "The garden", "See the picture.");
+  const otherDraft = letter("other", "Next letter", "More news.");
+  const server = new SaveRefusedServer([pictureDraft, otherDraft]);
+  const factory = reload ? new IDBFactory() : undefined;
+  const makeStore = () => new IndexedDbMirrorStore({ owner: "picture-recovery", factory, notices: () => null });
+  const durable = reload ? makeStore() : undefined;
+  let s = await mountShell("#/drafts", [message("parent")], [pictureDraft, otherDraft], { handOff: true, server, store: durable });
+
+  await composerOn(s, pictureDraft.id, pictureDraft.subject);
+  const file = new File([new Uint8Array(512)], "garden.png", { type: "image/png" });
+  const input = letterEditor(s.el)!.querySelector<HTMLInputElement>('input[type="file"]')!;
+  await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
+  await waitFor(
+    () => within(letterEditor(s.el)!).queryByRole("button", { name: "Remove garden.png" }) !== null,
+    "the attached picture",
+  );
+  const release = holdTheWire(s);
+  await press(composeSend(s.el)!, "Send the picture");
+  await waitFor(() => letterEditor(s.el) === null, "the send left Write");
+  await navigate("#/drafts");
+  await composerOn(s, otherDraft.id, otherDraft.subject);
+  await act(async () => { release(); });
+  await waitFor(
+    () => document.body.textContent?.includes("could not be saved first") === true,
+    "the send refusal and instruction to try again",
+  );
+  expect(server.delivered.size).toBe(0);
+  expect(sentFiles(sends(s)[0])).toEqual(["garden.png"]);
+
+  if (durable !== undefined) {
+    await unmountAll();
+    durable.close();
+    stubDom();
+    s = await mountShell("#/drafts", [message("parent")], [pictureDraft, otherDraft], { handOff: true, server, store: makeStore() });
+  }
+  server.refuse = false;
+  await navigate("#/drafts");
+  await composerOn(s, pictureDraft.id, pictureDraft.subject);
+  await press(composeSend(s.el)!, "Send the draft again");
+  const attempts = reload ? 1 : 2;
+  await waitFor(() => sends(s).length === attempts, "the next send attempt");
+  expect(sentFiles(sends(s).at(-1))).toEqual(["garden.png"]);
+  if (durable !== undefined) {
+    await unmountAll();
+    (s.store as IndexedDbMirrorStore).close();
+  }
+}
+
 describe("a refused handed-off compose whose composer moved on", () => {
   it("its refused row opened from Drafts brings its file back", async () => {
     stubDom();
@@ -333,5 +405,19 @@ describe("a refused handed-off compose whose composer moved on", () => {
     await waitFor(() => sends(s).length >= 2, "the second press");
     expect(shape(sends(s)[0])).toContain("files=agenda.txt");
     expect(shape(sends(s)[1]), "the file A was sent with").toContain("files=agenda.txt");
+    await unmountAll();
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    const original = imageQuality.compressImage;
+    const compress = vi.spyOn(imageQuality, "compressImage").mockImplementation((file) => original(file, "original"));
+    try {
+      await checkPictureAfterSaveRefusal();
+      await unmountAll();
+      window.localStorage.clear();
+      window.sessionStorage.clear();
+      await checkPictureAfterSaveRefusal(true);
+    } finally {
+      compress.mockRestore();
+    }
   }, 60_000);
 });

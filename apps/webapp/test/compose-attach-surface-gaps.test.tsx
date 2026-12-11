@@ -244,8 +244,8 @@ describe("an attached picture shows itself and opens in the preview", () => {
       await chord(editor, "metaKey");
       await chord(editor, "ctrlKey");
       await flushSend();
-      // A send is a message of its thread from the press on ("Sending…", then "Sent" and its time): none stands.
-      expect(host!.textContent, where).not.toMatch(/Sending…|Sent · \d/);
+      // A send is a message of its thread from the press on (the sending announcement, then its send time): none stands.
+      expect(host!.textContent, where).not.toMatch(/Sending your message\.|Your message was sent at \d/);
       expect(dialog(), where).not.toBeNull();
       expect(hasFile(), where).not.toBeNull();
       expect(editor.closest("[inert]"), where).not.toBeNull();
@@ -259,7 +259,7 @@ describe("an attached picture shows itself and opens in the preview", () => {
       await chord(editor, "metaKey");
       await chord(editor, "ctrlKey");
       await flushSend();
-      expect(host!.textContent, where).toMatch(/Sent · \d/);
+      expect(host!.textContent, where).toMatch(/Your message was sent at \d/);
       expect(host!.querySelector(".oh-composer"), where).toBeNull();
     }
   });
@@ -274,7 +274,7 @@ describe("an attached picture shows itself and opens in the preview", () => {
       for (let i = 0; i < 6; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     };
     // The letter that went is the message of the column it started, and says "Sent" and its time there, once.
-    const sentCount = () => (host!.textContent.match(/Sent · \d/g) ?? []).length;
+    const sentCount = () => (host!.textContent.match(/Your message was sent at \d/g) ?? []).length;
     await mountShell({ size: 25 * MIB });
     await goCompose();
     const to = within(host!).getByRole("combobox", { name: "To" });
