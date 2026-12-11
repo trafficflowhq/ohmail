@@ -579,7 +579,7 @@ describe("the host's draft wire reaches the one composer, and none is never repl
   it("a host that hands a draft wire: the control stands, and one press asks the wire once", async () => {
     const { wire, asked } = countingWire();
     const A = await account("acc-a", { draftReply: wire });
-    await stand(A.host);
+    const available = await stand(A.host);
     expect(now().composer.draftReplyChrome, "the composer's control over a host with a drafter").not.toBeNull();
     expect(now().writing.draftReply.offered).toBe(true);
     expect(asked).toEqual({ create: [], read: [] });
@@ -590,12 +590,14 @@ describe("the host's draft wire reaches the one composer, and none is never repl
     expect(now().writing.replyTo).toBe("m1");
     expect(sends(A), "a drafted reply is not a sent one").toEqual([]);
 
+    available.unmount();
     const blockedWire = countingWire();
     const a = await account("acc-a", { draftReply: blockedWire.wire, draftReplies: false });
-    await stand(a.host);
+    const blocked = await stand(a.host);
     expect(now().writing.draftReply.offered).toBe(false);
     await act(async () => now().writing.draftReply.press("m1", { text: "", html: "" }));
     expect(blockedWire.asked).toEqual({ create: [], read: [] });
+    blocked.unmount();
     const b = await account("acc-b", { draftReply: blockedWire.wire, draftReplies: true });
     await stand(b.host);
     expect(now().writing.draftReply.offered).toBe(true);
@@ -970,10 +972,10 @@ describe("the reply's open letter is the mount's own", () => {
     await waitFor(() => restartHold() === "send", "the restart held while the letter waits");
     await act(async () => announceUpdate({ kind: "ready", version: "2.0.1", act: () => undefined } as UpdateOffer));
     await rounds(4);
-    const restart = (): HTMLElement | null => document.querySelector<HTMLElement>(`button[aria-label="${en.update.lineRestart}"]`)
-      ?? [...document.querySelectorAll<HTMLElement>("button")].find((b) => (b.textContent ?? "").trim() === en.update.lineRestart) ?? null;
+    const restart = (): HTMLElement | null => document.querySelector<HTMLElement>(`button[aria-label="${en.update.lineRestartToUpdate}"]`)
+      ?? [...document.querySelectorAll<HTMLElement>("button")].find((b) => (b.textContent ?? "").trim() === en.update.lineRestartToUpdate) ?? null;
     expect(restart(), "Restart offered while the letter waits").toBeNull();
-    expect(document.body.textContent, "the update notice says it waits for the letter").toContain(en.update.lineAfterSend);
+    expect(document.body.textContent, "the update notice says it waits for the letter").toContain(en.update.lineWaitForSend);
     /* The signal is back: the letter leaves, and the hold with it. */
     A.offline.on = false;
     await act(async () => void window.dispatchEvent(new Event("online")));

@@ -423,7 +423,10 @@ describe("what a visit leaves behind", () => {
 
     await open("r0");
     const first = expectBarOn("r0");
-    await act(async () => { fireEvent.click(first.getByRole("button", { name: "Later" })); });
+    await act(async () => { fireEvent.click(first.getByRole("button", { name: "Later, Park, Resurface" })); });
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("menu", { name: "Later" })).getByRole("menuitemradio", { name: "Later" }));
+    });
 
     await open("r1");
     expectBarOn("r1");
@@ -434,7 +437,10 @@ describe("what a visit leaves behind", () => {
     expect(within(earlier).queryByRole("toolbar", { name: "Actions" })).toBeNull();
     await open("r1");
     const latest = expectBarOn("r1");
-    await act(async () => { fireEvent.click(latest.getByRole("button", { name: "Move" })); });
+    await act(async () => { fireEvent.click(latest.getByRole("button", { name: "More" })); });
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("menu", { name: "More" })).getByRole("menuitem", { name: "Move" }));
+    });
     const move = within(screen.getByRole("menu", { name: "Move" }));
     await act(async () => { fireEvent.click(move.getByRole("menuitem", { name: "Ohbox" })); });
     expect(frame.mail.mutations.filter((mutation) => mutation.kind === "triage_set" || mutation.kind === "move"))

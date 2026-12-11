@@ -128,7 +128,7 @@ describe("the update notice on the ground", () => {
     const restart = vi.fn();
     await announce(offer("ready", restart));
     expect(screen.getByText(/2\.0\.1/)).toBeTruthy();
-    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Restart" })));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Restart to update" })));
     expect(restart).toHaveBeenCalledOnce();
   });
 
@@ -137,7 +137,7 @@ describe("the update notice on the ground", () => {
     const order: string[] = [];
     const release = holdForRestart(async () => void order.push("written"));
     await announce(offer("ready", () => void order.push("restarted")));
-    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Restart" })));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Restart to update" })));
     await turn();
     expect(order).toEqual(["written", "restarted"]);
     release();
@@ -163,7 +163,7 @@ describe("the update notice on the ground", () => {
       drop = holdFilesForRestart();
     });
     await announce(offer("ready", restart));
-    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Restart" })));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Restart to update" })));
     await turn();
     expect(restart, "the restart dropped the files the editor took meanwhile").not.toHaveBeenCalled();
     release();
@@ -174,16 +174,16 @@ describe("the update notice on the ground", () => {
     mount();
     const drop = holdFilesForRestart();
     await announce(offer("ready", () => undefined));
-    expect(verb("Restart")).toBeNull();
-    expect(screen.getByText("after your draft's files are sent or removed")).toBeTruthy();
+    expect(verb("Restart to update")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Restart waits for your draft");
     await act(async () => drop());
-    expect(verb("Restart")).not.toBeNull();
+    expect(verb("Restart to update")).not.toBeNull();
   });
 
   it("Later puts the offer away", async () => {
     mount();
     await announce(offer("ready", () => undefined));
-    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Not now" })));
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Later" })));
     expect(screen.queryByText(/2\.0\.1/)).toBeNull();
   });
 });
@@ -216,8 +216,8 @@ describe("the restart hold's relay over the send machine", () => {
     const restart = vi.fn();
     await act(async () => sends.line([item("queued")]));
     await announce(offer("ready", restart));
-    expect(verb("Restart")).toBeNull();
-    expect(screen.getByText("after your letter is sent")).toBeTruthy();
+    expect(verb("Restart to update")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Restart waits for your email");
     await announce(offer("reload", restart));
     expect(verb("Reload")).toBeNull();
     /* The letter has gone: the press is offered again, and restarts. */

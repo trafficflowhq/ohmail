@@ -260,7 +260,14 @@ describe("a message whose formatting was removed, through the shell over the rea
     await act(async () => { send.click(); });
     const replyFailed = messages.reply.statusFailed as string;
     await waitFor(() => w.delivered.length > 0 || statusText(reader()).includes(replyFailed), "an outcome", 8000);
-    expect(w.delivered.map((m) => [m.text.split("\n\n")[0], m.html ?? null])).toEqual([["plain reply", null]]);
+    expect(w.delivered).toHaveLength(1);
+    const delivered = w.delivered[0]!;
+    expect(delivered.text.split("\n\n")[0]).toBe("plain reply");
+    const letter = new DOMParser().parseFromString(delivered.html ?? "", "text/html");
+    expect(letter.body.firstElementChild?.outerHTML).toBe("<p>plain reply</p>");
+    expect(letter.querySelector("blockquote")?.textContent).toBe("Shall we meet?");
+    expect(letter.querySelector("strong")).toBeNull();
+    expect(letter.body.textContent).not.toContain("bold reply");
     expect((await w.rows()).filter((r) => r.status === "draft")).toEqual([]);
   }, 40_000);
 

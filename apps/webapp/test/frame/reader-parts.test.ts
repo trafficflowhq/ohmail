@@ -385,7 +385,9 @@ describe("the account's resurface hour", () => {
     const s = await seat({ letters: [msg("m1")], hash: "#/ohbox/m/m1", consent: withHour });
     await waitFor(atTheReader, "the reader's column");
     await rounds(6);
-    await press(within(panel()).getByRole("button", { name: "Resurface" }), "Resurface");
+    await press(within(panel()).getByRole("button", { name: "Later, Park, Resurface" }), "the filing menu");
+    const filing = within(screen.getByRole("menu", { name: "Later" }));
+    await press(filing.getByRole("menuitemradio", { name: "Resurface" }), "Resurface");
     await waitFor(() => time().value === "07:30", "the stored hour offered");
     await act(async () => { fireEvent.change(time(), { target: { value: "10:15" } }); });
     await press(screen.getByRole("menuitem", { name: /^Tomorrow/ }), "Tomorrow");
@@ -401,7 +403,9 @@ describe("the account's resurface hour", () => {
     sized(1440, 900);
     const s = await seat({ letters: [msg("m1")], hash: "#/ohbox/m/m1", consent: NONE });
     await waitFor(atTheReader, "the reader's column");
-    await press(within(panel()).getByRole("button", { name: "Resurface" }), "Resurface");
+    await press(within(panel()).getByRole("button", { name: "Later, Park, Resurface" }), "the filing menu");
+    const filing = within(screen.getByRole("menu", { name: "Later" }));
+    await press(filing.getByRole("menuitemradio", { name: "Resurface" }), "Resurface");
     expect(time().value).toBe("09:00");
     await act(async () => { fireEvent.change(time(), { target: { value: "10:15" } }); });
     await press(screen.getByRole("menuitem", { name: /^Tomorrow/ }), "Tomorrow");

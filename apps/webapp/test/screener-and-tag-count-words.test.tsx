@@ -28,7 +28,7 @@ it("the tag and Waiting counts name what they count", async () => {
   if (tags.getAttribute("aria-expanded") === "false") fireEvent.click(tags);
   const tag = view.getByRole("button", { name: /^Studio/ });
   expect.soft(tag.textContent).toContain("1");
-  expect.soft(tag.title).toBe("1 message");
+  expect.soft(tag.title).toBe("Studio: 1 message");
 
   /* The Waiting queue derives after the first paint, on the host's idle callback (bounded at 500 ms): on a busy
      host it lands after the frame stands, so the count is read once it is there. */

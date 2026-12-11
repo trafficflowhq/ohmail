@@ -126,9 +126,10 @@ describe("the place that writes, registered for every host", () => {
   it("keeps the new letter in Drafts and saves edits to that same row", async () => {
     const { sent, engine } = await stand("#/compose");
     const subject = await screen.findByRole("textbox", { name: en.compose.subject });
-    fireEvent.change(subject, { target: { value: "Trip notes" } });
     const drafts = () => within(screen.getByRole("navigation", { name: /places/i })).getByRole("button", { name: /^Drafts/ });
-    expect(within(drafts()).queryByText(/^\d+$/)).toBeNull();
+    expect(within(drafts()).getByText("1")).toBeTruthy();
+    fireEvent.change(subject, { target: { value: "Trip notes" } });
+    expect(within(drafts()).getByText("1")).toBeTruthy();
     fireEvent.click(drafts());
     await waitFor(() => engine.store.list<EngineDraft>("draft").some(row => row.subject === "Trip notes"), "the new letter is saved");
     const saved = await screen.findByRole("option", { name: /Trip notes/ });
