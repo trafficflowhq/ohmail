@@ -436,6 +436,9 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
              account, not per cycle. Behind the organizer gate, unlike `suggestNew`: filing a
              sender writes the rules the mailbox's organizer owns, so a reader never enters it. */
           if (organizing) await scope.onceForTheAccount(() => scope.actOnSuggestions(actSettings));
+          /* AND ASK ABOUT THE NEW LETTERS OUTSIDE THE OHBOX (Needs action), once per account,
+             after the act so a sender it filed is read where its letters now lie. */
+          if (organizing) await scope.onceForTheAccount(() => scope.askNeedsAction());
           /* AND RELEASE WHO WE WROTE TO — the worker's correspondent retro: teach `contacts` our Sent
              copies, release their held mail to the Ohbox, retire an auto-act spam rule over one.
              Behind the organizer gate (it writes the mailbox's desired state and rules), time-gated

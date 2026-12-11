@@ -2,7 +2,7 @@ import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, or, sql, typ
 import { foldersEnabled, userFolderById, type UserFolderRow } from "../folders.js";
 import { ownSentReaderCopy } from "../sent-reader-audience.js";
 import {
-  asAuthVerdict, canonicalDestination, draftBodyOverCeiling, ownedSenderName, senderDomainOf,
+  asAuthVerdict, canonicalDestination, draftBodyOverCeiling, needsActionLiftStands, ownedSenderName, senderDomainOf,
 } from "@trafficflow/core/mail";
 import { isSharedProviderDomain } from "@trafficflow/core/rule-order";
 import { profileRuleByOhmail, readProfileApplied, subjectHeadingOf } from "@trafficflow/core/adapters/organizer-profile";
@@ -12,6 +12,7 @@ import {
   messages, folderState, messageBodies, messageStates, threads, routingDecisions, approvals, rules, drafts,
   tags, messageTags, messageInvitations, invitationFieldOf, changeLog, outboundSends,
   rulesTheActWrote, pendingRefileFrom, refileOwed, SCREENER_REVIEW_STATUS, SCREENER_SUGGESTION_PROVENANCE,
+  needsActionLetters, needsActionExclusions,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import type {
@@ -338,6 +339,8 @@ export function messageRowToDTO(
   /** When a move last filed the letter into the Ohbox; undefined ⇒ the key is ABSENT (nothing moved it there). */
   filedInAt?: string,
   loadedRemoteContent?: boolean,
+  /** The Action lift (mail 0250: no outcome, or Done), from the batch's join; undefined ⇒ the key is ABSENT. */
+  needsAction?: MessageDTO["needsAction"],
 ): MessageDTO {
   const loc = (m.nativeLocator as { folder?: string } | null) ?? null;
   const folder = (fs?.desiredFolder ?? loc?.folder ?? "INBOX") as Folder;
@@ -433,6 +436,9 @@ export function messageRowToDTO(
     ...(m.serverMissingAt != null ? { missingOnServer: true as const } : {}),
     // Mail 0204: spread-in, so a letter without an invitation carries no key at all.
     ...(invitation === undefined ? {} : { invitation }),
+    // Mail 0250: only a lift in Action on a letter still where it was lifted from carries the key; a closed
+    // (Not action, Off, moved), absent or moved-away one (Trash, Spam, archived, filed) leaves it ABSENT.
+    ...(needsAction === undefined || !needsActionLiftStands(needsAction.place, folder) ? {} : { needsAction }),
   };
 }
 
@@ -552,6 +558,12 @@ async function materializeRows(
     inv: prefixed(messageInvitations, "inv"),
     previousInvitation: previousInvitation.as("inv_previous"),
     tagId: sql<string | null>`${messageTags.tagId}`.as("mt_tag_id"),
+    // The Action lift (mail 0250): a yes with no outcome, or Done (it stays in Action, read, under Earlier).
+    naId: sql<string | null>`${needsActionLetters.messageId}`.as("na_message_id"),
+    naReason: sql<string | null>`${needsActionLetters.reason}`.as("na_reason"),
+    naDeadline: sql<string | null>`${needsActionLetters.deadline}`.as("na_deadline"),
+    naPlace: sql<string | null>`${needsActionLetters.place}`.as("na_place"),
+    naOpenedAt: sql`${needsActionLetters.openedAt}`.mapWith(needsActionLetters.openedAt).as("na_opened_at"),
     loadedRemoteContent: sql`${messageBodies.loadedRemoteContent}`
       .mapWith(messageBodies.loadedRemoteContent).as("mb_loaded_remote_content"),
     awaySentAt: sql`${awayReplies.sentAt}`.mapWith(awayReplies.sentAt).as("ar_sent_at"),
@@ -583,6 +595,7 @@ async function materializeRows(
     previousInvitation: PreviousInvitation | string | null;
     loadedRemoteContent: boolean | null;
     sentBcc: EmailAddress[] | null;
+    naId: string | null; naReason: string | null; naDeadline: string | null; naPlace: string | null; naOpenedAt: Date | null;
     awaySentAt: Date | null; filedInAt: Date | null; autoReply: unknown; invitation: unknown; itipReply: unknown; listAddress: unknown;
   } & Record<string, unknown>;
   // Dynamic: the page join is present only for a joined page. Every join is 1:1 but the tags.
@@ -596,6 +609,13 @@ async function materializeRows(
     // The invitation the letter carries (mail 0204): its key is `(account_id, message_id)`, one row at most.
     .leftJoin(messageInvitations, and(eq(messageInvitations.messageId, messages.id), eq(messageInvitations.accountId, accountId)))
     .leftJoin(messageTags, and(eq(messageTags.messageId, messages.id), eq(messageTags.accountId, accountId)))
+    // Action (mail 0250): its key is the message id, one row at most; only a lift in Action joins (THE VIEW
+    // RULE: no outcome or Done; the switch is never read: Off closes lifts instead).
+    .leftJoin(needsActionLetters, and(
+      eq(needsActionLetters.messageId, messages.id), eq(needsActionLetters.accountId, accountId),
+      eq(needsActionLetters.verdict, "yes"),
+      or(isNull(needsActionLetters.outcome), eq(needsActionLetters.outcome, "done")),
+    ))
     /**
      * The away answer stamp, on the ORIGINAL: `outcome in ('sent','unverified')` — "the claim is
      * kept and no second reply will ever be offered". `isNotNull(sent_at)` is a NARROWING, not a
@@ -646,6 +666,12 @@ async function materializeRows(
       invitation,
       iso(r.filedInAt) ?? undefined,
       isYes(r.loadedRemoteContent),
+      r.naId == null ? undefined
+        : {
+          reason: r.naReason ?? "", deadline: r.naDeadline ?? null,
+          ...(r.naPlace ? { place: r.naPlace } : {}),
+          ...(iso(r.naOpenedAt) ? { openedAt: iso(r.naOpenedAt)! } : {}),
+        },
     );
     out.push({
       dto: r.sentBcc?.length ? { ...dto, sentBcc: r.sentBcc } : dto,
@@ -1068,8 +1094,12 @@ async function materializeFolder(db: Db, accountId: string, id: string): Promise
  */
 export async function materializeSettings(db: Db, accountId: string, id: string): Promise<SettingsDTO | null> {
   if (id !== accountId) return null;
-  const [row] = await db.select().from(accountSettings)
-    .where(eq(accountSettings.accountId, accountId)).limit(1);
+  const [settings] = await db.select({
+    row: accountSettings,
+    excluded: sql<number>`(select count(*) from ${needsActionExclusions} where ${needsActionExclusions.accountId} = ${accountId})`.mapWith(Number),
+  }).from(sql`(select 1) as account`)
+    .leftJoin(accountSettings, eq(accountSettings.accountId, accountId));
+  const row = settings?.row;
   const off: Record<string, string> = {};
   const boxes = await db.select({ id: mailboxes.id, at: mailboxes.foldersDisabledAt })
     .from(mailboxes).where(eq(mailboxes.accountId, accountId));
@@ -1098,6 +1128,8 @@ export async function materializeSettings(db: Db, accountId: string, id: string)
     folderMailboxesOff: off,
     locale: row?.locale ?? null,
     draftReplies: row?.draftReplies ?? true,
+    needsActionOn: row?.needsActionAt != null,
+    needsActionExcluded: settings?.excluded ?? 0,
     screenerAcknowledgements: row?.screenerAcknowledgements ?? 0,
     // The subject's place, present only while stated: an account that stated nothing sends the record
     // it sent before the key.

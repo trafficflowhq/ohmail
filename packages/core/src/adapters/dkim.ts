@@ -1,4 +1,5 @@
-import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
+import { createHash, createPublicKey, publicDecrypt, verify, type KeyObject } from "node:crypto";
+import { registrableDomain } from "../sender-check.js";
 import type { NormalizedMessage } from "../types.js";
 
 /**
@@ -53,6 +54,10 @@ export interface SignatureCheck {
    * `budget` is the cycle's lookup allowance (absent: each lookup has its own deadline only).
    */
   check(raw: Buffer, msg: NormalizedMessage, budget?: LookupBudget): Promise<SignatureResult>;
+  /** {@link prepareSignatures}: the intake half for Needs action, with no lookup. */
+  prepare(raw: Buffer, msg: NormalizedMessage): PreparedSignature[] | SignatureReason;
+  /** {@link verifyPreparedSignatures}: the pass's half, its keys looked up within `budget`. */
+  verifyPrepared(prepared: readonly PreparedSignature[], budget?: LookupBudget): Promise<SignatureResult>;
   /** The clock expiry is judged by. */
   now(): Date;
   /** A fresh lookup allowance for one mailbox cycle. */
@@ -137,31 +142,48 @@ export function makeSignatureCheck(deps: {
         return unavailable("fault");
       }
     },
+    prepare: (raw, msg) => prepareSignatures(raw, msg, now()),
+    verifyPrepared: (prepared, budget) =>
+      verifyPreparedSignatures(prepared, { keys: deps.keys, now: now(), lookupDeadlineMs: deadline, ...(budget ? { budget } : {}) }),
   };
 }
 
-async function checkSignature(raw: Buffer, msg: NormalizedMessage, asking: Asking): Promise<SignatureResult> {
-  if (raw.length > MAX_SIGNED_BYTES) return unavailable("too_large");
+/** A letter's aligned signatures as read, short of any key: or why there are none. */
+interface Read {
+  candidates: Candidate[];
+  byName: ReadonlyMap<string, readonly Field[]>;
+  body: string;
+}
+
+/**
+ * How a signing domain must stand to the From's: `ancestor`, equal or a parent of two labels or more (the
+ * ingest check's own rule); `organizational`, DMARC's relaxed rule read narrowly, equal to the From's domain or
+ * to its organizational domain (`registrableDomain`), never a host between or above them.
+ */
+export type SignatureAlignment = "ancestor" | "organizational";
+
+function readSignatures(raw: Buffer, msg: NormalizedMessage, alignment: SignatureAlignment): Read | SignatureReason {
+  if (raw.length > MAX_SIGNED_BYTES) return "too_large";
   const text = raw.toString("latin1");
   const end = text.startsWith("\r\n") ? -1 : text.indexOf("\r\n\r\n");
-  if (end < 0) return unavailable("header_block");
+  if (end < 0) return "header_block";
   const fields = headerFields(text.slice(0, end + 2));
-  if (fields === null) return unavailable("header_block");
+  if (fields === null) return "header_block";
   const body = text.slice(end + 4);
 
   // The From the signature vouches for must be the one ohmail shows and acts on.
   const froms = fields.filter((f) => f.name === "from");
-  if (froms.length !== 1 || parsedCount(msg, "from") !== 1) return unavailable("from");
+  if (froms.length !== 1 || parsedCount(msg, "from") !== 1) return "from";
   const shown = msg.from.address;
-  if (shown === "" || soleAddress(valueOf(froms[0]!)) !== shown) return unavailable("from");
+  if (shown === "" || soleAddress(valueOf(froms[0]!)) !== shown) return "from";
   const fromDomain = shown.slice(shown.lastIndexOf("@") + 1);
-  if (!DOMAIN.test(fromDomain) || !fromDomain.includes(".")) return unavailable("from");
+  if (!DOMAIN.test(fromDomain) || !fromDomain.includes(".")) return "from";
   for (const name of ["subject", "list-unsubscribe", "list-unsubscribe-post"]) {
-    if (count(fields, name) !== parsedCount(msg, name)) return unavailable("parser_disagrees");
+    if (count(fields, name) !== parsedCount(msg, name)) return "parser_disagrees";
   }
 
   const signatures = fields.filter((f) => f.name === "dkim-signature");
-  if (signatures.length === 0) return unavailable("no_signature");
+  if (signatures.length === 0) return "no_signature";
   const byName = new Map<string, Field[]>();
   for (const f of fields) {
     const same = byName.get(f.name);
@@ -171,7 +193,7 @@ async function checkSignature(raw: Buffer, msg: NormalizedMessage, asking: Askin
   let refusal: SignatureReason | null = null;
   const candidates: Candidate[] = [];
   for (const field of signatures) {
-    const judged = judge(field, fromDomain);
+    const judged = judge(field, fromDomain, alignment);
     if (typeof judged === "string") {
       refusal ??= judged;
       continue;
@@ -179,19 +201,126 @@ async function checkSignature(raw: Buffer, msg: NormalizedMessage, asking: Askin
     candidates.push(judged);
     if (candidates.length === MAX_CANDIDATES) break;
   }
-  if (candidates.length === 0) return unavailable(refusal ?? "unaligned");
+  if (candidates.length === 0) return refusal ?? "unaligned";
+  return { candidates, byName, body };
+}
 
+async function checkSignature(raw: Buffer, msg: NormalizedMessage, asking: Asking): Promise<SignatureResult> {
+  const read = readSignatures(raw, msg, "ancestor");
+  if (typeof read === "string") return unavailable(read);
   // A domain whose lookup just failed is not asked again for the letter's other signature: its
   // name servers would be waited out twice.
   const failed = new Set<string>();
   let first: SignatureReason | null = null;
-  for (const c of candidates) {
-    const reason = failed.has(c.domain) ? "key_error" : await verifyOne(c, byName, body, asking);
+  for (const c of read.candidates) {
+    const reason = failed.has(c.domain) ? "key_error" : await verifyOne(c, read.byName, read.body, asking);
     if (reason === "pass") return { verdict: "pass", reason: "pass" };
     if (reason === "key_error") failed.add(c.domain);
     first ??= reason;
   }
   return unavailable(first ?? "bad_signature");
+}
+
+/**
+ * ONE SIGNATURE CHECKED AS FAR AS IT GOES WITHOUT ITS KEY: aligned, covering what it must, its body as
+ * signed, not expired, and the digest of the header block it signs. What the Needs action pass looks the key
+ * up for, later and within its own allowance, so no lookup waits on the mail's intake. A few hundred bytes.
+ */
+export interface PreparedSignature {
+  /** The signing domain and selector: the key's name. */
+  d: string;
+  s: string;
+  a: "rsa-sha256" | "ed25519-sha256";
+  /** The `i=` names a host under `d=`: a key flagged `t=s` refuses it. */
+  sub: boolean;
+  /** The SHA-256 of the signed header block, and the signature over it, both base64. */
+  h: string;
+  b: string;
+  /** `x=`, seconds. */
+  x?: number;
+}
+
+/**
+ * THE INTAKE HALF: the letter's signatures, aligned by DMARC's relaxed rule read narrowly
+ * (`organizational`), checked up to the key, at most {@link MAX_CANDIDATES}. No lookup. A reason when none
+ * is left to look a key up for.
+ */
+export function prepareSignatures(raw: Buffer, msg: NormalizedMessage, now: Date): PreparedSignature[] | SignatureReason {
+  try {
+    const read = readSignatures(raw, msg, "organizational");
+    if (typeof read === "string") return read;
+    const out: PreparedSignature[] = [];
+    let first: SignatureReason | null = null;
+    for (const c of read.candidates) {
+      const local = checkLocally(c, read.byName, read.body, now);
+      if (typeof local === "string") {
+        first ??= local;
+        continue;
+      }
+      out.push({
+        d: c.domain, s: c.selector, a: c.a, sub: c.identity !== c.domain,
+        h: createHash("sha256").update(local.signed, "latin1").digest("base64"), b: c.b.toString("base64"),
+        ...(c.x !== undefined ? { x: c.x } : {}),
+      });
+    }
+    return out.length > 0 ? out : first ?? "bad_signature";
+  } catch {
+    return "fault";
+  }
+}
+
+/**
+ * THE PASS'S HALF: the keys of {@link prepareSignatures}' signatures looked up within `budget`, `pass` when
+ * one verifies. `key_budget` when the allowance ran out before an answer: the letter may be tried again.
+ */
+export async function verifyPreparedSignatures(
+  prepared: readonly PreparedSignature[],
+  o: { keys: DkimKeyLookup; now: Date; budget?: LookupBudget; lookupDeadlineMs?: number },
+): Promise<SignatureResult> {
+  const asking: Asking = { keys: o.keys, now: o.now, deadline: o.lookupDeadlineMs ?? LOOKUP_DEADLINE_MS, budget: o.budget };
+  const failed = new Set<string>();
+  let first: SignatureReason | null = null;
+  for (const p of prepared.slice(0, MAX_CANDIDATES)) {
+    let reason: SignatureReason | "pass";
+    try {
+      reason = failed.has(p.d) ? "key_error" : await verifyPrepared(p, asking);
+    } catch {
+      reason = "fault";
+    }
+    if (reason === "pass") return { verdict: "pass", reason: "pass" };
+    if (reason === "key_error") failed.add(p.d);
+    first ??= reason;
+  }
+  return unavailable(first ?? "no_signature");
+}
+
+/** Node's `crypto.constants` PKCS #1 v1.5 padding, the scheme an rsa-sha256 signature is made with. */
+const PKCS_ONE_PADDING = 1;
+const PASSED = "pass" as const;
+/** DER of SHA-256's DigestInfo, before the digest: what an RSA PKCS#1 v1.5 signature recovers to. */
+const SHA_TWO_FIFTY_SIX_DIGEST_INFO = Buffer.from("3031300d060960864801650304020105000420", "hex");
+
+async function verifyPrepared(p: PreparedSignature, asking: Asking): Promise<SignatureReason | "pass"> {
+  if (!DOMAIN.test(p.d) || !DOMAIN.test(p.s) || (p.a !== "rsa-sha256" && p.a !== "ed25519-sha256")) return "malformed";
+  if (p.x !== undefined && p.x * 1000 < asking.now.getTime()) return "expired";
+  const digest = Buffer.from(p.h, "base64");
+  const b = Buffer.from(p.b, "base64");
+  if (digest.length !== 32 || b.length === 0) return "malformed";
+  const answer = await keyWithin(`${p.s}._domainkey.${p.d}`, asking);
+  if (answer === "budget") return "key_budget";
+  if (answer.kind === "none") return "key_none";
+  if (answer.kind === "error") return "key_error";
+  if (answer.records.length !== 1) return "key_invalid";
+  const key = publicKeyOf(answer.records[0]!, { a: p.a, identity: p.sub ? `sub.${p.d}` : p.d, domain: p.d });
+  if (typeof key === "string") return key;
+  try {
+    if (p.a === "ed25519-sha256") return verify(null, digest, key, b) ? PASSED : "bad_signature";
+    // PKCS#1 v1.5 over a digest already taken: the signature recovers to the DigestInfo, padding checked.
+    const recovered = publicDecrypt({ key, padding: PKCS_ONE_PADDING }, b);
+    return recovered.equals(Buffer.concat([SHA_TWO_FIFTY_SIX_DIGEST_INFO, digest])) ? PASSED : "bad_signature";
+  } catch {
+    return "bad_signature";
+  }
 }
 
 /** The header block's fields: CRLF lines only, no NUL, every line `name:` or a fold. */
@@ -314,7 +443,7 @@ function numberOf(v: string | undefined, digits: number): number | null | undefi
 }
 
 /** Does this signature count, and is it aligned with the From? A candidate, or why not. */
-function judge(field: Field, fromDomain: string): Candidate | SignatureReason {
+function judge(field: Field, fromDomain: string, alignment: SignatureAlignment): Candidate | SignatureReason {
   const tags = tagList(valueOf(field));
   if (tags === null) return "malformed";
   const [v, a, d, s, h] = ["v", "a", "d", "s", "h"].map((k) => tags.get(k));
@@ -348,6 +477,8 @@ function judge(field: Field, fromDomain: string): Candidate | SignatureReason {
   // Equal to the From domain or a parent of it, of two labels or more: stricter than DMARC's
   // relaxed alignment, which would need the public suffix list to tell siblings apart.
   if (!domain.includes(".") || (fromDomain !== domain && !fromDomain.endsWith(`.${domain}`))) return "unaligned";
+  // Organizational: the From's own domain or its organizational domain, never a host between or above.
+  if (alignment === "organizational" && domain !== fromDomain && domain !== registrableDomain(fromDomain)) return "unaligned";
 
   const l = numberOf(tags.get("l"), 76);
   const t = numberOf(tags.get("t"), 12);
@@ -360,9 +491,10 @@ function judge(field: Field, fromDomain: string): Candidate | SignatureReason {
   };
 }
 
-async function verifyOne(
-  c: Candidate, byName: ReadonlyMap<string, readonly Field[]>, body: string, asking: Asking,
-): Promise<SignatureReason> {
+/** What one signature must hold without its key; the signed header block when it does. */
+function checkLocally(
+  c: Candidate, byName: ReadonlyMap<string, readonly Field[]>, body: string, now: Date,
+): { signed: string } | SignatureReason {
   // The copies of a header the signature could have signed: never itself.
   const others = (byName.get(c.field.name) ?? []).filter((f) => f !== c.field);
   const copies = (name: string): readonly Field[] => (name === c.field.name ? others : byName.get(name) ?? []);
@@ -378,7 +510,15 @@ async function verifyOne(
   const canonical = c.body === "simple" ? simpleBody(body) : relaxedBody(body);
   if (c.l !== undefined && c.l !== canonical.length) return "body_length";
   if (!createHash("sha256").update(canonical, "latin1").digest().equals(c.bh)) return "body_hash";
-  if (c.x !== undefined && c.x * 1000 < asking.now.getTime()) return "expired";
+  if (c.x !== undefined && c.x * 1000 < now.getTime()) return "expired";
+  return { signed: signedHeaders(c, copies) };
+}
+
+async function verifyOne(
+  c: Candidate, byName: ReadonlyMap<string, readonly Field[]>, body: string, asking: Asking,
+): Promise<SignatureReason> {
+  const local = checkLocally(c, byName, body, asking.now);
+  if (typeof local === "string") return local;
 
   const answer = await keyWithin(`${c.selector}._domainkey.${c.domain}`, asking);
   if (answer === "budget") return "key_budget";
@@ -388,7 +528,7 @@ async function verifyOne(
   const key = publicKeyOf(answer.records[0]!, c);
   if (typeof key === "string") return key;
 
-  const data = Buffer.from(signedHeaders(c, copies), "latin1");
+  const data = Buffer.from(local.signed, "latin1");
   try {
     const ok = c.a === "rsa-sha256"
       ? verify("sha256", data, key, c.b)
@@ -429,7 +569,7 @@ async function withDeadline(p: Promise<DkimKeyAnswer>, ms: number): Promise<Dkim
 }
 
 /** The key record (RFC 6376 §3.6.1) as a key this signature may be checked with, or why not. */
-function publicKeyOf(record: string, c: Candidate): KeyObject | SignatureReason {
+function publicKeyOf(record: string, c: Pick<Candidate, "a" | "identity" | "domain">): KeyObject | SignatureReason {
   const tags = tagList(record);
   if (tags === null) return "key_invalid";
   const v = tags.get("v");

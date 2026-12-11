@@ -472,7 +472,7 @@ describe("the German glossary", () => {
     Receipts: "Belege",
     "Screened out": "Aussortiert",
     Screened: "Aussortiert",
-    "Answer Later": "Später antworten",
+    Later: "Später",
     Parked: "Geparkt",
     Resurface: "Wieder auftauchen",
     History: "Historie",

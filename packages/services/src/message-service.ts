@@ -1934,7 +1934,7 @@ export class MessageService {
    * Emitted as `message_state` updates so every client drops the pin on the next `/sync`.
    */
   // `LedgerTx`, not `Tx`: this writes the change log, and only a real transaction may.
-  private async spendResurface(
+  async spendResurface(
     tx: LedgerTx, ctx: ServiceContext, ids: string[],
     /**
      * DONE PLACES THE LETTER (2026-12-07): the instant of the deliberate read that spends the pin,

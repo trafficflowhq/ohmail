@@ -545,7 +545,7 @@
     "receipts": "Belege",
     "screener": "Screener",
     "triage": "Triage",
-    "replyLater": "Später antworten",
+    "replyLater": "Später",
     "setAside": "Geparkt",
     "resurface": "Wieder auftauchen",
     "tags": "Tags",
@@ -650,8 +650,8 @@
     "dateNextMonth": "Nächster Monat",
     "actionMove": "Verschieben",
     "actionDraftReply": "Antwort entwerfen",
-    "toastQueued": "In „Später antworten“ vorgemerkt",
-    "toastUnqueued": "Aus „Später antworten“ entfernt",
+    "toastQueued": "In „Später“ vorgemerkt",
+    "toastUnqueued": "Aus „Später“ entfernt",
     "toastAside": "Geparkt",
     "toastUnparked": "Nicht mehr geparkt",
     "toastResurface": "Taucht {when} wieder auf",
@@ -1385,7 +1385,7 @@
     "meta": "{count, plural, one {1 Eintrag} other {# Einträge}}",
     "pilesAria": "Triage-Stapel",
     "segLabel": "{name} {count}",
-    "replyLater": "Später antworten",
+    "replyLater": "Später",
     "setAside": "Geparkt",
     "resurface": "Wieder auftauchen",
     "hintReply": "Wird in der Antwortrunde eine nach der anderen beantwortet.",
@@ -1395,14 +1395,14 @@
     "emptyAside": "Nichts geparkt.",
     "emptyResurface": "Nichts, was wieder auftauchen soll.",
     "cta": "Antwortrunde",
-    "ctaNote": "Geht den Stapel „Später antworten“ durch, eine Nachricht pro Bildschirm.",
+    "ctaNote": "Geht den Stapel „Später“ durch, eine Nachricht pro Bildschirm.",
     "frDone": "Fertig → weiter",
     "frSkip": "Überspringen",
-    "frEmptyTitle": "„Später antworten“ ist leer.",
+    "frEmptyTitle": "„Später“ ist leer.",
     "frEmptyCta": "Zurück zur Triage",
     "keyReplyRun": "Antwortrunde starten",
     "runAria": "Antwortrunde",
-    "runEmpty": "„Später antworten“ ist leer.",
+    "runEmpty": "„Später“ ist leer.",
     "runBack": "Zurück zur Triage",
     "runProgress": "{step} von {total}",
     "runPlaceholder": "Deine Antwort",
@@ -1714,14 +1714,14 @@
     "backToOhbox": "Zurück zur Ohbox",
     "backToNews": "Zurück zu News",
     "backToReceipts": "Zurück zu Belegen",
-    "backToLater": "Zurück zu Später antworten",
+    "backToLater": "Zurück zu „Später“",
     "backToParked": "Zurück zu Geparkt",
     "backToResurface": "Zurück zu Wieder auftauchen",
     "backToScreener": "Zurück zum Screener",
     "backLabelOhbox": "Ohbox",
     "backLabelNews": "News",
     "backLabelReceipts": "Belege",
-    "backLabelLater": "Später antworten",
+    "backLabelLater": "Später",
     "backLabelParked": "Geparkt",
     "backLabelResurface": "Wieder auftauchen",
     "backLabelScreener": "Screener"
@@ -1952,6 +1952,7 @@
     "notifications": "Benachrichtigungen",
     "mailboxes": "Postfächer",
     "screener": "Screener",
+    "needsAction": "Aktion",
     "away": "Abwesenheitsantwort",
     "tags": "Tags",
     "language": "Sprache",
@@ -4203,6 +4204,7 @@
     "undo": "Letzte Aktion rückgängig",
     "nothingToUndo": "Nichts rückgängig zu machen.",
     "goOhbox": "Zur Ohbox",
+    "goAction": "Zu „Aktion“",
     "goReads": "Zu News",
     "goReceipts": "Zu den Belegen",
     "goScreener": "Zum Screener",
@@ -4229,7 +4231,7 @@
     "zoneMenuUp": "Im Menü nach oben",
     "zoneMenuDown": "Im Menü nach unten",
     "zoneScroll": "Nachricht scrollen",
-    "goLater": "Zu Später antworten",
+    "goLater": "Zu „Später“",
     "goParked": "Zu Geparkt",
     "goResurface": "Zu Wieder auftauchen",
     "goDrafts": "Zu Entwürfe",
@@ -5021,6 +5023,7 @@
   },
   "place": {
     "ohbox": "Ohbox",
+    "action": "Aktion",
     "reads": "News",
     "receipts": "Belege",
     "screener": "Screener",
@@ -6528,7 +6531,7 @@
   },
   "later": {
     "summary": "{count, number} zu beantworten",
-    "title": "Später antworten",
+    "title": "Später",
     "empty": "Nichts zum späteren Antworten",
     "switch": {
       "label": "Stapel",
@@ -6777,7 +6780,7 @@
     "span": "{from}–{to}",
     "count": "{count, number}",
     "top": "Nach oben",
-    "answerLater": "Später antworten",
+    "answerLater": "Später",
     "month": "Monat"
   },
   "calsearch": {
@@ -7625,7 +7628,37 @@
     "notApplied": "Nicht übernommen",
     "suggestions": "Vorschläge",
     "details": "Über {title}",
-    "confidence": "Nur Aussortieren und Spam, ab 90 % Sicherheit."
+    "confidence": "Nur Aussortieren und Spam, ab 90 % Sicherheit.",
+    "needsAction": {
+      "switch": "Mails prüfen, die eine Aktion brauchen",
+      "description": "Prüft neue Mails in News und Belege.",
+      "screened": "Auch Aussortiert prüfen",
+      "screenedNote": "Braucht viel mehr Prüfungen und findet selten etwas.",
+      "noModel": "Bitte die Administration deines Servers, ein KI-Modell zu verbinden, damit Mails geprüft werden können, die eine Aktion brauchen.",
+      "noModelHere": "Auf diesem Computer ist kein KI-Modell eingerichtet. Wähle eines unter Einstellungen → Desktop.",
+      "aiDisabled": "Schalte KI ein, damit Mails geprüft werden, die eine Aktion brauchen.",
+      "openAiSettings": "KI-Einstellungen öffnen",
+      "price": "Jede geprüfte Mail kostet 1 Credit.",
+      "excluded": "Ausgenommen",
+      "excludedEmpty": "Keine Absender ausgenommen.",
+      "excludedEverywhere": "Ausgenommene Absender gelten für alle deine Postfächer.",
+      "learned": "Keine Aktion",
+      "remove": "{value} wieder prüfen",
+      "add": "Absender ausnehmen",
+      "addPlaceholder": "example.com oder name@example.com",
+      "addAction": "Ausnehmen",
+      "recent": "Letzte Absender",
+      "pick": "{value} ausnehmen",
+      "failed": "Aktion konnte nicht geladen oder geändert werden.",
+      "offReport": "{count} · zurück in {places}",
+      "offEmptyReport": "Handlungsbedarf ist aus",
+      "excludedReport": "{value} · Ausgenommen",
+      "includedReport": "{value} · Wieder geprüft",
+      "undo": "Rückgängig",
+      "summaryUnread": "{count, plural, one {1 ungelesen} other {# ungelesen}}",
+      "summaryAllRead": "Alles gelesen",
+      "summaryExcluded": "{count} ausgenommen"
+    }
   },
   "settingsAi": {
     "notRead": "Nicht gelesen",
@@ -8042,7 +8075,7 @@
       "ohbox": "In der Ohbox suchen",
       "news": "In News suchen",
       "receipts": "In Belegen suchen",
-      "later": "In Später antworten suchen",
+      "later": "In „Später“ suchen",
       "parked": "In Geparkt suchen",
       "resurface": "In Wieder auftauchen suchen",
       "screener": "Im Screener suchen"
@@ -8051,7 +8084,7 @@
       "ohbox": "Nichts in der Ohbox passt zu „{q}“.",
       "news": "Nichts in News passt zu „{q}“.",
       "receipts": "Nichts in Belegen passt zu „{q}“.",
-      "later": "Nichts in Später antworten passt zu „{q}“.",
+      "later": "Nichts in „Später“ passt zu „{q}“.",
       "parked": "Nichts in Geparkt passt zu „{q}“.",
       "resurface": "Nichts in Wieder auftauchen passt zu „{q}“.",
       "screener": "Nichts im Screener passt zu „{q}“."
@@ -8060,7 +8093,7 @@
       "ohbox": "{count} in der Ohbox",
       "news": "{count} in News",
       "receipts": "{count} in Belegen",
-      "later": "{count} in Später antworten",
+      "later": "{count} in „Später“",
       "parked": "{count} in Geparkt",
       "resurface": "{count} in Wieder auftauchen",
       "screener": "{count} im Screener"
@@ -8069,7 +8102,7 @@
       "ohbox": "{count} in der Ohbox, {elsewhere} anderswo",
       "news": "{count} in News, {elsewhere} anderswo",
       "receipts": "{count} in Belegen, {elsewhere} anderswo",
-      "later": "{count} in Später antworten, {elsewhere} anderswo",
+      "later": "{count} in „Später“, {elsewhere} anderswo",
       "parked": "{count} in Geparkt, {elsewhere} anderswo",
       "resurface": "{count} in Wieder auftauchen, {elsewhere} anderswo",
       "screener": "{count} im Screener, {elsewhere} anderswo"
@@ -8078,5 +8111,55 @@
     "all": "„{q}“ in allen Mails suchen",
     "filters": "Mit Filtern suchen",
     "elsewhere": "Anderswo"
+  },
+  "action": {
+    "title": "Aktion",
+    "empty": "Hier ist nichts",
+    "list": {
+      "label": "Aktion",
+      "menu": "Liste"
+    },
+    "group": {
+      "new": "Neu",
+      "earlier": "Früher"
+    },
+    "end": {
+      "older": "Ältere Mails",
+      "history": "Historie"
+    },
+    "row": {
+      "by": "bis {date}",
+      "unread": "Ungelesen",
+      "read": "Gelesen",
+      "file": "Hat einen Anhang",
+      "done": "Erledigt",
+      "notAction": "Keine Aktion"
+    },
+    "verb": {
+      "done": "Erledigt",
+      "toOhbox": "In die Ohbox",
+      "notAction": "Keine Aktion"
+    },
+    "key": {
+      "done": "Erledigt",
+      "toOhbox": "In die Ohbox",
+      "notAction": "Keine Aktion"
+    },
+    "report": {
+      "done": "Erledigt",
+      "returned": "{sender} · {place}",
+      "undo": "Rückgängig",
+      "failed": "Nichts geändert. Bitte noch einmal versuchen."
+    },
+    "circle": "{count, plural, one {1 ungelesen} other {# ungelesen}}, Aktion",
+    "blank": {
+      "unread": "{count, plural, one {1 ungelesen} other {# ungelesen}}",
+      "clear": "Alles gelesen"
+    },
+    "step": {
+      "up": "Neuer",
+      "down": "Älter"
+    },
+    "unavailable": "Aktion ist hier nicht verfügbar."
   }
 }

@@ -1,0 +1,31 @@
+/* The letter opens with what it asks of you: one line over the first sheet, on Action's pale yellow. */
+.rd-action-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin: 0 0 var(--s3);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-row);
+  background: var(--act-wash);
+  color: var(--ink);
+  font-size: var(--t-ui);
+  line-height: 1.35;
+}
+
+/* The bolt in the circle's yellow, drawn in ink so it reads on the pale wash. */
+.rd-action-bolt {
+  flex: none;
+  color: var(--ink);
+  fill: var(--act);
+}
+
+.rd-action-what {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rd-action-by {
+  flex: none;
+  font-weight: var(--w-bold);
+  white-space: nowrap;
+}

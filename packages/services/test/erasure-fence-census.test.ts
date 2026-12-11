@@ -592,6 +592,10 @@ const ALLOWLIST: Record<string, string> = {
   "packages/db/src/change-log.ts insert accountSyncState": "the doorbell, written on the caller's tx",
   "packages/db/src/change-log.ts insert changeLog": "the doorbell, written on the caller's tx",
   "packages/db/src/storage.ts insert accountStorage": "the stored-byte counter, on the caller's tx",
+  "packages/db/src/needs-action.ts insert accountSettings":
+    "on the caller's tx — `needsActionSettings` fences before it (the switch)",
+  "packages/db/src/needs-action.ts insert needsActionExclusions":
+    "on the caller's tx — `needsActionSettings` fences before it (Excluded, and a learned row)",
   "packages/db/src/learning-signal.ts insert graduations": "on the caller's tx; the request drain fences",
   "packages/db/src/learning-signal.ts insert learningSignals": "on the caller's tx; the request drain fences",
   "packages/db/src/request-apply.ts insert awayResponders":

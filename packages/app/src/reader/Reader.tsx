@@ -45,9 +45,9 @@ import { Squares } from "./Squares.js";
 import { useWritingIfMounted } from "../write/above.js";
 import { useOpenMessageDraft } from "../write/open-message-draft.js";
 import { readSubjectDisplay } from "./subject-display.js";
-import { useTagsPreference } from "../tags/preference.js";
-import { Tags } from "./Tags.js";
+import { useHeadTags } from "./Tags.js";
 import "./column.css";
+import { ActionLine } from "./ActionLine.js";
 
 const ConversationLetter = memo(Letter);
 
@@ -240,6 +240,7 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
         }
         jump={threaded && <WayToLatest walk={walk} index={latest} newestFirst={newestFirst} />}
       >
+        <ActionLine action={view.visit?.action ?? null} />
         {pending && ComposeSent && <ComposeSent showSubject={eachSubject} detailsState={detailsState} />}
         {newestFirst ? <SentReplies reply={reply} letters={letters} newestFirst /> : null}
         {messages.map((m, index) =>
@@ -280,7 +281,6 @@ function ConversationHeading({
   subject?: string;
 }) {
   const text = useText("message");
-  const { enabled: tagsEnabled } = useTagsPreference();
   const mailbox = view.mailboxWord(message.mailboxId);
   const people = facesOf(view.messages.length > 1 ? view.people : []);
   return (
@@ -292,7 +292,7 @@ function ConversationHeading({
       squares={squares}
       subject={subject}
       {...people}
-      tags={tagsEnabled && message.labels?.length > 0 ? <Tags labels={message.labels} /> : undefined}
+      tags={useHeadTags(message.labels)}
       mailbox={
         mailbox ? (
           <DeliveryLabel title={text("deliveredToTitle", { label: mailbox })}>{mailbox}</DeliveryLabel>

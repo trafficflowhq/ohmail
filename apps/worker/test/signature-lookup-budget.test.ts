@@ -44,7 +44,7 @@ describe("the senders' key lookups share one budget per cycle", () => {
     const asked: string[] = [];
     const keys: DkimKeyLookup = { lookup: (name) => { asked.push(name); return new Promise(() => undefined); } };
     const signatures = {
-      ...makeSignatureCheck({ keys, lookupDeadlineMs: DEADLINE_MS, cycleLookupMs: 2.5 * DEADLINE_MS }), listLetters: true,
+      ...makeSignatureCheck({ keys, lookupDeadlineMs: DEADLINE_MS, cycleLookupMs: 2.5 * DEADLINE_MS }), listLetters: true, needsAction: false,
     };
     const deliver: { from: string; subject: string; messageId: string; raw: Buffer }[] = [];
     const add = async (n: number) => {

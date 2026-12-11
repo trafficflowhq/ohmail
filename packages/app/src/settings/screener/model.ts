@@ -1,4 +1,5 @@
 import type { ScreenerLearningEdit, ScreenerLearningView } from "@ohmail/wire";
+import type { ActionWire } from "@ohmail/app-logic/action";
 import type { AskLeave } from "../../host/device.js";
 import { NONE, type HostContract } from "../../host/index.js";
 
@@ -146,6 +147,17 @@ export interface ScreenerLearner {
   readonly openAiSettings?: () => void;
   read(mailboxId: string): Promise<ScreenerLearningView>;
   change(mailboxId: string, edit: ScreenerLearningEdit): Promise<ScreenerLearningView>;
+}
+
+/**
+ * NEEDS ACTION (its own Settings section, `../needs-action`): the switch that has every new letter outside the Ohbox
+ * checked, and the senders never checked. The host's screening wire answers both; `metered` says a check spends
+ * credits.
+ */
+/** Action's settings over the host's screening wire (`ActionWire`), with what the section says beside them. */
+export interface ScreenerNeedsAction extends ActionWire {
+  readonly metered: boolean;
+  readonly openAiSettings?: () => void;
 }
 
 export interface ScreenerModel {

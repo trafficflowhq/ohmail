@@ -1,5 +1,6 @@
-import type { HTMLAttributes, MouseEvent } from "react";
-import { keepsNativeContextMenu } from "../../base/index.js";
+import type { HTMLAttributes, KeyboardEvent, MouseEvent } from "react";
+import { isContextMenuKey, keepsNativeContextMenu } from "../../base/Overlays/menu-place.js";
+import { cssPoint, cssRect } from "../../base/ui-zoom.js";
 import type { RowProps } from "./Row.js";
 
 /** Capture handlers for a list's touch hold. */
@@ -42,4 +43,23 @@ export function rowClickProps(
       if (event.button === 0 && rowSurface(event)) openWindow();
     },
   };
+}
+
+export function rowContextMenu(onMenu: RowProps["onMenu"]) {
+  const menu = onMenu
+    ? (event: MouseEvent<HTMLDivElement>) => {
+        if (event.defaultPrevented || keepsNativeContextMenu(event.target)) return;
+        event.preventDefault();
+        onMenu(cssPoint(event), event.currentTarget);
+      }
+    : undefined;
+  const openKeyMenu = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!onMenu || event.defaultPrevented || !isContextMenuKey(event) || keepsNativeContextMenu(event.target))
+      return;
+    event.preventDefault();
+    const target = event.target instanceof HTMLElement ? event.target : event.currentTarget;
+    const rect = cssRect(target);
+    onMenu({ x: rect.left, y: rect.bottom }, event.currentTarget);
+  };
+  return { menu, openKeyMenu };
 }

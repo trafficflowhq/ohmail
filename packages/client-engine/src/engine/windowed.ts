@@ -1,4 +1,5 @@
 import type { CalendarWindow, EngineDraft, EngineMessage, ScreenerSuggestionEntity } from "@ohmail/wire";
+import { isLifted } from "../needs-action.js";
 import { CASCADE_TYPES } from "../mirror-bounds.js";
 import { CALENDAR_WINDOW_DEFAULT, calendarSpanVictims, type CalendarSpan } from "./calendar-span.js";
 import { winningStates } from "../selectors.js";
@@ -243,7 +244,7 @@ export abstract class EngineWindowed extends EngineReads {
      * `labels` is the mirror's own field; an assignment later re-materializes an evicted row as a `message` update.
      */
     for (const { id, entity } of this.store.entries<EngineMessage>("message")) {
-      if (entity.labels && entity.labels.length > 0) pinned.add(id);
+      if ((entity.labels && entity.labels.length > 0) || (entity.unread && isLifted(entity))) pinned.add(id);
     }
     return pinned;
   }
@@ -294,6 +295,11 @@ export abstract class EngineWindowed extends EngineReads {
       // `.catch` derives a NEW promise and steals no handler.
       .catch(() => { /* see above */ })
       .then(() => this.syncOnce());
+  }
+
+  /** Reconcile a settings or Action edit sent through a host wire. */
+  syncAfterExternalEdit(): Promise<void> {
+    return this.syncFresh();
   }
 
   /** Hook an SSE/EventSource (or push relay) as a wake signal: `sync` events nudge a drain. */

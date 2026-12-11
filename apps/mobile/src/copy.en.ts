@@ -1333,7 +1333,7 @@ const TABLE = {
   /* ---------------------------------------------------------------- triage */
 
   triage: "Triage",
-  replyLater: "Answer Later",
+  replyLater: "Later",
   setAside: "Parked",
   /** The message ACTION, not the pile: a verb on a button, a noun on the rail. */
   park: "Park",
@@ -2512,8 +2512,8 @@ const TABLE = {
   placeScreened: "Screened out",
   placeSpam: "Spam",
   /** The verbs' toasts — `ohbox.toast*`, each one sentence. */
-  toastQueued: "Queued in Answer Later",
-  toastUnqueued: "Out of Answer Later",
+  toastQueued: "Queued in Later",
+  toastUnqueued: "Out of Later",
   toastAside: "Parked",
   toastUnparked: "Out of Parked",
   toastResurface: (when: string) => `Resurfaces ${when}`,

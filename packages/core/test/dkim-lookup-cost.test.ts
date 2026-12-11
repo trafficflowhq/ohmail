@@ -52,7 +52,7 @@ describe("what a sender's name server can cost the plan step", () => {
   it("three letters with two fresh selectors each at one domain cost one deadline in all", async () => {
     const dns = blackHole();
     // No budget to speak of: the failed domain alone has to hold this.
-    const signatures = { ...makeSignatureCheck({ keys: keysOver(dns) }), listLetters: true, budget: { remainingMs: Infinity } };
+    const signatures = { ...makeSignatureCheck({ keys: keysOver(dns) }), listLetters: true, needsAction: false, budget: { remainingMs: Infinity } };
     const letters = await Promise.all([0, 1, 2].map((n) => strangerLetter("slowdns.example", n)));
     const started = performance.now();
     for (const [n, raw] of letters.entries()) expect((await plan(signatures, raw, n)).new?.authVerdict).toBe("unavailable");
@@ -63,7 +63,7 @@ describe("what a sender's name server can cost the plan step", () => {
   it("letters at as many domains cost the cycle its budget and no more; the next cycle has its own", async () => {
     const dns = blackHole();
     const source: PlanSignatures = {
-      ...makeSignatureCheck({ keys: keysOver(dns), cycleLookupMs: 2.5 * DEADLINE_MS }), listLetters: true,
+      ...makeSignatureCheck({ keys: keysOver(dns), cycleLookupMs: 2.5 * DEADLINE_MS }), listLetters: true, needsAction: false,
     };
     const letters = await Promise.all(Array.from({ length: 8 }, (_, n) => strangerLetter(`d${n}.example`, n)));
     const cycle = signaturesForCycle(source);

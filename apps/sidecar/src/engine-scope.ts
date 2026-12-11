@@ -137,6 +137,7 @@ export interface EngineScope {
   gapCatchupDue: () => Promise<void>;
   suggestNew: (ohboxBar?: string) => Promise<void>;
   actOnSuggestions: (settings?: ScreenerAutoActSettings) => Promise<void>;
+  askNeedsAction: () => Promise<void>;
   passDue: (at: CadenceStamp | null, everyMs: number) => boolean;
   lastJoinHealAt: CadenceStamp | null;   // changes
   lastCorrespondentRetroAt: CadenceStamp | null;   // changes

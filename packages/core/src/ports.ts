@@ -264,6 +264,11 @@ export interface InsertMessageInput {
   /** `messages.unconfirmed_hold` (mail 0176): the gate placed it for want of confirmation. Absent writes NULL. */
   unconfirmedHold?: true;
   /**
+   * The sender's signatures as read at intake for Needs action (`NewPlan.needsActionSignature`), kept on the
+   * letter's pending `needs_action_letters` row for that pass alone. Absent writes nothing.
+   */
+  needsActionSignature?: string;
+  /**
    * The fence this commit is already sending — {@link MailboxMustBeLive}, handed to the erasure
    * fence at the write door. Present, the door asks nothing of its own: the caller's allocation
    * reads the same row at the same strength in the same transaction and refuses the same stamp,

@@ -5,12 +5,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ListHead } from "@ohmail/ui/mail";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import { forgetActionSwitches } from "@ohmail/app-logic/action";
 import type { EngineMessage } from "@ohmail/wire";
 import { chromium, pageOf } from "../../../../packages/app/test/support/browser-page.js";
 import { narrowSurfaceCases } from "./narrow-surfaces.cases.js";
 import { message, mountMailFrame, unmountAll } from "../_registered-mail-frame.js";
-import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
 const css = (p: string): string => readFileSync(resolve(process.cwd(), p), "utf8");
 
@@ -107,7 +108,7 @@ it("shows mailbox counts after a pointer click and reveals the number keys on ke
     News: "12",
     Receipts: "300",
     Screener: "4",
-    "Answer Later": "8",
+    Later: "8",
     Parked: "",
     Resurface: "10",
   };
@@ -133,13 +134,87 @@ it("shows mailbox counts after a pointer click and reveals the number keys on ke
       return text.trim().split(/\s+/).join(" ");
     };
     const visible = async () => Promise.all(Object.entries(counts).map(([name, count]) => line(name, count)));
-    expect(await visible()).toEqual(["Ohbox 9", "News 12", "Receipts 300", "Screener 4", "Answer Later 8", "Parked", "Resurface 10"]);
+    expect(await visible()).toEqual(["Ohbox 9", "News 12", "Receipts 300", "Screener 4", "Later 8", "Parked", "Resurface 10"]);
 
     await page.keyboard.press("Tab");
-    expect(await visible()).toEqual(["Ohbox 1 9", "News 2 12", "Receipts 3 300", "Screener 4 4", "Answer Later 5 8", "Parked 6", "Resurface 7 10"]);
+    expect(await visible()).toEqual(["Ohbox 1 9", "News 2 12", "Receipts 3 300", "Screener 4 4", "Later 5 8", "Parked 6", "Resurface 7 10"]);
   } finally {
     await page.close();
   }
 });
 
 narrowSurfaceCases(() => browser!);
+
+
+describe("Action inside the mounted mail frame", () => {
+  const lifted = message("action-lift", {
+    folder: "ohmail/News",
+    unread: true,
+    needsAction: { place: "ohmail/News", reason: "Update the card before the service pauses. ".repeat(4), deadline: "2026-12-19" },
+  });
+  const plain = message("action-control", { unread: true });
+  const settings = (on: boolean) => ({ on, screened: false, excluded: [], recent: [], aiEnabled: true });
+  const layoutRoot = () => [...document.documentElement.attributes]
+    .filter(({ name }) => name !== "data-face" && name !== "data-theme")
+    .map(({ name, value }) => `${name}="${value}"`).join(" ");
+
+  afterEach(() => { unmountAll(); forgetActionSwitches(); localStorage.clear(); sessionStorage.clear(); });
+
+  it("go chord, circle, menu and row dimensions in Chromium", async () => {
+    const { address } = await mountMailFrame("#/ohbox", [plain, lifted], {
+      wires: { screening: { readNeedsAction: async () => settings(true), changeNeedsAction: async () => settings(true) } } as never,
+    });
+    await screen.findByRole("button", { name: "1 unread, Action" });
+    fireEvent.click(screen.getByRole("button", { name: "Ohbox actions" }));
+    expect(screen.getByText("Mark all read")).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    const ohbox = pageOf({ html: document.body.innerHTML, root: layoutRoot() });
+    fireEvent.keyDown(document.body, { key: "g" });
+    fireEvent.keyDown(document.body, { key: "a" });
+    await screen.findByRole("heading", { name: "Action" });
+    const action = pageOf({ html: document.body.innerHTML, root: layoutRoot() });
+    expect(address.read()).toMatch(/action/);
+    const page = await browser!.newPage();
+    try {
+      for (const [width, height] of [[1440, 900], [390, 844], [719, 781]]) {
+        await page.setViewportSize({ width, height });
+        await page.setContent(ohbox);
+        const original = await page.locator(".oh-row").first().boundingBox();
+        const yellow = await page.getByRole("button", { name: "1 unread, Action" }).evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(yellow).toBe("rgb(248, 211, 58)");
+        await page.setContent(action);
+        const special = await page.locator(".oh-row").first().boundingBox();
+        expect(special?.height).toBe(original?.height);
+        console.log(`Action geometry viewport=${width} normal=${original?.height} action=${special?.height}`);
+      }
+    } finally { await page.close(); }
+  });
+
+  it("phone Action uses the second dock slot and holds its row height in Chromium", async () => {
+    const { address } = await mountMailFrame("#/ohbox", [plain, lifted], {
+      phone: true,
+      wires: { screening: { readNeedsAction: async () => settings(true), changeNeedsAction: async () => settings(true) } } as never,
+    });
+    await screen.findByRole("button", { name: "1 unread, Action" });
+    const dock = [...document.querySelectorAll(".oh-dock-places .oh-dock-word")].map((node) => node.textContent);
+    expect(dock.slice(0, 3)).toEqual(["Ohbox", "Action", "Screener"]);
+    const ohbox = pageOf({ html: document.body.innerHTML, root: layoutRoot() });
+    act(() => address.visit("#/action"));
+    await screen.findByRole("heading", { name: "Action" });
+    const action = pageOf({ html: document.body.innerHTML, root: layoutRoot() });
+    const page = await browser!.newPage();
+    try {
+      for (const width of [360, 390, 412]) {
+        await page.setViewportSize({ width, height: 844 });
+        for (const face of ["paper", "mono"]) {
+          await page.setContent(ohbox.replace('data-face="paper"', `data-face="${face}"`));
+          const original = await page.locator(".oh-row").first().boundingBox();
+          await page.setContent(action.replace('data-face="paper"', `data-face="${face}"`));
+          const special = await page.locator(".oh-row").first().boundingBox();
+          expect(special?.height).toBe(original?.height);
+          console.log(`Action phone viewport=${width} face=${face} normal=${original?.height} action=${special?.height}`);
+        }
+      }
+    } finally { await page.close(); }
+  });
+});

@@ -168,6 +168,14 @@ export interface MessageDTO {
    * answer on record. ABSENT, never null, on a letter without one and from an older server.
    */
   invitation?: MessageInvitationDTO;
+  /**
+   * NEEDS ACTION (mail 0250): a letter outside the Ohbox that the check said asks the reader to act,
+   * not yet Done or Not important. It shows in the Ohbox; its own place is unchanged. `reason` is one
+   * short line from the check; `deadline` a day (`YYYY-MM-DD`) or null; `place` the folder it was lifted
+   * from: the lift stands only while the letter stays there; `openedAt` when this lift was (re)opened,
+   * so a device that settled an earlier one shows a reopened one. ABSENT when no lift is open or it left.
+   */
+  needsAction?: { reason: string; deadline: string | null; place?: string; openedAt?: string };
 }
 
 /** The identity fact as every surface reads it — one sentence per field, outside any AI advice. */

@@ -149,7 +149,7 @@ describe("the digits go to the rail's places", () => {
       "2|navigate|Go to News",
       "3|navigate|Go to Receipts",
       "4|navigate|Go to the Screener",
-      "5|navigate|Go to Answer Later",
+      "5|navigate|Go to Later",
       "6|navigate|Go to Parked",
       "7|navigate|Go to Resurface",
     ]);

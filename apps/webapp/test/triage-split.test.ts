@@ -134,7 +134,7 @@ async function mountTriage(pile = ""): Promise<void> {
   await screen.findByRole("heading", { name: "Triage" });
 }
 
-const later = () => within(screen.getByRole("listbox", { name: "Answer Later" }));
+const later = () => within(screen.getByRole("listbox", { name: "Later" }));
 const reader = () => within(screen.getByRole("region", { name: "Reading" }));
 const switcher = () => screen.getByRole("group", { name: "Piles" });
 const select = async (name: RegExp): Promise<void> => {
@@ -149,7 +149,7 @@ describe("triage renders a list and a reader", () => {
   it("is the split composition — a list column and a reading column, and no tile stack", async () => {
     await mountTriage();
 
-    const list = screen.getByRole("listbox", { name: "Answer Later" });
+    const list = screen.getByRole("listbox", { name: "Later" });
     const reading = screen.getByRole("region", { name: "Reading" });
     expect(list.contains(reading)).toBe(false);
     expect(reading.contains(list)).toBe(false);
@@ -174,12 +174,12 @@ describe("the pile switcher and the Reply Run are header furniture", () => {
     await mountTriage();
 
     const seg = switcher();
-    const rows = screen.getByRole("listbox", { name: "Answer Later" });
+    const rows = screen.getByRole("listbox", { name: "Later" });
     const scroller = rows.closest("[tabindex]");
     expect(scroller).not.toBeNull();
     expect(scroller!.contains(seg)).toBe(false);
     expect(seg.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    for (const name of [/^Answer Later \d/, /^Parked \d/, /^Resurface \d/]) {
+    for (const name of [/^Later \d/, /^Parked \d/, /^Resurface \d/]) {
       expect(within(seg).getByRole("button", { name })).toBeTruthy();
     }
   });
@@ -187,7 +187,7 @@ describe("the pile switcher and the Reply Run are header furniture", () => {
   it("keeps the Reply Run on the Answer Later pane only, in the header", async () => {
     await mountTriage();
     const start = screen.getByRole("button", { name: "Reply Run" });
-    const rows = screen.getByRole("listbox", { name: "Answer Later" });
+    const rows = screen.getByRole("listbox", { name: "Later" });
     expect(start.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const scroller = rows.closest("[tabindex]");
     expect(scroller).not.toBeNull();

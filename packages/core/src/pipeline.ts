@@ -387,6 +387,12 @@ export interface NewPlan {
    */
   authVerdict: AuthVerdict;
   /**
+   * The sender's DKIM signatures as read at intake, short of any key lookup ({@link needsActionSignatureOf}):
+   * kept, while the account checks for Needs action, on the letter's pending Needs action row for that pass
+   * alone to look the key up. Never an authentication verdict: {@link authVerdict} is untouched by it.
+   */
+  needsActionSignature?: string;
+  /**
    * The identity fact (`sender-check.ts#claimedIdentity`), computed ONCE per ingest on every arm —
    * reader and passive included — and persisted to `messages.sender_check`; `null` is "checked,
    * nothing found". REQUIRED for {@link authVerdict}'s reason: the value the gate was handed is the
@@ -732,6 +738,12 @@ export interface PlanSignatures extends SignatureCheck {
    * a one-click letter's sender is then worth confirming. Resolved once per cycle by the caller.
    */
   listLetters: boolean;
+  /**
+   * The account checks new mail for Needs action (`account_settings.needs_action_at IS NOT NULL`): a letter
+   * whose provider said nothing then keeps its signatures as read, with no lookup, for that pass alone
+   * ({@link needsActionSignatureOf}). Resolved once per cycle by the caller, like {@link listLetters}.
+   */
+  needsAction: boolean;
 }
 
 /** {@link PlanDeps.signatures}: one mailbox cycle's view of {@link PlanSignatures}. */
@@ -786,6 +798,34 @@ async function signatureVerdict(
     .catch(() => ({ verdict: "unavailable" as const, reason: "fault" as const }));
   deps.log?.info("dkim_local", { reason });
   return verdict === "pass" ? "pass" : header;
+}
+
+/** The most a prepared signature list may hold (the row's CHECK). */
+const NEEDS_ACTION_SIGNATURE_MAX = 2000;
+
+/**
+ * FOR NEEDS ACTION ALONE: while the account checks for it, a letter whose provider said nothing ohmail
+ * believes keeps its signatures as read here, short of any key lookup, so no lookup waits on the intake. The
+ * pass looks the key up within its own allowance and uses the answer for its own question only: the routing,
+ * the address book and every other reader keep the provider's verdict. Never own mail, an oversize letter, or
+ * one INTERNALDATE says is over 30 days old.
+ */
+function needsActionSignatureOf(
+  change: Change, msg: NormalizedMessage, deps: PlanDeps, header: AuthVerdict,
+): string | undefined {
+  const signatures = deps.signatures ?? null;
+  if (signatures === null || !signatures.needsAction || change.ownAuthored === true || header !== "unavailable") return undefined;
+  if (change.raw === undefined || change.oversizeBytes !== undefined) return undefined;
+  if (!signatureCheckableAge(change.internalDate, signatures.now())) return undefined;
+  let prepared: ReturnType<PlanSignatures["prepare"]>;
+  try {
+    prepared = signatures.prepare(change.raw, msg);
+  } catch {
+    return undefined;
+  }
+  if (typeof prepared === "string") return undefined;
+  const kept = JSON.stringify(prepared);
+  return kept.length <= NEEDS_ACTION_SIGNATURE_MAX ? kept : undefined;
 }
 
 /**
@@ -1378,9 +1418,10 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
     // signature may say `pass` ({@link signatureVerdict}, never for own mail). Above the `ownAuthored`
     // return: both plans need it. `normalized.headers`, not `change.raw`: the same map the row
     // stores, so re-evaluation passes parse the SAME input.
-    const authVerdict = await signatureVerdict(change, normalized, deps, authVerdictFromHeaders(
-      normalized.headers, normalized.from.address, trustedAuthservIds,
-    ));
+    const headerVerdict = authVerdictFromHeaders(normalized.headers, normalized.from.address, trustedAuthservIds);
+    const authVerdict = await signatureVerdict(change, normalized, deps, headerVerdict);
+    const needsActionSignature = needsActionSignatureOf(change, normalized, deps, authVerdict);
+    const signed = needsActionSignature === undefined ? {} : { needsActionSignature };
 
     // Mail the user WROTE leaves the pipeline here. Everything below is written for INBOUND mail
     // and answers destructively for outbound: the Screener would queue every message the user
@@ -1464,6 +1505,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
           arrivedAt: change.internalDate ?? null,
           seen: change.seen ?? false,
           authVerdict,
+          ...signed,
           senderCheck,
           listAddresses,
           passive: true,
@@ -1487,6 +1529,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
           arrivedAt: change.internalDate ?? null,
           seen: change.seen ?? false,
           authVerdict,
+          ...signed,
           senderCheck,
           listAddresses,
           passive: true,
@@ -1789,6 +1832,7 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
         // at commit is what makes "the verdict on the row is the verdict that routed" a
         // property of the code and not of two call sites staying in step.
         authVerdict,
+        ...signed,
         senderCheck: ownOrganisationReport ? null : senderCheck,
         listAddresses,
         // Only where the hold placed it: a backlog or an import hold that kept the folder marks nothing.
@@ -2044,6 +2088,7 @@ export function newMessageInsertOf(
     // until this line; the unsubscribe service is the only other writer, from the same parser
     // and the same stored headers.
     authVerdict: p.authVerdict,
+    ...(p.needsActionSignature !== undefined ? { needsActionSignature: p.needsActionSignature } : {}),
     senderCheck: p.senderCheck,
     ...(p.unconfirmedHold === true ? { unconfirmedHold: true as const } : {}),
     // The fence the allocation below is already carrying — see `InsertMessageInput`: the write

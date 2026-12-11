@@ -956,7 +956,7 @@ export const DE: Deck = {
   /* ---------------------------------------------------------------- triage */
 
   triage: "Stapel",
-  replyLater: "Später antworten",
+  replyLater: "Später",
   setAside: "Geparkt",
   park: "Parken",
   resurface: "Wieder auftauchen",
@@ -1766,8 +1766,8 @@ export const DE: Deck = {
   placeScreened: "Aussortiert",
   placeSpam: "Spam",
 
-  toastQueued: "In „Später antworten“ vorgemerkt",
-  toastUnqueued: "Aus „Später antworten“ entfernt",
+  toastQueued: "In „Später“ vorgemerkt",
+  toastUnqueued: "Aus „Später“ entfernt",
   toastAside: "Geparkt",
   toastUnparked: "Nicht mehr geparkt",
   toastResurface: (when: string) => `Taucht ${when} wieder auf`,

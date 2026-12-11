@@ -476,6 +476,17 @@ export const WORKER_PASSES: readonly WorkerPass[] = [
     fence: "leader lock; the ledger is reached only through the injected gate (the local engine injects none)",
   },
   {
+    name: "needs_action",
+    module: `${O}/needs-action-pass.ts`, entry: "needsActionPass",
+    triggers: ["cycle-tail", "sidecar-drain"],
+    // Its own consent is `account_settings.needs_action_at`, read with `accounts.ai_enabled`.
+    cadence: "every cycle tail and every local drain tail, per account that turned Needs action on; only letters stored since the switch",
+    budget: "NEEDS_ACTION_BATCH model questions per account per run; spend() before each; the first refusal stops the account; "
+      + "a TAIL_SLICE_BUDGET_MS `until` clock in the tail",
+    owns: "each new letter outside the Ohbox is asked about at most once (needs_action_letters claim), and a yes shows it in the Ohbox",
+    fence: "leader lock; the ledger only through the injected gate (the local engine injects none); never moves a letter, never IMAP",
+  },
+  {
     name: "global_maintenance",
     module: `${W}/index.ts`, entry: "MAINTENANCE_EVERY_MS",
     triggers: ["cycle-tail"],

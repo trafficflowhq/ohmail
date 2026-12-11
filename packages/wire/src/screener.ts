@@ -441,3 +441,65 @@ export interface ScreenerLearningView {
     authVerdict?: string | null;
   }>;
 }
+
+/**
+ * ACTION (Settings › Action; Needs action in code): one switch, off by default. On, each new letter in News
+ * and Receipts (and Screened out on its own switch) from an authenticated sender is asked about once; a yes
+ * shows it in the place Action. `excluded` holds domains and addresses never checked (`learned`: the address
+ * Not action added).
+ */
+export interface NeedsActionView {
+  on: boolean;
+  /** "Also check Screened out": off by default, and only ever on while {@link on} is. */
+  screened?: boolean;
+  aiEnabled: boolean;
+  /** Why it cannot be turned on: no model on the server (`no_model`) or on this computer (`no_model_here`), or AI off. */
+  aiUnavailable?: "no_model" | "no_model_here" | "disabled" | null;
+  excluded: Array<{ value: string; learned: boolean }>;
+  /** Sender addresses checked lately and not excluded, newest first: one-tap picks for the list. */
+  recent: string[];
+  /** After Not action: the address it excluded, else null. */
+  learned?: string | null;
+  /**
+   * After a `resolve`: whether THIS press closed the lift. False ⇒ it was already settled (on another
+   * device, or by a move), so there is nothing of this press to undo.
+   */
+  resolved?: boolean;
+  /** After a `resolve`, an `exclude` or turning off: the settlement's stamp, the one its own Undo names. */
+  settledAt?: string;
+  /**
+   * After Not action, Move to its own place, or an exclusion by hand: every letter sent back to its own place
+   * (the pressed one first), and those places as folders, each once, in the order News, Receipts, Screened out.
+   */
+  returned?: { ids: string[]; places: string[] };
+  /**
+   * After turning off: what its one Undo needs (`undo_off`), and the report: how many letters went back, to
+   * which places (folders, each once, in the order News, Receipts, Screened out).
+   */
+  off?: {
+    settledAt: string;
+    since: string | null;
+    screenedSince: string | null;
+    returned: number;
+    places: string[];
+  };
+}
+
+/** How a lift leaves Action: Done (it stays, read, under Earlier), Not action, the switch off, or a move. */
+export type NeedsActionOutcome = "done" | "not_action" | "off" | "moved";
+
+export type NeedsActionEdit =
+  /** Off closes every lift in Action (`off`) and answers {@link NeedsActionView.off}; On checks only new mail. */
+  | { kind: "enable"; enabled: boolean }
+  /** The Undo of Off: both switches and their stamps as they stood, and the lifts Off closed. Refused once on again. */
+  | { kind: "undo_off"; settledAt: string; since: string; screenedSince: string | null }
+  /** "Also check Screened out": on stamps its own watermark, so no back-scan; refused while the check is off. */
+  | { kind: "screened"; enabled: boolean }
+  /** Exclude by hand: also sends back every letter in Action it covers (answers `returned` and `settledAt`). */
+  | { kind: "exclude"; value: string }
+  /** × on an Excluded row; with `settledAt`, the Undo of an exclusion by hand (its letters come back to Action). */
+  | { kind: "include"; value: string; settledAt?: string }
+  /** Done, Not action, or Move to its own place, on a letter in Action. */
+  | { kind: "resolve"; messageId: string; outcome: Exclude<NeedsActionOutcome, "off"> }
+  /** Undo of one press, named by its stamp: another device's settlement is never reopened. */
+  | { kind: "reopen"; messageId: string; settledAt: string };

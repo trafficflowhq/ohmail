@@ -1,13 +1,23 @@
 import {
-  readScreeningPane, screenerLearningSettings, setScreeningPreference,
+  needsActionSettings, readScreeningPane, screenerLearningSettings, setScreeningPreference,
   DEFAULT_OHBOX_BAR, type ScreeningPreferenceUpdate,
 } from "@trafficflow/services/mail";
 import { serviceContext } from "../context.js";
 import { jsonResponse } from "../responses.js";
-import type { ScreenerLearningView } from "@ohmail/wire";
-import type { ApiDeps } from "../deps.js";
+import type { NeedsActionView, ScreenerLearningView } from "@ohmail/wire";
+import type { ApiDeps, HelloConfig } from "../deps.js";
 import type { Route } from "../router.js";
 import { readBody } from "./shared.js";
+
+/**
+ * Why Needs action cannot be turned on here: a self-hosted server without a model (its administrator connects
+ * one), the desktop's own engine without one (chosen in Settings, Desktop), or the account's AI switched off.
+ */
+export function aiUnavailableOf(hello: HelloConfig | undefined, aiEnabled: boolean): NeedsActionView["aiUnavailable"] {
+  if (hello?.flavor === "selfhost" && !hello.features.ai) return "no_model";
+  if (hello?.flavor === "local" && !hello.features.ai) return "no_model_here";
+  return aiEnabled ? null : "disabled";
+}
 
 async function readLearning(
   req: Request,
@@ -18,6 +28,12 @@ async function readLearning(
   const view = await screenerLearningSettings(serviceContext(deps, req), mailboxId, edit);
   const noModel = deps.hello?.flavor === "selfhost" && !deps.hello.features.ai;
   return { ...view, aiUnavailable: noModel ? "no_model" : view.aiEnabled ? null : "disabled" };
+}
+
+/** Needs action's settings, with why the switch cannot be turned on when no model can answer. */
+async function readNeedsAction(req: Request, deps: ApiDeps, edit?: unknown): Promise<NeedsActionView> {
+  const view = await needsActionSettings(serviceContext(deps, req), edit);
+  return { ...view, aiUnavailable: aiUnavailableOf(deps.hello, view.aiEnabled) };
 }
 
 /**
@@ -40,6 +56,7 @@ export const screeningRoutes: Route[] = [
       // On a reader, the values its holders last applied and where the last change went.
       const mailboxId = new URL(req.url).searchParams.get("learningMailbox");
       if (mailboxId !== null) return jsonResponse(await readLearning(req, deps, mailboxId));
+      if (new URL(req.url).searchParams.get("needsAction") !== null) return jsonResponse(await readNeedsAction(req, deps));
       const pref = await readScreeningPane(serviceContext(deps, req));
       // `defaultBar` travels with the read so the client shows the product default as the textarea
       // PLACEHOLDER when `ohboxBar` is null, rather than hardcoding the copy and drifting from it.
@@ -60,7 +77,14 @@ export const screeningRoutes: Route[] = [
     replay: "state",
     options: {
       allowLapsedAccess: async (req) => {
-        const edit = (await req.clone().json().catch(() => null))?.learningEdit;
+        const body = await req.clone().json().catch(() => null);
+        // Action: everything but turning it on (or the Undo of Off, which turns it on) spends nothing, so a
+        // lapsed account keeps it.
+        const needs = body?.needsActionEdit;
+        if (needs && typeof needs === "object") {
+          return !((needs.kind === "enable" && needs.enabled === true) || needs.kind === "undo_off");
+        }
+        const edit = body?.learningEdit;
         return edit?.kind === "forget" || edit?.kind === "reset"
           || (edit?.kind === "enable" && edit.enabled === false);
       },
@@ -70,8 +94,10 @@ export const screeningRoutes: Route[] = [
       // pass it switched was retired and its column went with mail 0202.)
       const body = await readBody<{
         ohboxPolicy?: unknown; ohboxBar?: unknown; impersonationFiling?: unknown;
-        learningMailbox?: unknown; learningEdit?: unknown;
+        learningMailbox?: unknown; learningEdit?: unknown; needsActionEdit?: unknown;
       }>(req);
+      // Action: the switch, the Excluded list, and Done / Not action / Move on a letter in Action.
+      if ("needsActionEdit" in body) return jsonResponse(await readNeedsAction(req, deps, body.needsActionEdit));
       if ("learningMailbox" in body || "learningEdit" in body) {
         return jsonResponse(await readLearning(req, deps, body.learningMailbox, body.learningEdit));
       }

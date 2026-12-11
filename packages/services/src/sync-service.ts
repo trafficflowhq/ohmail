@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import {
   SCREENER_REVIEW_STATUS, SCREENER_SUGGESTION_PROVENANCE, approvals, changeLog, drafts, folderState, messages, messageStates, messageTags, prunedThroughSeq, routingDecisions, seqBounds,
-  rules, tags, rulesTheActWrote, isCalendarRecordKind, type EntityType,
+  rules, tags, rulesTheActWrote, isCalendarRecordKind, unreadNeedsActionTail, type EntityType,
 } from "@trafficflow/db";
 import type {
   Assert,
@@ -220,6 +220,8 @@ export interface GetChangesOptions {
    * ABSENT: the settings record counts this store's own devices.
    */
   devices?: DeviceNumbersPort;
+  /** The hosted Action state when this sync reader fronts a paired store. */
+  hostedAction?: (accountId: string) => Pick<SettingsDTO, "needsActionOn" | "needsActionExcluded"> | null;
 }
 
 /**
@@ -263,6 +265,14 @@ function withHeldDevices(settings: SettingsDTO | null, port: DeviceNumbersPort |
   const { devices: _live, devicesMade: _made, devicesRevoked: _revoked, ...rest } = settings;
   const held = port.numbers(accountId);
   return held === null ? rest : { ...rest, devices: held.live, devicesMade: held.made, devicesRevoked: held.revoked };
+}
+
+function withHostedAction(
+  settings: SettingsDTO | null, read: GetChangesOptions["hostedAction"], accountId: string,
+): SettingsDTO | null {
+  if (settings === null || read === undefined) return settings;
+  const { needsActionOn: _on, needsActionExcluded: _excluded, ...rest } = settings;
+  return { ...rest, ...read(accountId) };
 }
 
 /**
@@ -330,6 +340,8 @@ export interface GetSnapshotOptions {
   calendarReadFor?: string | null;
   /** The account's named devices as the store this copy mirrors knows them; as {@link GetChangesOptions.devices}. */
   devices?: DeviceNumbersPort;
+  /** The hosted Action state when this sync reader fronts a paired store. */
+  hostedAction?: (accountId: string) => Pick<SettingsDTO, "needsActionOn" | "needsActionExcluded"> | null;
   /** With `phase: "calendar"`: the span to serve instead of the window around today. */
   span?: CalendarSpanMs;
 }
@@ -970,9 +982,9 @@ export class SyncService {
                         settingsMemo.set(id, { accountId, calendarEnabledAt: (await enabledAt())?.toISOString() ?? null });
                       } else {
                         const settings = await materializeSettings(db, accountId, id);
-                        settingsMemo.set(id, withHeldDevices(
+                        settingsMemo.set(id, withHostedAction(withHeldDevices(
                           withCalendarSwitch(settings, settings !== null && port ? await enabledAt() : undefined), opts.devices, accountId,
-                        ));
+                        ), opts.hostedAction, accountId));
                       }
                     }
                     return settingsMemo.get(id) ?? null;
@@ -1213,9 +1225,9 @@ export class SyncService {
       // the tab held stale consent until the next settings write, however far away that was.
       // With the entity on page 1 the mirror's stamp starts at the row's own instant and the
       // client's re-ask covers the gap.
-      const settings = withHeldDevices(withCalendarSwitch(
+      const settings = withHostedAction(withHeldDevices(withCalendarSwitch(
         await materializeSettings(db, accountId, accountId), port ? await enabledAt() : undefined,
-      ), opts.devices, accountId);
+      ), opts.devices, accountId), opts.hostedAction, accountId);
       if (settings !== null) emit("settings", accountId, settings, settings.updatedAt);
     }
 
@@ -1337,6 +1349,8 @@ export class SyncService {
         .where(and(eq(drafts.accountId, accountId), isNotNull(drafts.forwardOfMessageId)))
       : undefined;
     const retained = repliedTo && forwarded ? sql`(
+      select action.message_id as id from (${unreadNeedsActionTail(bridgeTx(ctx.db), accountId)}) as action
+      union
       select ${messageTags.messageId} as id from ${messageTags}
         where ${messageTags.accountId} = ${accountId}
       union

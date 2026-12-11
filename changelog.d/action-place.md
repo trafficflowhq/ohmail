@@ -1,0 +1,7 @@
+### Action: mail you must act on gets a place of its own
+
+When Action is on, a letter a real sender needs you to act on moves out of News, Receipts or Screened out into Action, right under the Ohbox in the sidebar, with how many are unread. On the phone it takes the dock's second slot. A yellow bolt circle beside the Screener's in the Ohbox's head counts the unread ones and leads there, and the Screener's circle now carries its own sign. A letter you have open when it is lifted stays where you are reading it until you leave it.
+
+Each row says where the letter came from and, in one line, what to do and by when. Unread letters stand under New, read ones under Earlier, for as long as the Ohbox keeps its Earlier ones. Done marks a letter read and keeps it under Earlier. To Ohbox moves it to your Ohbox. Move can return a letter to its original place. Not action returns it there and excludes that exact sender address. Done and Not action stand on the row under the pointer and on a swipe on touch; the opened letter shows what it asks in a yellow line over it, with Done, To Ohbox and Not action in its bar and on the keys Shift I, o and n. Every one has an Undo. Search names the place Action while a letter stands there.
+
+Turning Action off in Settings sends every letter back to where it came from. The switch follows you across devices, and you can Undo it even when Action was empty. Excluded senders added by Not action say so in the list. Answer Later is now called Later, and Mark all read moved into the Ohbox's menu.

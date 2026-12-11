@@ -29,6 +29,24 @@ export interface ListVisit {
   /** A verb on the open letter, through the list's own path. */
   readonly act: (action: MessageAction) => void;
   readonly step: { readonly up: ListStep; readonly down: ListStep };
+  /** ACTION: the open letter stands in Action, and these are its own verbs (`../action`). */
+  readonly action?: ActionVisit;
+}
+
+/** What a letter open in Action carries to the reading column: its line, and its three verbs. */
+export interface ActionVisit {
+  /** What to do, and by when (a day, `YYYY-MM-DD`): the line over the first sheet. */
+  readonly line: { readonly reason: string; readonly deadline: string | null };
+  /** Done, while the letter stands under New: the read slot says it. Null under Earlier. */
+  readonly done: (() => void) | null;
+  /** The shipped Move › Ohbox: the sender's mail goes to the Ohbox from now on, and this letter goes there. */
+  readonly toOhbox: () => void;
+  /** Settle the lift and return to its existing folder. */
+  readonly returnToOrigin?: () => void;
+  /** Back where it came from, and the sender's address is not checked again. */
+  readonly notAction: () => void;
+  /** The three verbs' names, in the place's own words. */
+  readonly words: { readonly done: string; readonly toOhbox: string; readonly notAction: string };
 }
 
 /** What a list says in the reading column while nothing is open. */

@@ -1392,6 +1392,8 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/screener.ts#live": "closed-set",
   "routes/screener.ts#mailboxId": "identifier",
   "routes/screening.ts#learningMailbox": "identifier", // requireUuid before any lookup
+  // Needs action's read (`?needsAction=1`): its presence alone is read; the value is never used.
+  "routes/screening.ts#needsAction": "closed-set",
   // The organize decision's window: an integer refused outside 1-365, and one of two scope words.
   "routes/screener.ts#dormancyDays": "clamped",
   "routes/screener.ts#scope": "closed-set",
@@ -1823,8 +1825,9 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
     // 20 → 21 for `message_search` (mail 0125), deleted with the bodies on the same page; 21 → 22
     // for the drafts that FORWARD a deleted message, unanchored beside the replies; 22 → 21 for
     // `away_responder_sent`, which mail 0202 dropped; 21 → 22 for `message_invitations` (mail
-    // 0204), deleted with the letters of the same page.
-    count: 23,
+    // 0204), deleted with the letters of the same page; 23 → 24 for `needs_action_letters` (mail
+    // 0250), likewise.
+    count: 24,
   },
   // The response cache at a mailbox erasure: the account's live keys (a 24-hour window) and the
   // ids their stored answers name, both walked in slices of `ID_CHUNK` (500).

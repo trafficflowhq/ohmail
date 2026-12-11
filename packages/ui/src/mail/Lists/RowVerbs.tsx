@@ -8,14 +8,17 @@ const stop = (event: { stopPropagation(): void }) => event.stopPropagation();
 /** The row's verbs, beside it: the quick one, and its own button, which travels with a pulled row. */
 export function RowVerbs({
   quick,
+  quicks,
+  quickAtHead,
   places,
   own,
   travel,
-}: Pick<RowProps, "quick" | "places" | "own"> & { travel?: CSSProperties }) {
+}: Pick<RowProps, "quick" | "quicks" | "quickAtHead" | "places" | "own"> & { travel?: CSSProperties }) {
+  const verbs = [...(quick ? [quick] : []), ...(quicks ?? [])];
   return (
     <>
-      {quick || places?.length ? (
-        <span className="oh-row-quick">
+      {verbs.length || places?.length ? (
+        <span className="oh-row-quick" data-head={quickAtHead ? "" : undefined}>
           <span className="oh-row-quick-fade" aria-hidden="true" />
           {places?.map((verb) => (
             <button
@@ -33,19 +36,20 @@ export function RowVerbs({
               <Icon name={verb.icon} size={16} />
             </button>
           ))}
-          {quick ? (
+          {verbs.map((verb) => (
             <button
+              key={verb.label}
               type="button"
               className="oh-control oh-row-verb"
-              onClick={(event) => (stop(event), quick.onPress?.())}
+              onClick={(event) => (stop(event), verb.onPress?.())}
               onKeyDown={(event) => {
                 if (!isContextMenuKey(event)) stop(event);
               }}
             >
-              <Icon name={quick.icon} size={16} />
-              <span>{quick.label}</span>
+              <Icon name={verb.icon} size={16} />
+              <span>{verb.label}</span>
             </button>
-          ) : null}
+          ))}
         </span>
       ) : null}
       {own ? (

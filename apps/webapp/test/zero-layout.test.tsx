@@ -544,7 +544,7 @@ describe("crossing 700 with a message open — the overlay and the column trade 
       window.location.hash = "#/triage";
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     });
-    const pile = within(await screen.findByRole("listbox", { name: "Answer Later" }));
+    const pile = within(await screen.findByRole("listbox", { name: "Later" }));
     const rows = pile.getAllByRole("option");
     const chosen = rows[1]!;
     expect(chosen, "the pile needs a second letter to distinguish a fallback").toBeDefined();

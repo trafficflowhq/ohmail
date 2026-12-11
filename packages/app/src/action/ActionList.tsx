@@ -1,0 +1,149 @@
+/**
+ * ACTION'S LIST: its name with the hot dot while something is unread and the list's menu, then New (unread) and
+ * Earlier (read), one row a letter at the Ohbox's own height. A row says where the letter came from as a muted word
+ * on its first line, and what to do in the preview's place, one line, the date it is due whole at its end. Under the
+ * pointer or the keys a row offers Done (under New) and Not action over its first line; under a finger it is swiped:
+ * the read side Done, the other Not action. The list ends with "Older mail · History"; empty, it says so.
+ */
+import { Fragment, useRef } from "react";
+import type { EngineMessage } from "@ohmail/wire";
+import { useActionModel, type ActionModel } from "@ohmail/app-logic/action";
+import { Empty } from "@ohmail/ui/base";
+import { GroupHeading, ListHead, ListTail, Rows } from "@ohmail/ui/mail";
+import { useFrame } from "../frame/commands.js";
+import type { PaneProps } from "../frame/contract.js";
+import { ListColumn, ListMenu } from "../place-list/index.js";
+import { MailRow } from "../place-list/MailRowMenu.js";
+import { useRowPeople } from "../place-list/people.js";
+import { useMovingRows } from "../place-list/use-moving-rows.js";
+import { useRowContact, type RowContact } from "../place-list/use-row-contact.js";
+import { useLocale, useText, type Text } from "../text/index.js";
+import { useRowSwipe } from "../touch/index.js";
+import { dueDay } from "./due.js";
+
+export function ActionList({ plan }: PaneProps) {
+  const model = useActionModel();
+  const t = useText("action");
+  const { commands } = useFrame();
+  const contact = useRowContact();
+  const groups = [
+    { id: "new", rows: model.fresh },
+    { id: "earlier", rows: model.earlier },
+  ] as const;
+  const total = model.list.rows.length;
+  /* A row that leaves or moves between New and Earlier: the rows around it glide to their places. */
+  const scroller = useRef<HTMLDivElement | null>(null);
+  useMovingRows(
+    scroller,
+    `${model.fresh.map((m) => m.id).join(",")}|${model.earlier.map((m) => m.id).join(",")}`,
+  );
+  return (
+    <ListColumn
+      scrollerRef={scroller}
+      head={
+        <ListHead
+          title={t("title")}
+          hot={(model.unread ?? 0) > 0}
+          aside={<ListMenu label={t("list.menu")} mail />}
+        />
+      }
+      plan={plan}
+      cursor={model.list.cursor}
+    >
+      {groups.map(({ id, rows }, g) =>
+        rows.length === 0 ? null : (
+          <Fragment key={id}>
+            <GroupHeading count={String(rows.length)} hot={rows.some((m) => m.unread)}>
+              {t(`group.${id}`)}
+            </GroupHeading>
+            <Rows label={t(`group.${id}`)} many={false}>
+              {rows.map((m, k) => (
+                <ActionRow
+                  key={m.id}
+                  model={model}
+                  m={m}
+                  fresh={id === "new"}
+                  index={(g === 0 ? 0 : model.fresh.length) + k}
+                  of={total}
+                  contact={contact}
+                  t={t}
+                />
+              ))}
+            </Rows>
+          </Fragment>
+        ),
+      )}
+      {total > 0 ? (
+        <ListTail way={{ label: t("end.history"), onPress: () => commands.go({ place: "history" }) }}>
+          {t("end.older")}
+        </ListTail>
+      ) : null}
+      {model.empty ? <Empty label={t("empty")} /> : null}
+      {contact.card}
+    </ListColumn>
+  );
+}
+
+function ActionRow({
+  model,
+  m,
+  fresh,
+  index,
+  of,
+  contact,
+  t,
+}: {
+  model: ActionModel;
+  m: EngineMessage;
+  fresh: boolean;
+  index: number;
+  of: number;
+  contact: RowContact;
+  t: Text;
+}) {
+  const locale = useLocale();
+  const rowPeople = useRowPeople();
+  const name = m.from.name ?? m.from.address;
+  const open = m.id === model.list.cursor;
+  const ask = m.needsAction;
+  const due = ask?.deadline ? t("row.by", { date: dueDay(locale, ask.deadline) }) : undefined;
+  const done = fresh && model.answers ? { label: t("row.done"), icon: "check" as const } : null;
+  const notAction = model.answers ? { label: t("row.notAction"), icon: "x" as const } : null;
+  const swipe = useRowSwipe(m.id, {
+    left: done ? { ...done, press: () => model.done(m) } : undefined,
+    right: notAction ? { ...notAction, press: () => model.notAction(m) } : undefined,
+  });
+  const quicks = [
+    ...(done ? [{ ...done, onPress: () => model.done(m) }] : []),
+    ...(notAction ? [{ ...notAction, onPress: () => model.notAction(m) }] : []),
+  ];
+  return (
+    <MailRow
+      {...contact.rowProps(m.from, m.id)}
+      who={name}
+      address={m.from.address}
+      {...rowPeople(m, { name, address: m.from.address })}
+      subject={m.subject}
+      ask={ask ? { what: ask.reason, due } : undefined}
+      preview={ask ? undefined : (m.snippet ?? undefined)}
+      when={m.date === null ? undefined : model.stamp(m.date)}
+      where={model.origin(m)}
+      file={m.hasAttachments ? t("row.file") : undefined}
+      unread={m.unread}
+      open={open}
+      quicks={quicks}
+      quickAtHead
+      swipe={swipe}
+      onOpen={() => model.list.press(m.id)}
+      actions={{ message: m, verbs: model.list.verbs, screen: contact.screen(m) }}
+      listing={{
+        name: `${name}: ${m.subject}`,
+        spoken: [ask?.reason, due, m.unread ? t("row.unread") : t("row.read")].filter(Boolean).join(", "),
+        selected: open,
+        stop: open,
+        place: { at: index + 1, of },
+      }}
+      mark={{ id: m.id, unseen: m.unread, index }}
+    />
+  );
+}

@@ -30,6 +30,38 @@
     color: var(--sheet);
   }
 
+  /* With its place's sign: the sign leads, close to the count. */
+  .oh-doorbell[data-icon] {
+    --oh-doorbell-gap: 3px;
+    --oh-doorbell-lead: 6px;
+    --oh-doorbell-sign-pull: -2px;
+    --oh-doorbell-word-gap: 3px;
+  }
+
+  .oh-doorbell[data-icon] > .oh-icon:first-child {
+    width: 16px;
+    height: 16px;
+    margin-left: var(--oh-doorbell-sign-pull);
+    color: inherit;
+  }
+
+  .oh-doorbell[data-icon] > .oh-doorbell-count + :is(.oh-doorbell-word, .oh-key) {
+    margin-left: var(--oh-doorbell-word-gap);
+  }
+
+  /* Action's circle: its own yellow, the count and the bolt in ink. */
+  .oh-doorbell[data-act] {
+    --oh-doorbell-key: color-mix(in srgb, var(--on-act) 16%, transparent);
+    --oh-doorbell-ring: 0 0 0 3px var(--act);
+
+    background: var(--act);
+    color: var(--on-act);
+  }
+
+  .oh-doorbell[data-act] > .oh-key {
+    color: var(--on-act);
+  }
+
   .oh-doorbell:focus-visible {
     border-radius: var(--r-pill);
   }
@@ -120,6 +152,19 @@
 
   :root[data-face="mono"] .oh-doorbell > .oh-key {
     color: inherit;
+  }
+
+  /* Mono rings its circles in hot over the wash; Action's stays filled, so the yellow reads in both schemes. */
+  :root[data-face="mono"] .oh-doorbell[data-act] {
+    --oh-doorbell-key: transparent;
+
+    background: var(--act);
+    box-shadow: none;
+    color: var(--on-act);
+  }
+
+  :root[data-face="mono"] .oh-doorbell[data-act] .oh-doorbell-count {
+    color: var(--on-act);
   }
 
   :root[data-face="mono"][data-touch="1"] .oh-doorbell {

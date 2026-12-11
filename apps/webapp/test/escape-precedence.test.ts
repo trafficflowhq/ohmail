@@ -304,7 +304,7 @@ describe("the ? sheet closes with the same chord that opened it", () => {
 describe("Answer Later is reachable from the keyboard", () => {
   /** The rail's Answer Later count — the number the user actually reads. */
   const pile = (el: HTMLElement): number =>
-    Number(el.querySelector('[data-rail-id="later"] button')?.getAttribute("aria-label")?.match(/^Answer Later (\d+)$/)?.[1] ?? "0");
+    Number(el.querySelector('[data-rail-id="later"] button')?.getAttribute("aria-label")?.match(/^Later (\d+)$/)?.[1] ?? "0");
 
   it("`a` queues the focused message — the pile grows by exactly one", async () => {
     const container = await shell();

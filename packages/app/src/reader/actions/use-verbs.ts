@@ -7,6 +7,7 @@
 import { useTagsPreference } from "../../tags/preference.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { useContext, useMemo } from "react";
+import { actionOriginOf } from "@ohmail/app-logic/action";
 import { useMailboxFacts } from "@ohmail/app-logic/mail-state";
 import {
   awaitsAnyReplyCopy,
@@ -25,6 +26,7 @@ import {
   ListMeetingContext,
   ListMoveContext,
   usePresentedMirror,
+  type ActionVisit,
   type ListVisit,
   type ThreadReadWiring,
 } from "@ohmail/app-logic/reading";
@@ -121,6 +123,8 @@ export interface Verbs {
    */
   readonly filed: "reply_later" | "set_aside" | "bubbled_up" | null;
   readonly pendingReplyCopy: boolean;
+  /** Where Action opened the letter: its own verbs, which take the read slot's place (Done) and follow it. */
+  readonly action: ActionVisit | null;
 }
 
 export function useVerbs(
@@ -136,6 +140,8 @@ export function useVerbs(
   const listMove = useContext(ListMoveContext);
   const move = listMove && (moveFrom !== undefined || visit === null) ? listMove : null;
   const moveTarget = move ? (moveFrom ?? message) : message;
+  const returnToOrigin = visit?.action?.returnToOrigin;
+  const origin = returnToOrigin && moveTarget !== null ? actionOriginOf(moveTarget) : null;
   const afterAction = useContext(ListMeetingContext)?.afterAction;
   const { commands, host, route } = useFrame();
   const answer = useAnswer();
@@ -166,15 +172,7 @@ export function useVerbs(
     return (iso: string) => f.format(new Date(iso));
   }, [locale]);
   const releases = visit !== null && message !== null && readIsItsRelease(message);
-  const readSlot = releases
-    ? null
-    : visit
-      ? visit.readSet.length > 0
-        ? "markRead"
-        : "markUnread"
-      : message?.unread
-        ? "markRead"
-        : "markUnread";
+  const readSlot = readSlotOf(message, visit, releases);
   const replyTo = latest ?? message;
   const pendingReplyCopy = usePendingReplyCopy(message?.id, filingMembers, visit !== null);
   const act = (asked: MessageAction, opener?: HTMLElement): void => {
@@ -191,6 +189,10 @@ export function useVerbs(
         commands.write(draftFor(action, target));
         return;
       }
+    }
+    if (origin !== null && action === `move:${origin}`) {
+      returnToOrigin?.();
+      return;
     }
     if (move && moveTarget && action.startsWith("move:")) {
       afterAction?.(moveTarget);
@@ -221,7 +223,8 @@ export function useVerbs(
     if (acted && !afterAction?.(message) && action === "delete") commands.open(null);
   };
   const tagVerbs = useTagVerbs(message, press);
-  const moves = (visit !== null || move !== null) && moveTarget !== null ? moveTargetsOf(moveTarget) : [];
+  const moves =
+    (visit !== null || move !== null) && moveTarget !== null ? moveTargetsOf(moveTarget, origin) : [];
   const replyAll = hasReplyAll(replyTo, useOwnAddresses());
   const pile = message?.triage?.state;
   const filed = pile === "reply_later" || pile === "set_aside" || pile === "bubbled_up" ? pile : null;
@@ -238,7 +241,18 @@ export function useVerbs(
     draft: drafter !== null && replyTo !== null ? () => drafter(replyTo.id) : null,
     filed,
     pendingReplyCopy,
+    action: visit?.action ?? null,
   };
+}
+
+function readSlotOf(
+  message: EngineMessage | null,
+  visit: ListVisit | null,
+  releases: boolean,
+): Verbs["readSlot"] {
+  if (releases) return null;
+  const hasUnread = visit !== null ? visit.readSet.length > 0 : message?.unread === true;
+  return hasUnread ? "markRead" : "markUnread";
 }
 
 function usePendingReplyCopy(

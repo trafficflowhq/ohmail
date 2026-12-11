@@ -132,7 +132,7 @@ describe("the verb toast carries Undo, and Undo drives the engine's inverse", ()
 
     await key("a");
     await flush();
-    expect(toastText()).toContain("Queued in Answer Later");
+    expect(toastText()).toContain("Queued in Later");
     const undo = undoButton();
     expect(undo, "the Later toast carries no Undo").toBeTruthy();
     expect(kinds("triage_set")).toEqual([{ kind: "triage_set", messageId: id, state: "reply_later" }]);

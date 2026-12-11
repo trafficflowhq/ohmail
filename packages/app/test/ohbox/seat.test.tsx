@@ -536,7 +536,8 @@ describe("the Ohbox's own seat, over the mail ground", () => {
 
   it("Mark all read writes the unread letters read and offers a true Undo, which z presses", async () => {
     const { mail } = seat();
-    fireEvent.click(screen.getByRole("button", { name: "Mark all 3 unread messages read" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ohbox actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Mark all read/ }));
     await settle();
     expect(sent(mail)).toEqual(["mark_seen c,b,a read"]);
     expect(said()).toBe("3 read");
@@ -549,7 +550,10 @@ describe("the Ohbox's own seat, over the mail ground", () => {
     const [alreadyRead, ...unread] = THREE;
     const { mail } = seat({ letters: [{ ...alreadyRead!, unread: false }, ...unread] });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Mark all 2 unread messages read" }));
+      fireEvent.click(screen.getByRole("button", { name: "Ohbox actions" }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /Mark all read/ }));
     });
     expect(sent(mail)).toEqual(["mark_seen c,b read"]);
     await act(async () => vi.advanceTimersByTimeAsync(6500));

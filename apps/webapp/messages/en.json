@@ -545,7 +545,7 @@
     "receipts": "Receipts",
     "screener": "Screener",
     "triage": "Triage",
-    "replyLater": "Answer Later",
+    "replyLater": "Later",
     "setAside": "Parked",
     "resurface": "Resurface",
     "tags": "Tags",
@@ -650,8 +650,8 @@
     "dateNextMonth": "Next month",
     "actionMove": "Move",
     "actionDraftReply": "Draft reply",
-    "toastQueued": "Queued in Answer Later",
-    "toastUnqueued": "Out of Answer Later",
+    "toastQueued": "Queued in Later",
+    "toastUnqueued": "Out of Later",
     "toastAside": "Parked",
     "toastUnparked": "Out of Parked",
     "toastResurface": "Resurfaces {when}",
@@ -1385,7 +1385,7 @@
     "meta": "{count, plural, one {1 item} other {# items}}",
     "pilesAria": "Triage piles",
     "segLabel": "{name} {count}",
-    "replyLater": "Answer Later",
+    "replyLater": "Later",
     "setAside": "Parked",
     "resurface": "Resurface",
     "hintReply": "Answered one at a time in Reply Run.",
@@ -1395,14 +1395,14 @@
     "emptyAside": "Nothing parked.",
     "emptyResurface": "Nothing set to come back.",
     "cta": "Reply Run",
-    "ctaNote": "Steps through the Answer Later pile, one message per screen.",
+    "ctaNote": "Steps through the Later pile, one message per screen.",
     "frDone": "Done → next",
     "frSkip": "Skip",
-    "frEmptyTitle": "Answer Later is empty.",
+    "frEmptyTitle": "Later is empty.",
     "frEmptyCta": "Back to Triage",
     "keyReplyRun": "Start the Reply Run",
     "runAria": "Reply run",
-    "runEmpty": "Answer Later is empty.",
+    "runEmpty": "Later is empty.",
     "runBack": "Back to Triage",
     "runProgress": "{step} of {total}",
     "runPlaceholder": "Your reply",
@@ -1714,14 +1714,14 @@
     "backToOhbox": "Back to the Ohbox",
     "backToNews": "Back to News",
     "backToReceipts": "Back to Receipts",
-    "backToLater": "Back to Answer Later",
+    "backToLater": "Back to Later",
     "backToParked": "Back to Parked",
     "backToResurface": "Back to Resurface",
     "backToScreener": "Back to the Screener",
     "backLabelOhbox": "Ohbox",
     "backLabelNews": "News",
     "backLabelReceipts": "Receipts",
-    "backLabelLater": "Answer Later",
+    "backLabelLater": "Later",
     "backLabelParked": "Parked",
     "backLabelResurface": "Resurface",
     "backLabelScreener": "Screener"
@@ -1952,6 +1952,7 @@
     "notifications": "Notifications",
     "mailboxes": "Mailboxes",
     "screener": "Screener",
+    "needsAction": "Action",
     "away": "Away responder",
     "tags": "Tags",
     "language": "Language",
@@ -4203,6 +4204,7 @@
     "undo": "Undo last action",
     "nothingToUndo": "Nothing to undo.",
     "goOhbox": "Go to the Ohbox",
+    "goAction": "Go to Action",
     "goReads": "Go to News",
     "goReceipts": "Go to Receipts",
     "goScreener": "Go to the Screener",
@@ -4229,7 +4231,7 @@
     "zoneMenuUp": "Up the menu",
     "zoneMenuDown": "Down the menu",
     "zoneScroll": "Scroll the open message",
-    "goLater": "Go to Answer Later",
+    "goLater": "Go to Later",
     "goParked": "Go to Parked",
     "goResurface": "Go to Resurface",
     "goDrafts": "Go to Drafts",
@@ -5021,6 +5023,7 @@
   },
   "place": {
     "ohbox": "Ohbox",
+    "action": "Action",
     "reads": "News",
     "receipts": "Receipts",
     "screener": "Screener",
@@ -6528,7 +6531,7 @@
   },
   "later": {
     "summary": "{count, number} to answer",
-    "title": "Answer Later",
+    "title": "Later",
     "empty": "Nothing to answer later",
     "switch": {
       "label": "Piles",
@@ -6777,7 +6780,7 @@
     "span": "{from}–{to}",
     "count": "{count, number}",
     "top": "Back to top",
-    "answerLater": "Answer Later",
+    "answerLater": "Later",
     "month": "Month"
   },
   "calsearch": {
@@ -7625,7 +7628,37 @@
     "notApplied": "Not applied",
     "suggestions": "Suggestions",
     "details": "About {title}",
-    "confidence": "Only Screen out and Spam, at 90% or more."
+    "confidence": "Only Screen out and Spam, at 90% or more.",
+    "needsAction": {
+      "switch": "Check for mail that needs action",
+      "description": "Checks new mail in News and Receipts.",
+      "screened": "Also check Screened out",
+      "screenedNote": "Uses many more checks and rarely finds anything.",
+      "noModel": "Ask your server administrator to connect an AI model to check for mail that needs action.",
+      "noModelHere": "No AI model is set up on this computer. Choose one in Settings → Desktop.",
+      "aiDisabled": "Turn on AI to check for mail that needs action.",
+      "openAiSettings": "Open AI settings",
+      "price": "Each letter checked uses 1 credit.",
+      "excluded": "Excluded",
+      "excludedEmpty": "No senders are excluded.",
+      "excludedEverywhere": "Excluded senders apply to all your mailboxes.",
+      "learned": "Not action",
+      "remove": "Check {value} again",
+      "add": "Exclude a sender",
+      "addPlaceholder": "example.com or name@example.com",
+      "addAction": "Exclude",
+      "recent": "Recent senders",
+      "pick": "Exclude {value}",
+      "failed": "Could not load or change Action.",
+      "offReport": "{count} · back to {places}",
+      "offEmptyReport": "Action is off",
+      "excludedReport": "{value} · Excluded",
+      "includedReport": "{value} · Checked again",
+      "undo": "Undo",
+      "summaryUnread": "{count, plural, one {1 unread} other {# unread}}",
+      "summaryAllRead": "All read",
+      "summaryExcluded": "{count} excluded"
+    }
   },
   "settingsAi": {
     "notRead": "Not read",
@@ -8042,7 +8075,7 @@
       "ohbox": "Search the Ohbox",
       "news": "Search News",
       "receipts": "Search Receipts",
-      "later": "Search Answer Later",
+      "later": "Search Later",
       "parked": "Search Parked",
       "resurface": "Search Resurface",
       "screener": "Search the Screener"
@@ -8051,7 +8084,7 @@
       "ohbox": "Nothing in the Ohbox matches “{q}”.",
       "news": "Nothing in News matches “{q}”.",
       "receipts": "Nothing in Receipts matches “{q}”.",
-      "later": "Nothing in Answer Later matches “{q}”.",
+      "later": "Nothing in Later matches “{q}”.",
       "parked": "Nothing in Parked matches “{q}”.",
       "resurface": "Nothing in Resurface matches “{q}”.",
       "screener": "Nothing in the Screener matches “{q}”."
@@ -8060,7 +8093,7 @@
       "ohbox": "{count} in the Ohbox",
       "news": "{count} in News",
       "receipts": "{count} in Receipts",
-      "later": "{count} in Answer Later",
+      "later": "{count} in Later",
       "parked": "{count} in Parked",
       "resurface": "{count} in Resurface",
       "screener": "{count} in the Screener"
@@ -8069,7 +8102,7 @@
       "ohbox": "{count} in the Ohbox, {elsewhere} elsewhere",
       "news": "{count} in News, {elsewhere} elsewhere",
       "receipts": "{count} in Receipts, {elsewhere} elsewhere",
-      "later": "{count} in Answer Later, {elsewhere} elsewhere",
+      "later": "{count} in Later, {elsewhere} elsewhere",
       "parked": "{count} in Parked, {elsewhere} elsewhere",
       "resurface": "{count} in Resurface, {elsewhere} elsewhere",
       "screener": "{count} in the Screener, {elsewhere} elsewhere"
@@ -8078,5 +8111,55 @@
     "all": "Search all mail for “{q}”",
     "filters": "Search with filters",
     "elsewhere": "Elsewhere"
+  },
+  "action": {
+    "title": "Action",
+    "empty": "Nothing here",
+    "list": {
+      "label": "Action",
+      "menu": "List"
+    },
+    "group": {
+      "new": "New",
+      "earlier": "Earlier"
+    },
+    "end": {
+      "older": "Older mail",
+      "history": "History"
+    },
+    "row": {
+      "by": "by {date}",
+      "unread": "Unread",
+      "read": "Read",
+      "file": "Has an attachment",
+      "done": "Done",
+      "notAction": "Not action"
+    },
+    "verb": {
+      "done": "Done",
+      "toOhbox": "To Ohbox",
+      "notAction": "Not action"
+    },
+    "key": {
+      "done": "Done",
+      "toOhbox": "To Ohbox",
+      "notAction": "Not action"
+    },
+    "report": {
+      "done": "Done",
+      "returned": "{sender} · {place}",
+      "undo": "Undo",
+      "failed": "Nothing changed. Try it again."
+    },
+    "circle": "{count, plural, one {1 unread} other {# unread}}, Action",
+    "blank": {
+      "unread": "{count, plural, one {1 unread} other {# unread}}",
+      "clear": "All read"
+    },
+    "step": {
+      "up": "Newer",
+      "down": "Older"
+    },
+    "unavailable": "Action is not available here."
   }
 }

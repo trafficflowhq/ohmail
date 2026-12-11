@@ -12,6 +12,7 @@ import { ObjectUrlLedger } from "../object-urls.js";
 import { PartLane } from "../part-lane.js";
 import type { SearchIndex } from "../search.js";
 import { oneSourceReader } from "../selectors.js";
+import { withSettledLifts } from "../needs-action.js";
 import type { ShadowKey } from "../shadow.js";
 import {
   HISTORY_PAGE_CACHE_ROWS, StorePageCache, type StorePageOutcome, type StoreTimeline, type StoreTimelineFn,
@@ -59,6 +60,9 @@ export abstract class EngineState {
   protected overlayRev = 0;
   /** The row being read, held in "New for you" until it is left or answered — {@link holdOpenRow}. */
   protected openRow: string | null = null;
+  /** Lifts this device sent back (Not action, Move, Off) before the server's record says so: id → the
+   *  `openedAt` of the lift settled ({@link withSettledLifts}). */
+  protected readonly settledLifts = new Map<string, string>();
   /** The held row an act just took out of New — what {@link restoreOpenRow} may put back. */
   protected actedAwayRow: string | null = null;
   /**
@@ -713,7 +717,7 @@ export abstract class EngineState {
     this.holdOwnerLock();
     this.listenToDisk();
     this.readerView = new OverlayReader(this.store, this.overlays, () => this.overlayRev, this.kept);
-    this.resolvedView = oneSourceReader(this.readerView);
+    this.resolvedView = withSettledLifts(oneSourceReader(this.readerView), this.settledLifts);
     this.storeTruth = oneSourceReader(this.store);
     this.verbView = new PageFallbackReader(this.resolvedView, this.readerView, this.store, this.storePages);
     this.shadowTruth = new PageFallbackReader(this.storeTruth, null, this.store, this.storePages);

@@ -84,6 +84,17 @@ describe("the sections a host's answers list", () => {
     expect(listed(hostThatCannot({ features, wires: { ...noWire, screening } }))).toEqual(["rules", "screener"]);
   });
 
+  it("Needs action is its own section where the Screener stands and its screening wire carries it", () => {
+    const features = { ...noFeature, screener: entry };
+    const screening = {} as Exclude<HostWires["screening"], typeof NONE>;
+    const carries = { readNeedsAction: async () => ({}) } as unknown as Exclude<HostWires["screening"], typeof NONE>;
+    expect(listed(hostThatCannot({ features, wires: { ...noWire, screening } }))).toEqual(["rules", "screener"]);
+    expect(listed(hostThatCannot({ wires: { ...noWire, screening: carries } }))).toEqual(["rules"]);
+    expect(listed(hostThatCannot({ features, wires: { ...noWire, screening: carries } }))).toEqual([
+      "needs-action", "rules", "screener",
+    ]);
+  });
+
   it("Away needs its wire and a place the replies leave from", () => {
     const away = {} as Exclude<HostWires["away"], typeof NONE>;
     const capabilities = { service: "self" as const, ...CANNOT };

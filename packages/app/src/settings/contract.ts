@@ -17,6 +17,7 @@ export const PANE_IDS = [
   "notifications",
   "mailboxes",
   "screener",
+  "needs-action",
   "ai",
   "away",
   "rules",
