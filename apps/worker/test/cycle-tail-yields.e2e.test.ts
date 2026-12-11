@@ -1,14 +1,26 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
-import { accountSettings, accounts, mailboxes, mailboxCredentials, stampMailboxErasure, type Tx } from "@trafficflow/db";
+import { and, eq } from "drizzle-orm";
+import { accountSettings, accounts, folderState, mailboxes, mailboxCredentials, routingDecisions, SCREENER_SUGGESTION_PROVENANCE, stampMailboxErasure, type Tx } from "@trafficflow/db";
 import { makeDb, markScreenerSuggestOwed, screenerSuggestOwed } from "@trafficflow/db/cloud";
 import { StaticKeyProvider, createLogger, type Logger } from "@trafficflow/core";
 import { startWorker, type RunningWorker } from "../src/index.js";
 import type { WorkerConfig } from "../src/config.js";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.js";
+import { ORGANIZER_CONSENT } from "../../../packages/organizer/test/_workerdb.js";
 import { threadJoinHealPass } from "@ohmail/organizer/thread-join-heal";
+
+vi.mock("@trafficflow/db/cloud", async (load) => {
+  const actual = await load<typeof import("@trafficflow/db/cloud")>();
+  const { fakeSpendPort } = await import("../../../packages/organizer/test/_spendport.js");
+  const access = async () => ({ ok: true, limits: {
+    mailboxes: null, storageBytes: null, canAddMailbox: true, aiEnabled: true,
+  }});
+  return { ...actual, makeEntitlementsClient: () => ({
+    ...fakeSpendPort(), access, accessOrFault: access,
+  }) };
+});
 
 vi.mock("@ohmail/organizer/thread-join-heal", async (load) => {
   const real = await load<typeof import("@ohmail/organizer/thread-join-heal")>();
@@ -120,7 +132,7 @@ describe("the cycle tail yields to new mail", () => {
 
   async function warm(
     db: Db, over: Partial<WorkerConfig> = {},
-    beforeStart?: (accountId: string, probe: ReturnType<typeof tailProbe>) => Promise<void>,
+    beforeStart?: (firstAccount: string, probe: ReturnType<typeof tailProbe>, secondAccount: string) => Promise<void>,
   ): Promise<{ worker: RunningWorker; fleet: FakeAdapterFleet; probe: ReturnType<typeof tailProbe>;
       phases: Array<Record<string, unknown>>; healClosed: Array<Record<string, unknown>>;
       a: { accountId: string; mailboxId: string };
@@ -131,7 +143,7 @@ describe("the cycle tail yields to new mail", () => {
     releases.push(() => probe.release());
     const a = await seedMailbox(db);
     const b = await seedMailbox(db);
-    await beforeStart?.(a.accountId, probe);
+    await beforeStart?.(a.accountId, probe, b.accountId);
     const worker = await startWorker(cfgFor(fleet, probe, log, over));
     closers.push(() => worker.stop());
     await waitFor(() => worker.stats().mailboxes === 2, 20_000, "both mailboxes attached");
@@ -221,6 +233,78 @@ describe("the cycle tail yields to new mail", () => {
 
     fleet.signal.get(a.mailboxId)!();
     await waitFor(async () => !(await owed(a.accountId)), 20_000, "the NEXT walk to serve and clear the mark");
+  }, 120_000);
+
+  it("visits a newly held sender before continuing the maintenance walk", async () => {
+    const db = makeDb(DB);
+    const { fleet, probe, a } = await warm(db, {}, async (accountId, first) => {
+      await db.insert(accounts).values({ id: accountId, name: "a" }).onConflictDoNothing();
+      await db.insert(accountSettings).values({ accountId, autoSuggestAt: new Date(), screeningScope: "all_time" });
+      await db.update(mailboxes).set(ORGANIZER_CONSENT).where(eq(mailboxes.accountId, accountId));
+      first.parkAt((s) => s.section === "rule_retro" && s.index === 0);
+    });
+    await waitFor(() => probe.parked, 20_000, "the maintenance slice to park");
+    const parkedAt = probe.slices.length;
+    probe.parkAt((s) => s.section === "rule_retro" && s.index === 1);
+    fleet.behave(a.mailboxId, {
+      deliver: [{
+        from: ["stranger", "first-contact.test"].join("@"),
+        subject: "A first letter", messageId: randomUUID(),
+      }],
+    });
+    const wake = fleet.trace.length;
+    fleet.signal.get(a.mailboxId)!();
+    probe.release();
+    await waitFor(() => probe.parked, 20_000, "maintenance to resume");
+    expect(syncStartFrom(fleet, a.mailboxId, wake)).toBeLessThan(Infinity);
+    const [held] = await db.select({ folder: folderState.desiredFolder }).from(folderState)
+      .where(eq(folderState.accountId, a.accountId));
+    expect(held?.folder).toBe("ohmail/Screener");
+    expect(probe.slices.slice(parkedAt).map((s) => s.section)).toEqual([
+      "screener_suggest_owed", "rule_retro",
+    ]);
+  }, 120_000);
+
+  it("visits another fresh hold when a wake interrupts the owed section itself", async () => {
+    const db = makeDb(DB);
+    const screen = vi.fn(async () => ({
+      destination: "ohmail/News" as const, confidence: 0.8, rationale: "A periodic bulletin.", spam: false,
+    }));
+    const { fleet, probe, a } = await warm(db, {
+      entitlements: { url: "http://127.0.0.1:9", secret: "fixture-only".repeat(3) },
+      classifier: { classify: screen, screen },
+    }, async (firstId, tail, secondId) => {
+      for (const [index, accountId] of [firstId, secondId].entries()) {
+        await db.insert(accounts).values({ id: accountId, name: "fixture" }).onConflictDoNothing();
+        await db.insert(accountSettings).values({ accountId, autoSuggestAt: new Date(Date.now() - 60_000), screeningScope: "all_time" });
+        await db.update(mailboxes).set(ORGANIZER_CONSENT).where(eq(mailboxes.accountId, accountId));
+        await db.insert(screenerSuggestOwed).values({ accountId, owedAt: new Date(Date.now() - 10_000 + index * 1000) });
+      }
+      tail.parkAt((slice) => slice.section === "screener_suggest_owed" && slice.index === 0);
+    });
+    await waitFor(() => probe.parked, 20_000, "the first owed visit");
+    const beforeWake = probe.slices.length;
+    probe.parkAt((slice) => slice.section === "rule_retro" && slice.index === 0);
+    fleet.behave(a.mailboxId, { deliver: [{
+      from: ["second-hold", "first-contact.test"].join("@"),
+      subject: "A freshly held letter", messageId: randomUUID(),
+    }] });
+    const wake = fleet.trace.length;
+    fleet.signal.get(a.mailboxId)!();
+    probe.release();
+    await waitFor(() => probe.parked, 20_000, "maintenance to begin");
+    const [held] = await db.select({ folder: folderState.desiredFolder }).from(folderState)
+      .where(eq(folderState.accountId, a.accountId));
+    expect(held?.folder).toBe("ohmail/Screener");
+    const resumedOwed = probe.slices.slice(beforeWake).filter((slice) => slice.section === "screener_suggest_owed");
+    expect(syncStartFrom(fleet, a.mailboxId, wake)).toBeLessThan(Infinity);
+    const stored = await db.select({ messageId: routingDecisions.messageId }).from(routingDecisions)
+      .where(and(eq(routingDecisions.accountId, a.accountId),
+        eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE)));
+    expect(stored).toHaveLength(1);
+    expect(screen).toHaveBeenCalledTimes(1);
+    expect(resumedOwed.map((slice) => slice.index)).toEqual([0, 1]);
+    expect(await db.select().from(screenerSuggestOwed)).toHaveLength(0);
   }, 120_000);
 
   // A poll cycle queued behind a parked slice does not cut the walk: every remaining slice

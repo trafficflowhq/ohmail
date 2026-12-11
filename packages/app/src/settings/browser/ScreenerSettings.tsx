@@ -11,7 +11,7 @@ import { screenerMode } from "@ohmail/app-logic/mail-state/mail-state";
 import { useScreenerLearningSettings } from "../screener/useLearningSettings.js";
 export { useScreenerLearningSettings } from "../screener/useLearningSettings.js";
 import { useFrame } from "../../frame/index.js";
-import { useScreenerBeside } from "../../screener/index.js";
+import { useScreenerBeside } from "../../screener/contract.js";
 import {
   ScreenerPane,
   screenerOffers,
@@ -21,7 +21,8 @@ import {
 } from "../screener/index.js";
 import { ruleDate } from "@ohmail/app-logic/press/rule-list";
 import { standingNote } from "@ohmail/app-logic/consent/travelled-change";
-import { SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
+import { SettingsSheet } from "@ohmail/ui/mail";
+import { WrittenSwitch } from "../screener/written.js";
 
 export function useSuggestionSettings(available: boolean, metered: boolean, rulesMarked: boolean) {
   const t = useText("screener");
@@ -127,6 +128,7 @@ export function PairedScreenerSettings({
   filed = null,
 }: Partial<Pick<ScreenerModel, "ohbox" | "filed">> = {}) {
   const t = useText("screener");
+  const { host } = useFrame();
   const consent = useConsent();
   const unsubscribe = useUnsubscribeSetting();
   const learning = useScreenerLearningSettings();
@@ -134,10 +136,14 @@ export function PairedScreenerSettings({
   return (
     <>
       <SettingsSheet>
-        <SettingLine label={t("suggest.autoTitle")} toggle={{ on: since !== null }} off />
-        <SettingNote>
-          {since ? t("suggest.autoOn", { when: ruleDate(since) }) : t("suggest.autoOff")}
-        </SettingNote>
+        <WrittenSwitch
+          label={t("suggest.autoTitle")}
+          on={since !== null}
+          held={since === null || host.capabilities.service !== "managed" || !consent.canChangeSuggestions()}
+          note={since ? t("suggest.autoOn", { when: ruleDate(since) }) : t("suggest.autoOff")}
+          failed={t("suggest.autoFailed")}
+          set={() => consent.setAutoSuggest(false)}
+        />
       </SettingsSheet>
       <ScreenerPane
         model={{

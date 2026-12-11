@@ -1,4 +1,5 @@
 /** The door of `screener`: what a decision is, a row of the spam shelf, and the Screener's state with its journal. */
+export { suggestVia, SUGGEST_ROUTES } from "./suggest-wire.js";
 export type { DecisionDestination, DecisionScope } from "./decision.js";
 export { DECISION_KEY, DECISION_ORDER, DECISION_QUIET, PILE_KEY, PILE_VERB_KEY } from "./decision.js";
 export {

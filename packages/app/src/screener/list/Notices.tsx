@@ -1,9 +1,11 @@
 /** The Screener notices that need attention on Waiting. */
 import { useEffect, useState } from "react";
-import { OHBOX_UNSCREENED_MESSAGES_MAX, type ScreenerView } from "@ohmail/app-logic/screener";
+import { OHBOX_UNSCREENED_MESSAGES_MAX, refused, type ScreenerView } from "@ohmail/app-logic/screener";
 import { documentHidden } from "@ohmail/app-logic/session/document-hidden";
 import { Button, NoticeSlot, type NoticeAct, type SlotNotice } from "@ohmail/ui/base";
 import { useFrame } from "../../frame/commands.js";
+import { useSuggestionSettings } from "../../settings/browser/ScreenerSettings.js";
+import { AutoSuggest } from "../../settings/screener/SuggestSheet.js";
 import { useScreenerLearningSettings } from "../../settings/screener/useLearningSettings.js";
 import { useText } from "../../text/index.js";
 import { Claimed } from "../asks/Claimed.js";
@@ -69,16 +71,32 @@ function useLearningNotice(waiting: boolean): SlotNotice | null {
   };
 }
 
+function AutomaticSuggestionOffer() {
+  const { host } = useFrame();
+  const { suggest } = useSuggestionSettings(true, true, host.capabilities.rulesMarked);
+  return suggest?.on === false ? (
+    <div>
+      <AutoSuggest suggest={suggest} offer />
+    </div>
+  ) : null;
+}
+
 export function Notices({ view }: { view: ScreenerView }) {
   const t = useText("screener");
   const frame = useText("frame");
-  const { windowNotice, mailboxWord } = useScreenerBeside();
-  const { impersonationFiled: claimed, unscreened, role } = useScreener();
-  const { commands } = useFrame();
+  const { windowNotice, mailboxWord, autoOptIn } = useScreenerBeside();
+  const { impersonationFiled: claimed, unscreened, role, waitingCount } = useScreener();
+  const { commands, host } = useFrame();
   const [front, setFront] = useState<string | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const learning = useLearningNotice(view.segment === "waiting");
   const waiting = view.segment === "waiting";
+  const offer =
+    waiting &&
+    waitingCount > 0 &&
+    !refused(role) &&
+    autoOptIn?.supported === true &&
+    host.capabilities.service === "managed";
   const notices: SlotNotice[] = [];
   if (waiting && role.oauthOnly) {
     notices.push({
@@ -126,7 +144,7 @@ export function Notices({ view }: { view: ScreenerView }) {
     });
   }
   if (learning) notices.push(learning);
-  if (notices.length === 0 && !(claimed && claimed.items.length > 0)) return null;
+  if (notices.length === 0 && !(claimed && claimed.items.length > 0) && !offer) return null;
   return (
     <>
       <div className="sc-notices">
@@ -165,6 +183,7 @@ export function Notices({ view }: { view: ScreenerView }) {
           open={open}
           onOpen={setOpen}
         />
+        {offer ? <AutomaticSuggestionOffer /> : null}
       </div>
       {claimed && claimed.items.length > 0 ? <Claimed notice={claimed} /> : null}
     </>
