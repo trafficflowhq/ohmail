@@ -56,6 +56,7 @@
     "@trafficflow/db": "*"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.2.17",
     "@ohmail/testing": "*",
     "postgres": "3.4.9"
   }

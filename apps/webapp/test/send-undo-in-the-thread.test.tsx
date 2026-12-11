@@ -65,12 +65,19 @@ const pause = async (ms: number): Promise<void> => {
 /** What the open thread says of sends: the chips and lines of the messages on their way. */
 const said = (): string =>
   [...(openRegion()?.querySelectorAll('[role="status"]') ?? [])].map((n) => n.textContent ?? "").join(" | ");
+const saidSentAt = (): boolean => {
+  const [prefix, suffix] = W.status.sentAt.split("{time}");
+  return [...(openRegion()?.querySelectorAll('[role="status"]') ?? [])].some((node) => {
+    const line = node.textContent ?? "";
+    return line.startsWith(prefix!) && line.endsWith(suffix!) && /[0-9]+:[0-9]{2}/.test(line);
+  });
+};
 const undo = (): HTMLButtonElement | null =>
   [...(openRegion()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
     (b) => b.textContent === W.undo.word,
   ) ?? null;
 const onItsWay = (): HTMLElement | null =>
-  openRegion()?.querySelector<HTMLElement>(`[role="textbox"][aria-label="${W.out.text}"]`) ?? null;
+  openRegion()?.querySelector<HTMLElement>("[data-outgoing] [data-read-body]") ?? null;
 
 /** `r`, the Reply key, where no box has the keys. */
 async function pressReply(): Promise<void> {
@@ -96,11 +103,34 @@ async function replyPressed(s: DraftShell, words = WORDS): Promise<void> {
 }
 
 describe("undo send in the thread", () => {
+  it.each([false, true])("shows the reader's card during send at narrow=%s", async (narrow) => {
+    stubDom({ narrow });
+    const signature = "Kind regards,\nAnna\nSent from ohmail.app";
+    const original = "Please confirm the collection day.";
+    const s = await mountShell("#/ohbox", [message("m1", { body: original })], [], {
+      signatures: { mb1: signature },
+    });
+    await replyPressed(s);
+    const card = openRegion()!.querySelector("[data-outgoing]")!;
+    expect(card.querySelector("[data-outgoing-text]")?.textContent).toContain("Sent from ohmail.app");
+    expect(card.querySelector("[data-outgoing-text]")?.textContent).toContain("Kind regards,");
+    expect(card.querySelector(".oh-messagehead-stamp time")).not.toBeNull();
+    expect(card.querySelector('button[aria-haspopup="menu"]')).not.toBeNull();
+    expect(card.textContent).toContain(en.message.details);
+    expect(card.textContent).toContain(en.mailBody.design);
+    const history = [...card.querySelectorAll("button")].find((button) => button.textContent === en.bodyText.show) ?? null;
+    expect(history).not.toBeNull();
+    expect(card.textContent).not.toContain(original);
+    await press(history, en.bodyText.show);
+    expect(card.textContent).toContain(original);
+    expect(undo()).not.toBeNull();
+  }, 45_000);
+
   it("a pressed reply stands in the thread with Undo, and nothing is handed over inside the window", async () => {
     const s = await mountShell("#/ohbox", [message("m1")]);
     await replyPressed(s);
     expect(onItsWay()!.textContent).toContain(WORDS);
-    expect(said()).toContain(W.status.shortSending);
+    expect(said()).toContain(W.status.sending);
     expect(undo(), "no Undo beside a send inside its window").not.toBeNull();
     expect(replyText(), "the editor stayed beside the message it became").toBeNull();
     await pause(WINDOW_MS / 2);
@@ -112,7 +142,7 @@ describe("undo send in the thread", () => {
     await replyPressed(s);
     await waitFor(() => sends(s).length === 1, "the send on the wire after its window");
     expect(sends(s)[0]).toMatchObject({ inReplyTo: "m1", body: WORDS });
-    await waitFor(() => said().includes(`${W.status.shortSent} · `), "Sent and its time");
+    await waitFor(saidSentAt, "Sent and its time");
     expect(undo()).toBeNull();
     await pause(WINDOW_MS * 2);
     expect(sends(s)).toHaveLength(1);
@@ -180,10 +210,10 @@ describe("undo send in the thread", () => {
   it("once it went, Reply on that letter opens an empty editor at once, in the sent message's place", async () => {
     const s = await mountShell("#/ohbox", [message("m1")]);
     await replyPressed(s);
-    await waitFor(() => said().includes(`${W.status.shortSent} · `), "Sent and its time");
+    await waitFor(saidSentAt, "Sent and its time");
     // The closing beat of the reply that went runs out; its message still says Sent in the thread.
     await pause(900);
-    expect(said()).toContain(`${W.status.shortSent} · `);
+    expect(saidSentAt()).toBe(true);
     await pressReply();
     await waitFor(() => replyText() != null, "the next reply's editor", 20);
     expect(replyText()!.textContent).toBe("");
@@ -230,7 +260,7 @@ describe("undo send in the thread", () => {
     try {
       await waitFor(() => said().includes(W.status.asks), "Not sent, waiting for the person's choice, on the message", 200);
       expect(said()).not.toContain(W.status.queued);
-      expect(said()).not.toContain(W.status.shortSending);
+      expect(said()).not.toContain(W.status.sending);
       expect(undo(), "Undo outlived its window").toBeNull();
       expect(onItsWay()!.textContent).toContain(WORDS);
       expect(s.engine.waitingSends().filter((w) => w.asks === true)).toHaveLength(1);

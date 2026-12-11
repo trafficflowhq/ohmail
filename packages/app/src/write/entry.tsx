@@ -7,9 +7,9 @@ import type { PaneProps } from "../frame/contract.js";
 import { useForwardOpener, useReplyVerbs, useWriting } from "./above.js";
 import { lazyView } from "../frame/lazy-view.js";
 import type { EngineMessage } from "@ohmail/wire";
-import { inlineForwardKey } from "@ohmail/app-logic/writing/mail-send";
+import { COMPOSE_SEND_KEY, inlineForwardKey } from "@ohmail/app-logic/writing/mail-send";
 import { copiesOfPressed } from "@ohmail/app-logic/writing/shell-compose";
-import { LetterSent } from "./send/LetterSent.js";
+import { Outgoing } from "./send/Outgoing.js";
 import { ReplySent, ReplySheet } from "./Reply.js";
 import { WritePartsContext } from "./parts.js";
 import type { WriteEntry, WriteParts } from "./ports.js";
@@ -37,7 +37,7 @@ export function writeEntry(parts: WriteParts): WriteEntry {
       </WritePartsContext.Provider>
     );
   }
-  function Sent(props: { readonly letters: readonly string[] }) {
+  function Sent(props: { readonly letters: readonly string[]; readonly newestFirst?: boolean }) {
     return (
       <WritePartsContext.Provider value={parts}>
         <ReplySent {...props} />
@@ -46,7 +46,9 @@ export function writeEntry(parts: WriteParts): WriteEntry {
   }
   function useHasOutgoingReply(letters: readonly string[]): boolean {
     const writing = useWriting();
-    return letters.some((id) => writing.outgoing(id) !== null);
+    return letters.some(
+      (id) => writing.outgoing(id) !== null || writing.outgoing(inlineForwardKey(id)) !== null,
+    );
   }
   /** The conversation's own copies of the messages still drawn as on their way. */
   function useSentCopies(messages: readonly EngineMessage[]): ReadonlySet<string> {
@@ -106,10 +108,13 @@ export function writeEntry(parts: WriteParts): WriteEntry {
   return {
     Letter,
     reply: {
-      LetterSent: (pane) => (
-        <WritePartsContext.Provider value={parts}>
-          <LetterSent {...pane} />
-        </WritePartsContext.Provider>
+      ComposeSent: ({ showSubject, detailsState }) => (
+        <Outgoing
+          lane={COMPOSE_SEND_KEY}
+          messageId={null}
+          showSubject={showSubject}
+          detailsState={detailsState}
+        />
       ),
       Sheet,
       Sent,

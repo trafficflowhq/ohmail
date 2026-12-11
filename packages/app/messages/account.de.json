@@ -111,6 +111,8 @@
     "signOutBusy": "Wird abgemeldet …",
     "signOutReplaced": "Dieser Browser hat die Sitzung gewechselt, bevor die Abmeldung abgeschlossen war.",
     "signOutCleanupPending": "Du wurdest auf diesem Gerät abgemeldet. Die Bereinigung des Browsers läuft noch.",
+    "signOutStayed": "Weiterhin angemeldet",
+    "signOutSendWaiting": "ohmail konnte den Versand der wartenden Nachrichten nicht bestätigen. Du bist weiterhin angemeldet. Prüfe die Nachricht, bevor du dich erneut abmeldest.",
     "signOutBlocked": "Deine Sitzung ist beendet, aber die in diesem Browser zwischengespeicherten Mails sind noch da: Ein anderer ohmail-Tab hält sie offen, oder dieser Browser hat das Löschen verweigert. Schließ die anderen ohmail-Tabs und klick noch einmal auf Abmelden. Klappt es weiterhin nicht, lösch die Websitedaten in den Browsereinstellungen.",
     "signOutUnverified": "ohmail konnte nicht bestätigen, dass die in diesem Browser zwischengespeicherten Mails weg sind: Dieser Browser verrät nicht, welche lokalen Datenbanken er hat. Deine Sitzung ist beendet. Lösch die Websitedaten in den Browsereinstellungen, um sicherzugehen, oder melde dich in einem anderen Browser an.",
     "localCleanupUnverified": "Du bist abgemeldet. Möglicherweise sind noch Mails zwischengespeichert. Lösch die Daten dieser Website in den Browsereinstellungen, um sie zu entfernen.",

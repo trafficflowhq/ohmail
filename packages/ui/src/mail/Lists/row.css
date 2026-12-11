@@ -13,16 +13,20 @@
   /* The row's measures, and its slot's: a row's verbs stand beside it in the slot, over the room it keeps. */
   .oh-row,
   .oh-row-slot {
-    --oh-under: var(--sheet);
+    --oh-under: var(--oh-row-paint, var(--sheet));
     --oh-row-end: var(--s3);
     --oh-row-in: 0 var(--oh-row-end) 0 var(--s1);
     --oh-row-verb-h: 26px;
-    --oh-row-verb-at: 11px;
     --oh-row-verb-ring: inset 0 0 0 1px var(--btn-ring), var(--lift);
     --oh-row-reach: -5px -4px;
     --oh-row-layer: 1;
     --oh-row-layer-up: 2;
     --oh-row-between: 2px;
+  }
+
+  .oh-row-slot,
+  .oh-row:not(.oh-row-slot > .oh-row) {
+    --oh-row-paint: initial;
   }
 
   .oh-row {
@@ -46,6 +50,7 @@
     height: var(--row);
     padding: var(--oh-row-in);
     border-radius: var(--r-row);
+    background-color: var(--oh-row-paint);
     box-shadow: var(--oh-row-cursor);
     text-align: left;
     cursor: pointer;
@@ -84,21 +89,23 @@
   }
 
   /* The studio uses the same wash under the pointer and the keyboard cursor. */
-  .oh-row:is(:hover, :where(.oh-row-slot:hover) > *),
-  .oh-row:focus-visible,
-  .oh-row[data-cursor],
-  .oh-row[data-picked] {
-    --oh-under: var(--hover);
+  .oh-row:not(.oh-row-slot > .oh-row):is(:hover, :focus-visible, [data-cursor], [data-picked]),
+  .oh-row-slot:is(
+    :hover,
+    :has(> .oh-row:is([data-cursor], [data-picked], :focus-visible), > .oh-row-quick:focus-within)
+  ) {
+    --oh-row-paint: var(--hover);
+  }
 
-    background: var(--hover);
+  .oh-row[data-open]:not(.oh-row-slot > .oh-row),
+  .oh-row-slot:has(> .oh-row[data-open]) {
+    --oh-row-paint: var(--row-open);
   }
 
   .oh-row[data-open] {
-    --oh-under: var(--row-open);
     --oh-row-second: var(--on-row-open2);
     --d-key-focus: var(--d-close);
 
-    background: var(--row-open);
     color: var(--on-row-open);
   }
 
@@ -407,13 +414,20 @@
 
   :root[data-rm="1"] .oh-row[data-located] {
     animation: none;
-    background: var(--wash);
+  }
+
+  :root[data-rm="1"]
+    :is(.oh-row[data-located]:not(.oh-row-slot > .oh-row), .oh-row-slot:has(> .oh-row[data-located])) {
+    --oh-row-paint: var(--wash);
   }
 
   @media (prefers-reduced-motion: reduce) {
     .oh-row[data-located] {
       animation: none;
-      background: var(--wash);
+    }
+
+    :is(.oh-row[data-located]:not(.oh-row-slot > .oh-row), .oh-row-slot:has(> .oh-row[data-located])) {
+      --oh-row-paint: var(--wash);
     }
   }
 
@@ -763,25 +777,44 @@
     display: none;
   }
 
-  /* The verb under the pointer or the keys: it stands at the end of the last line, over a fade of what it covers. */
+  /* Quick controls sit below the sender, over the trailing end of the subject. */
   .oh-row-quick {
     --oh-row-quick-in: calc(var(--s5) + var(--s3));
+    --oh-row-quick-h: 26px;
 
     position: absolute;
     right: 0;
-    bottom: var(--oh-row-verb-at);
+    bottom: var(--s2);
     z-index: var(--oh-row-layer);
     display: flex;
-    padding: 0 var(--s3) 0 var(--oh-row-quick-in);
-    background: linear-gradient(to right, transparent, var(--oh-under) var(--s3));
+    align-items: center;
+    gap: var(--s1);
+    min-height: var(--oh-row-quick-h);
+    padding: 0 var(--oh-row-end) 0 var(--oh-row-quick-in);
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--d-fade) var(--e-std);
   }
 
-  /* The other places a sender could go: circles, a little apart, before the quick verb. */
-  .oh-row-quick {
-    gap: var(--s1);
+  .oh-row-quick-fade {
+    position: absolute;
+    inset: 0 var(--s1) 0 0;
+    border-radius: 0 var(--r-row) var(--r-row) 0;
+    background: linear-gradient(
+      to right,
+      transparent,
+      var(--oh-under) calc(var(--oh-row-quick-in) + var(--s2))
+    );
+    mask-image: linear-gradient(
+      transparent,
+      var(--ink) var(--s2),
+      var(--ink) calc(100% - var(--s2)),
+      transparent
+    );
+  }
+
+  :root:is([data-touch="1"], [data-face="mono"]) .oh-row-quick {
+    bottom: calc((100% - var(--oh-row-quick-h)) / 2 - var(--s2));
   }
 
   .oh-row-verb[data-place-verb] {
@@ -797,12 +830,49 @@
     margin-left: var(--s1);
   }
 
-  .oh-row-slot:has(> .oh-row > .oh-row-when) > .oh-row-quick {
-    bottom: var(--s1);
+  /* With a date of its own, the row and its controls share the subject's grid track. */
+  :root:not([data-touch="1"][data-device="phone"])
+    .oh-row-slot:has(> .oh-row > .oh-row-when):has(> .oh-row-quick) {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) [date] auto [sender] auto [subject] auto minmax(0, 1fr);
+    row-gap: var(--oh-row-between);
+
+    > .oh-row {
+      grid-row: 1 / -1;
+      grid-template-rows: subgrid;
+    }
+
+    > .oh-row > :is(.oh-row-face, [data-room]) {
+      grid-row: date / subject;
+    }
+
+    > .oh-row > .oh-row-when {
+      grid-row: date;
+    }
+
+    > .oh-row > .oh-row-first {
+      grid-row: sender;
+    }
+
+    > .oh-row > .oh-row-second,
+    > .oh-row-quick {
+      grid-row: subject;
+    }
+
+    > .oh-row-quick {
+      top: 0;
+      bottom: auto;
+    }
   }
 
-  :root[data-touch="1"] .oh-row-quick {
+  :root[data-touch="1"][data-device="phone"] .oh-row-quick {
     display: none;
+  }
+
+  @media (any-hover: none) {
+    :root[data-touch="1"] .oh-row-quick {
+      display: none;
+    }
   }
 
   .oh-row-slot:hover > .oh-row-quick,
@@ -833,15 +903,7 @@
     padding-block: var(--s3);
   }
 
-  /* The ground the verbs fade over beside the row: the row's own, in each of its states. */
-  .oh-row-slot:hover,
-  .oh-row-slot:has(> .oh-row[data-cursor], > .oh-row[data-picked]) {
-    --oh-under: var(--hover);
-  }
-
   .oh-row-slot:has(> .oh-row[data-open]) {
-    --oh-under: var(--row-open);
-
     color: var(--on-row-open);
   }
 
@@ -1158,7 +1220,6 @@
   /* Mono: three lines everywhere, quieter second voices, the keys' ring on the row. */
   :root[data-face="mono"] :is(.oh-row, .oh-row-slot) {
     --oh-row-verb-h: 22px;
-    --oh-row-verb-at: 9px;
   }
 
   :root[data-face="mono"] .oh-row {

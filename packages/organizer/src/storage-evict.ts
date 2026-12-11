@@ -41,6 +41,7 @@ export async function storageEvictPass(
   db: Tx,
   opts: {
     accountId: string; log?: Logger; storageCap: (accountId: string) => Promise<StorageCap>;
+    preserveStoredBodies?: boolean;
     /** Names a database call as the database's; the cap above is a remote's and is never wrapped. */
     dbCall?: <T>(op: string, fn: () => Promise<T>) => Promise<T>;
   },
@@ -70,7 +71,7 @@ export async function storageEvictPass(
   const recountedNow = used >= cap * EVICT_LOW_WATER_RATIO
     && (checkedAt === null || now.getTime() - checkedAt.getTime() >= STORAGE_RECOUNT_EVERY_MS);
   if (recountedNow) used = await recount();
-  if (used < cap * EVICT_HIGH_WATER_RATIO) {
+  if (opts.preserveStoredBodies || used < cap * EVICT_HIGH_WATER_RATIO) {
     return { ran: false, evicted: 0, freedBytes: 0, capped: false };
   }
   const erasing = await dbCall("storageEvict.erasing", () => db.select({ id: mailboxes.id }).from(mailboxes)

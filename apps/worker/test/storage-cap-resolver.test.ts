@@ -106,11 +106,11 @@ describe("makeStorageCapResolver", () => {
     expect(await resolve(id)).toBe(10_000_000_000);
     t += 31_000;
     expect(await resolve(id)).toBe(10_000_000_000);
-    expect(await resolve.planLimit(id)).toBe(2_000_000_000);
+    expect((await resolve.policy(id)).storagePlanLimit).toBe(2_000_000_000);
     // Past the next 00:00 UTC 14 days on, the plan's own limit.
     t = Date.parse("2026-11-11T00:00:00.000Z");
     expect(await resolve(id)).toBe(2_000_000_000);
-    expect(await resolve.planLimit(id)).toBeNull();
+    expect((await resolve.policy(id)).storagePlanLimit).toBeNull();
   });
 
   it("a hold that cannot be read resolves unmetered, logged, never cached, and never the lower limit", async () => {
@@ -126,11 +126,42 @@ describe("makeStorageCapResolver", () => {
     const resolve = makeStorageCapResolver(port, () => flaky, { warn: (e: string) => { lines.push(e); } });
     const id = await acct();
     expect(await resolve(id)).toBe(UNMETERED_STORAGE_CAP);
-    expect(await resolve.planLimit(id)).toBeNull();
+    expect((await resolve.policy(id)).storagePlanLimit).toBeNull();
     expect(lines).toContain("storage_cap_read_failed");
     fail = false;
     expect(await resolve(id)).toBe(2_000_000_000);
     expect(calls(), "a fault was cached").toBe(3);
+  });
+
+  it("protects a trial even when its storage limit is the plan limit", async () => {
+    const { port: base, calls } = portFor([4_000]);
+    let trialEndsAt: string | null = new Date(Date.UTC(2026, 11, 17)).toISOString();
+    const port: EntitlementsPort = {
+      ...base,
+      async access(accountId) {
+        const verdict = await base.access(accountId);
+        return {
+          ...verdict,
+          lifecycle: {
+            state: trialEndsAt === null ? "active" : "trialing",
+            closedReason: null, trialEndsAt, graceUntil: null, closedAt: null,
+            erasureAt: null, erasedAt: null, formerlyPaid: trialEndsAt === null,
+          },
+        };
+      },
+    };
+    let now = 0;
+    const resolve = makeStorageCapResolver(port, () => tx, silent, { ttlMs: 1, now: () => new Date(now) });
+    const id = await acct();
+    expect(await resolve.policy(id)).toEqual({
+      storageCap: 4_000, storagePlanLimit: null, preserveStoredBodies: true,
+    });
+    expect(calls()).toBe(1);
+    trialEndsAt = null;
+    now++;
+    expect(await resolve.policy(id)).toEqual({
+      storageCap: 4_000, storagePlanLimit: null, preserveStoredBodies: false,
+    });
   });
 
   it("inside a trial's storage floor the plan's own limit rides the same read; none at or above the cap", async () => {
@@ -157,12 +188,12 @@ describe("makeStorageCapResolver", () => {
     };
     const resolve = makeStorageCapResolver(port, () => tx, silent);
     expect(await resolve(solo)).toBe(4_000_000_000);
-    expect(await resolve.planLimit(solo)).toBe(2_000_000_000);
+    expect((await resolve.policy(solo)).storagePlanLimit).toBe(2_000_000_000);
     expect(calls, "the plan's limit asked the program again").toBe(1);
-    expect(await resolve.planLimit(plus)).toBeNull();
-    expect(await resolve.planLimit(paid)).toBeNull();
+    expect((await resolve.policy(plus)).storagePlanLimit).toBeNull();
+    expect((await resolve.policy(paid)).storagePlanLimit).toBeNull();
     // A fault answers no plan limit, beside the unmetered cap that refills nothing.
-    expect(await resolve.planLimit(blip)).toBeNull();
+    expect((await resolve.policy(blip)).storagePlanLimit).toBeNull();
   });
 });
 
@@ -175,9 +206,9 @@ describe("the hosted composition utters the resolver — the wiring pin", () => 
     // The construction…
     expect(code).toContain("makeStorageCapResolver(");
     // …the attach-time base deps…
-    expect(code).toContain("storageCap: await storageCapFor(mb.accountId)");
+    expect(code).toContain("...await storageCapFor.policy(mb.accountId)");
     // …and the per-cycle refresh in the runSyncCycle spread.
-    expect(code).toContain("storageCap: await storageCapFor(rt.accountId)");
+    expect(code).toContain("...await storageCapFor.policy(rt.accountId)");
     // The hosted composition NEVER types the unmetered constant — that word belongs to the
     // sidecar, the self-host server and the tests, and its appearance here would be the silent
     // unmetering this pin exists to refuse.

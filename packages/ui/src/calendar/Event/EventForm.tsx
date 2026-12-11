@@ -99,6 +99,7 @@ export interface EventFormRow {
   icon?: IconName;
   mark?: CalendarTone;
   items: readonly EventFormItem[];
+  below?: ReactNode;
 }
 
 export interface EventFormProps {
@@ -314,6 +315,7 @@ export function EventForm({ rows, adds, more, submit, cancel }: EventFormProps) 
             ) : null}
           </span>
           <div className="oh-evform-value">{row.items.map(item)}</div>
+          {row.below && <div className="oh-evform-below">{row.below}</div>}
         </div>
       ))}
       {adds?.length || more || submit || cancel ? (

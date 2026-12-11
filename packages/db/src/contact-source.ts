@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray, or } from "drizzle-orm";
+import type { PgInsertBuilder, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { Tx } from "./change-log.js";
 import { contacts } from "./schema-mail.js";
 
@@ -14,5 +16,27 @@ export async function upgradeContactsToPerson(
   if (addresses.length === 0) return;
   await tx.update(contacts).set({ source: "person" })
     .where(and(eq(contacts.accountId, accountId), inArray(contacts.address, [...addresses]),
-      or(eq(contacts.source, "inferred"), eq(contacts.source, "thread_admission"))));
+      automaticSource()));
+}
+
+function automaticSource() {
+  return or(eq(contacts.source, "inferred"), eq(contacts.source, "thread_admission"));
+}
+
+/** Insert or upgrade each address in order, counting only newly inserted contacts. */
+export async function upsertPersonContacts<Result extends PgQueryResultHKT>(
+  insert: PgInsertBuilder<typeof contacts, Result>, accountId: string, addresses: readonly string[],
+): Promise<number> {
+  if (addresses.length === 0) return 0;
+  // Inserting a batch and then upgrading existing rows would lock new and existing addresses out
+  // of order. A single upsert visits each address once. The proposed ids distinguish inserts from
+  // updates, which keep the existing contact's id, name and creation time.
+  const rows = [...new Set(addresses)].sort().map((address) => ({ id: randomUUID(), accountId, address, source: "person" }));
+  const proposedIds = new Set<string>(rows.map(({ id }) => id));
+  const written = await insert.values(rows).onConflictDoUpdate({
+    target: [contacts.accountId, contacts.address],
+    set: { source: "person" },
+    setWhere: automaticSource(),
+  }).returning({ id: contacts.id });
+  return written.filter(({ id }) => proposedIds.has(id)).length;
 }

@@ -344,6 +344,7 @@ export interface MessageBodyInput {
 export interface BodyStorageContext {
   accountId: string;
   capBytes: number | null;
+  preserveStoredBodies?: boolean | undefined;
 }
 
 /** What the adapter did with the body's CONTENT. Organizing is identical either way. */

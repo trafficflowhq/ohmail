@@ -1,9 +1,9 @@
 import type { EmailAddress } from "@ohmail/wire";
 import { randomUUID } from "node:crypto";
-import { dialect } from "@trafficflow/db/dialect";
+import { dialect, type Dialect } from "@trafficflow/db/dialect";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { assertOrganizerRole, drafts, mailboxes, recordChange, scheduledSendFiles, type Tx } from "@trafficflow/db";
-import { bridgeTx, type ServiceContext } from "./context.js";
+import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { ServiceError } from "./errors.js";
 import { draftForwardSourceTuples } from "@trafficflow/core/outbound-text";
 import { requireDraftContentRevision } from "./draft-revision.js";
@@ -32,6 +32,14 @@ const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
  * deliberate use ("Monday morning", "after the holidays") while keeping the claim honest.
  */
 export const SCHEDULE_MAX_AHEAD_MS = 365 * 24 * 60 * 60 * 1000;
+
+/** Stand-down takes the mailbox before the draft. Hold it here through the organizer check. */
+async function lockScheduleMailbox(tx: Tx, d: Dialect, accountId: string, mailboxId: string) {
+  const [mb] = await d.forUpdate(tx.select({ status: mailboxes.status, smtpMaxSizeBytes: mailboxes.smtpMaxSizeBytes })
+    .from(mailboxes).where(and(eq(mailboxes.accountId, accountId), eq(mailboxes.id, mailboxId))).limit(1),
+  { mode: "share" });
+  return mb;
+}
 
 /** The draft-state refusals every schedule makes, in their order. */
 function refuseUnschedulable(d: typeof drafts.$inferSelect, ifContentRevision: string | undefined): void {
@@ -146,45 +154,30 @@ export class ScheduleService {
     }
     const files = withFiles?.files ?? [];
 
-    const seq = await asTx(ctx).transaction(async (tx) => {
-      // FILES ARE ROWS THE ERASURE SWEEPS: fenced first (account, then the draft's mailbox), before
-      // the draft lock, in the sweeps' own order. A plain schedule writes none and asks nothing.
-      let fencedMailbox: string | null = null;
+    const d0 = dialect(ctx.db);
+    const seq = await withAccountTx(ctx, async (tx) => {
+      const [target] = await tx.select({ mailboxId: drafts.mailboxId }).from(drafts)
+        .where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId))).limit(1);
+      if (!target) throw new ServiceError("not_found", 404, "draft not found");
       if (files.length > 0) {
-        const [target] = await tx.select({ mailboxId: drafts.mailboxId }).from(drafts)
-          .where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId))).limit(1);
-        if (target) {
-          await fenceErasedScope(tx, dialect(ctx.db), { accountId: ctx.accountId, mailboxId: target.mailboxId });
-          fencedMailbox = target.mailboxId;
-        }
+        await fenceErasedScope(tx, d0, { accountId: ctx.accountId, mailboxId: target.mailboxId });
       }
+      const mb = await lockScheduleMailbox(tx, d0, ctx.accountId, target.mailboxId);
       // FOR UPDATE for the same reason `SendService.reserve` takes it: this read decides
       // whether an appointment may be made, and the send path flips `status` in its own
       // transaction. Locking serializes the two — schedule either waits and sees what the
       // claim committed, or wins and the claim's own predicates rule.
-      const [d] = await dialect(ctx.db).forUpdate(tx.select().from(drafts)
+      const [d] = await d0.forUpdate(tx.select().from(drafts)
         .where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId)))
         .limit(1));
       if (!d) throw new ServiceError("not_found", 404, "draft not found");
-      if (fencedMailbox !== null && d.mailboxId !== fencedMailbox) {
+      if (d.mailboxId !== target.mailboxId) {
         throw new ServiceError("conflict", 409, "the sender changed while scheduling; schedule it again");
       }
 
       refuseUnschedulable(d, ifContentRevision);
-      const [mb] = await tx.select({ status: mailboxes.status, smtpMaxSizeBytes: mailboxes.smtpMaxSizeBytes })
-        .from(mailboxes).where(eq(mailboxes.id, d.mailboxId)).limit(1);
       refuseDisabled(mb);
-      /**
-       * A READER MAKES NO APPOINTMENTS (mail 0083). An appointment is a promise to do something
-       * LATER, and the pass that keeps it lives behind the organizer gate — a reader's promise
-       * cannot be kept; the defect `closeStoodDownAppointments` cleans up after, closed one step
-       * earlier. SENDING NOW stays untouched: a send is an APPEND to Sent completing inside the
-       * request — `SendService` refuses on `disabled`, and a reader is `connected`. INSIDE the
-       * transaction that takes the draft lock, so check and write see one snapshot; AFTER the
-       * `disabled` refusal — "reconnect it" is actionable, a reader sentence would be true and
-       * useless about a mailbox with no credentials.
-       */
-      await assertOrganizerRole(bridgeTx(tx), dialect(ctx.db), ctx.accountId, d.mailboxId);
+      await assertOrganizerRole(tx, d0, ctx.accountId, d.mailboxId);
 
       // A PLAIN MOVE NEVER DROPS FILES: an appointment that carries files is moved only by a
       // schedule that carries them again; otherwise it would leave without them.
@@ -335,6 +328,7 @@ export class ScheduleService {
     // quota under its lock, then the write.
     const seq = await asTx(ctx).transaction(async (tx) => {
       await fenceErasedScope(tx, d0, { accountId: ctx.accountId, mailboxId: target.mailboxId });
+      const mb = await lockScheduleMailbox(tx, d0, ctx.accountId, target.mailboxId);
       const [d] = await d0.forUpdate(tx.select().from(drafts)
         .where(and(eq(drafts.id, draftId), eq(drafts.accountId, ctx.accountId)))
         .limit(1));
@@ -347,8 +341,6 @@ export class ScheduleService {
       const sources = d.forwardSources ?? [];
       if (JSON.stringify(draftForwardSourceTuples(sources)) !== sourceSnapshot) throw forwardAttachmentsUnavailable();
       requireDraftForwardAttachments(sources, rows.filter(({ seq }) => seq === 0));
-      const [mb] = await tx.select({ status: mailboxes.status, smtpMaxSizeBytes: mailboxes.smtpMaxSizeBytes })
-        .from(mailboxes).where(eq(mailboxes.id, d.mailboxId)).limit(1);
       refuseDisabled(mb);
       await assertOrganizerRole(bridgeTx(tx), d0, ctx.accountId, d.mailboxId);
       refuseOverCap(total, capFor(mb?.smtpMaxSizeBytes));
@@ -375,7 +367,7 @@ export class ScheduleService {
 
   /** `DELETE /drafts/:id/schedule` — take the appointment off; the row is an ordinary draft again. */
   async cancel(ctx: ServiceContext, draftId: string): Promise<DraftMutation> {
-    const seq = await asTx(ctx).transaction(async (tx) => {
+    const seq = await withAccountTx(ctx, async (tx) => {
       // The predicate IS the race guard — see the class header. No prior read: a read-then-write
       // would decide on a snapshot the worker's claim can overtake.
       const cancelled = await tx.update(drafts).set({

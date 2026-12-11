@@ -30,7 +30,7 @@ import { sendFingerprint } from "../send-fingerprint.js";
 import { verbTargetsOf } from "../shadow.js";
 import type { OutboxRowAct, OutboxRowVerdict } from "../store.js";
 import {
-  FOLDER_OF_VIEW,
+  COMPOSE_FILE_TYPE, FOLDER_OF_VIEW, isSendSaveRefusal,
   DRAFT_CREATE_RECEIPT_TYPE, MutationRejectedError, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE,
 } from "../types.js";
 import { type AttachmentItem, base64ToBytes } from "./attachment-items.js";
@@ -820,6 +820,17 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     p.createdRow = row;
     if (this.withdrawnKeys.has(p.key)) return;
     await this.putOutbox(p);
+  }
+
+  /** Files from a refused send, kept with the draft on this device. */
+  recoveredDraftFiles(draftId: string): ComposeAttachment[] | undefined {
+    return this.store.get<{ attachments: ComposeAttachment[] }>(COMPOSE_FILE_TYPE, `refused:${draftId}`)?.attachments;
+  }
+
+  async updateRecoveredDraftFiles(draftId: string, attachments: ComposeAttachment[]): Promise<void> {
+    const key = { type: COMPOSE_FILE_TYPE, id: `refused:${draftId}` };
+    if (attachments.length > 0) await this.store.commitLocal([{ ...key, entity: { attachments } }], []);
+    else await this.store.commitLocal([], [key]);
   }
 
   protected async putOutbox(p: PendingMutation): Promise<boolean> {
@@ -2067,6 +2078,13 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
        * was a sent message appearing in the Ohbox a minute late. `notify` fires on its own overlay bump because the
        * whole point is the row on screen before the branch below is entered.
        */
+      const sentMutation = p.mutation;
+      const finishedDraft = sentMutation.kind === "mail_send"
+        ? outcome.sentDraftId ?? p.createdRow?.id ?? sentMutation.draftId
+        : sentMutation.kind === "draft_discard" ? sentMutation.draftId : null;
+      if (finishedDraft && this.recoveredDraftFiles(finishedDraft) !== undefined) {
+        await this.updateRecoveredDraftFiles(finishedDraft, []).catch(() => { /* this draft is already settled */ });
+      }
       // Publish the receipt with the Sent copy so Drafts can drop the delivered row immediately.
       const delivered = p.mutation.kind === "mail_send" && await this.rememberConfirmedSend(p, outcome);
       if (p.key === this.composeKey && outcome.providerMessageId) {
@@ -2418,6 +2436,12 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
       const letterChange = "messageId" in m || m.kind === "screener_decide"
         || ((m.kind === "mark_seen" || m.kind === "feed_mark_seen") && !!m.messageIds?.length)
         || (m.kind === "feed_mark_seen" && !!m.upToId);
+      const draftId = m.kind === "mail_send" && isSendSaveRefusal(rejection.code)
+        ? rejection.entityId ?? p.createdRow?.id ?? m.draftId
+        : null;
+      const recovery = draftId && m.kind === "mail_send" && m.attachments?.length
+        ? [{ type: COMPOSE_FILE_TYPE, id: `refused:${draftId}`, entity: { attachments: m.attachments } }]
+        : [];
       const reportExplicit = !quietOutboxChange(p) && !OhmailEngine.ownerSettled(m);
       if (p.restored === true || reportExplicit || (this.retainRefusedLetterChanges && letterChange)) {
         this.sayEnded(p, "refused");
@@ -2435,7 +2459,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         };
         try {
           await this.store.commitLocal(
-            [{ type: OUTBOX_ABANDONED_TYPE, id: p.id, entity: record }],
+            [...recovery, { type: OUTBOX_ABANDONED_TYPE, id: p.id, entity: record }],
             [{ type: OUTBOX_TYPE, id: p.id }],
           );
         } catch {
@@ -2457,7 +2481,12 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         // The durable entry goes with it: a refused verb whose owner read the sentence must not
         // replay, and must not sit in a list claiming to be unfinished work.
         this.sayEnded(p, "refused");
-        await this.dropOutbox(p.id);
+        if (recovery.length === 0) await this.dropOutbox(p.id);
+        else {
+          // Move the bytes and retire the send together so a reload cannot fall between the two writes.
+          await this.store.commitLocal(recovery, [{ type: OUTBOX_TYPE, id: p.id }])
+            .catch(() => { /* retain the original entry if the disk refused the move */ });
+        }
       }
       this.overlayRev++;
       this.notify();

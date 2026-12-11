@@ -4,7 +4,7 @@ import { classifierHeaderFacts } from "../classify-prompt.js";
 import { customMailDomain, type ScreeningEvidence } from "../sender-check.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn, PgInsertValue } from "drizzle-orm/pg-core";
-import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, approvals, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upgradeContactsToPerson, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite } from "@trafficflow/db";
+import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, approvals, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite } from "@trafficflow/db";
 import type {
   RepoPort, RoutingPort, ExternalOverrideInput, ExternalOverrideOutcome,
   StoredMessage, MessageIdCandidate, InsertedMessage, InsertMessageInput, FolderStateRow, FlagStateRow,
@@ -444,6 +444,7 @@ export interface IngestRunContext {
   accountId: string;
   mailboxId: string;
   storageCap: StorageCap;
+  preserveStoredBodies?: boolean | undefined;
   observedSince?: Date | null;
   mailboxMustBeLive?: MailboxMustBeLive;
 }
@@ -2090,9 +2091,11 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       .from(messageBodies).where(eq(messageBodies.messageId, messageId)).limit(1);
     if (!row || (row.reason !== "junk_filed" && row.reason !== "expunged")) return false;
     const bytes = bodyBytesOf(body);
-    // The rolling-window reserve — counter row locked here, before the caller's seq writes.
-    const reserved = await reserveBodyBytesEvicting(this.db, this.d, storage.accountId, bytes, storage.capBytes);
-    if (!reserved) return false;   // at the pathological ceiling the husk stands, honestly
+    // The reserve takes the storage counter before the caller allocates change sequence numbers.
+    const reserved = storage.preserveStoredBodies
+      ? await reserveBodyBytes(this.db, this.d, storage.accountId, bytes, storage.capBytes, true)
+      : await reserveBodyBytesEvicting(this.db, this.d, storage.accountId, bytes, storage.capBytes);
+    if (!reserved) return false;
     const updated = await this.db.update(messageBodies)
       .set({ text: body.text, html: body.html, withheldReason: null })
       .where(and(
@@ -2485,13 +2488,13 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     // compensation — and the rolling window runs only for a body that will actually land.
     // The probe-to-insert race window readmits the old behaviour at worst (a conflict after a
     // plain reserve), never a wrongful eviction.
-    const dupe = husk !== undefined ? [] : await this.db.select({ id: messageBodies.id })
+    const dupe = husk !== undefined || storage.preserveStoredBodies ? [] : await this.db.select({ id: messageBodies.id })
       .from(messageBodies).where(eq(messageBodies.messageId, messageId)).limit(1);
     // `reserveBodyBytesEvicting` (the 2026-08-21 rolling window): at cap it husks the oldest
     // stored bodies to fit THIS one — bounded, same transaction — and only past that bound does
     // it answer `false`, which is the old decline-new shape kept as the pathological ceiling.
-    const reserved = husk !== undefined ? false : dupe.length > 0
-      ? await reserveBodyBytes(this.db, this.d, storage.accountId, bytes, storage.capBytes)
+    const reserved = husk !== undefined ? false : storage.preserveStoredBodies || dupe.length > 0
+      ? await reserveBodyBytes(this.db, this.d, storage.accountId, bytes, storage.capBytes, storage.preserveStoredBodies)
       : await reserveBodyBytesEvicting(this.db, this.d, storage.accountId, bytes, storage.capBytes);
     const bodyInsert = this.db.insert(messageBodies).values({
       messageId,
@@ -2532,7 +2535,9 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     // Withheld for space and actually inserted (a duplicate inserted nothing): one more letter
     // whose text is not held, counted apart as withheld on arrival; the month text is kept from stays.
     if (!reserved && husk === undefined && bodyRows > 0) {
-      await recordWithheldForSpace(this.db, this.d, storage.accountId, messageId);
+      await recordWithheldForSpace(
+        this.db, this.d, storage.accountId, messageId, storage.preserveStoredBodies ? storage.capBytes : undefined,
+      );
     }
     return reserved ? "stored" : "withheld";
   }
@@ -3487,13 +3492,16 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     let created = 0;
     for (let at = 0; at < unique.length; at += MESSAGE_ROWS_CHUNK) {
       const chunk = unique.slice(at, at + MESSAGE_ROWS_CHUNK);
-      const rows = await this.db.insert(contactsTbl)
-        .values(chunk.map((address) => ({ accountId, address, source })))
-        .onConflictDoNothing({ target: [contactsTbl.accountId, contactsTbl.address] })
-        .returning({ id: contactsTbl.id });
-      created += rows.length;
-      // A person's act upgrades a row an automatic writer made; nothing ever downgrades one.
-      if (source === "person") await upgradeContactsToPerson(this.db as unknown as Tx, accountId, chunk);
+      // A person's act upgrades a row an automatic writer made.
+      if (source === "person") {
+        created += await upsertPersonContacts(this.db.insert(contactsTbl), accountId, chunk);
+      } else {
+        const rows = await this.db.insert(contactsTbl)
+          .values(chunk.map((address) => ({ accountId, address, source })))
+          .onConflictDoNothing({ target: [contactsTbl.accountId, contactsTbl.address] })
+          .returning({ id: contactsTbl.id });
+        created += rows.length;
+      }
     }
     return created;
   }

@@ -698,7 +698,7 @@ async function transferOf(
   event: NonNullable<Awaited<ReturnType<typeof holdEventCopy>>>, days: number,
   act: Extract<CalendarEventAct, { kind: "calendar_event_move" }>,
 ): Promise<CalendarTransfer> {
-  if ((cal.provider === "google" && !event.portableCopy && !event.googleDefaultEvent) || event.partial || event.heldBack || event.status !== "confirmed" ||
+  if ((cal.provider === "google" && !event.portableCopy) || event.partial || event.heldBack || event.status !== "confirmed" ||
     event.removedOccurrences?.some((mark) => typeof mark === "string") || days || act.after ||
     to.provider === "ics" || !event.versionTag) throw readOnly("this event cannot be copied safely to that calendar");
   const organizer = event.organizer?.trim().toLowerCase() ?? null;
@@ -994,13 +994,12 @@ async function recordOnEvent(
   if (act.kind === "calendar_event_move") {
     const to = await holdCalendar(tx, accountId, act.toCalendarId);
     if (to.id === cal.id) throw invalid("another calendar is required");
-    if (to.access !== "owner") throw readOnly("an event can only move to a calendar the account owns");
+    assertWritable(to);
     const native = to.connectionId === cal.connectionId &&
-      (cal.provider === "google" || (cal.provider === "caldav" && cal.nativeMove && to.nativeMove));
+      ((cal.provider === "google" && verifiedOrganizer(event.organizer, own)) ||
+        (cal.provider === "caldav" && cal.nativeMove && to.nativeMove));
     if (native) {
       if (act.copyThenRemove) throw readOnly("this calendar requires the provider’s native move");
-      if (cal.provider === "google" && !verifiedOrganizer(event.organizer, own))
-        throw readOnly("only the verified organizer can move this Google event to another calendar");
     } else {
       if (!act.copyThenRemove) throw readOnly("choose the destination again to confirm the move");
       transfer = await transferOf(tx, accountId, cal, to, event, days, act);

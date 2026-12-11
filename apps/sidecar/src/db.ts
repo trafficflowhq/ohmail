@@ -1,4 +1,5 @@
 import fs, { closeSync, constants as fsConstants, existsSync, fstatSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { uptime as osUptime } from "node:os";
 import { execFileSync } from "node:child_process";
@@ -29,6 +30,7 @@ import { writeAtomicFileSynced } from "./fs-atomic.js";
 import { afterFirstPage } from "./first-page-gate.js";
 import { makeStoreInMemory, syncStoreTree } from "./fresh-store.js";
 import { keepIngestPlans } from "./pglite-plans.js";
+import { startStoreThread, type StoreBackend, type StoreClient } from "./store-thread.js";
 import { mailboxCredentialSiteAssociatedData, markStoreStatement } from "@trafficflow/core/mail";
 import { anyWrite, statementKind, storeWriteGauge } from "./store-writes.js";
 import {
@@ -133,13 +135,13 @@ export class ForeignWalSyncMethodError extends Error {
 }
 
 /** What the server says the log's method is: the setting in force, never the file's. */
-async function walSyncMethodOf(client: PGlite): Promise<string> {
+async function walSyncMethodOf(client: StoreClient): Promise<string> {
   const rows = await client.query<Record<string, string>>("show wal_sync_method");
   return String(Object.values(rows.rows[0] ?? {})[0]);
 }
 
 /** Read it back from the server and refuse anything else — never from a config file. */
-async function assertWalSyncMethod(client: PGlite): Promise<void> {
+async function assertWalSyncMethod(client: StoreClient): Promise<void> {
   const found = await walSyncMethodOf(client);
   if (found !== WAL_SYNC_METHOD) throw new ForeignWalSyncMethodError(found);
 }
@@ -224,7 +226,7 @@ export async function assertCommitSynced(
  * (`store-lanes.ts`). Unnamed work is interactive and keeps Postgres' default. Returns the client
  * it patched, for {@link assertOneStoreClient}.
  */
-function relaxIngestCommits(client: PGlite, noteRelaxed: () => void): PGlite {
+function relaxIngestCommits(client: StoreClient, noteRelaxed: () => void): StoreClient {
   const inner = client.transaction.bind(client);
   Object.defineProperty(client, "transaction", {
     configurable: true,
@@ -245,7 +247,7 @@ function relaxIngestCommits(client: PGlite, noteRelaxed: () => void): PGlite {
 
 /** What {@link createLogFlush} installed, and on which client. */
 interface LogFlush {
-  client: PGlite;
+  client: StoreClient;
   noteRelaxed(): void;
   stop(): void;
 }
@@ -257,7 +259,7 @@ interface LogFlush {
  * The timer is armed outside every lane, so it can never inherit an admission it fires inside.
  */
 function createLogFlush(
-  client: PGlite, everyMs: number, log: Diagnostic | undefined, stillOpen: () => boolean,
+  client: StoreClient, everyMs: number, log: Diagnostic | undefined, stillOpen: () => boolean,
 ): LogFlush {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let owed = false;
@@ -330,7 +332,7 @@ export async function closeAfterFailedStart(opened: { close(): Promise<void> }):
 
 /** What {@link installCloseDoor} put in front of the client. */
 interface CloseDoor {
-  client: PGlite;
+  client: StoreClient;
   /** From now on every new call is refused with {@link StoreClosingError}. */
   shut(): void;
   /** Calls admitted and not yet settled. */
@@ -346,7 +348,7 @@ interface CloseDoor {
  * of the scheduler, so a call still queued for its lane counts as admitted and completes; a call
  * that arrives after `shut()` never reaches the connection, and the first one is logged by name.
  */
-function installCloseDoor(client: PGlite, log: Diagnostic | undefined): CloseDoor {
+function installCloseDoor(client: StoreClient, log: Diagnostic | undefined): CloseDoor {
   let shut = false;
   let refusedLogged = false;
   let running = 0;
@@ -356,7 +358,7 @@ function installCloseDoor(client: PGlite, log: Diagnostic | undefined): CloseDoo
     Object.defineProperty(client, name, {
       configurable: true,
       writable: true,
-      value: function door(this: PGlite, ...args: unknown[]): Promise<unknown> {
+      value: function door(this: StoreClient, ...args: unknown[]): Promise<unknown> {
         if (shut) {
           if (!refusedLogged) {
             refusedLogged = true;
@@ -516,15 +518,15 @@ function marked(op: string, call: () => unknown, latch: StoreLatch): Promise<unk
  * before it is admitted, and a rejection carrying a trap shuts it too.
  */
 export function markStoreStatements(
-  client: PGlite, latch: StoreLatch = storeLatch(),
-): { client: PGlite; storeWrites: () => number } {
+  client: StoreClient, latch: StoreLatch = storeLatch(),
+): { client: StoreClient; storeWrites: () => number } {
   const writes = storeWriteGauge();
   for (const name of SCHEDULED_STORE_METHODS) {
     const original = (client as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name]!;
     Object.defineProperty(client, name, {
       configurable: true,
       writable: true,
-      value: function markedCall(this: PGlite, ...args: unknown[]): Promise<unknown> {
+      value: function markedCall(this: StoreClient, ...args: unknown[]): Promise<unknown> {
         if (name !== "transaction" || typeof args[0] !== "function") {
           const text = typeof args[0] === "string" ? args[0] : "";
           return marked(`store.${name}`, () => original.apply(this, args), latch)
@@ -847,6 +849,8 @@ export const SLOW_MIGRATION_MS = 1_000;
 
 /** Everything optional about opening the local database. */
 export interface OpenLocalDbOptions {
+  /** The desktop engine runs Postgres and its filesystem on a dedicated thread. */
+  workerThread?: boolean;
   log?: Diagnostic;
   /** How often to checkpoint while open. Production takes {@link CHECKPOINT_INTERVAL_MS}; 0 is refused. */
   checkpointIntervalMs?: number;
@@ -1106,7 +1110,7 @@ export const SEARCH_STATISTICS_TABLES = ["messages", "message_search", "message_
  * does not flush its pgstat counters: 50 + 10 % of its rows different since. Measured on a large
  * store, the page read up to a second with `messages` never analyzed. `true` when an ANALYZE ran.
  */
-export async function analyzeSearchIfStale(client: PGlite): Promise<boolean> {
+export async function analyzeSearchIfStale(client: StoreClient): Promise<boolean> {
   try {
     /* ONE TABLE PER STATEMENT, with a turn of the loop between: PGlite answers in-process, so one
        statement over four tables held the engine for its whole length (17.5 s on one launch). */
@@ -1147,7 +1151,7 @@ export const PLANNER_STATISTICS_TABLES = ["mailboxes"] as const;
  * Returns the tables analyzed; a refusal leaves the planner's defaults and answers nothing.
  */
 export async function analyzeNeverAnalyzed(
-  client: PGlite, tables: readonly string[] = PLANNER_STATISTICS_TABLES,
+  client: StoreClient, tables: readonly string[] = PLANNER_STATISTICS_TABLES,
 ): Promise<string[]> {
   const done: string[] = [];
   try {
@@ -1162,7 +1166,7 @@ export async function analyzeNeverAnalyzed(
 export type KnownSetStatistics = "analyzed" | "already" | "pending";
 
 /** One table of {@link analyzeNeverAnalyzed}; `empty` is no answer yet. Throws what the store throws. */
-async function analyzeTableIfNever(client: PGlite, t: string): Promise<"analyzed" | "already" | "empty"> {
+async function analyzeTableIfNever(client: StoreClient, t: string): Promise<"analyzed" | "already" | "empty"> {
   const r = await client.query<{ read: boolean; held: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM pg_stats s WHERE s.schemaname = 'public' AND s.tablename = '${t}') AS read,
      EXISTS (SELECT 1 FROM public.${t}) AS held`,
@@ -1175,7 +1179,7 @@ async function analyzeTableIfNever(client: PGlite, t: string): Promise<"analyzed
 }
 
 /** The known-set read's statistics: `pending` while `message_instances` is empty or the step failed. */
-export async function analyzeKnownSetIfNever(client: PGlite): Promise<KnownSetStatistics> {
+export async function analyzeKnownSetIfNever(client: StoreClient): Promise<KnownSetStatistics> {
   try {
     const s = await analyzeTableIfNever(client, "message_instances");
     return s === "empty" ? "pending" : s;
@@ -1195,7 +1199,7 @@ export async function analyzeKnownSetIfNever(client: PGlite): Promise<KnownSetSt
  * 1 GB floor, and it refuses to run on a statistic it lacks — a wrong "yes" is minutes of lock.
  */
 export async function reclaimBodyBloat(
-  client: PGlite,
+  client: StoreClient,
   log?: Diagnostic,
   onPhase?: (phase: LocalDbOpenPhase) => void,
   /** Test seam. The shipped paths never pass it, so the two constants are what every install runs. */
@@ -1298,7 +1302,7 @@ export const OWED_COPY_RECLAIM_FLOOR_BYTES = 1024 * 1024;
  * table holds whole messages, attachments included. One size read on a healthy store; silent, and
  * the next open tries again. True when it ran.
  */
-export async function reclaimOwedCopySpace(client: PGlite): Promise<boolean> {
+export async function reclaimOwedCopySpace(client: StoreClient): Promise<boolean> {
   try {
     const r = await client.query<{ bytes: string }>(
       `SELECT pg_total_relation_size(c.oid)::text AS bytes
@@ -1319,7 +1323,7 @@ export async function reclaimOwedCopySpace(client: PGlite): Promise<boolean> {
  * close, a quit between an ending and its sweep): removed at open, and their space handed back.
  * One DELETE on a store with none; silent, and the next open tries again. Answers the rows removed.
  */
-export async function sweepScheduledFilesAtOpen(client: PGlite): Promise<number> {
+export async function sweepScheduledFilesAtOpen(client: StoreClient): Promise<number> {
   try {
     const r = await client.query(
       `DELETE FROM scheduled_send_files f
@@ -1335,9 +1339,9 @@ export async function sweepScheduledFilesAtOpen(client: PGlite): Promise<number>
 }
 
 /** WAL segment files in a data directory. `pg_wal` also holds `archive_status/`, which is not one. */
-function walSegments(pgDataDir: string): number {
+async function walSegments(pgDataDir: string): Promise<number> {
   try {
-    return readdirSync(join(pgDataDir, "pg_wal")).filter((f) => /^[0-9A-F]{24}$/.test(f)).length;
+    return (await readdir(join(pgDataDir, "pg_wal"))).filter((f) => /^[0-9A-F]{24}$/.test(f)).length;
   } catch {
     return 0;
   }
@@ -1399,7 +1403,7 @@ interface StepwiseMigrator {
  * — the same route {@link reclaimBodyBloat} takes — because this runs before anything has the
  * handle and a `select` is not worth a schema import.
  */
-async function migratedThrough(client: PGlite, migrationsSchema: string): Promise<number | null> {
+async function migratedThrough(client: StoreClient, migrationsSchema: string): Promise<number | null> {
   const present = await client.query<{ present: boolean }>(
     `SELECT to_regclass($1) IS NOT NULL AS present`,
     [`${migrationsSchema}.__drizzle_migrations`],
@@ -1425,7 +1429,7 @@ async function migratedThrough(client: PGlite, migrationsSchema: string): Promis
  */
 async function applyMigrations(
   db: LocalDb,
-  client: PGlite,
+  client: StoreClient,
   opts: Pick<OpenLocalDbOptions, "log" | "onPhase" | "slowMigrationFloorMs" | "transition">,
 ): Promise<MigrationCensus> {
   const entries = readJournalOf(MAIL_JOURNAL);
@@ -1496,7 +1500,7 @@ async function applyMigrations(
  */
 async function throughTheWindow(
   db: LocalDb,
-  client: PGlite,
+  client: StoreClient,
   entries: readonly { tag: string; when: number }[],
   through: number,
   step: NonNullable<StepwiseMigrator["dialect"]>["migrate"],
@@ -1685,7 +1689,7 @@ export function storeUnfinished(dataDir: string): boolean {
  * and setting it aside loses nothing. `false` whenever the catalog cannot answer: a store that
  * might hold mail is never moved without the person asking.
  */
-async function storeHoldsNothing(client: PGlite): Promise<boolean> {
+async function storeHoldsNothing(client: StoreClient): Promise<boolean> {
   const ledger = `${MAIL_JOURNAL.migrationsSchema}.__drizzle_migrations`;
   try {
     const r = await client.query<{ tables: number; ledger: boolean }>(
@@ -1985,7 +1989,7 @@ function restoreGeneration(dataDir: string, before: Buffer | null): void {
  * pointer is every record the store has generated, which is what a kill takes. Both values come
  * out of ONE statement so they cannot be read either side of a fold.
  */
-async function walGrownSince(client: PGlite, since: string): Promise<{ grew: number; at: string }> {
+async function walGrownSince(client: StoreClient, since: string): Promise<{ grew: number; at: string }> {
   const { rows } = await client.query<{ grew: string; at: string }>(
     "SELECT (pg_current_wal_insert_lsn() - $1::pg_lsn)::bigint::text AS grew, "
     + "pg_current_wal_insert_lsn()::text AS at",
@@ -2012,7 +2016,7 @@ function noteCheckpoint(
 }
 
 async function checkpointWal(
-  client: PGlite,
+  client: StoreClient,
   pgDataDir: string,
   log: Diagnostic | undefined,
   stillOpen: () => boolean,
@@ -2021,7 +2025,7 @@ async function checkpointWal(
   syncs: () => number,
 ): Promise<number> {
   const began = Date.now();
-  const before = walSegments(pgDataDir);
+  const before = await walSegments(pgDataDir);
   const syncedBefore = syncs();
   try {
     await client.exec("CHECKPOINT;");
@@ -2039,7 +2043,7 @@ async function checkpointWal(
     });
     return 0;
   }
-  const dropped = before - walSegments(pgDataDir);
+  const dropped = before - await walSegments(pgDataDir);
   // Not every one: a settled install checkpoints an almost empty log every few minutes, and a line
   // saying so each time is noise around the occasions it is not. See {@link noteCheckpoint}.
   noteCheckpoint(log, kind, dropped, Date.now() - began, slowMs, syncs() - syncedBefore);
@@ -2621,6 +2625,41 @@ function claimDataDir(dataDir: string, path: string, hold: Hold | null, log?: Di
   throw new DataDirLockedError(dataDir, "another process that keeps re-taking the lock");
 }
 
+/** Open the same guarded NodeFS backend in either execution context. */
+export async function startLocalStoreBackend(
+  pgDataDir: string, wasmModule: WebAssembly.Module | undefined, withoutExtensions: boolean, latch: StoreLatch,
+): Promise<StoreBackend & { pg: PGlite }> {
+  const storeFs = new LocalStoreFs(pgDataDir);
+  const pg = new PGlite({
+    dataDir: pgDataDir,
+    fs: storeFs,
+    wasmModule,
+    ...(withoutExtensions ? {} : { extensions: LOCAL_STORE_EXTENSIONS }),
+  });
+  await pg.waitReady;
+  try {
+    storeFs.assertSynced();
+    guardStoreModule(pg, latch);
+  } catch (err) {
+    await pg.close().catch(() => undefined);
+    throw err;
+  }
+  let release: (() => void) | undefined;
+  return {
+    pg,
+    synced: storeFs.synced,
+    heapBytes: () => storeHeapBytes(pg),
+    holdSyncs: async (held) => {
+      if (held) release ??= storeFs.holdSyncs();
+      else { release?.(); release = undefined; }
+    },
+  };
+}
+
+export function openDesktopLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}): Promise<OpenLocalDb> {
+  return openLocalDb(dataDir, { ...opts, workerThread: true });
+}
+
 /**
  * Open (creating if needed) the local database at `dataDir` and bring its schema up to date.
  *
@@ -2667,13 +2706,14 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
   writeStoreGeneration(dataDir, storeGeneration, true);
   const pgDataDir = join(dataDir, PGDATA_SUBDIR);
   const way = opts.transition?.way;
-  let client: PGlite;
+  let client: StoreClient;
   /* The instance on the directory right now, so a refused update closes it before it is thrown. */
-  let running: PGlite | null = null;
+  let running: StoreClient | null = null;
   /* Whether this open took a copy of the store, and the head the store stood at when it did. */
   let copied = false;
   let copiedThrough: number | null = null;
-  let releaseSyncs: (() => void) | null = null;
+  let releaseSyncs: (() => Promise<void>) | null = null;
+  let stopStoreThread: (() => Promise<void>) | undefined;
   try {
     /* A store the last start never finished is set aside BEFORE anything opens it: PGlite would
        resume its half catalog. See {@link STORE_UNFINISHED_FILE}. */
@@ -2688,35 +2728,21 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
        (`pglite-transport.ts`); the log, the relations and the control file are the disk.
        AWAITED HERE ON PURPOSE: `new PGlite()` returns before the WASM, the mount and Postgres'
        startup are done, and without the wait all of it would be attributed to `adoptBaseline`. */
-    const startPglite = async (): Promise<{ pg: PGlite; storeFs: LocalStoreFs }> => {
+    const startPglite = async (): Promise<StoreBackend> => {
       const wasmModule = fresh ? await makeFreshStore(pgDataDir, log) : undefined;
       /* A cluster on the disk takes the log's method before Postgres reads its settings. */
       if (existsSync(join(pgDataDir, "PG_VERSION"))) await configureStoreLog(pgDataDir);
-      const storeFs = new LocalStoreFs(pgDataDir);
-      const pg = new PGlite({
-        dataDir: pgDataDir,
-        fs: storeFs,
-        wasmModule,
-        ...(opts.withoutSearchExtensions ? {} : { extensions: LOCAL_STORE_EXTENSIONS }),
-      });
-      await pg.waitReady;
-      /* BEFORE ANY STATEMENT, like the log's method below: a PGlite upgrade that moved the hook
-         would otherwise take the store's fsync away, and only a power cut would show it; the latch
-         goes in front of Postgres here too. Closed first, so a refusal leaves no second instance on
-         the directory once the lock is gone. */
-      try {
-        storeFs.assertSynced();
-        guardStoreModule(pg, latch);
-      } catch (err) {
-        await pg.close().catch(() => undefined);
-        throw err;
-      }
+      const withoutExtensions = opts.withoutSearchExtensions === true;
+      const started: StoreBackend = opts.workerThread
+        ? await startStoreThread(pgDataDir, wasmModule, withoutExtensions, latch)
+        : await startLocalStoreBackend(pgDataDir, wasmModule, withoutExtensions, latch);
+      stopStoreThread = started.stop;
       /* A cluster `initdb` made on this very start read none of ours: set it, and start once more. */
-      if (await walSyncMethodOf(pg) !== WAL_SYNC_METHOD && await configureStoreLog(pgDataDir)) {
-        await pg.close();
+      if (await walSyncMethodOf(started.pg) !== WAL_SYNC_METHOD && await configureStoreLog(pgDataDir)) {
+        await started.pg.close();
         return startPglite();
       }
-      return { pg, storeFs };
+      return started;
     };
     let started = await startPglite();
     client = started.pg;
@@ -2782,14 +2808,17 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
        back and then one commit's record seen reaching the disk. See {@link WAL_SYNC_METHOD}. */
     await assertWalSyncMethod(client);
     await noteLogSettings(client, log);
-    await assertCommitSynced(client, started.storeFs.synced);
-    const synced = started.storeFs.synced;
+    await assertCommitSynced(client, started.synced);
+    const synced = started.synced;
     const syncs = (): number => synced.files + synced.directories;
     /* A STORE THIS START IS MAKING SYNCS ONCE, in `syncStoreTree` below: its marker stands until
        then, so a cut before it sets the store aside, and the schema pass's own syncs (241, one
        device flush each) bought nothing. After the commit proof, which a hold would refuse;
        released before the tree sync, never later. */
-    if (fresh) releaseSyncs = started.storeFs.holdSyncs();
+    if (fresh) {
+      await started.holdSyncs(true);
+      releaseSyncs = () => started.holdSyncs(false);
+    }
     /**
      * THE FAIR SHARE, IN FRONT OF THE HANDLE AND BEFORE ANYTHING ELSE HOLDS IT.
      *
@@ -2815,7 +2844,8 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
       "relaxed commits": relaxed, scheduler: scheduled, "log flush": flush.client, "close door": door.client,
     });
     const pgliteOpenMs = Date.now() - tOpen;
-    const db = brandDialect(drizzle(client, { schema: mailSchema }), "pg");
+    // Drizzle's driver uses query and transaction, both supplied by the PGlite protocol client.
+    const db = brandDialect(drizzle(client as PGlite, { schema: mailSchema }), "pg");
     // ONE JOURNAL, and the loop is gone with the second one: a `for` over a one-element list is
     // an invitation to put the other element back. `adoptBaseline` still runs — it is a no-op on
     // a brand-new local database (the `fresh` cell of its truth table), and a code path only
@@ -2835,7 +2865,8 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
     // A no-op everywhere else (`REISSUED_ORIGINALS`, packages/db/src/baseline.ts).
     await adoptReissuedOriginals(db, MAIL_JOURNAL);
     const migrateMs = Date.now() - tMigrate;
-    releaseSyncs?.();
+    await releaseSyncs?.();
+    releaseSyncs = null;
     /* LAST OF WHAT A FIRST START MAKES: the schema has committed, and everything after this is
        redone by every open. Nothing of the person's is in the store before this line, and the
        catalog is synced first, so a cleared marker never stands over files still in the cache. */
@@ -2874,11 +2905,8 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
     /* ONE CHECKPOINT AT A TIME: the periodic tick, the drain's and the fold's queue on one chain,
        so none lands inside another and each fold's gate reads the mark the one before it left. */
     let checkpointing: Promise<unknown> = Promise.resolve();
-    /* AND EACH WAITS FOR THE WINDOW. A checkpoint holds the thread, nearly all of it in fsync: 0.4 to
-       1.8 s on the 74k rig store, which every request behind it waited out. So it starts once no
-       person's request has run for `quietMs`, or `deferMaxMs` after it was asked for whatever the
-       window does. Commits are on the disk through the log already; a later one only means more log
-       to replay. */
+    /* A checkpoint holds the store connection, so give foreground statements a chance to run
+       first. Commits are on disk through the log already; a later checkpoint leaves more to replay. */
     const gate = opts.upkeepGate ?? { quietMs: WINDOW_QUIET_MS, deferMaxMs: UPKEEP_DEFER_MAX_MS };
     /* `onWait` is told, here in the chain, when the entry cannot start at once: behind another, or at
        its gate with the window busy. The drain is released on it and the work stays queued. */
@@ -2928,14 +2956,14 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
      */
     const foldIfLogGrew = (onWait?: () => void): Promise<StoreFold> => oneAtATime(async (): Promise<StoreFold> => {
       if (closed) return { folded: false, grewBytes: 0, dropped: 0 };
-      const before = walSegments(pgDataDir);
+      const before = await walSegments(pgDataDir);
       const syncedBefore = syncs();
       const began = Date.now();
       const out = await dialect(db).foldLog(db, bounds, logMark)
         .catch(() => ({ folded: false as const, grewBytes: null, mark: { folded: null } }));
       logMark = out.mark;
       if (!out.folded) return { folded: false, grewBytes: out.grewBytes, dropped: 0 };
-      const dropped = before - walSegments(pgDataDir);
+      const dropped = before - await walSegments(pgDataDir);
       noteCheckpoint(log, "fold", dropped, Date.now() - began, slowCheckpointMs, syncs() - syncedBefore);
       return { folded: true, grewBytes: out.grewBytes, dropped };
     }, onWait);
@@ -2991,6 +3019,7 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
            safe side of a question about somebody's mail. */
         writeStoreGeneration(dataDir, storeGeneration, false);
       } finally {
+        await stopStoreThread?.();
         unlock();
       }
     };
@@ -3005,7 +3034,7 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
       foldIfLogGrew,
       storeWrites: statementMark.storeWrites,
       storeGeneration,
-      storeBytes: () => storeHeapBytes(client),
+      storeBytes: started.heapBytes,
       storeSyncs: () => ({ ...synced }),
       laneCensus: () => lanes.census(),
       analyzeSearchIfStale: () => (closed ? Promise.resolve(false) : analyzeSearchIfStale(client)),
@@ -3041,12 +3070,12 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
       }) as OpenLocalDb["close"],
     };
   } catch (err) {
-    releaseSyncs?.();
+    await releaseSyncs?.().catch(() => undefined);
     /* A REFUSED UPDATE LEAVES A CLOSED STORE THAT IS WHAT IT WAS, its generation record included,
        so the release that made it opens it again. Any other failure is the store's own. */
     const refused = updateRefusal(err);
     if (refused !== null) {
-      const stillOpen: PGlite | null = running;
+      const stillOpen: StoreClient | null = running;
       /* THE COPY THIS OPEN TOOK GOES AGAIN WHEN NOTHING OF THE UPDATE WAS APPLIED. A person whose
          update is refused can only go back to the release that made the store, and that release
          never names the copy: its sign-out and its removal of a mailbox would leave every letter
@@ -3078,6 +3107,7 @@ export async function openLocalDb(dataDir: string, opts: OpenLocalDbOptions = {}
       unlock();
       throw refused;
     }
+    await stopStoreThread?.();
     unlock();
     throw new LocalStoreOpenError(err);
   }

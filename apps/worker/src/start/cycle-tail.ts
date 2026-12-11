@@ -618,8 +618,9 @@ export function cycleTailSection(scope: WorkerScope): void {
         run: async (accountId) => {
           // MIXED: the cap is the entitlements program's answer; the pass tags its own db calls.
           await scope.runTailStage("cycle.storageEvictPass", "mixed", async () => {
+            const policy = await scope.storageCapFor.policy(accountId);
             const { ran, evicted, freedBytes, capped, waitsForErasure } = await storageEvictPass(
-              scope.forAccount(accountId).db as unknown as Tx, { accountId, log: scope.log, storageCap: scope.storageCapFor, dbCall: asDatabaseFault }, new Date(),
+              scope.forAccount(accountId).db as unknown as Tx, { accountId, log: scope.log, storageCap: async () => policy.storageCap, preserveStoredBodies: policy.preserveStoredBodies, dbCall: asDatabaseFault }, new Date(),
             );
             if ((ran && evicted > 0) || waitsForErasure) {
               scope.log.info("storage_evict_pass", { accountId, evicted, freedBytes, capped, waitsForErasure });

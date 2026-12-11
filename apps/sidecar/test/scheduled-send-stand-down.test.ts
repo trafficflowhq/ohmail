@@ -11,7 +11,7 @@ import type {
 import type { LeaseIo, RawClaimMessage } from "@trafficflow/core/adapters/organizer-lease";
 import { formatClaim } from "@trafficflow/core/adapters/organizer-lease";
 import { drafts, mailboxes, outboundSends, scheduledSendFiles, STAND_DOWN_SEND_SENTENCES } from "@trafficflow/db";
-import { ScheduleService } from "@trafficflow/services";
+import { dbFor, ScheduleService } from "@trafficflow/services";
 import type { ServiceContext } from "@trafficflow/services";
 import { createSidecar, type Sidecar } from "../src/engine.js";
 import { requestOrganizerTakeover } from "../src/organize-here.js";
@@ -246,7 +246,7 @@ describe("a stand-down closes the send-later appointments it can no longer keep"
       status: "draft",
     }).returning();
     const ctx: ServiceContext = {
-      db: sidecar.db as never, accountId: sidecar.world.accountId, userId: null,
+      db: dbFor(sidecar.db as never, sidecar.world.accountId), accountId: sidecar.world.accountId, userId: null,
       now: () => new Date(), requestId: "test",
     };
     await schedules.schedule(ctx, d!.id, new Date(Date.now() + 2 * HOUR).toISOString(), files ? { files, surfaceMaxTotalBytes: null } : undefined);

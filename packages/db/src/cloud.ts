@@ -206,7 +206,7 @@ export {
 
 /* A lower storage limit waits 14 days (cloud 0055): every metered cap reader applies the hold. */
 export {
-  heldStorageLimitOf, nextStorageHold, planOwn, storageHoldsOf, storageLimitFrom, storageLimitReason, utcDayCeil,
+  heldStorageLimitOf, nextStorageHold, planOwn, preservesTrialBodies, storageHoldsOf, storageLimitFrom, storageLimitReason, utcDayCeil,
   STORAGE_DROP_GRACE_MS, type StorageHold, type StorageLimit,
 } from "./storage-hold.js";
 

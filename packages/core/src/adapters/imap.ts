@@ -927,7 +927,7 @@ function usableFolderCursor(v: unknown): FolderCursor | null {
   const c = v as Partial<FolderCursor>;
   if (typeof c.uidValidity !== "string" || typeof c.highestModseq !== "string") return null;
   if (typeof c.uidNext !== "number" || !Number.isFinite(c.uidNext) || c.uidNext < 0) return null;
-  if (c.scanNextUid !== undefined && (!Number.isSafeInteger(c.scanNextUid) || c.scanNextUid < 0)) return null;
+  if (c.scanNextUid !== undefined && !Number.isSafeInteger(c.scanNextUid)) return null;
   if (c.scanResetAfter !== undefined && (typeof c.scanResetAfter !== "string" || !/^\d{1,20}:\d{1,10}$/.test(c.scanResetAfter))) return null;
   if (!Array.isArray(c.known)) return null;
   if (!c.known.every((k) => typeof k === "object" && k !== null && typeof k.uid === "number")) {
@@ -1197,6 +1197,20 @@ function wholeSourceFields(raw: Buffer, bodyStructure: unknown, declaredSize = 0
   const fingerprintV2 = fingerprintV2ForSource(raw, structure);
   return fingerprintV2 === null ? { structure } : { structure, fingerprintV2 };
 }
+interface TrialHistoryFolder {
+  epoch: string;
+  uidNext: number;
+  exists: number;
+  uids: number[];
+  ordered?: number[];
+}
+
+interface TrialHistoryLetter {
+  folder: string;
+  uid: number;
+  at: number;
+}
+
 interface ImportWindowMetadata {
   uidValidity: string;
   dates: Map<number, number>;
@@ -1936,6 +1950,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
    * refetch, never mail.
    */
   private readonly dateCache = new Map<string, ImportWindowMetadata>();
+  private readonly trialHistory = new Map<string, TrialHistoryFolder>();
+  private trialHistoryDrained = false;
   /**
    * Letters a server refused alone, per folder and epoch; see {@link isolateRefused}. `refused` are
    * written off (their failure code kept); `suspects` were refused with nothing answered after them
@@ -2355,6 +2371,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
   }
 
   setFirstImportPending(pending: boolean): void {
+    if (pending && !this.firstImportPending) this.trialHistoryDrained = false;
     this.firstImportPending = pending;
   }
 
@@ -4146,11 +4163,17 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     return row && Number.isSafeInteger(row.uid) && row.uid > 0 ? row.uid : undefined;
   }
 
-  /** A gap can be skipped only past adjacent sequence rows in the same FETCH response. */
-  private async firstUidAfter(uid: number, count: number, folder: string): Promise<number | undefined> {
-    const first = await this.sequenceUid(1, folder);
-    if (first === undefined || first > uid) return first;
-    if (!Number.isSafeInteger(count) || count < 2) return undefined;
+  /** Prove the edge of a gap with the adjacent sequence rows in a single response. */
+  private async firstUidAfter(uid: number, count: number, folder: string, edgeToReturn: "after" | "before" = "after"): Promise<number | undefined> {
+    const descending = edgeToReturn === "before";
+    const edge = await this.sequenceUid(descending ? count : 1, folder);
+    if (edge === undefined || (descending ? edge <= uid : edge > uid)) return edge;
+    if (!Number.isSafeInteger(count) || count < 2) return descending ? 0 : undefined;
+    if (descending) {
+      const first = await this.sequenceUid(1, folder);
+      if (first === undefined) return undefined;
+      if (first > uid) return 0;
+    }
     const stop = this.now() + 5_000;
     let low = 1;
     let high = count;
@@ -4170,7 +4193,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     const before = pair.find((row) => row?.seq === low)?.uid;
     const after = pair.find((row) => row?.seq === high)?.uid;
     return before !== undefined && Number.isSafeInteger(before) && before > 0 && before <= uid
-      && after !== undefined && Number.isSafeInteger(after) && after > uid ? after : undefined;
+      && after !== undefined && Number.isSafeInteger(after) && after > uid ? descending ? before : after : undefined;
   }
 
   private async enumerateUidWindow(from: number, through: number, folder: string): Promise<number[]> {
@@ -4217,6 +4240,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     want: number,
     pageEnds?: readonly number[],
     keepDates = false,
+    bodyUids = this.historyBodyUids,
   ): Promise<ImportWindowMetadata> {
     const epoch = String(curUidValidity);
     let entry = this.dateCache.get(folder);
@@ -4228,12 +4252,12 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     const newestUids = [...uids].sort((a, b) => b - a);
     const ordered = pageEnds && pageEnds.length > 1 ? pageEnds.flatMap((end, index) =>
       newestUids.filter((uid) => uid > (pageEnds[index - 1] ?? 0) && uid <= end)) : newestUids;
-    const limit = this.historyBodyUids > 0 ? want + this.historyBodyUids : ordered.length;
+    const limit = bodyUids > 0 ? want + bodyUids : ordered.length;
     const misses = ordered.slice(0, limit).filter((uid) => !entry.dates.has(uid));
     const startedMs = this.now();
     let dated = Math.min(ordered.length, limit) - misses.length;
     let commands = 0;
-    const maxUids = this.historyBodyUids > 0
+    const maxUids = bodyUids > 0
       ? Math.min(this.config.dateReadCommandSize ?? 512, 512)
       : this.config.dateReadCommandSize ?? ImapAdapter.DATE_FETCH_MAX_UIDS;
     // Size and date enough candidates for this turn. Leave room to order the last command's
@@ -4666,7 +4690,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     selected?: Set<number>,
   ): Promise<CappedFetch> {
     if (uids.length === 0) {
-      this.dateCache.delete(folder);
+      if (!this.trialHistory.has(folder)) this.dateCache.delete(folder);
       return { fetched, truncated: false, unanswered: [], oversize: [], budgetSpent: false };
     }
     // ── THE ANTI-STALL RULE IS THIS FOLDER'S; THE BUDGET IS THE WHOLE PASS'S ──────────────────
@@ -4688,7 +4712,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     }
     const metadataStarted = this.now();
     const { dates, sizes, messageIds } = await this.arrivalDatesFor(
-      folder, curUidValidity, uids, Math.max(1, budget.messages), pageEnds, keepDates,
+      folder, curUidValidity, uids, Math.max(1, budget.messages), pageEnds, keepDates || this.trialHistory.has(folder),
     ).finally(() => { if (this.turn) this.turn.metadataMs += this.now() - metadataStarted; });
     // Only DATED candidates compete for the page. An undated one waits for a later pass, and the
     // page counts against ALL candidates, so the cursor stays held for it (`truncated`).
@@ -5670,6 +5694,97 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     }
   }
 
+  /**
+   * Order trial bodies by the provider's receive time before spending the shared fetch budget.
+   * Membership and metadata are bounded independently of the UID span. An incomplete metadata
+   * turn keeps its index and waits to compare the next page before admitting any bodies.
+   */
+  private async newestTrialLetters(
+    folders: readonly string[], stored: ReadonlyMap<string, FolderCursor>, cursor: ImapCursor,
+    limit: number, select: (folder: string) => Promise<{ lock: { release(): void } }>, bodyUids = 0,
+  ): Promise<TrialHistoryLetter[] | null | undefined> {
+    let top: TrialHistoryLetter[] = [];
+    let remainingRows = IMAP_ENUM_MAX_UIDS;
+    for (const folder of folders) {
+      if (this.dateLookupSpent()) return null;
+      const { lock } = await select(folder);
+      try {
+        const mailbox = this.client.mailbox;
+        if (!mailbox || !epochOf(mailbox.uidValidity).known || mailbox.exists > remainingRows
+          || !Number.isSafeInteger(mailbox.uidNext) || mailbox.uidNext < 1) return undefined;
+        const { uidValidity, uidNext, exists } = mailbox;
+        const epoch = String(uidValidity);
+        remainingRows -= exists;
+        let index = this.trialHistory.get(folder);
+        if (!index || !sameEpoch(epochOf(index.epoch), epochOf(epoch)) || index.uidNext !== uidNext || index.exists !== exists) {
+          let uids: number[] | undefined;
+          if (index && sameEpoch(epochOf(index.epoch), epochOf(epoch)) && index.uidNext < uidNext && index.exists <= exists
+            && uidNext - index.uidNext <= IMAP_ENUM_MAX_UIDS) {
+            const added = await this.enumerateUidWindow(index.uidNext, uidNext - 1, folder);
+            if (index.exists + added.length === exists) uids = [...index.uids, ...added];
+          }
+          uids ??= await this.enumerateUids(folder);
+          if (uids.length !== exists || mailbox.uidNext !== uidNext || mailbox.exists !== exists
+            || uids.some((uid) => uid >= uidNext)) return null;
+          index = { epoch, uidNext, exists, uids };
+          this.trialHistory.set(folder, index);
+        }
+        const metadata = this.dateCache.get(folder);
+        const dates = index.ordered && metadata && sameEpoch(epochOf(metadata.uidValidity), epochOf(epoch)) ? metadata.dates
+          : (await this.arrivalDatesFor(folder, uidValidity, index.uids, index.uids.length, undefined, false, bodyUids)).dates;
+        if (!index.ordered) {
+          if (index.uids.some((uid) => !dates.has(uid))) return null;
+          index.ordered = orderCandidates(index.uids, dates);
+        }
+        const prev = stored.get(folder);
+        const known = new Set(sameEpoch(epochOf(prev?.uidValidity), epochOf(epoch)) ? prev?.known.map((row) => row.uid) : []);
+        for (const site of cursor.setAside ?? []) {
+          if (site.folder === folder && sameEpoch(epochOf(site.uidValidity), epochOf(epoch))) known.add(site.uid);
+        }
+        const readPages = new Set<number>();
+        const found: TrialHistoryLetter[] = [];
+        const windows = cursor.knownWindows;
+        for (const uid of index.ordered) {
+          if (known.has(uid)) continue;
+          if (windows) {
+            const from = 1 + Math.floor((uid - 1) / windows.rows) * windows.rows;
+            if (!readPages.has(from)) {
+              const page = await windows.read(folder, epoch, from, from + windows.rows - 1);
+              try {
+                for (const row of page.rows) known.add(row.uid);
+              } finally { page.release(); }
+              readPages.add(from);
+            }
+            if (known.has(uid)) continue;
+          }
+          found.push({ folder, uid, at: dates.get(uid) ?? 0 });
+          if (found.length >= limit) break;
+        }
+        top = [...top, ...found].sort((a, b) => b.at - a.at || b.uid - a.uid || a.folder.localeCompare(b.folder)).slice(0, limit);
+      } finally { lock.release(); }
+    }
+    return top;
+  }
+
+  private settledTrialPrefix(
+    ranked: readonly TrialHistoryLetter[],
+    creates: readonly InternalCreate[],
+    unanswered: readonly { folder: string; uid: number }[],
+    oversize: readonly { folder: string; uid: number }[],
+  ): InternalCreate[] {
+    const key = (row: { folder: string; uid: number }) => JSON.stringify([row.folder, row.uid]);
+    const fetched = new Map(creates.map((row) => [key(row), row]));
+    const refused = new Set([...unanswered, ...oversize].map(key));
+    const prefix: InternalCreate[] = [];
+    for (const letter of ranked) {
+      const id = key(letter);
+      const row = fetched.get(id);
+      if (row) prefix.push(row);
+      else if (!refused.has(id)) break;
+    }
+    return prefix;
+  }
+
   private async changesSinceInner(cursor: ImapCursor, asked?: ChangeBudget): Promise<ChangeBatch> {
     const caps = await this.capabilities();
     const providerPolicy = historyPolicy(this.config.host, caps.condstore);
@@ -5722,7 +5837,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     const resumeAt = cursor.budgetStop ?? this.budgetStop;
     const resumeIndex = resumeAt && (initialImport || resumeAt.uid === 0)
       ? scanFolders.indexOf(resumeAt.folder) : -1;
-    const scanOrder = resumeIndex > 0
+    let scanOrder = resumeIndex > 0
       ? [...scanFolders.slice(resumeIndex), ...scanFolders.slice(0, resumeIndex)]
       : leadWith(scanFolders, resumeAt?.folder);
     /** Set when a folder is refused for a spent budget — the cursor the NEXT pass leads with. */
@@ -5760,10 +5875,59 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
       (exchangeTargetMs === undefined ? Math.min(budget.messages, candidateBase) : candidateBase) * (this.pace?.rate ?? 1),
     );
     this.historyCandidates = Math.max(1, Math.min(budget.messages, pacedCandidates));
+    // The driver's cached lock may leave the last SELECT's keys in place. Both reads use
+    // a fresh SELECT where available, and release the lock if refreshing those keys fails.
+    const select = async (folder: string) => {
+      const path = this.toServerPath(folder);
+      const cached = this.client.mailbox && this.client.mailbox.path === path;
+      const start = this.now();
+      try {
+        if (this.turn && !cached) this.turn.selects++;
+        const lock = await this.bounded(this.client.getMailboxLock(path), folder);
+        const canRefresh = typeof this.client.mailboxOpen === "function";
+        try {
+          if (cached && canRefresh) {
+            if (this.turn) this.turn.selects++;
+            await this.bounded(this.client.mailboxOpen(path), folder);
+          }
+        } catch (err) {
+          lock.release();
+          throw err;
+        }
+        return { lock, freshKeys: !cached || canRefresh };
+      } finally {
+        if (this.turn) this.turn.selectMs += this.now() - start;
+      }
+    };
+    const trialPending = asked?.newestHistoryFirst && !this.trialHistoryDrained && (initialImport || scanOrder.some((folder) => {
+      const prior = stored.get(folder);
+      return !prior?.uidNext || (prior.scanNextUid ?? 0) !== 0;
+    }));
+    const ordered = trialPending
+      ? await this.newestTrialLetters(scanOrder, stored, cursor, this.historyCandidates, select, policy?.bodyUids)
+      : undefined;
+    if (ordered === null) {
+      return { creates: [], moves: [], flagChanges: [], deletes: [], newCursor: { folders: {} }, hasBacklog: true };
+    }
+    const ranked = ordered?.length ? ordered : undefined;
+    if (!ranked) {
+      this.trialHistoryDrained ||= ordered?.length === 0;
+      for (const folder of this.trialHistory.keys()) this.dateCache.delete(folder);
+      this.trialHistory.clear();
+    }
+    const rankedUids = new Map<string, number[]>();
+    for (const letter of ranked ?? []) {
+      const uids = rankedUids.get(letter.folder) ?? [];
+      uids.push(letter.uid);
+      rankedUids.set(letter.folder, uids);
+    }
+    if (ranked) {
+      scanOrder = [...rankedUids.keys(), ...scanOrder.filter((folder) => !rankedUids.has(folder))];
+    }
     const sentIndex = sentFolder === null ? -1 : scanOrder.indexOf(sentFolder);
     const sentCursor = sentFolder === null ? undefined : stored.get(sentFolder);
-    const sentMayOweHistory = policy?.provider === "exchange" && sentIndex > 0
-      && (sentCursor === undefined || sentCursor.uidNext === 0 || (sentCursor.scanNextUid ?? 0) > 0);
+    const sentMayOweHistory = !ranked && policy?.provider === "exchange" && sentIndex > 0
+      && (sentCursor === undefined || sentCursor.uidNext === 0 || (sentCursor.scanNextUid ?? 0) !== 0);
     // Share the existing pace with Sent. At a one-candidate pace, alternate its reservation.
     const sentHistoryShare = sentMayOweHistory
       ? Math.floor(this.historyCandidates / 2) + Number(this.historyCandidates === 1 && this.exchangeSentLeads) : 0;
@@ -5772,7 +5936,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     const passBytes = budget.bytes;
     let largeFirstBytes = 0;
     const inboxIndex = scanOrder.indexOf("INBOX");
-    const peerAfterInbox = initialImport && scanOrder.slice(inboxIndex + 1).some((folder) =>
+    const peerAfterInbox = !ranked && initialImport && scanOrder.slice(inboxIndex + 1).some((folder) =>
       (listedPaths === null || listedPaths.has(folder)) && listStatus.get(folder)?.messages !== 0);
     const inboxMessages = Math.ceil(passMessages / 2);
     const inboxBytes = Math.ceil(passBytes / 2);
@@ -5784,9 +5948,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         (listedPaths === null || listedPaths.has(folder)) && listStatus.get(folder)?.messages !== 0,
       );
     }
-    let hasBacklog: boolean = false;
+    let hasBacklog = ranked !== undefined;
     /** A folder's creates were truncated this pass — see the remembered-folder question below. */
-    let createsOwed: boolean = false;
+    let createsOwed = ranked !== undefined;
     /** Reset deletes the whole re-read proved gone — see {@link ChangeBatch.resetGone}. */
     const provedGone = new Set<InternalDelete>();
 
@@ -5833,7 +5997,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     const cleanupUntil = this.now() + IMAP_CYCLE_DEADLINE_MS / 4;
     // A scheduled poll can reopen a completed folder while a peer is still retrying its page.
     const historicalSweepOpen = asked?.startHistorySweep === undefined
-      ? scanOrder.some((folder) => (stored.get(folder)?.scanNextUid ?? 0) > 0)
+      ? scanOrder.some((folder) => (stored.get(folder)?.scanNextUid ?? 0) !== 0)
       : !asked.startHistorySweep;
     let fetchRefusal: "NO" | "BAD" | null = null;
     /** Why each incomplete folder was not read: a short fixed code, see {@link readFailureKind}. */
@@ -5872,13 +6036,12 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         // Earlier peers may already have spent some of their share.
         folderMessages = Math.min(folderMessages, inboxMessages);
         folderBytes = Math.min(folderBytes, inboxBytes);
-      } else if (initialImport && folderIndex < inboxIndex) {
+      } else if (!ranked && initialImport && folderIndex < inboxIndex) {
         folderMessages = Math.max(0, folderMessages - inboxMessages);
         folderBytes = Math.max(0, folderBytes - inboxBytes);
       }
       const isSent = folder === sentFolder;
       const isPassive = passiveFolders.has(folder);
-      const serverPath = this.toServerPath(folder);
       const prev = stored.get(folder);
       // PROVABLY UNCHANGED PASSIVE FOLDER — not even a SELECT. See {@link unchangedPassive} for the
       // epoch and the three equalities, and why each is required. This is what keeps a mailbox
@@ -5891,27 +6054,12 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         unchangedFolders++;
         continue;
       }
-      // imapflow grants the lock on an already-selected folder WITHOUT a SELECT (IDLE keeps INBOX
-      // selected between passes), so its UIDNEXT and HIGHESTMODSEQ are the last SELECT's.
-      const cachedSelect = !!this.client.mailbox && this.client.mailbox.path === serverPath;
       let lock: { release(): void };
-      const selectStarted = this.now();
+      let freshKeys: boolean;
       try {
-        if (this.turn && !cachedSelect) this.turn.selects++;
-        lock = await this.bounded(this.client.getMailboxLock(serverPath), folder);
-        // A quiet verdict needs a SELECT this pass, even when the driver granted a cached lock.
-        try {
-          if (cachedSelect && typeof this.client.mailboxOpen === "function") {
-            if (this.turn) this.turn.selects++;
-            await this.bounded(this.client.mailboxOpen(serverPath), folder);
-          }
-        } catch (err) {
-          lock.release();
-          throw err;
-        }
+        ({ lock, freshKeys } = await select(folder));
         if (folder !== "INBOX") this.organizerFolderRetry.delete(folder);
       } catch (err) {
-        if (this.turn) this.turn.selectMs += this.now() - selectStarted;
         if (this.noteHistoryRefusal(err) || err instanceof ImapBoundExceeded || this.lostConnection(err)
           || (initialImport && isProviderRefusal(err))) {
           stopAfterReadFailure(err, folder, folderIndex);
@@ -5950,8 +6098,6 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         drain: this.flagDrain.get(folder),
       };
       try {
-        const freshKeys = !cachedSelect || typeof this.client.mailboxOpen === "function";
-        if (this.turn) this.turn.selectMs += this.now() - selectStarted;
         const mb = this.client.mailbox as MailboxObject;
         const curUidValidity = mb.uidValidity;
         // The keys AS SELECTED: imapflow mutates `mb` on every untagged EXISTS, so a message
@@ -5967,9 +6113,9 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         if (this.turn?.providerRefusal) throw this.historyCooldownError();
         const sameWindowEpoch = prev !== undefined && sameEpoch(epochOf(prev.uidValidity), liveEpoch);
         const gmail = this.gmail;
-        let windowed = windows !== undefined || prev?.scanResetAfter !== undefined
+        let windowed = ranked !== undefined || windows !== undefined || prev?.scanResetAfter !== undefined
           || selected.exists > IMAP_ENUM_MAX_UIDS
-          || (gmail ? (!sameWindowEpoch || prev.uidNext === 0 || (prev.scanNextUid ?? 0) > 0)
+          || (gmail ? (!sameWindowEpoch || prev.uidNext === 0 || (prev.scanNextUid ?? 0) !== 0)
             : prev?.scanNextUid !== undefined);
         const storedCount = sameWindowEpoch ? prev.known.length : 0;
         const unpagedExchangeBackfill = prev?.uidNext !== selected.uidNext
@@ -6025,10 +6171,6 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const historyDone = windowed && sameWindowEpoch
           && (resetReady || (historicalSweepOpen && prev.scanNextUid === 0));
         const width = gmail ? Math.min(512, windows?.rows ?? 512) : windows?.rows ?? uidWindowSize;
-        // EVERY FOLDER'S SWEEP STARTS AT UID 1, SENT INCLUDED. Sent used to start at its newest
-        // 2 000 (or at the oldest letter already mirrored), so older sent mail was never read. The
-        // whole folder is the mailbox; the sweep keeps its bounds, and arrivals keep the watermark.
-        const fromUid = windowed && sameWindowEpoch ? (prev.scanNextUid || 1) : 1;
         const skipGap = async (from: number, high: number): Promise<number> => {
           if (from >= high || (this.cycleDeadline?.remainingMs() ?? Infinity) < IMAP_READ_DEADLINE_MS) return from;
           const first = selected.exists === 0 ? high : await this.firstUidAfter(from - 1, selected.exists, folder);
@@ -6051,12 +6193,20 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           ? await skipGap(savedWatermark, mailboxHigh) : savedWatermark;
         const arrivalThrough = arrivalFrom === undefined ? undefined : Math.min(mailboxHigh - 1, arrivalFrom + width - 1);
         const historyHigh = arrivalsDue ? savedWatermark : mailboxHigh;
+        const scanUid = windowed && sameWindowEpoch ? prev.scanNextUid : undefined;
+        // Persist the direction with the position so a restart or a plan change can finish the same range.
+        const descending = windowed && ((scanUid ?? 0) < 0
+          || (asked?.newestHistoryFirst === true && savedWatermark === 0 && scanUid === undefined));
+        const historyTop = scanUid !== undefined && scanUid < 0
+          ? Math.min(-scanUid, historyHigh - 1) : historyHigh - 1;
+        const fromUid = descending ? Math.max(1, historyTop - width + 1) : scanUid || 1;
+        const heldHistory = descending ? -historyTop : fromUid;
         const gmailHistoricalRead = gmail && !historyDone;
         const gmailHistory = gmailHistoricalRead && prev?.scanNextUid !== 0;
         const meteredHistory = gmailHistoricalRead || exchangeBackfill;
         const historyPaused = meteredHistory && this.historyRetryAt > this.now();
         if (historyPaused && this.turn?.capReason === "none") this.turn.capReason = "daily_bytes";
-        const chainedGmail = windowed && gmailHistory && fromUid < historyHigh && !historyPaused;
+        const chainedGmail = windowed && gmailHistory && fromUid < historyHigh && !historyPaused && !descending;
         if (chainedGmail) gmailHistoryFolder ??= folder;
         const providerHistory = meteredHistory && !historyPaused;
         if (providerHistory && policy && this.turn) {
@@ -6065,7 +6215,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           this.historyBodyUids = policy.bodyUids;
         }
         let throughUid = historyDone || historyPaused ? fromUid - 1
-          : windowed ? Math.min(historyHigh - 1, fromUid + width - 1) : Number.MAX_SAFE_INTEGER;
+          : descending ? historyTop : windowed ? Math.min(historyHigh - 1, fromUid + width - 1) : Number.MAX_SAFE_INTEGER;
         const pageEnds = [throughUid];
         const arrivals = arrivalFrom !== undefined && arrivalThrough !== undefined && arrivalThrough >= arrivalFrom
           ? { from: arrivalFrom, through: arrivalThrough } : undefined;
@@ -6112,10 +6262,24 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           releaseKnown?.();
           releaseKnown = undefined;
         }
-        const nextHistoryFrom = !windowed || historyDone || historyPaused || historyUids.length > 0
-          || releaseKnown !== undefined || this.historyTimeSpent()
-          ? throughUid + 1 : await skipGap(throughUid + 1, historyHigh);
-        const moreWindows = windowed && !historyDone && nextHistoryFrom < historyHigh;
+        let nextNewestUid = fromUid - 1;
+        if (descending && !ranked && !historyPaused && historyUids.length === 0 && nextNewestUid > 0
+          && (this.cycleDeadline?.remainingMs() ?? Infinity) >= IMAP_READ_DEADLINE_MS) {
+          const serverUid = selected.exists === 0 ? 0 : await this.firstUidAfter(nextNewestUid, selected.exists, folder, "before");
+          if (serverUid !== undefined && serverUid < nextNewestUid) {
+            readingLocators = true;
+            const knownUid = await this.highestKnownUid(
+              windows, sameWindowEpoch ? prev.known : [], folder, String(curUidValidity), serverUid + 1, nextNewestUid,
+            );
+            readingLocators = false;
+            nextNewestUid = knownUid ?? serverUid;
+          }
+        }
+        const nextHistoryFrom = descending ? -nextNewestUid
+          : !windowed || historyDone || historyPaused || historyUids.length > 0
+            || releaseKnown !== undefined || this.historyTimeSpent()
+            ? throughUid + 1 : await skipGap(throughUid + 1, historyHigh);
+        const moreWindows = windowed && !historyDone && (descending ? nextNewestUid > 0 : nextHistoryFrom < historyHigh);
         let scanResetAfter = windowed && cursor.readPriorEpoch && prev && epochOf(prev.uidValidity).known
           ? sameWindowEpoch ? prev.scanResetAfter : "0:0"
           : undefined;
@@ -6253,7 +6417,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const unpagedExchange = !windowed && exchangeBackfill;
         const createArrivalFrom = !windowed && (gmail || unpagedExchange) && savedWatermark > 0 ? savedWatermark : arrivalFrom;
         // As long as there is shared capacity, keep an admission for each possible later arrival.
-        const reserve = providerHistory || initialImport || createArrivalFrom !== undefined
+        const reserve = !ranked && (providerHistory || initialImport || createArrivalFrom !== undefined)
           ? Math.min(peerSlots[folderIndex + 1]!, Math.max(0, folderMessages - 1))
           : 0;
         let arrivalBatch: CappedFetch | undefined;
@@ -6270,8 +6434,12 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           }
           return top;
         };
+        const index = this.trialHistory.get(folder);
+        const orderedHere = ranked
+          ? sameEpoch(epochOf(index?.epoch), liveEpoch) ? rankedUids.get(folder) ?? [] : []
+          : unknownUids;
         const arrivalUids = createArrivalFrom === undefined ? []
-          : unknownUids.filter((uid) => uid >= createArrivalFrom);
+          : orderedHere.filter((uid) => uid >= createArrivalFrom);
         if (arrivalUids.length > 0) {
           // Arrival admission uses its own allowance and stays ahead of older pages, even when the
           // provider's historical byte allowance is exhausted.
@@ -6298,7 +6466,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         const remainingMessages = Math.max(0, folderMessages - reserve - arrivalCount);
         const reservedCandidates = folderIndex < sentIndex ? sentHistoryShare : 0;
         const availableCandidates = this.historyCandidates - reservedCandidates;
-        const historyUnknown = arrivalBatch ? unknownUids.filter((uid) => uid < createArrivalFrom!) : unknownUids;
+        const historyUnknown = arrivalBatch ? orderedHere.filter((uid) => uid < createArrivalFrom!) : orderedHere;
         if (genericHistory && historyUnknown.length > 0 && !arrivalBatch?.overrun) {
           readingLocators = true;
           await this.reserveGenericHistoryBytes(Math.max(passBytes, MAX_RAW_MESSAGE_BYTES + 1));
@@ -6326,7 +6494,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           try {
             capped = await this.fetchCappedKeeping(
               historyUnknown, folder, curUidValidity, fetchBudget,
-              undefined, knownIds, gmailHistory ? pageEnds : undefined, providerHistory, knownUid, arrivalsSettled,
+              undefined, knownIds, gmailHistory && !ranked ? pageEnds : undefined, providerHistory, knownUid, arrivalsSettled,
             );
           } finally {
             this.historyCandidates += reservedCandidates;
@@ -6394,7 +6562,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           if (uidValidityChanged) settleReset();
           if (prev === undefined || uidValidityChanged) {
             newFolders[folder] = { uidValidity: String(curUidValidity), uidNext: 0, highestModseq: "0",
-              ...(windowed ? { scanNextUid: fromUid } : {}),
+              ...(windowed ? { scanNextUid: heldHistory } : {}),
               ...(scanResetAfter === undefined ? {} : { scanResetAfter }) };
           }
           hasBacklog = true;
@@ -6661,6 +6829,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           historyTruncated = unknownUids.some((uid) => uid < createArrivalFrom && !settled.has(uid));
           arrivalsTruncated = unknownUids.some((uid) => uid >= createArrivalFrom && !settled.has(uid));
         }
+        if (ranked) historyTruncated = true;
         const waitingForBytes = meteredHistory && (historyPaused || this.historyRetryAt > this.now());
         const windowHeld = windowed && (historyTruncated || flagsTruncated || historyPaused);
         if (waitingForBytes && (historyTruncated || (windowed && fromUid < historyHigh))) createsOwed = true;
@@ -6668,7 +6837,7 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
           (meteredHistory && historyTruncated && !waitingForBytes && !historyWaitingForPoll)) {
           hasBacklog = createsOwed = true;
         }
-        let heldFrom = fromUid;
+        let heldFrom = heldHistory;
         if (pageEnds.length > 1 && historyTruncated && !flagsTruncated) {
           const settled = new Set([...fetched.map((m) => m.uid), ...withheldUids, ...refusedOnSize.map((m) => m.uid)]);
           const unpaid = minOf(unknownUids.filter((uid) => !settled.has(uid)), throughUid + 1);
@@ -6695,8 +6864,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
         // very end of the sweep. Above the highest stored letter, the gap is read as arrivals on the
         // next passes while the sweep goes on below it, including in Sent.
         let firstWatermark = mailboxHigh;
-        const canPublishFirstWatermark = !windowHeld || gmail || providerPolicy?.provider === "exchange";
-        if (windowed && savedWatermark === 0 && canPublishFirstWatermark && moreWindows && sameWindowEpoch) {
+        const canPublishFirstWatermark = !windowHeld || descending || gmail || providerPolicy?.provider === "exchange";
+        if (windowed && !descending && savedWatermark === 0 && canPublishFirstWatermark && moreWindows && sameWindowEpoch) {
           readingLocators = true;
           const stored = await this.highestKnownUid(windows, prev.known, folder, String(curUidValidity), throughUid + 1, mailboxHigh - 1);
           readingLocators = false;
@@ -6854,7 +7023,8 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     if (fetchRefusal && !scanFailure) {
       try { this.opts.onFetchRefused?.(fetchRefusal); } catch { /* diagnostics do not affect the scan */ }
     }
-    const correlated = correlateMoves(creates, deletes);
+    const orderedCreates = ranked ? this.settledTrialPrefix(ranked, creates, unanswered, oversize) : creates;
+    const correlated = correlateMoves(orderedCreates, deletes);
     const asDelete = (d: InternalDelete): Change => ({
       type: "delete", locator: { folder: d.folder, ref: makeRef(d.uidValidity, d.uid) },
     });

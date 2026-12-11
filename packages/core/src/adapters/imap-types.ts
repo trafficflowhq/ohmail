@@ -834,6 +834,8 @@ export interface ChangeBudget {
   diagnostics?: ImapTurnDiagnostics;
   /** Open a new historical sweep when no previous sweep is still in progress. */
   startHistorySweep?: boolean;
+  /** Start a cold history sweep at the newest UID window. */
+  newestHistoryFirst?: boolean;
 }
 
 export interface ImapAdapterOpts {
@@ -880,7 +882,7 @@ export interface PersistedFolderCursor {
   uidValidity: string;
   uidNext: number;
   highestModseq: string;
-  /** Next historical UID in this epoch. Zero marks a finished folder in an open sweep. */
+  /** Next historical UID in this epoch. Negative values count down by absolute UID. Zero marks completion. */
   scanNextUid?: number;
   /** Last prior-epoch locator examined after the live ranges completed. */
   scanResetAfter?: string;

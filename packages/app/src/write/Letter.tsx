@@ -45,7 +45,7 @@ import { useWritingViewport } from "./keyboard-viewport.js";
 import { useDetachCompose } from "./compose-window.js";
 import { OfferedLetterDraft, useLetterDraftOffer } from "./draft/Draft.js";
 import { LetterSent } from "./send/LetterSent.js";
-import { captureMorph, playComposeUndo } from "./send/morph.js";
+import { playComposeUndo } from "./send/morph.js";
 
 /** The new letter being written; once sent, the message it became, in the column it started (`send/LetterSent.tsx`). */
 export function Letter(pane: PaneProps) {
@@ -72,7 +72,6 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
   const [laterAnchor, setLaterAnchor] = useState<HTMLElement | null>(null);
   const { mayGo, long, empty, went, pressable, signature, then } = useLetterSend(
     files.model.attaching.length > 0 || Boolean(w.composeForwardSelection),
-    sheet,
   );
   const [handle, setHandle] = useState<EditorHandle | null>(null);
   const marks = useMarks(handle, !locked, plan.pointer !== "coarse");
@@ -271,18 +270,14 @@ function useLetterFiles(locked: boolean) {
  * THE LETTER'S SEND: its gate, and the press Send, the chord and the signature's order go through. Send's press is
  * refused in words where the letter is too long or has nothing to send (`pressable`).
  */
-function useLetterSend(attaching: boolean, sheet: RefObject<HTMLElement | null>) {
+function useLetterSend(attaching: boolean) {
   const w = useWriting();
   const { compose } = w;
   const { mayGo: canSendCopy, long, empty } = useLetterGate(attaching);
   const { tooLong, refused } = long;
   const { told } = empty;
   const nothing = empty.empty;
-  /* Where the text stands is kept at the press, so the message it becomes starts there. */
-  const send = useCallback(() => {
-    captureMorph(COMPOSE_SEND_KEY, sheet.current?.querySelector<HTMLElement>(".oh-composer") ?? null);
-    w.sendCompose();
-  }, [w, sheet]);
+  const send = useCallback(() => w.sendCompose(), [w]);
   const tc = useText("compose");
   const went = useWentElsewhere(w.composeElsewhere, (key) => tc(key), send, canSendCopy);
   const elsewhere = went.refusal !== null;

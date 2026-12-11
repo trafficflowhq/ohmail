@@ -6,8 +6,16 @@ import { useFrame } from "../frame/index.js";
  * the list that opened the letter handed one.
  */
 import { useConversationColumn } from "./conversation-column.js";
-import type { EngineMessage } from "@ohmail/wire";
-import { memo, useEffect, useRef, type MutableRefObject, type ReactNode, type WheelEvent } from "react";
+import type { EngineMessage, MessageBody } from "@ohmail/wire";
+import {
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  type MutableRefObject,
+  type ReactNode,
+  type WheelEvent,
+} from "react";
 import { JumpBack } from "@ohmail/ui/base";
 import { Sheet } from "@ohmail/ui/mail";
 import { baseSubject, isForwardedByUs, isProtected, type ThreadWalk } from "@ohmail/app-logic/reader";
@@ -49,8 +57,6 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
   const drafts = useText("drafts");
   const readerOpen = useReaderOpen();
   const writing = useWritingIfMounted();
-  const { reply } = useParts();
-  const Sent = reply === "none" ? undefined : reply.LetterSent;
   const detached = useWindowHost()?.current?.kind === "reader";
   /* The keyboard stood on the column's scroller when the letter it showed left: the next letter's takes it. */
   const keyboard = useRef(false);
@@ -72,10 +78,9 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
       </>
     );
   const landingHere = landing?.id === route.open;
-  if (Sent && landingHere && (landing.message.local || landing.storedId === null)) {
-    return <Sent route={route} plan={plan} keysHere={keysHere} onBack={() => commands.open(null)} />;
-  }
-  const openedId = landingHere ? (landing.storedId ?? route.open) : route.open;
+  const composeLanding = landing && (landingHere || landing.storedId === route.open) ? landing : null;
+  const pending = landingHere && landing.message.local ? landing.message : undefined;
+  const openedId = landingHere && !pending ? (landing.storedId ?? route.open) : route.open;
   const conversationRoute = openedId === route.open ? route : { ...route, open: openedId };
   /* The way back names where it goes, where the place has a word of its own. */
   const from =
@@ -88,9 +93,12 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
           : "";
   const conversation = (
     <Conversation
-      key={`${readerOpen}:${conversationRoute.wholeThread ? "thread" : "message"}:${openedId}`}
+      key={`${readerOpen}:${conversationRoute.wholeThread ? "thread" : "message"}:${composeLanding?.id ?? openedId}`}
       route={conversationRoute}
       openId={openedId}
+      pending={pending}
+      pressedBody={composeLanding?.body}
+      composeLanding={composeLanding !== null}
       phone={plan.device === "phone"}
       narrow={plan.device === "fold"}
       room={plan.device === "fold" && plan.pose === "land" ? "foldl" : plan.device}
@@ -124,6 +132,9 @@ interface ConversationProps {
   /** Where the column stands: a link the store does not answer either is dropped from it. */
   route: Route;
   openId: string;
+  pending?: EngineMessage;
+  pressedBody?: MessageBody;
+  composeLanding: boolean;
   phone: boolean;
   /** The upright foldable's column: a letter's head prints its stamp short. */
   narrow: boolean;
@@ -136,11 +147,14 @@ interface ConversationProps {
   keyboard: MutableRefObject<boolean>;
 }
 
-function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyboard }: ConversationProps) {
+function Conversation(props: ConversationProps) {
+  const { route, openId, pending, composeLanding, phone, keysHere, keyboard } = props;
+  const { pressedBody, from, narrow, room } = props;
+  const view = useConversationColumn(route, openId, keysHere, keyboard, phone, composeLanding, pending);
   const text = useTextLookup();
-  const view = useConversationColumn(route, openId, keysHere, keyboard, phone);
+  const detailsState = useState(false);
   const {
-    shown: { subject: shownSubject },
+    shown: { subject: threadSubject },
     messages,
     newestFirst,
     opened,
@@ -153,17 +167,18 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
     closeCard,
     scroller,
   } = view;
-  const { enabled: tagsEnabled } = useTagsPreference();
+  const shownSubject = pending?.subject ?? threadSubject;
+  const displayed = opened ?? pending;
   const threaded = messages.length > 1;
   useOpenMessageDraft(route.place === "drafts" ? null : opened, messages);
   const back = phone ? readerBack(from, text("reader")("back"), view.commands) : undefined;
   const letters = messages.map((m) => m.id);
+  const ComposeSent = reply === "none" ? undefined : reply.ComposeSent;
   const copies = useSentCopies(reply, messages);
   const calendarAction = useCalendarAction(opened, view.host.features.calendar !== NONE);
   const readerWindow = useReaderWindow(opened);
-  if (opened === null && state === "gone") return <GoneLetter back={back} />;
-  if (opened === null) return <Sheet kind="reading" label={text("reader")("pane")} back={back} />;
-  const mailbox = view.mailboxWord(opened.mailboxId);
+  if (!displayed && state === "gone") return <GoneLetter back={back} />;
+  if (!displayed) return <Sheet kind="reading" label={text("reader")("pane")} back={back} />;
   const place = phone ? "top" : narrow ? "heading" : "column";
   const squares = (
     <Squares messages={messages} walk={walk} place={place} column={scroller.current} enterOnGrowth />
@@ -172,11 +187,10 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
   const eachSubject = readSubjectDisplay(view.host.session.scope) === "each";
   const subject = baseSubject(shownSubject);
   const current = walk.here < 0 ? latest : walk.here;
-  const people = facesOf(threaded ? view.people : []);
   return (
     <div
       className="rd-column"
-      data-read-column={opened.id}
+      data-read-column={displayed.id}
       data-reader-actions={view.replyVerbs === null && step === null ? "" : undefined}
       ref={view.columnRoot}
       onContextMenu={readerWindow.onContextMenu}
@@ -196,28 +210,19 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
         top={phone ? squares : undefined}
         gutter={place === "column" ? squares : undefined}
         head={
-          <RunReadingHead
-            run={step}
-            reserveThreadRoom
-            separateThreadPeople={room === "fold"}
-            under={view.under}
+          <ConversationHeading
+            view={view}
+            message={displayed}
+            separatePeople={room === "fold"}
             squares={narrow ? squares : undefined}
             subject={eachSubject || phone ? undefined : shownSubject}
-            {...people}
-            tags={tagsEnabled && opened.labels?.length > 0 ? <Tags labels={opened.labels} /> : undefined}
-            mailbox={
-              mailbox ? (
-                <DeliveryLabel title={text("message")("deliveredToTitle", { label: mailbox })}>
-                  {mailbox}
-                </DeliveryLabel>
-              ) : undefined
-            }
           />
         }
         dock={<InlineReply reply={reply} letters={letters} keysHere={keysHere} docked />}
         foot={
           <ActionBar
-            key={openId}
+            key={composeLanding ? "sent" : openId}
+            inactive={pending !== undefined}
             verbs={verbs}
             conversation={threaded}
             replyToNewest={current !== latest}
@@ -235,11 +240,15 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
         }
         jump={threaded && <WayToLatest walk={walk} index={latest} newestFirst={newestFirst} />}
       >
+        {pending && ComposeSent && <ComposeSent showSubject={eachSubject} detailsState={detailsState} />}
+        {newestFirst ? <SentReplies reply={reply} letters={letters} newestFirst /> : null}
         {messages.map((m, index) =>
           copies.has(m.id) ? null : (
             <ConversationLetter
               key={m.id}
               message={m}
+              previewBody={m.id === openId ? pressedBody : undefined}
+              detailsState={composeLanding && m.id === openId ? detailsState : undefined}
               {...letterProps(view, { place: route.place, openId, narrow }, m, index === current)}
               showSubject={
                 eachSubject || (threaded && separateSubject(m, subject, phone && index === latest))
@@ -249,11 +258,47 @@ function Conversation({ route, openId, phone, keysHere, from, narrow, room, keyb
             />
           ),
         )}
-        <SentReplies reply={reply} letters={letters} />
+        {newestFirst ? null : <SentReplies reply={reply} letters={letters} />}
       </Sheet>
       <Contact person={person} onClose={closeCard} />
       {readerWindow.menu}
     </div>
+  );
+}
+
+function ConversationHeading({
+  view,
+  message,
+  separatePeople,
+  squares,
+  subject,
+}: {
+  view: ReturnType<typeof useConversationColumn>;
+  message: EngineMessage;
+  separatePeople: boolean;
+  squares?: ReactNode;
+  subject?: string;
+}) {
+  const text = useText("message");
+  const { enabled: tagsEnabled } = useTagsPreference();
+  const mailbox = view.mailboxWord(message.mailboxId);
+  const people = facesOf(view.messages.length > 1 ? view.people : []);
+  return (
+    <RunReadingHead
+      run={view.step}
+      reserveThreadRoom
+      separateThreadPeople={separatePeople}
+      under={view.under}
+      squares={squares}
+      subject={subject}
+      {...people}
+      tags={tagsEnabled && message.labels?.length > 0 ? <Tags labels={message.labels} /> : undefined}
+      mailbox={
+        mailbox ? (
+          <DeliveryLabel title={text("deliveredToTitle", { label: mailbox })}>{mailbox}</DeliveryLabel>
+        ) : undefined
+      }
+    />
   );
 }
 

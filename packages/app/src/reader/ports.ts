@@ -3,14 +3,65 @@
  * instance of each and hands the same object every mount: the letter's body (the only part that loads the renderer),
  * the files of its letters, and its pictures. `none` is a real answer: no tiles, no pictures, never a guess.
  */
+import type { ContactOf } from "./contact/Contact.js";
+import type { LetterHeadProps } from "./LetterHead.js";
 import type { PdfLook } from "./look/FilePreview.js";
-import type { EngineMessage } from "@ohmail/wire";
-import type { ComponentType } from "react";
+import type { EngineMessage, MessageBody } from "@ohmail/wire";
+import type { ComponentType, Dispatch, ReactNode, Ref, SetStateAction } from "react";
 import type { SendPhase } from "@ohmail/app-logic/writing/mail-send";
-import type { PanelVerb } from "@ohmail/ui/mail";
+import type { MessageClip, PanelVerb } from "@ohmail/ui/mail";
 import type { EmbeddedPictureSeam, LetterPictureInputs, PictureSeam } from "@ohmail/app-logic/reader";
 
+/** The Details disclosure follows the pressed letter into its stored copy. */
+export type LetterDetailsState = [open: boolean, setOpen: Dispatch<SetStateAction<boolean>>];
+
 /** What a control of the body is, as the body hands it out to stand in the head. */
+export interface PendingSend {
+  readonly card: Ref<HTMLDivElement>;
+  readonly lane: string;
+  readonly phase: string;
+  readonly announcement: string;
+  readonly bodyLabel: string;
+  readonly controls: ReactNode;
+  readonly history?: ReactNode;
+  readonly status: ReactNode;
+}
+
+export interface LetterViewProps {
+  readonly message: EngineMessage;
+  readonly pendingSend?: PendingSend;
+  readonly detailsState?: LetterDetailsState;
+  readonly onBodyLayout?: () => void;
+  readonly offMirrorBody?: MessageBody;
+  /** The sealed send, while the filed copy’s full body is arriving. */
+  readonly previewBody?: MessageBody;
+  readonly retryBody?: () => void;
+  readonly clip?: MessageClip;
+  readonly streamCard?: "open";
+  readonly markUnread?: LetterHeadProps["markUnread"];
+  readonly showSubject?: boolean;
+  readonly compactSubject?: boolean;
+  /** A heading inside the latest sheet when the conversation heading can scroll out of view. */
+  readonly subject?: string;
+  /** The addressed letter, whose text ends the route’s opening measurement. */
+  readonly opened: boolean;
+  readonly current?: boolean;
+  readonly previewSelection?: string;
+  /** Unread as the column presents it. */
+  readonly unread: boolean;
+  /** `tint`: the sheet is washed and a hidden word says unread; `dot`: the head's dot. */
+  readonly look: "tint" | "dot";
+  /** Read, not only peeked at: its embedded pictures may be asked for. */
+  readonly reading: boolean;
+  /** The row is the presented mirror's; false: the hold is unknown and no picture loads by itself. */
+  readonly presented: boolean;
+  /** The head is narrow: its stamp prints the day and the month, the full form on a press. */
+  readonly narrow?: boolean;
+  readonly onPerson: (person: ContactOf) => void;
+  /** The name whose card stands open (its `slot`), or null. */
+  readonly card?: string | null;
+}
+
 export interface LetterControl {
   readonly id: "pictures" | "adapt" | "design" | "history";
   readonly label: string;
@@ -111,7 +162,10 @@ export interface ReaderFiles extends EmbeddedPictureSeam {
  * that Reply, Reply all and Forward reach before anything else.
  */
 export interface ReaderReply {
-  readonly LetterSent?: ComponentType<import("../frame/contract.js").PaneProps & { onBack: () => void }>;
+  readonly ComposeSent?: ComponentType<{
+    readonly showSubject: boolean;
+    readonly detailsState: LetterDetailsState;
+  }>;
   /**
    * `keysHere`: the reading column has the keys, so the reply binds its own while it stands, as the letter does
    * (absent: it binds none, and its text's own keys still send and leave).
@@ -126,7 +180,7 @@ export interface ReaderReply {
    * The messages these letters have on their way (a send that waits, goes, went a moment ago or was not delivered),
    * each a sheet at the conversation's end. Absent: none is drawn.
    */
-  readonly Sent?: ComponentType<{ readonly letters: readonly string[] }>;
+  readonly Sent?: ComponentType<{ readonly letters: readonly string[]; readonly newestFirst?: boolean }>;
   /** Whether the conversation currently draws an outgoing reply card. */
   readonly useHasOutgoingReply?: (letters: readonly string[]) => boolean;
   /**

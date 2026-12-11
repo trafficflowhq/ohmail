@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expandSeries, floating, instantOf, intlZones, parseRRule, plainDate, seriesOf, wall, zoned, type CalEvent, type EventTime } from "@ohmail/cal-core";
 import { describe, expect, it } from "vitest";
-import { convertEvent } from "../src/google/convert.js";
+import { convertEvent, googleDefaultReminders } from "../src/google/convert.js";
 import { makeReader, provider } from "../src/google/index.js";
 import { MAX_RETRY_AFTER_MS } from "../src/limits.js";
 import type { ChangeItem, Connection, Credential } from "../src/port.js";
@@ -376,6 +376,25 @@ describe("Google: reminders", () => {
   const minutesOf = (e: CalEvent) =>
     e.alarms.map((a) => [a.action, a.trigger?.kind === "relative" ? { ...a.trigger.duration } : a.trigger]);
 
+  it("proves a default-reminder event can be copied only with supported reminders and fields", async () => {
+    const event = { ...timed, id: "plain", iCalUID: "plain", reminders: { useDefault: true } };
+    const colored = { ...event, id: "colored", iCalUID: "colored", colorId: "blue" };
+    const changes = async (defaultReminders?: unknown) => {
+      const { reader } = readerOver({
+        [EVENTS]: { json: { items: [event, colored], defaultReminders, nextSyncToken: "next" } },
+      });
+      const answer = await reader.readChanges(signedIn(), { id: "cal-1" }, null, firstPage, never);
+      if (!answer.ok) throw new Error(`refused: ${answer.reason}`);
+      return upserts(answer.value.items).map((item) => item.portableCopy === true);
+    };
+    expect(await changes([{ method: "popup", minutes: 30 }])).toEqual([true, false]);
+    expect(await changes([])).toEqual([true, false]);
+    expect(await changes([{ method: "email", minutes: 30 }])).toEqual([false, false]);
+    expect(await changes([{ method: "unknown", minutes: 30 }])).toEqual([false, false]);
+    expect(await changes([{ method: "popup", minutes: 50_000 }])).toEqual([false, false]);
+    expect(await changes()).toEqual([false, false]);
+  });
+
   it("reads an event's own reminders, and the calendar's default ones where the event keeps those", async () => {
     const own = { ...timed, id: "own-1", iCalUID: "own-1@bench.example", reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 10 }, { method: "email", minutes: 1440 }] } };
     const usual = { ...timed, id: "usual-1", iCalUID: "usual-1@bench.example", reminders: { useDefault: true } };
@@ -406,7 +425,7 @@ describe("Google: reminders", () => {
     expect(flagOf(convertEvent(keeps, zones, NOW))).toBe(true);
     expect(flagOf(convertEvent(own, zones, NOW))).toBe(false);
     // A list's answer names the defaults, even none.
-    expect(flagOf(convertEvent(keeps, zones, NOW, []))).toBe(false);
+    expect(flagOf(convertEvent(keeps, zones, NOW, googleDefaultReminders([])))).toBe(false);
   });
 
   it("takes no reminder Google could not have written: an unknown way, a negative or broken number", async () => {

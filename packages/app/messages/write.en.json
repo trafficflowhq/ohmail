@@ -400,6 +400,7 @@
       "sent": "Sent",
       "tryAgain": "Try again",
       "shortSending": "Sending…",
+      "sentAt": "Your message was sent at {time}.",
       "shortSent": "Sent",
       "shortOffline": "Offline – queued",
       "shortFailed": "Not sent",

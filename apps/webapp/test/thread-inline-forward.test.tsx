@@ -312,7 +312,7 @@ describe("forward is the reply's sibling, inside the reading surface", () => {
     expect(window.location.hash).not.toBe("#/compose");
     // The forward is a message of the thread from the press on, and says there that it went; no report says it again.
     const toast = said();
-    expect(toast).toMatch(/Sent · \d/);
+    expect(toast).toMatch(/Your message was sent at \d/);
     expect(toast).not.toContain("Forwarded");
     expect(toast).not.toContain("Reply");
     const after = openLetter();
@@ -355,7 +355,7 @@ describe("forward is the reply's sibling, inside the reading surface", () => {
     await act(async () => { send.click(); });
     await settleClosed();
     expect(sheet()).toBeNull();
-    expect(said()).toMatch(/Sent · \d/);
+    expect(said()).toMatch(/Your message was sent at \d/);
   });
 
   /**

@@ -9,7 +9,7 @@ import { dialect } from "@trafficflow/db/dialect";
 import {
   DRAFT_BODY_MAX_BYTES, createLogger, draftBodyOverCeiling, utf8ByteLength,
 } from "@trafficflow/core/mail";
-import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
+import { withAccountTx, type ServiceContext } from "./context.js";
 import { IdempotencyRaceLost, ServiceError } from "./errors.js";
 import { materializeDraft } from "./dto/materialize.js";
 import type { CreateDraftBody, DraftDTO, DraftForwardSource, DraftReplyAlternate, EmailAddress, PatchDraftBody, SendResolution } from "@ohmail/wire";
@@ -60,8 +60,6 @@ export interface DraftCreateIdempotency {
    */
   response: (r: { draftId: string; seq: number; draft: DraftDTO }) => unknown;
 }
-
-const asTx = (ctx: ServiceContext): Tx => bridgeTx(ctx.db);
 
 /**
  * How many addresses one recipient field may name (`to`, `cc`, `bcc` each). This bounds a STORED
@@ -424,7 +422,7 @@ export class DraftsService {
     if (sources !== undefined) set.forwardSources = sources;
     if (patch.attachmentNames !== undefined) set.attachmentNames = readAttachmentNames(patch.attachmentNames);
 
-    const seq = await asTx(ctx).transaction(async (tx) => {
+    const seq = await withAccountTx(ctx, async (tx) => {
       // A reply target moves FIRST, before the draft row is written: the FK check on the new
       // `thread_id` takes a key-share on the thread row, and every writer of a thread takes
       // thread rows before draft rows (the merge paths hold a thread FOR UPDATE while
@@ -629,7 +627,7 @@ export class DraftsService {
     }
     const now = ctx.now();
     let line: { sendId: string | null; status: string | null } = { sendId: null, status: null };
-    const seq = await asTx(ctx).transaction(async (tx) => {
+    const seq = await withAccountTx(ctx, async (tx) => {
       // The draft first — see the header: this is the row a concurrent reservation takes
       // `FOR KEY SHARE` on, and `FOR UPDATE` is the mode that conflicts with it.
       const [row] = await dialect(ctx.db).forUpdate(tx.select({ status: drafts.status, updatedAt: drafts.updatedAt }).from(drafts)
@@ -747,7 +745,7 @@ export class DraftsService {
     id: string,
     { ifContentRevision, ifUpdatedAt }: { ifContentRevision?: string; ifUpdatedAt?: number } = {},
   ): Promise<{ seq: number }> {
-    const seq = await asTx(ctx).transaction(async (tx) => {
+    const seq = await withAccountTx(ctx, async (tx) => {
       /**
        * ONLY A SEND STILL RUNNING HOLDS THE DRAFT. `pending` may be on the wire and is refused by
        * name. `unverified` used to be refused too ("resolve it first"), and a person who did not

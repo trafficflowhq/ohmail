@@ -38,6 +38,7 @@ import {
   OUTBOX_TYPE,
   OUTBOX_WITHDRAWN_CODE,
   hasSendRecipients,
+  isPendingOutboxSend,
   joinableStandingSend,
   pileRowIdsOf,
   pressVerdict,
@@ -377,9 +378,9 @@ export interface MailSendApi {
   /**
    * EVERY SEND THAT WAITS GOES NOW, for a door that ends the session (a sign-out wipes the outbox): each open
    * undo window ends, a press still being written to the outbox is waited for, and one flush hands them to the
-   * server. Settled once that flush is answered: sent, refused, or still waiting where it cannot go now.
+   * server. Returns whether all send presses have left the outbox.
    */
-  sendAllNow: () => Promise<void>;
+  sendAllNow: () => Promise<boolean>;
   /**
    * THE PERSON SAID SEND to a send that asked first (the engine's `asks`: it never left its undo window's hold,
    * and its press is too old to go by itself). It goes now, once, under its key, and its answer is said as any
@@ -628,7 +629,7 @@ export function standingSendKey(engine: OhmailEngine, lane: string): string | nu
   }
   const disk = typeof engine.read === "function" ? engine.read().list(OUTBOX_TYPE) : [];
   for (const r of disk as ReadonlyArray<OutboxRow & { key?: string }>) {
-    if (pendingSendRow(r) && onLane(r.mutation) && typeof r.key === "string") return r.key;
+    if (isPendingOutboxSend(r) && onLane(r.mutation) && typeof r.key === "string") return r.key;
   }
   return null;
 }
@@ -644,7 +645,7 @@ export function standingSendRow(engine: OhmailEngine, lane: string): string | nu
   if (own) return own;
   const disk = typeof engine.read === "function" ? engine.read().list(OUTBOX_TYPE) : [];
   const r = (disk as ReadonlyArray<OutboxRow & { createdRow?: { id?: unknown }; mutation?: { draftId?: string | null } }>)
-    .find((x) => x.key === key && pendingSendRow(x));
+    .find((x) => x.key === key && isPendingOutboxSend(x));
   return (typeof r?.createdRow?.id === "string" ? r.createdRow.id : null) ?? r?.mutation?.draftId ?? null;
 }
 
@@ -661,7 +662,7 @@ export function sendNamesRow(engine: OhmailEngine, lane: string, row: string): b
   if ([...engine.pendingMutations(), ...wire].some((p) => p.confirmed !== true && names(p.mutation))) return true;
   const disk = typeof engine.read === "function" ? engine.read().list(OUTBOX_TYPE) : [];
   // …or the row its own save made, which the mutation does not name.
-  return (disk as ReadonlyArray<OutboxRow>).some((r) => pendingSendRow(r)
+  return (disk as ReadonlyArray<OutboxRow>).some((r) => isPendingOutboxSend(r)
     && (names(r.mutation) || (r.createdRow?.id === row && sendKeyOf(r.mutation as unknown as MailSend) === lane)));
 }
 
@@ -700,13 +701,6 @@ type OutboxRow = {
 };
 
 /**
- * A send still on its way: a `mail_send` row Cancel did not withdraw — or one whose Cancel the server
- * has not answered while the send may have left, which holds its lane until the answer comes.
- */
-const pendingSendRow = (r: OutboxRow): boolean => r.mutation?.kind === "mail_send" && r.confirmed !== true
-  && (r.withdrawn !== true || (r.withdrawOwed === true && r.wired === true));
-
-/**
  * The durable outbox's pending sends: their lanes as the press derives them, their keys, the rows
  * they name or made (`rows`), and each key's reported save (`saved`: the row and the words' fingerprint).
  */
@@ -717,7 +711,7 @@ type DurableSends = {
 function indexDurableSends(reader: EntityReader): DurableSends {
   const out: DurableSends = { lanes: new Set(), keys: new Set(), rows: new Set(), saved: new Map() };
   for (const r of reader.list(OUTBOX_TYPE) as ReadonlyArray<OutboxRow>) {
-    if (!pendingSendRow(r)) continue;
+    if (!isPendingOutboxSend(r)) continue;
     const m = r.mutation as unknown as MailSend;
     out.lanes.add(sendKeyOf(m));
     // A forward is on the inline dock's lane as well: the row does not say which surface sent it.
@@ -755,7 +749,7 @@ function durableSends(engine: OhmailEngine): DurableSends {
 function pendingSendLanes(reader: EntityReader): Map<string, string> {
   const out = new Map<string, string>();
   for (const r of reader.list(OUTBOX_TYPE) as ReadonlyArray<OutboxRow>) {
-    if (!pendingSendRow(r) || typeof r.key !== "string") continue;
+    if (!isPendingOutboxSend(r) || typeof r.key !== "string") continue;
     const m = r.mutation as unknown as MailSend;
     out.set(r.key, m.inReplyTo === null && m.forwardOf != null ? inlineForwardKey(m.forwardOf) : sendKeyOf(m));
   }
@@ -781,7 +775,7 @@ function pendingSendRows(reader: EntityReader): Array<{ key: string; lane: strin
   if (hit !== undefined && hit.at === at && !Number.isNaN(at)) return hit.rows;
   const rows: Array<{ key: string; lane: string; m: MailSend }> = [];
   for (const r of reader.list(OUTBOX_TYPE) as ReadonlyArray<OutboxRow>) {
-    if (!pendingSendRow(r) || typeof r.key !== "string") continue;
+    if (!isPendingOutboxSend(r) || typeof r.key !== "string") continue;
     const m = r.mutation as unknown as MailSend;
     rows.push({ key: r.key, lane: m.inReplyTo === null && m.forwardOf != null ? inlineForwardKey(m.forwardOf) : sendKeyOf(m), m });
   }
@@ -2663,11 +2657,12 @@ export function useMailSend(
     return true;
   }, [engine, flushNow]);
   /** See {@link MailSendApi.sendAllNow}. */
-  const sendAllNow = useCallback(async (): Promise<void> => {
+  const sendAllNow = useCallback(async (): Promise<boolean> => {
     await Promise.all([...pressing.current]);
     for (const sendKey of [...undoTimers.current.keys()]) closeWindow(sendKey);
     if (queued.current.size > 0) await flushNow();
-  }, [closeWindow, flushNow]);
+    return pressing.current.size === 0 && durableSends(engine).keys.size === 0;
+  }, [closeWindow, engine, flushNow]);
   useEffect(() => {
     const timers = undoTimers.current;
     return () => {
@@ -3573,8 +3568,10 @@ export function useMailSend(
     return out;
   }, [engine, shownNow, shownHolding]);
   /** See {@link MailSendApi.waits}. */
-  const waits = useCallback((): boolean =>
-    Object.values(statesRef.current).some((st) => st.phase === "sending" || st.phase === "queued"), []);
+  const waits = useCallback(
+    (): boolean => pressing.current.size > 0 || durableSends(engine).keys.size > 0,
+    [engine],
+  );
   const subscribeLine = useCallback((cb: () => void): (() => void) => {
     lineSubs.current.add(cb);
     /* The outbox moves with the engine: a restored send leaving it ends its item. ONLY ITS MOVES are

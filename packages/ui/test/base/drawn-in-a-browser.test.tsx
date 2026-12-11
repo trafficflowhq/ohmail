@@ -1804,6 +1804,7 @@ describe("a row's verbs, beside its option", () => {
     };
     const row = document.querySelector("[role='option']")!;
     const quick = document.querySelector(".oh-row-quick");
+    const fade = quick?.querySelector(".oh-row-quick-fade");
     return {
       hover: tone("--hover"),
       open: tone("--row-open"),
@@ -1814,7 +1815,7 @@ describe("a row's verbs, beside its option", () => {
       own: box("button[data-own]"),
       ownGround: getComputedStyle(document.querySelector("button[data-own]") ?? row).backgroundColor,
       quickShown: quick ? getComputedStyle(quick).opacity : null,
-      quickFade: quick ? getComputedStyle(quick).backgroundImage : null,
+      quickFade: fade ? getComputedStyle(fade).backgroundImage : null,
     };
   };
 
@@ -1854,7 +1855,7 @@ describe("a row's verbs, beside its option", () => {
     const seen = await drawn(
       listed({ quick: { label: "Done", icon: "check" } }),
       () => {
-        const fade = document.querySelector(".oh-row-quick")!.getBoundingClientRect();
+        const fade = document.querySelector(".oh-row-quick-fade")!.getBoundingClientRect();
         const verb = document.querySelector(".oh-row-quick > button")!.getBoundingClientRect();
         const at = (x: number, y: number) => {
           const el = document.elementFromPoint(x, y);
@@ -1872,6 +1873,105 @@ describe("a row's verbs, beside its option", () => {
     expect(seen.room).toBeGreaterThan(16);
     expect([seen.onFade, seen.onVerb]).toEqual(["row", "verb"]);
   }, 60_000);
+
+  it.each([
+    { device: "desktop", scheme: "light", hover: ".oh-row-who", detail: "on hover" },
+    { device: "desktop", scheme: "dark", keys: ["Tab"], detail: "on keyboard focus" },
+    { device: "fold", scheme: "light", hover: ".oh-row-who", detail: "on hover" },
+    {
+      device: "desktop",
+      scheme: "light",
+      hover: ".oh-row-who",
+      expanded: true,
+      detail: "with an expanded date",
+    },
+    {
+      device: "fold",
+      scheme: "light",
+      hover: ".oh-row-who",
+      expanded: true,
+      detail: "with an expanded date",
+    },
+    { device: "desktop", scheme: "light", keys: ["Tab"], located: true, detail: "after a search jump" },
+    { device: "desktop", scheme: "dark", keys: ["Tab"], located: true, detail: "after a search jump" },
+  ] as const)(
+    "softens the row behind its quick controls on $device in $scheme $detail",
+    async (state) => {
+      const parts = listed({
+        unread: true,
+        open: state.scheme === "dark" && !("located" in state),
+        located: "located" in state,
+        whenExpanded: "expanded" in state,
+        when: "expanded" in state ? "Monday, 28 September" : "08:47",
+        onOpen: () => {},
+        places: [
+          { id: "reads", label: "News", icon: "ohbox", onPress: () => {} },
+          { id: "receipts", label: "Receipts", icon: "ohbox", onPress: () => {} },
+          { id: "screened", label: "Screen out", icon: "ohbox", onPress: () => {} },
+        ],
+        quick: { label: "Done", icon: "check" },
+      });
+      const measure = () => {
+        const row = document.querySelector(".oh-row")!;
+        const sender = row.querySelector(".oh-row-first")!.getBoundingClientRect();
+        const subject = row.querySelector(".oh-row-subject")!.getBoundingClientRect();
+        const quick = document.querySelector(".oh-row-quick")!;
+        quick.getAnimations().forEach((animation) => animation.finish());
+        const fade = quick.querySelector(".oh-row-quick-fade");
+        const controls = Array.from(quick.querySelectorAll("button"), (button) =>
+          button.getBoundingClientRect(),
+        );
+        const first = controls[0]!;
+        const hit = document.elementFromPoint(first.x - 2, first.y + first.height / 2);
+        return {
+          sender: sender.toJSON(),
+          subject: subject.toJSON(),
+          controls: controls.map((box) => box.toJSON()),
+          enlargedTarget: hit?.closest("button") === quick.querySelector("button"),
+          shown: first.width > 0 && getComputedStyle(quick).opacity === "1",
+          backdrop: getComputedStyle(quick).backgroundImage,
+          fade: fade && {
+            start: fade.getBoundingClientRect().left,
+            top: fade.getBoundingClientRect().top,
+            radius: getComputedStyle(fade).borderBottomRightRadius,
+            paint: getComputedStyle(fade).backgroundImage,
+            mask: getComputedStyle(fade).maskImage,
+          },
+          rowPaint: getComputedStyle(row).backgroundColor,
+          rowRadius: getComputedStyle(row).borderBottomRightRadius,
+        };
+      };
+      const rest = await drawn(parts, measure, { entry: "mail", device: state.device, scheme: state.scheme });
+      const active = await drawn(parts, measure, {
+        ...state,
+        entry: "mail",
+        keys: "keys" in state ? [...state.keys] : [],
+      });
+      expect(rest.shown).toBe(false);
+      expect(active.shown).toBe(true);
+      expect(active.backdrop).toBe("none");
+      expect(active.fade?.paint).toContain(active.rowPaint);
+      expect(active.fade?.mask).toContain("linear-gradient");
+      expect(active.fade?.radius).toBe(active.rowRadius);
+      expect(active.fade?.top, "fade clears the sender line").toBeGreaterThanOrEqual(
+        active.sender.bottom - 0.5,
+      );
+      expect(active.controls[0].left - active.fade!.start).toBeGreaterThanOrEqual(24);
+      expect(active.controls[0].width).toBe(26);
+      expect(active.controls[0].height).toBe(26);
+      expect(active.controls[1].left - active.controls[0].right).toBe(4);
+      expect(active.enlargedTarget).toBe(true);
+      const subjectMiddle = (active.subject.top + active.subject.bottom) / 2;
+      expect(active.controls[0].top, "control starts by the subject midpoint").toBeLessThanOrEqual(
+        subjectMiddle,
+      );
+      expect(active.controls[0].bottom).toBeGreaterThanOrEqual(subjectMiddle);
+      expect(active.sender).toEqual(rest.sender);
+      expect(active.subject).toEqual(rest.subject);
+      expect(active.controls).toEqual(rest.controls);
+    },
+    60_000,
+  );
 });
 
 describe("an empty place's way on, as a link", () => {

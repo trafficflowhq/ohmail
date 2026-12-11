@@ -597,6 +597,13 @@
     height: max(var(--av), calc(var(--stream-marker-height, 0px) - 2 * var(--s5)));
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .oh-sheet-run [data-stream-marker] {
+      /* Override the global minimum duration so the marker changes cards without a transition. */
+      transition: none !important;
+    }
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     :root:not([data-rm="1"]) .oh-sheet-run [data-stream-marker] {
       transition:

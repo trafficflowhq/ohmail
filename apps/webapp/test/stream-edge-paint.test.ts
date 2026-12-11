@@ -476,8 +476,13 @@ it("glides one active tab between cards and disables its motion on request", asy
     await expect.poll(() => moved.jsonValue(), { timeout: 5000 }).toContain("transform");
     await expect.poll(() => distance(2), { timeout: 5000 }).toBeLessThanOrEqual(2);
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await moved.evaluate((properties) => {
+      properties.length = 0;
+    });
     await page.keyboard.press("k");
+    await expect.poll(() => distance(1), { timeout: 5000 }).toBeLessThanOrEqual(2);
     expect(await tab.evaluate((node) => getComputedStyle(node).transitionDuration)).toBe("0s");
+    expect(await moved.jsonValue()).toEqual([]);
   } finally {
     await page.close();
   }

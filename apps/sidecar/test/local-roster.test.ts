@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { freshDataDir } from "./_datadir.js";
 import { and, eq } from "drizzle-orm";
 import { drafts, mailboxes, STAND_DOWN_SEND_SENTENCES } from "@trafficflow/db";
-import { ScheduleService } from "@trafficflow/services";
+import { dbFor, ScheduleService } from "@trafficflow/services";
 import type { ServiceContext } from "@trafficflow/services";
 import { openLocalDb, type LocalDb, type OpenLocalDb } from "../src/db.js";
 import {
@@ -515,7 +515,7 @@ describe("ending a pause an older build left", () => {
       status: "draft",
     }).returning();
     const ctx: ServiceContext = {
-      db: db as never, accountId: world.accountId, userId: null,
+      db: dbFor(db as never, world.accountId), accountId: world.accountId, userId: null,
       now: () => NOW, requestId: "test",
     };
     await schedules.schedule(ctx, d!.id, new Date(NOW.getTime() + 2 * 60 * 60 * 1000).toISOString());

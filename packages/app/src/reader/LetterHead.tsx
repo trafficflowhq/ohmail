@@ -19,7 +19,7 @@ import { DeliveryLabel } from "../place-list/DeliveryLabel.js";
 import { useLocale, useText, useTimeZone, type Text } from "../text/index.js";
 import { LetterMenu } from "./actions/LetterMenu.js";
 import type { ContactOf } from "./contact/Contact.js";
-import type { LetterControl, LetterNotice } from "./ports.js";
+import type { LetterControl, LetterDetailsState, LetterNotice } from "./ports.js";
 
 const CARD_RECIPIENT_CHIPS = 2;
 
@@ -30,6 +30,7 @@ const whole = (p: { name: string | null; address: string }): string =>
   p.name?.trim() ? `${p.name.trim()} ${p.address}` : p.address;
 
 export interface LetterHeadProps {
+  detailsState?: LetterDetailsState;
   message: EngineMessage;
   unread: boolean;
   notice: LetterNotice | null;
@@ -39,6 +40,8 @@ export interface LetterHeadProps {
   onPerson: (person: ContactOf) => void;
   card: string | null;
   preview?: boolean;
+  pending?: boolean;
+  sendControls?: ReactNode;
   markUnread?: (id: string) => void;
   selection?: MessageHeadProps["selection"];
   streamCard?: "open";
@@ -79,15 +82,17 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
   const hasMenu = !preview || props.markUnread !== undefined;
   const head: Omit<MessageHeadProps, "stamp"> = {
     preview: preview,
+    state: props.sendControls,
+    staticMetadata: props.pending ? true : undefined,
     selection: props.selection,
     sender: {
       name: nameOf(message.from),
       address: message.from.address,
       displayAddress: displayAddress(message.from.address),
-      printed: mine(message.from.address) ? t("head.youSender") : undefined,
+      printed: props.pending || mine(message.from.address) ? t("head.youSender") : undefined,
       expanded: card === `${message.id} from`,
       controls: senderCard,
-      onPress: person(message.from, `${message.id} from`),
+      onPress: props.pending ? undefined : person(message.from, `${message.id} from`),
     },
     audience: forwardTo === null ? undefined : tm("forwardedTo", { name: forwardTo }),
     unread: unread,
@@ -113,9 +118,10 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
     menu: hasMenu
       ? {
           label: t("head.menu"),
+          disabled: props.pending,
           expanded: menu !== null,
           onPress: (anchor) => setMenu({ anchor }),
-          onContext: (anchor, returnFocus) => setMenu({ anchor, returnFocus }),
+          onContext: props.pending ? undefined : (anchor, returnFocus) => setMenu({ anchor, returnFocus }),
         }
       : undefined,
     to: groups,
@@ -159,7 +165,9 @@ export function useLetterHeadPresentation(props: LetterHeadProps) {
   };
 }
 
-function useLetterHead({ message, copy, onPerson, card, preview = false, streamCard }: LetterHeadProps) {
+function useLetterHead(props: LetterHeadProps) {
+  const { message, copy, onPerson, card } = props;
+  const { preview = false, streamCard, pending, detailsState } = props;
   const t = useText("reader");
   const tm = useText("message");
   const tp = useText("place");
@@ -176,7 +184,8 @@ function useLetterHead({ message, copy, onPerson, card, preview = false, streamC
       : null;
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [full, setFull] = useState(false);
-  const [details, setDetails] = useState(false);
+  const localDetails = useState(false);
+  const [details, setDetails] = detailsState ?? localDetails;
   const [menu, setMenu] = useState<{ anchor: Element | Point; returnFocus?: HTMLElement } | null>(null);
   const mailboxName = useMailboxName();
   const senderCard = useId();
@@ -197,7 +206,7 @@ function useLetterHead({ message, copy, onPerson, card, preview = false, streamC
     });
   };
   const forwardTo = isForwardedByUs(message) ? forwardedToNames(message) : null;
-  const groups = recipientGroups(message, recipients, { t, card, preview, name, person });
+  const groups = recipientGroups(message, recipients, { t, card, preview, pending, name, person });
   const now = new Date();
   const stamp = headStamp(letterStampInstant(message), now, readerZone(), locale, {
     yesterday: (time) => t("head.yesterday", { time }),
@@ -298,12 +307,14 @@ function recipientGroups(
     t,
     card,
     preview,
+    pending,
     name,
     person,
   }: {
     t: Text;
     card: string | null;
     preview: boolean;
+    pending?: boolean;
     name: (person: Person) => string | null;
     person: (person: Person, slot: string) => (anchor: HTMLElement) => void;
   },
@@ -329,7 +340,8 @@ function recipientGroups(
         const address = displayAddress(p.address);
         const displayName = name(p);
         const label = p.me ? t("head.youAt", { address }) : (displayName ?? address);
-        if (preview && recipientCount === 1 && p.me) return { name: label, own: true, textOnly: true };
+        if (pending || (preview && recipientCount === 1 && p.me))
+          return { name: label, own: p.me, textOnly: true };
         return {
           name: label,
           own: p.me,

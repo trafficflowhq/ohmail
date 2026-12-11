@@ -1,7 +1,5 @@
-/* The message on its way: a sheet of the thread. Its text stands in the column the composer's text stood in. */
 .write-out {
   --write-out-rule: 0 calc(var(--oh-hair) * -1) 0 var(--line);
-  --write-out-layer: 1;
 
   min-width: 0;
 }
@@ -12,10 +10,7 @@
   min-width: 0;
 }
 
-.write-out-text {
-  max-width: var(--measure);
-  font-size: var(--t-read);
-  line-height: var(--lh-read);
+.write-out-history {
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
@@ -25,40 +20,4 @@
   margin-top: var(--s5);
   padding-top: var(--s3);
   box-shadow: var(--write-out-rule);
-}
-
-/* While its text travels from the composer the sheet is a layer of its own, the composer's chrome riding over it. */
-.write-out > [data-morphing] {
-  position: relative;
-  z-index: var(--write-out-layer);
-  will-change: transform, clip-path;
-}
-
-.write-out-head {
-  display: contents;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  /* A new letter's heading comes in over the lines it replaces. */
-  :root:not([data-rm="1"]) .write-out-head > * {
-    animation: write-out-head calc(var(--d-fade) * 1.75) var(--e-std) both;
-  }
-
-  /* A message that arrives with no composer to come from fades in from a step below. */
-  :root:not([data-rm="1"]) .write-out[data-arrives] > [data-reader-card] {
-    animation: write-out-arrive calc(var(--d-fade) * 1.9) var(--e-arrive) both;
-  }
-}
-
-@keyframes write-out-arrive {
-  from {
-    opacity: 0;
-    transform: translateY(var(--s3)) scale(0.985);
-  }
-}
-
-@keyframes write-out-head {
-  from {
-    opacity: 0;
-  }
 }

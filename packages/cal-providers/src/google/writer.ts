@@ -56,7 +56,13 @@ import {
   sameAudience,
   sameCancellationAudience,
 } from "../write-compare.js";
-import { convertEvent, googleSelfAttendee, googleTimeOf, isDefaultGoogleEvent } from "./convert.js";
+import {
+  convertEvent,
+  googleDefaultReminders,
+  googleSelfAttendee,
+  googleTimeOf,
+  isDefaultGoogleEvent,
+} from "./convert.js";
 import { GOOGLE_CALENDAR_BASE } from "./hosts.js";
 import { googleAuthorization } from "./reader.js";
 
@@ -1230,16 +1236,9 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
         );
         if ("ok" in list) return list;
         if (list.status !== 200) return refusalOf(list, "not_found");
-        const defaults = jsonOf(list.body)?.defaultReminders;
-        if (!Array.isArray(defaults)) return refused("unreadable");
-        const converted = convertEvent(
-          {
-            ...found.raw,
-            reminders: { useDefault: false, overrides: defaults },
-          },
-          deps.zones,
-          deps.clock.now(),
-        );
+        const defaults = googleDefaultReminders(jsonOf(list.body)?.defaultReminders);
+        if (!defaults) return refused("unreadable");
+        const converted = convertEvent(found.raw, deps.zones, deps.clock.now(), defaults);
         if (converted.kind !== "item" || converted.item.kind !== "upsert") return refused("unreadable");
         return answered([converted.item]);
       }

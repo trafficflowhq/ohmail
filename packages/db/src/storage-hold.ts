@@ -35,6 +35,11 @@ export interface StorageLimit {
   dropsAt: string | null;
 }
 
+/** Whether writes must keep bodies already stored during an unpaid trial. */
+export function preservesTrialBodies(verdict: AccessVerdict): boolean {
+  return verdict.ok && (verdict.lifecycle?.state === "trialing" || verdict.trialStorage?.until === null);
+}
+
 /** The next 00:00 UTC at or after `ms`. */
 export function utcDayCeil(ms: number): number {
   return Math.ceil(ms / DAY_MS) * DAY_MS;
