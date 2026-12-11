@@ -264,7 +264,7 @@ describe("the built page in a browser", () => {
   };
   type MailCopy = {
     accountId: string; subject: string; sender?: string;
-    threadId?: string; messageIdHeader?: string; sent?: boolean; local?: boolean;
+    threadId?: string; messageIdHeader?: string; sent?: boolean; local?: boolean; folder?: string;
   };
   type Feeds = { snapshot: MailCopy[]; updates?: MailCopy[]; sentCopy?: { pendingId: string; landed: MailCopy } };
 
@@ -281,14 +281,14 @@ describe("the built page in a browser", () => {
     const reply = (message: object) => {
       setTimeout(() => { for (const l of listeners) l({ data: JSON.stringify(message) }); }, 0);
     };
-    const changesOf = (rows: MailCopy[], start: number) => rows.map(({ accountId, subject, sender, threadId, messageIdHeader, sent, local }, index) => {
+    const changesOf = (rows: MailCopy[], start: number) => rows.map(({ accountId, subject, sender, threadId, messageIdHeader, sent, local, folder }, index) => {
       const seq = start + index;
       const id = `message-${seq}`;
       const date = new Date().toISOString();
       return { type: "message", op: "create", seq, id, updatedAt: date, entity: {
         id, accountId, mailboxId: "mailbox", threadId: threadId ?? null, messageIdHeader: messageIdHeader ?? null, local,
         from: { name: sender ?? "Fixture sender", address: ["sender", "example.invalid"].join("@") },
-        to: [], cc: [], date, subject, snippet: "Preview", folder: sent ? "Sent" : "INBOX", unread: !sent,
+        to: [], cc: [], date, subject, snippet: "Preview", folder: folder ?? (sent ? "Sent" : "INBOX"), unread: !sent,
         hasAttachments: false, attachmentCount: 0, triage: null, labels: [], remoteContent: "none", updatedAt: date,
         sensitivity: { sensitive: false, category: null, no_ai: false, no_forward: false, no_kb: false, priority: false },
       } };
@@ -693,6 +693,63 @@ describe("the built page in a browser", () => {
       await browserExpect(page.getByText("The fixture letter body", { exact: true })).toBeVisible();
       const actions = page.getByRole("toolbar", { name: "Actions", exact: true });
       await browserExpect(actions.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
+    } finally {
+      await close();
+    }
+  }, 120_000);
+
+  it("closes an inline News reply on native Back and keeps its draft", async () => {
+    const other = "Another newsletter";
+    const { page, close } = await drawn(
+      { ...CONFIG, language: "en", place: "#/reads" }, [], undefined,
+      { width: 390, height: 844 }, {}, { snapshot: [
+        { ...mail, folder: "ohmail/News" },
+        { ...mail, folder: "ohmail/News", subject: other },
+      ] },
+    );
+    try {
+      const feed = page.getByRole("region", { name: "News stream", exact: true });
+      const card = feed.locator('[data-stream-window-item="message-1"]');
+      await browserExpect(card.getByRole("heading", { name: mail.subject, exact: true })).toBeVisible();
+      const reply = card.getByRole("button", { name: "Reply", exact: true });
+      const editor = card.getByRole("textbox", { name: "Reply body" });
+      const back = async (id: number) => {
+        const answers = await page.evaluate(async (askId) => {
+          const native = (window as unknown as {
+            __native: { back(id: number): void; asked: { kind: string; askId?: number; took?: unknown }[] };
+          }).__native;
+          const answers = () => native.asked.filter((ask) => ask.kind === "answer" && ask.askId === askId);
+          native.back(askId);
+          const end = performance.now() + 2000;
+          while (!answers().some((ask) => ask.took === true || ask.took === "discard") && performance.now() < end) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          return answers().map((ask) => ask.took);
+        }, id);
+        expect(answers).toEqual([true]);
+        await browserExpect(editor).toHaveCount(0);
+        await browserExpect(page).toHaveURL(/#\/reads$/);
+      };
+
+      await reply.tap();
+      await browserExpect(editor).toBeVisible();
+      await back(1);
+
+      const draft = "Thanks for the latest issue.";
+      await reply.tap();
+      await editor.fill(draft);
+      await back(2);
+      await reply.tap();
+      await browserExpect(editor).toHaveText(draft);
+      await back(3);
+
+      await feed.getByRole("heading", { name: other, exact: true }).tap();
+      const reader = page.getByRole("dialog", { name: "Reading" });
+      await browserExpect(reader.getByRole("heading", { name: other, exact: true })).toBeVisible();
+      await reader.getByRole("button", { name: "Reply", exact: true }).tap();
+      await browserExpect(reader.getByRole("textbox", { name: "Reply body" })).toBeVisible();
+      await back(4);
+      await browserExpect(reader).toHaveCount(0);
     } finally {
       await close();
     }

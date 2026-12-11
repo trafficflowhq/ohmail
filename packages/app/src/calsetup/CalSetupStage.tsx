@@ -85,10 +85,8 @@ export function CalSetupStage({ route }: PaneProps) {
         pick={(way) => go({ step: "signin", way })}
         startOAuth={port === NONE ? undefined : port.startOAuth}
         oauthInBrowser={port !== NONE && port.oauthInBrowser === true}
-        status={result === null ? undefined : t(`oauth.${result}`)}
-        microsoftApproval={
-          result === "admin_consent_required" && port !== NONE ? port.microsoftApproval : undefined
-        }
+        status={result}
+        microsoftApproval={port === NONE ? undefined : port.microsoftApproval}
         busy={result === "connecting"}
       />
     );

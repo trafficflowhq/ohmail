@@ -58,7 +58,7 @@ export function PaneLines({
       ) : null}
       {list.refused !== null ? <RefusalLine alert>{line(lineOf(list.refused))}</RefusalLine> : null}
       {lines.error !== null ? <RefusalLine alert>{line(lines.error)}</RefusalLine> : null}
-      {needsApproval && microsoftApproval ? <MicrosoftApproval read={microsoftApproval} /> : null}
+      {needsApproval ? <MicrosoftApproval read={microsoftApproval} /> : null}
       {gatedLine !== null ? <RefusalLine alert>{gatedLine}</RefusalLine> : null}
       {/* A note that warns is a status by itself. */}
       {lines.nothingRan ? <SettingNote warn>{say({ key: "cancelledNothingChanged" })}</SettingNote> : null}

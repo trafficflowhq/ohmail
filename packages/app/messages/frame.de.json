@@ -360,6 +360,7 @@
       "write": "Schreiben"
     },
     "microsoftApproval": {
+      "support": "Support kontaktieren",
       "fallback": "Bitte deine Administration, ohmail in Microsoft Entra zu genehmigen.",
       "title": "Admin-Freigabe",
       "forward": "Dein Admin öffnet diesen Link einmal und gibt ohmail für die Organisation frei.",

@@ -3,12 +3,13 @@ import { Notice } from "@ohmail/ui/base";
 import { copyText } from "../../host/clipboard.js";
 import { useText } from "../../text/index.js";
 
-export function MicrosoftApproval({ read }: { read: () => Promise<string | null> }) {
+export function MicrosoftApproval({ read }: { read?: () => Promise<string | null> }) {
   const t = useText("frame");
   const [link, setLink] = useState<string | null>();
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    if (!read) return;
     let current = true;
     setLink(undefined);
     setCopied(false);
@@ -22,8 +23,14 @@ export function MicrosoftApproval({ read }: { read: () => Promise<string | null>
     };
   }, [read]);
 
-  if (link === undefined) return null;
-  if (link === null) return <Notice place="bar" title={t("microsoftApproval.fallback")} />;
+  const support = (
+    <a href="https://ohmail.app/support" target="_blank" rel="noreferrer">
+      {t("microsoftApproval.support")}
+    </a>
+  );
+  if (!read || !link) {
+    return <Notice place="bar" title={t("microsoftApproval.fallback")} related={support} />;
+  }
   return (
     <Notice
       place="bar"
@@ -34,6 +41,7 @@ export function MicrosoftApproval({ read }: { read: () => Promise<string | null>
           <a href={link} target="_blank" rel="noreferrer">
             {t("microsoftApproval.link")}
           </a>
+          {support}
           <span aria-live="polite">{copied ? t("microsoftApproval.copied") : null}</span>
         </>
       }

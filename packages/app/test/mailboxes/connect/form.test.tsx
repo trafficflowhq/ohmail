@@ -854,6 +854,9 @@ describe("a provider that signs in", () => {
     draw(door, { purpose: { kind: "join" } });
     await settle();
     expect(screen.getByText(M.oauth_admin_consent_required)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Contact support" }).getAttribute("href")).toBe(
+      "https://ohmail.app/support",
+    );
     expect(screen.getByRole("button", { name: MICROSOFT }).getAttribute("aria-pressed")).toBe("true");
     expect(of("start")).toEqual([]);
     expect(of("begin")).toEqual([]);
