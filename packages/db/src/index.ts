@@ -16,7 +16,7 @@ export const DB_VERSION = "0.0.0";
 export * from "./schema-mail.js";
 export { modelConsentGate, ModelConsentWithdrawn, NeedsActionSenderExcluded, readAiSwitch, readManagedModelConsent } from "./model-consent.js";
 export { readAccountSettings, readSuggestionGrant, suggestionConsentGate } from "./suggestion-consent.js";
-// Action (Needs action, mail 0250): the switch, the Excluded list and one row per letter judged.
+// Action (Needs action, mail 0249): the switch, the Excluded list and one row per letter judged.
 export {
   NEEDS_ACTION_ATTEMPTS_MAX, NEEDS_ACTION_EXCLUSIONS_MAX,
   excludeNeedsActionSender, includeNeedsActionSender, turnNeedsActionOff, undoNeedsActionOff,
@@ -320,6 +320,8 @@ export {
   type Tx, type LedgerTx, type EntityType, type ChangeInput, type SeqBounds,
   type MailboxMustBeLive,
 } from "./change-log.js";
+
+export { expireRoutingApprovalsBatch, ROUTING_EXPIRY_BATCH } from "./routing-approval-expiry.js";
 
 /* Retention's MAIL half (mail 0122), in both stores' dialects: the local engine runs it on its own
    store. The hosted rest (`auth_events`, the account rotation) stays on `@trafficflow/db/cloud`. */

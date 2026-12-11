@@ -341,6 +341,15 @@ export const WORKER_PASSES: readonly WorkerPass[] = [
       + "`fileImpersonationLetters` writes desired state, a change row and an audit row with its inverse, never a rule",
   },
   {
+    name: "routing_approval_expiry",
+    module: `${O}/routing-approval-expiry.ts`, entry: "expireRoutingApprovalsPass",
+    triggers: ["cycle-tail", "sidecar-drain"],
+    cadence: "one batch per account per tail or standalone organizer drain until the legacy queue is empty",
+    budget: "at most ROUTING_EXPIRY_BATCH approvals and as many decisions in one transaction",
+    owns: "unacted legacy AI routing approvals and decisions expire and their mirrors receive the updates",
+    fence: "account erasure fence and the rule-key lock shared with the approval action",
+  },
+  {
     name: "act_admission_retire",
     module: `${O}/act-admission-retire.ts`, entry: "retireActAdmissionsPass",
     triggers: ["cycle-tail", "sidecar-drain"],

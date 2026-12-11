@@ -94,6 +94,7 @@
       "@ohmail/organizer/inbound-quiet": ["../../packages/organizer/src/inbound-quiet.ts"],
       "@ohmail/organizer/sender-check-backfill": ["../../packages/organizer/src/sender-check-backfill.ts"],
       "@ohmail/organizer/list-address-backfill": ["../../packages/organizer/src/list-address-backfill.ts"],
+      "@ohmail/organizer/routing-approval-expiry": ["../../packages/organizer/src/routing-approval-expiry.ts"],
       "@ohmail/organizer/act-admission-retire": ["../../packages/organizer/src/act-admission-retire.ts"],
       "@ohmail/organizer/gone-letter-tidy": ["../../packages/organizer/src/gone-letter-tidy.ts"],
       "@ohmail/sidecar": ["./src/index.ts"],

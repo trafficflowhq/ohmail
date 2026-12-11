@@ -1,5 +1,5 @@
--- NEEDS ACTION, second entry: what 0250 did not hold, added beside it rather than inside it, so a store
--- that already applied 0250 gains it too.
+-- NEEDS ACTION, second entry: what 0249 did not hold, added beside it rather than inside it, so a store
+-- that already applied 0249 gains it too.
 --
 -- `account_settings.needs_action_screened_at`: "Also check Screened out", NULL (the default) for off. Off, a
 -- letter in Screened out is never asked about or claimed; on, only one that arrived after it is.

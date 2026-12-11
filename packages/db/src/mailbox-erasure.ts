@@ -375,7 +375,7 @@ async function eraseMessages(
   // The invitation's identity a letter carried (mail 0204): an organizer's address and an event's id.
   await drop("message_invitations", tx.delete(messageInvitations).where(and(
     eq(messageInvitations.accountId, accountId), inArray(messageInvitations.messageId, ids))));
-  // The Needs action check's answer and reason about the letter (mail 0250).
+  // The Needs action check's answer and reason about the letter (mail 0249).
   await drop("needs_action_letters", tx.delete(needsActionLetters).where(and(
     eq(needsActionLetters.accountId, accountId), inArray(needsActionLetters.messageId, ids))));
   await drop("tracker_events", tx.delete(trackerEvents).where(and(

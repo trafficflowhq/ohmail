@@ -203,7 +203,7 @@ const CLASSES: Record<string, { inbound: Bound } | { server: ServerBound } | { n
   "message_instances.folder": { server: "folderPath" },
   "junk_rescues.folder": { server: "folderPath" },        // mailboxes.junk_folder, from LIST
   "folder_state.desired_folder": { server: "folderPath" }, // a listed folder, or a pile ohmail names
-  // mail 0250, Needs action. A letter's domain is the sender key of its stored from_address; its matter is
+  // mail 0249, Needs action. A letter's domain is the sender key of its stored from_address; its matter is
   // that key and the subject's words, cut at 400 characters (a CHECK); an exclusion is typed by the account's
   // own person, or learned from a letter's domain, and held to 254 characters by a CHECK.
   "needs_action_letters.domain": { inbound: "address" },

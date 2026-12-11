@@ -154,6 +154,7 @@ export interface EngineScope {
   backfillStoredNames: () => Promise<void>;
   repairInferredPresses: () => Promise<void>;
   retireActAdmissions: () => Promise<void>;
+  expireRoutingApprovals: () => Promise<void>;
 
   /* ── engine-press.ts ── */
   depsForHost: () => ApiDeps;

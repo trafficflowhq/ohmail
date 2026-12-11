@@ -1826,7 +1826,7 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
     // for the drafts that FORWARD a deleted message, unanchored beside the replies; 22 → 21 for
     // `away_responder_sent`, which mail 0202 dropped; 21 → 22 for `message_invitations` (mail
     // 0204), deleted with the letters of the same page; 23 → 24 for `needs_action_letters` (mail
-    // 0250), likewise.
+    // 0249), likewise.
     count: 24,
   },
   // The response cache at a mailbox erasure: the account's live keys (a 24-hour window) and the

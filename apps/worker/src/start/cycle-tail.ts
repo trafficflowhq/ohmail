@@ -1,3 +1,4 @@
+import { and, isNull } from "drizzle-orm";
 import { type Tx, accounts, pruneIdempotencyKeys, outboundSendFingerprints } from "@trafficflow/db";
 import {
   owedSuggestAccounts, clearScreenerSuggestOwed, pruneErasedBearers, pruneErasedNotices, pruneAuthThrottle,
@@ -23,6 +24,7 @@ import { pruneWorkerSendFingerprints, retentionPrunePass, signInRetentionPass } 
 import { ohboxTidyPass } from "../ohbox-tidy.js";
 import { screenerAutoActPass, screenerActConsentFrom } from "@ohmail/organizer/screener-auto-act";
 import { screenerImpersonationPass } from "@ohmail/organizer/screener-impersonation";
+import { expireRoutingApprovalsPass } from "@ohmail/organizer/routing-approval-expiry";
 import { retireActAdmissionsPass } from "@ohmail/organizer/act-admission-retire";
 import { CORRESPONDENT_RETRO_EVERY_MS, screenerCorrespondentRetroPass } from "@ohmail/organizer/screener-correspondent-retro";
 import { screenerAutoSuggestPass } from "@ohmail/organizer/screener-auto-suggest";
@@ -114,6 +116,9 @@ export function cycleTailSection(scope: WorkerScope): void {
     /** The identity backfill's per-account retirement, for this process's life. */
     const forAccount = (accountId: string): Tx => scope.forAccount(accountId).db as unknown as Tx;
     const senderCheckTail = senderCheckRetirement({ forAccount });
+    // New routing uses Screener review, so accounts with no legacy work can leave the walk.
+    let approvalExpiryAccounts: readonly string[] | undefined;
+    const approvalsExpired = new Set<string>();
     // BEGIN TAIL_IMPL — the no-IMAP census reads this block: no adapter, runtime or lease here.
     const TAIL_IMPL = {
       screener_suggest_owed: {
@@ -353,6 +358,31 @@ export function cycleTailSection(scope: WorkerScope): void {
               reason: "no held letter was filed past the failure and nothing is marked; the account stays owed, "
                 + "so the next tail asks again",
             });
+          });
+        },
+      },
+      routing_approval_expiry: {
+        enter: async (served) => {
+          // Include accounts whose mailboxes are parked, disconnected or removed.
+          if (approvalExpiryAccounts === undefined) {
+            await scope.runTailStage("cycle.loadApprovalExpiryAccounts", "database", async () => {
+              const rows = await scope.roster.select({ id: accounts.id }).from(accounts)
+                .where(and(isNull(accounts.erasedAt), accountShardFilter(scope.selection, accounts.id)))
+                .orderBy(accounts.id);
+              approvalExpiryAccounts = rows.map(({ id }) => id);
+            }, (err) => {
+              scope.log.error("routing_approval_expiry_accounts_failed", { err });
+            });
+          }
+          return [...new Set([...served, ...(approvalExpiryAccounts ?? [])])].filter((id) => !approvalsExpired.has(id));
+        },
+        run: async (accountId) => {
+          await scope.runTailStage("cycle.expireRoutingApprovalsPass", "database", async () => {
+            if (await expireRoutingApprovalsPass(forAccount(accountId), accountId, new Date())) {
+              approvalsExpired.add(accountId);
+            }
+          }, (err) => {
+            scope.log.error("routing_approval_expiry_failed", { err });
           });
         },
       },

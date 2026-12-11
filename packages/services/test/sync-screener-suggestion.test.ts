@@ -1,14 +1,14 @@
 import type { SyncChange } from "@ohmail/wire";
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { makeTestDb } from "@trafficflow/db/testing";
 import {
   accountSettings, approvals, changeLog, contacts, folderState, mailboxes, messages, routingDecisions,
-  storeScreenerSuggestion, SCREENER_SUGGESTION_PROVENANCE,
+  storeScreenerSuggestion, SCREENER_SUGGESTION_PROVENANCE, expireRoutingApprovalsBatch, ROUTING_EXPIRY_BATCH,
 } from "@trafficflow/db";
 import { ScreenerService, SyncService, dbFor, type ServiceContext } from "../src/index.js";
+import { bridgeTx } from "../src/context.js";
 import { resetScreeningState } from "../src/consent-reset.js";
 
 /**
@@ -41,7 +41,7 @@ async function setup() {
   const [mb] = await db.insert(mailboxes).values({ accountId, provider: "imap", address: "a@x.example" }).returning();
   const ctx: ServiceContext = {
     db: dbFor(db, accountId), accountId, userId: null,
-    now: () => new Date("2026-09-18T00:00:00.000Z"), requestId: "r",
+    now: () => new Date(Date.UTC(2026, 8, 18)), requestId: "r",
   };
   return { db, accountId, mailboxId: mb!.id, ctx };
 }
@@ -114,8 +114,7 @@ describe("a bought suggestion rides /sync as the narrow verdict entity", () => {
       { accountId, messageId, routingDecisionId: settled!.id, kind: "routing", action: "move", status: "approved" },
       { accountId, messageId, routingDecisionId: unrelated!.id, kind: "routing", action: "move" },
     ]).returning();
-    const migration = readFileSync(new URL("../../db-mail/drizzle/0249_expire_routing_approvals.sql", import.meta.url), "utf8");
-    await db.execute(sql.raw(migration));
+    await expireRoutingApprovalsBatch(bridgeTx(ctx.db), accountId, ctx.now());
     const sync = await svc.getChanges(ctx, {});
     expect(sync.changes.updates).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: "routing_decision", id: pending!.id, entity: expect.objectContaining({ status: "expired" }) }),
@@ -127,6 +126,59 @@ describe("a bought suggestion rides /sync as the narrow verdict entity", () => {
     const queue = new Map((await db.select().from(approvals)).map(({ id, status }) => [id, status]));
     expect(queue.get(approved!.id)).toBe("approved");
     expect(queue.get(unrelatedApproval!.id)).toBe("pending");
+  });
+
+  it("expires a bounded batch, drains shared approvals before their decision, and can replay", async () => {
+    const { db, accountId, mailboxId, ctx } = await setup();
+    const sender = ["batch", "example.test"].join("@");
+    const messageId = await screenerMessage(db, accountId, mailboxId, sender);
+    const other = randomUUID();
+    const [otherMailbox] = await db.insert(mailboxes).values({
+      accountId: other,
+      provider: "imap",
+      address: ["other", "example.test"].join("@"),
+    }).returning();
+    const otherMessage = await screenerMessage(db, other, otherMailbox!.id, sender);
+    const [shared, orphan, foreign] = await db.insert(routingDecisions).values([
+      { accountId, messageId, inputProvenance: "ai", destination: "INBOX", status: "pending_approval" },
+      { accountId, messageId, inputProvenance: "ai", destination: "INBOX", status: "pending_approval" },
+      { accountId: other, messageId: otherMessage, inputProvenance: "ai", destination: "INBOX", status: "pending_approval" },
+    ]).returning();
+    await db.insert(approvals).values([
+      ...Array.from({ length: ROUTING_EXPIRY_BATCH + 1 }, () => ({
+        accountId, messageId, routingDecisionId: shared!.id, kind: "routing", action: "move",
+      })),
+      { accountId, messageId, routingDecisionId: shared!.id, kind: "workflow_action", action: "move" },
+      { accountId: other, messageId: otherMessage, routingDecisionId: foreign!.id, kind: "routing", action: "move" },
+    ]);
+
+    const run = () => expireRoutingApprovalsBatch(bridgeTx(ctx.db), accountId, ctx.now());
+    const decisionStatus = async (id: string) =>
+      (await db.select({ status: routingDecisions.status }).from(routingDecisions).where(eq(routingDecisions.id, id)))[0]?.status;
+    const ownQueue = () => db.select().from(approvals).where(eq(approvals.accountId, accountId));
+    const ownChanges = () => db.select().from(changeLog).where(eq(changeLog.accountId, accountId)).orderBy(changeLog.seq);
+
+    await run();
+    const first = await ownQueue();
+    expect(first.filter((row) => row.status === "expired")).toHaveLength(ROUTING_EXPIRY_BATCH);
+    expect(first.filter((row) => row.status === "expired").every((row) =>
+      row.expiresAt?.getTime() === ctx.now().getTime() && row.updatedAt.getTime() === ctx.now().getTime()
+    )).toBe(true);
+    expect(await decisionStatus(shared!.id)).toBe("pending_approval");
+    expect(await decisionStatus(orphan!.id)).toBe("expired");
+
+    await run();
+    expect((await ownQueue()).filter((row) => row.status === "pending").map((row) => row.kind)).toEqual(["workflow_action"]);
+    expect(await decisionStatus(shared!.id)).toBe("expired");
+    expect(await decisionStatus(foreign!.id)).toBe("pending_approval");
+    expect((await db.select().from(approvals).where(eq(approvals.accountId, other)))[0]?.status).toBe("pending");
+    expect(await db.select().from(changeLog).where(eq(changeLog.accountId, other))).toEqual([]);
+
+    const changes = await ownChanges();
+    expect(changes).toHaveLength(ROUTING_EXPIRY_BATCH + 3);
+    expect(new Set(changes.map((row) => String(row.seq))).size).toBe(changes.length);
+    await run();
+    expect(await ownChanges()).toEqual(changes);
   });
 
   it("one purchase, one change row; the entity carries exactly the admitted keys", async () => {

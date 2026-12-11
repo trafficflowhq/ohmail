@@ -5,9 +5,9 @@ import { SQLITE_JOURNAL } from "@ohmail/db-mail/sqlite-journal";
 import { migrateSqlite } from "../src/sqlite-migrate.js";
 
 /**
- * ACTION'S TWO ENTRIES (Needs action in code), both unreleased: 0250 holds the four outcomes Action closes a
+ * ACTION'S TWO ENTRIES (Needs action in code), both unreleased: 0249 holds the four outcomes Action closes a
  * lift with (`done`, `not_action`, `off`, `moved`) and no retired column, and a device store migrated through
- * 0250 gains what 0251 adds (the Screened out switch, the matter key, the signature read at intake). The two
+ * 0249 gains what 0250 adds (the Screened out switch, the matter key, the signature read at intake). The two
  * were edited in place before any release shipped them; once one ships, it is never edited again.
  */
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as {
@@ -19,9 +19,9 @@ const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as {
 
 const textOf = (path: string) => readFileSync(new URL(`../../db-mail/${path}`, import.meta.url), "utf8");
 
-describe("Needs action's columns reach a store that applied 0250 first", () => {
-  it("0250 holds Action's four outcomes and no retired column, in both twins", () => {
-    for (const twin of ["drizzle/0250_needs_action.sql", "drizzle-sqlite/0250_needs_action.sql"]) {
+describe("Needs action's columns reach a store that applied 0249 first", () => {
+  it("0249 holds Action's four outcomes and no retired column, in both twins", () => {
+    for (const twin of ["drizzle/0249_needs_action.sql", "drizzle-sqlite/0249_needs_action.sql"]) {
       const text = textOf(twin);
       expect(text, twin).toContain(`IN ('done', 'not_action', 'off', 'moved')`);
       expect(text, twin).not.toContain("not_important");
@@ -44,16 +44,16 @@ describe("Needs action's columns reach a store that applied 0250 first", () => {
     expect(() => insert("not_important")).toThrow();
   });
 
-  it("a device store migrated through 0250, then upgraded, holds the matter, the signature and the switch", async () => {
+  it("a device store migrated through 0249, then upgraded, holds the matter, the signature and the switch", async () => {
     const db = new DatabaseSync(":memory:", { enableForeignKeyConstraints: false });
     const target = {
       run: async (s: string) => { db.exec(s); },
       all: async <T,>(s: string) => db.prepare(s).all() as T[],
     };
-    const through = SQLITE_JOURNAL.findIndex((e) => e.name === "0250_needs_action.sql");
+    const through = SQLITE_JOURNAL.findIndex((e) => e.name === "0249_needs_action.sql");
     await migrateSqlite(target, SQLITE_JOURNAL.slice(0, through + 1));
     const applied = await migrateSqlite(target, SQLITE_JOURNAL);
-    expect(applied).toContain("0251_needs_action_matter.sql");
+    expect(applied).toContain("0250_needs_action_matter.sql");
     const columns = (table: string) => (db.prepare(`pragma table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
     expect(columns("needs_action_letters")).toEqual(expect.arrayContaining(["matter", "signature"]));
     expect(columns("account_settings")).toContain("needs_action_screened_at");
@@ -67,9 +67,9 @@ describe("Needs action's columns reach a store that applied 0250 first", () => {
       run: async (s: string) => { db.exec(s); },
       all: async <T,>(s: string) => db.prepare(s).all() as T[],
     };
-    const through = SQLITE_JOURNAL.findIndex((e) => e.name === "0251_needs_action_matter.sql");
+    const through = SQLITE_JOURNAL.findIndex((e) => e.name === "0250_needs_action_matter.sql");
     await migrateSqlite(target, SQLITE_JOURNAL.slice(0, through + 1));
-    expect(await migrateSqlite(target, SQLITE_JOURNAL)).toEqual(["0252_needs_action_off.sql"]);
+    expect(await migrateSqlite(target, SQLITE_JOURNAL)).toEqual(["0251_needs_action_off.sql"]);
     expect(db.prepare("select needs_action_off from account_settings").all()).toEqual([]);
     expect(await migrateSqlite(target, SQLITE_JOURNAL)).toEqual([]);
   });

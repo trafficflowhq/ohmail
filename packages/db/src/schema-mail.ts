@@ -2873,14 +2873,14 @@ export const accountSettings = pgTable("account_settings", {
   draftReplies: boolean("draft_replies").notNull().default(true),
   screenerAcknowledgements: integer("screener_acknowledgements").notNull().default(0),
   /**
-   * Mail 0250 — "Needs action": when the person turned the check on, or NULL for off. ON means each
+   * Mail 0249 — "Needs action": when the person turned the check on, or NULL for off. ON means each
    * new letter outside the Ohbox from a real sender is asked about once, metered like filing one
    * letter; only letters recorded after this instant are ever asked about (no back-scan). NULL, no
    * row and a failed read all read as OFF. LAST: `ADD COLUMN` appends and the twins are compared in order.
    */
   needsActionAt: timestamp("needs_action_at", { withTimezone: true }),
   /**
-   * Mail 0251 — "Also check Screened out": when the person turned it on, or NULL for off (the default).
+   * Mail 0250 — "Also check Screened out": when the person turned it on, or NULL for off (the default).
    * Off, a letter in Screened out is never asked about, charged or claimed; on, only one that arrived
    * after this instant (and after `needs_action_at`) is. Cleared with the main switch. LAST, after it.
    */
@@ -2889,13 +2889,13 @@ export const accountSettings = pgTable("account_settings", {
 });
 
 /**
- * Mail 0250 — ONE ROW PER LETTER THE NEEDS-ACTION CHECK JUDGED: the once-only claim (the key) and the
+ * Mail 0249 — ONE ROW PER LETTER THE NEEDS-ACTION CHECK JUDGED: the once-only claim (the key) and the
  * answer. `verdict`: `pending` while an attempt is out, `yes` (lifted into Action), `no`, or `skipped`
  * (gated out for free, or given up on). A lift is in Action while its `outcome` is empty or `done` and the
  * letter stands in `place`, where it was lifted from; `not_action`, `off` and `moved` send it back there.
  * `domain` is a sender key for domain lookups. Not action reads the exact address from the message;
- * `matter` (mail 0251) is the repeat key, which combines a normalized sender and subject
- * is known; `signature` (mail 0251) the sender's DKIM signature read at intake, for the pass's own key lookup,
+ * `matter` (mail 0250) is the repeat key, which combines a normalized sender and subject
+ * is known; `signature` (mail 0250) the sender's DKIM signature read at intake, for the pass's own key lookup,
  * cleared once used. A child of its letter. CHECKs live in the migration.
  */
 export const needsActionLetters = pgTable("needs_action_letters", {
@@ -2908,19 +2908,19 @@ export const needsActionLetters = pgTable("needs_action_letters", {
   deadline: text("deadline"),
   outcome: text("outcome").$type<"done" | "not_action" | "off" | "moved">(),
   place: text("place"),
-  matter: text("matter"),
-  signature: text("signature"),
   openedAt: timestamp("opened_at", { withTimezone: true }),
   attempts: integer("attempts").notNull().default(0),
   checkedAt: timestamp("checked_at", { withTimezone: true }).defaultNow().notNull(),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  matter: text("matter"),
+  signature: text("signature"),
 }, (t) => ({
   accountDomain: index("needs_action_letters_account_domain_idx").on(t.accountId, t.domain, t.resolvedAt),
   accountMatter: index("needs_action_letters_account_matter_idx").on(t.accountId, t.matter),
 }));
 
 /**
- * Mail 0250 — THE SENDERS THE NEEDS-ACTION CHECK LEAVES ALONE: a host (`example.org`, covering every host
+ * Mail 0249 — THE SENDERS THE NEEDS-ACTION CHECK LEAVES ALONE: a host (`example.org`, covering every host
  * under it) or an address, lowercased ASCII. `learned`: the address Not action added, rather than one typed by hand.
  */
 export const needsActionExclusions = pgTable("needs_action_exclusions", {

@@ -339,7 +339,7 @@ export function messageRowToDTO(
   /** When a move last filed the letter into the Ohbox; undefined ⇒ the key is ABSENT (nothing moved it there). */
   filedInAt?: string,
   loadedRemoteContent?: boolean,
-  /** The Action lift (mail 0250: no outcome, or Done), from the batch's join; undefined ⇒ the key is ABSENT. */
+  /** The Action lift (mail 0249: no outcome, or Done), from the batch's join; undefined ⇒ the key is ABSENT. */
   needsAction?: MessageDTO["needsAction"],
 ): MessageDTO {
   const loc = (m.nativeLocator as { folder?: string } | null) ?? null;
@@ -436,7 +436,7 @@ export function messageRowToDTO(
     ...(m.serverMissingAt != null ? { missingOnServer: true as const } : {}),
     // Mail 0204: spread-in, so a letter without an invitation carries no key at all.
     ...(invitation === undefined ? {} : { invitation }),
-    // Mail 0250: only a lift in Action on a letter still where it was lifted from carries the key; a closed
+    // Mail 0249: only a lift in Action on a letter still where it was lifted from carries the key; a closed
     // (Not action, Off, moved), absent or moved-away one (Trash, Spam, archived, filed) leaves it ABSENT.
     ...(needsAction === undefined || !needsActionLiftStands(needsAction.place, folder) ? {} : { needsAction }),
   };
@@ -558,7 +558,7 @@ async function materializeRows(
     inv: prefixed(messageInvitations, "inv"),
     previousInvitation: previousInvitation.as("inv_previous"),
     tagId: sql<string | null>`${messageTags.tagId}`.as("mt_tag_id"),
-    // The Action lift (mail 0250): a yes with no outcome, or Done (it stays in Action, read, under Earlier).
+    // The Action lift (mail 0249): a yes with no outcome, or Done (it stays in Action, read, under Earlier).
     naId: sql<string | null>`${needsActionLetters.messageId}`.as("na_message_id"),
     naReason: sql<string | null>`${needsActionLetters.reason}`.as("na_reason"),
     naDeadline: sql<string | null>`${needsActionLetters.deadline}`.as("na_deadline"),
@@ -609,7 +609,7 @@ async function materializeRows(
     // The invitation the letter carries (mail 0204): its key is `(account_id, message_id)`, one row at most.
     .leftJoin(messageInvitations, and(eq(messageInvitations.messageId, messages.id), eq(messageInvitations.accountId, accountId)))
     .leftJoin(messageTags, and(eq(messageTags.messageId, messages.id), eq(messageTags.accountId, accountId)))
-    // Action (mail 0250): its key is the message id, one row at most; only a lift in Action joins (THE VIEW
+    // Action (mail 0249): its key is the message id, one row at most; only a lift in Action joins (THE VIEW
     // RULE: no outcome or Done; the switch is never read: Off closes lifts instead).
     .leftJoin(needsActionLetters, and(
       eq(needsActionLetters.messageId, messages.id), eq(needsActionLetters.accountId, accountId),

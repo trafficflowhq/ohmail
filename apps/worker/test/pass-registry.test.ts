@@ -132,6 +132,7 @@ const IN_WORKER_PASSES: readonly string[] = [
   "proposal-cron.ts::runProposalCron",
   "reconcile-cron.ts::runReconcileCron",
   "redacted-restore.ts::redactedRestorePass",
+  "routing-approval-expiry.ts::expireRoutingApprovalsPass",
   "rule-retro.ts::ruleRetroPass",
   "gap-catchup.ts::gapCatchupPass",
   "screener-auto-act.ts::screenerAutoActPass",

@@ -31,7 +31,7 @@ import { recordChange, recordChanges, recordRuleDelta, accountSettings, CAPABILI
   isCalendarRecordKind,
   // The one door to `message_invitations` (mail 0204): the copy writes what the record carries.
   putInvitationCopy,
-  // …and the Needs action lift (mail 0250), by the same rule.
+  // …and the Needs action lift (mail 0249), by the same rule.
   putNeedsActionCopy,
 } from "@trafficflow/db";
 import {
@@ -2071,7 +2071,7 @@ async function applyUpsert(
          written from the field, and gone when a later record carries none. The local door
          re-derives the field from this row, so the copy shows what Cloud shows. */
       await putInvitationCopy(tx as never, { accountId: world.accountId, messageId: m.id, mailboxId: m.mailboxId }, m.invitation ?? null);
-      // Needs action (mail 0250) rides the record the same way: written from the field, gone without it.
+      // Needs action (mail 0249) rides the record the same way: written from the field, gone without it.
       await putNeedsActionCopy(tx as never, {
         accountId: world.accountId, messageId: m.id, domain: needsActionSenderKey(m.from?.address ?? ""),
       }, m.needsAction);

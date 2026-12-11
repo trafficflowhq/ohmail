@@ -169,7 +169,7 @@ export interface MessageDTO {
    */
   invitation?: MessageInvitationDTO;
   /**
-   * NEEDS ACTION (mail 0250): a letter outside the Ohbox that the check said asks the reader to act,
+   * NEEDS ACTION (mail 0249): a letter outside the Ohbox that the check said asks the reader to act,
    * not yet Done or Not important. It shows in the Ohbox; its own place is unchanged. `reason` is one
    * short line from the check; `deadline` a day (`YYYY-MM-DD`) or null; `place` the folder it was lifted
    * from: the lift stands only while the letter stays there; `openedAt` when this lift was (re)opened,

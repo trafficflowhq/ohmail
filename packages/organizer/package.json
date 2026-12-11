@@ -136,6 +136,12 @@
       "node": "./dist/list-address-backfill.js",
       "default": "./src/list-address-backfill.ts"
     },
+    "./routing-approval-expiry": {
+      "types": "./src/routing-approval-expiry.ts",
+      "ohmail-source": "./src/routing-approval-expiry.ts",
+      "node": "./dist/routing-approval-expiry.js",
+      "default": "./src/routing-approval-expiry.ts"
+    },
     "./act-admission-retire": {
       "types": "./src/act-admission-retire.ts",
       "ohmail-source": "./src/act-admission-retire.ts",
