@@ -17,6 +17,7 @@ import { useFrame, useReport } from "../../frame/index.js";
 import { useOwnAddresses, usePressWhereOn } from "../../frame/room.js";
 import { NONE } from "../../host/index.js";
 import { useText, useTextLookup } from "../../text/index.js";
+import { useLiveRecord, useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { senderSign } from "./sender-sign.js";
 
 /** The four places one press offers, in the Screener's order, with the Screener's own keys. */
@@ -148,7 +149,25 @@ export function useSenderRoute(): SenderRoute | null {
  * to the right's common move (phone): News from the Ohbox, the Ohbox from anywhere else.
  */
 export function useRowRoutes(here: ScreeningDest | null) {
+  return useRoutesOf(here, useSenderRoute());
+}
+
+/**
+ * The same, for rows held while they draw the same (`memo`): one function that never changes, reading the routing
+ * as it stands when a row is drawn or pressed, and whether this host routes at all, for the rows to be drawn again
+ * when that turns.
+ */
+export function useHeldRowRoutes(here: ScreeningDest | null) {
   const routing = useSenderRoute();
+  const live = useLiveRecord(routing ?? NO_ROUTE);
+  const of = useRoutesOf(here, routing === null ? null : live);
+  return { routable: routing !== null, routesOf: useStableCallback(of) };
+}
+
+/** Stands for no routing in the held record: never read, as `routable` is false. */
+const NO_ROUTE = {} as SenderRoute;
+
+function useRoutesOf(here: ScreeningDest | null, routing: SenderRoute | null) {
   const s = useText("screener");
   const t = useText("screening");
   const reader = useText("reader");

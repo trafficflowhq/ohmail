@@ -4,7 +4,8 @@
  *
  * A frame is painted after its animation frame's callbacks: the selection waits for one, then for the task after it.
  * A page that paints no frames (a hidden tab) still selects, a moment later. Under React's `act` (a test's render),
- * whose work runs inside the press, a selection follows in the press as it always did.
+ * whose work runs inside the press, a selection follows in the press as it always did. So does a tap: under a finger
+ * the row is covered, and the letter is what the tap waits for.
  */
 import { useEffect, useMemo } from "react";
 import { flushSync } from "react-dom";
@@ -18,10 +19,29 @@ const NO_FRAME_MS = 250;
 const underAct = (): boolean =>
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT === true;
 
-/** The staging of a page's window: after the next painted frame, and at once inside a press that needs it. */
+/** Whether the page's latest press began with a finger, per window: a mouse, a pen or a key since says it did not. */
+const tapped = new WeakMap<Window, { finger: boolean }>();
+
+/** The page's latest press, heard from the first ask on. */
+function latestPress(win: Window): { readonly finger: boolean } {
+  const heard = tapped.get(win);
+  if (heard !== undefined) return heard;
+  const press = { finger: false };
+  win.addEventListener("pointerdown", (event) => (press.finger = event.pointerType === "touch"), true);
+  win.addEventListener("keydown", () => (press.finger = false), true);
+  tapped.set(win, press);
+  return press;
+}
+
+/** The staging of a page's window: after the next painted frame, and at once inside a press that needs it or a tap. */
 export function pageStaging(win: Window): CursorStaging {
+  const press = latestPress(win);
   return {
     afterPaint(run) {
+      if (press.finger) {
+        run();
+        return () => {};
+      }
       let done = false;
       const go = () => {
         if (done) return;
@@ -52,6 +72,11 @@ export function pageStaging(win: Window): CursorStaging {
 
 /** The staging the Ohbox's list is handed in this page: none under `act`, or before the page stands. */
 export function useCursorStaging(page: Page): CursorStaging | null {
+  /* The page's presses are heard from the list's first frame on, so its first tap is known for one. */
+  useEffect(() => {
+    const win = page()?.defaultView;
+    if (win) latestPress(win);
+  }, [page]);
   return useMemo<CursorStaging | null>(() => {
     if (underAct()) return null;
     let made: CursorStaging | null = null;

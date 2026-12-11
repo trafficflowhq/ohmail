@@ -94,7 +94,8 @@ export type ScreenerPicked = ScreenerSegment | "junk";
 /** What stands above both panes for the life of the frame. */
 export interface ScreenerAboveValue {
   readonly model: ScreenerState;
-  readonly beside: ScreenerBeside;
+  /** All the shell handed but the held letters' parts, which stand apart (`useHeldLetters`). */
+  readonly beside: Omit<ScreenerBeside, "letters">;
   /** The sender open in each section, kept while the person walks between them. */
   readonly selected: (segment: ScreenerPicked) => string | null;
   readonly select: (segment: ScreenerPicked, id: string | null) => void;
@@ -148,8 +149,19 @@ export function useScreener(): ScreenerState {
 }
 
 /** What the shell handed beside the model. Throws where no `ScreenerAbove` stands. */
-export function useScreenerBeside(): ScreenerBeside {
+export function useScreenerBeside(): Omit<ScreenerBeside, "letters"> {
   return useAbove().beside;
+}
+
+/**
+ * The parts a held letter is drawn with (`ScreenerBeside["letters"]`), apart from the rest: they are the reader's,
+ * and move whenever the open letter's file or picture door does, which draws the held letters again and nothing else
+ * that reads the Screener.
+ */
+export const HeldLettersContext = createContext<HeldParts | None>(NONE);
+
+export function useHeldLetters(): HeldParts | None {
+  return useContext(HeldLettersContext);
 }
 
 /**

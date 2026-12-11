@@ -5,7 +5,9 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { screenerSenderKey, type ScreenerState } from "@ohmail/app-logic/screener";
+import { useRecordWhileSame } from "@ohmail/app-logic/press/stable-callback";
 import {
+  HeldLettersContext,
   ScreenerAboveContext,
   type ScreenerAboveValue,
   type ScreenerBeside,
@@ -81,16 +83,23 @@ export function ScreenerAbove({
   }, []);
   /* Settle the frame's individual presses and completed batches when it is taken down. */
   useEffect(() => () => flush.current(), []);
+  /* The held letters' parts stand apart: a door that moves leaves every other reader of the Screener as it was. */
+  const { letters, ...rest } = beside;
+  const others = useRecordWhileSame(rest);
   const value: ScreenerAboveValue = useMemo(
     () => ({
       model,
-      beside,
+      beside: others,
       selected: (segment) => (segment === "waiting" ? waitingId : (selected[segment]?.id ?? null)),
       select,
       standing,
       cell,
     }),
-    [model, beside, selected, waitingId, select, standing, cell],
+    [model, others, selected, waitingId, select, standing, cell],
   );
-  return <ScreenerAboveContext.Provider value={value}>{children}</ScreenerAboveContext.Provider>;
+  return (
+    <ScreenerAboveContext.Provider value={value}>
+      <HeldLettersContext.Provider value={letters}>{children}</HeldLettersContext.Provider>
+    </ScreenerAboveContext.Provider>
+  );
 }

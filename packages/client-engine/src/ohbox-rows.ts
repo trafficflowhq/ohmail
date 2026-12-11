@@ -19,7 +19,7 @@ import {
 } from "./selectors.js";
 import { canonicalDestination } from "@trafficflow/core/folder-name";
 import { isHeldFolder } from "@trafficflow/core/destinations";
-import { NOT_DERIVED_FROM } from "./derived-stamp.js";
+import { derivedStamp, keptPerHeld, type KeptPerHeld } from "./derived-stamp.js";
 import { moveLanding } from "./mutations.js";
 import type { EntityReader } from "./store.js";
 import { FOLDER_OF_VIEW } from "./types.js";
@@ -396,9 +396,7 @@ export function ownFaceOfRow(
   return null;
 }
 
-const rowsCache = new WeakMap<
-  EntityReader, { v: number; openHeld: string | null; rows: Record<OhboxRowSection, OhboxRow[]> }
->();
+const rowsCache: KeptPerHeld<Record<OhboxRowSection, OhboxRow[]>> = new WeakMap();
 
 /**
  * THE OHBOX AS ROWS — {@link ohboxView}'s groups and the engine's Resurfaced rows, folded once.
@@ -409,20 +407,17 @@ export function ohboxRows(
   reader: EntityReader,
   openHeld: string | null = null,
 ): Record<OhboxRowSection, OhboxRow[]> {
-  /* No row reads a letter's text, and an open writes one three times. A reader that keeps no stamp per type (a
-     hand-made one) answers its version. */
-  const v = typeof reader.stampExcept === "function" ? reader.stampExcept(NOT_DERIVED_FROM) : reader.version();
-  const hit = rowsCache.get(reader);
-  if (hit && hit.v === v && hit.openHeld === openHeld) return hit.rows;
-  const view = ohboxView(reader, openHeld);
+  /* No row reads a letter's text, and an open writes one three times. */
+  return keptPerHeld(rowsCache, reader, derivedStamp(reader), openHeld, () => {
+    const view = ohboxView(reader, openHeld);
   const engineRows = resurfacedThreads(reader);
   const rows = foldOhboxRows(
     { resurfaced: engineRows.flatMap((r) => r.members), new: view.newForYou, earlier: view.previouslySeen },
     engineRows,
     reader,
   );
-  rowsCache.set(reader, { v, openHeld, rows });
-  return rows;
+    return rows;
+  });
 }
 
 /**

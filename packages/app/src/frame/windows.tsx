@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from "react";
 import { ariaShortcut, chordKeys, useKeyBindings, useModGlyph } from "@ohmail/app-logic/keys";
+import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { mintDetachedComposer, stageComposeWindowDraft } from "@ohmail/app-logic/writing/compose";
 import type { LinkedDraft } from "../host/signals.js";
 import type { FrameHost, Route } from "./contract.js";
@@ -195,6 +196,24 @@ export function useMessageWindow(id: string | undefined) {
     keyHint: windows.keyHint,
     onPress: () => windows.open(readerTarget(id, place)),
   };
+}
+
+/**
+ * A list's rows' own window, as one function a list hands its rows: a row's double press opens its letter in a
+ * window of its own. The same function while the windows and the place stand, so a row held while it draws the same
+ * is not drawn again for it.
+ */
+export function useMessageWindowOf(): (id: string) => (() => void) | undefined {
+  const windows = useOpenWindow();
+  const current = useWindowHost()?.current;
+  const place = useContext(FrameContext)?.api.route.place;
+  const open = useStableCallback((id: string) => void windows?.open(readerTarget(id, place)));
+  const can = windows !== null;
+  const shown = current?.kind === "reader" ? current.id : null;
+  return useMemo(
+    () => (id: string) => (!can || id === shown ? undefined : () => open(id)),
+    [can, shown, open],
+  );
 }
 
 function readerTarget(id: string, place?: Route["place"]): WindowTarget {

@@ -32,8 +32,10 @@ import frameDe from "../../messages/frame.de.json" with { type: "json" };
 import frameEn from "../../messages/frame.en.json" with { type: "json" };
 import { fakeHost, NO_ENGINE } from "../support/fake-host.js";
 
-/** The fixture has no sent replies awaiting a mailbox copy. Other engine reads stay guarded. */
+/** The fixture has no sent replies awaiting a mailbox copy, and no letters' text to read ahead of the cursor. Other
+ *  engine reads stay guarded. */
 export function engineWithEmptyReplyMirror(extra: Readonly<Record<string, unknown>> = {}) {
+  extra = { bodiesAhead: () => Promise.resolve(), ...extra };
   const store = {
     stampOf(kind: string) {
       if (kind !== "message" && kind !== "view_meta") throw new Error(`unexpected mirror stamp for ${kind}`);

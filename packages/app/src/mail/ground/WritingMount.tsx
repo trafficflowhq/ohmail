@@ -28,7 +28,7 @@ import { useMemo, useRef, type ReactNode } from "react";
 import { useBrowserOnline } from "@ohmail/app-logic/session/browser-online";
 import { ComposerContext, useComposer } from "@ohmail/app-logic/writing/composer-record";
 import { COMPOSE_SEND_KEY } from "@ohmail/app-logic/writing/mail-send";
-import { useRecordWhileSame } from "@ohmail/app-logic/press/stable-callback";
+import { useRecordWhileAlike, useRecordWhileSame } from "@ohmail/app-logic/press/stable-callback";
 import { optionsFromFacts } from "@ohmail/app-logic/writing/compose-from";
 import { ReplyDoneContext } from "@ohmail/app-logic/writing/reply-done";
 import { SendReleaseProvider } from "@ohmail/app-logic/writing/send-release";
@@ -80,19 +80,24 @@ function WritingOver({
   const suggest = useScreenerBeside().suggest;
   /* The account's sendable addresses: empty while its mailboxes cannot be seen, never a guess. */
   const options = useMemo(() => (facts === null ? [] : optionsFromFacts(facts)), [facts]);
-  /* Checked here against the screen's own port: what the composer's adapter answers is what `write` reads. */
-  const composition: Writing = writingOf(compose, {
-    engine,
-    scope,
-    replyTo,
-    options,
-    consent,
-    drafts: lists.drafts,
-    /* The balance was last refused as empty (the Screener's standing): the draft's price is not said, its notice is. */
-    noCredits: suggest !== NONE && suggest.control.standing === "no_budget",
-    t,
-    presented: composer.presented,
-  });
+  /* Checked here against the screen's own port: what the composer's adapter answers is what `write` reads. Made anew
+     at every render, members and all; held while it says the same, so its readers render when it moves, never for a
+     redraw of the frame. Its functions close over the composer's record, the engine and the letters as presented. */
+  const composition: Writing = useRecordWhileAlike(
+    writingOf(compose, {
+      engine,
+      scope,
+      replyTo,
+      options,
+      consent,
+      drafts: lists.drafts,
+      /* The balance was last refused as empty (the Screener's standing): the draft's price is not said, its notice is. */
+      noCredits: suggest !== NONE && suggest.control.standing === "no_budget",
+      t,
+      presented: composer.presented,
+    }),
+    [compose, engine, composer.presented],
+  );
   const writing = useSentLetter(
     composition,
     composer.presented,

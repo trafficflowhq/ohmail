@@ -824,7 +824,7 @@ export function useShellCompose({
     replyTo === null ? null : replyMode === "forward" ? inlineForwardKey(replyTo) : replyTo;
   const missingReplyFiles =
     replyFileLane === null
-      ? []
+      ? NO_FILE_NAMES
       : unmatchedFileNames(
           replyFilesInMemory?.lane === replyFileLane
             ? replyFilesInMemory.names
@@ -5798,11 +5798,17 @@ function draftRecipientLines(row: EngineDraft, unfinished?: Partial<ReplyEnvelop
 }
 
 /** Match one name for each available file, including when two picks have the same name. */
-function unmatchedFileNames(names: readonly string[], files: readonly ComposeAttachment[]): string[] {
+/** No file missing: one value, so the composer's record stays the same while none is. */
+const NO_FILE_NAMES: readonly string[] = [];
+
+function unmatchedFileNames(
+  names: readonly string[],
+  files: readonly ComposeAttachment[],
+): readonly string[] {
   const missing = [...names];
   for (const { filename } of files) {
     const index = missing.lastIndexOf(filename);
     if (index !== -1) missing.splice(index, 1);
   }
-  return missing;
+  return missing.length === 0 ? NO_FILE_NAMES : missing;
 }
