@@ -170,7 +170,7 @@ it("v opens the letter's draft without writing and stays out of text fields", as
   expect(press.mock.calls[0]?.[0]).toHaveProperty("event.invitees", []);
 });
 
-it("puts Add to calendar last after a divider, and sends only accepted guests after confirmation", async () => {
+it("puts Add to calendar last after a divider, and sends only accepted guests from the event panel", async () => {
   const { press, message } = mailbox();
   fireEvent.click(screen.getByRole("button", { name: "More" }));
   const menu = screen.getByRole("menu", { name: "More" });
@@ -184,23 +184,22 @@ it("puts Add to calendar last after a divider, and sends only accepted guests af
   const form = within(await screen.findByRole("dialog", { name: "New event" }));
   fireEvent.click(form.getByRole("button", { name: "Invite June Potter" }));
   expect(press).not.toHaveBeenCalled();
-  fireEvent.click(form.getByRole("button", { name: "Add" }));
-  const ask = within(screen.getByRole("dialog", { name: "Send an invitation to June Potter?" }));
-  expect(press).not.toHaveBeenCalled();
-  fireEvent.click(ask.getByRole("button", { name: "Send invitation" }));
+  expect(form.getByText("June Potter will receive an invitation.")).toBeTruthy();
+  fireEvent.keyDown(form.getByRole("textbox", { name: "New event" }), { key: "Enter" });
+  expect(screen.queryByRole("dialog", { name: "Send an invitation to June Potter?" })).toBeNull();
   expect(press).toHaveBeenCalledTimes(1);
   expect(press.mock.calls[0]?.[0]).toMatchObject({
     event: { title: message.subject, invitees: [{ name: "June Potter", role: "required" }] },
   });
 });
 
-it("confirms accepted letter guests and manually added guests together", async () => {
+it("shows and invites accepted letter guests and manually added guests together", async () => {
   const { press } = mailbox();
   fireEvent.keyDown(document.body, { key: "v" });
   const form = within(await screen.findByRole("dialog", { name: "New event" }));
   fireEvent.click(form.getByRole("button", { name: "Invite Ben Kiln" }));
   fireEvent.click(form.getByRole("button", { name: "Invite June Potter" }));
-  fireEvent.click(form.getByRole("button", { name: "Invitees" }));
+  fireEvent.click(form.getByRole("button", { name: "Add invitees" }));
   const picker = within(screen.getByRole("dialog", { name: "Add invitees" }));
   fireEvent.change(picker.getByRole("textbox", { name: "Name or address" }), {
     target: { value: ["Mara <mara", "example.test>"].join("@") },
@@ -208,17 +207,16 @@ it("confirms accepted letter guests and manually added guests together", async (
   fireEvent.click(picker.getByRole("menuitem", { name: /^Mara\s/ }));
   fireEvent.click(form.getByRole("button", { name: /^Mara/ }));
   fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Optional", checked: false }));
-  fireEvent.click(form.getByRole("button", { name: "Add" }));
   expect(press).not.toHaveBeenCalled();
-  const ask = within(screen.getByRole("dialog", { name: /Mara.*Ben Kiln.*June Potter/ }));
-  fireEvent.click(ask.getByRole("button", { name: "Send invitations" }));
+  expect(form.getByText("Ben Kiln, June Potter and Mara will receive invitations.")).toBeTruthy();
+  fireEvent.click(form.getByRole("button", { name: "Add and invite" }));
   expect(press).toHaveBeenCalledTimes(1);
   expect(press.mock.calls[0]?.[0]).toMatchObject({
     event: {
       invitees: [
-        { name: "Mara", role: "optional" },
         { name: "Ben Kiln", role: "required" },
         { name: "June Potter", role: "required" },
+        { name: "Mara", role: "optional" },
       ],
     },
   });

@@ -7,8 +7,9 @@ import { Avatar, Field, Menu, MenuItem } from "@ohmail/ui/base";
 import type { EventFormProps, EventFormRow } from "@ohmail/ui/calendar";
 import { useFrame } from "../frame/commands.js";
 import { useOwnAddresses } from "../frame/room.js";
-import { useText, type Text } from "../text/index.js";
+import { useLocale, useText, type Text } from "../text/index.js";
 import { draftCallLink, type EventDraft } from "./event-draft.js";
+import { guestNames } from "./event-words.js";
 
 export interface EditorRows {
   readonly canInvite: boolean;
@@ -17,6 +18,8 @@ export interface EditorRows {
   readonly canAddSecondAlert: boolean;
   readonly showCall: boolean;
   readonly inviteesAbove?: RefObject<HTMLElement | null>;
+  readonly proposedGuests?: readonly { name: string; label: string; take: () => void }[];
+  readonly invitation?: { guests: readonly string[]; updated?: readonly string[]; iCloud?: boolean };
 }
 
 type Picker = { anchor: HTMLElement; kind: "invitees" | "alert" | "role"; index: number };
@@ -25,6 +28,7 @@ const REMINDERS = [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080];
 
 export function useEditorRows(draft: EventDraft, change: Change, editor?: EditorRows) {
   const t = useText("calendar");
+  const locale = useLocale();
   const [picker, setPicker] = useState<Picker | null>(null);
   const [alertsShown, showAlerts] = useState(false);
   const beforePlace: EventFormRow[] = [];
@@ -38,52 +42,9 @@ export function useEditorRows(draft: EventDraft, change: Change, editor?: Editor
     (event: MouseEvent<HTMLButtonElement>) =>
       setPicker({ anchor: event.currentTarget, kind, index });
   const close = () => setPicker(null);
-  if (guests.length) {
-    beforePlace.push({
-      id: "invitees",
-      icon: "people",
-      items: [
-        ...guests.map((guest, index) => {
-          const name = guest.name || guest.address;
-          const sent = editor.sentGuests?.find(
-            ({ address }) => address.toLowerCase() === guest.address.toLowerCase(),
-          );
-          const optional = guest.role === "optional" ? t("edit.optional") : null;
-          const answer = sent && t("edit.guestAnswer", { answer: sent.answer });
-          const note = [optional, answer].filter(Boolean).join(" · ");
-          return {
-            kind: "person" as const,
-            name,
-            address: guest.address,
-            note,
-            bookingNote: guest.resource === true ? t("edit.roomBooking") : undefined,
-            declined: sent?.answer === "declined",
-            expanded: picker?.kind === "role" && picker.index === index,
-            onPress: editor.canInvite && guest.resource !== true ? open("role", index) : undefined,
-            remove:
-              editor.canInvite && guest.resource !== true
-                ? {
-                    label: t("edit.removePerson", { name }),
-                    onPress: () => change({ invitees: guests.filter((_, i) => i !== index) }),
-                  }
-                : undefined,
-          };
-        }),
-        ...(editor.canInvite
-          ? [
-              {
-                kind: "slot" as const,
-                label: t("edit.addInvitees"),
-                value: t("create.add"),
-                expanded: picker?.kind === "invitees",
-                state: "none" as const,
-                onPress: open("invitees"),
-              },
-            ]
-          : []),
-      ],
-    });
-  } else if (editor.canInvite) {
+  const invitees = inviteeRow(editor, guests, picker, open, change, t, locale);
+  if (invitees) beforePlace.push(invitees);
+  if (editor.canInvite && !guests.length) {
     adds.push({ id: "invitees", word: t("edit.invitees"), icon: "people", onPress: open("invitees") });
   }
   const call = draft.callLink;
@@ -140,6 +101,94 @@ export function useEditorRows(draft: EventDraft, change: Change, editor?: Editor
       )
     );
   return { beforePlace, afterPlace, adds, menu };
+}
+
+function inviteeRow(
+  editor: EditorRows,
+  guests: readonly CalendarInvitee[],
+  picker: Picker | null,
+  open: (kind: Picker["kind"], index?: number) => (event: MouseEvent<HTMLButtonElement>) => void,
+  change: Change,
+  t: Text,
+  locale: string,
+): EventFormRow | undefined {
+  const proposals = editor.canInvite ? (editor.proposedGuests ?? []) : [];
+  const invitation = editor.invitation;
+  if (guests.length || proposals.length) {
+    return {
+      id: "invitees",
+      icon: "people",
+      items: [
+        ...guests.map((guest, index) => {
+          const name = guest.name || guest.address;
+          const sent = editor.sentGuests?.find(
+            ({ address }) => address.toLowerCase() === guest.address.toLowerCase(),
+          );
+          const optional = guest.role === "optional" ? t("edit.optional") : null;
+          const answer = sent && t("edit.guestAnswer", { answer: sent.answer });
+          const note = [optional, answer].filter(Boolean).join(" · ");
+          return {
+            kind: "person" as const,
+            name,
+            address: guest.address,
+            note,
+            bookingNote: guest.resource === true ? t("edit.roomBooking") : undefined,
+            declined: sent?.answer === "declined",
+            expanded: picker?.kind === "role" && picker.index === index,
+            onPress: editor.canInvite && guest.resource !== true ? open("role", index) : undefined,
+            remove:
+              editor.canInvite && guest.resource !== true
+                ? {
+                    label: t("edit.removePerson", { name }),
+                    onPress: () => change({ invitees: guests.filter((_, i) => i !== index) }),
+                  }
+                : undefined,
+          };
+        }),
+        ...(proposals.length && !guests.length ? [{ kind: "word" as const, text: t("edit.invite") }] : []),
+        ...proposals.map(({ name, label, take }) => ({
+          kind: "take" as const,
+          value: name,
+          label,
+          onPress: take,
+        })),
+        ...(editor.canInvite && guests.length
+          ? [
+              {
+                kind: "slot" as const,
+                label: t("edit.addInvitees"),
+                value: t("create.add"),
+                expanded: picker?.kind === "invitees",
+                state: "none" as const,
+                onPress: open("invitees"),
+              },
+            ]
+          : []),
+        ...(invitation
+          ? [
+              {
+                kind: "status" as const,
+                text: t("edit.invitationAudience", {
+                  guests: guestNames(invitation.guests, locale, t, false),
+                  count: invitation.guests.length,
+                }),
+              },
+              ...(invitation.updated?.length
+                ? [
+                    {
+                      kind: "status" as const,
+                      text: t("edit.updateAudience", {
+                        guests: guestNames(invitation.updated, locale, t, false),
+                      }),
+                    },
+                  ]
+                : []),
+              ...(invitation.iCloud ? [{ kind: "status" as const, text: t("edit.iCloudSends") }] : []),
+            ]
+          : []),
+      ],
+    };
+  }
 }
 
 function callRow(call: string, change: Change, t: Text): EventFormRow {

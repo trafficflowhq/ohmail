@@ -5,6 +5,7 @@ import type { CalendarAct, CalendarSettingsWire } from "@ohmail/app-logic/calend
 import calendarDe from "../../messages/calendar.de.json" with { type: "json" };
 import dayDe from "../../messages/day.de.json" with { type: "json" };
 import { letter } from "../reader/support/mail.js";
+import { fakeWindow } from "../support/fake-window.js";
 import {
   draftTimes,
   endDayOf,
@@ -252,7 +253,57 @@ it("says why a call link is not taken and takes one typed without https://", asy
   await act(async () => {});
 });
 
-it("adds and edits invitees in a new draft and asks before sending invitations", async () => {
+it.each(["desktop", "phone"] as const)(
+  "adds the event and sends an invitation in one press on %s",
+  async (size) => {
+    const w = world();
+    const press = vi.fn(async () => ({ key: "create" }));
+    w.port.press = press;
+    w.port.verdict = () => ({ kind: "taken", write: null });
+    mountFrame("#/cal/week/2026-11-16?panel=new", w, NONE, { window: fakeWindow(size) });
+    const form = within(screen.getByRole("dialog", { name: "New event" }));
+    await form.findByText("Personal");
+    fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Planning" } });
+    fireEvent.click(form.getByRole("button", { name: "Invitees" }));
+    const picker = within(screen.getByRole("dialog", { name: "Add invitees" }));
+    const address = ["Mara <mara", "example.test>"].join("@");
+    fireEvent.change(picker.getByRole("textbox", { name: "Name or address" }), {
+      target: { value: address },
+    });
+    fireEvent.click(picker.getByRole("menuitem", { name: /^Mara/ }));
+    fireEvent.click(form.getByRole("button", { name: /^Mara/ }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Optional" }));
+    expect(press).not.toHaveBeenCalled();
+    const add = form.getByRole("button", { name: "Add and invite" });
+    expect(add.querySelector("kbd")?.textContent).toBe("↵");
+    fireEvent.click(add);
+    expect(screen.queryByRole("dialog", { name: "Invite Mara" })).toBeNull();
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(press).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "calendar_event_create",
+        calendarId: "personal",
+        event: expect.objectContaining({
+          title: "Planning",
+          invitees: [{ name: "Mara", address: ["mara", "example.test"].join("@"), role: "optional" }],
+        }),
+      }),
+    );
+    expect(await screen.findByRole("status", { name: "Invitation sent to Mara" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  },
+);
+
+it("shows the invitation recipient in the event panel", async () => {
+  const w = world();
+  mountFrame("#/cal/week/2026-11-16?panel=new", w, NONE);
+  const form = within(screen.getByRole("dialog", { name: "New event" }));
+  await form.findByText("Personal");
+  addDraftGuest(form);
+  expect(form.getByText("Mara will receive an invitation.")).toBeTruthy();
+});
+
+it("returns to Add and sends nothing after the last invitee is removed", async () => {
   const w = world();
   const press = vi.fn(async () => ({ key: "create" }));
   w.port.press = press;
@@ -260,25 +311,14 @@ it("adds and edits invitees in a new draft and asks before sending invitations",
   const form = within(screen.getByRole("dialog", { name: "New event" }));
   await form.findByText("Personal");
   fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Planning" } });
-  fireEvent.click(form.getByRole("button", { name: "Invitees" }));
-  const picker = within(screen.getByRole("dialog", { name: "Add invitees" }));
-  const address = ["Mara <mara", "example.test>"].join("@");
-  fireEvent.change(picker.getByRole("textbox", { name: "Name or address" }), {
-    target: { value: address },
-  });
-  fireEvent.click(picker.getByRole("menuitem", { name: /^Mara/ }));
-  fireEvent.click(form.getByRole("button", { name: /^Mara/ }));
-  fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Optional" }));
+  addDraftGuest(form);
+  expect(form.getByRole("button", { name: "Add and invite" })).toBeTruthy();
+  fireEvent.click(form.getByRole("button", { name: "Remove Mara" }));
+  expect(form.queryByText("Mara will receive an invitation.")).toBeNull();
   fireEvent.click(form.getByRole("button", { name: "Add" }));
-  expect(press).not.toHaveBeenCalled();
-  const question = within(screen.getByRole("dialog", { name: "Invite Mara" }));
-  fireEvent.click(question.getByRole("button", { name: "Send invitation" }));
+  expect(press).toHaveBeenCalledTimes(1);
   expect(press).toHaveBeenCalledWith(
-    expect.objectContaining({
-      event: expect.objectContaining({
-        invitees: [{ name: "Mara", address: ["mara", "example.test"].join("@"), role: "optional" }],
-      }),
-    }),
+    expect.objectContaining({ event: expect.objectContaining({ invitees: [] }) }),
   );
   await act(async () => {});
 });
@@ -325,10 +365,9 @@ it("names iCloud as the sender and reopens a refused draft with a way to save it
   await form.findByText("Personal");
   fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Planning" } });
   addDraftGuest(form);
-  fireEvent.click(form.getByRole("button", { name: "Add" }));
-  const question = within(screen.getByRole("dialog", { name: "Invite Mara" }));
-  expect(question.getByText("iCloud sends the invitation.")).toBeTruthy();
-  fireEvent.click(question.getByRole("button", { name: "Save and invite" }));
+  expect(form.getByText("iCloud sends the invitation.")).toBeTruthy();
+  expect(form.getByText("Mara will receive an invitation.")).toBeTruthy();
+  fireEvent.click(form.getByRole("button", { name: "Add and invite" }));
   await vi.waitFor(() => expect(watch).toHaveBeenCalledTimes(1));
   act(() =>
     watch.mock.calls[0]![2]({ kind: "refused", word: "invitees_unsupported", details: null }, "write"),
@@ -633,12 +672,7 @@ it.each([false, true])("only includes a proposed guest if accepted (%s)", async 
   const proposal = form.getByRole("button", { name: "Ben Arnold", exact: true });
   expect(press).not.toHaveBeenCalled();
   if (accept) fireEvent.click(proposal);
-  fireEvent.click(form.getByRole("button", { name: "Add" }));
-  if (accept) {
-    expect(press).not.toHaveBeenCalled();
-    const question = within(screen.getByRole("dialog", { name: "Invite Ben Arnold" }));
-    fireEvent.click(question.getByRole("button", { name: "Send invitation" }));
-  }
+  fireEvent.click(form.getByRole("button", { name: accept ? "Add and invite" : "Add" }));
   expect(press).toHaveBeenCalledWith(
     expect.objectContaining({
       event: expect.objectContaining({
@@ -702,7 +736,7 @@ it("puts an untitled draft with an explicit alert on Undo", async () => {
   ).toBeTruthy();
 });
 
-it("restores a guest on Undo before asking to send the invitation", async () => {
+it("restores a guest on Undo and leaves the invitation unsent until Add and invite", async () => {
   const w = world();
   const press = vi.fn(async () => ({ key: "create" }));
   w.port.press = press;
@@ -721,10 +755,8 @@ it("restores a guest on Undo before asking to send the invitation", async () => 
   expect(draft().getByRole("button", { name: /^Mara/ })).toBeTruthy();
   expect(press).not.toHaveBeenCalled();
   fireEvent.change(draft().getByRole("textbox", { name: "New event" }), { target: { value: "Planning" } });
-  fireEvent.click(draft().getByRole("button", { name: "Add" }));
-  const question = within(screen.getByRole("dialog", { name: "Invite Mara" }));
-  expect(press).not.toHaveBeenCalled();
-  fireEvent.click(question.getByRole("button", { name: "Send invitation" }));
+  expect(draft().getByText("Mara will receive an invitation.")).toBeTruthy();
+  fireEvent.click(draft().getByRole("button", { name: "Add and invite" }));
   expect(press).toHaveBeenCalledTimes(1);
   expect(press).toHaveBeenCalledWith(
     expect.objectContaining({
