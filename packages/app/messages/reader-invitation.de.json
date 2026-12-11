@@ -10,6 +10,7 @@
     "notOn": "Nicht in deinem Kalender",
     "goes": "{title} kommt in <calendar></calendar>",
     "on": "{title} ist in {calendar}",
+    "demoAnswer": "Du kannst Einladungen in deinem eigenen Postfach beantworten.",
     "answerPending": "Die Antwort wird noch gesendet",
     "answerUnverified": "Wir konnten nicht bestätigen, ob deine Antwort gesendet wurde. Prüfe den Ordner Gesendet, bevor du erneut antwortest.",
     "calendarDisabled": "Der Kalender ist auf diesem Server nicht verfügbar. Speichere den Termin in deiner Kalender-App.",

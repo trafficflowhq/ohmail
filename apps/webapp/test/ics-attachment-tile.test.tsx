@@ -46,5 +46,6 @@ describe("the event block draws where the text parses, and degrades honestly", (
     expect(within(pane).queryByRole("dialog")).toBeNull();
     expect(within(pane).queryAllByRole("button", { name: "Download invite.ics" })).not.toHaveLength(0);
     expect(pane.textContent).toContain("invite.ics");
+    expect(within(pane).getByText("ICS", { exact: true })).toBeTruthy();
   });
 });

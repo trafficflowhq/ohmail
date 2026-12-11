@@ -260,6 +260,7 @@ describe("the built page in a browser", () => {
     withoutRandomUUID?: boolean;
     timezoneId?: string;
     rememberKeptWords?: boolean;
+    appearance?: "light" | "dark";
   };
   type MailCopy = {
     accountId: string; subject: string; sender?: string;
@@ -305,6 +306,7 @@ describe("the built page in a browser", () => {
     let finishExit: (() => void) | undefined;
     w.__native = {
       asked,
+      changeAppearance: (scheme: "light" | "dark") => emit({ type: "appearance", epoch: "e1", scheme }),
       landSentCopy: () => {
         sentCopyLanded = true;
         emit({ type: "wake", epoch: "e1", why: "push" });
@@ -321,6 +323,9 @@ describe("the built page in a browser", () => {
         const m = JSON.parse(text) as (typeof asked)[number] & { id: number; epoch: string; act?: string; key: string; value: string | null };
         asked.push({ kind: m.kind, path: m.path, method: m.method, act: m.act, place: m.place, to: m.to, do: m.do, distributor: m.distributor, mailboxId: m.mailboxId, name: m.name, took: m.took, askId: m.askId });
         const envelope = { id: m.id, epoch: m.epoch, ok: true };
+        if (m.kind === "config" && settings.appearance) {
+          emit({ type: "appearance", epoch: m.epoch, scheme: settings.appearance });
+        }
         if (settings.rememberKeptWords && (m.kind === "keep" || m.kind === "kept")) {
           const stored = "test.kept-words";
           const words = new Map<string, string>(JSON.parse(sessionStorage.getItem(stored) ?? "[]"));
@@ -499,6 +504,36 @@ describe("the built page in a browser", () => {
       await close();
     }
   }, 120_000);
+
+  it("follows the native appearance at startup and live while the media query stays light", async () => {
+    const { page, close } = await drawn(
+      { ...CONFIG, language: "en" }, [], undefined, { width: 390, height: 844 }, { appearance: "dark" },
+    );
+    try {
+      await page.emulateMedia({ colorScheme: "light" });
+      const root = page.locator("html");
+      await browserExpect(root).toHaveAttribute("data-scheme", "dark");
+      const send = (scheme: "light" | "dark") => page.evaluate((scheme) => {
+        (window as unknown as { __native: { changeAppearance(scheme: "light" | "dark"): void } })
+          .__native.changeAppearance(scheme);
+      }, scheme);
+      await send("light");
+      await browserExpect(root).toHaveAttribute("data-scheme", "light");
+      await send("dark");
+      await browserExpect(root).toHaveAttribute("data-scheme", "dark");
+      expect(await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches)).toBe(false);
+      const proof = process.env.OHMAIL_APPEARANCE_PROOF;
+      if (proof) {
+        await page.screenshot({
+          path: join(proof, "android-shell-appearance.png"),
+          mask: [page.getByText(/[^\s]+@[^\s]+/)],
+          animations: "disabled",
+        });
+      }
+    } finally {
+      await close();
+    }
+  }, 60_000);
 
   const mail = { accountId: CONFIG.accountId, subject: "A letter for this phone" };
 

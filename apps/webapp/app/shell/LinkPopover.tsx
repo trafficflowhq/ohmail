@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { Editor } from "@tiptap/react";
-import { TextField } from "@ohmail/ui";
+import { Button, Field } from "@ohmail/ui/base";
 import { linkAtCaret, normalizeHref } from "@ohmail/app/write/editor/marks";
 
 /**
@@ -26,6 +26,7 @@ export function LinkPopover({ editor, onClose }: LinkPopoverProps) {
   const t = useTranslations("compose");
   const inputRef = useRef<HTMLInputElement>(null);
   const [bad, setBad] = useState(false);
+  useLayoutEffect(() => inputRef.current?.focus(), []);
 
   /**
    * The href under the caret at the moment the popover OPENED. A state initializer rather
@@ -38,6 +39,7 @@ export function LinkPopover({ editor, onClose }: LinkPopoverProps) {
   const [initialHref] = useState<string>(
     () => (linkAtCaret(editor.state)?.attrs.href as string | undefined) ?? "",
   );
+  const [value, setValue] = useState(initialHref);
 
   const remove = (): void => {
     editor.chain().focus().extendMarkRange("link").unsetLink().run();
@@ -45,7 +47,7 @@ export function LinkPopover({ editor, onClose }: LinkPopoverProps) {
   };
 
   const apply = (): void => {
-    const href = normalizeHref(inputRef.current?.value ?? "");
+    const href = normalizeHref(value);
     if (href === "") {
       // An empty answer UNSETS rather than doing nothing — the prompt's semantics, kept,
       // because "clear the field and confirm" is how people express removal in every form.
@@ -101,30 +103,27 @@ export function LinkPopover({ editor, onClose }: LinkPopoverProps) {
       onKeyDown={onKeyDown}
       onBlur={onBlur}
     >
-      <TextField
+      <Field
         ref={inputRef}
-        className="rte-linkpop-url"
-        type="text"
+        bare
         inputMode="url"
-        autoFocus
-        defaultValue={initialHref}
+        value={value}
         placeholder="https://…"
-        aria-label={t("linkPrompt")}
-        aria-invalid={bad || undefined}
-        onInput={() => setBad(false)}
+        label={t("linkPrompt")}
+        refusal={bad ? t("rte.linkBad") : undefined}
+        refusalAlert
+        onChange={(text) => {
+          setValue(text);
+          setBad(false);
+        }}
       />
-      <button type="button" className="rte-linkpop-apply" onClick={apply}>
+      <Button kind="ink" size="s" onPress={apply}>
         {t("rte.linkApply")}
-      </button>
+      </Button>
       {initialHref !== "" && (
-        <button type="button" className="rte-linkpop-remove" onClick={remove}>
+        <Button kind="quiet" size="s" onPress={remove}>
           {t("rte.linkRemove")}
-        </button>
-      )}
-      {bad && (
-        <p className="rte-linkpop-err" role="alert">
-          {t("rte.linkBad")}
-        </p>
+        </Button>
       )}
     </div>
   );

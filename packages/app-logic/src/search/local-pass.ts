@@ -5,12 +5,12 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   NOT_DERIVED_FROM,
-  type AddressResult,
   type LocalSearchResult,
   type OhmailEngine,
   type SearchHit,
   type ServerSearchSort,
 } from "@ohmail/client-engine";
+import type { EngineMessage } from "@ohmail/wire";
 import { showSimilar } from "@trafficflow/core/search-rank";
 import { endSearch } from "../session/ui-vitals.js";
 import { applyFilter, type Pressed } from "./facets.js";
@@ -41,14 +41,14 @@ function useIndexKey(engine: OhmailEngine): string {
 }
 
 /** A person's letters on this device as the answer's matches, in the shape of the index's own answer. */
-function personResult(theirs: AddressResult): LocalSearchResult {
+function filterResult(items: SearchHit[], indexing: boolean): LocalSearchResult {
   return {
-    items: theirs.items,
+    items,
     similar: [],
     tier: "exact",
     facets: { folder: {}, sender: [], hasAttachment: { true: 0, false: 0 }, unread: { true: 0, false: 0 } },
-    coverage: { messages: theirs.items.length, full: 0 },
-    indexing: theirs.indexing,
+    coverage: { messages: items.length, full: 0 },
+    indexing,
   };
 }
 
@@ -64,7 +64,12 @@ export interface LocalPass {
  * `alone`: a person set with no words. The device paints every letter on this device with them on that side (the
  * index's own `messagesWith`, over the same index), as its answer's matches.
  */
-export function useLocalPass(engine: OhmailEngine, trimmed: string, alone: SearchPerson | null): LocalPass {
+export function useLocalPass(
+  engine: OhmailEngine,
+  trimmed: string,
+  alone: SearchPerson | null,
+  filtersOnly: boolean,
+): LocalPass {
   const key = useIndexKey(engine);
   const asked = useMemo((): LocalPass => {
     if (!trimmed) return { result: null, tookMs: 0, of: key };
@@ -75,11 +80,22 @@ export function useLocalPass(engine: OhmailEngine, trimmed: string, alone: Searc
   const address = alone?.address ?? null;
   const dir = alone?.dir ?? "any";
   const theirs = useMemo((): LocalPass | null => {
-    if (trimmed || address === null) return null;
+    if (trimmed || (address === null && !filtersOnly)) return null;
     const t0 = performance.now();
-    const result = personResult(engine.messagesWith(address, dir));
+    const theirs = address === null ? null : engine.messagesWith(address, dir);
+    const items =
+      theirs?.items ??
+      engine
+        .read()
+        .list<EngineMessage>("message")
+        .map((message) => ({
+          message,
+          score: 0,
+          matches: [],
+        }));
+    const result = filterResult(items, theirs?.indexing ?? false);
     return { result, tookMs: Math.max(1, Math.round(performance.now() - t0)), of: key };
-  }, [engine, trimmed, address, dir, key]);
+  }, [engine, trimmed, address, dir, key, filtersOnly]);
   const pass = theirs ?? asked;
 
   /**

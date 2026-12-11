@@ -36,7 +36,7 @@ import { accountFetch, accountSession } from "./account-fetch";
 import { bridgeFetch } from "./bridge-fetch";
 import { phoneFileShell } from "./file-shell";
 import { createPhoneEngine, keptStoreOf } from "./engine";
-import { phoneFrameSupplies } from "./frame-supplies";
+import { phoneFrameSupplies, systemAppearance } from "./frame-supplies";
 import { phoneHost } from "./host";
 import type { KeptStorage } from "./kept-storage";
 import { phoneNoticeEmitter } from "./notice-emitter";
@@ -51,6 +51,7 @@ import { Standing } from "./standing";
 const element = document.getElementById("root");
 
 async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<void> {
+  const appearance = systemAppearance(window, bridge);
   // The native copy of a person's words first, for the scope native names: nothing reads storage before it is the
   // native set. The scope is native's word, never the storage's: every mailbox's page writes the same storage.
   const { words, refused } = await bridge.request("kept", {});
@@ -134,7 +135,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   const place = config.app === "ohcal" && (config.place === null || !isCalendarPlace(routeOf(config.place).place))
     ? `#/cal/${readCalendarDevice(config.scope).opensIn}`
     : config.place;
-  const frame = phoneFrameSupplies(mountedPlaces, place, (fragment) => void bridge.request("place", { fragment }).catch(() => {}));
+  const frame = phoneFrameSupplies(mountedPlaces, place, (fragment) => void bridge.request("place", { fragment }).catch(() => {}), window, appearance);
   bridge.on((event) => {
     if (calendarOnly || event.type !== "mailWidget") return;
     const { generation, action } = event;

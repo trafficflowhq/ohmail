@@ -67,6 +67,15 @@
   padding-top: var(--s1);
 }
 
+.sr-people {
+  display: contents;
+}
+
+/* Keep the touch entry compact until Search receives focus. */
+:root[data-device="phone"][data-touch="1"] .sr-list:not(:focus-within) .sr-resting > .sr-people {
+  display: none;
+}
+
 .sr-match {
   color: inherit;
   background: transparent;

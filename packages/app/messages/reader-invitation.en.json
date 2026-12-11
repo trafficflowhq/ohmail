@@ -10,6 +10,7 @@
     "notOn": "Not on your calendar",
     "goes": "{title} goes to <calendar></calendar>",
     "on": "{title} is on {calendar}",
+    "demoAnswer": "You can respond to invitations from your own mailbox.",
     "answerPending": "The answer is still being sent",
     "answerUnverified": "We couldn't confirm whether your reply was sent. Check Sent before answering again.",
     "calendarDisabled": "Calendar is unavailable on this server. Save the event in your calendar app.",

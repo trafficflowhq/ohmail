@@ -81,6 +81,23 @@ function prependHit(slots: Slots, hit: SearchHit, similar: boolean): Slots {
   };
 }
 
+function countSlots(slots: Slots, walked: number, openId: SearchListInput["openId"]) {
+  let removed = 0;
+  let confirmed = 0;
+  let openShown = false;
+  let hasOwed = false;
+  for (let i = 0; i < walked; i++) {
+    const hit = slots.hitAt(i);
+    if (hit === "gone") removed++;
+    else if (hit === null) hasOwed = true;
+    else {
+      confirmed++;
+      if (hit.message.id === openId) openShown = true;
+    }
+  }
+  return { removed, confirmed, openShown, hasOwed };
+}
+
 /** Keep the store's slot positions and apply the latest scope to rows the reader may have changed. */
 export function useResultSlots(
   { engine, holds, openId, openResult }: Pick<SearchListInput, "engine" | "holds" | "openId" | "openResult">,
@@ -89,7 +106,12 @@ export function useResultSlots(
   pressed: Pressed,
   { narrowing, storeFilters, isNarrowed }: Question,
 ) {
-  const { result, tookMs } = useLocalPass(engine, text, narrowing.person);
+  const { result, tookMs } = useLocalPass(
+    engine,
+    text,
+    narrowing.person,
+    isNarrowed && !engine.serverSearchAvailable(),
+  );
   const store = useStorePass(engine, text, sort, storeFilters, result, isNarrowed);
   const { walker, ready } = store;
   const storeLength = ready === null ? 0 : walker.length();
@@ -110,19 +132,7 @@ export function useResultSlots(
   };
   const slots = useSlots(result, walker, ready !== null, paint, similarOn, present);
   const walked = ready === null ? paint.shown.length : storeLength;
-  let removed = 0;
-  let confirmed = 0;
-  let openShown = false;
-  let hasOwed = false;
-  for (let i = 0; i < walked; i++) {
-    const hit = slots.hitAt(i);
-    if (hit === "gone") removed++;
-    else if (hit === null) hasOwed = true;
-    else {
-      confirmed++;
-      if (hit.message.id === openId) openShown = true;
-    }
-  }
+  const { removed, confirmed, openShown, hasOwed } = countSlots(slots, walked, openId);
   const liveOpen =
     ready !== null && narrowing.unread && !openShown && openResult && openResult.id === openId
       ? engine.storePageRow(openResult)

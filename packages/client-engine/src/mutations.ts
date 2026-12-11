@@ -658,7 +658,7 @@ function effectsOf(reader: EntityReader, m: EngineMutation, ctx: EffectContext):
           id: sender.id,
           entity: {
             ...sender,
-            segment: "screened_out",
+            segment: destination === FOLDER_OF_VIEW.spam ? "spam" : "screened_out",
             updatedAt: iso,
           } satisfies ScreenerSenderDTO,
         });

@@ -71,7 +71,13 @@ export function Palette({ open, onClose }: OverProps) {
       commands={rows}
       onRun={run}
       empty={t("empty")}
-      {...(own ? { keyHint: own.join("") } : {})}
+      {...(own
+        ? {
+            keyHint: own
+              .map((key) => (key.length === 1 ? key.toUpperCase() : key))
+              .join(mod === "⌘" ? "" : " "),
+          }
+        : {})}
       foot={[
         { keys: [...chordKeys("ArrowUp", mod), ...chordKeys("ArrowDown", mod)], label: t("footNavigate") },
         { keys: chordKeys("Enter", mod), label: t("footRun") },

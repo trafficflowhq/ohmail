@@ -63,7 +63,7 @@ const NO_SPAM: ScreenerState["spam"] = [];
 const NO_JUNK: readonly ScreenerJunkItem[] = [];
 const NO_BODY = (): void => undefined;
 
-/** Where the list stands: leaving the place or the section commits what waits in the undo window, at once. */
+/** Where the list stands. Moving commits individual presses and leaves an Apply batch's Undo window open. */
 export function useStanding(place: string, sub: string | null): void {
   const { standing } = useScreenerAbove();
   const where = `${place}/${segmentOf(sub)}`;

@@ -17,6 +17,7 @@
     "nothingMatched": "Nothing matched",
     "facetFrom": "From",
     "facetPlace": "Place",
+    "facetPlaceSelected": "Place: {name}",
     "facetRefine": "Refine",
     "facetAttachment": "Has attachment",
     "facetUnread": "Unread",

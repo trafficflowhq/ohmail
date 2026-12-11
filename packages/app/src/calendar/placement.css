@@ -52,6 +52,7 @@
 
 .cal-invitations {
   --cal-invitations-z: 9;
+  --cal-invitations-enter: translateY(var(--s6));
   --oh-calside-flex: 1;
   position: absolute;
   display: flex;
@@ -66,8 +67,18 @@
 
 @keyframes cal-invitations-in {
   from {
-    transform: translateY(var(--s6));
+    transform: var(--cal-invitations-enter);
     opacity: var(--o-slide);
+  }
+}
+
+:root[data-rm="1"] .cal-invitations {
+  --cal-invitations-enter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-invitations {
+    --cal-invitations-enter: none;
   }
 }
 

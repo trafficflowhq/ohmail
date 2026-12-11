@@ -14,7 +14,8 @@ import "../../../app/zero-layout.css";
 
 const SAYS = { service: "managed", sendCeiling: "strict" } as const;
 
-const locale = new URL(location.href).searchParams.has("de") ? "de" : "en";
+const params = new URLSearchParams(location.search);
+const locale = params.has("de") || params.get("lang") === "de" ? "de" : "en";
 document.documentElement.lang = locale;
 createRoot(document.getElementById("app")!).render(
   <Providers>

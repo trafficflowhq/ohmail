@@ -90,7 +90,7 @@
   .oh-field[data-row] .oh-field-input {
     --oh-field-pad: 0 var(--s3);
     flex: 1;
-    width: auto;
+    width: var(--oh-field-row-width, auto);
     min-width: 0;
     height: var(--h-s);
     font-variant-numeric: tabular-nums;

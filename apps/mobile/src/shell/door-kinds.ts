@@ -210,6 +210,7 @@ export type DoorAnswer<K extends DoorKind = DoorKind> =
 
 /** Native to page, unasked. A scanned code never rides `scan`: only what the probe measured, under a ticket. */
 export type DoorEvent =
+  | { readonly type: "appearance"; readonly scheme: "light" | "dark" }
   | { readonly type: "state"; readonly state: DoorState }
   | { readonly type: "scan"; readonly scan: { readonly k: "notACode" } | Offer }
   | { readonly type: "posture"; readonly reading: FoldReading }

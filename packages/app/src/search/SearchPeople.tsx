@@ -47,7 +47,7 @@ export function SearchPeople({
   const shown = all ? who : who.slice(0, few);
   const heading = side === "from" ? t("facetFrom") : side === "to" ? t("to") : t("people");
   return (
-    <>
+    <div className="sr-people">
       <GroupHeading
         count={String(who.length)}
         aside={
@@ -86,6 +86,6 @@ export function SearchPeople({
           );
         })}
       </Rows>
-    </>
+    </div>
   );
 }
