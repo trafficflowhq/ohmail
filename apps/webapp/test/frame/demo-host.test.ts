@@ -30,7 +30,9 @@ describe("the demo's host", () => {
   });
 
   it("says its service and its ceiling as the page names them, and marks its rules", () => {
-    expect(host.capabilities).toEqual({ ...CANNOT, service: "managed", sendCeiling: "strict", rulesMarked: true });
+    expect(host.capabilities).toEqual({
+      ...CANNOT, service: "managed", sendCeiling: "strict", rulesMarked: true, searchBy: "people",
+    });
     expect(demoHost(engine, frame, { service: "self", sendCeiling: 1024 }, NONE).capabilities).toMatchObject({ service: "self", sendCeiling: 1024 });
   });
 

@@ -653,3 +653,12 @@ describe("Rows", () => {
     expect(screen.getByRole("list").hasAttribute("aria-multiselectable")).toBe(false);
   });
 });
+
+it("keeps Shift-click on a selected list from starting native text selection", () => {
+  const onPress = vi.fn();
+  render(<Row {...base} selection={{ active: true, selected: true, label: "Select", onPress }} />);
+  const subject = within(row()).getByText(base.subject!);
+  expect(fireEvent.mouseDown(subject, { button: 0, shiftKey: true })).toBe(false);
+  fireEvent.click(subject, { shiftKey: true });
+  expect(onPress).toHaveBeenCalledWith(true);
+});

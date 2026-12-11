@@ -13,7 +13,6 @@
   justify-self: end;
 }
 .cal-repeat-controls,
-.cal-repeat-segment,
 .cal-repeat-month {
   display: flex;
   align-items: center;
@@ -27,13 +26,8 @@
   gap: var(--s2);
   align-items: center;
 }
-.cal-repeat-segment {
-  flex: 1;
-  gap: 0;
-  border-radius: var(--r-pill);
-  background: var(--soft-sheet);
-}
 .cal-repeat-days {
+  --oh-button-padding: 0;
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: var(--s1);
@@ -41,31 +35,9 @@
 .cal-repeat-month {
   flex-wrap: wrap;
 }
-.cal-repeat-input,
-.cal-custom-repeat [aria-pressed] {
-  background: var(--soft-sheet);
-  border: 0;
-  border-radius: var(--r-row);
-  padding: 0 var(--s2);
-  min-height: var(--h-s);
-  color: var(--ink);
-  font: inherit;
-  font-weight: var(--w-mid);
+.cal-repeat-interval {
+  --oh-field-row-width: 4em;
 }
-.cal-custom-repeat [aria-pressed] {
-  border-radius: var(--r-pill);
-}
-.cal-repeat-segment [aria-pressed] {
-  flex: 1;
-}
-.cal-repeat-input[type="number"] {
-  width: 3.25em;
-  text-align: center;
-}
-.cal-custom-repeat [aria-pressed="true"] {
-  background: var(--solid);
-  color: var(--on-solid);
-}
-:root[data-touch="1"] .cal-custom-repeat :is(.cal-repeat-input, [aria-pressed]) {
-  min-height: 44px;
+.cal-repeat-count {
+  inline-size: 4em;
 }

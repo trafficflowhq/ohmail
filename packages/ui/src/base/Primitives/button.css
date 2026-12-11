@@ -2,13 +2,14 @@
 @layer oh {
   .oh-button {
     --oh-button-pad: 0 var(--s5);
+    --oh-button-resolved-pad: var(--oh-button-padding, var(--oh-button-pad));
     display: inline-flex;
     flex: none;
     align-items: center;
     justify-content: center;
     gap: var(--s2);
     height: var(--h-l);
-    padding: var(--oh-button-pad);
+    padding: var(--oh-button-resolved-pad);
     border-radius: var(--r-pill);
     background: var(--solid);
     color: var(--on-solid);

@@ -366,9 +366,7 @@ export function Rows({
       ) : view.rows.length > 0 ? (
         <KitRows label={label ?? t("title")}>{view.rows.map((row) => renderRow(row))}</KitRows>
       ) : null}
-      {open !== null && menuAt !== null ? (
-        <PlaceMenu view={view} sender={open} open={view.shown === "row"} anchor={menuAt} card />
-      ) : null}
+      {open !== null && menuAt !== null ? <PlaceMenu view={view} sender={open} anchor={menuAt} card /> : null}
     </>
   );
 }

@@ -14,7 +14,7 @@ import { AccountMismatch, accountGuarded } from "../web/src/account-guard";
 import { BENCH_MARKER, benchDoor } from "../web/src/bench";
 import { createBridge } from "../web/src/bridge";
 import { bridgeFetch } from "../web/src/bridge-fetch";
-import { phoneFrameSupplies } from "../web/src/frame-supplies";
+import { phoneFrameSupplies, systemAppearance } from "../web/src/frame-supplies";
 import ohcalMounted from "../web/src/mounted.ohcal";
 import ohmailMounted from "../web/src/mounted.ohmail";
 import { phoneHost, type PhoneSupplies } from "../web/src/host";
@@ -259,6 +259,33 @@ describe("what the page hands the frame", () => {
     };
     return win as unknown as Window;
   }
+
+  it("follows Android appearance events even when the browser media query stays light", () => {
+    let take = (_text: string) => {};
+    const bridge = createBridge({ post() {}, listen(handle) { take = handle; return () => {}; } }, "page");
+    const media = new EventTarget() as MediaQueryList;
+    Object.defineProperty(media, "matches", { value: false });
+    const win = Object.assign(windowWith(""), { matchMedia: () => media });
+    const appearance = systemAppearance(win, bridge);
+    const read = () => appearance.read().scheme;
+    const say = (scheme: string, epoch = "page") => take(JSON.stringify({ epoch, type: "appearance", scheme }));
+    expect(read()).toBe("light");
+    say("dark", "ended-page");
+    expect(read()).toBe("light");
+    say("dark");
+    expect(read()).toBe("dark");
+    const changed = vi.fn();
+    const off = appearance.subscribe(changed);
+    media.dispatchEvent(new Event("change"));
+    say("dark");
+    expect(changed).not.toHaveBeenCalled();
+    say("light");
+    expect(read()).toBe("light");
+    expect(changed).toHaveBeenCalledTimes(1);
+    off();
+    say("dark");
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
 
   it("puts the address back where native kept it, then tells native each place it moves to, once", () => {
     const told: string[] = [];

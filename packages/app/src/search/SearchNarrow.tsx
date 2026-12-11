@@ -15,6 +15,7 @@ import {
 } from "@ohmail/app-logic/search";
 import { DATE_WINDOWS, datesOf, dateWindowOf, type DateWindow } from "@ohmail/app-logic/search/dates";
 import { Button, Field, Menu, MenuItem, MenuNote, MenuRule, Seg } from "@ohmail/ui/base";
+import { useFrame } from "../frame/commands.js";
 import { NONE } from "../host/index.js";
 import { useLocale, useText } from "../text/index.js";
 import type { SearchBeside } from "./beside.js";
@@ -64,7 +65,9 @@ export function SearchPersonRow({ model, beside }: { model: SearchListModel; bes
 }
 
 /** What: unread, and the days (a window ending today); each a press, and a press again takes it off. */
-export function SearchRefine({ model, today }: { model: SearchListModel; today: Date }) {
+export function SearchRefine({ model }: { model: SearchListModel }) {
+  const day = useFrame().host.session.today;
+  const today = day === NONE ? new Date() : day;
   const t = useText("search");
   const locale = useLocale();
   const window = dateWindowOf(model.date?.from ?? null, model.date?.to ?? null, today);
@@ -256,7 +259,17 @@ function DateMenu({
       >
         {word}
       </Button>
-      <Menu open={open} onClose={close} anchor={opener} label={word} title={t("dateWord")} kind="card">
+      <Menu
+        open={open}
+        onClose={close}
+        anchor={opener}
+        label={word}
+        title={t("dateWord")}
+        kind="card"
+        portal
+        anchored
+        fit="beside"
+      >
         {DATE_WINDOWS.map(([w]) => (
           <MenuItem
             key={w}

@@ -168,6 +168,7 @@ describe("the strip on screen", () => {
     expect(text()).toContain("Your trial ended.");
     expect(text()).toContain("Sep");
     expect(buttons().map((b) => b.textContent)).toEqual([en.accountLifecycle.subscribe, en.accountLifecycle.later]);
+    expect(buttons().every((button) => button.classList.contains("oh-button"))).toBe(true);
     // Never a modal, and never a dialog: it is a status strip, and it is announced as one.
     expect(host.querySelector("[role=status]")).not.toBeNull();
     expect(host.querySelectorAll("[role=dialog]")).toHaveLength(0);

@@ -30,7 +30,9 @@ const KIND: Record<ReturnType<typeof fileLookOf>, string> = {
 function kindOf(item: ReaderFile): string {
   const look = fileLookOf(item.mimeType);
   /* Text says its own declared kind where that is a short word (CSV), plain text TXT. */
-  const sub = (item.mimeType.split(";")[0] ?? "").trim().toLowerCase().split("/")[1] ?? "";
+  const mime = (item.mimeType.split(";")[0] ?? "").trim().toLowerCase();
+  if (mime === "text/calendar" || (mime === "text/plain" && /\.ics$/i.test(item.filename))) return "ICS";
+  const sub = mime.split("/")[1] ?? "";
   if (look === "text" && sub !== "plain" && /^[a-z]{2,4}$/.test(sub)) return sub.toUpperCase();
   if (look !== "other") return KIND[look];
   const dot = item.filename.lastIndexOf(".");

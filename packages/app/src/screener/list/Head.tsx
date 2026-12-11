@@ -70,12 +70,17 @@ export function Head({
     {
       value: "screened" as const,
       label: t("segScreened"),
-      count: copied ? model.screenedOut.length : undefined,
+      count: copied ? model.screenedOut.length + (model.pendingCounts?.screened ?? 0) : undefined,
     },
     {
       value: "spam" as const,
       label: t("segSpam"),
-      count: junk === NONE ? (copied ? model.spam.length : undefined) : spamCount,
+      count:
+        junk === NONE
+          ? copied
+            ? model.spam.length + (model.pendingCounts?.spam ?? 0)
+            : undefined
+          : spamCount,
     },
   ].map((option) => (option.count ? { ...option, ariaLabel: `${option.label} ${option.count}` } : option));
   return (

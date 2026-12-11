@@ -60,8 +60,8 @@ export function demoHost(
       firstRunDoor: CANNOT.firstRunDoor,
       mailboxes: CANNOT.mailboxes,
       language: CANNOT.language,
-      // The demo asks no server: no hello, so no person on the wire.
-      searchBy: CANNOT.searchBy,
+      // The demo filters the mail already on the device.
+      searchBy: "people",
       products: CANNOT.products,
     },
     features: {

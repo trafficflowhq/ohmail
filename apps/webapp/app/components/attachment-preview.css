@@ -107,7 +107,7 @@ body.ap-lock { overflow: hidden; }
   display: inline-flex; align-items: center; justify-content: center;
   border: 1px solid var(--hair); border-radius:calc(var(--r-pill) * 999 / 99);
   background: var(--float); color: var(--ink2);
-  box-shadow: var(--lift-1, 0 1px 3px rgba(0,0,0,.08));
+  box-shadow: var(--lift-1);
   cursor: pointer; z-index: 2;
   transition: background .16s var(--swift), color .16s var(--swift), transform .16s var(--swift);
 }
@@ -120,14 +120,13 @@ body.ap-lock { overflow: hidden; }
   max-width: 100%; max-height: 100%;
   object-fit: contain;
   border-radius:calc(var(--r-ctl) * 6 / 8);
-  box-shadow: 0 2px 14px oklch(0 0 0 / .12);
+  box-shadow: var(--lift);
 }
 .ap-pdf { display: flex; justify-content: center; width: 100%; }
 .ap-canvas {
   max-width: 100%; height: auto;
-  background: #fff;
   border-radius:calc(var(--r-ctl) * 4 / 8);
-  box-shadow: 0 2px 16px oklch(0 0 0 / .18);
+  box-shadow: var(--lift);
 }
 .ap-text {
   width: 100%; max-width: 820px; max-height: 100%;

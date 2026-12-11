@@ -561,12 +561,12 @@
      decides on, and it is pressed); only then is its local part cut, and its domain is never cut or broken while the
      line can hold it. */
   :is(.oh-row-first, .oh-row-sender):has(> .oh-row-address[data-domain]) > .oh-row-who {
-    flex: 0 1000000 auto;
+    flex: 0 var(--oh-row-domain-name-shrink, 1000000) auto;
     min-width: 3em;
   }
 
   :is(.oh-row-first, .oh-row-sender) > .oh-row-address[data-domain] {
-    flex-shrink: 1;
+    flex-shrink: var(--oh-row-domain-address-shrink, 1);
   }
 
   .oh-row-first > .oh-row-who[data-domain] {

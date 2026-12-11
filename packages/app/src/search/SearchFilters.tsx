@@ -51,6 +51,7 @@ export function SearchFilters({
         <FacetMenu
           word={t("facetPlace")}
           title={t("facetPlace")}
+          selected={(name) => t("facetPlaceSelected", { name })}
           items={folder?.items ?? []}
           nameOf={nameOf}
           pick={model.pick}
@@ -92,12 +93,14 @@ function FacetMenu({
   title,
   items,
   nameOf,
+  selected,
   pick,
 }: {
   word: string;
   title: string;
   items: readonly SearchFacetItem[];
   nameOf: (it: SearchFacetItem) => string;
+  selected?: (name: string) => string;
   pick: SearchListModel["pick"];
 }) {
   const [openedWith, setOpenedWith] = useState<readonly string[] | null>(null);
@@ -107,7 +110,7 @@ function FacetMenu({
   if (set) {
     return (
       <Button kind="two" size="s" mark="x" pressed onPress={() => pick(set.pick)}>
-        {nameOf(set)}
+        {selected ? selected(nameOf(set)) : nameOf(set)}
       </Button>
     );
   }
@@ -133,7 +136,16 @@ function FacetMenu({
       >
         {word}
       </Button>
-      <Menu open={open} onClose={() => setOpenedWith(null)} anchor={opener} label={word} title={title}>
+      <Menu
+        open={open}
+        onClose={() => setOpenedWith(null)}
+        anchor={opener}
+        label={word}
+        title={title}
+        portal
+        anchored
+        fit="beside"
+      >
         {ordered.map((it) => (
           <MenuItem
             key={itemKey(it)}

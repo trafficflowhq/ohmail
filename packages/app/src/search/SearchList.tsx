@@ -345,7 +345,7 @@ export function SearchList({ route, plan }: PaneProps) {
             <SearchFilters
               model={model}
               beside={beside}
-              more={people ? <SearchRefine model={model} today={new Date()} /> : null}
+              more={people ? <SearchRefine model={model} /> : null}
             />
           </div>
         }

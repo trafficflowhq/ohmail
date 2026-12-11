@@ -21,7 +21,7 @@ import { calendarFileDay, calendarFileSeed, useNewEvent } from "@ohmail/app/read
 import { useText } from "@ohmail/app/text";
 import { Button } from "@ohmail/ui/base";
 import { InvitationCard } from "@ohmail/ui/calendar";
-import { useMemo, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { DistinctCalendarEvent } from "@ohmail/client-engine";
 import {
   formatIcsWhen, icsDateGlyph, icsKicker, icsPeople, icsRecurrence, icsWeekdayName,
@@ -147,12 +147,13 @@ export interface IcsEventCardProps {
   action?: ReactNode;
   compactTarget?: HTMLElement | null;
   fallbackTitle?: string;
+  status?: string;
 }
 
 /** The file door hands each distinct event once. One malformed card cannot take down the letter. */
 export function IcsEventCards({ events, reader }: {
   readonly events: readonly DistinctCalendarEvent[];
-  readonly reader?: { compactTarget: HTMLElement | null };
+  readonly reader?: { compactTarget: HTMLElement | null; demo?: boolean };
 }) {
   if (events.length === 0) return null;
   return (
@@ -160,7 +161,7 @@ export function IcsEventCards({ events, reader }: {
       {events.map(({ partId, event }, index) => (
         <ViewBoundary key={partId} fallback={null}>
           {reader
-            ? <ReaderFileEvent event={event} target={index === 0 ? reader.compactTarget : null} />
+            ? <ReaderFileEvent event={event} target={index === 0 ? reader.compactTarget : null} demo={reader.demo} />
             : <IcsEventCard event={event} />}
         </ViewBoundary>
       ))}
@@ -168,7 +169,7 @@ export function IcsEventCards({ events, reader }: {
   );
 }
 
-function ReaderFileEvent({ event, target }: { event: IcsEventPreview; target: HTMLElement | null }) {
+function ReaderFileEvent({ event, target, demo }: { event: IcsEventPreview; target: HTMLElement | null; demo?: boolean }) {
   const create = useNewEvent(calendarFileSeed(event), true);
   const text = useText("readerInvitation");
   const calendarText = useText("calendar");
@@ -176,10 +177,34 @@ function ReaderFileEvent({ event, target }: { event: IcsEventPreview; target: HT
   const action = plain && create ? (
     <Button kind="two" size="s" onPress={() => create(calendarFileDay(event.start))}>{text("add")}</Button>
   ) : undefined;
-  return <IcsEventCard event={event} action={action} compactTarget={target} fallbackTitle={calendarText("file.untitled")} />;
+  const status = demo && event.method === "REQUEST" && !event.cancelled ? text("demoAnswer") : undefined;
+  return <IcsEventCard event={event} action={action} compactTarget={target} fallbackTitle={calendarText("file.untitled")} status={status} />;
 }
 
-export function IcsEventCard({ event, action, compactTarget, fallbackTitle }: IcsEventCardProps) {
+function InvitationStatus({ children }: { children: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const status = ref.current;
+    const card = status?.closest(".ics-card");
+    const scroll = status?.closest<HTMLElement>("[data-reading-scroll]");
+    const win = status?.ownerDocument.defaultView;
+    if (!status || !card || !scroll || !win) return;
+    // On opening, reveal a clipped line when the card starts in view and fits in the scrollport.
+    const frame = win.requestAnimationFrame(() => {
+      if (status.ownerDocument.documentElement.dataset.device !== "phone") return;
+      const viewport = scroll.getBoundingClientRect();
+      const top = card.getBoundingClientRect().top;
+      const bottom = status.getBoundingClientRect().bottom;
+      if (top >= viewport.top && top < viewport.bottom && bottom > viewport.bottom && bottom - top < scroll.clientHeight) {
+        scroll.scrollTop += Math.ceil(bottom - viewport.bottom);
+      }
+    });
+    return () => win.cancelAnimationFrame(frame);
+  }, [children]);
+  return <p className="ics-meta" ref={ref}>{children}</p>;
+}
+
+export function IcsEventCard({ event, action, compactTarget, fallbackTitle, status }: IcsEventCardProps) {
   const k = icsKicker(event);
   const glyph = icsDateGlyph(event.start, formatOpts());
   const when = formatWhen(event.start, event.end);
@@ -237,6 +262,7 @@ export function IcsEventCard({ event, action, compactTarget, fallbackTitle }: Ic
             {people}
           </div>
         ) : null}
+        {status ? <InvitationStatus>{status}</InvitationStatus> : null}
         {action}
       </div>
     </section>

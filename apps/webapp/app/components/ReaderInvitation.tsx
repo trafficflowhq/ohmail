@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState } from "react";
 import { InvitationLetterCard, type InvitationLetterProps, type ReaderInvitationProps } from "@ohmail/app/reader";
 import type { DistinctCalendarEvent } from "@ohmail/client-engine";
+import { useDemoMode } from "@ohmail/app-logic/engine";
 import { useDoors } from "@ohmail/app-logic/reader/doors";
 import type { CalendarTime, InvitationAnswerBody, InvitationAnswerResult, MessageInvitationDTO } from "@ohmail/wire";
 import type { IcsEventPreview, IcsTime } from "@trafficflow/core/ics";
@@ -76,6 +77,7 @@ function detailsOf(
 /** The Reader's file strip already holds this letter's list on the same scoped door. */
 export function ReaderInvitation({ messageId, message, invitationWithoutEvent, text, html, full, topSlot }: ReaderInvitationProps) {
   const { files } = useDoors();
+  const demo = useDemoMode();
   const { host } = useFrame();
   const events = files?.eventsOf(messageId) ?? [];
   const invitation = message?.invitation;
@@ -99,7 +101,7 @@ export function ReaderInvitation({ messageId, message, invitationWithoutEvent, t
         }}
         reply={reply}
       />}
-      <IcsEventCards reader={{ compactTarget: activeInvitation ? null : compactTarget }} events={action ? events.filter((row) => row !== action) : events} />
+      <IcsEventCards reader={{ compactTarget: activeInvitation ? null : compactTarget, demo }} events={action ? events.filter((row) => row !== action) : events} />
     </>
   );
 }

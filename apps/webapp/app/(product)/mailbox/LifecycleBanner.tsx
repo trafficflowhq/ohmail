@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@ohmail/ui/base";
 import { useTranslations } from "next-intl";
 import type { AccountLifecycle } from "../../api-client";
 import { dayStamp } from "../../shell/format";
@@ -82,7 +83,7 @@ export function LifecycleBanner() {
         <p className="acct-note-line">
           {t("caughtUp", { date: dayStamp(notice.since) })}
         </p>
-        <button type="button" className="acct-later" onClick={putAway}>{t("dismiss")}</button>
+        <Button kind="quiet" size="s" onPress={putAway}>{t("dismiss")}</Button>
       </div>
     );
   }
@@ -97,12 +98,12 @@ export function LifecycleBanner() {
             ? t("paymentFailed", { date })
             : t("trialEnds", { date })}
       </span>
-      <button type="button" className="acct-do" disabled={busy} onClick={() => { void toManage(); }}>
+      <Button kind="ink" size="s" disabled={busy} onPress={() => { void toManage(); }}>
         {notice.kind === "pastDue" ? t("fixPayment") : t("subscribe")}
-      </button>
+      </Button>
       {/* The way out is always there. A strip a person cannot put away is a strip that has to be
           right about how often it appears; this one is right about that AND can be put away. */}
-      <button type="button" className="acct-later" onClick={putAway}>{t("later")}</button>
+      <Button kind="quiet" size="s" onPress={putAway}>{t("later")}</Button>
       {mintRefusal !== null ? (
         <span role="alert">{tLock(mintRefusal === "unverified" ? "mintUnverified" : "mintFailed")}</span>
       ) : null}
