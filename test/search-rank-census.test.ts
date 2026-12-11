@@ -107,21 +107,22 @@ describe("the search ranking rule is shared, not copied", () => {
         const st = statSync(join(ROOT, child));
         if (st.isDirectory()) walk(child);
         else if (/\.(ts|tsx)$/.test(entry) && !/\.test\.tsx?$/.test(entry)) {
-          if (/\bengine\.search\(/.test(readFileSync(join(ROOT, child), "utf8"))) callers.push(child);
+          if (/\bengine\s*\.search\(/.test(readFileSync(join(ROOT, child), "utf8"))) callers.push(child);
         }
       }
     };
     for (const root of ["apps", "packages", "scripts"]) walk(root);
-    expect(callers.sort()).toEqual([ "packages/app-logic/src/search/local-pass.ts"]);
-    /* AND NEITHER RE-ORDERS WHAT IT WAS GIVEN. The engine's answer is already ranked; a caller
-       that sorted it would be the third ordering this file exists to prevent, and it would be
-       invisible to the arm above. Asked over the call's own function body, not the whole file:
-       both modules are large and sort other things for other reasons. */
+    expect(callers.sort()).toEqual([
+      "packages/app-logic/src/lists/quick-elsewhere.ts",
+      "packages/app-logic/src/search/local-pass.ts",
+    ]);
+    // Check the caller's own function. Quick find asks the engine for newest-first results and
+    // merges them with the store's newest-first results separately.
     for (const caller of callers) {
-      const src = readFileSync(join(ROOT, caller), "utf8");
-      const at = src.indexOf("engine.search(");
-      const body = src.slice(at, at + 600);
-      expect(/\.sort\(|\.reverse\(/.test(body), `${caller} re-orders the engine's answer`).toBe(false);
+      const src = read(caller);
+      const at = src.search(/\bengine\s*\.search\(/);
+      const body = src.slice(at).split(/^}/m, 1)[0]!;
+      expect(/\.\s*(?:sort|reverse|toSorted|toReversed)\s*\(/.test(body), `${caller} re-orders the engine's answer`).toBe(false);
     }
   });
 
