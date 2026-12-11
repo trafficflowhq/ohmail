@@ -331,8 +331,7 @@ function faultClassOf(err: unknown): string {
  * ceiling exactly when it bites, turning a fast refusal into a slow one — so the bound lives
  * here, where the response budget lives, and no port implementation can exceed it.
  *
- * The write is abandoned rather than cancelled: it may land, or be frozen on a serverless host.
- * Best-effort by contract, and the platform poller stays truthful when this arm cannot write.
+ * The response stops waiting here. The host can keep recording a fault after it answers.
  */
 export const API_FAULT_RECORD_BUDGET_MS = 1_000;
 
@@ -394,11 +393,7 @@ export const withErrorEnvelope: Middleware = (next, route) => async (req, deps, 
       log.warn("request_db_busy", {
         method: req.method, route: route.pattern, status: 503, code: "db_busy",
       });
-      // COUNTED, even though the connection is what just refused us. The write goes through a
-      // fresh acquire and will often be refused too — that is honest, not a defect: a refusal
-      // this rule never sees is one the pool was too saturated to record, and the platform
-      // poller's own 5xx count is the arm that stays truthful there. Recording the ones that DO
-      // land is what turns "the pooler is busy" from a log line into `pooler_refusals`.
+      // The hosted recorder can retry these faults when the pool recovers, within its own budget.
       await countFault(deps, route, req, 503, err);
       return dbBusyResponse(req, {
         routeIsIdempotent: route.options?.idempotent === true,

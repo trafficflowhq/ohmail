@@ -337,6 +337,33 @@ describe.skipIf(!PG_UP)("the offer on a large account", () => {
     }
   });
 
+  it("returns a resumable offer by its deadline even while a database lock is held", async () => {
+    const pooled = makePooledDb(PG_TEST_URL);
+    const first = await unscreenedSummary(pooled as never, accountId, NOW, undefined, undefined, { budgetMs: 20_000 });
+    expect(first.total).toBe(STRANGER_LETTERS);
+
+    const lock = await client.reserve();
+    await lock`begin`;
+    await lock`lock table list_addresses in access exclusive mode`;
+    let summary: UnscreenedSummary | undefined;
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    const read = unscreenedSummary(pooled as never, accountId, NOW, undefined, undefined, { budgetMs: 300 });
+    try {
+      const stillWaiting = new Promise<undefined>((resolve) => { watchdog = setTimeout(resolve, 1_500); });
+      summary = await Promise.race([read, stillWaiting]);
+      expect(summary).toMatchObject({ complete: false, total: 0, next: expect.any(String) });
+    } finally {
+      clearTimeout(watchdog);
+      await lock`rollback`;
+      lock.release();
+      await read;
+    }
+    const resumed = await unscreenedSummary(pooled as never, accountId, NOW, undefined, undefined, {
+      after: summary?.next, budgetMs: 20_000,
+    });
+    expect(resumed).toEqual(first);
+  }, 60_000);
+
   it("four reads at once leave connections for every other route", async () => {
     // The hosted handle, four connections, named so this file can count its own backends.
     const name = `walk-pool-${randomUUID().slice(0, 8)}`;

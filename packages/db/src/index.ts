@@ -122,7 +122,7 @@ export {
   AccountErasedError, MailboxErasedError, type FenceScope,
 } from "./erasure-fence.js";
 // The pooled handle's one-flight read transaction, asked by the search's session (`read-flight.ts`).
-export { readFlightOf } from "./read-flight.js";
+export { readFlightOf, ReadDeadlineError } from "./read-flight.js";
 // The account's binding on a handle: the two types and the one function that mints them (`bound.ts`).
 export {
   bindDb, doorKeyDb, isCredentialKey, rebindTx, carryBinding, bindingOf, poolKeyOf, assertBinding, refuseBound, onServerPool,

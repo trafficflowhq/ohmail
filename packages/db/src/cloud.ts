@@ -264,7 +264,7 @@ export {
 /* The API's own 5xx record (cloud 0033). CLOUD-ONLY — `index.ts` does not carry it, because the
  * table does not exist in a local install and the recorder reaches it through a port. */
 export {
-  recordApiFault, entitlementsFaultRow, apiFaultWindow, poolerRefusalsInWindow,
+  recordApiFault, recordApiFaultBatch, entitlementsFaultRow, apiFaultWindow, poolerRefusalsInWindow,
   pruneApiFaults, faultClassOf, entitlementsFaultRecorder,
   API_FAULT_RETENTION_MS, POOLER_REFUSAL_ERROR_CLASS, POOLER_REFUSAL_ERROR_CLASSES, OUTLIVED_REQUEST_ERROR_CLASS,
   ENTITLEMENTS_FAULT_GRAIN, ENTITLEMENTS_FAULT_ROUTE_PREFIX,

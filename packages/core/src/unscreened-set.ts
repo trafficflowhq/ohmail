@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, sql, type SQL } from "drizzle-orm";
 import {
   accountOfMessage, accountSettings, approvals, auditAction, auditLog, cutlineInstant, drafts, folderState, mailboxes,
-  messageBodies, messageStates, messageTags, messages, readOwnAddresses, recordChanges,
+  messageBodies, messageStates, messageTags, messages, ReadDeadlineError, readOwnAddresses, recordChanges,
   weAnsweredThisSenderWhere, type LedgerTx, type Tx,
 } from "@trafficflow/db";
 import { carryDialect, dialect } from "@trafficflow/db/dialect";
@@ -268,11 +268,11 @@ export async function unscreenedWalk(
   const take = async (rows: readonly PageRow[]): Promise<"full" | "spent" | null> => {
     for (const { letter: row, at } of rows) {
       if (spent()) return "spent";
-      last = row.messageId;
-      stood = at;
       const holds = await gateHoldsSender(row, {
         rules, known, own: ownSet, cutoff: opts.scope.cutoff, ask: knowledge, accountId,
       });
+      last = row.messageId;
+      stood = at;
       await checked();
       if (!holds) continue;
       matched++;
@@ -314,26 +314,31 @@ export async function unscreenedWalk(
   let pages = 0;
   let senderPages = 0;
   const maxSenderPages = opts.maxSenderPages ?? MAX_SENDER_PAGES;
-  for (;;) {
-    if (spent() || senderPages >= maxSenderPages) return answer(false, stood);
-    const listed = opts.senders ?? await selectSenders(t, accountId, stood);
-    senderPages++;
-    if (opts.turn) await opts.turn();
-    const open = listed.filter((s) => !senderIsDecided(s.toLowerCase(), rules, known, ownSet));
-    while (open.length > 0) {
-      if (pages >= maxPages || spent()) return answer(false, stood);
-      const read = await selectCandidates(t, { ...page, senders: open, from: stood });
-      pages++;
+  try {
+    for (;;) {
+      if (spent() || senderPages >= maxSenderPages) return answer(false, stood);
+      const listed = opts.senders ?? await selectSenders(t, accountId, stood);
+      senderPages++;
       if (opts.turn) await opts.turn();
-      const stop = await take(read.rows);
-      // `stopAt` members: the set is full, and there is nothing to go on to.
-      if (stop === "full") return answer(false, null);
-      if (stop === "spent") return answer(false, stood);
-      if (read.end === null) break;
-      stood = read.end;
+      const open = listed.filter((s) => !senderIsDecided(s.toLowerCase(), rules, known, ownSet));
+      while (open.length > 0) {
+        if (pages >= maxPages || spent()) return answer(false, stood);
+        const read = await selectCandidates(t, { ...page, senders: open, from: stood });
+        pages++;
+        if (opts.turn) await opts.turn();
+        const stop = await take(read.rows);
+        // `stopAt` members: the set is full, and there is nothing to go on to.
+        if (stop === "full") return answer(false, null);
+        if (stop === "spent") return answer(false, stood);
+        if (read.end === null) break;
+        stood = read.end;
+      }
+      if (opts.senders !== undefined || listed.length < SENDER_PAGE) return answer(true, null);
+      stood = { sender: listed[listed.length - 1]!, id: LAST_ID };
     }
-    if (opts.senders !== undefined || listed.length < SENDER_PAGE) return answer(true, null);
-    stood = { sender: listed[listed.length - 1]!, id: LAST_ID };
+  } catch (err) {
+    if (err instanceof ReadDeadlineError) return answer(false, stood);
+    throw err;
   }
 }
 

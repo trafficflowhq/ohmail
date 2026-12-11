@@ -166,17 +166,25 @@ export function faultClassOf(err: unknown): string {
   return (err as object).constructor?.name ?? "Object";
 }
 
-/** One row. Throws only what the caller's own catch handles — the port swallows. */
+const faultValues = (input: ApiFaultInput) => ({
+  at: input.at,
+  route: clamp(input.route, LIMITS.route),
+  method: clamp(input.method, LIMITS.method),
+  status: input.status,
+  errorClass: clamp(input.errorClass, LIMITS.errorClass),
+  requestId: input.requestId === null ? null : clamp(input.requestId, LIMITS.requestId),
+  arm: input.arm,
+});
+
+/** One row. Throws only what the caller's own catch handles. */
 export async function recordApiFault(db: Tx, input: ApiFaultInput): Promise<void> {
-  await db.insert(apiFaults).values({
-    at: input.at,
-    route: clamp(input.route, LIMITS.route),
-    method: clamp(input.method, LIMITS.method),
-    status: input.status,
-    errorClass: clamp(input.errorClass, LIMITS.errorClass),
-    requestId: input.requestId === null ? null : clamp(input.requestId, LIMITS.requestId),
-    arm: input.arm,
-  });
+  await db.insert(apiFaults).values(faultValues(input));
+}
+
+/** Retrying a batch after a lost reply keeps one row per fault. */
+export async function recordApiFaultBatch(db: Tx, inputs: readonly (ApiFaultInput & { id: string })[]): Promise<void> {
+  await db.insert(apiFaults).values(inputs.map((input) => ({ ...faultValues(input), id: input.id })))
+    .onConflictDoNothing();
 }
 
 export interface ApiFaultRouteCount {
