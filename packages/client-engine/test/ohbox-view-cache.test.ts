@@ -2,6 +2,7 @@ import type { EngineMessage, Folder } from "@ohmail/wire";
 import { describe, expect, it } from "vitest";
 import {
   MemoryMirrorStore,
+  ohboxRows,
   ohboxView,
   type EntityReader,
   type SyncChange,
@@ -91,5 +92,20 @@ describe("ohboxView version memo", () => {
     expect(after.newForYou.map((m) => m.id)).toEqual(["e", "a"]);
     // …and the stale copy was not mutated in place (a caller may still hold it).
     expect(before.newForYou.map((m) => m.id)).toEqual(["a"]);
+  });
+});
+
+describe("ohboxRows memo", () => {
+  /* Every open writes the letter's text (its loading marker, the answer, the cache trim), and no row reads a text:
+     folding the whole Ohbox again for each was the open's own cost before its letter could be drawn. */
+  it("a letter's text arriving keeps the rows; a letter arriving folds them again", async () => {
+    const store = await mirrorOf(pile);
+    const before = ohboxRows(store);
+    await store.putLocal("message_body", "a", { text: "The letter's text." });
+    expect(ohboxRows(store), "a text arrived and the rows were folded again").toBe(before);
+    await store.applyChanges([change(msg({ ...pile[1]!, id: "e", unread: true }))]);
+    const after = ohboxRows(store);
+    expect(after).not.toBe(before);
+    expect(Object.values(after).flat().some((row) => row.members.some((m) => m.id === "e"))).toBe(true);
   });
 });

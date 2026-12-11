@@ -6,6 +6,7 @@
 import { NONE, type None } from "../host/contract.js";
 import type { ReaderEntry } from "../host/features.js";
 import type { ColumnsProps, PaneProps, PlaceEntry } from "./contract.js";
+import { DeferredReading } from "./deferred-reading.js";
 import { boundaryAt, PlaceBoundary } from "./place-boundary.js";
 
 /** The reading column stands over the list while a letter is open, or always where the place holds it. */
@@ -35,9 +36,7 @@ export function panesOf(
       above: null,
     };
   const Reading = panes.Reading;
-  /* A place that holds its reading column gives it the keys whatever is open. */
   const holds = panes.holds === "always";
-  const readingKeys = holds || pane.route.open !== null;
   return {
     list: (
       <PlaceBoundary key={entry.body} at={at} place={entry.id}>
@@ -47,11 +46,11 @@ export function panesOf(
     /* A place that names the reader gets the shell's reading column; with none handed, the column stays empty. */
     reading: !reading ? null : Reading !== "reader" ? (
       <PlaceBoundary at={at} place={entry.id}>
-        <Reading {...pane} keysHere={readingKeys} />
+        <DeferredReading pane={pane} holds={holds} Reading={Reading} />
       </PlaceBoundary>
     ) : reader === NONE ? null : (
       <PlaceBoundary at={at} place={entry.id}>
-        <reader.Reading {...pane} keysHere={readingKeys} />
+        <DeferredReading pane={pane} holds={holds} Reading={reader.Reading} />
       </PlaceBoundary>
     ),
     wide: null,

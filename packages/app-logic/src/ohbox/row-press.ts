@@ -4,6 +4,7 @@ import type { OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
 import type { DragSource, RailDropTarget } from "../lists/drag-source.js";
 import type { OhboxGroups } from "./groups.js";
 import type { PickSet, PickVerbs } from "./picks.js";
+import type { StagedCursor } from "./staged-cursor.js";
 import type { OhboxListInput, OhboxListModel } from "./types.js";
 
 /** What a drag reads: the rows, the picks, and the verbs a drop runs. */
@@ -84,6 +85,8 @@ export interface PressParts {
   open: (m: EngineMessage, wholeThread?: true) => void;
   selectByUser: (id: string, extend?: boolean, wholeThread?: true) => void;
   enter: (m: EngineMessage) => void;
+  /** The cursor shown ahead of the selection, where the host stages one. */
+  staged?: StagedCursor;
 }
 
 export function ohboxPressRow({
@@ -94,6 +97,7 @@ export function ohboxPressRow({
   open,
   selectByUser,
   enter,
+  staged,
 }: PressParts): OhboxListModel["pressRow"] {
   /** A press on a row, singleton or folded: the open target answers, row MEMBERSHIP says whether it is the open one. */
   const pressRow: OhboxListModel["pressRow"] = (g, keyboard) => {
@@ -103,11 +107,19 @@ export function ohboxPressRow({
       // The same contract as the singleton row above — and a folded row toggles all of
       // its members, which is what `togglePick` does with a row id.
       togglePick(target.id);
-    } else if (input.columnHidden() || (selected != null && g.members.some((m) => m.id === selected.id))) {
+    } else if (
+      input.columnHidden() ||
+      (staged?.read() == null && selected != null && g.members.some((m) => m.id === selected.id))
+    ) {
       open(target, wholeThread);
     } else {
-      selectByUser(target.id, false, wholeThread);
-      enter(target);
+      /* A press on another row: the row is the cursor's at once, and its letter follows once that is painted. */
+      const select = () => {
+        selectByUser(target.id, false, wholeThread);
+        enter(target);
+      };
+      if (staged && !keyboard) staged.stage(target.id, select);
+      else select();
     }
   };
   return pressRow;

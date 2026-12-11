@@ -3,16 +3,29 @@ import { useLayoutEffect } from "react";
 import { Report } from "@ohmail/ui/base";
 import type { ReportSlotApi, SlotReport } from "./report-slot.js";
 
-/** Give the compact frame the report stack's height in CSS pixels. */
+/**
+ * Give the compact frame the report stack's height in CSS pixels while a report there acts, and none otherwise. The
+ * value is written only when it changes: a report drawn anew at the same height restyles nothing below the frame.
+ */
 export function measureReport(node: HTMLDivElement | null) {
   const frame = node?.parentElement;
   if (!node || !frame) return;
-  const measure = () => frame.style.setProperty("--fr-report-height", `${node.offsetHeight}px`);
+  let room: string | null = null;
+  const measure = () => {
+    const now = node.querySelector("[data-report-action]") ? `${node.offsetHeight}px` : null;
+    if (now === room) return;
+    room = now;
+    if (now === null) frame.style.removeProperty("--fr-report-height");
+    else frame.style.setProperty("--fr-report-height", now);
+  };
   measure();
-  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-  observer?.observe(node);
+  const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+  resized?.observe(node);
+  const drawn = typeof MutationObserver === "undefined" ? null : new MutationObserver(measure);
+  drawn?.observe(node, { childList: true, subtree: true, attributeFilter: ["data-report-action"] });
   return () => {
-    observer?.disconnect();
+    resized?.disconnect();
+    drawn?.disconnect();
     frame.style.removeProperty("--fr-report-height");
   };
 }

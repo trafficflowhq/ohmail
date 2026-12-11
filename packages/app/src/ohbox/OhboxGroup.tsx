@@ -6,7 +6,7 @@ import { useLandingRowKey } from "@ohmail/app-logic/writing/writing-of";
  * says comes from the model (who waits, whether it is open, Done) and from the shell's words (names, times, tags).
  */
 import { useMessageWindow } from "../frame/windows.js";
-import { useContext, useState } from "react";
+import { useCallback, useContext, useState, useSyncExternalStore } from "react";
 import { readThreadOrder } from "../reader/thread-order.js";
 import { readMailboxChip } from "./mailbox-chip.js";
 import { Contact } from "../reader/contact/Screening.js";
@@ -273,7 +273,7 @@ function OhboxRowItem({
   const stamp = rowStamp(w.stamp, face);
   const tag = w.tag(row.openTarget);
   const picked = model.pickState(row.members.every((m) => model.picked.has(m.id)));
-  const open = model.rowOpen(row);
+  const open = useStagedOpen(model, row) ?? model.rowOpen(row);
   const windows = useMessageWindow(row.openTarget.id);
   const routes = useRowRoutes("ohbox")(
     sent === null && !model.picked.size ? row.openTarget : null,
@@ -347,6 +347,19 @@ function OhboxRowItem({
       }}
     />
   );
+}
+
+/**
+ * The row is the cursor's ahead of the selection (a press or a step its letter has not followed yet), or it is not:
+ * null while no cursor is staged. Only the rows whose answer turns are drawn again.
+ */
+function useStagedOpen(model: OhboxListModel, row: OhboxRow): boolean | null {
+  const staged = model.staged;
+  const read = useCallback((): boolean | null => {
+    const id = staged.read();
+    return id === null ? null : row.openTarget.id === id || row.members.some((m) => m.id === id);
+  }, [staged, row]);
+  return useSyncExternalStore(staged.subscribe, read, read);
 }
 
 function rowContact(who: RowWho, open: OhboxRowItemProps["onContact"], label: (name: string) => string) {

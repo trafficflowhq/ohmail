@@ -23,8 +23,9 @@ import { useReplyDoneRead, useSlide } from "./slide.js";
 import type { OhboxListInput, OhboxListModel } from "./types.js";
 import { useQuickLetters, useQuickRows } from "../lists/quick-find.js";
 import { useSuspended, useUndoAnswer } from "./undo.js";
+import { useStagedCursor } from "./staged-cursor.js";
 import { useDepartures, useEnter, useVisit } from "./visit.js";
-import { ohboxZone, walkOrder, walkSteps } from "./walk.js";
+import { ohboxZone, useWalkOrder, walkSteps } from "./walk.js";
 import { useOhboxWindow, useRevealSelection } from "./window.js";
 
 export type {
@@ -67,7 +68,9 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
   const held = useHold(input, all);
   const undo = useSuspended(input, held);
   const landing = useAfterVerbLanding(input, all, navRows, undo.suspend, held.setLandedOn);
+  const staged = useStagedCursor(input.cursorStaging);
   useRevealSelection({
+    staged,
     input,
     ...view.model,
     rowIndexOf,
@@ -86,11 +89,8 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
   useSlide(placement);
   useReplyDoneRead(input.replyDone, placement.newOrder, held.allRef, held.markSeenRef);
 
-  const { order, at } = useMemo(
-    () => walkOrder(navRows, rowIndexOf, selected),
-    [navRows, rowIndexOf, selected],
-  );
-  const steps = walkSteps({ order, at, t, selectByUser, setLandedOn: held.setLandedOn });
+  const { order, at } = useWalkOrder(navRows, rowIndexOf, selected);
+  const steps = walkSteps({ order, at, t, selectByUser, setLandedOn: held.setLandedOn, staged, rowIndexOf });
   const { anchor, pickRangeTo } = pickSet;
   const extendPick = useExtendPick({ order, at, selectedId, anchor, selectByUser, pickRangeTo });
   const keys = ohboxKeys({
@@ -107,7 +107,6 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
     extendPick,
     onAddTag: input.onAddTag,
   });
-  /** The reading column's scroller — the thread-read rule observes it. */
   const readColRef = input.readColRef;
   const zone = ohboxZone({ ...steps, selected, engage: visit.engage, open, unreadHold, readColRef });
   const pointer = useOhboxPointer(input, pickSet);
@@ -125,7 +124,7 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
 
   const groupSendersOf = (g: OhboxRowGroup): string => groupSenders(g, senderName);
   const drag = ohboxDrag(input, placement.byId, groups, pickSet, pickVerbs, groupSendersOf);
-  const pressRow = ohboxPressRow({ input, ...pickSet, selected, open, selectByUser, enter });
+  const pressRow = ohboxPressRow({ input, ...pickSet, selected, open, selectByUser, enter, staged });
   const verbs = ohboxRowVerbs(input, { selected, ...pickSet, ...pickVerbs, ...marks, ...reading, ...steps });
   const groupPeopleOf = useGroupPeople(input.conversationOf);
   const { picked, pickPanel, setPickPanel, clearPicked, togglePick } = pickSet;
@@ -138,6 +137,7 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
     ...steps,
     ...verbs,
     selected,
+    staged,
     settling: placement.settling,
     picked,
     pickPanel,

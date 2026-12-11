@@ -421,7 +421,7 @@ export {
 } from "./stamp.js";
 
 // Selectors.
-export { awaitsReplyCopy, continuedReply } from "./reply-reader.js";
+export { awaitsAnyReplyCopy, awaitsReplyCopy, continuedReply } from "./reply-reader.js";
 export {
   bodyOf,
   isOwnSent,

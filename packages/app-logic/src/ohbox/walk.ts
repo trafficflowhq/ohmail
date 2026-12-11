@@ -1,9 +1,11 @@
 /** The walk j/k and the arrows share, and the zone model's three parts (rail ← list → open message). */
 import type { EngineMessage } from "@ohmail/wire";
-import type { RefObject } from "react";
+import { useMemo, type RefObject } from "react";
 import type { OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
+import { useBodiesAhead } from "../lists/bodies-ahead.js";
 import type { UnreadHold } from "../reading/reader-seen.js";
 import type { Translator } from "../text/translator.js";
+import type { StagedCursor, Step } from "./staged-cursor.js";
 import type { OhboxListModel, OhboxStep } from "./types.js";
 
 /** Where the cursor stands in the walk, and the walk's stops. */
@@ -31,11 +33,25 @@ export function walkOrder(
   return { order, at };
 }
 
+/** The walk's order and place, and the letters beside its cursor read ahead (`bodies-ahead.ts`). */
+export function useWalkOrder(
+  navRows: OhboxRowGroup[],
+  rowIndexOf: (id: string | null) => number,
+  selected: EngineMessage | null,
+): WalkOrder {
+  const walk = useMemo(() => walkOrder(navRows, rowIndexOf, selected), [navRows, rowIndexOf, selected]);
+  useBodiesAhead(walk.order, walk.at < 0 ? null : (walk.order[walk.at] ?? null));
+  return walk;
+}
+
 /** What a walk step does: the cursor moved by the person, landed on until rested on. */
 export interface WalkParts extends WalkOrder {
   t: Translator;
   selectByUser: (id: string) => void;
   setLandedOn: (id: string | null) => void;
+  /** The cursor shown ahead of the selection: a step walks on from it, and lands there first. */
+  staged?: StagedCursor;
+  rowIndexOf?: (id: string | null) => number;
 }
 
 export function walkSteps({
@@ -44,10 +60,21 @@ export function walkSteps({
   t,
   selectByUser,
   setLandedOn,
+  staged,
+  rowIndexOf,
 }: WalkParts): Pick<OhboxListModel, "stepUp" | "stepDown"> {
-  const landByKey = (id: string): void => {
+  const land = (id: string): void => {
     selectByUser(id);
     setLandedOn(id);
+  };
+  const landByKey = (id: string, step: Step): void => {
+    if (staged) staged.stage(id, () => land(id), step);
+    else land(id);
+  };
+  /* Where the cursor shows now: a step staged ahead of the selection is walked on from. */
+  const here = (): number => {
+    const ahead = staged?.read() ?? null;
+    return ahead === null || !rowIndexOf ? at : rowIndexOf(ahead);
   };
   /**
    * ONE WALK, FOUR KEYCAPS. ↓/↑ are `j`/`k` — same steps, same entry moves, same
@@ -61,15 +88,17 @@ export function walkSteps({
     // non-empty list, so the step comes in at the top. See `stepUp` for the other half.
     disabled: at >= order.length - 1,
     run: () => {
-      if (at < order.length - 1) landByKey(order[at + 1]!);
+      const from = here();
+      if (from < order.length - 1) landByKey(order[from + 1]!, 1);
     },
     label: t("keyNext"),
   };
   const stepUp = {
     disabled: order.length === 0 || at === 0,
     run: () => {
-      if (at < 0) landByKey(order[order.length - 1]!);
-      else if (at > 0) landByKey(order[at - 1]!);
+      const from = here();
+      if (from < 0) landByKey(order[order.length - 1]!, -1);
+      else if (from > 0) landByKey(order[from - 1]!, -1);
     },
     label: t("keyPrev"),
   };

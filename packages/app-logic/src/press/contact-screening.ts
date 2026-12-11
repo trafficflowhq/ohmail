@@ -7,6 +7,7 @@ import {
   pressForecast,
   rulesInPlay,
   senderKey,
+  type ConsentPartition,
   type OhmailEngine,
   type MutationResult,
 } from "@ohmail/client-engine";
@@ -37,6 +38,11 @@ interface ContactRead {
   consent: ShellConsentFacts | null;
   firstImports?: FirstImports;
   demo: boolean;
+  /**
+   * The places the frame's lists are drawn with (`usePartition`), where a reader only shows the sender's place:
+   * a second whole-mirror partition on every opened letter was what kept the reader from painting.
+   */
+  places?: ConsentPartition["placeOf"];
 }
 
 function readContact(input: ContactRead) {
@@ -51,7 +57,7 @@ function readContact(input: ContactRead) {
   const now = new Date();
   const options =
     consent && !demo ? shellConsentOptions(consent, now, ownAddresses, firstImports) : { now, ownAddresses };
-  const places = consent && !demo ? consentPartition(reader, options).placeOf : undefined;
+  const places = consent && !demo ? (input.places ?? consentPartition(reader, options).placeOf) : undefined;
   const rules = press.routing.planOver.current?.(reader);
   const sender = senderScreening(reader, seedId, address, places, rules, { mailbox: "rule-covered" });
   return sender

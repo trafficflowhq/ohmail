@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import {
   ActionPanel,
@@ -27,6 +27,22 @@ const verbs: PanelVerb[] = [
 ];
 
 describe("ActionPanel", () => {
+  it("fits its verbs once, not again at each render that hands the same verbs anew", () => {
+    /* Each fit lays the page out to read the bar's width: at every render of a long conversation's column that was a
+       whole layout of every letter in it, before the step of the cursor could be painted. */
+    const widths = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(() => 0);
+    const panel = () => (
+      <ActionPanel label="Actions" items={verbs.map((verb) => ({ ...verb, onPress: () => {} }))} />
+    );
+    const { rerender } = render(panel());
+    const first = widths.mock.calls.length;
+    expect(first, "the bar was never measured").toBeGreaterThan(0);
+    rerender(panel());
+    rerender(panel());
+    expect(widths.mock.calls.length, "fitted again with nothing of it changed").toBe(first);
+    widths.mockRestore();
+  });
+
   it("is a named toolbar of buttons; a toggle says whether it holds, and a verb that is off does not run", () => {
     const [onReply, onPark] = [vi.fn(), vi.fn()];
     render(
@@ -167,19 +183,35 @@ describe("ActionPanel", () => {
       });
       /* Room for the note on one line once both verbs stand as their signs: it keeps its line. */
       fits(280);
+      /* A change of room reaches the panel as the browser tells it: its resize observer. */
+      const resized: Array<() => void> = [];
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          constructor(fit: () => void) {
+            resized.push(fit);
+          }
+          observe() {}
+          disconnect() {}
+        },
+      );
+      const roomChanged = () => act(() => resized.forEach((fit) => fit()));
       const { rerender } = render(<ActionPanel label="Actions" items={items} />);
       expect(shown()).toEqual(["Reply*", "Forward*"]);
       expect(screen.getByText(note).dataset.fold).toBeUndefined();
       /* Less than that: the verbs have given all they can, and the note folds. It is never taken away. */
       fits(200);
       rerender(<ActionPanel label="Actions" items={[...items]} />);
+      roomChanged();
       expect(shown()).toEqual(["Reply*", "Forward*"]);
       expect([screen.getByText(note).hidden, screen.getByText(note).dataset.fold]).toEqual([false, ""]);
       /* With room again it stands on one line, and the verbs have their words. */
       fits(2000);
       rerender(<ActionPanel label="Actions" items={[...items]} />);
+      roomChanged();
       expect(shown()).toEqual(["Reply", "Forward"]);
       expect(screen.getByText(note).dataset.fold).toBeUndefined();
+      vi.unstubAllGlobals();
     });
   });
 });
@@ -197,6 +229,32 @@ const head: MessageHeadProps = {
 };
 
 describe("MessageHead", () => {
+  it("measures its folded recipients once, not again at each render that hands the same people anew", () => {
+    /* A conversation draws a head a letter and draws them all again at every step of the cursor: each measure there
+       asked the browser to lay the whole page out before the step could be painted. */
+    const widths = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => 0);
+    const drawn = (label: string) => (
+      <MessageHead
+        {...head}
+        to={[{ word: "to", people: [{ name: "you" }, { name: "Giulia Ferrari" }, { name: "Ben Arnold" }] }]}
+        details={{
+          ...head.details!,
+          label,
+          max: 2,
+          onToggle: () => {},
+          more: () => ({ text: "+1", name: "1 more" }),
+        }}
+      />
+    );
+    const { rerender } = render(drawn("details"));
+    const first = widths.mock.calls.length;
+    expect(first, "the folded line was never measured").toBeGreaterThan(0);
+    rerender(drawn("details"));
+    rerender(drawn("details"));
+    expect(widths.mock.calls.length, "measured again with nothing of it changed").toBe(first);
+    widths.mockRestore();
+  });
+
   it("makes the sender one button that opens the contact card, at itself", () => {
     const onPress = vi.fn();
     render(<MessageHead {...head} sender={{ ...head.sender, onPress }} />);

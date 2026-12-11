@@ -236,3 +236,22 @@ describe("the place in the open letter's pill", () => {
     expect(within(pill()).queryByRole("button", { name: /goes to/ })).toBeNull();
   });
 });
+
+describe("the place's sign", () => {
+  it("is read from the mirror once, not again on every redraw of the letter", () => {
+    const { mail } = open();
+    const reader = mail.engine.verbRead();
+    const list = vi.spyOn(reader, "list");
+    const walks = () => list.mock.calls.filter(([type]) => type === "message").length;
+    const place = pill().querySelector<HTMLButtonElement>('[data-id="place"]')!;
+    /* Opening and closing the popover draws the pill twice more; the sign stands as it was read. */
+    act(() => {
+      fireEvent.click(place);
+    });
+    act(() => {
+      fireEvent.pointerDown(document.body);
+    });
+    expect(place.getAttribute("aria-expanded")).toBe("false");
+    expect(walks()).toBe(0);
+  });
+});

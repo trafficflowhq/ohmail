@@ -44,6 +44,7 @@ import { OhboxAbove } from "./OhboxAbove.js";
 import { OhboxRowAsk } from "./OhboxRowAsk.js";
 import { OhboxTagPicker, type TagAsk } from "./OhboxTagPicker.js";
 import { useOhboxReminderOffer } from "./selection-verbs.js";
+import { useCursorStaging, useStagedKeys } from "./staging.js";
 
 /**
  * THE PAGE THE OHBOX IS DRAWN IN, read through the list's own scroller once the list stands: the seat draws no
@@ -162,6 +163,7 @@ function useOwn(
     pickTags,
     onRowEntered: useKeyboardToEnteredLetter(route.open, page, plan.columns === 1),
     askRow,
+    cursorStaging: useCursorStaging(page),
   };
 }
 
@@ -219,6 +221,7 @@ function useOhboxListFocus(
   /* The selection's bar stands at the list's foot while rows are picked: on a phone the frame draws no dock over it. */
   useSelectionBar(model.pickedRowCount > 0);
   useRowFocusFollow(model.selected?.id ?? null, page.read);
+  useStagedKeys(model.staged, page.read);
   useListKeepsKeyboard(page.read);
   const onDrop = useFolderDrop(model.drag.onDrop, model.clearPicked);
   useRailDrag({ ...model.drag, onDrop, rows: `${SEATED.list} .oh-row[data-id]`, page: page.read });

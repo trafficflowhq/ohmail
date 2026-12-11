@@ -5,6 +5,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 import type { OhboxRow as OhboxRowGroup } from "@ohmail/client-engine";
 import { revealInScroller, useListWindow, type ListWindow } from "../lists/list-window.js";
+import { useStagedRowReveal, type StagedCursor } from "./staged-cursor.js";
 import type { OhboxListInput, OhboxListModel } from "./types.js";
 
 /** The model's fields the window answers. */
@@ -93,44 +94,50 @@ export interface RevealParts {
   rowIndexOf: (id: string | null) => number;
   groupedResurfaced: OhboxRowGroup[];
   windowIndexOf: (rowIdx: number) => number;
+  staged: StagedCursor;
 }
 
 export function useRevealSelection(parts: RevealParts): void {
-  const { input, listScrollerRef } = parts;
+  const { input, listScrollerRef, staged } = parts;
   const { selectedId } = input;
-  /* Deliberately only the selection: the window's own fields are read at fire time, and re-running on every
-     scroll-driven window change would re-scroll the list under the user. A ref carries them to the fire. */
   const atFire = useRef(parts);
   atFire.current = parts;
-  /**
-   * Reveal a selection the window has not mounted — the search jump's landing. `openMessage`
-   * sets the cursor and navigates, but the row only EXISTS if the window mounted it, and the
-   * window mounts the top: a hit on anything deeper arrived at a resting list — no row, no
-   * flash, nothing connecting click to arrival. Scrolling the scroller is the fix the window is
-   * built for: the slice derives from `scrollTop`, so putting the row's offset in view mounts
-   * it and the locate pass flashes it. Keyed on the selection, never run on scroll; a mounted
-   * row (resurfaced rows always are) is only brought wholly on screen.
-   */
+  useStagedRowReveal(
+    staged,
+    listScrollerRef,
+    (scroller, id) => findRow(scroller, input.rowSelector, id),
+    (id) => {
+      const index = revealIndex(parts, id);
+      if (index !== null) parts.win.scrollTo(index);
+    },
+  );
+  // Search arrivals and other direct selections still reveal the committed row.
   useEffect(() => {
-    const { input, win, rowIndexOf, groupedResurfaced, windowIndexOf } = atFire.current;
-    if (!selectedId) return;
-    /* A MOUNTED ROW IS KEPT ON SCREEN. Nothing scrolled for one: every row the window mounts
-       past the fold took `j` off screen while the reader opened it, six presses at a time. */
     const scroller = listScrollerRef.current;
-    const rows = scroller ? [...scroller.querySelectorAll<HTMLElement>(input.rowSelector)] : [];
-    const mounted =
-      rows.find((r) => r.dataset.id === selectedId) ??
-      rows.find((r) => (r.dataset.ids ?? "").split(" ").includes(selectedId));
-    if (scroller && mounted) {
-      revealInScroller(scroller, mounted);
-      return;
+    if (!selectedId || !scroller) return;
+    const current = atFire.current;
+    const mounted = findRow(scroller, current.input.rowSelector, selectedId);
+    if (mounted) revealInScroller(scroller, mounted);
+    else {
+      const index = revealIndex(current, selectedId);
+      if (index !== null)
+        scroller.scrollTop = Math.max(0, current.win.offsetOf(index) - scroller.clientHeight / 2);
     }
-    const idx = rowIndexOf(selectedId);
-    const rowIdx = idx - groupedResurfaced.length;
-    if (idx < 0 || rowIdx < 0) return;
-    const winIdx = windowIndexOf(rowIdx);
-    if (winIdx >= win.start && winIdx < win.end) return;
-    const el = listScrollerRef.current;
-    if (el) el.scrollTop = Math.max(0, win.offsetOf(winIdx) - el.clientHeight / 2);
   }, [selectedId, listScrollerRef]);
+}
+
+function revealIndex({ rowIndexOf, groupedResurfaced, windowIndexOf, win }: RevealParts, id: string) {
+  const row = rowIndexOf(id) - groupedResurfaced.length;
+  if (row < 0) return null;
+  const index = windowIndexOf(row);
+  return index < win.start || index >= win.end ? index : null;
+}
+
+function findRow(scroller: HTMLElement, selector: string, id: string): HTMLElement | null {
+  const rows = [...scroller.querySelectorAll<HTMLElement>(selector)];
+  return (
+    rows.find((r) => r.dataset.id === id) ??
+    rows.find((r) => (r.dataset.ids ?? "").split(" ").includes(id)) ??
+    null
+  );
 }

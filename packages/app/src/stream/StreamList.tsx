@@ -12,6 +12,7 @@ import { useCallback, useContext, useRef, useState, type RefObject, type ReactNo
 import { useZoneNav } from "@ohmail/app-logic/keys";
 import { PileNoteContext } from "@ohmail/app-logic/lists/pile-note";
 import { useListWindow } from "@ohmail/app-logic/lists";
+import { useStagedRowReveal } from "@ohmail/app-logic/ohbox";
 import { lineStampOf, presentsUnread, useStreamModel, type StreamModel } from "@ohmail/app-logic/streams";
 import { sentRowRecipient } from "@ohmail/app-logic/text/format";
 import { useSentLabel } from "@ohmail/app-logic/text/row-copy";
@@ -21,6 +22,7 @@ import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { useListPosition } from "../frame/list-position.js";
 import type { PaneProps } from "../frame/contract.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
+import { cursorRowOf } from "../place-list/ListColumn.js";
 import { QuickElsewhere, QuickFind, QuickNone } from "../place-list/QuickFind.js";
 import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { useQuickElsewhere } from "@ohmail/app-logic/lists/quick-elsewhere";
@@ -30,7 +32,7 @@ import { OlderReceipts } from "./OlderReceipts.js";
 import { PileNote } from "./PileNote.js";
 import { StreamBackToTop } from "./StreamBackToTop.js";
 import { StreamColumn } from "./StreamColumn.js";
-import { StreamReplyContext } from "./StreamAbove.js";
+import { StreamReplyContext, useStagedRow, useStreamStaged } from "./StreamAbove.js";
 import { useStreamKeys } from "./keys.js";
 import { receiptAmount, senderOf, stampOf, useStreamText } from "./words.js";
 import "./stream.css";
@@ -75,7 +77,7 @@ function ItemRow({
   const byline = sent?.label ?? who.name;
   const stamp = stampOf(shown.date, t, locale);
   const pick = selection.rowProps(m.id);
-  const selected = (model.openId ?? model.standingId) === m.id;
+  const { selected, press } = useStagedRow(m.id, (model.openId ?? model.standingId) === m.id);
   const route = useRowRoutes(model.place === "news" ? "reads" : "receipts")(
     sent || selection.active ? null : m,
     contact.screen(m),
@@ -115,7 +117,7 @@ function ItemRow({
         screen: contact.screen(m),
         markUnread: () => model.markUnread(m.id),
       }}
-      onOpen={() => model.open(m.id, false, true)}
+      onOpen={() => press(() => model.open(m.id, false, true))}
       onKeyboardOpen={() => model.open(m.id, true, true)}
       listing={{
         name: m.subject ? `${byline}: ${m.subject}` : byline,
@@ -132,7 +134,7 @@ function ItemRow({
 export function StreamList({ plan, keysHere }: PaneProps) {
   const model = useStreamModel();
   const t = useStreamText(model.place);
-  useStreamKeys(keysHere, model.scroller, model);
+  useStreamKeys(keysHere, model.scroller, model, useStreamStaged());
   useZoneNav(useText("shortcuts"), { listFocusSelector: '.pl-list [role="option"][aria-selected="true"]' });
   const selection = useRowSelection(model.items, model.place);
   const elsewhere = useQuickElsewhere(model.place);
@@ -179,11 +181,16 @@ export function StreamList({ plan, keysHere }: PaneProps) {
 function useRowsWindow(model: StreamModel, rowsRef: RefObject<HTMLDivElement | null>, line: number) {
   const cursor = model.openId === null ? -1 : model.items.findIndex((item) => item.id === model.openId);
   const slot = cursor + (line === 1 && cursor >= model.freshCount ? 1 : 0);
-  return useListWindow({
+  const win = useListWindow({
     scrollerRef: rowsRef,
     count: model.items.length + line,
     cursor: model.openId === null ? undefined : { id: model.openId, index: slot },
   });
+  useStagedRowReveal(useStreamStaged(), rowsRef, cursorRowOf, (id) => {
+    const index = model.items.findIndex((item) => item.id === id);
+    if (index >= 0) win.scrollTo(index >= model.freshCount ? index + line : index);
+  });
+  return win;
 }
 
 interface StreamRowsListProps {

@@ -364,3 +364,19 @@ describe("a torn-down eager pass stays torn down", () => {
     await engine.eagerBodiesIdle();
   });
 });
+
+describe("the letters beside a list's cursor", () => {
+  it("are read ahead in one background request, without the eager pass's opt-in, and a ready one asks nothing", async () => {
+    const messages = ["m1", "m2", "m3", "m4"].map((id) => msg({ id }));
+    const adapter = adapterOf(messages);
+    const store = new MemoryMirrorStore();
+    const engine = new OhmailEngine({ adapter, store, now: () => NOW });
+    await engine.start();
+    await engine.hydrateBody("m1");
+    expect(fetchedIds(adapter)).toEqual(["m1"]);
+    await engine.bodiesAhead(["m1", "m2", "m3"]);
+    expect(adapter.batchCalls, "one request for the two not here").toEqual([["m2", "m3"]]);
+    for (const id of ["m2", "m3"]) expect(store.get<MessageBodyRecord>("message_body", id)?.state).toBe("ready");
+    expect(store.get<MessageBodyRecord>("message_body", "m4"), "a letter no cursor stood beside was read").toBeUndefined();
+  });
+});

@@ -37,6 +37,7 @@ import {
   type CursorPlacer,
   type KeyBinding,
 } from "../keys/index.js";
+import { useBodiesAhead } from "../lists/bodies-ahead.js";
 import { queryVisible } from "../lists/visible-dom.js";
 import { useStableCallback } from "../press/stable-callback.js";
 import type { ListStep } from "../reading/list-meeting.js";
@@ -133,6 +134,7 @@ export function useListWalk(input: ListWalkInput): ListWalk {
   const wanted = openId ?? (one || returned !== null ? kept : null);
   const at = wanted === null ? -1 : order.indexOf(wanted);
   const cursor = at < 0 ? null : wanted;
+  useBodiesAhead(order, cursor);
 
   /* THE ARRIVAL's RECORD: the list that arrived already, so that no later row and no letter closed opens another.
      A step, a press or a placed cursor is the person's own choice of a row, and spends it too: an arrival owed in

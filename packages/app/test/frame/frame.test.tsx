@@ -33,6 +33,8 @@ import type { HostConnectionState } from "../../src/host/index.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
 
 const mounts = { today: 0 };
+/** The frame's own word that the dock stands at its foot, which its sheets read in place of asking below it. */
+const docked = () => document.querySelector(".fr-frame")!.hasAttribute("data-docked");
 function Today({ route }: PaneProps) {
   useEffect(() => {
     mounts.today += 1;
@@ -195,16 +197,19 @@ describe("the frame", () => {
   it("on a phone's width draws no dock while a letter is open, and draws it again when the letter closes", () => {
     const { address } = mount({ window: fakeWindow("phone") });
     expect(screen.getByRole("navigation", { name: "Places" })).toBeTruthy();
+    expect(docked(), "the frame says it holds the dock").toBe(true);
     act(() => address.visit("#/ohbox/m/a1"));
     expect(screen.getByRole("dialog", { name: "Reading" }).textContent).toBe("reading a1");
     expect(
       screen.queryByRole("navigation", { name: "Places" }),
       "the dock stands over the letter",
     ).toBeNull();
+    expect(docked(), "the frame says it holds a dock it no longer draws").toBe(false);
     expect(screen.queryByRole("button", { name: "Write" })).toBeNull();
     act(() => address.visit("#/ohbox"));
     expect(screen.getByRole("navigation", { name: "Places" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Write" })).toBeTruthy();
+    expect(docked()).toBe(true);
   });
 
   it("draws a place's held reading column with nothing open, gives it the keys, and draws no dock on a phone", () => {
@@ -273,8 +278,10 @@ describe("the frame", () => {
       screen.queryByRole("navigation", { name: "Places" }),
       "the dock stands over the selection's bar",
     ).toBeNull();
+    expect(docked(), "the frame says it holds a dock the selection's bar took the place of").toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(screen.getByRole("navigation", { name: "Places" })).toBeTruthy();
+    expect(docked()).toBe(true);
     /* Beside the columns the rail stands whatever is selected: the bar has its own place there. */
     fireEvent.click(screen.getByRole("button", { name: "Select" }));
     act(() => window.resize(719, 781, "coarse"));
