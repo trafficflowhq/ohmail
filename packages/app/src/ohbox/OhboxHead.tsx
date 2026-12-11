@@ -25,12 +25,14 @@ export function OhboxHead({
   onMarkAllRead,
   displayOnly = false,
   counts = true,
+  elsewhere,
 }: {
   model: OhboxListModel;
   beside: OhboxBeside;
   plan: LayoutPlan;
   displayOnly?: boolean;
   counts?: boolean;
+  elsewhere: number;
   /** Mark every unread letter of the Ohbox read; absent where the shell has no such verb. */
   onMarkAllRead: ((ids: string[]) => void) | null;
 }) {
@@ -51,6 +53,7 @@ export function OhboxHead({
   const failedMailbox = pull === NONE ? undefined : pull.result?.mailboxId;
   const checked = useLastMailCheckLabel(menuOpen && pull !== NONE);
   const markAll = onMarkAllRead && unread > 0 ? () => onMarkAllRead(model.unreadIds) : null;
+  const phone = plan.device === "phone";
   return (
     <>
       {!displayOnly ? <NotOrganizingNotice beside={beside} /> : null}
@@ -60,7 +63,7 @@ export function OhboxHead({
         lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
         below={
           displayOnly ? undefined : (
-            <QuickFind place="ohbox" matched={model.navRows.length} phone={plan.device === "phone"} />
+            <QuickFind place="ohbox" matched={model.navRows.length} phone={phone} elsewhere={elsewhere} />
           )
         }
         aside={

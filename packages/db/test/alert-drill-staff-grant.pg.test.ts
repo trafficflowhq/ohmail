@@ -1,10 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { brandDialect } from "../src/dialect/index.js";
@@ -64,8 +62,14 @@ function grantsOnTable(text: string, table: RegExp): string[] {
   return out.sort();
 }
 
-/** The harden script as it stood before 0051: the shipped one, its `alert_drills` stanza, cloud 0054's, 0057's and 0059's and what 2.0 added taken out. */
-const scriptBefore0051 = (): string => hardenScriptWithout(TABLE, "connect_attempts", "mailbox_storage_stats", "account_storage_holds", ...SINCE_2_0);
+/** The grants a database at this journal position can accept. */
+function scriptAtDrillMigration(...without: string[]): string {
+  const script = hardenScriptWithout(...without, "connect_attempts", "mailbox_storage_stats", "account_storage_holds", ...SINCE_2_0);
+  // The later heartbeat column sits in the middle of a multiline grant.
+  const historic = script.replace(", stopping_at,", ",");
+  expect(historic).not.toBe(script);
+  return historic;
+}
 
 describe("cloud 0051's grant says what the harden script says, and only that", () => {
   it("its grants are the script's alert_drills stanza, verb for verb and column for column", () => {
@@ -102,29 +106,22 @@ function urlFor(dbName: string): string {
 const SERVER_URL = urlFor("postgres");
 const PG_UP = await realPgAvailable(SERVER_URL);
 
-/** The cloud journal through 0050, and optionally 0051 rewritten by `rewrite`, in a folder of its own. */
-function journalDir(with0051: ((sql: string) => string) | null): string {
-  const dir = mkdtempSync(join(tmpdir(), "ohmail-cloud-0051-"));
-  mkdirSync(join(dir, "meta"));
-  const journal = JSON.parse(readFileSync(join(CLOUD_DIR, "meta", "_journal.json"), "utf8")) as {
+/** Run each complete migration file, with the cloud journal stopping before the drill migration. */
+async function replayJournal(client: ReturnType<typeof postgres>, dir: string, stopBefore?: string): Promise<void> {
+  const { entries } = JSON.parse(readFileSync(join(dir, "meta", "_journal.json"), "utf8")) as {
     entries: Array<{ tag: string }>;
   };
-  const cut = journal.entries.findIndex((e) => e.tag === TAG);
-  expect(cut, `${TAG} is in the journal`).toBeGreaterThan(0);
-  journal.entries = journal.entries.slice(0, with0051 ? cut + 1 : cut);
-  writeFileSync(join(dir, "meta", "_journal.json"), JSON.stringify(journal, null, 2));
-  for (const e of journal.entries) {
-    if (e.tag === TAG && with0051) writeFileSync(join(dir, `${e.tag}.sql`), with0051(readFileSync(MIGRATION, "utf8")));
-    else copyFileSync(join(CLOUD_DIR, `${e.tag}.sql`), join(dir, `${e.tag}.sql`));
+  for (const { tag } of entries) {
+    if (tag === stopBefore) return;
+    await client.unsafe(readFileSync(join(dir, `${tag}.sql`), "utf8")).simple();
   }
-  return dir;
+  expect(stopBefore, "the requested stopping point is in the journal").toBeUndefined();
 }
 
 describe.skipIf(!PG_UP)("cloud 0051 on real Postgres: a database hardened before it still lets the role drill", () => {
   let root: ReturnType<typeof postgres>;
   const owners: Record<string, ReturnType<typeof postgres>> = {};
   const roles: Record<string, ReturnType<typeof postgres>> = {};
-  const dirs: string[] = [];
 
   const asRoleDb = (name: string): Tx => brandDialect(drizzle(roles[name]!, { schema }), "pg") as unknown as Tx;
 
@@ -134,15 +131,10 @@ describe.skipIf(!PG_UP)("cloud 0051 on real Postgres: a database hardened before
     await root.unsafe(`create database "${name}"`);
     const owner = postgres(urlFor(name), { max: 1, onnotice: () => {} });
     owners[name] = owner;
-    const ownerDb = brandDialect(drizzle(owner, { schema }), "pg");
-    const before = journalDir(null);
-    const after = journalDir(final);
-    dirs.push(before, after);
-    await migrate(ownerDb, { migrationsFolder: MAIL_DIR, migrationsSchema: "drizzle_mail" });
-    await migrate(ownerDb, { migrationsFolder: before, migrationsSchema: "drizzle_cloud" });
-    // The script as production last ran it: it creates the role when absent and knows no drill table.
-    await owner.unsafe(scriptBefore0051()).simple();
-    await migrate(ownerDb, { migrationsFolder: after, migrationsSchema: "drizzle_cloud" });
+    await replayJournal(owner, MAIL_DIR);
+    await replayJournal(owner, CLOUD_DIR, TAG);
+    await owner.unsafe(scriptAtDrillMigration(TABLE)).simple();
+    await owner.unsafe(final(readFileSync(MIGRATION, "utf8"))).simple();
     const role = postgres(urlFor(name), { max: 1, onnotice: () => {} });
     await role.unsafe(`set role ${STAFF_ROLE}`);
     roles[name] = role;
@@ -161,7 +153,6 @@ describe.skipIf(!PG_UP)("cloud 0051 on real Postgres: a database hardened before
       await root?.unsafe(`drop database if exists "${name}" with (force)`).catch(() => {});
     }
     await root?.end({ timeout: 5 }).catch(() => {});
-    for (const d of dirs) rmSync(d, { recursive: true, force: true });
   }, MIGRATED_DB_TEARDOWN_BUDGET_MS);
 
   /** What the catalog says the role holds on the drill table: `VERB column`, and `VERB *` table-wide. */
@@ -225,8 +216,7 @@ describe.skipIf(!PG_UP)("cloud 0051 on real Postgres: a database hardened before
   });
 
   it("re-running the shipped harden script afterwards leaves the same privileges: either order agrees", async () => {
-    // Without the stanzas of tables newer than this database (cloud 0054's, 0057's and 0059's, and what 2.0 added), which it would refuse.
-    await owners[DB_GRANTED]!.unsafe(hardenScriptWithout("connect_attempts", "mailbox_storage_stats", "account_storage_holds", ...SINCE_2_0)).simple();
+    await owners[DB_GRANTED]!.unsafe(scriptAtDrillMigration()).simple();
     expect(await heldByRole(DB_GRANTED)).toEqual(EXPECTED);
   });
 });

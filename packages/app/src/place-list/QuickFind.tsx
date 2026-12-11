@@ -9,11 +9,15 @@ import {
   forgetQuick,
   quickTerms,
   setQuickWords,
+  typeQuickWords,
   useQuickState,
+  useQuickTyped,
   widenQuick,
   type QuickPlace,
 } from "@ohmail/app-logic/lists/quick-find";
-import { useQuickElsewhere } from "@ohmail/app-logic/lists/quick-elsewhere";
+import { useDayClock } from "@ohmail/app-logic/session/day-clock";
+import { activeFormatZone } from "@ohmail/app-logic/text";
+import { displayTime } from "@ohmail/app-logic/text/format";
 import type { EngineMessage } from "@ohmail/wire";
 import { FindField, KeyHint } from "@ohmail/ui/base";
 import { GroupHeading, ListLine, Row, Rows } from "@ohmail/ui/mail";
@@ -153,28 +157,32 @@ export function QuickFind({
   place,
   matched,
   phone,
+  elsewhere,
 }: {
   place: QuickPlace;
   /** At a phone's width: the keyboard's search key, and no key glyph. */
   phone: boolean;
   /** The list's rows its words keep, for the sentence a screen reader hears; null where the list cannot count. */
   matched: number | null;
+  elsewhere: number;
 }) {
   const t = useText("quickFind");
   const { commands, host } = useFrame();
-  const { words, widened } = useQuickState(place);
+  /* The field shows the keys at once; the list's own words follow them (see quick-find). */
+  const shown = useQuickTyped(place);
+  const { words, widened: listWidened } = useQuickState(place);
+  const widened = listWidened && shown === words;
   const box = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
-  const elsewhere = useQuickElsewhere(place);
   const listId = useId();
-  const typed = quickTerms(words).length > 0;
+  const typed = quickTerms(shown).length > 0;
   useQuickReach(place, box, host.session.scope);
   useMarks(box, words);
-  const said = useQuickSaid(place, matched, elsewhere.length);
+  const said = useQuickSaid(place, matched, elsewhere);
 
   const openSearch = () => {
     searchFrom = place;
-    commands.go({ place: "search", open: null, words: { q: words.trim() } });
+    commands.go({ place: "search", open: null, words: { q: shown.trim() } });
   };
   const enter = () => {
     if (!typed) return;
@@ -193,7 +201,7 @@ export function QuickFind({
     } else if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      if (words !== "") setQuickWords(place, "");
+      if (shown !== "") setQuickWords(place, "");
       else {
         box.current?.blur();
         const root = list();
@@ -220,8 +228,8 @@ export function QuickFind({
         size="m"
         label={t(`label.${place}`)}
         placeholder={t(`label.${place}`)}
-        value={words}
-        onChange={(next) => setQuickWords(place, next)}
+        value={shown}
+        onChange={(next) => typeQuickWords(place, next)}
         onKeyDown={keys}
         enterKeyHint="search"
         keyShortcuts="/"
@@ -244,7 +252,7 @@ export function QuickFind({
           onMouseDown={(event) => event.preventDefault()}
           onClick={widened ? openSearch : enter}
         >
-          <span className="pl-quick-on-words">{widened ? t("filters") : t("all", { q: words.trim() })}</span>
+          <span className="pl-quick-on-words">{widened ? t("filters") : t("all", { q: shown.trim() })}</span>
           {focused && !phone ? (
             <KeyHint shown unsaid>
               ↵
@@ -267,13 +275,16 @@ export function QuickNone({ place, matched }: { place: QuickPlace; matched: numb
   return <ListLine>{t(`none.${place}`, { q: words.trim() })}</ListLine>;
 }
 
-/** Under the list's own matches after Enter: the same words from the rest of the mail, each saying where it lives. */
-export function QuickElsewhere({ place }: { place: QuickPlace }) {
+/**
+ * Under the list's own matches after Enter: the same words from the rest of the mail, newest first. Each row keeps its
+ * date where every row has it, at line one's end, and says where it lives quietly, by the name.
+ */
+export function QuickElsewhere({ place, rest }: { place: QuickPlace; rest: readonly EngineMessage[] }) {
   const t = useText("quickFind");
   const { commands } = useFrame();
   const where = usePlaceLabel();
+  const now = useDayClock(null, activeFormatZone());
   const { words, widened } = useQuickState(place);
-  const rest = useQuickElsewhere(place);
   if (!widened || rest.length === 0) return null;
   const open = (m: EngineMessage) => {
     searchFrom = place;
@@ -290,7 +301,9 @@ export function QuickElsewhere({ place }: { place: QuickPlace }) {
               people={[{ name: m.from.name || m.from.address, address: m.from.address }]}
               subject={m.subject}
               preview={m.snippet || undefined}
+              when={displayTime(m, now) || undefined}
               where={where(m.folder) || undefined}
+              whereByName
               unread={m.unread}
               onOpen={() => open(m)}
             />

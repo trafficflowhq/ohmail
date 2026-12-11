@@ -702,6 +702,7 @@ describe("the worker pass registry", () => {
 describe("every pass the store keeps progress for is a pass this registry knows", () => {
   /** Kept in `pass_progress` and run by no worker pass, each with where it runs instead. */
   const RUN_ELSEWHERE: ReadonlyMap<string, string> = new Map([
+    ["imap_history", "the IMAP adapter records history pacing through the repository during sync"],
     ["sensitive_rescreen", "the operator's command in packages/services (sensitive-rescreen-cli.ts); no worker pass has that name"],
   ]);
   const registered = new Set(WORKER_PASSES.flatMap((p) => [p.name, ...(p.progress ?? [])]));

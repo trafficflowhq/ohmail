@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeAll, afterEach } from "vitest";
 import net from "node:net";
 import { and, eq, sql } from "drizzle-orm";
-import { mailboxFolders, messageFailures, messageInstances, messages } from "@trafficflow/db";
+import { bindDb, mailboxFolders, messageFailures, messageInstances, messages } from "@trafficflow/db";
 import { runMigrations } from "@trafficflow/db/admin";
 import { createLogger } from "@trafficflow/core";
 import { UNMETERED_STORAGE_CAP } from "@trafficflow/core/mail";
 import { ImapAdapter } from "@trafficflow/core/adapters/imap";
+import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 import { runSyncCycle } from "@ohmail/organizer/sync";
 import { KnownSetBudget, KnownSetCache, KNOWN_COLD_PROJECTION_ROWS } from "@ohmail/organizer/known-set";
 import { makeHarness, rawClient, emlOf, imapCfg, dbUrlFor } from "../../../packages/organizer/test/_workerenv.js";
@@ -390,8 +391,10 @@ describe("a refused letter in a UID window (GreenMail + Postgres)", () => {
       const lock = await writer.getMailboxLock("INBOX");
       try { await writer.messageDelete("2:518", { uid: true }); } finally { lock.release(); }
       relay.poison("INBOX", 1, "body");
+      // Match the worker's account binding for the history pacing writes.
+      const repo = makeDrizzleRepo(bindDb(h.db, { account: h.accountId }));
       const deps = {
-        repo: h.repo, accountId: h.accountId, mailboxId: h.mailboxId,
+        repo, accountId: h.accountId, mailboxId: h.mailboxId,
         role: "reader" as const, storageCap: UNMETERED_STORAGE_CAP, writeAuthority: FIXTURE_LEASE,
       };
       await runSyncCycle({ ...deps, adapter: h.adapter, batchMessages: 1 });

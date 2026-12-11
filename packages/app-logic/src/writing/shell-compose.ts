@@ -197,6 +197,7 @@ import {
 } from "./rich-text.js";
 import { joinRecipients, splitRecipients } from "./recipient-lines.js";
 import { documentHidden } from "../session/document-hidden.js";
+import { syncMayRead } from "../session/sync-scheduler.js";
 import { RESTART_FLUSH_MS, holdFilesForRestart, holdForRestart } from "../doors/app-update.js";
 import {
   attachSendLockDraft,
@@ -4071,8 +4072,17 @@ export function useShellCompose({
             if (current()) openDraftWithBody(row, body, files, current, under);
           };
           if (recovery)
-            void recovery.then(open, () => {
-              if (current()) toast(t("drafts.bodyUnavailable"));
+            void recovery.then(open, (error: unknown) => {
+              // A temporary receipt failure leaves the known body and saved recovery metadata intact.
+              const temporary =
+                error instanceof MutationRejectedError &&
+                error.retryable &&
+                (error.status === null ||
+                  error.status === 408 ||
+                  error.status === 429 ||
+                  error.status >= 500);
+              if (temporary && syncMayRead(engine)) open();
+              else if (current()) toast(t("drafts.bodyUnavailable"));
             });
           else open();
         },

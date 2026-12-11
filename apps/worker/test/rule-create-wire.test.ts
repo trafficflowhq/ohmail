@@ -99,7 +99,8 @@ describe("A. a rule added on a device that does not organize the mailbox", () =>
          A priority the press did not state travels absent, which a shipped organizer reads as 0 and
          this one as "keep the stored priority". */
       const [queued] = await w.here.select({ payload: organizerRequests.payload }).from(organizerRequests);
-      expect(Object.keys(queued!.payload as object).sort()).toEqual(["applyRetro", "destination", "enabled", "key"]);
+      // Absent means true for a new rule without explicitly rearming an unchanged one.
+      expect(Object.keys(queued!.payload as object).sort()).toEqual(["destination", "enabled", "key"]);
       await w.round(2);
       expect(await w.states(), "the organizer refused the create the door queued").toEqual(["rule.create:applied"]);
       expect(await w.rowsOf(w.laptop)).toEqual([BOB_ROW]);
@@ -107,6 +108,33 @@ describe("A. a rule added on a device that does not organize the mailbox", () =>
       expect(await w.rowsOf(w.here)).toEqual([BOB_ROW]);
     });
   }
+
+  it("an explicit retro request travels and rearms a completed rule with the same destination", async () => {
+    const w = await world(false);
+    await w.laptop.insert(rules).values({
+      ...BOB, accountId: ACCT, provenance: "manual", enabled: true,
+      retroRequestedAt: at(0), retroDoneAt: at(0), updatedAt: at(0),
+    });
+    w.setClock(1);
+    await svc.create(w.ctx, BOB);
+    await w.round(2);
+    const retroOf = async () => (await w.laptop.select({
+      requested: rules.retroRequestedAt, done: rules.retroDoneAt,
+    }).from(rules).where(eq(rules.accountId, ACCT)))[0];
+    expect(await retroOf()).toEqual({ requested: at(0), done: at(0) });
+
+    w.setClock(5);
+    await svc.create(w.ctx, { ...BOB, applyRetro: true });
+    const [queued] = await w.here.select({ payload: organizerRequests.payload }).from(organizerRequests)
+      .where(eq(organizerRequests.state, "pending"));
+    expect(Object.keys(queued!.payload as object).sort()).toEqual(["applyRetro", "destination", "enabled", "key"]);
+    expect(queued?.payload).toMatchObject({ applyRetro: true });
+    await w.round(6);
+    const retro = await retroOf();
+    expect(retro?.done).toBeNull();
+    expect(retro?.requested?.getTime()).toBeGreaterThan(at(0).getTime());
+    expect(await w.rowsOf(w.laptop)).toEqual([BOB_ROW]);
+  });
 
   it("a create naming no priority over the organizer's raised rule keeps that priority; a stated one is written", async () => {
     for (const stated of [undefined, 2]) {

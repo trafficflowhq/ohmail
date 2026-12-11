@@ -39,6 +39,10 @@ import {
 import { FixturesAdapter } from "@ohmail/testing/adapter";
 
 const VERB: EngineMutation = { kind: "triage_set", messageId: "petra", state: "reply_later" } as EngineMutation;
+// A missing target is obsolete and never reaches the terminal outbox transition.
+const REFUSED_MESSAGE = "The server refused the change.";
+const terminalRefusal = () =>
+  new MutationRejectedError(REFUSED_MESSAGE, { status: 422, code: "unprocessable", retryable: false });
 const SERVER_500 = () => new MutationRejectedError("internal error", {
   status: 500, code: "internal", retryable: true,
 });
@@ -1108,10 +1112,7 @@ describe("the refusal outlives the retry, because the ROW is its home", () => {
 
     const store = new IndexedDbMirrorStore({ owner: "acct-c3", factory: real });
     const engine = new OhmailEngine({
-      adapter: refusingAdapter(() => new MutationRejectedError(
-        "that conversation is no longer in your mailbox",
-        { status: 404, code: "not_found", retryable: false },
-      )),
+      adapter: refusingAdapter(terminalRefusal),
       store,
       now: () => new Date(t),
     });
@@ -1123,8 +1124,8 @@ describe("the refusal outlives the retry, because the ROW is its home", () => {
     expect(rows(store, OUTBOX_TYPE)).toHaveLength(0);
     const listed = engine.abandoned();
     expect(listed).toHaveLength(1);
-    expect(listed[0]?.error.message).toBe("that conversation is no longer in your mailbox");
-    expect(listed[0]?.error.code).toBe("not_found");
+    expect(listed[0]?.error.message).toBe(REFUSED_MESSAGE);
+    expect(listed[0]?.error.code).toBe("unprocessable");
     // A refusal that is not going to succeed on a second press must not offer one.
     expect(listed[0]?.retryable).toBe(false);
     store.close();
@@ -1135,7 +1136,7 @@ describe("the refusal outlives the retry, because the ROW is its home", () => {
     await e2.hydrate();
     const after = e2.abandoned();
     expect(after).toHaveLength(1);
-    expect(after[0]?.error.message).toBe("that conversation is no longer in your mailbox");
+    expect(after[0]?.error.message).toBe(REFUSED_MESSAGE);
     store2.close();
   });
 
@@ -1577,10 +1578,7 @@ describe("the refusal outlives the retry, because the ROW is its home", () => {
 
     const store = new IndexedDbMirrorStore({ owner: "acct-c3", factory: real });
     const engine = new OhmailEngine({
-      adapter: refusingAdapter(() => new MutationRejectedError(
-        "that conversation is no longer in your mailbox",
-        { status: 404, code: "not_found", retryable: false },
-      )),
+      adapter: refusingAdapter(terminalRefusal),
       store,
       now: () => new Date(t),
     });
@@ -1592,8 +1590,8 @@ describe("the refusal outlives the retry, because the ROW is its home", () => {
     expect(rows(store, OUTBOX_TYPE)).toHaveLength(0);
     const listed = engine.abandoned();
     expect(listed).toHaveLength(1);
-    expect(listed[0]?.error.message).toBe("that conversation is no longer in your mailbox");
-    expect(listed[0]?.error.code).toBe("not_found");
+    expect(listed[0]?.error.message).toBe(REFUSED_MESSAGE);
+    expect(listed[0]?.error.code).toBe("unprocessable");
     // A refusal that is not going to succeed on a second press must not offer one.
     expect(listed[0]?.retryable).toBe(false);
     store.close();
@@ -1604,7 +1602,7 @@ describe("the refusal outlives the retry, because the ROW is its home", () => {
     await e2.hydrate();
     const after = e2.abandoned();
     expect(after).toHaveLength(1);
-    expect(after[0]?.error.message).toBe("that conversation is no longer in your mailbox");
+    expect(after[0]?.error.message).toBe(REFUSED_MESSAGE);
     store2.close();
   });
 
@@ -2388,10 +2386,7 @@ describe("a terminal outcome the store refuses does not hide the verb until rest
     const faulty = faultyFactory(real);
     const store = new IndexedDbMirrorStore({ owner: "acct-r4f6", factory: faulty.factory });
     const engine = new OhmailEngine({
-      adapter: failingAdapter(new FixturesAdapter(), () => new MutationRejectedError(
-        "that conversation is no longer in your mailbox",
-        { status: 404, code: "not_found", retryable: false },
-      )),
+      adapter: failingAdapter(new FixturesAdapter(), terminalRefusal),
       store,
       now: () => new Date(t),
     });
@@ -2411,7 +2406,7 @@ describe("a terminal outcome the store refuses does not hide the verb until rest
         + "the boot latch will not read disk again this session",
     ).toHaveLength(1);
     expect(listed[0]?.id).toBe("restored-1");
-    expect(listed[0]?.error.message).toBe("that conversation is no longer in your mailbox");
+    expect(listed[0]?.error.message).toBe(REFUSED_MESSAGE);
 
     // And the truth on disk is unchanged — the row is still live, so a reboot replays it.
     expect(rows(store, OUTBOX_TYPE)).toHaveLength(1);
@@ -2793,16 +2788,14 @@ describe("round five: the four that were mine", () => {
     const faulty = faultyFactory(factory);
     const store = new IndexedDbMirrorStore({ owner: "acct-r5-local", factory: faulty.factory });
     const engine = new OhmailEngine({
-      adapter: failingAdapter(new FixturesAdapter(), () => new MutationRejectedError(
-        "that conversation is no longer in your mailbox",
-        { status: 404, code: "not_found", retryable: false },
-      )),
+      adapter: failingAdapter(new FixturesAdapter(), terminalRefusal),
       store, now: () => new Date(t5),
     });
     await engine.hydrate();
     faulty.arm({ mode: "none", onWrite: (_op, key) => (key.startsWith("outbox_abandoned:") ? "quota" : "pass") });
     await engine.syncOnce();
     faulty.heal();
+    expect(faulty.log.broken, "the injected storage fault never fired").toBeGreaterThan(0);
     expect(engine.abandoned(), "the fallback did not list the record").toHaveLength(1);
 
     // DISCARD OPERATES: the listing goes.
@@ -2827,15 +2820,14 @@ describe("round five: the four that were mine", () => {
     const faulty = faultyFactory(factory);
     const store = new IndexedDbMirrorStore({ owner: "acct-r5-local2", factory: faulty.factory });
     const engine = new OhmailEngine({
-      adapter: failingAdapter(new FixturesAdapter(), () => new MutationRejectedError(
-        "gone", { status: 404, code: "not_found", retryable: false },
-      )),
+      adapter: failingAdapter(new FixturesAdapter(), terminalRefusal),
       store, now: () => new Date(t5),
     });
     await engine.hydrate();
     faulty.arm({ mode: "none", onWrite: (_op, key) => (key.startsWith("outbox_abandoned:") ? "quota" : "pass") });
     await engine.syncOnce();
     faulty.heal();
+    expect(faulty.log.broken, "the injected storage fault never fired").toBeGreaterThan(0);
     expect(engine.abandoned()).toHaveLength(1);
 
     const res = await engine.retryAbandoned("restored-2");
@@ -3849,8 +3841,7 @@ describe("round six residue: the late answer, the discarded record, and findings
         mutate: async (m: EngineMutation) => {
           wire.push((m as { messageId?: string }).messageId ?? m.kind);
           if (refuse.on) {
-            throw new MutationRejectedError("that conversation is no longer in your mailbox",
-              { status: 404, code: "not_found", retryable: false });
+            throw terminalRefusal();
           }
           return { changes: [], seq: 1 };
         },

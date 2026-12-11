@@ -62,10 +62,9 @@ const gone = (code: string): Response =>
     status: 410, headers: { "content-type": "application/json" },
   });
 
-/** The fake Cloud API. `syncAnswer` lets a case replace what `/sync` says on the Nth ask. */
-function fakeAuth(pages: SyncResponse[], syncAnswer?: (n: number) => Response | null): CloudAuth {
+/** The fake Cloud API. A case can return a refusal for a particular replay cursor. */
+function fakeAuth(pages: SyncResponse[], syncAnswer?: (query: URLSearchParams) => Response | null): CloudAuth {
   let s = 0;
-  let asked = 0;
   const empty = page([], "end");
   return {
     authedFetch: async (path: string) => {
@@ -73,12 +72,10 @@ function fakeAuth(pages: SyncResponse[], syncAnswer?: (n: number) => Response | 
       if (path.startsWith("/sync/snapshot")) {
         return json({ changes: [], cursor: "snap", window: null, serverTime: iso() });
       }
-      if (path.startsWith("/sync")
-        && new URLSearchParams(path.split("?")[1] ?? "").get("types") === "rule") {
-        return json(empty);
-      }
       if (path.startsWith("/sync")) {
-        const override = syncAnswer?.(asked++);
+        const query = new URLSearchParams(path.split("?")[1] ?? "");
+        if (query.get("types") === "rule") return json(empty);
+        const override = syncAnswer?.(query);
         if (override) return override;
         return json(pages[s++] ?? empty);
       }
@@ -163,30 +160,43 @@ describe("a hosted 410 that says the account is gone stops this mirror", () => {
     const { db, world, cursorPath } = await store("ohmail-mirror-410-erased-");
     const ruleId = randomUUID();
     const feed = page([change("rule", ruleId, 1, ruleDTO(ruleId))], "c1");
-    // The FIRST ask is the refusal; the page behind it would land if anything asked again.
+    // The first ask is refused. The page behind it would land on a retry.
+    let asks = 0;
     const mirror = createCloudMirror({
       db, world, cursorPath, now: () => new Date(),
-      auth: fakeAuth([feed], (n) => (n === 0 ? gone("account_erased") : null)),
+      auth: fakeAuth([feed], () => (asks++ === 0 ? gone("account_erased") : null)),
     });
 
     await expect(mirror.pullOnce(), "the stop is not an error the poll should back off from")
       .resolves.toBe(0);
     expect(mirror.accountErased()).toBe(true);
     expect(await db.select().from(rules).where(eq(rules.id, ruleId))).toHaveLength(0);
-    // A second ask writes nothing either — and never reaches the wire.
+    // A second pull leaves the replay stopped.
     await mirror.pullOnce();
+    expect(asks).toBe(1);
     expect(await db.select().from(rules).where(eq(rules.id, ruleId))).toHaveLength(0);
   });
 
   it("…and a cursor expiry is the SAME STATUS with a different answer: it re-bootstraps", async () => {
     const { db, world, cursorPath } = await store("ohmail-mirror-410-cursor-");
+    const expired = "old-cursor";
+    await createCloudMirror({
+      db, world, cursorPath, now: () => new Date(), auth: fakeAuth([page([], expired)]),
+    }).pullOnce();
+
+    const requested: Array<string | null> = [];
     const ruleId = randomUUID();
     const feed = page([change("rule", ruleId, 1, ruleDTO(ruleId))], "c1");
     const mirror = createCloudMirror({
       db, world, cursorPath, now: () => new Date(),
-      auth: fakeAuth([feed], (n) => (n === 0 ? gone("cursor_expired") : null)),
+      auth: fakeAuth([feed], (query) => {
+        const since = query.get("since");
+        requested.push(since);
+        return since === expired ? gone("cursor_expired") : null;
+      }),
     });
     await mirror.pullOnce();
+    expect(requested).toEqual([expired, "0"]);
     expect(mirror.accountErased(), "a cursor below the retention horizon is not an ending").toBe(false);
     expect(
       await db.select().from(rules).where(eq(rules.id, ruleId)),

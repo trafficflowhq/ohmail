@@ -65,19 +65,54 @@ describe("ImapAdapter: a close ends a dial still in its handshake", () => {
 
   it("forceClose() while the OAuth token is fetched rejects connect() and never dials", async () => {
     const l = await silentListener();
-    let token!: (t: string) => void;
-    const fetched = new Promise<string>((r) => { token = r; });
+    let lookupStarted!: () => void;
+    const fetching = new Promise<void>((resolve) => { lookupStarted = resolve; });
+    let finishLookup!: (value: string) => void;
+    const fetched = new Promise<string>((resolve) => { finishLookup = resolve; });
     const a = new ImapAdapter({
       host: "127.0.0.1", port: l.port, secure: true, timeouts: SLOW,
-      auth: { user: "someone", fetchAccessToken: () => fetched },
+      auth: {
+        user: "someone",
+        fetchAccessToken: () => {
+          lookupStarted();
+          return fetched;
+        },
+      },
     });
+    const opening = settleOf(a.connect());
+    a.forceClose();
+    expect(await opening).toEqual({ code: "NoConnection" });
+
     const dial = settleOf(a.connect());
+    await fetching;
     a.forceClose();
     expect(await dial).toEqual({ code: "NoConnection" });
-    token("fixture-token");
+    finishLookup("fixture-token");
     await new Promise((r) => setTimeout(r, 200));
     expect(l.connections(), "the dial went out after the close").toBe(0);
   }, 10_000);
+
+  it("close() immediately after connect() prevents the OAuth lookup and dial", async () => {
+    const l = await silentListener();
+    let lookups = 0;
+    const a = new ImapAdapter({
+      host: "127.0.0.1", port: l.port, secure: true, timeouts: SLOW,
+      auth: {
+        user: "someone",
+        fetchAccessToken: async () => {
+          lookups++;
+          return "fixture-token";
+        },
+      },
+    });
+    closers.push(() => a.forceClose());
+
+    const dial = settleOf(a.connect());
+    await a.close();
+    expect(lookups).toBe(0);
+    expect(await dial).toEqual({ code: "NoConnection" });
+    expect(l.connections()).toBe(0);
+  });
 
   it("forceClose() with the greeting pending still rejects at once (control)", async () => {
     const l = await silentListener();

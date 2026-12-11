@@ -225,7 +225,7 @@ async function install(meta: MemoryMetaFolder, installId: string, o: { rule?: bo
   }
   if (o.rule !== false) {
     exec.direct(`insert into rules (account_id, kind, match, destination, provenance, enabled, created_at, updated_at)
-      values ((select account_id from mailboxes where id = ?), 'sender', 'letters@news.test', 'ohmail/News', 'manual', 1, ?, ?)`,
+      values ((select account_id from mailboxes where id = ?), 'domain', 'news.test', 'ohmail/News', 'manual', 1, ?, ?)`,
     [id, RULE_MADE, RULE_MADE]);
   }
   exec.direct(`update mailboxes set status = 'connected' where id = ?`, [id]);
@@ -766,7 +766,7 @@ describe.skipIf(ON_DEVICE_STORE)("the gap travels across installs, on the deskto
     cleanups.push(() => s.stop().catch(() => undefined));
     const id = s.world.mailboxId;
     await s.db.insert(rules).values({
-      accountId: s.world.accountId, kind: "sender", match: "letters@news.test", destination: "ohmail/News",
+      accountId: s.world.accountId, kind: "domain", match: "news.test", destination: "ohmail/News",
       provenance: "manual", enabled: true, createdAt: new Date(RULE_MADE), updatedAt: new Date(RULE_MADE),
     });
     await grantOrganizeConsent(s);
