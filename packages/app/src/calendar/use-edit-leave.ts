@@ -266,11 +266,16 @@ export function useEditLeave(
     },
     [host.engine, port, ticket],
   );
+  // The footer authorizes only the audience shown for this patch. Review checks it again at the write.
+  const selected = patch?.invitees ? current() : null;
+  const preview = selected && !selected.record.repeat && patch ? editGuestUpdate(selected, patch) : null;
+  const invitation = preview?.invited.length ? preview : null;
   return {
     busy,
     failure,
     conflict,
     clear: () => {
+      clear();
       if (!conflict) fail(null);
     },
     scopeAsked: scopeChoice !== null,
@@ -282,6 +287,7 @@ export function useEditLeave(
       if (kind === "following" && !first) scope = { kind, at: occurrence, newEventId: port.newId() };
       void save(scopeChoice.choice, undefined, scope, scopeChoice.version);
     },
+    invitation,
     question: question?.update ?? null,
     cancel: clear,
     confirm: () => {
@@ -290,7 +296,7 @@ export function useEditLeave(
     mine: () => void save("mine"),
     discard: conflict ? () => void save("theirs") : finish,
     submit: () => {
-      if (patch && Object.keys(patch).length) void save("save");
+      if (patch && Object.keys(patch).length) void save("save", invitation ?? undefined);
     },
   };
 }

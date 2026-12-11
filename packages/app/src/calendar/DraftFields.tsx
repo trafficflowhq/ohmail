@@ -25,7 +25,6 @@ interface Props {
   readonly tone: CalendarTone;
   readonly chooser: CalendarChooser;
   readonly edit?: EditorRows;
-  readonly proposedGuest?: { name: string; take: () => void };
   readonly fixedTime?: string;
   readonly ordinaryOnly?: boolean;
   readonly timeZone?: string;
@@ -52,14 +51,6 @@ function notesRow(draft: EventDraft, change: Props["change"], t: Text): EventFor
           ],
         },
       ];
-}
-
-function inviteeRows(rows: EventFormRow[], guest: Props["proposedGuest"], t: Text): EventFormRow[] {
-  if (!guest) return rows;
-  const slot = { kind: "take" as const, label: guest.name, value: guest.name, onPress: guest.take };
-  return rows.length
-    ? rows.map((row) => ({ ...row, items: [...row.items, slot] }))
-    : [{ id: "invitees", icon: "people", items: [{ kind: "word", text: t("edit.invite") }, slot] }];
 }
 
 function repeatRow(
@@ -100,7 +91,6 @@ export function DraftFields({
   ordinaryOnly,
   timeZone,
   edit,
-  proposedGuest,
   repeatShapes,
   placeSource,
 }: Props) {
@@ -137,7 +127,7 @@ export function DraftFields({
     setMenu({ kind: "repeat", anchor: event.currentTarget });
   const repeat = repeatRow(draft, t, locale, menu?.kind === "repeat", openRepeat, timeZone);
   if (repeat && !ordinaryOnly) rows.push(repeat);
-  rows.push(...inviteeRows(details.beforePlace, proposedGuest, t), ...place.rows, ...details.afterPlace);
+  rows.push(...details.beforePlace, ...place.rows, ...details.afterPlace);
   const overlay = menu && (
     <DraftMenus
       {...{ draft, today, calendar, chooser, change, menu, setMenu, timeZone, zone, repeatShapes }}

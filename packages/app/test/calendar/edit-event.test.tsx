@@ -3106,7 +3106,7 @@ it("opens an invitee picker, shows reminders and offers the editor's lower actio
   expect(screen.getByRole("button", { name: "Duplicate" })).toBeTruthy();
 });
 
-it("only invites a new guest after explicit confirmation and sends the chosen alerts", async () => {
+it("invites a new guest directly from the editor and saves the chosen alerts", async () => {
   const { world } = open(meeting({ alarms: [{ minutesBefore: 15, method: "notice" }] }));
   const press = vi.fn(async () => ({ key: "change" }));
   world.port.press = press;
@@ -3121,10 +3121,9 @@ it("only invites a new guest after explicit confirmation and sends the chosen al
   });
   fireEvent.click(picker.getByRole("menuitem", { name: /^Sam/ }));
   expect(press).not.toHaveBeenCalled();
-  fireEvent.click(form.getByRole("button", { name: "Save" }));
-  expect(press).not.toHaveBeenCalled();
-  const consent = within(screen.getByRole("dialog", { name: "Invite Sam" }));
-  fireEvent.click(consent.getByRole("button", { name: "Send invitation" }));
+  expect(form.getByText("Sam will receive an invitation.")).toBeTruthy();
+  fireEvent.click(form.getByRole("button", { name: "Send invitation" }));
+  expect(screen.queryByRole("dialog", { name: "Invite Sam" })).toBeNull();
   await vi.waitFor(() => expect(press).toHaveBeenCalledTimes(1));
   expect(press).toHaveBeenCalledWith(
     expect.objectContaining({
