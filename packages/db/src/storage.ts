@@ -45,11 +45,12 @@ export async function storageUsageOf(tx: Tx, accountId: string): Promise<number>
  * WHERE bytes < $cap RETURNING` — the UPDATE takes the row lock, and a racer that finds `bytes >=
  * cap` matches no row, which IS the decline. The predicate tests BEFORE adding, so the message
  * that CROSSES the cap stores in full; the pg test mutates the WHERE arm and watches the decline
- * go red. `capBytes: null` is UNMETERED — declared by the caller, never inferred — and the
+ * go red. With `mustFit`, the entire body must fit before the counter moves. `capBytes: null` is UNMETERED — declared by the caller, never inferred — and the
  * counter still moves: a number only right where a cap is wired is a number nobody may trust.
  */
 export async function reserveBodyBytes(
   tx: Tx, d: Dialect, accountId: string, bytes: number, capBytes: number | null,
+  mustFit = false,
 ): Promise<boolean> {
   await tx.insert(accountStorage).values({ accountId, bytes: 0 }).onConflictDoNothing();
   if (capBytes === null) {
@@ -58,9 +59,12 @@ export async function reserveBodyBytes(
       .where(eq(accountStorage.accountId, accountId));
     return true;
   }
+  const fits = mustFit
+    ? sql`${accountStorage.bytes} + ${bytes} <= ${capBytes}`
+    : sql`${accountStorage.bytes} < ${capBytes}`;
   const rows = await tx.update(accountStorage)
     .set({ bytes: sql`${accountStorage.bytes} + ${bytes}`, updatedAt: d.now() })
-    .where(sql`${accountStorage.accountId} = ${accountId} and ${accountStorage.bytes} < ${capBytes}`)
+    .where(sql`${accountStorage.accountId} = ${accountId} and ${fits}`)
     .returning({ bytes: accountStorage.bytes });
   return rows.length > 0;
 }
@@ -97,7 +101,9 @@ export async function releaseBodyBytes(
  * the trim does, past letters it emptied. Dated on or after it (or with none recorded), it is counted
  * apart as withheld on arrival, the letters the month's sentence must except.
  */
-export async function recordWithheldForSpace(tx: Tx, d: Dialect, accountId: string, messageId: string): Promise<void> {
+export async function recordWithheldForSpace(
+  tx: Tx, d: Dialect, accountId: string, messageId: string, blockedAtCap?: number | null,
+): Promise<void> {
   const [counter] = await d.forUpdate(tx.select({ keptFrom: accountStorage.keptFrom }).from(accountStorage)
     .where(eq(accountStorage.accountId, accountId)));
   const [letter] = await tx.select({ at: sql<Date>`coalesce(${messages.date}, ${messages.createdAt})`.mapWith(messages.createdAt) })
@@ -107,6 +113,7 @@ export async function recordWithheldForSpace(tx: Tx, d: Dialect, accountId: stri
     .set({
       huskedForSpace: sql`${accountStorage.huskedForSpace} + 1`,
       ...(past ? { withheldOnArrival: sql`${accountStorage.withheldOnArrival} + 1` } : {}),
+      ...(blockedAtCap == null ? {} : { blockedAtCap }),
     })
     .where(eq(accountStorage.accountId, accountId));
 }
@@ -188,6 +195,8 @@ export interface StorageFacts {
   withheldOnArrival: number;
   /** ISO instant of the latest trim that emptied a letter; null when none is recorded. */
   lastEmptiedAt: string | null;
+  /** The cap that refused a whole body before usage could reach the threshold. */
+  blockedAtCap?: number;
 }
 
 /** A trim this recent counts as the current cap emptying text (the console's window). */
@@ -200,9 +209,10 @@ export const STORAGE_TRIM_BAND_RATIO = 0.85;
  * the trim band. Text emptied under a smaller cap (a bigger plan since) or long ago is not.
  */
 export function storageEmptyingNow(
-  facts: Pick<StorageFacts, "usedBytes" | "lastEmptiedAt">, limitBytes: number, now: Date,
+  facts: Pick<StorageFacts, "usedBytes" | "lastEmptiedAt" | "blockedAtCap"> & Partial<Pick<StorageFacts, "emptiedForSpace">>,
+  limitBytes: number, now: Date,
 ): boolean {
-  if (facts.usedBytes >= limitBytes) return true;
+  if (facts.usedBytes >= limitBytes || (facts.blockedAtCap === limitBytes && (facts.emptiedForSpace ?? 0) > 0)) return true;
   const last = facts.lastEmptiedAt === null ? NaN : Date.parse(facts.lastEmptiedAt);
   return Number.isFinite(last) && now.getTime() - last <= STORAGE_EMPTIED_RECENT_MS
     && facts.usedBytes >= limitBytes * STORAGE_TRIM_BAND_RATIO;
@@ -213,6 +223,7 @@ export async function storageFactsOf(tx: Tx, accountId: string): Promise<Storage
   const [row] = await tx.select({
     bytes: accountStorage.bytes, husked: accountStorage.huskedForSpace, first: accountStorage.firstHuskedAt,
     keptFrom: accountStorage.keptFrom, onArrival: accountStorage.withheldOnArrival, last: accountStorage.lastHuskedAt,
+    blockedAtCap: accountStorage.blockedAtCap,
   }).from(accountStorage).where(eq(accountStorage.accountId, accountId)).limit(1);
   const first = row?.first == null ? null : new Date(row.first as Date | string);
   const last = row?.last == null ? null : new Date(row.last as Date | string);
@@ -223,6 +234,7 @@ export async function storageFactsOf(tx: Tx, accountId: string): Promise<Storage
     keptFrom: row?.keptFrom == null ? null : String(row.keptFrom).slice(0, 7),
     withheldOnArrival: Number(row?.onArrival ?? 0),
     lastEmptiedAt: last === null || !Number.isFinite(last.getTime()) ? null : last.toISOString(),
+    ...(row?.blockedAtCap == null ? {} : { blockedAtCap: Number(row.blockedAtCap) }),
   };
 }
 
@@ -554,6 +566,7 @@ export interface WindowReplay {
  */
 export function replayReserveEvicting(
   start: StorageCounter, capBytes: number, letters: readonly WindowLetter[], stored: readonly WindowBody[],
+  preserveStoredBodies = false,
 ): WindowReplay {
   const counter = { ...start };
   const before = (a: { atMicros: bigint; messageId: string }, b: { atMicros: bigint; messageId: string }): boolean =>
@@ -565,14 +578,14 @@ export function replayReserveEvicting(
   const emptied: string[] = [];
   let trimmed = false;
   const reserve = (bytes: number): boolean => {
-    if (!(counter.bytes < capBytes)) return false;
+    if (!(preserveStoredBodies ? counter.bytes + bytes <= capBytes : counter.bytes < capBytes)) return false;
     counter.bytes += bytes;
     return true;
   };
   letters.forEach((letter, i) => {
     if (letter.bytes === null) return;
     let fits = reserve(letter.bytes);
-    if (!fits) {
+    if (!fits && !preserveStoredBodies) {
       const target = Math.max(0, capBytes - letter.bytes);
       if (counter.bytes > target) {
         const page = pool.filter((b) => !gone.has(b.messageId)).slice(0, EVICT_INLINE_MAX_BODIES);
@@ -601,7 +614,7 @@ export function replayReserveEvicting(
     }
     if (fits) {
       holds[i] = true;
-      if (letter.holdsContent) {
+      if (!preserveStoredBodies && letter.holdsContent) {
         const body = { messageId: letter.messageId, freed: letter.bytes, atMicros: letter.atMicros, at: letter.at, letter: i };
         const at = pool.findIndex((b) => before(body, b));
         pool.splice(at < 0 ? pool.length : at, 0, body);

@@ -1249,6 +1249,34 @@ describe.skipIf(!PG_UP)("the calendar's write door", () => {
     expect((await recordCalendarWrite(ctx(w.accountId), randomUUID(), { ...act, copyThenRemove: true })).answer.write?.state).toBe("pending");
     expect(await rowsOf(w.accountId)).toMatchObject([{ op: "move", state: "pending" }]);
   });
+  it.each(["same", "another"])("queues a portable move to a shared writable calendar on %s connection", async (route) => {
+    const w = await world();
+    const connectionId = route === "same" ? w.connectionId : (await db.insert(calConnections)
+      .values({ accountId: w.accountId, provider: "microsoft", label: "Work" }).returning())[0]!.id;
+    const [destination] = await db.insert(calCalendars).values({
+      accountId: w.accountId, connectionId, providerId: "shared", name: "Workshop", access: "writer",
+    }).returning();
+    const result = await recordCalendarWrite(ctx(w.accountId), randomUUID(), {
+      kind: "calendar_event_move", eventId: w.eventId, base: w.updatedAt,
+      toCalendarId: destination!.id, copyThenRemove: true,
+    });
+    expect(result.answer.write?.state).toBe("pending");
+    expect(await rowsOf(w.accountId)).toMatchObject([{ op: "move", state: "pending" }]);
+  });
+  it.each(["same", "another"])("refuses a Google copy without portability proof on %s connection", async (route) => {
+    const w = await world();
+    await db.update(calEvents).set({ googleDefaultEvent: true, portableCopy: false }).where(eq(calEvents.id, w.eventId));
+    const connectionId = route === "same" ? w.connectionId : (await db.insert(calConnections)
+      .values({ accountId: w.accountId, provider: "microsoft", label: "Work" }).returning())[0]!.id;
+    const [destination] = await db.insert(calCalendars).values({
+      accountId: w.accountId, connectionId, providerId: "shared", name: "Workshop", access: "writer",
+    }).returning();
+    const act = { kind: "calendar_event_move", eventId: w.eventId, base: w.updatedAt,
+      toCalendarId: destination!.id, copyThenRemove: true };
+    expect(await refusal(recordCalendarWrite(ctx(w.accountId), randomUUID(), act))).toBe("409 calendar_read_only");
+    expect(await rowsOf(w.accountId)).toEqual([]);
+    expect(await eventRows(w.accountId)).toMatchObject([{ id: w.eventId, versionTag: '"v1"' }]);
+  });
   it("keeps a record without proof its fields can be copied in its original calendar", async () => {
     const w = await world();
     await db.update(calEvents).set({ portableCopy: false }).where(eq(calEvents.id, w.eventId));

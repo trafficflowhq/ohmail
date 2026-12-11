@@ -47,7 +47,7 @@ export function StorageNotice({ facts, linksOut, onDismiss, change }: {
     lines.push(t(facts.importing ? "storageCardExpectedImport" : "storageCardExpected", { size: size(estimate.expectedBytes) }));
   }
   if (level === "full") {
-    lines.push(facts.keptFrom !== null
+    lines.push(facts.withheldOnArrival > 0 ? t("storageCardNotKept") : facts.keptFrom !== null
       ? t("storageCardKeptFrom", { month: storageMonthName(facts.keptFrom, locale) })
       : t("storageCardKeptOlder"));
   }

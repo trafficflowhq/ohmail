@@ -28,6 +28,12 @@
   .oh-menu:focus {
     outline: none;
   }
+  .oh-over[data-inline] > .oh-menu {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    max-height: min(18rem, 45dvh);
+  }
   .oh-menu[data-up] {
     transform-origin: var(--x-pop-origin-up);
   }

@@ -8,7 +8,7 @@ import {
   BENCH_CALDAV_PLACE,
   BENCH_PROVEN_REPEATS,
 } from "../../cal-providers/test/support/bench-proven-repeats.js";
-import { DEFAULT_LIMITS, readCalendar } from "@ohmail/cal-core";
+import { DEFAULT_LIMITS, readCalendar, storedTimeOf } from "@ohmail/cal-core";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -44,6 +44,8 @@ import {
   openWorld,
   providersOf,
   recordWrite,
+  sealCredential,
+  silentHttp,
   scriptedReader,
   scriptedWriter,
   seedConnection,
@@ -383,12 +385,12 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     },
   );
 
-  it.each(["reader", "capability lost", "capability kept", "organizer unverified"] as const)(
+  it.each(["reader", "writer", "capability lost", "capability kept", "organizer unverified"] as const)(
     "checks a queued native move before contacting the provider (%s)",
     async (condition) => {
       const word = condition.startsWith("capability") ? "caldav" : "google";
       const a = await account(word);
-      if (condition === "reader") {
+      if (condition === "reader" || condition === "writer") {
         const principal = "connected@example.test";
         await w.db.update(calConnections).set({ principal }).where(eq(calConnections.id, a.connectionId));
         await w.db.update(calEvents).set({ organizer: principal }).where(eq(calEvents.id, a.eventId));
@@ -434,10 +436,10 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
         toCalendarId: destination!.id,
       };
       await press(a.accountId, "move", act);
-      if (condition === "reader" || condition === "capability lost") {
+      if (condition === "reader" || condition === "writer" || condition === "capability lost") {
         await w.db
           .update(calCalendars)
-          .set(condition === "reader" ? { access: "reader" } : { nativeMove: false })
+          .set(condition === "capability lost" ? { nativeMove: false } : { access: condition })
           .where(eq(calCalendars.id, destination!.id));
       }
       const moved: string[] = [];
@@ -453,7 +455,7 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
         },
       };
       await run(a, writer, { word });
-      if (condition === "capability kept") {
+      if (condition === "capability kept" || condition === "writer") {
         expect(moved).toEqual(["destination"]);
         expect(await rows(a)).toMatchObject([{ state: "applied" }]);
       } else {
@@ -561,6 +563,83 @@ describe.skipIf(!AVAILABLE)("the drain of the writes owed to a provider", () => 
     expect((await rows(a))[0]).toMatchObject({ state: "applied", payload: {} });
     expect(await events(a)).toEqual([]);
     expect({ copies, removedCopies }).toEqual({ copies: 1, removedCopies: 0 });
+  });
+
+  it("copies and verifies a move after the provider confirms shared write access", async () => {
+    const a = await account("caldav");
+    await sealCredential(
+      w,
+      a.accountId,
+      a.connectionId,
+      {
+        kind: "basic",
+        server: DAV_URL,
+        user: "studio",
+        password: new Secret(randomUUID()),
+      },
+      null,
+    );
+    const [destination] = await w.db
+      .insert(calCalendars)
+      .values({
+        accountId: a.accountId,
+        connectionId: a.connectionId,
+        providerId: "workshop",
+        name: "Workshop",
+        access: "writer",
+      })
+      .returning();
+    const { id } = await press(a.accountId, "move", {
+      kind: "calendar_event_move",
+      eventId: a.eventId,
+      base: a.base,
+      toCalendarId: destination!.id,
+      copyThenRemove: true,
+    });
+    const originalEvent = single("uid-1", 18, "Kiln check");
+    const original = { ...upsert("evt-1", '"v1"', originalEvent), portableCopy: true as const };
+    const copy = {
+      ...upsert("copy", '"copy"', single("copy-uid", 18, "Kiln check")),
+      portableCopy: true as const,
+    };
+    const fields = {
+      ...create(a, "Kiln check").event,
+      start: storedTimeOf(originalEvent.start!),
+      end: storedTimeOf(originalEvent.end!),
+    };
+    const payload = (await rows(a))[0]!.payload as object;
+    await w.db
+      .update(calWrites)
+      .set({ payload: { ...payload, transfer: { source: original.id, fields } } })
+      .where(eq(calWrites.id, id));
+    const reader = {
+      ...scriptedReader("caldav", { readings: new Map() }),
+      readWriteAccess: async (_c: Connection, cal: { id: string }) =>
+        cal.id === destination!.providerId ? ("writer" as const) : ("owner" as const),
+    };
+    const calls: string[] = [];
+    const writer = {
+      ...scriptedWriter("caldav"),
+      readForMove: async (_c: Connection, cal: { id: string }): Promise<WriteAnswer> => ({
+        ok: true,
+        items: [cal.id === destination!.providerId ? copy : original],
+      }),
+      create: async (_c: Connection, cal: { id: string }): Promise<WriteAnswer> => {
+        calls.push(cal.id);
+        return { ok: true, items: [copy] };
+      },
+      remove: async (_c: Connection, _cal: unknown, target: { id: string }): Promise<WriteAnswer> => {
+        calls.push(target.id);
+        return { ok: true, items: [] };
+      },
+    };
+    const deps = depsFor(w, providersOf({ caldav: { reader, writer, http: silentHttp() } }), {
+      drainWrites: calendarWriteDrain({ clock: { now: Date.now }, zones: ZONES, log: capturedLog().log }),
+    });
+    deps.memory.listedAt.set(a.connectionId, Date.now());
+    await calendarSyncPass(deps, a.due, never);
+    expect(calls).toEqual([destination!.providerId, original.id]);
+    expect(await rows(a)).toMatchObject([{ state: "applied" }]);
   });
 
   it.each(["unavailable", "expired"] as const)(

@@ -6,7 +6,7 @@
  * never sends by itself. `WriteBeside` is the shell's pure helpers beside it (the screen takes types alone of the
  * client engine). `none` is a real answer everywhere: a control for a wire that is `none` is not drawn.
  */
-import type { ComposeAttachment, EngineDraft, EngineMessage } from "@ohmail/wire";
+import type { ComposeAttachment, EngineDraft, EngineMessage, MessageBody } from "@ohmail/wire";
 import type { ComponentType } from "react";
 import type { FromOption, SignatureState } from "@ohmail/client-engine";
 import type { ComposeFields, ComposePlan } from "@ohmail/app-logic/writing/compose";
@@ -222,7 +222,8 @@ export interface Writing {
   readonly compose: ComposeFields;
   /** The new-letter send's stable Ohbox landing row, while it is pending or showing its sent card. */
   readonly composeLandingRequested?: boolean;
-  readonly composeLanding?: import("@ohmail/app-logic/writing/writing-of").ComposeLanding | null;
+  readonly composeLanding?:
+    (import("@ohmail/app-logic/writing/writing-of").ComposeLanding & { readonly body: MessageBody }) | null;
   /** The live binding changes when another letter takes the same composer. */
   readonly composeEpochNow?: () => number;
   readonly onComposeFields: (next: ComposeFields) => void;

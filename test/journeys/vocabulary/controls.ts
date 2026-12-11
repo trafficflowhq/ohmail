@@ -115,7 +115,7 @@ const entries: Array<[string, Control]> = [
   c("compose-body", "textbox", "write.text", { within: "content" }),
   c("compose-send", "button", "write.send", { within: "content" }),
   c("compose-undo-send", "button", "write.undo.word", { within: "reader" }),
-  c("compose-outgoing", "textbox", "write.out.text", { within: "reader" }),
+  c("compose-outgoing", "group", "write.out.text", { within: "reader" }),
   c("compose-later", "button", "write.later.verb", { within: "content" }),
   c("compose-later-menu", "dialog", "write.later.title"),
   c("compose-restore", "button", "compose.restoreDraft"),

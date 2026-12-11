@@ -102,8 +102,7 @@ const net = { offline: false };
 const markerAtDelivery: string[] = [];
 
 /** The mail server behind the account's session: from the sign-out's marker on it is asked nothing. */
-async function world() {
-  const store = new MemoryMirrorStore();
+async function world(store: MemoryMirrorStore | IndexedDbMirrorStore = new MemoryMirrorStore()) {
   await store.load();
   await store.applyChanges([
     { type: "message", op: "create", id: "m-1", seq: 1, updatedAt: NOW.toISOString(), entity: PARENT },
@@ -256,10 +255,12 @@ describe("sign-out while a send waits", () => {
         return () => told.delete(tell);
       },
       sendNow: async () => {
+        let drained = false;
         await act(async () => {
-          await other().sendAllNow();
+          drained = await other().sendAllNow();
         });
         for (const tell of told) tell(otherWaits());
+        return drained;
       },
     });
     // This tab: no send of its own, standing on the same channel.
@@ -290,7 +291,7 @@ describe("sign-out while a send waits", () => {
     }
   });
 
-  it("a send that cannot go now does not keep the person signed in: the sign-out runs after one try", async () => {
+  it("a send that cannot go now keeps the session and the unsent letter", async () => {
     net.offline = true;
     const api = await mount(await world());
     await act(async () => {
@@ -298,13 +299,21 @@ describe("sign-out while a send waits", () => {
     });
     await vi.waitFor(() => expect(stateOf(api).undoUntil).toBeDefined());
 
-    const { signOut } = await import("../app/sign-out");
+    const { signOut, signOutStayReason } = await import("../app/sign-out");
+    await act(async () => {
+      expect(signOutStayReason(await signOut(ACCOUNT))).toBe("sendWaiting");
+    });
+    expect(delivered).toEqual([]);
+    expect(doorAsked).toEqual([]);
+    expect(readOwnerMarker().kind).toBe("account");
+    expect(stateOf(api).phase).toBe("queued");
+
+    net.offline = false;
     await act(async () => {
       await signOut(ACCOUNT);
     });
-    expect(delivered).toEqual([]);
-    expect(doorAsked).toEqual([0]);
-    expect(readOwnerMarker().kind).not.toBe("account");
+    expect(delivered).toHaveLength(1);
+    expect(doorAsked).toEqual([1]);
   });
 });
 
@@ -368,10 +377,12 @@ async function standOther(other: () => MailSendApi): Promise<{ stop: () => void;
       return () => told.delete(tell);
     },
     sendNow: async () => {
+      let drained = false;
       await act(async () => {
-        await other().sendAllNow();
+        drained = await other().sendAllNow();
       });
       for (const tell of told) tell(waits());
+      return drained;
     },
   });
   return { stop, tell: (w) => told.forEach((tell) => tell(w)) };
@@ -481,11 +492,37 @@ describe("sign-out asks the account's other tabs, and does not trust what it hea
     }
   });
 
+  it("stays signed in when a send in another tab has not answered by the deadline", async () => {
+    const { SENDS_GO_FIRST_MS } = await import("@ohmail/app-logic/doors/app-update");
+    const { standForSends } = await import("../app/sends-elsewhere");
+    const { thisTabName } = await import("../app/signed-out-signal");
+    const { signOut, signOutStayReason } = await import("../app/sign-out");
+    await mount(await world());
+    vi.useFakeTimers();
+    const stopOther = standForSends(ACCOUNT, "waiting-tab", {
+      waits: () => true,
+      subscribe: () => () => undefined,
+      sendNow: () => new Promise<boolean>(() => {}),
+    });
+    const stopHere = standForSends(ACCOUNT, thisTabName());
+    try {
+      const pressed = signOut(ACCOUNT);
+      await vi.advanceTimersByTimeAsync(SENDS_GO_FIRST_MS);
+      expect(doorAsked).toEqual([]);
+      expect(signOutStayReason(await pressed)).toBe("sendWaiting");
+      expect(readOwnerMarker().kind).toBe("account");
+    } finally {
+      stopHere();
+      stopOther();
+      vi.useRealTimers();
+    }
+  });
+
   it("a tab of another account is never asked, and its waiting send does not hold this sign-out", async () => {
     const { standForSends, SENDS_ELSEWHERE, SENDS_ELSEWHERE_ASK_MS } = await import("../app/sends-elsewhere");
     const { thisTabName } = await import("../app/signed-out-signal");
     await mount(await world());
-    const sendNow = vi.fn(async () => undefined);
+    const sendNow = vi.fn(async () => true);
     const stopElsewhere = standForSends(OTHER_ACCOUNT, "other-account-tab", {
       waits: () => true,
       subscribe: () => () => undefined,
@@ -512,4 +549,33 @@ describe("sign-out asks the account's other tabs, and does not trust what it hea
       stopElsewhere();
     }
   });
+});
+
+it("an error page leaves a queued letter on disk after the send relay unmounts", async () => {
+  const store = new IndexedDbMirrorStore({ owner: ACCOUNT });
+  const engine = await world(store);
+  const machine = await mount(engine);
+  await act(async () => {
+    expect(machine().send(REPLY as never, { undoMs: WINDOW_MS })).toBe(true);
+  });
+  await vi.waitFor(() => expect(stateOf(machine).undoUntil).toBeDefined());
+  expect(machine().waits()).toBe(true);
+  expect(engine.read().list("outbox_entry")).toHaveLength(1);
+  await act(async () => root!.unmount());
+  root = null;
+  store.close();
+
+  const persisted = new IndexedDbMirrorStore({ owner: ACCOUNT });
+  await persisted.load();
+  expect(persisted.list("outbox_entry")).toHaveLength(1);
+  persisted.close();
+
+  const { signOutAndSettle, signOutStayReason } = await import("../app/sign-out");
+  const outcome = await signOutAndSettle(ACCOUNT);
+  const after = new IndexedDbMirrorStore({ owner: ACCOUNT });
+  await after.load();
+  const remaining = after.list("outbox_entry").length;
+  after.close();
+  expect({ left: doorAsked.length, stay: signOutStayReason(outcome), remaining, owner: readOwnerMarker().kind })
+    .toEqual({ left: 0, stay: "sendWaiting", remaining: 1, owner: "account" });
 });

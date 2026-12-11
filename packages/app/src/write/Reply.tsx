@@ -28,7 +28,6 @@ import { useWriteParts } from "./parts.js";
 import type { EditorHandle, WriteReply } from "./ports.js";
 import { useReplyGate, useReplyVerbs, useShowsSend } from "./reply-gate.js";
 import { Outgoing } from "./send/Outgoing.js";
-import { captureMorph } from "./send/morph.js";
 import { Status } from "./status/Status.js";
 import { useEmoji } from "./text/Emoji.js";
 import { useMarks } from "./text/Marks.js";
@@ -64,12 +63,23 @@ const laneOf = (reply: Pick<WriteReply, "mode" | "messageId">): string =>
   reply.mode === "forward" ? inlineForwardKey(reply.messageId) : reply.messageId;
 
 /** The reader's thread: the messages these letters have on their way, each a sheet at the conversation's end. */
-export function ReplySent({ letters }: { readonly letters: readonly string[] }) {
+export function ReplySent({
+  letters,
+  newestFirst,
+}: {
+  readonly letters: readonly string[];
+  readonly newestFirst?: boolean;
+}) {
   return (
     <>
       {letters.flatMap((id) => [
-        <Outgoing key={id} lane={id} messageId={id} />,
-        <Outgoing key={inlineForwardKey(id)} lane={inlineForwardKey(id)} messageId={id} />,
+        <Outgoing key={id} lane={id} messageId={id} newestFirst={newestFirst} />,
+        <Outgoing
+          key={inlineForwardKey(id)}
+          lane={inlineForwardKey(id)}
+          messageId={id}
+          newestFirst={newestFirst}
+        />,
       ])}
     </>
   );
@@ -129,10 +139,8 @@ function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean) {
   );
   const sheet = useRef<HTMLElement | null>(null);
   const dock = useReplyDock(sheet, handle, docked);
-  /* The press on Send: where the text stands is kept first, so the message it becomes starts there. */
   const then = (going: "send" | "leave"): void => {
     if (going === "leave" && dock.expanded) return dock.setExpanded(false);
-    if (going === "send" && gate.mayGo) captureMorph(laneOf(reply), sheet.current);
     signed.then(going);
   };
   const marks = useMarks(handle, !going, dock.marksShown);

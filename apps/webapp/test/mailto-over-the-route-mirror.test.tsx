@@ -204,7 +204,12 @@ describe("a mail link over a letter being written", () => {
     await composerOn(s, "d-a", "Plans for Friday");
     Object.assign(s.refuseSend, { on: true, unverified: true });
     await press(composeSend(s.el)!, "Send A");
-    await waitFor(() => composeLine(s.el).includes(en.compose.statusUnverified), "A unverified", 240);
+    await waitFor(
+      () => [...s.el.querySelectorAll('[data-outgoing] [role="status"]')]
+        .some((line) => line.textContent?.includes(en.compose.statusUnverified)),
+      "the reader says the send is unverified",
+      240,
+    );
     expect(subject(s), "an editor stayed open beside the unverified send").toBeNull();
     await rounds(100);
     await s.mailto.open(LINK);
@@ -265,11 +270,11 @@ describe("a mail link over a letter being written", () => {
     /* THE SEND IN THE THREAD (owner, 2.1.0): the waiting letter stands as its message, not as a read-only editor. Its
        words are shown, none of it can be edited, and the link is taken once without replacing it. */
     const region = s.el.querySelector<HTMLElement>(LETTER);
-    const words = region?.querySelector<HTMLElement>(`[role="textbox"][aria-label="${en.write.out.text}"]`);
+    const words = region?.querySelector<HTMLElement>("[data-outgoing] [data-read-body]");
     expect({
       shown: region?.querySelector("h2")?.textContent,
       words: words?.textContent,
-      frozen: subject(s) === null && words?.getAttribute("contenteditable") === "false"
+      frozen: subject(s) === null && words?.closest('[contenteditable="true"]') === null
         && region?.querySelector('[contenteditable="true"], input, textarea') === null,
       seeded: s.mailto.seeded,
       hash: window.location.hash,

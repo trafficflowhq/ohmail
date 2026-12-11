@@ -31,6 +31,8 @@ export interface MenuProps {
   modal?: boolean;
   /** Stand in the window's overlay layer when a scroller or toolbar would cover the menu. */
   portal?: boolean;
+  /** Open in the surrounding form, which positions the menu below its trigger. */
+  inline?: boolean;
   /** Keep the frame's report and menu choices reachable when they would overlap. */
   avoidReport?: boolean;
   onClose: () => void;
@@ -128,6 +130,7 @@ export function Menu(props: MenuProps) {
     open,
     id,
     modal,
+    inline,
     onClose,
     anchor,
     returnFocus,
@@ -152,7 +155,7 @@ export function Menu(props: MenuProps) {
   const [full, setFull] = useState(false);
   const dialog = kind === "card" || kind === "ask" || kind === "picker";
   const from = returnFocus ?? (anchor && !("x" in anchor) ? anchor : null);
-  const portal = props.portal || leavesItsBox(from && "current" in from ? from.current : from);
+  const portal = !inline && (props.portal || leavesItsBox(from && "current" in from ? from.current : from));
   useOverlayFocus(
     open,
     box,
@@ -187,6 +190,7 @@ export function Menu(props: MenuProps) {
   const drawn = (
     <div
       className="oh-over"
+      data-inline={inline ? "" : undefined}
       data-toolbar-menu={props.toolbarMenu ? "" : undefined}
       data-popover={portal ? "" : undefined}
     >
@@ -202,7 +206,7 @@ export function Menu(props: MenuProps) {
         data-kind={kind}
         data-wide={wide ? "" : undefined}
         data-fit-content={fitContent ? "" : undefined}
-        data-anchored={anchored ? "" : undefined}
+        data-anchored={anchored || inline ? "" : undefined}
         data-sheet={anchor ? undefined : ""}
         onFocusCapture={rememberItem}
         onBlurCapture={releaseItem}
@@ -231,6 +235,7 @@ export function Menu(props: MenuProps) {
 function useMenuPosition(
   {
     open,
+    inline,
     portal,
     avoidReport,
     anchor,
@@ -253,7 +258,7 @@ function useMenuPosition(
   useLayoutEffect(() => {
     const el = box.current;
     const stage = el?.parentElement;
-    if (!open || !el || !stage) return;
+    if (!open || inline || !el || !stage) return;
     const report = portal || avoidReport ? el.ownerDocument.querySelector(POPOVER_REPORT) : null;
     const position = () => {
       const room = cssRect(stage);
@@ -322,6 +327,7 @@ function useMenuPosition(
     };
   }, [
     open,
+    inline,
     portal,
     avoidReport,
     toolbarMenu,

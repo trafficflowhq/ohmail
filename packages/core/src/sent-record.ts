@@ -4,6 +4,12 @@ import type { Change, RepoPort, RoutingPort } from "./ports.js";
 import type { WorkerRepo } from "./adapters/drizzle-repo.js";
 import type { Logger } from "./log.js";
 
+/** The storage settings a host resolves for a Sent copy. */
+export type SentStoragePolicy = StorageCap | {
+  storageCap: number;
+  preserveStoredBodies: true;
+};
+
 /**
  * Record-at-send: project the Sent-folder copy this send just made. A PROJECTION OF A WRITE
  * ALREADY MADE, never a second source of truth — nothing here touches the mailbox and the
@@ -26,6 +32,7 @@ export interface RecordSentDeps {
    * the Sent folder — in full either way.
    */
   storageCap: StorageCap;
+  preserveStoredBodies?: boolean | undefined;
   /** The READ phase's repo — outside any transaction, exactly as the worker's plan phase is. */
   repo: RepoPort;
   /**
@@ -77,7 +84,8 @@ export async function recordSentMessage(
   const plan = await planChange(change, { repo, accountId, mailboxId, readerMode: false });
   return deps.withTx((txRepo) =>
     commitChange(plan, {
-      repo: txRepo, routing: txRepo, accountId, mailboxId, storageCap: deps.storageCap, ...(deps.log !== undefined ? { log: deps.log } : {}),
+      repo: txRepo, routing: txRepo, accountId, mailboxId, storageCap: deps.storageCap,
+      preserveStoredBodies: deps.preserveStoredBodies, ...(deps.log !== undefined ? { log: deps.log } : {}),
     }),
   );
 }

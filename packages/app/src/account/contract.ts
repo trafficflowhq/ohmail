@@ -88,7 +88,7 @@ export type PasswordWord =
 /** Nobody is signed in on this browser. */
 export type AccountWord = "signed_out";
 /** The session ended, its confirmation was opened, or its local cleanup was blocked or could not be verified. */
-export type SignOutOutcome = "left" | "opened" | "blocked" | "unverified";
+export type SignOutOutcome = "left" | "opened" | "blocked" | "unverified" | "sendWaiting";
 /** The plans and prices could not be read. */
 export type SubscriptionWord = "plans_unavailable";
 /** How the press that opens the account page ended: it left; no page is served; the address could not be made. */
@@ -120,6 +120,7 @@ export const ACCOUNT_REFUSALS = {
   account: {
     signed_out: at("account", "signedOutBody"),
     blocked: at("account", "signOutBlocked"),
+    sendWaiting: at("account", "signOutSendWaiting"),
     unverified: at("account", "signOutUnverified"),
   },
   subscription: {

@@ -1036,9 +1036,12 @@ export class SearchService {
     const indexed = (b: Branch): SQL => sql`(select m.id as id, m.date as date, ${rankOf(b)} as rank, ${keeps(b)} as kept
       ${this.from} where ${SearchService.docWhere(where, b)} and ${b.pred}
       order by m.date desc nulls last, m.id desc limit ${cut})`;
-    const indexedCandidates = (b: Branch): SQL => arm.key !== undefined && arm.ranked && arm.name === "head" && !filteredWheres.has(where)
-      && b.raw !== undefined && b.keyRead !== undefined
-      ? this.orderedDocumentCandidates(where, b, cut, indexed(b), arm.letters) : indexed(b);
+    const indexedCandidates = (b: Branch): SQL => {
+      if (filteredWheres.has(where) || b.raw === undefined || b.keyRead === undefined) return indexed(b);
+      if (arm.name === "substring" && b.after !== undefined) return this.heldSubstringCandidates(where, b, cut);
+      return arm.key !== undefined && arm.ranked && arm.name === "head"
+        ? this.orderedDocumentCandidates(where, b, cut, indexed(b), arm.letters) : indexed(b);
+    };
     // UNDER A FOLDER a branch whose words have more than a few matches ({@link FOLDER_INDEX_CUTS}, `bl`) and are
     // dense enough in the folder's newest K to fill its cut within {@link SEARCH_EXCLUSION_WALK_FACTOR} cuts (`bp`)
     // walks the folder's letters (`bw`); short of its cut where that walk stopped at its bound, it reads its index.
@@ -1090,6 +1093,31 @@ export class SearchService {
       select id, date, r, 0 as x from (${rows(sql`mg`)}) m
       union all
       select null, null, null, 1 where exists (select 1 from mg where mg.x = 1)`;
+  }
+
+  /** Stream recent positive matches. Date the trigram matches by key if the walk falls short. */
+  private heldSubstringCandidates(where: SQL, branch: Branch, cut: number): SQL {
+    const history = sql`select m.id, m.date from ${this.letters} m where ${where}
+      order by m.date desc nulls last, m.id desc`;
+    const hit = sql`exists (select 1 from ${this.documents} s where s.message_id = w.id
+      and ${SearchService.unpriced(branch.raw!)} limit 1 offset 0)`;
+    const bound = SEARCH_PART_WALK_FACTOR * cut;
+    const full = sql`(select count(*) = ${cut} from recent_matches)`;
+    const dated = sql`select t.id, m.date from substring_matches t cross join lateral
+      (select m.date from ${this.letters} m where m.id = t.id and ${where} offset 0) m
+      where not ${full} order by m.date desc nulls last, t.id desc limit ${cut}`;
+    // A recent hit justifies the walk. Otherwise peek at only one cut of the indexed matches before
+    // walking. The fallback can finish that same index read.
+    return sql`(with substring_matches as materialized (
+        select s.message_id as id from ${this.candidateDocuments(branch)} s where ${branch.keyRead} and ${branch.raw}),
+      recent_matches as materialized (
+        select w.id, w.date from (${history}
+          limit (case when exists (select 1 from (${history} limit ${SEARCH_FIRST_LETTERS}) w where ${hit}) then ${bound}
+                      when exists (select 1 from substring_matches offset ${cut}) then ${bound} else 0 end)) w
+        where ${hit} order by w.date desc nulls last, w.id desc limit ${cut})
+      select n.id, n.date, 0 as rank, ${this.keeps(branch.after!, sql`n.id`)} as kept from (
+        select id, date from recent_matches where ${full}
+        union all select id, date from (${dated}) d) n)`;
   }
 
   /**

@@ -254,7 +254,7 @@ describe("sending a message returns to the Ohbox, with the message in it", () =>
     expect(sent, "the press never reached the send gate").toBe(true);
     const pending = window.location.hash;
     expect(pending, "the pending send did not open in the Ohbox").toMatch(/^#\/ohbox\/m\/[^/]+$/);
-    expect(within(el).getByRole("textbox", { name: messages.write.out.text }).textContent).toContain("Donnerstag passt.");
+    expect(el.querySelector("[data-outgoing] [data-read-body]")?.textContent).toContain("Donnerstag passt.");
     expect(within(el).queryByRole("textbox", { name: messages.write.text })).toBeNull();
 
     release();

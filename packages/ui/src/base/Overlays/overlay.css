@@ -26,6 +26,13 @@
   .oh-veil[data-dim] {
     background: var(--scrim);
   }
+  .oh-over[data-inline] {
+    position: relative;
+  }
+  .oh-over[data-inline] > .oh-veil {
+    position: fixed;
+    background: transparent;
+  }
   .oh-scrim {
     --oh-scrim-edge: var(--s4);
     position: absolute;

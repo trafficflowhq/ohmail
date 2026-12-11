@@ -269,7 +269,7 @@ describe("a Reply Run step is discharged by a DELIVERED reply, or not at all", (
     // The words are still on screen: from the press on the reply is a message of the thread, which says it was not
     // sent and keeps the sentence as it was written…
     expect(
-      reading().getByRole("textbox", { name: messages.write.out.text }).textContent,
+      screen.getByRole("region", { name: "Reading" }).querySelector("[data-outgoing] [data-read-body]")?.textContent,
       "the typed reply was discarded by a failed send",
     ).toContain(TYPED);
     // …and its Edit puts it back in the editor.

@@ -111,6 +111,8 @@
     "signOutBusy": "Signing out…",
     "signOutReplaced": "This browser switched sessions before sign-out finished.",
     "signOutCleanupPending": "This device was signed out. Browser cleanup is still in progress.",
+    "signOutStayed": "Still signed in",
+    "signOutSendWaiting": "ohmail could not confirm that all waiting messages were sent. You’re still signed in. Check the message before trying to sign out again.",
     "signOutBlocked": "Your session is ended, but the mail cached in this browser is still here: another ohmail tab is holding it open, or this browser refused to delete it. Close ohmail's other tabs and press Sign out again; if it keeps failing, clear this site's data in your browser settings.",
     "signOutUnverified": "ohmail could not confirm that the mail cached in this browser is gone: this browser will not say which local databases it holds. Your session is ended. Clear this site's data in your browser settings to be certain, or use a different browser to sign in here.",
     "localCleanupUnverified": "You’re signed out. Some mail may still be cached. To remove it, clear this site’s data in your browser settings.",

@@ -15,7 +15,7 @@ import {
 import { OutboxNoticeBus, outboxNoticeChannel, type NoticeChannel } from "./outbox-notices.js";
 import {
   CALENDAR_BOOTSTRAP_PENDING, CALENDAR_KEEPER_READY, CALENDAR_OUTBOX_TYPE, CALENDAR_SETTLEMENT_TYPE,
-  isCalendarOnlySyncType, isCalendarQueueType, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE,
+  isCalendarOnlySyncType, isCalendarQueueType, isPendingOutboxSend, OUTBOX_ABANDONED_TYPE, OUTBOX_TYPE,
 } from "./types.js";
 
 /**
@@ -130,6 +130,59 @@ async function carriedOnDisk(entities: IDBObjectStore): Promise<MirrorRecord[]> 
 /** Both outbox types' key ranges, the only rows a window re-reads when another one writes. */
 function outboxRanges(KeyRange: typeof IDBKeyRange): IDBKeyRange[] {
   return [OUTBOX_TYPE, OUTBOX_ABANDONED_TYPE].map((t) => KeyRange.bound(`${t}:`, `${t}:\uffff`));
+}
+
+/** Read a detached account's send queue without hydrating, claiming, or creating its mirror. */
+export function detachedSendMayWait(owner: string, ceilingMs: number): Promise<boolean> {
+  if (typeof indexedDB === "undefined") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let db: IDBDatabase | undefined;
+    let finished = false;
+    const finish = (waits: boolean) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      db?.close();
+      resolve(waits);
+    };
+    const timer = setTimeout(() => finish(true), ceilingMs);
+    try {
+      const open = indexedDB.open(mirrorDbName(owner));
+      let missing = false;
+      open.onupgradeneeded = (event) => {
+        missing = event.oldVersion === 0;
+        open.transaction?.abort();
+      };
+      open.onerror = () => finish(!missing);
+      open.onblocked = () => finish(true);
+      open.onsuccess = async () => {
+        db = open.result;
+        if (finished) { db.close(); return; }
+        db.onversionchange = () => finish(true);
+        try {
+          const read = db.transaction([ENTITIES, META], "readonly");
+          const stamp = await requestDone(read.objectStore(META).get(OWNER_KEY));
+          if (stamp !== undefined && stamp !== owner) { finish(false); return; }
+          const prefix = `${OUTBOX_TYPE}:`;
+          const range = typeof IDBKeyRange === "undefined" ? undefined : IDBKeyRange.bound(prefix, `${prefix}\uffff`);
+          const scan = read.objectStore(ENTITIES).openCursor(range);
+          scan.onerror = () => finish(true);
+          scan.onsuccess = () => {
+            const current = scan.result;
+            if (!current || finished) finish(false);
+            else if ((current.value as MirrorRecord).type === OUTBOX_TYPE
+              && isPendingOutboxSend((current.value as MirrorRecord).entity)) finish(true);
+            else current.continue();
+          };
+          read.onabort = () => finish(true);
+        } catch {
+          finish(true);
+        }
+      };
+    } catch {
+      finish(true);
+    }
+  });
 }
 
 export interface IndexedDbMirrorStoreOptions {

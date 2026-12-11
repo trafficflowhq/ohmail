@@ -14,6 +14,7 @@ import { carryDialect, dialect } from "@trafficflow/db/dialect";
 import { makeDrizzleRepo } from "../../src/adapters/drizzle-repo.js";
 import { planChange, commitChange, UNMETERED_STORAGE_CAP } from "../../src/pipeline.js";
 import type { Change } from "../../src/ports.js";
+import { recordSentMessage } from "../../src/sent-record.js";
 
 /**
  * THE MANAGED STORAGE CAP AGAINST REAL POSTGRES — the reserve's race, the decline's completeness,
@@ -139,6 +140,49 @@ describe.skipIf(!AVAILABLE)("the storage cap against real Postgres", () => {
     expect(b2!.withheldReason).toBeNull();
     expect(b2!.text.length).toBe(20_000);
     expect(await storageUsageOf(owned.db, w.accountId)).toBe(counted1 + bodyBytesOf({ text: b2!.text, html: b2!.html }));
+  });
+
+  it("does not let a trial Sent copy cross the cap even when some room remains", async () => {
+    const w = await world();
+    const cap = 1_100;
+    const imported = await ingest(w, create(eml()), cap);
+    const sent = await recordSentMessage({
+      locator: { folder: "Sent", ref: "7:1" },
+      raw: eml({ body: "s".repeat(200) }),
+    }, {
+      ...w, storageCap: cap, preserveStoredBodies: true, repo: makeDrizzleRepo(owned.db),
+      withTx: (run) => owned.db.transaction((tx) =>
+        run(makeDrizzleRepo(carryDialect(owned.db, tx as object) as never)),
+      ),
+    });
+    const [kept] = await owned.db.select().from(messageBodies).where(eq(messageBodies.messageId, imported.messageId));
+    const [withheld] = await owned.db.select().from(messageBodies).where(eq(messageBodies.messageId, sent.messageId));
+    expect(kept!.text.length).toBe(1_000);
+    expect(withheld!.withheldReason).toBe("storage_cap");
+    expect(await storageUsageOf(owned.db, w.accountId)).toBe(1_000);
+  });
+
+  it("keeps imported trial text when a Sent copy is projected at the cap", async () => {
+    const w = await world();
+    const cap = 1_000;
+    const imported = await ingest(w, create(eml()), cap);
+    const sent = await recordSentMessage({
+      locator: { folder: "Sent", ref: "7:1" },
+      raw: eml({ body: "s".repeat(cap) }),
+    }, {
+      ...w,
+      storageCap: cap,
+      preserveStoredBodies: true,
+      repo: makeDrizzleRepo(owned.db),
+      withTx: (run) => owned.db.transaction((tx) =>
+        run(makeDrizzleRepo(carryDialect(owned.db, tx as object) as never)),
+      ),
+    });
+    const [kept] = await owned.db.select().from(messageBodies).where(eq(messageBodies.messageId, imported.messageId));
+    expect(kept!.text.length).toBe(cap);
+    const [withheld] = await owned.db.select().from(messageBodies).where(eq(messageBodies.messageId, sent.messageId));
+    expect(withheld!.withheldReason).toBe("storage_cap");
+    expect(await storageUsageOf(owned.db, w.accountId)).toBe(cap);
   });
 
   it("AT CAP the OLDEST stored body husks and the NEW one stores — the rolling window", async () => {

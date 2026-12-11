@@ -212,7 +212,9 @@ describe("the arrival: the shell locates the row it navigated to", () => {
     const css = read("../../../packages/ui/src/mail/Lists/row.css");
     expect(css).toMatch(/\.oh-row\[data-located\] \{\s*animation: oh-row-located/);
     expect(css).toMatch(/@keyframes oh-row-located \{\s*from \{\s*background: var\(--wash\)/);
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.oh-row\[data-located\] \{\s*animation: none;\s*background: var\(--wash\)/);
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{\s*\.oh-row\[data-located\] \{\s*animation: none;\s*\}\s*:is\([^{}]*> \.oh-row\[data-located\]\)\) \{\s*--oh-row-paint: var\(--wash\)/,
+    );
   });
 });
 

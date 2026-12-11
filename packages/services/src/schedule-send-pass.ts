@@ -1,9 +1,9 @@
 import { and, eq, gt, inArray, isNotNull, lt, lte, notInArray, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import { drafts, outboundSends, recordChange, type Tx } from "@trafficflow/db";
-import { createLogger, type Logger, type StorageCap } from "@trafficflow/core/mail";
+import { createLogger, type Logger } from "@trafficflow/core/mail";
 import {
-  bridgeTx, assertPassWalk, bridgeDb, rosterAccountDb, passContext, type Db, type PassRoster, type PassRosterRow, type OpenPassSendAdapter, type PassContext, type ServiceContext,
+  bridgeTx, assertPassWalk, bridgeDb, rosterAccountDb, passContext, type Db, type PassRoster, type PassRosterRow, type OpenPassSendAdapter, type PassContext,
   type UnboundDb,
 } from "./context.js";
 import { ServiceError } from "./errors.js";
@@ -95,7 +95,7 @@ export interface ScheduledSendPassDeps {
    */
   openSendAdapter: OpenPassSendAdapter;
   /** The sent-copy projection's cap — absent means the projection refuses (`SendDeps`' rule). */
-  resolveStorageCap?: (ctx: ServiceContext) => Promise<StorageCap>;
+  resolveStorageCap?: SendDeps["resolveStorageCap"];
   /**
    * MAY THIS ACCOUNT'S AUTOMATION STILL FIRE? — the suspension gate, INJECTED because the fact
    * lives in the cloud half (`account_suspensions`, `isSuspended` from `@trafficflow/db/cloud`)

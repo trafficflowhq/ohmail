@@ -43,7 +43,7 @@ import { useText } from "../text/index.js";
 import { useMailboxWord, useOwnAddresses, usePress, useRoomHolds } from "../frame/room.js";
 import { useVerbs } from "./actions/use-verbs.js";
 import { useOpenCard } from "./contact/Contact.js";
-import { useParts, useReplyTarget, useReplyVerbs } from "./parts.js";
+import { useHasOutgoingReply, useParts, useReplyTarget, useReplyVerbs } from "./parts.js";
 import { READER_DOM, scrollerOf } from "./read-dom.js";
 import { useSentInView } from "./sent-in-view.js";
 import { readThreadOrder } from "./thread-order.js";
@@ -57,10 +57,16 @@ export function useConversationColumn(
   keysHere: boolean,
   keyboard: MutableRefObject<boolean>,
   phone: boolean,
+  composeLanding = false,
+  pending?: EngineMessage,
 ) {
   const { commands, host } = useFrame();
   const press = usePress();
-  const { shown, opened, state, offMirrorRow, fromStore } = useShownConversation(openId, route);
+  const { shown, opened, state, offMirrorRow, fromStore } = useShownConversation(
+    openId,
+    route,
+    pending !== undefined,
+  );
   const shownId = opened?.id ?? openId;
   const { messages, presentedIds } = shown;
   const newestFirst = readThreadOrder(host.session.scope) === "top";
@@ -87,8 +93,9 @@ export function useConversationColumn(
   const { reply } = useParts();
   const replyVerbs = useReplyVerbs();
   const replyTarget = useReplyTarget(reply);
+  const outgoing = useHasOutgoingReply(messages.map((message) => message.id));
   const run = useReplyRunState();
-  const sentJoined = useSentInView({ openId, messages, replying: replyVerbs !== null, column: columnEl });
+  const sentJoined = useSentInView(openId, messages, replyVerbs !== null, outgoing, columnEl);
   const walk = useThreadWalk({
     scroller: scroller.current,
     messages: ordered,
@@ -104,12 +111,13 @@ export function useConversationColumn(
     names: READER_DOM,
     anchor: !resumed,
     resume: saved,
-    standsDown: () => ordered.some((message) => message.id === replyTarget) || sentJoined(),
+    standsDown: () =>
+      composeLanding || outgoing || ordered.some((message) => message.id === replyTarget) || sentJoined(),
   });
   const active = ordered[walk.here];
   useKeepReaderEntry(entry, scroller.current, active?.id);
   const verbs = useVerbs(
-    opened,
+    opened ?? pending ?? null,
     visit,
     column.owner === "column" ? column.wiring : null,
     messages.at(-1),
@@ -304,7 +312,7 @@ function useContentUnderHead(scroller: HTMLElement | null, phone: boolean): bool
  * THE CONVERSATION SHOWN for the address's letter: the mirror's, or the store's where the mirror's window no longer
  * holds it; nothing while the room's own delete window holds it.
  */
-function useShownConversation(addressedId: string, route: Route) {
+function useShownConversation(addressedId: string, route: Route, pending: boolean) {
   const { host } = useFrame();
   const target = useWindowHost()?.current;
   const reference = target?.kind === "reader" ? (target.route === "#/trash" ? "trash" : "reader") : undefined;
@@ -313,7 +321,7 @@ function useShownConversation(addressedId: string, route: Route) {
   const continued = current ? undefined : continuedReply(host.engine.store, addressedId);
   const openId = continued?.id ?? addressedId;
   /* A letter this tab took away itself is the person's act: never said gone as another app's. */
-  const mirrored = useOpenConversation(openId, useOwnGone());
+  const mirrored = useOpenConversation(pending ? null : openId, useOwnGone());
   /* A letter inside the room's own delete window is the person's act, not a letter gone: nothing is drawn. */
   const { held } = useRoomHolds();
   const heldHere = held.has(openId);
@@ -324,6 +332,7 @@ function useShownConversation(addressedId: string, route: Route) {
   const carried = useArchiveHit(openId);
   const offMirrorRow = !heldHere && mirrored.state === "absent" ? listed : null;
   const absent =
+    !pending &&
     (mirrored.state === "absent" || (reference === "trash" && mirrored.state === "gone")) &&
     !heldHere &&
     offMirrorRow === null &&

@@ -1,6 +1,6 @@
 import { UNMETERED_STORAGE_CAP, type Logger, type StorageCap } from "@trafficflow/core/mail";
 import { accessOf, type EntitlementsComposition, type Tx } from "@trafficflow/db";
-import { heldStorageLimitOf } from "@trafficflow/db/cloud";
+import { heldStorageLimitOf, preservesTrialBodies } from "@trafficflow/db/cloud";
 
 /**
  * THE ORGANIZER'S STORAGE-CAP RESOLVER — the one composition that turns the entitlements port's answer into
@@ -15,15 +15,15 @@ import { heldStorageLimitOf } from "@trafficflow/db/cloud";
  * a hold that cannot be read is a fault like the program's, never the lower limit. */
 export interface StorageCapResolver {
   (accountId: string): Promise<StorageCap>;
-  /**
-   * The plan's own limit where it is below the cap (inside a trial's floor or a held drop), else `null`:
-   * what the storage refill fills to (`SyncDeps.storagePlanLimit`). The same read and cache as the cap; a
-   * fault answers `null` beside the unmetered cap, which refills nothing.
-   */
-  planLimit(accountId: string): Promise<number | null>;
+  policy(accountId: string): Promise<ResolvedStoragePolicy>;
 }
 
-interface Resolved { value: StorageCap; planLimit: number | null }
+interface ResolvedStoragePolicy {
+  storageCap: StorageCap;
+  /** The refill ceiling inside a trial floor or a held drop. Null uses the active cap. */
+  storagePlanLimit: number | null;
+  preserveStoredBodies: boolean;
+}
 
 export function makeStorageCapResolver(
   entitlements: EntitlementsComposition,
@@ -34,26 +34,26 @@ export function makeStorageCapResolver(
 ): StorageCapResolver {
   const ttlMs = opts.ttlMs ?? 30_000;
   const now = opts.now ?? ((): Date => new Date());
-  const cache = new Map<string, Resolved & { at: number }>();
-  const resolved = async (accountId: string): Promise<Resolved> => {
+  const cache = new Map<string, { policy: ResolvedStoragePolicy; at: number }>();
+  const resolved = async (accountId: string): Promise<ResolvedStoragePolicy> => {
     const at = now().getTime();
     const hit = cache.get(accountId);
-    if (hit && at - hit.at < ttlMs) return hit;
+    if (hit && at - hit.at < ttlMs) return hit.policy;
     try {
       const verdict = await accessOf(entitlements, accountId);
       const limit = await heldStorageLimitOf(dbOf(accountId), accountId, verdict, new Date(at));
-      const entry: Resolved & { at: number } = {
-        at, value: limit === null ? UNMETERED_STORAGE_CAP : limit.capBytes, planLimit: limit?.planBytes ?? null,
+      const policy: ResolvedStoragePolicy = {
+        storageCap: limit === null ? UNMETERED_STORAGE_CAP : limit.capBytes,
+        storagePlanLimit: limit?.planBytes ?? null,
+        preserveStoredBodies: preservesTrialBodies(verdict),
       };
-      cache.set(accountId, entry);
-      return entry;
+      cache.set(accountId, { at, policy });
+      return policy;
     } catch (err) {
       log.warn("storage_cap_read_failed", { accountId, err });
-      return { value: UNMETERED_STORAGE_CAP, planLimit: null };
+      return { storageCap: UNMETERED_STORAGE_CAP, storagePlanLimit: null, preserveStoredBodies: false };
     }
   };
-  const resolve = async (accountId: string): Promise<StorageCap> => (await resolved(accountId)).value;
-  return Object.assign(resolve, {
-    planLimit: async (accountId: string): Promise<number | null> => (await resolved(accountId)).planLimit,
-  });
+  const resolve = async (accountId: string): Promise<StorageCap> => (await resolved(accountId)).storageCap;
+  return Object.assign(resolve, { policy: resolved });
 }

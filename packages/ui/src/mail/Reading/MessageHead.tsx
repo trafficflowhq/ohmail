@@ -54,7 +54,7 @@ export interface MessageHeadProps {
   unread?: boolean;
   /** What was kept out of the letter, as its one chip. */
   note?: ReactNode;
-  /** A message on its way: what its send says, in the stamp's place (it has no stamp yet), with its way back. */
+  /** Send controls alongside the stamp. */
   state?: ReactNode;
   /** The sender identity check sentence, when the mail carries one. */
   senderCheck?: string;
@@ -65,6 +65,7 @@ export interface MessageHeadProps {
   /** The message's own menu. */
   menu?: {
     label: string;
+    disabled?: boolean;
     expanded?: boolean;
     onPress?: (anchor: HTMLElement) => void;
     onContext?: (at: Point | Element, opener: HTMLElement) => void;
@@ -203,6 +204,7 @@ export function MessageHead({
             size="s"
             icon="more"
             label={menu.label}
+            disabled={menu.disabled}
             opens="menu"
             expanded={menu.expanded}
             onPress={(event) => menu.onPress?.(event.currentTarget)}

@@ -118,7 +118,7 @@ describe("Send with nothing to send, and Send at work", () => {
     await act(async () => { verb("Actions", "Send")!.click(); });
     await waitFor(() => sends(s).length === 1, "the send on the wire");
     // From the press on the reply is a message of the thread; the panel is the letter's again.
-    expect(statuses()).toContain(en.write.status.shortSending);
+    expect(statuses()).toContain(en.write.status.sending);
     expect(replyText(), "the editor stood beside the message it became").toBeNull();
     expect(verb("Actions", "Send"), "Send could be pressed a second time").toBeUndefined();
     expect(verb("Actions", "Reply"), "the panel did not go back to the letter").toBeDefined();
@@ -137,7 +137,7 @@ describe("Send with nothing to send, and Send at work", () => {
     await rounds(8);
     await act(async () => { verb("Send or discard", "Send")!.click(); });
     await waitFor(() => sends(s).length === 1, "the send on the wire");
-    expect(statuses()).toContain(en.write.status.shortSending);
+    expect(statuses()).toContain(en.write.status.sending);
     expect(letterText(), "the letter's editor stood beside the message it became").toBeNull();
     expect(verb("Send or discard", "Send"), "Send could be pressed a second time").toBeUndefined();
     sendGate.wait = null;

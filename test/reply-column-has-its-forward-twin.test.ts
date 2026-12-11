@@ -117,17 +117,29 @@ describe("the reply column and its forward twin", () => {
   it("the stamp and the sweep both clear forward parts and publish the changed drafts", () => {
     const f = files.find((x) => x.file === "packages/db/src/mailbox-erasure.ts")!;
     const source = withoutComments(f.raw);
-    for (const name of ["stampMailboxErasure", "eraseMessages"]) {
+    const bodyOf = (name: string) => {
       const start = source.indexOf(`function ${name}(`);
-      const body = source.slice(start, source.indexOf("\n}", start));
+      expect(start, name).toBeGreaterThanOrEqual(0);
+      return source.slice(start, source.indexOf("\n}", start));
+    };
+    for (const name of ["prepareMailboxErasure", "eraseMessages"]) {
+      const body = bodyOf(name);
       const cleared = /\.set\(\{ forwardOfMessageId: null, forwardParts: null \}\)[\s\S]*?\.returning\(\{ id: drafts\.id \}\)/;
       expect(body).toContain("await eraseReplyHistory(");
       expect(body).toMatch(cleared);
       expect(body).toContain("[...replies.changed, ...forwards]");
-      expect(body).toMatch(/await publishUnanchoredDrafts\([^;]*changedDraftIds\)/);
+      expect(body).toContain("queueDraftUpdates(changes, accountId, changedDraftIds)");
       const cut = body.replace(cleared, "");
       expect(cut).not.toBe(body);
       expect(cut).not.toMatch(cleared);
     }
+    expect(bodyOf("queueDraftUpdates")).toMatch(/for \(const entityId of ids\) changes\.push\(\{ accountId, entityType: "draft", entityId, op: "update"/);
+    expect(bodyOf("stampMailboxErasure")).toMatch(
+      /await prepareMailboxErasure\(tx, args, changes\);[\s\S]*?await recordChanges\(tx as LedgerTx, changes\)/,
+    );
+    expect(bodyOf("applyMailboxSweepStep")).toMatch(/await eraseMessages\([^;]*, changes\)/);
+    expect(bodyOf("sweepMailboxStep")).toMatch(
+      /await applyMailboxSweepStep\(tx, d, args, changes\);[\s\S]*?await recordChanges\(tx, changes\)/,
+    );
   });
 });

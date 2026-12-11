@@ -12,7 +12,7 @@ import {
   // How the organizer stands: its last completed pass (mail 0097), and whether fetching is behind.
   organizerStandingReader,
   accountRows, ACCOUNT_VIEW_RELATIONS, acquireCeilingHandle, SESSION_ACQUIRE_TIMEOUT_MS, makePooledDb, readDbTls, alertHeartbeatFor,
-  makeEntitlementsClient, refundObligationsOn, heldStorageLimitOf, freshConnectProbe,
+  makeEntitlementsClient, refundObligationsOn, heldStorageLimitOf, preservesTrialBodies, freshConnectProbe,
   kekRetiredReferences, retiredVersionInUseFault, retiredVersionUnreadFault,
   adminDbFor, attestStaffDbFault, GOOGLE_MAIL_SIGN_IN_CAP,
   type AdminDb, type AlertHeartbeat, type AlertSink, type AttachmentStagingStorage,
@@ -493,7 +493,10 @@ export function buildServices(cfg: Wiring, door: DoorInput, parts: BagParts): Ap
       : async (ctx: ServiceContext) => {
         const verdict = await accessOf(entitlementsComposition(), ctx.accountId);
         const limit = await heldStorageLimitOf(ctx.db as unknown as Tx, ctx.accountId, verdict, ctx.now());
-        return limit === null ? UNMETERED_STORAGE_CAP : limit.capBytes;
+        if (limit === null) return UNMETERED_STORAGE_CAP;
+        return preservesTrialBodies(verdict)
+          ? { storageCap: limit.capBytes, preserveStoredBodies: true }
+          : limit.capBytes;
       },
     // Load it now's admission: the service that empties letters for space bounds the loads, per account.
     ...(chosen.metering === "never" ? {} : { liveBodyAdmit: liveBodyAdmitter(throttleKeysFor(keyProvider)) }),

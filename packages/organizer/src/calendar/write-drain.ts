@@ -724,7 +724,7 @@ async function claimNext(
         const needsGrant = dest?.access === "reader" && input.provider.reader.readWriteAccess !== undefined;
         if (
           dest &&
-          (dest.access === "owner" || needsGrant) &&
+          (dest.access === "owner" || dest.access === "writer" || needsGrant) &&
           (input.provider.writer?.provider === "google" ||
             (input.provider.writer?.provider === "caldav" &&
               head.calendarNativeMove &&
@@ -1189,7 +1189,7 @@ async function carryOut(
       input.signal,
     );
     if (access === null || input.signal.aborted) return accessReadFailure(input.signal);
-    if (access !== "owner") to = null;
+    if (access !== "owner" && access !== "writer") to = null;
   }
   const call = writeCallOf({
     place: claim.place,

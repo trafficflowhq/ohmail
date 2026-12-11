@@ -1337,6 +1337,7 @@ export const accountStorage = pgTable("account_storage", {
    * up on arrival, set by the recount, or clamped to `huskedForSpace`, so never below zero.
    */
   withheldOnArrival: integer("withheld_on_arrival").notNull().default(0),
+  blockedAtCap: bigint("blocked_at_cap", { mode: "number" }),
 }, (t) => ({
   // Declared here so the ORM's view matches the journal; created by mail 0062, which carries
   // the argument. The floor of last resort: no app-side decrement (the repair passes' clamped

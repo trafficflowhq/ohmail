@@ -242,7 +242,7 @@ async function readOnce(
   };
 
   // Read whole under an older reader, paced. A resumed re-read already took its start.
-  const newerReader = tracksWholeWait && cal.readerRevision !== readerRevisionFor(cal.access);
+  const newerReader = tracksWholeWait && cal.readerRevision !== readerRevisionFor(cal.access, ctx.word);
   const revise =
     newerReader &&
     since !== null &&
@@ -954,7 +954,7 @@ async function finishReading(
         lastReadAt: sql`now()`,
         // A whole reading by this program's readers needs no other.
         ...(reading.mode === "whole" && (ctx.word === "google" || ctx.word === "microsoft")
-          ? { readerRevision: readerRevisionFor(cal.access), wholeReadWait: null }
+          ? { readerRevision: readerRevisionFor(cal.access, ctx.word), wholeReadWait: null }
           : {}),
         ...(wrote || cleared ? { errorCode: null, lastSyncedAt: sql`now()`, updatedAt: sql`now()` } : {}),
       })

@@ -44,7 +44,10 @@ function useStayed(model: AccountModel): Wants {
   const own = useText("accountOwn");
   if (model.stayed === null) return undefined;
   return {
-    word: own(model.stayed === "blocked" ? "stillHere" : "notConfirmed"),
+    word:
+      model.stayed === "sendWaiting"
+        ? t("signOutStayed")
+        : own(model.stayed === "blocked" ? "stillHere" : "notConfirmed"),
     line: t(ACCOUNT_REFUSALS.account[model.stayed].key),
   };
 }

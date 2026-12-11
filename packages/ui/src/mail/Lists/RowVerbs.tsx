@@ -16,6 +16,7 @@ export function RowVerbs({
     <>
       {quick || places?.length ? (
         <span className="oh-row-quick">
+          <span className="oh-row-quick-fade" aria-hidden="true" />
           {places?.map((verb) => (
             <button
               key={verb.id}

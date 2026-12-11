@@ -1146,6 +1146,7 @@ export const accountStorage = sqliteTable("account_storage", {
   lastHuskedAt: integer("last_husked_at", { mode: "timestamp_ms" }),
   keptFrom: text("kept_from"),
   withheldOnArrival: integer("withheld_on_arrival").notNull().default(0),
+  blockedAtCap: integer("blocked_at_cap"),
 }, (t) => ({
   // Declared here so the ORM's view matches the journal; created by mail 0062, which carries
   // the argument. The floor of last resort: no app-side decrement (the repair passes' clamped

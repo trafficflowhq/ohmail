@@ -1,10 +1,11 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
+import { PGlite, type QueryOptions, type Transaction } from "@electric-sql/pglite";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
 import { drizzle as drizzleSqliteProxy } from "drizzle-orm/sqlite-proxy";
 import postgres from "postgres";
@@ -39,12 +40,39 @@ export async function makeTestDb(): Promise<PgliteDatabase<typeof schema>> {
   if (process.env[TEST_DIALECT_ENV] === "sqlite") return makeSqliteTestDb();
   // The template IS that sequence, run once per journal state and verified on load; see
   // `testing-template.ts`. `OHMAIL_PGLITE_TEMPLATE=0` is a person asking for the replay itself.
-  if (templateDisabled()) {
-    const client = new PGlite();
-    await migrateFresh(client);
-    return brandDialect(drizzle(client, { schema }), "pg");
-  }
-  return brandDialect(drizzle(await templatedPglite(), { schema }), "pg");
+  const replay = templateDisabled();
+  const client = replay ? new PGlite() : await templatedPglite();
+  if (replay) await migrateFresh(client);
+  guardTransactionQueries(client);
+  return brandDialect(drizzle(client, { schema }), "pg");
+}
+
+/** A root query would queue behind the very transaction waiting for it. */
+function guardTransactionQueries(client: PGlite): void {
+  const transaction = client.transaction.bind(client);
+  const query = client.query.bind(client);
+  const exec = client.exec.bind(client);
+  const context = new AsyncLocalStorage<{ open: boolean }>();
+  const check = () => {
+    if (context.getStore()?.open) throw new Error("PGlite query through the pool from its own transaction");
+  };
+  client.query = async <T>(statement: string, params?: unknown[], options?: QueryOptions) => {
+    check();
+    return query<T>(statement, params, options);
+  };
+  client.exec = async (statement, options) => {
+    check();
+    return exec(statement, options);
+  };
+  client.transaction = async <T>(body: (tx: Transaction) => Promise<T>) => {
+    check();
+    const state = { open: true };
+    try {
+      return await transaction((tx) => context.run(state, () => body(tx)));
+    } finally {
+      state.open = false;
+    }
+  };
 }
 
 /**

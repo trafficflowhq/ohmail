@@ -399,8 +399,7 @@ export function attachSection(scope: WorkerScope): void {
           // The account's managed storage cap AT ATTACH — the per-cycle spread below refreshes
           // it, so this value's real job is that the field cannot be forgotten: it is required,
           // and this composition is the metered one.
-          storageCap: await scope.storageCapFor(mb.accountId),
-          storagePlanLimit: await scope.storageCapFor.planLimit(mb.accountId),
+          ...await scope.storageCapFor.policy(mb.accountId),
           log: scope.log,
           // The build this process is, as its configuration resolved it and `/health` publishes it:
           // the label a write-off is recorded under, and a new one is what reads it again.

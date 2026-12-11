@@ -1597,6 +1597,13 @@
       "when": 1796841980034,
       "tag": "0247_rule_route_age",
       "breakpoints": true
+    },
+    {
+      "idx": 228,
+      "version": "7",
+      "when": 1796978672949,
+      "tag": "0248_storage_blocked_cap",
+      "breakpoints": true
     }
   ]
 }

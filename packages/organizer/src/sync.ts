@@ -202,8 +202,10 @@ export interface SyncDeps {
    * message, on `screeningCutoff`'s resolved-once-per-cycle discipline.
    */
   storageCap: StorageCap;
+  /** Withhold incoming bodies at the cap without evicting copies already stored. */
+  preserveStoredBodies?: boolean;
   /**
-   * Inside a trial's storage floor, the plan's own limit (`storage-cap.ts#planLimit`): the storage
+   * Inside a trial's storage floor, the plan's own limit: the storage
    * refill fills only up to it, never past `storageCap`. Absent or null: the cap. Read only by the
    * refill; the trim and ingest meter against `storageCap`.
    */
@@ -1482,7 +1484,7 @@ async function syncCycleWithin(
     // The bounded whole-projection probe is consumed before opening smaller pages.
     if (cursor.knownWindows) releaseProjection?.();
     batch = deps.batchMessages === undefined && deps.startHistorySweep === undefined && deps.imapTurn === undefined
-      && deps.exchangeHistoryTargetMs === undefined && deps.exchangeHistorySliceMs === undefined
+      && deps.exchangeHistoryTargetMs === undefined && deps.exchangeHistorySliceMs === undefined && !deps.preserveStoredBodies
       ? await adapter.changesSince(cursor)
       : await adapter.changesSince(cursor, {
         ...(deps.batchMessages === undefined ? {} : { messages: deps.batchMessages }),
@@ -1490,6 +1492,7 @@ async function syncCycleWithin(
         ...(deps.exchangeHistoryTargetMs === undefined ? {} : { exchangeHistoryTargetMs: deps.exchangeHistoryTargetMs }),
         ...(deps.exchangeHistorySliceMs === undefined ? {} : { exchangeHistorySliceMs: deps.exchangeHistorySliceMs }),
         ...(deps.startHistorySweep === undefined ? {} : { startHistorySweep: deps.startHistorySweep }),
+        ...(deps.preserveStoredBodies ? { newestHistoryFirst: true } : {}),
       });
   } finally {
     releaseProjection?.();
@@ -1561,7 +1564,7 @@ async function syncCycleWithin(
         const persist = (txRepo as WorkerRepo).persistNewRun;
         if (typeof persist !== "function") return null;
         const input = members.map((m) => ({ plan: m.plan.new!, insert: m.insert }));
-        const ctx: IngestRunContext = { accountId, mailboxId, storageCap, ...(deps.observedSince !== undefined ? { observedSince: deps.observedSince } : {}) };
+        const ctx: IngestRunContext = { accountId, mailboxId, storageCap, preserveStoredBodies: deps.preserveStoredBodies, ...(deps.observedSince !== undefined ? { observedSince: deps.observedSince } : {}) };
         /* OLDER SENT HISTORY TEACHES IN THE RUN'S OWN TRANSACTION, as `commitChange` teaches it for a
            letter alone — and FIRST, before the run's rows: `contacts` before the account's change-log
            counter, which `persistNewRun` takes with its last statement and every writer takes LAST
@@ -1850,7 +1853,7 @@ async function syncCycleWithin(
     || (removals === undefined ? batch.unchanged !== true : removals !== mark.removals)
     || Date.now() - mark.at >= REAP_BELT_MS;
   const hasScan = (fc: PersistedFolderCursor | undefined): boolean =>
-    (fc?.scanNextUid ?? 0) > 0 || fc?.scanResetAfter !== undefined;
+    (fc?.scanNextUid ?? 0) !== 0 || fc?.scanResetAfter !== undefined;
   const unreadFolders = new Set(batch.incompleteFolders);
   const scansOpen = [...new Set([...Object.keys(batch.newCursor.folders), ...persistedFolders.keys()])]
     .some((folder) => !unreadFolders.has(folder) && hasScan(
@@ -1909,7 +1912,7 @@ async function syncCycleWithin(
       // the gap a removal lands in. See {@link commitFenced} for which statement carries the
       // question and {@link assertMailboxStillHere} for what it is.
       commitFenced(plan, txRepo, {
-        repo: txRepo, routing: txRepo, accountId, mailboxId, storageCap,
+        repo: txRepo, routing: txRepo, accountId, mailboxId, storageCap, preserveStoredBodies: deps.preserveStoredBodies,
         ...(deps.observedSince !== undefined ? { observedSince: deps.observedSince } : {}),
         ...(log !== undefined ? { log } : {}),
       }, deps.fence !== undefined));
@@ -2633,7 +2636,7 @@ async function retryFailedMessages(
           commitFenced(
             plan, txRepo,
             {
-              repo: txRepo, routing: txRepo, accountId, mailboxId, storageCap,
+              repo: txRepo, routing: txRepo, accountId, mailboxId, storageCap, preserveStoredBodies: deps.preserveStoredBodies,
               ...(deps.observedSince !== undefined ? { observedSince: deps.observedSince } : {}),
               ...(log !== undefined ? { log } : {}),
             },

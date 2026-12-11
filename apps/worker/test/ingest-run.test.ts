@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { UNMETERED_STORAGE_CAP, type ClassifierPort, type Logger, type StorageCap } from "@trafficflow/core/mail";
-import { contacts, mailboxes, messageInstances, messages, rules, threads, type Tx } from "@trafficflow/db";
+import { contacts, mailboxes, messageInstances, messages, rules, storageEmptyingNow, storageFactsOf, threads, type Tx } from "@trafficflow/db";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 import { newCycleCensus, runSyncCycle, type SyncDeps } from "@ohmail/organizer/sync";
 import { ingestRunRepository } from "../src/ingest-run.js";
+import { storageEvictPass } from "@ohmail/organizer/storage-evict";
 import { INGEST_RUN_BOUNDS } from "../src/config.js";
 import { KnownSetCache } from "@ohmail/organizer/known-set";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.js";
@@ -257,6 +258,57 @@ describe("a run at the storage cap", () => {
     from: "a@x.example", subject: id, messageId: id,
     raw: src([`Message-ID: <${id}>`, "From: a@x.example", `To: ${OWN}`, ...(when === null ? [] : [`Date: ${when.toUTCString()}`]),
       `Subject: ${id}`, "Content-Type: text/plain"], size === 0 ? "" : filler(size)),
+  });
+
+  it.each([false, true])("keeps the newest trial bodies across imports and the storage pass (batch writes: %s)", async (runs) => {
+    const s = await store();
+    const letters = Array.from({ length: 5 }, (_, index) => {
+      const tag = "letter-" + index;
+      return at(tag + "@" + "x.example", new Date(Date.UTC(2025, 0, 5 - index)), 900);
+    });
+    const cap = 1_800;
+    const options = { preserveStoredBodies: true };
+    s.fleet.behave(s.mailboxId, { deliver: letters.slice(0, 3) });
+    await s.cycle(runs, cap, options);
+    const status = () => rowsOf(s.db, sql`
+      select b.withheld_reason as reason, length(b.text) as size
+      from message_bodies b join messages m on m.id = b.message_id order by m.date desc
+    `);
+    expect(await status()).toEqual([
+      { reason: null, size: 900 },
+      { reason: null, size: 900 },
+      { reason: "storage_cap", size: 0 },
+    ]);
+
+    const result = await storageEvictPass(s.db, { accountId: ACCOUNT, storageCap: async () => cap, ...options }, new Date());
+    expect(result.evicted).toBe(0);
+    s.fleet.behave(s.mailboxId, { deliver: letters });
+    await s.cycle(runs, cap, options);
+    expect(await status()).toEqual([
+      { reason: null, size: 900 },
+      { reason: null, size: 900 },
+      ...Array.from({ length: 3 }, () => ({ reason: "storage_cap", size: 0 })),
+    ]);
+    expect(await rowsOf(s.db, sql`select bytes, withheld_on_arrival, last_husked_at from account_storage`)).toEqual([
+      { bytes: cap, withheld_on_arrival: 3, last_husked_at: null },
+    ]);
+    expect(s.log.events).not.toContain("sync_ingest_run_fell_back");
+  });
+
+  it.each([false, true])("stores only the bodies that fit the trial cap (batch writes: %s)", async (runs) => {
+    const s = await store();
+    const letterOn = (day: number, size: number) =>
+      at("trial-" + day + String.fromCharCode(64) + "x.example", new Date(Date.UTC(2026, 0, day)), size);
+    s.fleet.behave(s.mailboxId, { deliver: [letterOn(3, 900), letterOn(2, 900), letterOn(1, 50)] });
+    await s.cycle(runs, 1_000, { preserveStoredBodies: true });
+    expect(await rowsOf(s.db, sql`
+      select b.withheld_reason as reason, length(b.text) as size
+      from message_bodies b join messages m on m.id = b.message_id order by m.date desc
+    `)).toEqual([{ reason: null, size: 900 }, { reason: "storage_cap", size: 0 }, { reason: null, size: 50 }]);
+    expect(await rowsOf(s.db, sql`select bytes from account_storage`)).toEqual([{ bytes: 950 }]);
+    const facts = await storageFactsOf(s.db, ACCOUNT);
+    expect(storageEmptyingNow(facts, 1_000, new Date())).toBe(true);
+    expect(storageEmptyingNow(facts, 2_000, new Date())).toBe(false);
   });
 
   it("replays the rolling window exactly: the same bodies emptied, withheld and kept, the same counter", async () => {

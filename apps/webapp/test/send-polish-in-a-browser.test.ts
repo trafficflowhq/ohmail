@@ -294,38 +294,103 @@ async function freshFrame(page: Page, name: string) {
   });
 }
 
-async function sendFresh(page: Page, frames = false) {
-  const w = WORDS.en.write;
-  await page.getByRole("button", { name: frameEn.frame.dock.write }).first().click();
+async function sendFresh(page: Page, frames = false, body = NEW_BODY, lang: "en" | "de" = "en") {
+  const w = WORDS[lang].write;
+  const frame = lang === "de" ? frameDe : frameEn;
+  await page.getByRole("button", { name: frame.frame.dock.write }).first().click();
   const to = page.getByRole("group", { name: w.to, exact: true }).locator("input").first();
   await to.fill(await page.evaluate(() => window.__sf.recipient));
   await to.press("Enter");
   await page.getByRole("textbox", { name: w.subject, exact: true }).fill(NEW_SUBJECT);
-  await page.locator('.oh-composer [contenteditable="true"][role="textbox"]').fill(NEW_BODY);
+  await page.locator('.oh-composer [contenteditable="true"][role="textbox"]').fill(body);
   if (frames) await freshFrame(page, "01-write");
-  const send = page.getByRole("button", { name: w.send, exact: true }).first();
-  if (!frames) {
-    await send.click();
-    return;
-  }
-  const morph = await page.evaluateHandle(() => {
-    const seen = { played: false };
-    const watch = new MutationObserver(() => {
-      if (document.querySelector("[data-morphing]")) {
-        seen.played = true;
-        watch.disconnect();
-      }
-    });
-    watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-morphing"] });
-    return seen;
-  });
-  await send.click();
-  await page.waitForFunction((seen) => seen.played, morph, { timeout: 3000 });
-  await freshFrame(page, "02-morph");
-  await morph.dispose();
+  await page.getByRole("button", { name: w.send, exact: true }).first().click();
 }
 
 describe("fresh letter landing", () => {
+  it.each([{ width: 1440, lang: "en" }, { width: 360, lang: "de" }] as const)(
+    "keeps Details open through filing at width $width",
+    async ({ width, lang }) => {
+      const page = await open(width, 840, lang);
+      try {
+        await sendFresh(page, false, NEW_BODY, lang);
+        const pending = page.locator("[data-outgoing] [data-reader-card]");
+        expect(await pending.getByRole("group", { name: WORDS[lang].write.out.text }).innerText()).toContain(NEW_BODY);
+        await pending.locator('button[data-details=""]').click();
+        expect(await pending.locator(".oh-messagehead-lines").isVisible()).toBe(true);
+
+        await page.waitForFunction(() => window.__sf.delivered.length === 1);
+        await page.evaluate(() => window.__sf.fileSent());
+        await page.waitForFunction(() => location.hash.endsWith("/m/filed-letter"));
+        const filed = page.locator("[data-conv-id] [data-reader-card]");
+        await filed.getByText(NEW_BODY, { exact: true }).waitFor();
+        const details = filed.locator('button[data-details=""]');
+        expect(await details.getAttribute("aria-expanded")).toBe("true");
+        expect(await filed.locator(".oh-messagehead-lines").isVisible()).toBe(true);
+        await details.click();
+        expect(await filed.locator(".oh-messagehead-lines").isVisible()).toBe(false);
+      } finally {
+        await page.context().close();
+      }
+    },
+    45_000,
+  );
+
+  it("announces an unconfirmed send in full", async () => {
+    const page = await open(1280, 840);
+    try {
+      await page.evaluate(() => { window.__sf.outcome = "held"; });
+      await sendFresh(page);
+      const held = page.locator('[data-outgoing="held"]');
+      const announcement = held.locator('.oh-vh[role="status"]');
+      expect(await announcement.textContent({ timeout: 15000 })).toBe(WORDS.en.write.status.unverified);
+    } finally {
+      await page.context().close();
+    }
+  }, 45_000);
+
+  it.each([1440, 390])("shows a new send at the thread's natural end at width %s", async (width) => {
+    const page = await open(width, 840);
+    try {
+      const body = Array.from({ length: 40 }, (_, i) => `Please keep test tile number ${i + 1}.`).join("\n\n");
+      await sendFresh(page, false, body);
+      const pending = page.locator("[data-outgoing] [data-reader-card]");
+      const port = await pending.locator("xpath=ancestor::*[@data-reading-scroll]").elementHandle({ timeout: 5000 });
+      const position = await pending.evaluate((card) => {
+        const port = card.closest<HTMLElement>("[data-reading-scroll]")!;
+        return {
+          remaining: port.scrollHeight - port.clientHeight - port.scrollTop,
+          scrolled: port.scrollTop,
+          top: card.getBoundingClientRect().top - port.getBoundingClientRect().top,
+          moving: card.getAnimations().length,
+          headingMoving: !!port.closest(".oh-sheet")?.querySelector(".oh-readinghead")?.getAnimations({ subtree: true }).length,
+        };
+      });
+      expect(position.remaining).toBeLessThanOrEqual(1);
+      expect(position.scrolled).toBeGreaterThan(0);
+      expect(position.moving).toBe(0);
+      expect(position.headingMoving).toBe(false);
+      await page.waitForFunction(() => window.__sf.delivered.length === 1);
+      await page.evaluate(() => window.__sf.fileSent());
+      await page.waitForFunction(() => location.hash.endsWith("/m/filed-letter"));
+      const filed = page.locator("[data-read-column] [data-reader-card]");
+      await filed.getByText("Please keep test tile number 40.", { exact: true }).waitFor();
+      const settled = await filed.evaluate((card, original) => {
+        const port = card.closest<HTMLElement>("[data-reading-scroll]")!;
+        return {
+          samePort: port === original,
+          remaining: port.scrollHeight - port.clientHeight - port.scrollTop,
+          top: card.getBoundingClientRect().top - port.getBoundingClientRect().top,
+        };
+      }, port);
+      expect(settled.samePort).toBe(true);
+      expect(settled.remaining).toBeLessThanOrEqual(1);
+      expect(Math.abs(position.top - settled.top)).toBeLessThanOrEqual(1);
+    } finally {
+      await page.context().close();
+    }
+  }, 45_000);
+
   it("opens the selected row from Search and keeps its node through confirmation and stored sync", async () => {
     const page = await open(1440, 900);
     try {

@@ -138,7 +138,7 @@ describe("a send that ends Not sent", () => {
     // Said once, where the person is: by the message it became while its thread is on screen ("Sent" and its
     // time), by the frame's report once the reader has moved on.
     const saidSent = (): boolean => toasts().includes(en.reply.toastSent)
-      || [...document.querySelectorAll('[role="status"]')].some((n) => /^Sent · \d/.test(n.textContent ?? ""));
+      || [...document.querySelectorAll('[role="status"]')].some((n) => /^Your message was sent at \d/.test(n.textContent ?? ""));
     await waitFor(saidSent, "the send said sent");
     expect(notSentToast(), "a delivered send was said as Not sent").toBe(false);
   }, 30_000);

@@ -214,19 +214,13 @@ describe("the confirmation states the consequences, and each one is true of the 
     expect(method).toContain("tx.delete(mailboxCredentials)");
     expect(method, "a removal that purged the mirror would make the confirmation's copy false")
       .not.toContain("tx.delete(messages)");
-    // THE PER-MAILBOX ERASE EXISTS, and this sentence stays true of the removal that KEEPS the
-    // copy because the caller has to ask for the other one: the statement before the erasure's
-    // stamp is the early return that sends every ordinary removal home. Read as the LINE BEFORE
-    // rather than as "a gate appears somewhere" — the method carries two other `opts.erase`
-    // branches, either of which would satisfy that and say nothing about the stamp. The client's
-    // keep path sends no erase; the erase is its own call (`mailbox-erase-press.test.tsx`).
-    const lines = method.split("\n");
-    const sweepAt = lines.findIndex((l) => l.includes("stampMailboxErasure("));
-    expect(sweepAt, "the erasure's stamp is gone — this guard reads it").toBeGreaterThan(0);
-    let before = sweepAt - 1;
-    while (before > 0 && /^\s*(\/[/*]|\*|$)/.test(lines[before]!)) before -= 1;
-    expect(lines[before], "every ordinary removal must return before the sweep")
-      .toMatch(/^\s*if \(!opts\.erase\) return\b/);
+    // The stamp must be inside the erase-only block so keeping the copy cannot schedule a sweep.
+    const eraseOnly = method.match(
+      /const erasing[^=\n]*= opts\.erase\s*\? [^\n]+\s*:\s*undefined;\s*if \(erasing\) \{([\s\S]*?)\n      \}/,
+    );
+    expect(eraseOnly?.[1], "the stamp must be guarded by the erase option").toContain("prepareMailboxErasure(");
+    expect(method.match(/prepareMailboxErasure\(/g), "the erase arm must be the only stamp site")
+      .toHaveLength(1);
     const client = readFileSync("apps/webapp/app/api-client.ts", "utf8");
     const removeLine = client.split("\n").find((l) => /^\s*remove: \(id: string\) =>/.test(l));
     expect(removeLine, "the keep path's call is gone — this guard reads it").toBeTruthy();

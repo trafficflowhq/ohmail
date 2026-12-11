@@ -1,8 +1,6 @@
 import { accountOfMailbox, accountOfMessage } from "@trafficflow/db";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import postgres from "postgres";
-import { drizzle } from "drizzle-orm/postgres-js";
-import { brandDialect, dialect } from "@trafficflow/db/dialect";
+import { dialect } from "@trafficflow/db/dialect";
 import { and, eq, sql } from "drizzle-orm";
 import {
   ERASE_BATCH, eraseOwedMailbox,
@@ -10,10 +8,10 @@ import {
   mailboxFolders, mailboxProfileMirror, mailboxes, messageBodies, messageInstances, messages,
   organizerRequests, threadNotes, threads,
 } from "@trafficflow/db";
-import { schema } from "@trafficflow/db/cloud";
+import { makeOwnedDb, type OwnedDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
-import { ContactsService, DraftsService, MailboxService, ThreadService, type ServiceContext } from "../src/index.js";
+import { dbFor, ContactsService, DraftsService, MailboxService, ThreadService, type Db as ServicesDb, type ServiceContext } from "../src/index.js";
 import { NOW, rowsOf, seedFullAccount, type Db } from "./helpers/erasure-fixture.js";
 
 /**
@@ -31,14 +29,14 @@ import { NOW, rowsOf, seedFullAccount, type Db } from "./helpers/erasure-fixture
  */
 const PG_UP = await realPgAvailable();
 
-let client: ReturnType<typeof postgres>;
+let owned: OwnedDb;
 let db: Db;
 const svc = new MailboxService({ signatureChecks: false });
 const threadSvc = new ThreadService();
 const contactsSvc = new ContactsService();
 
 const ctxFor = (accountId: string, userId: string, on: Db = db): ServiceContext => ({
-  db: on as unknown as ServiceContext["db"],
+  db: dbFor(on as unknown as ServicesDb, accountId),
   accountId,
   userId,
   now: () => NOW,
@@ -112,10 +110,10 @@ const countWhere = async (table: string, col: string, id: string): Promise<numbe
 describe.skipIf(!PG_UP)("per-mailbox erasure — real Postgres, real foreign keys", () => {
   beforeAll(async () => {
     await runMigrations(PG_TEST_URL);
-    client = postgres(PG_TEST_URL, { max: 6, onnotice: () => {} });
-    db = brandDialect(drizzle(client, { schema }), "pg") as unknown as Db;
+    owned = makeOwnedDb(PG_TEST_URL);
+    db = owned.db as unknown as Db;
   }, 180_000);
-  afterAll(async () => { await client?.end({ timeout: 5 }); });
+  afterAll(async () => { await owned?.close(); });
 
   it("erases one mailbox's mail and leaves the sibling's mail whole", async () => {
     const seeded = await seedFullAccount(db, "Two mailboxes");
@@ -498,9 +496,9 @@ describe.skipIf(!PG_UP)("per-mailbox erasure — real Postgres, real foreign key
     // table the account sweep empties and which has no foreign key to anything erasure deletes,
     // so without the fence this tombstone commits after the sweep counted zero.
     const seeded = await seedFullAccount(db, "Fenced");
-    const other = postgres(PG_TEST_URL, { max: 2, onnotice: () => {} });
+    const other = makeOwnedDb(PG_TEST_URL);
     try {
-      const otherDb = brandDialect(drizzle(other, { schema }), "pg") as unknown as Db;
+      const otherDb = other.db as unknown as Db;
       const pids = await Promise.all([db, otherDb].map(async (d) => {
         const r = await d.execute(sql`select pg_backend_pid() as pid`);
         return rowsOf<{ pid: number }>(r)[0]!.pid;
@@ -517,7 +515,7 @@ describe.skipIf(!PG_UP)("per-mailbox erasure — real Postgres, real foreign key
       const row = await db.select().from(mailboxes).where(eq(mailboxes.id, seeded.mailboxId));
       expect(row[0]!.status).not.toBe("disabled");
     } finally {
-      await other.end({ timeout: 5 });
+      await other.close();
     }
   });
 
