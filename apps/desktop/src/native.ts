@@ -120,7 +120,7 @@ export const WEB_PLACES = [
   // there. Opened ONLY through {@link openApprovalPage}, with the request id the engine was
   // given; the shell refuses the key without one.
   "approve",
-  "privacy", "subprocessors",
+  "privacy", "subprocessors", "support",
   // The Cloud door's sign-up page and the setup behind a sign-in; both lead to the purchase step,
   // so their presses render only where `linksOutToBilling()` is true.
   "join", "setup", "forgot-password",

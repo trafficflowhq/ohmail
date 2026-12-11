@@ -4,7 +4,7 @@ import type { CalendarEventRecord, CalendarPort } from "@ohmail/app-logic/calend
 import { QuestionBeforeAct } from "@ohmail/ui/calendar";
 import { useLocale, useText } from "../text/index.js";
 import type { EventDraft } from "./event-draft.js";
-import { draftWhen, guestNames } from "./event-words.js";
+import { guestNames } from "./event-words.js";
 import { editScopeLine, movedAcross, repeatLine } from "./EventActionQuestion.js";
 import type { CalendarEventFace } from "./faces.js";
 import type { useEditLeave } from "./use-edit-leave.js";
@@ -39,10 +39,7 @@ export function EditQuestions({
 }: EditQuestionsProps) {
   const locale = useLocale();
   const t = useText("calendar");
-  const invited = question?.invited ?? [];
-  const inviting = invited.length > 0;
-  const names = inviting ? invited : question?.names;
-  const whom = guestNames(names ?? [], locale, t);
+  const whom = guestNames(question?.names ?? [], locale, t);
   const title = draft.title.trim();
   const moved = original.repeat !== null && movedAcross(port.events(), original.uid, face.ref.occurrence);
   const scope = (id: Parameters<typeof chooseScope>[0], label: string, keyHint: string) => ({
@@ -77,18 +74,18 @@ export function EditQuestions({
           ]}
         />
       )}
-      {question && (
+      {question && question.invited.length === 0 && (
         <QuestionBeforeAct
           open
           anchor={anchor}
           onClose={cancel}
-          question={t(inviting ? "edit.confirmInvite" : "edit.tell", { guests: whom })}
-          follows={inviting ? t("edit.inviteFollows", { title, when: draftWhen(draft, locale) }) : title}
+          question={t("edit.tell", { guests: whom })}
+          follows={title}
           cancel={t("edit.cancel")}
           answers={[
             {
               id: "send",
-              label: inviting ? t("edit.sendInvitation", { count: invited.length }) : t("edit.sendUpdate"),
+              label: t("edit.sendUpdate"),
               keyHint: "↵",
               onPress: confirm,
             },

@@ -211,7 +211,7 @@ const progress = (): string => reading().getAllByRole("status").find(
 const done = () => within(run()!).getByRole("button", { name: "Done → next" });
 const failureText = () => reading().getAllByRole("status").map((status) => status.textContent).join(" ");
 const answerLater = (): string[] =>
-  within(screen.getByRole("listbox", { name: "Answer Later" })).getAllByRole("option")
+  within(screen.getByRole("listbox", { name: "Later" })).getAllByRole("option")
     .map((row) => row.getAttribute("aria-label") ?? "");
 const hasFirstItem = (): boolean => answerLater().some((name) => name.includes(FIRST_TITLE));
 

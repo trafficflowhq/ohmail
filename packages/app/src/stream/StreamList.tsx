@@ -12,6 +12,7 @@ import { useCallback, useContext, useRef, useState, type RefObject, type ReactNo
 import { useZoneNav } from "@ohmail/app-logic/keys";
 import { PileNoteContext } from "@ohmail/app-logic/lists/pile-note";
 import { useListWindow } from "@ohmail/app-logic/lists";
+import { useStagedRowReveal } from "@ohmail/app-logic/ohbox";
 import { lineStampOf, presentsUnread, useStreamModel, type StreamModel } from "@ohmail/app-logic/streams";
 import { sentRowRecipient } from "@ohmail/app-logic/text/format";
 import { useSentLabel } from "@ohmail/app-logic/text/row-copy";
@@ -21,15 +22,17 @@ import { ProductSwitch } from "../frame/ProductSwitch.js";
 import { useListPosition } from "../frame/list-position.js";
 import type { PaneProps } from "../frame/contract.js";
 import { ListColumn, ListMenu } from "../place-list/index.js";
+import { cursorRowOf } from "../place-list/ListColumn.js";
 import { QuickElsewhere, QuickFind, QuickNone } from "../place-list/QuickFind.js";
 import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
+import { useQuickElsewhere } from "@ohmail/app-logic/lists/quick-elsewhere";
 import { useRowPeople } from "../place-list/people.js";
 import { useLocale, useText, type Text } from "../text/index.js";
 import { OlderReceipts } from "./OlderReceipts.js";
 import { PileNote } from "./PileNote.js";
 import { StreamBackToTop } from "./StreamBackToTop.js";
 import { StreamColumn } from "./StreamColumn.js";
-import { StreamReplyContext } from "./StreamAbove.js";
+import { StreamReplyContext, useStagedRow, useStreamStaged } from "./StreamAbove.js";
 import { useStreamKeys } from "./keys.js";
 import { receiptAmount, senderOf, stampOf, useStreamText } from "./words.js";
 import "./stream.css";
@@ -74,7 +77,7 @@ function ItemRow({
   const byline = sent?.label ?? who.name;
   const stamp = stampOf(shown.date, t, locale);
   const pick = selection.rowProps(m.id);
-  const selected = (model.openId ?? model.standingId) === m.id;
+  const { selected, press } = useStagedRow(m.id, (model.openId ?? model.standingId) === m.id);
   const route = useRowRoutes(model.place === "news" ? "reads" : "receipts")(
     sent || selection.active ? null : m,
     contact.screen(m),
@@ -114,7 +117,7 @@ function ItemRow({
         screen: contact.screen(m),
         markUnread: () => model.markUnread(m.id),
       }}
-      onOpen={() => model.open(m.id, false, true)}
+      onOpen={() => press(() => model.open(m.id, false, true))}
       onKeyboardOpen={() => model.open(m.id, true, true)}
       listing={{
         name: m.subject ? `${byline}: ${m.subject}` : byline,
@@ -131,10 +134,18 @@ function ItemRow({
 export function StreamList({ plan, keysHere }: PaneProps) {
   const model = useStreamModel();
   const t = useStreamText(model.place);
-  useStreamKeys(keysHere, model.scroller, model);
+  useStreamKeys(keysHere, model.scroller, model, useStreamStaged());
   useZoneNav(useText("shortcuts"), { listFocusSelector: '.pl-list [role="option"][aria-selected="true"]' });
   const selection = useRowSelection(model.items, model.place);
-  const head = <StreamHead model={model} dock={plan.rail === "dock"} phone={plan.device === "phone"} />;
+  const elsewhere = useQuickElsewhere(model.place);
+  const head = (
+    <StreamHead
+      model={model}
+      dock={plan.rail === "dock"}
+      phone={plan.device === "phone"}
+      elsewhere={elsewhere.length}
+    />
+  );
   /* An empty stream's list says so, as the reference draws it; its reading column says All read. */
   const quick = quickTerms(useQuickState(model.place).words).length > 0;
   const empty =
@@ -162,6 +173,7 @@ export function StreamList({ plan, keysHere }: PaneProps) {
       empty={empty}
       selection={selection}
       keysHere={keysHere}
+      elsewhere={elsewhere}
     />
   );
 }
@@ -169,11 +181,16 @@ export function StreamList({ plan, keysHere }: PaneProps) {
 function useRowsWindow(model: StreamModel, rowsRef: RefObject<HTMLDivElement | null>, line: number) {
   const cursor = model.openId === null ? -1 : model.items.findIndex((item) => item.id === model.openId);
   const slot = cursor + (line === 1 && cursor >= model.freshCount ? 1 : 0);
-  return useListWindow({
+  const win = useListWindow({
     scrollerRef: rowsRef,
     count: model.items.length + line,
     cursor: model.openId === null ? undefined : { id: model.openId, index: slot },
   });
+  useStagedRowReveal(useStreamStaged(), rowsRef, cursorRowOf, (id) => {
+    const index = model.items.findIndex((item) => item.id === id);
+    if (index >= 0) win.scrollTo(index >= model.freshCount ? index + line : index);
+  });
+  return win;
 }
 
 interface StreamRowsListProps {
@@ -183,10 +200,11 @@ interface StreamRowsListProps {
   empty: ReactNode;
   keysHere: boolean;
   selection: RowSelection;
+  elsewhere: ReturnType<typeof useQuickElsewhere>;
 }
 
 /** Window the new rows, waterline and seen rows together, then render each run as its own list. */
-function StreamRowsList({ plan, model, head, empty, keysHere, selection }: StreamRowsListProps) {
+function StreamRowsList({ plan, model, head, empty, keysHere, selection, elsewhere }: StreamRowsListProps) {
   const contact = useRowContact();
   const reply = useContext(StreamReplyContext);
   const sentLabel = useSentLabel(useText("ohbox"));
@@ -297,14 +315,24 @@ function StreamRowsList({ plan, model, head, empty, keysHere, selection }: Strea
       {!selection.active && cursor ? (
         <RowPlaceMenu key={cursor.id} letter={cursor} scroller={rowsRef} />
       ) : null}
-      <QuickElsewhere place={model.place} />
+      <QuickElsewhere place={model.place} rest={elsewhere} />
       {empty}
       {contact.card}
     </ListColumn>
   );
 }
 
-function StreamHead({ model, dock, phone }: { model: StreamModel; dock: boolean; phone: boolean }) {
+function StreamHead({
+  model,
+  dock,
+  phone,
+  elsewhere,
+}: {
+  model: StreamModel;
+  dock: boolean;
+  phone: boolean;
+  elsewhere: number;
+}) {
   const pileNote = useContext(PileNoteContext);
   const since = useText("stream");
   const compact = useText("ohbox");
@@ -325,7 +353,9 @@ function StreamHead({ model, dock, phone }: { model: StreamModel; dock: boolean;
         title={t("title")}
         hot={model.mayState && model.newCount > 0}
         lead={dock ? <ProductSwitch kind="round" /> : undefined}
-        below={<QuickFind place={model.place} matched={model.items.length} phone={phone} />}
+        below={
+          <QuickFind place={model.place} matched={model.items.length} phone={phone} elsewhere={elsewhere} />
+        }
         asideClassName="st-head-end"
         aside={
           <>

@@ -522,7 +522,7 @@ async function mountSender(list: EngineMessage[], seedId: string, rules: RuleDTO
   ], { engine, webContactScreening: true }));
   await tick(300);
   const reader = within(frame.getByRole("region", { name: messages.frame.landmark.reading }));
-  await click(reader.getByRole("button", { name: (name) => name.startsWith(sender) }));
+  await click(reader.getByRole("button", { name: sender }));
   const page = within(document.body);
   return {
     el: page.getByRole("dialog", { name: messages.screening.aria.replace("{sender}", sender) }),

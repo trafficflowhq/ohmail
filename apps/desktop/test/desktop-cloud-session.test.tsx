@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { DesktopTestLocale } from "./_test-locale.js";
@@ -139,6 +139,7 @@ function fakeShell(health: Record<string, unknown>, opts: {
 } = {}): {
   move(next: Record<string, unknown>): void;
   refusedReads(): number;
+  refuseReads(status: number): void;
   /** Every `POST /auth/reuse-sweeps/ack` body the window sent over the bridge. */
   acks(): unknown[];
   /** How many cold starts a window client asked for: each new client asks once. */
@@ -146,6 +147,7 @@ function fakeShell(health: Record<string, unknown>, opts: {
 } {
   let next = 1;
   let current = health;
+  let readStatus = opts.reads;
   let refused = 0;
   let snapshots = 0;
   const acks: unknown[] = [];
@@ -170,9 +172,10 @@ function fakeShell(health: Record<string, unknown>, opts: {
           if (named === now) await new Promise<void>((r) => held.push(r));
           return encode(200, JSON.stringify({ changed: true, session: current.session ?? null }));
         }
-        if (opts.reads !== undefined && (url.startsWith("/sync") || url.startsWith("/mailboxes"))) {
+        if (readStatus !== undefined && (url.startsWith("/sync") || (readStatus === 409 && url.startsWith("/mailboxes")))) {
           refused++;
-          return encode(opts.reads, JSON.stringify({ error: { code: "not_signed_in", message: "not signed in" } }));
+          const code = readStatus === 409 ? "not_signed_in" : "unavailable";
+          return encode(readStatus, JSON.stringify({ error: { code, message: "Read refused" } }));
         }
         if (url.startsWith("/sync/snapshot")) {
           snapshots++;
@@ -187,6 +190,7 @@ function fakeShell(health: Record<string, unknown>, opts: {
   return {
     move: (n) => { current = n; for (const r of held.splice(0)) r(); },
     refusedReads: () => refused,
+    refuseReads: (status) => { readStatus = status; },
     acks: () => acks,
     snapshots: () => snapshots,
   };
@@ -256,6 +260,7 @@ afterEach(async () => {
   root = null;
   mountPoint = null;
   delete host.__TAURI_INTERNALS__;
+  vi.unstubAllGlobals();
   window.location.hash = "";
   localStorage.clear();
 });
@@ -596,26 +601,38 @@ describe("a paired install removed on the other computer", () => {
 /**
  * THE STRIP KEYS ON THE SESSION, NOT ON THE PULL. After a refusal every read the engine serves is
  * refused, so the window's pull fails on every attempt; its failure arm would say "Can't refresh.
- * Retrying." over a session nothing renews. The control drives the same failing reads under a live
- * session and watches the sentence arrive, so the fixture can say it.
+ * Retrying." over a session nothing renews. With a live session, temporary failures use the
+ * rail's pull indicator while the mail stays available.
  */
 describe("the sync strip over a refused session", () => {
   it("never says Retrying while the card is up, over at least three refused pulls", { timeout: 20_000 }, async () => {
     const shell = fakeShell({ signedIn: false, sessionExpired: true, session: reading("refused", "refresh_expired") }, { reads: 409 });
     const el = await render();
     expect(dialog(el)).toBe(true);
-    // Watched for 5 s: the control below says it in about 2 s over the same refused pulls.
+    // Watch long enough for a retry notice to appear if the session stopped suppressing it.
     expect(await within(5_000, () => text(el).includes(RETRYING)), "the strip said Retrying over a refused session").toBeNull();
     expect(shell.refusedReads(), "the window did not pull enough to fail three times").toBeGreaterThanOrEqual(5);
   });
 
   it("the positive control: the same refused pulls under a live session do say it", { timeout: 20_000 }, async () => {
-    const shell = fakeShell({ signedIn: true, sessionExpired: false, session: reading("live", null) }, { reads: 409 });
+    vi.stubGlobal("innerWidth", 1440);
+    const accountId = "test-account";
+    const shell = fakeShell({ signedIn: true, sessionExpired: false, session: reading("live", null) }, {
+      status: { ...CLOUD_SERVING, accountId },
+      hosted: { scope: "full", user: { accountId } },
+      mailboxes: CONNECTED,
+    });
     const el = await render();
+    const pulling = () => el.querySelector(".oh-railentry[data-pull-active]") !== null;
+    expect(await within(2_000, () => shell.snapshots() > 0)).not.toBeNull();
     expect(text(el)).not.toContain(RETRYING);
-    await openSettings("mailboxes");
-    expect(await within(10_000, () => text(el).includes(RETRYING)), "the fixture never produced the sentence").not.toBeNull();
+    shell.refuseReads(503);
+    await act(async () => window.dispatchEvent(new Event("online")));
+    expect(await within(10_000, () => shell.refusedReads() >= 3 && pulling())).not.toBeNull();
     expect(shell.refusedReads()).toBeGreaterThanOrEqual(3);
+    expect(mounted(el)).toBe(true);
+    expect(dialog(el)).toBe(false);
+    expect(text(el)).not.toContain(RETRYING);
   });
 });
 

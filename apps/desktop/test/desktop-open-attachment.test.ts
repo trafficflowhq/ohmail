@@ -2,6 +2,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { letter, mountReader, type ReaderFiles } from "../../../packages/app/test/reader/support/mail.js";
 
 /**
  * ═══ AN ATTACHMENT REACHES THE PERSON'S DOWNLOADS FOLDER ═══════════════════════════════════
@@ -421,16 +423,36 @@ describe("the reading pane offers the in-app viewer on the types the web preview
   })();
 
   it("MessageFiles' canPreview is exactly isPreviewable(item.mimeType)", () => {
-    // The strip is the reader's `LetterFiles`, which every letter of the reading column
-    // draws; the letter is held to it. A tile offers the look by its declared type alone (`fileLookOf`, the set
-    // `isPreviewable` names) beside the look the host hands: no host's exception.
-    const app = resolve(shared, "../../../packages/app/src/reader");
-    expect(readFileSync(resolve(app, "Letter.tsx"), "utf8")).toMatch(
-      /<LetterFiles\s+messageId=\{message\.id\}\s+selection=\{previewSelection\}\s+parts=\{parts\}\s[^>]*\/>/,
-    );
-    const pane = readFileSync(resolve(app, "files/Files.tsx"), "utf8");
-    expect(pane).toMatch(/const look = fileLookOf\(item\.mimeType\) !== "other" \? preview : null;/);
-    expect(pane).toMatch(/const preview =\s*look === NONE \? null :/);
+    const look = vi.fn();
+    const save = vi.fn();
+    const files: ReaderFiles = {
+      hold: () => () => {},
+      itemsOf: () => ({
+        state: "ready",
+        items: [
+          { id: "pdf", filename: "Plan.pdf", mimeType: "application/pdf", sizeBytes: 4096, state: "idle", inline: false },
+          { id: "archive", filename: "Archive.pdf", mimeType: "application/zip", sizeBytes: 4096, state: "idle", inline: false },
+        ],
+      }),
+      open: save,
+      ensure: () => {},
+      downloadAll: () => {},
+      downloadingAll: () => false,
+      cidImagesOf: () => new Map(),
+      needCidImages: () => {},
+    };
+    try {
+      mountReader({ letters: [letter("letter")], open: "letter", parts: { files, look } });
+      fireEvent.click(screen.getByRole("button", { name: "Preview Plan.pdf" }));
+      const archive = screen.getAllByRole("button", { name: /^(Download|Save) Archive\.pdf$/ })
+        .find((button) => within(button).queryByText("Archive.pdf") !== null);
+      expect(archive).toBeDefined();
+      fireEvent.click(archive!);
+      expect(look.mock.calls).toEqual([["letter", "pdf"]]);
+      expect(save.mock.calls).toEqual([["letter", "archive"]]);
+    } finally {
+      cleanup();
+    }
   });
 
   it("no shared source keeps a desktop exception to the preview", () => {

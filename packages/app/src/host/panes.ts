@@ -4,6 +4,8 @@ import { NONE, type HostContract } from "./contract.js";
 export interface ListedPanes {
   readonly mailboxes: boolean;
   readonly screener: boolean;
+  /** Needs action: its own section wherever the screening wire carries it. */
+  readonly "needs-action": boolean;
   readonly ai: boolean;
   readonly away: boolean;
   readonly rules: boolean;
@@ -33,6 +35,7 @@ export function panesOf(host: HostContract): ListedPanes {
     // One Screener entry on every shell; the section goes only when every control's wire does.
     screener: has("screener")
       && (wires.screening !== NONE || wires.consent !== NONE || wires.autoFiled !== NONE || wires.ownModelAutoSuggest !== NONE),
+    "needs-action": has("screener") && wires.screening !== NONE && wires.screening.readNeedsAction !== undefined,
     ai: has("ai"),
     away: wires.away !== NONE && capabilities.awayRunsOn !== NONE,
     rules: true,

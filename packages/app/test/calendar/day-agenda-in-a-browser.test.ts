@@ -1,6 +1,8 @@
+import { resolve } from "node:path";
 import { chromium, expect as browserExpect, type Browser, type Locator, type Page } from "@playwright/test";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { gardenGuests } from "./guest-fixture.js";
+import { calendarChoiceCases } from "./calendar-choices-in-a-browser.cases.js";
 import { calendarTimedTripCases } from "./timed-trips-in-a-browser.cases.js";
 import { calendarEditAndDragCases } from "./edit-and-drag-in-a-browser.cases.js";
 import { calendarMonthRangeCases } from "./month-range-in-a-browser.cases.js";
@@ -430,6 +432,7 @@ it.each(["en", "de"])(
   },
 );
 
+calendarChoiceCases(() => browser);
 calendarEditAndDragCases(() => browser);
 calendarMonthRangeCases();
 calendarTimedTripCases(() => browser);
@@ -623,6 +626,135 @@ it.each([
     }, before);
     await jump.tap({ timeout: 2500 });
     await expect.poll(scrollTop).toBeLessThan(before);
+  } finally {
+    await page.close();
+  }
+});
+
+const phoneDateFits = { spill: false, inHead: true, twoLinesAtMost: true };
+
+function phoneDateFit(title: Locator) {
+  return title.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const head = el.closest("header")!.getBoundingClientRect();
+    const words = document.createRange();
+    words.selectNodeContents(el);
+    const visible = Array.from(words.getClientRects()).filter((rect) => rect.width > 0);
+    return {
+      spill: visible.some((rect) => rect.left < box.left - 1 || rect.right > box.right + 1),
+      inHead: box.top >= head.top && box.bottom <= head.bottom,
+      twoLinesAtMost: (el as HTMLElement).offsetHeight <= 2 * parseFloat(getComputedStyle(el).lineHeight) + 1,
+    };
+  });
+}
+
+it.each(["day", "week", "month"])(
+  "keeps the phone %s date readable with every control present",
+  async (view) => {
+    for (const width of [360, 390, 412]) {
+      const page = await browser.newPage({
+        viewport: { width, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      });
+      try {
+        for (const scheme of ["light", "dark"]) {
+          const lang = scheme === "light" ? "en" : "de";
+          const day = "2027-09-29";
+          await openCalRestPage(
+            page,
+            `screen=${view}&device=phone&viewport&day=${day}&scheme=${scheme}&lang=${lang}`,
+          );
+          const names =
+            lang === "en"
+              ? {
+                  date: /go to a date/,
+                  before: "Before",
+                  after: "After",
+                  today: "Today",
+                  bell: /to answer, Invitations/,
+                  more: "More",
+                }
+              : {
+                  date: /zu einem Datum/,
+                  before: "Zurück",
+                  after: "Weiter",
+                  today: "Heute",
+                  bell: /zu beantworten, Einladungen/,
+                  more: "Mehr",
+                };
+          const header = page
+            .locator("header")
+            .filter({ has: page.getByRole("button", { name: names.date }) });
+          const title = header.getByRole("button", { name: names.date });
+          await browserExpect(title).toBeVisible();
+          await page.evaluate(() => document.fonts.ready);
+          expect(await page.evaluate(() => window.innerWidth)).toBe(width);
+          const captures = process.env.OHMAIL_LAYOUT_CAPTURES;
+          if (captures)
+            await header.screenshot({ path: resolve(captures, `${view}-${width}-${scheme}.png`) });
+          const label = `${width}px ${scheme}`;
+          expect.soft(await phoneDateFit(title), label).toEqual(phoneDateFits);
+          await title.tap({ trial: true });
+          for (const name of [names.before, names.after, names.today, names.bell, names.more]) {
+            const control = header.getByRole("button", { name });
+            await browserExpect(control).toBeInViewport({ ratio: 1 });
+            await control.tap({ trial: true });
+          }
+          const initial = await title.getAttribute("aria-label");
+          await header.getByRole("button", { name: names.after, exact: true }).tap();
+          await browserExpect(title).not.toHaveAttribute("aria-label", initial!);
+          await header.getByRole("button", { name: names.before, exact: true }).tap();
+          await browserExpect(title).toHaveAttribute("aria-label", initial!);
+          await header.getByRole("button", { name: names.today, exact: true }).tap();
+          await browserExpect(title).not.toHaveAttribute("aria-label", initial!);
+        }
+      } finally {
+        await page.close();
+      }
+    }
+  },
+  60_000,
+);
+
+it.each([
+  { face: "mono", zoom: 1, view: "day" },
+  { face: "mono", zoom: 1, view: "week" },
+  { face: "paper", zoom: 1.1, view: "day" },
+  { face: "paper", zoom: 1.1, view: "week" },
+  { face: "paper", zoom: 1.1, view: "month" },
+])("fits the German phone $view date in $face at text scale $zoom", async ({ face, zoom, view }) => {
+  const page = await browser.newPage({
+    viewport: { width: 360, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    await openCalRestPage(page, `screen=${view}&device=phone&viewport&day=2027-09-30&face=${face}&lang=de`);
+    const title = page.getByRole("button", { name: /zu einem Datum/ });
+    await browserExpect(title).toBeVisible();
+    await page.locator("html").evaluate((root, scale) => {
+      root.style.setProperty("zoom", String(scale));
+      root.style.setProperty("--ui-zoom", String(scale));
+    }, zoom);
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.evaluate(() => window.innerWidth)).toBe(360);
+    const header = page.locator("header").filter({ has: title });
+    const captures = process.env.OHMAIL_LAYOUT_CAPTURES;
+    if (captures) await header.screenshot({ path: resolve(captures, `${face}-${zoom}-${view}.png`) });
+    expect.soft(await phoneDateFit(title)).toEqual(phoneDateFits);
+    for (const name of [
+      /zu einem Datum/,
+      "Zurück",
+      "Weiter",
+      "Heute",
+      /zu beantworten, Einladungen/,
+      "Mehr",
+    ]) {
+      const button = header.getByRole("button", { name });
+      await browserExpect(button).toBeInViewport({ ratio: 1 });
+      await button.tap({ trial: true });
+    }
   } finally {
     await page.close();
   }

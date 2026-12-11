@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { screen, within } from "@testing-library/react";
 import type { RuleEntity, SyncResponse } from "@ohmail/wire";
@@ -35,6 +35,7 @@ beforeAll(warmCloudShell);
 beforeEach(() => {
   online = Object.getOwnPropertyDescriptor(navigator, "onLine");
   installConfirmEnv();
+  vi.stubGlobal("innerWidth", 1440);
   rememberOwner();
   scriptRefresh(refresh204);
   scriptSession(sessionFull);
@@ -42,6 +43,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await teardownConfirmEnv();
+  vi.unstubAllGlobals();
   if (online === undefined) Reflect.deleteProperty(navigator, "onLine");
   else Object.defineProperty(navigator, "onLine", online);
 });

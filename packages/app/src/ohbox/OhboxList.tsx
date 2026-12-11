@@ -13,6 +13,7 @@ import {
 } from "@ohmail/app-logic/engine/context";
 import { useOhboxModel } from "@ohmail/app-logic/ohbox";
 import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
+import { useQuickElsewhere } from "@ohmail/app-logic/lists/quick-elsewhere";
 import { JumpBack } from "@ohmail/ui/base";
 import { ListTail, Sheet } from "@ohmail/ui/mail";
 import { useListPosition } from "../frame/list-position.js";
@@ -240,7 +241,8 @@ function OhboxPresentation({
     },
   });
   const room = useSquaresRoom(scroller);
-  const rows = <OhboxRows {...{ model, beside, replacing, counts }} />;
+  const elsewhere = useQuickElsewhere("ohbox");
+  const rows = <OhboxRows {...{ model, beside, replacing, counts, elsewhere }} />;
   const waiting = held && !preparing;
   return (
     <div
@@ -266,6 +268,7 @@ function OhboxPresentation({
           onMarkAllRead={model.markAllRead}
           displayOnly={replacing}
           counts={counts}
+          elsewhere={elsewhere.length}
         />
       )}
       {/* Focusable by the shell only (never a tab stop): where the keyboard stands when a verb left no row. */}
@@ -320,7 +323,11 @@ function OhboxRows({
   beside,
   replacing,
   counts,
-}: ReturnType<typeof useListPresentation> & { counts: boolean }) {
+  elsewhere,
+}: ReturnType<typeof useListPresentation> & {
+  counts: boolean;
+  elsewhere: ReturnType<typeof useQuickElsewhere>;
+}) {
   const t = useText("ohbox");
   const quick = quickTerms(useQuickState("ohbox").words).length > 0;
   return (
@@ -371,7 +378,7 @@ function OhboxRows({
       ) : null}
       {model.win.padBottom > 0 ? <div aria-hidden style={{ height: model.win.padBottom }} /> : null}
       <QuickNone place="ohbox" matched={model.navRows.length} />
-      <QuickElsewhere place="ohbox" />
+      <QuickElsewhere place="ohbox" rest={elsewhere} />
       {model.all.length === 0 && !quick ? (
         <OhboxEmpty model={model} beside={beside} />
       ) : quick ? null : (

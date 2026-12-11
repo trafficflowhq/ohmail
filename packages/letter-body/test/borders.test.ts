@@ -47,8 +47,13 @@ describe("the letter's body, read off its bundle", () => {
     };
     const { inputs } = await readBorders(followed);
     expect(inputs).toContain("packages/letter-body/src/MessageBody.tsx");
+    expect(inputs).toContain("packages/tokens/src/design/tokens.css");
     expect(
-      inputs.filter((input) => input === "packages/ui/src/base.css" || /^packages\/tokens\/.*\.css$/.test(input)),
+      inputs.filter(
+        (input) =>
+          input === "packages/ui/src/base.css" ||
+          /^packages\/tokens\/src\/(tokens|faces|mono)\.css$/.test(input),
+      ),
     ).toEqual([]);
   });
 });

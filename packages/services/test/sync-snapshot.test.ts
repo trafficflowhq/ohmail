@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { makeTestDb } from "@trafficflow/db/testing";
 import {
-  approvals, drafts, folderState, mailboxes, messageStates, messages, messageTags, recordChange,
+  approvals, drafts, folderState, mailboxes, messageStates, messages, messageTags, needsActionLetters, recordChange,
   routingDecisions, rules, tags, threads,
 } from "@trafficflow/db";
 import {
@@ -960,6 +960,28 @@ describe("the labeled tail, asked for on its own", () => {
    *   · `const inTail = cursor?.phase === "tail";`     → the untagged rows arrive
    *   · `if (cursor === null) {` for the page-1 block  → the tag and rule rows ride along
    */
+  it("carries standing unread Action lifts below the mail window", async () => {
+    const { db, accountId, mailboxId, ctx } = await setup();
+    const date = new Date(NOW.getTime() - 400 * DAY);
+    async function addLift(folder: string, unread: boolean) {
+      const id = await addMessage(db, accountId, mailboxId, { date });
+      await db.update(messages).set({ unread }).where(eq(messages.id, id));
+      await db.update(folderState).set({ desiredFolder: folder }).where(eq(folderState.messageId, id));
+      await db.insert(needsActionLetters).values({
+        accountId, messageId: id, domain: "f@x.example", verdict: "yes", place: "ohmail/News", reason: "Update card",
+      });
+      return id;
+    }
+    const standing = await addLift("ohmail/News", true);
+    await addLift("ohmail/News", false);
+    await addLift("INBOX", true);
+    const page = await svc.getSnapshot(ctx, { phase: "tail" });
+    expect(idsOf(page, "message")).toEqual([standing]);
+    expect(page.changes.find((change) => change.id === standing)?.entity).toMatchObject({
+      needsAction: { reason: "Update card" },
+    });
+  });
+
   it("carries every tagged message and nothing else", async () => {
     const { db, accountId, mailboxId, ctx } = await setup();
     const old = NOW.getTime() - 400 * DAY;

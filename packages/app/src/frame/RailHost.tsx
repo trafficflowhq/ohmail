@@ -29,6 +29,7 @@ import { useRailDropState } from "./rail-drag.js";
 import { RAIL_BOX } from "./rail-keys.js";
 import { MailPlaceButton, MailRailFoot, usePlaceContextMenu } from "./MailRailMenu.js";
 import { placeDigits } from "./chords.js";
+import { useHiddenPlaces } from "./hidden-places.js";
 
 /**
  * A fed entry. It carries the place's id as the drop target today's rows look for (`data-rail-id`, a tag's as
@@ -140,15 +141,16 @@ function PlaceRailEntry({
   );
 }
 
-/** A mail place as a host registers it: the frame's places are mail's sixteen, each under its own id. */
+/** A mail place as a host registers it: the frame's places are mail's seventeen, each under its own id. */
 type MailPlace = PlaceEntry & { readonly id: PlaceId };
 
 const railRank = (place: MailPlace): number => RAIL_ORDER.indexOf(place.id);
 
 /** The places a host hands, in the rail's order: never the order its record names them in. */
-function handed(places: FramePlaces): MailPlace[] {
+function handed(places: FramePlaces, hidden: ReadonlySet<string>, here: Route["place"]): MailPlace[] {
   return Object.values(places)
     .filter((p): p is MailPlace => p !== "none" && !isCalendarPlace(p.id))
+    .filter((p) => !hidden.has(p.id) || (p.id === here && p.id !== "action"))
     .sort((a, b) => railRank(a) - railRank(b));
 }
 function entryShows(place: MailPlace, here: Route["place"], phoneMore = false): boolean {
@@ -192,7 +194,8 @@ export function SideRail({
   const fed: RailFootModel | null = model ?? apart;
   const t = useText("frame");
   const zone = useRef<HTMLDivElement>(null);
-  const all = handed(places);
+  const hidden = useHiddenPlaces();
+  const all = handed(places, hidden, route.place);
   /* The digits are bound always (`chords.tsx`) and drawn always: the rail's sheet shows them while the keys are within
      the rail, so a focus moving in or out draws nothing again. */
   const digits = useMemo(() => new Map(placeDigits(places).map((d) => [d.place.id, d.digit])), [places]);
@@ -269,7 +272,7 @@ function usePlaceWords(): Readonly<Record<PlaceId, Text>> {
 }
 
 /** The app's tabs: the places a dock at the foot always shows, in this order. The others stand behind More. */
-export const DOCK_TABS: readonly string[] = ["ohbox", "screener", "news", "receipts"];
+export const DOCK_TABS: readonly string[] = ["ohbox", "action", "screener", "news", "receipts"];
 
 /** Tabs first, in their order; the dock's own Search is not a place of it. */
 function docked(list: DockPlace[]): DockPlace[] {
@@ -290,6 +293,7 @@ export function DockRail({
   const [expanded] = useRailOpen();
   const t = useText("frame");
   const words = usePlaceWords();
+  const hidden = useHiddenPlaces();
   const fed = model?.groups.flatMap((g) => g.entries).filter((e) => e.kind === "place" && e.icon) ?? [];
   /* A fed entry is a tab by the place it names; its own id stays its own. */
   const tab = (e: RailEntryModel) => e.place ?? e.id;
@@ -304,7 +308,7 @@ export function DockRail({
           current: e.current,
           onPress: e.onPress,
         }))
-      : handed(places)
+      : handed(places, hidden, route.place)
           .filter((p) => entryShows(p, route.place))
           .map((p) => ({
             id: p.id,

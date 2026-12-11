@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { forgetQuick } from "@ohmail/app-logic/lists/quick-find";
+import { displayTime } from "@ohmail/app-logic/text/format";
 import { focusQuickField } from "../../src/place-list/QuickFind.js";
 import { at, msg, ohbox, PHONE } from "../ohbox/ohbox-world.js";
 import { wideWindow } from "../ohbox/setup.js";
@@ -41,7 +42,144 @@ const engine = {
   }),
   serverSearchAvailable: () => false,
   resetStorePages: () => undefined,
+  subscribe: () => () => undefined,
+  searchIndexRevision: () => 0,
 };
+
+/** A day this summer at nine, as the mirror dates a letter. */
+const day = (month: number, date: number) => new Date(Date.UTC(2026, month - 1, date, 9)).toISOString();
+/** Two letters of the rest of the mail, the older one first as the index's relevance may give them. */
+const older = msg({
+  id: "o",
+  from: "Raffaele Carmine",
+  subject: "Glaze migration",
+  folder: "ohmail/Reads",
+  date: day(7, 7),
+});
+const newer = msg({
+  id: "w",
+  from: "Niklaus Hari",
+  subject: "Glaze allowlist",
+  folder: "Sent",
+  date: day(8, 11),
+});
+const outside = {
+  ...engine,
+  search: (q: string) => ({
+    items: q.toLowerCase().includes("glaze")
+      ? [older, newer].map((message) => ({ message, score: 1, matches: [] }))
+      : [],
+    similar: [],
+  }),
+};
+
+/** A key as the browser sends it, outside React's test batching: what runs inside the keystroke is what is seen. */
+async function keystroke(words: string) {
+  const was = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    /* As the browser types: the value set past React's own tracker, then the input event, no test wrapper around it. */
+    const box = field() as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, words);
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    /* The keystroke's own render is done within its microtasks. */
+    await Promise.resolve();
+    await Promise.resolve();
+    return { value: (field() as HTMLInputElement).value, rows: names() };
+  } finally {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = was;
+  }
+}
+
+describe("typing in a list's own field stays instant", () => {
+  it("the key shows in the field before the list narrows: the list follows, the keystroke never waits for it", async () => {
+    ohbox(rows());
+    const seen = await keystroke("petra");
+    expect(seen.value).toBe("petra");
+    /* The narrowing is not done inside the keystroke. */
+    expect(seen.rows).toHaveLength(3);
+    await waitFor(() => expect(names()).toEqual(["Petra Wyss: Your talk is on the programme"]));
+  });
+
+  it("the newest words win: rows of words typed before never come back", async () => {
+    ohbox(rows());
+    await keystroke("g");
+    await keystroke("gl");
+    await keystroke("glaze");
+    await keystroke("petra");
+    await waitFor(() => expect(names()).toEqual(["Petra Wyss: Your talk is on the programme"]));
+    await new Promise((settle) => setTimeout(settle, 30));
+    expect(names()).toEqual(["Petra Wyss: Your talk is on the programme"]);
+    expect((field() as HTMLInputElement).value).toBe("petra");
+  });
+
+  it("Enter right after typing widens the words in the field, not the ones the list had", async () => {
+    ohbox(rows(), { engine });
+    await keystroke("gla");
+    await keystroke("glaze");
+    act(() => {
+      fireEvent.keyDown(field(), { key: "Enter" });
+    });
+    expect(screen.getByRole("list", { name: "Elsewhere" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Search with filters" })).toBeTruthy();
+  });
+});
+
+describe("Elsewhere", () => {
+  const elsewhereRows = () =>
+    within(screen.getByRole("list", { name: "Elsewhere" })).getAllByRole("listitem");
+
+  it("shows the newest first, each with its date where every row has it, and its place quietly by the name", () => {
+    ohbox(rows(), { engine: outside });
+    type("glaze");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    const [first, second] = elsewhereRows();
+    expect(within(first!).getByText("Glaze allowlist")).toBeTruthy();
+    expect(within(second!).getByText("Glaze migration")).toBeTruthy();
+    const now = new Date();
+    for (const [row, m] of [
+      [first!, newer],
+      [second!, older],
+    ] as const) {
+      const line = row.querySelector(".oh-row-first")!;
+      const when = line.querySelector("time");
+      expect(when?.textContent).toBe(displayTime(m, now));
+      expect(when?.textContent).not.toBe("");
+      /* The date ends line one; the place stands by the name, in the address's quiet words. */
+      expect(line.lastElementChild).toBe(when);
+      const place = line.querySelector(".oh-row-who + .oh-row-address");
+      expect(place?.textContent).toBe(m === newer ? "Sent" : "News");
+    }
+  });
+});
+
+describe("Elsewhere while this device's index is still being built", () => {
+  it("fills in once the index is built, without asking again", async () => {
+    let built = false;
+    let revision = 0;
+    const listeners = new Set<() => void>();
+    const building = {
+      ...outside,
+      search: (q: string) => (built ? outside.search(q) : { items: [], similar: [], indexing: true }),
+      subscribe: (tell: () => void) => {
+        listeners.add(tell);
+        return () => listeners.delete(tell);
+      },
+      searchIndexRevision: () => revision,
+    };
+    ohbox(rows(), { engine: building });
+    type("glaze");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(screen.queryByRole("list", { name: "Elsewhere" })).toBeNull();
+    act(() => {
+      built = true;
+      revision += 1;
+      for (const tell of listeners) tell();
+    });
+    const elsewhere = await screen.findByRole("list", { name: "Elsewhere" });
+    expect(within(elsewhere).getAllByRole("listitem")).toHaveLength(2);
+  });
+});
 
 describe("a list's own field", () => {
   it("stands under the list's title, named for the list, and takes no keys by itself", () => {

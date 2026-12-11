@@ -92,6 +92,9 @@ export interface SettingsDTO {
    */
   subjectHeading?: SubjectHeading;
   draftReplies?: boolean;
+  /** Action as of this settings change. Absent on older servers. */
+  needsActionOn?: boolean;
+  needsActionExcluded?: number;
   /**
    * THE ACCOUNT'S NAMED DEVICES, AS THREE WHOLE NUMBERS. A named device is one the Devices list shows by name:
    * a paired phone or browser, a desktop app. Never a label, a name or an address: a notice is decided from

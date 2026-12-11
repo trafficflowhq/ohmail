@@ -44,14 +44,15 @@ export const FEED_OF: Readonly<Record<StreamPlace, FeedView>> = { news: "reads",
 /** Each stream's partition of a presented mirror, by the stamp it was read at. */
 const PARTITION_AT = new WeakMap<
   EntityReader,
-  { readonly at: number; readonly views: Map<FeedView, FeedPartition> }
+  { readonly at: number; readonly views: Map<string, FeedPartition> }
 >();
 
 /**
  * A stream's partition of what the mail ground presents, derived once a mirror's stamp: the stream's rail entry and
- * its seat read this one.
+ * its seat read this one. `keepOpen`: the letter open here stays listed when it is lifted into Action, until it is
+ * left (the seat passes it; the rail's count does not).
  */
-export function useGroundPartition(view: FeedView): FeedPartition {
+export function useGroundPartition(view: FeedView, keepOpen: string | null = null): FeedPartition {
   const presented = usePresented(); // throws where no ground stands above
   const derived = useDerivedVersion();
   return useMemo(() => {
@@ -60,12 +61,13 @@ export function useGroundPartition(view: FeedView): FeedPartition {
       held = { at: derived, views: new Map() };
       PARTITION_AT.set(presented, held);
     }
-    const kept = held.views.get(view);
+    const key = keepOpen === null ? view : `${view} ${keepOpen}`;
+    const kept = held.views.get(key);
     if (kept !== undefined) return kept;
-    const partition = feedPartition(presented, view);
-    held.views.set(view, partition);
+    const partition = feedPartition(presented, view, keepOpen);
+    held.views.set(key, partition);
     return partition;
-  }, [presented, derived, view]);
+  }, [presented, derived, view, keepOpen]);
 }
 
 /** What only a stream's seat can read. */
@@ -138,7 +140,7 @@ export function useStreamLive(place: StreamPlace, args: PlaceLiveArgs, own: Stre
   const { state: mail } = useMailState();
   const { press, scope, route, commands, entered } = args;
   const view = FEED_OF[place];
-  const partition = useQuickPartition(place, useGroundPartition(view), route.open);
+  const partition = useQuickPartition(place, useGroundPartition(view, route.open), route.open);
   /* The items' words are their bodies: the place draws again as one lands. */
   useBodyStamp();
   const now = useDayClock(null, own.zone);

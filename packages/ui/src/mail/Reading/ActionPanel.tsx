@@ -119,6 +119,9 @@ export function ActionPanel({ label, items, more, keysShown, folded, short, onFo
   const told = useRef("");
   const tell = useRef(onFold);
   tell.current = onFold;
+  /* What the bar is fitted for, by what it draws (a press is not drawn): a render that hands the same verbs anew fits
+     nothing. Each fit lays the page out, and the column a panel stands in redraws at every step of the cursor. */
+  const drawn = JSON.stringify(items);
 
   useLayoutEffect(() => {
     const el = wrap.current;
@@ -134,7 +137,7 @@ export function ActionPanel({ label, items, more, keysShown, folded, short, onFo
     const watch = new ResizeObserver(fit);
     watch.observe(el);
     return () => watch.disconnect();
-  }, [items, more?.behind, keysShown]);
+  }, [drawn, more?.behind, keysShown]);
 
   let segment = "";
   const anyFolded = Boolean(folded?.length);

@@ -184,13 +184,15 @@ describe("pictures in an open letter", () => {
       gate.confirm("acct-1");
       registerSyncGate(pane.mail.engine, gate);
       await pane.answer(false);
-      fireEvent.click(screen.getByRole("button", { name: "Show images" }));
+      const show = screen.getByRole("button", { name: "Show images" });
+      fireEvent.click(show);
       expect(owners).toEqual([`${OWNER_COOKIE}=acct-1`]);
       store("acct-2");
       expect(gate.identity()).toBe("contradicted");
       await act(async () => release());
       expect(loads()).toEqual([]);
-      fireEvent.click(screen.getByRole("button", { name: "Show images" }));
+      expect(screen.queryByRole("button", { name: "Show images" })).toBeNull();
+      fireEvent.click(show);
       expect(owners).toEqual([`${OWNER_COOKIE}=acct-1`]);
       expect(loads()).toEqual([]);
     } finally {

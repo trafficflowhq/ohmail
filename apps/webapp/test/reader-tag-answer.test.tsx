@@ -95,7 +95,9 @@ const click = (target: HTMLElement): Promise<void> => act(async () => { target.c
 async function studioOption(shell: HTMLElement): Promise<HTMLElement> {
   if (!within(document.body).queryByRole("menu", { name: "Tag" })) {
     const bar = within(shell).getByRole("toolbar", { name: "Actions" });
-    await click(within(bar).getByRole("button", { name: "Tag" }));
+    await click(within(bar).getByRole("button", { name: "More" }));
+    const more = within(document.body).getByRole("menu", { name: "More" });
+    await click(within(more).getByRole("menuitem", { name: "Tag" }));
   }
   const menu = within(document.body).getByRole("menu", { name: "Tag" });
   return within(menu).getByRole("menuitemcheckbox", { name: "Studio" });

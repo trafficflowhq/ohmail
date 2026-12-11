@@ -234,7 +234,8 @@ describe("the desktop window's own modules, against the engine they ship beside"
     /* ── 3 · real first-contact mail arrives and is held by RULE, with no model asked ───────── */
     await sidecar.start();
     const senders = ["news@example.test", "digest@example.test", "letters@example.test"];
-    for (const [i, from] of senders.entries()) await deliver(cfg, from, `Bulletin ${i}`);
+    const subjects = ["Garden club notes", "Library reading list", "Weekend workshop schedule"];
+    for (const [i, from] of senders.entries()) await deliver(cfg, from, subjects[i]!);
     await sidecar.syncUntilQuiet();
     const arrived = await sidecar.db.select({ id: messages.id }).from(messages);
     expect(arrived.length, "the mail did not arrive at all").toBe(senders.length);

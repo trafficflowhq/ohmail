@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { dbFor } from "../src/context.js";
+import { bridgeTx, dbFor } from "../src/context.js";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { asc, eq } from "drizzle-orm";
-import { accounts, approvals, changeLog, folderState, mailboxes, messages } from "@trafficflow/db";
+import { accounts, approvals, changeLog, expireRoutingApprovalsBatch, folderState, mailboxes, messages, routingDecisions } from "@trafficflow/db";
 import { makeOwnedDb, type OwnedDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
@@ -153,6 +153,34 @@ describe.skipIf(!PG_UP)("two concurrent decisions on one approval", () => {
         "the approval reads rejected but the message was re-routed by the approve that also landed",
       ).toBe("ohmail/Screener");
     }
+  }, 60_000);
+
+  it("refuses a stale approval after the worker expires it and publishes both rows", async () => {
+    const { accountId, approvalId, messageId } = await newWorld();
+    const [decision] = await db.insert(routingDecisions).values({
+      accountId, messageId, inputProvenance: "ai", destination: "INBOX", status: "pending_approval",
+    }).returning();
+    await db.update(approvals).set({ routingDecisionId: decision!.id }).where(eq(approvals.id, approvalId));
+
+    const first = ctx(accountId);
+    const transaction = first.db.transaction.bind(first.db);
+    const worker = bridgeTx(ctx(accountId).db);
+    const now = first.now();
+    first.db.transaction = async (body) => {
+      await expireRoutingApprovalsBatch(worker, accountId, now);
+      return transaction(body);
+    };
+
+    await expect(new ApprovalService({}).decide(first, approvalId, { decision: "approve" }))
+      .rejects.toMatchObject({ httpStatus: 422 });
+    expect((await db.select().from(approvals).where(eq(approvals.id, approvalId)))[0]?.status).toBe("expired");
+    expect((await db.select().from(routingDecisions).where(eq(routingDecisions.id, decision!.id)))[0]?.status).toBe("expired");
+    expect((await db.select().from(folderState).where(eq(folderState.messageId, messageId)))[0]?.desiredFolder)
+      .toBe("ohmail/Screener");
+    expect(await changesOf(accountId)).toEqual([
+      { entity: "approval", op: "update", id: approvalId },
+      { entity: "routing_decision", op: "update", id: decision!.id },
+    ]);
   }, 60_000);
 
   /**

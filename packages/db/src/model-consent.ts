@@ -18,7 +18,16 @@ export async function readManagedModelConsent(db: Tx, accountId: string, access:
 
 /** A withdrawal drops the work. Callers distinguish it from an unavailable model. */
 export class ModelConsentWithdrawn extends Error {
-  override readonly name = "ModelConsentWithdrawn";
+  override readonly name: string = "ModelConsentWithdrawn";
+}
+
+/**
+ * Needs action stopped a question before it left because its sender was excluded after the run began: a
+ * deliberate stop, never a provider fault. A withdrawal for this one letter, so every circuit that passes a
+ * withdrawal through untouched passes this one too.
+ */
+export class NeedsActionSenderExcluded extends ModelConsentWithdrawn {
+  override readonly name: string = "NeedsActionSenderExcluded";
 }
 
 /** Share one live consent check across a request's participants and provider retries. */

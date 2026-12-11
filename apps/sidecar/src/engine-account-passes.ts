@@ -18,6 +18,7 @@ import { bubbleUpPass } from "@ohmail/organizer/bubble-up";
 import { ruleRetroPass } from "@ohmail/organizer/rule-retro";
 import { gapCatchupPass, NO_FOLDER_READ } from "@ohmail/organizer/gap-catchup";
 import { screenerAutoSuggestPass } from "@ohmail/organizer/screener-auto-suggest";
+import { needsActionPass } from "@ohmail/organizer/needs-action-pass";
 import {
   screenerActConsentFrom, screenerAutoActPass, type ScreenerAutoActSettings,
 } from "@ohmail/organizer/screener-auto-act";
@@ -28,6 +29,7 @@ import { listAddressBackfillPass } from "@ohmail/organizer/list-address-backfill
 import {
   screenerImpersonationPass, type ImpersonationCutlineSettings, type ImpersonationWalk,
 } from "@ohmail/organizer/screener-impersonation";
+import { expireRoutingApprovalsPass } from "@ohmail/organizer/routing-approval-expiry";
 import { retireActAdmissionsPass } from "@ohmail/organizer/act-admission-retire";
 import { GONE_LETTER_TIDY_BATCH, goneLetterTidyPass } from "@ohmail/organizer/gone-letter-tidy";
 // The HISTORICAL-NAME REPAIR, from the same package and for the fourth instance of the same
@@ -67,9 +69,10 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
      */
     const screeningNow = async (): Promise<Pick<SyncDeps, "ohboxPolicy" | "ohboxBar" | "screeningCutoff" | "signatures">
       & { actSettings?: ScreenerAutoActSettings; impersonation?: { on: boolean } & ImpersonationCutlineSettings }> => {
-      /* A one-click letter's sender is worth confirming while a screen-out may unsubscribe. */
-      const signaturesFor = (listLetters: boolean): SyncDeps["signatures"] =>
-        scope.signatureCheck === null ? null : { ...scope.signatureCheck, listLetters };
+      /* A one-click letter's sender is worth confirming while a screen-out may unsubscribe. While the account
+         checks for Needs action, a letter's signature is kept as read, with no lookup, for that pass alone. */
+      const signaturesFor = (listLetters: boolean, needsAction: boolean): SyncDeps["signatures"] =>
+        scope.signatureCheck === null ? null : { ...scope.signatureCheck, listLetters, needsAction };
       try {
         const [row] = await scope.db.select({
           policy: accountSettings.ohboxPolicy, bar: accountSettings.ohboxBar,
@@ -89,6 +92,7 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
           autoActAt: accountSettings.screenerAutoActAt,
           blockAutoUnsubscribeAt: accountSettings.blockAutoUnsubscribeAt,
           impersonationOffAt: accountSettings.impersonationFilingOffAt,
+          needsActionAt: accountSettings.needsActionAt,
         }).from(accountSettings).where(eq(accountSettings.accountId, scope.world.accountId)).limit(1);
         const cutoff = resolveScreeningCutoff(row?.baselineAt, row?.dormancyDays, row?.scope);
         return {
@@ -99,7 +103,7 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
           // asks for. One state, reached two ways, and `resolveScreeningCutoff` is the single
           // place that decides which.
           ...(cutoff ? { screeningCutoff: cutoff } : {}),
-          signatures: signaturesFor((row?.blockAutoUnsubscribeAt ?? null) === null),
+          signatures: signaturesFor((row?.blockAutoUnsubscribeAt ?? null) === null, (row?.needsActionAt ?? null) !== null),
           // The cutline's row, handed to the act so its pass asks the store nothing more.
           actSettings: {
             screeningBaselineAt: row?.baselineAt ?? null,
@@ -120,7 +124,7 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
             "pass files on the lenient default, sends no bar to a model and applies NO cutoff " +
             "(the strict direction for the gate); the next pass reads again",
         });
-        return { ohboxPolicy: DEFAULT_OHBOX_POLICY, signatures: signaturesFor(false) };
+        return { ohboxPolicy: DEFAULT_OHBOX_POLICY, signatures: signaturesFor(false, false) };
       }
     };
 
@@ -310,6 +314,30 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
           err,
           reason: "no waiting sender was filed; nothing is marked and no cursor persists, every " +
             "one of them still carries the suggestion and its own Apply, and the next drain asks again",
+        });
+      }
+    };
+
+    /**
+     * Needs action: ask once about each new letter outside the Ohbox, the worker's pass and not a
+     * copy. Unmetered by declaration as `suggestNew` is (this install pays its own model); the port
+     * from `classifierForCycle`, so a failing model is withheld, and nothing is read without one.
+     */
+    const askNeedsAction = async (): Promise<void> => {
+      const classifier = scope.ai.classifierForCycle("screening");
+      if (!classifier) return;
+      try {
+        const done = await needsActionPass(scope.db as unknown as Tx, {
+          accountId: scope.world.accountId, classifier, unmetered: true,
+          // A signature kept at intake has its key looked up here; with no resolver the letter reads unauthenticated.
+          ...(scope.signatureCheck !== null ? { signatures: scope.signatureCheck } : {}),
+        });
+        if (done.asked > 0 || done.stopped) {
+          scope.log("needs_action", { asked: done.asked, lifted: done.lifted, skipped: done.skipped, stopped: done.stopped });
+        }
+      } catch (err) {
+        scope.log("needs_action_failed", {
+          err, reason: "a claimed letter stays pending and the next drain asks again; nothing was moved",
         });
       }
     };
@@ -532,12 +560,25 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
       });
     });
     const retireActAdmissions = async (): Promise<void> => { if (!scope.stopping) await retireOnce(); };
+    let routingApprovalsExpired = false;
+    const expireRoutingApprovals = async (): Promise<void> => {
+      if (routingApprovalsExpired || scope.stopping) return;
+      try {
+        routingApprovalsExpired = await expireRoutingApprovalsPass(
+          scope.db as unknown as Tx, scope.world.accountId, scope.now(),
+        );
+      } catch (err) {
+        scope.log("routing_approval_expiry_failed", { err });
+      }
+    };
+    scope.expireRoutingApprovals = expireRoutingApprovals;
     scope.screeningNow = screeningNow;
     scope.resurfaceDue = resurfaceDue;
     scope.retroDue = retroDue;
     scope.gapCatchupDue = gapCatchupDue;
     scope.suggestNew = suggestNew;
     scope.actOnSuggestions = actOnSuggestions;
+    scope.askNeedsAction = askNeedsAction;
     scope.passDue = passDue;
     scope.backfillSenderChecks = backfillSenderChecks;
     scope.settledMailboxIds = settledMailboxIds;

@@ -457,7 +457,6 @@ const READ = [
   // `account_settings` row and writes nothing, reaches no mailbox and calls no model. Its PATCH
   // sibling is `work` and is deliberately in the gated remainder, not here.
   "GET /account/screening",
-  "GET /approvals",
   "GET /attachments/:id/meta",
   "GET /auth/audit",
   // The approval page's read of the request it is about to confirm — writes nothing.
@@ -1002,11 +1001,12 @@ describe("the route table declares what every handler causes", () => {
     // 270 -> 274: Gmail's "Sign in with Google", the Microsoft door's four: start and complete `work`
     // (gated), the callback `unauthenticated` and the availability `read` (both exempt, as Microsoft's).
     // 274 -> 275: the credential-checked verification resend joins CEREMONY.
+    // 275 -> 273: the mail-routing approval read and write were retired.
     const conditionalDiscard = apiRoutes.filter((r) => key(r) === CONDITIONAL_DISCARD);
     expect(conditionalDiscard.map((r) => ({
       cost: r.cost, public: r.options?.public === true, anonymous: r.options?.anonymous === true,
     }))).toEqual([{ cost: "work", public: false, anonymous: false }]);
-    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(275);
+    expect(apiRoutes.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(273);
 
     for (const r of apiRoutes) {
       expect(ALL_CLASSES, `${key(r)} declares an unrecognised cost ${JSON.stringify(r.cost)}`)
@@ -1254,7 +1254,7 @@ describe("the route table declares what every handler causes", () => {
     // Google sign-in adds two gated routes and two exemptions. The public resend adds one exemption.
     expect(gated.filter((r) => key(r) === CONDITIONAL_DISCARD).map(key)).toEqual([CONDITIONAL_DISCARD]);
     expect(gated.filter((r) => key(r) !== CONDITIONAL_DISCARD)).toHaveLength(
-      275 - UNAUTHENTICATED.length - CEREMONY.length - READ.length,
+      273 - UNAUTHENTICATED.length - CEREMONY.length - READ.length,
     );
 
     expect(gated.length).toBeGreaterThan(50);

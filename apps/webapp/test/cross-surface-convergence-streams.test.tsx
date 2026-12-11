@@ -94,7 +94,7 @@ describe("the shell binds the position and the badge to different props", () => 
   it("the phone's dock reads the same field rather than counting rows itself", () => {
     const host = source("packages/app/src/frame/RailHost.tsx");
     const dock = source("packages/ui/src/mail/Shell/Dock.tsx");
-    expect(host).toContain('["ohbox", "screener", "news", "receipts"]');
+    expect(host).toContain('["ohbox", "action", "screener", "news", "receipts"]');
     expect(host).toMatch(/useCount: p\.rail!\.useCount/);
     expect(dock).toMatch(/const useCount = place\.useCount/);
     expect(dock).toMatch(/const counted = useCount\(\)/);

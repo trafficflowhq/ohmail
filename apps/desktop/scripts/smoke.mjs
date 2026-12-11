@@ -644,6 +644,11 @@ function installShellStub(window) {
           if (named === "none") return new Promise(() => {});
           return Promise.resolve(frame(200, "OK", { changed: true, session: null }));
         }
+        if (url === "/account/screening?needsAction=1" && (payload?.method ?? "GET") === "GET") {
+          return Promise.resolve(frame(200, "OK", {
+            on: false, screened: false, aiEnabled: true, excluded: [], recent: [],
+          }));
+        }
         if (url === "/account/access" && (payload?.method ?? "GET") === "GET") {
           return Promise.resolve(frame(200, "OK", { metered: false }));
         }
@@ -998,9 +1003,11 @@ check("a list pane rendered", lists.length > 0, `${lists.length} named lists`);
    above "an empty shell rendered its chrome". */
 check("body text is substantial", text.length > 400, `${text.length} chars`);
 
-for (const label of ["Ohbox", "Screener", "News", "Receipts", "Answer Later", "Search", "Settings"]) {
+for (const label of ["Ohbox", "Screener", "News", "Receipts", "Search", "Settings"]) {
   check(`rail names "${label}"`, text.includes(label));
 }
+
+check('rail names "Later"', rail?.querySelector('[data-rail-id="later"] .oh-railentry-name')?.textContent?.trim() === "Later");
 
 /* ── 3 · nothing collapsed: every message renders in full ──────────────── */
 /* Ordered before the per-artifact sections so the shared checks read together;

@@ -34,6 +34,42 @@
     min-width: 0;
     max-height: min(18rem, 45dvh);
   }
+  .oh-over[data-fit-choices] {
+    bottom: calc(var(--oh-inset-keys) + var(--oh-inset-foot));
+  }
+  .oh-over[data-fit-choices] > .oh-veil {
+    position: fixed;
+  }
+  .oh-over[data-fit-choices] > .oh-menu {
+    min-width: min(var(--oh-menu-min), calc(100% - 2 * var(--oh-menu-edge)));
+    max-width: min(var(--oh-menu-max), calc(100% - 2 * var(--oh-menu-edge)));
+    padding: 0;
+    overflow: clip;
+  }
+  .oh-menu-scroll {
+    max-height: 32rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+  .oh-menu-choices {
+    padding: var(--oh-menu-pad);
+  }
+  .oh-menu-scroll[data-scroll-before] {
+    --oh-menu-fade-start: var(--s2);
+  }
+  .oh-menu-scroll[data-scroll-after] {
+    --oh-menu-fade-end: var(--s2);
+  }
+  .oh-menu-scroll:is([data-scroll-before], [data-scroll-after]) {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      var(--ink) var(--oh-menu-fade-start, 0px),
+      var(--ink) calc(100% - var(--oh-menu-fade-end, 0px)),
+      transparent
+    );
+  }
   .oh-menu[data-up] {
     transform-origin: var(--x-pop-origin-up);
   }

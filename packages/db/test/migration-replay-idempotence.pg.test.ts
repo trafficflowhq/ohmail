@@ -211,8 +211,8 @@ const SPAN_KNOWN_DRIFT = [
  * BELOW THE FLOOR nothing re-executes them, so a refusal is a fact about the file and not about a
  * database: all six are below {@link LEGACY_CUTOFF_WHEN} too, adopted without ever running and
  * sha256-pinned against the pre-split original by `journal-split.test.ts`'s permutation oracle,
- * which reads an edit as a loss AND an invention. Above the floor the only exception is a frozen
- * release entry outside the legacy replay span, checked below.
+ * which reads an edit as a loss AND an invention. Above the floor the only exceptions are frozen
+ * release entries outside the legacy replay span, checked below.
  */
 const CALENDAR_PREFERENCES = "mail/0223_calendar_preferences";
 const ALLOWED: Readonly<Record<string, string>> = {
@@ -226,13 +226,24 @@ const ALLOWED: Readonly<Record<string, string>> = {
     + "duplicate_object only, and a UNIQUE constraint's backing index raises duplicate_table (42P07)",
   [CALENDAR_PREFERENCES]:
     "released in 2.0.5, applied on the managed Cloud; bytes fixed by the release lock",
+  "mail/0242_outbound_sent_bcc":
+    "released in 2.1.7, applied on the managed Cloud; bytes fixed by the release lock",
+  "cloud/0111_worker_awaiting_sign_in":
+    "released in 2.1.7, applied on the managed Cloud; bytes fixed by the release lock",
+  "cloud/0112_heartbeat_stopping":
+    "released in 2.1.7, applied on the managed Cloud; bytes fixed by the release lock",
 };
 
 /**
- * The calendar preferences migration shipped after the old heads. The legacy skip window
- * therefore never applies it twice. Every new migration is still checked against the live schema.
+ * These migrations shipped after the old heads. The legacy skip window
+ * therefore never applies them twice. Every new migration is still checked against the live schema.
  */
-const ABOVE_FLOOR_ALLOWED: readonly string[] = [CALENDAR_PREFERENCES];
+const ABOVE_FLOOR_ALLOWED: readonly string[] = [
+  CALENDAR_PREFERENCES,
+  "mail/0242_outbound_sent_bcc",
+  "cloud/0111_worker_awaiting_sign_in",
+  "cloud/0112_heartbeat_stopping",
+];
 
 describe.skipIf(process.env.OHMAIL_TEST_DIALECT === "sqlite")(
   "every migration in both journals is a no-op the second time", () => {
@@ -318,7 +329,7 @@ describe.skipIf(process.env.OHMAIL_TEST_DIALECT === "sqlite")(
     const floor = replayFloorWhen();
     const whenOf = new Map(migrations.map((m) => [keyOf(m), m.when]));
     expect(Object.keys(ALLOWED).filter((k) => (whenOf.get(k) ?? 0) > floor).sort(),
-      "allow-list entries above the replay floor must match the named frozen exception")
+      "allow-list entries above the replay floor must match the named frozen exceptions")
       .toEqual([...ABOVE_FLOOR_ALLOWED].sort());
     expect(migrations.filter((m) => onOldRoad(m) && ABOVE_FLOOR_ALLOWED.includes(keyOf(m))).map(keyOf),
       "the legacy skip window must replay every migration above the floor").toEqual([]);

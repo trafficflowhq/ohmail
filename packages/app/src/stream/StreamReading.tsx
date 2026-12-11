@@ -8,11 +8,12 @@ import { useFrame } from "../frame/index.js";
 import { NONE } from "../host/index.js";
 import { StreamColumn } from "./StreamColumn.js";
 import { useStreamKeys } from "./keys.js";
+import { useStreamStaged } from "./StreamAbove.js";
 
 export function StreamReading(props: PaneProps) {
   const model = useStreamModel();
   const { host } = useFrame();
-  useStreamKeys(props.keysHere && props.plan.device !== "phone", model.scroller, model);
+  useStreamKeys(props.keysHere && props.plan.device !== "phone", model.scroller, model, useStreamStaged());
   if (props.plan.device !== "phone") return <StreamColumn phone={false} keysHere={props.keysHere} />;
   const reader = host.features.reader;
   return reader === NONE ? null : <reader.Reading {...props} />;

@@ -11,7 +11,6 @@ import type { EventMoveOptions } from "./editable-event.js";
 export interface CalendarChooser {
   choices: readonly CalendarRecord[];
   selected?: CalendarRecord;
-  inline?: boolean;
   choose?: (id: string, anchor: HTMLElement) => void;
   label?: string;
   note?: string;
@@ -28,7 +27,6 @@ export function useMoveChooser(move: EventCalendarMove, calendar: CalendarRecord
   const chooser: CalendarChooser = {
     choices: [calendar, ...move.destinations],
     selected,
-    inline: true,
     choose:
       move.destinations.length && !dirty
         ? (target, anchor) => setPick(target === calendar.id ? null : { target, anchor })
@@ -53,7 +51,6 @@ export function DraftCalendarMenu({
   label,
   note,
   current,
-  inline,
   choose,
   close,
 }: {
@@ -62,20 +59,12 @@ export function DraftCalendarMenu({
   label?: string;
   note?: string;
   current: string | undefined;
-  inline?: boolean;
   choose: (id: string) => void;
   close: () => void;
 }) {
   const t = useText("calendar");
   return (
-    <Menu
-      open
-      inline={inline}
-      up={!inline}
-      anchor={anchor}
-      label={label ?? t("create.calendar")}
-      onClose={close}
-    >
+    <Menu open portal fitChoices anchor={anchor} label={label ?? t("create.calendar")} onClose={close}>
       {note && <MenuNote>{note}</MenuNote>}
       <CalendarMenuItems {...{ choices, choose }} selection={{ current }} />
     </Menu>

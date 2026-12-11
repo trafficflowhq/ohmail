@@ -18,10 +18,14 @@ let rail: HTMLElement;
 
 beforeEach(() => {
   installShellEnv();
+  vi.stubGlobal("innerWidth", 1440);
   localStorage.clear();
   answerConsentWith({ foldersEnabledAt: ISO });
 });
-afterEach(teardownShellEnv);
+afterEach(async () => {
+  await teardownShellEnv();
+  vi.unstubAllGlobals();
+});
 
 async function mountRail(
   junkSaid: { named: string } | "unnamed" | null,

@@ -78,6 +78,28 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.16" date="2026-12-12">
+      <description>
+        <ul>
+          <li>Action: mail you must act on gets a place of its own</li>
+          <li>Send invitations from the event panel</li>
+          <li>Keep calendar dates readable on phones</li>
+          <li>See more calendars when choosing where an event goes</li>
+          <li>German setup messages on desktop and steadier reading layout</li>
+          <li>Clear old AI routing approvals</li>
+          <li>Keep held keys from activating menu actions</li>
+          <li>Action checks new mail for what only you can fix</li>
+          <li>Moving through the Ohbox is instant again</li>
+          <li>Every list moves first, and the letter follows</li>
+          <li>The Ohbox answers a key or a click with less work</li>
+          <li>Review uncertain AI routing in Screener</li>
+          <li>Typing in search stays instant, and Elsewhere shows each letter's date</li>
+          <li>Faster searches for misspelled words with an end date</li>
+          <li>Keep send progress visible after the editor closes</li>
+          <li>Draft recovery and smoother mail sync</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.15" date="2026-12-11">
       <description>
         <ul>
@@ -140,16 +162,6 @@
           <li>Long sender addresses stay on one line in the open message</li>
           <li>A compact Show history button on every device</li>
           <li>New senders go straight to the Screener</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.11" date="2026-12-10">
-      <description>
-        <ul>
-          <li>See only pending mail changes that need attention</li>
-          <li>The pull arrow turns while the desktop app catches up on mail</li>
-          <li>The desktop app stays usable while a large Cloud account catches up</li>
-          <li>Exchange mail history imports faster</li>
         </ul>
       </description>
     </release>

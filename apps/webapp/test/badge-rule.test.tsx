@@ -42,6 +42,7 @@ let seq = 0;
 
 beforeEach(() => {
   window.location.hash = "";
+  vi.stubGlobal("innerWidth", 1440);
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     writable: true,
@@ -78,6 +79,7 @@ afterEach(async () => {
   delete (globalThis as Record<string, unknown>).IntersectionObserver;
   delete (globalThis as Record<string, unknown>).CSS;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const address = (id: string): string => `p${id}@example.invalid`;

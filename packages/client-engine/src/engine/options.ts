@@ -55,7 +55,7 @@ export const STORE_POLICY_GENERATION_META = "storePolicyGeneration";
  * mail an older one evicted, and only alongside a re-hydration that can fetch that mail back —
  * a bump on its own is a wasted walk on every mirror in the field.
  */
-export const STORE_POLICY_GENERATION = 1;
+export const STORE_POLICY_GENERATION = 2;
 
 /**
  * A WINDOW A MAILBOX REMOVAL LEFT SHORT. A windowed mirror holds the newest rows of EVERY mailbox,

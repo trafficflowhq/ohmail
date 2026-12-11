@@ -134,7 +134,7 @@ describe("History is the store's timeline, rendered as a window", () => {
     const hydrate = vi.spyOn(fx.engine, "readBodyOffMirror");
     const m = await mountHistory(fx.engine);
     await settle();
-    const rail = within(within(m.host).getByRole("navigation", { name: "Month" }));
+    const rail = within(within(m.host).getByRole("group", { name: "Year" }));
     expect(rail.getAllByRole("button", { name: /^\d{4}$/ }).map((b) => b.textContent))
       .toEqual(["2026", "2025", "2011"]);
     await act(async () => { rail.getByRole("button", { name: "2011" }).click(); });
@@ -157,7 +157,7 @@ describe("History is the store's timeline, rendered as a window", () => {
     const fx = await storeFixture(rows);
     const m = await mountHistory(fx.engine);
     await settle();
-    const rail = within(within(m.host).getByRole("navigation", { name: "Month" }));
+    const rail = within(within(m.host).getByRole("group", { name: "Year" }));
     await act(async () => { rail.getByRole("button", { name: "2021" }).click(); });
     for (let i = 0; i < 20 && !m.indices().includes(400); i++) await settle(1);
     // Up into the newer month's tail, which only a walk from its start reaches.

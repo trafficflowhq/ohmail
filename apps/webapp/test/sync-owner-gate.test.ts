@@ -848,6 +848,7 @@ describe("a CONTRADICTED browser reads nothing either", () => {
     searchAddressServer: async () => { reads.push("searchAddressServer"); return { messages: [], nextCursor: null }; },
     fetchDraftBody: async () => { reads.push("fetchDraftBody"); return "text"; },
     draftFromCreate: async () => { reads.push("draftFromCreate"); return null; },
+    draftUndoCreateFor: async () => { reads.push("draftUndoCreateFor"); return null; },
     listTrash: async () => { reads.push("listTrash"); return { messages: [], nextCursor: null }; },
     restoreFromTrash: async () => { reads.push("restoreFromTrash"); return { restored: 0 }; },
     heldReleases: async () => { reads.push("heldReleases"); return { groups: [], total: 0 }; },
@@ -915,10 +916,20 @@ describe("a CONTRADICTED browser reads nothing either", () => {
       expect.objectContaining({ method: "POST", body: JSON.stringify(question) }),
     );
 
+    const receipt = { key: "restored-create", revision: "restored-revision" };
+    request.mockResolvedValueOnce(Response.json({ undoCreate: receipt }));
+    expect(await engine.draftUndoCreateFor("recovered-draft", [receipt.key])).toEqual(receipt);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenLastCalledWith(
+      "/api/drafts/recovered-draft?undoCreate=restored-create",
+      expect.objectContaining({ method: "GET" }),
+    );
+
     gate.confirm(A);
     setOwnerCookie(B);
     expect(await engine.suggestPlaces(question)).toEqual({ state: "failed", places: [], credit: null });
-    expect(request).toHaveBeenCalledTimes(1);
+    await expect(engine.draftUndoCreateFor("recovered-draft", [receipt.key])).rejects.toBeInstanceOf(ForeignSessionError);
+    expect(request).toHaveBeenCalledTimes(2);
     expect(guarded.bodyPreloadLimit?.()).toBe(40);
     await expect(guarded.fetchBodies!(["m_seed"])).rejects.toBeInstanceOf(ForeignSessionError);
     expect(reads).toEqual([]);

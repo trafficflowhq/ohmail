@@ -4418,6 +4418,9 @@ function blockNoticeOf(html: string): BlockNotice | null {
 
 /** Stable empties for the renders where there is no sanitized document to read them from. */
 const NO_SETTLED_CIDS: ReadonlySet<string> = new Set();
+/** The document names no embedded part, so which parts have settled does not change it. */
+const citesNoPart = (made: { state: string; cids?: readonly string[] } | null | undefined): boolean =>
+  made != null && made.state === "ok" && made.cids?.length === 0;
 const NO_ASSETS: readonly BlockedAsset[] = [];
 const NO_SHEETS: readonly string[] = [];
 const NO_LINKS: readonly string[] = [];
@@ -4786,10 +4789,16 @@ export function MessageBody({
       messageId: messageId ?? "", html, proxied: proxy !== null, imgSource, cidImages, resolvedRemoteImages,
       loadPixels: loadTrackingPixels, hasText, darkWanted, forward: isForwardSubject(subject), envelope, askInPage, reader, fitDesign, settledCids, frameWidth: mediaWidth,
     };
+    /* A DOCUMENT THAT CITES NO EMBEDDED PART reads the same whatever parts have settled, so it is kept once, under
+       none settled: the letter a key lands on, and the one it leaves, ask for no part while they preview, and each
+       walk past a letter otherwise drew its document again. */
+    const bare: MailDocInputs = { ...inputs, settledCids: undefined };
+    const citesNone = cache?.read(bare);
+    if (citesNone && citesNoPart(citesNone.value)) return citesNone.value;
     const kept = cache?.read(inputs);
     if (kept) return kept.value;
     const made = sanitizeView(html);
-    cache?.write(inputs, made, made && made.state === "ok" ? made.doc.length : html.length,
+    cache?.write(citesNoPart(made) ? bare : inputs, made, made && made.state === "ok" ? made.doc.length : html.length,
       made && made.state === "ok" ? { width: made.frameWidth, breaks: made.breaks } : undefined);
     return made;
   // The pass itself, unchanged — what the cache keeps.

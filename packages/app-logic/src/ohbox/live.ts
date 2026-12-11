@@ -1,3 +1,4 @@
+import type { CursorStaging } from "./staged-cursor.js";
 import { useMirrorReplacing } from "../engine/context.js";
 /**
  * THE OHBOX, LIVE: what the Ohbox's seat calls once (`packages/app/src/ohbox/Seat.tsx`). It assembles the list's
@@ -106,6 +107,8 @@ export interface OhboxLiveOwn {
   readonly onRowEntered: (id: string) => void;
   /** Stands a cursor row's question (Move's places, Delete's ask) or takes it away: the seat draws it. */
   readonly askRow: (ask: RowAsk | null) => void;
+  /** How a selection waits for its row to be painted first (`staged-cursor.ts`); none where nothing is painted. */
+  readonly cursorStaging?: CursorStaging | null;
 }
 
 /** What the seat stands above the Ohbox's columns: the model, and the facts the words beside the list are said from. */
@@ -285,6 +288,7 @@ export function useOhboxLive(
     tags: mirror.tags,
     now,
     selectedId: where.selectedId === pendingCompose?.id ? pendingCompose.message.id : where.selectedId,
+    cursorStaging: own.cursorStaging ?? null,
     lastActed: verbs.lastActed,
     onSelect: where.onSelect,
     onLandAfterVerb: where.onLandAfterVerb,

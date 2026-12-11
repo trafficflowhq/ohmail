@@ -27,6 +27,8 @@
  */
 import { createRequire } from "node:module";
 import { readFileSync, rmSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { parse } from "acorn";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { BUNDLE, bundleProbe } from "../scripts/bundle-engine.mjs";
@@ -91,10 +93,9 @@ function readsOutsideTheStandIn(ident: string): Map<string, Set<string>> {
 /**
  * THE MEMBERS THE STAND-IN DOES NOT DEFINE AND DOES NOT NEED TO.
  *
- * `guardedAt` is text that must still be present in the artifact. If it is not, the guard has moved
- * or gone and the row is void — which reddens here rather than on somebody's phone.
+ * Each guard is checked against the artifact or exercised under the same bundler substitutions.
  */
-const EXCEPTIONS: { member: string; kind: string; reason: string; guardedAt: string }[] = [
+const EXCEPTIONS: { member: string; kind: string; reason: string; guardedAt: string | ((ident: string) => void) }[] = [
   {
     member: "memoryUsage",
     kind: "typeof guard",
@@ -117,9 +118,9 @@ const EXCEPTIONS: { member: string; kind: string; reason: string; guardedAt: str
     member: "stderr",
     kind: "try/catch at the call",
     reason:
-      "the engine's default log sink writes to stderr inside a try whose empty catch drops the "
-      + "line. The phone hands the engine its own sink, and an absent stream lands in that catch.",
-    guardedAt: "try {\n    processShim.stderr.write(`${line}",
+      "the sidecar log sink drops a line when its diagnostic stream is unavailable. "
+      + "The phone hands the engine its own sink.",
+    guardedAt: stderrProbe,
   },
   {
     member: "pid",
@@ -176,8 +177,13 @@ describe("the process stand-in covers every member the artifact reads", () => {
   it("every exception's guard is still in the artifact", () => {
     // The half that makes an exception checkable. A guard that is removed, renamed or refactored
     // away takes its row with it and lands here rather than on a device.
-    const missing = EXCEPTIONS.filter((e) => !source.includes(e.guardedAt)).map((e) => e.member);
+    const missing = EXCEPTIONS.filter((e) => typeof e.guardedAt === "string" && !source.includes(e.guardedAt))
+      .map((e) => e.member);
     expect(missing).toEqual([]);
+    expect([...reads.get("stderr") ?? []]).toEqual(["apps/sidecar/src/log.ts"]);
+    for (const { guardedAt } of EXCEPTIONS) {
+      if (typeof guardedAt === "function") guardedAt(ident);
+    }
   });
 
   it("every exception is for a member that is actually read, and is actually absent", () => {
@@ -211,6 +217,26 @@ const probeDirs: string[] = [];
 afterAll(() => {
   for (const dir of probeDirs) rmSync(dir, { recursive: true, force: true });
 });
+
+function stderrProbe(ident: string): void {
+  const section = sectionOf("apps/sidecar/src/log.ts").join("\n");
+  const sink = parse(section, { ecmaVersion: "latest" }).body
+    .flatMap((statement) => statement.type === "VariableDeclaration" ? statement.declarations : [])
+    .find(({ id }) => id.type === "Identifier" && id.name === "stderrSink")?.init;
+  expect(sink?.type).toBe("ArrowFunctionExpression");
+  const writeLine = `(${section.slice(sink!.start, sink!.end)})("log line")`;
+  expect(() => runInNewContext(writeLine, { [ident]: standIn })).not.toThrow();
+
+  let writes = 0;
+  const stderr = {
+    write() {
+      writes += 1;
+      throw new Error("Diagnostic stream closed");
+    },
+  };
+  expect(() => runInNewContext(writeLine, { [ident]: { ...standIn, stderr } })).not.toThrow();
+  expect(writes).toBe(1);
+}
 
 async function emitProbe(): Promise<{ announce: (reason: unknown) => string; emit: (event: string) => unknown }> {
   const probe = await bundleProbe(`

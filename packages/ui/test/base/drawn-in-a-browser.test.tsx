@@ -1090,6 +1090,54 @@ describe("a row you were taken to", () => {
   }, 60_000);
 });
 
+describe("a row in its slot, painted by its own marks", () => {
+  const slotted = (marks: Partial<RowProps>) => (
+    <div className="oh-rows" role="list">
+      <Row
+        who="Petra Wyss"
+        people={[]}
+        subject="Your talk is on the programme"
+        when="08:47"
+        quick={{ label: "Done", icon: "check" }}
+        {...marks}
+      />
+    </div>
+  );
+  const read = () => {
+    const paint = (token: string) => {
+      const probe = document.createElement("i");
+      probe.style.backgroundColor = `var(${token})`;
+      document.body.append(probe);
+      return getComputedStyle(probe).backgroundColor;
+    };
+    document.getAnimations().forEach((a) => a.finish());
+    const fade = document.querySelector<HTMLElement>(".oh-row-quick-fade")!;
+    return {
+      hover: paint("--hover"),
+      open: paint("--row-open"),
+      row: getComputedStyle(document.querySelector<HTMLElement>(".oh-row")!).backgroundColor,
+      under: getComputedStyle(fade).backgroundImage,
+      focused: document.activeElement?.classList.contains("oh-row") ?? false,
+    };
+  };
+
+  it("the open row keeps its paint, with the keys on it or not", async () => {
+    const still = await drawn(slotted({ open: true }), read, { entry: "mail" });
+    const keyed = await drawn(slotted({ open: true }), read, { entry: "mail", keys: ["Tab"] });
+    expect(keyed.focused).toBe(true);
+    expect([still.row, keyed.row]).toEqual([still.open, still.open]);
+  }, 60_000);
+
+  it("the row the keys are on is washed as under the pointer, its verbs over the same wash", async () => {
+    const keyed = await drawn(slotted({}), read, { entry: "mail", keys: ["Tab"] });
+    const cursor = await drawn(slotted({ cursor: true }), read, { entry: "mail" });
+    const pointed = await drawn(slotted({}), read, { entry: "mail", hover: ".oh-row-slot" });
+    expect(keyed.focused).toBe(true);
+    expect([keyed.row, cursor.row, pointed.row]).toEqual([keyed.hover, keyed.hover, keyed.hover]);
+    expect([keyed.under, cursor.under]).toEqual([pointed.under, pointed.under]);
+  }, 60_000);
+});
+
 describe("the open row's pressable time", () => {
   it.each(["light", "dark"] as const)(
     "keeps the open row's ink under the pointer, as its address does, in paper %s",
@@ -2510,7 +2558,7 @@ describe("a rule, said as its sentence", () => {
         );
         expect(seen.order, device).toBe(true);
         expect(seen.beside, device).toBe(device === "phone" ? "Giulia Ferrari" : null);
-        expect(seen.ends, device).toBeLessThan(0);
+        expect(seen.ends, device).toBeCloseTo(0, 0);
         expect(seen.tall, device).toBeGreaterThanOrEqual(seen.xl - 0.5);
         expect(seen.lines, device).toEqual(device === "phone" ? [true, true] : [seen.lines[0], true]);
         expect(seen.sideways, `${device} ${JSON.stringify(seen.widest)}`).toBe(0);
@@ -2712,9 +2760,9 @@ describe("a tag's line", () => {
         expect(Math.abs(seen.middle[0]!) + Math.abs(seen.middle[1]!), at).toBeLessThanOrEqual(1);
         expect(seen.middle[2], at).toBeCloseTo(12 * zoom, 0);
         expect(seen.pulled, at).toBeCloseTo(seen.s2, 0);
-        /* The two words one group: drawn a step closer than two buttons stand, the last at the line's edge past its padding. */
+        /* The two words stand a step closer than separate buttons, with the last aligned to the line's edge. */
         expect(seen.together, at).toBeCloseTo(-seen.s2, 0);
-        expect(seen.edge, at).toBeLessThan(0);
+        expect(seen.edge, at).toBeCloseTo(0, 0);
         /* On a desktop the count and the words beside the name; under a finger under it, the count set in by the colour. */
         if (device === "desktop") expect(seen.beside, at).toEqual([true, true]);
         else {

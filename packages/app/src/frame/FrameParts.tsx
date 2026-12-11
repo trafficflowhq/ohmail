@@ -52,6 +52,7 @@ import { NoticeHost } from "./NoticeHost.js";
 import { NoticeMore } from "./NoticeMore.js";
 import { DockRail, SideRail, type RailHostProps } from "./RailHost.js";
 import { measureReport, ReportHost } from "./ReportHost.js";
+import { DockBox } from "./dock-box.js";
 import type { useReportSlot } from "./report-slot.js";
 import { useProductArrival } from "./product-arrival.js";
 import { Stage } from "./Stage.js";
@@ -67,9 +68,9 @@ function FootDock({
 }: Omit<ComponentProps<typeof DockRail>, "upright"> & { bars: Feed<readonly string[]> }) {
   const standing = useSignal(bars);
   return standing.length === 0 ? (
-    <div className="fr-dockbox">
+    <DockBox>
       <DockRail {...rails} upright={false} />
-    </div>
+    </DockBox>
   ) : null;
 }
 
@@ -108,7 +109,7 @@ function Navigation({
         switcher={switcher}
       />
     );
-    return form === "dock" ? standing.length ? null : <div className="fr-dockbox">{body}</div> : body;
+    return form === "dock" ? standing.length ? null : <DockBox>{body}</DockBox> : body;
   }
   if (form === "words") return <SideRail {...rail} switcher={switcher} phoneMore={phoneMore} />;
   if (form === "icons") return <DockRail {...rail} switcher={switcher} upright />;

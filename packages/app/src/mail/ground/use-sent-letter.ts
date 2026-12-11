@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { EntityReader, OhmailEngine } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 import { COMPOSE_SEND_KEY, type SendState } from "@ohmail/app-logic/writing/mail-send";
+import { useRecordWhileAlike } from "@ohmail/app-logic/press/stable-callback";
 import type { OutgoingSend } from "@ohmail/app-logic/writing/shell-compose";
 import { composeLandingMessage, landingFor } from "@ohmail/app-logic/writing/writing-of";
 import { useFrame } from "../../frame/index.js";
@@ -93,39 +94,43 @@ export function useSentLetter(
   useLayoutEffect(() => {
     if (letter && sent && letter.out.send.phase !== "sent") setLetter({ ...letter, out: sent });
   }, [letter, sent]);
-  return {
-    ...writing,
-    composeLanding: landing,
-    composeLandingRequested: Boolean(arriving),
-    sendCompose(at) {
-      requested.current = null;
-      if (inThread && !detached && !at && !writing.compose.forwardOf) {
-        requested.current = {
-          id: route.open && route.open === landing?.id ? route.open : crypto.randomUUID(),
-          previous: out?.at,
-          press: engine.localComposeReceipt().press + 1,
-        };
-      }
-      writing.sendCompose(at);
-    },
-    undoComposeSend() {
-      restoring.current = true;
-      writing.undoComposeSend();
-    },
-    editOutgoing(lane) {
-      if (lane === COMPOSE_SEND_KEY) restoring.current = true;
-      writing.editOutgoing(lane);
-    },
-    outgoing(lane) {
-      const live = writing.outgoing(lane);
-      if (lane !== COMPOSE_SEND_KEY || route.open !== landing?.id || !letter) return live;
-      return (
-        live ?? {
-          ...letter.out,
-          lane,
-          send: header || letter.out.send.phase === "sent" ? { phase: "sent" } : writing.composeSend,
+  /* Made anew at every render; held while it says the same (`useRecordWhileAlike`), over what its functions close on. */
+  return useRecordWhileAlike(
+    {
+      ...writing,
+      composeLanding: landing,
+      composeLandingRequested: Boolean(arriving),
+      sendCompose(at) {
+        requested.current = null;
+        if (inThread && !detached && !at && !writing.compose.forwardOf) {
+          requested.current = {
+            id: route.open && route.open === landing?.id ? route.open : crypto.randomUUID(),
+            previous: out?.at,
+            press: engine.localComposeReceipt().press + 1,
+          };
         }
-      );
+        writing.sendCompose(at);
+      },
+      undoComposeSend() {
+        restoring.current = true;
+        writing.undoComposeSend();
+      },
+      editOutgoing(lane) {
+        if (lane === COMPOSE_SEND_KEY) restoring.current = true;
+        writing.editOutgoing(lane);
+      },
+      outgoing(lane) {
+        const live = writing.outgoing(lane);
+        if (lane !== COMPOSE_SEND_KEY || route.open !== landing?.id || !letter) return live;
+        return (
+          live ?? {
+            ...letter.out,
+            lane,
+            send: header || letter.out.send.phase === "sent" ? { phase: "sent" } : writing.composeSend,
+          }
+        );
+      },
     },
-  };
+    [writing, engine, inThread, detached, route.open, landing, letter, header, out, arriving],
+  );
 }

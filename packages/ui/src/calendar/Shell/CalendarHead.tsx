@@ -208,32 +208,36 @@ export function CalendarHead(p: CalendarHeadProps) {
           ) : null}
         </div>
       </div>
-      {tool("before", "back", p.before)}
-      {tool("after", "fwd", p.after)}
-      {p.today ? (
-        <span
-          className="oh-calhead-part"
-          data-part="today"
-          data-always={p.today.alwaysOnPhone ? "" : undefined}
-        >
-          <Button
-            kind="two"
-            size="s"
-            keyHint={p.today.keyHint}
-            shortcut={p.today.shortcut}
-            disabled={p.today.disabled}
-            onPress={p.today.onPress}
+      <div className="oh-calhead-tools">
+        {tool("before", "back", p.before)}
+        {tool("after", "fwd", p.after)}
+        {p.today ? (
+          <span
+            className="oh-calhead-part"
+            data-part="today"
+            data-always={p.today.alwaysOnPhone ? "" : undefined}
           >
-            {p.today.label}
-          </Button>
-        </span>
-      ) : null}
-      <span className="oh-calhead-gap" />
-      {p.views}
-      {tool("search", "search", p.search)}
-      {tool("agenda", "agenda", p.agenda, { pressed: p.agenda?.on })}
-      {p.bell}
-      {tool("more", "more", p.more, { opens: "menu", expanded: p.more?.open })}
+            <Button
+              kind="two"
+              size="s"
+              icon={p.today.alwaysOnPhone ? "calendar" : undefined}
+              label={p.today.alwaysOnPhone ? p.today.label : undefined}
+              keyHint={p.today.keyHint}
+              shortcut={p.today.shortcut}
+              disabled={p.today.disabled}
+              onPress={p.today.onPress}
+            >
+              {p.today.label}
+            </Button>
+          </span>
+        ) : null}
+        <span className="oh-calhead-gap" />
+        {p.views}
+        {tool("search", "search", p.search)}
+        {tool("agenda", "agenda", p.agenda, { pressed: p.agenda?.on })}
+        {p.bell}
+        {tool("more", "more", p.more, { opens: "menu", expanded: p.more?.open })}
+      </div>
     </header>
   );
 }

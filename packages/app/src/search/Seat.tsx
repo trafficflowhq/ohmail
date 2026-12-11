@@ -12,6 +12,7 @@ import type { EngineMessage } from "@ohmail/wire";
 import { useSwitchEnded } from "@ohmail/app-logic/session/ui-vitals";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchLive, type SearchBy, type SearchLiveOwn } from "@ohmail/app-logic/search";
+import { useActionIds } from "@ohmail/app-logic/action";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { displayTime, PLACE_LABEL, placeLabel } from "@ohmail/app-logic/text/format";
 import { displayAddress } from "@ohmail/app-logic/text/idn";
@@ -117,6 +118,9 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
   const live = useSearchLive(args, own);
   const heldPlaces = own.holds.places;
   const { model, archiveHit, now, placeOf, junk, junkReadable, people, senders } = live;
+  // A lifted letter stands in Action, not in the place it came from.
+  const inAction = useActionIds();
+  const actionWord = useText("action")("title");
   const { length, slotAt } = model;
   const events = useCalendarMatches();
   const surface = useMemo(() => {
@@ -143,6 +147,7 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
         place: (m) => {
           const filed = heldPlaces.get(m.id);
           if (filed !== undefined) return placeLabel(filed);
+          if (inAction.has(m.id)) return actionWord;
           const presented = placeOf?.get(m.id);
           if (presented === null) return t("hitHistory");
           // Search filters by the stored Screener folder even when the letter presents in Ohbox.
@@ -163,6 +168,8 @@ export function SearchSeat({ children }: { readonly children: ReactNode }): Reac
       now,
       placeOf,
       heldPlaces,
+      inAction,
+      actionWord,
       t,
       junk,
       junkReadable,

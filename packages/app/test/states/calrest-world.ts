@@ -408,7 +408,7 @@ function readingCalendars(reading: ReturnType<typeof readingOf>): readonly Calen
 export function worldOf(at: WorldState): World {
   const reading = readingOf(at.state);
   const unconfigured = at.state === "unconfigured";
-  const connections: CalendarConnectionRecord[] = [
+  let connections: CalendarConnectionRecord[] = [
     connection("google", "google", "mila@lichtgrat.example", null, {
       ...(at.signedOut ? { status: "reconnect" } : {}),
       ...(reading === null ? {} : { lastSyncedAt: null }),
@@ -468,9 +468,28 @@ export function worldOf(at: WorldState): World {
       invitees: [...gardenGuests, { ...gardenGuests[0]!, ...guestOrganizer }],
     });
   }
+  let calendars = readingCalendars(reading);
+  if (at.state === "calendar-choices") {
+    const dentist = events.findIndex(({ id }) => id === "ev-dentist");
+    events[dentist] = { ...events[dentist]!, portableCopy: true };
+    const labels = ["Orchard", "Meadow", "Riverside"];
+    connections = connections
+      .slice(0, labels.length)
+      .map((account, index) => ({ ...account, label: labels[index]! }));
+    calendars = connections.flatMap(({ id, label }) =>
+      Array.from({ length: 3 }, (_, row) =>
+        calendar(
+          id === "google" && row === 0 ? "mila" : `${id}-choice-${row}`,
+          id,
+          `${label} ${row + 1}`,
+          "#008080",
+        ),
+      ),
+    );
+  }
   const kinds: Record<string, readonly { readonly id: string }[]> = {
     calendar_connection: unconfigured ? [] : connections,
-    calendar: unconfigured ? [] : readingCalendars(reading),
+    calendar: unconfigured ? [] : calendars,
     calendar_event: events,
     calendar_suggestion: SUGGESTIONS,
   };

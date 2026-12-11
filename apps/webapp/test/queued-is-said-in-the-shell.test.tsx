@@ -196,7 +196,7 @@ describe("a set: the sentence counts the whole press", () => {
     recording = true;
     await key("a");
     await waitFor(() => said(QUEUED_SAID), "the wait is never rendered");
-    expect(said("queued in Answer Later"), "the set claimed a count nothing applied").toBe(false);
+    expect(said("queued in Later"), "the set claimed a count nothing applied").toBe(false);
   }, 20000);
 
   /**

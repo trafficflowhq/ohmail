@@ -40,6 +40,7 @@ import { useFoldersSummary, useSignaturesSummary } from "../settings/consent-sum
 import { useAwaySummary } from "../settings/away/summary.js";
 import { useHelpSummary } from "../settings/help/summary.js";
 import { useRulesSummary } from "../settings/rules/summary.js";
+import { NeedsActionPane, useNeedsActionSummary } from "../settings/needs-action/index.js";
 import { rememberSettingsMenu } from "../settings/menu.js";
 import { SettingsList, SettingsReading } from "../settings/lazy-place.js";
 import { settingsPlaceWith, type SettingsAbove } from "../settings/place-with.js";
@@ -116,6 +117,11 @@ export function mailPanes(parts: MailPaneParts): SettingsPanes {
         ? NONE
         : paneOf("mailboxes", mailboxesPane({ ...parts.mailboxes, mailState: useMailState })),
     screener: parts.screener === NONE ? NONE : paneOf("screener", { Body: parts.screener }),
+    // Action is its own section beside the Screener: one body for every host, over its screening wire.
+    "needs-action":
+      parts.screener === NONE
+        ? NONE
+        : paneOf("needs-action", { Body: NeedsActionPane, useSummary: useNeedsActionSummary }),
     ai: parts.ai === NONE ? NONE : paneOf("ai", { Body: parts.ai, useSummary: parts.useAiSummary }),
     away: parts.away === NONE ? NONE : paneOf("away", { Body: parts.away, useSummary: useAwaySummary }),
     rules:

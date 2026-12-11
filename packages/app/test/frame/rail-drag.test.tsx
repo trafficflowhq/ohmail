@@ -219,7 +219,7 @@ function admitted(letters: readonly [EngineMessage, ...EngineMessage[]]) {
 
 describe("the registered triage rail targets", () => {
   it.each([
-    ["Answer Later", "reply_later"],
+    ["Later", "reply_later"],
     ["Parked", "set_aside"],
     ["Resurface", "bubbled_up"],
   ])("files exactly the dragged Ohbox letter into %s without opening it", async (name, state) => {

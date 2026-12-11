@@ -2,7 +2,7 @@ import type { EmailAddress } from "@ohmail/wire";
 import type {
   AdapterPort, RepoPort, RoutingPort, StoredMessage, MessageIdCandidate, InsertedMessage, InsertMessageInput,
   FolderStateRow, NativeLocator, MessageBodyInput, BodyStorageContext, BodyStorageOutcome, RepoChangeInput,
-  RoutingDecisionInput, ApprovalInput, AttachmentMeta,
+  RoutingDecisionInput, AttachmentMeta,
   ThreadParent, ThreadUpsertInput, ThreadUpsertResult, ThreadMergeInput,
 } from "../src/ports.js";
 import type { Destination } from "../src/types.js";
@@ -629,7 +629,6 @@ export class FakeRepo implements RepoPort {
 /** In-memory RoutingPort for the AI-branch tests: configurable graduated patterns. */
 export class FakeRouting implements RoutingPort {
   decisions: Array<RoutingDecisionInput & { id: string }> = [];
-  approvals: Array<ApprovalInput & { id: string }> = [];
   graduated = new Set<string>();               // patternKeys treated as graduated
   private seq = 0;
 
@@ -643,9 +642,4 @@ export class FakeRouting implements RoutingPort {
     return this.graduated.has(`${accountId}:${patternKey}`) || this.graduated.has(patternKey);
   }
 
-  async enqueueApproval(a: ApprovalInput): Promise<{ id: string }> {
-    const id = `ap-${++this.seq}`;
-    this.approvals.push({ ...a, id });
-    return { id };
-  }
 }

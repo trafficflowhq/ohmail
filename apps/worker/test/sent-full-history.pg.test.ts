@@ -212,16 +212,16 @@ describe.skipIf(!AVAILABLE)("the whole Sent folder (GreenMail + real Postgres)",
     const shown = `shown-${tag}@people.example`;
     const ruled = `ruled-${tag}@people.example`;
     const domainRuled = `d-${tag}@ruled-${tag}.example`;
-    const strangersFriend = `friend-${tag}@people.example`;
+    const delegatedRecipient = `friend-${tag}@people.example`;
     const robot = `noreply-${tag}@people.example`;
     const autoTarget = `ooo-${tag}@people.example`;
     const person = (i: number) => `p${i}-${tag}@people.example`;
-    // Older letters 2..6 are the cases the silent path must NOT accept; 7.. are ordinary people.
-    const special: Record<number, string> = { 2: domainRuled, 3: strangersFriend, 4: robot, 5: autoTarget };
+    // Include a delegated send in Sent alongside the rule and machine exclusions.
+    const special: Record<number, string> = { 2: domainRuled, 3: delegatedRecipient, 4: robot, 5: autoTarget };
     const recipient = (i: number): string =>
       i === 0 || i === older.length ? shown : i === 1 ? ruled : special[i] ?? (i < older.length ? person(i) : `n${i}-${tag}@people.example`);
     await seedSent(h, [...older, ...newest], recipient, (i) =>
-      i === 3 ? { from: `colleague-${tag}@people.example` }                 // in Sent, but not written by the account
+      i === 3 ? { from: `colleague-${tag}@people.example` }                 // a delegated sender in the provider's Sent folder
         : i === 5 ? { extra: ["Auto-Submitted: auto-replied"] }          // a machine wrote it
           : {});
     const cut = older.length + 1;
@@ -294,10 +294,9 @@ describe.skipIf(!AVAILABLE)("the whole Sent folder (GreenMail + real Postgres)",
     const learned = await contactSet(h);
     const people = Array.from({ length: older.length - 7 }, (_, k) => person(k + 7));
     expect(people.filter((p) => !learned.has(p))).toEqual([]);
-    // Never more than the review would have offered, and only from letters the account wrote: a
-    // domain-ruled person, the recipient of a colleague's letter filed in Sent, a robot address and
-    // the recipient of a machine-written letter are none of them contacts.
-    expect([domainRuled, strangersFriend, robot, autoTarget].filter((p) => learned.has(p))).toEqual([]);
+    // A copy in the provider's Sent folder is evidence of a send, including delegated senders.
+    expect(learned.has(delegatedRecipient)).toBe(true);
+    expect([domainRuled, robot, autoTarget].filter((p) => learned.has(p))).toEqual([]);
     // An explicit decision stands: the screened-out person is no contact and keeps the one rule.
     expect(learned.has(ruled)).toBe(false);
     const ruleRows = await h.db.select().from(rules)

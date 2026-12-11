@@ -203,7 +203,7 @@ it.each(["ohbox", "history"])("opens a waiting reply with f from %s", async (pla
     });
     const store = await storeWith([waiting]);
     const host = await shell(store, engineOver(store), "#/" + place);
-    await waitFor(() => host.textContent?.includes("Answer Later") ?? false, "the mail rail");
+    await waitFor(() => host.textContent?.includes("Later") ?? false, "the mail rail");
     await key("f");
     expect(window.location.hash).toMatch(/^#\/(later|triage)/);
     const run = () => within(host).queryByRole("toolbar", { name: en.later.run.label });

@@ -9,6 +9,7 @@ export const TAIL_SECTION_PLAN = [
   { name: "screener_suggest_owed", passes: ["screener_auto_suggest", "screener_auto_act"] },
   { name: "bubble_up", passes: ["bubble_up"] },
   { name: "workflow", passes: ["workflow_time_scan", "workflow_drain"] },
+  { name: "routing_approval_expiry", passes: ["routing_approval_expiry"] },
   { name: "gate_release", passes: ["gate_release"] },
   { name: "sender_check_backfill", passes: ["sender_check_backfill"] },
   // Before the correspondent retro, which asks these rows before it releases a claim (mail 0150).
@@ -29,6 +30,8 @@ export const TAIL_SECTION_PLAN = [
   { name: "screener_correspondent_retro", passes: ["screener_correspondent_retro"] },
   { name: "screener_auto_suggest", passes: ["screener_auto_suggest"] },
   { name: "screener_auto_act", passes: ["screener_auto_act"] },
+  // After the act: a letter it files this cycle is read where it now lies.
+  { name: "needs_action", passes: ["needs_action"] },
   // Before the search backfill: a letter it fills gets its document in the same transaction.
   { name: "html_words_backfill", passes: ["html_words_backfill"] },
   { name: "search_index_backfill", passes: ["search_index_backfill"] },

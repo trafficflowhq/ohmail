@@ -6,6 +6,9 @@ import { EN, type Deck } from "../src/copy.en";
 import { DE } from "../src/copy.de";
 import { Copy, DECKS } from "../src/copy";
 import { LOCALES, resetLocaleRegisterForTests, setActiveLocale } from "../src/i18n/locale";
+import { REFUSAL_KEYS } from "../src/refusal-keys";
+import phoneDe from "../../../packages/app/messages/phone.de.json" with { type: "json" };
+import phoneEn from "../../../packages/app/messages/phone.en.json" with { type: "json" };
 
 /**
  * ═══ THE TRANSLATION GUARD ═══════════════════════════════════════════════════════════════════
@@ -467,6 +470,9 @@ describe("the phone's two copy decks", () => {
   it("offer one deck per member of the closed locale set, and nothing else", () => {
     expect(Object.keys(DECKS).sort()).toEqual([...LOCALES].sort());
     for (const locale of LOCALES) expect(Object.keys(DECKS[locale])).toHaveLength(KEYS.length);
+    for (const { phoneRefusal } of [phoneEn, phoneDe]) {
+      expect(Object.keys(phoneRefusal).sort()).toEqual([...REFUSAL_KEYS, "unknown"].sort());
+    }
   });
 
   it("agree on which keys are sentences and which are functions", () => {

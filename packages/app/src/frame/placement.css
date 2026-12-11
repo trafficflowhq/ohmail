@@ -172,7 +172,9 @@
   background: var(--ground);
 }
 
-.fr-main:has(> .fr-reading[data-backdrop]) > .fr-list {
+/* A :has() whose answer is read below the element it sits on restyles all of that element whenever a letter is
+   drawn: these ask the list's sibling, the frame itself, or the report's sibling instead. */
+.fr-main > .fr-list:has(~ .fr-reading[data-backdrop]) {
   isolation: isolate;
 }
 
@@ -218,8 +220,9 @@
   display: none;
 }
 
-/* Keep scrolled content outside the dock's strip, including the space between and beside its capsules. */
-:root[data-product="mail"] .fr-frame[data-rail="dock"]:has(.fr-dockbox) > .fr-columns {
+/* Keep scrolled content outside the dock's strip, including the space between and beside its capsules. The frame says
+   it holds the dock by its own attribute (`DockBox`), never by a :has() asked of everything below it. */
+:root[data-product="mail"] .fr-frame[data-rail="dock"][data-docked] > .fr-columns {
   margin-block-end: var(--fr-dock-clearance);
 }
 
@@ -234,11 +237,11 @@
   position: relative;
 }
 
-.fr-frame[data-rail="dock"]:has(.fr-dockbox) {
+.fr-frame[data-rail="dock"][data-docked] {
   --oh-dock-room: calc(var(--h-xl) + var(--s3));
 }
 
-:root:not([data-product="mail"]) .fr-frame[data-rail="dock"]:has(.fr-dockbox) {
+:root:not([data-product="mail"]) .fr-frame[data-rail="dock"][data-docked] {
   --oh-jumpback-lift: var(--oh-dock-room);
 }
 
@@ -317,8 +320,8 @@
   pointer-events: none;
 }
 
-/* Wide layouts also need room above the selected messages' toolbar. */
-.fr-frame:not([data-rail="dock"]):has(.fr-list :is(.ob-foot, .pl-selection-foot)) .fr-report {
+/* Wide layouts also need room above the selected messages' toolbar: set on the frame, read by the report. */
+.fr-frame:not([data-rail="dock"]):has(.fr-list :is(.ob-foot, .pl-selection-foot)) {
   --fr-report-selection-clearance: var(--h-xl);
 }
 
@@ -333,12 +336,13 @@
   bottom: calc(var(--s4) + var(--h-xl) + var(--s3));
 }
 
-/* Keep the end of Ohbox above an actionable report as well as above the dock. */
-.fr-frame[data-rail="dock"]:not([data-letter]):has(> .fr-report [data-report-action]) .ob-scroll[data-phone] {
+/* Keep the end of Ohbox above an actionable report as well as above the dock. The report hands its height over only
+   while it acts (measureReport), so no :has() asks below the frame each time a report is drawn. */
+.fr-frame[data-rail="dock"]:not([data-letter]) .ob-scroll[data-phone] {
   --oh-sheet-foot-offset: var(--fr-report-height, 0px);
 }
 
-.fr-frame:has(> .fr-columns[data-ribbon="push"]) .fr-report {
+.fr-frame > .fr-columns[data-ribbon="push"] ~ .fr-report {
   right: calc(var(--edge) + var(--s3));
   width: auto;
 }

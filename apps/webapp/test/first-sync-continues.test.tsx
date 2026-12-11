@@ -7,6 +7,7 @@ import en from "../messages/en.json";
 import de from "../messages/de.json";
 import type { MailState, MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { deriveMailState, growthStep, seedGrowth, type MailStateInputs } from "@ohmail/app-logic/mail-state/mail-state";
+import { hasLiveMailbox } from "@ohmail/app-logic/mailboxes/first-run/seed-offer";
 
 /**
  * ═══ THE STRIP SAYS WHERE A BUDGETED FIRST SYNC IS CONTINUING (mail 0115) ═══════════════════
@@ -72,6 +73,10 @@ const IMPORTING: MailState = {
 };
 
 describe("the import strip names the folder a budgeted first sync is continuing at", () => {
+  it("treats omitted mailbox facts as unread", () => {
+    expect(hasLiveMailbox(undefined)).toBeNull();
+  });
+
   it("renders the sentence beside the count, and the same words are spoken", async () => {
     const el = await render({ ...IMPORTING, continuesAtFolder: "Archive/2019" });
     const text = el.textContent ?? "";

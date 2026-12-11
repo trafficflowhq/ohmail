@@ -162,6 +162,15 @@ export function screenerAttemptKey(messageId: string): string {
   return `screener:${messageId}`;
 }
 
+/**
+ * The work ONE needs-action check is about: the letter. Spent as `classify_ingest` (the price of
+ * filing one letter); the `needs-action:` here is part of the KEY, so the check never shares an
+ * ingest classification's source and a retried check is a `duplicate`, paid once.
+ */
+export function needsActionAttemptKey(messageId: string): string {
+  return `needs-action:${messageId}`;
+}
+
 /** The work ONE AI draft is a draft of: the message, and the client's own intent token. */
 export function draftAttemptKey(messageId: string, attemptKey: IdempotencyKey): string {
   return `${messageId}:${shortHash(attemptKey)}`;

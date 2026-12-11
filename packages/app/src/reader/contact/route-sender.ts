@@ -6,8 +6,8 @@
 import { ScreenerAboveContext } from "../../screener/contract.js";
 import { useContext } from "react";
 import type { EngineMessage } from "@ohmail/wire";
-import { ConsentContext } from "@ohmail/app-logic/consent";
-import { useDemoMode, useEngineOrNull } from "@ohmail/app-logic/engine";
+import { ConsentContext, PartitionContext } from "@ohmail/app-logic/consent";
+import { NOT_DERIVED_FROM, useDemoMode, useEngineOrNull } from "@ohmail/app-logic/engine";
 import { useMailboxFacts } from "@ohmail/app-logic/mail-state";
 import { contactScreening, screenContact } from "@ohmail/app-logic/press";
 import { firstImportsOf } from "@ohmail/app-logic/press/consent-options";
@@ -17,6 +17,8 @@ import { useFrame, useReport } from "../../frame/index.js";
 import { useOwnAddresses, usePressWhereOn } from "../../frame/room.js";
 import { NONE } from "../../host/index.js";
 import { useText, useTextLookup } from "../../text/index.js";
+import { useLiveRecord, useStableCallback } from "@ohmail/app-logic/press/stable-callback";
+import { senderSign } from "./sender-sign.js";
 
 /** The four places one press offers, in the Screener's order, with the Screener's own keys. */
 export const ROUTE_PLACES = [
@@ -48,6 +50,7 @@ export function useSenderRoute(): SenderRoute | null {
   const screener = useContext(ScreenerAboveContext)?.model;
   const press = usePressWhereOn();
   const consent = useContext(ConsentContext);
+  const places = useContext(PartitionContext)?.consentView?.placeOf;
   const facts = useMailboxFacts();
   const ownAddresses = useOwnAddresses();
   const demo = useDemoMode();
@@ -74,11 +77,27 @@ export function useSenderRoute(): SenderRoute | null {
     word,
     nameOf,
     placeOf(letter) {
-      const sender = contactScreening(inputOf(letter))?.sender;
-      if (!sender) return null;
-      const subject = sender.scopes.sender;
-      const at = subject.ruled ?? subject.current;
-      return ROUTE_PLACES.some((p) => p.dest === at) || at === "spam" ? (at as ScreeningDest) : null;
+      /* The sign reads the places the lists are drawn with; a press still reads the mirror afresh. */
+      const read = (): ScreeningDest | null => {
+        const sender = contactScreening({ ...inputOf(letter), places })?.sender;
+        if (!sender) return null;
+        const subject = sender.scopes.sender;
+        const at = subject.ruled ?? subject.current;
+        return ROUTE_PLACES.some((p) => p.dest === at) || at === "spam" ? (at as ScreeningDest) : null;
+      };
+      /* Rules held in an Undo window are read through the press, which the mirror's stamp does not follow; with none
+         held, the press adds nothing to the reading, and the row's press and the reader's are one sign. */
+      if (press.routing.planOver.current) return read();
+      /* No letter's text is part of it: an open writes three, and each would read the sign again. */
+      const from = [
+        engine.verbRead().stampExcept(NOT_DERIVED_FROM),
+        places,
+        consent,
+        ownAddresses,
+        demo,
+        facts,
+      ];
+      return senderSign(engine, `${letter.id}\n${letter.from.address}`, from, read);
     },
     route(letter, dest, navigation) {
       const sentence = lookup("screening")("routeReport", { sender: nameOf(letter), place: word(dest) });
@@ -130,7 +149,25 @@ export function useSenderRoute(): SenderRoute | null {
  * to the right's common move (phone): News from the Ohbox, the Ohbox from anywhere else.
  */
 export function useRowRoutes(here: ScreeningDest | null) {
+  return useRoutesOf(here, useSenderRoute());
+}
+
+/**
+ * The same, for rows held while they draw the same (`memo`): one function that never changes, reading the routing
+ * as it stands when a row is drawn or pressed, and whether this host routes at all, for the rows to be drawn again
+ * when that turns.
+ */
+export function useHeldRowRoutes(here: ScreeningDest | null) {
   const routing = useSenderRoute();
+  const live = useLiveRecord(routing ?? NO_ROUTE);
+  const of = useRoutesOf(here, routing === null ? null : live);
+  return { routable: routing !== null, routesOf: useStableCallback(of) };
+}
+
+/** Stands for no routing in the held record: never read, as `routable` is false. */
+const NO_ROUTE = {} as SenderRoute;
+
+function useRoutesOf(here: ScreeningDest | null, routing: SenderRoute | null) {
   const s = useText("screener");
   const t = useText("screening");
   const reader = useText("reader");

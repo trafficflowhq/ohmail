@@ -68,14 +68,23 @@ const NO_FOLDER = "ohmail/Screened";
  * place a decision may file to. The allow members are {@link YES_FOLDER}, `ohmail/News`,
  * `ohmail/Receipts`; the deny members are {@link NO_FOLDER} and `ohmail/Quarantine`.
  */
-/**
- * The News pile's two spellings, duplicated from `@trafficflow/core/folder-name` for the header's
- * reason (this package must not depend on core); `screener-apply.test.ts` holds each pair equal.
- * Stored decisions and pre-0.22 clients still say `ohmail/Reads`; both mean the News pile, and a
- * door that admits one admits the other.
- */
+/** The two stored spellings of the News pile, pinned to the core resolver by the Screener tests. */
 export const NEWS_FOLDER = "ohmail/News";
 export const LEGACY_NEWS_FOLDER = "ohmail/Reads";
+export const CUTLINE_GATE_FOLDER = SCREENER_FOLDER;
+export const CUTLINE_SPAM_FOLDER = "ohmail/Quarantine";
+
+export const CUTLINE_ALLOW_DESTINATIONS: readonly string[] = [
+  YES_FOLDER, NEWS_FOLDER, LEGACY_NEWS_FOLDER, "ohmail/Receipts",
+];
+export const CUTLINE_DECIDED_DESTINATIONS: readonly string[] = [
+  ...CUTLINE_ALLOW_DESTINATIONS, NO_FOLDER, CUTLINE_SPAM_FOLDER,
+];
+export const CUTLINE_PRESENTED_FOLDERS: readonly string[] = [
+  YES_FOLDER, CUTLINE_GATE_FOLDER, NEWS_FOLDER, LEGACY_NEWS_FOLDER, "ohmail/Receipts", NO_FOLDER, CUTLINE_SPAM_FOLDER,
+];
+export const CUTLINE_ACTIVITY_FOLDERS: readonly string[] =
+  CUTLINE_PRESENTED_FOLDERS.filter((folder) => folder !== CUTLINE_SPAM_FOLDER);
 
 /** `@trafficflow/core`'s `canonicalDestination`, restated for the import direction above. */
 export function canonicalNewsSpelling(folder: string): string {

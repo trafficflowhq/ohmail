@@ -121,6 +121,8 @@ const READS: readonly HotRead[] = [
                 case when g % 7 = 0 then 'profile_import_resolved' else 'other_' || (g % 5) end,
                 jsonb_build_object('mailboxId', $2::text, 'fingerprint', 'fp-' || g)
            from generate_series(1, ${GROWN}) g`, [acct!.id as string, mb]);
+      // The expression indexes have the same account and action prefix as this probe.
+      await tx`drop index public.audit_log_account_action_thread_idx, public.audit_log_account_action_letter_idx`;
       await tx`analyze audit_log`;
       return `select id from audit_log
                where account_id = '${acct!.id}'::uuid and action = 'profile_import_resolved'

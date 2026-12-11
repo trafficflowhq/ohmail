@@ -15,7 +15,7 @@ import type { OlderBodyWire } from "@ohmail/client-engine";
 import type { ScreenerAcknowledgement } from "@ohmail/app-logic/consent";
 import type { CalendarPort } from "@ohmail/app-logic/calendar/port";
 import type { DraftReplyWire as ComposerDraftWire } from "@ohmail/app-logic/writing/draft-reply";
-import type { ScreenerLearningEdit, ScreenerLearningView } from "@ohmail/wire";
+import type { NeedsActionEdit, NeedsActionView, ScreenerLearningEdit, ScreenerLearningView } from "@ohmail/wire";
 import type {
   Answered, CodeCeremony, Connected, ConnectInput, ConnectPatch, ConnectProbed, ConnectPurposeKind, MailboxId,
   Secret, SignInProvider, SignInReturn, SignInWays,
@@ -185,6 +185,9 @@ export interface ScreeningWire {
   changeLearning?(mailboxId: string, edit: ScreenerLearningEdit): Promise<ScreenerLearningView>;
   read(): Promise<ScreeningPreference>;
   change(next: ScreeningChange): Promise<ScreeningPreference>;
+  /** Needs action: the switch, the Excluded list and the presses on a lifted letter. Absent: an older shell. */
+  readNeedsAction?(): Promise<NeedsActionView>;
+  changeNeedsAction?(edit: NeedsActionEdit): Promise<NeedsActionView>;
 }
 
 /** The list of what was filed automatically, and Put back. No input today. */

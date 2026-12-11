@@ -176,21 +176,9 @@ it("keeps a short provider wait quiet and opens the affected row for a sustained
 });
 
 it.each([
-  ["en", true, "updating", "ohmail is updating", "New mail arrives in a few minutes. Nothing is lost."],
-  [
-    "en",
-    true,
-    "catching_up",
-    "ohmail Cloud is catching up",
-    "New mail arrives a little later. Nothing is lost.",
-  ],
-  [
-    "en",
-    false,
-    "catching_up",
-    "Your ohmail server is catching up",
-    "New mail arrives a little later. Nothing is lost.",
-  ],
+  ["en", true, "updating", "ohmail is updating", "New mail arrives in a few minutes."],
+  ["en", true, "catching_up", "ohmail Cloud is catching up", "New mail arrives a little later."],
+  ["en", false, "catching_up", "Your ohmail server is catching up", "New mail arrives a little later."],
   [
     "en",
     true,
@@ -199,13 +187,7 @@ it.each([
     "We are on it. Your mail waits at your provider.",
   ],
   ["en", false, "delayed", /^Your ohmail server is delayed since \S+/, "Your mail waits at your provider."],
-  [
-    "de",
-    false,
-    "catching_up",
-    "Dein ohmail-Server holt auf",
-    "Neue Mail kommt etwas später. Nichts geht verloren.",
-  ],
+  ["de", false, "catching_up", "Dein ohmail-Server holt auf", "Neue Mail kommt etwas später."],
   [
     "de",
     false,

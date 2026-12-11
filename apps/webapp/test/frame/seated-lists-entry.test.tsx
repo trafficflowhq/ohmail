@@ -9,7 +9,7 @@
  * picked, once, and nowhere else; the folder it is in is not offered.
  */
 import { fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetSessionTruthForTests } from "@ohmail/app-logic/session/session-truth";
 import { resetStorageOwnerForTest } from "@ohmail/app-logic/storage/storage-owner";
 import { UNDO_MS } from "@ohmail/app-logic/press/delete-undo";
@@ -142,6 +142,7 @@ beforeEach(() => {
   wrote = [];
   trashRows = [trashed("first_deleted", "First deleted letter"), trashed("second_deleted", "Second deleted letter")];
   installConfirmEnv();
+  vi.stubGlobal("innerWidth", 1440);
   resetStorageOwnerForTest();
   localStorage.clear();
   /* A live session renews: the fixture's default refresh answer is a revocation. */
@@ -156,6 +157,7 @@ afterEach(async () => {
   document.cookie = "tf_owner=; Path=/; Max-Age=0";
   resetStorageOwnerForTest();
   await teardownConfirmEnv();
+  vi.unstubAllGlobals();
 });
 
 describe("a folder over the web's real entry", () => {

@@ -1,6 +1,7 @@
 {
   "place": {
     "ohbox": "Ohbox",
+    "action": "Aktion",
     "reads": "News",
     "receipts": "Belege",
     "screener": "Screener",
@@ -15,7 +16,7 @@
       "ohbox": "In der Ohbox suchen",
       "news": "In News suchen",
       "receipts": "In Belegen suchen",
-      "later": "In Später antworten suchen",
+      "later": "In „Später“ suchen",
       "parked": "In Geparkt suchen",
       "resurface": "In Wieder auftauchen suchen",
       "screener": "Im Screener suchen"
@@ -24,7 +25,7 @@
       "ohbox": "Nichts in der Ohbox passt zu „{q}“.",
       "news": "Nichts in News passt zu „{q}“.",
       "receipts": "Nichts in Belegen passt zu „{q}“.",
-      "later": "Nichts in Später antworten passt zu „{q}“.",
+      "later": "Nichts in „Später“ passt zu „{q}“.",
       "parked": "Nichts in Geparkt passt zu „{q}“.",
       "resurface": "Nichts in Wieder auftauchen passt zu „{q}“.",
       "screener": "Nichts im Screener passt zu „{q}“."
@@ -33,7 +34,7 @@
       "ohbox": "{count} in der Ohbox",
       "news": "{count} in News",
       "receipts": "{count} in Belegen",
-      "later": "{count} in Später antworten",
+      "later": "{count} in „Später“",
       "parked": "{count} in Geparkt",
       "resurface": "{count} in Wieder auftauchen",
       "screener": "{count} im Screener"
@@ -42,7 +43,7 @@
       "ohbox": "{count} in der Ohbox, {elsewhere} anderswo",
       "news": "{count} in News, {elsewhere} anderswo",
       "receipts": "{count} in Belegen, {elsewhere} anderswo",
-      "later": "{count} in Später antworten, {elsewhere} anderswo",
+      "later": "{count} in „Später“, {elsewhere} anderswo",
       "parked": "{count} in Geparkt, {elsewhere} anderswo",
       "resurface": "{count} in Wieder auftauchen, {elsewhere} anderswo",
       "screener": "{count} im Screener, {elsewhere} anderswo"

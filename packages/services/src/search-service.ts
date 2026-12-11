@@ -85,6 +85,10 @@ const LOCAL_ARM_READ_FACTOR = 4;
  * for the similarity, ~3-4 for the condition and the lookup, so 8 000 at most (~35 ms at 74k).
  */
 const SEARCH_TYPO_WALK_FACTOR = 40;
+/** A small trigram match set can skip the density probe past an upper date cutoff. */
+const SEARCH_DATED_TYPO_INDEX_CUTS = 10;
+/** Date-filtered walks fetch each message to compare its displayed date. */
+const SEARCH_DATED_TYPO_WALK_FACTOR = 10;
 /**
  * A BOUNDED arm held to an excluded word walks on past its bound, to this many cuts of the newest
  * mail, when its words are dense there and the exclusion leaves too few: reading their matches off
@@ -519,6 +523,8 @@ function isStatementTimeout(err: unknown): boolean {
 
 /** Wheres {@link SearchService.whereSql} wrote with a filter: there a bounded arm reads as it always did. */
 const filteredWheres = new WeakSet<SQL>();
+/** A dated walk may have to discard newer mail before it can start its probe. */
+const upperDateWheres = new WeakSet<SQL>();
 /** Wheres that name the folder, asked of each letter ({@link SearchService.folderOf}). */
 const folderWheres = new WeakSet<SQL>();
 /** A folder where's parts: the other filters (`rest`), and the folder asked of a letter `id`. */
@@ -1232,7 +1238,9 @@ export class SearchService {
     const hit = hitOf(branches.map(docOf));
     // The probe: the newest K asked first; a part too sparse there to fill the walk skips it, as do words with few
     // matches under a folder (`pl`, asked once), read off their index.
-    const counted = stream === undefined ? undefined : this.fewMatches(branches, FOLDER_INDEX_CUTS * k);
+    // With an upper cutoff, skip the walk if the indexes already show there is no match.
+    const counted = stream !== undefined ? this.fewMatches(branches, FOLDER_INDEX_CUTS * k)
+      : upperDateWheres.has(where) ? this.fewMatches(branches, 0) : undefined;
     const few = counted === undefined ? undefined : sql`(select v from pl)`;
     const probed = sql`(select count(*) from (${newestOf(k)}) w where ${hit}) >= ${Math.ceil(k / SEARCH_PART_PROBE_SHARE)}`;
     const dense = few === undefined ? probed : sql`not ${few} and ${probed}`;
@@ -1645,6 +1653,7 @@ export class SearchService {
     const walked = sql`select w.id as id, w.date as date from ${asked(SEARCH_TYPO_WALK_FACTOR * k)} and ${dense}${stream === undefined
       ? sql` order by w.date desc nulls last, w.id desc` : sql``} limit ${k}`;
     const rank = sql`(select ${b.rank} from message_search s where s.message_id = u.id)`;
+    const guessesOf = sql`tg as materialized (select s.message_id as id from ${this.documents} s where ${guesses ?? b.pred})`;
     const parts = folderParts.get(where);
     if (stream !== undefined && parts !== undefined) {
       // UNDER A FOLDER the folder's newest K are asked first (`tp`), and the walk reads on past the folder walk's
@@ -1658,7 +1667,6 @@ export class SearchService {
       const deep = sql`${h} >= ${Math.ceil(k / SEARCH_TYPO_WALK_FACTOR)} and ${holds}`;
       const far = sql`select w.id as id, w.date as date from (select id, date from ${all} f limit ${SEARCH_TYPO_WALK_FACTOR * k}) w
         cross join lateral ${doc} where ${walkPred} and ${deep} limit ${k}`;
-      const guessesOf = sql`tg as materialized (select s.message_id as id from ${this.documents} s where ${guesses ?? b.pred})`;
       const walking = sql`tp as (select count(*) as h from ${asked(k)}), tw as (${far})`;
       const indexed = sql`select id, date from tw where (select count(*) from tw) >= ${k}
         union all
@@ -1681,11 +1689,24 @@ export class SearchService {
         select u.id, u.date, ${rank} as rank from (select id, date from (${direct}) d
           union all select id, date from (${indexed}) i where not ${sparse}) u)`;
     }
-    // Under a filter, read as the arm always read: a selective filter's letters first, each asked.
     if (filteredWheres.has(where)) {
-      const read = sql`select m.id as id, m.date as date ${this.from} where ${where} and ${b.pred}
-      order by (m.date is null), m.date desc, m.id desc limit ${k}`;
-      return sql`(with tp as (select count(*) as h from ${asked(k)}), tw as (${walked})
+      // A selective filter usually makes the history probe cheap. An upper cutoff can make it
+      // cross thousands of newer letters, so let a small guess set skip it. The fallback reuses
+      // the same guess set and chooses how to date its matches.
+      const guessesFirst = upperDateWheres.has(where);
+      const cap = SEARCH_DATED_TYPO_INDEX_CUTS * k;
+      const tg = guessesFirst ? sql`${guessesOf}, ` : sql``;
+      const probe = guessesFirst
+        ? sql`and (select count(*) from (select id from tg limit ${cap + 1}) g) > ${cap}`
+        : sql``;
+      const read = guessesFirst
+        ? this.setRead(where, sql`tg`, sql`(select count(*) as n from tg where (select count(*) from tw) < ${k})`, k, k, {
+          newest: h, newestOf: k, oldestOf: k + SEARCH_SET_NEXT_CUTS * k, reach: SEARCH_DATED_TYPO_WALK_FACTOR,
+          ...(letters === undefined ? {} : { letters }),
+        })
+        : sql`select m.id as id, m.date as date ${this.from} where ${where} and ${b.pred}
+          order by (m.date is null), m.date desc, m.id desc limit ${k}`;
+      return sql`(with ${tg}tp as (select count(*) as h from ${asked(k)} ${probe}), tw as (${walked})
       select u.id, u.date, ${rank} as rank from (
         select id, date from tw where (select count(*) from tw) >= ${k}
         union all
@@ -1707,7 +1728,7 @@ export class SearchService {
         from (${newestOf(k)}) w left join lateral ${doc} on true cross join lateral (select ${candidate} as c) z),
       tf as materialized (select count(*) filter (where z.h) as h, count(*) filter (where z.c) as c
         from (select h, c from tz limit ${SEARCH_FIRST_LETTERS}) z),
-      tg as materialized (select s.message_id as id from ${this.documents} s where ${guesses ?? b.pred}),
+      ${guessesOf},
       t0 as materialized (select id from tg where ${thin} limit ${page + 1}),
       ta as materialized (select ${thin} and (select count(*) from t0) <= ${page} as v),
       tp as (select count(*) as h from tz z where not ${few} and z.h), tw as (${walked}),
@@ -2928,6 +2949,8 @@ export class SearchService {
     if (folder !== undefined) preds.push(folder);
     const out = sql.join(preds, sql` and `);
     if (preds.length > 2) filteredWheres.add(out);
+    // Other filters can give the probe a selective index of its own.
+    if (d.name === "pg" && f.dateTo !== undefined && preds.length === 3) upperDateWheres.add(out);
     if (folder !== undefined && f.folder !== undefined) {
       folderWheres.add(out);
       folderParts.set(out, { rest: sql.join(preds.filter((p) => p !== folder), sql` and `), of: inFolder, accountId, name: f.folder });

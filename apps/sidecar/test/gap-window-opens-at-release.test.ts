@@ -185,7 +185,7 @@ async function organizingPhone() {
   exec.direct(`update mailboxes set organizer_role = 'organizer', organize_consented_at = 1, status = 'connected' where id = ?`, [id]);
   const ruleMade = Date.now() - 7 * 86_400_000;
   exec.direct(`insert into rules (account_id, kind, match, destination, provenance, enabled, created_at, updated_at)
-    values ((select account_id from mailboxes where id = ?), 'sender', 'letters@news.test', 'ohmail/News', 'manual', 1, ?, ?)`,
+    values ((select account_id from mailboxes where id = ?), 'domain', 'news.test', 'ohmail/News', 'manual', 1, ?, ?)`,
   [id, ruleMade, ruleMade]);
   await engine.resume();
   expect(meta.count, "premise: this phone holds its claim").toBe(1);
@@ -383,7 +383,7 @@ describe.runIf(ON_DEVICE_STORE)("the gap window a hand-back opens, on the device
     const laptop = makeProfileDoc({
       screener: [], notifyRules: [], awayResponder: null, tagNames: [], signature: null,
       rules: [{
-        kind: "sender", match: "letters@news.test", destination: "ohmail/News", priority: 0, enabled: true,
+        kind: "domain", match: "news.test", destination: "ohmail/News", priority: 0, enabled: true,
         provenance: "manual", updatedAt: new Date(Date.now() - 30 * 86_400_000).toISOString(),
       }],
     }, { updatedAt: new Date(Date.now() - 86_400_000), producer: { kind: "local", version: "dev" } });
@@ -443,7 +443,7 @@ describe.runIf(ON_DEVICE_STORE)("the phone engine's read of what Stop and remove
     expect(p.meta.copies, "premise: the phone's settings are in the mailbox").toBe(1);
     const at = Date.now();
     p.exec.direct(`insert into rules (account_id, kind, match, destination, provenance, enabled, created_at, updated_at)
-      values ((select account_id from mailboxes where id = ?), 'sender', 'later@news.test', 'ohmail/News', 'manual', 1, ?, ?)`,
+      values ((select account_id from mailboxes where id = ?), 'domain', 'news.test', 'ohmail/News', 'manual', 1, ?, ?)`,
     [p.id, at, at]);
     const decided = { pressed: await p.engine.settingsLeftOnlyHere(), leaving: await p.engine.settingsLeftOnlyHere({ leaving: true }) };
     await p.engine.handBack();

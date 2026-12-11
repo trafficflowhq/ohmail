@@ -61,7 +61,7 @@ describe("the column's keys", () => {
       parts: { reply: { Sheet: () => null, useOpen: () => answer, useVerbs: () => null } },
     });
     fireEvent.keyDown(document.body, { key: "r" });
-    expect(answer.mock.calls).toEqual([["last", "reply"]]);
+    expect(answer.mock.calls).toEqual([["last", "reply", undefined, undefined]]);
     expect(mail.mutations).toEqual([]);
   });
 

@@ -12,7 +12,6 @@ import { trashRoutes } from "./trash.js";
 import { screeningRoutes } from "./screening.js";
 // Mail 0083. See the mount below: THE STANDALONE DOOR HAD NO SCREENING WINDOW AT ALL.
 import { consentRoutes } from "./consent.js";
-import { approvalRoutes } from "./approvals.js";
 import { organizerRequestRoutes } from "./organizer-requests.js";
 import { triageRoutes } from "./triage.js";
 import { searchRoutes } from "./search.js";
@@ -66,7 +65,6 @@ export const localRoutes: Route[] = [
   /* The standalone engine owns the IMAP connection, so folder commands use the same route
      module as the hosted table and its local worker-facing service. */
   ...foldersRoutes,
-  ...approvalRoutes,
   ...organizerRequestRoutes,
   ...triageRoutes,
   ...searchRoutes,

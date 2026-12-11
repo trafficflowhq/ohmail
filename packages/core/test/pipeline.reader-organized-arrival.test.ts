@@ -325,7 +325,7 @@ describe("a reader records another install's placement as 'peer', never 'externa
 
     expect((await repo.getFolderState(res.messageId))!.desiredFolder).toBe(GATE);
     expect(routing.decisions).toEqual([]);
-    expect(routing.approvals).toEqual([]);
+    expect(repo.changes.some((change) => change.entityType === "approval")).toBe(false);
   });
 
   it("THE CONSENT DIRECTION: a stranger arriving AFTER promotion still meets the gate", async () => {

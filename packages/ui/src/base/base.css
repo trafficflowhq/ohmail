@@ -206,7 +206,7 @@
   z-index: var(--oh-layer-top);
 }
 
-:root:has(.oh-root) .oh-toast {
+:root :is(.oh-root ~ .oh-toast, .oh-root .oh-toast) {
   background: var(--solid);
   box-shadow: var(--lift);
   color: var(--on-solid);
@@ -215,7 +215,7 @@
   font-weight: var(--w-bold);
 }
 
-:root:has(.oh-root) .oh-toast .oh-toast-act {
+:root :is(.oh-root ~ .oh-toast, .oh-root .oh-toast) .oh-toast-act {
   color: var(--on-solid);
   font-size: var(--t-ui);
   font-weight: var(--w-bold);

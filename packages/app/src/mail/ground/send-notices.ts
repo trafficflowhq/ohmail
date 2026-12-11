@@ -258,8 +258,8 @@ export function useSendingNotices(): readonly FrameNotice[] {
     if (openNotSent(one.key, one.left, one.m, one.state !== "ended") && one.state === "ended")
       line.dismissLine(one.id);
   };
-  const outcomes = line.line().filter((item) => item.state !== "queued" && item.state !== "sending");
-  return sendNotices(t, outcomes, open, line.dismissLine, draftsAvailable, {
+  // Sends use this notice. The pending changes list deliberately leaves them out.
+  return sendNotices(t, line.line(), open, line.dismissLine, draftsAvailable, {
     address: (id) => mailboxes?.find((mailbox) => mailbox.id === id)?.address ?? null,
     ...(settingsSection(host, "mailboxes") === "mailboxes"
       ? {

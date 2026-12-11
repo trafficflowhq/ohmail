@@ -1555,6 +1555,7 @@ const EXPECTED_LEVEL: Record<string, "info" | "error"> = {
   // retired one; the failure is `error` on the press repair's reading, and the next launch asks again.
   act_admission_retired: "info",
   act_admission_retire_failed: "error",
+  routing_approval_expiry_failed: "error",
   // db.ts and search-backfill.ts — the local store's search. A setup that failed is `error`: the
   // store searches through the unindexed arms until a later launch builds the indexes. The
   // backfill writes one `info` line when it finishes; a failed round is `error` by the suffix rule,

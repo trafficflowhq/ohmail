@@ -137,6 +137,7 @@ export interface EngineScope {
   gapCatchupDue: () => Promise<void>;
   suggestNew: (ohboxBar?: string) => Promise<void>;
   actOnSuggestions: (settings?: ScreenerAutoActSettings) => Promise<void>;
+  askNeedsAction: () => Promise<void>;
   passDue: (at: CadenceStamp | null, everyMs: number) => boolean;
   lastJoinHealAt: CadenceStamp | null;   // changes
   lastCorrespondentRetroAt: CadenceStamp | null;   // changes
@@ -153,6 +154,7 @@ export interface EngineScope {
   backfillStoredNames: () => Promise<void>;
   repairInferredPresses: () => Promise<void>;
   retireActAdmissions: () => Promise<void>;
+  expireRoutingApprovals: () => Promise<void>;
 
   /* ── engine-press.ts ── */
   depsForHost: () => ApiDeps;

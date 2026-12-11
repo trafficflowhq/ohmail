@@ -25,7 +25,7 @@ const CALENDAR_PREFERENCES = "mail/0223_calendar_preferences";
  * reading of each. Below the replay floor nothing re-executes an entry, so a refusal there is a
  * fact about the file: six are also below `LEGACY_CUTOFF_WHEN` and sha256-pinned against the
  * pre-split original by `journal-split.test.ts`'s permutation oracle. The pg half checks that
- * the named release exception above the floor is outside the legacy replay span.
+ * the named release exceptions above the floor are outside the legacy replay span.
  */
 const ALLOWED: Readonly<Record<string, string>> = {
   "mail/0001_cute_black_queen":
@@ -43,6 +43,12 @@ const ALLOWED: Readonly<Record<string, string>> = {
     + "catches duplicate_object only; census: refuses, 42P07 on the backing index",
   [CALENDAR_PREFERENCES]:
     "released in 2.0.5, applied on the managed Cloud; bytes fixed by the release lock",
+  "mail/0242_outbound_sent_bcc":
+    "released in 2.1.7, applied on the managed Cloud; bytes fixed by the release lock",
+  "cloud/0111_worker_awaiting_sign_in":
+    "released in 2.1.7, applied on the managed Cloud; bytes fixed by the release lock",
+  "cloud/0112_heartbeat_stopping":
+    "released in 2.1.7, applied on the managed Cloud; bytes fixed by the release lock",
 };
 
 describe("no migration is written in a form that cannot be applied twice", () => {

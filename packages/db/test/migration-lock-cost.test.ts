@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,6 +57,12 @@ const CLOUD_GROWTH_TABLES: readonly string[] = [
 ];
 // Either journal may ALTER a shared table (the cloud one references mail tables), so both
 // journals are checked against the union.
+// Released in 2.1.7, applied on the managed Cloud; bytes fixed by the release lock.
+const SHIPPED_INDEX_BUILD = {
+  file: "0243_rule_admitted_thread.sql",
+  sha256: "051facbf0ea1df905377c3c24a61d60460b064e051564a6cd7f8558efb82e11e",
+};
+
 const GROWTH = new Set<string>([...MAIL_GROWTH_TABLES, ...CLOUD_GROWTH_TABLES]);
 
 interface Violation {
@@ -191,6 +198,8 @@ const lockWaitMarked = (sqlText: string): boolean => {
 function lockCostViolations(file: string, sqlText: string, growth: ReadonlySet<string>): Violation[] {
   const out: Violation[] = [];
   const createdHere = new Set<string>();
+  const shippedIndexBuild = file === SHIPPED_INDEX_BUILD.file
+    && createHash("sha256").update(sqlText).digest("hex") === SHIPPED_INDEX_BUILD.sha256;
   const longAdmitted = LONG_STATEMENT_ADMITTED.has(file) || lockWaitMarked(sqlText);
   for (const raw of stripSqlNoise(sqlText).split(";")) {
     const stmt = raw.replace(/\s+/g, " ").trim();
@@ -208,7 +217,7 @@ function lockCostViolations(file: string, sqlText: string, growth: ReadonlySet<s
       // a plain build write-blocks a growth table for the whole build. Both belong in a
       // ConcurrentIndexSpec (packages/db/src/hot-path-indexes.ts), not in a journal.
       if (concurrently) out.push({ file, table: table!, clazz: "concurrently-in-journal" });
-      else if (growth.has(table!)) out.push({ file, table: table!, clazz: "index-build" });
+      else if (growth.has(table!) && !shippedIndexBuild) out.push({ file, table: table!, clazz: "index-build" });
       continue;
     }
     const at = ALTER_TABLE_RE.exec(stmt);

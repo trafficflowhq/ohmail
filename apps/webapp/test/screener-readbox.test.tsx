@@ -107,15 +107,16 @@ describe("SCR-READBOX — the demoting piles have no read/seen checkbox", () => 
 
     await act(async () => {
       // read:true on BOTH. The clamp is the only thing that distinguishes them.
-      st.decide(a, "screened", { read: true, scope: "sender", quiet: true });
-      st.decide(b, "reads", { read: true, scope: "sender", quiet: true });
+      st.decide(a, "screened", { read: true, scope: "sender" });
+      st.decide(b, "reads", { read: true, scope: "sender" });
       st.flush();
     });
     await waitFor(() => expect(sent.filter((m) => m.kind === "screener_decide")).toHaveLength(2));
 
-    const markSeens = sent.filter((m) => m.kind === "mark_seen");
-    // One mark_seen — the Reads decision's — and none for the screened one.
-    expect(markSeens).toHaveLength(1);
+    const seenWrites = () => sent.filter((m) => m.kind === "mark_seen");
+    // The News decision supplies a positive control for the demotion.
+    await waitFor(() => expect(seenWrites()).toHaveLength(1));
+    const markSeens = seenWrites();
     const seenIds = markSeens.flatMap((m) => (m as { messageIds: string[] }).messageIds);
     expect(seenIds).toEqual(bHeld);
     for (const id of aHeld) expect(seenIds).not.toContain(id);

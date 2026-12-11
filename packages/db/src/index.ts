@@ -14,8 +14,21 @@ export const DB_VERSION = "0.0.0";
  * put every Cloud table into every consumer of this package — including the desktop engine's
  * shipped bundle. Hosted tables live on `@trafficflow/db/cloud`. */
 export * from "./schema-mail.js";
-export { modelConsentGate, ModelConsentWithdrawn, readManagedModelConsent } from "./model-consent.js";
+export { modelConsentGate, ModelConsentWithdrawn, NeedsActionSenderExcluded, readAiSwitch, readManagedModelConsent } from "./model-consent.js";
 export { readAccountSettings, readSuggestionGrant, suggestionConsentGate } from "./suggestion-consent.js";
+// Action (Needs action, mail 0249): the switch, the Excluded list and one row per letter judged.
+export {
+  NEEDS_ACTION_ATTEMPTS_MAX, NEEDS_ACTION_EXCLUSIONS_MAX,
+  excludeNeedsActionSender, includeNeedsActionSender, turnNeedsActionOff, undoNeedsActionOff,
+  readNeedsActionLiftPlaces, closeMovedNeedsActionLifts, unreadNeedsActionTail,
+  type NeedsActionOff, type NeedsActionReturned, type NeedsActionLiftPlace,
+  addNeedsActionExclusion, claimNeedsActionLetter, keepNeedsActionSignature, unclaimNeedsActionLetter, openNeedsActionLifts, readNeedsActionExclusions,
+  readNeedsActionSettings, readNeedsActionSince, recentNeedsActionDomains, recordNeedsActionAnswer, recordNeedsActionSkip,
+  putNeedsActionCopy, removeNeedsActionExclusion, reopenNeedsAction, resolveNeedsAction, setNeedsAction, setNeedsActionScreened, readNeedsActionScreenedSince,
+  readNeedsActionRepeats, releaseNeedsActionRepeats, NEEDS_ACTION_REPEAT, readStandingNeedsActionLifts,
+  type NeedsActionExclusion, type NeedsActionOutcome, type NeedsActionResolved, type NeedsActionSettings,
+  type StandingNeedsActionLift,
+} from "./needs-action.js";
 // The one-time Quarantine→Junk sweep's candidate predicate — one clause the API's preview and
 // the worker's pass both count by. A pure predicate over the mail schema, nothing more.
 export { junkSweepCandidateWhere, JUNK_SWEEP_SOURCE_PILE, queueJunkSweep, readJunkSweepCommand, clearJunkSweepCommand, retireLegacyJunkSweep, clearLegacyJunkSweepNotice } from "./junk-sweep.js";
@@ -308,6 +321,8 @@ export {
   type MailboxMustBeLive,
 } from "./change-log.js";
 
+export { expireRoutingApprovalsBatch, ROUTING_EXPIRY_BATCH } from "./routing-approval-expiry.js";
+
 /* Retention's MAIL half (mail 0122), in both stores' dialects: the local engine runs it on its own
    store. The hosted rest (`auth_events`, the account rotation) stays on `@trafficflow/db/cloud`. */
 export {
@@ -390,7 +405,7 @@ export {
   // attempt key; whoever answers composes `<namespace>:<key>` through `sourceFor` and nowhere
   // else. `assertAttemptKey` is what refuses a key that is already a source.
   SPEND_ACTIONS, DRAFT_RETRY_WINDOW_MS, ATTEMPT_KEY_MAX, sourceFor, assertAttemptKey, isSpendAction,
-  classifyAttemptKey, screenerAttemptKey, draftAttemptKey, draftFromTextAttemptKey, workflowAttemptKey,
+  classifyAttemptKey, screenerAttemptKey, needsActionAttemptKey, draftAttemptKey, draftFromTextAttemptKey, workflowAttemptKey,
   // The exclusive claim's TTL. The claim is the entitlements program's; this is the CEILING the
   // organizer's classifier timeout has to fit under, and that timeout is open code.
   AI_CLAIM_TTL_MS,
@@ -485,6 +500,7 @@ export {
   recordScreenerSuggestionRetry, clearScreenerSuggestionRetries,
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS, SCREENER_SUGGESTION_FAILED,
   SCREENER_LEARNED_SUGGESTION_STATUS,
+  SCREENER_REVIEW_STATUS, hasScreenerReview,
   hasScreenerReason, readScreenerAdvice, type ScreenerAdviceSnapshot,
   type ScreenerSuggestionRow, type StoredSenderSuggestion,
 } from "./screener-suggestion.js";

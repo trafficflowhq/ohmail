@@ -1333,7 +1333,7 @@ const TABLE = {
   /* ---------------------------------------------------------------- triage */
 
   triage: "Triage",
-  replyLater: "Answer Later",
+  replyLater: "Later",
   setAside: "Parked",
   /** The message ACTION, not the pile: a verb on a button, a noun on the rail. */
   park: "Park",
@@ -2512,8 +2512,8 @@ const TABLE = {
   placeScreened: "Screened out",
   placeSpam: "Spam",
   /** The verbs' toasts — `ohbox.toast*`, each one sentence. */
-  toastQueued: "Queued in Answer Later",
-  toastUnqueued: "Out of Answer Later",
+  toastQueued: "Queued in Later",
+  toastUnqueued: "Out of Later",
   toastAside: "Parked",
   toastUnparked: "Out of Parked",
   toastResurface: (when: string) => `Resurfaces ${when}`,
@@ -3215,8 +3215,6 @@ const TABLE = {
   laterGroup: "Later, Park, Resurface",
   closeRouteGroup: screenerLabels.screening.closeGroup,
   senderGoesTo: (sender: string) => screenerLabels.screening.goesTo.replace("{sender}", () => sender),
-  senderRouteReport: (sender: string, place: string) =>
-    screenerLabels.screening.routeReport.replace("{place}", () => place).replace("{sender}", () => sender),
   unsavedSendAlreadyWent: "This message had already been sent. It was not sent again.",
   unsavedRetry: "Try again",
   unsavedDiscard: "Discard",

@@ -47,10 +47,10 @@ async function shell(): Promise<HTMLElement> {
   return host;
 }
 
-const key = async (key: string): Promise<void> => {
+const key = async (key: string, modifiers: KeyboardEventInit = {}): Promise<void> => {
   await act(async () => {
     (document.activeElement ?? document.body).dispatchEvent(
-      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      new KeyboardEvent("keydown", { ...modifiers, key, bubbles: true, cancelable: true }),
     );
   });
   await tick(50);
@@ -70,17 +70,25 @@ const keySheet = () => screen.queryByRole("dialog", { name: messages.shortcuts.t
 const news = (el: HTMLElement) => within(el).getByRole("heading", { name: "News" });
 const ohbox = (el: HTMLElement) => within(el).getByRole("heading", { name: "Ohbox" });
 
+async function openSearch(): Promise<void> {
+  await act(async () => {
+    window.location.hash = "/search";
+  });
+  await tick(50);
+  expect(window.location.hash).toMatch(/^#\/search(?:\?|$)/);
+}
+
 describe("Escape in Search: clear, then leave", () => {
-  it("first press clears the query, second returns to the view `/` was pressed in", async () => {
+  it("first press clears the query, second returns to the view Search was opened from", async () => {
     const container = await shell();
-    // Enter Search from Reads — the way back out must be Reads, not a hard-coded Ohbox.
+    // Enter Search from News and expect Escape to return to that view.
     // Wait on the VIEW, not the raw hash: jsdom delivers `hashchange` a task later, and two
     // navigations inside one task cancel out before React ever sees the first.
     const rail = within(container).getByRole("navigation", { name: "Places" });
     await act(async () => { within(rail).getByRole("button", { name: "News" }).click(); });
     await tick(100);
     expect(news(container)).toBeTruthy();
-    await key("/");
+    await openSearch();
     await type(searchInput(container), "glaze");
     await tick(1_000);
     expect(within(container).getByRole("button", { name: /Glaze delivery/i })).toBeTruthy();
@@ -96,7 +104,7 @@ describe("Escape in Search: clear, then leave", () => {
 
   it("on an empty box a single Escape leaves", async () => {
     const container = await shell();
-    await key("/");
+    await openSearch();
     await key("Escape");
     expect(ohbox(container)).toBeTruthy();
     expect(window.location.hash).toBe("#/ohbox");
@@ -104,7 +112,7 @@ describe("Escape in Search: clear, then leave", () => {
 
   it("an overlay still outranks the view: Escape closes the ? sheet, the query survives", async () => {
     const container = await shell();
-    await key("/");
+    await openSearch();
     await type(searchInput(container), "glaze");
 
     searchInput(container).blur();
@@ -116,24 +124,47 @@ describe("Escape in Search: clear, then leave", () => {
     expect(searchInput(container).value, "Escape spent itself on the query instead").toBe("glaze");
   }, 20000);
 
-  it("re-entering keeps the old query SELECTED, so typing replaces instead of appending", async () => {
+  it("the modified shortcut selects the returning query so typing replaces instead of appending", async () => {
     const container = await shell();
-    await key("/");
+    await openSearch();
     await type(searchInput(container), "glaze");
 
     const rail = within(container).getByRole("navigation", { name: "Places" });
     await act(async () => { within(rail).getByRole("button", { name: /^Ohbox/ }).click(); });
     await tick(50);
     expect(ohbox(container)).toBeTruthy();
-    await key("/");
+    await openSearch();
 
     const input = searchInput(container);
-    expect(input.value).toBe("glaze"); // the answer survives the round trip…
+    expect(input.value).toBe("glaze");
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+    await key("/", { ctrlKey: true });
     expect(
       [input.selectionStart, input.selectionEnd],
       "…but must come back selected, or the next question is appended to the last",
     ).toEqual([0, "glaze".length]);
   }, 20000);
+});
+
+it("Escape clears quick find before leaving its field, without leaving the list", async () => {
+  window.location.hash = "/ohbox";
+  const container = await shell();
+  const input = within(container).getByRole<HTMLInputElement>("textbox", {
+    name: "Search the Ohbox",
+  });
+  input.focus();
+  await type(input, "glaze");
+  expect(input.value).toBe("glaze");
+
+  await key("Escape");
+  expect(input.value).toBe("");
+  expect(document.activeElement).toBe(input);
+  expect(window.location.hash).toBe("#/ohbox");
+
+  await key("Escape");
+  expect(document.activeElement).not.toBe(input);
+  expect(window.location.hash).toBe("#/ohbox");
 });
 
 /*

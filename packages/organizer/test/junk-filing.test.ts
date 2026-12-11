@@ -500,7 +500,8 @@ describe("junk-filing — an automatic impersonation filing keeps the pile", () 
     const held = async (fromName: string, from: string, brand: string | null): Promise<string> => {
       const n = uid++;
       const [m] = await db.insert(messages).values({
-        accountId, mailboxId: mb!.id, bodyHash: "h", dedupKey: `junk-imp:${randomUUID()}`, subject: "Ihre Rechnung",
+        accountId, mailboxId: mb!.id, bodyHash: "h", dedupKey: `junk-imp:${randomUUID()}`,
+        subject: brand === null ? "Ihre Rechnung" : "Letzte Erinnerung: Ihre Zahlungsmethode ist abgelaufen",
         fromName, fromAddress: from, authVerdict: "pass", noAi: brand !== null,
         senderCheck: brand === null ? "none" : "impersonation", senderCheckBrand: brand,
         nativeLocator: { folder: "ohmail/Screener", ref: `1:${n}` },
@@ -518,7 +519,8 @@ describe("junk-filing — an automatic impersonation filing keeps the pile", () 
     const phish = await held("Metanet", "billing@hosting-renewals.example", "Metanet");
     const advised = await held("Shop", "deals@shop.example", null);
 
-    expect((await screenerImpersonationPass(db, { accountId, mailboxIds: [mb!.id] })).filed).toBe(1);
+    const filed = await screenerImpersonationPass(db, { accountId, mailboxIds: [mb!.id] });
+    expect(filed).toMatchObject({ filed: 1, failed: 0 });
     await db.transaction((tx) => rerouteAdvisedLetter(carryDialect(db, tx), {
       accountId, address: "deals@shop.example", appliedFolder: SPAM_PILE, now: new Date(), messageId: advised,
     }));

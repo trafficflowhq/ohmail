@@ -64,6 +64,8 @@ export interface FakeMail {
   readonly add: (m: EngineMessage) => void;
   /** How often the Ohbox's visit mark was moved (`markOhboxVisit`). */
   readonly visitMarks: { count: number };
+  /** Every Needs action lift settled here or put back, in order: "settle a", "unsettle a". */
+  readonly lifts: string[];
 }
 
 export function fakeMail(
@@ -101,6 +103,7 @@ export function fakeMail(
   const told = { cutlines: [] as unknown[], sentFolders: [] as unknown[] };
   const visitMarks = { count: 0 };
   const held = { id: null as string | null, said: [] as string[] };
+  const lifts: string[] = [];
   const engine = {
     read: () => reader,
     store: reader,
@@ -152,6 +155,9 @@ export function fakeMail(
       held.said.push(`restore ${id}`);
       return true;
     },
+    settleNeedsAction: (id: string, settled: boolean) => {
+      lifts.push(`${settled ? "settle" : "unsettle"} ${id}`);
+    },
     trashAvailable: () => true,
     replayDelete: async () => ({ status: "confirmed" }),
     restoreFromTrash: async () => ({ status: "confirmed" }),
@@ -161,6 +167,7 @@ export function fakeMail(
     receivedMessages: () => 0,
     drainsCompleted: () => 0,
     freshness: () => COPY_AGE_UNKNOWN,
+    copyCatchingUp: () => false,
     sentFolderAsks: () => 0,
     /* And what the Screener's model, which the ground stands, reads at rest: no change the server refused, a queue
        this device cannot page, and its asks at the mount, answered with nothing. */
@@ -205,5 +212,6 @@ export function fakeMail(
       tell();
     },
     visitMarks,
+    lifts,
   };
 }

@@ -6566,7 +6566,7 @@ fn set_badge<R: tauri::Runtime>(app: tauri::AppHandle<R>, count: u32) -> Result<
 /// The table is also why the addresses live HERE rather than in the frontend: the bundle is
 /// asserted to name no host at all, which is the claim the whole preview artifact rests on.
 #[cfg(feature = "local-engine")]
-const LINKS: [(&str, &str); 14] = [
+const LINKS: [(&str, &str); 15] = [
     ("account", "https://ohmail.app/mailbox#/settings"),
     ("security", "https://ohmail.app/mailbox#/settings"),
     ("billing", "https://ohmail.app/mailbox#/settings"),
@@ -6600,6 +6600,7 @@ const LINKS: [(&str, &str); 14] = [
     ("approve", "https://ohmail.app/approve"),
     ("privacy", "https://ohmail.app/privacy"),
     ("subprocessors", "https://ohmail.app/subprocessors"),
+    ("support", "https://ohmail.app/support"),
     // Setup asks for sign-in before it can use a session already held by the browser.
     ("join", "https://ohmail.app/join"),
     ("forgot-password", "https://ohmail.app/forgot-password"),

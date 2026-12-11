@@ -167,8 +167,6 @@ function FoldedCard({
   const amountInHead = place === "receipts" && !m.subject;
   const headingAmount = amountInHead ? undefined : m.amount;
   const PreviewBody = reader !== NONE && preview ? reader.PreviewBody : undefined;
-  const writing = useWritingIfMounted();
-  const reply = useText("reader")("verb.reply");
   const canReply = phone && place === "news" && routeHeading && reader !== NONE && reader.useInlineReply;
   const previewHead =
     reader !== NONE && reader.PreviewHead ? (
@@ -210,13 +208,7 @@ function FoldedCard({
       files={
         hasReceiptEvents && m.hasAttachments ? <span className="oh-vh">{t("item.file")}</span> : undefined
       }
-      clipAction={
-        canReply && writing ? (
-          <Button kind="two" size="s" icon="reply" onPress={() => writing.openReply(m.id, false)}>
-            {reply}
-          </Button>
-        ) : undefined
-      }
+      clipAction={canReply ? <CardReply id={m.id} /> : undefined}
       clip={
         phone
           ? {
@@ -281,4 +273,18 @@ function RoutablePaper({ message, ...paper }: ComponentProps<typeof Message> & {
       {contact.card}
     </>
   );
+}
+
+/**
+ * A folded card's Reply on a phone. The composition is read here alone: it is drawn anew at every render of the frame,
+ * and a card that read it was drawn again at each step of the cursor, every card of the stream with it.
+ */
+function CardReply({ id }: { readonly id: string }) {
+  const writing = useWritingIfMounted();
+  const reply = useText("reader")("verb.reply");
+  return writing ? (
+    <Button kind="two" size="s" icon="reply" onPress={() => writing.openReply(id, false)}>
+      {reply}
+    </Button>
+  ) : null;
 }

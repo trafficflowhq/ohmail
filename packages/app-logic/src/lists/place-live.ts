@@ -23,6 +23,7 @@ import type { ShellDispatch } from "../press/shell-dispatch.js";
 /** The places, by the frame's own names for them: where a person is, and where a hook may send them. */
 export type PlaceName =
   | "ohbox"
+  | "action"
   | "news"
   | "receipts"
   | "screener"

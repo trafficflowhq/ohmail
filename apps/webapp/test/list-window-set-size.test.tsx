@@ -212,8 +212,8 @@ describe("a windowed list announces its true size and every row's true position"
       ...letter,
       triage: { messageId: letter.id, state: "reply_later", bubbleUpAt: null, setAt: ISO, updatedAt: ISO },
     })) });
-    const m = { host, scroller: scrollerOf(host, "listbox", "Answer Later") };
-    expectHeard(await walk(m.host, m.scroller, N), { "Answer Later": N }, (_, k) => indexOfKey(k) + 1);
+    const m = { host, scroller: scrollerOf(host, "listbox", "Later") };
+    expectHeard(await walk(m.host, m.scroller, N), { Later: N }, (_, k) => indexOfKey(k) + 1);
   });
 
   it("a tag of 600", async () => {

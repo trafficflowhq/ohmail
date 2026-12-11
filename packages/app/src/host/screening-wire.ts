@@ -1,4 +1,4 @@
-import type { ScreenerLearningView } from "@ohmail/wire";
+import type { NeedsActionView, ScreenerLearningView } from "@ohmail/wire";
 import type * as Payloads from "./payloads.js";
 import type { AutoFiledWire, ScreeningWire } from "./wires.js";
 
@@ -49,6 +49,15 @@ export function screeningVia(request: Request): ScreeningWire {
           method: "PATCH",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ learningMailbox: mailboxId, learningEdit }),
+        }),
+      ),
+    readNeedsAction: async () => checked<NeedsActionView>(await request(`${SCREENING_PATH}?needsAction=1`)),
+    changeNeedsAction: async (needsActionEdit) =>
+      checked<NeedsActionView>(
+        await request(SCREENING_PATH, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ needsActionEdit }),
         }),
       ),
   };

@@ -178,6 +178,16 @@ export function fakeHost(input: FakeHostInput): FakeHost {
   return { host, window, address, appearance };
 }
 
+const AT_REST_READER = new Proxy(
+  {},
+  {
+    get(_, key) {
+      if (key === "version" || key === "stampOf") return () => 0;
+      throw new Error(`the frame read the mirror's ${String(key)}`);
+    },
+  },
+);
+
 /**
  * What the frame's room reads of an engine when it mounts its press seam with nothing pressed and nothing left in the
  * journal: it listens for changes, reads the mirror's version and asks whether there is a trash (and, where a ground
@@ -187,16 +197,8 @@ export function fakeHost(input: FakeHostInput): FakeHost {
  */
 export const SEAM_AT_REST: Readonly<Record<string, unknown>> = {
   subscribe: () => () => undefined,
-  read: () =>
-    new Proxy(
-      {},
-      {
-        get(_, key) {
-          if (key === "version") return () => 0;
-          throw new Error(`the frame read the mirror's ${String(key)}`);
-        },
-      },
-    ),
+  read: () => AT_REST_READER,
+  store: AT_REST_READER,
   trashAvailable: () => false,
   /* The rail's foot, which the ground feeds, asks whether there is a ring to the worker: none. */
   pullAvailable: () => false,

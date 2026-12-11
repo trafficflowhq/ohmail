@@ -2,9 +2,13 @@
  * THE STREAM'S KEYS while its pane has the keyboard: `j` or ↓ opens the next item and `k` or ↑ the previous one, from
  * the open item, the reading line, or the list cursor before the reading line is measured. A key drives the step, and only
  * the rest reads what it comes to. Never in a field, never with a modifier.
+ *
+ * THE CURSOR FIRST (`staged`, as the Ohbox's list): the row a step comes to is shown as the cursor's at once, and the
+ * stream opens it once that frame is painted. A step before then walks on from the row shown; only the last opens.
  */
 import { useEffect, useRef } from "react";
 import { isTypingTarget } from "@ohmail/app-logic/keys";
+import type { StagedCursor } from "@ohmail/app-logic/ohbox";
 import type { StreamModel } from "@ohmail/app-logic/streams";
 
 /** The keys that step the stream, and which way. */
@@ -15,15 +19,23 @@ const STEPS: ReadonlyMap<string, 1 | -1> = new Map([
   ["ArrowUp", -1],
 ]);
 
-/** The item a step goes to: the next or the previous one of the stream, from the open one or the current one. */
-export function stepOf(model: StreamModel, by: 1 | -1): string | null {
-  const from = model.openId ?? model.current ?? model.standingId;
+/**
+ * The item a step goes to: the next or the previous one of the stream, from the row shown ahead of the stream (`ahead`),
+ * the open one or the current one.
+ */
+export function stepOf(model: StreamModel, by: 1 | -1, ahead: string | null = null): string | null {
+  const from = ahead ?? model.openId ?? model.current ?? model.standingId;
   const at = from === null ? -1 : model.items.findIndex((m) => m.id === from);
   if (at < 0) return by === 1 ? (model.items[0]?.id ?? null) : null;
   return model.items[at + by]?.id ?? null;
 }
 
-export function useStreamKeys(on: boolean, root: Element | null, model: StreamModel): void {
+export function useStreamKeys(
+  on: boolean,
+  root: Element | null,
+  model: StreamModel,
+  staged?: StagedCursor,
+): void {
   const latest = useRef(model);
   latest.current = model;
   useEffect(() => {
@@ -33,12 +45,13 @@ export function useStreamKeys(on: boolean, root: Element | null, model: StreamMo
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
       const by = STEPS.get(e.key);
       if (by === undefined) return;
-      const to = stepOf(latest.current, by);
+      const to = stepOf(latest.current, by, staged?.read() ?? null);
       if (to === null) return;
       e.preventDefault();
-      latest.current.stepTo(to);
+      if (staged) staged.stage(to, () => latest.current.stepTo(to), by);
+      else latest.current.stepTo(to);
     };
     win.addEventListener("keydown", onKey);
     return () => win.removeEventListener("keydown", onKey);
-  }, [on, root]);
+  }, [on, root, staged]);
 }

@@ -15,7 +15,7 @@ import { dialect } from "@trafficflow/db/dialect";
 import {
   approvals, attachments, auditLog, awayReplies, screenerLearning,
   drafts, flagState, folderOps, folderState, junkRescues, mailboxCredentials, mailboxFolders, passProgress,
-  mailboxProfileMirror, messageBodies, messageSearch, messageFailures, messageInstances, messageInvitations, messageStates,
+  mailboxProfileMirror, messageBodies, messageSearch, messageFailures, messageInstances, messageInvitations, messageStates, needsActionLetters,
   messageTags, messages, organizerRequests, outboundSendFingerprints, outboundSentCopies, outboundSends,
   orphanedSettingsHashRows, recordChanges, recordMailboxRemoved, routingDecisions, scheduledSendFiles, settingsHashRows,
   threadNotes, threads,
@@ -50,6 +50,7 @@ export const WIPED_TABLES: readonly string[] = [
   "tracker_events",
   "message_states",
   "message_invitations",
+  "needs_action_letters",
   "approvals",
   "routing_decisions",
   "message_bodies",
@@ -235,6 +236,8 @@ export async function deleteMailboxRows(
   await db.delete(messageStates).where(inArray(messageStates.messageId, ownMessages));
   /* The invitations' identities (mail 0204): by the mailbox, which the row names itself. */
   await db.delete(messageInvitations).where(eq(messageInvitations.mailboxId, mailboxId));
+  // The Needs action answers (mail 0249) reference the messages and carry the check's reason.
+  await db.delete(needsActionLetters).where(inArray(needsActionLetters.messageId, ownMessages));
   /* `approvals` before `routing_decisions`, the server's order: it references both, and mail 0118
      keys it to the messages too — the Cloud door writes these rows, so without this the same page
      transaction that removes a mailbox throws on `approvals_message_id_account_fk`. */

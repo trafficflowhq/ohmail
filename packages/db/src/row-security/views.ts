@@ -167,6 +167,11 @@ export const INDEX_READS: Readonly<Record<string, IndexRead>> = {
   mailboxes_active_address_uq: { table: "mailboxes", read: "small",
     bound: "the Cloud's mailbox allowance (`mailboxLimit` from the entitlements port, services' mailbox-allowance.ts): its predicate holds the slots the allowance counts" },
   mailboxes_erasure_owed_idx: { table: "mailboxes", read: "kept", why: PREDICATE },
+  // The rule-admission audit probes retain the account and action prefix under the policy.
+  audit_log_account_action_letter_idx: { table: "audit_log", read: "kept",
+    why: UNBOUNDED("the message identifier in the audit payload") },
+  audit_log_account_action_thread_idx: { table: "audit_log", read: "kept",
+    why: UNBOUNDED("the thread identifier in the audit payload") },
   // A person's own rules, tags, devices and knowledge base: the account's prefix, the rest a filter.
   rules_account_key_idx: { table: "rules", read: "kept", why: UNBOUNDED("the trimmed lower match") },
   tags_account_name_uq: { table: "tags", read: "kept", why: UNBOUNDED("the lower name") },
@@ -187,6 +192,8 @@ export const INDEX_READS: Readonly<Record<string, IndexRead>> = {
   drafts_account_reply_idx: { table: "drafts", read: "kept", why: PREDICATE },
   drafts_scheduled_due_idx: { table: "drafts", read: "kept", why: PREDICATE },
   flag_state_pending_queue_idx: { table: "flag_state", read: "kept", why: PREDICATE },
+  folder_state_open_admission_rule_idx: { table: "folder_state", read: "kept", why: PREDICATE },
+  folder_state_open_admission_thread_idx: { table: "folder_state", read: "kept", why: PREDICATE },
   folder_state_outstanding_idx: { table: "folder_state", read: "kept", why: PREDICATE },
   folder_state_pending_queue_idx: { table: "folder_state", read: "kept", why: PREDICATE },
   folder_state_screener_held_idx: { table: "folder_state", read: "kept", why: PREDICATE },
@@ -197,6 +204,7 @@ export const INDEX_READS: Readonly<Record<string, IndexRead>> = {
   message_failures_due_idx: { table: "message_failures", read: "kept", why: PREDICATE },
   message_instances_primary_uq: { table: "message_instances", read: "kept", why: PREDICATE },
   pairing_tokens_account_idx: { table: "pairing_tokens", read: "kept", why: PREDICATE },
+  rules_account_admitted_thread_idx: { table: "rules", read: "kept", why: PREDICATE },
   rules_retro_owed_idx: { table: "rules", read: "kept", why: PREDICATE },
   staff_role_grants_live_uq: { table: "staff_role_grants", read: "kept", why: PREDICATE },
   threads_account_subject_key_idx: { table: "threads", read: "kept",

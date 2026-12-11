@@ -15,7 +15,6 @@ import { draftFromTextRoutes } from "./draft-from-text.js";
 import { threadRoutes } from "./threads.js";
 import { screenerRoutes } from "./screener.js";
 import { trashRoutes } from "./trash.js";
-import { approvalRoutes } from "./approvals.js";
 import { organizerRequestRoutes } from "./organizer-requests.js";
 import { triageRoutes } from "./triage.js";
 import { searchRoutes } from "./search.js";
@@ -110,7 +109,6 @@ export const threadRoutesGroup: Route[] = threadRoutes;
 
 /** Screener (2) + Approvals (2) + Triage & views (4) — the whole Screener/Approvals/Triage surface. */
 export const screenerRoutesGroup: Route[] = screenerRoutes;
-export const approvalRoutesGroup: Route[] = approvalRoutes;
 export const triageRoutesGroup: Route[] = triageRoutes;
 
 /** Hybrid search (1). */
@@ -240,7 +238,6 @@ export const apiRoutes: Route[] = [
   ...threadRoutes,
   ...screenerRoutes,
   ...trashRoutes,
-  ...approvalRoutes,
   ...organizerRequestRoutes,
   ...triageRoutes,
   ...searchRoutes,
