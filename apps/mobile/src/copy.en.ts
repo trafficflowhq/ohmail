@@ -407,7 +407,7 @@ const TABLE = {
   phoneStateReaderWhy: (name: string) =>
     `${name} organizes this mailbox. This phone reads it; it moves nothing and screens nothing.`,
   phoneStateReaderWhyPhone: (name: string) =>
-    `${name} organizes this mailbox, and a phone organizes only while ohmail is open on it. This phone reads it; it moves nothing and screens nothing.`,
+    `${name} organizes this mailbox, and it organizes only while ohmail is open on it. This phone reads it; it moves nothing and screens nothing.`,
   /**
    * THE TRANSITIONAL STATE, iOS ONLY. The label is the chip, the sentence the note under it. It
    * says
@@ -417,7 +417,7 @@ const TABLE = {
   phoneStateReaderWhyUnnamed:
     "Another install organizes this mailbox. This phone reads it; it moves nothing and screens nothing.",
   phoneStateReaderWhyUnnamedPhone:
-    "Another phone organizes this mailbox, and a phone organizes only while ohmail is open on it. This phone reads it; it moves nothing and screens nothing.",
+    "Another mobile device organizes this mailbox. It organizes only while ohmail is open on it. This phone reads it; it moves nothing and screens nothing.",
   settingsStopHere: "Stop organizing here",
   settingsStopHereWhat:
     "This phone stops filing this mailbox and goes on reading it. Your folders and everything in them stay where they are. Any install can take it over afterwards, including this one.",
