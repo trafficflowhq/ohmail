@@ -377,6 +377,11 @@ export interface WriteTarget {
   /** The exact version returned when the master part of this same edit was accepted. */
   readonly masterReceipt?: MasterEditReceipt;
   readonly rememberMasterReceipt?: (receipt: MasterEditReceipt) => Promise<void>;
+  /** Exact provider version accepted for a queued edit of a local draft. */
+  readonly draftEdit?: {
+    readonly acceptedVersion?: string;
+    readonly rememberVersion: (version: string) => Promise<void>;
+  };
   /** A confirmed change of a stored series, rather than a single event. */
   readonly recurringSeries?: true;
   /** The queue's stable key for recovering a provider write after an unanswered attempt. */
@@ -410,7 +415,7 @@ export interface WriteTarget {
  */
 export type WriteAnswer =
   /**
-   * `written`: the write's own success: the provider took this very request (its 2xx), and `items`
+   * `written`: the provider took this very request (its 2xx or a saved receipt of that response), and `items`
    * are the object as that request left it. CalDAV needs a matching strong tag or a strong
    * read-back tag on the same content. Without that evidence, followers keep the version they
    * were recorded on, even when this write succeeded.

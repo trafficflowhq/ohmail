@@ -16,6 +16,7 @@ import { repeatDeleteScopes } from "@ohmail/cal-providers/repeat-shapes";
  * store's copy has moved on since, the act is recorded REFUSED (`version_stale`), so the conflict
  * reaches every device the way any write does, and nothing is sent.
  */
+import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { calAlarms, calAttendees, calCalendars, calConnections, calEvents, calWrites, changeLog, messageInvitations, messages } from "@trafficflow/db/mail";
 import { fenceErased, fencedAccountOf, recordCalendarChanges, invitationCalendarId, invitationStanding, readOwnAddresses, sameAddress, storedAuthScreens, type CalendarChange, type LedgerTx, type Tx } from "@trafficflow/db";
@@ -388,6 +389,27 @@ async function standing(
   return { after: null, refusal: "version_stale" };
 }
 
+/** The local draft uses the epoch until the server has a copy of it. */
+const localDraftBase = new Date(0).toISOString();
+const writableDraftCalendar = (cal: HeldCalendar): boolean =>
+  cal.access === "owner" || sharedCalDavCalendar(cal.access, cal.provider);
+
+async function draftPredecessor(
+  tx: Tx, accountId: string, cal: HeldCalendar,
+  event: { id: string; versionTag: string | null; updatedAt: Date },
+  after: string, session: string,
+): Promise<{ after: string | null } | null> {
+  const prev = (await writeNamedByKey(tx, accountId, after))?.row;
+  if (!prev || prev.eventId !== event.id || prev.calendarId !== cal.id) return null;
+  if (prev.state === "pending") {
+    return parseWritePayload(prev.payload)?.draftSession === session ? { after: prev.id } : null;
+  }
+  if (prev.state !== "applied" || !event.versionTag || !prev.payload || typeof prev.payload !== "object") return null;
+  const receipt = prev.payload as Record<string, unknown>;
+  return receipt.draftSession === session && receipt.draftVersion === event.versionTag &&
+    ms(prev.updatedAt) === ms(event.updatedAt) ? { after: null } : null;
+}
+
 /** A new event's row as the person wants it, named by its `create` row until the provider names it. */
 async function insertWanted(
   tx: Tx, accountId: string, calendarId: string, eventId: string, writeId: string, f: CalendarEventFields,
@@ -441,9 +463,10 @@ export async function enqueueCalendarWrite(
     readonly now?: number;
     /** The repeats proven at each place (the providers' own table where not said), as the drain takes them. */
     readonly proven?: ProvenRepeats;
+    readonly originSession?: string;
   } = {},
 ): Promise<EnqueuedCalendarWrite> {
-  const shapes = { now: o.now ?? Date.now(), proven: o.proven ?? PROVEN_REPEATS };
+  const shapes = { now: o.now ?? Date.now(), proven: o.proven ?? PROVEN_REPEATS, originSession: o.originSession };
   const accountId = fencedAccountOf(db);
   if (accountId === undefined) throw new Error("a calendar write is recorded inside its account's fenced transaction");
   if (!isWriteKey(input.key)) throw new ServiceError("idempotency_key_required", 400, "a calendar write carries a key of its own");
@@ -465,7 +488,7 @@ export async function enqueueCalendarWrite(
 
 async function recordCreate(
   tx: Tx, accountId: string, key: string, act: Extract<CalendarEventAct, { kind: "calendar_event_create" }>,
-  o: { readonly now: number; readonly proven: ProvenRepeats },
+  o: { readonly now: number; readonly proven: ProvenRepeats; readonly originSession?: string },
 ): Promise<EnqueuedCalendarWrite> {
   const cal = await holdCalendar(tx, accountId, act.calendarId);
   assertWritable(cal);
@@ -479,7 +502,13 @@ async function recordCreate(
   assertProven(shapesOf(cal, o), act.event.repeat === null ? null : parseRRule(act.event.repeat), eventTimeOf(storedTime(act.event.start)), act.repeatSelected ? "draft" : act.invitationMessageId ? "invited" : false, true);
   await assertRoom(tx, accountId, null);
   const made = await insertRow(tx, {
-    accountId, calendarId: cal.id, eventId: act.eventId, op: "create", payload: writePayloadOf(act, null, null),
+    accountId, calendarId: cal.id, eventId: act.eventId, op: "create",
+    payload: {
+      ...writePayloadOf(act, null, null),
+      ...(o.originSession && writableDraftCalendar(cal) && !act.invitationMessageId &&
+        act.event.repeat === null && act.event.invitees.length === 0 &&
+        { draftSession: o.originSession }),
+    },
     baseVersionTag: null, idempotencyKey: key, state: "pending",
   });
   if (made === null) return (await replayed(tx, accountId, key, act))!;
@@ -806,7 +835,7 @@ async function reconcileOutlookReply(
 
 async function recordOnEvent(
   tx: Tx, accountId: string, key: string, act: Exclude<CalendarEventAct, { kind: "calendar_event_create" }>,
-  o: { readonly now: number; readonly proven: ProvenRepeats; readonly resendOf?: string },
+  o: { readonly now: number; readonly proven: ProvenRepeats; readonly resendOf?: string; readonly originSession?: string },
 ): Promise<EnqueuedCalendarWrite> {
   const [seen] = await tx.select({ calendarId: calEvents.calendarId }).from(calEvents)
     .where(and(eq(calEvents.id, act.eventId), eq(calEvents.accountId, accountId))).limit(1);
@@ -889,8 +918,19 @@ async function recordOnEvent(
     sharedSeriesOf(event.original, ZONES);
   const why = writeActRefusal(event, act, days, own, cal.access, exception !== undefined, unscheduled, cal.provider);
   if (why !== null) throw why.word === "read_only" ? readOnly(why.why) : invalid(why.why);
+  const predecessor = o.originSession && act.after && act.base === localDraftBase &&
+    writableDraftCalendar(cal) && writeRowOf(event) === "single" &&
+    (act.kind === "calendar_event_delete" || act.kind === "calendar_event_update") &&
+    act.scope.kind === "record" && !act.audience?.guests.length &&
+    (act.kind === "calendar_event_delete"
+      ? !act.cancellationMessage
+      : !act.invitationMessageId && (act.change.repeat === undefined || act.change.repeat === null) && !act.change.invitees?.length)
+    ? await draftPredecessor(tx, accountId, cal, event, act.after, o.originSession)
+    : null;
   if (act.kind === "calendar_event_update" && cal.access === "writer") {
-    if (event.partial || !event.versionTag) throw readOnly("this shared copy is incomplete");
+    // A local draft can wait for its own create to supply the provider version.
+    if (event.partial || (!event.versionTag && !predecessor?.after))
+      throw readOnly("this shared copy is incomplete");
     if ((cal.provider === "google" || cal.provider === "microsoft") && !event.calendarOrganizer) {
       const [guest] = await tx.select({ id: calAttendees.eventId }).from(calAttendees)
         .where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, event.id),
@@ -978,10 +1018,12 @@ async function recordOnEvent(
     throw new ServiceError("calendar_write_left", 409, "a change of the days from a day on is half done on this series: it is tried again or let go first");
   }
   await assertRoom(tx, accountId, event.id, o.resendOf);
-  const standingWrite = exception
-    ? { after: null, refusal: (Date.parse(paired?.[0] ?? act.base) !== ms(selected.updatedAt) ||
-      (paired && Date.parse(paired[1]) !== ms(event.updatedAt))) ? "version_stale" as const : null }
-    : await standing(tx, accountId, event, act, seriesEdit, cal.provider === "microsoft" && act.kind === "calendar_event_answer");
+  const deletion = act.kind === "calendar_event_delete" ? predecessor : null;
+  const standingWrite = deletion ? { after: deletion.after, refusal: null }
+    : exception
+      ? { after: null, refusal: (Date.parse(paired?.[0] ?? act.base) !== ms(selected.updatedAt) ||
+        (paired && Date.parse(paired[1]) !== ms(event.updatedAt))) ? "version_stale" as const : null }
+      : await standing(tx, accountId, event, act, seriesEdit, cal.provider === "microsoft" && act.kind === "calendar_event_answer");
   const { after } = standingWrite;
   let refusal = standingWrite.refusal;
   if (series && act.kind === "calendar_event_update" &&
@@ -992,7 +1034,7 @@ async function recordOnEvent(
     refusal = "version_stale";
   }
   let seriesCancellation: SeriesCancellation | undefined;
-  if (act.kind === "calendar_event_delete" || (act.kind === "calendar_event_move" && !transfer)) {
+  if (!deletion && (act.kind === "calendar_event_delete" || (act.kind === "calendar_event_move" && !transfer))) {
     const deleteGuests = !event.partial && (cal.provider === "google" || cal.provider === "microsoft")
       ? await tx.select({ address: calAttendees.address, name: calAttendees.name }).from(calAttendees)
         .where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, event.id)))
@@ -1020,13 +1062,15 @@ async function recordOnEvent(
   }
   const payload: CalendarWritePayload = {
     ...writePayloadOf(act, after, null, exception),
+    ...(deletion && { followDelete: true }),
+    ...(predecessor && act.kind === "calendar_event_update" && { draftSession: o.originSession }),
     ...(cal.provider === "microsoft" && act.kind === "calendar_event_answer" && {
       answerDispatch: { phase: "ready" }, ...(o.resendOf !== undefined && { resendsReply: true }),
     }),
     ...(seriesCancellation && { seriesCancellation }), ...(transfer && { transfer }),
   };
   const made = await insertRow(tx, {
-    accountId, calendarId: cal.id, eventId: event.id, op: OP[act.kind], payload, baseVersionTag: event.versionTag,
+    accountId, calendarId: cal.id, eventId: event.id, op: OP[act.kind], payload, baseVersionTag: deletion?.after ? null : event.versionTag,
     idempotencyKey: key, state: refusal === null ? "pending" : "refused", refusal,
   });
   if (made === null) {
@@ -1307,7 +1351,10 @@ export async function recordCalendarWrite(
   await requireCalendarOn(ctx);
   const done = await withAccountTx(ctx, async (tx) => {
     const kept = await withStoredRooms(tx, ctx.accountId, act);
-    const q = await enqueueCalendarWrite(tx, { key, act: kept }, { now: ctx.now().getTime(), ...(o.proven === undefined ? {} : { proven: o.proven }) });
+    const q = await enqueueCalendarWrite(tx, { key, act: kept }, {
+      now: ctx.now().getTime(), proven: o.proven,
+      originSession: ctx.sessionId ? createHash("sha256").update(ctx.sessionId).digest("hex") : undefined,
+    });
     const seqs = q.changes.length > 0 ? await recordCalendarChanges(tx, ctx.accountId, q.changes) : [];
     if (seqs.length === 0 && act.kind === "calendar_event_delete" && act.hide && q.receipt.state === "applied") {
       const [write] = await tx.select({ eventId: calWrites.eventId }).from(calWrites)

@@ -1,3 +1,4 @@
+import { ServiceError } from "@trafficflow/services";
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
@@ -8,6 +9,7 @@ import { makeWriter as makeGoogleWriter } from "@ohmail/cal-providers/google";
 import { makeReader, makeWriter } from "@ohmail/cal-providers/microsoft";
 import { namedHostRequest } from "@ohmail/cal-providers/request";
 import { IndexedDbMirrorStore, MemoryMirrorStore, MutationRejectedError } from "@ohmail/client-engine";
+import { eventUpdate } from "../packages/app/src/calendar/guest-update.js";
 import { CalendarWriteQueue, type CalendarWriteTransport } from "@ohmail/client-engine/calendar-writes";
 import type { CalendarEventAct, CalendarEventRecord } from "@ohmail/wire";
 import { calCalendars, calConnections, calEvents, calWrites } from "@trafficflow/db";
@@ -81,7 +83,7 @@ function graphFixture() {
       throw new Error("unexpected Graph method");
     },
   };
-  return { base, http };
+  return { base, http, principal };
 }
 
 describe.skipIf(!AVAILABLE)("calendar recovery from the device through writable providers", () => {
@@ -168,6 +170,8 @@ describe.skipIf(!AVAILABLE)("calendar recovery from the device through writable 
       writer = makeGoogleWriter({ http, clock: { now: () => time }, zones: ZONES });
     } else if (word === "microsoft") {
       const graph = graphFixture();
+      await w.db.update(calConnections).set({ principal: graph.principal })
+        .where(eq(calConnections.id, a.connectionId));
       http = through(graph.http);
       const options = { http, clock: { now: () => time }, zones: ZONES, graphBase: graph.base };
       reader = makeReader(options);
@@ -400,6 +404,153 @@ describe.skipIf(!AVAILABLE)("calendar recovery from the device through writable 
           expect(effects.filter((method) => method !== "POST")).toEqual(["DELETE", "PATCH"]);
         } else {
           expect(effects).toEqual(word === "caldav" ? ["DELETE", "PUT", "PUT"] : ["DELETE", "PATCH", "POST"]);
+        }
+      } finally {
+        vi.unstubAllGlobals();
+        await f.close();
+      }
+    },
+  );
+
+  it.each([
+    ...writableProviders.flatMap((word) => (["pending", "applied"] as const).map((state) => ({ word, state }))),
+    { word: "google", state: "reopened before removal" },
+    { word: "google", state: "another session" },
+    { word: "google", state: "create from another session" },
+    { word: "google", state: "new provider version" },
+    { word: "google", state: "new mirrored version" },
+    { word: "caldav", state: "shared writer pending" },
+    { word: "caldav", state: "shared writer applied" },
+    { word: "google", state: "lost provider edit reply" },
+    { word: "google", state: "lost provider edit reply already mirrored" },
+    { word: "google", state: "lost provider edit reply with newer version" },
+  ] as const)(
+    "replays an offline create, edit and Undo-window removal on $word ($state)",
+    async ({ word, state }) => {
+      const f = await adapterFixture(word);
+      const shared = state === "shared writer pending" || state === "shared writer applied";
+      const lost = state === "lost provider edit reply" || state === "lost provider edit reply already mirrored" ||
+        state === "lost provider edit reply with newer version";
+      try {
+        if (shared) {
+          await w.db.update(calCalendars).set({ access: "writer" }).where(eq(calCalendars.id, f.a.calendarId));
+        }
+        vi.stubGlobal("IDBKeyRange", IDBKeyRange);
+        const disk = { owner: f.a.accountId, factory: new IDBFactory(), notices: () => null };
+        const first = new IndexedDbMirrorStore(disk);
+        await first.load();
+        const keys = ["create", "edit", "remove"];
+        let now = 1;
+        let connected = false;
+        const service = { ...f.service, sessionId: randomUUID() };
+        const otherSession = { ...service, sessionId: randomUUID() };
+        const otherDevice = state === "another session" || state === "create from another session";
+        const keep = otherDevice || state === "new mirrored version" || state === "new provider version" ||
+          state === "lost provider edit reply with newer version";
+        const transport: CalendarWriteTransport = {
+          async writeCalendar(act, key) {
+            if (!connected) {
+              throw new MutationRejectedError("offline", { code: "network", retryable: true });
+            }
+            const foreign = (key === "remove" && state === "another session") ||
+              (key === "create" && state === "create from another session");
+            const caller = foreign ? otherSession : service;
+            try {
+              const receipt = await recordCalendarWrite(caller, key, act);
+              return { answer: receipt.answer, seq: receipt.seq === null ? null : Number(receipt.seq) };
+            } catch (error) {
+              if (!(error instanceof ServiceError)) throw error;
+              throw new MutationRejectedError("calendar write refused", { code: error.code, status: error.httpStatus });
+            }
+          },
+          async retryCalendarWrite() {
+            throw new Error("unexpected retry route");
+          },
+          async dismissCalendarWrite() {
+            throw new Error("unexpected dismiss route");
+          },
+        };
+        const opts = { uuid: () => keys.shift()!, now: () => now };
+        let offline = new CalendarWriteQueue(first, transport, opts);
+        try {
+          const made = create(f.a, "Offline plan");
+          await offline.press(made);
+          const visible = offline.events().find(({ record }) => record.id === made.eventId)!.record;
+          const on = { eventId: made.eventId, base: visible.updatedAt };
+          await offline.press(eventUpdate(visible, on.base, { title: "Offline plan, edited" }, { kind: "record" }));
+          if (state === "reopened before removal") {
+            await offline.flush();
+            offline.suspend();
+            const reopened = new IndexedDbMirrorStore(disk);
+            await reopened.load();
+            offline = new CalendarWriteQueue(reopened, transport, opts);
+            now += 1;
+          }
+          await offline.holdDelete({ kind: "calendar_event_delete", ...on, scope: { kind: "record" } }, 8000);
+          await offline.flush();
+          expect(offline.owed().map(({ key }) => key)).toEqual(["create", "edit", "remove"]);
+        } finally {
+          offline.suspend();
+        }
+        const reopened = new IndexedDbMirrorStore(disk);
+        await reopened.load();
+        const online = new CalendarWriteQueue(reopened, transport, opts);
+        try {
+          connected = true;
+          await online.flush();
+          expect(online.owed().map(({ key }) => key)).toEqual(["remove"]);
+          if (state !== "pending" && state !== "shared writer pending" && !lost) await run(f.a, f.writer, f);
+          const changeElsewhere = async () => {
+            const [item] = await f.read();
+            if (!item) throw new Error("offline event was not written");
+            const change = state === "lost provider edit reply with newer version"
+              ? { description: "Notes added elsewhere" }
+              : { summary: "Changed elsewhere" };
+            const changed = await f.writer.change(f.signedIn, f.calendar, { ...item, occurrence: null }, change, never);
+            if (!changed.ok) throw new Error(changed.reason);
+            return (await f.read())[0]!;
+          };
+          if (state === "new mirrored version") await f.apply(await changeElsewhere());
+          now += 8000;
+          await online.flush();
+          expect(online.owed()).toEqual([]);
+          if (state === "new provider version") await changeElsewhere();
+          if (lost) {
+            const writer: CalendarWriter = {
+              ...f.writer,
+              async change(...args) {
+                const result = await f.writer.change(...args);
+                if (!result.ok) return result;
+                return { ok: false, reason: "connection_failed", retryAfterMs: null };
+              },
+            };
+            await run(f.a, writer, f);
+            const [saved] = await f.read();
+            expect(saved?.event.summary).toBe("Offline plan, edited");
+            expect((await rows(f.a)).find(({ key }) => key === "edit")?.state).toBe("pending");
+            if (state === "lost provider edit reply already mirrored") await f.apply(saved!);
+            if (state === "lost provider edit reply with newer version") await changeElsewhere();
+            await dueNow(f.a);
+          }
+          await run(f.a, f.writer, f);
+          expect((await rows(f.a)).sort((a, b) => a.key.localeCompare(b.key))).toEqual([
+            { key: "create", state: "applied", refusal: null },
+            state === "lost provider edit reply with newer version"
+              ? { key: "edit", state: "refused", refusal: "version_stale" }
+              : { key: "edit", state: "applied", refusal: null },
+            { key: "remove", state: keep ? "refused" : "applied",
+              refusal: state === "lost provider edit reply with newer version" ? "earlier_refused" : keep ? "version_stale" : null },
+          ]);
+          expect(f.writes.filter(({ method, status }) => method === "DELETE" && status < 300))
+            .toHaveLength(keep ? 0 : 1);
+          const current = await f.read();
+          const title = otherDevice || state === "lost provider edit reply with newer version" ? "Offline plan, edited" : "Changed elsewhere";
+          expect(current.map(({ event }) => event.summary)).toEqual(keep ? [title] : []);
+          if (state === "lost provider edit reply with newer version")
+            expect(current[0]?.event.description).toBe("Notes added elsewhere");
+          if (lost && !keep) expect(f.writes.filter(({ method }) => method === "PATCH")).toHaveLength(1);
+        } finally {
+          online.suspend();
         }
       } finally {
         vi.unstubAllGlobals();

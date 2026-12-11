@@ -375,11 +375,17 @@ export class CalendarActKeys {
   private readonly last = new Map<string, string>();
 
   /** The act as it is pressed: `after` set where this session acted on the event before. */
-  stamp(act: CalendarEventAct, key: string): CalendarEventAct {
+  stamp(
+    act: CalendarEventAct,
+    key: string,
+    options: { readonly remember?: boolean; readonly localPredecessor?: () => string | undefined } = {},
+  ): CalendarEventAct {
     if (act.kind === "calendar_event_delete" && act.hide) return act;
+    const localDraft = "base" in act && act.base === NOT_YET;
+    if (options.remember === false && !localDraft) return act;
     const eventId = act.eventId;
-    const prior = this.last.get(eventId);
-    this.last.set(eventId, key);
+    const prior = this.last.get(eventId) ?? (localDraft ? options.localPredecessor?.() : undefined);
+    if (options.remember !== false) this.last.set(eventId, key);
     // Each RSVP uses the event or occurrence the person reviewed, including both versions for an exception.
     if (act.kind === "calendar_event_create" || act.kind === "calendar_event_answer" || prior === undefined) return act;
     // A move by copying uses the inspected source version and audience.

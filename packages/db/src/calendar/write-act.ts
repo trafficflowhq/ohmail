@@ -93,6 +93,9 @@ export interface CalendarWritePayload {
   readonly v: typeof CALENDAR_WRITE_PAYLOAD_VERSION;
   readonly act: CalendarEventAct;
   readonly after: string | null;
+  readonly draftSession?: string;
+  readonly draftEditVersion?: string;
+  readonly followDelete?: true;
   readonly part: { readonly of: string; readonly n: 1 | 2; readonly from?: CalendarWriteContinuation } | null;
   /** A cancellation may already have landed before its explicit retry reset the attempt counter. */
   readonly cancellationAttempted?: true;
@@ -705,9 +708,17 @@ function answerDispatchOf(value: unknown, act: CalendarEventAct): CalendarAnswer
 }
 
 export function parseWritePayload(v: unknown): CalendarWritePayload | null {
-  if (!isObject(v) || !closed(v, ["v", "act", "after", "part"], ["cancellationAttempted", "acceptedAnswerId", "answerDispatch", "answerSyncChecks", "answerTarget", "dismissedReply", "exception", "resendsReply", "seriesCancellation", "transfer"]) || v.v !== CALENDAR_WRITE_PAYLOAD_VERSION) return null;
+  if (!isObject(v) || !closed(v, ["v", "act", "after", "part"], ["cancellationAttempted", "acceptedAnswerId", "answerDispatch", "answerSyncChecks", "answerTarget", "dismissedReply", "draftEditVersion", "draftSession", "exception", "followDelete", "resendsReply", "seriesCancellation", "transfer"]) || v.v !== CALENDAR_WRITE_PAYLOAD_VERSION) return null;
   const act = parseCalendarAct(v.act);
   if (act === null) return null;
+  const session = v.draftSession;
+  if (session !== undefined && (typeof session !== "string" || !/^[a-f0-9]{64}$/.test(session) ||
+    (act.kind !== "calendar_event_create" && act.kind !== "calendar_event_update"))) return null;
+  const editVersion = v.draftEditVersion;
+  if (editVersion !== undefined && (session === undefined || act.kind !== "calendar_event_update" ||
+    typeof editVersion !== "string" || !editVersion || editVersion.length > 2048)) return null;
+  if (Object.hasOwn(v, "followDelete") && (v.followDelete !== true || act.kind !== "calendar_event_delete" ||
+    act.scope.kind !== "record" || act.localOnly || act.audience?.guests.length)) return null;
   if (Object.hasOwn(v, "cancellationAttempted") && (v.cancellationAttempted !== true || act.kind !== "calendar_event_delete")) return null;
   const acceptedAnswerId = v.acceptedAnswerId;
   if (Object.hasOwn(v, "acceptedAnswerId") &&
@@ -750,6 +761,9 @@ export function parseWritePayload(v: unknown): CalendarWritePayload | null {
     (act.scope.kind !== "record" && (act.scope.at !== exception.occurrence || exception.masterReceipt !== undefined))
   )) return null;
   return { v: CALENDAR_WRITE_PAYLOAD_VERSION, act, after: v.after, part, ...(exception && { exception }),
+    ...(session !== undefined && { draftSession: session }),
+    ...(editVersion !== undefined && { draftEditVersion: editVersion }),
+    ...(v.followDelete === true && { followDelete: true }),
     ...(v.cancellationAttempted === true && { cancellationAttempted: true }),
     ...(typeof acceptedAnswerId === "string" && { acceptedAnswerId }), ...(answerDispatch && { answerDispatch }),
     ...(v.answerSyncChecks === 1 && { answerSyncChecks: 1 }),

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import address from "../messages/address.de.json";
 import drafts from "../messages/drafts.de.json";
 import event from "../messages/event.de.json";
+import eventEn from "../messages/event.en.json";
 import frameDe from "../messages/frame.de.json";
 import frameEn from "../messages/frame.en.json";
 import ohbox from "../messages/ohbox.de.json";
@@ -16,6 +17,11 @@ import writeEn from "../messages/write.en.json";
 describe("words used in the app", () => {
   it("asks for a lost draft attachment in the informal voice", () => {
     expect(drafts.drafts.filesNotKeptNote).toContain("one {Die Datei wurde");
+  });
+
+  it("confirms an event deletion in a complete sentence in both languages", () => {
+    expect(eventEn.event.taken.delete).toBe("The event was deleted.");
+    expect(event.event.taken.delete).toBe("Der Termin wurde gelöscht.");
   });
 
   it("addresses the reader informally and names whose mail is loading", () => {

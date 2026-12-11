@@ -51,6 +51,7 @@ export interface ClaimedWrite {
   readonly toCalendarId: string | null;
   /** The press fingerprint and optional series end retained after settlement. */
   readonly kept: Readonly<Record<string, string>>;
+  readonly draftSession?: string;
   /** A provider observation can close a pending reply or an unchanged unconfirmed receipt. */
   readonly observedReply?: { readonly state: "pending" | "refused"; readonly revision: string };
 }
@@ -326,7 +327,8 @@ async function archiveOutlookReplies(tx: Tx, accountId: string, w: ClaimedWrite)
  * own request made it so (`written`: its 2xx, and at CalDAV its own tag) do the writes that waited
  * on the old version take the new one: a write found done answers a copy that may be someone
  * else's newer one, and what waited behind it keeps its version and is refused for it. A
- * cancellation always keeps the version whose audience it was confirmed against.
+ * cancellation keeps the version whose audience it was confirmed against. A guest-free deletion
+ * can follow its session's confirmed write and checks the new copy again before sending.
  */
 export async function settleApplied(
   ctx: SettleContext,
@@ -375,6 +377,7 @@ export async function settleApplied(
     unkept += plan.unkept;
   }
   const version = versionIn(items, named);
+  const draftSession = written && version !== null ? w.draftSession : undefined;
   const close = async (tx: Tx, changes: CalendarChange[]): Promise<void> => {
     if (answerChanged) {
       await refuseInTx(tx, ctx.key.accountId, w, "answer_changed", changes);
@@ -382,7 +385,13 @@ export async function settleApplied(
     }
     const closed = await tx
       .update(calWrites)
-      .set({ state: "applied", refusal: null, payload: w.kept, nextAttemptAt: null, updatedAt: sql`now()` })
+      .set({
+        state: "applied",
+        refusal: null,
+        nextAttemptAt: null,
+        updatedAt: sql`now()`,
+        payload: draftSession ? { ...w.kept, draftSession, draftVersion: version } : w.kept,
+      })
       .where(claimed(w, ctx.key.accountId))
       .returning({ id: calWrites.id });
     if (w.observedReply && closed.length === 0) throw new ReplyChanged();
@@ -403,6 +412,22 @@ export async function settleApplied(
             sql`(${calWrites.payload}->'act'->>'personalSeries') is null`,
             ...(w.series ? [sql`(${calWrites.payload}->'act'->'audience') is null`] : []),
             sql`${calWrites.baseVersionTag} is not distinct from ${w.provisional ? null : w.baseVersionTag}`,
+          ),
+        );
+    }
+    if (draftSession) {
+      await tx
+        .update(calWrites)
+        .set({ baseVersionTag: version })
+        .where(
+          and(
+            eq(calWrites.accountId, ctx.key.accountId),
+            eq(calWrites.calendarId, w.calendarId),
+            eq(calWrites.eventId, w.eventId),
+            eq(calWrites.state, "pending"),
+            eq(calWrites.op, "delete"),
+            sql`${calWrites.payload}->'followDelete' = 'true'::jsonb`,
+            sql`${calWrites.payload}->>'after' = ${w.id}`,
           ),
         );
     }
