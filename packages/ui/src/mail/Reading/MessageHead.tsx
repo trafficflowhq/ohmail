@@ -1,5 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { Avatar, Button, mailContextTrigger, type Point } from "../../base/index.js";
+import { Avatar, Button, cssRect, mailContextTrigger, type Point } from "../../base/index.js";
 import { Icon } from "../../icons/Icon.js";
 import { HeadStamp } from "./MessageHeadStamp.js";
 import { MessageHeadPerson, type HeadPerson } from "./MessageHeadPerson.js";
@@ -371,9 +371,9 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
 
 function recipientDisclosuresOverflow(row: HTMLElement): boolean {
   if (row.closest("[data-preview], [data-stream-window]")) return false;
-  const edge = row.getBoundingClientRect().right;
+  const edge = cssRect(row).right;
   return [...row.querySelectorAll<HTMLButtonElement>("button[data-details]")].some(
-    (button) => button.getBoundingClientRect().right > edge + 1,
+    (button) => cssRect(button).right > edge + 1,
   );
 }
 

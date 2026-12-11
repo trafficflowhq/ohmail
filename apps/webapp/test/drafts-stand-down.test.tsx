@@ -2,6 +2,8 @@
 import type { EngineDraft } from "@ohmail/wire";
 import { screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import en from "../messages/en.json";
+import de from "../messages/de.json";
 import { mountShell, stubDom, unmountAll } from "./_draft-shell.js";
 
 /**
@@ -114,13 +116,25 @@ describe("a scheduled send a handover ended", () => {
   });
 
   it("explains a known handover in German and keeps other failure details", async () => {
+    const handovers = [
+      ["standDownSendCloud", "Invoice for the paper order"],
+      ["standDownSendLocal", "Handover to another machine"],
+      ["standDownSendMobile", "Handover to a phone"],
+      ["standDownSendUnknown", "Handover to another organizer"],
+    ] as const;
+    // The database census verifies every English catalogue entry against the stored sentence.
+    const rows = handovers.map(([key, subject]) => draft({ id: key, subject, sendError: en.drafts[key] }));
     const otherReason = "The server returned a temporary failure.";
     const shell = await mountShell("#/drafts", [], [
-      draft({ sendError: SENTENCE }),
+      ...rows,
       draft({ id: "other", subject: "A separate message", sendError: otherReason }),
     ]);
     await shell.setLocale("de");
-    await screen.findByRole("option", { name: /Invoice for the paper order/ });
+    for (const [key, subject] of handovers) {
+      const row = await screen.findByRole("option", { name: new RegExp(subject) });
+      expect(row.textContent, subject).toContain(de.drafts[key]);
+      expect(row.textContent, subject).not.toContain(en.drafts[key]);
+    }
     const text = shell.el.textContent ?? "";
     expect(text).toContain(
       "Diese Nachricht wurde zur geplanten Zeit nicht gesendet: ohmail Cloud hat die Organisation "

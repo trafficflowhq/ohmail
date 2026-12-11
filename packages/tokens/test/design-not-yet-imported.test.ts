@@ -31,14 +31,7 @@ const MAY_IMPORT: Record<string, "type" | "value"> = {
   "apps/mobile/src/theme/mail.tsx": "value", // Supplies the native mail palette and avatar colors.
   "apps/mobile/src/theme/onboarding.ts": "value", // Supplies the native setup palette and touch typography.
   "apps/mobile/src/theme/type.ts": "value", // Builds the Paper face's native typography from the design values.
-  // The phone redesign uses the shared palette and dimensions in its native views.
-  "apps/mobile/src/ui/MailListMenu.tsx": "value",
-  "apps/mobile/src/ui/MailPlacesDrawer.tsx": "value",
-  "apps/mobile/src/ui/MoreNav.tsx": "value",
-  "apps/mobile/src/ui/SettingsLookPreview.tsx": "value",
-  "apps/mobile/src/ui/StreamMailFacts.tsx": "value",
-  "apps/mobile/src/ui/glass/GlassSidebar.tsx": "value",
-  "apps/mobile/src/ui/glass/fold.ts": "value",
+  "apps/mobile/src/shell/page-ground.ts": "value", // Supplies the phone shell background.
   "apps/mobile/src/ui/sheet-bounds.ts": "value",
   // The startup skeleton uses the shared tones while the mail view loads.
   "apps/mobile/src/ui/Skeleton.tsx": "value",

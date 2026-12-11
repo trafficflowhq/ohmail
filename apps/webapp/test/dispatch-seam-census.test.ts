@@ -42,8 +42,8 @@ const BARE_DISPATCH = /\bvoid\s+engine\s*\.\s*mutate\s*\(/g;
  * a success sentence over a verdict it discarded, which is the property the seam defends.
  */
 const REMAINDER: ReadonlyArray<readonly [string, number, string]> = [
-  ["app-logic/screener/screener-state.ts", 5,
-   "four watched decisions, including Not spam into a pile, and the seen-only follow-up for mail already filed"],
+  ["app-logic/screener/screener-state.ts", 2,
+   "the watched decision at the gate and the seen-only follow-up for mail already filed"],
   ["app-logic/writing/mail-send.ts", 1,
    "a settled reply's one after-effect — clearing the answered message's Answer Later. Nothing is "
    + "claimed about it: the sentence the person reads is the send's own"],
@@ -79,6 +79,28 @@ const REPORTED = [
       /const press = over \? outrankCoveringDomains\(over, m\) : m/,
       /const r = await engine\.mutate\(\s*press\.kind === "rule_create"\s*\?\s*\{\s+\.\.\.press,\s+screenerMessageId: id,[\s\S]*?\}\s*:\s*press,?\s*\)/,
       /if \(r\.status === "rolled_back"/,
+    ],
+  },
+  {
+    file: "screener/screener-state.ts", declaration: "allowScreened",
+    steps: [
+      /release\(sender, dest, "screened"\)/,
+      /decide\(sender, dest, \{ read: false, scope: "sender" \}\)/,
+    ],
+  },
+  {
+    file: "screener/screener-state.ts", declaration: "notSpamToOhbox",
+    steps: [
+      /repin\(releaseSaid\(tally, row\.sender, "spam"\)\)/,
+      /decide\(row\.sender, "ohbox", \{ read: false, scope: "sender" \}\)/,
+    ],
+  },
+  {
+    file: "screener/screener-state.ts", declaration: "notSpamToPlace",
+    steps: [
+      /notSpamToOhbox\(row\)/,
+      /release\(row\.sender, dest, "spam"\)/,
+      /decide\(row\.sender, dest, \{ read: false, scope: "sender" \}\)/,
     ],
   },
   {
@@ -195,9 +217,9 @@ describe("the shell's dispatch seam", () => {
       const code = read(row.file, row.declaration);
       for (const step of row.steps) expect(code, row.declaration).toMatch(step);
     }
-    const notSpamToPlace = read("screener/screener-state.ts", "notSpamToPlace");
-    expect(notSpamToPlace).toMatch(/if \(res\.status === "rolled_back"\) refuseRelease\(row\.sender, "spam"\)/);
-    expect(notSpamToPlace).toMatch(/\(\) => refuseRelease\(row\.sender, "spam"\)/);
+    const decision = read("screener/screener-state.ts", "dispatchDecision");
+    expect(decision).toMatch(/if \(res\.status === "rolled_back"\) \{\s*refuse\(d, res\.error\)/);
+    expect(decision).toMatch(/\(\) => \{\s*done\(\);\s*forgetDecision\?\.\(\);\s*refuse\(d\)/);
     const folderNotice = read("../../app/src/folder/FolderRailPrompts.tsx", "folderRowCommands");
     expect(folderNotice).toContain("writable.run(folderCommands.dismiss(folder.id), folder)");
     const answer = read("writing/shell-compose.ts", "answerHeldDraft");

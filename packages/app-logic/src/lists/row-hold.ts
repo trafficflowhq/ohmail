@@ -1,0 +1,88 @@
+import { useCallback, useEffect, useRef, type MouseEvent, type PointerEvent } from "react";
+import { DRAG_SLOP_PX } from "./drag-slop.js";
+
+const LONG_PRESS_MS = 450;
+
+/** A touch hold cancels when the finger scrolls and swallows the click after it fires. */
+export function useRowHold(
+  holdAt: (event: PointerEvent<HTMLElement>) => (() => void) | undefined,
+  fireOnRelease = false,
+) {
+  const holdRef = useRef<{
+    pointer: number;
+    x: number;
+    y: number;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
+  const heldRef = useRef(false);
+  const releaseAction = useRef<(() => void) | null>(null);
+  const cancelHold = useCallback(() => {
+    if (holdRef.current) clearTimeout(holdRef.current.timer);
+    holdRef.current = null;
+  }, []);
+  const fireReleased = () => {
+    const action = releaseAction.current;
+    releaseAction.current = null;
+    action?.();
+  };
+  useEffect(
+    () => () => {
+      cancelHold();
+      releaseAction.current = null;
+    },
+    [cancelHold],
+  );
+
+  return {
+    onPointerDownCapture: (e: PointerEvent<HTMLElement>) => {
+      cancelHold();
+      // A fresh tap keeps its click even if the browser skipped the hold's click.
+      heldRef.current = false;
+      releaseAction.current = null;
+      if (e.pointerType !== "touch") return;
+      if (e.defaultPrevented || e.isPrimary === false) return;
+      const fire = holdAt(e);
+      if (!fire) return;
+      holdRef.current = {
+        pointer: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        timer: setTimeout(() => {
+          holdRef.current = null;
+          heldRef.current = true;
+          if (fireOnRelease) releaseAction.current = fire;
+          else fire();
+        }, LONG_PRESS_MS),
+      };
+    },
+    onPointerMoveCapture: (e: PointerEvent<HTMLElement>) => {
+      const h = holdRef.current;
+      if (h && h.pointer === e.pointerId && Math.hypot(e.clientX - h.x, e.clientY - h.y) >= DRAG_SLOP_PX) {
+        cancelHold();
+      }
+    },
+    onClickCapture: (e: MouseEvent<HTMLElement>) => {
+      if (!heldRef.current) return;
+      heldRef.current = false;
+      e.preventDefault();
+      e.stopPropagation();
+      fireReleased();
+    },
+    onPointerUpCapture: () => {
+      cancelHold();
+      const action = releaseAction.current;
+      // Keep the menu's veil off the release click. Some browsers omit that click altogether.
+      if (action)
+        requestAnimationFrame(() => {
+          if (releaseAction.current === action) fireReleased();
+        });
+    },
+    onPointerCancelCapture: () => {
+      cancelHold();
+      releaseAction.current = null;
+    },
+    onContextMenuCapture: (e: MouseEvent<HTMLElement>) => {
+      if (holdRef.current || heldRef.current) e.preventDefault();
+    },
+  };
+}
