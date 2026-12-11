@@ -8,7 +8,9 @@ import {
   screenerPlace,
   segmentOf,
   useScreener,
+  useScreenerBeside,
   type HeldInvitationProps,
+  type HeldParts,
   type ScreenerBeside,
 } from "../../src/screener/index.js";
 import { BESIDE, inWords, modelOf, mountPlace, type Asked } from "./screener-world.js";
@@ -112,6 +114,32 @@ describe("the place an invitation held in the Screener stands in", () => {
       ),
     );
     expect(screen.queryByText(/invitation of/)).toBeNull();
+  });
+});
+
+describe("the parts a held letter is drawn with", () => {
+  it("move without drawing again what reads the Screener beside them", () => {
+    /* The open letter's file and picture doors move as they fetch: a new parts object, each time. */
+    const parts = (): HeldParts => ({ body: () => null, files: "none", pictures: "none", look: "none" });
+    let drawn = 0;
+    function Reads() {
+      useScreenerBeside();
+      drawn += 1;
+      return null;
+    }
+    const reads = <Reads />;
+    const model = modelOf(asked);
+    const tree = (letters: HeldParts) =>
+      inWords(
+        <ScreenerAbove model={model} beside={{ ...BESIDE, letters }}>
+          {reads}
+        </ScreenerAbove>,
+      );
+    const view = render(tree(parts()));
+    const first = drawn;
+    view.rerender(tree(parts()));
+    view.rerender(tree(parts()));
+    expect(drawn - first).toBe(0);
   });
 });
 

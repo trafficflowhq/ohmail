@@ -20,7 +20,7 @@ import { NONE } from "../../host/index.js";
 import { LetterFiles } from "../../reader/files/Files.js";
 import type { LetterControl, LetterNotice } from "../../reader/index.js";
 import { useText } from "../../text/index.js";
-import { useScreenerBeside, type ScreenerSegment } from "../contract.js";
+import { useHeldLetters, useScreenerBeside, type ScreenerSegment } from "../contract.js";
 import type { HeldParts } from "../ports.js";
 import { HeldInvitation } from "./HeldInvitation.js";
 import { HeldUnsubscribe } from "./HeldUnsubscribe.js";
@@ -63,7 +63,7 @@ interface HeldLetterProps {
 }
 
 export function HeldLetter(props: HeldLetterProps) {
-  const { letters } = useScreenerBeside();
+  const letters = useHeldLetters();
   if (props.showBody === false) {
     const { letter, from, onPerson, position } = props;
     return (

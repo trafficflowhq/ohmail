@@ -33,6 +33,7 @@ import { ruleMatchKey, sharedProviderAllowRefusal } from "@trafficflow/core/rule
 import { resurfacedFolds } from "@trafficflow/core/conversation-fold";
 import { isHeldFolder } from "@trafficflow/core/destinations";
 import type { EntityReader } from "./store.js";
+import { derivedStamp, keptPerHeld, type KeptPerHeld } from "./derived-stamp.js";
 /* The address fold and the own-address predicate, from the leaf that owns both — never
    re-spelled here. A LEAF and not `consent-cutline.ts`: the partition imports this module, so
    taking the predicate from it would close an import cycle. */
@@ -699,7 +700,8 @@ export function parkedMessageIds(reader: EntityReader): Set<string> {
   return parked;
 }
 
-const ohboxCache = new WeakMap<EntityReader, { v: number; openHeld: string | null; view: OhboxView }>();
+const ohboxCache: KeptPerHeld<OhboxView> = new WeakMap();
+
 
 /**
  * A mail is in exactly one pile — these three groups plus the three bottom piles are the six.
@@ -712,13 +714,14 @@ const ohboxCache = new WeakMap<EntityReader, { v: number; openHeld: string | nul
  * (every other read keeps arrival). A conversation stands in ONE group.
  */
 export function ohboxView(reader: EntityReader, openHeld: string | null = null): OhboxView {
-  // Memoized on the reader's version like its siblings (`resurfacedThreads`, `screenerSegments`,
-  // `threadSizeIndex`): every uncached call re-filters the whole mirror — measured 2.0 ms at
-  // 10 k rows on an UNCHANGED version — and AppShell's `useMemo` shields only the shell, so any
-  // second caller paid it per render. Same version ⇒ the identical object.
-  const v = reader.version();
-  const hit = ohboxCache.get(reader);
-  if (hit && hit.v === v && hit.openHeld === openHeld) return hit.view;
+  // Memoized on the reader's derived stamp like `resurfacedThreads` and `ohboxRows`: every uncached
+  // call re-filters the whole mirror — measured 2.0 ms at 10 k rows on an UNCHANGED version — and
+  // AppShell's `useMemo` shields only the shell, so any second caller paid it per render. Same
+  // stamp and held row ⇒ the identical object; a letter's text arriving keeps it.
+  return keptPerHeld(ohboxCache, reader, derivedStamp(reader), openHeld, () => deriveOhboxView(reader, openHeld));
+}
+
+function deriveOhboxView(reader: EntityReader, openHeld: string | null): OhboxView {
   // The shared date-desc order (`messagesByDateDesc`): a filter of it is newest-first by
   // construction, so the groups below carry no sorts of their own any more.
   const all = messagesByDateDesc(reader);
@@ -799,7 +802,6 @@ export function ohboxView(reader: EntityReader, openHeld: string | null = null):
     newForYou: members.filter(inNew),
     previouslySeen: placeEarlier(members.filter((m) => !inNew(m)), reader),
   };
-  ohboxCache.set(reader, { v, openHeld, view });
   return view;
 }
 
@@ -1050,7 +1052,7 @@ const rowsCache = new WeakMap<EntityReader, { v: number; rows: ResurfacedThreadR
  * because both this list and {@link ohboxView}'s hold-out read it.
  */
 export function resurfacedThreads(reader: EntityReader): ResurfacedThreadRow[] {
-  const v = reader.version();
+  const v = derivedStamp(reader);
   const hit = rowsCache.get(reader);
   if (hit && hit.v === v) return hit.rows;
 
