@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Frame } from "../../src/frame/Frame.js";
 import { MailGround, mailPlaces } from "../../src/mail/index.js";
@@ -31,7 +31,7 @@ it("opens and dismisses a sender's contact card without opening or reading the l
   expect(mail.mutations).toEqual([]);
 });
 
-it("copies the sender's stored address from a folded card and leaves the letter closed", () => {
+it("copies the sender's stored address from a folded card and leaves the letter closed", async () => {
   const letter = issue("first", 12, { body: undefined });
   const mail = fakeMail([letter]);
   const copy = vi.fn(async () => true);
@@ -71,7 +71,7 @@ it("copies the sender's stored address from a folded card and leaves the letter 
   fireEvent.click(copyButton);
   expect(copy).toHaveBeenCalledTimes(1);
   expect(copy).toHaveBeenCalledWith(letter.from.address);
-  expect(screen.queryByRole("dialog", { name: "Options for The Weekly" })).toBeNull();
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Options for The Weekly" })).toBeNull());
   expect(address.read()).toBe("#/reads");
   expect(mail.bodyAsks).toEqual([]);
   expect(mail.mutations).toEqual([]);

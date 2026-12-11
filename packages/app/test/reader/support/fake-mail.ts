@@ -161,6 +161,7 @@ export function fakeMail(
     receivedMessages: () => 0,
     drainsCompleted: () => 0,
     freshness: () => COPY_AGE_UNKNOWN,
+    copyCatchingUp: () => false,
     sentFolderAsks: () => 0,
     /* And what the Screener's model, which the ground stands, reads at rest: no change the server refused, a queue
        this device cannot page, and its asks at the mount, answered with nothing. */

@@ -1,11 +1,7 @@
 /** @vitest-environment jsdom */
 /**
- * THE REVIEW OFFERED AGAIN IS A NOTICE, NEVER A TAKEOVER (owner, 1 Dec 2026, on 2.0.16: "I am now presented with this
- * screen and have no option to leave it"). Sent mail that arrived after the review's answer brings it back for the
- * people that mail revealed; it used to take the whole app, its answers under hundreds of rows. Now it stands in the
- * frame's one notice slot, "N people you wrote to", with Review and Not now at once, the app whole and live under it.
- * Review opens the list with its answers at the top, above the list; Escape there is Not now, and Not now is kept:
- * a reload does not bring the notice back.
+ * After the first review, newly imported Sent mail is handled silently. Settings can reopen the review.
+ * The list puts the choices above the candidates, and either Escape or Not now closes it without confirming.
  */
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,7 +56,7 @@ const MAILBOX: MailboxFacts = {
   organizeConsentedAt: "2026-11-02T00:00:00.000Z",
   initialImportCompletedAt: "2026-11-20T00:00:00.000Z",
 };
-/** The consent row answered once, before the mailbox's sent mail finished importing: the review is owed AGAIN. */
+/** The review was answered before the mailbox's sent mail finished importing. */
 const OWED = {
   seedConfirmedAt: "2026-11-10T00:00:00.000Z",
   dormancyDays: 60,
@@ -83,24 +79,19 @@ const STAGES = mailStages({ firstRun: { factor: NONE, pair: NONE, aiProvider: NO
 
 /** The review's wire, each read held until the case answers it. */
 function heldReads() {
-  const pending: Array<{ answer: (v: unknown) => void; refuse: (e: unknown) => void }> = [];
-  const read = vi.fn(() => new Promise<unknown>((answer, refuse) => pending.push({ answer, refuse })));
+  const pending: Array<(value: unknown) => void> = [];
+  const read = vi.fn(() => new Promise<unknown>((answer) => pending.push(answer)));
   const wire = { read, confirm: vi.fn(async () => ({})) } as unknown as SeedReviewWire;
-  const last = () => pending[pending.length - 1]!;
   return {
     wire,
     read,
     answer: async (v: unknown) => {
-      await act(async () => last().answer(v));
-      await answered();
-    },
-    refuse: async () => {
-      await act(async () => last().refuse(Object.assign(new Error("down"), { status: 0 })));
+      expect(pending).toHaveLength(1);
+      await act(async () => pending.shift()!(v));
       await answered();
     },
   };
 }
-const NOBODY = { candidates: [], excluded: [], scannedMessages: 4, truncated: false };
 const SOMEONE = {
   candidates: [
     { address: "ben@lichtgrat.example", name: "Ben Arnold", messages: 3, fresh: true },
@@ -158,34 +149,34 @@ afterEach(() => {
 /** The notice in the frame's one slot, by what it says. */
 const notice = () =>
   screen.queryAllByRole("status").find((n) => n.textContent?.includes("2 people you wrote to")) ?? null;
-const buttonsNamed = (name: string) => screen.queryAllByRole("button", { name });
+async function reopenReview(seed: ReturnType<typeof heldReads>) {
+  expect(seed.read).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Review them" }));
+  await answered();
+  await seed.answer(SOMEONE);
+}
 
-describe("the review offered again after its answer", () => {
-  it("is a notice with Review and Not now, never a stage, and the box being typed into stays live", async () => {
+describe("the review after it was answered", () => {
+  it("imports more Sent mail quietly and leaves the box being typed into live", async () => {
     const seed = heldReads();
     mount(seed.wire);
-    await answered();
-    await seed.answer(SOMEONE);
     subject().focus();
     fireEvent.change(subject(), { target: { value: "Plans for Friday" } });
+    await answered();
     expect(stage()).toBeNull();
     expect(boxIsLive()).toBe(true);
     expect(document.activeElement).toBe(subject());
-    expect(notice()).not.toBeNull();
-    expect(notice()?.textContent).toContain(
-      "Their mail can go straight to your Ohbox instead of the Screener.",
-    );
-    expect(buttonsNamed("Review")).toHaveLength(1);
-    expect(buttonsNamed("Not now")).toHaveLength(1);
+    expect(subject()).toHaveProperty("value", "Plans for Friday");
+    expect(seed.read).not.toHaveBeenCalled();
+    expect(notice()).toBeNull();
+    expect(screen.queryByRole("button", { name: "Not now" })).toBeNull();
   });
 
   it("Review opens the list, its answers standing before the list, saying what letting in means", async () => {
     const seed = heldReads();
     mount(seed.wire);
     await answered();
-    await seed.answer(SOMEONE);
-    fireEvent.click(screen.getByRole("button", { name: "Review" }));
-    await answered();
+    await reopenReview(seed);
     expect(stage()).not.toBeNull();
     const letIn = screen.getByRole("button", { name: "Let 2 into Ohbox" });
     const later = screen.getByRole("button", { name: "Not now" });
@@ -214,9 +205,7 @@ describe("the review offered again after its answer", () => {
     const seed = heldReads();
     mount(seed.wire);
     await answered();
-    await seed.answer(SOMEONE);
-    fireEvent.click(screen.getByRole("button", { name: "Review" }));
-    await answered();
+    await reopenReview(seed);
     fireEvent.keyDown(screen.getByRole("button", { name: "Let 2 into Ohbox" }), { key: "Escape" });
     await answered();
     expect(stage()).toBeNull();
@@ -230,19 +219,24 @@ describe("the review offered again after its answer", () => {
     expect(screen.getByText("nothing is owed")).toBeTruthy();
   });
 
-  it("Not now on the notice keeps it for later: gone now and after a reload", async () => {
+  it("Not now leaves the people undecided and the review available from Settings", async () => {
     const seed = heldReads();
     mount(seed.wire);
     await answered();
-    await seed.answer(SOMEONE);
+    await reopenReview(seed);
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     await answered();
     expect(notice()).toBeNull();
     expect(stage()).toBeNull();
+    expect(seed.wire.confirm).not.toHaveBeenCalled();
     cleanup();
     mount(seed.wire);
     await answered();
     expect(notice()).toBeNull();
     expect(stage()).toBeNull();
+    expect(seed.read).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Review them" }));
+    await answered();
+    expect(seed.read).toHaveBeenCalledTimes(2);
   });
 });

@@ -2301,8 +2301,6 @@ export const DE: Deck = {
   laterGroup: "Später, Parken, Wieder auftauchen",
   closeRouteGroup: screenerLabels.screening.closeGroup,
   senderGoesTo: (sender: string) => screenerLabels.screening.goesTo.replace("{sender}", () => sender),
-  senderRouteReport: (sender: string, place: string) =>
-    screenerLabels.screening.routeReport.replace("{place}", () => place).replace("{sender}", () => sender),
   unsavedSendAlreadyWent: "Diese Nachricht wurde bereits gesendet. Sie wurde nicht nochmal gesendet.",
   unsavedRetry: "Erneut versuchen",
   unsavedDiscard: "Verwerfen",

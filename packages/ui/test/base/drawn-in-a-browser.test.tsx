@@ -2510,7 +2510,7 @@ describe("a rule, said as its sentence", () => {
         );
         expect(seen.order, device).toBe(true);
         expect(seen.beside, device).toBe(device === "phone" ? "Giulia Ferrari" : null);
-        expect(seen.ends, device).toBeLessThan(0);
+        expect(seen.ends, device).toBeCloseTo(0, 0);
         expect(seen.tall, device).toBeGreaterThanOrEqual(seen.xl - 0.5);
         expect(seen.lines, device).toEqual(device === "phone" ? [true, true] : [seen.lines[0], true]);
         expect(seen.sideways, `${device} ${JSON.stringify(seen.widest)}`).toBe(0);
@@ -2712,9 +2712,9 @@ describe("a tag's line", () => {
         expect(Math.abs(seen.middle[0]!) + Math.abs(seen.middle[1]!), at).toBeLessThanOrEqual(1);
         expect(seen.middle[2], at).toBeCloseTo(12 * zoom, 0);
         expect(seen.pulled, at).toBeCloseTo(seen.s2, 0);
-        /* The two words one group: drawn a step closer than two buttons stand, the last at the line's edge past its padding. */
+        /* The two words stand a step closer than separate buttons, with the last aligned to the line's edge. */
         expect(seen.together, at).toBeCloseTo(-seen.s2, 0);
-        expect(seen.edge, at).toBeLessThan(0);
+        expect(seen.edge, at).toBeCloseTo(0, 0);
         /* On a desktop the count and the words beside the name; under a finger under it, the count set in by the colour. */
         if (device === "desktop") expect(seen.beside, at).toEqual([true, true]);
         else {

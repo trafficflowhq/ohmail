@@ -348,7 +348,12 @@ describe("what the page hands the frame", () => {
     const mail = ohmailMounted(bridge, paired);
     const calendar = ohcalMounted(bridge, paired);
     const frame = phoneFrameSupplies(mail, null, () => {}, windowWith(""));
-    expect(frame.places).toEqual({ ...calendar.places, ...mailPlaces(), settings: expect.any(Object) });
+    const shared = mailPlaces();
+    for (const place of ["history", "search"] as const) {
+      expect(shared[place]).toBeDefined();
+      expect(mail.places[place]).toBe(shared[place]);
+    }
+    expect(frame.places).toEqual({ ...calendar.places, ...shared, settings: expect.any(Object) });
     expect(frame.stages).toEqual({ firstRun: NONE });
     expect(frame.overs).toEqual({ palette: NONE, keys: NONE });
     expect(frame.above).toBe(MailGround);

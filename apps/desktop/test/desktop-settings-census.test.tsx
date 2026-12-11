@@ -654,6 +654,7 @@ afterEach(async () => {
   mountPoint = null;
   delete host.__TAURI_INTERNALS__;
   window.location.hash = "";
+  vi.unstubAllGlobals();
 });
 
 /**
@@ -831,6 +832,7 @@ describe("SET-C — the census names every pane on every door", () => {
 
 describe("SET-C — the desktop's two doors draw exactly what the census says", () => {
   it("the cloud door, on an install that was signed in at launch", async () => {
+    vi.stubGlobal("innerWidth", 1440);
     hostedProfileReplies = [
       encode(503, "{}"),
       encode(200, JSON.stringify({

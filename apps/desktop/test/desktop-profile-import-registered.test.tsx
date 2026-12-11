@@ -117,6 +117,12 @@ async function answer(door: RegisteredDoor, method: string, url: string): Promis
   if (url === "/auth/session" && door.status?.accountId) {
     return encode(200, { user: { accountId: door.status.accountId }, scope: "full" });
   }
+  if (door.alerts && url === "/mirror/freshness") {
+    return encode(200, { state: "current", asOf: CONNECTED, catchingUp: false });
+  }
+  if (door.alerts && /^\/screener(?:\?|$)/.test(url)) {
+    return encode(200, { items: [], total: 0, nextCursor: null });
+  }
   if (/^\/mailboxes(?:\?|$)/.test(url)) {
     return encode(200, { items: [{
       ...MB, status: "connected", lastSyncAt: CONNECTED, initialImportCompletedAt: CONNECTED,
@@ -343,14 +349,14 @@ it("schedules a mirrored calendar reminder from the native mail frame and withdr
   });
   expect(drawnCalendar).toMatchObject({ setup: { connect: expect.any(Function), ways: expect.any(Function) } });
   expect(drawnCalendar === NONE ? undefined : drawnCalendar.setup?.startOAuth).toBeUndefined();
-  expect(alerts.filter(({ alerts: entries }) => entries.length > 0)).toEqual([
+  await waitFor(() => expect(alerts.filter(({ alerts: entries }) => entries.length > 0)).toEqual([
     {
       scope: MB.id,
       alerts: [expect.objectContaining({
         eventId: reminder.id, atMs: Date.parse("2026-11-16T07:50:00Z"), label: { as: "event" },
       })],
     },
-  ]);
+  ]));
   expect(within(hostEl).queryByRole("button", { name: /^(calendar|ohcal)$/i })).toBeNull();
   await act(async () => { window.location.hash = "#/cal/week/2026-11-16/e/appointment"; });
   await waitFor(() => expect(window.location.hash).toBe("#/ohbox"));

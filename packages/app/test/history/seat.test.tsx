@@ -79,8 +79,11 @@ describe("History's own seat, over the mail ground", () => {
   it("a verb of the open letter's panel leaves through the frame's one seam", async () => {
     const { mail } = listSeat({ letters: THREE, first: "#/history/m/c" });
     await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Later, Park, Resurface" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Later" }));
+      fireEvent.click(
+        within(screen.getByRole("menu", { name: "Later" })).getByRole("menuitemradio", { name: /^Later/ }),
+      );
     });
     expect(sent(mail)).toContain("triage_set c reply_later");
   });
@@ -92,6 +95,9 @@ describe("History's own seat, over the mail ground", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     });
+    const confirm = within(screen.getByRole("dialog", { name: "Move to Trash" }));
+    expect(rows().map((r) => r.dataset.id)).toEqual(["c", "b", "a"]);
+    fireEvent.click(confirm.getByRole("button", { name: "Move" }));
     await waitFor(() => expect(rows().map((r) => r.dataset.id)).toEqual(["b", "a"]));
     /* Nothing is sent before the window closes. */
     expect(sent(mail).filter((s) => s.startsWith("delete"))).toEqual([]);
@@ -214,8 +220,11 @@ describe("a list place's verb acts on the letter pressed", () => {
   it("Later on one letter of a conversation the Ohbox draws as one row files that letter alone", async () => {
     const { mail } = listSeat({ letters: PAIR, more: ADMITTED, first: "#/history/m/x2" });
     await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Later, Park, Resurface" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Later" }));
+      fireEvent.click(
+        within(screen.getByRole("menu", { name: "Later" })).getByRole("menuitemradio", { name: /^Later/ }),
+      );
     });
     expect(sent(mail).filter((s) => s.startsWith("triage_set"))).toEqual(["triage_set x2 reply_later"]);
   });

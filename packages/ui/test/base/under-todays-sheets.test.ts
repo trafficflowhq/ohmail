@@ -96,8 +96,17 @@ async function readAt(html: string, look: Look): Promise<Read> {
   const tab = await browser!.newPage({ viewport: { width, height } });
   try {
     await tab.setContent(html, { waitUntil: "load" });
-    /* A part that rises as it opens is read where it comes to rest. */
-    await tab.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
+    /* Read entrances at rest and looping animations at the same point in every sheet order. */
+    await tab.evaluate(() => {
+      for (const animation of document.getAnimations()) {
+        if (Number.isFinite(animation.effect?.getComputedTiming().endTime)) {
+          animation.finish();
+        } else {
+          animation.pause();
+          animation.currentTime = 0;
+        }
+      }
+    });
     const styles = await tab.evaluate(() => {
       const keyOf = (el: Element) =>
         `${el.closest("[data-key]")?.getAttribute("data-key") ?? "?"} ${el.tagName.toLowerCase()}.${(el.getAttribute("class") ?? "").trim().replace(/\s+/g, ".")}`;
