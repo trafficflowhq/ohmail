@@ -3876,8 +3876,22 @@ export function useShellCompose({
     setWaitNote(null);
   });
   /**
+   * WORDS NO SAVE HOLDS, ON A LETTER NOT ON SCREEN. A refusal there would name a letter nobody can
+   * see, finish or put aside (Drafts lists no row for it), and every Write would be refused for good.
+   * So the letter gives way without loss: kept as a draft of its own, or let go when a door only
+   * addressed it. Where only this browser can hold it, it is brought on screen with the sentence.
+   * `true`: the door may put its letter in the composer.
+   */
+  const giveWayOffScreen = useStableCallback(async (): Promise<boolean> => {
+    if (await autosave.putAside()) return true;
+    go("compose");
+    toast(t("drafts.reopenBlockedUnsaved"));
+    return false;
+  });
+  /**
    * MAY A DOOR PUT ANOTHER LETTER WHERE THIS ONE IS? A waiting letter by Rule W, kept on screen with
-   * its sentence when refused; any other with words on screen once its own save holds them.
+   * its sentence when refused; any other with words on screen once its own save holds them. The
+   * refusal is only said over a letter on screen (`giveWayOffScreen`).
    */
   const mayReplace = useStableCallback((seeded: ComposeFields): boolean | Promise<boolean> => {
     if (sendCarriesThis) {
@@ -3890,6 +3904,7 @@ export function useShellCompose({
     if (!reopenWouldOverwrite(composeRef.current, seeded)) return true;
     return autosave.flush().then(() => {
       if (autosave.holdsOnScreen()) return true;
+      if (!composeVisible()) return giveWayOffScreen();
       toast(t("drafts.reopenBlockedUnsaved"));
       return false;
     });
@@ -4425,6 +4440,10 @@ export function useShellCompose({
           else if (readComposeRow(scope) === d.id) {
             composeSeeded.current = true;
             go("compose");
+          } else if (!composeVisible()) {
+            void giveWayOffScreen().then((kept) => {
+              if (kept && draftFrame.current === openedBy && stillCurrent?.() !== false) openKept();
+            });
           } else toast(t("drafts.reopenBlockedUnsaved"));
         });
         return;
