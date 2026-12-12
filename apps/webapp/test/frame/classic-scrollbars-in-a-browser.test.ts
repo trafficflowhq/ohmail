@@ -41,6 +41,7 @@ async function openMail(browser: Browser, width: number, face: string, css = ass
     reducedMotion: "reduce",
     colorScheme: face === "mono" ? "dark" : "light",
   });
+  page.setDefaultTimeout(5_000);
   await page.addInitScript(
     ({ face, chipKey }) => {
       localStorage.setItem("ohmail.face", face);
@@ -201,7 +202,7 @@ for (const { name, engine } of [
             const row = page.getByRole("option", { name: /Giulia Ferrari.*Glaze order/ });
             await row.locator(".oh-readsquares[data-long]").waitFor({ timeout: 4000 });
             await row.locator(".oh-row-mailbox").waitFor({ state: "attached", timeout: 4000 });
-            await row.getByText(/Glaze order/).click();
+            await row.locator(".oh-row-subject").click({ position: { x: 4, y: 4 } });
             await page.locator(".fr-reading .oh-sheet-scroll .oh-message").first().waitFor();
             const screenshotDir = process.env.OHMAIL_SCROLLBAR_CAPTURES;
             if (screenshotDir)
