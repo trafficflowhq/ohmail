@@ -31,6 +31,7 @@ const wf = yaml.load(readFileSync(WORKFLOW, "utf8")) as Workflow;
 const JOBS = ["macos", "macos-sign", "macos-signed-check", "windows", "linux", "linux-arm64", "linux-rpm-install", "linux-flatpak", "engine", "engine-ui-smoke"];
 /** The tag push as the expressions see it: `changes` is skipped there, so its answer is empty, and no pull request's door is read. */
 const atTag: IfContext = {
+  "inputs.desktop_test_sha": null,
   "github.event_name": "push", "github.ref": "refs/tags/v1.2.3", "github.repository": "trafficflowhq/ohmail",
   "needs.changes.outputs.desktop": "", "github.event.pull_request.head.repo.full_name": null, "github.head_ref": "",
   "github.event.pull_request.user.type": null, "github.event.pull_request.author_association": null,
@@ -51,8 +52,9 @@ describe("build.yml runs at the version tag", () => {
     expect(jobs).toEqual(expect.arrayContaining(JOBS));
     const at = runJobs(wf.jobs ?? {}, atTag);
     expect(at.changes, "the pull request's own job").toBe("skipped");
+    expect(at["linux-desktop-tests"]).toBe("skipped");
     const skipped = Object.entries(at)
-      .filter(([name, r]) => name !== "changes" && r !== "success")
+      .filter(([name, r]) => name !== "changes" && name !== "linux-desktop-tests" && r !== "success")
       .map(([name]) => `${name}: if: ${String(wf.jobs![name]!.if)}`);
     expect(skipped, "a job skipped at the tag is an installer the release cannot have").toEqual([]);
     const planted = runJobs({ ...wf.jobs, macos: { ...wf.jobs!.macos, if: "${{ github.event_name == 'pull_request' }}" } }, atTag);

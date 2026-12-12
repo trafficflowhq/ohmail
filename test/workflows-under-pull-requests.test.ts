@@ -36,8 +36,11 @@ export function concurrencyOf(text: string): { group: string | null; cancel: str
 /** build.yml's and android.yml's concurrency: a pull request's run and a push to a line's (main, or next, the
  * second line) are superseded by the next one; any other run is keyed by its commit and never cancelled. */
 export const CANCEL = "${{ github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'push' && github.ref == 'refs/heads/next' }}";
-export const groupOf = (prefix: string) =>
-  `${prefix}-\${{ github.ref }}-\${{ github.event_name == 'pull_request' && 'pr' || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.event_name == 'push' && github.ref == 'refs/heads/next' && 'next' || github.sha }}`;
+export const groupOf = (prefix: string) => {
+  const kind = prefix === "build" ? "${{ inputs.desktop_test_sha && 'desktop-rust' || 'build' }}" : prefix;
+  const candidate = prefix === "build" ? "inputs.desktop_test_sha || " : "";
+  return `${kind}-\${{ github.ref }}-\${{ ${candidate}github.event_name == 'pull_request' && 'pr' || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.event_name == 'push' && github.ref == 'refs/heads/next' && 'next' || github.sha }}`;
+};
 
 /** Problems with the concurrency as written. */
 export function concurrencyFindings(c: { group: string | null; cancel: string | null }, prefix: string): string[] {
@@ -81,7 +84,7 @@ export function valueOf(raw: string, ctx: Record<string, string | null>): unknow
 
 /** What the concurrency does to the runs above, evaluated as written. */
 export function concurrencyRuns(c: { group: string | null; cancel: string | null }, prefix: string): string[] {
-  const at = (r: Run) => ({ "github.event_name": r.event, "github.ref": r.ref, "github.sha": r.sha });
+  const at = (r: Run) => ({ "github.event_name": r.event, "github.ref": r.ref, "github.sha": r.sha, "inputs.desktop_test_sha": null });
   const group = (r: Run) => String(valueOf(c.group ?? "", at(r)));
   const cancels = (r: Run) => Boolean(valueOf(c.cancel ?? "false", at(r)));
   const out: string[] = [];
@@ -152,13 +155,16 @@ describe("the workflows of a main that takes pull requests", () => {
       expect(concurrencyRuns(concurrencyOf(t), prefix)).toEqual([]);
     }
     const group = concurrencyOf(build).group!;
-    const at = (event: string, ref: string) => ({ "github.event_name": event, "github.ref": ref, "github.sha": SHA_A });
+    const at = (event: string, ref: string, candidate: string | null = null) =>
+      ({ "github.event_name": event, "github.ref": ref, "github.sha": SHA_A, "inputs.desktop_test_sha": candidate });
     expect(valueOf(group, at("pull_request", "refs/pull/7/merge"))).toBe("build-refs/pull/7/merge-pr");
     expect(valueOf(group, at("push", "refs/heads/main"))).toBe("build-refs/heads/main-main");
     expect(valueOf(group, at("push", "refs/heads/next")), "a push to next has next's own group, apart from main's").toBe("build-refs/heads/next-next");
     expect(valueOf(group, at("push", "refs/heads/release/x")), "any other branch is keyed by its commit").toBe(`build-refs/heads/release/x-${SHA_A}`);
     expect(valueOf(group, at("push", "refs/tags/v1.2.3"))).toBe(`build-refs/tags/v1.2.3-${SHA_A}`);
     expect(valueOf(group, at("workflow_dispatch", "refs/heads/main"))).toBe(`build-refs/heads/main-${SHA_A}`);
+    expect(valueOf(group, at("workflow_dispatch", "refs/heads/next", SHA_B))).toBe(`desktop-rust-refs/heads/next-${SHA_B}`);
+    expect(valueOf(group, at("workflow_dispatch", "refs/heads/next"))).toBe(`build-refs/heads/next-${SHA_A}`);
     expect(valueOf(group, at("schedule", "refs/heads/main")), "the nightly is keyed by its commit, never main's group").toBe(`build-refs/heads/main-${SHA_A}`);
   });
 

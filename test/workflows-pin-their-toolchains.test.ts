@@ -117,12 +117,12 @@ describe("every Rust a public workflow compiles with is one exact release", () =
     expect(rustFindings(f, WORKFLOWS.find((w) => w.f === f)?.wf ?? {}, PIN)).toEqual([]);
   });
 
-  it("the four desktop jobs are the ones that compile, each installing and defaulting to the pin", () => {
+  it("the desktop builds and Linux Rust tests are the jobs that compile, each installing and defaulting to the pin", () => {
     const wf = WORKFLOWS.find(({ f }) => f === "build.yml")?.wf ?? {};
     const compiling = Object.entries(wf.jobs ?? {})
       .filter(([, j]) => (j.steps ?? []).some((s) => typeof s.run === "string" && /(?:^|[\s;&|(])cargo\s+test\b|\bnpm run app:build\b/m.test(s.run)))
       .map(([id]) => id).sort();
-    expect(compiling).toEqual(["linux", "linux-arm64", "macos", "windows"]);
+    expect(compiling).toEqual(["linux", "linux-arm64", "linux-desktop-tests", "macos", "windows"]);
   });
 
   it("a rust-toolchain file where cargo runs, if there is one, names the same release", () => {

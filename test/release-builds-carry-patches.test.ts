@@ -53,11 +53,33 @@ function steps(text: string): Step[] {
   const out: Step[] = [];
   let job = "";
   let cur: Step | null = null;
-  const flush = () => { if (cur) out.push(cur); cur = null; };
+  let anchor: string | undefined;
+  const anchors = new Map<string, Step>();
+  const flush = () => {
+    if (cur) {
+      out.push(cur);
+      if (anchor) anchors.set(anchor, cur);
+    }
+    cur = null;
+    anchor = undefined;
+  };
   for (const [i, l] of lines.entries()) {
     const j = /^ {2}([a-z][a-z0-9_-]*):\s*$/.exec(l);
     if (j) { flush(); job = j[1]!; continue; }
-    if (/^ {6}- (name|uses):/.test(l)) { flush(); cur = { job, line: i + 1, wd: null, body: "" }; }
+    const alias = /^ {6}- \*([\w-]+)(?:\s|$)/.exec(l)?.[1];
+    if (alias) {
+      flush();
+      const shared = anchors.get(alias);
+      if (!shared) throw new Error(`unknown step alias ${alias} at line ${i + 1}`);
+      out.push({ ...shared, job, line: i + 1 });
+      continue;
+    }
+    const start = /^ {6}- (?:(name|uses):|&([\w-]+)(?:\s|$))/.exec(l);
+    if (start) {
+      flush();
+      cur = { job, line: i + 1, wd: null, body: "" };
+      anchor = start[2];
+    }
     if (!cur) continue;
     cur.body += `${l}\n`;
     const wd = /^ {8}working-directory:\s*(\S+)/.exec(l);
@@ -181,6 +203,7 @@ describe("every build from the published tree applies the patches before it buil
     // apps/desktop lists the engine's packages as a licence record; every bundler resolves from the root.
     const own = WORKFLOWS.flatMap((f) => steps(read(f)).filter((s) => !rootInstall(s) && code(s.body).some((l) => NPM_CI.test(l))));
     expect(own.length).toBeGreaterThan(0);
+    expect(own.map((s) => s.job)).toContain("linux-desktop-tests");
     for (const s of own) expect(s.wd, `${s.job} line ${s.line}`).toBe("apps/desktop");
   });
 });

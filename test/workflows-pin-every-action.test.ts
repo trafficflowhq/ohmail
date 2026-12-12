@@ -86,13 +86,18 @@ const KEY = /^\s*(?:-\s+)?uses\s*:/;
 /** The one shape admitted: a full commit, then the version tag it was read from. */
 const PIN = /^\s*(?:- )?uses: ([\w.-]+\/[\w.-]+(?:\/[\w.-]+)*@[0-9a-f]{40}) # (v\d+(?:\.\d+)*)$/;
 
-/** Every `uses:` value the YAML parser reads: each step's action and each reusable-workflow call. */
+/** Each action or reusable workflow declaration. A step alias reuses its declaration. */
 function parsedUses(text: string): string[] {
   const wf = yaml.load(text) as { jobs?: Record<string, { uses?: unknown; steps?: Array<{ uses?: unknown }> }> };
   const out: string[] = [];
+  const seenSteps = new Set<object>();
   for (const job of Object.values(wf?.jobs ?? {})) {
     if (job?.uses !== undefined) out.push(String(job.uses));
-    for (const step of job?.steps ?? []) if (step?.uses !== undefined) out.push(String(step.uses));
+    for (const step of job?.steps ?? []) {
+      if (step?.uses === undefined || seenSteps.has(step)) continue;
+      seenSteps.add(step);
+      out.push(String(step.uses));
+    }
   }
   return out.sort();
 }
@@ -144,6 +149,9 @@ describe("every action a public workflow runs is pinned to a commit", () => {
     ]) {
       expect(pinFindings(`${pinned}      - uses: ${planted}\n`), planted).toEqual([`not pinned: - uses: ${planted}`]);
     }
+    const aliased = pinned.replace("- uses:", "- &checkout\n        uses:") + "      - *checkout\n";
+    expect(pinFindings(aliased), "a step alias reuses the pinned declaration").toEqual([]);
+    expect(pinFindings(aliased.replace(/@[0-9a-f]{40} # v7/, "@v7"))).toEqual(["not pinned: uses: actions/checkout@v7"]);
     const flow = pinFindings(`${pinned}      - { uses: actions/checkout@v7 }\n`);
     expect(flow.join("\n"), "a flow mapping hides a uses: from the line reader").toMatch(/the parser reads 2 uses: .*, the line reader 1$/);
   });
