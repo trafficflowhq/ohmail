@@ -43,7 +43,7 @@ import { useText } from "../text/index.js";
 import { useMailboxWord, useOwnAddresses, usePress, useRoomHolds } from "../frame/room.js";
 import { useVerbs } from "./actions/use-verbs.js";
 import { useOpenCard } from "./contact/Contact.js";
-import { useHasOutgoingReply, useParts, useReplyTarget, useReplyVerbs } from "./parts.js";
+import { useHasOutgoingReply, useParts, useReplyLandingTarget, useReplyVerbs } from "./parts.js";
 import { READER_DOM, scrollerOf } from "./read-dom.js";
 import { useSentInView } from "./sent-in-view.js";
 import { readThreadOrder } from "./thread-order.js";
@@ -92,7 +92,7 @@ export function useConversationColumn(
   );
   const { reply } = useParts();
   const replyVerbs = useReplyVerbs();
-  const replyTarget = useReplyTarget(reply);
+  const replyTarget = useReplyLandingTarget(reply);
   const outgoing = useHasOutgoingReply(messages.map((message) => message.id));
   const run = useReplyRunState();
   const sentJoined = useSentInView(openId, messages, replyVerbs !== null, outgoing, columnEl);

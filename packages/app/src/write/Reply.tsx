@@ -138,7 +138,7 @@ function useReplyLetter(reply: WriteReply, keysHere: boolean, docked: boolean) {
     go,
   );
   const sheet = useRef<HTMLElement | null>(null);
-  const dock = useReplyDock(sheet, handle, docked);
+  const dock = useReplyDock(sheet, handle, docked, reply.focusOnOpen !== false);
   const then = (going: "send" | "leave"): void => {
     if (going === "leave" && dock.expanded) return dock.setExpanded(false);
     signed.then(going);

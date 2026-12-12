@@ -8,7 +8,7 @@ export type TailOrigin = "database" | "mixed";
 export interface TailStageRunner {
   /** Run one stage; a throw is announced as the shard's when it is a connection fault, then `failed`. */
   runTailStage(op: string, origin: TailOrigin, pass: () => Promise<unknown>, failed: (err: unknown) => void): Promise<void>;
-  /** The hook for a catch INSIDE a database-only pass that goes on past one unit's failure. */
+  /** Report a failed database operation whose error the pass handles itself. */
   tailFaultNote(op: string): (err: unknown) => void;
 }
 

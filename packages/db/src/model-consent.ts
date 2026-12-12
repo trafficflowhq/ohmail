@@ -10,10 +10,15 @@ export async function readAiSwitch(db: Tx, accountId: string): Promise<boolean |
   return row?.aiEnabled;
 }
 
-export async function readManagedModelConsent(db: Tx, accountId: string, access: AccessPort): Promise<boolean> {
+/** Hosted dispatch permission from the entitlements service. */
+export async function readManagedModelPermission(accountId: string, access: AccessPort): Promise<boolean> {
   const verdict = await access.accessOrFault?.(accountId, { forDispatch: true });
   return verdict !== undefined && verdict !== "fault" && verdict !== UNMETERED_ACCESS && verdict.ok === true
-    && (verdict.dispatchAiEnabled ?? verdict.limits.aiEnabled) === true && await readAiSwitch(db, accountId) === true;
+    && (verdict.dispatchAiEnabled ?? verdict.limits.aiEnabled) === true;
+}
+
+export async function readManagedModelConsent(db: Tx, accountId: string, access: AccessPort): Promise<boolean> {
+  return await readManagedModelPermission(accountId, access) && await readAiSwitch(db, accountId) === true;
 }
 
 /** A withdrawal drops the work. Callers distinguish it from an unavailable model. */

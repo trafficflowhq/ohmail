@@ -6,7 +6,7 @@ import { isEnginePart, readAsUnit } from "../../../test/support/engine-unit.js";
 
 /**
  * THE ORDER every writer under a sender's key keeps, first take of each, in one transaction: the
- * account row; the thread-structure lock; account_settings; the rule-key lock; the profile import's
+ * account row; the thread-structure lock; the Action lock; account_settings; the rule-key lock; the profile import's
  * lock; a mailbox row; the draft row; a send row; contacts; held folder_state rows; the
  * change-log counter; the graduation row. One exception: a writer holding the rule-key lock takes the counter at its delta
  * write, and never once it holds a graduation row. Mailbox, draft and send row locks still come
@@ -17,12 +17,12 @@ import { isEnginePart, readAsUnit } from "../../../test/support/engine-unit.js";
 const ROOT = resolve(import.meta.dirname ?? ".", "../../..");
 
 const CHAIN = [
-  "the account row", "the thread-structure lock", "account_settings", "the rule-key lock",
+  "the account row", "the thread-structure lock", "the Action lock", "account_settings", "the rule-key lock",
   "the profile import lock", "a mailbox row FOR UPDATE", "the draft row", "a send row", "contacts", "held folder_state rows",
   "the change-log counter", "the graduation row",
 ] as const;
-const ACCOUNT = 0, THREAD = 1, SETTINGS = 2, RULE_KEY = 3, IMPORT = 4, MAILBOX_X = 5, DRAFT = 6, SEND = 7,
-  CONTACTS = 8, FOLDER_STATE = 9, COUNTER = 10, GRADUATION = 11;
+const ACCOUNT = 0, THREAD = 1, ACTION = 2, SETTINGS = 3, RULE_KEY = 4, IMPORT = 5, MAILBOX_X = 6, DRAFT = 7,
+  SEND = 8, CONTACTS = 9, FOLDER_STATE = 10, COUNTER = 11, GRADUATION = 12;
 
 type Ev =
   | { kind: "class"; cls: number; label: string; exclusiveAccount?: boolean }
@@ -248,6 +248,7 @@ function primitive(c: ts.CallExpression): Ev[] | null {
       if (cls?.text === "ACCOUNT_RULE_KEY_LOCK_CLASS") return [ev(RULE_KEY, "advisoryLock(rule key)")];
       if (cls?.text === "PROFILE_IMPORT_LOCK_CLASS") return [ev(IMPORT, "advisoryLock(profile import)")];
       if (cls?.text === "ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS") return [ev(THREAD, "advisoryLock(thread structure)")];
+      if (cls?.text === "NEEDS_ACTION_EXCLUSIONS_LOCK_CLASS") return [ev(ACTION, "advisoryLock(Action)")];
       return [];
     }
     case "upsertDesired": return [ev(FOLDER_STATE, name)];
@@ -399,6 +400,13 @@ function falseFlags(c: ts.CallExpression): Set<string> {
  * walk reads the callback where it is passed. Any other callee may skip it or run it twice.
  */
 const RUNNERS = new Set(["withAccountTx", "fencedAccountWrite", "transaction"]);
+const ACTION_WRITERS = "packages/db/src/needs-action.ts";
+const actionLock = ev(ACTION, "withActionLock");
+
+/** The private wrapper opens one transaction, locks it, then calls the body exactly once. */
+function opensActionLock(n: ts.CallExpression): boolean {
+  return callName(n) === "withActionLock" && n.getSourceFile().fileName === ACTION_WRITERS;
+}
 /** The classes that make a closure a writer: the counter, the key's own locks, drafts, sends, contacts and the graduation row. */
 const REACH_CLASSES: ReadonlySet<number> = new Set([RULE_KEY, IMPORT, DRAFT, SEND, CONTACTS, COUNTER, GRADUATION]);
 /** Calls that make a closure a writer although the walk sees no table: the learning doors. */
@@ -450,6 +458,14 @@ function expr(n: ts.Node, states: States, cx: Ctx): States {
     return states;
   }
   if (ts.isCallExpression(n)) {
+    if (opensActionLock(n)) {
+      const [db, account, apply] = n.arguments;
+      let s = states;
+      if (db) s = expr(db, s, cx);
+      if (account) s = expr(account, s, cx);
+      s = step(s, actionLock, cx);
+      return apply ? expr(apply, s, cx) : s;
+    }
     const prim = primitive(n);
     if (cx.reach && learningDoor(callName(n))) cx.reach.hit = true;
     if (!cx.reach || cx.took) callbackLocks(n, states, cx);
@@ -576,7 +592,7 @@ function openerOf(n: ts.Node): {
 } | null {
   if (!ts.isCallExpression(n)) return null;
   const name = callName(n);
-  if (!RUNNERS.has(name)) return null;
+  if (!RUNNERS.has(name) && !opensActionLock(n)) return null;
   const arg = n.arguments[name === "transaction" ? 0 : name === "withAccountTx" ? 1 : 2];
   if (!arg) return null;
   const callback = n.arguments.find(isInlineCallback)
@@ -587,6 +603,7 @@ function openerOf(n: ts.Node): {
 /** The state an opener's callback starts in: its own fence and mailbox arm, taken first. */
 function openingState(o: NonNullable<ReturnType<typeof openerOf>>, cx: Ctx): States {
   if (o.name === "transaction") return single(start([]));
+  if (o.name === "withActionLock") return step(single(start([])), actionLock, cx);
   cx.seen.add(ACCOUNT);
   let s = single(start([ACCOUNT]));
   const scope = o.name === "withAccountTx" ? o.call.arguments[2] : o.call.arguments[1];
@@ -803,6 +820,10 @@ const KNOWN_READINGS: ReadonlySet<string> = new Set<string>([
 
 describe("every writer under a sender's key takes one lock order", () => {
   it("the writers are derived, and every named one is among them", () => {
+    const actionBody = declsOf(ACTION_WRITERS).get("withActionLock")?.body;
+    expect(actionBody?.getText().replace(/\s/g, "")).toBe(
+      "{returndb.transaction(async(tx)=>{awaitdialect(tx).advisoryLock(tx,NEEDS_ACTION_EXCLUSIONS_LOCK_CLASS,accountId);returnapply(txasunknownasTx);});}",
+    );
     const writers = derivedWriters();
     console.log(`rule-lock-order census: ${writers.length} writers derived by parse`);
     const derived = new Set(writers.map((w) => `${w.file}#${w.name}`));

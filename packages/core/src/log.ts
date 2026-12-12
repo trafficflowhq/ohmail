@@ -138,6 +138,8 @@ export const ALLOWED_FIELDS: readonly string[] = [
   // dialled — deliberately not `considered`, since a mailbox whose credentials rotated mid-dial
   // stays unstamped and due.
   "considered", "learned", "silent", "skipped", "failed", "announcedBytes", "stamped",
+  // Action's pass counts the letters sent to the model and the letters it surfaced.
+  "asked", "lifted",
   // Lease diagnostics carry the holder's kind and state. A peer's display name is private.
   "disabledReason", "stoppedBy",
   // `page` is the sync cycle's own page counter — which page of which pass was open when the

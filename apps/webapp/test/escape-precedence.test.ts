@@ -142,10 +142,9 @@ async function withSelection(): Promise<HTMLElement> {
     container.querySelectorAll(":is(.row, [role=option])[data-id]").length,
     "no rows to select — nothing below would prove anything",
   ).toBeGreaterThan(0);
-  // `x` picks THE ROW AT THE CURSOR, and a fresh Ohbox no longer has one: the shell's
-  // `?? allOhbox[0]` fallback — which used to make the newest unread message the selection
-  // before anybody had chosen it — is gone. `j` puts the cursor exactly where that fallback
-  // used to leave it, so everything below this line is unchanged.
+  // A fresh Ohbox has no cursor. Step past the first fixture row, which restores a reply draft
+  // with its own Escape action.
+  await key("j");
   await key("j");
   await key("x");
   expect(picked(container), "`x` did not select a row").toBe(true);
@@ -182,7 +181,9 @@ describe("Escape belongs to whatever is open, not to the selection underneath it
     const container = await withSelection();
 
     const reading = within(screen.getByRole("region", { name: "Open message" }));
-    const opener = reading.getByRole("button", { name: messages.screening.action });
+    const opener = reading.getByRole("button", {
+      name: (name, button) => Boolean(name) && button.hasAttribute("data-sender-line"),
+    });
     await act(async () => { opener.click(); });
     const popover = screen.getByRole("dialog", { name: /^Options for / });
     expect(within(popover).getByRole("radiogroup", { name: messages.screening.sectionWhere })).toBeTruthy();
