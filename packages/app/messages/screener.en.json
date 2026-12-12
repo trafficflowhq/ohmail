@@ -549,7 +549,7 @@
     "footNoRule": "This moves the mail that is here. It makes no rule, so future mail is unchanged.",
     "toastRuled": "{place} — {count, plural, =0 {their mail is already there} one {1 message from {sender} is now there} other {# messages from {sender} are now there}}. Future mail from them files there too.",
     "toastRuledFuture": "{place} — future mail from {sender} files there too. Mail already here stays where it is.",
-    "toastRuledMoved": "{place} — {count, plural, =0 {their mail is already there} one {1 message from {sender} is now there} other {# messages from {sender} are now there}}. Future mail from them files there too. The rest of their mail here stays where it is.",
+    "toastRuledMoved": "{count, plural, =0 {No messages are new in {place}} one {1 message is now in {place}} other {# messages are now in {place}}}.",
     "toastMoved": "{place} — {count, plural, one {1 message} other {# messages}} from {sender} moved. No rule was made, so future mail is unchanged.",
     "toastRoutingUndone": "The mail is back where it was, and no rule was made.",
     "toastRuleSeedGone": "That message is no longer here, so no rule was made for its sender.",

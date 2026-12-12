@@ -77,7 +77,7 @@ function rowsOf(
     });
   }
   if (event.viewOnlyReason) {
-    rows.push({ label: t("edit.access"), text: t(`edit.readOnlyReason.${event.viewOnlyReason}`) });
+    rows.push({ label: t("edit.access"), children: t(`edit.readOnlyReason.${event.viewOnlyReason}`) });
   }
   if (calendar?.access === "busy" || !stored) return rows;
   const confirmed = host.engine.store.get<CalendarEventRecord>("calendar_event", stored.record.id);

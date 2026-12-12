@@ -242,9 +242,8 @@
   .oh-ecard-rows {
     --oh-ecard-rows-out: var(--s4) 0 0;
     --oh-ecard-rows-gap: var(--s2) var(--s3);
-    --oh-ecard-term: 72px;
     display: grid;
-    grid-template-columns: var(--oh-ecard-term) minmax(0, 1fr);
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
     align-items: start;
     gap: var(--oh-ecard-rows-gap);
     margin: var(--oh-ecard-rows-out);
@@ -261,20 +260,13 @@
     color: var(--hot-ink);
     font-weight: var(--w-bold);
   }
-  .oh-ecard-rows:has(.oh-ecard-link) {
-    grid-template-columns: fit-content(45%) minmax(0, 1fr);
-  }
-  .oh-ecard-rows:has(.oh-ecard-link) :is(.oh-ecard-term, .oh-ecard-text) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .oh-ecard-row {
     display: contents;
   }
   .oh-ecard-term {
     line-height: 22px;
-    overflow-wrap: anywhere;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--ink2);
     font-size: var(--t-meta);
   }
@@ -492,6 +484,7 @@
   .oh-ecard[data-frame="sheet"]
     .oh-ecard-head:has(.oh-ecard-head-actions)
     > .oh-ecard-title:not(.oh-ecard-title-input) {
+    min-block-size: var(--h-s);
     padding-right: 0;
   }
   .oh-ecard[data-frame="sheet"][data-editing] > .oh-ecard-head {
@@ -518,7 +511,6 @@
   .oh-ecard[data-frame="sheet"] .oh-ecard-rows {
     --oh-ecard-rows-out: var(--s5) 0 0;
     --oh-ecard-rows-gap: 0 var(--s3);
-    --oh-ecard-term: 76px;
   }
   .oh-ecard[data-frame="sheet"] .oh-ecard-term {
     display: flex;

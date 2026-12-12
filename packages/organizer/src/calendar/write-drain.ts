@@ -953,6 +953,7 @@ async function storedEventOf(
       startKind: calEvents.startKind,
       startLocal: calEvents.startLocal,
       startZone: calEvents.startZone,
+      duration: calEvents.duration,
       endKind: calEvents.endKind,
       endLocal: calEvents.endLocal,
       endZone: calEvents.endZone,

@@ -8,8 +8,6 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   forgetQuick,
   quickTerms,
-  setQuickWords,
-  typeQuickWords,
   useQuickState,
   useQuickTyped,
   widenQuick,
@@ -21,6 +19,7 @@ import { displayTime } from "@ohmail/app-logic/text/format";
 import type { EngineMessage } from "@ohmail/wire";
 import { FindField, KeyHint } from "@ohmail/ui/base";
 import { GroupHeading, ListLine, Row, Rows } from "@ohmail/ui/mail";
+import { useQuickReturn } from "./quick-return.js";
 import { useFrame } from "../frame/commands.js";
 import { useText } from "../text/index.js";
 import { usePlaceLabel } from "./own.js";
@@ -176,6 +175,7 @@ export function QuickFind({
   const [focused, setFocused] = useState(false);
   const listId = useId();
   const typed = quickTerms(shown).length > 0;
+  const change = useQuickReturn(place, words, box);
   useQuickReach(place, box, host.session.scope);
   useMarks(box, words);
   const said = useQuickSaid(place, matched, elsewhere);
@@ -201,7 +201,7 @@ export function QuickFind({
     } else if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      if (shown !== "") setQuickWords(place, "");
+      if (shown !== "") change("");
       else {
         box.current?.blur();
         const root = list();
@@ -229,7 +229,7 @@ export function QuickFind({
         label={t(`label.${place}`)}
         placeholder={t(`label.${place}`)}
         value={shown}
-        onChange={(next) => typeQuickWords(place, next)}
+        onChange={change}
         onKeyDown={keys}
         enterKeyHint="search"
         keyShortcuts="/"
@@ -238,7 +238,7 @@ export function QuickFind({
         clear={{
           label: t("clear"),
           onPress: () => {
-            setQuickWords(place, "");
+            change("");
             box.current?.focus();
           },
         }}

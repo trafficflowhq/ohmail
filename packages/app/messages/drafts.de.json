@@ -1,6 +1,7 @@
 {
   "drafts": {
     "restoreDraft": "Entwurf wiederherstellen",
+    "localOnly": "Dieser Entwurf ist nur auf diesem Gerät.",
     "deletedDraftLocalEdits": "Änderungen an einem Entwurf, der auf einem anderen Gerät gelöscht wurde, sind noch in diesem Browser.",
     "title": "Entwürfe",
     "metaCount": "{count, plural, one {# Entwurf} other {# Entwürfe}}",
@@ -9,8 +10,8 @@
     "explainerMoreLabel": "Wo Entwürfe liegen",
     "openTitle": "Diesen Entwurf öffnen",
     "openRecoverTitle": "Diese Nachricht öffnen — wir sind nicht sicher, ob sie gesendet wurde",
-    "heldReopenBlocked": "Schreib die Nachricht fertig oder leg sie beiseite — diese festgehaltene zu öffnen würde sie ersetzen.",
-    "reopenBlockedUnsaved": "Schreib die Nachricht fertig oder leg sie beiseite — ihre letzten Änderungen sind nicht gespeichert, und eine andere zu öffnen würde sie ersetzen.",
+    "heldReopenBlocked": "Schließe die aktuelle Nachricht, bevor du diese öffnest.",
+    "reopenBlockedUnsaved": "Deine Änderungen sind ungespeichert. Speichere oder verwirf zuerst diese Nachricht.",
     "bodyUnavailable": "Der Text dieses Entwurfs ist auf diesem Gerät noch nicht angekommen. Versuch es gleich noch einmal.",
     "heldChecking": "Wir sind nicht sicher, ob diese Nachricht gesendet wurde. Wir schauen in deinem Gesendet-Ordner nach.",
     "heldNotInSent": "Wir sind nicht sicher, ob diese Nachricht gesendet wurde. In deinem Gesendet-Ordner ist sie nicht.",

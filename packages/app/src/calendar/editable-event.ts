@@ -102,8 +102,7 @@ function writableRecord(
 function editableSeries(record: CalendarEventRecord, connection: CalendarConnectionRecord | undefined) {
   return (
     !record.repeat ||
-    (record.repeat.rules.length === 1 &&
-      record.repeat.added.length === 0 &&
+    (record.repeat.rules.length > 0 &&
       (connection?.provider === "caldav" ||
         connection?.provider === "google" ||
         connection?.provider === "microsoft"))
@@ -122,9 +121,18 @@ export function canEditRecord(
     !verifiedEventOrganizer(record, own) &&
     (record.repeat || record.recurrenceId !== "")
   ) {
-    // A series on a shared CalDAV calendar is changed where its people are told by mail addresses: its reviewed audience.
-    const members = (record.repeat ? record : series)?.deleteMembers;
-    if (connection?.provider !== "caldav" || !members?.length) return false;
+    // The server verifies the audience again before writing. A personal copy may arrive before its delete options.
+    const master = record.repeat ? record : series;
+    if (
+      !master?.deleteMembers?.length &&
+      (master?.organizer ||
+        master?.myAnswer ||
+        master?.invitees.length ||
+        record.organizer ||
+        record.myAnswer ||
+        record.invitees.length)
+    )
+      return false;
   }
   if (record.recurrenceId === "")
     return writableRecord(record, own, access, connection) && editableSeries(record, connection);
@@ -178,14 +186,7 @@ export function removableEvent(
   const current = writableEvent(host, port, face.ref.event, own);
   if (!current) return null;
   const { record } = current;
-  if (
-    record.repeat &&
-    (record.repeat.rules.length !== 1 ||
-      record.repeat.added.length ||
-      !record.deleteMembers ||
-      !record.deleteScopes?.length)
-  )
-    return null;
+  if (record.repeat && (!record.deleteMembers || !record.deleteScopes?.length)) return null;
   if (record.repeat) {
     const key = face.ref.occurrence;
     if (!key) return null;

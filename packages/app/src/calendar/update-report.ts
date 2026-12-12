@@ -7,7 +7,7 @@ import {
 } from "@ohmail/app-logic/calendar";
 import type { ToastFn } from "@ohmail/app-logic/press/report";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
-import type { CalendarAct, CalendarEventFields } from "@ohmail/wire";
+import type { CalendarAct, CalendarChangeScope, CalendarEventFields } from "@ohmail/wire";
 import { useLocale, useText, type Text } from "../text/index.js";
 import { useReport } from "../frame/commands.js";
 import type { EditableEvent } from "./editable-event.js";
@@ -25,9 +25,20 @@ export function useSentUpdateLabel() {
     record: CalendarEventRecord,
     change: Partial<CalendarEventFields>,
     update: GuestUpdate = guestUpdate(record, change),
+    savedScope?: CalendarChangeScope,
   ): string | undefined => {
     const { names, invited, audience } = update;
-    if (!names.length) return undefined;
+    if (!names.length) {
+      if (!record.repeat || !savedScope) return undefined;
+      const label = {
+        record: "taken.updateSeries",
+        following: "taken.updateFollowing",
+        occurrence: "taken.updateOccurrence",
+      } as const;
+      return e(label[savedScope.kind], {
+        title: (change.title ?? record.title)?.trim() || t("file.untitled"),
+      });
+    }
     const invitation =
       invited.length > 0 &&
       Object.keys(change).length === 1 &&

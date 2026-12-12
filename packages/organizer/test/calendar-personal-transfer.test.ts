@@ -250,3 +250,53 @@ it("reads the destination again before reporting a copy left after a lost rollba
   expect(f.source.remove).not.toHaveBeenCalled();
   expect(markDue).toHaveBeenCalledOnce();
 });
+
+it("moves an annual birthday without an explicit end through source removal", async () => {
+  const f = fixture();
+  function annual(item: typeof sourceItem, omitted: boolean) {
+    const text = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:" + item.id,
+      "DTSTART;VALUE=DATE:20261118",
+      ...(omitted ? [] : ["DTEND;VALUE=DATE:20261119"]),
+      "RRULE:FREQ=YEARLY",
+      "SUMMARY:Paint",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n");
+    const parsed = readCalendar(text, DEFAULT_LIMITS);
+    if (!parsed.ok) throw Error("invalid");
+    return { ...item, text, event: parsed.calendar.events[0]! };
+  }
+  Object.assign(f.source, { provider: "caldav", readForMove: async () => read(annual(sourceItem, true)) });
+  Object.assign(f.destination, {
+    provider: "google",
+    create: async () => read(annual(copyItem, false)),
+    readForMove: async () => read(annual(copyItem, false)),
+  });
+  const answer = await transferPersonalEvent({
+    source: { writer: f.source, connection, cal },
+    destination: { writer: f.destination, connection, cal },
+    transfer: {
+      source: sourceItem.id,
+      fields: {
+        ...fields,
+        start: { kind: "date", value: "20261118" },
+        end: { kind: "date", value: "20261119" },
+        repeat: "FREQ=YEARLY",
+        invitees: [],
+        alarms: [],
+      },
+    },
+    originalVersion: sourceItem.version,
+    key: { hex: "a".repeat(32) },
+    zones: intlZones(),
+    signal,
+    remember: async () => true,
+  });
+  expect(answer).toMatchObject({ ok: true, items: [{ kind: "gone", id: sourceItem.id }] });
+  expect(f.source.remove).toHaveBeenCalledOnce();
+});

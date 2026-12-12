@@ -112,13 +112,11 @@
     gap: 0;
   }
 
-  /* A switch never drops under its name: the name wraps instead. */
-  .oh-settingline[data-switch] {
-    flex-wrap: nowrap;
-  }
-
+  /* Keep the switch beside the label while the longest word still fits. */
   .oh-settingline[data-switch] > .oh-settingline-name {
-    flex: 1 1 0;
+    flex: 1 1 min-content;
+    max-width: 100%;
+    overflow-wrap: break-word;
     flex-wrap: wrap;
     row-gap: var(--oh-settingline-between);
   }
@@ -184,6 +182,26 @@
     align-self: stretch;
     max-width: none;
     margin-left: 0;
+  }
+
+  /* The available line decides when choices need another row, for every pointer. */
+  .oh-settingline[data-narrow="under"] > .oh-settingline-value {
+    flex-wrap: wrap;
+  }
+
+  .oh-settingline .oh-seg {
+    max-width: 100%;
+    flex-wrap: wrap;
+    border-radius: var(--r-row);
+  }
+
+  .oh-settingline .oh-seg .oh-seg-item {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: var(--h-s);
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
   }
 
   /* A slot's room for a finger is higher than its word. Where the line's controls go one under the other, a

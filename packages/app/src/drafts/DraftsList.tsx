@@ -282,21 +282,25 @@ function DraftRow({
   const filesNote = files?.length
     ? t("versionFiles", { files: files.map((file) => `“${file}”`).join(", ") })
     : files && t("versionNoFiles");
-  const difference = [filesNote, version?.excerpt].filter(Boolean).join(" ");
+  const local = d.id.startsWith("local-compose:");
+  const excerpt = version?.excerpt || (local ? d.body?.trim().replace(/\s+/g, " ").slice(0, 96) : undefined);
+  const difference = [filesNote, excerpt].filter(Boolean).join(" ");
   const waits = model.door.waiting.has(d.id);
   const held = isHeld(model.door, d);
   const reply = model.door.repliesHere(d);
   const reasonKey = d.sendError ? standDownReasonKeys.get(d.sendError) : undefined;
-  const state = waits
-    ? t("waitingToSend")
-    : held
-      ? t(heldSentence(d, model.now))
-      : (model.door.notSent.get(d.id) ??
-        (d.sendError
-          ? t("scheduleFailedNote", { reason: reasonKey && t.has(reasonKey) ? t(reasonKey) : d.sendError })
-          : d.sendFiles
-            ? t("filesNotKeptNote", { count: d.sendFiles })
-            : null));
+  const state = local
+    ? [t("localOnly"), difference].filter(Boolean).join(" ")
+    : waits
+      ? t("waitingToSend")
+      : held
+        ? t(heldSentence(d, model.now))
+        : (model.door.notSent.get(d.id) ??
+          (d.sendError
+            ? t("scheduleFailedNote", { reason: reasonKey && t.has(reasonKey) ? t(reasonKey) : d.sendError })
+            : d.sendFiles
+              ? t("filesNotKeptNote", { count: d.sendFiles })
+              : null));
   const refused = model.refusal?.draftId === d.id ? model.refusal : null;
   return (
     <div className="dr-row" data-id={d.id} data-index={index}>
@@ -307,7 +311,7 @@ function DraftRow({
         labels={held ? [t("heldLabel")] : reply ? [t("isReply")] : undefined}
         subject={subject}
         preview={(held ? d.body : (state ?? (difference || d.body))) ?? undefined}
-        previewWrap={difference !== "" && state === null}
+        previewWrap={local || (difference !== "" && state === null)}
         when={model.stamp(d.updatedAt)}
         open={open}
         own={discard}

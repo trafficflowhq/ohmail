@@ -1,13 +1,15 @@
 /* Exclude a sender: the field and its button on one line; on a phone the button goes under the field, at its end. */
 .na-add {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: flex-end;
   gap: var(--s2);
   margin-top: var(--s3);
 }
 
 .na-add > :first-child {
-  flex: 1;
+  flex: 1 1 21em;
   min-width: 0;
 }
 
@@ -17,6 +19,7 @@
 }
 
 :root[data-device="phone"] .na-add > :first-child {
+  flex: none;
   width: 100%;
 }
 

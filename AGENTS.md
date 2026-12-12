@@ -33,6 +33,9 @@ contributor-route test checks that the commands agree.
 
 ## Testing changes
 
+Every change people can see must pass the [visual tour](test/visual/README.md) on the web and
+desktop in both languages at all three widths. Add each new screen and its primary states to the tour.
+
 - Run focused tests from the root with `npx vitest run <test-files>`. Add or extend a test
   for changed behaviour and verify that a regression test fails before the fix. Test through
   public interfaces and accessible controls. Keep existing assertions and test coverage.

@@ -55,3 +55,34 @@ describe("repeats on the event's calendar", () => {
     expect(untilForDay(day, true, "09:30", "Europe/Zurich")).toBe("20270331");
   });
 });
+
+it.each([
+  ["FREQ=DAILY;INTERVAL=3", "every_n_days/never"],
+  ["FREQ=WEEKLY;BYDAY=MO,TH;COUNT=8", "weeks_on_days/count"],
+  ["FREQ=MONTHLY;BYMONTHDAY=16", "monthly_by_date/never"],
+  ["FREQ=MONTHLY;BYDAY=3MO", "monthly_nth_weekday/never"],
+  ["FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=16;UNTIL=20301116", "yearly_by_date/until"],
+])("keeps the provider week start when editing %s", async (rule, shape) => {
+  const { repeatFits } = await import("../../src/calendar/repeat.js");
+  expect(repeatFits(rule + ";WKST=SU", { kind: "date", value: "20261116" }, [shape])).toBe(true);
+});
+
+it.each([
+  [1, false, "1 minute before", "1 Minute vorher"],
+  [930, false, "15 hours and 30 minutes before", "15 Stunden und 30 Minuten vorher"],
+  [1501, false, "1 day, 1 hour and 1 minute before", "1 Tag, 1 Stunde und 1 Minute vorher"],
+  [900, false, "15 hours before", "15 Stunden vorher"],
+  [4320, false, "3 days before", "3 Tage vorher"],
+  [20160, false, "2 weeks before", "2 Wochen vorher"],
+  [900, true, "The day before at 09:00", "Am Vortag um 09:00"],
+  [2340, true, "2 days before at 09:00", "2 Tage vorher um 09:00"],
+] as const)("describes a %i minute alert (all day %s)", async (minutes, allDay, english, german) => {
+  const { reminderLine } = await import("../../src/calendar/repeat.js");
+  for (const [locale, messages, words] of [
+    ["en-GB", en, english],
+    ["de", de, german],
+  ] as const) {
+    const t = createTranslator({ locale, namespace: "calendar", messages }) as Text;
+    expect(reminderLine(minutes, allDay, locale, t)).toBe(words);
+  }
+});

@@ -23,7 +23,9 @@ import { createFeed } from "../../src/host/index.js";
 import { TextProvider } from "../../src/text/index.js";
 import { DoorStage } from "../../src/doors/stage/index.js";
 import { WallPage } from "../../src/doors/wall/index.js";
-import { nothing, PAGES } from "./doors-pages.js";
+import { SignInPage } from "../../src/doors/sign-in/index.js";
+import { JoinPage } from "../../src/doors/join/index.js";
+import { joinDoor, signInDoor, nothing, PAGES } from "./doors-pages.js";
 import doors from "../../messages/doors.en.json" with { type: "json" };
 import doorsDe from "../../messages/doors.de.json" with { type: "json" };
 import mailboxes from "../../messages/mailboxes.en.json" with { type: "json" };
@@ -248,6 +250,117 @@ describe("a door's page under every sheet the product page loads", () => {
   it("the kit's parts inside a door compute as under the new design alone", async () => {
     expect(await readRoom(ROOMS[0], "kit")).toEqual([]);
   }, 240_000);
+
+  it("keeps the full recovery list inside the phone at larger text sizes", async () => {
+    const codes = Array.from({ length: 10 }, (_, i) => "•••••-••••" + i);
+    const d = await drawn(
+      () => (
+        <JoinPage
+          door={{ ...joinDoor(), signedIn: true, state: { at: "codes", codes, copied: null, saved: false } }}
+        />
+      ),
+      ROOMS[0],
+      "de",
+    );
+    const tab = await browser!.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await tab.setContent(documentOf(d, true).replace('lang="en"', 'lang="de"'));
+      for (const zoom of [1, 1.25, 1.5]) {
+        await tab.evaluate((size) => {
+          document.documentElement.style.zoom = String(size);
+          document.documentElement.style.setProperty("--ui-zoom", String(size));
+        }, zoom);
+        const items = tab.getByRole("listitem").filter({ hasText: "•••••" });
+        expect(await items.count()).toBe(codes.length);
+        expect(
+          await items.evaluateAll((rows) =>
+            rows.every(
+              (row) =>
+                row.getBoundingClientRect().right <= innerWidth && row.scrollWidth <= row.clientWidth + 1,
+            ),
+          ),
+        ).toBe(true);
+      }
+    } finally {
+      await tab.close();
+    }
+  });
+
+  it("keeps both required invitation links in the phone header", async () => {
+    const d = await drawn(
+      () => <JoinPage door={{ ...joinDoor(), state: { at: "invite" }, signedIn: false, invited: true }} />,
+      ROOMS[0],
+      "de",
+    );
+    const tab = await browser!.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await tab.setContent(documentOf(d, true).replace('lang="en"', 'lang="de"'));
+      const links = tab.locator(".oh-page-back a");
+      expect(await links.count()).toBe(2);
+      for (const link of await links.all()) {
+        expect((await link.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+      }
+    } finally {
+      await tab.close();
+    }
+  });
+
+  it.each(["sign-in", "sign-up"])(
+    "keeps the German recovery code heading inside the phone during %s",
+    async (step) => {
+      const page = () =>
+        step === "sign-in" ? (
+          <SignInPage
+            door={{
+              ...signInDoor(),
+              state: {
+                at: "factor",
+                factor: "recovery",
+                offered: ["code", "recovery"],
+                busy: false,
+                refusal: null,
+              },
+            }}
+          />
+        ) : (
+          <JoinPage
+            door={{
+              ...joinDoor(),
+              signedIn: true,
+              state: { at: "codes", codes: "making", saved: false, copied: null },
+            }}
+          />
+        );
+      const room = { ...ROOMS[0], width: 360 };
+      const d = await drawn(page, room, "de");
+      const tab = await browser!.newPage({ viewport: { width: room.width, height: room.height } });
+      try {
+        await tab.setContent(documentOf(d, true).replace('lang="en"', 'lang="de"'));
+        const title = tab.getByRole("heading").filter({ hasText: "Wiederherstellungscode" });
+        const end = await title.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getBoundingClientRect().right;
+        });
+        expect(end).toBeLessThanOrEqual(room.width);
+        await tab.setViewportSize({ width: 390, height: 844 });
+        for (const zoom of [1.25, 1.5]) {
+          await tab.evaluate((size) => {
+            document.documentElement.style.zoom = String(size);
+            document.documentElement.style.setProperty("--ui-zoom", String(size));
+          }, zoom);
+          const edge = await title.evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return range.getBoundingClientRect().right;
+          });
+          expect(edge).toBeLessThanOrEqual(390);
+        }
+      } finally {
+        await tab.close();
+      }
+    },
+  );
 
   /* German runs longest: at the phone's width, under every sheet the product loads, every box holds its words. */
   it("German, at the phone's width: no door's words run out of their box, and nothing scrolls sideways", async () => {
@@ -478,6 +591,23 @@ describe("a door's one act stands inside the kit's smaller windows", () => {
       }),
     );
   }, 120_000);
+  it("separates the password underline from the length dots on a phone", async () => {
+    const tab = await browser!.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await tab.route("http://doors.test/**", (r) => r.fulfill({ contentType: "text/html", body: LIVE }));
+      for (const lang of ["de", "en"]) {
+        await tab.goto(`http://doors.test/?door=join&pointer=coarse&lang=${lang}`);
+        await tab.locator("#join-pw").waitFor();
+        await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+        const field = await tab.locator("#join-pw").boundingBox();
+        const meter = await tab.locator(".way-join-row [role=img]").boundingBox();
+        expect(meter!.y - (field!.y + field!.height), lang).toBeGreaterThanOrEqual(4);
+      }
+    } finally {
+      await tab.close();
+    }
+  });
+
   for (const room of SMALLER)
     for (const locale of ["en", "de"] as const)
       it(`${room.name}, ${locale}`, async () => {

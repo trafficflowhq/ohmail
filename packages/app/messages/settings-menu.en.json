@@ -1,5 +1,7 @@
 {
   "settingsMenu": {
+    "focusSection": "Focus the settings section",
+    "scrollSection": "Scroll the settings section",
     "faceOh": "oh",
     "desktop": "Desktop",
     "mailboxFull": "Full",

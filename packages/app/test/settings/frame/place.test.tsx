@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { READER_SCROLL_STEP } from "@ohmail/app-logic/keys";
+import { keySheetOver } from "../../../src/keys/sheet/index.js";
 import { Frame } from "../../../src/frame/Frame.js";
 import type { PaneProps, PlaceEntry } from "../../../src/frame/contract.js";
 import { NONE } from "../../../src/host/index.js";
@@ -16,6 +17,8 @@ import { paneOf } from "../../../src/settings/facts.js";
 import { settingsPlace } from "../../../src/settings/place.js";
 import { TextProvider, type Messages } from "../../../src/text/index.js";
 import settingsEn from "../../../messages/settings.en.json" with { type: "json" };
+import { AwaySettings } from "../../../src/settings/away/index.js";
+import menuDe from "../../../messages/settings-menu.de.json" with { type: "json" };
 import menuEn from "../../../messages/settings-menu.en.json" with { type: "json" };
 import { FRAME_WORDS } from "../../support/frame-words.js";
 import { fakeAddress, fakeWindow } from "../../support/fake-window.js";
@@ -23,7 +26,7 @@ import { madeOf, SETTINGS } from "./hosts.js";
 
 const WORDS: Messages = {
   ...FRAME_WORDS.en,
-  settings: settingsEn.settings,
+  ...settingsEn,
   ...menuEn,
   ohbox: { title: "Ohbox" },
 };
@@ -81,6 +84,7 @@ function mount(
   room: "desktop" | "phone" = "desktop",
   setting = "W-d",
   panes: SettingsPanes = ALL,
+  germanMenu = false,
 ) {
   const address = fakeAddress(at);
   const shell = shellBeside(address);
@@ -88,9 +92,30 @@ function mount(
     ...settingsPlace(panes, () => shell.beside),
     rail: { group: "more", icon: "settings", label: "title" },
   };
-  const made = madeOf(SETTINGS[setting]!, { address, window: fakeWindow(room), places: { ohbox, settings } });
+  const made = madeOf(SETTINGS[setting]!, {
+    address,
+    window: fakeWindow(room),
+    places: { ohbox, settings },
+    overs: { keys: keySheetOver },
+  });
+  if (panes.away !== ALL.away) {
+    const row = {
+      enabled: false,
+      body: "Back Monday",
+      startsAt: null,
+      endsAt: null,
+      audience: "screened_in",
+      throttle: "per_day",
+      updatedAt: null,
+    } as const;
+    Object.assign(made.host.wires, { away: { state: async () => row, save: async () => row } });
+  }
   render(
-    <TextProvider locale="en" messages={WORDS} timeZone="Europe/Zurich">
+    <TextProvider
+      locale="en"
+      messages={germanMenu ? { ...WORDS, ...menuDe } : WORDS}
+      timeZone="Europe/Zurich"
+    >
       <Frame host={made.host} />
     </TextProvider>,
   );
@@ -111,6 +136,41 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("walking Settings with the keyboard", () => {
+  it("names the settings section in the focus and scroll shortcuts", async () => {
+    mount("#/settings");
+    key("?");
+    const sheet = within(await screen.findByRole("dialog", { name: /Keyboard shortcuts/ }));
+    expect(sheet.getByText("Focus the settings section")).toBeTruthy();
+    expect(sheet.getByText("Scroll the settings section")).toBeTruthy();
+  });
+
+  it("gives German shortcut instructions for the settings section", async () => {
+    mount("#/settings", "desktop", "W-d", ALL, true);
+    key("?");
+    const sheet = within(await screen.findByRole("dialog", { name: /Keyboard shortcuts/ }));
+    expect(sheet.getByText("Wechsle zum Einstellungsbereich")).toBeTruthy();
+    expect(sheet.getByText("Scrolle im Einstellungsbereich")).toBeTruthy();
+  });
+
+  it("offers one Save and Discard area for edits in a narrow web window", async () => {
+    mount("#/settings/away", "phone", "W-m", { ...ALL, away: paneOf("away", { Body: AwaySettings }) });
+    const audience = await screen.findByRole("button", { name: settingsEn.away.everyone });
+    const save = () => screen.queryAllByRole("button", { name: settingsEn.away.save });
+    expect(save()).toHaveLength(0);
+    fireEvent.click(audience);
+    expect(save()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: settingsEn.away.leaveDiscard }));
+    expect(save()).toHaveLength(0);
+    expect(audience.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("opens a different section at the top after scrolling General", () => {
+    mount("#/settings", "desktop", "W-m");
+    section("General").scrollTop = 420;
+    fireEvent.click(entry("Screener"));
+    expect(section("Screener").scrollTop).toBe(0);
+  });
+
   it("enters on General and walks the menu without going past either end", () => {
     mount("#/settings");
     const items = menu().getAllByRole("button");

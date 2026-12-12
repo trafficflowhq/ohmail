@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { chromium, expect as browserExpect, type Browser, type Locator, type Page } from "@playwright/test";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { gardenGuests } from "./guest-fixture.js";
+import { annualCardCases } from "./annual-card-in-a-browser.cases.js";
 import { calendarChoiceCases } from "./calendar-choices-in-a-browser.cases.js";
 import { calendarTimedTripCases } from "./timed-trips-in-a-browser.cases.js";
 import { calendarEditAndDragCases } from "./edit-and-drag-in-a-browser.cases.js";
@@ -432,6 +433,7 @@ it.each(["en", "de"])(
   },
 );
 
+annualCardCases(() => browser);
 calendarChoiceCases(() => browser);
 calendarEditAndDragCases(() => browser);
 calendarMonthRangeCases();

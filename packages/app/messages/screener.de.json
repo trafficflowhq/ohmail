@@ -549,7 +549,7 @@
     "footNoRule": "Das verschiebt die Mails, die hier sind. Es entsteht keine Regel, für künftige Mails ändert sich also nichts.",
     "toastRuled": "{place} — {count, plural, =0 {seine Mails liegen schon dort} one {1 Nachricht von {sender} liegt jetzt dort} other {# Nachrichten von {sender} liegen jetzt dort}}. Künftige Mails von ihm landen auch dort.",
     "toastRuledFuture": "{place} — künftige Mails von {sender} landen auch dort. Mails, die schon hier sind, bleiben, wo sie sind.",
-    "toastRuledMoved": "{place} — {count, plural, =0 {seine Mails liegen schon dort} one {1 Nachricht von {sender} liegt jetzt dort} other {# Nachrichten von {sender} liegen jetzt dort}}. Künftige Mails von ihm landen auch dort. Seine übrigen Mails hier bleiben, wo sie sind.",
+    "toastRuledMoved": "{count, plural, =0 {In {place} ist keine Mail neu} one {1 Mail ist jetzt in {place}} other {# Mails sind jetzt in {place}}}.",
     "toastMoved": "{place} — {count, plural, one {1 Nachricht} other {# Nachrichten}} von {sender} verschoben. Es wurde keine Regel angelegt, für künftige Mails ändert sich also nichts.",
     "toastRoutingUndone": "Die Mails sind wieder da, wo sie waren, und es wurde keine Regel angelegt.",
     "toastRuleSeedGone": "Diese Nachricht ist nicht mehr da, deshalb wurde für den Absender keine Regel angelegt.",

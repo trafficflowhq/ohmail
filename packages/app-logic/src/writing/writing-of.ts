@@ -160,7 +160,6 @@ export function writingOf(compose: ShellCompose, ctx: WritingContext) {
     composeElsewhere: compose.composeElsewhere,
     composeSaveRefused: compose.composeSaveRefused,
     composeResumed: compose.composeResumed,
-    restoreClosedCompose: compose.restoreClosedCompose,
     restoreDeletedDraft: compose.restoreDeletedDraft,
     composeWaitNote: compose.composeWaitNote,
     composeCloseRefusal: compose.composeCloseRefusal,

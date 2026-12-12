@@ -6,8 +6,9 @@
  * opens it whole, its Expand and Collapse open and shut it; on a phone's width its control is Read in full and the
  * press opens the letter in the reader. A visit starts with every item shut.
  */
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useOptionalKeyBindings } from "@ohmail/app-logic/keys";
+import { useFiltering } from "@ohmail/app-logic/lists/quick-find";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
 import { lineStampOf, useStreamModel, type StreamModel } from "@ohmail/app-logic/streams";
@@ -35,6 +36,7 @@ interface StreamColumnProps {
   phone: boolean;
   keysHere: boolean;
   selection?: RowSelection;
+  children?: ReactNode;
 }
 
 export function StreamColumn(props: StreamColumnProps) {
@@ -60,25 +62,11 @@ function cardEstimate(
   });
 }
 
-function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
+function StreamColumnBody({ phone, keysHere, selection, children }: StreamColumnProps) {
   const showActions = !selection?.active;
   const state = useStreamColumnModel({ phone, keysHere, showActions });
-  const {
-    model,
-    t,
-    blank,
-    locale,
-    now,
-    lineStamp,
-    reader,
-    reply,
-    replyHost,
-    panelKeys,
-    actionId,
-    setReplyCard,
-    clip,
-    viewport,
-  } = state;
+  const { model, t, blank, locale, now, lineStamp, reader, viewport } = state;
+  const { reply, replyHost, panelKeys, actionId, setReplyCard, clip } = state;
   useStreamReplyBack(phone && keysHere && model.place === "news" && replyHost !== null);
   const { armed, restores, start, end, attach, root, column, width, padTopPx, padBottomPx, near } = viewport;
   const pull = useGroundPull();
@@ -86,7 +74,9 @@ function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
   const closeAddress = useStableCallback((id: string) => {
     if (model.addressedId === id) state.commands.open(null);
   });
-  if (model.mayState && model.items.length === 0) return <BlankColumn>{blank("blank.clear")}</BlankColumn>;
+  const filtered = useFiltering(model.place);
+  if (!children && model.mayState && model.items.length === 0)
+    return <BlankColumn>{blank(filtered ? "blank.filtered" : "blank.clear")}</BlankColumn>;
   const drawCards = armed || (phone && !restores);
   const shown = drawCards ? model.items.slice(start, end) : [];
   return (
@@ -176,6 +166,7 @@ function StreamColumnBody({ phone, keysHere, selection }: StreamColumnProps) {
         </div>
       </ListTouch>
       {phone ? olderReceiptsLink(model, viewport) : null}
+      {children}
     </Sheet>
   );
 }
@@ -246,7 +237,6 @@ function useStreamColumnModel({
 }) {
   const model = useStreamModel();
   const t = useStreamText(model.place);
-  /* The blank of an empty stream is the Ohbox's own word, "All read". */
   const blank = useText("ohbox");
   const locale = useLocale();
   const { host, commands, route } = useFrame();

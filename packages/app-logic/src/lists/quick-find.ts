@@ -165,6 +165,10 @@ export function letterMatches(m: EngineMessage, terms: readonly string[], extra 
   return terms.every((term) => hay.includes(term));
 }
 
+export function useFiltering(place: string): boolean {
+  return quickTerms(useQuickState(place).words).length > 0;
+}
+
 /**
  * A list's rows under its words: each row matches by any of its letters (a conversation by any member). `keep` names
  * a letter that stays whatever is typed: the one open beside the list, so the reading column keeps what it shows.

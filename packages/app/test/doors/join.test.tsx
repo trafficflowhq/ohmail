@@ -383,6 +383,15 @@ describe("the invite code and the account", () => {
     expect(blank(J.inviteLabel).value).toBe(INVITE);
   });
 
+  it("turning off the optional invite removes it from registration", () => {
+    const { acts } = draw({ at: "account" }, { start: { code: INVITE } });
+    fireEvent.click(button(J.inviteLabel));
+    expect(screen.queryByLabelText(J.inviteLabel)).toBeNull();
+    expect(acts.type).toHaveBeenLastCalledWith("code", "");
+    fireEvent.click(button(J.inviteLabel));
+    expect(blank(J.inviteLabel).value).toBe("");
+  });
+
   it("account, invited: the address the invite went to, and Back to the code", () => {
     const { acts } = draw({ at: "account" }, { invited: true });
     expect(blank(J.emailLabel)).toBeTruthy();

@@ -168,7 +168,7 @@
     "err_auth_gmail": "Sync failed — Google refused the password. Gmail needs an App Password, and changing your Google password ends every App Password: create a new one and sign in again.",
     "err_oauth_sign_in_again": "Sync stopped — your provider ended ohmail's access to this mailbox. Sign in again to resume.",
     "err_timeout_local": "Sync paused — the server on this computer did not answer in time. If it is a gateway such as DavMail, its own window says why; ohmail tries again on its own.",
-    "err_storage": "Sync failed — ohmail could not store this mail. This one is on us.",
+    "err_storage": "Sync failed to save this mail.",
     "err_storage_count": "Sync failed — ohmail could not store {n, plural, one {one item} other {{count} items}} from your account on this computer. This one is on us.",
     "err_storage_capped": "Sync failed — ohmail could not store {count} items from your account on this computer, more than Sync now can retry. This one is on us.",
     "storeRefusalsFloor": "more than {count}",

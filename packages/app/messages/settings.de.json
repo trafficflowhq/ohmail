@@ -194,7 +194,7 @@
     "hue_mulberry": "Maulbeere",
     "hue_heather": "Heidekraut",
     "tagNew": "Neuer Tag",
-    "tagNewPlaceholder": "Neuen Tag benennen …",
+    "tagNewPlaceholder": "Tagname …",
     "tagAdd": "Hinzufügen",
     "tagTaken": "Du hast schon einen Tag namens „{name}“.",
     "tagsNone": "Keine",

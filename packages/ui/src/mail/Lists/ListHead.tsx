@@ -40,6 +40,8 @@ export interface ListHeadProps {
    * inside it, the pressed one in view, and the line fades at each end that hides more.
    */
   below?: ReactNode;
+  /** A separate search line when the controls above it can scroll sideways. */
+  search?: ReactNode;
   /** A quiet line under the title, over what stands below: a person's address. */
   meta?: string;
   /** How many the list holds, in words, at the line's end before its tools: "1 draft". */
@@ -74,6 +76,7 @@ export function ListHead({
   asideClassName,
   way,
   below,
+  search,
   meta,
   count,
   sections,
@@ -102,7 +105,7 @@ export function ListHead({
           {aside}
         </div>
       ) : null}
-      {way || below || meta ? (
+      {way || below || search || meta ? (
         <div className="oh-listhead-below">
           {meta ? <p className="oh-text oh-listhead-meta">{meta}</p> : null}
           {way ? (
@@ -123,6 +126,7 @@ export function ListHead({
             </p>
           ) : null}
           {below ? <Run>{below}</Run> : null}
+          {search ? <Run>{search}</Run> : null}
         </div>
       ) : null}
     </header>

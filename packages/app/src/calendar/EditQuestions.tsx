@@ -1,6 +1,6 @@
 /** The questions a change to a repeating or shared event asks before it is sent: which days, and whether to tell the guests. */
 import type { RefObject } from "react";
-import type { CalendarEventRecord, CalendarPort } from "@ohmail/app-logic/calendar";
+import { parseRRule, type CalendarEventRecord, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { QuestionBeforeAct } from "@ohmail/ui/calendar";
 import { useLocale, useText } from "../text/index.js";
 import type { EventDraft } from "./event-draft.js";
@@ -42,6 +42,8 @@ export function EditQuestions({
   const whom = guestNames(question?.names ?? [], locale, t);
   const title = draft.title.trim();
   const moved = original.repeat !== null && movedAcross(port.events(), original.uid, face.ref.occurrence);
+  const repeat = original.repeat;
+  const byDay = repeat && repeat.rules.length === 1 && !repeat.added.length && parseRRule(repeat.rules[0]!);
   const scope = (id: Parameters<typeof chooseScope>[0], label: string, keyHint: string) => ({
     id,
     label: t(`edit.${label}`),
@@ -66,10 +68,8 @@ export function EditQuestions({
           cancel={t("edit.cancel")}
           scopes={[
             // A changed rule cannot be one occurrence's; a removed rule leaves no following part.
-            ...(draft.repeat === (original.repeat?.rules[0] ?? null)
-              ? [scope("occurrence", "thisEvent", "1")]
-              : []),
-            ...(draft.repeat !== null ? [scope("following", "following", "2")] : []),
+            ...(byDay && draft.repeat === repeat.rules[0] ? [scope("occurrence", "thisEvent", "1")] : []),
+            ...(byDay && draft.repeat !== null ? [scope("following", "following", "2")] : []),
             scope("record", "allEvents", "3"),
           ]}
         />

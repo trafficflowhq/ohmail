@@ -168,7 +168,7 @@
     "err_auth_gmail": "Synchronisierung fehlgeschlagen — Google hat das Passwort abgelehnt. Gmail braucht ein App-Passwort, und wenn du dein Google-Passwort änderst, enden alle App-Passwörter: Erstell ein neues und melde dich erneut an.",
     "err_oauth_sign_in_again": "Synchronisierung angehalten — dein Anbieter hat ohmails Zugriff auf dieses Postfach beendet. Melde dich erneut an, um weiterzumachen.",
     "err_timeout_local": "Synchronisierung pausiert — der Server auf diesem Computer hat nicht rechtzeitig geantwortet. Ist er ein Gateway wie DavMail, steht der Grund in seinem eigenen Fenster; ohmail versucht es von selbst wieder.",
-    "err_storage": "Synchronisierung fehlgeschlagen: ohmail konnte diese Mail nicht speichern. Das liegt an uns.",
+    "err_storage": "Die Mail ist nicht gespeichert.",
     "err_storage_count": "Synchronisierung fehlgeschlagen — ohmail konnte {n, plural, one {einen Eintrag} other {{count} Einträge}} deines Accounts auf diesem Computer nicht speichern. Das liegt an uns.",
     "err_storage_capped": "Synchronisierung fehlgeschlagen — ohmail konnte {count} Einträge deines Accounts auf diesem Computer nicht speichern, mehr als „Jetzt synchronisieren“ erneut versuchen kann. Das liegt an uns.",
     "storeRefusalsFloor": "mehr als {count}",

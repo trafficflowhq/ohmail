@@ -60,7 +60,7 @@
     "actionDone": "Done",
     "rowDoneAria": "Done — stops resurfacing and files under Earlier",
     "rowDoneScheduledAria": "Done — cancels the return and files under Earlier",
-    "toastResurfaceDone": "Done — filed under Earlier at {when}",
+    "toastResurfaceDone": "Your mail is in Earlier.",
     "toastResurfaceDoneTop": "Done — at the top of Earlier",
     "refusedOrganized": "Nothing changed — {name} organizes this mailbox, so piles and returns are set where it runs.",
     "refusedOrganizedUnknown": "Nothing changed — piles and returns are set where the install that organizes this mailbox runs.",
@@ -222,6 +222,7 @@
     "blank": {
       "unread": "{count, plural, one {1 unread} other {# unread}}",
       "clear": "All read",
+      "filtered": "No message is open.",
       "none": "Nothing open"
     },
     "empty": {

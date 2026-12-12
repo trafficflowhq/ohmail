@@ -295,7 +295,9 @@ function useSheetPull(on: boolean, close: Way) {
 function CardRow({ row: r }: { row: EventCardRow }) {
   return (
     <div className="oh-ecard-row">
-      <dt className="oh-ecard-term">{r.label}</dt>
+      <dt className="oh-ecard-term" style={{ whiteSpace: "nowrap" }}>
+        {r.label}
+      </dt>
       <dd className="oh-ecard-value" data-stacked={r.call ? "" : undefined}>
         {r.tone === undefined ? null : <CalendarSquare tone={r.tone} />}
         {r.text ? <span className="oh-ecard-text">{r.text}</span> : null}

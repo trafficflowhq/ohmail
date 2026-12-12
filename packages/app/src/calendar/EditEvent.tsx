@@ -290,7 +290,9 @@ function EditorContents({
                   ["optional", "required"].includes(role) ||
                   resource === true,
               ),
-            canAddAlert: !ordinaryOnly && original.alarms.every(({ method }) => method === "notice"),
+            canAddAlert:
+              (!ordinaryOnly || !!original.repeat) &&
+              original.alarms.every(({ method }) => method === "notice"),
             canAddSecondAlert: !ordinaryOnly && provider !== "microsoft" && !draft.allDay,
             showCall: !ordinaryOnly && provider === "caldav",
           }}

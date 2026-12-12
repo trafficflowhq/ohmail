@@ -60,7 +60,7 @@
     "actionDone": "Erledigt",
     "rowDoneAria": "Erledigt — taucht nicht mehr auf und liegt unter „Früher“",
     "rowDoneScheduledAria": "Erledigt — kommt nicht zurück und liegt unter „Früher“",
-    "toastResurfaceDone": "Erledigt — unter „Früher“ abgelegt, {when}",
+    "toastResurfaceDone": "{count, plural, one {Die Mail liegt} other {Die Mails liegen}} in „Früher“.",
     "toastResurfaceDoneTop": "Erledigt — oben unter „Früher“",
     "refusedOrganized": "Nichts geändert — {name} organisiert dieses Postfach, deshalb werden Stapel und Rückkehr dort gesetzt.",
     "refusedOrganizedUnknown": "Nichts geändert — Stapel und Rückkehr werden dort gesetzt, wo die Installation läuft, die dieses Postfach organisiert.",
@@ -222,6 +222,7 @@
     "blank": {
       "unread": "{count, plural, one {1 ungelesen} other {# ungelesen}}",
       "clear": "Alles gelesen",
+      "filtered": "Keine Nachricht ist geöffnet.",
       "none": "Nichts offen"
     },
     "empty": {
