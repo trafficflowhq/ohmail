@@ -7,10 +7,10 @@ import { brandDialect } from "../src/dialect/index.js";
 import { runMigrations } from "../src/admin.js";
 import { PG_TEST_URL, realPgAvailable } from "../src/testing.js";
 import {
-  accounts, changeLog, folderState, mailboxes, messages, needsActionLetters,
+  accounts, changeLog, folderState, messageStates, statePreference, type LedgerTx, mailboxes, messages, needsActionLetters, needsActionExclusions,
   addNeedsActionExclusion, closeMovedNeedsActionLifts, excludeNeedsActionSender, includeNeedsActionSender,
   openNeedsActionLifts, putNeedsActionCopy, readNeedsActionExclusions, readNeedsActionLiftPlaces,
-  readNeedsActionScreenedSince, readNeedsActionSince, readStandingNeedsActionLifts, recentNeedsActionDomains,
+  readNeedsActionRepeats, readNeedsActionScreenedSince, readNeedsActionSince, readStandingNeedsActionLifts, recentNeedsActionDomains,
   recordNeedsActionAnswer, removeNeedsActionExclusion, reopenNeedsAction, resolveNeedsAction, setNeedsAction,
   setNeedsActionScreened, turnNeedsActionOff, undoNeedsActionOff, NEEDS_ACTION_EXCLUSIONS_MAX, type Tx,
 } from "../src/index.js";
@@ -26,11 +26,13 @@ const AVAILABLE = await realPgAvailable();
 
 describe.skipIf(!AVAILABLE)("NEEDS ACTION — the store", () => {
   let db: Tx;
+  let maxParams = 0;
+  let reads = 0;
 
   beforeAll(async () => {
     await runMigrations(PG_TEST_URL);
     const sql = postgres(PG_TEST_URL, { max: 4, onnotice: () => {} });
-    db = brandDialect(drizzle(sql, { schema }), "pg") as unknown as Tx;
+    db = brandDialect(drizzle(sql, { schema, logger: { logQuery: (query, params) => { if (query.startsWith("select")) reads++; maxParams = Math.max(maxParams, params.length); } } }), "pg") as unknown as Tx;
   }, 120_000);
 
   async function account(): Promise<{ accountId: string; mailboxId: string }> {
@@ -47,6 +49,7 @@ describe.skipIf(!AVAILABLE)("NEEDS ACTION — the store", () => {
     a: { accountId: string; mailboxId: string }, from: string, domain: string,
     o: { place?: string; matter?: string; unread?: boolean } = {},
   ): Promise<string> {
+    await setNeedsAction(db, a.accountId, true, new Date(Date.now() - 60_000));
     const place = o.place ?? "ohmail/News";
     const [m] = await db.insert(messages).values({
       accountId: a.accountId, mailboxId: a.mailboxId, bodyHash: randomUUID(), dedupKey: `nas:${randomUUID()}`,
@@ -69,6 +72,191 @@ describe.skipIf(!AVAILABLE)("NEEDS ACTION — the store", () => {
 
   const changesOf = async (accountId: string, id: string) => (await db.select().from(changeLog)
     .where(and(eq(changeLog.accountId, accountId), eq(changeLog.entityId, id)))).length;
+
+  const host = "studio.example.invalid";
+  const sender = ["billing", host].join(String.fromCharCode(64));
+
+  it("refuses a full list before any settlement or change", async () => {
+    const a = await account();
+    const id = await lifted(a, sender, sender);
+    await db.insert(needsActionExclusions).values(Array.from({ length: NEEDS_ACTION_EXCLUSIONS_MAX }, (_, i) =>
+      ({ accountId: a.accountId, value: "blocked-" + i + ".invalid", learned: false })));
+    const before = await changesOf(a.accountId, id);
+    const settings = await changesOf(a.accountId, a.accountId);
+    expect(await excludeNeedsActionSender(db, a.accountId, host)).toMatchObject({ added: false });
+    expect(await resolveNeedsAction(db, a.accountId, id, "not_action")).toEqual({
+      resolved: false, full: true, excluded: null, settledAt: null, returned: [],
+    });
+    expect((await rowOf(id)).outcome).toBeNull();
+    expect(await changesOf(a.accountId, id)).toBe(before);
+    expect(await changesOf(a.accountId, a.accountId)).toBe(settings);
+    expect((await db.select().from(messages).where(eq(messages.id, id)))[0]!.unread).toBe(true);
+  });
+
+  it("filters Off Undo against current exclusions and touches only restored letters", async () => {
+    const a = await account();
+    const id = await lifted(a, sender, sender);
+    const other = await lifted(a, sender + ".other", sender + ".other", { place: "ohmail/Receipts" });
+    const off = await turnNeedsActionOff(db, a.accountId);
+    await excludeNeedsActionSender(db, a.accountId, host);
+    const before = await changesOf(a.accountId, id);
+    expect(await undoNeedsActionOff(db, a.accountId, { ...off, since: off.since! })).toEqual([other]);
+    expect(await changesOf(a.accountId, id)).toBe(before);
+    expect(await openNeedsActionLifts(db, a.accountId)).toEqual([other]);
+    expect(await readNeedsActionExclusions(db, a.accountId)).toEqual([{ value: host, learned: false }]);
+  });
+
+  it("gives only the winning insertion an Undo, even with a frozen clock", async () => {
+    const a = await account();
+    const id = await lifted(a, sender, sender);
+    const now = new Date();
+    const both = await Promise.all([1, 2].map(() => excludeNeedsActionSender(db, a.accountId, host, now)));
+    expect(both.filter(r => r.held)).toHaveLength(1);
+    const first = both.find(r => !r.held)!;
+    expect(first.returned.map(r => r.messageId)).toEqual([id]);
+    await includeNeedsActionSender(db, a.accountId, host);
+    const second = await excludeNeedsActionSender(db, a.accountId, host, now);
+    expect(second.settledAt).not.toEqual(first.settledAt);
+    expect(await includeNeedsActionSender(db, a.accountId, host, first.settledAt)).toEqual([]);
+    expect(await readNeedsActionExclusions(db, a.accountId)).toHaveLength(1);
+    expect(await includeNeedsActionSender(db, a.accountId, host, second.settledAt)).toEqual([]);
+    expect((await rowOf(id)).outcome).toBe("not_action");
+  });
+
+  it("keeps a learned exclusion on manual Undo and honors an overlapping host on press Undo", async () => {
+    const a = await account();
+    const id = await lifted(a, sender, sender);
+    const r = await resolveNeedsAction(db, a.accountId, id, "not_action");
+    expect(await includeNeedsActionSender(db, a.accountId, sender, r.settledAt)).toEqual([]);
+    expect(await readNeedsActionExclusions(db, a.accountId)).toEqual([{value: sender, learned: true}]);
+    await excludeNeedsActionSender(db, a.accountId, host);
+    expect(await reopenNeedsAction(db, a.accountId, id, r.settledAt!)).toEqual([]);
+    expect(await openNeedsActionLifts(db, a.accountId)).toEqual([]);
+    expect(await readNeedsActionExclusions(db, a.accountId)).toEqual([{value: host, learned: false}]);
+  });
+
+  it("rejects old press and sender Undo through Off and a fresh On", async () => {
+    const a = await account();
+    const id = await lifted(a, sender, sender);
+    const other = await lifted(a, sender + ".other", sender + ".other");
+    const now = new Date();
+    const r = await resolveNeedsAction(db, a.accountId, id, "not_action", now);
+    const manual = await excludeNeedsActionSender(db, a.accountId, host + ".other", now);
+    await turnNeedsActionOff(db, a.accountId, now);
+    for (const on of [false, true]) {
+      if (on) await setNeedsAction(db, a.accountId, true, now);
+      expect(await reopenNeedsAction(db, a.accountId, id, r.settledAt!)).toBe(false);
+      expect(await includeNeedsActionSender(db, a.accountId, host + ".other", manual.settledAt)).toEqual([]);
+      expect(await readNeedsActionExclusions(db, a.accountId)).toHaveLength(2);
+      expect((await rowOf(other)).outcome).toBe("not_action");
+    }
+  });
+
+  it("bounds parameters and summaries over multiple pages of sender and Off changes", async () => {
+    const a = await account();
+    const ids = Array.from({ length: 225 }, () => randomUUID()).sort();
+    const pressed = ids.at(-1)!;
+    await setNeedsAction(db, a.accountId, true);
+    await db.insert(messages).values(ids.map(id => ({ ...a, id, bodyHash: id, dedupKey: id, subject: "Invoice", snippet: "", fromAddress: sender })));
+    await db.insert(needsActionLetters).values(ids.map(messageId => ({ accountId: a.accountId, messageId, domain: sender,
+      verdict: "yes" as const, place: messageId === pressed ? "ohmail/Receipts" : "ohmail/News" })));
+    await resolveNeedsAction(db, a.accountId, ids[0]!, "done");
+    maxParams = 0;
+    const summaries: { count: number; places: string[] }[] = [];
+    const compact = { limit: 2, summary: (value: typeof summaries[number]) => summaries.push(value) };
+    const r = await resolveNeedsAction(db, a.accountId, pressed, "not_action", new Date(), compact);
+    expect(r.returned).toHaveLength(2);
+    expect(r.returned[0]!.messageId).toBe(pressed);
+    const saved = r.settledAt!.toISOString();
+    expect(await reopenNeedsAction(db, a.accountId, pressed, new Date(saved), new Date(), compact)).toHaveLength(2);
+    const off = await turnNeedsActionOff(db, a.accountId, new Date(), compact);
+    expect(off.returned).toHaveLength(2);
+    expect(await undoNeedsActionOff(db, a.accountId, { ...off, since: off.since! }, new Date(), compact)).toHaveLength(2);
+    expect(summaries).toHaveLength(4);
+    for (const summary of summaries) {
+      expect(summary.count).toBe(ids.length);
+      expect(summary.places.sort()).toEqual(["ohmail/News", "ohmail/Receipts"]);
+    }
+    expect(await changesOf(a.accountId, pressed)).toBe(4);
+    expect(await openNeedsActionLifts(db, a.accountId)).toHaveLength(ids.length);
+    expect(maxParams).toBeLessThan(999);
+  });
+
+  it("keeps the generation across a frozen switch edit without any matching mail", async () => {
+    const { accountId } = await account();
+    const now = new Date();
+    await setNeedsAction(db, accountId, true, now);
+    const first = await excludeNeedsActionSender(db, accountId, host, now);
+    await includeNeedsActionSender(db, accountId, host);
+    await setNeedsActionScreened(db, accountId, true, now);
+    const second = await excludeNeedsActionSender(db, accountId, host, now);
+    expect(second.settledAt).not.toEqual(first.settledAt);
+    await includeNeedsActionSender(db, accountId, host, first.settledAt);
+    expect(await readNeedsActionExclusions(db, accountId)).toHaveLength(1);
+    await setNeedsAction(db, accountId, false, now);
+    await setNeedsAction(db, accountId, true, now);
+    await includeNeedsActionSender(db, accountId, host, second.settledAt);
+    expect(await readNeedsActionExclusions(db, accountId)).toHaveLength(1);
+  });
+
+  it("never lets another preference rewind an exclusion without matching mail", async () => {
+    const { accountId } = await account();
+    const now = new Date();
+    await setNeedsAction(db, accountId, true, now);
+    const first = await excludeNeedsActionSender(db, accountId, host, now);
+    await includeNeedsActionSender(db, accountId, host);
+    await db.transaction(tx => statePreference(tx as unknown as LedgerTx, accountId, "subject", "head", now));
+    const second = await excludeNeedsActionSender(db, accountId, host, now);
+    await includeNeedsActionSender(db, accountId, host, first.settledAt);
+    expect(await readNeedsActionExclusions(db, accountId)).toHaveLength(1);
+    expect(second.settledAt).not.toEqual(first.settledAt);
+    await includeNeedsActionSender(db, accountId, host, second.settledAt);
+    expect(await readNeedsActionExclusions(db, accountId)).toEqual([]);
+  });
+
+  for (const resume of ["restore", "enable"]) {
+    it("rejects a stamp issued while Off after " + resume, async () => {
+      const { accountId } = await account();
+      const start = Date.now();
+      const at = (n: number) => new Date(start + (resume === "restore" ? n * 1000 : 0));
+      const since = await setNeedsAction(db, accountId, true, at(0));
+      const off = await turnNeedsActionOff(db, accountId, at(1));
+      const inactive = await excludeNeedsActionSender(db, accountId, host, at(2));
+      if (resume === "restore") {
+        expect(await undoNeedsActionOff(db, accountId, { ...off, since: since! }, at(3))).toEqual([]);
+        expect(await readNeedsActionSince(db, accountId)).toEqual(since);
+      } else await setNeedsAction(db, accountId, true, at(3));
+      await includeNeedsActionSender(db, accountId, host, inactive.settledAt, at(4));
+      expect(await readNeedsActionExclusions(db, accountId)).toHaveLength(1);
+      await includeNeedsActionSender(db, accountId, host);
+      expect(await readNeedsActionExclusions(db, accountId)).toEqual([]);
+    });
+  }
+
+  for (const action of ["off", "manual", "not_action"]) {
+    it("a parked lift never suppresses the standing one on Undo of " + action, async () => {
+      const a = await account();
+      const matter = "billing";
+      const [parked, standing] = (await Promise.all([1, 2].map(() => lifted(a, sender, sender, { matter })))).sort() as [string, string];
+      await db.insert(messageStates).values({ accountId: a.accountId, messageId: parked, state: "set_aside" });
+      const visible = async () => (await readStandingNeedsActionLifts(db, a.accountId, { matter, messageId: randomUUID() })).map(r => r.messageId);
+      expect(await visible()).toEqual([standing]);
+      const before = await changesOf(a.accountId, standing);
+      if (action === "off") {
+        const off = await turnNeedsActionOff(db, a.accountId);
+        await undoNeedsActionOff(db, a.accountId, { ...off, since: off.since! });
+      } else if (action === "manual") {
+        const manual = await excludeNeedsActionSender(db, a.accountId, host);
+        await includeNeedsActionSender(db, a.accountId, host, manual.settledAt);
+      } else {
+        const press = await resolveNeedsAction(db, a.accountId, standing, "not_action");
+        await reopenNeedsAction(db, a.accountId, standing, press.settledAt!);
+      }
+      expect(await visible()).toEqual([standing]);
+      expect(await changesOf(a.accountId, standing)).toBe(before + 2);
+      expect((await rowOf(parked)).outcome).toBeNull();
+    });
+  }
 
   it("turning on stamps the watermark once; off clears it", async () => {
     const { accountId } = await account();
@@ -246,6 +434,70 @@ describe.skipIf(!AVAILABLE)("NEEDS ACTION — the store", () => {
     await db.update(messages).set({ unread: true }).where(eq(messages.id, unread));
     await resolveNeedsAction(db, a.accountId, unread, "done");
     expect(await readStandingNeedsActionLifts(db, a.accountId, probe)).toEqual([]);
+  });
+
+  it("rechecks a selected move after a restore, a fresh move or another folder revision", async () => {
+    const a = await account();
+    const id = await lifted(a, sender, sender);
+    const before = new Date(Date.now() - 600_000);
+    const old = new Date(Date.now() - 3_600_000);
+    const changes = await changesOf(a.accountId, id);
+    for (const [folder, at] of [["ohmail/Reads", old], ["Archive", new Date()], ["INBOX", new Date(old.getTime() + 1)]] as const) {
+      await db.update(folderState).set({ desiredFolder: "INBOX", updatedAt: old }).where(eq(folderState.messageId, id));
+      await db.transaction(async first => {
+        const selected = await readNeedsActionLiftPlaces(first, a.accountId, before, 200, true);
+        expect(selected.map(r => r.messageId)).toEqual([id]);
+        await db.transaction(async other => {
+          await other.update(folderState).set({ desiredFolder: folder, updatedAt: at }).where(eq(folderState.messageId, id));
+        });
+        expect(await closeMovedNeedsActionLifts(first, a.accountId, [id], new Date(), { before, selected })).toBe(0);
+      });
+      expect((await rowOf(id)).outcome).toBeNull();
+      expect(await changesOf(a.accountId, id)).toBe(changes);
+    }
+    const selected = await readNeedsActionLiftPlaces(db, a.accountId, before, 200, true);
+    await db.transaction(async busy => {
+      await busy.update(folderState).set({ desiredFolder: "Archive" }).where(eq(folderState.messageId, id));
+      expect(await closeMovedNeedsActionLifts(db, a.accountId, [id], new Date(), { before, selected })).toBe(0);
+    });
+    expect(await changesOf(a.accountId, id)).toBe(changes);
+  });
+
+  async function standingPage() {
+    const a = await account();
+    const ids = Array.from({ length: 201 }, () => randomUUID()).sort();
+    const old = new Date(Date.now() - 3_600_000);
+    await db.insert(messages).values(ids.map(id => ({ ...a, id, bodyHash: id, dedupKey: id, subject: "Invoice",
+      snippet: "", fromAddress: sender, unread: true, arrivedAt: old, date: old })));
+    await db.insert(folderState).values(ids.map(messageId => ({ accountId: a.accountId, messageId, desiredFolder: "ohmail/Reads",
+      observedFolder: "ohmail/Reads", lastSetBy: "us", updatedAt: old })));
+    await db.insert(needsActionLetters).values(ids.map(messageId => ({ accountId: a.accountId, messageId,
+      domain: sender, verdict: "yes" as const, place: "ohmail/News", matter: messageId })));
+    return { a, ids, old };
+  }
+
+  it("finds a moved lift beyond two hundred standing News aliases", async () => {
+    const { a, ids } = await standingPage();
+    const last = ids.at(-1)!;
+    await db.update(folderState).set({ desiredFolder: "Archive" }).where(eq(folderState.messageId, last));
+    reads = 0;
+    const page = await readNeedsActionLiftPlaces(db, a.accountId, new Date(), 200, true);
+    expect(page.map(r => r.messageId)).toEqual([last]);
+    expect(reads).toBe(1);
+    expect(await closeMovedNeedsActionLifts(db, a.accountId, [last], new Date(), { selected: page, before: new Date() })).toBe(1);
+  });
+
+  it("finds a releasable repeat beyond two hundred blocked matters in one read", async () => {
+    const { a, ids, old } = await standingPage();
+    const repeats = ids.map(() => randomUUID()).sort();
+    await db.insert(messages).values(repeats.map(id => ({ ...a, id, bodyHash: id, dedupKey: id,
+      subject: "Repeat", snippet: "", fromAddress: sender, arrivedAt: new Date(), date: new Date() })));
+    await db.insert(needsActionLetters).values(repeats.map((messageId, i) => ({ accountId: a.accountId, messageId,
+      domain: sender, verdict: "skipped" as const, reason: "repeat", matter: ids[i] })));
+    await db.update(messages).set({ unread: false }).where(eq(messages.id, ids.at(-1)!));
+    reads = 0;
+    expect((await readNeedsActionRepeats(db, a.accountId, old)).map(r => r.messageId)).toEqual([repeats.at(-1)]);
+    expect(reads).toBe(1);
   });
 
   it("reads the lifts whose letter's place last changed a while ago, and closes them as moved", async () => {
