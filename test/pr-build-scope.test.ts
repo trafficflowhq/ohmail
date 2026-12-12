@@ -532,3 +532,23 @@ describe("pr-build-scope.sh answers selfhost= for what the three self-host image
     expect(scope(paths).selfhost).toBe(selfhost);
   });
 });
+
+it("counts both paths when a letter moves from the web build to the phone build", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "build-scope-"));
+  const git = (...args: string[]) => {
+    const result = spawnSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture", ...args], { cwd, env: ENV });
+    expect(result.status).toBe(0);
+  };
+  git("init", "-q");
+  mkdirSync(join(cwd, "apps/webapp"), { recursive: true });
+  mkdirSync(join(cwd, "apps/mobile"), { recursive: true });
+  const path = "apps/webapp/Grüße.ts";
+  writeFileSync(join(cwd, path), "export default true;");
+  git("add", ".");
+  git("commit", "-qsm", "Web");
+  git("mv", path, "apps/mobile/Brief.ts");
+  git("commit", "-qsm", "Phone");
+  const result = spawnSync("bash", [SCRIPT, "--base", "HEAD~", "--head", "HEAD"], { cwd, encoding: "utf8", env: ENV });
+  expect(result.status).toBe(0);
+  expect(result.stdout.trim().split("\n")).toEqual(["desktop=true", "android=true", "selfhost=true"]);
+});

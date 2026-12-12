@@ -12,7 +12,7 @@ import type {
   CreatedDraftRow, WithdrawSendAnswer,
 } from "../adapters/adapter.js";
 import {
-  isMissingOutboxTarget, keepsWrite, logObsoleteOutboxChanges, OUTBOX_WITHDRAWN_CODE, STAGING_UNREACHABLE_CODE, UPDATE_ANSWER_CODES, type UpdateAnswerCode,
+  missingSendAnswer, isMissingOutboxTarget, keepsWrite, logObsoleteOutboxChanges, OUTBOX_WITHDRAWN_CODE, STAGING_UNREACHABLE_CODE, UPDATE_ANSWER_CODES, type UpdateAnswerCode,
 } from "../adapters/refusal-shape.js";
 import { outrankCoveringDomains } from "../address-rank.js";
 import { bytesBlob } from "../bytes-blob.js";
@@ -880,8 +880,8 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
    * by the same record and sentence the retry gives it, so the person sees it and decides. One
    * transaction, like `abandon`; a refused write leaves the row queued on disk for the next boot.
    */
-  protected async expireAtRestore(e: PersistedOutboxEntry): Promise<void> {
-    const record: PersistedOutboxEntry = {
+  protected async retireAtRestore(e: PersistedOutboxEntry, uncertainSend = false): Promise<void> {
+    const record: PersistedOutboxEntry = uncertainSend ? { ...e, retryRefused: "send_unverified" } : {
       ...e,
       lastError: { message: OUTBOX_EXPIRED_MESSAGE, code: "outbox_expired", status: null },
       retryRefused: "outbox_expired",
@@ -1084,17 +1084,18 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     // {@link abandonedRows}.
     for (const row of this.abandonedRows()) {
       const e = row.entry;
-      if (isMissingOutboxTarget(e.lastError)) continue;
+      if (isMissingOutboxTarget(e.lastError, e.mutation.kind)) continue;
+      const parked = missingSendAnswer(e.lastError, e.mutation.kind);
       out.push({
         id: e.id, key: e.key, mutation: e.mutation, at: e.at,
         attempts: e.attempts ?? OUTBOX_MAX_SERVER_FAILURES,
         ...(e.background === true ? { background: true } : {}),
         error: e.lastError ?? { message: "the server did not accept this change", code: null, status: null },
         superseded: e.superseded === true,
-        retryable: e.superseded !== true
+        retryable: !parked && e.superseded !== true
           && e.retryRefused === undefined
           && !this.refusedLocally.has(row.id),
-        refusedCode: e.retryRefused
+        refusedCode: parked ? "send_unverified" : e.retryRefused
           ?? this.refusedLocally.get(row.id)
           ?? (e.superseded === true ? "outbox_superseded" : null),
       });
@@ -1345,7 +1346,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
     return this.onOutboxWriteLane(async () => {
       const stamp = this.store.stampOf(OUTBOX_ABANDONED_TYPE);
       if (this.checkedObsoleteRefusals === stamp) return;
-      const rows = this.abandonedRows().filter(({ entry }) => isMissingOutboxTarget(entry.lastError));
+      const rows = this.abandonedRows().filter(({ entry }) => isMissingOutboxTarget(entry.lastError, entry.mutation.kind));
       if (rows.length === 0) {
         this.checkedObsoleteRefusals = stamp;
         return;
@@ -2255,16 +2256,20 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         ...(intent !== undefined ? { andDone: intent } : {}),
       };
     } catch (err) {
-      const rejection = err instanceof MutationRejectedError
+      const cause = err instanceof MutationRejectedError
         ? err
         : new MutationRejectedError(String(err), { retryable: false });
+      const missingSend = missingSendAnswer(cause, p.mutation.kind);
+      const rejection = missingSend ? new MutationRejectedError("Check Sent before sending again.", {
+        code: "send_unverified", status: cause.status, retryable: false, entityId: cause.entityId ?? p.createdRow?.id,
+      }) : cause;
       // THE BELT: a hand-built rejection carrying an unjudged code or an update answer's is still
       // kept, never dropped.
       // Dismissing a folder error is housekeeping. A later pull can still show the folder's
       // authoritative state, so a failed dismissal needs neither a retry nor a refusal record.
       const housekeeping = p.mutation.kind === "folder_op_dismiss";
-      const missingTarget = isMissingOutboxTarget(rejection);
-      if (!missingTarget && !housekeeping && (rejection.retryable || keepsWrite(rejection.code))) {
+      const missingTarget = isMissingOutboxTarget(rejection, p.mutation.kind);
+      if (!missingTarget && !housekeeping && rejection.code !== "send_unverified" && (rejection.retryable || keepsWrite(rejection.code))) {
         /* THE READ A PERSON'S PRESS TOOK LETTERS FROM while it was on the wire goes again without
            them: a read answered 500, or dropped after the server took it, must not land over a later
            Mark unread. */
@@ -2373,7 +2378,6 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
          and the row go and the press settles silent — never a refusal record, never a sentence. */
       if (p.supersededBy !== undefined) await this.replacementDecided(p.supersededBy);
       if (rejection.code === STALE_PRESS_CODE || missingTarget || housekeeping || p.supersededBy !== undefined) {
-        const writing = p.mutation.kind === "mail_send" || p.mutation.kind === "draft_save";
         if (missingTarget) {
           logObsoleteOutboxChanges(1);
           this.sayEnded(p, "refused");
@@ -2381,15 +2385,6 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         await this.dropOutbox(p.id);
         this.overlayRev++;
         this.notify();
-        // The editor needs a terminal result to release its send lock or keep its text.
-        if (missingTarget && writing && p.supersededBy === undefined) {
-          return {
-            id: p.id, key: p.key, status: "rolled_back", seq: null,
-            error: new MutationRejectedError("The message or draft is no longer available.", {
-              code: "not_found", status: rejection.status, entityId: rejection.entityId,
-            }),
-          };
-        }
         return { id: p.id, key: p.key, status: "superseded", seq: null };
       }
       /* A SAVE OF A ROW ALREADY SENT: the send carried the message, so the save ends silent — no
@@ -2422,15 +2417,8 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
        * so returning the sentence to a caller that is a drive loop throws it away, and dropping the row with it
        * leaves the person's work gone and unexplained: they queued something, closed the app, and it is simply not
        * there. The record is the only home an outcome has that outlives the retry, so the refusal is WRITTEN INTO IT,
-       * one transaction, and the list shows what happened and why. `send_unverified` is the exception to
-       * `retryRefused` and keeps its Retry.
-       */
-
-      /**
-       * The adapter emits it `retryable: false`, and it is right that no automatic drive replays it — a send whose
-       * answer was lost must never be re-POSTed blindly. But Try again on it is verify-under-the-same-key, not a
-       * second message, and that is exactly the action a person with an unverified send needs. Hiding the control
-       * would leave them with a row that says something went wrong and no way to find out.
+       * one transaction. An unverified send normally keeps manual verification under the same key.
+       * A missing route cannot verify it, so park it just as we would on restore.
        */
       const m = p.mutation;
       const letterChange = "messageId" in m || m.kind === "screener_decide"
@@ -2443,7 +2431,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         ? [{ type: COMPOSE_FILE_TYPE, id: `refused:${draftId}`, entity: { attachments: m.attachments } }]
         : [];
       const reportExplicit = !quietOutboxChange(p) && !OhmailEngine.ownerSettled(m);
-      if (p.restored === true || reportExplicit || (this.retainRefusedLetterChanges && letterChange)) {
+      if (missingSend || p.restored === true || (p.told && m.kind === "draft_save") || reportExplicit || (this.retainRefusedLetterChanges && letterChange)) {
         this.sayEnded(p, "refused");
         const code = rejection.code;
         const record: PersistedOutboxEntry = {
@@ -2455,7 +2443,7 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
           ...(p.createdRow !== undefined ? { createdRow: p.createdRow } : {}),
           ...(p.keepCreateReceipt === true ? { keepCreateReceipt: true } : {}),
           ...andDoneOf(p),
-          ...(code === "send_unverified" ? {} : { retryRefused: code ?? "refused" }),
+          ...(code === "send_unverified" && !missingSend ? {} : { retryRefused: code ?? "refused" }),
         };
         try {
           await this.store.commitLocal(

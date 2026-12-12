@@ -99,7 +99,9 @@ done
 work=$(mktemp -d) || { say "scope: no scratch directory, so every build runs"; answer true true true; }
 trap 'rm -rf "$work"' EXIT
 
+delimiter=''
 if [ -n "$files" ]; then
+  delimiter=$'\n'
   [ -z "$base$head" ] || usage
   cp "$files" "$work/files" 2> /dev/null || { say "scope: the list $files could not be read, so every build runs"; answer true true true; }
   if [ -n "$changelog" ]; then
@@ -110,7 +112,7 @@ if [ -n "$files" ]; then
 else
   [ -n "$base" ] && [ -n "$head" ] || usage
   # --no-renames: a moved file is its old path and its new one, and either may be a build's.
-  git diff --name-only --no-renames "$base" "$head" > "$work/files" 2> "$work/err" \
+  git diff --name-only -z --no-renames "$base" "$head" > "$work/files" 2> "$work/err" \
     || { say "scope: the diff $base..$head could not be read ($(head -c 300 "$work/err")), so every build runs"; answer true true true; }
   git diff -U0 --no-renames "$base" "$head" -- CHANGELOG.md > "$work/changelog" 2> "$work/err" \
     || { say "scope: CHANGELOG.md's diff could not be read ($(head -c 300 "$work/err")), so every build runs"; answer true true true; }
@@ -119,7 +121,7 @@ fi
 need_desktop=false need_android=false need_selfhost=false
 why_desktop='' why_android='' why_selfhost=''
 count=0
-while IFS= read -r p || [ -n "$p" ]; do
+while IFS= read -r -d "$delimiter" p || [ -n "$p" ]; do
   [ -n "$p" ] || continue
   count=$((count + 1))
   inert "$p" && continue

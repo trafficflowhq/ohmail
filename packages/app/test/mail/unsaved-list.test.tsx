@@ -264,3 +264,36 @@ describe("the list of the changes that did not go through", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
+
+it("keeps each refused draft's words available to copy even when the dependency is gone", () => {
+  const draft = (body: string) =>
+    given(body, "draft_save", {
+      mutation: { kind: "draft_save", draftId: null, subject: "Plans", body, to: [], cc: [], bcc: [] },
+      error: { code: "not_found", status: 404, message: "Missing thread" },
+      retryable: false,
+    });
+  list({ abandoned: [draft("First version"), draft("Second version")] });
+  for (const body of ["First version", "Second version"]) {
+    expect(screen.getByDisplayValue(body)).toHaveProperty("readOnly", true);
+  }
+});
+
+it("keeps uncertainty and missing sources localized after a manual retry", async () => {
+  list({
+    abandoned: [given("send", "mail_send"), given("reply", "draft_save")],
+    onRetry: async (id) =>
+      ({
+        ...confirmed(id),
+        status: "rolled_back",
+        error:
+          id === "send"
+            ? { code: "send_unverified", message: "Unverified" }
+            : { code: "not_found", message: "reply target not found" },
+      }) as never,
+  });
+  for (const [index, expected] of ["Check Sent", "message you wanted to reply to"].entries()) {
+    fireEvent.click(within(rows()[index]!).getByRole("button", { name: S.unsavedRetry }));
+    await flush();
+    expect(rowText()[index]).toContain(expected);
+  }
+});

@@ -24,8 +24,6 @@ import {
   useOffMirrorLetter,
   useThreadRead,
 } from "@ohmail/app-logic/reading";
-import type { ThreadWalkChannel } from "@ohmail/app-logic/reading/thread-walk-channel";
-import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
 import type { Route } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
 import type { FrameHost } from "../frame/contract.js";
@@ -79,9 +77,8 @@ export function useConversationColumn(
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [columnRoot, columnEl] = useKeyboardStays(setRoot, keyboard);
   const scroller = useMemo(() => ({ current: scrollerOf(root) }), [root]);
-  const resumed = useReadingPosition(route, scroller.current, column.wiring?.walk);
   const entry = useReaderEntry(host, route);
-  const saved = resumed ? undefined : entry.saved;
+  const { saved } = entry;
   const under = useContentUnderHead(scroller.current, phone);
   useThreadRead({ scroller, wiring: column.wiring ?? undefined, active: opened !== null, names: READER_DOM });
   useOwnOpen(opened !== null, column);
@@ -109,7 +106,9 @@ export function useConversationColumn(
     channel: column.wiring?.walk,
     onEnter: column.enter,
     names: READER_DOM,
-    anchor: !resumed,
+    anchor: true,
+    heights: entry.heights,
+    scale: phone && entry.returning ? arrivalScale : undefined,
     resume: saved,
     standsDown: () =>
       composeLanding || outgoing || ordered.some((message) => message.id === replyTarget) || sentJoined(),
@@ -220,17 +219,32 @@ function useReaderEntry(host: FrameHost, route: Route) {
     scope,
     position: scope === null ? undefined : (browser.readReaderPosition?.(scope, fragment) ?? undefined),
   }));
-  const saved = entry.fragment === fragment && entry.scope === scope ? entry.position : undefined;
-  return { browser, scope, fragment, saved };
+  const [resume] = useState(useResumingReader());
+  const returning = resume?.address === fragment && entry.scope === scope ? resume : null;
+  const saved =
+    returning ?? (entry.fragment === fragment && entry.scope === scope ? entry.position : undefined);
+  const heights = useMemo(
+    () => (host.capabilities.products === "both" ? new Map<string, number>() : undefined),
+    [host.capabilities.products],
+  );
+  return { browser, scope, fragment, saved, heights, returning };
+}
+
+/** The phone scales the product on entry. Its scroll coordinates stay in layout pixels. */
+function arrivalScale(port: HTMLElement): number {
+  const frame = port.closest(".fr-frame");
+  const transform = frame && port.ownerDocument.defaultView?.getComputedStyle(frame).transform;
+  return transform && transform !== "none" ? new DOMMatrixReadOnly(transform).m22 : 1;
 }
 
 function useKeepReaderEntry(
-  { browser, scope, fragment }: ReturnType<typeof useReaderEntry>,
+  { browser, scope, fragment, heights }: ReturnType<typeof useReaderEntry>,
   port: HTMLElement | null,
   square: string | undefined,
 ): void {
+  const memory = useReaderPosition();
   useLayoutEffect(() => {
-    if (scope === null || !port || !square || !browser.keepReaderPosition) return;
+    if (!port || !square || (!heights && !browser.keepReaderPosition)) return;
     const win = port.ownerDocument.defaultView;
     if (!win) return;
     const letter = Array.from(port.querySelectorAll<HTMLElement>("[data-conv-id]")).find(
@@ -239,16 +253,26 @@ function useKeepReaderEntry(
     if (!letter) return;
     let last = 0;
     let timer: number | undefined;
+    const rememberPassage = () => {
+      const offset = Math.round(
+        (cssRect(letter).top - cssRect(port).top) / (heights ? arrivalScale(port) : 1),
+      );
+      if (heights) memory.current = { address: fragment, square, offset, heights };
+      return offset;
+    };
     const keep = () => {
       if (!letter.isConnected || port.clientHeight === 0) return;
       last = win.performance.now();
-      const offset = Math.round(cssRect(letter).top - cssRect(port).top);
-      browser.keepReaderPosition?.(scope, fragment, { square, offset });
+      const offset = rememberPassage();
+      if (scope !== null) browser.keepReaderPosition?.(scope, fragment, { square, offset });
     };
     const remember = () => {
       win.clearTimeout(timer);
       if (win.performance.now() - last >= 300) keep();
-      else timer = win.setTimeout(keep, 300);
+      else {
+        if (heights) rememberPassage();
+        timer = win.setTimeout(keep, 300);
+      }
     };
     keep();
     port.addEventListener("scroll", remember, { passive: true });
@@ -260,39 +284,7 @@ function useKeepReaderEntry(
       port.removeEventListener("scrollend", keep);
       win.removeEventListener("pagehide", keep);
     };
-  }, [browser, fragment, scope, port, square]);
-}
-
-/** Remember just the last reader's position for this frame and restore it before measuring the thread. */
-function useReadingPosition(route: Route, scroller: HTMLElement | null, walk?: ThreadWalkChannel): boolean {
-  const memory = useReaderPosition();
-  const { host } = useFrame();
-  const offered = host.capabilities.products === "both";
-  const address = fragmentOf(route);
-  const [resume] = useState(useResumingReader());
-  const applied = useRef(false);
-  useLayoutEffect(() => {
-    if (!offered || !scroller) return;
-    if (!applied.current && resume?.address === address) {
-      applied.current = true;
-      scrollProgrammatically(scroller, resume.top);
-    }
-    const remember = () => {
-      memory.current = {
-        address,
-        top: scroller.scrollTop,
-        square: walk?.get()?.here ?? null,
-      };
-    };
-    remember();
-    scroller.addEventListener("scroll", remember, { passive: true });
-    const stop = walk?.subscribe(remember);
-    return () => {
-      stop?.();
-      scroller.removeEventListener("scroll", remember);
-    };
-  }, [address, memory, offered, resume, scroller, walk]);
-  return resume !== null;
+  }, [browser, fragment, scope, port, square, heights, memory]);
 }
 
 /** The sticky head fades into the letter once content starts passing under it. */

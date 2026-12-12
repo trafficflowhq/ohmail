@@ -81,3 +81,22 @@ describe("HttpAdapter reads — the classification reaches the thrown MutationRe
     expect(err.message).toBe("message not found");
   });
 });
+
+it("does not mistake a missing route for a deleted message during a glance", async () => {
+  const adapter = adapterWith(fetchAnswering(404, "Missing route", "text/plain"));
+  await expect(adapter.mutate(
+    { kind: "feed_mark_seen", view: "reads", upToId: "letter", messageIds: ["letter"] },
+    { idempotencyKey: "glance" },
+  )).rejects.toMatchObject({ code: null, status: 404 });
+});
+
+it.each([
+  { kind: "feed_mark_seen", view: "reads", upToId: "letter", messageIds: ["letter"] },
+  { kind: "rule_delete", ruleId: "rule" },
+  { kind: "folder_delete", folderId: "folder" },
+  { kind: "tag_delete", tagId: "tag" },
+  { kind: "draft_discard", draftId: "draft" },
+] as const)("refuses an unmatched route for $kind", async (mutation) => {
+  const adapter = adapterWith(fetchAnswering(404, JSON.stringify({ error: { code: "not_found", message: "not found" } }), "application/json"));
+  await expect(adapter.mutate(mutation, { idempotencyKey: "change" })).rejects.toMatchObject({ status: 404 });
+});

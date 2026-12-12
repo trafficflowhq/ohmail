@@ -16,7 +16,7 @@ import type { WakePaneState } from "@ohmail/app-logic/phone/wake";
 import type { ShellSession } from "../src/net/pairing";
 import type { PhoneNameRow, ShellConfig, SwitchPlace } from "../src/shell/bridge-kinds";
 import { HttpDoor } from "../src/shell/http-door";
-import { BENCH_MARKER, buildShell, policyOf } from "../scripts/build-shell.mjs";
+import { BENCH_MARKER, buildShell, pageCatalogue, policyOf } from "../scripts/build-shell.mjs";
 import { design } from "@ohmail/tokens/design";
 import { CALENDAR_WAYS } from "@ohmail/app-logic/calendar/setup";
 
@@ -264,6 +264,7 @@ describe("the built page in a browser", () => {
   };
   type MailCopy = {
     accountId: string; subject: string; sender?: string;
+    needsAction?: { place: string; reason: string; deadline: null };
     threadId?: string; messageIdHeader?: string; sent?: boolean; local?: boolean; folder?: string;
   };
   type Feeds = { snapshot: MailCopy[]; updates?: MailCopy[]; sentCopy?: { pendingId: string; landed: MailCopy } };
@@ -281,12 +282,12 @@ describe("the built page in a browser", () => {
     const reply = (message: object) => {
       setTimeout(() => { for (const l of listeners) l({ data: JSON.stringify(message) }); }, 0);
     };
-    const changesOf = (rows: MailCopy[], start: number) => rows.map(({ accountId, subject, sender, threadId, messageIdHeader, sent, local, folder }, index) => {
+    const changesOf = (rows: MailCopy[], start: number) => rows.map(({ accountId, subject, sender, threadId, messageIdHeader, sent, local, folder, needsAction }, index) => {
       const seq = start + index;
       const id = `message-${seq}`;
       const date = new Date().toISOString();
       return { type: "message", op: "create", seq, id, updatedAt: date, entity: {
-        id, accountId, mailboxId: "mailbox", threadId: threadId ?? null, messageIdHeader: messageIdHeader ?? null, local,
+        id, accountId, needsAction, mailboxId: "mailbox", threadId: threadId ?? null, messageIdHeader: messageIdHeader ?? null, local,
         from: { name: sender ?? "Fixture sender", address: ["sender", "example.invalid"].join("@") },
         to: [], cc: [], date, subject, snippet: "Preview", folder: folder ?? (sent ? "Sent" : "INBOX"), unread: !sent,
         hasAttachments: false, attachmentCount: 0, triage: null, labels: [], remoteContent: "none", updatedAt: date,
@@ -536,6 +537,65 @@ describe("the built page in a browser", () => {
   }, 60_000);
 
   const mail = { accountId: CONFIG.accountId, subject: "A letter for this phone" };
+
+  it("refuses an incomplete Action catalogue", () => {
+    const dir = join(out, "incomplete");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "places.json"), JSON.stringify({ action: ["action"] }));
+    for (const language of ["en", "de"]) {
+      writeFileSync(join(dir, `action.${language}.json`), JSON.stringify({ action: { title: "" } }));
+    }
+    expect(() => pageCatalogue(dir, ["action"])).toThrow(/action.*title/);
+    const complete = pageCatalogue(undefined, ["action"]);
+    for (const language of ["en", "de"] as const) {
+      for (const label of ["verb.notAction", "verb.toOhbox", "key.notAction", "key.toOhbox", "report.failed",
+        "report.returned", "empty", "step.up", "step.down"]) {
+        const pack = structuredClone(complete);
+        const [group, name] = label.split(".");
+        const { action } = pack[language] as { action: Record<string, unknown> };
+        if (name) delete (action[group!] as Record<string, string>)[name];
+        else delete action[group!];
+        for (const lang of ["en", "de"] as const) {
+          writeFileSync(join(dir, `action.${lang}.json`), JSON.stringify(pack[lang]));
+        }
+        expect.soft(() => pageCatalogue(dir, ["action"])).toThrow(`action.${label} in ${language}`);
+      }
+    }
+  });
+
+  for (const [language, title, done, undo, search, setting] of [
+    ["en", "Action", "Done", "Undo", "Search", "managed"],
+    ["de", "Aktion", "Erledigt", "Rückgängig", "Suchen", "selfHosted"],
+  ] as const) {
+    it(`draws Action and its answers in the built mail page in ${language}`, async () => {
+      const folder = "ohmail/News";
+      const feeds = { snapshot: [{ ...mail, folder, needsAction: { place: folder, reason: "Renew", deadline: null } }] };
+      const answer = { on: true, screened: false, excluded: [], recent: [], aiEnabled: true,
+        resolved: true, settledAt: new Date().toISOString(), returned: { ids: ["message-1"], places: [] } };
+      const ok = { status: 200, headers: [["content-type", "application/json"]], body: { as: "text", text: JSON.stringify(answer) } };
+      const { page, close } = await drawn({ ...CONFIG, setting, language, place: "#/action" }, [], undefined, undefined, {}, feeds, undefined, {
+        "http:GET /account/screening?needsAction=1": ok, "http:PATCH /account/screening": ok,
+      });
+      try {
+        await browserExpect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+        await page.getByRole("option", { name: /Fixture sender/ }).click();
+        const more = language === "en" ? "More" : "Mehr";
+        await page.getByRole("button", { name: more, exact: true }).last().click({ timeout: 4000 });
+        await page.getByText(done, { exact: true }).last().click({ timeout: 4000 });
+        await page.getByRole("button", { name: undo, exact: true }).click({ timeout: 4000 });
+      } finally {
+        await close();
+      }
+      const find = await drawn({ ...CONFIG, setting, language, place: "#/search" }, [], undefined, undefined, {}, feeds);
+      try {
+        const field = find.page.getByPlaceholder(search, { exact: true });
+        await field.fill(mail.subject, { timeout: 4000 });
+        await browserExpect(find.page.locator(".oh-row").filter({ hasText: mail.subject }).getByText(title, { exact: true })).toBeVisible();
+      } finally {
+        await find.close();
+      }
+    }, 60_000);
+  }
 
   it("keeps a foreign From choice and letter out of the mounted mail page until the pairing is confirmed", async () => {
     const sent: string[] = [];

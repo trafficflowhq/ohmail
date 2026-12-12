@@ -10,6 +10,8 @@ import {
 } from "@ohmail/client-engine";
 import { DEMO_NOW, FixturesAdapter } from "@ohmail/testing/adapter";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import frameDe from "../../../../packages/app/messages/frame.de.json" with { type: "json" };
+import writeDe from "../../../../packages/app/messages/write.de.json" with { type: "json" };
 import frameEn from "../../../../packages/app/messages/frame.en.json" with { type: "json" };
 import writeEn from "../../../../packages/app/messages/write.en.json" with { type: "json" };
 import { Frame } from "../../../../packages/app/src/frame/Frame.js";
@@ -17,7 +19,7 @@ import { MailGround } from "../../../../packages/app/src/mail/index.js";
 import { TextProvider } from "../../../../packages/app/src/text/index.js";
 import { WORDS } from "../../../../packages/app/test/reader/support/mail.js";
 import { fakeHost } from "../../../../packages/app/test/support/fake-host.js";
-import { fakeAddress } from "../../../../packages/app/test/support/fake-window.js";
+import { fakeAddress, fakeWindow } from "../../../../packages/app/test/support/fake-window.js";
 
 const move = { kind: "move", messageId: "giulia", folder: "ohmail/News" } as const;
 const flags = { kind: "mark_seen", messageIds: ["petra"], unread: false } as const;
@@ -39,6 +41,8 @@ async function setup(
   housekeeping = false,
   seed?: (store: MemoryMirrorStore, now: number) => Promise<void>,
   initialRefusal?: MutationRejectedError,
+  locale: "en" | "de" = "en",
+  room: "desktop" | "phone" = "desktop",
 ) {
   let now = DEMO_NOW.getTime();
   vi.spyOn(Date, "now").mockImplementation(() => now);
@@ -71,6 +75,7 @@ async function setup(
   await engine.start();
   const { host } = fakeHost({
     engine,
+    window: fakeWindow(room),
     service: "self",
     scope: "account",
     address: fakeAddress("#/ohbox"),
@@ -80,7 +85,7 @@ async function setup(
     },
   });
   render(
-    <TextProvider locale="en" messages={{ ...WORDS.en, ...frameEn, ...writeEn }} timeZone="UTC">
+    <TextProvider locale={locale} messages={locale === "en" ? { ...WORDS.en, ...frameEn, ...writeEn } : { ...WORDS.de, ...frameDe, ...writeDe }} timeZone="UTC">
       <Frame host={host} />
     </TextProvider>,
   );
@@ -273,3 +278,59 @@ it("groups identical lasting move failures and discards them all in one press", 
   expect(cardAction()).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+it("opens the refused draft text from the pending changes card after startup", async () => {
+  const body = "Keep this paragraph for Friday";
+  const { engine } = await setup(false, async (store, at) => {
+    await store.putLocal(OUTBOX_TYPE, "writing", {
+      v: 3, id: "writing", key: "writing", at, n: 0,
+      mutation: { kind: "draft_save", draftId: null, mailboxId: "mailbox", subject: "Plans",
+        threadId: "removed", body, to: [], cc: [], bcc: [] },
+    });
+  }, new MutationRejectedError("Missing thread", { code: "not_found", status: 404 }));
+  fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByDisplayValue(body)).toBeTruthy();
+  await act(async () => { fireEvent.click(dialog.getByRole("button", { name: "Discard" })); });
+  expect(engine.abandoned()).toEqual([]);
+});
+
+for (const locale of ["en", "de"] as const) {
+  const words = locale === "en" ? frameEn.sync : frameDe.sync;
+  for (const room of ["desktop", "phone"] as const) {
+    it(`asks for a Sent check on the ${room} card and in review in ${locale}`, async () => {
+      const { mutate } = await setup(false, (store, at) => store.putLocal(OUTBOX_TYPE, "send", {
+        v: 3, id: "send", key: "send", at, n: 0, wired: true,
+        mutation: { kind: "mail_send", draftId: "draft", mailboxId: "mailbox", subject: "Plans",
+          body: "Unconfirmed", to: [], cc: [], bcc: [], inReplyTo: null },
+        lastError: { status: 404, code: null, message: "Missing route" },
+      }), undefined, locale, room);
+      const check = locale === "en" ? /Check Sent/ : /Prüfe.*Gesendet/;
+      expect(document.body.textContent).toMatch(check);
+      fireEvent.click(screen.getByRole("button", { name: words.unsavedReview }));
+      const dialog = screen.getByRole("dialog");
+      expect(dialog.textContent).toMatch(check);
+      expect(dialog.textContent).not.toContain(words.unsavedNoReason);
+      expect(within(dialog).queryByRole("button", { name: words.unsavedRetry })).toBeNull();
+      expect(mutate).not.toHaveBeenCalled();
+    });
+
+    it(`explains missing draft sources in ${locale} on ${room}`, async () => {
+      await setup(false, (store, at) => store.commitLocal(["thread", "forwarded message"].map((source, n) => ({
+        type: OUTBOX_ABANDONED_TYPE, id: source, entity: {
+          v: 3, id: source, key: source, at, n,
+          mutation: { kind: "draft_save", draftId: null, mailboxId: "mailbox", subject: "Plans",
+            body: n ? "Forward text" : "Reply text", to: [], cc: [], bcc: [],
+            ...(n ? { forwardOfMessageId: "gone" } : { threadId: "gone" }) },
+          lastError: { status: 404, code: "not_found", message: source + " not found" },
+        },
+      })), []), undefined, locale, room);
+      fireEvent.click(screen.getByRole("button", { name: words.unsavedReview }));
+      const dialog = screen.getByRole("dialog");
+      expect(dialog.textContent).not.toContain("not found");
+      expect(dialog.textContent).toMatch(locale === "en" ? /original conversation/ : /ursprüngliche Unterhaltung/);
+      expect(dialog.textContent).toMatch(locale === "en" ? /message you wanted to forward/ : /Nachricht, die du weiterleiten/);
+      for (const text of ["Forward text", "Reply text"]) expect(within(dialog).getByDisplayValue(text)).toBeTruthy();
+    });
+  }
+}

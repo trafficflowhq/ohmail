@@ -55,7 +55,7 @@ const CALENDAR_NAMESPACES = [
 ];
 export const PAGE_NAMESPACES = [
   ...FRAME_NAMESPACES, "rail", "cursor", "viewError", "sync", "sendingLine", "place", "relativeTime", "quickFind",
-  "ohbox", "markAll", "reader", "body", "message", "mailBody", "bodyText", "attachments", "icsEvent",
+  "ohbox", "action", "markAll", "reader", "body", "message", "mailBody", "bodyText", "attachments", "icsEvent",
   "attachmentPreview", "aiRefusal", "compose", "draftReply", "sentCopy", "reply", "write",
   "screener", "seed", "screening", "reads", "stream", "news", "receipts", "triage", "later", "parked", "resurface",
   "history", "trash", "tag", "tags", "folder", "drafts", "address", "search", "palette", "shortcuts", "rules",
@@ -82,6 +82,16 @@ export function pageCatalogue(messages = MESSAGES, namespaces = PAGE_NAMESPACES)
     for (const lang of ["en", "de"]) {
       const file = JSON.parse(readFileSync(join(messages, `${place}.${lang}.json`), "utf8"));
       if (typeof file[ns] !== "object") throw new Error(`build-shell: ${place}.${lang}.json holds no "${ns}"`);
+      if (ns === "action") {
+        for (const label of [
+          "title", "empty", "list.label", "row.done", "step.up", "step.down",
+          "verb.done", "verb.notAction", "verb.toOhbox", "key.done", "key.notAction", "key.toOhbox",
+          "report.done", "report.undo", "report.failed", "report.returned",
+        ]) {
+          const word = label.split(".").reduce((part, name) => part?.[name], file[ns]);
+          if (typeof word !== "string" || !word.trim()) throw new Error(`build-shell: missing action.${label} in ${lang}`);
+        }
+      }
       out[lang][ns] = file[ns];
     }
   }

@@ -202,6 +202,15 @@ describe("the calendar app's widget on Android", () => {
     const json = (name: string) => JSON.parse(readFileSync(join(MESSAGES, name), "utf8")) as Record<string, Record<string, unknown>>;
     for (const [language, dir] of [["en", "values"], ["de", "values-de"]] as const) {
       const { strings } = resources(readFileSync(join(RES, dir, "strings.xml"), "utf8"));
+      const later = json(`frame.${language}.json`).rail!.replyLater;
+      const names = resources(readFileSync(join(RES, dir, "widget_names.xml"), "utf8")).strings;
+      expect(names.ohmail_widget_answer_later).toBe(later);
+      expect(names.ohmail_widget_later).toBe(`${later} %d`);
+      const swift = readFileSync(join(MODULE, "ios-widget/OhmailWidget.swift"), "utf8");
+      const labels = /case \.later: return WidgetWords\.text\("([^"]+)", "([^"]+)"\)/.exec(swift);
+      expect(labels?.[language === "en" ? 1 : 2]).toBe(later);
+      const footer = /footerItem\(WidgetWords\.text\("([^"]+)", "([^"]+)"\), data\.later, "later"\)/.exec(swift);
+      expect(footer?.[language === "en" ? 1 : 2]).toBe(later);
       const agenda = json(`agenda.${language}.json`).agenda as Record<string, string>;
       const calmail = json(`calmail.${language}.json`).calmail as Record<string, string>;
       const month = json(`month.${language}.json`).month as Record<string, string>;

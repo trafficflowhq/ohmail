@@ -1,6 +1,6 @@
-import { useCallback, useRef } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cssRect } from "../geometry/index.js";
-import { letterBodyIsReady, viewOf, type ThreadDomNames } from "../reading/reader-seen.js";
+import { THREAD_DOM, letterBodyIsReady, viewOf, type ThreadDomNames } from "../reading/reader-seen.js";
 import { scrollProgrammatically } from "../session/programmatic-scroll.js";
 
 export const LANDING_ROOM = "--oh-thread-landing-room";
@@ -86,12 +86,49 @@ function openingClearance(scroller: HTMLElement, names: ThreadDomNames, scroller
     : OPEN_GAP_PX;
 }
 
-export function threadLayout(scroller: HTMLElement, scope: HTMLElement, names: ThreadDomNames) {
+/** Reserve the previous letter boxes until the remounted bodies get their first measurement. */
+export function useReturnGeometry(port: HTMLElement | null, heights?: ReadonlyMap<string, number>) {
+  // Letter draws the body in a transition after its head. Release the boxes with that transition.
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    if (heights && port) startTransition(() => setDrawn(true));
+  }, [port, heights]);
+  useLayoutEffect(() => {
+    if (!port || !heights || drawn) return;
+    const held: HTMLElement[] = [];
+    for (const letter of port.querySelectorAll<HTMLElement>("[data-conv-id]")) {
+      const height = heights.get(letter.dataset.convId!);
+      if (height) {
+        letter.style.minHeight = `${height}px`;
+        held.push(letter);
+      }
+    }
+    return () => {
+      for (const letter of held) letter.style.removeProperty("min-height");
+    };
+  }, [port, heights, drawn]);
+}
+
+export function threadLayout(
+  scroller: HTMLElement,
+  scope: HTMLElement,
+  options: {
+    names?: ThreadDomNames;
+    scale?: (port: HTMLElement) => number;
+    heights?: Map<string, number>;
+  },
+) {
+  const { names = THREAD_DOM, heights } = options;
   const top0 = cssRect(scroller).top;
   const v = viewOf(scroller, names);
+  const at = conversationTops(scope, top0, scroller.scrollTop, options.scale?.(scroller) ?? 1);
+  if (heights && v.bottom > v.top) {
+    heights.clear();
+    for (const [id, box] of at) heights.set(id, box.bottom - box.top);
+  }
   return {
     line: openingClearance(scroller, names, top0),
-    at: conversationTops(scope, top0, scroller.scrollTop),
+    at,
     view: Math.max(0, v.bottom - v.top),
     farEdge: Math.max(END_FAR_PX, scroller.clientHeight / 2),
   };
@@ -126,12 +163,12 @@ export function threadOpeningAt(
   return { pinned, landing, restoredOffset };
 }
 
-function conversationTops(scope: HTMLElement, top0: number, scrollTop: number) {
+function conversationTops(scope: HTMLElement, top0: number, scrollTop: number, scale: number) {
   const at = new Map<string, { top: number; bottom: number; letter: HTMLElement }>();
-  const offset = scrollTop - top0;
+  const position = (y: number) => scrollTop + (y - top0) / scale;
   for (const letter of scope.querySelectorAll<HTMLElement>("[data-conv-id]")) {
     const rect = cssRect(letter);
-    at.set(letter.dataset.convId ?? "", { top: rect.top + offset, bottom: rect.bottom + offset, letter });
+    at.set(letter.dataset.convId ?? "", { top: position(rect.top), bottom: position(rect.bottom), letter });
   }
   return at;
 }
