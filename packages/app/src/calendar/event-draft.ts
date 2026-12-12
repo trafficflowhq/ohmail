@@ -18,6 +18,7 @@ import type { CalendarEventFields, CalendarInvitee, CalendarTime } from "@ohmail
 import { verifiedCallLink } from "./event-call.js";
 
 export interface EventDraft {
+  readonly copied?: true;
   readonly title: string;
   readonly day: string;
   readonly endDay: string | null;

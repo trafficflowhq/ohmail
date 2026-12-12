@@ -5,7 +5,7 @@ import { isContextMenuKey } from "../../base/Overlays/menu-place.js";
 import { Icon, type IconName } from "../../icons/Icon.js";
 import "./row.css";
 import { SelectionCircle, SelectionMark, type CircleSelection } from "./SelectionCircle.js";
-import { RowVerbs } from "./RowVerbs.js";
+import { OwnRoom, RowVerbs } from "./RowVerbs.js";
 import { RowFirst, type RowNameAction } from "./row-first.js";
 import { RowSecond } from "./row-second.js";
 import { RowPlaceFace, type RowPlace } from "./row-place.js";
@@ -376,16 +376,6 @@ function RowBeside(props: RowProps & { place: RowPlace; travel?: CSSProperties }
         ) : null}
         {props.senderLayout ? null : <RowPlaceFace place={props.place} />}
       </span>
-    </span>
-  );
-}
-
-/** The room the row keeps for its own button, which stands beside it over this room: the same box, unseen. */
-function OwnRoom({ own }: { own: NonNullable<RowProps["own"]> }) {
-  return (
-    <span className="oh-row-verb" data-own="" data-room="" aria-hidden="true">
-      {own.icon ? <Icon name={own.icon} size={16} /> : null}
-      <span data-label={own.label} />
     </span>
   );
 }

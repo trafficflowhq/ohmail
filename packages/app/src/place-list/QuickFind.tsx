@@ -4,6 +4,8 @@
  * the same words, and Search's way back returns here. `/` reaches the field where a list is open; Escape clears it,
  * and again gives the keys back to the list. The field never takes the keyboard by itself.
  */
+import { usePresentedMirror } from "@ohmail/app-logic/reading";
+import { useActionIds } from "@ohmail/app-logic/action";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
   forgetQuick,
@@ -275,17 +277,31 @@ export function QuickNone({ place, matched }: { place: QuickPlace; matched: numb
   return <ListLine>{t(`none.${place}`, { q: words.trim() })}</ListLine>;
 }
 
+type ElsewhereProps = { place: QuickPlace; rest: readonly EngineMessage[] };
+
 /**
  * Under the list's own matches after Enter: the same words from the rest of the mail, newest first. Each row keeps its
  * date where every row has it, at line one's end, and says where it lives quietly, by the name.
  */
-export function QuickElsewhere({ place, rest }: { place: QuickPlace; rest: readonly EngineMessage[] }) {
+export function QuickElsewhere(props: ElsewhereProps) {
+  const presented = usePresentedMirror();
+  const { widened } = useQuickState(props.place);
+  if (!widened || props.rest.length === 0) return null;
+  return presented ? <ElsewhereWithAction {...props} /> : <ElsewhereRows {...props} />;
+}
+
+function ElsewhereWithAction(props: ElsewhereProps) {
+  const inAction = useActionIds();
+  return <ElsewhereRows {...props} inAction={inAction} />;
+}
+
+function ElsewhereRows({ place, rest, inAction }: ElsewhereProps & { inAction?: ReadonlySet<string> }) {
   const t = useText("quickFind");
   const { commands } = useFrame();
   const where = usePlaceLabel();
+  const actionWord = useText("action")("title");
   const now = useDayClock(null, activeFormatZone());
-  const { words, widened } = useQuickState(place);
-  if (!widened || rest.length === 0) return null;
+  const { words } = useQuickState(place);
   const open = (m: EngineMessage) => {
     searchFrom = place;
     commands.go({ place: "search", open: m.id, words: { q: words.trim() } }, { entered: true });
@@ -302,7 +318,7 @@ export function QuickElsewhere({ place, rest }: { place: QuickPlace; rest: reado
               subject={m.subject}
               preview={m.snippet || undefined}
               when={displayTime(m, now) || undefined}
-              where={where(m.folder) || undefined}
+              where={inAction?.has(m.id) ? actionWord : where(m.folder) || undefined}
               whereByName
               unread={m.unread}
               onOpen={() => open(m)}

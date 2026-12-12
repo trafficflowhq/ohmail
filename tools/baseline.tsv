@@ -586,7 +586,6 @@ packages/app-logic/src/session/drain-mark.ts	prettier	1	lift-a
 packages/app-logic/src/session/modal-gate.ts	no-restricted-globals	1	lift-a
 packages/app-logic/src/session/modal-gate.ts	prettier	1	lift-a
 packages/app-logic/src/session/open-external.ts	no-restricted-globals	1	lift-a
-packages/app-logic/src/session/open-external.ts	prettier	1	lift-a
 packages/app-logic/src/session/programmatic-scroll.ts	prettier	1	lift-a
 packages/app-logic/src/session/resume-lane.ts	max-lines-per-function	1	lift-a
 packages/app-logic/src/session/resume-lane.ts	prettier	1	lift-a

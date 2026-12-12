@@ -22,6 +22,15 @@
       "startDay": "Wähle eine Regel, die den Starttag des Termins einschließt."
     },
     "actions": {
+      "copy": "Termin kopieren",
+      "cut": "Termin ausschneiden",
+      "paste": "Termin einfügen",
+      "copySeries": "Serie kopieren",
+      "copied": "Der Termin ist in der Zwischenablage",
+      "cutReady": "Füge den Termin ein, um ihn zu verschieben",
+      "copyCalendar": "Die Kopie kommt in „{calendar}“",
+      "copyCreated": "Die Kopie wurde gespeichert",
+      "copySavedIn": "Die Kopie ist in „{calendar}“",
       "openLetter": "Brief öffnen",
       "resizeTimeStart": "Beginn verschieben",
       "resizeTimeEnd": "Ende verschieben",
@@ -121,6 +130,7 @@
       "alert": "Erinnerung",
       "anotherAlert": "und noch eine",
       "noAlert": "Keine",
+      "alertHours": "{hours, plural, one {# Stunde vorher} other {# Stunden vorher}}",
       "alertMinutes": "{minutes, select, 0 {Zum Termin} 60 {1 Stunde vorher} 120 {2 Stunden vorher} 1440 {1 Tag vorher} 2880 {2 Tage vorher} 10080 {1 Woche vorher} other {{minutes} Minuten vorher}}",
       "guestOrganizer": "Organisation",
       "guestPending": "Ausstehend",

@@ -73,6 +73,28 @@ describe("Row", () => {
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["Choose a place", "News", "Done", "Discard", "Receipts"])(
+    "lets the list hear shortcuts when %s has focus and keeps button activation local",
+    (name) => {
+      const key = vi.fn();
+      render(
+        <div onKeyDown={(event) => key(event.key)}>
+          <Row
+            {...base}
+            place={{ word: "News", accept: { label: "News" }, choose: { label: "Choose a place" } }}
+            quick={{ label: "Done", icon: "check" }}
+            own={{ label: "Discard" }}
+            places={[{ id: "receipts", label: "Receipts", icon: "check", onPress: vi.fn() }]}
+          />
+        </div>,
+      );
+      const control = screen.getByRole("button", { name });
+      control.focus();
+      for (const pressed of ["Enter", " ", "j", "n", "Escape"]) fireEvent.keyDown(control, { key: pressed });
+      expect(key.mock.calls.flat()).toEqual(["j", "n", "Escape"]);
+    },
+  );
+
   it("runs its quick verb without opening", () => {
     const onOpen = vi.fn();
     const onPress = vi.fn();

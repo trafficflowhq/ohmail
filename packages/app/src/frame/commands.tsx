@@ -96,8 +96,9 @@ export interface CalendarDraftSeed {
 
 export interface ReaderPosition {
   readonly address: string;
-  readonly top: number;
-  readonly square: string | null;
+  readonly square: string;
+  readonly offset: number;
+  readonly heights?: ReadonlyMap<string, number>;
 }
 
 export interface SearchPosition {

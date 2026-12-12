@@ -54,7 +54,7 @@ export interface EventCardProps {
   when?: string;
   was?: string;
   /** The time on the spot, the place; a place may lead to a map. */
-  where?: readonly { text: string; maps?: Way }[];
+  where?: readonly { text: ReactNode; maps?: Way & { href?: string } }[];
   /** What it overlaps, what changed: a tag each. A hot one waits for you. */
   tags?: readonly { text: string; hot?: boolean; tone?: CalendarTone }[];
   /** A sync waiting or failure, shown before the event details. */
@@ -69,7 +69,7 @@ export interface EventCardProps {
   answers?: ReactNode;
   /** The rows: calendar, invitees, alert, the call, the letter it came in. */
   rows?: readonly EventCardRow[];
-  notes?: string;
+  notes?: ReactNode;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   keyShortcuts?: string;
   /** In a sheet from the foot: the event's verbs, which stay at its foot. */
@@ -197,6 +197,7 @@ export function EventCard(p: EventCardProps) {
                 type="button"
                 className="oh-control oh-ecard-link"
                 title={w.maps.title}
+                data-link-href={w.maps.href}
                 onClick={w.maps.onPress}
               >
                 {w.maps.label}

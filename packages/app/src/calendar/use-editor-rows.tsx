@@ -1,3 +1,4 @@
+import { alertInterval } from "./alert-interval.js";
 import { useRef, useState, type MouseEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { calendarInviteeSuggestions } from "@ohmail/app-logic/calendar";
@@ -72,7 +73,7 @@ export function useEditorRows(draft: EventDraft, change: Change, editor?: Editor
           value:
             minutes === undefined
               ? t(index ? "edit.anotherAlert" : "edit.noAlert")
-              : t("edit.alertMinutes", { minutes }),
+              : alertInterval(t, minutes),
           state: minutes === undefined ? "none" : undefined,
           disabled:
             !editor.canAddAlert || (index > 0 && (!editor.canAddSecondAlert || alarms.length < index)),
@@ -365,7 +366,7 @@ function EditorPicker({
         .filter((minutes) => !alarms.includes(minutes) || alarms[index] === minutes)
         .map((minutes) => (
           <MenuItem key={minutes} checked={alarms[index] === minutes} onPress={() => pick(minutes)}>
-            {t("edit.alertMinutes", { minutes })}
+            {alertInterval(t, minutes)}
           </MenuItem>
         ))}
     </Menu>

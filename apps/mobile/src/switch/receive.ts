@@ -19,7 +19,7 @@
  */
 import { challengeOf, pairingDigest, type Sha256Base64 } from "./digest";
 import { readPayload } from "./payload";
-import { decodePlace } from "./place";
+import { decodePlace, type ArrivedPlace } from "./place";
 import { stepArrival } from "./receiver";
 import type { SwitchNative } from "./switch-port";
 import {
@@ -75,7 +75,7 @@ export interface ReceiveDeps {
 }
 
 /** A place an arrival opens. */
-export type ArrivedPlace = { readonly to: "event" | "message"; readonly id: string };
+export type { ArrivedPlace };
 
 /**
  * THE INTAKE, one for the app's life: an arrival is taken up only once the launch order has finished (`launched`),
@@ -183,6 +183,8 @@ export async function takeUpArrival(deps: ReceiveDeps): Promise<Received> {
     deps.place(step.to);
     return "place";
   }
+  // Write can prefill a live mailbox only. Never start sign-in for a mail link.
+  if (payload.p.startsWith("compose:")) return "stayed";
   if (payload.c !== undefined && payload.l !== undefined && payload.d !== undefined) {
     return handoff(deps, { c: payload.c, l: payload.l, d: payload.d, p: payload.p }).catch((): Received => "refused");
   }

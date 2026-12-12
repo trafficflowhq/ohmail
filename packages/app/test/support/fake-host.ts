@@ -112,6 +112,12 @@ export function fakeHost(input: FakeHostInput): FakeHost {
   const window = input.window ?? fakeWindow("desktop");
   const address = input.address ?? fakeAddress();
   const appearance = input.appearance ?? fakeAppearance();
+  const calendar = input.calendar ?? NONE;
+  // A week-only fixture has no Agenda for the phone's product switch to open.
+  const weekOnly =
+    calendar !== NONE &&
+    calendar.places.week !== NONE &&
+    Object.values(calendar.places).filter((place) => place !== NONE).length === 1;
   const host: FrameHost = {
     engine: input.engine,
     setup: NONE,
@@ -142,7 +148,7 @@ export function fakeHost(input: FakeHostInput): FakeHost {
       overs: { ...NO_OVERS, ...input.overs },
       reader: input.reader ?? NONE,
       above: input.above ?? NONE,
-      calendar: input.calendar ?? NONE,
+      calendar: weekOnly && !calendar.useSwitchHome ? { ...calendar, useSwitchHome: () => "week" } : calendar,
     },
     device: {
       build: { surface: "web", version: null, commit: null, mailtoLeaves: false, desktopDownload: null },

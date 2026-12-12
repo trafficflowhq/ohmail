@@ -5,6 +5,7 @@ import { useFrame } from "../frame/commands.js";
 import type { CalendarPlaceId, Route, RouteTarget } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
 import { useText, type Text } from "../text/index.js";
+import { copyKeys } from "./copy-keys.js";
 import { calendarGridKeys } from "./use-grid-keys.js";
 import { newEventKey, useNewEvent } from "./use-new-event.js";
 import { useCalendarCheck } from "./check.js";
@@ -59,6 +60,7 @@ export function CalendarKeys() {
   const sub = dayOfIso(route.sub) === null ? null : route.sub;
   const outsideView = route.place === "calsettings" || route.place === "frommail";
   const keys: KeyBinding[] = [
+    ...copyKeys(t),
     calendarKey(CALENDAR_KEYS.settings, t("settings"), () => {
       if (route.place === "calsettings") commands.closeCalendarSettings();
       else commands.go({ place: "calsettings" });

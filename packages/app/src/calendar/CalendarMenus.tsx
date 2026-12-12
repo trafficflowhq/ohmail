@@ -7,6 +7,8 @@ import type { CalendarEventFace } from "./faces.js";
 import { ANSWERS } from "../invitations/AnswerChoices.js";
 import { useEventResponse, type InvitationActions } from "../invitations/EventAnswers.js";
 import type { EventActions } from "./use-event-actions.js";
+import { EventCopyMenu } from "./EventCopyMenu.js";
+import type { EventClipboard } from "./use-event-clipboard.js";
 import { CalendarMenu, SlotMenu, type CalendarMenuTarget } from "./event-menu-trigger.js";
 import { useFrame } from "../frame/commands.js";
 import { fragmentOf } from "../frame/route.js";
@@ -19,20 +21,8 @@ import { useEventCall } from "./event-call.js";
 import { useEventLetters } from "./use-event-letters.js";
 import { CalendarMenuItems } from "./DraftCalendarMenu.js";
 
-export function CalendarMenus({
-  actions,
-  reply,
-  zones,
-  events,
-  beside,
-  onAgendaRow,
-  fallback,
-  dragging,
-  create,
-  onDay,
-  editNext,
-  children,
-}: {
+interface CalendarMenusProps {
+  clipboard: EventClipboard;
   actions: EventActions;
   reply: InvitationActions;
   zones: ZoneSource;
@@ -45,7 +35,23 @@ export function CalendarMenus({
   onDay: (day: string) => void;
   editNext: RefObject<string | null>;
   children: ReactNode;
-}) {
+}
+
+export function CalendarMenus({
+  actions,
+  clipboard,
+  reply,
+  zones,
+  events,
+  beside,
+  onAgendaRow,
+  fallback,
+  dragging,
+  create,
+  onDay,
+  editNext,
+  children,
+}: CalendarMenusProps) {
   const { commands, host, plan, route } = useFrame();
   const routeKey = fragmentOf(route);
   const [menu, setMenu] = useState<{
@@ -85,6 +91,7 @@ export function CalendarMenus({
       value={
         enabled
           ? {
+              clipboard,
               open: (target) => {
                 if (
                   actions.busy ||
@@ -92,7 +99,8 @@ export function CalendarMenus({
                   fallback.current?.querySelector(".oh-ecard[data-editing]")
                 )
                   return;
-                if (target.kind === "time" && route.place === "day" && !canMake) return;
+                if (target.kind === "time" && route.place === "day" && !canMake && !clipboard.canPaste())
+                  return;
                 serial.current += 1;
                 setMenu({ target, route: routeKey, engine: host.engine });
               },
@@ -102,7 +110,7 @@ export function CalendarMenus({
       }
     >
       {children}
-      {context && context.kind !== "event" && (canMake || canGo) && (
+      {context && context.kind !== "event" && (canMake || canGo || clipboard.canPaste()) && (
         <SlotMenu
           context={context}
           close={close}
@@ -290,11 +298,7 @@ export function EventContextMenu(props: EventContextMenuProps) {
               {t("edit.action")}
             </MenuItem>
           )}
-          {duplicate && (
-            <MenuItem icon="copy" disabled={blocked} onPress={onPress(duplicate)}>
-              {t("edit.duplicate")}
-            </MenuItem>
-          )}
+          {duplicate && <EventCopyMenu {...{ event, duplicate, blocked, close }} />}
           {destinations.length > 0 && (
             <MenuItem icon="calendar" disabled={blocked} onPress={() => setMoving(true)}>
               {t("actions.moveTo")}

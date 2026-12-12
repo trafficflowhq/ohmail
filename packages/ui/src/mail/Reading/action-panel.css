@@ -401,6 +401,10 @@
   }
 
   /* A note that is to stay, once nothing else can give: it takes the room that is left, on as many lines as it needs. */
+  .oh-actionpanel-bar:has(> .oh-actionpanel-note[data-fold]) {
+    --oh-actionpanel-pad-soft: 0 var(--s2);
+  }
+
   .oh-actionpanel-note[data-fold] {
     --oh-actionpanel-note-lh: 1.25;
 

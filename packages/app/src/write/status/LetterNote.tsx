@@ -90,11 +90,14 @@ export function useLetterSaveLines(ceiling: boolean, hasFrom: boolean) {
   const sending = previous !== true && (phase === "sending" || sendWaits(phase));
   const sendStatusTakesPrecedence = w.composeLocked !== null || sending || phase === "unverified";
   const moved = useWindowHost()?.current?.kind === "compose";
+  const { plan } = w;
+  const hasMailbox = Boolean(plan.mutation.mailboxId);
+  const canSaveAll = hasMailbox && [plan, plan.cc, plan.bcc].every((line) => line.invalid.length === 0);
   const state = {
     closeRefusal: w.composeCloseRefusal,
     ceiling,
     saveRefused: w.composeSaveRefused,
-    resumed: w.composeResumed && !sendStatusTakesPrecedence && !moved,
+    resumed: canSaveAll && w.composeResumed && !sendStatusTakesPrecedence && !moved,
     elsewhere: elsewhereForSave(w.composeElsewhere),
   };
   const saved = tc("draftNote");
@@ -105,7 +108,7 @@ export function useLetterSaveLines(ceiling: boolean, hasFrom: boolean) {
       ...saveLines(state, {
         notSaved: tc("draftNotSaved"),
         resumed: tc("resumedNote"),
-        saved: hasFrom ? undefined : saved,
+        saved: !hasMailbox ? tc("connectToSave") : canSaveAll && !hasFrom ? saved : undefined,
         reattach:
           filenames && !w.compose.holdMissingAttachments
             ? tc("reattachAfterRecovery", { filenames })
@@ -120,6 +123,6 @@ export function useLetterSaveLines(ceiling: boolean, hasFrom: boolean) {
           />
         ),
     },
-    reassurance: hasFrom && canReassure(state) ? saved : undefined,
+    reassurance: canSaveAll && hasFrom && canReassure(state) ? saved : undefined,
   };
 }

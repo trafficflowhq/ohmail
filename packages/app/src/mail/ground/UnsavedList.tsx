@@ -1,7 +1,7 @@
 "use client";
 
 /** The pending changes card and the review dialog share the same outbox rows. */
-import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, createContext, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AbandonedMutation, MutationResult, QueuedChange } from "@ohmail/client-engine";
 import { Dialog, WaitRow } from "@ohmail/ui/base";
 import { isMissingOutboxTarget, useChangesNeedingAttention, useEngine } from "@ohmail/app-logic/engine";
@@ -11,7 +11,7 @@ import { pressVerdict } from "@ohmail/app-logic/press";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { discardUnsavedChange } from "@ohmail/app-logic/writing/mail-send";
 import { useSendRelease } from "@ohmail/app-logic/writing/send-release";
-import { useText } from "../../text/index.js";
+import { useLocale, useText } from "../../text/index.js";
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 /** What a press came to, by the row it was about. */
@@ -91,14 +91,67 @@ type ReviewRow = {
   readonly id: string;
   readonly queuedKey?: string;
   readonly what: string;
+  readonly kind: AbandonedMutation["mutation"]["kind"];
+  readonly draft?: { subject: string; body: string };
   readonly why: string;
   readonly retryable: boolean;
 };
 
+/** Recovery sentences shared by the notice, the review rows and their manual retry results. */
+const recoveryWords = {
+  en: {
+    uncertain: "We couldn’t confirm whether this message was sent. Check Sent before sending it again.",
+    thread: "The original conversation could not be found.",
+    forward: "The message you wanted to forward could not be found.",
+    reply: "The message you wanted to reply to could not be found.",
+    draft: "The draft could not be saved. You can copy your text here.",
+  },
+  de: {
+    uncertain:
+      "Es ist unklar, ob diese Nachricht gesendet wurde. Prüfe „Gesendet“, bevor du sie erneut sendest.",
+    thread: "Die ursprüngliche Unterhaltung wurde nicht gefunden.",
+    forward: "Die Nachricht, die du weiterleiten wolltest, wurde nicht gefunden.",
+    reply: "Die Nachricht, auf die du antworten wolltest, wurde nicht gefunden.",
+    draft: "Der Entwurf konnte nicht gespeichert werden. Du kannst deinen Text hier kopieren.",
+  },
+};
+
+function useRecoveryReason() {
+  const words = recoveryWords[useLocale()];
+  return (kind: ReviewRow["kind"], error: AbandonedMutation["error"], refusedCode?: string | null) => {
+    const key = recoveryReason(kind, error, refusedCode);
+    return key && words[key];
+  };
+}
+
+function recoveryReason(
+  kind: ReviewRow["kind"],
+  error: AbandonedMutation["error"],
+  refusedCode?: string | null,
+) {
+  if (
+    kind === "mail_send" &&
+    (refusedCode === "send_unverified" || error.code === "send_unverified" || error.status === 404)
+  ) {
+    return "uncertain";
+  }
+  if (kind !== "draft_save" || (error.code !== "not_found" && error.status !== 404)) return;
+  if (error.message === "thread not found") return "thread";
+  if (error.message === "forwarded message not found") return "forward";
+  if (error.message === "reply target not found") return "reply";
+  return "draft";
+}
+
 function groupRows(rows: readonly ReviewRow[]): ReviewRow[][] {
   const groups = new Map<string, ReviewRow[]>();
   for (const row of rows) {
-    const key = JSON.stringify([row.what, row.why, row.retryable, row.queuedKey !== undefined]);
+    const key = JSON.stringify([
+      row.draft && row.id,
+      row.what,
+      row.why,
+      row.retryable,
+      row.queuedKey !== undefined,
+    ]);
     const group = groups.get(key);
     if (group) group.push(row);
     else groups.set(key, [row]);
@@ -107,6 +160,7 @@ function groupRows(rows: readonly ReviewRow[]): ReviewRow[][] {
 }
 
 function useReviewActions(props: UnsavedListProps, t: Translate) {
+  const recovery = useRecoveryReason();
   const actionLocked = useRef(false);
   const [busy, setBusy] = useState<{ id: string; act: Answer } | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
@@ -125,13 +179,15 @@ function useReviewActions(props: UnsavedListProps, t: Translate) {
   const retry = async (row: ReviewRow): Promise<Said | null> => {
     const outcome =
       row.queuedKey === undefined ? await props.onRetry(row.id) : await props.onRetryQueued(row.id);
-    if (outcome === null || isMissingOutboxTarget(outcome.error)) return null;
+    if (outcome === null || isMissingOutboxTarget(outcome.error, row.kind)) return null;
     if (row.queuedKey !== undefined && pressVerdict(outcome).kind !== "refused") return null;
     if (row.queuedKey === undefined && outcome.status === "confirmed") {
       if (outcome.andDone !== undefined) props.release?.(outcome);
       if (outcome.firstSend !== undefined) return { id: row.id, message: t("unsavedSendAlreadyWent") };
     }
-    return outcome.error ? { id: row.id, message: outcome.error.message } : null;
+    return outcome.error
+      ? { id: row.id, message: recovery(row.kind, outcome.error) ?? outcome.error.message }
+      : null;
   };
   const discard = async (rows: readonly ReviewRow[]): Promise<null> => {
     const abandoned = rows.filter((row) => row.queuedKey === undefined).map((row) => row.id);
@@ -150,29 +206,34 @@ export function UnsavedListOf(props: UnsavedListProps) {
   const t = useText("sync") as Translate;
   const drafts = useText("drafts");
   const { busy, said, setSaid, run, retry, discard } = useReviewActions(props, t);
+  const recovery = useRecoveryReason();
   const sentence = (message: string) => message || t("unsavedNoReason");
   const rows: ReviewRow[] = [
     ...props.abandoned
-      .filter((m) => !isMissingOutboxTarget(m.error))
+      .filter((m) => !isMissingOutboxTarget(m.error, m.mutation.kind))
       .map((m) => ({
         id: m.id,
+        kind: m.mutation.kind,
         what: whatOf(t, m.mutation.kind),
+        draft: m.mutation.kind === "draft_save" ? m.mutation : undefined,
         why: m.superseded
           ? t("unsavedSuperseded")
-          : opaque(m.error)
-            ? t("unsavedNoReason")
-            : m.error.code === "discard_unsupported"
-              ? drafts("discardUnsupported")
-              : m.mutation.kind === "move" && m.error.code === "forbidden"
-                ? t("unsavedMoveForbidden")
-                : m.error.message,
+          : (recovery(m.mutation.kind, m.error, m.refusedCode) ??
+            (opaque(m.error)
+              ? t("unsavedNoReason")
+              : m.error.code === "discard_unsupported"
+                ? drafts("discardUnsupported")
+                : m.mutation.kind === "move" && m.error.code === "forbidden"
+                  ? t("unsavedMoveForbidden")
+                  : m.error.message)),
         retryable: m.retryable,
       })),
     ...props.queued
-      .filter((m) => !isMissingOutboxTarget(m.error))
+      .filter((m) => !isMissingOutboxTarget(m.error, m.mutation.kind))
       .map((m) => ({
         id: m.id,
         queuedKey: m.key,
+        kind: m.mutation.kind,
         what: whatOf(t, m.mutation.kind),
         why: queuedWhy(m, t, props.held),
         retryable: true,
@@ -212,33 +273,38 @@ export function UnsavedListOf(props: UnsavedListProps) {
             ? first.why
             : t("unsavedGroupReason", { count: group.length, reason: first.why });
         return (
-          <WaitRow
-            key={first.id}
-            what={first.what}
-            why={why}
-            refused={first.queuedKey === undefined}
-            acts={[
-              ...(first.retryable
-                ? [
-                    {
-                      label: t("unsavedRetry"),
-                      onPress: () =>
-                        void run(first.id, "retry", async () => {
-                          let result: Said | null = null;
-                          for (const row of group) result = (await retry(row)) ?? result;
-                          return result;
-                        }),
-                      busy: busy?.id === first.id && busy.act === "retry",
-                    },
-                  ]
-                : []),
-              {
-                label: t("unsavedDiscard"),
-                onPress: () => void run(first.id, "discard", () => discard(group)),
-                busy: busy?.act === "discard" && (busy.id === first.id || busy.id === discardAll),
-              },
-            ]}
-          />
+          <Fragment key={first.id}>
+            <WaitRow
+              about={first.draft?.subject}
+              what={first.what}
+              why={why}
+              refused={first.queuedKey === undefined}
+              acts={[
+                ...(first.retryable
+                  ? [
+                      {
+                        label: t("unsavedRetry"),
+                        onPress: () =>
+                          void run(first.id, "retry", async () => {
+                            let result: Said | null = null;
+                            for (const row of group) result = (await retry(row)) ?? result;
+                            return result;
+                          }),
+                        busy: busy?.id === first.id && busy.act === "retry",
+                      },
+                    ]
+                  : []),
+                {
+                  label: t("unsavedDiscard"),
+                  onPress: () => void run(first.id, "discard", () => discard(group)),
+                  busy: busy?.act === "discard" && (busy.id === first.id || busy.id === discardAll),
+                },
+              ]}
+            />
+            {first.draft && (
+              <textarea aria-label={first.draft.subject || first.what} readOnly value={first.draft.body} />
+            )}
+          </Fragment>
         );
       })}
     </Dialog>
@@ -277,15 +343,21 @@ export function UnsavedList({ children }: { readonly children: ReactNode }) {
   const release = useSendRelease();
   const failed = abandoned.length > 0;
   const change = abandoned[0] ?? queued[0];
+  const recovery = useRecoveryReason();
+  const uncertain = abandoned.find(
+    (m) => m.mutation.kind === "mail_send" && recovery(m.mutation.kind, m.error, m.refusedCode),
+  );
+  const warning = uncertain && recovery(uncertain.mutation.kind, uncertain.error, uncertain.refusedCode);
   const count = abandoned.length + queued.length;
   const title =
     change === undefined
       ? null
-      : sync(failed ? "unsavedOneFailed" : "unsavedOneWaiting", { kind: change.mutation.kind });
+      : (warning ?? sync(failed ? "unsavedOneFailed" : "unsavedOneWaiting", { kind: change.mutation.kind }));
   const line = count > 1 ? sync("unsavedReviewMore", { count: count - 1 }) : undefined;
   const notice = useMemo(() => ({ title, line, failed, show }), [title, line, failed, show]);
-  const dialogTitle =
-    count > 1 && (abandoned.length === 0 || queued.length === 0)
+  const dialogTitle = warning
+    ? sync("unsavedReview")
+    : count > 1 && (abandoned.length === 0 || queued.length === 0)
       ? unsavedTitle(
           (key, values) => sync(key.slice("sync.".length), values),
           abandoned.length,

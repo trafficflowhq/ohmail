@@ -310,6 +310,8 @@ describe("the invite code and the account", () => {
       ] as const) {
         const legal = link(name);
         expect(legal.getAttribute("href")).toBe(path);
+        expect(legal.getAttribute("target")).toBe("_blank");
+        expect(legal.getAttribute("rel")).toContain("noopener");
         expect(legal.closest("form")).toBe(submit.form);
         expect(legal.compareDocumentPosition(submit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       }

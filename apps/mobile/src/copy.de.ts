@@ -1683,7 +1683,7 @@ export const DE: Deck = {
   mailOpenLinkTitle: "Diesen Link öffnen?",
   mailOpenLinkOpen: "Öffnen",
   mailOpenLinkCancel: "Abbrechen",
-  linkOpenRefused: "Nichts auf diesem Handy kann diesen Link öffnen.",
+  linkOpenRefused: "Der Link konnte nicht geöffnet werden. Tippe erneut auf den Link.",
   attachmentEmbedded: "eingebettet",
   attachmentEmbeddedLabel: (name: string) => `${name}, eingebettet`,
   attachmentOpening: "Wird geöffnet…",

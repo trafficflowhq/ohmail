@@ -1,4 +1,5 @@
 import type { MouseEvent } from "react";
+import { rowButtonKey } from "./row-clicks.js";
 import { Tag } from "../../base/index.js";
 import "./row-place.css";
 
@@ -66,7 +67,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
           aria-label={accept.label}
           title={accept.label}
           onClick={(event) => (quiet(event), accept.onPress?.())}
-          onKeyDown={quiet}
+          onKeyDown={rowButtonKey}
         >
           {word}
         </button>
@@ -79,7 +80,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
           title={choose?.label}
           {...menu}
           onClick={open}
-          onKeyDown={quiet}
+          onKeyDown={rowButtonKey}
         >
           {word}
           <i className="oh-row-place-arrow" aria-hidden="true" />
@@ -93,7 +94,7 @@ export function RowPlaceFace({ place, room }: { place: RowPlace; room?: boolean 
           title={choose.label}
           {...menu}
           onClick={open}
-          onKeyDown={quiet}
+          onKeyDown={rowButtonKey}
         >
           {/* Its name as words too: what reads the control's own text finds what it does. */}
           <span className="oh-vh">{choose.label}</span>

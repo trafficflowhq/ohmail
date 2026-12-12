@@ -16,7 +16,7 @@ import { MailRowMenu, type MenuTarget } from "../../place-list/MailRowMenu.js";
 import { useFrame } from "../../frame/commands.js";
 import { NONE } from "../../host/index.js";
 import { useLocale, useText } from "../../text/index.js";
-import { FilePreview, type PdfLook } from "../look/FilePreview.js";
+import { FilePreview, isLinkList, type PdfLook } from "../look/FilePreview.js";
 import type { ReaderFile, ReaderFileList, ReaderFiles, ReaderParts } from "../ports.js";
 
 const KIND: Record<ReturnType<typeof fileLookOf>, string> = {
@@ -227,7 +227,7 @@ export function LetterFiles({
 }) {
   const t = useText("attachments");
   const locale = useLocale();
-  const { files, look } = parts;
+  const { files, look: viewer } = parts;
   const [picked, setPicked] = useState<{
     id: string;
     messageId: string;
@@ -239,9 +239,9 @@ export function LetterFiles({
   const select = (id: string, returnFocus: () => HTMLElement | null) =>
     setPicked({ id, returnFocus, messageId, selection });
   const preview =
-    look === NONE ? null : typeof look === "function" ? (id: string) => look(messageId, id) : select;
+    viewer === NONE ? null : typeof viewer === "function" ? (id: string) => viewer(messageId, id) : select;
   /* A host's own viewer may open fewer types than the reader looks at: a file of another type is saved. */
-  const shows = typeof look === "function" ? look.shows : undefined;
+  const shows = typeof viewer === "function" ? viewer.shows : undefined;
   /* Keyed on the hold alone: the door changes identity while it fetches (Download all), a hold must not. */
   const hold = files === NONE ? undefined : files.hold;
   useEffect(() => hold?.(messageId), [hold, messageId]);
@@ -253,6 +253,9 @@ export function LetterFiles({
      it lists is the event's one copy (Exchange, Outlook), a file the person can save. */
   const items = omit ? list.items.filter((item) => item.id !== omit) : list.items;
   if (items.length === 0) return null;
+  // The system viewer cannot route an individual URI through the phone's link confirmation.
+  const hostViewer = typeof viewer === "function";
+  const look = hostViewer ? { usePdf: null } : viewer;
   const many = items.length > 1;
   return (
     <KitFiles
@@ -284,8 +287,8 @@ export function LetterFiles({
           messageId={messageId}
           item={item}
           files={files}
-          preview={preview}
-          shows={shows}
+          preview={hostViewer && isLinkList(item) ? select : preview}
+          shows={isLinkList(item) ? undefined : shows}
         />
       ))}
       {active && typeof look === "object" && items.some((item) => item.id === active.id) ? (
@@ -293,7 +296,7 @@ export function LetterFiles({
           messageId={messageId}
           items={items}
           activeId={active.id}
-          select={(id) => select(id, active.returnFocus)}
+          select={hostViewer ? undefined : (id) => select(id, active.returnFocus)}
           returnFocus={active.returnFocus}
           close={() => setPicked(null)}
           files={files}
@@ -319,7 +322,7 @@ export function LetterPreview({
   messageId: string;
   items: readonly ReaderFile[];
   activeId: string;
-  select?: (id: string) => void;
+  select?: ((id: string) => void) | undefined;
   close: () => void;
   returnFocus: () => HTMLElement | null;
   files: ReaderFiles;

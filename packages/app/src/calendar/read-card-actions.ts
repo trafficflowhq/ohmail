@@ -9,7 +9,9 @@ import { useCalendarOwnAddresses } from "./own-addresses.js";
 import { isEmailAddress } from "@ohmail/app-logic/writing/compose";
 import { useText, useTimeZone } from "../text/index.js";
 import { useOpenNewDraft } from "./draft-undo.js";
+import { useSharedCalendarSettings } from "../calsettings/settings-read.js";
 import { draftForDuplicate } from "./edit-draft.js";
+import { canCopyEvent, copyCalendar } from "./event-copy.js";
 import type { editableEvent } from "./editable-event.js";
 import { draftCalendars } from "./event-draft.js";
 import { useEventRemoval } from "./use-event-removal.js";
@@ -28,6 +30,7 @@ export function useReadCardActions(
   const setup = useSetupPort();
   const mirror = useCalendarMirror();
   const zone = useTimeZone();
+  const preferred = useSharedCalendarSettings()?.said?.newEventsCalendarId;
   const duplicateDraft = useOpenNewDraft(port);
   const { plan } = useFrame();
   const recovery = useWriteRecovery(port, event);
@@ -41,26 +44,21 @@ export function useReadCardActions(
   const visible = enabled && calendar?.shown && calendar.access !== "busy" ? record : undefined;
   const mail = useCalendarEventMail(visible, event);
   const removal = useEventRemoval(port, event, visible, reply);
-  const canCopy =
-    enabled &&
-    (event.viewOnly || record?.myAnswer != null) &&
-    calendar?.shown &&
-    calendar.access !== "busy" &&
-    record &&
-    !record.heldBack &&
-    !record.cut &&
-    !record.private &&
-    event.state !== "off" &&
-    mirror &&
-    draftCalendars(mirror.calendars, new Map(mirror.connections.map((item) => [item.id, item]))).length > 0;
-  const duplicate = current
-    ? () =>
-        duplicateDraft(
-          draftForDuplicate(current.exception ?? current.record, event, zone),
-          current.calendar.id,
+  const target =
+    enabled && mirror && record && canCopyEvent(record, calendar)
+      ? copyCalendar(
+          record.calendarId,
+          draftCalendars(mirror.calendars, new Map(mirror.connections.map((item) => [item.id, item]))),
+          preferred,
         )
-    : canCopy
-      ? () => duplicateDraft({ ...draftForDuplicate(record, event, zone), invitees: [] }, null)
+      : null;
+  const duplicate =
+    target && record
+      ? () => {
+          const original = current?.exception ?? record;
+          if (target.id !== record.calendarId) report(t("actions.copyCalendar", { calendar: target.name }));
+          duplicateDraft(draftForDuplicate(original, event, zone), target.id);
+        }
       : undefined;
   const setCalendar = setup === NONE ? NONE : setup.setCalendar;
   const hide: PanelVerb | undefined =

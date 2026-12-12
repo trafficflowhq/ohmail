@@ -5,6 +5,7 @@
  * took it) and how many unsent letters the page holds; the page answers each at once.
  */
 import type { BackSignal, HostAddress, FoldReading, KeyboardReading, LinkIn, LinkedDraft, SafeInsets, Signal, WakeSignal } from "@ohmail/app/host";
+import { enableExternalLinks, externalTargetOf } from "@ohmail/app-logic/session/open-external";
 import { closeTopOverlay } from "@ohmail/ui/base";
 import { parseMailto, type MailNotice, type NOTICE_COUNT_MAX, type NoticePermission } from "./engine-package";
 import type * as Wire from "../../src/shell/bridge-kinds";
@@ -56,6 +57,8 @@ export interface PhoneSignals {
 }
 
 export function phoneSignals(bridge: Bridge, facts: ShellConfig["facts"], unsent: () => number, address?: HostAddress): PhoneSignals {
+  // Native holds each pressed destination and asks on the phone, including marked links.
+  enableExternalLinks();
   const posture = cell(facts.posture);
   const insets = cell(facts.insets);
   const keyboard = cell(facts.keyboard);
@@ -84,6 +87,11 @@ export function phoneSignals(bridge: Bridge, facts: ShellConfig["facts"], unsent
       case "network": return online.set(e.online);
       case "wake": for (const w of wakes) w(e.why); return;
       case "linkIn": if (e.target.to === "compose") handIn(e.target.draft); return;
+      case "linkAsk":
+        if (externalTargetOf(e.url)) {
+          void bridge.request("linkAskOpen", { token: e.token }).catch(() => {});
+        }
+        return;
       case "mailto": {
         const draft = parseMailto(e.url);
         if (draft !== null) handIn(draft);

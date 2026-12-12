@@ -89,7 +89,7 @@ export type EventFormItem =
       remove?: { label: string; onPress?: () => void };
     }
   /** A word that leads out: Open in Maps. */
-  | { kind: "link"; text: string; title?: string; onPress?: () => void }
+  | { kind: "link"; text: string; href?: string; title?: string; onPress?: () => void }
   /** Takes away what the row holds: the call. */
   | { kind: "remove"; label: string; onPress?: () => void };
 
@@ -287,6 +287,7 @@ function item(it: EventFormItem, key: number): ReactNode {
           key={key}
           type="button"
           className="oh-control oh-evform-link"
+          data-link-href={it.href}
           title={it.title}
           onClick={it.onPress}
         >

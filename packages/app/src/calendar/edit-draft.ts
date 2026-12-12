@@ -114,25 +114,25 @@ export function draftOfRecord(record: CalendarEventRecord, viewerZone?: string) 
   return { draft, timeEditable };
 }
 
+/** Keep guests for review, never their old replies or the original conference. */
 export function draftForDuplicate(
   record: CalendarEventRecord,
   occurrence: CalendarEventFace,
   zone: string,
+  fields?: CalendarEventFields,
 ): EventDraft {
-  if (occurrence.ref.occurrence === null) {
-    return { ...draftOfRecord(record, zone).draft, callLink: null, invitees: [] };
-  }
   const { draft } = draftOfRecord(
     {
       ...record,
-      start: storedTimeOf(occurrence.start),
-      end: storedTimeOf(occurrence.end),
+      start: fields?.start ?? storedTimeOf(occurrence.start),
+      end: fields?.end ?? storedTimeOf(occurrence.end),
     },
     zone,
   );
   return {
     ...draft,
-    repeat: null,
+    copied: true,
+    repeat: fields?.repeat ?? null,
     callLink: null,
     invitees: draft.invitees
       ?.filter(({ role }) => role === "required" || role === "optional")

@@ -1010,6 +1010,7 @@
     top: 0;
     right: var(--oh-row-end);
     bottom: 0;
+    z-index: var(--oh-row-layer);
     margin-block: auto;
   }
 

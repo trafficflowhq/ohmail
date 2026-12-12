@@ -1,3 +1,4 @@
+import { alertInterval } from "./alert-interval.js";
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { CalendarEventRecord } from "@ohmail/app-logic/calendar";
 import type { PanelVerb } from "@ohmail/ui/mail";
@@ -5,6 +6,7 @@ import { Button } from "@ohmail/ui/base";
 import { EventBridge, type EventCardRow, type EventCardProps } from "@ohmail/ui/calendar";
 import { useEventPlacement } from "./use-event-placement.js";
 import type { Text } from "../text/index.js";
+import { linkedText } from "../text/linked-text.js";
 import { EventInvitees } from "./EventInvitees.js";
 import { movePending } from "./editable-event.js";
 import type { CalendarEventFace } from "./faces.js";
@@ -56,7 +58,7 @@ export function eventDetails(
   }
   if (alarms.length) {
     const alert = new Intl.ListFormat(locale).format(
-      alarms.map(({ minutesBefore }) => t("edit.alertMinutes", { minutes: minutesBefore })),
+      alarms.map(({ minutesBefore }) => alertInterval(t, minutesBefore)),
     );
     rows.push({ label: t("edit.alert"), text: alert });
   }
@@ -90,8 +92,8 @@ export function readCardDetails(
       : invited && !canEdit
         ? { text: t("edit.invited") }
         : undefined,
-    where: event.second ? [{ text: event.second, maps }] : undefined,
-    notes: event.notes ?? undefined,
+    where: event.second ? [{ text: linkedText(event.second), maps }] : undefined,
+    notes: event.notes ? linkedText(event.notes) : undefined,
     status: event.conflict ? undefined : (event.status ?? undefined),
   };
 }
