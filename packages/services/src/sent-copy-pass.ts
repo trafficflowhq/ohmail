@@ -6,7 +6,7 @@ import { bridgeDb, bridgeTx, assertPassWalk, rosterAccountDb, passContext, type 
 import { ServiceError, TransientDialRefusal } from "./errors.js";
 import { SEND_RECONCILE_BATCH, SEND_RECONCILE_CLOSE_CEILING_MS } from "./send-reconcile-pass.js";
 import {
-  fileOnly, mailServerUnreachable, OWED_ATTEMPTS_WITHOUT_RUN, owedCopiesDueNow, ownAttempts, sendService, sentCopyRefusalOf,
+  repairPreparedCopies, fileOnly, mailServerUnreachable, OWED_ATTEMPTS_WITHOUT_RUN, owedCopiesDueNow, ownAttempts, sendService, sentCopyRefusalOf,
   SEND_COPY_OWED_CLAIM_MS, SEND_COPY_OWED_DEFER_MS, SEND_COPY_OWED_FULL_WAIT_MS, SEND_COPY_OWED_HOLD_MS,
   SEND_COPY_OWED_MAILBOX_UNIT, SEND_COPY_OWED_RUN_SPAN, type OwedCopyFiling, type SendDeps, type SendService,
   type StagedAttachmentSource,
@@ -751,6 +751,7 @@ async function claimOwed(
       out.dropped += 1;
     }
 
+    await repairPreparedCopies(tx, at, SENT_COPY_PASS_WINDOW, candidate);
     const takesWork = and(lte(outboundSentCopies.nextAttemptAt, at), isNull(outboundSentCopies.filesUntil));
     const mailboxReady = and(eq(mailboxes.status, "connected"), isNull(mailboxes.erasedAt));
     const temporarilyUnavailable = and(ne(mailboxes.status, "connected"), ne(mailboxes.status, "disabled"));
@@ -830,7 +831,7 @@ async function claimFilesCopy(
       .where(and(
         eq(outboundSentCopies.seq, 0),
         candidate ? and(eq(outboundSentCopies.sendId, candidate.id), eq(outboundSentCopies.accountId, candidate.accountId)) : undefined,
-        lte(outboundSentCopies.filesNextAttemptAt, at),
+        lte(outboundSentCopies.filesNextAttemptAt, at), isNotNull(outboundSentCopies.stagedParts),
         isNotNull(outboundSentCopies.filesUntil), gt(outboundSentCopies.filesUntil, at),
         eq(mailboxes.status, "connected"), isNull(mailboxes.erasedAt), notInArray(outboundSentCopies.mailboxId, [...takenFrom]),
       ))

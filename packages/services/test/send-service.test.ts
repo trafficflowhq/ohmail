@@ -755,6 +755,24 @@ describe("a delivered send's Sent copy, owed on disk until it is filed", () => {
   /** The server's late pass, as a restarted host runs it (a new `SendService`). */
   const serverPass = (o: Awaited<ReturnType<typeof owedSend>>, more: Partial<Parameters<typeof runOwedSentCopyPass>[1]> = {}) =>
     runOwedSentCopyPass(bindDb(o.db, { account: null }), { openSendAdapter: o.smtp.factory, resolveStorageCap: cap, sends: new SendService(), now: () => NOW, ...more });
+  it.each(["device", "server"])("restarts with only a dormant confirmed copy on the %s", async (store) => {
+    const o = await owedSend();
+    const [head] = await owedRows(o.db);
+    await o.db.update(outboundSentCopies).set({
+      nextAttemptAt: SEND_COPY_OWED_STAGED_NOT_DUE, filesUntil: SEND_COPY_OWED_STAGED_NOT_DUE,
+    }).where(eq(outboundSentCopies.sendId, head!.sendId));
+    o.reachable();
+    const now = () => new Date(NOW.getTime() + 600_000);
+    const drain = () => store === "server" ? serverPass(o, { now }) : new SendService().fileOwedCopies({ ...o.ctx, now }, head!.mailboxId, {
+      openSendAdapter: o.smtp.factory, resolveStorageCap: cap,
+    });
+    expect((await drain()).filed).toBe(1);
+    expect((await drain()).filed).toBe(0);
+    expect(o.smtp.sentFolder).toEqual([o.res.providerMessageId]);
+    expect(o.smtp.state.looks.at(-1)).toBe(true);
+    expect(o.smtp.state.delivered).toBe(1);
+  });
+
   const MIN = 60_000;
   const HOUR = 60 * MIN;
   /** Cloud's clock: the next poke is armed five minutes and its jitter after the last one started. */
@@ -1081,10 +1099,10 @@ describe("a delivered send's Sent copy, owed on disk until it is filed", () => {
       async send(msg, options) {
         const [attempt] = await w.db.select().from(outboundSends).where(eq(outboundSends.draftId, draftId));
         sendId = attempt!.id;
-        await w.db.execute(sql`
-          insert into outbound_sent_copies (send_id, account_id, mailbox_id, raw_b64, next_attempt_at, files_until)
-          values (${sendId}, ${w.A}, ${w.mailboxId}, ${stale}, ${SEND_COPY_OWED_STAGED_NOT_DUE.toISOString()}, ${SEND_COPY_OWED_STAGED_NOT_DUE.toISOString()})
-        `);
+        await w.db.insert(outboundSentCopies).values({
+          sendId, accountId: w.A, mailboxId: w.mailboxId, rawB64: stale,
+          nextAttemptAt: SEND_COPY_OWED_STAGED_NOT_DUE, filesUntil: SEND_COPY_OWED_STAGED_NOT_DUE,
+        });
         await options?.beforeRelease?.(raw);
         return { providerMessageId: msg.messageId!, unfiledCopy: raw };
       },

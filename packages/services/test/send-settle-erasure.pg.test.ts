@@ -4,12 +4,13 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { brandDialect } from "@trafficflow/db/dialect";
 import { eq, sql } from "drizzle-orm";
-import { accounts, drafts, mailboxes, outboundSends, outboundSentCopies, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS } from "@trafficflow/db";
+import { bindDb, accounts, drafts, mailboxes, outboundSends, outboundSentCopies, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS } from "@trafficflow/db";
 import { makeOwnedDb, schema } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
+import { UNMETERED_STORAGE_CAP } from "@trafficflow/core";
 import type { OpenSendAdapter, OutboundMessage, SendOptions } from "@trafficflow/core";
-import { OWED_COPY_CLOUD, SendService, dbFor } from "../src/index.js";
+import { runOwedSentCopyPass, OWED_COPY_CLOUD, SendService, dbFor } from "../src/index.js";
 import { owedCopiesDueNow } from "../src/send-service.js";
 import type { ServiceContext } from "../src/index.js";
 import { deleteAccount } from "../src/account-deletion-service.js";
@@ -283,6 +284,55 @@ describe.skipIf(!PG_UP)("a late delivery's settle against the account's erasure"
     } finally {
       accept();
       await press;
+      await sender.owned.close();
+    }
+  }, 60_000);
+
+  it.each(["live", "recovered"])("repairs a deferred activation after a %s acceptance", async (mode) => {
+    const sender = party("deferred-copy");
+    try {
+      const w = await world();
+      const { press, accept, sendId, calls } = await pressed(w, sender, true);
+      await watch`alter table outbound_sent_copies add constraint reject_activation check (files_until is not null) not valid`;
+      if (mode === "recovered") await watch`alter table drafts add constraint reject_settle_probe check (status <> 'sent') not valid`;
+      accept();
+      const answer = await press;
+      if (mode === "recovered") {
+        expect(answer.ok).toBe(false);
+        await watch`alter table drafts drop constraint reject_settle_probe`;
+        const [row] = await dbW.select().from(outboundSends).where(eq(outboundSends.id, sendId));
+        expect((await new SendService().resolveStale(w.ctx(sender), row!, w.mailboxId, null, "defer")).status).toBe("sent");
+      } else {
+        expect(answer).toMatchObject({ ok: true, v: { status: "sent", sentCopy: "pending" } });
+      }
+      const [sent] = await dbW.select().from(outboundSends).where(eq(outboundSends.id, sendId));
+      expect(sent?.status).toBe("sent");
+      const [copy] = await dbW.select().from(outboundSentCopies).where(eq(outboundSentCopies.sendId, sendId));
+      expect(copy?.filesUntil?.getUTCFullYear()).toBe(9999);
+      await watch`alter table outbound_sent_copies drop constraint reject_activation`;
+      let filed = 0;
+      const restart = () => runOwedSentCopyPass(bindDb(sender.owned.db, { account: null }), {
+        now: () => new Date(NOW.getTime() + 600_000), sends: new SendService(),
+        roster: async () => [{ accountId: w.accountId, id: sendId }],
+        resolveStorageCap: async () => UNMETERED_STORAGE_CAP,
+        openSendAdapter: async () => ({
+          async send() { calls.accepted++; throw new Error("unexpected submission"); },
+          async messageInSent() { return false; },
+          async fileSentCopy(raw, _id, options) {
+            expect(options?.look).toBe(true);
+            expect(raw.equals(Buffer.from("the sent copy"))).toBe(true);
+            filed++;
+            return null;
+          },
+          async close() {},
+        }),
+      });
+      expect((await restart()).filed).toBe(1);
+      expect((await restart()).filed).toBe(0);
+      expect([filed, calls.accepted]).toEqual([1, 1]);
+    } finally {
+      await watch`alter table drafts drop constraint if exists reject_settle_probe`;
+      await watch`alter table outbound_sent_copies drop constraint if exists reject_activation`;
       await sender.owned.close();
     }
   }, 60_000);

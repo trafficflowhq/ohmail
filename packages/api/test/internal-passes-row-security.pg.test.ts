@@ -7,7 +7,8 @@ import {
   outboundSends, outboundSentCopies, sessions, UNMETERED_ACCESS,
   type AccessLifecycle, type AccessVerdict, type EntitlementsPort, type StorageOffer,
 } from "@trafficflow/db";
-import { createPolicyStatement } from "@trafficflow/db/admin";
+import { readMigrationFiles, type MigrationConfig, type MigrationMeta } from "drizzle-orm/migrator";
+import { createPolicyStatement, JOURNALS, MAIL_JOURNAL, readJournalOf, setupProdDatabase } from "@trafficflow/db/admin";
 import {
   ACCOUNT_SETTING, API_ROLE, KEY_SETTING, LOCK_READERS, PASS_ROSTERS, READER_SCHEMA, WORKER_ROLE, accountLifecycleNotices, authThrottle, lockedTables, makeOwnedDb,
   policiesFor, policyList, readerStatement, storageMailSent, type OwnedDb, type PassRosterTable,
@@ -29,6 +30,51 @@ const now = new Date();
 const at = (ms: number) => new Date(now.getTime() + ms);
 const address = (name: string) => `${name}-${randomUUID()}${String.fromCharCode(64)}example.test`;
 const messageId = () => `<${address("message")}>`;
+
+describe.skipIf(!pgUp)("mail recovery readiness", () => {
+  it.each(["empty", "previous"])("serves health after migration from the %s journal", async (from) => {
+    const store = throwawayDb("send_recovery_health");
+    try {
+      await store.create(async (url) => {
+        if (from === "previous") {
+          const old = makeOwnedDb(url);
+          try {
+            const runner = old.db as unknown as {
+              dialect: { migrate(entries: MigrationMeta[], session: unknown, config: MigrationConfig): Promise<void> };
+              session: unknown;
+            };
+            for (const spec of JOURNALS) {
+              const config = { migrationsFolder: spec.dir, migrationsSchema: spec.migrationsSchema };
+              const entries = readMigrationFiles(config);
+              if (spec === MAIL_JOURNAL) {
+                const end = readJournalOf(spec).findIndex((entry) => entry.tag === "0252_send_recovery");
+                expect(end).toBeGreaterThan(0);
+                entries.splice(end);
+              }
+              await runner.dialect.migrate(entries, runner.session, config);
+            }
+          } finally {
+            await old.close();
+          }
+        }
+        await setupProdDatabase(url);
+      });
+      const upgraded = makeOwnedDb(store.url);
+      try {
+        const response = await app.handle(req("GET", "/health"), {
+          db: bindDb(upgraded.db, { account: null }), session: null, requestId: randomUUID(), now: () => now,
+          health: { version: "test" },
+        } as ApiDeps);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ ok: true });
+      } finally {
+        await upgraded.close();
+      }
+    } finally {
+      await store.drop();
+    }
+  }, MIGRATED_DB_SETUP_BUDGET_MS);
+});
 
 describe.skipIf(!pgUp)("internal passes under forced row security", () => {
   let admin: OwnedDb;
@@ -95,10 +141,10 @@ describe.skipIf(!pgUp)("internal passes under forced row security", () => {
     await ground.drop();
   }, MIGRATED_DB_TEARDOWN_BUDGET_MS);
 
-  function requestDeps(adapter = sendAdapter) {
+  function requestDeps(adapter = sendAdapter, instant = now) {
     return perRequest({
       ...({
-        now: () => now, requestId: randomUUID(), session: null,
+        now: () => instant, requestId: randomUUID(), session: null,
         authConfig: authDeps.config, keyProvider: authDeps.keyProvider, alerts: { secret: shared },
         services: { auth, customerMail, entitlementsPort, sendAdapter: adapter, unsubscribe },
       } as unknown as Omit<ApiDeps, "db">), db: runtime.db as unknown as Db,
@@ -123,8 +169,8 @@ describe.skipIf(!pgUp)("internal passes under forced row security", () => {
     });
   }
 
-  async function pass(path: string, adapter = sendAdapter) {
-    const response = await app.handle(req("GET", path, { bearer: shared }), requestDeps(adapter));
+  async function pass(path: string, adapter = sendAdapter, instant = now) {
+    const response = await app.handle(req("GET", path, { bearer: shared }), requestDeps(adapter, instant));
     expect(response.status).toBe(200);
     return response.json();
   }
@@ -238,6 +284,168 @@ describe.skipIf(!pgUp)("internal passes under forced row security", () => {
     const [kept] = await db.select({ at: mailboxes.smtpSizeProbedAt }).from(mailboxes).where(eq(mailboxes.id, known));
     expect(attempted?.at).toBeInstanceOf(Date);
     expect(kept?.at).toBeNull();
+  });
+
+  it.each([
+    { misses: 3, pending: 1, mirror: false },
+    { misses: 12, pending: 1, mirror: false },
+    { misses: 12, pending: 1, mirror: true },
+    { misses: 12, pending: 96, mirror: false },
+    { misses: 12, pending: 96, mirror: true },
+    { misses: 12, pending: 0, mirror: false },
+    { misses: 12, pending: 0, mirror: true },
+    { misses: 13, pending: 1, mirror: false, interleaved: true },
+    { misses: 13, pending: 1, mirror: true, interleaved: true },
+  ])("checks another account behind $pending pending sends and $misses misses (mirror $mirror)", async ({ misses, pending, mirror, interleaved }) => {
+    const a = (await seedSession(db, { now })).accountId;
+    const b = (await seedSession(db, { now })).accountId;
+    const hold = at(-(mirror ? 120 : 30) * 60_000);
+    const target = messageId();
+    const before = sent.length;
+    try {
+      if (pending) {
+        const broken = await mailbox(a);
+        await db.update(mailboxes).set({ status: "error" }).where(eq(mailboxes.id, broken));
+        const reservations = await db.insert(drafts).values(Array.from({ length: pending }, () => ({
+          accountId: a, mailboxId: broken, status: "sending",
+        }))).returning({ id: drafts.id });
+        await db.insert(outboundSends).values(reservations.map(({ id }) => ({
+          accountId: a, draftId: id, createdAt: at(-180 * 60_000), mintedMessageId: messageId(), idempotencyKey: randomUUID(),
+        })));
+      }
+      for (let i = 0; i <= misses; i++) {
+        const accountId = i === misses ? b : a;
+        const mailboxId = await mailbox(accountId);
+        const draftId = await draft(accountId, mailboxId, "unverified", null);
+        // In the interleaved cases only the first miss should precede the hit.
+        // The other misses have older holds but already had their turn.
+        const heldAt = new Date(hold.getTime() + (accountId === b ? 0 : interleaved ? -1000 : 1000));
+        const recheckedAt = interleaved && i > 0 && accountId === a ? hold : null;
+        await db.insert(outboundSends).values({
+          accountId, draftId, status: "unverified", heldAt, recheckedAt, createdAt: at(-180 * 60_000),
+          mintedMessageId: accountId === b ? target : messageId(), idempotencyKey: randomUUID(),
+        });
+        if (mirror && accountId === b) await db.insert(messages).values({
+          accountId, mailboxId, messageIdHeader: target.slice(1, -1), bodyHash: randomUUID(),
+          dedupKey: randomUUID(), nativeLocator: { folder: "Sent", ref: "1:7" },
+        });
+      }
+      let hits = 0;
+      const minutes = interleaved ? [mirror ? 120 : 1]
+        : mirror ? [120, 121, 240, 600, 1439] : Array.from({ length: 20 }, (_, i) => i + 1);
+      for (const minute of minutes) {
+        let logins = 0;
+        await pass("/internal/sends/reconcile/run", async () => {
+          logins++;
+          return { ...await sendAdapter(), async messageInSent(id: string) {
+            if (id === target) hits++;
+            return id === target;
+          } };
+        }, new Date(hold.getTime() + minute * 60_000 + 5000));
+        expect(logins).toBeLessThanOrEqual(mirror ? 0 : 3);
+      }
+      expect(sent.length).toBe(before);
+      expect(hits).toBe(mirror ? 0 : 1);
+      const [row] = await db.select().from(outboundSends).where(eq(outboundSends.accountId, b));
+      expect(row?.status).toBe("sent");
+    } finally {
+      await db.delete(outboundSends).where(inArray(outboundSends.accountId, [a, b]));
+    }
+  }, 90_000);
+
+  it.each(["legacy", "current"])("discovers a mirror hit two hours after a day-late hold (%s)", async (version) => {
+    const { accountId } = await seedSession(db, { now });
+    const mailboxId = await mailbox(accountId);
+    const legacy = version === "legacy";
+    const draftId = await draft(accountId, mailboxId, legacy ? "unverified" : "sending", null);
+    const held = at(-2 * 3_600_000);
+    await db.update(drafts).set({ updatedAt: held }).where(eq(drafts.id, draftId));
+    const minted = messageId();
+    const [send] = await db.insert(outboundSends).values({
+      accountId, draftId, status: legacy ? "unverified" : "pending", idempotencyKey: randomUUID(), mintedMessageId: minted,
+      createdAt: new Date(held.getTime() - day),
+    }).returning({ id: outboundSends.id });
+    if (!legacy) {
+      const miss = async () => ({ ...await sendAdapter(), async messageInSent() { return false; } });
+      expect(await pass("/internal/sends/reconcile/run", miss, held)).toMatchObject({ unverified: 1 });
+      const [closed] = await db.select().from(outboundSends).where(eq(outboundSends.id, send!.id));
+      expect(closed?.heldAt).toEqual(held);
+    }
+    await db.insert(messages).values({
+      accountId, mailboxId, messageIdHeader: minted.slice(1, -1), bodyHash: randomUUID(), dedupKey: randomUUID(),
+      nativeLocator: { folder: "Sent", ref: "1:7" },
+    });
+    expect(await pass("/internal/sends/reconcile/run", async () => { throw new Error("unexpected login"); }))
+      .toMatchObject({ recheckedSent: 1 });
+    const [row] = await db.select().from(outboundSends).where(eq(outboundSends.id, send!.id));
+    expect(row?.status).toBe("sent");
+  });
+
+  it("rotates the hosted probes and a separate mirror backlog across fresh requests", async () => {
+    const { accountId } = await seedSession(db, { now });
+    const hold = at(-30 * 60_000);
+    const rows = [];
+    for (const checking of [true, false]) {
+      const heldAt = checking ? hold : at(-3 * 3_600_000);
+      for (let i = 0; i < 13; i++) {
+        const mailboxId = await mailbox(accountId);
+        const draftId = await draft(accountId, mailboxId, "unverified", null);
+        const minted = messageId();
+        const id = randomUUID();
+        await db.insert(outboundSends).values({
+          id, accountId, draftId, status: "unverified", heldAt, idempotencyKey: randomUUID(),
+          mintedMessageId: minted, createdAt: at(-day),
+        });
+        rows.push({ checking, minted, id, mailboxId });
+      }
+    }
+    rows.sort((a, b) => a.id.localeCompare(b.id));
+    const last = rows.filter((r) => r.checking).at(-1)!;
+    const tail = rows.filter((r) => !r.checking).at(-1)!;
+    await db.insert(messages).values({
+      accountId, mailboxId: tail.mailboxId, messageIdHeader: tail.minted.slice(1, -1), bodyHash: randomUUID(),
+      dedupKey: randomUUID(), nativeLocator: { folder: "Sent", ref: "1:7" },
+    });
+    try {
+      for (const start of [1, 15]) {
+        const seen = new Set<string>();
+        for (let turn = start; turn < start + 5; turn++) {
+          let logins = 0;
+          const probe = async () => {
+            logins++;
+            return { ...await sendAdapter(), async messageInSent(id: string) {
+              seen.add(id);
+              return start === 15 && id === last.minted;
+            } };
+          };
+          await pass("/internal/sends/reconcile/run", probe, new Date(hold.getTime() + turn * 60_000));
+          expect(logins).toBeLessThanOrEqual(3);
+        }
+        expect(seen.size).toBe(13);
+      }
+      const hits = await db.select().from(outboundSends).where(inArray(outboundSends.id, [last.id, tail.id]));
+      expect(hits.map((r) => r.status)).toEqual(["sent", "sent"]);
+    } finally {
+      await db.delete(outboundSends).where(eq(outboundSends.accountId, accountId));
+    }
+  });
+
+  it("discovers a dormant confirmed copy without other due work", async () => {
+    const { accountId } = await seedSession(db, { now });
+    const mailboxId = await mailbox(accountId);
+    const minted = messageId();
+    const [row] = await db.insert(outboundSends).values({
+      accountId, idempotencyKey: randomUUID(), mintedMessageId: minted, providerMessageId: minted,
+      status: "sent", sentAt: at(-600_000), offerState: "accepted",
+    }).returning({ id: outboundSends.id });
+    const dormant = new Date(Date.UTC(9999, 11, 31));
+    await db.insert(outboundSentCopies).values({
+      accountId, mailboxId, sendId: row!.id, rawB64: Buffer.from("raw").toString("base64"),
+      nextAttemptAt: dormant, filesUntil: dormant, createdAt: at(-600_000),
+    });
+    const filing = async () => ({ ...await sendAdapter(), async messageInSent() { return false; } });
+    expect(await pass("/internal/sends/sent-copies/run", filing)).toMatchObject({ filed: 1 });
+    expect(copied.filter((id) => id === minted)).toHaveLength(1);
   });
 
   it.each([95, 96])("settles a pending send behind %i expired unverified sends from other accounts", async (count) => {
