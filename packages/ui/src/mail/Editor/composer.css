@@ -452,6 +452,15 @@
     );
   }
 
+  /* Leave room for the open signature or touch toolbar before scrolling the message or pushing tools under Send. */
+  :root:is([data-touch="1"], [data-device="phone"])
+    .oh-composer[data-fill]
+    .oh-composer-marks
+    ~ .oh-composer-scroll,
+  .oh-composer[data-fill] .oh-composer-scroll:has(.oh-composer-signature) {
+    --oh-composer-text-min: calc(6 * var(--oh-composer-lh));
+  }
+
   /* THE DOCK: at the foot of a reading column the text starts at its least lines, grows with what is written to the
      cap its column hands, and then scrolls inside. Expanded, it takes the column but for a strip of the conversation.
      The app measures the column and writes the three (`--oh-dock-min`, `--oh-dock-cap`, `--oh-dock-wide`). */
@@ -669,10 +678,41 @@
     min-height: 100%;
   }
 
-  /* The narrow strip scrolls sideways, its far end fading where more waits. */
-  :root:is([data-touch="1"], [data-device="phone"]) .oh-composer-marks {
+  /* Fit the controls to the editor, including the strip in signature settings. */
+  .oh-composer-marks {
+    container: marks / inline-size;
+    flex-wrap: wrap;
+  }
+
+  @container marks (max-width: 510px) {
+    .oh-composer-mark {
+      padding-inline: 0;
+    }
+
+    .oh-composer-hair {
+      margin-inline: 0;
+    }
+  }
+
+  /* Six tools per row leaves the paragraph and link controls together. */
+  @container marks (max-width: 428px) {
+    .oh-composer-mark {
+      flex: 1 0 calc(100% / 6 - var(--oh-composer-gap));
+    }
+
+    .oh-composer-hair {
+      display: none;
+    }
+  }
+
+  /* In a docked reply or above the keyboard, keep a line for the message. */
+  :root:is([data-touch="1"], [data-device="phone"])
+    :is(.oh-composer[data-reply], .oh-sheet[data-writing-keyboard])
+    .oh-composer-marks {
     --oh-composer-fade: 28px;
 
+    container: none;
+    flex-wrap: nowrap;
     padding-right: var(--s5);
     mask-image: linear-gradient(90deg, var(--ink) calc(100% - var(--oh-composer-fade)), transparent);
   }

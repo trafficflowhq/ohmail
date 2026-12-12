@@ -447,6 +447,13 @@ describe("the new letter", () => {
     await rounds(2);
     expect(screen.getByRole("textbox", { name: W.signature.label }).textContent).toBe("");
     await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: W.signature.done }));
+    });
+    expect(screen.queryByRole("textbox", { name: W.signature.label })).toBeNull();
+    expect(w.now().compose.sig).toEqual({ kind: "edited", text: "" });
+    await openSignature();
+    expect(screen.getByRole("textbox", { name: W.signature.label }).textContent).toBe("");
+    await act(async () => {
       fireEvent.click(sendButton());
     });
     await rounds(10);
@@ -659,11 +666,19 @@ describe("send later", () => {
     await act(async () => {
       fireEvent.keyDown(screen.getByRole("menuitem", { name: new RegExp(W.later.pick) }), { key: "4" });
     });
+    const back = screen.getByRole("button", { name: W.later.back });
+    await act(async () => {
+      back.focus();
+      fireEvent.keyDown(back, { key: "2" });
+    });
+    await rounds(10);
+    expect(sends(w)).toBe(0);
     const day = screen.getByLabelText<HTMLInputElement>(W.later.day).value;
     const time = screen.getByLabelText<HTMLInputElement>(W.later.time);
     const held = `${day}T${time.value}:00.000Z`;
     expect(sends(w)).toBe(0);
     await act(async () => {
+      time.focus();
       fireEvent.keyDown(time, { key: "Enter", ctrlKey: true });
     });
     await rounds(10);

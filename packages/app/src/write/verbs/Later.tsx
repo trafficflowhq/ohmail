@@ -5,7 +5,7 @@
  * may stand (a forward, files a server will not keep, a file still being read), why, in place of the times.
  * Mod+Enter confirms the visible custom time. The digits take the presets, with 4 opening the custom form.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Button, Field, FieldStack, Menu, MenuItem, MenuNote } from "@ohmail/ui/base";
 import { ariaShortcut, chordKeys, useModGlyph } from "@ohmail/app-logic/keys";
 import "./later.css";
@@ -71,22 +71,17 @@ function LaterCard({
     onClose();
     onPick(at);
   };
-  const own = useRef<HTMLInputElement | null>(null);
   const title = t("later.title");
   const refusal = plan.refusal === null ? undefined : refusalWords(t, plan.refusal);
   const dateField = useCallback((node: HTMLInputElement | null) => {
-    own.current = node;
     node?.focus({ preventScroll: true });
   }, []);
   const handleKey = laterKeys(
-    plan.refusal === null,
+    plan.refusal === null && !picking,
     picking ? (plan.custom?.at ?? null) : null,
     plan.presets,
     pick,
-    () => {
-      if (picking) own.current?.focus({ preventScroll: true });
-      else setPicking(true);
-    },
+    () => setPicking(true),
   );
   return (
     <Menu
@@ -246,7 +241,7 @@ function LaterFields({
  * outside its fields 1 this evening, 2 the next morning preset, 3 Monday, 4 opens the custom form.
  */
 function laterKeys(
-  times: boolean,
+  presetsVisible: boolean,
   custom: string | null,
   presets: readonly { readonly id: string; readonly at: string }[],
   pick: (at: string) => void,
@@ -263,7 +258,7 @@ function laterKeys(
       return;
     }
     const typing = e.target instanceof HTMLInputElement;
-    if (!times || typing || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!presetsVisible || typing || e.metaKey || e.ctrlKey || e.altKey) return;
     if (!Object.hasOwn(LATER_CHOICES, e.key)) return;
     const choice = LATER_CHOICES[e.key as keyof typeof LATER_CHOICES];
     e.preventDefault();

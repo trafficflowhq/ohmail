@@ -185,7 +185,7 @@
     "filesNotKept": "{count, plural, one {This message was scheduled with a file that was not kept. Attach it again before you send.} other {This message was scheduled with # files that were not kept. Attach them again before you send.}}",
     "reattachAfterRecovery": "Attach {filenames} again before sending.",
     "removeMissingFiles": "Remove missing attachments",
-    "toastScheduled": "{when}",
+    "toastScheduled": "It’s scheduled for {when}.",
     "keySchedule": "Schedule send"
   },
   "draftReply": {
