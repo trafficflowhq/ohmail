@@ -5,7 +5,7 @@
  * may read. The page names no host, holds no credential and sends no cookie.
  */
 import type { Body, HttpMethod } from "../../src/shell/bridge-kinds";
-import type { Bridge } from "./bridge";
+import { BridgeRefused, type Bridge } from "./bridge";
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -40,7 +40,13 @@ export function bridgeFetch(bridge: Bridge, scope: string): Fetch {
       "http",
       { scope, method: method as HttpMethod, path: url, headers, body: await bodyOf(init.body) },
       init.signal ? { signal: init.signal } : {},
-    );
+    ).catch((error: unknown) => {
+      // Match fetch's network failure while preserving cancellations and scope refusals.
+      if (error instanceof BridgeRefused && error.refused === "unreachable") {
+        throw new TypeError("The phone could not reach the server", { cause: error });
+      }
+      throw error;
+    });
     const bytes = answer.body === null ? null
       : answer.body.as === "text" ? answer.body.text
       : Uint8Array.from(atob(answer.body.b64), (c) => c.charCodeAt(0));

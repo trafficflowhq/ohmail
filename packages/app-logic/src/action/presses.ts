@@ -84,19 +84,19 @@ export function actionPresses(parts: ActionPressParts): ActionPresses {
     const said = words.returned(parts.sender(m), parts.origin(m));
     void change({ kind: "resolve", messageId: m.id, outcome: "not_action" }).then(
       (view) => {
-        const ids = [...new Set([m.id, ...(view.returned?.ids ?? [])])];
-        settle(ids, true);
-        const settledAt = view.settledAt;
-        if (view.resolved === false || settledAt === undefined) {
-          report(said);
+        const { resolved, settledAt, returned } = view;
+        if (resolved !== true || !settledAt) {
+          settle([m.id], false);
+          if (resolved === false) report(said);
+          else failed();
           return;
         }
+        const ids = returned?.ids ?? [m.id];
+        settle(ids, true);
         reportWithUndo(report, said, words.undo, () => {
-          settle(ids, false);
-          void change({ kind: "reopen", messageId: m.id, settledAt }).catch(() => {
-            settle(ids, true);
-            failed();
-          });
+          void reopen(m.id, settledAt).then((back) => {
+            if (back.length) settle(back, false);
+          }, failed);
         });
       },
       () => {
@@ -136,15 +136,21 @@ export interface ActionSettingsPresses {
 
 export function actionSettingsPresses(parts: ActionSettingsParts): ActionSettingsPresses {
   const { change, settle, standing, report, words } = parts;
+  const settleLocal = (next: ActionSettings, local: ReadonlySet<string>) => {
+    const ids = next.returned?.ids.filter((id) => local.has(id)) ?? [];
+    if (ids.length) settle(ids, true);
+  };
+  const restore = (next: ActionSettings) => {
+    if (next.returned?.ids.length) settle(next.returned.ids, false);
+  };
   const turn = (enabled: boolean): void => {
     if (enabled) {
       change({ kind: "enable", enabled });
       return;
     }
-    const back = standing();
+    const local = new Set(standing());
     change({ kind: "enable", enabled }, (next) => {
-      const ids = next.returned?.ids ?? back;
-      settle(ids, true);
+      settleLocal(next, local);
       const off = next.off;
       if (!off || (off.returned === 0 && off.since === null)) return;
       const { settledAt, since, screenedSince } = off;
@@ -153,20 +159,20 @@ export function actionSettingsPresses(parts: ActionSettingsParts): ActionSetting
         words.off(off.returned, off.places),
         since === null
           ? undefined
-          : () => change({ kind: "undo_off", settledAt, since, screenedSince }, () => settle(ids, false)),
+          : () => change({ kind: "undo_off", settledAt, since, screenedSince }, restore),
       );
     });
   };
-  const exclude = (value: string, after?: () => void): void =>
+  const exclude = (value: string, after?: () => void): void => {
+    const local = new Set(standing());
     change({ kind: "exclude", value }, (next) => {
       after?.();
-      const back = next.returned?.ids ?? [];
-      settle(back, true);
-      const settledAt = next.settledAt;
-      report(words.excluded(value), () =>
-        change({ kind: "include", value, ...(settledAt ? { settledAt } : {}) }, () => settle(back, false)),
-      );
+      const { settledAt } = next;
+      if (!settledAt) return;
+      settleLocal(next, local);
+      report(words.excluded(value), () => change({ kind: "include", value, settledAt }, restore));
     });
+  };
   const include = (value: string): void =>
     change({ kind: "include", value }, () => report(words.included(value), () => exclude(value)));
   return { turn, exclude, include };

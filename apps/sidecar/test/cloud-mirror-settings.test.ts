@@ -1,8 +1,11 @@
+import * as database from "@trafficflow/db";
+import { applyPage } from "../src/cloud-mirror.js";
+import { hostedAction, hostedDevices, keepHostedDevicesAtStart } from "../src/cloud-mirror-devices.js";
 import type { SyncChange, SyncResponse } from "@ohmail/wire";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { accountSettings } from "@trafficflow/db";
 import { createCloudSidecar, type CloudSidecar } from "../src/cloud-engine.js";
@@ -137,5 +140,41 @@ describe("a pulled settings change re-emits locally, stamp intact, flag untouche
       .where(eq(accountSettings.accountId, sidecar.world.accountId));
     expect(world[0]?.at ?? null).toBeNull();
     expect(entity.foldersEnabledAt ?? null).toBeNull();
+
+    const account = sidecar.world.accountId;
+    const update = (n: number) => {
+      const change = settingsChange(n);
+      return { ...change, entity: { ...change.entity as object, devices: n, devicesMade: n, devicesRevoked: 0,
+        needsActionOn: true, needsActionExcluded: n } } as SyncChange;
+    };
+    const apply = (n: number, take?: () => void) => applyPage(sidecar.db, sidecar.world,
+      syncPage([update(n)], encodeCursor(n), false), new Date(), null, new Set(), undefined, take ? { take } : null);
+    const observed = () => [hostedDevices.numbers(account)?.live, hostedAction(account)?.needsActionExcluded];
+    await apply(2);
+    const record = vi.spyOn(database, "recordChange");
+    try {
+      record.mockRejectedValueOnce(new Error("log unavailable"));
+      await expect(apply(3)).rejects.toThrow("log unavailable");
+      expect(observed()).toEqual([2, 2]);
+      const take = vi.fn();
+      record.mockRejectedValueOnce(Object.assign(new Error("constraint"), { code: "23503" }));
+      await apply(4, take);
+      expect(take).toHaveBeenCalledOnce();
+      expect(observed()).toEqual([2, 2]);
+      await apply(5);
+      keepHostedDevicesAtStart(account, { changes: [update(1)] });
+      expect(observed()).toEqual([5, 5]);
+      for (const path of ["/sync/snapshot?limit=1", "/sync?since=" + page.cursor]) {
+        const response = await sidecar.handle(new Request("http://sidecar" + path, { headers: auth }));
+        expect(response.status).toBe(200);
+        const { changes } = await response.json() as { changes: SyncChange[] | SyncResponse["changes"] };
+        const rows = Array.isArray(changes) ? changes : [...changes.creates, ...changes.updates];
+        expect(rows.find(row => row.type === "settings")?.entity).toMatchObject({
+          needsActionOn: true, needsActionExcluded: 5, devices: 5,
+        });
+      }
+    } finally {
+      record.mockRestore();
+    }
   });
 });

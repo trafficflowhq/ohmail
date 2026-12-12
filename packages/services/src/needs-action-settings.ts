@@ -1,15 +1,13 @@
 import { eq } from "drizzle-orm";
 import {
-  accounts, excludeNeedsActionSender, includeNeedsActionSender, readNeedsActionExclusions, readNeedsActionSettings,
+  accounts, readIdempotencyKey, excludeNeedsActionSender, includeNeedsActionSender, readNeedsActionExclusions, readNeedsActionSettings,
   readNeedsActionSince, recentNeedsActionDomains, reopenNeedsAction, resolveNeedsAction, setNeedsAction,
   setNeedsActionScreened, turnNeedsActionOff, undoNeedsActionOff, type NeedsActionReturned, type LedgerTx, type Tx,
 } from "@trafficflow/db";
 import { canonicalDestination, needsActionExclusionOf, needsActionKeysOf } from "@trafficflow/core/mail";
 import type { NeedsActionEdit, NeedsActionView } from "@ohmail/wire";
-import { dialect } from "@trafficflow/db/dialect";
-import { bridgeTx, type ServiceContext } from "./context.js";
-import { fenceErasedAccount } from "./erasure-fence.js";
-import { ServiceError } from "./errors.js";
+import { claimOrLose, withAccountTx, type IdempotencyClaim, type ServiceContext } from "./context.js";
+import { IdempotencyRaceLost, ServiceError } from "./errors.js";
 import { MessageService } from "./message-service.js";
 import { requireUuid } from "./ids.js";
 
@@ -31,8 +29,8 @@ type CheckedEdit =
 const PLACE_ORDER = ["ohmail/News", "ohmail/Receipts", "ohmail/Screened"];
 
 /** The places of the letters sent back, as folders, each once, in the order News, Receipts, Screened out. */
-function placesOf(returned: readonly NeedsActionReturned[]): string[] {
-  const here = new Set(returned.map((r) => canonicalDestination(r.place ?? "")));
+function placesOf(places: readonly (string | null)[]): string[] {
+  const here = new Set(places.map((place) => canonicalDestination(place ?? "")));
   return PLACE_ORDER.filter((p) => here.has(p));
 }
 
@@ -66,11 +64,16 @@ function checkedEdit(value: unknown): CheckedEdit {
 
 type Said = Pick<NeedsActionView, "learned" | "resolved" | "settledAt" | "returned" | "off">;
 
-const returnedOf = (returned: readonly NeedsActionReturned[]): NonNullable<NeedsActionView["returned"]> =>
-  ({ ids: returned.map((r) => r.messageId), places: placesOf(returned) });
-
-/** One change, on a transaction the erasure fence opened: a late request never recreates erased rows. */
-async function applyEdit(db: Tx, ctx: ServiceContext, change: CheckedEdit): Promise<Said> {
+/** One change inside the erasure fence. Compact clients let sync deliver the rest of a large set. */
+async function applyEdit(db: Tx, ctx: ServiceContext, change: CheckedEdit, compact: boolean): Promise<Said> {
+  let total: { count: number; places: string[] } | undefined;
+  const sample = compact ? { limit: 100, summary(value: NonNullable<typeof total>) { total = value; } } : undefined;
+  const returnedOf = (rows: readonly NeedsActionReturned[]) => ({
+    ids: rows.map(row => row.messageId),
+    places: placesOf(total?.places ?? rows.map(row => row.place)),
+    ...(total ? { count: total.count } : {}),
+  });
+  const reopened = (ids: string[]) => ({ ids, places: [], ...(total ? { count: total.count } : {}) });
   const [account] = await db.select({ aiEnabled: accounts.aiEnabled }).from(accounts).where(eq(accounts.id, ctx.accountId));
   if (change.kind === "enable") {
     if (change.enabled && account?.aiEnabled !== true) throw new ServiceError("conflict", 409, "AI is off for this account");
@@ -79,13 +82,14 @@ async function applyEdit(db: Tx, ctx: ServiceContext, change: CheckedEdit): Prom
       return {};
     }
     // OFF: every lift in Action back to its own place, in one transaction, with one Undo.
-    const off = await turnNeedsActionOff(db, ctx.accountId, ctx.now());
+    const off = await turnNeedsActionOff(db, ctx.accountId, ctx.now(), sample);
+    const returned = returnedOf(off.returned);
     return {
-      settledAt: off.settledAt.toISOString(), returned: returnedOf(off.returned),
+      settledAt: off.settledAt.toISOString(), returned,
       off: {
         settledAt: off.settledAt.toISOString(), since: off.since?.toISOString() ?? null,
         screenedSince: off.screenedSince?.toISOString() ?? null,
-        returned: off.returned.length, places: placesOf(off.returned),
+        returned: returned.count ?? returned.ids.length, places: returned.places,
       },
     };
   }
@@ -96,9 +100,9 @@ async function applyEdit(db: Tx, ctx: ServiceContext, change: CheckedEdit): Prom
     const screenedSince = change.screenedSince === null ? null : new Date(change.screenedSince);
     // The stamps are the ones Off answered: never later than Off itself, so no mail is checked twice.
     if (since > settledAt || (screenedSince !== null && (screenedSince > settledAt || screenedSince < since))) invalid();
-    const back = await undoNeedsActionOff(db, ctx.accountId, { settledAt, since, screenedSince }, ctx.now());
+    const back = await undoNeedsActionOff(db, ctx.accountId, { settledAt, since, screenedSince }, ctx.now(), sample);
     if (back === null) throw new ServiceError("conflict", 409, "Action was turned on again");
-    return { returned: { ids: back, places: [] } };
+    return { returned: reopened(back) };
   }
   if (change.kind === "screened") {
     if (change.enabled && (await readNeedsActionSince(db, ctx.accountId)) === null) {
@@ -106,7 +110,8 @@ async function applyEdit(db: Tx, ctx: ServiceContext, change: CheckedEdit): Prom
     }
     await setNeedsActionScreened(db, ctx.accountId, change.enabled, ctx.now());
   } else if (change.kind === "exclude") {
-    const r = await excludeNeedsActionSender(db, ctx.accountId, change.value, ctx.now());
+    const r = await excludeNeedsActionSender(db, ctx.accountId, change.value, ctx.now(), sample);
+    if (r.held) return {};
     if (!r.added) throw new ServiceError("validation_failed", 400, "The Excluded list is full");
     return { settledAt: r.settledAt.toISOString(), returned: returnedOf(r.returned) };
   } else if (change.kind === "include") {
@@ -116,12 +121,13 @@ async function applyEdit(db: Tx, ctx: ServiceContext, change: CheckedEdit): Prom
     const key = change.keys.find((k) => held.has(k));
     if (key !== undefined) {
       const at = change.settledAt === undefined ? null : new Date(change.settledAt);
-      const back = await includeNeedsActionSender(db, ctx.accountId, key, at, ctx.now());
-      if (at !== null) return { returned: { ids: back, places: [] } };
+      const back = await includeNeedsActionSender(db, ctx.accountId, key, at, ctx.now(), sample);
+      if (at !== null) return { returned: reopened(back) };
     }
   } else if (change.kind === "resolve") {
     const at = ctx.now();
-    const r = await resolveNeedsAction(db, ctx.accountId, change.messageId, change.outcome, at);
+    const r = await resolveNeedsAction(db, ctx.accountId, change.messageId, change.outcome, at, sample);
+    if (r.full) invalid();
     if (r.resolved && change.outcome === "done") {
       await new MessageService().spendResurface(db as unknown as LedgerTx, ctx, [change.messageId], at);
     }
@@ -131,8 +137,8 @@ async function applyEdit(db: Tx, ctx: ServiceContext, change: CheckedEdit): Prom
       ...(r.returned.length > 0 ? { returned: returnedOf(r.returned) } : {}),
     };
   } else {
-    const back = await reopenNeedsAction(db, ctx.accountId, change.messageId, new Date(change.settledAt), ctx.now());
-    return { returned: { ids: back === false ? [] : back, places: [] } };
+    const back = await reopenNeedsAction(db, ctx.accountId, change.messageId, new Date(change.settledAt), ctx.now(), sample);
+    return { returned: reopened(back === false ? [] : back) };
   }
   return {};
 }
@@ -145,21 +151,28 @@ async function applyEdit(db: Tx, ctx: ServiceContext, change: CheckedEdit): Prom
  * account and opened behind the erasure fence. A press answers whether IT settled the letter, the letters it
  * sent back, and the stamp its own Undo names; an Undo reopens that settlement only.
  */
-export async function needsActionSettings(ctx: ServiceContext, edit?: unknown): Promise<NeedsActionView> {
+export async function needsActionSettings(
+  ctx: ServiceContext, edit?: unknown, options: { idempotency?: IdempotencyClaim | null; compact?: boolean; replay?: boolean } = {},
+): Promise<NeedsActionView> {
   const change = edit === undefined ? null : checkedEdit(edit);
-  const db = bridgeTx(ctx.db);
-  // THE ERASURE FENCE FIRST, as every settings writer takes it: a request admitted before an erasure
-  // never recreates the switch or an Excluded sender after the sweep (`erasure-fence.ts`).
-  const said = change === null ? {} : await db.transaction(async (tx) => {
-    await fenceErasedAccount(tx as unknown as Tx, dialect(ctx.db), ctx.accountId);
-    return applyEdit(tx as unknown as Tx, ctx, change);
-  });
-  const [account] = await db.select({ aiEnabled: accounts.aiEnabled }).from(accounts).where(eq(accounts.id, ctx.accountId));
-  const settings = await readNeedsActionSettings(db, ctx.accountId);
-  return {
-    on: settings.since !== null, screened: settings.screenedSince !== null, aiEnabled: account?.aiEnabled === true,
-    excluded: settings.exclusions,
-    recent: await recentNeedsActionDomains(db, ctx.accountId),
-    ...said,
-  };
+  return withAccountTx(ctx, async (tx) => {
+    const db = tx as unknown as Tx;
+    const claim = change && options.idempotency;
+    // A simultaneous retry can pass the first lookup before the first press commits.
+    if (claim && await readIdempotencyKey(db, ctx.accountId, claim.key, ctx.now())) {
+      throw new IdempotencyRaceLost(ctx.accountId, claim.key);
+    }
+    const said = change === null ? {} : await applyEdit(db, ctx, change, options.compact === true);
+    const [account] = await db.select({ aiEnabled: accounts.aiEnabled }).from(accounts).where(eq(accounts.id, ctx.accountId));
+    const settings = await readNeedsActionSettings(db, ctx.accountId);
+    // Suggestions are optional on a press and its replay. Isolate a failed statement from its transaction.
+    const recent = change === null && !options.replay
+      ? await recentNeedsActionDomains(db, ctx.accountId)
+      : await db.transaction((sp) => recentNeedsActionDomains(sp as unknown as Tx, ctx.accountId)).catch(() => []);
+    await claimOrLose(tx, ctx, claim, { status: 200, json: said });
+    return {
+      on: settings.since !== null, screened: settings.screenedSince !== null, aiEnabled: account?.aiEnabled === true,
+      excluded: settings.exclusions, recent, ...said,
+    };
+  }, { lock: change === null ? "share" : "no key update" });
 }

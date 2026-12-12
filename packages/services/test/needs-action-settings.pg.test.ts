@@ -9,6 +9,7 @@ import { makeOwnedDb, type OwnedDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import { dbFor, type ServiceContext } from "../src/context.js";
+import { ServiceError } from "../src/errors.js";
 import { SyncService } from "../src/sync-service.js";
 import { needsActionSettings } from "../src/needs-action-settings.js";
 
@@ -89,6 +90,7 @@ describe.skipIf(!PG_UP)("Needs action settings through the service", () => {
 
   it("Done and its stamped Undo persist the read flag and the settlement together", async () => {
     const { ctx, id } = await accountWithLift();
+    await needsActionSettings(ctx, { kind: "enable", enabled: true });
     await db.update(messages).set({ unread: true }).where(eq(messages.id, id));
     const unread = async () => (await db.select().from(messages).where(eq(messages.id, id)))[0]?.unread;
     const flag = async () => (await db.select().from(flagState).where(eq(flagState.messageId, id)))[0];
@@ -161,6 +163,7 @@ describe.skipIf(!PG_UP)("Needs action settings through the service", () => {
 
   it("a second device's press finds it settled: no stamp, no Undo, and a stale Undo reopens nothing", async () => {
     const { ctx, id } = await accountWithLift();
+    await needsActionSettings(ctx, { kind: "enable", enabled: true });
     const first = await needsActionSettings(ctx, { kind: "resolve", messageId: id, outcome: "done" });
     expect(first).toMatchObject({ resolved: true });
     expect(typeof first.settledAt).toBe("string");
@@ -180,6 +183,7 @@ describe.skipIf(!PG_UP)("Needs action settings through the service", () => {
 
   it("Not action answers the address and every letter it sent back with their places; one Undo brings all", async () => {
     const { ctx, id, lift } = await accountWithLift({ folder: "ohmail/Receipts" });
+    await needsActionSettings(ctx, { kind: "enable", enabled: true });
     const news = await lift("ohmail/News");
     const other = await lift("ohmail/News", "alerts@paperbird.example");
     const r = await needsActionSettings(ctx, { kind: "resolve", messageId: id, outcome: "not_action" });
@@ -194,8 +198,34 @@ describe.skipIf(!PG_UP)("Needs action settings through the service", () => {
     expect(back.excluded).toEqual([]);
   });
 
+  it("does not report Not action as applied when the sender cannot be excluded", async () => {
+    const { ctx, id } = await accountWithLift();
+    await needsActionSettings(ctx, { kind: "enable", enabled: true });
+    await db.insert(needsActionExclusions).values(
+      Array.from({ length: NEEDS_ACTION_EXCLUSIONS_MAX }, (_, number) => ({
+        accountId: ctx.accountId,
+        value: `excluded-${number}.example.invalid`,
+        learned: false,
+      })),
+    );
+
+    await expect(
+      needsActionSettings(ctx, { kind: "exclude", value: "new-sender.example.invalid" }),
+    ).rejects.toMatchObject({ httpStatus: 400 });
+    let status: number | null = null;
+    try {
+      await needsActionSettings(ctx, { kind: "resolve", messageId: id, outcome: "not_action" });
+    } catch (error) {
+      if (!(error instanceof ServiceError)) throw error;
+      status = error.httpStatus;
+    }
+    expect(status).toBe(400);
+    expect(await outcomeOf(id)).toBeNull();
+  });
+
   it("excluding by hand sends back what it covers, and × with its stamp is that exclusion's Undo", async () => {
     const { ctx, id } = await accountWithLift();
+    await needsActionSettings(ctx, { kind: "enable", enabled: true });
     const r = await needsActionSettings(ctx, { kind: "exclude", value: "paperbird.example" });
     expect(r.returned).toEqual({ ids: [id], places: ["ohmail/News"] });
     expect(await outcomeOf(id)).toBe("not_action");
@@ -204,6 +234,46 @@ describe.skipIf(!PG_UP)("Needs action settings through the service", () => {
     expect(back.excluded).toEqual([]);
     expect(await outcomeOf(id)).toBeNull();
   });
+
+  it("a duplicate exclusion never grants a second Undo, and explicit removal remains available", async () => {
+    const { ctx } = await accountWithLift();
+    await needsActionSettings(ctx, { kind: "enable", enabled: true });
+    const value = "paperbird.example";
+    const first = await needsActionSettings(ctx, { kind: "exclude", value });
+    expect(first.settledAt).toBeTruthy();
+    const again = await needsActionSettings(ctx, { kind: "exclude", value });
+    expect(again.settledAt).toBeUndefined();
+    expect(again.returned).toBeUndefined();
+    expect((await needsActionSettings(ctx, { kind: "include", value })).excluded).toEqual([]);
+  });
+
+  it("an Undo while off cannot reopen a previously settled lift", async () => {
+    const { ctx, id } = await accountWithLift();
+    await needsActionSettings(ctx, { kind: "enable", enabled: true });
+    const moved = await needsActionSettings(ctx, { kind: "resolve", messageId: id, outcome: "moved" });
+    await needsActionSettings(ctx, { kind: "enable", enabled: false });
+    const undo = { kind: "reopen", messageId: id, settledAt: moved.settledAt };
+    expect((await needsActionSettings(ctx, undo)).returned?.ids).toEqual([]);
+    await needsActionSettings(ctx, { kind: "enable", enabled: true });
+    expect((await needsActionSettings(ctx, undo)).returned?.ids).toEqual([]);
+    expect(await outcomeOf(id)).toBe("moved");
+  });
+
+  it("reports the whole Off settlement with a bounded sample and restores it after restart", async () => {
+    const { ctx, id, lift } = await accountWithLift();
+    await needsActionSettings(ctx, { kind: "enable", enabled: true });
+    for (let n = 0; n < 100; n++) await lift("ohmail/Receipts");
+    const off = await needsActionSettings(ctx, { kind: "enable", enabled: false }, { compact: true });
+    expect(off.off).toMatchObject({ returned: 101, places: ["ohmail/News", "ohmail/Receipts"] });
+    expect(off.returned?.count).toBe(101);
+    expect(off.returned!.ids.length).toBeLessThan(101);
+    const receipt = JSON.parse(JSON.stringify(off.off));
+    const restarted = { ...ctx, db: dbFor(db, ctx.accountId) };
+    const undo = await needsActionSettings(restarted, { kind: "undo_off", ...receipt }, { compact: true });
+    expect(undo.returned?.count).toBe(101);
+    expect(undo.returned!.ids.length).toBeLessThan(101);
+    expect(await outcomeOf(id)).toBeNull();
+  }, 30000);
 
   it("Off answers how many went back and where, and its one Undo restores the switches and the letters", async () => {
     const { ctx, id, lift } = await accountWithLift({ folder: "ohmail/Receipts" });
@@ -228,6 +298,38 @@ describe.skipIf(!PG_UP)("Needs action settings through the service", () => {
     expect(await outcomeOf(news)).toBeNull();
     // Twice: on already, refused.
     await expect(needsActionSettings(ctx, undo)).rejects.toMatchObject({ httpStatus: 409 });
+  });
+
+  it("Undo of Off respects a sender exclusion saved in another window", async () => {
+    const domain = "studio.example.invalid";
+    const sender = ["billing", domain].join(String.fromCharCode(64));
+    const { ctx, id, lift } = await accountWithLift({ from: sender });
+    const other = await lift("ohmail/Receipts");
+    await needsActionSettings(ctx, { kind: "enable", enabled: true });
+
+    const off = await needsActionSettings(ctx, { kind: "enable", enabled: false });
+    expect(off.returned?.ids).toContain(id);
+    expect(off.returned?.ids).toContain(other);
+    await needsActionSettings(ctx, { kind: "exclude", value: domain });
+
+    const sync = new SyncService();
+    const before = await sync.getChanges(ctx);
+    const restored = await needsActionSettings(ctx, {
+      kind: "undo_off",
+      settledAt: off.off!.settledAt,
+      since: off.off!.since!,
+      screenedSince: off.off!.screenedSince,
+    });
+    expect(restored.on).toBe(true);
+    expect(restored.excluded.some((entry) => entry.value === domain)).toBe(true);
+
+    const delta = await sync.getChanges(ctx, { since: before.cursor });
+    const changes = Object.values(delta.changes).flat();
+    const lifted = changes.filter((change) =>
+      change.type === "message" && change.entity && "needsAction" in change.entity
+    ).map((change) => change.id);
+    expect(lifted.includes(other)).toBe(true);
+    expect(lifted.includes(id)).toBe(false);
   });
 
   it("refuses an outcome that is not a press: Off is the switch's, and the retired one", async () => {

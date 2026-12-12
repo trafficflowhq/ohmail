@@ -52,14 +52,22 @@ export function screeningVia(request: Request): ScreeningWire {
         }),
       ),
     readNeedsAction: async () => checked<NeedsActionView>(await request(`${SCREENING_PATH}?needsAction=1`)),
-    changeNeedsAction: async (needsActionEdit) =>
-      checked<NeedsActionView>(
-        await request(SCREENING_PATH, {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ needsActionEdit }),
-        }),
-      ),
+    changeNeedsAction: async (needsActionEdit) => {
+      const init = {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({ needsActionEdit, compact: true }),
+      };
+      // A lost response may follow a commit. Repeat only this press, including its identity.
+      try {
+        const response = await request(SCREENING_PATH, init);
+        if (!response.ok) return checked<NeedsActionView>(response);
+        return await checked<NeedsActionView>(response);
+      } catch (error) {
+        if (!(error instanceof TypeError || error instanceof SyntaxError)) throw error;
+        return checked<NeedsActionView>(await request(SCREENING_PATH, init));
+      }
+    },
   };
 }
 
