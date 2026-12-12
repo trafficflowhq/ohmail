@@ -223,6 +223,13 @@ const MATRIX: Record<PaneId, Record<Door, Cell>> = {
         "a batch against",
     },
   },
+  "needs-action": {
+    managedWeb: { state: "present", why: "the shared Action settings use the account's screening transport" },
+    selfHostWeb: { state: "present", why: "the shared Action settings use the self-hosted screening transport" },
+    desktopCloud: { state: "present", why: "the desktop bridge forwards Action settings to the account" },
+    desktopSelfHost: { state: "present", why: "the desktop bridge forwards Action settings to the linked server" },
+    desktopStandalone: { state: "present", why: "the local screening transport supplies Action settings and model availability" },
+  },
   away: {
     managedWeb: { state: "present", why: "the hosted pass sends from the account's row" },
     selfHostWeb: { state: "present", why: "`apps/server`'s send clock runs the same pass" },
@@ -664,6 +671,7 @@ afterEach(async () => {
 const CATALOGUE = messages.settings as unknown as Record<string, unknown>;
 const label = (pane: PaneId): string => {
   if (pane === "desktop") return desktopPaneLabel();
+  if (pane === "needs-action") return CATALOGUE.needsAction as string;
   if (pane === "folders") return (CATALOGUE.folders as { nav: string }).nav;
   if (pane === "signatures") return (CATALOGUE.signatures as { nav: string }).nav;
   return CATALOGUE[pane] as string;

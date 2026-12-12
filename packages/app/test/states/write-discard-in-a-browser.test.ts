@@ -915,9 +915,13 @@ for (const [width, height, room] of [
                 range.setStart(focusNode!, focusOffset);
                 range.collapse(true);
                 if (!range.getClientRects().length) {
-                  // WebKit can leave the caret just after a text node, where a collapsed range has no box.
+                  // Browsers can report the caret at an element boundary with no box of its own.
+                  const next = focusNode?.childNodes[focusOffset];
                   const previous = focusNode?.childNodes[focusOffset - 1];
-                  if (previous instanceof Text && previous.length) {
+                  if (next instanceof Text && next.length) {
+                    range.setStart(next, 0);
+                    range.collapse(true);
+                  } else if (previous instanceof Text && previous.length) {
                     range.setStart(previous, previous.length - 1);
                   }
                 }
@@ -1559,6 +1563,13 @@ describe("editing and scheduling in Write", () => {
   const focused = (page: Page) => page.locator(":focus");
   const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
+  // Give the action panel a known width without relying on the shell's column proportions.
+  async function constrainActionsAtNarrowWidth(page: Page) {
+    await page.addStyleTag({
+      content: "@media (max-width: 960px) { .write-verbs { max-inline-size: 160px; } }",
+    });
+  }
+
   it("opens a compact desktop Link panel beside its toolbar button and applies with Enter", async () => {
     await inWrite(async (page) => {
       const editor = editorOf(page);
@@ -1847,6 +1858,7 @@ describe("editing and scheduling in Write", () => {
   it("reopens narrow composer More immediately after escaping by keyboard", async () => {
     await inWrite(
       async (page) => {
+        await constrainActionsAtNarrowWidth(page);
         const toolbar = page.getByRole("toolbar", { name: words.verbs });
         const more = toolbar.getByRole("button", { name: "More", exact: true });
         await more.press("Enter", { timeout: 5000 });
@@ -1903,6 +1915,7 @@ describe("editing and scheduling in Write", () => {
   it("moves Send later into and out of an already open More menu as Write resizes", async () => {
     await inWrite(
       async (page) => {
+        await constrainActionsAtNarrowWidth(page);
         const toolbar = page.getByRole("toolbar", { name: words.verbs });
         const later = toolbar.getByRole("button", { name: words.later.verb });
         expect(await later.isVisible()).toBe(true);
