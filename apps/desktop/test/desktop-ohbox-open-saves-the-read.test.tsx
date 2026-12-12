@@ -169,7 +169,7 @@ describe("the desktop window's Ohbox", () => {
   });
 
   /** Earlier unread letters keep their state when the conversation opens on its newest. */
-  it("a reopened conversation lands on its first unread and reads nothing it did not show", async () => {
+  it("a conversation with a restored reply draft reopens at its newest letter", async () => {
     // The demo world has no threads: three of its unread letters get one, in chronological order.
     const members = ["ben", "petra", "giulia"];
     const newest = members[2]!;

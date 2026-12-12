@@ -82,7 +82,8 @@ async function mountShell(): Promise<void> {
     );
   });
   for (let i = 0; i < 8; i++) await act(async () => { await Promise.resolve(); });
-  // The Ohbox selects nothing by itself — land the cursor on the first row.
+  // The first fixture row restores a draft. Open the next row's mail actions.
+  await key("j");
   await key("j");
 }
 
@@ -126,15 +127,16 @@ const barButton = (label: string): HTMLElement | undefined =>
   barVerb(host!, label) ?? menuItem(label) ?? todaysVerb(label);
 
 async function openResurface(): Promise<void> {
-  await vi.waitFor(() => {
-    expect(barVerb(host!, "Later, Park, Resurface") ?? barVerb(host!, "Resurface")).not.toBeNull();
-  });
   const filing = barVerb(host!, "Later, Park, Resurface");
-  if (filing) {
+  const direct = barVerb(host!, "Resurface");
+  if (filing && !filing.hidden) {
     await click(filing);
     await click(menuItem("Resurface"));
+  } else if (direct && !direct.hidden) {
+    await click(direct);
   } else {
-    await click(barVerb(host!, "Resurface"));
+    await click(barVerb(host!, "More"));
+    await click(menuItem("Resurface"));
   }
 }
 

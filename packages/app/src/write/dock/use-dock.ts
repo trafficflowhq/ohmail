@@ -97,23 +97,22 @@ export function useDock(
 const AT_END = 56;
 
 /**
- * THE CONVERSATION STAYS AT ITS END while the dock stands and grows: it is brought there when the reply opens, and
- * kept there while the person has not scrolled away from it. Every move is the app's own stamped scroll, which the
- * read rule never takes for the person's.
+ * A reply opened from the reader brings the conversation to its end. A restored draft keeps the reader's landing.
+ * The dock follows later size changes while the reader is at the end.
  */
-export function useThreadAtEnd(composer: RefObject<HTMLElement | null>): void {
+export function useThreadAtEnd(composer: RefObject<HTMLElement | null>, bringToEnd: boolean): void {
   useLayoutEffect(() => {
     const el = composer.current;
     const port = el
       ?.closest('.oh-sheet[data-kind="reading"]')
       ?.querySelector<HTMLElement>("[data-reading-scroll]");
     if (!el || !port || typeof ResizeObserver !== "function") return undefined;
-    let atEnd = true;
+    let atEnd = bringToEnd || port.scrollHeight - port.scrollTop - port.clientHeight < AT_END;
     const toEnd = (): void => scrollProgrammatically(port, port.scrollHeight - port.clientHeight);
     const onScroll = (): void => {
       atEnd = port.scrollHeight - port.scrollTop - port.clientHeight < AT_END;
     };
-    toEnd();
+    if (bringToEnd) toEnd();
     port.addEventListener("scroll", onScroll, { passive: true });
     const watch = new ResizeObserver(() => {
       if (atEnd) toEnd();
@@ -124,5 +123,5 @@ export function useThreadAtEnd(composer: RefObject<HTMLElement | null>): void {
       port.removeEventListener("scroll", onScroll);
       watch.disconnect();
     };
-  }, [composer]);
+  }, [composer, bringToEnd]);
 }
