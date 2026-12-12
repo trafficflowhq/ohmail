@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, like, ne, notExists, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, like, ne, not, notExists, notInArray, or, sql } from "drizzle-orm";
 import { recordChanges, type LedgerTx, type Tx } from "./change-log.js";
 import { dialect } from "./dialect/index.js";
 import { LEGACY_NEWS_FOLDER, NEWS_FOLDER } from "./screener-apply.js";
@@ -49,15 +49,16 @@ export interface NeedsActionSettings {
 
 const stampOf = (at: unknown): Date | null => (at instanceof Date && Number.isFinite(at.getTime()) ? at : null);
 
-/** When the check was turned on, or null. A failed or missing read is OFF. */
-export async function readNeedsActionSince(db: Tx, accountId: string): Promise<Date | null> {
-  try {
-    const [row] = await db.select({ at: accountSettings.needsActionAt }).from(accountSettings)
-      .where(eq(accountSettings.accountId, accountId)).limit(1);
-    return stampOf(row?.at);
-  } catch {
-    return null;
-  }
+type Switches = Pick<NeedsActionSettings, "since" | "screenedSince">;
+
+/** Both watermarks come from one snapshot. Only a missing row or a cleared switch means Off. */
+export function readNeedsActionSince(db: Tx, accountId: string): Promise<Date | null>;
+export function readNeedsActionSince(db: Tx, accountId: string, both: "both"): Promise<Switches>;
+export async function readNeedsActionSince(db: Tx, accountId: string, both?: "both"): Promise<Date | null | Switches> {
+  const [row] = await db.select({ since: accountSettings.needsActionAt, screened: accountSettings.needsActionScreenedAt })
+    .from(accountSettings).where(eq(accountSettings.accountId, accountId)).limit(1);
+  const since = stampOf(row?.since);
+  return both ? { since, screenedSince: since && stampOf(row?.screened) } : since;
 }
 
 export async function readNeedsActionExclusions(db: Tx, accountId: string): Promise<NeedsActionExclusion[]> {
@@ -67,24 +68,13 @@ export async function readNeedsActionExclusions(db: Tx, accountId: string): Prom
     .orderBy(asc(needsActionExclusions.value));
 }
 
-/**
- * When "Also check Screened out" was turned on, or null. Only while the main switch is on: off there, and a
- * failed or missing read, are OFF.
- */
 export async function readNeedsActionScreenedSince(db: Tx, accountId: string): Promise<Date | null> {
-  try {
-    const [row] = await db.select({ at: accountSettings.needsActionScreenedAt, on: accountSettings.needsActionAt })
-      .from(accountSettings).where(eq(accountSettings.accountId, accountId)).limit(1);
-    return stampOf(row?.on) === null ? null : stampOf(row?.at);
-  } catch {
-    return null;
-  }
+  return (await readNeedsActionSince(db, accountId, "both")).screenedSince;
 }
 
 export async function readNeedsActionSettings(db: Tx, accountId: string): Promise<NeedsActionSettings> {
   return {
-    since: await readNeedsActionSince(db, accountId),
-    screenedSince: await readNeedsActionScreenedSince(db, accountId),
+    ...await readNeedsActionSince(db, accountId, "both"),
     exclusions: await readNeedsActionExclusions(db, accountId),
   };
 }
@@ -95,15 +85,18 @@ export async function readNeedsActionSettings(db: Tx, accountId: string): Promis
  */
 export async function setNeedsAction(db: Tx, accountId: string, on: boolean, now = new Date()): Promise<Date | null> {
   return withActionLock(db, accountId, async (tx) => {
-    const [settings] = await tx.select({ since: accountSettings.needsActionAt, off: accountSettings.needsActionOff })
+    const [settings] = await tx.select({ since: accountSettings.needsActionAt, off: accountSettings.needsActionOff,
+      screened: accountSettings.needsActionScreenedAt, updated: accountSettings.updatedAt })
       .from(accountSettings).where(eq(accountSettings.accountId, accountId));
     const current = stampOf(settings?.since);
     if (on === (current !== null)) return current;
-    const priorOff = settings?.off ? Date.parse(settings.off.settledAt) : -Infinity;
+    const priorOff = lastStamp(settings?.off);
     const at = on ? new Date(Math.max(now.getTime(), priorOff + 1)) : null;
-    const set = on ? { needsActionAt: at, updatedAt: now } :
-      { needsActionAt: null, needsActionScreenedAt: null, needsActionOff: null, updatedAt: now };
-    await tx.insert(accountSettings).values({ accountId, needsActionAt: at, updatedAt: now })
+    const updatedAt = new Date(Math.max(now.getTime(), settings?.updated.getTime() ?? 0, at?.getTime() ?? 0,
+      current?.getTime() ?? 0, priorOff + 1));
+    const set = current === null ? { needsActionAt: at, updatedAt, needsActionOff: consumedOff(settings?.off ?? null) } :
+      offSettings(updatedAt, current, settings?.screened ?? null);
+    await tx.insert(accountSettings).values({ accountId, needsActionAt: at, updatedAt })
       .onConflictDoUpdate({ target: accountSettings.accountId, set });
     await touchSettings(tx, accountId);
     return at;
@@ -113,11 +106,11 @@ export async function setNeedsAction(db: Tx, accountId: string, on: boolean, now
 /** Give Screened out its own watermark, while the main switch is on. */
 export async function setNeedsActionScreened(db: Tx, accountId: string, on: boolean, now = new Date()): Promise<Date | null> {
   return withActionLock(db, accountId, async (tx) => {
-    if ((await readNeedsActionSince(tx, accountId)) === null) return null;
-    const current = await readNeedsActionScreenedSince(tx, accountId);
+    const { since, screenedSince: current } = await readNeedsActionSince(tx, accountId, "both");
+    if (since === null) return null;
     if (on === (current !== null)) return current;
-    const at = on ? now : null;
-    await tx.update(accountSettings).set({ needsActionScreenedAt: at, updatedAt: now })
+    const at = on ? new Date(Math.max(now.getTime(), since.getTime())) : null;
+    await tx.update(accountSettings).set({ needsActionScreenedAt: at, updatedAt: await nextStamp(tx, accountId, now) })
       .where(eq(accountSettings.accountId, accountId));
     await touchSettings(tx, accountId);
     return at;
@@ -134,10 +127,48 @@ export async function addNeedsActionExclusion(
   db: Tx, accountId: string, value: string, learned = false, now = new Date(), learnedBy: string | null = null,
 ): Promise<boolean> {
   return withActionLock(db, accountId, async (tx) => {
-    const added = await insertExclusion(tx, accountId, value, learned, now, learnedBy);
+    const added = await insertExclusion(tx, accountId, value, learned, await nextStamp(tx, accountId, now), learnedBy);
     if (added === "added") await touchSettings(tx, accountId);
     return added !== "full";
   });
+}
+
+/** The Action receipt survives deletion of the last exclusion. Other preferences can rewrite updatedAt. */
+type ActionReceipt = NonNullable<typeof accountSettings.$inferSelect.needsActionOff> & { lastPress?: number };
+
+function lastStamp(receipt: ActionReceipt | null | undefined): number {
+  return receipt?.lastPress ?? (receipt ? Date.parse(receipt.settledAt) : 0);
+}
+
+async function nextStamp(tx: Tx, accountId: string, now: Date): Promise<Date> {
+  const [row] = await tx.select({ since: accountSettings.needsActionAt, off: accountSettings.needsActionOff })
+    .from(accountSettings).where(eq(accountSettings.accountId, accountId));
+  return new Date(Math.max(now.getTime(), lastStamp(row?.off) + 1, row?.since?.getTime() ?? 0));
+}
+
+async function rememberStamp(tx: Tx, accountId: string, updatedAt: Date) {
+  const [row] = await tx.select({ off: accountSettings.needsActionOff, since: accountSettings.needsActionAt })
+    .from(accountSettings).where(eq(accountSettings.accountId, accountId));
+  // Before the first Off there is no lower bound beyond the switch itself.
+  const epoch = new Date(0).toISOString();
+  const receipt: ActionReceipt = {
+    ...(row?.off ?? { settledAt: epoch, since: row?.since?.toISOString() ?? epoch, screenedSince: null }),
+    lastPress: updatedAt.getTime(),
+  };
+  const set = { updatedAt, needsActionOff: receipt };
+  await tx.insert(accountSettings).values({ accountId, ...set })
+    .onConflictDoUpdate({ target: accountSettings.accountId, set });
+}
+
+/** Once Off is consumed, all presses through the end of the inactive period are stale. */
+function consumedOff(off: ActionReceipt | null) {
+  return off && { ...off, settledAt: new Date(lastStamp(off)).toISOString() };
+}
+
+async function currentPress(tx: Tx, accountId: string, at: Date) {
+  const [row] = await tx.select({ since: accountSettings.needsActionAt, off: accountSettings.needsActionOff })
+    .from(accountSettings).where(eq(accountSettings.accountId, accountId));
+  return !!row?.since && row.since <= at && (!row.off || Date.parse(row.off.settledAt) < at.getTime());
 }
 
 async function insertExclusion(
@@ -149,15 +180,19 @@ async function insertExclusion(
   }).from(needsActionExclusions).where(eq(needsActionExclusions.accountId, accountId));
   if (held && held.matching > 0) return "held";
   if (held && held.count >= NEEDS_ACTION_EXCLUSIONS_MAX) return "full";
-  await tx.insert(needsActionExclusions)
+  const inserted = await tx.insert(needsActionExclusions)
     .values({ accountId, value, learned, learnedBy: learned ? learnedBy : null, createdAt: now })
-    .onConflictDoNothing();
+    .onConflictDoNothing().returning({ value: needsActionExclusions.value });
+  if (!inserted.length) return "held";
+  await rememberStamp(tx, accountId, now);
   return "added";
 }
 
-async function deleteExclusion(tx: Tx, accountId: string, value: string): Promise<boolean> {
+async function deleteExclusion(tx: Tx, accountId: string, value: string, at?: Date, learnedBy?: string): Promise<boolean> {
   const rows = await tx.delete(needsActionExclusions)
-    .where(and(eq(needsActionExclusions.accountId, accountId), eq(needsActionExclusions.value, value)))
+    .where(and(eq(needsActionExclusions.accountId, accountId), eq(needsActionExclusions.value, value),
+      at && eq(needsActionExclusions.createdAt, at), at && eq(needsActionExclusions.learned, learnedBy !== undefined),
+      learnedBy === undefined ? undefined : eq(needsActionExclusions.learnedBy, learnedBy)))
     .returning({ value: needsActionExclusions.value });
   return rows.length > 0;
 }
@@ -191,9 +226,9 @@ export async function claimNeedsActionLetter(
     await recordNeedsActionSkip(db, accountId, messageId, domain);
     return false;
   }
-  // A row kept at intake (no attempt yet) is claimed here too: its matter set, its signature spent.
+  // A row kept at intake (no attempt yet) is claimed here too: keep its evidence until a terminal result.
   const bumped = await db.update(needsActionLetters)
-    .set({ attempts: row.attempts + 1, checkedAt: new Date(), matter: matter === "" ? null : matter, signature: null })
+    .set({ attempts: row.attempts + 1, checkedAt: new Date(), matter: matter === "" ? null : matter })
     .where(and(
       eq(needsActionLetters.accountId, accountId), eq(needsActionLetters.messageId, messageId),
       eq(needsActionLetters.verdict, "pending"), eq(needsActionLetters.attempts, row.attempts),
@@ -204,7 +239,7 @@ export async function claimNeedsActionLetter(
 
 /**
  * THE SIGNATURE KEPT AT INTAKE: the letter's pending row, never attempted, holding its sender's signatures as
- * read before any key lookup. Only the Needs action pass reads it, and clears it when it claims or skips the
+ * read before any key lookup. Only the Needs action pass reads it, and clears it when it answers or skips the
  * letter. A row already there is left as it is.
  */
 export async function keepNeedsActionSignature(db: Tx, r: {
@@ -273,10 +308,9 @@ async function canPublishAnswer(
   watermark: { since: Date; screenedSince: Date | null; sender: string },
 ): Promise<boolean> {
   if (place === undefined || !LIFT_FOLDERS.includes(place)) return false;
-  const current = await readNeedsActionSince(tx, accountId);
+  const { since: current, screenedSince: screened } = await readNeedsActionSince(tx, accountId, "both");
   if (current?.getTime() !== watermark.since.getTime()) return false;
   if (place === SCREENED_OUT) {
-    const screened = await readNeedsActionScreenedSince(tx, accountId);
     if (screened === null || screened.getTime() !== watermark.screenedSince?.getTime()) return false;
   }
   const eligible = tx.select({ sender: messages.fromAddress }).from(messages)
@@ -306,7 +340,7 @@ export async function recordNeedsActionAnswer(db: Tx, a: {
     if (a.watermark && !(await canPublishAnswer(tx, a.accountId, a.messageId, a.place, a.watermark))) return false;
     const done = await tx.update(needsActionLetters)
       .set({
-        verdict: a.yes ? "yes" : "no",
+        verdict: a.yes ? "yes" : "no", signature: null,
         reason: a.yes ? a.reason.slice(0, 200) : null,
         deadline: a.yes ? a.deadline : null,
         place: a.yes && a.place ? a.place.slice(0, 200) : null,
@@ -340,6 +374,7 @@ export interface NeedsActionReturned {
 export interface NeedsActionResolved {
   /** False: the letter carries no lift this press could close (already closed, or never lifted). */
   resolved: boolean;
+  full?: true;
   /** After Not action: the address it excluded, or null (already excluded, or the list is full). */
   excluded: string | null;
   /** This settlement's stamp (`resolved_at`), the one its own Undo must name; null when not resolved. */
@@ -354,36 +389,78 @@ async function touchLetters(tx: LedgerTx, accountId: string, messageIds: readonl
   await recordChanges(tx, messageIds.map((entityId) => ({ accountId, entityType: "message" as const, entityId, op: "update" as const })));
 }
 
-/**
- * THE LETTERS A SENDER KEY COVERS, as the lift's `domain` (the sender key: the address, a `+tag` dropped)
- * holds them: an address covers itself; a host covers every address at it and at any host under it.
- */
-/** Match the sender of the message itself, including on rows keyed before tags were retained. */
-async function coveredLetters(
-  tx: Tx, accountId: string, value: string, eligible: ReturnType<typeof inAction>, pressed?: string,
-) {
-  const host = value.slice(value.lastIndexOf("@") + 1).replace(/[%_\\]/g, "");
-  const rows = await tx.select({ id: needsActionLetters.messageId, sender: messages.fromAddress })
-    .from(needsActionLetters)
-    .innerJoin(messages, and(eq(messages.id, needsActionLetters.messageId), eq(messages.accountId, accountId)))
-    .where(and(eq(needsActionLetters.accountId, accountId), eligible,
-      or(
-        like(needsActionLetters.domain, `%@${host}`), like(needsActionLetters.domain, `%@%.${host}`),
-        pressed === undefined ? undefined : eq(needsActionLetters.messageId, pressed),
-      )));
-  const excluded = new Set([value]);
-  return rows.filter(({ sender }) => isNeedsActionExcluded(sender, excluded)).map(({ id }) => id);
+interface CompactResult {
+  limit: number;
+  summary(value: { count: number; places: string[] }): void;
 }
 
-async function closeCovered(tx: Tx, accountId: string, value: string, now: Date, pressed?: string): Promise<NeedsActionReturned[]> {
-  const ids = await coveredLetters(tx, accountId, value, inAction(), pressed);
-  if (ids.length === 0) return [];
-  const rows = await tx.update(needsActionLetters)
-    .set({ outcome: "not_action", resolvedAt: now })
-    .where(and(eq(needsActionLetters.accountId, accountId), inArray(needsActionLetters.messageId, ids)))
-    .returning({ messageId: needsActionLetters.messageId, place: needsActionLetters.place });
-  await touchLetters(tx as unknown as LedgerTx, accountId, ids);
-  return rows;
+const SETTLEMENT_PAGE = 100;
+
+/** The cursor advances over candidates, including misses and rows just changed by this transaction. */
+async function settlePages(tx: Tx, accountId: string, o: {
+  outcome: "not_action" | "off"; at: Date; reopenAt?: Date; value?: string; pressed?: string; compact?: CompactResult;
+}): Promise<NeedsActionReturned[]> {
+  const eligible = o.reopenAt
+    ? and(eq(needsActionLetters.verdict, "yes"), eq(needsActionLetters.outcome, o.outcome), eq(needsActionLetters.resolvedAt, o.at))
+    : inAction();
+  const host = o.value?.slice(o.value.lastIndexOf("@") + 1);
+  const covered = o.value ? new Set([o.value]) : null;
+  const excluded = o.reopenAt ? new Set((await readNeedsActionExclusions(tx, accountId)).map(e => e.value)) : null;
+  const places = new Set<string>();
+  const returned: NeedsActionReturned[] = [];
+  const limit = o.compact ? Math.max(0, Math.min(200, Math.floor(o.compact.limit))) : Infinity;
+  let count = 0;
+  let after: string | undefined;
+  for (;;) {
+    const page = await tx.select({ id: needsActionLetters.messageId, sender: messages.fromAddress,
+      matter: needsActionLetters.matter })
+      .from(needsActionLetters)
+      .innerJoin(messages, and(eq(messages.id, needsActionLetters.messageId), eq(messages.accountId, accountId)))
+      .where(and(eq(needsActionLetters.accountId, accountId), eligible,
+        after ? gt(needsActionLetters.messageId, after) : undefined,
+        host ? or(like(needsActionLetters.domain, `%@${host}`), like(needsActionLetters.domain, `%@%.${host}`),
+          o.pressed ? eq(needsActionLetters.messageId, o.pressed) : undefined) : undefined))
+      .orderBy(asc(needsActionLetters.messageId)).limit(SETTLEMENT_PAGE);
+    if (!page.length) break;
+    after = page[page.length - 1]!.id;
+    const matters = o.reopenAt ? page.flatMap(r => r.matter ? [r.matter] : []) : [];
+    const blocked = new Set(matters.length
+      ? (await standingMatters(tx, accountId, matters).groupBy(needsActionLetters.matter)).map(r => r.matter)
+      : []);
+    // Only letters that would stand after reopening can reserve a matter within this page.
+    const standing = new Set(matters.length ? (await unreadStandingLifts(tx, accountId).where(and(
+      eq(needsActionLetters.accountId, accountId), inArray(needsActionLetters.messageId, page.map(r => r.id)),
+      eq(messages.unread, true), isNull(messages.deletedAt), standingLift(tx, accountId),
+    ))).map(r => r.messageId) : []);
+    const ids: string[] = [];
+    for (const r of page) {
+      if (covered && !isNeedsActionExcluded(r.sender, covered)) continue;
+      if (excluded && isNeedsActionExcluded(r.sender, excluded)) continue;
+      if (r.matter && standing.has(r.id)) {
+        if (blocked.has(r.matter)) continue;
+        blocked.add(r.matter);
+      }
+      ids.push(r.id);
+    }
+    if (ids.length) {
+      const rows = await tx.update(needsActionLetters)
+        .set(o.reopenAt ? { outcome: null, resolvedAt: null, openedAt: o.reopenAt } : { outcome: o.outcome, resolvedAt: o.at })
+        .where(and(eq(needsActionLetters.accountId, accountId), eligible, inArray(needsActionLetters.messageId, ids)))
+        .returning({ messageId: needsActionLetters.messageId, place: needsActionLetters.place });
+      await touchLetters(tx as unknown as LedgerTx, accountId, rows.map(r => r.messageId));
+      count += rows.length;
+      for (const row of rows) {
+        if (row.place) places.add(row.place);
+        if (row.messageId === o.pressed && limit > 0) {
+          returned.unshift(row);
+          if (returned.length > limit) returned.pop();
+        } else if (returned.length < limit) returned.push(row);
+      }
+    }
+    if (page.length < SETTLEMENT_PAGE) break;
+  }
+  o.compact?.summary({ count, places: [...places] });
+  return returned;
 }
 
 async function lockLetterForRead(
@@ -423,10 +500,11 @@ async function undoActionRead(
  *   lift in Action from that address closes with it, under one stamp, so one Undo takes all of it back.
  */
 export async function resolveNeedsAction(
-  db: Tx, accountId: string, messageId: string, outcome: Exclude<NeedsActionOutcome, "off">, now = new Date(),
+  db: Tx, accountId: string, messageId: string, outcome: Exclude<NeedsActionOutcome, "off">, now = new Date(), compact?: CompactResult,
 ): Promise<NeedsActionResolved> {
   const none: NeedsActionResolved = { resolved: false, excluded: null, settledAt: null, returned: [] };
   return withActionLock(db, accountId, async (tx) => {
+    now = await nextStamp(tx, accountId, now);
     const own = and(eq(needsActionLetters.accountId, accountId), eq(needsActionLetters.messageId, messageId));
     // Done closes only a lift not yet Done; the others close any lift still in Action.
     const open = outcome === "done"
@@ -438,6 +516,7 @@ export async function resolveNeedsAction(
       const [row] = await tx.update(needsActionLetters).set({ outcome, resolvedAt: now }).where(and(own, open))
         .returning({ messageId: needsActionLetters.messageId, place: needsActionLetters.place });
       if (!row) return none;
+      await rememberStamp(tx, accountId, now);
       if (letter?.unread) await writeActionRead(tx, accountId, messageId, false, now);
       await touchLetters(tx as unknown as LedgerTx, accountId, [messageId]);
       return { resolved: true, excluded: null, settledAt: now, returned: outcome === "moved" ? [row] : [] };
@@ -447,18 +526,16 @@ export async function resolveNeedsAction(
       .where(and(own, open)).limit(1);
     if (!row) return none;
     const sender = senderAddressOf(row.sender);
-    const added = sender !== null && (await insertExclusion(tx, accountId, sender, true, now, messageId)) === "added";
+    const added = sender && await insertExclusion(tx, accountId, sender, true, now, messageId);
+    if (added === "full") return { ...none, full: true };
+    if (added !== "added") await rememberStamp(tx, accountId, now);
     const returned = sender !== null
-      ? await closeCovered(tx, accountId, sender, now, messageId)
-      : await tx.update(needsActionLetters).set({ outcome: "not_action", resolvedAt: now }).where(and(own, open))
+      ? await settlePages(tx, accountId, { outcome, value: sender, at: now, pressed: messageId, compact })
+      : await tx.update(needsActionLetters).set({ outcome, resolvedAt: now }).where(and(own, open))
         .returning({ messageId: needsActionLetters.messageId, place: needsActionLetters.place });
     if (sender === null) await touchLetters(tx as unknown as LedgerTx, accountId, [messageId]);
-    if (added) await touchSettings(tx, accountId);
-    const pressed = returned.filter((r) => r.messageId === messageId);
-    return {
-      resolved: true, excluded: added ? sender : null, settledAt: now,
-      returned: [...pressed, ...returned.filter((r) => r.messageId !== messageId)],
-    };
+    if (added === "added") await touchSettings(tx, accountId);
+    return { resolved: true, excluded: added === "added" ? sender : null, settledAt: now, returned };
   });
 }
 
@@ -470,9 +547,10 @@ export async function resolveNeedsAction(
  * stands for the matter and this one stays settled. Answers the letters reopened (none: nothing to undo).
  */
 export async function reopenNeedsAction(
-  db: Tx, accountId: string, messageId: string, settledAt: Date, now = new Date(),
+  db: Tx, accountId: string, messageId: string, settledAt: Date, now = new Date(), compact?: CompactResult,
 ): Promise<string[] | false> {
   return withActionLock(db, accountId, async (tx) => {
+    if (!await currentPress(tx, accountId, settledAt)) return false;
     const named = and(
       eq(needsActionLetters.accountId, accountId), eq(needsActionLetters.verdict, "yes"),
       isNotNull(needsActionLetters.outcome), eq(needsActionLetters.resolvedAt, settledAt),
@@ -486,17 +564,16 @@ export async function reopenNeedsAction(
     let reopened: string[] = [];
     if (row.outcome === "not_action") {
       const sender = senderAddressOf(row.sender);
-      const settled = and(named, eq(needsActionLetters.outcome, "not_action"));
-      const ids = sender === null ? [messageId] : await coveredLetters(tx, accountId, sender, settled, messageId);
-      reopened = (await tx.update(needsActionLetters).set({ outcome: null, resolvedAt: null, openedAt: now })
-        .where(and(settled, inArray(needsActionLetters.messageId, ids)))
-        .returning({ id: needsActionLetters.messageId })).map((r) => r.id);
-      const removed = await tx.delete(needsActionExclusions).where(and(
-        eq(needsActionExclusions.accountId, accountId), eq(needsActionExclusions.learned, true),
-        eq(needsActionExclusions.learnedBy, messageId), eq(needsActionExclusions.createdAt, settledAt),
-      )).returning({ value: needsActionExclusions.value });
-      if (removed.length > 0) await touchSettings(tx, accountId);
-    } else {
+      if (sender !== null) {
+        if (!await deleteExclusion(tx, accountId, sender, settledAt, messageId)) return false;
+        const rows = await settlePages(tx, accountId, { outcome: "not_action", value: sender, at: settledAt,
+          pressed: messageId, reopenAt: now, compact });
+        await touchSettings(tx, accountId);
+        return rows.map(r => r.messageId);
+      }
+    }
+    const excluded = new Set((await readNeedsActionExclusions(tx, accountId)).map(e => e.value));
+    if (!isNeedsActionExcluded(row.sender, excluded)) {
       // ONE OPEN LIFT PER MATTER: when a newer letter of the same matter was lifted since, that lift stands for
       // it, and this one stays settled.
       const newer = row.matter
@@ -512,7 +589,7 @@ export async function reopenNeedsAction(
         }
       }
     }
-    await touchLetters(tx as unknown as LedgerTx, accountId, reopened.length > 0 ? reopened : [messageId]);
+    await touchLetters(tx as unknown as LedgerTx, accountId, reopened);
     return reopened;
   });
 }
@@ -522,13 +599,15 @@ export async function reopenNeedsAction(
  * Action it covers goes back to its own place (`not_action`, one stamp). Answers false when the list is full.
  */
 export async function excludeNeedsActionSender(
-  db: Tx, accountId: string, value: string, now = new Date(),
-): Promise<{ added: boolean; settledAt: Date; returned: NeedsActionReturned[] }> {
+  db: Tx, accountId: string, value: string, now = new Date(), compact?: CompactResult,
+): Promise<{ added: boolean; held?: true; settledAt: Date; returned: NeedsActionReturned[] }> {
   return withActionLock(db, accountId, async (tx) => {
+    now = await nextStamp(tx, accountId, now);
     const added = await insertExclusion(tx, accountId, value, false, now, null);
     if (added === "full") return { added: false, settledAt: now, returned: [] };
-    const returned = await closeCovered(tx, accountId, value, now);
-    if (added === "added") await touchSettings(tx, accountId);
+    if (added === "held") return { added: true, held: true, settledAt: new Date(0), returned: [] };
+    const returned = await settlePages(tx, accountId, { outcome: "not_action", value, at: now, compact });
+    await touchSettings(tx, accountId);
     return { added: true, settledAt: now, returned };
   });
 }
@@ -538,23 +617,16 @@ export async function excludeNeedsActionSender(
  * back is in Action again. Answers the letters reopened.
  */
 export async function includeNeedsActionSender(
-  db: Tx, accountId: string, value: string, settledAt: Date | null = null, now = new Date(),
+  db: Tx, accountId: string, value: string, settledAt: Date | null = null, now = new Date(), compact?: CompactResult,
 ): Promise<string[]> {
   return withActionLock(db, accountId, async (tx) => {
-    const removed = await deleteExclusion(tx, accountId, value);
-    if (settledAt === null) {
-      if (removed) await touchSettings(tx, accountId);
-      return [];
-    }
-    const eligible = and(eq(needsActionLetters.verdict, "yes"),
-      eq(needsActionLetters.outcome, "not_action"), eq(needsActionLetters.resolvedAt, settledAt));
-    const covered = await coveredLetters(tx, accountId, value, eligible);
-    const ids = (await tx.update(needsActionLetters).set({ outcome: null, resolvedAt: null, openedAt: now })
-      .where(and(eq(needsActionLetters.accountId, accountId), eligible, inArray(needsActionLetters.messageId, covered)))
-      .returning({ id: needsActionLetters.messageId })).map((r) => r.id);
-    await touchLetters(tx as unknown as LedgerTx, accountId, ids);
-    if (removed) await touchSettings(tx, accountId);
-    return ids;
+    if (settledAt !== null && !await currentPress(tx, accountId, settledAt)) return [];
+    if (!await deleteExclusion(tx, accountId, value, settledAt ?? undefined)) return [];
+    const rows = settledAt === null ? [] : await settlePages(tx, accountId, {
+      outcome: "not_action", value, at: settledAt, reopenAt: now, compact,
+    });
+    await touchSettings(tx, accountId);
+    return rows.map(r => r.messageId);
   });
 }
 
@@ -568,29 +640,31 @@ export interface NeedsActionOff {
   returned: NeedsActionReturned[];
 }
 
+function offSettings(settledAt: Date, since: Date, screenedSince: Date | null) {
+  return {
+    needsActionAt: null, needsActionScreenedAt: null, updatedAt: settledAt,
+    needsActionOff: { settledAt: settledAt.toISOString(), since: since.toISOString(), screenedSince: screenedSince?.toISOString() ?? null },
+  };
+}
+
 /**
  * TURN ACTION OFF, in ONE transaction: both switches off, and every lift in Action closes with `off` under one
  * stamp, each letter touched so every device's mirror drops it at once. Nothing moves on the server. The
  * stamps are answered for the Undo. Off already: nothing closes.
  */
-export async function turnNeedsActionOff(db: Tx, accountId: string, now = new Date()): Promise<NeedsActionOff> {
+export async function turnNeedsActionOff(db: Tx, accountId: string, now = new Date(), compact?: CompactResult): Promise<NeedsActionOff> {
   return withActionLock(db, accountId, async (tx) => {
     const [settings] = await tx.select().from(accountSettings).where(eq(accountSettings.accountId, accountId));
     const since = stampOf(settings?.needsActionAt);
     const screenedSince = since === null ? null : stampOf(settings?.needsActionScreenedAt);
     const latestOff = settings?.needsActionOff;
-    const settledAt = new Date(Math.max(now.getTime(), since?.getTime() ?? 0, screenedSince?.getTime() ?? 0,
+    const settledAt = new Date(Math.max(now.getTime(), lastStamp(latestOff), since?.getTime() ?? 0, screenedSince?.getTime() ?? 0,
       latestOff ? Date.parse(latestOff.settledAt) + 1 : 0));
     if (since !== null) {
-      await tx.update(accountSettings).set({
-        needsActionAt: null, needsActionScreenedAt: null, updatedAt: now,
-        needsActionOff: { settledAt: settledAt.toISOString(), since: since.toISOString(), screenedSince: screenedSince?.toISOString() ?? null },
-      }).where(eq(accountSettings.accountId, accountId));
+      await tx.update(accountSettings).set(offSettings(settledAt, since, screenedSince))
+        .where(eq(accountSettings.accountId, accountId));
     }
-    const returned = await tx.update(needsActionLetters).set({ outcome: "off", resolvedAt: settledAt })
-      .where(and(eq(needsActionLetters.accountId, accountId), inAction()))
-      .returning({ messageId: needsActionLetters.messageId, place: needsActionLetters.place });
-    await touchLetters(tx as unknown as LedgerTx, accountId, returned.map((r) => r.messageId));
+    const returned = await settlePages(tx, accountId, { outcome: "off", at: settledAt, compact });
     if (since !== null) await touchSettings(tx, accountId);
     return { settledAt, since, screenedSince, returned };
   });
@@ -599,25 +673,20 @@ export async function turnNeedsActionOff(db: Tx, accountId: string, now = new Da
 /** Restore the watermarks and letters of the current Off operation. */
 export async function undoNeedsActionOff(db: Tx, accountId: string, o: {
   settledAt: Date; since: Date; screenedSince: Date | null;
-}, now = new Date()): Promise<string[] | null> {
+}, now = new Date(), compact?: CompactResult): Promise<string[] | null> {
   return withActionLock(db, accountId, async (tx) => {
     const [settings] = await tx.select().from(accountSettings).where(eq(accountSettings.accountId, accountId));
     const off = settings?.needsActionOff;
-    if (settings?.needsActionAt !== null || !off || off.settledAt !== o.settledAt.toISOString() ||
+    if (settings?.needsActionAt !== null || !off || o.settledAt.getTime() === 0 || off.settledAt !== o.settledAt.toISOString() ||
       off.since !== o.since.toISOString() || off.screenedSince !== (o.screenedSince?.toISOString() ?? null)) return null;
     await tx.update(accountSettings).set({
+      needsActionOff: consumedOff(off),
       needsActionAt: new Date(off.since), needsActionScreenedAt: off.screenedSince === null ? null : new Date(off.screenedSince),
-      updatedAt: now,
+      updatedAt: new Date(Math.max(now.getTime(), settings.updatedAt.getTime())),
     }).where(eq(accountSettings.accountId, accountId));
-    const ids = (await tx.update(needsActionLetters).set({ outcome: null, resolvedAt: null, openedAt: now })
-      .where(and(
-        eq(needsActionLetters.accountId, accountId), eq(needsActionLetters.verdict, "yes"),
-        eq(needsActionLetters.outcome, "off"), eq(needsActionLetters.resolvedAt, o.settledAt),
-      ))
-      .returning({ id: needsActionLetters.messageId })).map((r) => r.id);
-    await touchLetters(tx as unknown as LedgerTx, accountId, ids);
+    const rows = await settlePages(tx, accountId, { outcome: "off", at: o.settledAt, reopenAt: now, compact });
     await touchSettings(tx, accountId);
-    return ids;
+    return rows.map(r => r.messageId);
   });
 }
 
@@ -630,38 +699,59 @@ export interface NeedsActionLiftPlace {
   at: Date;
 }
 
-/**
- * THE LIFTS IN ACTION WHOSE LETTER'S PLACE LAST CHANGED BEFORE `before`: what the pass reads to close, as
- * `moved`, a lift whose letter left its own place a while ago (the caller judges "left" by
- * `needsActionLiftStands`). The account's lifts in Action are few.
- */
-export async function readNeedsActionLiftPlaces(db: Tx, accountId: string, before: Date, limit = 200): Promise<NeedsActionLiftPlace[]> {
-  const d = dialect(db);
+/** Parking affects repeat suppression, but never counts as moving out of the origin. */
+function atOrigin() {
+  return or(
+    and(or(isNull(needsActionLetters.place), eq(needsActionLetters.place, "")), inArray(folderState.desiredFolder, LIFT_FOLDERS)),
+    and(isNotNull(needsActionLetters.place), or(eq(folderState.desiredFolder, needsActionLetters.place),
+      and(inArray(folderState.desiredFolder, NEWS_SPELLINGS), inArray(needsActionLetters.place, NEWS_SPELLINGS)))),
+  )!;
+}
+
+function liftPlaces(db: Tx, accountId: string, before: Date, movedOnly: boolean, ids?: readonly string[]) {
   return db.select({
     messageId: needsActionLetters.messageId, place: needsActionLetters.place, folder: folderState.desiredFolder,
     at: folderState.updatedAt,
   })
     .from(needsActionLetters)
-    .innerJoin(folderState, eq(folderState.messageId, needsActionLetters.messageId))
-    .where(and(eq(needsActionLetters.accountId, accountId), inAction(), sql`${folderState.updatedAt} < ${d.ts(before)}`))
-    .limit(limit);
+    .innerJoin(folderState, and(eq(folderState.messageId, needsActionLetters.messageId), eq(folderState.accountId, accountId)))
+    .where(and(eq(needsActionLetters.accountId, accountId), inAction(),
+      sql`${folderState.updatedAt} < ${dialect(db).ts(before)}`, movedOnly ? not(atOrigin()) : undefined,
+      ids ? inArray(needsActionLetters.messageId, [...ids]) : undefined))
+    .orderBy(asc(folderState.updatedAt), asc(folderState.messageId));
 }
 
-/** Close the named lifts still in Action as `moved` (their letters left their own place), telling every mirror. */
+export async function readNeedsActionLiftPlaces(
+  db: Tx, accountId: string, before: Date, limit = 200, movedOnly = false,
+): Promise<NeedsActionLiftPlace[]> {
+  return liftPlaces(db, accountId, before, movedOnly).limit(limit);
+}
+
+/** Recheck the selected folder revision under the same lock order as answer publication. */
 export async function closeMovedNeedsActionLifts(
   db: Tx, accountId: string, messageIds: readonly string[], now = new Date(),
+  selection?: { before: Date; selected: readonly NeedsActionLiftPlace[] },
 ): Promise<number> {
   if (messageIds.length === 0) return 0;
   return withActionLock(db, accountId, async (tx) => {
+    const before = selection?.before ?? new Date(now.getTime() - 10 * 60_000);
+    const current = await dialect(tx).forUpdate(liftPlaces(tx, accountId, before, true, messageIds),
+      { of: folderState, mode: "share", skipLocked: true });
+    const selected = new Map(selection?.selected.map(r => [r.messageId, r]));
+    const eligible = current.filter(r => {
+      const prior = selected.get(r.messageId);
+      return !selection || (prior && prior.place === r.place && prior.folder === r.folder && prior.at.getTime() === r.at.getTime());
+    }).map(r => r.messageId);
+    if (!eligible.length) return 0;
     const ids = (await tx.update(needsActionLetters).set({ outcome: "moved", resolvedAt: now })
-      .where(and(eq(needsActionLetters.accountId, accountId), inAction(), inArray(needsActionLetters.messageId, [...messageIds])))
+      .where(and(eq(needsActionLetters.accountId, accountId), inAction(), inArray(needsActionLetters.messageId, eligible)))
       .returning({ id: needsActionLetters.messageId })).map((r) => r.id);
     await touchLetters(tx as unknown as LedgerTx, accountId, ids);
     return ids.length;
   });
 }
 
-/** An open lift as the repeat check reads it: where it was lifted from, and where its letter stands now. */
+/** An open lift as the repeat check reads it. */
 export interface StandingNeedsActionLift {
   messageId: string;
   place: string | null;
@@ -672,11 +762,7 @@ export interface StandingNeedsActionLift {
 function standingLift(tx: Tx, accountId: string) {
   return and(
     inArray(folderState.desiredFolder, LIFT_FOLDERS),
-    or(
-      isNull(needsActionLetters.place), eq(needsActionLetters.place, ""),
-      eq(folderState.desiredFolder, needsActionLetters.place),
-      and(inArray(folderState.desiredFolder, NEWS_SPELLINGS), inArray(needsActionLetters.place, NEWS_SPELLINGS)),
-    ),
+    atOrigin(),
     notExists(tx.select({ id: messageStates.id }).from(messageStates).where(and(
       eq(messageStates.accountId, accountId), eq(messageStates.messageId, needsActionLetters.messageId),
       inArray(messageStates.state, ["reply_later", "set_aside", "bubbled_up"]),
@@ -728,15 +814,28 @@ export interface NeedsActionRepeat {
   matter: string;
 }
 
+/** Only unread lifts still in their origin prevent another lift of the same matter. */
+function standingMatters(db: Tx, accountId: string, matters?: string[]) {
+  return db.select({ matter: needsActionLetters.matter }).from(needsActionLetters)
+    .innerJoin(messages, and(eq(messages.id, needsActionLetters.messageId), eq(messages.accountId, accountId)))
+    .innerJoin(folderState, and(eq(folderState.messageId, needsActionLetters.messageId), eq(folderState.accountId, accountId)))
+    .where(and(eq(needsActionLetters.accountId, accountId), eq(needsActionLetters.verdict, "yes"),
+      isNull(needsActionLetters.outcome), isNotNull(needsActionLetters.matter), isNull(messages.deletedAt),
+      eq(messages.unread, true), standingLift(db, accountId),
+      matters ? inArray(needsActionLetters.matter, matters) : undefined));
+}
+
 /** The repeats of letters that arrived after `after`: the ones a release may give back. */
 export async function readNeedsActionRepeats(db: Tx, accountId: string, after: Date, limit = 200): Promise<NeedsActionRepeat[]> {
   const d = dialect(db);
+  const blocked = standingMatters(db, accountId);
   const rows = await db.select({ messageId: needsActionLetters.messageId, matter: needsActionLetters.matter })
     .from(needsActionLetters)
     .innerJoin(messages, and(eq(messages.id, needsActionLetters.messageId), eq(messages.accountId, accountId)))
     .where(and(
       eq(needsActionLetters.accountId, accountId), eq(needsActionLetters.verdict, "skipped"),
       eq(needsActionLetters.reason, NEEDS_ACTION_REPEAT), isNotNull(needsActionLetters.matter),
+      ne(needsActionLetters.matter, ""), notInArray(needsActionLetters.matter, blocked),
       sql`coalesce(${messages.arrivedAt}, ${messages.date}) > ${d.ts(after)}`,
     ))
     .limit(limit);

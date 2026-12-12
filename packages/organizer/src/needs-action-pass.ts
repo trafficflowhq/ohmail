@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import {
   claimNeedsActionLetter,
   closeMovedNeedsActionLifts,
@@ -13,7 +13,7 @@ import {
   notGoneSql,
   readGoneMailboxIds,
   readNeedsActionExclusions,
-  readNeedsActionScreenedSince,
+  NEEDS_ACTION_ATTEMPTS_MAX,
   readNeedsActionSince,
   readStandingNeedsActionLifts,
   recordNeedsActionAnswer,
@@ -199,30 +199,33 @@ async function dispatchQuery<T>(deps: NeedsActionPassDeps, query: () => Promise<
   }
 }
 
-/** THE PASS, for one account. A no-op (one primary-key read) for every account that has not turned it on. */
+/** Expire pending evidence even when this account cannot ask a question. */
 export async function needsActionPass(db: Tx, deps: NeedsActionPassDeps): Promise<NeedsActionPassResult> {
   const { accountId, classifier, credits: gate } = deps;
   const log = deps.log ?? silentLogger;
-  if (!classifier?.rewriteScreener) return EMPTY();
-  if (!gate && !deps.unmetered) return EMPTY();
-  const since = await actionQuery(() => readNeedsActionSince(db, accountId));
-  if (since === null) return EMPTY();
+  const { since, screenedSince: screened } = await actionQuery(() =>
+    readNeedsActionSince(db, accountId, "both"),
+  );
   const now = deps.now?.() ?? new Date();
+  const fresh = freshSince(since, now);
+  await actionQuery(() => expireEvidence(db, accountId, fresh));
+  if (since === null || !classifier?.rewriteScreener || (!gate && !deps.unmetered)) return EMPTY();
   const result: NeedsActionPassResult = { ...EMPTY(), ran: true };
-  const { excluded, screened, page } = await actionQuery(async () => {
+  const { excluded, page } = await actionQuery(async () => {
     await closeMoved(db, accountId, now);
     const excluded = new Set((await readNeedsActionExclusions(db, accountId)).map((e) => e.value));
-    // Screened out is read only from its own watermark.
-    const screened = await readNeedsActionScreenedSince(db, accountId);
-    await releaseRepeats(db, accountId, freshSince(since, now));
-    return { excluded, screened, page: await selectCandidates(db, accountId, since, now, screened) };
+    await releaseRepeats(db, accountId, fresh);
+    return { excluded, page: await selectCandidates(db, accountId, since, now, screened) };
   });
   const consent = modelConsentGate(async () => {
     if (deps.access && !(await readManagedModelPermission(accountId, deps.access))) return false;
     return dispatchQuery(deps, async () => {
       if ((await readAiSwitch(db, accountId)) !== true) return false;
-      const current = await readNeedsActionSince(db, accountId);
-      const screenedNow = await readNeedsActionScreenedSince(db, accountId);
+      const { since: current, screenedSince: screenedNow } = await readNeedsActionSince(
+        db,
+        accountId,
+        "both",
+      );
       return (
         current !== null && current.getTime() === since.getTime() && stamp(screenedNow) === stamp(screened)
       );
@@ -232,7 +235,7 @@ export async function needsActionPass(db: Tx, deps: NeedsActionPassDeps): Promis
   const batch = deps.batch ?? NEEDS_ACTION_BATCH;
   const lookups = deps.signatures?.cycleBudget();
   for (const c of page) {
-    if (result.asked >= batch || (result.asked > 0 && deps.until?.())) break;
+    if (result.asked >= batch || deps.until?.()) break;
     const domain = needsActionSenderKey(c.fromAddress);
     const facts = { ...c, placedByPerson: c.placed };
     let skip = needsActionGate(facts, excluded);
@@ -259,6 +262,7 @@ export async function needsActionPass(db: Tx, deps: NeedsActionPassDeps): Promis
       result.skipped++;
       continue;
     }
+    if (deps.until?.()) break;
     if (!(await consentAllows(consent))) {
       result.stopped = "consent";
       break;
@@ -300,8 +304,8 @@ async function repeatsStandingLift(
 }
 
 /** The earliest arrival the pass reads: the switch, or {@link NEEDS_ACTION_FRESH_MS} ago. */
-function freshSince(since: Date, now: Date): Date {
-  return new Date(Math.max(since.getTime(), now.getTime() - NEEDS_ACTION_FRESH_MS));
+function freshSince(since: Date | null, now: Date): Date {
+  return new Date(Math.max(since?.getTime() ?? -Infinity, now.getTime() - NEEDS_ACTION_FRESH_MS));
 }
 
 /**
@@ -309,13 +313,15 @@ function freshSince(since: Date, now: Date): Date {
  * {@link NEEDS_ACTION_MOVED_AFTER_MS} ago, as `moved`: a move back later no longer brings them into Action.
  */
 async function closeMoved(db: Tx, accountId: string, now: Date): Promise<void> {
-  const places = await readNeedsActionLiftPlaces(
+  const before = new Date(now.getTime() - NEEDS_ACTION_MOVED_AFTER_MS);
+  const selected = await readNeedsActionLiftPlaces(db, accountId, before, 200, true);
+  await closeMovedNeedsActionLifts(
     db,
     accountId,
-    new Date(now.getTime() - NEEDS_ACTION_MOVED_AFTER_MS),
+    selected.map((p) => p.messageId),
+    now,
+    { before, selected },
   );
-  const left = places.filter((p) => !needsActionLiftStands(p.place, p.folder)).map((p) => p.messageId);
-  await closeMovedNeedsActionLifts(db, accountId, left, now);
 }
 
 /**
@@ -323,16 +329,12 @@ async function closeMoved(db: Tx, accountId: string, now: Date): Promise<void> {
  * they are read as new letters and pass through the current exclusions before being asked about.
  */
 async function releaseRepeats(db: Tx, accountId: string, after: Date): Promise<void> {
-  const byMatter = new Map<string, string[]>();
-  for (const r of await readNeedsActionRepeats(db, accountId, after)) {
-    byMatter.set(r.matter, [...(byMatter.get(r.matter) ?? []), r.messageId]);
-  }
-  const given: string[] = [];
-  for (const [matter, ids] of byMatter) {
-    if (await repeatsStandingLift(db, accountId, { messageId: ids[0]!, matter })) continue;
-    given.push(...ids);
-  }
-  await releaseNeedsActionRepeats(db, accountId, given);
+  const repeats = await readNeedsActionRepeats(db, accountId, after);
+  await releaseNeedsActionRepeats(
+    db,
+    accountId,
+    repeats.map((r) => r.messageId),
+  );
 }
 
 /**
@@ -374,6 +376,8 @@ async function excludedNow(db: Tx, accountId: string, fromAddress: string): Prom
 async function consentAllows(consent: ReturnType<typeof modelConsentGate>): Promise<boolean> {
   return consent.allowed();
 }
+
+class ActionBudgetExpired extends Error {}
 
 type Ask = NonNullable<ClassifierPort["rewriteScreener"]>;
 
@@ -434,9 +438,14 @@ async function askOne(
           if (await dispatchQuery(deps, () => excludedNow(db, accountId, c.fromAddress))) {
             throw new NeedsActionSenderExcluded();
           }
+          if (deps.until?.()) throw new ActionBudgetExpired();
         },
       });
     } catch (err) {
+      if (err instanceof ActionBudgetExpired) {
+        await actionQuery(() => unclaimNeedsActionLetter(db, accountId, c.messageId));
+        return undefined;
+      }
       if (err instanceof NeedsActionSenderExcluded) {
         await actionQuery(() =>
           recordNeedsActionSkip(db, accountId, c.messageId, needsActionSenderKey(c.fromAddress)),
@@ -453,7 +462,20 @@ async function askOne(
         else result.skipped++;
         return undefined;
       }
-      // A provider fault leaves the claim pending for retry.
+      // Only a retryable claim keeps its evidence.
+      await actionQuery(async () => {
+        await db
+          .update(needsActionLetters)
+          .set({ verdict: "skipped", signature: null })
+          .where(
+            and(
+              eq(needsActionLetters.accountId, accountId),
+              eq(needsActionLetters.messageId, c.messageId),
+              eq(needsActionLetters.verdict, "pending"),
+              eq(needsActionLetters.attempts, NEEDS_ACTION_ATTEMPTS_MAX),
+            ),
+          );
+      });
       log.warn("needs_action_model_failed", { accountId, messageId: c.messageId, err });
       return "model_unavailable";
     }
@@ -555,6 +577,37 @@ async function letterOf(db: Tx, accountId: string, c: Candidate): Promise<NeedsA
  * arrival index (`messages_account_arrival_key_idx`); a removed mailbox's mail is left out.
  */
 const stamp = (at: Date | null): number | null => (at === null ? null : at.getTime());
+
+/** Pending evidence outside the arrival window no longer reaches candidate selection. */
+async function expireEvidence(db: Tx, accountId: string, fresh: Date): Promise<void> {
+  const pending = and(
+    eq(needsActionLetters.accountId, accountId),
+    eq(needsActionLetters.verdict, "pending"),
+    isNotNull(needsActionLetters.signature),
+  );
+  const expired = await db
+    .select({ id: needsActionLetters.messageId })
+    .from(needsActionLetters)
+    .innerJoin(
+      messages,
+      and(eq(messages.id, needsActionLetters.messageId), eq(messages.accountId, accountId)),
+    )
+    .where(and(pending, sql`coalesce(${messages.arrivedAt}, ${messages.date}) <= ${dialect(db).ts(fresh)}`))
+    .limit(PAGE);
+  if (expired.length)
+    await db
+      .update(needsActionLetters)
+      .set({ signature: null })
+      .where(
+        and(
+          pending,
+          inArray(
+            needsActionLetters.messageId,
+            expired.map((r) => r.id),
+          ),
+        ),
+      );
+}
 
 async function selectCandidates(
   db: Tx,
