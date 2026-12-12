@@ -616,12 +616,18 @@ interface FolderStream {
   readonly sparse?: { readonly rows: SQL; readonly complete: SQL; readonly eligible: SQL };
 }
 
+interface OrderedRows {
+  readonly rows: SQL;
+  readonly limit: number;
+}
+
 /**
  * How a set read asks the newest and the oldest letters ({@link SearchService.setRead}): `newest` counts, as one
  * scalar, the set's own members among the newest `newestOf` (never another branch's: a word in
  * the newest bodies says nothing of the same word's subjects); `next`, its members among the {@link SEARCH_SET_NEXT_CUTS}
  * cuts of letters after those; `oldest`, its members among the oldest `oldestOf` (the oldest window and as many cuts
- * before it); the two it counts itself where not given. `reach`: the letters a member a walk may take
+ * before it); the two it counts itself where not given. `oldestRows` shares a bounded oldest-first walk.
+ * `reach`: the letters a member a walk may take
  * ({@link SEARCH_SET_READ_WALK_FACTOR}). `letters`: the account's letters as the catalog estimates them, where History
  * may be walked whole ({@link SEARCH_SET_WHOLE_FACTOR}).
  */
@@ -629,6 +635,7 @@ interface SetProbe {
   readonly newest: SQL; readonly newestOf: number;
   readonly next?: SQL;
   readonly oldest?: SQL; readonly oldestOf: number;
+  readonly oldestRows?: OrderedRows;
   readonly reach: number;
   readonly letters?: number;
 }
@@ -1034,7 +1041,7 @@ export class SearchService {
    * ranked arm (then ordered by rank), at K otherwise — so no branch reads more than its cut off
    * an index; the branches are merged and the arm numbered by its own order.
    */
-  private armSql(where: SQL, arm: Arm, k: number, window: number, walk?: SQL, spare?: SQL, stream?: FolderStream, heldWalk?: SQL): SQL {
+  private armSql(where: SQL, arm: Arm, k: number, window: number, walk?: SQL, spare?: SQL, stream?: FolderStream, heldWalk?: SQL, oldestRows?: OrderedRows): SQL {
     const cut = arm.ranked ? window : k;
     const rankOf = (b: Branch): SQL => (arm.ranked ? b.rank : sql`0`);
     // Carry the exclusion answer from the same document read. Refused rows still count toward the cut.
@@ -1044,7 +1051,7 @@ export class SearchService {
       order by m.date desc nulls last, m.id desc limit ${cut})`;
     const indexedCandidates = (b: Branch): SQL => {
       if (filteredWheres.has(where) || b.raw === undefined || b.keyRead === undefined) return indexed(b);
-      if (arm.name === "substring" && b.after !== undefined) return this.heldSubstringCandidates(where, b, cut);
+      if (arm.name === "substring" && b.after !== undefined) return this.heldSubstringCandidates(where, b, cut, oldestRows);
       return arm.key !== undefined && arm.ranked && arm.name === "head"
         ? this.orderedDocumentCandidates(where, b, cut, indexed(b), arm.letters) : indexed(b);
     };
@@ -1083,7 +1090,7 @@ export class SearchService {
     const merged = arm.local && walk ? this.localRead(where, arm, k, cut, walk)
       : arm.typo ? this.typoRead(where, arm.branches[0]!, arm.typo, k, arm.letters, stream)
       // Under a folder the text arm walks the folder's letters too: no index serves the folder.
-      : arm.bounded && !(arm.keyedOnly && filteredWheres.has(where) && stream === undefined) ? this.boundedRead(where, arm.branches, k, arm.key, spare, arm.letters, stream, heldWalk)
+      : arm.bounded && !(arm.keyedOnly && filteredWheres.has(where) && stream === undefined) ? this.boundedRead(where, arm.branches, k, arm.key, spare, arm.letters, stream, heldWalk, oldestRows)
       : arm.branches.length === 1 ? branch(arm.branches[0]!)
       : sql`(select id, date, max(rank) as rank${capped ? sql`, max(x) as x` : sql``}
           from (${sql.join(arm.branches.map(branch), sql` union all `)}) u group by id, date)`;
@@ -1102,25 +1109,36 @@ export class SearchService {
   }
 
   /** Stream recent positive matches. Date the trigram matches by key if the walk falls short. */
-  private heldSubstringCandidates(where: SQL, branch: Branch, cut: number): SQL {
+  private heldSubstringCandidates(where: SQL, branch: Branch, cut: number, oldestRows?: OrderedRows): SQL {
     const history = sql`select m.id, m.date from ${this.letters} m where ${where}
       order by m.date desc nulls last, m.id desc`;
     const hit = sql`exists (select 1 from ${this.documents} s where s.message_id = w.id
       and ${SearchService.unpriced(branch.raw!)} limit 1 offset 0)`;
     const bound = SEARCH_PART_WALK_FACTOR * cut;
     const full = sql`(select count(*) = ${cut} from recent_matches)`;
-    const dated = sql`select t.id, m.date from substring_matches t cross join lateral
-      (select m.date from ${this.letters} m where m.id = t.id and ${where} offset 0) m
-      where not ${full} order by m.date desc nulls last, t.id desc limit ${cut}`;
-    // A recent hit justifies the walk. Otherwise peek at only one cut of the indexed matches before
-    // walking. The fallback can finish that same index read.
-    return sql`(with substring_matches as materialized (
-        select s.message_id as id from ${this.candidateDocuments(branch)} s where ${branch.keyRead} and ${branch.raw}),
+    const indexed = sql`select s.message_id as id from ${this.candidateDocuments(branch)} s
+      where ${branch.keyRead} and ${branch.raw}`;
+    const spread = sql`(select case when n > ${bound} then n else 0 end as n from substring_size)`;
+    const small = sql`(select n between 1 and ${bound} from substring_size)`;
+    const dated = this.setRead(where, sql`substring_matches`, spread, cut, cut, {
+      newest: sql`(select count(*) from recent_matches)`,
+      newestOf: bound,
+      // The fallback already sampled the recent end. Date any members the older prefix misses by key.
+      next: sql`0`,
+      oldestOf: bound,
+      reach: SEARCH_SET_HEAD_WALK_FACTOR,
+      ...(oldestRows === undefined ? {} : { oldestRows }),
+    }, small);
+    // Walk straight to a dense recent answer. For sparse words, the same index read
+    // decides whether to walk and supplies the fallback when the walk falls short.
+    return sql`(with substring_matches as materialized (${indexed}),
       recent_matches as materialized (
         select w.id, w.date from (${history}
-          limit (case when exists (select 1 from (${history} limit ${SEARCH_FIRST_LETTERS}) w where ${hit}) then ${bound}
+          limit (case when (select count(*) from (${history} limit ${SEARCH_FIRST_LETTERS}) w where ${hit})
+                        >= ${Math.ceil(SEARCH_FIRST_LETTERS / SEARCH_PART_WALK_FACTOR)} then ${bound}
                       when exists (select 1 from substring_matches offset ${cut}) then ${bound} else 0 end)) w
-        where ${hit} order by w.date desc nulls last, w.id desc limit ${cut})
+        where ${hit} order by w.date desc nulls last, w.id desc limit ${cut}),
+      substring_size as materialized (select count(*) as n from substring_matches where not ${full})
       select n.id, n.date, 0 as rank, ${this.keeps(branch.after!, sql`n.id`)} as kept from (
         select id, date from recent_matches where ${full}
         union all select id, date from (${dated}) d) n)`;
@@ -1209,7 +1227,7 @@ export class SearchService {
    * branch's matches are read instead, under a sort key no index serves (`date is null` first is
    * `nulls last`), so off its GIN. Exactly one of the two answers.
    */
-  private boundedRead(where: SQL, branches: readonly Branch[], k: number, key?: SQL, spare?: SQL, letters?: number, stream?: FolderStream, heldWalk?: SQL): SQL {
+  private boundedRead(where: SQL, branches: readonly Branch[], k: number, key?: SQL, spare?: SQL, letters?: number, stream?: FolderStream, heldWalk?: SQL, oldestRows?: OrderedRows): SQL {
     // Under a folder every walk reads the tier's walk of the folder ({@link folderStream}), in its order: sorted
     // again, a walk would read its whole bound before its first row.
     const skipped = (skip: number): SQL => (skip > 0 ? sql` offset ${skip}` : sql``);
@@ -1340,6 +1358,7 @@ export class SearchService {
     const termRead = (u: Unit, n: number): SQL => this.setRead(where, u.set, col("pc", u), n, k, {
       newest: sql`(select ${col("k", u)} from pk)`, newestOf: bound, next: sql`(select ${col("j", u)} from pj)`,
       oldest: sql`(select ${col("q", u)} from pq)`, oldestOf: oldest,
+      ...(oldestRows === undefined ? {} : { oldestRows }),
       ...(u.head ? { reach: SEARCH_SET_HEAD_WALK_FACTOR } : { reach: SEARCH_SET_READ_WALK_FACTOR, ...(letters === undefined ? {} : { letters }) }) }, first!.thin);
     // Where held sets read `pe`, the set of the branches the index answers whole still counts only the walk's letters.
     const asked = (u: Unit): SQL => (late.length > 0 && u.sure
@@ -1560,7 +1579,23 @@ export class SearchService {
     const margin = SEARCH_SET_WALK_MARGIN;
     const rate = Math.min(SEARCH_SET_RATE_FACTOR, reach);
     const nextOf = SEARCH_SET_NEXT_CUTS * k;
-    const oldestHeld = probe.oldest ?? counted(walk(oldestFirst, sql`${oldestOf}`, sql`${oldestOf}`));
+    const oldestLimit = sql`(select case when v = 2 then l else 0 end from sv)`;
+    const oldestMost = sql`(select t from sv)`;
+    const shared = probe.oldestRows;
+    const oldestWalk = shared === undefined
+      ? walk(oldestFirst, oldestLimit, oldestMost)
+      : sql`select id, date from (
+          select w.id, w.date from (select id, date from ${shared.rows}
+            limit (select case when v = 2 and l <= ${shared.limit} then l else 0 end from sv)) w
+          where ${member(sql`w.id`)}
+          union all
+          (${walk(oldestFirst, sql`(select case when v = 2 and l > ${shared.limit} then l else 0 end from sv)`, oldestMost)})
+        ) o limit ${oldestMost}`;
+    const oldestHeld = probe.oldest ?? counted(
+      shared === undefined || oldestOf > shared.limit
+        ? walk(oldestFirst, sql`${oldestOf}`, sql`${oldestOf}`)
+        : sql`select w.id from (select id from ${shared.rows} limit ${oldestOf}) w where ${member(sql`w.id`)}`,
+    );
     const nextHeld = probe.next ?? counted(walk(newestFirst, sql`${nextOf}`, sql`${nextOf}`, newestOf));
     const a = sql`select z.n as s, case when z.n > ${few} then ${probe.newest} end as h, case when z.n > ${few} then ${nextHeld} end as j,
         case when z.n > ${few} then ${oldestHeld} end as o
@@ -1591,7 +1626,7 @@ export class SearchService {
     return sql`(with sv as materialized (select d.s as s, d.t as t, d.v as v,
           case d.v when 1 then ${bound(sql`${margin} * d.e1`, sql`d.s`)} when 2 then ${bound(past, sql`d.s`)} when 3 then ${SEARCH_SET_WHOLE_FACTOR} * d.s else 0 end as l
         from (${c}) d),
-      su as materialized (${walk(oldestFirst, sql`(select case when v = 2 then l else 0 end from sv)`, sql`(select t from sv)`)}),
+      su as materialized (${oldestWalk}),
       sw as materialized (${walk(newestFirst, sql`(select case when v in (1, 3) then l else 0 end from sv)`, sql`${n}`)})
       select id, date from (select id, date from su union all select id, date from sw
         union all
@@ -1815,7 +1850,7 @@ export class SearchService {
   }
 
   /** Exact and part words ask the same recent documents when both arms have an exclusion. */
-  private sharedExclusionWalk(where: SQL, arms: readonly Arm[], k: number, pre: string): { named: SQL; rows: Map<Arm, SQL> } | null {
+  private sharedExclusionWalk(where: SQL, arms: readonly Arm[], k: number, pre: string): { named: SQL; rows: Map<Arm, SQL>; oldest: OrderedRows } | null {
     if (filteredWheres.has(where)) return null;
     const text = arms.find((a) => a.name === "text");
     if (text?.branches.length !== 1 || text.branches[0]?.after !== undefined) return null;
@@ -1829,12 +1864,17 @@ export class SearchService {
       pred: sql`(${sql.join(SearchService.exclusionWalkPredicates(a.branches, (b) => b.raw!), sql` or `)})`,
     }));
     const select = sql.join(flags.map(({ column, pred }) => sql`${pred} as ${column}`), sql`, `);
+    // Exclusion arms can date candidates at the same end of History. Share their
+    // ordered prefix so a second arm can reuse the rows the first one has already read.
+    const oldest = { rows: sql.raw(pre + "exclusion_oldest"), limit: SEARCH_EXCLUSION_WALK_FACTOR * k };
     const named = sql`${name} as materialized (select w.id, w.date, h.* from (
       select m.id, m.date from ${this.letters} m where ${where} order by m.date desc nulls last, m.id desc
       limit ${SEARCH_PART_WALK_FACTOR * k}) w cross join lateral (
-      select ${select} from message_search s where s.message_id = w.id offset 0) h)`;
+      select ${select} from message_search s where s.message_id = w.id offset 0) h),
+      ${oldest.rows} as materialized (select m.id, m.date from ${this.letters} m where ${where}
+        order by m.date asc nulls first, m.id asc limit ${oldest.limit})`;
     const rows = new Map(flags.map(({ arm, column }) => [arm, sql`select id, date, ${column} as kept from ${name}`]));
-    return { named, rows };
+    return { named, rows, oldest };
   }
 
   /** The union of every branch's id set — what `total` and the facets count over. */
@@ -1869,7 +1909,7 @@ export class SearchService {
     const stream = this.folderStream(d, where, arms, k, pre, opts.sparse);
     const exclusion = this.sharedExclusionWalk(where, arms, k, pre);
     const armSqls = arms.map((x, i) => this.armSql(where, x, k, window, x.local ? walkOf(i) : undefined,
-      x.besideText && i > text ? spare : undefined, stream?.at, exclusion?.rows.get(x)));
+      x.besideText && i > text ? spare : undefined, stream?.at, exclusion?.rows.get(x), exclusion?.oldest));
     const sizeNames = armSqls.map((_, i) => pre + "n" + String(i));
     // A gated arm is counted only when its gate holds, so a count never starts the arm either.
     // A local arm whose walk fell short counts as cut ({@link localRead}'s `x`), as does an arm an

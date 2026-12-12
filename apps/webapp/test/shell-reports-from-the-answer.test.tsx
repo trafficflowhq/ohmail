@@ -190,6 +190,19 @@ const said = (needle: string): boolean =>
     .some((n) => (n.textContent ?? "").includes(needle));
 const barButton = (label: string): HTMLElement | null =>
   barVerb(host!, label) ?? menuItem(label);
+async function openResurface(): Promise<void> {
+  const filing = barVerb(host!, "Later, Park, Resurface");
+  const direct = barVerb(host!, "Resurface");
+  if (filing && !filing.hidden) {
+    await click(filing);
+    await click(menuItem("Resurface"));
+  } else if (direct && !direct.hidden) {
+    await click(direct);
+  } else {
+    await click(barVerb(host!, "More"));
+    await click(menuItem("Resurface"));
+  }
+}
 const pileRow = (id: string): HTMLElement | null =>
   seatedList(host!)?.querySelector<HTMLElement>(`[role="option"][data-id="${id}"]`) ?? null;
 const pileDone = (id: string): HTMLButtonElement | undefined =>
@@ -197,8 +210,9 @@ const pileDone = (id: string): HTMLButtonElement | undefined =>
     .find((button) => button.getAttribute("aria-label") === "Done" || button.textContent?.trim() === "Done");
 const kinds = (kind: string) => sent.filter((m) => m.kind === kind);
 
-/** The cursor on the Ohbox's first row, the way every one of these presses reaches a message. */
-async function cursorOnFirstRow(): Promise<string> {
+/** The first fixture row restores a draft. The next row offers the ordinary mail actions. */
+async function cursorOnLetter(): Promise<string> {
+  await key("j");
   await key("j");
   const id = cursorRow(host!)?.dataset.id;
   expect(id, "`j` put the cursor on no row").toBeTruthy();
@@ -208,7 +222,7 @@ async function cursorOnFirstRow(): Promise<string> {
 /** Book a return for the row under the cursor and land in the pile it moved to. */
 async function bookAndOpenThePile(id: string): Promise<void> {
   await key("Enter");
-  await click(barButton("Resurface"));
+  await openResurface();
   await click(barButton("Tomorrow"));
   await waitFor(() => said("Resurfaces"), "the booking states its horizon");
   await act(async () => {
@@ -224,7 +238,7 @@ async function bookAndOpenThePile(id: string): Promise<void> {
 describe("the finding: a reader install's Done says what the service answered", () => {
   it("renders the refusal, files nothing, and leaves the booking standing", async () => {
     await shell();
-    const id = await cursorOnFirstRow();
+    const id = await cursorOnLetter();
     await bookAndOpenThePile(id);
 
     // The booking's Undo holds the report slot. The refusal must be shown when that window ends.
@@ -247,7 +261,7 @@ describe("the finding: a reader install's Done says what the service answered", 
 
   it("an organizer's Done still files and still says so (the positive control)", async () => {
     await shell();
-    const id = await cursorOnFirstRow();
+    const id = await cursorOnLetter();
     await bookAndOpenThePile(id);
 
     sent = [];
@@ -264,7 +278,7 @@ describe("the finding: a reader install's Done says what the service answered", 
 describe("the seam: nine families, each refused, each told", () => {
   it("1 — Later", async () => {
     await shell();
-    await cursorOnFirstRow();
+    await cursorOnLetter();
     refusing = true;
     await key("e");
     await waitFor(() => said(REFUSED), "the refusal is never rendered");
@@ -273,7 +287,7 @@ describe("the seam: nine families, each refused, each told", () => {
 
   it("2 — Park", async () => {
     await shell();
-    await cursorOnFirstRow();
+    await cursorOnLetter();
     refusing = true;
     await key("a");
     await waitFor(() => said(REFUSED), "the refusal is never rendered");
@@ -282,7 +296,7 @@ describe("the seam: nine families, each refused, each told", () => {
 
   it("3 — Resurface, booked from the key", async () => {
     await shell();
-    await cursorOnFirstRow();
+    await cursorOnLetter();
     refusing = true;
     await key("b");
     await waitFor(() => said(REFUSED), "the refusal is never rendered");
@@ -293,7 +307,7 @@ describe("the seam: nine families, each refused, each told", () => {
     // Since that change `b` in the pile opens the chooser its button opens (it used to clear the
     // booking); this family's door is that key, and its refused answer is still told.
     await shell();
-    const id = await cursorOnFirstRow();
+    const id = await cursorOnLetter();
     await bookAndOpenThePile(id);
     refusing = true;
     await key("b");
@@ -304,10 +318,10 @@ describe("the seam: nine families, each refused, each told", () => {
 
   it("5 — Resurface now", async () => {
     await shell();
-    await cursorOnFirstRow();
+    await cursorOnLetter();
     await key("Enter");
     refusing = true;
-    await click(barButton("Resurface"));
+    await openResurface();
     await click(barButton("Now"));
     await waitFor(() => said(REFUSED), "the refusal is never rendered");
     expect(said(copy.toastResurfaceNow!), "the press claimed the message was back at the top").toBe(false);
@@ -315,10 +329,10 @@ describe("the seam: nine families, each refused, each told", () => {
 
   it("6 — Resurface at a chosen instant", async () => {
     await shell();
-    await cursorOnFirstRow();
+    await cursorOnLetter();
     await key("Enter");
     refusing = true;
-    await click(barButton("Resurface"));
+    await openResurface();
     await click(barButton("Tomorrow"));
     await waitFor(() => said(REFUSED), "the refusal is never rendered");
     expect(said("Resurfaces"), "the press claimed a return it had not booked").toBe(false);
@@ -326,7 +340,7 @@ describe("the seam: nine families, each refused, each told", () => {
 
   it("7 — Done, the release", async () => {
     await shell();
-    const id = await cursorOnFirstRow();
+    const id = await cursorOnLetter();
     await bookAndOpenThePile(id);
     refusing = true;
     await click(pileDone(id));
@@ -336,7 +350,7 @@ describe("the seam: nine families, each refused, each told", () => {
 
   it("9 — the bulk verbs, one sentence for the set", async () => {
     await shell();
-    await cursorOnFirstRow();
+    await cursorOnLetter();
     // ⇧↓ starts a selection — the shell's own pick gesture.
     await key("ArrowDown", { shiftKey: true });
     await waitFor(
@@ -355,7 +369,7 @@ describe("a refusal whose holder stopped names nobody (the server's reason, not 
 
   it("no_organizer: nothing organizes this mailbox, and the laptop is not called the organizer", async () => {
     await shell();
-    await cursorOnFirstRow();
+    await cursorOnLetter();
     refusal = { by: { kind: "local", name: "the laptop" }, reason: "no_organizer" };
     refusing = true;
     await key("e");
@@ -365,7 +379,7 @@ describe("a refusal whose holder stopped names nobody (the server's reason, not 
 
   it("CONTROL: organizer_outdated keeps the holder's name", async () => {
     await shell();
-    await cursorOnFirstRow();
+    await cursorOnLetter();
     refusal = { by: { kind: "local", name: "the laptop" }, reason: "organizer_outdated" };
     refusing = true;
     await key("e");

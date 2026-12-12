@@ -20,6 +20,8 @@ export interface Control {
   /** Password inputs have a label but no implicit ARIA role. */
   byLabel?: true;
   nameSuffix?: CatalogueKey;
+  /** Another whole name the app uses for the same act. */
+  alternateKey?: CatalogueKey;
   /** The composite name of a search result starts with its sender and includes its subject. */
   searchResult?: true;
   /** The app may follow the name with a count ("Ohbox 3"). */
@@ -79,7 +81,7 @@ const entries: Array<[string, Control]> = [
   c("letter-link", "link", null, { within: "reader", nameFrom: "visible" }),
   c("letter-picture", "img", null, { within: "reader", nameFrom: "visible" }),
   c("letter", "article", null, { within: "reader", nameFrom: "none" }),
-  c("reply", "button", "reader.verb.reply", { within: "reader" }),
+  c("reply", "button", "reader.verb.reply", { within: "reader", alternateKey: "reader.verb.replyToLatest" }),
   c("forward", "button", "message.menuForward", { within: "reader" }),
   c("mark-read", "button", "reader.verb.markRead", { within: "reader" }),
   c("mark-read-item", "menuitem", "reader.verb.markRead", { within: "reader-more" }),
@@ -94,6 +96,9 @@ const entries: Array<[string, Control]> = [
   c("delete-letter", "menuitem", "reader.verb.delete", { within: "reader-more" }),
   c("undo", "button", "screener.toastUndo"),
   c("park", "button", "reader.verb.aside", { within: "reader" }),
+  c("reader-later-group", "button", "reader.verb.laterGroup", { within: "reader" }),
+  c("reader-later-menu", "menu", "reader.verb.later"),
+  c("park-item", "menuitemradio", "reader.verb.aside", { within: "reader-later-menu" }),
   c("later", "button", "reader.verb.later", { within: "reader" }),
   c("images-blocked", "button", "mailBody.imagesCaption", { within: "content" }),
   c("show-original", "button", "mailBody.design", { within: "content" }),

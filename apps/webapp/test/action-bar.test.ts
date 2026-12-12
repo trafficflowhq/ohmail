@@ -654,21 +654,20 @@ describe("the horizon buttons report the message's current pile (TRI-F12)", () =
   });
 });
 
-/* ══ DELETE ═══════════════════════════════════════════════════════════════════════════════
- *
- * RULED (`DIFFERENCES-FROM-TODAY.md`, the reader: "`d` opens the letter's More menu with Delete in it (one press
- * never deletes)"; the lists' finish, DECIDED 3): the new reader's ask is More itself. Delete is never on the panel;
- * opening More dispatches nothing; Delete in More is the deliberate second press. Where these cases opened today's
- * confirm strip they open More, and where they pressed the confirm they press More's Delete.
- */
+const trashDialog = () => screen.getByRole("dialog", { name: "Move to Trash" });
+const confirmTrash = () => act(() => fireEvent.click(within(trashDialog()).getByRole("button", { name: "Move" })));
+
+// The case names are also used by the older-tests checklist.
 describe("the Delete verb", () => {
   it("INVERTED (was: absent with the flag off) — it is PRESENT with no flag on the chrome", async () => {
     const { actions } = mountPanel();
     expect(shown()).not.toContain("Delete");
     await openMore();
-    expect(actions, "opening the ask dispatched — the ask must come first").toEqual([]);
+    expect(actions).toEqual([]);
     expect(within(menu("More")!).getByRole("menuitem", { name: "Delete" })).toBeTruthy();
     await pressItem("More", "Delete");
+    expect(actions).toEqual([]);
+    await confirmTrash();
     expect(actions).toEqual(["delete"]);
   });
 
@@ -677,10 +676,13 @@ describe("the Delete verb", () => {
     expect(shown()).not.toContain("Delete");
     await openMore();
     expect(actions).toEqual([]);
-    expect(menu("More"), "the ask").not.toBeNull();
+    expect(menu("More")).not.toBeNull();
     await pressItem("More", "Delete");
+    expect(actions).toEqual([]);
+    await confirmTrash();
     expect(actions).toEqual(["delete"]);
     expect(menu("More")).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Move to Trash" })).toBeNull();
   });
 
   it("a row NEITHER the mirror nor a page holds gets no Delete — and a History or Search row does", async () => {
@@ -701,6 +703,8 @@ describe("the Delete verb", () => {
       await shellAct(async () => { within(actions).getByRole("button", { name: "More" }).click(); });
       expect(deletes()).toEqual([]);
       await shellAct(async () => { screen.getByRole("menuitem", { name: "Delete" }).click(); });
+      expect(deletes()).toEqual([]);
+      await confirmTrash();
       expect(deletes()).toEqual([]);
       await tick(0);
       const report = host.querySelector(".fr-report")?.textContent;
@@ -724,11 +728,12 @@ describe("the Delete verb", () => {
   it("INVERTED (was: the flag going off closes the strip) — an open confirm SURVIVES it", async () => {
     const { actions, mail } = mountPanel();
     await openMore();
-    /* A change of the letter's row that does not take it away (the account's folders flag, today) is no gate. */
-    await act(() => mail.patch("m1", { snippet: "the row changed under the open ask" }));
-    expect(menu("More"), "a change of the row closed the open ask — it is not a gate on this verb").not.toBeNull();
-    expect(actions).toEqual([]);
     await pressItem("More", "Delete");
+    expect(trashDialog()).toBeTruthy();
+    await act(() => mail.patch("m1", { snippet: "the row changed under the open ask" }));
+    expect(trashDialog()).toBeTruthy();
+    expect(actions).toEqual([]);
+    await confirmTrash();
     expect(actions).toEqual(["delete"]);
   });
 

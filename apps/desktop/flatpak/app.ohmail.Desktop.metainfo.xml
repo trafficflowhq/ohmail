@@ -78,6 +78,15 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.17" date="2026-12-12">
+      <description>
+        <ul>
+          <li>Open a draft in a new window from More</li>
+          <li>Reopen a conversation at its newest message</li>
+          <li>Searches with an excluded word load faster in large mailboxes</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.16" date="2026-12-12">
       <description>
         <ul>
@@ -149,19 +158,6 @@
           <li>News keeps its letters aligned as you read</li>
           <li>Quoted reply history stays folded</li>
           <li>Route mail from the sender’s place menu</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.12" date="2026-12-10">
-      <description>
-        <ul>
-          <li>The account row shows your ohmail account</li>
-          <li>Keep iOS navigation reachable above the keyboard</li>
-          <li>The mailbox label on list rows is optional and short</li>
-          <li>Move events between your calendars</li>
-          <li>Long sender addresses stay on one line in the open message</li>
-          <li>A compact Show history button on every device</li>
-          <li>New senders go straight to the Screener</li>
         </ul>
       </description>
     </release>

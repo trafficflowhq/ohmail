@@ -1,4 +1,5 @@
 name: build
+run-name: ${{ inputs.desktop_test_sha && format('Desktop Rust tests at {0}', inputs.desktop_test_sha) || '' }}
 
 # Everything the desktop app can honestly prove on a public runner.
 #
@@ -151,6 +152,11 @@ on:
   # engine-bearing UI) must report on the queue's merge group, or the queue waits until it gives up.
   merge_group:
   workflow_dispatch:
+    inputs:
+      desktop_test_sha:
+        description: Run Linux desktop tests for this exact commit
+        required: false
+        type: string
   # The nightly platform build of main (00:41 UTC); a push to main builds the engine pair alone.
   schedule:
     - cron: "41 0 * * *"
@@ -179,7 +185,7 @@ env:
 # of its own — the commit — so it is never cancelled, nor dropped while pending behind another: a release's
 # installers come from the tag's run.
 concurrency:
-  group: build-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.event_name == 'push' && github.ref == 'refs/heads/next' && 'next' || github.sha }}
+  group: ${{ inputs.desktop_test_sha && 'desktop-rust' || 'build' }}-${{ github.ref }}-${{ inputs.desktop_test_sha || github.event_name == 'pull_request' && 'pr' || github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.event_name == 'push' && github.ref == 'refs/heads/next' && 'next' || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'push' && github.ref == 'refs/heads/next' }}
 
 jobs:
@@ -235,7 +241,7 @@ jobs:
   macos:
     name: macOS · smoke · engine · universal app · dmg
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
+    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
     runs-on: macos-15
     timeout-minutes: 60
     # NO ENVIRONMENT AND NO SECRET, ON EVERY RUN, the release tag's included: this job runs the
@@ -1306,7 +1312,7 @@ jobs:
   windows:
     name: Windows · smoke · engine · nsis setup
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
+    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -1624,7 +1630,7 @@ jobs:
   linux:
     name: Linux · smoke · engine · appimage + deb + rpm
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
+    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
     # Pinned, as linux-arm64 is: ubuntu-latest moves to 26.04, whose at-spi2-core build-bridge.sh
     # refuses, and whose glibc and GTK would move the AppImage with it. Both jobs change release together.
     runs-on: ubuntu-24.04
@@ -1638,7 +1644,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - &linux-desktop-node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22.23.4
 
@@ -1667,7 +1674,8 @@ jobs:
       #
       # `meson`, `ninja-build`, `libxml2-dev` and `at-spi2-core` build and test the AT-SPI
       # bridge the Linux packages carry (see "Build the AT-SPI bridge the Linux packages carry").
-      - name: Install the Tauri prerequisites
+      - &linux-desktop-prereqs
+        name: Install the Tauri prerequisites
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -1683,7 +1691,8 @@ jobs:
             xvfb x11-utils x11-apps \
             meson ninja-build libxml2-dev at-spi2-core
 
-      - name: Toolchain
+      - &linux-desktop-rust
+        name: Toolchain
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
           rustup default "$RUST_TOOLCHAIN"
@@ -1699,25 +1708,30 @@ jobs:
       # quietly rewrite a lock that had drifted from the manifest; `npm ci`
       # refuses it. No dependency's install script runs; esbuild's JavaScript API finds its
       # platform binary without its own.
-      - name: Install the desktop tree from its lockfile
+      - &linux-desktop-install
+        name: Install the desktop tree from its lockfile
         working-directory: apps/desktop
         run: bash "$GITHUB_WORKSPACE/.github/scripts/retry-infra.sh" npm-network -- npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: tsc --noEmit
+      - &linux-desktop-typecheck
+        name: tsc --noEmit
         working-directory: apps/desktop
         run: npm run ui:typecheck
 
       # Fail-fast render check over the WINDOW bundle — offline audit included;
       # app:build:engine rebuilds, scans and smokes it again beside the artifact.
-      - name: Build the window bundle
+      - &linux-desktop-bundle
+        name: Build the window bundle
         working-directory: apps/desktop
         run: npm run ui:build:engine
 
-      - name: Smoke the window bundle
+      - &linux-desktop-smoke
+        name: Smoke the window bundle
         working-directory: apps/desktop
         run: npm run smoke
 
-      - name: cargo test (both configurations)
+      - &linux-desktop-cargo-test
+        name: cargo test (both configurations)
         working-directory: apps/desktop/src-tauri
         run: |
           set -euo pipefail
@@ -2919,7 +2933,7 @@ jobs:
   linux-arm64:
     name: Linux arm64 · smoke · engine · appimage + deb + rpm
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
+    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
     # GitHub's hosted arm64 Linux runner, free for public repositories. It is a
     # NATIVE machine, not emulation: everything below compiles and runs as
     # aarch64, which is what makes the checks worth running here rather than
@@ -4062,7 +4076,7 @@ jobs:
   linux-flatpak:
     name: Linux · flatpak builds offline
     needs: changes
-    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
+    if: ${{ !inputs.desktop_test_sha && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') || github.event_name == 'pull_request' && needs.changes.result != 'skipped' && (needs.changes.result != 'success' || needs.changes.outputs.desktop == 'true')) }}
     # Pinned, as linux is: ubuntu-latest moves to 26.04, whose flatpak-builder unzips with
     # bsdunzip, which that image does not carry.
     runs-on: ubuntu-24.04
@@ -4421,6 +4435,7 @@ jobs:
   # Where it runs: as ci.yml's jobs do (its header says when that is the maintainers' own runners).
   engine:
     name: engine · typecheck · build
+    if: ${{ !inputs.desktop_test_sha }}
     runs-on: ${{ vars.OHMAIL_LINUX_RUNNER == 'zorin' && github.repository == 'trafficflowhq/ohmail' && !endsWith(github.actor, '[bot]') && !endsWith(github.triggering_actor, '[bot]') && (github.event_name == 'schedule' || github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next') || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next' || startsWith(github.ref, 'refs/heads/pr/')) || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'pr/') && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) && fromJSON('["self-hosted","ohmail-zorin"]') || 'ubuntu-24.04' }}
     timeout-minutes: 20
 
@@ -4557,6 +4572,7 @@ jobs:
   # ==========================================================================
   engine-ui-smoke:
     name: engine-bearing UI · scan · smoke
+    if: ${{ !inputs.desktop_test_sha }}
     runs-on: ${{ vars.OHMAIL_LINUX_RUNNER == 'zorin' && github.repository == 'trafficflowhq/ohmail' && !endsWith(github.actor, '[bot]') && !endsWith(github.triggering_actor, '[bot]') && (github.event_name == 'schedule' || github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next') || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next' || startsWith(github.ref, 'refs/heads/pr/')) || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'pr/') && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) && fromJSON('["self-hosted","ohmail-zorin"]') || 'ubuntu-24.04' }}
     timeout-minutes: 15
 
@@ -4605,3 +4621,33 @@ jobs:
             echo 'so that no earlier failure can ever again mean this bundle'
             echo 'went unrendered — and a red here fails the run like any other.'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  linux-desktop-tests:
+    name: Linux · desktop Rust tests
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/next' && inputs.desktop_test_sha }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OHMAIL_BUILD_SHA: ${{ inputs.desktop_test_sha }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.desktop_test_sha }}
+          persist-credentials: false
+
+      - name: Verify desktop candidate
+        run: |
+          [[ "$OHMAIL_BUILD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$OHMAIL_BUILD_SHA"
+
+      - *linux-desktop-node
+      - *linux-desktop-prereqs
+      - *linux-desktop-rust
+      - *linux-desktop-install
+      - *linux-desktop-typecheck
+      - *linux-desktop-bundle
+      - *linux-desktop-smoke
+      - *linux-desktop-cargo-test

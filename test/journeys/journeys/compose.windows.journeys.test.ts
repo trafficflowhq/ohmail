@@ -14,7 +14,29 @@ export const GUARDS: Guard[] = [{
   rows: [], surfaces: WEB, needs: [],
 }];
 
+const demoWindow: Guard = {
+  title: "More opens a new window while the draft editor has focus",
+  rows: [], surfaces: ["W-d"], needs: [],
+};
+GUARDS.push(demoWindow);
+
 journeysOf("compose", () => {
+  journey(demoWindow, async (bench) => {
+    const { person } = await signedIn(bench);
+    const subject = "A note for the workshop";
+    const body = "Bring the minutes.";
+    await person.arrive("ohbox");
+    await person.act("press", "rail-compose");
+    await person.act("type", "compose-subject", { value: subject });
+    await person.act("write", "compose-body", { value: body });
+    await person.act("press", "compose-more");
+    const composer = await person.openWindow("press", "open-window");
+    expect(await composer.holds("compose-subject")).toBe(subject);
+    expect(await composer.text("compose-body")).toBe(body);
+    await person.gone("compose-subject");
+    await composer.closeTab();
+  });
+
   journey(GUARDS[0]!, async (bench) => {
     for (const detached of [false, true]) {
       const { person } = await signedIn(bench);

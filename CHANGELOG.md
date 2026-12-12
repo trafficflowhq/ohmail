@@ -21,6 +21,20 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.17] — 2026-12-12
+
+### Open a draft in a new window from More
+
+The composer toolbar stays in place when you press More while editing a draft, so its window menu opens on the first press.
+
+### Reopen a conversation at its newest message
+
+When you reopen a conversation from the mail list, its newest message appears above the restored reply draft.
+
+### Searches with an excluded word load faster in large mailboxes
+
+The first page opens sooner when there are only a few matches or most matches are in older mail.
+
 ## [2.1.16] — 2026-12-12
 
 ### Action: mail you must act on gets a place of its own
@@ -23353,7 +23367,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.16...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.17...HEAD
+[2.1.17]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.17
 [2.1.16]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.16
 [2.1.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.15
 [2.1.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.14

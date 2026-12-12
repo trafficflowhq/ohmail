@@ -2113,6 +2113,10 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
   /* THE PARTS A FORWARD KEPT (#221): `forwardParts` from the send body, refused by the drafts
      route's `readForwardParts` past `FORWARD_MAX_PARTS` (100) entries or on a non-uuid entry, then
      deduplicated; the predicate also pins `messageId` to the original loaded by (id, accountId). */
+  'send-service.ts :: ["complete", "accepted"]': {
+    origin: { bounded: "two fixed offer states that allow a positive provider response to settle an unresolved send" },
+    count: 1,
+  },
   "send-service.ts :: want": { origin: { caller: "FORWARD_MAX_PARTS (100) and a uuid shape test, in the drafts route's readForwardParts before the send; an id matches only the original's own attachment rows" }, count: 1 },
   /* The same read, handed first to `forgetInherited` (mail 0162); it returns early on an empty list. */
   "send-service.ts :: [...ids]": { origin: { bounded: "the local engine's own read at open, at most `INHERITED_SENDS_MAX` (200) ids; only the sidecar calls `forgetInherited`, never caller-supplied" }, count: 1 },

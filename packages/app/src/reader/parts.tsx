@@ -2,6 +2,7 @@
 import { createContext, useContext } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { KEY_WRITING } from "@ohmail/app-logic/keys";
+import { useWritingIfMounted } from "../write/above.js";
 import type { ReaderParts } from "./ports.js";
 
 export const PartsContext = createContext<ReaderParts | null>(null);
@@ -17,6 +18,13 @@ const noReply = (): null => null;
 export function useReplyTarget(reply: ReaderParts["reply"]): string | null {
   const useTarget = reply === "none" ? noReply : (reply.useTarget ?? noReply);
   return useTarget();
+}
+
+/** Only an explicitly opened reply takes over the reader's landing. */
+export function useReplyLandingTarget(reply: ReaderParts["reply"]): string | null {
+  const target = useReplyTarget(reply);
+  const writing = useWritingIfMounted();
+  return writing?.reply?.focusOnOpen === false ? null : target;
 }
 
 export function useReplyVerbs(messageId?: string, conversation?: readonly EngineMessage[]) {

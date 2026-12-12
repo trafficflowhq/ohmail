@@ -1514,6 +1514,9 @@ const EXPECTED_LEVEL: Record<string, "info" | "error"> = {
   // only the calls that failed AT the model.
   screener_auto_suggest: "info",
   screener_auto_suggest_failed: "error",
+  // Action reports counts and a stop code. A thrown pass leaves the claim pending for retry.
+  needs_action: "info",
+  needs_action_failed: "error",
   // Acting on what those suggestions say, when the account asked for that. Three integers
   // (`applied`, `failed`, `capped`) and emitted only when a sender was filed or a file was
   // refused, so an install that has not opted in stays silent every drain. It names no sender and

@@ -1970,16 +1970,16 @@ describe("the read rule over every card on screen, after the reader's own scroll
       scroller.querySelector("[data-stream-item][data-open]")?.getAttribute("data-stream-item");
     const card = (id: string) => scroller.querySelector(`[data-stream-item="${id}"]`)!;
     const offset = 30 * 200 - 14;
-    const backUp = () => {
+    const backUp = (from = offset) => {
       fireEvent.wheel(scroller, { deltaY: -81 });
-      land(scroller, offset - 81);
+      land(scroller, from - 81);
       elapsed(40);
     };
     return { ...visit, settleFrames, selected, card, offset, backUp };
   }
 
   it("after a far open, an upward wheel that leaves the opened card's head on screen: the cursor stays on it", () => {
-    const { address, mail, scroller, settleFrames, selected, card, offset, backUp } = farViewport();
+    const { address, mail, scroller, settleFrames, selected, card, backUp } = farViewport();
     const list = screen.getByRole("region", { name: "News" }).querySelector<HTMLElement>(".pl-scroll")!;
     Object.defineProperty(list, "clientHeight", { configurable: true, get: () => VIEW });
     list.scrollTop = 2000;
@@ -1991,15 +1991,18 @@ describe("the read rule over every card on screen, after the reader's own scroll
     layOut("News stream", 200);
     settleFrames();
     expect(address.read()).toBe("#/reads/m/r30");
-    expect(scroller.scrollTop, "r30 at the reading line").toBe(offset);
+    const center = (VIEW - 200) / 2;
+    const offset = 30 * 200 - center;
+    expect(scroller.scrollTop, "r30 centered in the stream").toBe(offset);
+    expect(card("r30").getBoundingClientRect().top).toBe(center);
     elapsed(3000);
-    expect(sent(mail)).toEqual(["feed_mark_seen reads r30,r31,r32"]);
+    expect(sent(mail)).toEqual(["feed_mark_seen reads r29,r30,r31"]);
 
-    backUp();
+    backUp(offset);
     elapsed(2500);
-    expect(card("r30").getBoundingClientRect().top).toBe(95);
+    expect(card("r30").getBoundingClientRect().top).toBe(center + 81);
     expect(selected()).toBe("r30");
-    expect(sent(mail)).toEqual(["feed_mark_seen reads r30,r31,r32"]);
+    expect(sent(mail)).toEqual(["feed_mark_seen reads r29,r30,r31"]);
   });
 
   it("after a far leap, an upward wheel that leaves the card above 95px of its foot: its dwell reads nothing", () => {

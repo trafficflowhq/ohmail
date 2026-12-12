@@ -83,10 +83,11 @@ describe("the shell binds the position and the badge to different props", () => 
   it("and the rail's two stream badges are the selector's own count", () => {
     const count = source("packages/app-logic/src/streams/rail-count.ts");
     expect(count).toMatch(/useGroundPartition\(FEED_OF\[place\]\)\.newCount/);
-    for (const place of ["news", "receipts"]) {
+    for (const [place, pending] of [["news", "reads"], ["receipts", "receipts"]]) {
       const seat = source(`packages/app/src/${place}/place.ts`);
       expect(seat).toContain(`const fresh = useStreamNew("${place}")`);
-      expect(seat).toMatch(/count: String\(fresh\)/);
+      expect(seat).toContain(`fresh + (pendingCounts?.${pending} ?? 0)`);
+      expect(seat).toMatch(/count: String\(count\)/);
       expect(seat).toMatch(/useCount: use\w+Count/);
     }
   });
@@ -113,7 +114,7 @@ describe("the shell binds the position and the badge to different props", () => 
     const header = within(list.getByRole("banner"));
     expect(header.getByText("1 new since you were here")).toBeTruthy();
     expect(header.queryByText("3 new since you were here")).toBeNull();
-    expect(within(el).getByRole("button", { name: "Receipts 1" })).toBeTruthy();
+    expect(within(el).getByRole("button", { name: "Receipts, 1" })).toBeTruthy();
 
     const ids = (name: string) =>
       within(list.getByRole("listbox", { name })).getAllByRole("option").map((row) => row.dataset.id);

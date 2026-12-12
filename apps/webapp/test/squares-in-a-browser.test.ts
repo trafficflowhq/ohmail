@@ -118,15 +118,23 @@ async function read(page: Page) {
     const slots = [...g.querySelectorAll<HTMLElement>("[data-square]")];
     const count = (el: Element | null): number => Number((el?.textContent ?? "").replace(/^\+/, "")) || 0;
     const scroller = document.querySelector<HTMLElement>("[data-reading-scroll]")!;
+    const heading = g.closest(".oh-readinghead");
     return {
+      axis: g.getAttribute("data-axis"),
+      heading: heading ? box(heading) : null,
       capsule: box(g),
-      squares: slots.map((s) => ({
-        index: Number(s.dataset.square),
-        slot: box(s),
-        face: box(s.firstElementChild!),
-        stands: !s.hasAttribute("data-off"),
-        here: s.hasAttribute("data-here"),
-      })),
+      squares: slots.map((s) => {
+        const face = box(s.firstElementChild!);
+        const hit = document.elementFromPoint(face.left + face.width / 2, face.top + face.height / 2);
+        return {
+          index: Number(s.dataset.square),
+          slot: box(s),
+          face,
+          onTop: s.contains(hit),
+          stands: !s.hasAttribute("data-off"),
+          here: s.hasAttribute("data-here"),
+        };
+      }),
       before: count(g.firstElementChild),
       after: count(g.lastElementChild),
       letters: [...document.querySelectorAll("[data-conv-id]")].map(box),
@@ -145,21 +153,33 @@ const inside = (a: Box, b: Box): boolean =>
 
 describe("the column of squares stands beside the letters, over none", () => {
   const LOOKS = [
-    [1440, 900, "paper", "light"],
-    [1440, 900, "paper", "dark"],
-    [1024, 768, "mono", "dark"],
-    [1024, 768, "paper", "light"],
+    [1440, 900, "paper", "light", "column"],
+    [1440, 900, "paper", "dark", "column"],
+    [1024, 768, "mono", "dark", "head"],
+    [1024, 768, "paper", "light", "head"],
   ] as const;
-  for (const [width, height, face, scheme] of LOOKS)
+  for (const [width, height, face, scheme, axis] of LOOKS)
     for (const n of [4, 80])
       it(`${width}×${height}, ${face} ${scheme}, ${n} letters: no square on a letter, each inside its capsule and the window, nothing scrolls sideways`, async () => {
         const { page, errors } = await open(`n=${n}&face=${face}&scheme=${scheme}`, width, height);
         try {
           const r = await read(page);
           const standing = r.squares.filter((s) => s.stands);
-          expect(standing.length, "the column drew no squares").toBeGreaterThan(3);
+          expect(standing.length, "the reader drew no squares").toBeGreaterThan(3);
+          expect(r.axis).toBe(axis);
+          const heading = r.heading;
+          if (axis === "head") {
+            expect(heading, "the squares belong to the sticky heading").not.toBeNull();
+            expect(standing.every((s) => inside(s.face, heading!))).toBe(true);
+            expect(standing.every((s) => s.onTop), "a square is covered").toBe(true);
+          }
+          // The sticky heading covers the part of a letter that has scrolled underneath it.
+          const visible = heading
+            ? r.letters.map((letter) => ({ ...letter, top: Math.max(letter.top, heading.bottom) }))
+                .filter((letter) => letter.bottom > letter.top)
+            : r.letters;
           const hits = standing.flatMap((s) =>
-            r.letters.filter((l) => overlap(s.face, l)).map(() => `square ${s.index}`),
+            visible.filter((l) => overlap(s.face, l)).map(() => `square ${s.index}`),
           );
           expect(hits, "a square is drawn over a letter").toEqual([]);
           const out = standing.filter((s) => !inside(s.slot, r.capsule)).map((s) => s.index);

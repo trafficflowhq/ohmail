@@ -30,7 +30,7 @@ import { evalIf, namesStatusCheck, runJobs, startsOn, type IfContext, type JobRe
  *   · the script answers the paths the builds read, and every script a workflow runs is in its own scope.
  */
 const yaml = createRequire(import.meta.url)("js-yaml") as { load(text: string): unknown };
-type Job = { name?: string; if?: unknown; needs?: string | string[]; steps?: Array<{ run?: unknown; id?: string }>; outputs?: Record<string, string> };
+type Job = { name?: string; if?: unknown; needs?: string | string[]; steps?: Array<{ run?: unknown; id?: string; name?: string; uses?: string; with?: Record<string, unknown> }>; outputs?: Record<string, string> };
 type Workflow = { on?: Record<string, unknown>; jobs?: Record<string, Job> };
 const SCRIPT = publicPath("github/scripts/pr-build-scope.sh");
 const text = (n: string) => readFileSync(publicPath(`github/workflows/${n}.yml`), "utf8");
@@ -45,6 +45,7 @@ const needsOf = (j: Job) => (Array.isArray(j.needs) ? j.needs : j.needs === unde
 
 /** The maintainer door's contexts, all null: a run that is no maintainer's pull request (a fork's reads so too). */
 const NO_DOOR: IfContext = {
+  "inputs.desktop_test_sha": null,
   "github.event.pull_request.head.repo.full_name": null, "github.head_ref": null, "github.event.pull_request.user.type": null,
   "github.event.pull_request.author_association": null, "github.actor": null, "github.triggering_actor": null,
   "github.event.pull_request.draft": null, "github.base_ref": null, "github.event.action": null,
@@ -72,7 +73,9 @@ const NOT_PR_RUNS: Array<[string, string, string, boolean]> = [
   ["push to main", "push", "refs/heads/main", false],
   ["v* tag", "push", "refs/tags/v1.2.3", true],
   ["merge group", "merge_group", "refs/heads/gh-readonly-queue/main/pr-7-abc", false],
-  ["dispatch", "workflow_dispatch", "refs/heads/main", true],
+  ["dispatch on main", "workflow_dispatch", "refs/heads/main", true],
+  ["dispatch on next", "workflow_dispatch", "refs/heads/next", true],
+  ["push to next", "push", "refs/heads/next", false],
   ["nightly", "schedule", "refs/heads/main", true],
 ];
 const NOT_PR: Array<[string, IfContext, boolean]> = NOT_PR_RUNS.map(([label, event, ref, builds]) => [label, run(event, ref, "skipped", ""), builds]);
@@ -121,7 +124,7 @@ describe("the required contexts report on every pull request", () => {
     const jobs = load(BUILD).jobs ?? {};
     for (const [id, name] of Object.entries(REQUIRED)) {
       expect(jobs[id]?.name, `the required context ${name} has no job`).toBe(name);
-      expect(jobs[id]?.if, `${id} is gated`).toBeUndefined();
+      expect(jobs[id]?.if, `${id} is gated outside the desktop test dispatch`).toBe("${{ !inputs.desktop_test_sha }}");
       expect(needsOf(jobs[id]!), `${id} waits on another job`).toEqual([]);
     }
   });
@@ -207,18 +210,42 @@ describe("the platform builds are gated on a pull request and nowhere else", () 
 
 describe("every job after a platform build follows it, read as GitHub reads the whole needs chain", () => {
   const build = load(BUILD).jobs ?? {};
-  const ALL = Object.keys(build).sort();
+  const TEST_ONLY = "linux-desktop-tests";
+  const ALL = Object.keys(build).filter((id) => id !== TEST_ONLY).sort();
   /** The one job that runs on a release tag alone: it opens what was shipped. */
   const TAG_ONLY = ["macos-signed-check"];
   const PR_RUN = (scope: string, ended: Record<string, JobResult> = {}) => runJobs(build, graphRun("pull_request", "refs/pull/7/merge", scope), { ended });
 
-  it("a v* tag, the nightly and a dispatch run every job but `changes`, the check job on the tag alone; main and a merge group the engine pair", () => {
+  it("a v* tag, the nightly and a dispatch run every job but `changes` and the desktop test job, the check job on the tag alone; main and a merge group the engine pair", () => {
     expect(ALL, "the parser read the signing jobs").toEqual(expect.arrayContaining(["macos", "macos-sign", "macos-signed-check", "linux-rpm-install"]));
     for (const [label, event, ref, builds] of NOT_PR_RUNS) {
       const r = runJobs(build, graphRun(event, ref, ""));
       expect(r.changes, label).toBe("skipped");
+      expect(r[TEST_ONLY], label).toBe("skipped");
       expect(ran(r), label).toEqual(builds ? ALL.filter((id) => id !== "changes" && (ref.startsWith("refs/tags/v") || !TAG_ONLY.includes(id))) : ["engine", "engine-ui-smoke"]);
     }
+  });
+
+  it("a desktop test dispatch on next runs only the Linux Rust job", () => {
+    const candidate = { "inputs.desktop_test_sha": "a".repeat(40) };
+    expect(ran(runJobs(build, { ...graphRun("workflow_dispatch", "refs/heads/next", ""), ...candidate }))).toEqual([TEST_ONLY]);
+    expect(ran(runJobs(build, { ...graphRun("workflow_dispatch", "refs/heads/main", ""), ...candidate }))).toEqual([]);
+  });
+
+  it("the desktop test job checks out the requested SHA and stops after both Cargo configurations", () => {
+    const steps = build[TEST_ONLY]?.steps ?? [];
+    expect(steps[0]?.uses).toMatch(/^actions\/checkout@/);
+    expect(steps[0]?.with).toEqual({ ref: "${{ inputs.desktop_test_sha }}", "persist-credentials": false });
+    expect(String(steps[1]?.run)).toContain("git rev-parse HEAD");
+
+    const linuxSteps = build.linux?.steps ?? [];
+    const cargo = linuxSteps.findIndex((step) => step.name === "cargo test (both configurations)");
+    expect(cargo).toBeGreaterThan(0);
+    expect(steps.slice(2)).toEqual(linuxSteps.slice(1, cargo + 1));
+    expect(String(steps.at(-1)?.run).trim().split("\n").slice(-2)).toEqual([
+      "cargo test --locked",
+      "cargo test --locked --features local-engine",
+    ]);
   });
 
   it("on a pull request the signing job follows the macOS build, and the check job waits for a tag", () => {
@@ -269,8 +296,8 @@ describe("platform builds for draft batches and ready pull requests", () => {
   /** Each file as it was: the batch's arm without the draft flag, the pull request's three default types. */
   const asItWas = (t: string) => t.replace(TERM, OLD).replace(TYPES, "\n");
   const BEFORE: Record<string, string> = Object.fromEntries(Object.entries(TEXTS).map(([f, t]) => [f, asItWas(t)]));
-  /** Every job of build.yml but the check of a shipped tag's app. */
-  const ALL_BUILD = Object.keys(load(BUILD).jobs ?? {}).filter((id) => id !== "macos-signed-check").sort();
+  /** Every build.yml job that can run on a pull request. */
+  const ALL_BUILD = Object.keys(load(BUILD).jobs ?? {}).filter((id) => id !== "macos-signed-check" && id !== "linux-desktop-tests").sort();
   const ENGINE_PAIR = ["engine", "engine-ui-smoke"];
   /** A run's contexts: what the conditions read, every scope answer "true" (the change reaches every build). */
   const at = (event: string, ref: string, extra: IfContext = {}): IfContext => ({

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -33,6 +33,8 @@ import { ModelDeclinedError } from "@trafficflow/core/mail";
 import type { RefundObligation, RefundObligationPort } from "@trafficflow/db";
 import type { ClassifierPort, StructuredAskRequest } from "@trafficflow/core";
 import { needsActionMeter, needsActionPass, NEEDS_ACTION_BATCH } from "../src/needs-action-pass.js";
+import { ClassifierFaultError } from "../src/classifier-fault.js";
+import { DatabaseFaultError } from "../src/dead-letter.js";
 import { fakeSpendPort, type FakeSpendPort } from "./_spendport.js";
 
 /**
@@ -408,6 +410,33 @@ describe.skipIf(!AVAILABLE)("NEEDS ACTION — the pass", () => {
     ]);
   });
 
+  it("reports a refund-store failure and still gives the charge back", async () => {
+    const w = await world();
+    await letter(w);
+    const fault = new Error("Refund store unavailable");
+    const reported: unknown[] = [];
+    const obligations: RefundObligationPort = {
+      owe: async () => {
+        throw fault;
+      },
+      settle: async () => {},
+    };
+    await run(
+      w,
+      {
+        classify: async () => {
+          throw new Error("Unexpected classifier call");
+        },
+        rewriteScreener: async () => {
+          throw new ModelDeclinedError("refusal", null);
+        },
+      },
+      { obligations, noteFault: (err) => reported.push(err) },
+    );
+    expect(w.gate.releases.map((release) => release.refund)).toEqual([true]);
+    expect(reported).toEqual([fault]);
+  });
+
   it("only a stored answer keeps the charge: a decline gives it back, in the ledger, for the attempt charged", async () => {
     const w = await world();
     const id = await letter(w);
@@ -515,26 +544,85 @@ describe.skipIf(!AVAILABLE)("NEEDS ACTION — the pass", () => {
     expect(w.gate.releases.filter((r) => !r.refund)).toEqual([]);
   });
 
-  it("a provider fault gives the charge back and leaves the letter pending; the retry pays once", async () => {
+  it("a provider socket failure refunds the pending letter without reporting a database fault", async () => {
     const w = await world();
     const id = await letter(w);
+    const reported: unknown[] = [];
     let fail = true;
     const port: ClassifierPort = {
       classify: async () => {
         throw new Error("not this seam");
       },
       rewriteScreener: async (r) => {
-        if (fail) throw new Error("model 503");
+        if (fail) {
+          throw new ClassifierFaultError(
+            Object.assign(new Error("Model connection reset"), { code: "ECONNRESET" }),
+          );
+        }
         return model().port.rewriteScreener!(r);
       },
     };
-    expect(await run(w, port)).toMatchObject({ stopped: "model_unavailable" });
+    expect(await run(w, port, { noteFault: (err) => reported.push(err) })).toMatchObject({
+      stopped: "model_unavailable",
+    });
     expect((await rowOf(w, id))!.verdict).toBe("pending");
     fail = false;
     expect(await run(w, port)).toMatchObject({ asked: 1, lifted: 1 });
     // Two charges, the first given back: the letter cost one, for the answer stored.
     expect(charged(w)).toHaveLength(2);
     expect(w.gate.releases.map((r) => r.refund)).toEqual([true, false]);
+    expect(reported).toEqual([]);
+  });
+
+  it("a database fault during a retry consent check is reported and prevents dispatch", async () => {
+    const w = await world();
+    const id = await letter(w);
+    const fault = Object.assign(new Error("Database connection reset"), { code: "ECONNRESET" });
+    const reported: unknown[] = [];
+    let dispatched = false;
+    const port: ClassifierPort = {
+      ...model().port,
+      rewriteScreener: async (request, call) => {
+        const select = vi.spyOn(db, "select").mockImplementationOnce(() => {
+          throw fault;
+        });
+        try {
+          await call!.beforeDispatch!();
+          dispatched = true;
+        } finally {
+          select.mockRestore();
+        }
+        return model().port.rewriteScreener!(request);
+      },
+    };
+    expect(await run(w, port, { noteFault: (err) => reported.push(err) })).toMatchObject({
+      stopped: "consent",
+    });
+    expect(dispatched).toBe(false);
+    expect((await rowOf(w, id))!.verdict).toBe("pending");
+    expect(w.gate.releases.map((release) => release.refund)).toEqual([true]);
+    expect(reported).toEqual([fault]);
+  });
+
+  it("a failed answer transaction reaches the tail as a database fault and refunds the charge", async () => {
+    const w = await world();
+    const id = await letter(w);
+    const fault = Object.assign(new Error("Answer transaction connection reset"), { code: "ECONNRESET" });
+    const transaction = vi.spyOn(db, "transaction");
+    const port: ClassifierPort = {
+      ...model().port,
+      rewriteScreener: async () => {
+        transaction.mockRejectedValueOnce(fault);
+        return { needsAction: true, reason: "Pay", deadline: "" };
+      },
+    };
+    try {
+      await expect(run(w, port)).rejects.toMatchObject({ name: DatabaseFaultError.name, cause: fault });
+    } finally {
+      transaction.mockRestore();
+    }
+    expect((await rowOf(w, id))!.verdict).toBe("pending");
+    expect(w.gate.releases.map((release) => release.refund)).toEqual([true]);
   });
 
   it("one lift per matter: a true repeat is not asked while its lift stands, and is asked once it is done", async () => {

@@ -21,6 +21,8 @@ export const GUARDS: Guard[] = [
 ];
 
 const UNREAD = { from: PEOPLE.ben, subject: "Kiln is fixed", pile: "ohbox", unread: true, letters: 2, text: "Good news twice." } as const;
+// The demo's first unread conversation restores its saved reply as soon as it opens.
+const READ = { ...UNREAD, unread: false } as const;
 const PICTURE_HOST = "pictures.atelier-eichspan.example";
 /** From somebody still waiting in the Screener: nobody has let them in. */
 const PICTURES = {
@@ -30,7 +32,7 @@ const PICTURES = {
 
 journeysOf("reader", () => {
   journey(GUARDS[0]!, async (b) => {
-    const { person, named } = await personWith(b, UNREAD);
+    const { person, named } = await personWith(b, b.fixtures ? READ : UNREAD);
     await person.arrive("ohbox");
     await person.act("press", "conversation", { named });
     await person.see("reader");
@@ -40,8 +42,9 @@ journeysOf("reader", () => {
     const { person, named } = await personWith(b, UNREAD);
     await person.arrive("ohbox");
     const unread = say("ohbox.row.unread", {}, person.lang);
-    expect((await person.spoken("conversation", { named })).description).toContain(unread);
-    await person.act("press", "conversation", { named });
+    await person.until(async () => (await person.spoken("conversation", { named })).description.includes(unread), "the unopened row to say it is unread");
+    await person.act("keyIn", "conversation", { named, value: "Enter" });
+    await person.see("reader");
     await person.until(async () => !(await person.spoken("conversation", { named })).description.includes(unread), "the row to stop saying it is unread");
   });
   journey(GUARDS[2]!, async (b) => {
@@ -68,7 +71,7 @@ journeysOf("reader", () => {
     expect(asked()).toEqual([]);
   });
   journey(GUARDS[4]!, async (b) => {
-    const { person, named } = await personWith(b, UNREAD);
+    const { person, named } = await personWith(b, b.fixtures ? READ : UNREAD);
     await person.arrive("ohbox");
     await person.act("press", "conversation", { named });
     await person.see("reader");
