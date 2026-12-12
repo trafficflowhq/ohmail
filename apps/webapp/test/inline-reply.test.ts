@@ -72,7 +72,7 @@ async function unmount(): Promise<void> {
 }
 
 /** The whole client, on the fixture world. `#/ohbox` is the default route. */
-async function mountShell(): Promise<void> {
+async function mountShell({ newReply = false } = {}): Promise<void> {
   await unmount();
   const { MailShell: AppShell } = await import("./_mail-shell.js");
   host = document.createElement("div");
@@ -89,20 +89,20 @@ async function mountShell(): Promise<void> {
       }),
     );
   });
-  // The fixtures engine hydrates synchronously but still through a promise chain; the frame's places are lazy.
-  await waitFor(() => host!.querySelector(`section[aria-label="Messages"] [role=option][data-id]`) !== null, "the Ohbox's rows");
-  /**
-   * …AND THEN OPEN A MESSAGE, because the Ohbox no longer opens one by itself.
-   *
-   * This step used to be implicit: the shell resolved its Ohbox selection through
-   * `?? allOhbox[0]`, so arriving at the route put the newest unread message in the reading
-   * column with nobody having asked for it. That fallback is gone — a fresh Ohbox rests until
-   * somebody picks a row — so every assertion below about "the open message" needs the act
-   * that opens one. `j` is that act, and it is the product's own: it is what the resting
-   * column tells the reader to press.
-   */
-  await key("j");
-  await waitFor(() => openSubject() !== "", "the letter j opens");
+  const selector = 'section[aria-label="Messages"] [role=option][data-id]';
+  if (newReply) {
+    // The first letter already has a saved reply. Open another one to exercise the Reply press.
+    const row = () => host!.querySelector<HTMLElement>(`${selector}:not([data-id="giulia"])`);
+    await waitFor(() => row() !== null, "a letter without a saved reply");
+    await act(async () => {
+      row()!.focus();
+      row()!.click();
+    });
+  } else {
+    await waitFor(() => host!.querySelector(selector) !== null, "the Ohbox's rows");
+    await key("j");
+  }
+  await waitFor(() => openSubject() !== "", "the opened letter");
 }
 
 /** Wait, in real time, for what the frame draws across tasks. */
@@ -200,7 +200,7 @@ afterEach(async () => {
 
 describe("Reply opens inside the message", () => {
   it("r opens an editor INSIDE the open message and does not change the route", async () => {
-    await mountShell();
+    await mountShell({ newReply: true });
     const subject = openSubject();
     expect(subject, "the demo Ohbox rendered no message").not.toBe("");
     expect(editorsInMessage()).toHaveLength(0);
@@ -219,7 +219,7 @@ describe("Reply opens inside the message", () => {
   });
 
   it("the Reply button does the same thing as the key", async () => {
-    await mountShell();
+    await mountShell({ newReply: true });
     /**
      * SELECTOR UPDATED BY THAT CHANGE, ASSERTION UNTOUCHED.
      *
