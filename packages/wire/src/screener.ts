@@ -470,8 +470,9 @@ export interface NeedsActionView {
   /**
    * After Not action, Move to its own place, or an exclusion by hand: every letter sent back to its own place
    * (the pressed one first), and those places as folders, each once, in the order News, Receipts, Screened out.
+   * With a compact reply, count can exceed the confirmed IDs included here.
    */
-  returned?: { ids: string[]; places: string[] };
+  returned?: { ids: string[]; places: string[]; count?: number };
   /**
    * After turning off: what its one Undo needs (`undo_off`), and the report: how many letters went back, to
    * which places (folders, each once, in the order News, Receipts, Screened out).

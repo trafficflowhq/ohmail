@@ -139,49 +139,82 @@ export function NeedsActionSheet({ needsAction }: { readonly needsAction: Screen
 function useActionSettings(needsAction: ScreenerNeedsAction, scope: string | null) {
   const [view, setView] = useState<ActionSettings | null>(null);
   const [busy, setBusy] = useState(false);
-  const saving = useRef(false);
+  const saving = useRef<ActionEdit | null>(null);
+  const revision = useRef(0);
+  const pendingSync = useRef(false);
+  const [refresh, setRefresh] = useState(0);
   const [failed, setFailed] = useState(false);
   const read = needsAction.read;
   const synced = useSyncedActionSettings();
   useEffect(() => {
-    if (busy) return;
+    setView(null);
+  }, [scope]);
+  useEffect(() => {
+    setBusy(false);
+    return () => {
+      saving.current = null;
+      pendingSync.current = false;
+    };
+  }, [read, scope]);
+  useEffect(() => {
+    if (saving.current) {
+      pendingSync.current = true;
+      return;
+    }
+    const started = revision.current;
     let active = true;
     void read().then(
       (next) => {
-        if (!active || saving.current || !isActionSettings(next)) return;
+        if (!active || started !== revision.current) return;
+        if (!isActionSettings(next)) {
+          setFailed(true);
+          return;
+        }
+        setFailed(false);
         setView(next);
         if (scope !== null) setActionSwitch(scope, next.on, next.excluded.length);
       },
       () => {
-        if (active) setFailed(true);
+        if (active && started === revision.current) setFailed(true);
       },
     );
     return () => {
       active = false;
     };
-  }, [read, scope, synced, busy]);
+  }, [read, scope, synced, refresh]);
   const change = (edit: ActionEdit, after?: (next: ActionSettings) => void) => {
     if (saving.current) return;
-    saving.current = true;
+    revision.current++;
+    saving.current = edit;
     setBusy(true);
     setFailed(false);
     void needsAction
       .change(edit)
       .then(
         (next) => {
+          if (saving.current !== edit) return;
           if (!isActionSettings(next)) {
             setFailed(true);
             return;
           }
-          setView(next);
-          if (scope !== null) setActionSwitch(scope, next.on, next.excluded.length);
+          if (!pendingSync.current) {
+            setView(next);
+            if (scope !== null) setActionSwitch(scope, next.on, next.excluded.length);
+          }
           after?.(next);
         },
-        () => setFailed(true),
+        () => {
+          if (saving.current === edit) setFailed(true);
+        },
       )
       .finally(() => {
-        saving.current = false;
+        if (saving.current !== edit) return;
+        saving.current = null;
         setBusy(false);
+        if (pendingSync.current) {
+          pendingSync.current = false;
+          setRefresh((value) => value + 1);
+        }
       });
   };
   return { view, busy, failed, change };

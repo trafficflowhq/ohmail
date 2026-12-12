@@ -6,7 +6,8 @@
  * Every request the page's engine sends leaves named as the phone and its release, by this session's
  * transport; a name the page sets never leaves.
  */
-import { describe, expect, it } from "vitest";
+import { screeningVia } from "@ohmail/app/host";
+import { describe, expect, it, vi } from "vitest";
 import { MemoryMirrorStore, OUTBOX_TYPE, SqlMirrorStore, mirrorDbName } from "@ohmail/client-engine";
 import { mirrorExists, mirrorOwnerKey, type MobileEngineDeps } from "../src/engine/boot";
 import { OldCopyRefused, PAGE_ROWS, launchVerdict, settleLaunchVerdict, type OldCopyDoor } from "../src/shell/old-copy";
@@ -47,7 +48,7 @@ function shellEnv(clientRelease?: string) {
 }
 
 /** The page's bridge joined to the native end over `door`, the platform's message channel the one double. */
-function pageOver(door: HttpDoor, epoch: string) {
+function pageOver(door: HttpDoor, epoch: string, origin = "https://appassets.androidplatform.net") {
   const toPage = new Set<(text: string) => void>();
   const host = new BridgeHost({
     post: (_epoch, text) => queueMicrotask(() => toPage.forEach((take) => take(text))),
@@ -62,7 +63,7 @@ function pageOver(door: HttpDoor, epoch: string) {
   });
   host.begin(epoch);
   const port: PagePort = {
-    post: (text) => host.receive({ epoch, origin: "https://appassets.androidplatform.net", mainFrame: true, data: text }),
+    post: (text) => host.receive({ epoch, origin, mainFrame: true, data: text }),
     listen: (take) => (toPage.add(take), () => void toPage.delete(take)),
   };
   return createBridge(port, epoch);
@@ -506,3 +507,27 @@ describe("the screens' old copy, handed across once", () => {
     expect(launchVerdict()).toBe("same-install");
   });
 });
+
+it.each(["ohmail-shell://app", "https://appassets.androidplatform.net"])(
+  "recovers a lost Action reply through the phone bridge on %s", async origin => {
+    const door = new HttpDoor({ live: () => null, ready: () => true });
+    const send = vi.spyOn(door, "request").mockRejectedValueOnce(new Error("disconnected"))
+      .mockResolvedValueOnce({ status: 200, headers: [], body: { as: "text", text: JSON.stringify({ settledAt: "original" }) } });
+    const bridge = pageOver(door, "page", origin);
+    const wire = screeningVia(bridgeFetch(bridge, "p0123456789abcdef0123456789abcdef"));
+    const press = () => wire.changeNeedsAction!({ kind: "enable", enabled: false });
+    await expect(press()).resolves.toMatchObject({ settledAt: "original" });
+    expect(send).toHaveBeenCalledTimes(2);
+    const ids = send.mock.calls.map(([ask]) => ask.headers.find(([name]) => name === "idempotency-key")?.[1]);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[0] === ids[1]).toBe(true);
+    send.mockResolvedValueOnce({ refused: "foreignScope" });
+    await expect(press()).rejects.toMatchObject({ refused: "foreignScope" });
+    expect(send).toHaveBeenCalledTimes(3);
+    const controller = new AbortController();
+    controller.abort();
+    const cancelled = screeningVia((url, init) => bridgeFetch(bridge, "scope")(url, { ...init, signal: controller.signal }));
+    await expect(cancelled.changeNeedsAction!({ kind: "enable", enabled: true })).rejects.toMatchObject({ refused: "aborted" });
+    expect(send).toHaveBeenCalledTimes(3);
+  },
+);

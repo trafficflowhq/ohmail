@@ -5,6 +5,7 @@ import type {
   ActionEdit as NeedsActionEdit,
   ActionSettings as NeedsActionView,
 } from "@ohmail/app-logic/action";
+import * as actionWire from "../../../src/action/wire.js";
 import { NeedsActionSheet } from "../../../src/settings/needs-action/index.js";
 import type { ScreenerNeedsAction } from "../../../src/settings/screener/index.js";
 import { drawn, said } from "./words.js";
@@ -270,4 +271,116 @@ describe("Settings › Needs action", () => {
     expect(words("de", "description")).toBe("Prüft neue Mails in News und Belege.");
     expect(said("de", "settings", "needsAction")).not.toBe(said("en", "settings", "needsAction"));
   });
+});
+
+it("keeps the confirmed switch after an edit even if the previous read is stale", async () => {
+  const { needsAction } = server();
+  const previous = await needsAction.read();
+  drawn(<NeedsActionSheet needsAction={{ ...needsAction, read: async () => previous }} />);
+  await settle();
+  const toggle = screen.getByRole("switch", { name: words("en", "switch") });
+  fireEvent.click(toggle);
+  await settle();
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+});
+
+it("retries one lost Action response with the same identity and gives the next press its own", async () => {
+  const { screeningVia } = await import("../../../src/host/screening-wire.js");
+  const operations: (string | null)[] = [];
+  const wire = screeningVia(async (_, init) => {
+    operations.push(new Headers(init?.headers).get("idempotency-key"));
+    if (operations.length === 1) throw new TypeError("connection lost");
+    return Response.json(await server().needsAction.read());
+  });
+  await wire.changeNeedsAction!({ kind: "enable", enabled: false });
+  await wire.changeNeedsAction!({ kind: "enable", enabled: false });
+  expect(operations).toHaveLength(3);
+  expect(operations[0]).toBeTruthy();
+  expect(operations[1]).toBe(operations[0]);
+  expect(operations[2]).not.toBe(operations[0]);
+});
+
+it("keeps the last confirmed settings when a refresh fails and clears the warning after recovery", async () => {
+  const { needsAction } = server({ on: true });
+  const { rerender } = drawn(<NeedsActionSheet needsAction={needsAction} />);
+  await settle();
+  const failed = async () => {
+    throw new Error("read unavailable");
+  };
+  rerender(<NeedsActionSheet needsAction={{ ...needsAction, read: failed }} />);
+  await settle();
+  expect(seen(words("en", "failed"))).toBe(true);
+  expect(screen.getByRole("switch", { name: words("en", "switch") }).getAttribute("aria-checked")).toBe(
+    "true",
+  );
+  rerender(<NeedsActionSheet needsAction={needsAction} />);
+  await settle();
+  expect(seen(words("en", "failed"))).toBe(false);
+});
+
+it("cannot publish an old edit after the settings source changed", async () => {
+  const { needsAction } = server();
+  let finish!: (next: NeedsActionView) => void;
+  const change = () =>
+    new Promise<NeedsActionView>((resolve) => {
+      finish = resolve;
+    });
+  const { rerender } = drawn(<NeedsActionSheet needsAction={{ ...needsAction, change }} />);
+  await settle();
+  const toggle = screen.getByRole("switch", { name: words("en", "switch") });
+  fireEvent.click(toggle);
+  const replacement = server().needsAction;
+  rerender(<NeedsActionSheet needsAction={replacement} />);
+  await settle();
+  finish({ ...(await needsAction.read()), on: true });
+  await settle();
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+});
+
+it("ignores a refresh that arrives after a newer press has finished", async () => {
+  const { needsAction } = server();
+  const previous = await needsAction.read();
+  let finish!: (view: NeedsActionView) => void;
+  const read = () =>
+    new Promise<NeedsActionView>((resolve) => {
+      finish = resolve;
+    });
+  const { rerender } = drawn(<NeedsActionSheet needsAction={needsAction} />);
+  await settle();
+  rerender(<NeedsActionSheet needsAction={{ ...needsAction, read }} />);
+  await settle();
+  const toggle = screen.getByRole("switch", { name: words("en", "switch") });
+  fireEvent.click(toggle);
+  await settle();
+  finish(previous);
+  await settle();
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+});
+
+it("reads the latest synced switch after a delayed Action save", async () => {
+  const synced = vi.spyOn(actionWire, "useSyncedActionSettings").mockReturnValue(null);
+  try {
+    const { needsAction } = server();
+    let finish!: (view: NeedsActionView) => void;
+    const change = () =>
+      new Promise<NeedsActionView>((resolve) => {
+        finish = resolve;
+      });
+    const source = { ...needsAction, change };
+    const { rerender } = drawn(<NeedsActionSheet needsAction={source} />);
+    await settle();
+    const toggle = screen.getByRole("switch", { name: words("en", "switch") });
+    fireEvent.click(toggle);
+    const current = { needsActionOn: false } as ReturnType<typeof actionWire.useSyncedActionSettings>;
+    synced.mockReturnValue(current);
+    rerender(<NeedsActionSheet needsAction={source} />);
+    await settle();
+    expect(needsAction.read).toHaveBeenCalledOnce();
+    finish({ on: true, aiEnabled: true, excluded: [], recent: [] });
+    await settle();
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(needsAction.read).toHaveBeenCalledTimes(2);
+  } finally {
+    synced.mockRestore();
+  }
 });
