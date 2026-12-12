@@ -2,10 +2,8 @@
  * THE OPENED LETTER STAYS WHERE IT LANDED WHILE THE LETTERS ABOVE IT GET THEIR PICTURES, in a real browser
  * (`thread-pictures-page.tsx`): a long conversation of framed replies, the embedded pictures arriving one part at a
  * time after the open, as the engine delivers them. A newest letter taller than the column stands on the reading
- * line; a shorter one waits there until it is measured and then rests on the action panel, as a hand scroll to the
- * end leaves it. The gap is read after each frame is painted (a task posted from
- * the frame's callback runs once that frame is drawn): a plain frame callback reads the layout before the column's
- * own observer has corrected it, which no person ever sees.
+ * line; a shorter one rests on the action panel once measured, as a hand scroll to the end leaves it. Sample a
+ * rendered layout after the column's observer has corrected it, including the deferred header before measurement.
  */
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -30,8 +28,7 @@ const WIDTHS = [
   { width: 1100, height: 800, device: "desktop" },
   { width: 390, height: 844, device: "phone" },
 ] as const;
-/** `gap`: the letter's top under the reading line; `end`: its end above the panel; `ready`: its body is measured. */
-type Painted = { t: number; gap: number; end: number; ready: boolean };
+type Painted = { t: number; gap: number; end: number; gapAtPanel: number; ready: boolean };
 /** Far enough above the panel for its own clearance, and no room left empty under the letter. */
 const RESTS = { min: 0, max: 64 };
 
@@ -52,13 +49,32 @@ async function open(browser: Browser, view: { width: number; height: number }, q
   await page.goto(`${ORIGIN}/?${query}`);
   await page.evaluate(() => document.fonts.ready);
   await page.evaluate((id) => {
-    const painted: { t: number; gap: number }[] = [];
+    const painted: Painted[] = [];
     Object.assign(window, { painted });
     const start = (window as Window & { pageStart?: number }).pageStart ?? 0;
+    let run: HTMLElement | null = null;
+    let laidOutHeight: number | undefined;
+    const layout = new ResizeObserver(([entry]) => {
+      laidOutHeight = entry?.borderBoxSize[0]?.blockSize;
+    });
+    const findLetter = () =>
+      document.querySelector<HTMLElement>(`[data-reading-scroll] [data-conv-id="${id}"]`);
+    const mounts = new MutationObserver(() => {
+      const next = findLetter()?.closest<HTMLElement>(".oh-sheet-run") ?? null;
+      if (next === run) return;
+      layout.disconnect();
+      run = next;
+      laidOutHeight = undefined;
+      if (run) layout.observe(run, { box: "border-box" });
+    });
+    mounts.observe(document.body, { childList: true, subtree: true });
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {
-      const letter = document.querySelector<HTMLElement>(`[data-reading-scroll] [data-conv-id="${id}"]`);
-      if (!letter) return;
+      const letter = findLetter();
+      if (!letter || !run) return;
+      // A deferred React commit can land after the paint that posted this task.
+      if (laidOutHeight === undefined || Math.abs(run.getBoundingClientRect().height - laidOutHeight) > 0.5)
+        return;
       const port = letter.closest<HTMLElement>("[data-reading-scroll]")!;
       const head = port.querySelector(".oh-readinghead");
       const line =
@@ -66,13 +82,18 @@ async function open(browser: Browser, view: { width: number; height: number }, q
           ? head.getBoundingClientRect().bottom
           : port.getBoundingClientRect().top;
       const foot = document.querySelector('.oh-sheet[data-kind="reading"] > .oh-sheet-foot')!;
+      const card = letter.getBoundingClientRect();
+      const panel = foot.getBoundingClientRect().top;
       painted.push({
         t: Math.round(performance.now() - start),
-        gap: letter.getBoundingClientRect().top - line,
-        end: foot.getBoundingClientRect().top - letter.getBoundingClientRect().bottom,
+        gap: card.top - line,
+        end: panel - card.bottom,
+        gapAtPanel: panel - line - card.height,
+        // These letters are framed. A fetched body may still be waiting for its deferred frame to mount.
         ready:
           letter.hasAttribute("data-body-ready") &&
-          (letter.querySelector("iframe") === null || letter.querySelector("[data-own-end]") !== null) &&
+          letter.querySelector("iframe.mb-frame") !== null &&
+          letter.querySelector("[data-own-end]") !== null &&
           letter.querySelector("[data-body-pending]") === null,
       });
     };
@@ -113,13 +134,21 @@ const showEnds = (gaps: Painted[]) =>
     .map((p) => `${p.t}ms ${Math.round(p.end)}${p.ready ? "" : " (measuring)"}`)
     .join(", ");
 /** The frames from the first one that drew the letter measured. */
-const measured = (gaps: Painted[]) =>
-  gaps.slice(
-    Math.max(
-      0,
-      gaps.findIndex((p) => p.ready),
-    ),
+const measured = (gaps: Painted[]) => {
+  const first = gaps.findIndex((p) => p.ready);
+  expect(first, "the newest frame was measured").toBeGreaterThanOrEqual(0);
+  return gaps.slice(first);
+};
+/** A deferred header can rest above the panel while its body is still unmeasured. */
+const expectSteadyHeader = (waiting: Painted[]) => {
+  const clearance = waiting[0]?.end;
+  const restsAtPanel = clearance !== undefined && clearance >= RESTS.min && clearance <= RESTS.max;
+  const misplaced = waiting.filter(
+    (p) =>
+      Math.abs(p.gap - LINE_GAP) > 2 && !(restsAtPanel && Math.abs(p.gap - (p.gapAtPanel - clearance)) <= 2),
   );
+  expect(misplaced, `deferred header gaps: ${show(waiting)}; ends: ${showEnds(waiting)}`).toEqual([]);
+};
 const worstEnd = (gaps: Painted[], at: number) => Math.max(...gaps.map((p) => Math.abs(p.end - at)));
 
 export function threadPictureCases() {
@@ -210,11 +239,16 @@ export function threadPictureCases() {
                 );
               expect(newest, "the newest letter is taller than the column").toBeGreaterThan(0);
               expect((await arrivals(page)).length, "picture batches arrived").toBeGreaterThan(2);
+              const rest = measured(gaps);
+              const waiting = gaps.slice(0, gaps.length - rest.length);
+              expect(waiting.length, "frames drew the deferred header").toBeGreaterThan(0);
+              expectSteadyHeader(waiting);
+              expect(rest.length, "frames drew the measured letter").toBeGreaterThan(10);
               expect(
-                Math.abs(gaps[0]!.gap - LINE_GAP),
-                `first painted gap: ${show(gaps)}`,
+                Math.abs(rest[0]!.gap - LINE_GAP),
+                `first measured gap: ${show(rest)}`,
               ).toBeLessThanOrEqual(2);
-              expect(largestMove(gaps), `painted gaps: ${show(gaps)}`).toBeLessThanOrEqual(1);
+              expect(largestMove(rest), `painted gaps: ${show(rest)}`).toBeLessThanOrEqual(1);
             } finally {
               await page.close();
             }
@@ -230,10 +264,8 @@ export function threadPictureCases() {
               await page.waitForTimeout(3_000);
               const gaps = await painted(page);
               expect(gaps.length).toBeGreaterThan(10);
-              const waiting = gaps.filter((p) => !p.ready);
-              if (waiting.length > 0)
-                expect(worst(waiting, LINE_GAP), `painted gaps: ${show(gaps)}`).toBeLessThanOrEqual(2);
               const rest = measured(gaps);
+              expectSteadyHeader(gaps.slice(0, gaps.length - rest.length));
               const at = rest.at(-1)!.end;
               expect(at, `painted ends: ${showEnds(gaps)}`).toBeGreaterThanOrEqual(RESTS.min);
               expect(at, `painted ends: ${showEnds(gaps)}`).toBeLessThanOrEqual(RESTS.max);
@@ -277,7 +309,11 @@ export function threadPictureCases() {
             try {
               await page.waitForTimeout(2_500);
               const before = (await painted(page)).at(-1)!.gap;
-              const box = (await page.locator("[data-reading-scroll]").boundingBox())!;
+              // The desktop squares sit beside the framed letters and forward the wheel to the reader.
+              const surface = page.locator(
+                device === "desktop" ? ".oh-sheet-gutter .oh-readsquares" : "[data-reading-scroll]",
+              );
+              const box = (await surface.boundingBox())!;
               await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
               await page.mouse.wheel(0, -300);
               // A browser may deliver the gesture a few frames late: read from the frame it took effect.

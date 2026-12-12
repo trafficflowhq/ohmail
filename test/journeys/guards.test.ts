@@ -152,7 +152,7 @@ describe("the journeys' own rules", () => {
 
   it("every key of the vocabulary is in both catalogues", () => {
     const keys = [
-      ...Object.values(ALL_CONTROLS).flatMap((c) => [c.key, c.nameSuffix].filter((key) => key != null)),
+      ...Object.values(ALL_CONTROLS).flatMap((c) => [c.key, c.nameSuffix, c.alternateKey].filter((key) => key != null)),
       ...Object.values(PLACES).map((p) => p.landmark.key),
     ];
     const missing = LANGUAGES.flatMap((lang) => keys.filter((k) => raw(k, lang) === null).map((k) => `${lang}: ${k}`));
