@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNull, lt, lte, ne, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import { drafts, mailboxes, outboundSends, type Tx } from "@trafficflow/db";
 import { createLogger, type Logger, type OpenSendAdapter, type SendAdapter } from "@trafficflow/core/mail";
@@ -232,7 +232,7 @@ interface StaleRow {
   send: typeof outboundSends.$inferSelect;
   /** `pending` — a stranded attempt to decide; `unverified` — a closed one to look for again. */
   kind: "pending" | "unverified";
-  /** `unverified` only: when the row was held (`drafts.updated_at`, written by the close). */
+  /** `unverified` only: when the row was held, from the draft for older sends. */
   heldAt: Date | null;
   mailboxId: string;
   /** `connected` | `error` | `disabled` — `schema-mail.ts`, NOT `active`. */
@@ -403,14 +403,15 @@ export async function runSendReconcilePass(
        * THE SECOND LOOK AT A ROW CLOSED `unverified`. The mirror arm runs every cycle (one indexed
        * read); the IMAP arm runs only inside {@link inUnverifiedProbeWindow} — or for free on a
        * connection this invocation already holds — and never past the dial budget or deadline. A
-       * miss writes nothing; a hit means the person is never asked. A throw defers the row exactly
+       * miss advances the schedule; a hit means the person is never asked. A throw defers the row exactly
        * as a pending row's probe would, and a ceiling breach drops the suspect handle first.
        */
       if (row.kind === "unverified") {
         result.rechecked += 1;
         // Aged from the moment it was held: an attempt can run minutes before its close.
         const heldAgeMs = now().getTime() - (row.heldAt ?? row.send.createdAt).getTime();
-        const probe = mayDial && (shared.has(row.mailboxId) || (inUnverifiedProbeWindow(heldAgeMs) && !outOfBudget));
+        const inWindow = inUnverifiedProbeWindow(heldAgeMs);
+        const probe = mayDial && !outOfBudget && (shared.has(row.mailboxId) || inWindow);
         try {
           const out = await sends.recheckUnverified(ctx, row.send, row.mailboxId, probe ? open : null);
           if (out.status === "sent") {
@@ -425,6 +426,14 @@ export async function runSendReconcilePass(
           log.warn("send_reconcile_recheck_deferred", {
             sendId: row.send.id, accountId: row.send.accountId, draftId: row.send.draftId, err,
           });
+        }
+        // A mirror read cannot spend a probe we did not have time or login budget for.
+        if (!(inWindow && outOfBudget)) {
+          await bridgeTx(ctx.db).update(outboundSends).set({ recheckedAt: at })
+            .where(and(eq(outboundSends.accountId, row.send.accountId), eq(outboundSends.id, row.send.id),
+              eq(outboundSends.status, "unverified"), isNull(outboundSends.resolvedBy),
+              or(isNull(outboundSends.recheckedAt), lt(outboundSends.recheckedAt, at))))
+            .catch((err: unknown) => log.warn("send_reconcile_progress_failed", { sendId: row.send.id, err }));
         }
         continue;
       }
@@ -647,19 +656,29 @@ async function claimRoster(
   walk: UnboundDb, at: Date, window: number, roster: PassRoster, eligible: SendReconcilePassDeps["accountEligible"],
 ): Promise<StaleRow[]> {
   const windows = { dialable: [] as StaleRow[], waiting: [] as StaleRow[], checking: [] as StaleRow[], mirror: [] as StaleRow[] };
-  const checked = new Set<string>();
   const checkingAfter = at.getTime() - SEND_UNVERIFIED_RECHECK_MS;
-  for (const candidate of await roster(window * 8)) {
-    if (checked.has(candidate.accountId)) continue;
-    checked.add(candidate.accountId);
+  const accounts = new Map<string, string[]>();
+  for (const { accountId, id } of await roster(window * 8)) {
+    const ids = accounts.get(accountId) ?? [];
+    ids.push(id);
+    accounts.set(accountId, ids);
+  }
+  for (const [accountId, ids] of accounts) {
     const limits = {
       dialable: window - windows.dialable.length, waiting: window - windows.waiting.length,
-      checking: window - windows.checking.length, mirror: window - windows.mirror.length,
+      // Each account can contribute the entire next page. Rank the union before cutting it.
+      checking: window, mirror: window,
     };
-    if (Object.values(limits).every((limit) => limit === 0)) break;
     // Discover the account once, then give its error and dialable mailboxes separate windows.
     // A long backlog on one mailbox cannot crowd out its neighbour on this account.
-    const rows = await claimStale(rosterAccountDb(walk, candidate), at, limits, eligible, []);
+    const db = rosterAccountDb(walk, { accountId });
+    // Older services stamped only the draft. Retire even expired candidates from discovery.
+    await bridgeTx(db).update(outboundSends).set({
+      heldAt: sql`(select ${drafts.updatedAt} from ${drafts} where ${drafts.id} = ${outboundSends.draftId}
+        and ${drafts.accountId} = ${accountId})`,
+    }).where(and(eq(outboundSends.accountId, accountId), inArray(outboundSends.id, ids),
+      eq(outboundSends.status, "unverified"), isNull(outboundSends.heldAt), isNull(outboundSends.resolvedBy)));
+    const rows = await claimStale(db, at, limits, eligible, []);
     for (const row of rows) {
       const group = row.kind === "pending"
         ? (row.mailboxStatus === "error" ? windows.waiting : windows.dialable)
@@ -667,8 +686,13 @@ async function claimRoster(
       group.push(row);
     }
   }
-  windows.checking.sort((a, b) => (a.heldAt?.getTime() ?? 0) - (b.heldAt?.getTime() ?? 0));
-  return Object.values(windows).flat();
+  // Same order as the two held pages in claimStale, independent of pending reservations.
+  const heldPage = (rows: StaleRow[]) => rows.sort((a, b) =>
+    (a.send.recheckedAt?.getTime() ?? Number.MIN_SAFE_INTEGER) - (b.send.recheckedAt?.getTime() ?? Number.MIN_SAFE_INTEGER)
+    || a.heldAt!.getTime() - b.heldAt!.getTime()
+    || a.send.id.localeCompare(b.send.id),
+  ).slice(0, window);
+  return [...windows.dialable, ...windows.waiting, ...heldPage(windows.checking), ...heldPage(windows.mirror)];
 }
 
 async function claimStale(
@@ -693,11 +717,12 @@ async function claimStale(
       stale,
       which === "dialable" ? ne(mailboxes.status, "error") : eq(mailboxes.status, "error"),
     );
+    const heldAt = sql<Date>`coalesce(${outboundSends.heldAt}, ${drafts.updatedAt})`.mapWith(drafts.updatedAt);
     const unverified = (which: ReconcileWindow) => and(
       eq(outboundSends.status, "unverified"),
       isNull(outboundSends.resolvedBy),
-      which === "checking" ? gt(drafts.updatedAt, checkingAfter)
-        : and(lte(drafts.updatedAt, checkingAfter), gt(drafts.updatedAt, mirrorAfter)),
+      which === "checking" ? gt(heldAt, sql.param(checkingAfter, drafts.updatedAt))
+        : and(lte(heldAt, sql.param(checkingAfter, drafts.updatedAt)), gt(heldAt, sql.param(mirrorAfter, drafts.updatedAt))),
       eq(drafts.status, "unverified"),
     );
     const page = async (which: ReconcileWindow) => limits[which] === 0 ? [] : d.skipLocked(tx.select({
@@ -721,16 +746,19 @@ async function claimStale(
       retryRefusal: outboundSends.retryRefusal,
       // Mail 0162: an `unoffered` row is forgotten without a dial.
       offerState: outboundSends.offerState,
-      heldAt: drafts.updatedAt,
+      heldAt: heldAt.as("hold_time"),
+      recordedHold: outboundSends.heldAt,
+      recheckedAt: outboundSends.recheckedAt,
       mailboxId: drafts.mailboxId,
-      mailboxStatus: mailboxes.status,
+      mailboxStatus: sql<string>`${mailboxes.status}`.as("mailbox_status"),
     })
       .from(outboundSends)
       .innerJoin(drafts, eq(drafts.id, outboundSends.draftId))
       .innerJoin(mailboxes, eq(mailboxes.id, drafts.mailboxId))
       .where(which === "checking" || which === "mirror" ? unverified(which) : pending(which))
-      // A held row by when it was held, oldest first: the one nearest its last probe goes first.
-      .orderBy(which === "checking" ? drafts.updatedAt : outboundSends.createdAt)
+      .orderBy(...(which === "checking" || which === "mirror"
+        ? [sql`${outboundSends.recheckedAt} nulls first`, heldAt, outboundSends.id]
+        : [outboundSends.createdAt, outboundSends.id]))
       .limit(limits[which]), { of: outboundSends });
 
     /**
@@ -781,7 +809,7 @@ async function claimStale(
           // is ever set on anything it sees.
           resolvedBy: r.resolvedBy, resolvedAt: r.resolvedAt,
           attempts: r.attempts, retryUntil: r.retryUntil, retryRefusal: r.retryRefusal,
-          offerState: r.offerState,
+          offerState: r.offerState, heldAt: r.recordedHold, recheckedAt: r.recheckedAt,
         },
         kind: r.kind,
         heldAt: r.kind === "unverified" ? r.heldAt : null,

@@ -1928,6 +1928,8 @@ export const outboundSends = sqliteTable("outbound_sends", {
   retryRefusal: text("retry_refusal"),
   // Mail 0162: how far this attempt's upload got — unoffered|uploading|complete, older offered|unknown (see the server twin).
   offerState: text("offer_state").notNull().default("unknown"),
+  heldAt: integer("held_at", { mode: "timestamp_ms" }),
+  recheckedAt: integer("rechecked_at", { mode: "timestamp_ms" }),
   // The migration appends the sender-private audience to the completed attempt.
   sentBcc: text("sent_bcc", { mode: "json" }),
 }, (t) => ({
