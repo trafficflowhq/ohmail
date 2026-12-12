@@ -14,7 +14,7 @@ const TODAY: [(&str, &str); 47] = [
     ("view_reads", "News"),
     ("view_receipts", "Receipts"),
     ("view_screener", "Screener"),
-    ("view_triage", "Answer Later"),
+    ("view_triage", "Later"),
     ("cmd_compose", "New Message"),
     ("cmd_settings", "Settings\u{2026}"),
     ("cmd_search", "Search Mail\u{2026}"),
@@ -179,7 +179,7 @@ fn each_selector_picks_its_languages_words() {
     }
     assert_eq!(EN.command("settings"), Some("Settings\u{2026}"));
     assert_eq!(DE.command("settings"), Some("Einstellungen \u{2026}"));
-    assert_eq!(DE.view("triage"), Some("Später antworten"));
+    assert_eq!(DE.view("triage"), Some("Später"));
 
     assert_eq!(EN.tray_line(TrayLine::Serving), "Serving your tailnet");
     assert_eq!(EN.tray_line(TrayLine::LanOnly), "Serving your network only");
@@ -392,7 +392,7 @@ fn every_item_the_bar_builds_has_its_languages_label() {
         assert_ne!(DE.command(id), None, "German has no label for the command {id}");
     }
     let de: Vec<_> = VIEWS.iter().map(|(id, _, _)| DE.view(id).unwrap()).collect();
-    assert_eq!(de, ["Ohbox", "News", "Belege", "Screener", "Später antworten"]);
+    assert_eq!(de, ["Ohbox", "News", "Belege", "Screener", "Später"]);
     let de: Vec<_> = COMMANDS.iter().map(|(id, _, _)| DE.command(id).unwrap()).collect();
     assert_eq!(
         de,
