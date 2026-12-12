@@ -119,9 +119,9 @@ interface Framed {
 }
 interface Landing { before: string[][]; reads: string[][]; aInView: boolean }
 
-/** Under this frame width the reader lays every letter out at the column (`REFLOW_BELOW_PX`). */
+/** Under this width a generic sheet first tries the column (`REFLOW_BELOW_PX`). */
 const REFLOW_BELOW_PX = 480;
-/** The smallest scale a letter is fitted at, for its type to stay readable (`MIN_FIT_SCALE`). */
+/** The generic sheet’s scale floor (`MIN_FIT_SCALE`). */
 const MIN_FIT_SCALE = 0.6;
 
 const designFixtures = [
@@ -237,16 +237,12 @@ for (const [name, engine] of ENGINES) {
                   layout: m.layout,
                   leftInFrame: m.left >= -1,
                   scaled: m.scale < 0.999,
-                  fitted: m.right <= m.frame + 1 || Math.abs(m.scale - MIN_FIT_SCALE) < 0.0001,
+                  fitted: m.right <= m.frame + 1,
                 };
               }).toEqual({ layout: width, leftInFrame: true, scaled: paneWidth < width, fitted: true });
               const m = await paintedDesign(page);
-              if (m.right > m.frame + 1) {
-                expect(m.scale).toBeCloseTo(MIN_FIT_SCALE, 4);
-                await expectSidewaysAccess(page);
-              } else {
-                expect(m.scale).toBeGreaterThanOrEqual(MIN_FIT_SCALE - 0.0001);
-              }
+              expect(m.scale).toBeCloseTo(Math.min(1, m.frame / (width + 2 * m.inset)), 3);
+              expect(Math.abs(m.left - (m.frame - m.right))).toBeLessThanOrEqual(2);
             }
           }
         } finally {
@@ -400,8 +396,9 @@ for (const [name, engine] of ENGINES) {
             await openNarrow(page, `<table class="canvas" width="${width}"><tr><td>Weekend edition</td></tr></table>`, preview);
             const m = await paintedDesign(page);
             expect(m.layout).toBe(width);
-            expect(m.scale).toBeCloseTo(MIN_FIT_SCALE, 4);
-            if (m.right > m.frame + 1) await expectSidewaysAccess(page);
+            expect(m.scale).toBeCloseTo(m.frame / (width + 2 * m.inset), 3);
+            expect(m.right).toBeLessThanOrEqual(m.frame + 1);
+            expect(Math.abs(m.left - (m.frame - m.right))).toBeLessThanOrEqual(2);
           } finally {
             await page.context().close();
           }
@@ -450,7 +447,7 @@ for (const [name, engine] of ENGINES) {
         await expect.poll(async () => (await paintedDesign(page)).layout).toBeGreaterThan(before.layout + 100);
         await expect.poll(async () => (await paintedDesign(page)).scale).toBeLessThan(before.scale - 0.1);
         const after = await paintedDesign(page);
-        expect(after.scale).toBeGreaterThanOrEqual(MIN_FIT_SCALE - 0.0001);
+        expect(after.scale).toBeCloseTo(after.frame / (after.layout + 2 * after.inset), 3);
         expect(after.right).toBeLessThanOrEqual(after.frame + 1);
       } finally {
         await page.context().close();

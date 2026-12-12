@@ -156,10 +156,10 @@
   width: 100%;
   max-width: 100%;
   border: 0;
-  /* Replaced by the measured content height as soon as the frame loads. The floor is what a
+  /* Replaced by the measured content height as soon as the frame loads. This is what a
      reader sees for the fraction of a second before that, and while a frame that failed to
      measure stays visible rather than collapsing to nothing. */
-  min-height: 120px;
+  height: 120px;
   background: #ffffff;
   color-scheme: light;
 }
@@ -254,6 +254,8 @@
      Guarded by test/message-body-tables.test.ts. */
   overflow-wrap: break-word;
 }
+/* Paragraphs and code bring their own prose wrapping into native cells. */
+.msg-table :is(.msg-p, .msg-code, .msg-line) { overflow-wrap: normal; }
 .msg-table th { background: var(--tint); font-weight: 600; color: var(--ink); }
 
 /* Headings at the APP's scale, whatever level the sender reached for: a mail heading is a

@@ -1721,8 +1721,7 @@ export function cssColor(c: Rgb): string {
  * entire length. So the mail is classified first: SIMPLE (no fixed canvas — personal, business and transactional
  * mail, the overwhelming majority) is REFLOWED — every declared width capped at the column, long words break, text at
  * the app's own reading size; a document with no fixed canvas has nothing to lose by reflowing. RIGID (a fixed layout
- * canvas wider than a reading column — the 600/700 px newsletter grid) keeps the shipped scale-to-fit with its {@link
- * MIN_FIT_SCALE} floor, because reflowing one produces a collapsed pile of cells, not a narrower newsletter.
+ * canvas wider than a reading column) is scaled as a whole in the reader.
  */
 
 /**
@@ -1763,7 +1762,9 @@ export const RIGID_MAX_PX = 1000;
 const CANVAS_TAGS = "table,tr,td,th,col,colgroup,div,center";
 
 /** Is this a declared mail canvas — a width in the band, not a cap and not pasted debris? */
-function isCanvasPx(n: number | null): boolean {
+function isCanvasPx(n: number | null, table = false): boolean {
+  // A table explicitly sized for at least a small phone is a layout even outside the newsletter band.
+  if (table && n !== null && n >= 320 && Number.isFinite(n)) return true;
   return n !== null && n >= RIGID_MIN_PX && n <= RIGID_MAX_PX;
 }
 
@@ -1782,10 +1783,11 @@ function isCanvasPx(n: number | null): boolean {
  * `@media (max-width:620px)` a QUERY about the viewport, inside `(`, which is not a boundary either. Every responsive
  * newsletter contains one.
  */
-function declaresCanvas(css: string): boolean {
-  const re = /(?:^|[;{])\s*(?:min-)?width\s*:\s*(\d+(?:\.\d+)?)\s*px/gi;
+function declaresCanvas(css: string, table = false): boolean {
+  const re = /(?:^|[;{])\s*(?:min-)?width\s*:\s*(\d+(?:\.\d+)?)\s*(px|pt)\b/gi;
   for (let m = re.exec(css); m; m = re.exec(css)) {
-    if (isCanvasPx(Number(m[1]))) return true;
+    const width = Number(m[1]) * (m[2]!.toLowerCase() === "pt" ? 96 / 72 : 1);
+    if (isCanvasPx(width, table)) return true;
   }
   return false;
 }
@@ -1855,11 +1857,29 @@ function widthAttrPx(v: string | null): number | null {
  * document has not got. That one seam was circled repeatedly; the walk is its close.
  */
 export function isRigidLayout(root: Element, styleText: string | readonly string[]): boolean {
-  if (sheetsDeclare(styleText, declaresCanvas)) return true;
+  // Reuse the bounded selector matching used for draw hints. A wide declaration on an
+  // unrelated element must not turn a prose letter with a signature table into a design.
+  const tables = root.querySelectorAll("table");
+  let remaining = MAX_SHEET_SUBJECTS;
+  if (sheetsDeclare(styleText, (block, selector) => {
+    if (declaresCanvas(block)) return true;
+    if (!tables.length || remaining <= 0 || !declaresCanvas(block, true)) return false;
+    for (const subject of subjectsOf(selector)) {
+      if (!cheapSubject(subject)) continue;
+      if (remaining-- <= 0) break;
+      try {
+        for (const table of tables) if (table.matches(subject)) return true;
+      } catch {
+        // An invalid selector draws nothing.
+      }
+    }
+    return false;
+  })) return true;
   for (const el of root.querySelectorAll(CANVAS_TAGS)) {
-    if (isCanvasPx(widthAttrPx(el.getAttribute("width")))) return true;
+    const table = el.localName === "table";
+    if (isCanvasPx(widthAttrPx(el.getAttribute("width")), table)) return true;
     const style = el.getAttribute("style");
-    if (style && declaresCanvas(style)) return true;
+    if (style && declaresCanvas(style, table)) return true;
   }
   return false;
 }
@@ -2192,7 +2212,7 @@ function nestedEvidence(sel: string): Evidence {
 
 function sheetsDeclare(
   styleText: string | readonly string[],
-  declares: (block: string) => boolean,
+  declares: (block: string, selector: string) => boolean,
 ): boolean {
   // ── EACH `<style>` ELEMENT IS ITS OWN TOKENIZER RUN ─────────────────────────────────────
   // A browser ends every sheet at its own EOF: an unterminated string or comment in one
@@ -2210,7 +2230,7 @@ function sheetsDeclare(
   return false;
 }
 
-function oneSheetDeclares(styleText: string, declares: (block: string) => boolean): boolean {
+function oneSheetDeclares(styleText: string, declares: (block: string, selector: string) => boolean): boolean {
   // Comments go FIRST, for two reasons that are both real CSS: `/* img defaults */ .card{…}`
   // would put the token `img` into the captured selector and skip a genuine canvas rule, and a
   // brace inside a comment would misalign every rule after it. See {@link stripCssComments}
@@ -2230,6 +2250,7 @@ function oneSheetDeclares(styleText: string, declares: (block: string) => boolea
   type Level = {
     /** May this level's own declaration text be evaluated (and under a live selector)? */
     evalDecls: boolean;
+    selector: string;
     /** Browser-level: false under a parse-dead (empty-selector) rule — nothing comes back. */
     parseAlive: boolean;
     /** Evidence state — see {@link Evidence}: image scopes are escapable, gone ones are not. */
@@ -2240,11 +2261,11 @@ function oneSheetDeclares(styleText: string, declares: (block: string) => boolea
     pending: string;
   };
   const stack: Level[] = [
-    { evalDecls: false, parseAlive: true, evidence: "live", decl: "", pending: "" },
+    { evalDecls: false, selector: "", parseAlive: true, evidence: "live", decl: "", pending: "" },
   ];
   const closeTop = (): boolean => {
     const level = stack.pop()!;
-    return level.evalDecls && declares(level.decl + level.pending);
+    return level.evalDecls && declares(level.decl + level.pending, level.selector);
   };
   for (let j = 0; j < sheet.length; j += 1) {
     const ch = sheet[j];
@@ -2262,6 +2283,7 @@ function oneSheetDeclares(styleText: string, declares: (block: string) => boolea
       if (sel.startsWith("@")) {
         stack.push({
           evalDecls: cur.evalDecls,
+          selector: cur.selector,
           parseAlive: cur.parseAlive,
           evidence: cur.evidence,
           decl: "",
@@ -2279,6 +2301,7 @@ function oneSheetDeclares(styleText: string, declares: (block: string) => boolea
               : "gone";
         stack.push({
           evalDecls: parseAlive && evidence === "live",
+          selector: sel,
           parseAlive,
           evidence,
           decl: "",
@@ -2320,7 +2343,21 @@ export function isDesignedLayout(root: Element, styleText: string | readonly str
     const style = el.getAttribute("style");
     if (style && declaresResponsiveCanvas(style)) return true;
   }
-  return root.querySelector("table table") !== null;
+  // A wide grid needs the sender's columns even when the message also has a text part.
+  // A short label/value table or a single signature cell can still use native prose.
+  return root.querySelector("table table, tr > :is(th,td):nth-child(4)") !== null;
+}
+
+/** A plain white wrapper still takes the reader's dark theme. Keep a table's own palette intact. */
+function hasTableColours(root: Element, sheets: readonly string[]): boolean {
+  const paints = /(?:^|[;{])\s*(?:background(?:-color)?|color)\s*:/i;
+  if (sheets.some(sheet => paints.test(sheet))) return true;
+  for (const el of root.querySelectorAll("table, table :is([bgcolor],[color],[style])")) {
+    if (el.hasAttribute("color") || paints.test(el.getAttribute("style") ?? "")) return true;
+    const ground = el.getAttribute("bgcolor");
+    if (ground && !/^(?:#fff(?:fff)?|white)$/i.test(ground.trim())) return true;
+  }
+  return false;
 }
 
 // ── the rich walker: the prose rendering's OWN allow-list ──────────────────────────────
@@ -2980,6 +3017,10 @@ export interface SanitizedMail {
    * reading of THIS document, and the component would otherwise have to re-parse the html.
    */
   reflow: boolean;
+  /** Tables with their own grid need the frame's intrinsic width, including fluid outer wrappers. */
+  tableCanvas?: boolean;
+  /** Keep the sender's foreground and background together when the reader is dark. */
+  tableColours?: boolean;
   /**
    * Is this a letter rather than a layout? The one input to the frameless path. `true` means the
    * component may skip the iframe and render in the app's own type — {@link rich} when the walker
@@ -3618,6 +3659,9 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
   const classSheets = sanitizedSheets.map((t) => unresolved.get(t)?.shift() ?? t);
   const rigid = isRigidLayout(sanitized, classSheets);
   const designed = rigid || isDesignedLayout(sanitized, classSheets);
+  const designedTable = designed && sanitized.querySelector("table") !== null;
+  const tableCanvas = designedTable && (rigid || sanitized.querySelector("table table, tr > :is(th,td):nth-child(2)") !== null);
+  const tableColours = designedTable && hasTableColours(sanitized, sanitizedSheets);
   const whole = sanitized.innerHTML;
   // THE WALK RUNS ON THE SAME ELEMENT the line above serialized — the sanitized, post-passed
   // document — and only for a mail the frame will not render. What it emits is data (text runs,
@@ -3642,6 +3686,8 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
     sheets,
     light: paper.light,
     reflow: !rigid,
+    tableCanvas,
+    tableColours,
     prose: !designed,
     rich,
     background: paper.ground,
@@ -3947,40 +3993,11 @@ a[data-ohmail-inert]{text-decoration:line-through;opacity:.75}
    and measure(), which reads the same attribute back off the live root and does not fit a
    document that carries it.
 
-   The universal selector rather than a list of tags. A width can be declared on anything, and
-   an enumerated list is a list somebody has to remember to extend; max-width does not apply to
-   non-replaced inline elements, so in practice this reaches exactly the boxes that can be too
-   wide. It never makes anything NARROWER than its container — max-width:100% is a cap, so a
-   mail that already fits is untouched by it — which is why one blanket rule is safe here and a
-   blanket width:auto would not have been: that would collapse a full-width wrapper to its
-   contents.
+   Prose can wrap a long link anywhere. The generic sheet also caps layout boxes and
+   restores the minimum width of data cells. In the reader, tables keep their own
+   layout rules and their words contribute to the intrinsic width of the letter.
 
-   min-width on the layout boxes (a table, its cells, the divs and centers mail is built of)
-   because a min-width is the other way to pin a letter wider than its container, and it beats
-   max-width when the two disagree: an account letter's outer table, min-width:348px, stood
-   42px past a 322px phone column. table-layout:auto because a fixed
-   table lays its columns out from the first row's declared widths and ignores the cap. And
-   img{height:auto} because clamping a picture's WIDTH without releasing its height attribute
-   is how a photograph arrives stretched.
-
-   overflow-wrap:anywhere and not break-word, and this is the half that fixes the mail nobody
-   would call wide: anywhere is the value that also reduces an element's MIN-CONTENT size, so
-   one long tracked link inside an ordinary letter stops forcing the whole document wide. That
-   single link is what used to make a plain message measure 900px and render at 0.6.
-
-   TWO EXEMPTIONS FROM anywhere, both because SOME content's min-content IS the content
-   (no backticks in this comment — it lives inside a template literal):
-
-   · A DATA TABLE'S CELLS. anywhere let a four-column invoice lay out at a 290px column
-     and split its own values — "3,528.00" over two lines is a different amount. Stamped
-     cells (see markDataTables — the sanitizer's post-pass decides, because no selector can
-     tell an invoice from the grid a letter is built of) get break-word: the same wrapping
-     between words, but the longest token keeps its min-content, so a column can never get
-     narrower than its widest value and a number never splits. A table that is then wider
-     than the column overflows the frame's viewport, which scrolls — inside the sheet, never
-     the pane (.mb's containment is about the PANE; the frame is its own document).
-
-   · PREFORMATTED BLOCKS. pre-wrap re-flowed a stack trace's four-thousand-character
+   PREFORMATTED BLOCKS. pre-wrap re-flowed a stack trace's four-thousand-character
      lines and — with anywhere inherited — broke them mid-identifier, which is a different
      document exactly the way a re-flowed header dump is. The block keeps its literal
      whitespace and becomes its OWN scroll container instead, the same construction the
@@ -4006,10 +4023,7 @@ a[data-ohmail-inert]{text-decoration:line-through;opacity:.75}
 @media (max-width:640px){:root[data-ohmail-reflow]{--type-up:1px}}
 :root[data-ohmail-reflow] body{font-size:${NATIVE_FONT_SIZE};line-height:${NATIVE_LINE_HEIGHT};
   overflow-wrap:anywhere}
-:root[data-ohmail-reflow] :is(table,td,th,div,center){min-width:0 !important}
-:root[data-ohmail-reflow] table{table-layout:auto !important}
 :root[data-ohmail-reflow] img{height:auto !important}
-:root[data-ohmail-reflow] table[data-ohmail-datatable] td,:root[data-ohmail-reflow] table[data-ohmail-datatable] th{overflow-wrap:break-word !important}
 /* \`overflow-y:hidden\` is not decoration: CSS coerces a computed \`visible\` to \`auto\` on the
    OTHER axis the moment one axis scrolls, so \`overflow-x:auto\` alone makes this block a
    VERTICAL scroll container too — and on any platform whose horizontal scrollbar takes room
@@ -4067,9 +4081,16 @@ export function buildMailDocument(
   const reflow = opts.reflow === true ? " data-ohmail-reflow=\"1\"" : "";
   const reader = opts.reader ? " data-ohmail-reader" : "";
   // Keep the sender's own caps on a fluid design when preserving its layout.
+  // Min-content lets the complete body (including both insets) grow with a wide table.
+  // The viewport stays at the actual reading width for the sender’s media queries.
   const reflowWidth = opts.fitDesign
-    ? ":where(:root[data-ohmail-reflow] *){max-width:100%}"
-    : ":root[data-ohmail-reflow] *{max-width:100% !important}";
+    ? `:where(:root[data-ohmail-reflow] :not(table, table *)){max-width:100%}
+       :where(:root:not([data-ohmail-reflow]) body){min-width:min-content}
+       :where(table){overflow-wrap:normal}`
+    : `:root[data-ohmail-reflow] *{max-width:100% !important}
+:root[data-ohmail-reflow] :is(table,td,th,div,center){min-width:0 !important}
+:root[data-ohmail-reflow] table{table-layout:auto !important}
+:root[data-ohmail-reflow] table[data-ohmail-datatable] td,:root[data-ohmail-reflow] table[data-ohmail-datatable] th{overflow-wrap:break-word !important}`;
   return [
     `<!doctype html><html${opts.dark === true ? " data-ohmail-dark=\"1\"" : ""}${reflow}${reader}${canvasPaper}${paper}><head><meta charset="utf-8">`,
     `<meta http-equiv="Content-Security-Policy" content="${frameCsp(opts.imgSource ?? null)}">`,
@@ -4126,26 +4147,10 @@ export const MAX_FRAME_TEXT_CHARS = 2 * BODY_PAGE_CHARS;
  */
 export const MAX_PARSE_ELEMENTS = MAX_RICH_NODES;
 
-/**
- * HOW SMALL THE MAIL MAY BE SHRUNK BEFORE FITTING STOPS BEING WORTH IT. Scale-to-fit trades size for the absence of a
- * horizontal scrollbar, and past a point that trade is a bad one: a 1 200 px poster in a 390 px column is a scale of
- * 0.32, which renders 15 px body text at under 5 px — present, technically un-scrolled, and unreadable. So the scale
- * is CAPPED at the floor rather than the fit, and whatever still does not fit gets the horizontal scroll it was
- * always going to get. Readability wins over fit. 0.6 is chosen against the shape this exists for: the fixed-width
- * newsletter. 600 px and 700 px are what bulk mail is built at, and the narrowest reading column this app produces is
- * around 390 px — so 390/700 = 0.56 … 390/600 = 0.65, and the common cases land at or just under the floor while
- * anything pathological is refused outright.
- */
+/** The generic sheet limits shrinking. The reader fits the full canvas and permits touch zoom. */
 export const MIN_FIT_SCALE = 0.6;
 
-/**
- * THE COLUMN DECIDES BEFORE THE FIT DOES. 0.6 was chosen against a 390px READING column; a
- * collapsed stream card at 390 is a ~320px column, where 0.6 of 15px is 8px text. So under
- * {@link REFLOW_BELOW_PX} of column every mail is REFLOWED at scale 1 (`measure()` stamps
- * `data-ohmail-reflow` on the live root whatever the classifier said; what still overflows
- * scrolls inside the frame), from there to {@link WIDE_COLUMN_PX} the floor is
- * {@link MID_FIT_SCALE}, and only a column that wide keeps {@link MIN_FIT_SCALE}.
- */
+/** Below this width the generic sheet tries reflow first. */
 export const REFLOW_BELOW_PX = 480;
 
 /** The frame's width before this tab measured one: the `.msg` column's content box (640 − 2 × 34). */
@@ -4161,7 +4166,7 @@ export const MID_FIT_SCALE = 0.75;
 
 /**
  * The uniform scale that fits `naturalPx` of content into `columnPx` of column — 1 when it
- * already fits, never below {@link MIN_FIT_SCALE}. Separated from {@link measure} on purpose:
+ * already fits. Separated from {@link measure} on purpose:
  * jsdom performs no layout, so every number the measurement reads is 0 there and the fitting
  * can only be proven in a real engine — except this, which is arithmetic and watched in the
  * unit suite. A zero or negative reading (a frame not laid out, a detached document, jsdom) is
@@ -4184,9 +4189,38 @@ export function fitScale(columnPx: number, naturalPx: number, reflow = false, fi
   if (!Number.isFinite(columnPx) || !Number.isFinite(naturalPx)) return 1;
   if (columnPx <= 0 || naturalPx <= 0) return 1;
   if (naturalPx <= columnPx) return 1;
-  if (fitCanvas) return Math.max(MIN_FIT_SCALE, columnPx / naturalPx);
+  if (fitCanvas) return columnPx / naturalPx;
   if (columnPx < REFLOW_BELOW_PX) return 1;
   return Math.max(columnPx < WIDE_COLUMN_PX ? MID_FIT_SCALE : MIN_FIT_SCALE, columnPx / naturalPx);
+}
+
+// Fixed layout ignores the minimum width of each word. Probe the authored columns first
+// on every resize, then let the browser size only the grids whose cells actually collide.
+const adjustedTables = new WeakMap<HTMLTableElement, { layout: string; priority: string }>();
+
+function fitTableColumns(doc: Document): void {
+  const tables = doc.querySelectorAll("table");
+  for (const table of tables) {
+    const saved = adjustedTables.get(table);
+    if (!saved) continue;
+    table.style.setProperty("table-layout", saved.layout, saved.priority);
+    adjustedTables.delete(table);
+  }
+  // Group layout reads before writes. The outer table does not own the nested table's cells.
+  const crowded = Array.from(tables).filter(table => {
+    if (doc.defaultView?.getComputedStyle(table).tableLayout !== "fixed") return false;
+    for (const row of table.rows) {
+      for (const cell of row.cells) if (cell.scrollWidth > cell.clientWidth) return true;
+    }
+    return false;
+  });
+  for (const table of crowded) {
+    adjustedTables.set(table, {
+      layout: table.style.tableLayout,
+      priority: table.style.getPropertyPriority("table-layout"),
+    });
+    table.style.setProperty("table-layout", "auto", "important");
+  }
 }
 
 /** A box as the frame's observer and its measurement both state it: whole CSS pixels. */
@@ -4832,15 +4866,17 @@ export function MessageBody({
     // frame, and never by taking however long the neutralising would have taken.
     if (oversize) return { state: "oversize" as const, historyAt: "unread" as QuotedVerdict };
     if (clean.trim().length === 0) return null;
+    const keepColours = fitDesign && made.tableColours;
+    const adaptLight = light && !keepColours;
     const docOpts = {
       // `proxy` is non-null exactly when the reader has consented AND a source could be
       // stated, so this is the one value both the rewrite and the policy were decided from.
       imgSource: proxy ? imgSource : null,
-      dark: darkWanted && light,
+      dark: darkWanted && adaptLight,
       // Baked in, never toggled: unlike `dark` this is a property of the document rather than
       // of the theme, so it can only change when `html` changes — and that already rebuilds
       // the frame. See `isRigidLayout` for what decides it.
-      reflow,
+      reflow: reflow && !(fitDesign && made.tableCanvas),
       // Continue a designed canvas's ground through the gutters. Ordinary letters keep the
       // normal paper treatment. A light paper is inverted with the designed canvas.
       paper: paper ?? null,
@@ -4853,7 +4889,7 @@ export function MessageBody({
     };
     const doc = buildMailDocument(clean, docOpts);
     // The same document with its quoted history cut out: the frame's folded state, read as its own letter.
-    const foldLight = foldPaper?.light ?? light;
+    const foldLight = (foldPaper?.light ?? light) && !keepColours;
     const foldDoc = fold
       ? buildMailDocument(fold.html, {
           ...docOpts,
@@ -4876,7 +4912,7 @@ export function MessageBody({
        * recomputed by the component, because it is a reading of THIS document and the
        * component would otherwise have to re-parse the html to ask. The folded document has its own.
        */
-      light,
+      light: adaptLight,
       foldLight,
       /** The width this document was resolved at, and the widths that would resolve it differently. */
       frameWidth: made.frameWidth ?? mediaWidth,
@@ -5061,6 +5097,7 @@ export function MessageBody({
       if (!fitCanvas && column > 0 && column < REFLOW_BELOW_PX) root.setAttribute("data-ohmail-reflow", "column");
       else root.removeAttribute("data-ohmail-reflow");
     }
+    if (fitCanvas) fitTableColumns(doc);
     const natural = root.scrollWidth;
     const reflow = root.getAttribute("data-ohmail-reflow");
     // WebKit can leave a fixed table wider than its column even in the generic sheet's reflow.
@@ -5069,7 +5106,8 @@ export function MessageBody({
     // Measured BEFORE the transform is applied, then scaled by the same factor — a transform is
     // a paint-time operation and never changes `offsetHeight`, so the frame would otherwise be
     // told to reserve the mail's full unscaled height and leave a gap under a fitted message.
-    const raw = Math.ceil(root.offsetHeight * scale);
+    // Keep fractional line heights until the final rounding, especially on short scaled tables.
+    const raw = Math.ceil((cssRect(root).height || root.offsetHeight) * scale);
     const h = Math.min(raw, MAX_FRAME_PX);
     /** The mail wanted more room than {@link MAX_FRAME_PX} allows, so the frame really is short. */
     const clampedByCeiling = raw > MAX_FRAME_PX;
