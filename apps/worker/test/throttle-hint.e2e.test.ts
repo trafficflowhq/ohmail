@@ -23,10 +23,8 @@ import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.
  * sleep; divided by 1000 it silently stops mattering at all. A range assertion would let both
  * through, so every case below pins the number.
  *
- * The contract in one line: the hint may only LENGTHEN the wait, and it may never escape
- * `retryMaxMs`. Each of the three arms below fails a different half of that, which is what makes
- * the pair `Math.max(…, hint)` / `Math.min(…, retryMaxMs)` individually load-bearing rather than
- * jointly green.
+ * A valid provider hint can only lengthen the wait. The worker respects it up to
+ * the fifteen-minute provider ceiling, even when its own retry ladder is shorter.
  *
  * Driven through the real worker rather than by calling a helper, because `quarantineMailbox` is
  * a closure over `retryBaseMs`/`retryMaxMs` inside `startWorker` — the `retryInMs` field of the
@@ -162,22 +160,16 @@ describe("the server's suggested backoff wins, bounded by our ceiling", () => {
 
   // ARM 3 — the hint is ABOVE the ceiling, so it is capped.
   //
-  // Kills `Math.min`: without it a mailbox is parked for whatever the far end said. 100 s against
-  // a 4.8 s cap here; the real MS365 number is 92 s and nothing bounds it from the wire.
-  it("caps the server's hint at retryMaxMs", async () => {
-    const got = await firstQuarantine(throttle(100_000), 300);
+  it("caps the server's hint at the provider wait ceiling", async () => {
+    const got = await firstQuarantine(throttle(60 * 60_000), 300);
     expect(got.attempts).toBe(1);
-    // retryMaxMs is retryBaseMs * 16.
-    expect(got.retryInMs).toBe(4_800);
+    expect(got.retryInMs).toBe(15 * 60_000);
   }, CASE_TIMEOUT_MS);
 
-  // THE UNIT, ASSERTED ON ITS OWN. The three arms above all sit near a cap that would absorb a
-  // 1000x error; this one does not. Base 10 s ⇒ ceiling 160 s, and imapflow's own documented
-  // example value lands strictly between the two, so it is reported verbatim or not at all.
-  // Read as seconds: 92_415_000, capped to 160_000. Divided by 1000: 92.415, floored to the
-  // ladder's 10_000. Both are red here and both would be green against a range.
+  // This provider value exceeds the worker's own ladder. A seconds conversion would
+  // reach the provider ceiling, and dividing by a thousand would reach the ladder floor.
   it("treats throttleReset as milliseconds, verbatim", async () => {
-    const got = await firstQuarantine(throttle(92_415), 10_000);
+    const got = await firstQuarantine(throttle(92_415), 300);
     expect(got.attempts).toBe(1);
     expect(got.retryInMs).toBe(92_415);
   }, CASE_TIMEOUT_MS);
