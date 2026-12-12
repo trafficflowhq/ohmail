@@ -1,4 +1,9 @@
 /** @vitest-environment jsdom */
+import { fakeMail } from "../../reader/support/fake-mail.js";
+import { NO_ENGINE } from "../../support/fake-host.js";
+import { chromium, pageOf } from "../../support/browser-page.js";
+import { NeedsActionSheet } from "../../../src/settings/needs-action/index.js";
+import { ACTING_WORDS, said } from "../acting/words.js";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,6 +86,7 @@ function mount(
   room: "desktop" | "phone" = "desktop",
   setting = "W-d",
   panes: SettingsPanes = ALL,
+  engine = NO_ENGINE,
 ) {
   const address = fakeAddress(at);
   const shell = shellBeside(address);
@@ -88,7 +94,12 @@ function mount(
     ...settingsPlace(panes, () => shell.beside),
     rail: { group: "more", icon: "settings", label: "title" },
   };
-  const made = madeOf(SETTINGS[setting]!, { address, window: fakeWindow(room), places: { ohbox, settings } });
+  const made = madeOf(SETTINGS[setting]!, {
+    engine,
+    address,
+    window: fakeWindow(room),
+    places: { ohbox, settings },
+  });
   render(
     <TextProvider locale="en" messages={WORDS} timeZone="Europe/Zurich">
       <Frame host={made.host} />
@@ -305,3 +316,47 @@ describe("Settings as a place, over the fake host", () => {
     expect(screen.getByText("the general pane")).toBeTruthy();
   });
 });
+
+it("keeps Action settings in the available column when the window narrows", async () => {
+  const read = async () => ({ on: true, screened: false, aiEnabled: true, excluded: [], recent: [] });
+  const Body = () => (
+    <TextProvider locale="de" messages={ACTING_WORDS.de} timeZone="Europe/Zurich">
+      <NeedsActionSheet needsAction={{ read, change: read, metered: true }} />
+    </TextProvider>
+  );
+  const pane = { ...paneOf("needs-action", { Body }), listed: () => true };
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    for (const room of ["desktop", "phone"] as const) {
+      mount("#/settings/needs-action", room, "W-d", { ...ALL, "needs-action": pane }, fakeMail([]).engine);
+      await screen.findByText(said("de", "settingsScreener", "needsAction.description"));
+      const html = document.body.innerHTML;
+      await page.setContent(
+        pageOf({ html, root: `data-device="${room}"` }, "", [
+          "packages/app/src/settings/settings-menu.css",
+          "packages/app/src/settings/needs-action/needs-action.css",
+        ]),
+      );
+      // Resize the desktop before the next layout plan arrives.
+      for (const width of room === "desktop" ? [1280, 1100, 800, 720] : [390, 320]) {
+        await page.setViewportSize({ width, height: 820 });
+        const fit = await page.locator(".na-add").evaluate((row) => {
+          const input = row.querySelector("input")!.getBoundingClientRect();
+          const button = row.querySelector("button")!.getBoundingClientRect();
+          const sheet = row.closest(".oh-sheet-scroll")!;
+          return {
+            inside:
+              sheet.getBoundingClientRect().right <= innerWidth && sheet.scrollWidth <= sheet.clientWidth,
+            usable: input.width >= 190 && input.width >= Math.min(row.clientWidth, 280),
+            button: button.right <= row.getBoundingClientRect().right,
+          };
+        });
+        expect.soft(fit, String(width)).toEqual({ inside: true, usable: true, button: true });
+      }
+      cleanup();
+    }
+  } finally {
+    await browser.close();
+  }
+}, 30_000);

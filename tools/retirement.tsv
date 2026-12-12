@@ -2,6 +2,7 @@ file	kind	holds	home	task	verdict
 apps/api-vercel/test/ai-provider-refused.test.ts	source-text	reads source as text (ts)	layer 1	removals	
 apps/api-vercel/test/release-is-stated.test.ts	data	reads data files (json): a manifest's version	none	removals	
 apps/api-vercel/test/vercel-functions-config.test.ts	source-text	reads source as text (ts)	layer 1	removals	
+apps/desktop/test/action-views.test.tsx	data	reads the web and shared mail catalogues in both languages and renders the filtered desktop messages	none	desktop-layer	
 apps/desktop/test/ai-provider-draft-disclosure.test.ts	source-text	reads source as text (ts, tsx)	layer 2	desktop-layer	
 apps/desktop/test/attachment-preview-renderer-memory.test.ts	source-text	reads source as text (js, mjs, ts)	layer 2	desktop-layer	
 apps/desktop/test/boot-sync-line-frames.test.ts	source-text	reads source as text (css, js, tsx)	layer 2	desktop-layer	
@@ -1285,6 +1286,7 @@ packages/app/test/mailboxes/first-run/window-in-the-middle-in-a-browser.test.tsx
 packages/app/test/month/range-fit-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts and the views' own sheets: laid out in Chromium	layer 2	cal-views	
 packages/app/test/reader/away-answer.test.tsx	source-text	reads the kit stylesheet through the browser fixture to check visible and announced Away time at phone width	layer 2	reader	
 packages/app/test/settings/acting/rule-revoke-address.test.tsx	artifact	loads the UI styles and measures the full address inside the revoke confirmation at phone width	none	rules	
+packages/app/test/settings/frame/place.test.tsx	artifact	loads the product styles through test/support/browser-page.ts to measure the Action settings pane in Chromium	none	frame	
 packages/app/test/states/connect-states.test.tsx	data	reads data files (json): the comparison's registry and its declared rows; its opener's page builder is never called here	none	mailboxes	
 packages/app/test/states/ohbox-window-in-a-browser.test.ts	artifact	builds the Ohbox's states page (the feature bundled, the tokens' sheets) and reads its list window in a real browser	none	ohbox	
 packages/app/test/states/places-in-a-browser.test.ts	artifact	builds the places' states page (the places bundled, the tokens' sheets), reads the comparison's registry and manifest for every place state's window, and draws each in English and in German in a real browser	none	places	

@@ -29,3 +29,15 @@
   --settings-dock-room: calc(var(--h-xl) + var(--s6) + max(var(--s4), var(--oh-inset-foot)));
   padding-block-end: var(--settings-dock-room);
 }
+
+/* Measure the space inside the window edges. Below the combined rail, list and reading
+   minimums, give the detail pane room even while the desktop rail is still visible. */
+:root[data-device="desktop"] .fr-columns:has(> .fr-main > .fr-list [data-settings-menu]) {
+  container: settings-columns / inline-size;
+}
+
+@container settings-columns (max-width: 944px) {
+  :root[data-device="desktop"] .fr-columns > .fr-main {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
