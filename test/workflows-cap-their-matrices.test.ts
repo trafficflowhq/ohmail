@@ -136,7 +136,7 @@ describe("the hosted jobs each event starts", () => {
       "github.actor": "a-maintainer", "github.triggering_actor": "a-maintainer", "github.head_ref": pr ? "pr/lane-x" : "",
       "github.event.pull_request.head.repo.full_name": pr ? "trafficflowhq/ohmail" : null,
       "github.event.pull_request.user.type": pr ? "User" : null, "github.event.pull_request.author_association": pr ? "OWNER" : null,
-      "github.event.pull_request.draft": null, "github.base_ref": pr ? "main" : null, "github.event.action": null, "github.event.release.tag_name": "", "inputs.verify_only": null,
+      "github.event.pull_request.draft": null, "github.base_ref": pr ? "main" : null, "github.event.action": null, "github.event.release.tag_name": "", "inputs.verify_only": null, "inputs.desktop_test_sha": event === "workflow_dispatch" ? "" : null,
       "needs.changes.outputs.desktop": "true", "needs.changes.outputs.android": "true", "needs.changes.outputs.selfhost": "true",
       "needs.version.outputs.promote_public": "yes",
       // The dispatch fixture represents a release the fence has accepted.
@@ -287,6 +287,11 @@ describe("the hosted jobs each event starts", () => {
     const of = (file: string) => hosted("workflow_dispatch", "refs/heads/main").filter((j) => j.startsWith(`${file}:`));
     expect(of("ci.yml")).toEqual([]);
     expect(of("search-budget.yml")).toEqual([BUDGET, PG17]);
+  });
+
+  it("a desktop test dispatch starts only the Ubuntu test job in build.yml", () => {
+    const jobs = hosted("workflow_dispatch", "refs/heads/next", {}, { "inputs.desktop_test_sha": "a".repeat(40) });
+    expect(jobs.filter((j) => j.startsWith("build.yml:"))).toEqual(["build.yml: linux-desktop-tests @ubuntu-24.04"]);
   });
 
   it("the nightly preview: 0 on a dispatch on next and on a push to next; no pull request, tag or push to main starts it", () => {
