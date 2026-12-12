@@ -2025,11 +2025,9 @@ export function useScreenerState(
       ? t("toastScreened", { target, read: read ? "true" : "false", unsub })
       : dest === "spam"
         ? t("toastSpam", { target: displayAddress(sender.from.address), unsub })
-        : t("toastFiled", {
-            dest: piles[dest],
-            read: read ? "true" : "false",
-            target,
-          });
+        : opts.scope === "domain" || sender.checked?.claimsOnly || read
+          ? t("toastFiledRule", { dest: piles[dest], read: read ? "true" : "false", target })
+          : t("toastFiled", { dest: piles[dest] });
   };
 
   const decide = (sender: ScreenerSenderDTO, dest: DecisionDestination, opts: DecideOptions) => {

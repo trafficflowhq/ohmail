@@ -2319,7 +2319,7 @@ const TABLE = {
   mailOpenLinkTitle: "Open this link?",
   mailOpenLinkOpen: "Open",
   mailOpenLinkCancel: "Cancel",
-  linkOpenRefused: "Nothing on this phone can open that link.",
+  linkOpenRefused: "The link could not be opened. Tap the link to try again.",
   /** The attachment strip: the body's own pictures wear this quiet tag. */
   attachmentEmbedded: "embedded",
   /** The tile's accessible name when the part is the body's own picture. */

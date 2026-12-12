@@ -25,6 +25,7 @@ import {
   type SettingsPanes,
 } from "../../src/settings/index.js";
 import { fillOver, TextProvider, type Messages } from "../../src/text/index.js";
+import { keySheetOver } from "../../src/keys/sheet/index.js";
 import { fakeHost } from "../support/fake-host.js";
 import { fakeAddress, fakeAppearance, fakeWindow, ROOMS } from "../support/fake-window.js";
 import { FRAME_WORDS } from "../support/frame-words.js";
@@ -228,6 +229,7 @@ if (q.has("viewport")) {
   window.addEventListener("resize", resize);
 }
 const made = fakeHost({
+  overs: { keys: keySheetOver },
   engine: world.engine,
   service: "managed",
   scope: "mila",

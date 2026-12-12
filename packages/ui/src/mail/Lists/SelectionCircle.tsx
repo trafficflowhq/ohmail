@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { rowButtonKey } from "./row-clicks.js";
 import { Icon } from "../../icons/Icon.js";
 import "./selection-circle.css";
 
@@ -31,9 +32,7 @@ export function SelectionCircle({
         event.stopPropagation();
         selection.onPress(event.shiftKey);
       }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") event.stopPropagation();
-      }}
+      onKeyDown={rowButtonKey}
     >
       {children}
     </button>

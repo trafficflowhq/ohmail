@@ -1420,6 +1420,10 @@ it("Calendar’s live creation and hour shortcuts are also listed from Mail", ()
   };
   const labels = [
     calendarEn.calendar.create.title,
+    "Copy event",
+    "Paste event",
+    "Cut event",
+    "Duplicate",
     calendarEn.calendar.previousHour,
     calendarEn.calendar.nextHour,
   ];

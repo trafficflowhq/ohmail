@@ -34,6 +34,7 @@ interface Seen {
   parts: Part[];
   /** The sender's width in its own ems. */
   whoEm: number;
+  placeGaps: number[];
 }
 
 const seen = (): Seen => {
@@ -60,7 +61,12 @@ const seen = (): Seen => {
   }
   const who = line.querySelector<HTMLElement>(".oh-row-who")!;
   const r = row.getBoundingClientRect();
+  const own = document.querySelector("button[data-own]")?.getBoundingClientRect();
+  const placeGaps = [...document.querySelectorAll("button[data-place-verb]")].map(
+    (button) => (own?.left ?? 0) - button.getBoundingClientRect().right,
+  );
   return {
+    placeGaps,
     row: { left: r.left, right: r.right },
     parts,
     whoEm: who.getBoundingClientRect().width / parseFloat(getComputedStyle(who).fontSize),
@@ -143,6 +149,20 @@ describe("a row's first line at every width", () => {
         }
         expect(wrong).toEqual([]);
       }, 120_000);
+
+  it("keeps each place button clear of the standing action on Resurface", async () => {
+    for (const label of ["Done", "Erledigt"]) {
+      const places = ["News", "Ohbox", "Receipts"].map((id) => ({
+        id,
+        label: id,
+        icon: "check" as const,
+        onPress() {},
+      }));
+      const { placeGaps } = await drawn({ ...base, own: { label }, places }, 390, "desktop");
+      expect(placeGaps).toHaveLength(3);
+      for (const gap of placeGaps) expect(gap).toBeGreaterThan(0);
+    }
+  });
 
   it("a short badge stands whole on a phone and on a foldable's list column", async () => {
     for (const [device, width, squaresBelow] of [

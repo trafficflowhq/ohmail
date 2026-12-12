@@ -14,6 +14,7 @@ import {
 import { calendarRefusalSentence, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { EngineContext } from "@ohmail/app-logic/engine";
 import { FocusFollows, KeymapContext, useKeymapStore, ZoneCursor } from "@ohmail/app-logic/keys";
+import { interceptLinkClicks } from "@ohmail/app-logic/session/open-external";
 import { SYNC_SETTLED } from "@ohmail/app-logic/session/sync-scheduler";
 import { goCompose } from "@ohmail/app-logic/writing/compose-door";
 import { beginSwitch, placeSwitchKey } from "@ohmail/app-logic/session/ui-vitals";
@@ -282,10 +283,14 @@ function FrameBody({ host }: { host: FrameHost }) {
   const readingShown = plan.columns === 2 || route.open !== null || holdsItsReading(entry);
   const panes = panesOf(entry, pane, readingShown, host.features.reader);
   const Above = host.features.above;
-  /* A ground or a reader supplies the room's press seam. */
   const whose: RoomSeam = Above !== NONE || host.features.reader !== NONE ? "own" : "none";
-  const room = whose === "own";
   const root = useRef<HTMLDivElement>(null);
+  const write = calendar?.writeDraft ?? commands.write;
+  useLayoutEffect(() => {
+    const doc = root.current?.ownerDocument;
+    if (!doc || host.device.build.surface === "desktop") return;
+    return interceptLinkClicks(doc, { trustSameOrigin: true, write });
+  }, [host.device.build.surface, write]);
   const CalendarAbove = calendar?.Above;
   const parts = detached ? (
     <main className="fr-frame fr-secondary">
@@ -322,7 +327,7 @@ function FrameBody({ host }: { host: FrameHost }) {
       <FrameRoot drawn={root} attributes={attributes} held={held || staged}>
         <ShortcutHints enabled={plan.device !== "phone"} />
         <WindowKeys />
-        <RoomGate on={room} whose={whose}>
+        <RoomGate on={whose === "own"} whose={whose}>
           {Above === NONE ? (
             CalendarAbove ? (
               <CalendarAbove>{parts}</CalendarAbove>

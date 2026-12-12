@@ -82,13 +82,13 @@ export function AboutPane(props: { readonly model: AboutModel } | { readonly dem
       {model.policies ? (
         <SettingsSheet>
           <SettingLine label={t("yourMail")} narrow="under">
-            <Button kind="quiet" size="s" href={model.policies.privacy}>
+            <Button kind="quiet" size="s" outside href={model.policies.privacy}>
               {own("privacy")}
             </Button>
-            <Button kind="quiet" size="s" href={model.policies.subprocessors}>
+            <Button kind="quiet" size="s" outside href={model.policies.subprocessors}>
               {own("subprocessors")}
             </Button>
-            <Button kind="quiet" size="s" href={model.policies.imprint}>
+            <Button kind="quiet" size="s" outside href={model.policies.imprint}>
               {own("imprint")}
             </Button>
           </SettingLine>

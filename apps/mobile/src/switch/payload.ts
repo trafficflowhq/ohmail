@@ -10,8 +10,10 @@
  *  - `ask` and `done`: the iPhone's two further legs of one sign-in: the receiver's challenge, then the code for it.
  *
  * A key outside the leg's own set, a missing one, a second spelling or a value of the wrong shape refuses the whole
- * payload: a receiver acts on a payload this reads, or on nothing. Imports nothing.
+ * payload: a receiver acts on a payload this reads, or on nothing.
  */
+
+import { decodePlace } from "./place";
 
 export type SwitchPayload =
   | { readonly v: "1"; readonly k: "open"; readonly p: string; readonly d?: string; readonly c?: string; readonly l?: string }
@@ -34,7 +36,7 @@ const KEYS: { readonly [K in SwitchPayload["k"]]: { readonly need: readonly stri
 const SHAPES: Record<string, (v: string) => boolean> = {
   v: (v) => v === "1",
   k: (v) => v === "open" || v === "ask" || v === "done",
-  p: (v) => WORD.test(v),
+  p: (v) => WORD.test(v) || (v.startsWith("compose:") && decodePlace(v, "ohcal") !== null),
   d: (v) => B64_32.test(v),
   c: (v) => B64_32.test(v),
   l: (v) => v.length > 0 && v.length <= LINK_MAX && !/[\s\u0000-\u001f\u007f]/.test(v),

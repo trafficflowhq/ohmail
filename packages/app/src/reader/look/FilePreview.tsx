@@ -3,6 +3,7 @@ import { Button, Empty } from "@ohmail/ui/base";
 import { QuickLook } from "@ohmail/ui/mail";
 import { faultOf, fileLookOf, isHeldUrl } from "@ohmail/app-logic/reader";
 import { useModalGate } from "@ohmail/app-logic/session/modal-gate";
+import { linkedText } from "../../text/linked-text.js";
 import { useText } from "../../text/index.js";
 import type { ReaderFile } from "../ports.js";
 
@@ -35,7 +36,7 @@ interface PreviewProps {
   readonly retry?: () => void;
 }
 
-function TextPreview({ blob, download }: { blob: Blob; download: boolean }) {
+function TextPreview({ blob, download, list }: { blob: Blob; download: boolean; list: boolean }) {
   const t = useText("attachmentPreview");
   const [result, setResult] = useState<{ text: string; truncated: boolean } | "failed" | null>(null);
   useEffect(() => {
@@ -63,7 +64,7 @@ function TextPreview({ blob, download }: { blob: Blob; download: boolean }) {
   if (result === "failed") return <p role="status">{t("noPreviewTitle")}</p>;
   return (
     <pre data-file-text="">
-      {result.text}
+      {list ? linkedText(result.text, true) : result.text}
       {result.truncated ? `\n\n${download ? t("textTruncated") : t("textTruncatedHere")}` : null}
     </pre>
   );
@@ -104,9 +105,12 @@ function PreviewContent({ item, blob, retry, download }: PreviewProps) {
   ) {
     return <img src={url} alt={item.filename} />;
   }
-  if (kind === "text" && blob) return <TextPreview blob={blob} download={download !== undefined} />;
+  if (kind === "text" && blob)
+    return <TextPreview blob={blob} download={download !== undefined} list={isLinkList(item)} />;
   return <p role="status">{t("noPreviewTitle")}</p>;
 }
+
+export const isLinkList = (item: ReaderFile) => /^text\/uri-list(?:;|$)/i.test(item.mimeType);
 
 /** The same modal for the reader's held bytes and the exact bytes on the draft. */
 export function FilePreview(props: PreviewProps) {

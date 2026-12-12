@@ -422,6 +422,11 @@ export function worldOf(at: WorldState): World {
     connections.push(connection(id, "caldav", `Workshop calendar ${i}`, null));
   }
   const events = [...OWN, ...invitations(at.state), ...addedOf(at.state)].map(event);
+  if (at.state === "reader")
+    Object.assign(
+      events.find((item) => item.id === "ev-poster-review")!,
+      { calendarId: "holidays" },
+    );
   if (at.state === "crowded-day") {
     const day = "20261110";
     events.push(

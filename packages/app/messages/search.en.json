@@ -161,6 +161,7 @@
       "app": "App",
       "lists": "Lists",
       "composer": "Composer",
+      "events": "Events",
       "calendar": "Calendar"
     },
     "undo": "Undo last action",

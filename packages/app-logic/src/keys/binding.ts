@@ -1,6 +1,6 @@
 /** The overlay section a binding is listed in; the union is closed on purpose (`keymap.tsx#BINDING_GROUPS` has the order). */
 export type BindingGroup = "navigate" | "message" | "screener" | "app";
-export type ShortcutPlace = "lists" | "composer" | "calendar";
+export type ShortcutPlace = "lists" | "composer" | "calendar" | "events";
 
 /**
  * Why a binding is resting — the ONE answer the dispatcher can act on. A union of one, deliberately

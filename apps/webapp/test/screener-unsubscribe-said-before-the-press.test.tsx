@@ -253,7 +253,7 @@ describe("a claim through a list's address: Screen out files those letters alone
       const spam = name === "Spam";
       expect(report()).toBe(spam
         ? `Marked spam — only the messages from ${ONE_CLICK} that claim to be PostFinance. No rule was made, so the list's other mail stays where it is`
-        : `${name} — filed. Future mail from ${ONE_CLICK} files there automatically`);
+        : `Mail from ${ONE_CLICK} now goes to ${name} automatically`);
       await tick(COMMIT_MS + 800);
       expect(writes).toEqual([{
         path: "/api/screener/l1",

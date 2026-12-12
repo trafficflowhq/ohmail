@@ -217,7 +217,7 @@ describe("an Undo is offered for exactly as long as it is real", () => {
     });
 
     const t = toasts.at(-1)!;
-    expect(t.message).toContain("Ohbox — filed");
+    expect(t.message).toBe("Mail goes to Ohbox.");
     expect(t.action).toBe("Undo");
     expect(t.duration, "the capsule's life is not derived from the undo window").toBe(UNDO_MS);
 

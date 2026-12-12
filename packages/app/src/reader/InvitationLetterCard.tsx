@@ -1,3 +1,4 @@
+import { linkedText } from "../text/linked-text.js";
 import { createPortal } from "react-dom";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Button, Dot, Menu, MenuItem, RefusalLine, Slot } from "@ohmail/ui/base";
@@ -243,7 +244,7 @@ function LetterCard({ compactTarget, ...props }: LetterCardProps) {
     compactWhen: view.compactWhen,
     compactNote: actions.notice ?? actions.unavailable ?? (waiting ? text("calendarPending") : undefined),
     was: previous ?? undefined,
-    lines: [...(place ? [place] : []), ...(from ? [text("from", { organizer: from })] : [])],
+    lines: [...(place ? [linkedText(place)] : []), ...(from ? [text("from", { organizer: from })] : [])],
     around: conflicts,
     answers: answers(),
     goes: waiting ? (

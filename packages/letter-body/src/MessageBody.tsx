@@ -36,8 +36,8 @@ import {
   type TableRowNode,
 } from "./BodyText";
 import { mailOriginalKey, usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
-import { linkHref, useRenderedLinks } from "./rendered-links";
-import { externalLinksEnabled } from "@ohmail/app-logic/session/open-external";
+import { flushRenderedLinks, linkHref, useRenderedLinks } from "./rendered-links";
+import { externalLinksEnabled, mailtoTargetOf, writeMailto } from "@ohmail/app-logic/session/open-external";
 import "./message-body.css";
 import "./message-body-sheet.css";
 import { bodyCopy, bodyFormatLocale } from "./words";
@@ -2511,14 +2511,18 @@ function appendElement(el: Element, out: InlineNode[], b: RichBudget, nest: numb
      * One gate, the same one the plain-text path trusts: `anchorFor` re-parses the href and
      * answers with a URL it constructed or `null` — and null is the DEFAULT branch: the label
      * stays as text, exactly as the sender wrote it, with no anchor. That covers
-     * `mailto:`/`tel:`/ `cid:` (admitted for the frame, not linked here), relative hrefs, and
-     * hrefs the post-pass removed. The label is the sender's — the property the plain path's
+     * relative hrefs and hrefs the post-pass removed. A mailto becomes a Write button. The label is the sender's — the property the plain path's
      * label≡href construction never had to defend — so the disagreement check rides along: a
      * label naming another host gets the destination's host printed beside it.
      */
     // A marked link asked about in the page holds its address in {@link ASK_ATTR} alone.
-    const gate = anchorFor((el.getAttribute("href") ?? el.getAttribute(ASK_ATTR) ?? "").trim());
+    const raw = (el.getAttribute("href") ?? el.getAttribute(ASK_ATTR) ?? "").trim();
+    const gate = anchorFor(raw);
     const children = inlineOf(el, b, nest);
+    if (mailtoTargetOf(raw)) {
+      if (spend(b)) out.push({ kind: "write", href: raw, children });
+      return;
+    }
     if (gate !== null) uninked(children); // a link draws in the link's colour
     if (gate === null) { out.push(...children); return; }
     const host = hostOfUrl(gate.href);
@@ -3399,7 +3403,8 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
       // stays on screen, struck through, saying so — instead of a live-looking link that
       // does nothing when pressed.
       const href = (node.getAttribute("href") ?? "").trim();
-      if (!SAFE_HREF.test(href)) {
+      const target = linkHref(href) ?? mailtoTargetOf(href);
+      if (!SAFE_HREF.test(href) || !target) {
         node.removeAttribute("href");
         node.setAttribute("data-ohmail-inert", "1");
         return;
@@ -3407,6 +3412,7 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
       // Forced, not defaulted. A link with no target navigates the FRAME, which would
       // replace the message with the destination — and would do it without the sandbox's
       // top-navigation permission, so the app would look like it had eaten itself.
+      node.setAttribute("href", target);
       node.setAttribute("target", "_blank");
       node.setAttribute("rel", "noopener noreferrer nofollow");
       recordLink(href);
@@ -5725,7 +5731,11 @@ export function MessageBody({
                  here, before anything else reads the document. */
               disarm.current?.();
               const copy = askCopy();
-              disarm.current = armAsks(frameRef.current?.contentDocument, (url) => askPage(url, copy), askHref);
+              const frame = frameRef.current;
+              const releaseAsks = armAsks(frame?.contentDocument, (url) => askPage(url, copy), askHref);
+              const releaseWrite = frame && askInPage ? armWrite(frame) : undefined;
+              disarm.current = () => { releaseAsks(); releaseWrite?.(); };
+              flushRenderedLinks();
               setLoadedKey(shownKey);
               measure();
               const doc = frameRef.current?.contentDocument;
@@ -5764,4 +5774,40 @@ export function MessageBody({
       ) : null}
     </div>
   );
+}
+
+/**
+ * WebKit runs no event listener inside the script-free letter. A native disclosure
+ * still responds to mouse, touch and keyboard. Observe only the controls we make
+ * here, from the parent, and reset them for a second press. Native shells already
+ * receive a mailto through their new-window delegate.
+ */
+function armWrite(frame: HTMLIFrameElement): () => void {
+  const doc = frame.contentDocument;
+  const destinations = new Map<Element, string>();
+  const changes = new MutationObserver((records) => {
+    for (const { target } of records) {
+      const control = target as HTMLDetailsElement;
+      const raw = destinations.get(control);
+      if (!control.open || !raw) continue;
+      control.open = false;
+      writeMailto(frame.ownerDocument, raw);
+    }
+  });
+  if (doc) for (const anchor of doc.querySelectorAll("a[href]")) {
+    const raw = mailtoTargetOf(anchor.getAttribute("href") ?? "");
+    if (!raw) continue;
+    const control = doc.createElement("details");
+    const summary = doc.createElement("summary");
+    control.style.display = "inline";
+    summary.style.cssText = "display:inline;cursor:pointer;list-style:none;text-decoration:underline";
+    summary.setAttribute("role", "link");
+    anchor.removeAttribute("href");
+    anchor.replaceWith(control);
+    control.append(summary);
+    summary.append(anchor);
+    destinations.set(control, raw);
+    changes.observe(control, { attributes: true, attributeFilter: ["open"] });
+  }
+  return () => changes.disconnect();
 }

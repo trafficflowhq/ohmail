@@ -4,14 +4,14 @@
  * digest equals this app's live pairing's), and only a place of the sender's direction. Anything else leaves the app
  * where it was. What a refusal counts is a closed word, for the native note.
  */
-import { decodePlace } from "./place";
+import { decodePlace, type ArrivedPlace } from "./place";
 import type { SwitchPayload } from "./payload";
 
 /** What this app holds when an arrival is taken up: a live pairing, by its digest (`sender.ts`). */
 export type ReceiverHolds = { readonly k: "live"; readonly digest: string | null };
 
 export type ArrivalStep =
-  | { readonly act: "go"; readonly to: { readonly to: "event" | "message"; readonly id: string } }
+  | { readonly act: "go"; readonly to: ArrivedPlace }
   | { readonly act: "stay"; readonly why: "last" | "otherAccount" | "malformed" };
 
 /** `from` is the sender's app: this app's sibling. */

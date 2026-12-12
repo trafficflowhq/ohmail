@@ -1,4 +1,4 @@
-import type { UnjudgedWriteCode } from "@ohmail/wire";
+import type { EngineMutation, UnjudgedWriteCode } from "@ohmail/wire";
 
 /** The API's error envelope, as `HttpAdapter.rejectionOf` reads it off a non-2xx body. */
 export interface RefusalEnvelope {
@@ -91,10 +91,46 @@ export const OUTBOX_WITHDRAWN_CODE = "withdrawn";
  */
 export const STAGING_UNREACHABLE_CODE = "staging_unreachable";
 
-/** A write whose target the server no longer has. A coded unsupported route is a separate refusal. */
-export function isMissingOutboxTarget(error: { code: string | null; status: number | null } | undefined | null): boolean {
-  return error?.code === "not_found" || error?.code === "no_such_folder"
-    || (error?.status === 404 && error.code === null);
+/** A missing send route or dependency tells us nothing about delivery, even with a retry hint. */
+export function missingSendAnswer(
+  error: { status: number | null; code: string | null } | undefined,
+  kind: EngineMutation["kind"],
+): boolean {
+  return kind === "mail_send" && (error?.status === 404 || error?.code === "not_found" || error?.code === "no_such_folder");
+}
+
+/** Only retire a change when the missing object is its target. Creates and sends can name missing dependencies. */
+export function isMissingOutboxTarget(
+  error: { code: string | null; message: string } | undefined | null,
+  kind: EngineMutation["kind"],
+): boolean {
+  if (error?.code === "no_such_folder") return kind === "folder_delete" || kind === "folder_rename";
+  // The router also returns not_found. Only the service's target-specific answer proves loss.
+  if (error?.code !== "not_found") return false;
+  switch (kind) {
+    case "move":
+    case "message_delete":
+    case "triage_set":
+    case "mark_seen":
+    case "feed_mark_seen":
+      return error.message === "message not found";
+    case "screener_decide":
+      return error.message === "screener item not found";
+    case "folder_delete":
+    case "folder_rename":
+      return error.message === "folder not found";
+    case "tag_delete":
+    case "tag_rename":
+    case "tag_recolor":
+      return error.message === "tag not found";
+    case "rule_delete":
+    case "rule_update":
+      return error.message === "rule not found";
+    case "draft_discard":
+      return error.message === "draft not found";
+    default:
+      return false;
+  }
 }
 
 /** Count obsolete writes without recording their identifiers, contents, or server text. */

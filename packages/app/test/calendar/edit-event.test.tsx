@@ -2100,12 +2100,13 @@ it.each(["the empty slot", "the time axis", "another event"])(
 );
 
 it.each([
-  ["090000", "100000", "100000", "110000", false],
-  ["090000", "100000", "100000", "110000", true],
-  ["090700", "100700", "100000", "110000", false],
+  ["090000", "100000", "100000", "110000", "move"],
+  ["090000", "100000", "100000", "110000", "copy"],
+  ["090000", "100000", "100000", "110000", "release"],
+  ["090700", "100700", "100000", "110000", "move"],
 ])(
-  "drags a week event from %s to the snapped time, keeping its length",
-  async (start, end, toStart, toEnd, altKey) => {
+  "drags a week event from %s–%s to %s–%s, keeping its length on %s",
+  async (start, end, toStart, toEnd, mode) => {
     const record = meeting({
       start: { kind: "zoned", zone: ZURICH, value: `20261116T${start}` },
       end: { kind: "zoned", zone: ZURICH, value: `20261116T${end}` },
@@ -2122,6 +2123,7 @@ it.each([
     const hit = vi.fn().mockReturnValue(nextDay);
     const originalHit = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: hit });
+    let altKey = mode !== "move";
     const pointer = (target: EventTarget, type: string, x: number, y: number) =>
       fireEvent(
         target,
@@ -2133,6 +2135,12 @@ it.each([
     try {
       pointer(chip, "pointerdown", 100, 540);
       pointer(chip, "pointermove", 220, 600);
+      if (altKey) expect(screen.getByText("Copy event")).toBeTruthy();
+      if (mode === "release") {
+        altKey = false;
+        fireEvent.keyUp(document, { key: "Alt" });
+        expect(screen.queryByText("Copy event")).toBeNull();
+      }
       pointer(chip, "pointerup", 220, 600);
       await act(async () => {});
     } finally {
@@ -2140,7 +2148,20 @@ it.each([
       else Reflect.deleteProperty(document, "elementFromPoint");
     }
     if (altKey) {
-      expect(press).not.toHaveBeenCalled();
+      expect(press.mock.calls).toEqual([
+        [
+          expect.objectContaining({
+            kind: "calendar_event_create",
+            eventId: "new",
+            calendarId: record.calendarId,
+            event: expect.objectContaining({
+              start: { ...record.start, value: `20261117T${toStart}` },
+              end: { ...record.end, value: `20261117T${toEnd}` },
+              invitees: [],
+            }),
+          }),
+        ],
+      ]);
       return;
     }
     expect(press).toHaveBeenCalledWith(

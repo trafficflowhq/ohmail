@@ -1,0 +1,146 @@
+import { useEffect, useRef, type PointerEvent, type RefObject } from "react";
+import type { CalendarEventRecord } from "@ohmail/app-logic/calendar";
+import { useKeyBindings } from "@ohmail/app-logic/keys";
+import { useFrame, useReport } from "../frame/commands.js";
+import { useText } from "../text/index.js";
+import type { CalendarSurfaceProps } from "./CalendarBody.js";
+import { DROP } from "./calendar-drag-target.js";
+import { copyKeys, copyVerb, freeToCopy, type CopyVerb } from "./copy-keys.js";
+import { slotShift, type Slot } from "./event-copy.js";
+import type { CalendarEventFace } from "./faces.js";
+import type { EventActions } from "./use-event-actions.js";
+import { useCopyEvent } from "./use-copy-event.js";
+
+type Selection = { snapshot: CalendarEventRecord; face: CalendarEventFace; series: boolean; cut?: string };
+
+export function useEventClipboard(
+  props: CalendarSurfaceProps,
+  actions: EventActions,
+  view: RefObject<HTMLDivElement | null>,
+  opened?: CalendarEventFace,
+) {
+  const { where, route, port, zone, zones, cursor, keysHere } = props;
+  const { host } = useFrame();
+  const t = useText("calendar");
+  const e = useText("event");
+  const report = useReport();
+  const { source, copy } = useCopyEvent(props);
+  const buffer = useRef<Selection | null>(null);
+  const hover = useRef<Slot | null>(null);
+  useEffect(() => {
+    buffer.current = null;
+  }, [host.engine, port]);
+  useEffect(() => {
+    hover.current = null;
+  }, [where.place, where.anchor, cursor]);
+  const enabled =
+    keysHere &&
+    !route.stage &&
+    route.words.panel !== "new" &&
+    !actions.busy &&
+    !actions.question &&
+    !actions.proposal.draft;
+  const available = (verb: CopyVerb, event: Event, face = opened) => {
+    const root = view.current;
+    if (
+      !enabled ||
+      !root ||
+      !freeToCopy(event, root.ownerDocument) ||
+      root.querySelector(".oh-ecard[data-editing]")
+    )
+      return false;
+    if (verb === "paste") return !!buffer.current;
+    return !!face && !!source(face) && (verb !== "cut" || !!actions.moveVersion(face, true));
+  };
+  const remember = (face: CalendarEventFace, series: boolean, cut?: string) => {
+    const snapshot = source(face, series);
+    if (!snapshot) return report(e("refusal.changed"));
+    buffer.current = { face, series, cut, snapshot };
+    report(t(cut ? "actions.cutReady" : "actions.copied"));
+  };
+  const paste = (slot: Slot, anchor: HTMLElement) => {
+    const item = buffer.current;
+    if (!item) return;
+    const shift = slotShift(item.face, slot, zone, zones);
+    if (!shift) return report(e("refusal.changed"));
+    if (!item.cut) return copy(item.face, shift, item.series, item.snapshot);
+    if (!shift.days && !shift.minutes) return;
+    if (!actions.moveVersion(item.face, true)) return report(e("refusal.readOnly"));
+    buffer.current = null;
+    actions.start(item.face, { kind: "time", ...shift }, anchor, item.cut);
+  };
+  const run = (verb: CopyVerb, event: Event, face = opened) => {
+    if (verb === "paste") {
+      const anchor = event.target instanceof HTMLElement ? event.target : view.current;
+      if (anchor) paste(hover.current ?? { day: where.anchor, minute: cursor ?? undefined }, anchor);
+    } else if (face && verb === "duplicate") {
+      const shift = slotShift(face, "next", zone, zones);
+      if (shift) copy(face, shift);
+    } else if (face) remember(face, false, verb === "cut" ? actions.moveVersion(face, true) : undefined);
+  };
+  useKeyBindings(copyKeys(t, run, available), "view");
+  // Desktop Edit commands may arrive without a keydown.
+  useEffect(() => {
+    const doc = view.current?.ownerDocument;
+    if (!doc) return;
+    const handle = (event: ClipboardEvent) => {
+      const verb = event.type;
+      if (verb !== "copy" && verb !== "cut" && verb !== "paste") return;
+      if (doc.querySelector('[aria-modal="true"]:not(.oh-ecard)') || !available(verb, event)) return;
+      event.preventDefault();
+      run(verb, event);
+    };
+    doc.addEventListener("copy", handle);
+    doc.addEventListener("paste", handle);
+    doc.addEventListener("cut", handle);
+    return () => {
+      doc.removeEventListener("copy", handle);
+      doc.removeEventListener("paste", handle);
+      doc.removeEventListener("cut", handle);
+    };
+  });
+  return {
+    copy,
+    paste,
+    canPaste: () => enabled && !!buffer.current,
+    remember,
+    cut: (face: CalendarEventFace) => {
+      const version = actions.moveVersion(face, true);
+      return version ? () => remember(face, false, version) : undefined;
+    },
+    canCopy: (face: CalendarEventFace) => !!source(face),
+    series: (face: CalendarEventFace) => (source(face, true) ? () => remember(face, true) : undefined),
+    chipKey: (id: string, event: KeyboardEvent) => {
+      const verb = copyVerb(event);
+      if (!verb || verb === "paste") return;
+      const face =
+        props.found.events.find((item) => item.id === id) ??
+        props.beside?.events.find((item) => item.id === id);
+      if (!face || !available(verb, event, face)) return;
+      event.preventDefault();
+      run(verb, event, face);
+    },
+    hover: {
+      onPointerLeave: () => {
+        hover.current = null;
+      },
+      onPointerMoveCapture: (event: PointerEvent<HTMLDivElement>) => {
+        hover.current = pointedSlot(event);
+      },
+    },
+  };
+}
+
+export type EventClipboard = ReturnType<typeof useEventClipboard>;
+
+function pointedSlot(event: PointerEvent<HTMLDivElement>): Slot | null {
+  const cell = (event.target as Element).closest<HTMLElement>(DROP);
+  const day = cell?.dataset.calDropDay;
+  if (!day) return null;
+  if (cell?.dataset.calDropKind !== "time") return { day };
+  const { top, height } = cell.getBoundingClientRect();
+  if (height <= 0) return { day };
+  const step = 15;
+  const minute = ((event.clientY - top) * 1440) / height;
+  return { day, minute: Math.max(0, Math.min(1440 - step, Math.floor(minute / step) * step)) };
+}

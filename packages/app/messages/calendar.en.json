@@ -22,6 +22,15 @@
       "startDay": "Choose a repeat that includes the event’s start date."
     },
     "actions": {
+      "copy": "Copy event",
+      "cut": "Cut event",
+      "paste": "Paste event",
+      "copySeries": "Copy series",
+      "copied": "The event is on the clipboard",
+      "cutReady": "Paste to move this event",
+      "copyCalendar": "The copy goes in {calendar}",
+      "copyCreated": "The copy was saved",
+      "copySavedIn": "The copy is in {calendar}",
       "openLetter": "Open the letter",
       "resizeTimeStart": "Resize start",
       "resizeTimeEnd": "Resize end",
@@ -121,6 +130,7 @@
       "alert": "Alert",
       "anotherAlert": "and another",
       "noAlert": "None",
+      "alertHours": "{hours, plural, one {# hour before} other {# hours before}}",
       "alertMinutes": "{minutes, select, 0 {At the time} 60 {1 hour before} 120 {2 hours before} 1440 {1 day before} 2880 {2 days before} 10080 {1 week before} other {{minutes} minutes before}}",
       "guestOrganizer": "Organizer",
       "guestPending": "Pending",

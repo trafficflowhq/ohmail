@@ -759,3 +759,100 @@ it.each([
     await page.close();
   }
 });
+
+for (const lang of ["en", "de"]) {
+  it.each([1024, 1280])(
+    "fits Week shortcuts and Close without scrolling in " + lang + " at %i",
+    async (width) => {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      try {
+        await openCalRestPage(page, "screen=week&viewport&lang=" + lang);
+        await page.locator(".cw-week").waitFor();
+        await page.keyboard.press("?");
+        const sheet = page.locator(".oh-keyhelp");
+        await sheet.waitFor();
+        const sizes = await sheet.evaluate((el) => ({
+          overflow: el.scrollHeight - el.clientHeight,
+          columns: Array.from(
+            el.querySelectorAll(".oh-keyhelp-grid > div"),
+            (col) => col.lastElementChild?.getBoundingClientRect().bottom,
+          ),
+        }));
+        expect(sizes.overflow, JSON.stringify(sizes.columns)).toBe(0);
+      } finally {
+        await page.close();
+      }
+    },
+  );
+  it("clears the preview in both drag modes in " + lang, async () => {
+    const page = await browser.newPage({ viewport: { width: 1024, height: 900 } });
+    try {
+      await openCalRestPage(page, "screen=week&viewport&lang=" + lang);
+      const chip = page.locator('.oh-ev[data-record="ev-poster-review"]:visible').first();
+      await chip.scrollIntoViewIfNeeded();
+      const source = (await chip.boundingBox())!;
+      const slot = (await page
+        .locator('[data-cal-drop-kind=time][data-cal-drop-day="2026-11-11"]')
+        .first()
+        .boundingBox())!;
+      const y = source.y + source.height / 2;
+      await page.mouse.move(source.x + source.width / 2, y);
+      await page.keyboard.down("Alt");
+      await page.mouse.down();
+      await page.mouse.move(slot.x + slot.width / 2, y + source.height, { steps: 8 });
+      const label = page.locator(".cal-drag-when");
+      await label.waitFor();
+      for (const copying of [true, false]) {
+        if (!copying) await page.keyboard.up("Alt");
+        await browserExpect(label).toContainText(
+          copying ? (lang === "de" ? "Termin kopieren" : "Copy event") : /^\D*11/,
+        );
+        const a = (await label.boundingBox())!;
+        const b = (await page.locator('[data-drag="copy"]').first().boundingBox())!;
+        expect
+          .soft(
+            a.y + a.height <= b.y || b.y + b.height <= a.y || a.x + a.width <= b.x || b.x + b.width <= a.x,
+          )
+          .toBe(true);
+        expect(a.x >= 0 && a.y >= 0 && a.x + a.width <= 1024 && a.y + a.height <= 900).toBe(true);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+  it.each([1024, 390])("keeps the access explanation readable in " + lang + " at %i", async (width) => {
+    const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 900 } });
+    try {
+      await openCalRestPage(
+        page,
+        "screen=day&device=" +
+          (width === 390 ? "phone" : "desktop") +
+          "&viewport&record-times&state=reader&open=ev-poster-review&lang=" +
+          lang,
+      );
+      const reason = page
+        .locator(".oh-ecard-value")
+        .filter({ hasText: lang === "en" ? "viewing access" : "Kalenderanbieter" });
+      await reason.waitFor();
+      expect
+        .soft(
+          await reason.evaluate((el) =>
+            Array.from(el.children).every((child) => child.scrollWidth <= child.clientWidth),
+          ),
+        )
+        .toBe(true);
+      await page.keyboard.press("ControlOrMeta+d");
+      const result = page.locator(".oh-report-said").filter({ hasText: "Mila" });
+      await result.waitFor({ timeout: 3500 });
+      expect(
+        await result.evaluate((el) => {
+          const range = el.ownerDocument.createRange();
+          range.selectNodeContents(el);
+          return range.getBoundingClientRect().height < 30;
+        }),
+      ).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+}

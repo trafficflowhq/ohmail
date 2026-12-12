@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import {
   addDays,
   clockOf,
@@ -25,6 +25,7 @@ import type { CalendarEventFace } from "./faces.js";
 import { useEventActions } from "./use-event-actions.js";
 import { PROPOSAL_DRAFT } from "./use-event-proposals.js";
 import { useEventLetters } from "./use-event-letters.js";
+import { useEventClipboard } from "./use-event-clipboard.js";
 import { useEventDrag } from "./use-event-drag.js";
 import { calendarDragHandler, calendarResizeHandler, canvasClickHandler } from "./canvas-gestures.js";
 
@@ -32,12 +33,14 @@ export function useCalendarCanvas(
   props: CalendarSurfaceProps,
   commands: FrameCommands,
   opened: CalendarEventFace | undefined,
+  view: RefObject<HTMLDivElement | null>,
 ) {
   const { host } = useFrame();
   const locale = useLocale();
   const { route, port, zones, where, found, zone } = props;
   const { settings, plan, agendaPanel, cursor, create, sources } = props;
   const actions = useEventActions(port, zones);
+  const clipboard = useEventClipboard(props, actions, view, opened);
   const { stepDrag, endDrag } = props;
   const { startSlot, preview: slot } = useSlotDraft(
     !actions.proposal.draft && route.open === null && route.words.panel !== "new" ? create : null,
@@ -45,13 +48,8 @@ export function useCalendarCanvas(
     stepDrag,
     endDrag,
   );
-  const {
-    drag,
-    preview: dragged,
-    suppressClick,
-    rangePreview,
-    monthSelection,
-  } = useEventDrag(actions, where.place, zone, zones, where.today, stepDrag, endDrag);
+  const moving = useEventDrag(actions, clipboard, where.place, zone, zones, where.today, stepDrag, endDrag);
+  const { drag, preview: dragged, suppressClick, rangePreview, monthSelection } = moving;
   const canvasClick = canvasClickHandler(
     !actions.proposal.draft && route.open !== null,
     (repeated) => commands.event(null, { repeated }),
@@ -136,7 +134,8 @@ export function useCalendarCanvas(
   };
   return {
     actions,
-    canvasClick,
+    clipboard,
+    handlers: { onClickCapture: canvasClick, ...clipboard.hover },
     setPreview,
     rangePreview,
     go,

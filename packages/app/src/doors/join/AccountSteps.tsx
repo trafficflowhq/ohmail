@@ -111,10 +111,10 @@ export function AccountStep({ door, state, join, progress }: StepProps<"account"
             </span>
             {door.note !== "selfhost" && (
               <div className="way-join-row way-join-legal">
-                <a className="way-join-legal-link" href="/terms">
+                <a className="way-join-legal-link" target="_blank" rel="noopener noreferrer" href="/terms">
                   {join("termsOfService")}
                 </a>
-                <a className="way-join-legal-link" href="/privacy">
+                <a className="way-join-legal-link" target="_blank" rel="noopener noreferrer" href="/privacy">
                   {join("privacyPolicy")}
                 </a>
               </div>

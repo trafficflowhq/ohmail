@@ -229,8 +229,8 @@ function CalendarSurface(props: CalendarSurfaceProps) {
   const insideSheet =
     plan.device === "phone" && route.words.panel === "invitations" && selected !== invitation;
   const opened = insideSheet ? undefined : selected;
-  const canvas = useCalendarCanvas(props, commands, selected);
-  const { actions, input, edge, go } = canvas;
+  const canvas = useCalendarCanvas(props, commands, selected, view);
+  const { actions, input, edge, go, clipboard } = canvas;
   const compact = useCompactInvitation(
     insideSheet ? selected : undefined,
     found.events,
@@ -252,7 +252,7 @@ function CalendarSurface(props: CalendarSurfaceProps) {
       />
       {port.recoveredProposals && <RecoveredProposals port={port} />}
       <CalendarMenus
-        {...{ actions, reply, zones, editNext }}
+        {...{ actions, reply, zones, editNext, clipboard }}
         dragging={canvas.dragging}
         events={found.events}
         beside={beside?.events ?? []}
@@ -262,7 +262,7 @@ function CalendarSurface(props: CalendarSurfaceProps) {
         onDay={(day) => go({ place: "day", sub: day })}
       >
         <div className="cal-body-views">
-          <div ref={view} className="cal-body-view" onClickCapture={canvas.canvasClick}>
+          <div ref={view} className="cal-body-view" {...canvas.handlers}>
             <CurrentView
               key={monthRun ? undefined : todayVisit?.id}
               where={where}

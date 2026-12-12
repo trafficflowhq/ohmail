@@ -14,6 +14,7 @@ import { ServerProfileStore, type SecureKV } from "../src/state/servers";
 import { challengeOf, pairingDigest } from "../src/switch/digest";
 import { isSwitchPath } from "../src/switch/link";
 import { payloadFields, readPayload, type SwitchPayload } from "../src/switch/payload";
+import { encodePlace, isSwitchPlace } from "../src/switch/place";
 import {
   notePairings, placeHolder, switchIntake, takeUpArrival, type HandedSession, type ReceiveDeps,
 } from "../src/switch/receive";
@@ -107,7 +108,7 @@ describe("the sender", () => {
     const launchOnly = launchOnlySwitch(VARIANTS.ohcal);
     const mint = vi.fn(async () => LINK);
     const sender = switchSender(deps({
-      app: "ohcal", native, digest: async () => launchOnly ? null : D, mint: launchOnly ? undefined : mint,
+      app: "ohcal", native, launchOnly, digest: async () => D, mint,
     }));
     expect(await sender.open({ to: "last" })).toBe("opened");
     expect(opened).toEqual([{ v: "1", k: "open", p: "last" }]);
@@ -115,6 +116,17 @@ describe("the sender", () => {
     expect(mint).not.toHaveBeenCalled();
     expect(launchOnlySwitch(VARIANTS.ohmail)).toBe(false);
     expect(launchOnlySwitch(VARIANTS["ohcal-preview"])).toBe(false);
+  });
+
+  it("keeps Write in the release calendar switch without requesting a sign-in", async () => {
+    const { native, opened, asked } = askingDouble({ a: "none", c: C });
+    const place = { to: "compose" as const, draft: { to: [], cc: [], bcc: [], subject: "Meeting", body: "" } };
+    const sender = switchSender(deps({
+      app: "ohcal", native, launchOnly: launchOnlySwitch(VARIANTS.ohcal), digest: async () => D,
+    }));
+    expect(await sender.open(place)).toBe("opened");
+    expect(asked).toEqual([]);
+    expect(opened).toEqual([{ v: "1", k: "open", p: encodePlace(place), d: D }]);
   });
 
   it("opens nothing at a place of the other direction, from behind, twice inside the gap, or without the module", async () => {
@@ -653,4 +665,21 @@ describe("the other app, as the page knows it", () => {
     expect(await door.get()).toBe(true);
     expect(asked).toEqual([["switch.open", { to: { to: "message", id: ID } }], ["switch.store", {}]]);
   });
+});
+
+it("delivers a calendar draft only to the paired mail app and consumes it once", () => {
+  const place = { to: "compose" as const, draft: { to: [], cc: [], bcc: [], subject: "Grüße & plans", body: "First\nSecond" } };
+  expect(isSwitchPlace(place, "ohcal")).toBe(true);
+  expect(isSwitchPlace(place, "ohmail")).toBe(false);
+  expect(isSwitchPlace({ ...place, draft: { ...place.draft, subject: "bad\nline" } }, "ohcal")).toBe(false);
+  const payload = readPayload({ v: "1", k: "open", p: encodePlace(place), d: D })!;
+  expect(stepArrival(payload, { k: "live", digest: C }, "ohcal").act).toBe("stay");
+  const step = stepArrival(payload, { k: "live", digest: D }, "ohcal");
+  expect(step).toEqual({ act: "go", to: place });
+  if (step.act === "go") {
+    const arrivals = placeHolder();
+    arrivals.hold("profile", step.to);
+    expect(arrivals.take("profile")).toEqual(place);
+    expect(arrivals.take("profile")).toBeNull();
+  }
 });
