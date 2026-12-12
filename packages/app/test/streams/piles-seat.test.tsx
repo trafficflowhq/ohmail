@@ -54,7 +54,7 @@ afterEach(() => cleanup());
 
 describe("the three triage piles in the shared mail frame", () => {
   it.each([
-    ["Answer Later", "#/triage/m/reply", "Reply to the kiln"],
+    ["Later", "#/triage/m/reply", "Reply to the kiln"],
     ["Parked", "#/triage/aside/m/park_second", "Save the studio plans"],
     ["Resurface", "#/triage/resurface/m/booked", "Remember the market"],
   ])("opens %s and its own first letter from the sidebar", async (name, hash, subject) => {
@@ -182,7 +182,7 @@ describe("the three triage piles in the shared mail frame", () => {
     await act(async () => {
       editor.commands.setContent("<p>Keep these reply words</p>");
     });
-    fireEvent.click(reader().getByRole("button", { name: /^Back$|^Answer Later$/ }));
+    fireEvent.click(reader().getByRole("button", { name: /^Back$|^Later$/ }));
     await settled();
     expect(address.read()).toBe("#/triage");
     fireEvent.click(start());

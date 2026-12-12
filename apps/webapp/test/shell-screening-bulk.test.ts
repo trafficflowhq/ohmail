@@ -204,6 +204,7 @@ beforeAll(async () => { await shellModule(); }, WARM_BUDGET_MS);
 beforeEach(() => {
   vi.useFakeTimers();
   setViewport(false);
+  window.sessionStorage.clear();
   window.location.hash = "#/ohbox";
   sent = [];
   // The demo adapter IS the transport here, so spying on it counts what would have been a
@@ -557,6 +558,9 @@ describe("a sender's screening, from a list row", () => {
       const row = within(shell).getByRole("option", { name: /Ada: A note from Ada/ });
       expect(row.getAttribute("aria-selected")).toBe("true");
       await key("s");
+      const menu = within(document.body).getByRole("menu", { name: / goes to$/ });
+      expect(within(menu).getByRole("menuitem", { name: /^Screening for / })).toBeTruthy();
+      await act(async () => { menu.dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true, cancelable: true })); });
       expect(within(document.body).getByRole("dialog", { name: sheetName })).toBeTruthy();
     });
   });

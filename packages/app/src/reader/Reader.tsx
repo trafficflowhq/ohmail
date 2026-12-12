@@ -43,7 +43,7 @@ import { Contact } from "./contact/Screening.js";
 import { Letter } from "./Letter.js";
 import { InlineReply, SentReplies, useParts, useSentCopies } from "./parts.js";
 import { useLetterKeys } from "./keys.js";
-import { Squares } from "./Squares.js";
+import { Squares, useSquaresPlace } from "./Squares.js";
 import { useWritingIfMounted } from "../write/above.js";
 import { useOpenMessageDraft } from "../write/open-message-draft.js";
 import { readSubjectDisplay } from "./subject-display.js";
@@ -170,6 +170,7 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
   const shownSubject = pending?.subject ?? threadSubject;
   const displayed = opened ?? pending;
   const threaded = messages.length > 1;
+  const place = useSquaresPlace(phone, narrow, displayed ? threaded : undefined);
   useOpenMessageDraft(route.place === "drafts" ? null : opened, messages);
   const back = phone ? readerBack(from, text("reader")("back"), view.commands) : undefined;
   const letters = messages.map((m) => m.id);
@@ -179,7 +180,6 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
   const readerWindow = useReaderWindow(opened);
   if (!displayed && state === "gone") return <GoneLetter back={back} />;
   if (!displayed) return <Sheet kind="reading" label={text("reader")("pane")} back={back} />;
-  const place = phone ? "top" : narrow ? "heading" : "column";
   const squares = (
     <Squares messages={messages} walk={walk} place={place} column={scroller.current} enterOnGrowth />
   );
@@ -214,7 +214,7 @@ const Conversation = memo(function Conversation(props: ConversationProps) {
             view={view}
             message={displayed}
             separatePeople={room === "fold"}
-            squares={narrow ? squares : undefined}
+            squares={place === "heading" ? squares : undefined}
             subject={eachSubject || phone ? undefined : shownSubject}
           />
         }

@@ -288,11 +288,7 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
     expect(head).toBeTruthy();
     expect(screen.getByText("Quote for the kiln")).toBeTruthy();
     const piles = screen.getByRole("group", { name: "Piles" });
-    expect(
-      within(piles)
-        .getByRole("button", { name: /Answer Later/ })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
+    expect(within(piles).getByRole("button", { name: /Later/ }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(within(piles).getByRole("button", { name: /Parked/ }));
     expect(address.read()).toBe("#/triage/aside");
     expect(screen.getByText("Lease draft")).toBeTruthy();
@@ -308,7 +304,7 @@ describe("News, Receipts and the piles, each registered with the frame", () => {
       within(piles)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Answer Later 1", "Parked 2", "Resurface 0"]);
+    ).toEqual(["Later 1", "Parked 2", "Resurface 0"]);
     expect(within(piles).getByRole("button", { name: "Resurface 0" })).toBeTruthy();
   });
 

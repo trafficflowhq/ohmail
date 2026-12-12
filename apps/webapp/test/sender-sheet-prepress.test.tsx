@@ -55,7 +55,7 @@ describe("the unsubscribe coupling is disclosed BEFORE it runs", () => {
 
   it("screening a waiting sender out opens the disclosure instead of committing", async () => {
     const shell = await openSheet({ bodies: ["one_click"], verdict: "pass" });
-    await press(shell);
+    await press(shell, copy.place.screenOutPlusUnsub);
     expect(dialog().textContent).toContain("Confirming also sends them a one-click unsubscribe request for the waiting mail");
     await tick(COMMIT_MS + 1);
     expect(decisions).toEqual([]);
@@ -130,7 +130,7 @@ describe("the unsubscribe coupling is disclosed BEFORE it runs", () => {
 
   it("the shell hands the sheet each held letter's posture, read from the body the server sent", async () => {
     const shell = await openSheet({ bodies: [null, "one_click"], verdict: "pass" });
-    await press(shell);
+    await press(shell, copy.place.screenOutPlusUnsub);
     expect(dialog().textContent).toContain("Confirming also sends them a one-click unsubscribe request for the waiting mail");
     expect(within(dialog()).getByRole("button", { name: confirmedLabel })).toBeTruthy();
     expect(decisions).toEqual([]);

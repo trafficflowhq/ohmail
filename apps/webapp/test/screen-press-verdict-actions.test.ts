@@ -2,7 +2,7 @@
 import type { EngineMessage, EngineMutation, RuleEntity as RuleDTO } from "@ohmail/wire";
 import { readFileSync } from "node:fs";
 import { screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { MemoryMirrorStore, OhmailEngine, type MutationStatus, type StayVerdict, type SyncChange } from "@ohmail/client-engine";
 import * as readBack from "@ohmail/app-logic/press/press-verdict";
 import { confirmSyncOwner, createSyncGate, registerSyncGate } from "@ohmail/app-logic/session/sync-scheduler";
@@ -12,6 +12,10 @@ import en from "../messages/en.json";
 import { withoutComments } from "../../../scripts/lib/source-scan.mjs";
 import { moveInBatches, verdictAction, verdictKeyOf } from "@ohmail/app-logic/press/press-verdict";
 import { sliceOfDeclaration } from "./source-anchor";
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 /**
  * WHAT A SCREENING PRESS'S READ-BACK SENTENCE MAY OFFER. "Remove that rule" deletes only a subject
@@ -108,7 +112,8 @@ describe("Remove that rule is offered only for the pressed address's own rule", 
       };
       await press(host.getByRole("option", { name: /The open delivery/ }));
       const reader = within(screen.getByRole("region", { name: "Open message" }));
-      await press(reader.getByRole("button", { name: en.screening.action }));
+      await press(reader.getByRole("button", { name: / goes to(?: |$)/ }));
+      await press(screen.getByRole("menuitem", { name: /^Screening for / }));
       const dialog = within(screen.getByRole("dialog", { name: /^Screening/ }));
       await press(dialog.getByRole("switch", { name: en.screening.ruleToggleAria }));
       await press(dialog.getByRole("radio", { name: new RegExp(en.screener.pileReads) }));
@@ -265,7 +270,8 @@ describe("Move them moves every row it counted, fifty at a time", () => {
       };
       await press(host.getByRole("option", { name: /The newest delivery/ }));
       const reading = within(screen.getByRole("region", { name: "Open message" }));
-      await press(reading.getByRole("button", { name: en.screening.action }));
+      await press(reading.getByRole("button", { name: / goes to(?: |$)/ }));
+      await press(screen.getByRole("menuitem", { name: /^Screening for / }));
       const dialogue = within(screen.getByRole("dialog", { name: /^Screening/ }));
       await press(dialogue.getByRole("switch", { name: en.screening.ruleToggleAria }));
       await press(dialogue.getByRole("radio", { name: new RegExp(en.screener.pileReads) }));

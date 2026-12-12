@@ -58,7 +58,7 @@ const consentTransport = {
  * The shell over the real API. `seedRich` opens that formatted draft from Drafts; `reply` opens a
  * letter from Lena in its correspondent's view and answers it inline; else Compose.
  */
-async function world(seedRich?: string, reply = false) {
+async function world(seedRich?: string, reply = false, original = "Shall we meet?") {
   const delivered: OutboundMessage[] = [];
   const factory: OpenSendAdapter = async () => ({
     async send(msg: OutboundMessage) { delivered.push(msg); return { providerMessageId: msg.messageId ?? "<none>" }; },
@@ -91,7 +91,7 @@ async function world(seedRich?: string, reply = false) {
       accountId: s.accountId, mailboxId, threadId, subject: "Plans", fromAddress: "lena@atelier.example",
       date: FIXED_NOW, unread: false, folder: "INBOX",
     })).id;
-    await seedBody(db, { messageId: letter, text: "Shall we meet?" });
+    await seedBody(db, { messageId: letter, text: original });
   }
   const store = new MemoryMirrorStore();
   await store.load();
@@ -228,8 +228,8 @@ afterEach(async () => {
 });
 
 describe("a message whose formatting was removed, through the shell over the real API", () => {
-  it("an inline reply, bold, autosaved, cleared and sent: the plain text goes", async () => {
-    const w = await world(undefined, true);
+  it.each(["", "Shall we meet?"])("an inline reply, bold, autosaved, cleared and sent: the plain text goes", async (original) => {
+    const w = await world(undefined, true, original);
     await waitFor(() => (reader()?.textContent ?? "").includes("Plans"), "the letter on screen", 8000);
     await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true, cancelable: true })); });
     await waitFor(() => replyBody() !== null, "the inline reply", 8000);
@@ -241,7 +241,15 @@ describe("a message whose formatting was removed, through the shell over the rea
     await act(async () => { send.click(); });
     const replyFailed = messages.reply.statusFailed as string;
     await waitFor(() => w.delivered.length > 0 || statusText(reader()).includes(replyFailed), "an outcome", 8000);
-    expect(w.delivered.map((m) => [m.text.split("\n\n")[0], m.html ?? null])).toEqual([["plain reply", null]]);
+    if (original) {
+      expect(w.delivered).toHaveLength(1);
+      const sent = w.delivered[0]!;
+      expect(sent.text).toMatch(/^plain reply\n\nOn [^\n]+ wrote:\n> Shall we meet\?$/);
+      const attribution = sent.text.split("\n")[2];
+      expect(sent.html).toBe(`<p>plain reply</p><p>${attribution}</p><blockquote>${original}</blockquote>`);
+    } else {
+      expect(w.delivered.map((m) => [m.text.split("\n\n")[0], m.html ?? null])).toEqual([["plain reply", null]]);
+    }
     expect((await w.rows()).filter((r) => r.status === "draft")).toEqual([]);
   }, 40_000);
 

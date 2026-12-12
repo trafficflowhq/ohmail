@@ -221,6 +221,11 @@ const row = (id: string): HTMLElement => screen.getByRole("option", { name: new 
 /** The frame's reading column: the region named Open message. */
 const readers = (): HTMLElement[] => screen.queryAllByRole("region", { name: en.reader.pane });
 const reader = (): HTMLElement => screen.getByRole("region", { name: en.reader.pane });
+async function parkOpenLetter(): Promise<void> {
+  await press(within(reader()).getByRole("button", { name: "Later, Park, Resurface" }), "the filing menu");
+  const filing = within(screen.getByRole("menu", { name: "Later" }));
+  await press(filing.getByRole("menuitemradio", { name: "Park" }), "Park the open letter");
+}
 const letterShown = (id: string): boolean =>
   readers().length === 1 && within(reader()).queryByRole("heading", { name: `Subject ${id}` }) !== null;
 /** Today's sheet over the app, in the document at all. */
@@ -256,6 +261,7 @@ const typed = (k: string, init: KeyboardEventInit = {}): Promise<void> => key(k,
 
 beforeEach(() => {
   setup();
+  window.sessionStorage.clear();
   width.w = window.innerWidth;
   width.h = window.innerHeight;
   seen.pairs.length = 0;
@@ -442,8 +448,8 @@ describe("one surface a report", () => {
 
     await visit("#/history");
     /* History opens its first letter in the shared reading column. */
-    await waitFor(() => atHistory() && readers().length === 1 && within(reader()).queryByRole("button", { name: /^Park/ }) !== null, "History, its first letter shown");
-    await press(within(reader()).getByRole("button", { name: /^Park/ }), "Park the open letter");
+    await waitFor(() => atHistory() && readers().length === 1 && within(reader()).queryByRole("button", { name: "Later, Park, Resurface" }) !== null, "History, its first letter shown");
+    await parkOpenLetter();
     await waitFor(() => inTheFramesSlot().includes(en.ohbox.toastAside), "the filing said in the same report slot");
     expect(inTheCapsule(), "no second report surface").not.toContain(en.ohbox.toastAside);
     const filings = s.sent.length;
@@ -864,7 +870,7 @@ describe("the keyboard at the seated Ohbox", () => {
     await press(row(top!), "the first row");
     await waitFor(() => letterShown(top!), "the first letter open");
     try {
-      await press(within(reader()).getByRole("button", { name: "Park" }), "Park on the panel");
+      await parkOpenLetter();
       await waitFor(() => letterShown(next!), "the next row's letter opened");
       expect(window.location.hash, "the address follows").toBe(`#/ohbox/m/${next}`);
       expect(s.sent.filter((m) => m.kind === "triage_set").length, "one filing").toBe(1);
@@ -881,7 +887,7 @@ describe("the keyboard at the seated Ohbox", () => {
 
     pending = holdAnswer();
     try {
-      await press(within(reader()).getByRole("button", { name: "Park" }), "Park on the panel again");
+      await parkOpenLetter();
       await waitFor(() => rows().length === 1 && parks(s).length === 2, "the row is parked again while the server answers");
       await press(screen.getByRole("button", { name: /Undo/ }), "Undo before the refusal");
     } finally {

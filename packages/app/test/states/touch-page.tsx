@@ -289,6 +289,7 @@ const made = fakeHost({
     ? {
         ohbox,
         ...(q.has("compose") ? { write } : {}),
+        action: { ...ohbox, id: "action", rail: { group: "main", icon: "bolt", label: "title" } },
         screener: { ...ohbox, id: "screener", rail: { group: "main", icon: "screener", label: "title" } },
         news: { ...ohbox, id: "news", rail: { group: "main", icon: "news", label: "title" } },
         trash: {
@@ -345,6 +346,7 @@ createRoot(document.getElementById("root")!).render(
         ...monthEn,
         ...settingsEn,
         ...sharedEn,
+        action: { title: "Action" },
         screener: { title: "Screener" },
         news: { title: "News" },
         receipts: { title: "Receipts" },

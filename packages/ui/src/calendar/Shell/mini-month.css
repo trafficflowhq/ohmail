@@ -186,6 +186,16 @@
     --oh-mini-week: var(--s6);
     --oh-mini-pad: 0 0 0 var(--oh-mini-week);
   }
+  /* At larger text sizes the week number leaves less than a full disc for each day. */
+  .oh-mini[data-size="phone"][data-week-numbers] .oh-mini-day {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .oh-mini[data-size="phone"][data-week-numbers] .oh-mini-disc {
+    width: min(100%, var(--oh-mini-disc));
+    height: auto;
+    aspect-ratio: 1;
+  }
   .oh-mini[data-size="phone"] .oh-mini-grid > .oh-wn {
     --oh-wn-size: 10px;
     right: 100%;

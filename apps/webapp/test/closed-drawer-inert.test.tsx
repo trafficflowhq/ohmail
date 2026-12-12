@@ -79,6 +79,7 @@ afterEach(async () => {
   wide = false;
   document.body.innerHTML = "";
   delete (globalThis as Record<string, unknown>).IntersectionObserver;
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -158,12 +159,16 @@ const atWidth = (width: number): void => { Object.defineProperty(window, "innerW
 const sheet = (): HTMLElement | null => document.querySelector<HTMLElement>('[role="dialog"][aria-label="More"]');
 /** Parked: not in the tree, or inert in it. */
 const parked = (): boolean => sheet() === null || sheet()!.closest("[inert]") !== null;
-const more = (): HTMLElement => [...document.querySelectorAll<HTMLElement>("button")].find((b) => b.getAttribute("aria-label") === "More")!;
+const more = (): HTMLElement => document.querySelector<HTMLElement>('nav.oh-dock button[aria-label="More"]')!;
 const standingRail = (): HTMLElement => document.querySelector<HTMLElement>("nav.oh-rail")!;
 
 /** Onto More the keyboard way, then Enter presses it as a browser does (a click). */
 async function pressMore(): Promise<HTMLElement> {
   const toggle = more();
+  const first = stops().find((stop) => stop.closest("nav.oh-dock"));
+  expect(first).toBeTruthy();
+  expect(first).not.toBe(toggle);
+  await act(async () => { first!.focus(); });
   for (let i = 0; i < 40 && document.activeElement !== toggle; i += 1) await tab();
   expect(document.activeElement, "Tab never reached the drawer's toggle").toBe(toggle);
   await key("Enter");
@@ -173,6 +178,7 @@ async function pressMore(): Promise<HTMLElement> {
 }
 
 describe("the navigation drawer at 390px, in the frame", () => {
+  beforeEach(async () => { await import("./_todays-shell.js"); });
   afterEach(() => { atWidth(1024); });
 
   /* The closed sheet is not in the tree; More, which opens it, is a Tab stop named More. */
@@ -215,6 +221,7 @@ describe("the navigation drawer at 390px, in the frame", () => {
 
   it("at a desktop width the standing rail is never inert (control)", async () => {
     wide = true;
+    vi.stubGlobal("innerHeight", 900);
     atWidth(1440);
     await shell();
     expect(standingRail().closest("[inert]") !== null).toBe(false);

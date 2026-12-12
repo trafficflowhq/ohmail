@@ -82,6 +82,15 @@ it("uses the project guest's browser libraries and verifies Chromium starts", ()
   expect(hosted?.split("\n          fi")[0]).toBe("            npx playwright install --with-deps chromium");
 });
 
+it("installs WebKit and verifies it starts before the layout tests", () => {
+  const suite = jobText("suite");
+  const setup = suite.indexOf("playwright install --with-deps webkit");
+  const launch = suite.indexOf("await webkit.launch()");
+  expect(setup).toBeGreaterThan(-1);
+  expect(launch).toBeGreaterThan(setup);
+  expect(suite.indexOf("- name: Test shard")).toBeGreaterThan(launch);
+});
+
 /* The web build's own check: next build exits 0 over a missing export, and the web bundle ships it undefined. */
 const CHECK_SCRIPT = "github/scripts/webapp-build-check.mjs";
 const CHECK = publicPath(CHECK_SCRIPT);

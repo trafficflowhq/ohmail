@@ -31,7 +31,7 @@ import {
   idempotencyKeys,
   kbEntries,
   learningSignals,
-  mailboxCredentials, screenerLearning,
+  mailboxCredentials, screenerLearning, needsActionExclusions, needsActionLetters,
   mailboxProfileMirror,
   mailboxes,
   messageFailures,
@@ -422,6 +422,9 @@ const PREDICATE_COLUMNS: ReadonlySet<string> = new Set([
  * values it may hold was chosen by us and is enumerated in a migration.
  */
 const REFUSED_BY_CONSTRAINT: readonly string[] = [
+  // Both are closed enumerations in the Action migration. The short free text below is still swept.
+  "needs_action_letters.verdict",
+  "needs_action_letters.outcome",
   "sessions.scope",   // CHECK scope in ('full','enrollment')
   // mail 0205: a connection's three growing lists are held to one lower-case word by a CHECK, and an
   // event's kinds of time are a closed set; a zone, an end and an occurrence key stand only beside
@@ -1488,6 +1491,7 @@ const taintedColumnCount = (s: SweepResult): number =>
 
 /** `ZZB1_MESSAGES__SUBJECT_ZZ` — greppable, JSON-safe, and unique per column. */
 const markerFor = (table: string, column: string): string =>
+  table === "needs_action_letters" && column === "deadline" ? "zzdeadline" :
   `ZZB1_${table.toUpperCase()}__${column.toUpperCase()}_ZZ`;
 
 interface SchemaColumn { table: string; column: string; jsonb: boolean }
@@ -1584,7 +1588,8 @@ async function taintSchema(db: Db): Promise<SweepResult> {
     // others the moment a second account exists — and a collision is a REFUSED update, i.e. a
     // column silently left clean in exactly the two-account world the cross-account test runs
     // in. The marker stays a prefix, so every `includes(marker)` check is unaffected.
-    const value = col.jsonb
+    // This ten-character field has no unique index and cannot fit a row suffix.
+    const value = key === "needs_action_letters.deadline" ? `'${marker}'` : col.jsonb
       ? `jsonb_build_object('tainted', '${marker}' || ctid::text)`
       : `'${marker}' || ctid::text`;
     try {
@@ -1663,6 +1668,10 @@ async function seedWorld(db: Db, tag: string): Promise<World> {
     subject: `subject ${tag}`, fromAddress: `sender-${tag}@example.com`, snippet: `snippet ${tag}`,
     folder: "ohmail/News", observedFolder: "INBOX", reconcileStatus: "pending",
   });
+  await db.insert(needsActionLetters).values({
+    accountId, messageId: message.id, domain: tag, verdict: "yes",
+  });
+  await db.insert(needsActionExclusions).values({ accountId, value: tag });
   await seedBody(db, {
     messageId: message.id, text: `body ${tag}`, html: `<p>body ${tag}</p>`,
     headers: { "message-id": `<${tag}@mail.example.com>` },

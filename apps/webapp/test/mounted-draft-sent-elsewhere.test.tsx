@@ -350,14 +350,23 @@ describe("Compose after the letter went from another device", () => {
       .toEqual({ subject: "", note: false, drafts: [] });
   }, 60_000);
 
-  const movedSaid = (): Promise<boolean> =>
-    waitFor(() => toasts().includes(compose.sentElsewhereMovedToDrafts.replace(/\.$/u, "")), "the toast").then(() => true, () => false);
-  /** Compose on A after the close: blank, no note, the typed words in Drafts once, and said. */
-  async function composeAfterClose(toast: boolean): Promise<unknown> {
+  function watchRecoveryNotice() {
+    let recoveredNotice = false;
+    const observeRecovery = () => {
+      recoveredNotice ||= toasts().includes(compose.sentElsewhereMovedToDrafts.replace(/\.$/u, ""));
+    };
+    const statusObserver = new MutationObserver(observeRecovery);
+    statusObserver.observe(shell.el, { subtree: true, childList: true, characterData: true });
+    onTestFinished(() => statusObserver.disconnect());
+    return () => recoveredNotice;
+  }
+  /** After closing, the words live in Drafts once and Compose is blank, without a second notice. */
+  async function composeAfterClose(noticed: () => boolean): Promise<unknown> {
+    await waitFor(() => listed().length === 1, "the separate draft");
     await drain();
     await go("#/compose");
     await waitFor(() => surface() !== null, "the composer");
-    return { subject: field("Subject"), note: text().includes(compose.sentElsewhere!), drafts: listed(), toast };
+    return { subject: field("Subject"), note: text().includes(compose.sentElsewhere!), drafts: listed(), toast: noticed() };
   }
 
   it("open on A when B sends, words typed after the note and closed inside the pause: Compose is blank, Drafts holds them", async () => {
@@ -366,10 +375,10 @@ describe("Compose after the letter went from another device", () => {
     await drain();
     await waitFor(() => text().includes(compose.sentElsewhere!), "the note");
     await setField("Subject", "A new plan for Monday");
+    const noticed = watchRecoveryNotice();
     await go("#/history");
-    const said = await movedSaid();
     await pause(AUTOSAVE_DELAY_MS);
-    expect(await composeAfterClose(said)).toEqual({ subject: "", note: false, drafts: ["A new plan for Monday"], toast: true });
+    expect(await composeAfterClose(noticed)).toEqual({ subject: "", note: false, drafts: ["A new plan for Monday"], toast: false });
   }, 60_000);
 
   it("the close's save held on the wire while the drain bringing B's send lands: Compose is blank, Drafts holds the words", async () => {
@@ -379,12 +388,13 @@ describe("Compose after the letter went from another device", () => {
     let release: () => void = () => {};
     shell.saveGate.wait = new Promise<void>((r) => { release = r; });
     const before = saves().length;
+    const noticed = watchRecoveryNotice();
     await go("#/history");
     await waitFor(() => saves().length > before, "the close's save on the wire");
     await drain();
     shell.saveGate.wait = null;
     await act(async () => { release(); });
-    expect(await composeAfterClose(await movedSaid())).toEqual({ subject: "", note: false, drafts: ["Plans for Friday and Saturday"], toast: true });
+    expect(await composeAfterClose(noticed)).toEqual({ subject: "", note: false, drafts: ["Plans for Friday and Saturday"], toast: false });
   }, 60_000);
 
   it("Send as a new letter, handed off: no toast says the words are in Drafts, and the composer stays bound until it settles", async () => {
@@ -426,13 +436,7 @@ describe("Compose after the letter went from another device", () => {
     await sentOnB(row);
     shell.offline.on = false;
     const seen: string[][] = [];
-    let recoveredNotice = false;
-    const observeRecovery = () => {
-      recoveredNotice ||= toasts().includes(compose.sentElsewhereMovedToDrafts.replace(/\.$/u, ""));
-    };
-    const statusObserver = new MutationObserver(observeRecovery);
-    statusObserver.observe(shell.el, { subtree: true, childList: true, characterData: true });
-    onTestFinished(() => statusObserver.disconnect());
+    const recoveredNotice = watchRecoveryNotice();
     await act(async () => { window.dispatchEvent(new Event("online")); });
     await act(async () => { await shell.engine.flushPending(); });
     seen.push(listed());
@@ -447,8 +451,8 @@ describe("Compose after the letter went from another device", () => {
     const sentRow = [...server.rows.values()].filter((d) => d.status === "sent").map((d) => d.id);
     expect({
       subject: field("Subject"), drafts: listed(), sentRow, sentListed: seen.some((l) => l.includes("Plans for Friday")),
-      toast: recoveredNotice,
-    }).toEqual({ subject: "", drafts: ["Plans for Friday and Saturday"], sentRow: [row.id], sentListed: false, toast: true });
+      toast: recoveredNotice(),
+    }).toEqual({ subject: "", drafts: ["Plans for Friday and Saturday"], sentRow: [row.id], sentListed: false, toast: false });
   }, 60_000);
 
   it("control: an ordinary unfinished letter is still resumed by Compose", async () => {

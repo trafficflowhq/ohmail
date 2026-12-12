@@ -5,7 +5,7 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { MutationRejectedError } from "@ohmail/client-engine";
+import { MutationRejectedError, OUTBOX_ATTENTION_DELAY_MS } from "@ohmail/client-engine";
 import { FixturesAdapter } from "@ohmail/testing/adapter";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import messages from "../messages/en.json";
@@ -93,14 +93,16 @@ async function pressDelete(id: string): Promise<void> {
     await press(within(row!.parentElement!).getByRole("button", { name: messages.drafts.discard }));
     await act(async () => { await vi.advanceTimersByTimeAsync(UNDO_MS); });
   } finally {
+    const now = Date.now();
     vi.useRealTimers();
+    if (offline) vi.spyOn(Date, "now").mockReturnValue(now);
   }
   await settle(10);
 }
 
 async function stripRows(): Promise<HTMLElement[]> {
-  const show = () => screen.queryByRole("button", { name: messages.sync.unsavedShow })
-    ?? screen.queryByRole("menuitem", { name: new RegExp(messages.sync.unsavedShow) });
+  const show = () => screen.queryByRole("button", { name: messages.sync.unsavedReview })
+    ?? screen.queryByRole("menuitem", { name: new RegExp(messages.sync.unsavedReview) });
   if (!screen.queryByRole("dialog")) {
     const more = screen.queryByRole("button", { name: /more notices?/i });
     if (!show() && more) await press(more);
@@ -145,6 +147,8 @@ beforeEach(() => {
     const m = args[0] as EngineMutation;
     sent.push(m);
     if (offline && m.kind === "draft_discard") {
+      // The pending changes notice waits for a long online wait. Leave retries under manual control.
+      vi.setSystemTime(Date.now() + OUTBOX_ATTENTION_DELAY_MS + 1);
       throw new MutationRejectedError("Failed to fetch", { code: "network", retryable: true });
     }
     return real.apply(this, args);

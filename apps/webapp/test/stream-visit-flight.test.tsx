@@ -214,15 +214,16 @@ describe("a far jump ends the tracked run: nothing the visit never displayed is 
     { to: "the end", path: [2400, 4800, 7000, 7300, END], after: { curs: ["r12", "r39"], top: END, marked: [] } },
   ];
   for (const { to, path, after } of drags) {
-    it(`a scrollbar drag to ${to} rests the cursor on a card of the screen it shows, never one off it, and j starts from there`, () => {
+    it.each(["News", "Receipts"] as const)(`%s: a scrollbar drag to ${to} rests the cursor on a card of the screen it shows, never one off it, and j starts from there`, (place) => {
       // The released cursor-only cases use unloaded letters, so a wire write here would read a flight.
-      const visitAt = visit("News", { pending: true, measureText: false });
+      const visitAt = visit(place, { pending: true, measureText: false });
       visitAt.wheel(100);
       visitAt.cursors.length = 0;
       visitAt.leap(...path);
       visitAt.key("j");
       visitAt.rest(10);
-      expect({ curs: visitAt.cursors, top: visitAt.scroller.scrollTop, marked: visitAt.marked() }).toEqual(after);
+      expect({ curs: visitAt.cursors, top: visitAt.scroller.scrollTop, marked: visitAt.marked() })
+        .toEqual(place === "News" && to === "mid-pile" ? { ...after, top: 25 * CARD - (VIEW - CARD) / 2 } : after);
     });
   }
 
@@ -349,17 +350,17 @@ it("a heading press reads the displayed first lines after the dwell", () => {
   expect(observedGlances).toEqual(["r0", "r1", "r2"]);
 });
 
-it("a row press reads the displayed destination and leaves the card above unread", () => {
-  const visitAt = visit();
+it.each(["News", "Receipts"] as const)("%s: a row press reads the displayed destination and leaves the card above the screen unread", (place) => {
+  const visitAt = visit(place);
   fireEvent.click(visitAt.row("r4"));
   visitAt.rest(25);
   expect(observedGlances).toEqual([]);
   visitAt.rest(25);
-  expect(observedGlances).toEqual(["r4", "r5", "r6"]);
+  expect(observedGlances).toEqual(place === "News" ? ["r3", "r4", "r5"] : ["r4", "r5", "r6"]);
 });
 
-it("after a wheel, quick cursor steps read just the final displayed screen", () => {
-  const visitAt = visit();
+it.each(["News", "Receipts"] as const)("%s: after a wheel, quick cursor steps read just the final displayed screen", (place) => {
+  const visitAt = visit(place);
   visitAt.wheel(40);
   visitAt.rest(45);
   expect(observedGlances).toEqual(["r0", "r1", "r2"]);
@@ -370,7 +371,8 @@ it("after a wheel, quick cursor steps read just the final displayed screen", () 
   }
   expect(observedGlances).toEqual([]);
   visitAt.rest(45);
-  expect(observedGlances).toEqual(["r3", "r4", "r5"]);
+  // The centred News screen also shows the already read last card of the first screen.
+  expect(observedGlances).toEqual(place === "News" ? ["r3", "r4"] : ["r3", "r4", "r5"]);
 });
 
 it("a key step onto a snippet earns no live glance until the next wheel lifts it", () => {
@@ -400,7 +402,10 @@ it.each([
   expect(v.address.read()).toBe(`#/${route}/m/r0`);
   const toolbar = screen.getByRole("toolbar", { name: "Actions" });
   await act(async () => {
-    fireEvent.click(within(toolbar).getByRole("button", { name: "Later" }));
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Later, Park, Resurface" }));
+  });
+  await act(async () => {
+    fireEvent.click(within(screen.getByRole("menu", { name: "Later" })).getByRole("menuitemradio", { name: "Later" }));
   });
   // The panel stays where it is and acts on the card the stream has moved to; the address still names r0.
   expect(v.mail.mutations.filter((mutation) => mutation.kind === "triage_set")).toEqual([
@@ -522,7 +527,10 @@ it("entering the earlier expanded card through Collapse retargets Later", async 
   expect(document.activeElement).toBe(collapse);
   await act(async () => {
     const panel = screen.getByRole("toolbar", { name: "Actions" });
-    fireEvent.click(within(panel).getByRole("button", { name: "Later" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Later, Park, Resurface" }));
+  });
+  await act(async () => {
+    fireEvent.click(within(screen.getByRole("menu", { name: "Later" })).getByRole("menuitemradio", { name: "Later" }));
   });
   expect(v.mail.mutations.filter((mutation) => mutation.kind === "triage_set")).toEqual([
     expect.objectContaining({ messageId: "r0", state: "reply_later" }),

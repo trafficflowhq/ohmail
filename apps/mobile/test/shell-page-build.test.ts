@@ -1674,11 +1674,17 @@ describe("the built page in a browser", () => {
     try {
       await browserExpect(page.getByRole("button", { name: "Servers", exact: true })).toBeVisible();
       await browserExpect(page.getByRole("switch", { name: "Use AI for suggestions and drafts" })).toHaveCount(0);
-      const next = await page.evaluate(() => {
-        const { asked } = (window as unknown as { __native: { asked: { kind: string; path?: string }[] } }).__native;
-        return asked.some((ask) => ask.kind === "phone.account" || ask.path?.startsWith("/account/"));
+      const requests = await page.evaluate(() => {
+        const { asked } = (window as unknown as { __native: { asked: { kind: string; method?: string; path?: string }[] } }).__native;
+        return {
+          hosted: asked.some((ask) => ask.kind === "phone.account"),
+          paths: asked.filter((ask) => ask.path?.startsWith("/account/"))
+            .map(({ kind, method, path }) => ({ kind, method, path })),
+        };
       });
-      expect(next).toBe(false);
+      expect(requests.hosted).toBe(false);
+      // The local engine mounts screening. Its Action preference is the only read under this prefix.
+      expect(requests.paths).toEqual([{ kind: "http", method: "GET", path: "/account/screening?needsAction=1" }]);
       const back = page.getByRole("button", { name: "Back to Settings", exact: true });
       await browserExpect(back).toBeVisible({ timeout: 1400 });
       await browserExpect(page.getByRole("heading", { name: "Devices", exact: true })).toBeVisible();

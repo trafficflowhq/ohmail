@@ -157,25 +157,16 @@ function deferredOwner(): { resolve: (v: OwnerOutcome) => void; fn: OwnerResolve
   return { resolve, fn: () => promise };
 }
 
-/**
- * A factory that RECORDS what it was asked to delete, and nothing else.
- *
- * `clearAllMirrors` enumerates where it can and then asks the browser to delete each database.
- * The act under test is the ASK — that signing out reaches for this account's mirror by name —
- * and a recorder proves it exactly, without this workspace taking on an IndexedDB
- * implementation it has no other use for. The wipe's own correctness (that a deleted mirror
- * really is empty afterwards) belongs to the store's package and is asserted there.
- */
+/** Sign-out first opens the mirror to check for queued sends. Record the real deletion after that read. */
 function recordingFactory(deleted: string[]): IDBFactory {
-  return {
-    databases: async () => [],
-    deleteDatabase: (name: string) => {
-      deleted.push(name);
-      const req = { onsuccess: null } as unknown as IDBOpenDBRequest;
-      queueMicrotask(() => (req.onsuccess as unknown as (() => void) | null)?.());
-      return req;
-    },
-  } as unknown as IDBFactory;
+  const factory = new IDBFactory();
+  vi.stubGlobal("IDBKeyRange", IDBKeyRange);
+  const remove = factory.deleteDatabase.bind(factory);
+  factory.deleteDatabase = (name) => {
+    deleted.push(name);
+    return remove(name);
+  };
+  return factory;
 }
 
 beforeEach(async () => {

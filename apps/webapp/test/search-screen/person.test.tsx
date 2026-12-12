@@ -461,7 +461,7 @@ describe.each(["desktop", "phone"] as const)("resting Search on %s", (device) =>
     });
     await settle();
     expect(pages(world.asked).at(-1)).toMatchObject({ q: "", opts: { filters: { folder: remote.folder } } });
-    expect(screen.getByRole("button", { name: "Reports", pressed: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Place: Reports", pressed: true })).toBeTruthy();
     expect(results().map((li) => li.getAttribute("data-hit"))).toEqual([remote.id]);
   });
 
@@ -483,7 +483,7 @@ describe.each(["desktop", "phone"] as const)("resting Search on %s", (device) =>
     expect(pages(world.asked).at(-1)).toMatchObject({
       q: "", opts: { filters: { folder: "Archive", hasAttachments: true } },
     });
-    await press("Archive");
+    await press("Place: Archive");
     await settle();
     expect(pages(world.asked).at(-1)).toMatchObject({ q: "", opts: { filters: { hasAttachments: true } } });
     expect(screen.getByRole("button", { name: "Has attachment", pressed: true })).not.toBeNull();

@@ -139,6 +139,12 @@ const PINS: Record<string, { kind: Kind; with?: string; why: string }> = {
       kind: "epoch-on-the-container", with: "PersistedFolderCursor",
       why: "reached only as `FolderCursor.known`, and that cursor carries the epoch",
     },
+  "adapters/imap.ts TrialHistoryFolder.uidNext":
+    { kind: "epoch-beside-it", with: "epoch", why: "the next identifier for this generation of the folder index" },
+  "adapters/imap.ts TrialHistoryFolder.uids":
+    { kind: "epoch-beside-it", with: "epoch", why: "the folder index is rebuilt when its epoch changes" },
+  "adapters/imap.ts TrialHistoryLetter.uid":
+    { kind: "within-one-call", why: "ranked for one scan and used only after matching the folder index to the live epoch" },
   "adapters/imap.ts FolderStatusAnswer.uidNext":
     { kind: "epoch-beside-it", with: "uidValidity", why: "one STATUS reading: the counter and the epoch it is under" },
   "adapters/imap-types.ts MessageSite.uid":

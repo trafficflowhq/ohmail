@@ -828,3 +828,66 @@ it("cancels a held sync reply after local sign-out before scheduler teardown", a
     vi.useRealTimers();
   }
 });
+
+describe("overlapping mailbox reads", () => {
+  beforeEach(async () => {
+    const { bindApiOwner } = await import("../app/api-client.js");
+    setOwnerCookie(A);
+    bindApiOwner(A);
+  });
+
+  it.each(["/consent", "/mailboxes/box/profile-import", "/screener?limit=20"])(
+    "shares only the pending answer for %s", async (path) => {
+      const { api } = await import("../app/api-client.js");
+      const pair = await Promise.all([api(path), api(path)]);
+      expect(pair).toEqual([{ ok: true }, { ok: true }]);
+      expect(pair[0]).not.toBe(pair[1]);
+      expect(asked).toHaveLength(1);
+      await api(path);
+      expect(asked).toHaveLength(2);
+    },
+  );
+
+  it.each(["/calendar/settings", "/screener", "/screener/unscreened?pile=news"])(
+    "gives each engine reader its own response body for %s", async (path) => {
+      const { sessionFetch } = await import("@ohmail/app-logic/session/session-truth");
+      const read = (query = "", signal?: AbortSignal) => sessionFetch("/api" + path + query, { signal }, A);
+      const first = await Promise.all([read(), read(), read("?after=next"), read("", new AbortController().signal)]);
+      expect(await Promise.all(first.map((r) => r.json()))).toEqual(Array(4).fill({ ok: true }));
+      expect(asked).toHaveLength(3);
+    },
+  );
+
+  it("does not join reads across a sender decision, a move, sync or a new account binding", async () => {
+    const { sessionFetch } = await import("@ohmail/app-logic/session/session-truth");
+    const { api, bindApiOwner } = await import("../app/api-client.js");
+    const path = "/api/screener/unscreened";
+    const releases: (() => void)[] = [];
+    const send = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      const response = await send(url, init);
+      if (url === path) await new Promise<void>((done) => { releases.push(done); });
+      return response;
+    };
+    const pending: Promise<Response>[] = [];
+    const read = async (count: number) => {
+      pending.push(sessionFetch(path, {}, A));
+      await vi.waitFor(() => expect(asked.filter((url) => url === path)).toHaveLength(count));
+      releases[count - 2]?.();
+    };
+    try {
+      await read(1);
+      await api("/screener", { method: "POST" });
+      await read(2);
+      await sessionFetch("/api/messages/move", { method: "POST" }, A);
+      await read(3);
+      await sessionFetch("/api/sync", {}, A);
+      await read(4);
+      bindApiOwner(A);
+      await read(5);
+    } finally {
+      for (const release of releases) release();
+      await Promise.all(pending);
+    }
+  });
+});

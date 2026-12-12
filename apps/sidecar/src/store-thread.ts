@@ -265,6 +265,8 @@ export async function serveStoreThread(): Promise<void> {
       }
       port.postMessage({ id, value, synced, heapBytes: heapBytes() } satisfies Reply, transfer);
     } catch (err) {
+      // The waiting caller receives the failure on the same port. Throwing here would
+      // strand its request and take down the worker even for recoverable errors.
       const code = (err as NodeJS.ErrnoException | null)?.code;
       const failure: Failure = {
         message: err instanceof Error ? err.message : String(err),

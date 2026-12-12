@@ -4629,7 +4629,7 @@
     "goesToPlace": "{sender} landet in {place}",
     "screeningFor": "{sender} einordnen",
     "placeKeys": "Absender einordnen",
-    "moveSenderTo": "Absender nach {place} verschieben",
+    "moveSenderTo": "Absender verschieben – {place}",
     "choosePlace": "Ort wählen",
     "toastCheckingOlder": "{count} nach {place} verschoben. Prüfe ältere Mails.",
     "toastMovePending": "{count} nach {place} verschoben, {pending} offen.",

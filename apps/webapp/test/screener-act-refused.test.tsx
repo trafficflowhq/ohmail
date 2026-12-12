@@ -97,24 +97,25 @@ function action() {
 }
 
 describe("a refused act on the Screener row", () => {
+  // The original case names Accept. This sender’s filing action is Spam.
   it("says ohmail tried and could not, and names the row's own Accept", async () => {
     await mount();
     await open(REFUSED);
     const name = action();
-    expect(reading().getByText(`ohmail tried to file this sender for you and could not. ${name} files it now.`)).toBeTruthy();
+    expect(reading().getByText(`This sender is still waiting. Choose ${name} to file their mail.`)).toBeTruthy();
   });
 
   it("CONTROL: a suggestion the act never tried says nothing of the kind", async () => {
     await mount();
     await open(PLAIN);
     expect(action()).toBe("Spam");
-    expect(reading().queryByText(/^ohmail tried to file this sender/)).toBeNull();
+    expect(reading().queryByText(/^This sender is still waiting/)).toBeNull();
   });
 
   it("says it in German with the German button's name", async () => {
     await mount("de");
     await open(REFUSED);
     const name = action();
-    expect(reading().getByText(`ohmail wollte diesen Absender für dich ablegen und konnte es nicht. ${name} legt ihn jetzt ab.`)).toBeTruthy();
+    expect(reading().getByText(`Dieser Absender wartet noch. Wähle ${name}, um die Mails einzusortieren.`)).toBeTruthy();
   });
 });

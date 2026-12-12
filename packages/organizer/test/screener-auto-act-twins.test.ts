@@ -39,7 +39,11 @@ describe("the auto-act beside a rule written after its page was read", () => {
 
   /** One held letter of WHO, advised to `destination` (Spam unless said); confirmed by its provider unless said. */
   async function world(
-    o: { destination?: string; authVerdict?: string; senderReason?: string } = {},
+    o: {
+      destination?: string;
+      authVerdict?: string;
+      reason?: "campaign" | "campaign_appeal" | "impersonation";
+    } = {},
   ): Promise<{ accountId: string; messageId: string }> {
     const destination = o.destination ?? SPAM;
     const accountId = randomUUID();
@@ -94,7 +98,7 @@ describe("the auto-act beside a rule written after its page was read", () => {
       rationale: "",
       spam: destination === SPAM,
       status: SCREENER_SUGGESTION_STATUS,
-      senderReason: o.senderReason ?? (o.authVerdict === "unavailable" ? "impersonation" : "none"),
+      senderReason: o.authVerdict === "unavailable" ? (o.reason ?? "campaign") : "none",
     });
     return { accountId, messageId: m!.id };
   }
@@ -146,7 +150,7 @@ describe("the auto-act beside a rule written after its page was read", () => {
   });
 
   it("files corroborated bulk appeal advice on the one held letter without teaching a rule", async () => {
-    const w = await world({ authVerdict: "unavailable", senderReason: "campaign_appeal" });
+    const w = await world({ authVerdict: "unavailable", reason: "campaign_appeal" });
     expect(await screenerAutoActPass(db, { accountId: w.accountId, consent: GIVEN })).toMatchObject({
       unconfirmedDenies: 1,
       failed: 0,
@@ -167,6 +171,19 @@ describe("the auto-act beside a rule written after its page was read", () => {
       ["manual", SCREENED],
     ]);
     expect(r).toMatchObject({ ran: true, filed: 0, kept: 1, failed: 0, unconfirmedDenies: 0 });
+  });
+
+  it("legacy impersonation advice alone keeps the unconfirmed letter for review", async () => {
+    const w = await world({ destination: SPAM, authVerdict: "unavailable", reason: "impersonation" });
+    expect(await screenerAutoActPass(db, { accountId: w.accountId, consent: GIVEN })).toMatchObject({
+      filed: 0,
+      kept: 1,
+      unconfirmedDenies: 0,
+      failed: 0,
+    });
+    const [fs] = await db.select().from(folderState).where(eq(folderState.messageId, w.messageId));
+    expect(fs!.desiredFolder).toBe(SCREENER);
+    expect(await rulesFor(w.accountId)).toEqual([]);
   });
 
   it("the positive control: with no rule written the unconfirmed letter is filed and no rule is written", async () => {

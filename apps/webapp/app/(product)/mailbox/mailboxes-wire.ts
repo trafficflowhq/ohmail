@@ -101,6 +101,7 @@ export function webMailboxesWire(): MailboxesWire {
     allowance: () => answered(allowance),
     resync: (id) => byId(id, async (): Promise<ResyncReceipt> => {
       const receipt = await mailboxApi.resync(id);
+      if (receipt?.readOnlyCheck !== true && typeof receipt?.requestedAt !== "string") return null;
       return {
         ...(receipt?.readOnlyCheck === true ? { readOnlyCheck: true } : {}),
         ...(typeof receipt?.requestedAt === "string" ? { requestedAt: receipt.requestedAt } : {}),

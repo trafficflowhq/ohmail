@@ -68,6 +68,7 @@ import {
   recoverClosedComposeRow,
   composeSessionId,
   EMPTY_COMPOSE,
+  hasLocalDeletedDraftEdits,
   markComposeRowHolds,
   missingComposeFiles,
   onComposeStorageChanged,
@@ -1081,6 +1082,7 @@ export function useShellCompose({
       } else if (
         !onComposeView &&
         !readComposeRow(scope) &&
+        !hasLocalDeletedDraftEdits(scope) &&
         !saved.forwardOf &&
         !saved.forwardSources &&
         !(saved.recipientsTyped && hasUnfinishedRecipient(saved)) &&
@@ -4156,7 +4158,15 @@ export function useShellCompose({
           d.inReplyToMessageId === messageId &&
           d.status !== "draft" &&
           (!engine.confirmedReplyDraft?.(d) || sendRecordNames(messageId, d.id, null, scope)),
-      )?.id ?? null,
+      )?.id ??
+      // A missing response can leave the mirror behind the local hold. Only a recorded
+      // unverified press on this very row can make a plain draft answerable.
+      drafts.find(
+        (d) =>
+          d.inReplyToMessageId === messageId &&
+          sendRecordsNaming(messageId, d.id, null, scope).some((record) => record.unverified),
+      )?.id ??
+      null,
   );
   const replyParentOf = useStableCallback((draft: EngineDraft): EngineMessage | null => {
     const parent = draft.inReplyToMessageId;
@@ -4614,10 +4624,20 @@ export function useShellCompose({
   });
   // A delayed answer can settle only the keys held when the person pressed the action.
   const captureDraftSendRelease = useStableCallback((draftId: string, session: string | null) => {
-    const records = sendRecordsNaming(COMPOSE_SEND_KEY, draftId, session, scope);
+    const parent = engine.confirmedDraft(draftId)?.inReplyToMessageId;
+    const lanes = parent ? [COMPOSE_SEND_KEY, parent] : [COMPOSE_SEND_KEY];
+    const records = lanes.flatMap((lane) =>
+      sendRecordsNaming(lane, draftId, lane === COMPOSE_SEND_KEY ? session : null, scope).map((record) => ({
+        ...record,
+        lane,
+      })),
+    );
     return () => {
       const owed = sendLockOwed(engine);
-      for (const { key, fp } of records) releaseSendLock(COMPOSE_SEND_KEY, fp, owed, scope, key);
+      for (const { key, fp, lane } of records) {
+        const released = releaseSendLock(lane, fp, owed, scope, key);
+        if (released && lane === parent) mailSend.answeredReply(lane, key);
+      }
     };
   });
   const answeringDrafts = useRef(new WeakMap<OhmailEngine, Set<string>>());
@@ -5827,6 +5847,8 @@ export function useShellCompose({
     sendAsking,
     editAsking,
     discardAsking,
+    // Editing a failed reply removes its card without changing the send phase. Wake its reader too.
+    outgoing,
     outgoingOf,
     compose,
     composeEpochNow: autosave.editorEpochNow,

@@ -138,7 +138,7 @@ async function render(
     return { el: frame.getByRole("region", { name: messages.frame.landmark.reading }), writes, person };
   }
   const reader = within(frame.getByRole("region", { name: messages.frame.landmark.reading }));
-  await clickMounted(reader.getByRole("button", { name: (name) => name.startsWith(contactName) }));
+  await clickMounted(reader.getByRole("button", { name: contactName }));
   const page = within(document.body);
   return {
     el: page.getByRole("dialog", { name: messages.screening.aria.replace("{sender}", person) }),

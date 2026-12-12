@@ -229,7 +229,9 @@ describe("screenerMode — what the Screener may do on this install", () => {
     await blocked(facts, copy.readerBarNoneTitle, { nobody: true });
   });
 
-  it("a reader whose holder ACCEPTS DECISIONS is pending, not blocked", async () => {
+  it("a reader whose holder ACCEPTS DECISIONS is pending, not blocked", async ({ onTestFinished }) => {
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    vi.stubGlobal("innerWidth", 1440);
     const facts = [reader({ organizerAcceptsRequests: true })];
     expect(screenerMode(facts)).toEqual({ mode: "pending", name: holder, reason: null, oauthOnly: false });
     await withRoster(facts, async (shell, writes) => {

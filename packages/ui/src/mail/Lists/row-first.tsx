@@ -24,7 +24,11 @@ function fitFirstLine(line: HTMLElement) {
   if (!clipped()) return;
 
   if (words > room) line.dataset.foldAddress = "";
-  if (clipped()) line.dataset.foldTag = "";
+  if (clipped()) {
+    line.dataset.foldTag = "";
+    // Once the tag has left, its room belongs to the address again.
+    delete line.dataset.foldAddress;
+  }
 }
 
 function useFirstLineFit(enabled: boolean) {

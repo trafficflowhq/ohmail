@@ -12,7 +12,7 @@
  * arms beside the journeys.
  */
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -48,7 +48,12 @@ let pending: SyncChange[] = [];
 /* The account the shell is mounted for, named before it mounts: its views read the choice kept beside it. */
 const SHELL_OWNER = "acc-after-verb";
 
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
+
 beforeEach(() => {
+  window.sessionStorage.clear();
   window.location.hash = "";
   window.localStorage.clear();
   setStorageOwner(SHELL_OWNER);
@@ -102,7 +107,7 @@ const msg = (s: Spec): EngineMessage => ({
   id: s.id, accountId: "a1", mailboxId: "mb1", threadId: s.thread ?? `t-${s.id}`, folder: s.folder ?? "INBOX",
   subject: `Subject ${s.thread ?? s.id}`, from: { address: s.from ?? address(s.id), name: `Person ${s.id}` },
   to: [], cc: [], date: s.date ?? "2026-09-03T09:00:00.000Z", unread: s.unread ?? false,
-  labels: [],
+  snippet: "Letter preview", labels: [],
   updatedAt: s.date ?? "2026-09-03T09:00:00.000Z",
 } as unknown as EngineMessage);
 
@@ -458,7 +463,7 @@ describe("the keyboard ring stays on the row the verbs act on", () => {
 
   /* A layer opened from a control in the list's column gives the keyboard back to that control when it closes. */
   const named = (role: string, name: string): HTMLElement => {
-    const all = [...document.querySelectorAll<HTMLElement>(role === "button" ? "button" : `[role=${role}]`)];
+    const all = [...document.querySelectorAll<HTMLElement>(role === "button" ? (name === "More" ? ".ob-foot button" : "button") : `[role=${role}]`)];
     const el = all.find((e) => (e.getAttribute("aria-label") ?? e.textContent ?? "").trim().startsWith(name));
     if (!el) throw new Error(`no ${role} named ${name}`);
     return el;

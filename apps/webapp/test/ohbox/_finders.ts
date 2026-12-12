@@ -49,14 +49,6 @@ export const pickedCount = (root: ParentNode): string | null => {
   return said ? (/^(\d+) selected/.exec(said)?.[1] ?? null) : null;
 };
 
-/** The unread count the list's head states (Mark all read names it); null where the head states none. */
-export const headCount = (root: ParentNode): string | null => {
-  const said = [...root.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? "")
-    .find((l) => /^Mark (all \d+ unread messages|the 1 unread message) read$/.test(l));
-  if (!said) return null;
-  return /^Mark the 1 /.test(said) ? "1" : (/all (\d+) unread/.exec(said)?.[1] ?? null);
-};
-
 /** The reading column: the frame's reading section, with a letter in it or none; null where one column shows the list. */
 export const readingColumn = (root: ParentNode): HTMLElement | null => root.querySelector<HTMLElement>(READING);
 

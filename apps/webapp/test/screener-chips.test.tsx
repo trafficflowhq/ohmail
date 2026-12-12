@@ -95,7 +95,7 @@ async function mount(only?: string[]) {
 
 const filterName = "Show only senders suggested for one pile";
 const rows = () => within(screen.getByRole("listbox", { name: "Screener" })).getAllByRole("option");
-const apply = () => screen.getByRole("button", { name: "Apply 6" });
+const apply = (count: number) => screen.getByRole("button", { name: `Apply ${count}` });
 
 const tools = () => within(screen.getByRole("group", { name: "Act on all waiting senders" }));
 
@@ -122,7 +122,7 @@ describe("the Screener's filter chips", () => {
     expect(applyable).toBe(state.suggestedCount);
     expect(applyable + 3).toBe(state.waitingCount);
     expect(state.suggestedDests).toEqual(["ohbox", "reads", "receipts", "screened", "spam"]);
-    expect(apply()).toBeTruthy();
+    expect(apply(6)).toBeTruthy();
   });
 
   it("a chip narrows the list and decides nothing", async () => {
@@ -134,9 +134,10 @@ describe("the Screener's filter chips", () => {
     expect(latest().waitingCount).toBe(9);
     expect(latest().waiting.filter((w) => latest().isExiting(w.id))).toHaveLength(0);
     expect(mutations).not.toHaveBeenCalled();
-    expect(apply()).toBeTruthy();
+    expect(apply(2)).toBeTruthy();
 
     filter("News 2", "All 9");
+    expect(apply(6)).toBeTruthy();
     expect(rows()).toHaveLength(9);
     expect(mutations).not.toHaveBeenCalled();
   });

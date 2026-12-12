@@ -51,9 +51,9 @@ import {
  * ## THE HARNESS
  *
  * A `/sync` world that serves changes after the client's cursor and applies `POST
- * /messages/:id/move` the way the service does. `refuseMove` flips the move to a 404 — the live
- * shape of it being a message this mirror still believes is in Quarantine while the server has
- * already moved it on. `refuseMoveOf` refuses one id, for the partial case; `holdMove` leaves the
+ * /messages/:id/move` the way the service does. Refuse a move while the message still exists.
+ * A missing target retires the press silently, so it cannot exercise the refusal notice.
+ * `refuseMoveOf` refuses one id, for the partial case; `holdMove` leaves the
  * request in flight for ever, which is the only way to observe a press CLEARING a note before the
  * wire has answered. The controls are driven through the previews' own confirm strips ("Not spam…"
  * → "→ Ohbox"), never by calling state directly: the whole defect was in what the surface said, so
@@ -85,7 +85,7 @@ class World {
   msgs = new Map<string, Msg>();
   log: Change[] = [];
   posts: string[] = [];
-  /** 404 every move — the live "that mail is not where you think it is" refusal. */
+  /** Refuse every move without removing the message. */
   refuseMove = false;
   /** …or just one of them, which is the partial release. */
   refuseMoveOf: string | null = null;
@@ -155,8 +155,8 @@ class World {
       }), { status: 202, headers: { "content-type": "application/json" } });
     }
     if (this.refuseMove || this.refuseMoveOf === id) {
-      return new Response(JSON.stringify({ error: { code: "not_found", message: "message not found" } }),
-        { status: 404, headers: { "content-type": "application/json" } });
+      return new Response(JSON.stringify({ error: { code: "validation_failed", message: "move refused" } }),
+        { status: 400, headers: { "content-type": "application/json" } });
     }
     const m = this.msgs.get(id);
     if (!m) {

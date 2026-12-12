@@ -439,6 +439,11 @@
     }
   }
 
+  /* Leave room for both the place and the sender when text is enlarged. */
+  .oh-row-first:has(> .oh-where) {
+    column-gap: var(--s1);
+  }
+
   .oh-row .oh-where {
     color: var(--oh-row-second);
   }
@@ -996,12 +1001,22 @@
     :is(.oh-row-who, .oh-row-labels) {
     flex-shrink: 0;
   }
+  :root[data-touch="0"] .oh-row[data-own]:has(> .oh-row-first[data-fold-verb]) {
+    height: auto;
+    min-height: var(--row);
+
+    > .oh-row-first {
+      flex-wrap: wrap;
+      gap: 0 var(--s1);
+    }
+  }
+
   :root[data-touch="0"] .oh-row-slot:has(.oh-row-first[data-fold-verb]) .oh-row-verb[data-own] {
     width: min-content;
     height: fit-content;
     min-height: var(--h-s);
     margin-left: var(--s2);
-    padding-block: var(--s1);
+    padding: var(--s1) var(--s2);
     white-space: normal;
   }
 

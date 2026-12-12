@@ -452,6 +452,11 @@
     max-width: calc(100% - var(--oh-messagehead-beside-shield));
   }
 
+  :root[data-device="phone"]
+    .oh-messagehead:not([data-preview], [data-stream-window] *):has(> .oh-messagehead-to[data-folded]) {
+    column-gap: var(--s2);
+  }
+
   /* The stamp shares the name's row. The address can use the whole line beside the avatar below it. */
   :root[data-device="phone"] .oh-messagehead:not([data-preview], [data-stream-window] *) {
     > .oh-messagehead-sender {

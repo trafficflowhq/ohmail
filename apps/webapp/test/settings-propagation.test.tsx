@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { queryByRole } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -64,6 +65,7 @@ const pageOf = (creates: unknown[], deletes: unknown[], cursor: string): Respons
 const foldersToggle = (el: HTMLElement): string | undefined =>
   queryByRole(el, "button", { name: "Folders" })?.textContent?.trim();
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   installShellEnv();
   window.localStorage.clear();

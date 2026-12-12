@@ -4,7 +4,8 @@ import {
   click as clickRow, columnHidden, frame, setViewport, heldAtSave, host as seatHost, idsInGroup, key as press, marked, mountSeated,
   openInAddress, rowEl, seatDown, seatEnv, serverSays, wait as pass, type SeatedRow,
 } from "../_ohbox-2-seated.js";
-import { headCount, pickedCount, readSlotSays } from "./_finders.js";
+import { headCount } from "./_list-actions.js";
+import { pickedCount, readSlotSays } from "./_finders.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -108,6 +109,8 @@ let seated = true;
 /** The first two describes: the new shell's door over a served page. */
 function seatedEnv(): void {
   seatEnv();
+  // Each case starts in a fresh tab. Selections persist across views within the same tab.
+  window.sessionStorage.clear();
   seated = true;
   layout = stubThreadLayout({ columnHidden });
   host = null;

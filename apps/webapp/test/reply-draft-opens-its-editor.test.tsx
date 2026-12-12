@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import type { EngineDraft, EngineMutation } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SyncChange } from "@ohmail/client-engine";
@@ -26,6 +27,7 @@ const OWNER = "acc-reply-draft";
  * Mutation: the transition's pending reply not honoured → red on the missing editor.
  */
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   try { window.localStorage.clear(); } catch { /* storage blocked */ }
   setStorageOwner(OWNER);

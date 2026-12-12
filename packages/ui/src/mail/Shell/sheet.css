@@ -100,7 +100,7 @@
     margin-inline: var(--oh-sheet-side);
   }
 
-  .oh-sheet[data-gutter] > .oh-sheet-body {
+  .oh-sheet[data-gutter]:where(:has(> .oh-sheet-body > .oh-sheet-gutter:not(:empty))) > .oh-sheet-body {
     grid-template-columns: var(--sq-gutter) minmax(0, 1fr);
   }
 
@@ -332,6 +332,18 @@
     > .oh-sheet-body
     > .oh-sheet-scroll {
     --oh-news-shadow-room: var(--oh-sheet-edge);
+
+    /* Reserve only the space the scrollbar has not already taken from the paper. */
+    padding-inline-end: var(--oh-sheet-edge-end);
+  }
+
+  /* Keep the Mono mark centred between both rings in the narrower two-column frame too. */
+  :root[data-face="mono"][data-device="fold"]
+    .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window="news"])
+    > .oh-sheet-body
+    > .oh-sheet-scroll {
+    --sq-gutter: 42px;
+    --oh-news-pad-start: calc(var(--sq-gutter) + var(--oh-news-shadow-room) + var(--ringw));
   }
 
   @keyframes oh-sheet-pull {
@@ -500,7 +512,7 @@
     [data-reader-actions]
     > .oh-sheet[data-flush-foot]
     > .oh-sheet-foot {
-    margin-inline-start: 0;
+    margin-inline: var(--s2);
   }
 
   /* The foot keeps its room at the screen's edge; the way back keeps the column's corner. */
@@ -636,7 +648,7 @@
     display: none;
   }
 
-  .oh-sheet[data-gutter] > .oh-sheet-dock {
+  .oh-sheet[data-gutter]:where(:has(> .oh-sheet-body > .oh-sheet-gutter:not(:empty))) > .oh-sheet-dock {
     margin-inline-start: var(--oh-sheet-dock-lead);
   }
 

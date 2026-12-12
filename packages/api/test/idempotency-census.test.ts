@@ -144,14 +144,18 @@ describe("the idempotency census over everything that spends", () => {
     }))).toEqual([{ replay: "state", cost: "work", keyed: false }]);
     // 89 -> 91 with Gmail's "Sign in with Google", the Microsoft door's pair: the start `ephemeral`
     // (a replay mints a fresh ceremony), the complete `guarded` (a spent state completes nothing).
-    expect(otherSpenders(spenders)).toHaveLength(91);
+    // The keyed approval write and its read have left all four tables.
+    for (const table of [apiRoutes, localRoutes, selfHostRoutes, desktopHostRoutes]) {
+      expect(table.filter((route) => /^\/approvals(?:\/|$)/.test(route.pattern))).toEqual([]);
+    }
+    expect(otherSpenders(spenders)).toHaveLength(90);
     // 19 -> 25 with the six creates that mint a durable row per call and now claim their key:
     // snippets, kb, notify-rules, the two notes and workflows.
     // 25 -> 26 with the tag create, which claims its key: a retry whose answer was lost met the
     // name rule over the tag it had made.
     // 26 -> 27 with a draft from the person's own words, keyed like Draft reply.
-    expect(keyedByMiddleware).toHaveLength(27);
-    expect(otherSpenders(declared)).toHaveLength(91 - 27);
+    expect(keyedByMiddleware).toHaveLength(26);
+    expect(otherSpenders(declared)).toHaveLength(90 - 26);
     // Per disposition, so a route that CHANGES its answer moves two numbers rather than none.
     expect(withDisposition("handler").map(key))
       .toEqual(["DELETE /rules/:id", "POST /attachments/staging"]);

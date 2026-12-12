@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMutation } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -73,6 +73,10 @@ let dispatched: EngineMutation[] = [];
 let sendFails = false;
 
 const REAL_MUTATE = OhmailEngine.prototype.mutate;
+
+beforeAll(async () => {
+  await import("../app/(product)/demo/DemoShell");
+});
 
 beforeEach(() => {
   window.location.hash = "#/triage";

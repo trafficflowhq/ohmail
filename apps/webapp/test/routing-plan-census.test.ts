@@ -137,7 +137,7 @@ describe("every screening plan is held, or pinned with the reason it cannot be",
     const shared = readFileSync(join(LOGIC, "press/contact-screening.ts"), "utf8");
     for (const [source, branch] of [
       [web, /if \(path !== "window"\)/],
-      [shared, /if \(screeningPath\(sender, scope, makeRule\) !== "window" \|\| plan\.ruleMutations\.length === 0 \|\| input\.demo\)/],
+      [shared, /if \(\s*screeningPath\(sender, scope, makeRule\) !== "window" \|\|\s*\(!input\.quick && \(plan\.ruleMutations\.length === 0 \|\| input\.demo\)\)\s*\)/],
     ] as const) {
       expect(source).toMatch(branch);
       expect(source).toMatch(/return;\s*\}\s+(?:(?!dispatchScreeningChange)[\s\S])*?press\.routing\.holdScreen\(/);

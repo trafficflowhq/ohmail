@@ -595,7 +595,7 @@ describe("the Screener: the newest letter clears the decision bar, the first row
     try {
       await page.route(`${origin}/**`, (route) => route.fulfill({ contentType: "text/html", body: pageHtml }));
       await page.goto(url);
-      await firstSender(page).click();
+      await firstSender(page).locator(".oh-row-subject").click();
       await reading(page).getByRole("heading", { name: /^Offer 0\/0:/ }).waitFor();
       await reading(page).locator("[data-reading-scroll]").evaluate((read) => new Promise<void>((done) => {
         let last = "", same = 0, n = 0;

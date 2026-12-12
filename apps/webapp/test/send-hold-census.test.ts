@@ -214,7 +214,11 @@ describe("the send hold is answered in one place, and every write site asks", ()
       ],
     };
     for (const [file, allowed] of Object.entries(ALLOWED)) {
-      const found = SHELL(file).split("\n")
+      // Count the exact persisted-revision guard as one comparison across its line breaks.
+      const found = SHELL(file)
+        .replace(/const savedDraft =\s+source\?\.status === "draft" &&\s+source\.contentRevision &&\s+source\.contentRevision === m\.ifContentRevision/g,
+          (guard) => guard.replace(/\s+/g, " "))
+        .split("\n")
         .map((l) => l.trim())
         .filter((l) => /(?:\bstatus|rowStatus)\s*[!=]==\s*"(?:unverified|draft|sending|sent)"/.test(l))
         // Comment lines describe the rule; only code answers it.

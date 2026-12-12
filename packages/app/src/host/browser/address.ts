@@ -197,8 +197,15 @@ export function fragmentAddress(window: Window): HostAddress {
 function readerEntryPosition(
   window: Window,
   read: () => string,
-): Pick<HostAddress, "readReaderPosition" | "keepReaderPosition"> {
+): Pick<HostAddress, "readReaderPosition" | "keepReaderPosition" | "forgetReaderPosition"> {
   return {
+    forgetReaderPosition(fragment) {
+      const previous = window.history.state;
+      if (read() !== fragment || previous?.ohmailReaderPosition?.fragment !== fragment) return;
+      const next = { ...previous };
+      delete next.ohmailReaderPosition;
+      window.history.replaceState(next, "");
+    },
     readReaderPosition(scope, fragment) {
       const held = window.history.state?.ohmailReaderPosition;
       return held?.scope === scope &&

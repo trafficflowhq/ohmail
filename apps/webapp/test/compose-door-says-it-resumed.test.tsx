@@ -484,6 +484,23 @@ describe("recovering and ending a draft", () => {
 const REPLY_SAVE_ROUNDS = 200;
 const sends = (shell: DraftShell) => shell.sent.filter((mutation) => mutation.kind === "mail_send");
 
+/** Opening the original now resumes its editor. Leave it before testing the explicit command. */
+async function closeResumedEditor(shell: DraftShell, editor: () => HTMLElement | null) {
+  await waitFor(() => messageRow(shell.el, "m1") !== null, "the original letter");
+  await pressInShell(messageRow(shell.el, "m1"), "the original letter");
+  await waitFor(() => editor() !== null, "the resumed editor");
+  await act(async () => {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  });
+  await waitFor(() => editor() === null, "back to the letter");
+}
+
+async function reopenReply(shell: DraftShell) {
+  await closeResumedEditor(shell, () => replyText(shell.el));
+  await pressInShell(letterVerb(shell.el, "Reply"), "Reply");
+  await waitFor(() => replyText(shell.el) !== null, "the saved reply");
+}
+
 async function openReply(shell: DraftShell) {
   await waitFor(() => messageRow(shell.el, "m1") !== null, "the received letter");
   await pressInShell(messageRow(shell.el, "m1"), "the received letter");
@@ -578,9 +595,8 @@ it("names a forward's missing picked file when it is reopened in a fresh browser
   stubDom();
   const back = await mountWithDraftServer("#/ohbox", [message("m1")], [], { server, parts: true });
   await waitFor(() => back.engine.confirmedDraft(row)?.status === "draft", "the saved forward in the fresh browser");
-  await waitFor(() => messageRow(back.el, "m1") !== null, "the original message");
-  await pressInShell(messageRow(back.el, "m1"), "the original message");
-  if (!forwardDock(back.el)) await pressInShell(letterVerb(back.el, "Forward"), "Forward");
+  await closeResumedEditor(back, () => forwardText(back.el));
+  await openForward(back);
   await waitFor(() => forwardText(back.el)?.textContent?.includes("Thursday works") === true, "the reopened forward editor");
   // The original's files ride the server; only the file picked on the other device needs attaching again.
   await waitFor(() => forwardDock(back.el)?.textContent?.includes("Attach notes.txt again before sending.") === true,
@@ -611,7 +627,7 @@ it.each(["Reply", "Drafts"])("warns about a missing reply attachment after reloa
     await pressInShell(draftRow(back, row), "the saved draft");
     await waitFor(() => replyText(back.el) !== null, "the recovered reply editor");
   } else {
-    await openReply(back);
+    await reopenReply(back);
   }
   expect(replyText(back.el)?.textContent).toContain("Thursday works");
   expect(openRegion(back.el)?.textContent).toContain("Attach notes.txt again before sending.");
@@ -641,7 +657,7 @@ it.each(["reattach", "remove"])("holds a recovered reply's missing file after th
   await unmountAll();
   stubDom();
   const back = await mountWithDraftServer("#/ohbox", [message("m1")], [], { store: start.store });
-  await openReply(back);
+  await reopenReply(back);
   expect(openRegion(back.el)?.textContent).toContain("Attach notes.txt again before sending.");
   back.remote.push({ type: "message", op: "delete", id: "m1", seq: 0, updatedAt: NOW.toISOString(), entity: null });
   await act(async () => { await back.engine.syncOnce(); });

@@ -126,16 +126,18 @@ describe("the shell recovers into a fresh row, never the stranded one", () => {
     const autosave = readFileSync(
       resolve(process.cwd(), "packages/app-logic/src/writing/compose-autosave.ts"), "utf8",
     );
-    expect(autosave.replace(/\s+/g, ""), "the reload asks a question of its own, which is how the two came to disagree")
-      .toMatch(/holdOf\(engine,\{lane:COMPOSE_SEND_KEY,draftId:held,session:composeSessionId\(owner\.current\),?\},owner\.current,?\)/);
+    expect(autosave, "the reload asks a question of its own, which is how the two came to disagree")
+      .toMatch(/holdOf\(\s*engine,\s*\{\s*lane: COMPOSE_SEND_KEY,\s*draftId: held,\s*session: composeSessionId\(owner\.current\),\s*\},\s*owner\.current,\s*\)/);
 
     // The parked question is asked BEFORE anything is written to the form.
     const reopen = withoutComments(sliceOfDeclaration(shell, "openDraftWithBody"));
     const askedAt = reopen.indexOf('const parked = hold.kind !== "free";');
     const statusAt = reopen.indexOf('if (parked) {', askedAt);
+    const fieldsAt = reopen.indexOf("const fields = recovered?.fields ?? seeded;");
     const seedAt = reopen.indexOf("setCompose(");
-    expect(reopen.indexOf("const fields = recovered?.fields ?? seeded;")).toBeGreaterThan(askedAt);
-    expect(reopen.slice(seedAt)).toMatch(/^setCompose\(\s*recovered !== null && storedFiles\?\.length && !fields\.attachments\?\.length\s*\? \{ \.\.\.fields, attachments: storedFiles, missingAttachmentNames: seeded\.missingAttachmentNames \}\s*: fields,?\s*\);/);
+    expect(fieldsAt).toBeGreaterThan(askedAt);
+    expect(seedAt).toBeGreaterThan(fieldsAt);
+    expect(reopen.slice(seedAt)).toMatch(/^setCompose\(\s*recovered !== null && storedFiles\?\.length && !fields\.attachments\?\.length\s*\? \{ \.\.\.fields, attachments: storedFiles, missingAttachmentNames: seeded\.missingAttachmentNames \}\s*: fields,\s*\);/);
     expect(askedAt, "the parked question is not asked in openDraft at all").toBeGreaterThan(-1);
     expect(statusAt, "there is no parked door").toBeGreaterThan(askedAt);
     expect(

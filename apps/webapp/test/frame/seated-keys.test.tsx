@@ -9,7 +9,7 @@
  * AT 390 WIDE the same, against the two states the shipped shell's table was read in there (nothing open; a letter
  * opened by a press, which stood in its sheet over the list).
  */
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetSessionTruthForTests } from "@ohmail/app-logic/session/session-truth";
 import { resetStorageOwnerForTest } from "@ohmail/app-logic/storage/storage-owner";
@@ -133,7 +133,7 @@ async function mountSeatedOhbox(...ids: string[]) {
 async function verifyTagOwner(zone: "list" | "reader") {
   const target = zone === "list"
     ? rows()[0]!
-    : within(screen.getByRole("toolbar", { name: "Actions" })).getByRole("button", { name: "Tag" });
+    : within(screen.getByRole("toolbar", { name: "Actions" })).getByRole("button", { name: "More" });
   const binding = zone === "list" ? "Tag the message" : "Tag";
   await act(async () => { target.focus(); });
   expect(document.activeElement).toBe(target);
@@ -260,10 +260,21 @@ describe("the keys at the seated Ohbox", () => {
     await key("o");
     await waitFor(() => window.location.hash === "#/ohbox" && rows().length === 2, "g o comes back to the seated Ohbox");
     await key("/");
-    await waitFor(() => window.location.hash === "#/search", "/ goes to Search");
+    await waitFor(() => document.activeElement?.getAttribute("aria-label") === "Search the Ohbox", "/ focuses the list search");
+    expect(window.location.hash).toBe("#/ohbox");
+    await act(async () => { fireEvent.change(document.activeElement!, { target: { value: "colleague" } }); });
+    await key("Enter");
+    expect(window.location.hash).toBe("#/ohbox");
+    await key("Enter");
+    await waitFor(() => window.location.hash.startsWith("#/search?"), "the list query opens in Search");
+    expect(window.location.hash).toContain("colleague");
     await key("Escape");
     await key("Escape");
     await waitFor(() => window.location.hash === "#/ohbox" && rows().length === 2, "Escape returns to the Ohbox list");
+    await key("/");
+    await key("Escape");
+    await waitFor(() => (screen.getByRole("textbox", { name: "Search the Ohbox" }) as HTMLInputElement).value === "", "Escape clears the list query");
+    await key("Escape");
     await key("c");
     await waitFor(() => screen.queryByRole("textbox", { name: en.compose.subject }) !== null, "c reaches the composer");
   }, 60_000);
@@ -287,6 +298,8 @@ async function seatLetters() {
 
 function seatedTable(original: readonly string[], narrowOpen: boolean, picked: boolean): string[] {
   const studioNames: Record<string, string> = {
+    "Go to Answer Later": "Go to Later",
+    "Change this sender's screening": "Send this sender to a place",
     "Move it to Trash": "Move to Trash",
     "Queue it for the Reply Run": "Later",
     "Resurface it later": "Resurface",
@@ -299,6 +312,10 @@ function seatedTable(original: readonly string[], narrowOpen: boolean, picked: b
   };
   const expected = original.flatMap((row) => {
     const [chord, label, availability] = row.split("|") as [string, string, string];
+    if (chord === "s" && availability === "off:no_cursor") return [row];
+    if (chord === "/" && label === "Search") return [`/|Search this list|${availability}`];
+    if (chord === "ArrowDown" && label === "Scroll the open message")
+      return [row, `PageDown|${label}|${availability}`, `PageUp|${label}|${availability}`];
     if (chord === "w" && label === "Switch layout (Zero / classic)") return [];
     if (chord === "?" && window.innerWidth === 390) return [];
     if (chord === "t") {
@@ -468,11 +485,13 @@ describe("keys available in the mounted mail frame", () => {
     const before = filings().length;
     await key("s");
     await tick(50);
+    expect(screen.getByRole("menu", { name: /goes to$/ })).toBeTruthy();
+    expect(filings()).toHaveLength(before);
+    await key("s");
+    await tick(50);
     const dialog = () => screen.queryByRole("dialog", { name: "Options for Sender m_Second" });
     expect(dialog()).not.toBeNull();
-    const screening = width === 390
-      ? sender
-      : within(screen.getByRole("toolbar", { name: "Actions" })).getByRole("button", { name: en.screening.action });
+    const screening = within(screen.getByRole("toolbar", { name: "Actions" })).getByRole("button", { name: / goes to(?: |$)/ });
     expect(screening.getAttribute("aria-expanded")).toBe("true");
     expect(earlier.getAttribute("aria-expanded")).toBe("false");
     expect(filings()).toHaveLength(before);
@@ -498,7 +517,7 @@ describe("keys available in the mounted mail frame", () => {
       expect(within(sheet!).getByText(en.shortcuts.compose)).toBeTruthy();
       expect(within(sheet!).getByText(en.shortcuts.undo)).toBeTruthy();
       expect(within(sheet!).getByText(en.shortcuts.goOhbox)).toBeTruthy();
-      expect(within(sheet!).getByText(en.shortcuts.search)).toBeTruthy();
+      expect(within(sheet!).getByText(en.shortcuts.searchList)).toBeTruthy();
       expect(sheet!.contains(document.activeElement)).toBe(true);
 
       await key("?");

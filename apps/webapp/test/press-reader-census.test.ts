@@ -20,9 +20,6 @@ const SITES: Record<string, ReadonlyArray<"refusal-only" | "says-done" | "via-pr
     "via-pressVerdict", "via-pressVerdict",
     "refusal-only",     // the rule press's refusal capture
     "refusal-only",     // releaseHeld tallies refusals and records outstanding organizing installs
-    "refusal-only",     // allowScreened — said at the press, refused after
-    "refusal-only",     // not spam — said at the press, refused after
-    "refusal-only",     // Not spam into a chosen pile rolls back the decision on refusal
   ],
   "../../packages/app-logic/src/writing/shell-compose.ts": [
     "refusal-only",     // the adopted reply row is re-saved through the recovery path
@@ -58,6 +55,20 @@ describe("the web's press readers", () => {
       });
     }
     expect(found).toEqual(Object.fromEntries(Object.entries(SITES).map(([k, v]) => [k, [...v]])));
+
+    // The three sender releases delegate to the same checked decision and its refusal handling.
+    const src = readFileSync(join(ROOT, "../../packages/app-logic/src/screener/screener-state.ts"), "utf8");
+    for (const [verb, args] of [
+      ["allowScreened", "sender, dest"],
+      ["notSpamToOhbox", 'row.sender, "ohbox"'],
+      ["notSpamToPlace", "row.sender, dest"],
+    ] as const) {
+      const body = src.split(`  const ${verb} = `)[1]!.split("\n  };")[0]!;
+      expect(body).toContain(`decide(${args}, { read: false, scope: "sender" })`);
+      expect(body).not.toMatch(/\b(?:mutate|dispatch)\s*\(/);
+    }
+    expect(src).toContain("commitTimer: setTimeout(() => commit(id), COMMIT_MS)");
+    expect(src).toContain('settleOnward(pressVerdict(res).kind !== "refused")');
   });
 
   /** THE CONTROL: moveInBatches before the fix counted a replaced move as moved. */

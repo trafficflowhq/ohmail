@@ -340,7 +340,7 @@ export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSes
    * so the ladder may only consult the fields it names — enforceable rather than aspirational.
    */
   const mailboxFacts = useCallback<MailboxProbe>(async (opts) => {
-    const { items, service } = await mailboxApi.list({ firstRead: opts?.firstRead });
+    const { items, service } = await mailboxApi.list({ firstRead: opts?.firstRead, poll: opts?.poll });
     // The narrowing itself is `toMailboxFacts`, in its own module and tested directly. It used to
     // be inline here, which is what kept its absent-field defaults — including the one that
     // decides whether a claim banner appears at all — out of reach of every test in this app.

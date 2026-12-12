@@ -4,7 +4,8 @@ import {
   back, click as clickRow, columnHidden, frame, held as heldLog, host as seatHost, idsInGroup, key, mountSeated, rowEl,
   seatDown, seatEnv, wait, writes,
 } from "../_ohbox-2-seated.js";
-import { headCount, letterShown, readSlot } from "./_finders.js";
+import { headCount } from "./_list-actions.js";
+import { letterShown, readSlot } from "./_finders.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stubThreadLayout, type ThreadLayout } from "../fixtures/thread-layout.js";
 

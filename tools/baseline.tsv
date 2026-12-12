@@ -464,7 +464,6 @@ packages/app-logic/src/lists/folder-gone.ts	react-hooks/exhaustive-deps	1	lift-a
 packages/app-logic/src/lists/folders.ts	prettier	1	lift-a
 packages/app-logic/src/lists/held-window.ts	max-lines-per-function	1	lift-a
 packages/app-logic/src/lists/held-window.ts	no-restricted-globals	2	lift-a
-packages/app-logic/src/lists/held-window.ts	prettier	1	lift-a
 packages/app-logic/src/lists/list-window.ts	max-lines	1	lift-a
 packages/app-logic/src/lists/list-window.ts	max-lines-per-function	1	lift-a
 packages/app-logic/src/lists/list-window.ts	no-restricted-globals	2	lift-a
@@ -606,7 +605,6 @@ packages/app-logic/src/storage/persisted-ui.ts	ohmail/no-inline-config	1	lift-a
 packages/app-logic/src/storage/persisted-ui.ts	react-hooks/exhaustive-deps	1	lift-a
 packages/app-logic/src/storage/storage-owner.ts	no-restricted-globals	1	lift-a
 packages/app-logic/src/text/format.ts	max-lines	1	ruling:composition-lift
-packages/app-logic/src/text/format.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/text/idn.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/text/row-copy.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/write/image-quality.ts	prettier	1	ruling:composition-lift
@@ -627,7 +625,6 @@ packages/app-logic/src/writing/forward-send.ts	prettier	1	ruling:composition-lif
 packages/app-logic/src/writing/mail-send.ts	max-lines	1	ruling:lift-b-write
 packages/app-logic/src/writing/mail-send.ts	max-lines-per-function	4	ruling:lift-b-write
 packages/app-logic/src/writing/mail-send.ts	no-restricted-globals	8	ruling:lift-b-write
-packages/app-logic/src/writing/mail-send.ts	prettier	1	ruling:lift-b-removals
 packages/app-logic/src/writing/mail-send.ts	react-hooks/exhaustive-deps	1	ruling:lift-b-write
 packages/app-logic/src/writing/reply-autosave.ts	max-lines	1	ruling:lift-b-write
 packages/app-logic/src/writing/reply-autosave.ts	max-lines-per-function	1	ruling:lift-b-write
@@ -952,7 +949,6 @@ packages/organizer/src/news-repair.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/profile.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/reconcile-refusal.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/request-drain.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/rule-pass.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/screener-correspondent-retro.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/screener-impersonation.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/sender-check-backfill.ts	prettier	1	ruling:organizer-cut
@@ -1238,7 +1234,6 @@ packages/tokens/test/design-fonts-bundled.test.ts	prettier	1	tokens
 packages/tokens/test/design-generated-identity.test.ts	prettier	1	tokens
 packages/tokens/test/design-key-sets.test.ts	prettier	1	tokens
 packages/tokens/test/design-not-yet-imported.test.ts	prettier	1	tokens
-packages/tokens/test/design-omarchy-slots.test.ts	prettier	1	tokens
 packages/tokens/test/design-source-is-values.test.ts	prettier	1	tokens
 packages/tokens/test/faces-paper-purity.test.ts	prettier	1	tokens
 packages/tokens/test/mono-regeneration.test.ts	prettier	1	tokens

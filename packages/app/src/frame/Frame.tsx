@@ -108,10 +108,8 @@ function useCommands(
     function go(to: RouteTarget, how?: GoHow) {
       const next: Route = { sub: null, open: null, stage: null, words: {}, ...to };
       /* A way back that names no letter opens the one the place kept, where a column stands for it. */
-      const again =
-        to.open === undefined && next.stage === null && layout.current.columns === 2
-          ? keptReader(next)
-          : undefined;
+      const restore = to.open === undefined && next.stage === null && layout.current.columns === 2;
+      const again = restore ? keptReader(next) : undefined;
       const fragment = fragmentOf(again === undefined ? next : { ...next, ...again });
       if (readerWindow?.go(next, now.current, fragment)) return;
       if (host.device.address.heldBefore(fragment, () => go(to, how))) return;
@@ -120,6 +118,7 @@ function useCommands(
       updateSearchFocus(searchFocus, layout.current.pointer, now.current, next, how);
       entered.set(how?.entered === true && next.open !== null ? { fragment, letter: next.open } : null);
       if (how?.entered && next.open !== null && fragment === host.device.address.read()) {
+        host.device.address.forgetReaderPosition?.(fragment);
         setReaderOpen((count) => count + 1);
       }
       if (fragment !== host.device.address.read()) {
@@ -141,6 +140,7 @@ function useCommands(
         entered.set(null);
         const fragment = fragmentOf({ ...now.current, open: letter, wholeThread });
         if (letter !== null && how === undefined && fragment === host.device.address.read()) {
+          host.device.address.forgetReaderPosition?.(fragment);
           setReaderOpen((count) => count + 1);
         }
         host.device.address.write(fragment, how ?? "push", letter === null ? "closed" : undefined);

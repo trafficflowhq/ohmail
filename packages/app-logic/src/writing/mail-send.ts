@@ -44,23 +44,51 @@ import {
   pressVerdict,
 } from "@ohmail/client-engine";
 import { draftOverCeiling } from "@trafficflow/core/outbound-text";
-import type {
-  EntityReader, MutationResult, OhmailEngine, SendAndDonePlan,
-} from "@ohmail/client-engine";
+import type { EntityReader, MutationResult, OhmailEngine, SendAndDonePlan } from "@ohmail/client-engine";
 import type { ToastFn } from "../press/report.js";
 import type { ReplyEnvelopeEdit } from "./compose-from.js";
 import { sourcesFromDraft, type ForwardSource } from "./forward-selection.js";
 import {
-  alternateOf, clearComposeDraft, clearEndedComposeCopies, composeOrigin, composeSessionId, composeStillHolds, composeWordsFingerprint,
-  readComposeDraft, readComposeDraftRecovery, versionsOf, readComposeRow, recoverComposePress, whenComposerReady,
-  type ComposeDraftRecovery, type ComposeHeld, type MailSend,
+  alternateOf,
+  clearComposeDraft,
+  clearEndedComposeCopies,
+  composeOrigin,
+  composeSessionId,
+  composeStillHolds,
+  composeWordsFingerprint,
+  readComposeDraft,
+  readComposeDraftRecovery,
+  versionsOf,
+  readComposeRow,
+  recoverComposePress,
+  whenComposerReady,
+  type ComposeDraftRecovery,
+  type ComposeHeld,
+  type MailSend,
 } from "./compose.js";
 import { durableRemove, durableSet, onLocalStorageChanged } from "../storage/durable.js";
 import { retiredSignOutStorageHeld } from "../storage/storage-owner.js";
 import {
-  allSendLocks, attachSendLockDraft, claimSendLock, expireSendLock, holdOf, markSendLockUnverified, recordForEndedSend,
-  releaseSendLock, resumeSendLock, SEND_LOCK_FORMAT, SEND_LOCK_TTL_MS, sendFingerprint, sendIdentity, sendSubject,
-  sendSubjects, unverifiedSendIntents, writeBeforeOutbox, type Hold, type SendIntent, type SendLockOwed,
+  allSendLocks,
+  attachSendLockDraft,
+  claimSendLock,
+  expireSendLock,
+  holdOf,
+  markSendLockUnverified,
+  recordForEndedSend,
+  releaseSendLock,
+  resumeSendLock,
+  SEND_LOCK_FORMAT,
+  SEND_LOCK_TTL_MS,
+  sendFingerprint,
+  sendIdentity,
+  sendSubject,
+  sendSubjects,
+  unverifiedSendIntents,
+  writeBeforeOutbox,
+  type Hold,
+  type SendIntent,
+  type SendLockOwed,
 } from "./send-lock.js";
 import { scopeSuffix, usePinnedScope, type StorageScope } from "../storage/scope.js";
 import { displayAddress } from "../text/idn.js";
@@ -69,7 +97,11 @@ import type { DraftVersions } from "./draft-reply-control.js";
 import type { SignatureState } from "@ohmail/client-engine";
 import type { Translator } from "../text/translator.js";
 import {
-  finishQueuedSend, markQueuedSendNoticePresented, ownsQueuedSend, rememberQueuedSend, takeQueuedSendNotices,
+  finishQueuedSend,
+  markQueuedSendNoticePresented,
+  ownsQueuedSend,
+  rememberQueuedSend,
+  takeQueuedSendNotices,
 } from "./queued-send-notices.js";
 export { finishQueuedSend, queuedSendNoticePrefix, rememberQueuedSend } from "./queued-send-notices.js";
 
@@ -124,17 +156,37 @@ export interface SentCopyNote {
 }
 
 /** The note a delivered send's answer carries; `null` says nothing more than "Sent" (filed, or still being filed). */
-export function sentCopyNoteOf(res: Pick<MutationResult, "sentCopy" | "sentCopyReason" | "sentCopyUntil">): SentCopyNote | null {
+export function sentCopyNoteOf(
+  res: Pick<MutationResult, "sentCopy" | "sentCopyReason" | "sentCopyUntil">,
+): SentCopyNote | null {
   const reason = res.sentCopyReason !== undefined ? { reason: res.sentCopyReason } : {};
   if (res.sentCopy === "missing") return { state: "missing", ...reason };
-  if (res.sentCopy !== "pending" || (res.sentCopyReason === undefined && res.sentCopyUntil === undefined)) return null;
-  return { state: "pending", ...reason, ...(res.sentCopyUntil !== undefined ? { until: res.sentCopyUntil } : {}) };
+  if (res.sentCopy !== "pending" || (res.sentCopyReason === undefined && res.sentCopyUntil === undefined))
+    return null;
+  return {
+    state: "pending",
+    ...reason,
+    ...(res.sentCopyUntil !== undefined ? { until: res.sentCopyUntil } : {}),
+  };
 }
 
-const MISSING_KEYS = { too_big: "missingTooBig", full: "missingFull", refused: "missingRefused", unreachable: "missingUnreachable" } as const;
-const WAITING_KEYS = { too_big: "missingTooBig", full: "waitingFull", refused: "waitingRefused", unreachable: "waitingUnreachable" } as const;
+const MISSING_KEYS = {
+  too_big: "missingTooBig",
+  full: "missingFull",
+  refused: "missingRefused",
+  unreachable: "missingUnreachable",
+} as const;
+const WAITING_KEYS = {
+  too_big: "missingTooBig",
+  full: "waitingFull",
+  refused: "waitingRefused",
+  unreachable: "waitingUnreachable",
+} as const;
 const UNTIL_KEYS = {
-  too_big: "missingTooBig", full: "waitingFullUntil", refused: "waitingRefusedUntil", unreachable: "waitingUnreachableUntil",
+  too_big: "missingTooBig",
+  full: "waitingFullUntil",
+  refused: "waitingRefusedUntil",
+  unreachable: "waitingUnreachableUntil",
 } as const;
 
 /** The copy warning follows an outcome that can already be a whole sentence. */
@@ -144,11 +196,16 @@ export function sentCopyReport(outcome: string, detail: string): string {
 
 /** The note's sentence: its `sentCopy.*` message key, and the time it names, read where the reader is. */
 export function sentCopySay(
-  note: SentCopyNote, scheduleLabel: (when: string, now: Date) => string, now = new Date(),
+  note: SentCopyNote,
+  scheduleLabel: (when: string, now: Date) => string,
+  now = new Date(),
 ): { key: string; values: { time: string } } {
   const values = { time: note.until !== undefined ? scheduleLabel(note.until, now) : "" };
   if (note.state === "pending" && note.until !== undefined) {
-    return { key: `sentCopy.${note.reason === undefined ? "waitingUntil" : UNTIL_KEYS[note.reason]}`, values };
+    return {
+      key: `sentCopy.${note.reason === undefined ? "waitingUntil" : UNTIL_KEYS[note.reason]}`,
+      values,
+    };
   }
   if (note.reason === undefined) return { key: "sentCopy.missing", values };
   return { key: `sentCopy.${(note.state === "missing" ? MISSING_KEYS : WAITING_KEYS)[note.reason]}`, values };
@@ -159,7 +216,12 @@ export function sentCopySay(
  * Idempotency-Key, its lane, whom it was for and its subject as they read when it was recorded.
  */
 export interface SentCopyLineNote {
-  key: string; lane: string; to: string | null; subject: string | null; note: SentCopyNote; at: number;
+  key: string;
+  lane: string;
+  to: string | null;
+  subject: string | null;
+  note: SentCopyNote;
+  at: number;
 }
 /** The notes the line keeps, newest first; one more drops the oldest. */
 export const SENT_COPY_NOTES_MAX = 3;
@@ -178,9 +240,16 @@ function isLineNote(x: unknown): x is SentCopyLineNote {
   const r = x as Partial<SentCopyLineNote> | null;
   const name = (v: unknown): boolean => v === null || typeof v === "string";
   const n = r?.note as Partial<SentCopyNote> | undefined;
-  return typeof r?.key === "string" && typeof r.lane === "string" && name(r.to) && name(r.subject) && typeof r.at === "number"
-    && (n?.state === "missing" || n?.state === "pending") && (n.reason === undefined || NOTE_REASONS.has(n.reason))
-    && (n.until === undefined || typeof n.until === "string");
+  return (
+    typeof r?.key === "string" &&
+    typeof r.lane === "string" &&
+    name(r.to) &&
+    name(r.subject) &&
+    typeof r.at === "number" &&
+    (n?.state === "missing" || n?.state === "pending") &&
+    (n.reason === undefined || NOTE_REASONS.has(n.reason)) &&
+    (n.until === undefined || typeof n.until === "string")
+  );
 }
 
 /** The notes this browser keeps for `owner`, newest first: none in an entry it cannot read, null when the jar refuses. */
@@ -192,8 +261,10 @@ export function readSentCopyNotes(owner: string | null): SentCopyLineNote[] | nu
     return null;
   }
   try {
-    const v = raw === null ? null : JSON.parse(raw) as { v?: unknown; notes?: unknown };
-    return v?.v === 1 && Array.isArray(v.notes) ? v.notes.filter(isLineNote).slice(0, SENT_COPY_NOTES_MAX) : [];
+    const v = raw === null ? null : (JSON.parse(raw) as { v?: unknown; notes?: unknown });
+    return v?.v === 1 && Array.isArray(v.notes)
+      ? v.notes.filter(isLineNote).slice(0, SENT_COPY_NOTES_MAX)
+      : [];
   } catch {
     return [];
   }
@@ -335,6 +406,7 @@ export interface MailSendApi {
   restoredPending: (lane: string) => boolean;
   reportRestoredSent: (id: string) => void;
   stateOf: (key: string) => SendState;
+  answeredReply: (lane: string, key: string) => void;
   /**
    * Press Send. A no-op while that surface's send is already in flight or queued.
    * `surface: "inline"` names the thread's dock as the sender — see {@link sendKeyOf} for why
@@ -502,7 +574,9 @@ const IDLE: SendState = { phase: "idle" };
  * message is parked by `holdOf` at that point, which refuses the create for a stronger reason.
  */
 export const SEND_IN_FLIGHT_PHASES: ReadonlySet<SendPhase> = new Set<SendPhase>([
-  "sending", "queued", "sent",
+  "sending",
+  "queued",
+  "sent",
 ]);
 
 /**
@@ -524,7 +598,8 @@ export const SEND_IN_FLIGHT_PHASES: ReadonlySet<SendPhase> = new Set<SendPhase>(
  * the park by construction. `false` on a record carrying neither: "no evidence" is not "not mine".
  */
 function intentNamesLatched(
-  intent: SendIntent, latch: { fp: string | null; session: string | null },
+  intent: SendIntent,
+  latch: { fp: string | null; session: string | null },
 ): boolean {
   if (latch.fp !== null && intent.bfp === latch.fp) return true;
   return latch.session !== null && intent.subjects.includes(`compose:${latch.session}`);
@@ -612,8 +687,9 @@ export function sendUnsettledFromLastSession(
 }
 
 export function sendPendingInOutbox(engine: OhmailEngine, lane: string): boolean {
-  return engine.pendingMutations().some((p) => p.mutation.kind === "mail_send"
-    && sendKeyOf(p.mutation as unknown as MailSend) === lane);
+  return engine
+    .pendingMutations()
+    .some((p) => p.mutation.kind === "mail_send" && sendKeyOf(p.mutation as unknown as MailSend) === lane);
 }
 
 /**
@@ -646,11 +722,17 @@ export function standingSendKey(engine: OhmailEngine, lane: string): string | nu
 export function standingSendRow(engine: OhmailEngine, lane: string): string | null | undefined {
   const key = standingSendKey(engine, lane);
   if (key === null) return undefined;
-  const own = typeof engine.waitingSends === "function" ? engine.waitingSends().find((w) => w.key === key)?.draftId : undefined;
+  const own =
+    typeof engine.waitingSends === "function"
+      ? engine.waitingSends().find((w) => w.key === key)?.draftId
+      : undefined;
   if (own) return own;
   const disk = typeof engine.read === "function" ? engine.read().list(OUTBOX_TYPE) : [];
-  const r = (disk as ReadonlyArray<OutboxRow & { createdRow?: { id?: unknown }; mutation?: { draftId?: string | null } }>)
-    .find((x) => x.key === key && isPendingOutboxSend(x));
+  const r = (
+    disk as ReadonlyArray<
+      OutboxRow & { createdRow?: { id?: unknown }; mutation?: { draftId?: string | null } }
+    >
+  ).find((x) => x.key === key && isPendingOutboxSend(x));
   return (typeof r?.createdRow?.id === "string" ? r.createdRow.id : null) ?? r?.mutation?.draftId ?? null;
 }
 
@@ -660,15 +742,22 @@ export function sendNamesRow(engine: OhmailEngine, lane: string, row: string): b
     if (m?.kind !== "mail_send") return false;
     const send = m as MailSend;
     if (sendKeyOf(send) !== lane) return false;
-    return send.draftId === row || (send.draftCreateKey !== undefined
-      && engine.createdDraftOf?.(send.draftCreateKey)?.id === row);
+    return (
+      send.draftId === row ||
+      (send.draftCreateKey !== undefined && engine.createdDraftOf?.(send.draftCreateKey)?.id === row)
+    );
   };
   const wire = typeof engine.inFlightMutations === "function" ? engine.inFlightMutations() : [];
-  if ([...engine.pendingMutations(), ...wire].some((p) => p.confirmed !== true && names(p.mutation))) return true;
+  if ([...engine.pendingMutations(), ...wire].some((p) => p.confirmed !== true && names(p.mutation)))
+    return true;
   const disk = typeof engine.read === "function" ? engine.read().list(OUTBOX_TYPE) : [];
   // …or the row its own save made, which the mutation does not name.
-  return (disk as ReadonlyArray<OutboxRow>).some((r) => isPendingOutboxSend(r)
-    && (names(r.mutation) || (r.createdRow?.id === row && sendKeyOf(r.mutation as unknown as MailSend) === lane)));
+  return (disk as ReadonlyArray<OutboxRow>).some(
+    (r) =>
+      isPendingOutboxSend(r) &&
+      (names(r.mutation) ||
+        (r.createdRow?.id === row && sendKeyOf(r.mutation as unknown as MailSend) === lane)),
+  );
 }
 
 /**
@@ -700,7 +789,12 @@ const outboxLanesCache = new WeakMap<EntityReader, { at: number } & DurableSends
  * not answered the Cancel yet, and `wired` says the send may have left this disk.
  */
 type OutboxRow = {
-  mutation?: { kind?: string }; withdrawn?: boolean; withdrawOwed?: boolean; wired?: boolean; confirmed?: boolean; key?: string;
+  mutation?: { kind?: string };
+  withdrawn?: boolean;
+  withdrawOwed?: boolean;
+  wired?: boolean;
+  confirmed?: boolean;
+  key?: string;
   /** The row the send's own save made or wrote, as the adapter reported it before the send. */
   createdRow?: { id?: unknown; fingerprint?: unknown };
 };
@@ -710,7 +804,10 @@ type OutboxRow = {
  * they name or made (`rows`), and each key's reported save (`saved`: the row and the words' fingerprint).
  */
 type DurableSends = {
-  lanes: Set<string>; keys: Set<string>; rows: Set<string>; saved: Map<string, { row: string; fp: string }>;
+  lanes: Set<string>;
+  keys: Set<string>;
+  rows: Set<string>;
+  saved: Map<string, { row: string; fp: string }>;
 };
 
 function indexDurableSends(reader: EntityReader): DurableSends {
@@ -726,14 +823,16 @@ function indexDurableSends(reader: EntityReader): DurableSends {
     const made = r.createdRow;
     if (typeof made?.id === "string") {
       out.rows.add(made.id);
-      if (typeof r.key === "string" && typeof made.fingerprint === "string") out.saved.set(r.key, { row: made.id, fp: made.fingerprint });
+      if (typeof r.key === "string" && typeof made.fingerprint === "string")
+        out.saved.set(r.key, { row: made.id, fp: made.fingerprint });
     }
   }
   return out;
 }
 
 function durableSends(engine: OhmailEngine): DurableSends {
-  if (typeof engine.read !== "function") return { lanes: new Set(), keys: new Set(), rows: new Set(), saved: new Map() };
+  if (typeof engine.read !== "function")
+    return { lanes: new Set(), keys: new Set(), rows: new Set(), saved: new Map() };
   const reader = engine.read();
   // A hand-rolled partial reader has no stamp to invalidate on; it gets the honest uncached read.
   if (typeof reader.stampOf !== "function") return indexDurableSends(reader);
@@ -756,7 +855,10 @@ function pendingSendLanes(reader: EntityReader): Map<string, string> {
   for (const r of reader.list(OUTBOX_TYPE) as ReadonlyArray<OutboxRow>) {
     if (!isPendingOutboxSend(r) || typeof r.key !== "string") continue;
     const m = r.mutation as unknown as MailSend;
-    out.set(r.key, m.inReplyTo === null && m.forwardOf != null ? inlineForwardKey(m.forwardOf) : sendKeyOf(m));
+    out.set(
+      r.key,
+      m.inReplyTo === null && m.forwardOf != null ? inlineForwardKey(m.forwardOf) : sendKeyOf(m),
+    );
   }
   return out;
 }
@@ -773,7 +875,10 @@ function laneAsks(engine: OhmailEngine, queued: ReadonlyMap<string, string>, lan
 }
 
 /** The durable outbox's pending sends with their lane and mutation, per (reader, outbox stamp). */
-const outboxRowsCache = new WeakMap<EntityReader, { at: number; rows: Array<{ key: string; lane: string; m: MailSend }> }>();
+const outboxRowsCache = new WeakMap<
+  EntityReader,
+  { at: number; rows: Array<{ key: string; lane: string; m: MailSend }> }
+>();
 function pendingSendRows(reader: EntityReader): Array<{ key: string; lane: string; m: MailSend }> {
   const at = typeof reader.stampOf === "function" ? reader.stampOf(OUTBOX_TYPE) : NaN;
   const hit = outboxRowsCache.get(reader);
@@ -782,7 +887,11 @@ function pendingSendRows(reader: EntityReader): Array<{ key: string; lane: strin
   for (const r of reader.list(OUTBOX_TYPE) as ReadonlyArray<OutboxRow>) {
     if (!isPendingOutboxSend(r) || typeof r.key !== "string") continue;
     const m = r.mutation as unknown as MailSend;
-    rows.push({ key: r.key, lane: m.inReplyTo === null && m.forwardOf != null ? inlineForwardKey(m.forwardOf) : sendKeyOf(m), m });
+    rows.push({
+      key: r.key,
+      lane: m.inReplyTo === null && m.forwardOf != null ? inlineForwardKey(m.forwardOf) : sendKeyOf(m),
+      m,
+    });
   }
   outboxRowsCache.set(reader, { at, rows });
   return rows;
@@ -799,9 +908,11 @@ function pressSubject(engine: OhmailEngine, m: MailSend | undefined): string | n
   if (m === undefined) return null;
   const parentId = m.inReplyTo ?? m.forwardOf ?? null;
   const own = typeof m.subject === "string" ? m.subject : undefined;
-  const raw = own ?? (parentId !== null && typeof engine.read === "function"
-    ? engine.read().get<EngineMessage>("message", parentId)?.subject
-    : undefined);
+  const raw =
+    own ??
+    (parentId !== null && typeof engine.read === "function"
+      ? engine.read().get<EngineMessage>("message", parentId)?.subject
+      : undefined);
   const s = (raw ?? "").replace(/\s+/g, " ").trim();
   if (s === "") return null;
   if (s.length <= LINE_SUBJECT_MAX) return s;
@@ -815,7 +926,11 @@ function pressSubject(engine: OhmailEngine, m: MailSend | undefined): string | n
  * row the first one's refusal left), else by the compose session. One the press cannot name is taken
  * as the same: that is how every lane was treated before two messages could stand on one.
  */
-function sameComposeMessage(a: ComposeHeld | undefined, b: ComposeHeld | undefined, aLeft?: RefusedRow): boolean {
+function sameComposeMessage(
+  a: ComposeHeld | undefined,
+  b: ComposeHeld | undefined,
+  aLeft?: RefusedRow,
+): boolean {
   if (a === undefined || b === undefined) return true;
   if (b.draftId !== null && (b.draftId === a.draftId || b.draftId === aLeft?.rowId)) return true;
   if (a.draftId !== null && b.draftId !== null) return false;
@@ -841,7 +956,8 @@ function firstRecipient(engine: OhmailEngine, m: MailSend | undefined): string |
  * dropping it. A row that left with no ending heard is not a delivery: it clears and settles nothing.
  */
 function endedAsSent(engine: OhmailEngine, key: string): boolean {
-  const rows = typeof engine.read === "function" ? engine.read().list(OUTBOX_TYPE) as ReadonlyArray<OutboxRow> : [];
+  const rows =
+    typeof engine.read === "function" ? (engine.read().list(OUTBOX_TYPE) as ReadonlyArray<OutboxRow>) : [];
   const row = rows.find((r) => r.key === key);
   if (row !== undefined) return row.confirmed === true && row.withdrawn !== true;
   return typeof engine.foreignSendEnding === "function" && engine.foreignSendEnding(key) === "confirmed";
@@ -989,7 +1105,10 @@ export const replyDraftKey = (lane: string, owner: StorageScope): string => {
  * one is stored, and a refused copy is read where it stands.
  */
 function heldLaneKey(
-  lane: string, owner: string | null, key: (lane: string, owner: string | null) => string, store: string,
+  lane: string,
+  owner: string | null,
+  key: (lane: string, owner: string | null) => string,
+  store: string,
 ): string {
   const own = key(lane, owner);
   if (owner === null || retiredSignOutStorageHeld()) return own;
@@ -1030,9 +1149,15 @@ export function readReplyVersions(lane: string, owner: StorageScope): DraftVersi
     const alternate: Partial<DraftReplyAlternate> | null | undefined =
       typeof value?.text === "string" ? value.replyAlternate : undefined;
     if (alternate === null) return undefined;
-    if ((alternate?.shown === "yours" || alternate?.shown === "draft")
-      && typeof alternate.text === "string" && typeof alternate.html === "string") {
-      return versionsOf({ shown: alternate.shown, text: alternate.text, html: alternate.html }, parseRichValue(raw));
+    if (
+      (alternate?.shown === "yours" || alternate?.shown === "draft") &&
+      typeof alternate.text === "string" &&
+      typeof alternate.html === "string"
+    ) {
+      return versionsOf(
+        { shown: alternate.shown, text: alternate.text, html: alternate.html },
+        parseRichValue(raw),
+      );
     }
   } catch {
     // A plain reply is stored as text.
@@ -1047,10 +1172,17 @@ export function readReplyVersions(lane: string, owner: StorageScope): DraftVersi
  * bare string for a reply with no formatting, so the common case stays readable by a bundle
  * that predates the envelope.
  */
-export function writeReplyDraft(lane: string, value: RichValue, owner: StorageScope, versions?: DraftVersions): boolean {
+export function writeReplyDraft(
+  lane: string,
+  value: RichValue,
+  owner: StorageScope,
+  versions?: DraftVersions,
+): boolean {
   const alternate = alternateOf(versions);
-  const raw = alternate === undefined ? serializeRichValue(value)
-    : JSON.stringify({ text: value.text, html: value.html, replyAlternate: alternate });
+  const raw =
+    alternate === undefined
+      ? serializeRichValue(value)
+      : JSON.stringify({ text: value.text, html: value.html, replyAlternate: alternate });
   // The draft still lives in React state for this session; a jar that refused it no longer
   // passes for one that kept it.
   const key = replyDraftKey(lane, owner);
@@ -1157,15 +1289,18 @@ export function readReplyMeta(lane: string, owner: StorageScope): ReplyEditorMet
     const sig = parsed.sig;
     const row = parsed.row;
     const envelope = envelopeOf(parsed.envelope);
-    const envelopeText = typeof parsed.envelopeText === "object" && parsed.envelopeText !== null
-      && typeof (parsed.envelopeText as Record<string, unknown>).to === "string"
-      && typeof (parsed.envelopeText as Record<string, unknown>).cc === "string"
-      && typeof (parsed.envelopeText as Record<string, unknown>).bcc === "string"
-      ? {
-        to: (parsed.envelopeText as Record<string, string>).to,
-        cc: (parsed.envelopeText as Record<string, string>).cc,
-        bcc: (parsed.envelopeText as Record<string, string>).bcc,
-      } : undefined;
+    const envelopeText =
+      typeof parsed.envelopeText === "object" &&
+      parsed.envelopeText !== null &&
+      typeof (parsed.envelopeText as Record<string, unknown>).to === "string" &&
+      typeof (parsed.envelopeText as Record<string, unknown>).cc === "string" &&
+      typeof (parsed.envelopeText as Record<string, unknown>).bcc === "string"
+        ? {
+            to: (parsed.envelopeText as Record<string, string>).to,
+            cc: (parsed.envelopeText as Record<string, string>).cc,
+            bcc: (parsed.envelopeText as Record<string, string>).bcc,
+          }
+        : undefined;
     const parts = parsed.forwardParts;
     const forwardSources = sourcesFromDraft(parsed.forwardSources);
     const recovery = readComposeDraftRecovery(parsed.recovery);
@@ -1178,22 +1313,30 @@ export function readReplyMeta(lane: string, owner: StorageScope): ReplyEditorMet
       ...(envelope !== null ? { envelope } : {}),
       ...(envelopeText !== undefined ? { envelopeText } : {}),
       ...(Array.isArray(parts) && parts.length <= 100 && parts.every((id) => typeof id === "string")
-        ? { forwardParts: [...parts] } : {}),
+        ? { forwardParts: [...parts] }
+        : {}),
       ...(forwardSources ? { forwardSources } : {}),
       ...(to || cc || bcc ? { recipientText: { to, cc, bcc } } : {}),
       ...(recovery ? { recovery } : {}),
       ...(typeof row?.id === "string" && typeof row.at === "string"
-        ? { row: {
-          id: row.id, at: row.at,
-          ...(typeof row.holds === "string" ? { holds: row.holds } : {}),
-          ...(typeof row.pending === "string" ? { pending: row.pending } : {}),
-          ...(row.made === true ? { made: true as const } : {}),
-          ...(typeof row.rev === "string" ? { rev: row.rev } : {}),
-        } }
+        ? {
+            row: {
+              id: row.id,
+              at: row.at,
+              ...(typeof row.holds === "string" ? { holds: row.holds } : {}),
+              ...(typeof row.pending === "string" ? { pending: row.pending } : {}),
+              ...(row.made === true ? { made: true as const } : {}),
+              ...(typeof row.rev === "string" ? { rev: row.rev } : {}),
+            },
+          }
         : {}),
-      ...(Array.isArray(parsed.creates) && parsed.creates.every((k) => typeof k === "string") && parsed.creates.length > 0
-        ? { creates: parsed.creates.slice(-8) } : {}),
-      ...(sig?.kind === "removed" ? { sig: { kind: "removed" as const } }
+      ...(Array.isArray(parsed.creates) &&
+      parsed.creates.every((k) => typeof k === "string") &&
+      parsed.creates.length > 0
+        ? { creates: parsed.creates.slice(-8) }
+        : {}),
+      ...(sig?.kind === "removed"
+        ? { sig: { kind: "removed" as const } }
         : sig?.kind === "edited" && typeof sig.text === "string"
           ? { sig: { kind: "edited" as const, text: sig.text } }
           : {}),
@@ -1205,13 +1348,23 @@ export function readReplyMeta(lane: string, owner: StorageScope): ReplyEditorMet
 
 export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: StorageScope): boolean {
   // A meta with neither field stores nothing — absence IS the resting state, see above.
-  const resting = meta.subject === undefined && meta.sig === undefined && meta.row === undefined
-    && meta.envelope === undefined && (meta.creates === undefined || meta.creates.length === 0)
-    && meta.forwardParts === undefined && !meta.forwardSources?.length && meta.recovery === undefined
-    && meta.recipientText === undefined && meta.envelopeText === undefined;
+  const resting =
+    meta.subject === undefined &&
+    meta.sig === undefined &&
+    meta.row === undefined &&
+    meta.envelope === undefined &&
+    (meta.creates === undefined || meta.creates.length === 0) &&
+    meta.forwardParts === undefined &&
+    !meta.forwardSources?.length &&
+    meta.recovery === undefined &&
+    meta.recipientText === undefined &&
+    meta.envelopeText === undefined;
   const key = replyMetaKey(lane, owner);
-  const kept = resting ? durableRemove(key, "reply.meta") : durableSet(key, JSON.stringify(meta), "reply.meta");
-  if (owner !== null && !retiredSignOutStorageHeld() && (resting || kept === "stored")) durableRemove(replyMetaKey(lane, null), "reply.meta");
+  const kept = resting
+    ? durableRemove(key, "reply.meta")
+    : durableSet(key, JSON.stringify(meta), "reply.meta");
+  if (owner !== null && !retiredSignOutStorageHeld() && (resting || kept === "stored"))
+    durableRemove(replyMetaKey(lane, null), "reply.meta");
   return kept === "stored";
 }
 
@@ -1225,7 +1378,10 @@ export function writeReplyMeta(lane: string, meta: ReplyEditorMeta, owner: Stora
  * clear together.
  */
 export function clearLaneScratch(
-  key: string, m: MailSend, owner: string | null, aboutThisCompose: boolean,
+  key: string,
+  m: MailSend,
+  owner: string | null,
+  aboutThisCompose: boolean,
 ): void {
   if (m.inReplyTo === null) {
     if (key === COMPOSE_SEND_KEY) {
@@ -1271,7 +1427,9 @@ export function clearReplyLane(lane: string, owner: StorageScope): void {
 export function replyLanesOf(owner: string | null, half: "body" | "meta"): string[] {
   const prefix = half === "body" ? replyDraftKey("", owner) : replyMetaKey("", owner);
   try {
-    return Object.keys(window.localStorage).filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length));
+    return Object.keys(window.localStorage)
+      .filter((k) => k.startsWith(prefix))
+      .map((k) => k.slice(prefix.length));
   } catch {
     return []; // storage blocked
   }
@@ -1290,7 +1448,9 @@ export function adoptLegacyReplyLanes(names: (lane: string) => boolean, owner: s
     try {
       heldLaneKey(lane, owner, replyDraftKey, "reply.draft");
       heldLaneKey(lane, owner, replyMetaKey, "reply.meta");
-    } catch { /* storage blocked: nothing moves */ }
+    } catch {
+      /* storage blocked: nothing moves */
+    }
   }
 }
 
@@ -1326,12 +1486,21 @@ export async function promoteOrphanedReplyLane(
   parentId: string,
   plan: LanePromotionPlan | null,
   save: (m: {
-    kind: "draft_save"; draftId: string | null; mailboxId: string;
-    inReplyToMessageId?: string; forwardOfMessageId?: string; forwardParts?: string[];
+    kind: "draft_save";
+    draftId: string | null;
+    mailboxId: string;
+    inReplyToMessageId?: string;
+    forwardOfMessageId?: string;
+    forwardParts?: string[];
     attachmentNames?: string[];
     ifContentRevision?: string;
-    subject: string; body: string; html?: string | null; replyAlternate?: DraftReplyAlternate | null;
-    to: EmailAddress[]; cc: EmailAddress[]; bcc: EmailAddress[];
+    subject: string;
+    body: string;
+    html?: string | null;
+    replyAlternate?: DraftReplyAlternate | null;
+    to: EmailAddress[];
+    cc: EmailAddress[];
+    bcc: EmailAddress[];
   }) => Promise<Pick<MutationResult, "status" | "entityId">>,
   owner: StorageScope,
   recovered: (row: string) => Promise<void>,
@@ -1348,27 +1517,34 @@ export async function promoteOrphanedReplyLane(
   if (alternate && draftOverCeiling(alternate.text, alternate.html)) return null;
   const names = meta.recovery?.missingAttachmentNames;
   const result = await save({
-    kind: "draft_save", draftId: plan.rowId,
+    kind: "draft_save",
+    draftId: plan.rowId,
     ...(plan.revision ? { ifContentRevision: plan.revision } : {}),
     mailboxId: plan.mailboxId,
     ...(forward ? { forwardOfMessageId: parentId } : { inReplyToMessageId: parentId }),
     ...(kept ? { forwardParts: kept } : {}),
     ...(alternate !== undefined ? { replyAlternate: alternate } : {}),
     ...(names?.length ? { attachmentNames: [...names] } : {}),
-    subject: plan.subject, body: body.text,
+    subject: plan.subject,
+    body: body.text,
     html: body.html ? body.html : null,
-    to: plan.to.map((a) => ({ ...a })), cc: plan.cc.map((a) => ({ ...a })), bcc: plan.bcc.map((a) => ({ ...a })),
+    to: plan.to.map((a) => ({ ...a })),
+    cc: plan.cc.map((a) => ({ ...a })),
+    bcc: plan.bcc.map((a) => ({ ...a })),
   });
   // ADOPTED, not assumed — `compose-autosave`'s rule: without the server's id nothing was
   // created, and clearing here would be the loss this function exists to prevent. An update
   // names the row it wrote.
   const rowId = result.entityId ?? plan.rowId;
   if (result.status !== "confirmed" || !rowId) return null;
-  return await finishOrphanedReply(lane, rowId, owner, recovered) ? rowId : null;
+  return (await finishOrphanedReply(lane, rowId, owner, recovered)) ? rowId : null;
 }
 
 export async function finishOrphanedReply(
-  lane: string, rowId: string, owner: StorageScope, recovered: (row: string) => Promise<void>,
+  lane: string,
+  rowId: string,
+  owner: StorageScope,
+  recovered: (row: string) => Promise<void>,
 ): Promise<boolean> {
   /* THE EDITOR META TRAVELS WITH THE TEXT, onto the new row's own lane — `draft:<rowId>`, which is
      what the compose form reads a reopened draft's block state from. The `sig` half is the reason:
@@ -1377,10 +1553,17 @@ export async function finishOrphanedReply(
      cleared: the order is the same invariant as above. */
   const meta = readReplyMeta(lane, owner);
   const versions = readReplyVersions(lane, owner);
-  if (meta.subject !== undefined || meta.sig !== undefined || meta.envelope !== undefined || meta.recovery !== undefined || versions) {
+  if (
+    meta.subject !== undefined ||
+    meta.sig !== undefined ||
+    meta.envelope !== undefined ||
+    meta.recovery !== undefined ||
+    versions
+  ) {
     const versionsRecovery = versions ? { ...meta.recovery, draftVersions: versions } : meta.recovery;
     const recovery = versionsRecovery?.missingAttachmentNames?.length
-      ? { ...versionsRecovery, holdMissingAttachments: true as const } : versionsRecovery;
+      ? { ...versionsRecovery, holdMissingAttachments: true as const }
+      : versionsRecovery;
     const stored = writeReplyMeta(`draft:${rowId}`, { ...meta, recovery }, owner);
     if (!stored && recovery?.missingAttachmentNames?.length) return false;
   }
@@ -1405,7 +1588,8 @@ export async function finishOrphanedReply(
  * one would render the key's own name at a reader. The fallback is `sent`, which for a reply is always the true word.
  */
 export function sendVerb(
-  state: SendState, scope: "compose" | "reply",
+  state: SendState,
+  scope: "compose" | "reply",
 ): { key: "send" | "sending" | "sent" | "scheduled" | "queued"; attr?: "sending" | "sent" | "queued" } {
   // Another message's send: this one has not been pressed, and its button says so.
   if (state.previous === true) return { key: "send" };
@@ -1452,7 +1636,8 @@ export function composeStateOnScreen(state: SendState, pressHere: boolean): Send
     ...(state.unresolved !== undefined ? { unresolved: state.unresolved } : {}),
     ...(state.session !== undefined ? { session: state.session } : {}),
   };
-  if (state.phase === "sending" || state.phase === "queued") return { phase: state.phase, previous: true, ...kept };
+  if (state.phase === "sending" || state.phase === "queued")
+    return { phase: state.phase, previous: true, ...kept };
   return (state.unresolved?.length ?? 0) > 0 ? { phase: "unverified", ...kept } : { phase: "idle", ...kept };
 }
 
@@ -1825,13 +2010,26 @@ const BACKOFF_MS = [5_000, 10_000, 20_000, 40_000, 60_000];
  * helpers flush timers rather than only `Promise.resolve()`.
  */
 function afterPaint(): Promise<void> {
-  return new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
 }
 
 /** Sending's words, handed in by the mount: the catalogue's reader, and how a time to come is written. */
 export interface MailSendText {
   t: Translator;
   scheduleLabel: (when: string, now: Date) => string;
+}
+
+/** Only a confirmed reply clears Answer Later. Read the conversation at confirmation,
+ * after Send + Done has released its own bookings, since the pile can change during a send. */
+function clearAnsweredPile(engine: OhmailEngine, parent: string): void {
+  const reader = engine.read();
+  const msg = reader.get<EngineMessage>("message", parent);
+  if (!clearsTriage(msg?.triage?.state as string | undefined)) return;
+  for (const messageId of new Set([parent, ...pileRowIdsOf(reader, parent, "replyLater")])) {
+    void engine.mutate({ kind: "triage_set", messageId, state: "none" }, { background: true });
+  }
 }
 
 export function useMailSend(
@@ -1859,7 +2057,11 @@ export function useMailSend(
    * `detail` carries what the ending names — see {@link OutcomeDetail}.
    */
   onOutcome?: (
-    key: string, m: MailSend, accepted: boolean, phase?: SendPhase, detail?: OutcomeDetail,
+    key: string,
+    m: MailSend,
+    accepted: boolean,
+    phase?: SendPhase,
+    detail?: OutcomeDetail,
   ) => boolean,
   /**
    * WHICH MESSAGE THE LANE'S SURFACE IS BOUND TO NOW, as a mark compared by identity — the
@@ -1879,8 +2081,10 @@ export function useMailSend(
   const owner = useRef<string | null>(usePinnedScope(scope));
   const mountedRow = useRef(mountedComposeRow);
   mountedRow.current = mountedComposeRow;
-  const stillHolds = useCallback((held: ComposeHeld): boolean =>
-    composeStillHolds(held, owner.current, mountedRow.current), []);
+  const stillHolds = useCallback(
+    (held: ComposeHeld): boolean => composeStillHolds(held, owner.current, mountedRow.current),
+    [],
+  );
   const [states, setStates] = useState<Record<string, SendState>>({});
   /** Keys whose kept-back words were already said — see `absorb`. */
   const saidGoing = useRef(new Set<string>());
@@ -1901,10 +2105,13 @@ export function useMailSend(
   const locked = useRef(new Set<string>());
   /** Timers that turn a send with no answer into a retryable item-level failure. */
   const sendTimeouts = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  useEffect(() => () => {
-    for (const timer of sendTimeouts.current.values()) clearTimeout(timer);
-    sendTimeouts.current.clear();
-  }, []);
+  useEffect(
+    () => () => {
+      for (const timer of sendTimeouts.current.values()) clearTimeout(timer);
+      sendTimeouts.current.clear();
+    },
+    [],
+  );
   /**
    * LANES THE SERVER HAS ACCEPTED — and it is STICKY, which a review had to point out. The 202 is said ONCE, by the
    * request that reserved the send. Every retry after it presents the same key against a live reservation and is
@@ -1966,28 +2173,36 @@ export function useMailSend(
   const lineSeenNow = useCallback((): boolean => [...lineProbes.current].some((seen) => seen()), []);
   const recovered = useRef(new Map<string, SendLineItem>());
   const reportedRestoredSends = useRef(new Set<string>());
-  const reportRestoredSent = useCallback((id: string, earlier = false, copy: SentCopyNote | null = null): void | false => {
-    if (recovered.current.has(id)) return false;
-    if (reportedRestoredSends.current.has(id)) return;
-    reportedRestoredSends.current.add(id);
-    if (lineProbes.current.size > 0) {
-      const delivery = earlier ? "earlier" : "sent";
-      finishQueuedSend(sentCopyNotesKey(scope), id, delivery);
-      recovered.current.set(id, {
-        id: `recovered:${id}`, key: COMPOSE_SEND_KEY, state: "sent", to: null, subject: null, recovered: delivery,
-        onPresented: () => markQueuedSendNoticePresented(sentCopyNotesKey(scope), id),
-        ...(copy ? { copy } : {}),
-      });
-      bumpLine();
-      // A covered notice stays unread. The visible notice acknowledges it for subsequent reloads.
-      return false;
-    }
-    finishQueuedSend(sentCopyNotesKey(scope), id);
-    const said = t(earlier ? "compose.toastEarlierWent" : "compose.toastSent");
-    const why = copy && sentCopySay(copy, scheduleLabel);
-    if (why) toast(sentCopyReport(said, t(why.key, why.values)), { duration: SENT_COPY_TOAST_MS });
-    else toast(said);
-  }, [scope, t, toast, scheduleLabel, bumpLine]);
+  const reportRestoredSent = useCallback(
+    (id: string, earlier = false, copy: SentCopyNote | null = null): void | false => {
+      if (recovered.current.has(id)) return false;
+      if (reportedRestoredSends.current.has(id)) return;
+      reportedRestoredSends.current.add(id);
+      if (lineProbes.current.size > 0) {
+        const delivery = earlier ? "earlier" : "sent";
+        finishQueuedSend(sentCopyNotesKey(scope), id, delivery);
+        recovered.current.set(id, {
+          id: `recovered:${id}`,
+          key: COMPOSE_SEND_KEY,
+          state: "sent",
+          to: null,
+          subject: null,
+          recovered: delivery,
+          onPresented: () => markQueuedSendNoticePresented(sentCopyNotesKey(scope), id),
+          ...(copy ? { copy } : {}),
+        });
+        bumpLine();
+        // A covered notice stays unread. The visible notice acknowledges it for subsequent reloads.
+        return false;
+      }
+      finishQueuedSend(sentCopyNotesKey(scope), id);
+      const said = t(earlier ? "compose.toastEarlierWent" : "compose.toastSent");
+      const why = copy && sentCopySay(copy, scheduleLabel);
+      if (why) toast(sentCopyReport(said, t(why.key, why.values)), { duration: SENT_COPY_TOAST_MS });
+      else toast(said);
+    },
+    [scope, t, toast, scheduleLabel, bumpLine],
+  );
   useEffect(() => {
     let off: (() => void) | undefined;
     const ready = whenComposerReady(() => {
@@ -1996,7 +2211,10 @@ export function useMailSend(
       off = onLocalStorageChanged(check);
       check();
     }, scope);
-    return () => { ready(); off?.(); };
+    return () => {
+      ready();
+      off?.();
+    };
   }, [scope, reportRestoredSent]);
 
   /** The press each lane last sent, frozen: the line names its recipient and Open puts it back. */
@@ -2008,30 +2226,63 @@ export function useMailSend(
    */
   const handedOff = useRef(new Set<string>());
   /** Lanes the line says "Sent" for, until {@link SENT_LINE_MS} has passed. A copy note is a letter's own ({@link notes}). */
-  const sentLine = useRef(new Map<string, {
-    m: MailSend | undefined; timer: ReturnType<typeof setTimeout> | null; held?: ComposeHeld;
-  }>());
+  const sentLine = useRef(
+    new Map<
+      string,
+      {
+        m: MailSend | undefined;
+        timer: ReturnType<typeof setTimeout> | null;
+        held?: ComposeHeld;
+      }
+    >(),
+  );
   /**
    * Endings the line stands on until opened or dismissed, by item id: the compose lane can hold two,
    * one message's ending standing while the next message goes. `held` names a compose press.
    */
-  const endedLine = useRef(new Map<string, {
-    lane: string; m: MailSend | undefined; ended: SendState; left?: RefusedRow; held?: ComposeHeld;
-  }>());
+  const endedLine = useRef(
+    new Map<
+      string,
+      {
+        lane: string;
+        m: MailSend | undefined;
+        ended: SendState;
+        left?: RefusedRow;
+        held?: ComposeHeld;
+      }
+    >(),
+  );
   const endedSeq = useRef(0);
-  const noteEnding = useCallback((
-    lane: string, m: MailSend | undefined, ended: SendState, left: RefusedRow | undefined,
-    held: ComposeHeld | undefined, canTakeLine: boolean,
-  ): boolean => {
-    if (ended.phase === "idle") return false;
-    const line = canTakeLine && lineSeenNow();
-    const keep = keepUnshownFailures && ended.phase === "failed" && ended.code !== "draft_changed" && left !== undefined;
-    if (!line && !keep) return false;
-    endedSeq.current += 1;
-    endedLine.current.set(`${lane}#${endedSeq.current}`, { lane, m, ended, ...(left ? { left } : {}), ...(held ? { held } : {}) });
-    bumpLine();
-    return line;
-  }, [keepUnshownFailures, lineSeenNow, bumpLine]);
+  const noteEnding = useCallback(
+    (
+      lane: string,
+      m: MailSend | undefined,
+      ended: SendState,
+      left: RefusedRow | undefined,
+      held: ComposeHeld | undefined,
+      canTakeLine: boolean,
+    ): boolean => {
+      if (ended.phase === "idle") return false;
+      const line = canTakeLine && lineSeenNow();
+      const keep =
+        keepUnshownFailures &&
+        ended.phase === "failed" &&
+        ended.code !== "draft_changed" &&
+        left !== undefined;
+      if (!line && !keep) return false;
+      endedSeq.current += 1;
+      endedLine.current.set(`${lane}#${endedSeq.current}`, {
+        lane,
+        m,
+        ended,
+        ...(left ? { left } : {}),
+        ...(held ? { held } : {}),
+      });
+      bumpLine();
+      return line;
+    },
+    [keepUnshownFailures, lineSeenNow, bumpLine],
+  );
   /**
    * A PRESS OF THIS LANE ENDS WHAT THE LINE STOOD ON FOR THE SAME MESSAGE — every ending of a reply's
    * or a forward's lane (the lane is the message), and of the compose lane only the endings of the
@@ -2048,7 +2299,8 @@ export function useMailSend(
     return gone;
   }, []);
   const shownNow = useCallback(
-    (lane: string): boolean => [...(shownLanes.current.get(lane) ?? [])].some((seen) => seen()), [],
+    (lane: string): boolean => [...(shownLanes.current.get(lane) ?? [])].some((seen) => seen()),
+    [],
   );
   /** The lanes a message of the thread shows: it says its own ending ({@link ShowSend}). */
   const sayingLanes = useRef(new Map<string, number>());
@@ -2063,50 +2315,61 @@ export function useMailSend(
    * composer holds the message `held` names: a composer open on the next message registers the lane
    * too, and showing that one is not showing this one. `held` absent: the lane is the message.
    */
-  const shownHolding = useCallback((lane: string, held: ComposeHeld | undefined): boolean =>
-    shownNow(lane) && (lane !== COMPOSE_SEND_KEY || held === undefined || stillHolds(held)),
-  [shownNow, stillHolds]);
+  const shownHolding = useCallback(
+    (lane: string, held: ComposeHeld | undefined): boolean =>
+      shownNow(lane) && (lane !== COMPOSE_SEND_KEY || held === undefined || stillHolds(held)),
+    [shownNow, stillHolds],
+  );
   const toastRef = useRef(toast);
   toastRef.current = toast;
-  const showing = useCallback<ShowSend>((lane, seen, says) => {
-    const probe = (): boolean => (seen ? seen() : true);
-    const set = shownLanes.current.get(lane) ?? new Set<() => boolean>();
-    set.add(probe);
-    shownLanes.current.set(lane, set);
-    if (says === "ending") sayingLanes.current.set(lane, (sayingLanes.current.get(lane) ?? 0) + 1);
-    bumpLine();
-    return () => {
-      set.delete(probe);
-      if (set.size === 0 && shownLanes.current.get(lane) === set) shownLanes.current.delete(lane);
-      if (says === "ending") {
-        const left = (sayingLanes.current.get(lane) ?? 1) - 1;
-        if (left > 0) sayingLanes.current.set(lane, left);
-        else {
-          sayingLanes.current.delete(lane);
-          const beat = saidInThread.current.get(lane);
-          saidInThread.current.delete(lane);
-          if (beat !== undefined && Date.now() - beat.at < SENT_SEEN_MS) toastRef.current(beat.said);
+  const showing = useCallback<ShowSend>(
+    (lane, seen, says) => {
+      const probe = (): boolean => (seen ? seen() : true);
+      const set = shownLanes.current.get(lane) ?? new Set<() => boolean>();
+      set.add(probe);
+      shownLanes.current.set(lane, set);
+      if (says === "ending") sayingLanes.current.set(lane, (sayingLanes.current.get(lane) ?? 0) + 1);
+      bumpLine();
+      return () => {
+        set.delete(probe);
+        if (set.size === 0 && shownLanes.current.get(lane) === set) shownLanes.current.delete(lane);
+        if (says === "ending") {
+          const left = (sayingLanes.current.get(lane) ?? 1) - 1;
+          if (left > 0) sayingLanes.current.set(lane, left);
+          else {
+            sayingLanes.current.delete(lane);
+            const beat = saidInThread.current.get(lane);
+            saidInThread.current.delete(lane);
+            if (beat !== undefined && Date.now() - beat.at < SENT_SEEN_MS) toastRef.current(beat.said);
+          }
         }
-      }
-      bumpLine();
-    };
-  }, [bumpLine]);
+        bumpLine();
+      };
+    },
+    [bumpLine],
+  );
   /** Say "Sent" on the line for a lane it shows, then let it settle away. */
-  const sayLineSent = useCallback((lane: string, m: MailSend | undefined, held?: ComposeHeld): void => {
-    const was = sentLine.current.get(lane);
-    if (was?.timer) clearTimeout(was.timer);
-    const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
-      if (sentLine.current.get(lane)?.timer === timer) sentLine.current.delete(lane);
+  const sayLineSent = useCallback(
+    (lane: string, m: MailSend | undefined, held?: ComposeHeld): void => {
+      const was = sentLine.current.get(lane);
+      if (was?.timer) clearTimeout(was.timer);
+      const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
+        if (sentLine.current.get(lane)?.timer === timer) sentLine.current.delete(lane);
+        bumpLine();
+      }, SENT_LINE_MS);
+      sentLine.current.set(lane, { m, timer, ...(held ? { held } : {}) });
+      // A restored send names no press: it ends no compose message's ending but its own lane's.
+      if (lane !== COMPOSE_SEND_KEY || held !== undefined) endLaneOn(lane, held);
       bumpLine();
-    }, SENT_LINE_MS);
-    sentLine.current.set(lane, { m, timer, ...(held ? { held } : {}) });
-    // A restored send names no press: it ends no compose message's ending but its own lane's.
-    if (lane !== COMPOSE_SEND_KEY || held !== undefined) endLaneOn(lane, held);
-    bumpLine();
-  }, [bumpLine, endLaneOn]);
-  useEffect(() => () => {
-    for (const s of sentLine.current.values()) if (s.timer) clearTimeout(s.timer);
-  }, []);
+    },
+    [bumpLine, endLaneOn],
+  );
+  useEffect(
+    () => () => {
+      for (const s of sentLine.current.values()) if (s.timer) clearTimeout(s.timer);
+    },
+    [],
+  );
   /**
    * THE LETTERS' COPY NOTES THE LINE STANDS ON, newest first, at most {@link SENT_COPY_NOTES_MAX}: each
    * until its own Dismiss, whatever is pressed, delivered or shown meanwhile. Kept in this browser under
@@ -2116,39 +2379,64 @@ export function useMailSend(
   if (notes.current === null) notes.current = readSentCopyNotes(scope) ?? [];
   const noteMailboxes = useRef(new Map<string, string>());
   /** Change the notes over what this browser keeps now (another tab's included), and keep the result. */
-  const changeNotes = useCallback((change: (was: readonly SentCopyLineNote[]) => readonly SentCopyLineNote[]): void => {
-    const next = change(readSentCopyNotes(owner.current) ?? notes.current ?? []);
-    notes.current = next;
-    for (const id of noteMailboxes.current.keys()) {
-      if (!next.some((note) => note.key === id)) noteMailboxes.current.delete(id);
-    }
-    writeSentCopyNotes(owner.current, next);
-    bumpLine();
-  }, [bumpLine]);
+  const changeNotes = useCallback(
+    (change: (was: readonly SentCopyLineNote[]) => readonly SentCopyLineNote[]): void => {
+      const next = change(readSentCopyNotes(owner.current) ?? notes.current ?? []);
+      notes.current = next;
+      for (const id of noteMailboxes.current.keys()) {
+        if (!next.some((note) => note.key === id)) noteMailboxes.current.delete(id);
+      }
+      writeSentCopyNotes(owner.current, next);
+      bumpLine();
+    },
+    [bumpLine],
+  );
   /** A delivered letter's copy note goes on the line, named as it reads now; the same message's ending goes, as with "Sent". */
-  const noteLine = useCallback((
-    key: string, lane: string, m: MailSend | undefined, held: ComposeHeld | undefined, copy: SentCopyNote,
-  ): void => {
-    if (lane !== COMPOSE_SEND_KEY || held !== undefined) endLaneOn(lane, held);
-    const note: SentCopyLineNote = {
-      key, lane, to: firstRecipient(engine, m), subject: pressSubject(engine, m), note: copy, at: Date.now(),
-    };
-    if (copy.state === "pending" && copy.reason === "full") {
-      const parent = m?.inReplyTo ?? m?.forwardOf;
-      const reader = typeof engine.read === "function" ? engine.read() : null;
-      const mailboxId = m?.mailboxId
-        ?? (m?.draftId ? reader?.get<EngineDraft>("draft", m.draftId)?.mailboxId : undefined)
-        ?? (parent ? reader?.get<EngineMessage>("message", parent)?.mailboxId : undefined);
-      if (mailboxId) noteMailboxes.current.set(key, mailboxId);
-    }
-    changeNotes((was) => [note, ...was.filter((n) => n.key !== key)].slice(0, SENT_COPY_NOTES_MAX));
-  }, [engine, endLaneOn, changeNotes]);
+  const noteLine = useCallback(
+    (
+      key: string,
+      lane: string,
+      m: MailSend | undefined,
+      held: ComposeHeld | undefined,
+      copy: SentCopyNote,
+    ): void => {
+      if (lane !== COMPOSE_SEND_KEY || held !== undefined) endLaneOn(lane, held);
+      const note: SentCopyLineNote = {
+        key,
+        lane,
+        to: firstRecipient(engine, m),
+        subject: pressSubject(engine, m),
+        note: copy,
+        at: Date.now(),
+      };
+      if (copy.state === "pending" && copy.reason === "full") {
+        const parent = m?.inReplyTo ?? m?.forwardOf;
+        const reader = typeof engine.read === "function" ? engine.read() : null;
+        const mailboxId =
+          m?.mailboxId ??
+          (m?.draftId ? reader?.get<EngineDraft>("draft", m.draftId)?.mailboxId : undefined) ??
+          (parent ? reader?.get<EngineMessage>("message", parent)?.mailboxId : undefined);
+        if (mailboxId) noteMailboxes.current.set(key, mailboxId);
+      }
+      changeNotes((was) => [note, ...was.filter((n) => n.key !== key)].slice(0, SENT_COPY_NOTES_MAX));
+    },
+    [engine, endLaneOn, changeNotes],
+  );
   /** A send restored from the outbox, by its key, as the line last read it: its note names its letter. */
   const restoredPress = useRef(new Map<string, MailSend>());
 
   /** The lane states as last rendered, for the line's reads between renders. */
   const statesRef = useRef(states);
-  useEffect(() => { statesRef.current = states; bumpLine(); }, [states, bumpLine]);
+  useEffect(() => {
+    statesRef.current = states;
+    bumpLine();
+  }, [states, bumpLine]);
+
+  // An answer belongs to the press it settled, even when a newer reply uses the same editor.
+  const answeredReply = useCallback((lane: string, key: string) => {
+    if (pressKey.current.get(lane)?.key !== key) return;
+    setStates((prev) => (prev[lane]?.phase === "unverified" ? { ...prev, [lane]: IDLE } : prev));
+  }, []);
 
   const setPhase = useCallback((key: string, next: SendState) => {
     setStates((prev) => {
@@ -2174,10 +2462,13 @@ export function useMailSend(
   const beat = useCallback((key: string, then: () => void) => {
     const held = beats.current.get(key);
     if (held !== undefined) clearTimeout(held);
-    beats.current.set(key, setTimeout(() => {
-      beats.current.delete(key);
-      then();
-    }, SENT_BEAT_MS));
+    beats.current.set(
+      key,
+      setTimeout(() => {
+        beats.current.delete(key);
+        then();
+      }, SENT_BEAT_MS),
+    );
   }, []);
 
   useEffect(() => {
@@ -2194,7 +2485,11 @@ export function useMailSend(
    */
   const settle = useCallback(
     (
-      key: string, m: MailSend, andDone?: SendAndDonePlan, earlierWent = false, answeredEarlier = false,
+      key: string,
+      m: MailSend,
+      andDone?: SendAndDonePlan,
+      earlierWent = false,
+      answeredEarlier = false,
       noted: { sendKey: string; note: SentCopyNote } | null = null,
     ) => {
       const copy = noted?.note ?? null;
@@ -2223,36 +2518,25 @@ export function useMailSend(
       const onLine = handedOff.current.has(key) && !m.sendAt && lineSeenNow() && !shown;
       // A copy note stands on a seen foot line, whatever shows the lane; a toast says it only where none is seen.
       const copyOnLine = noted !== null && lineSeenNow();
-      if (copyOnLine) noteLine(noted.sendKey, key, pressed.current.get(key) ?? m, key === COMPOSE_SEND_KEY ? held : undefined, noted.note);
-      const released = outcomeRef.current?.(
-        key, m, true, undefined, andDone ? { andDone, ...(copy && !copyOnLine ? { copy } : {}) } : undefined,
-      ) === true;
-      if (m.inReplyTo !== null) {
-        // ── the reply IS the evidence the message was answered ─────────────────────────
-        //
-        // Read at CONFIRM time, not at press time: the state may have moved while the request
-        // was out, and a send that failed must never clear a debt. A compose answers nothing,
-        // so it discharges nothing — the branch is the whole difference between the two. The
-        // debt is the Answer Later row's: every message of the conversation queued there goes.
-        // Those are never in the Ohbox row Send + Done releases, so the two never write one id.
-        const reader = engine.read();
-        const msg = reader.get<EngineMessage>("message", m.inReplyTo);
-        if (clearsTriage(msg?.triage?.state as string | undefined)) {
-          for (const messageId of new Set([m.inReplyTo, ...pileRowIdsOf(reader, m.inReplyTo, "replyLater")])) {
-            void engine.mutate({ kind: "triage_set", messageId, state: "none" }, { background: true });
-          }
-        }
-      }
+      if (copyOnLine)
+        noteLine(
+          noted.sendKey,
+          key,
+          pressed.current.get(key) ?? m,
+          key === COMPOSE_SEND_KEY ? held : undefined,
+          noted.note,
+        );
+      const released =
+        outcomeRef.current?.(
+          key,
+          m,
+          true,
+          undefined,
+          andDone ? { andDone, ...(copy && !copyOnLine ? { copy } : {}) } : undefined,
+        ) === true;
+      if (m.inReplyTo !== null) clearAnsweredPile(engine, m.inReplyTo);
 
-      /**
-       * THE DELIVERED STATE IS SHOWN, and only then does the surface close — see
-       * {@link SENT_BEAT_MS}. Everything above this line ran at the confirmation and is
-       * unaffected: the scratch is cleared, the triage debt is discharged, the toast is raised
-       * below. The beat delays exactly one thing, the closing.
-       *
-       * `scheduled` rides the state for the same reason the toast branches on `m.sendAt`:
-       * nothing was sent, an appointment was made, and the button may not say "Sent" over it.
-       */
+      // Only closing waits for the sent beat. A scheduled message keeps its own wording.
       if (handedOff.current.has(key) && !shown) {
         /* LET GO AT THE PRESS AND SHOWN BY NO EDITOR: there is no button to say "Sent" on, so
            nothing waits for a beat. Settled now, while the surface is still the one this
@@ -2272,26 +2556,26 @@ export function useMailSend(
           settledRef.current(key, m, aboutThisCompose && Object.is(markRef.current?.(key), mark));
         });
       }
-      // Each lane's own sentence — keyed on the LANE, not the mutation shape, for the same
-      // reason the cleanup above is. A forward is not a reply, and a toast that said "Reply
-      // sent." over a forward was measured live; the key shim keeps the sentence honest until
-      // the locale files carry it (`t.has` hands over the moment they do).
-      //
-      // A SEND-LATER confirm (`m.sendAt`) is the one mutation-shape branch, and it is honest
-      // rather than convenient: nothing was sent, an appointment was made, and "Sent." over a
-      // message that is still on the account would be exactly the false claim the four-phase
-      // machine exists to prevent. The sentence carries the time, read where the reader is.
-      /* SEND + DONE TAKES THE SENTENCE: one press, one toast, rather than "Reply sent." replaced a
-         beat later by "Sent · marked done". */
+      // Send + Done already spoke. Otherwise the lane distinguishes forwarding from replying,
+      // and the scheduled time distinguishes making an appointment from delivering a letter.
       if (released) return;
       if (onLine && !earlierWent && !answeredEarlier) {
         // The note, when there is one, says "Sent" itself.
-        if (!copyOnLine) sayLineSent(key, pressed.current.get(key) ?? m, key === COMPOSE_SEND_KEY ? held : undefined);
+        if (!copyOnLine)
+          sayLineSent(key, pressed.current.get(key) ?? m, key === COMPOSE_SEND_KEY ? held : undefined);
         return;
       }
       /* A re-press that joined a send already delivered: the earlier words went, the newer did not. */
       if (earlierWent) {
-        toast(t(key === COMPOSE_SEND_KEY ? "compose.toastEarlierWent" : key.startsWith("fwd:") ? "reply.toastForwardEarlierWent" : "reply.toastEarlierWent"));
+        toast(
+          t(
+            key === COMPOSE_SEND_KEY
+              ? "compose.toastEarlierWent"
+              : key.startsWith("fwd:")
+                ? "reply.toastForwardEarlierWent"
+                : "reply.toastEarlierWent",
+          ),
+        );
         return;
       }
       /* ANSWERED FROM THE RESERVATION: the server already held this key's send (`firstSend`), so the
@@ -2300,20 +2584,33 @@ export function useMailSend(
         toast(t("compose.toastAlreadySent"));
         return;
       }
-      const said = key === COMPOSE_SEND_KEY
-        ? (m.sendAt
-          ? t("compose.toastScheduled", { when: scheduleLabel(m.sendAt, new Date()) })
-          : t("compose.toastSent"))
-        : key.startsWith("fwd:")
-          ? t("reply.toastForwarded")
-          : t("reply.toastSent");
+      const said =
+        key === COMPOSE_SEND_KEY
+          ? m.sendAt
+            ? t("compose.toastScheduled", { when: scheduleLabel(m.sendAt, new Date()) })
+            : t("compose.toastSent")
+          : key.startsWith("fwd:")
+            ? t("reply.toastForwarded")
+            : t("reply.toastSent");
       const why = copy && !copyOnLine ? sentCopySay(copy, scheduleLabel) : null;
       if (why) toast(sentCopyReport(said, t(why.key, why.values)), { duration: SENT_COPY_TOAST_MS });
       // The message says "Sent" itself, in its thread: no report says it a second time.
       else if (shown && sayingLanes.current.has(key)) saidInThread.current.set(key, { at: Date.now(), said });
       else toast(said);
     },
-    [engine, setPhase, toast, t, scheduleLabel, beat, shownNow, lineSeenNow, sayLineSent, noteLine, stillHolds],
+    [
+      engine,
+      setPhase,
+      toast,
+      t,
+      scheduleLabel,
+      beat,
+      shownNow,
+      lineSeenNow,
+      sayLineSent,
+      noteLine,
+      stillHolds,
+    ],
   );
 
   /**
@@ -2322,15 +2619,24 @@ export function useMailSend(
    * until it takes. Scoped to the key that ended, so a later press of the same words keeps its own.
    */
   const pendingRelease = useRef(new Map<string, { lane: string; fp: string }>());
-  const releaseEnded = useCallback((lane: string, fp: string, key: string): void => {
-    if (releaseSendLock(lane, fp, sendLockOwed(engine), owner.current, key)) pendingRelease.current.delete(key);
-    else pendingRelease.current.set(key, { lane, fp });
-  }, [engine]);
-  useEffect(() => engine.subscribe(() => {
-    for (const [key, r] of [...pendingRelease.current]) {
-      if (releaseSendLock(r.lane, r.fp, sendLockOwed(engine), owner.current, key)) pendingRelease.current.delete(key);
-    }
-  }), [engine]);
+  const releaseEnded = useCallback(
+    (lane: string, fp: string, key: string): void => {
+      if (releaseSendLock(lane, fp, sendLockOwed(engine), owner.current, key))
+        pendingRelease.current.delete(key);
+      else pendingRelease.current.set(key, { lane, fp });
+    },
+    [engine],
+  );
+  useEffect(
+    () =>
+      engine.subscribe(() => {
+        for (const [key, r] of [...pendingRelease.current]) {
+          if (releaseSendLock(r.lane, r.fp, sendLockOwed(engine), owner.current, key))
+            pendingRelease.current.delete(key);
+        }
+      }),
+    [engine],
+  );
 
   /**
    * THE COMPOSE SESSION ID FOR A LANE — the compose surface's, and `null` for every other lane. IT USED TO BE READ
@@ -2357,7 +2663,9 @@ export function useMailSend(
    * THE UNDO WINDOWS THIS MOUNT HOLDS, by the send's key: each a timer that ends the window. The
    * engine holds the send itself, on disk; these only say when to ask it to go.
    */
-  const undoTimers = useRef(new Map<string, { lane: string; until: number; timer: ReturnType<typeof setTimeout> }>());
+  const undoTimers = useRef(
+    new Map<string, { lane: string; until: number; timer: ReturnType<typeof setTimeout> }>(),
+  );
   const dropUndo = useCallback((sendKey: string): void => {
     const held = undoTimers.current.get(sendKey);
     if (held === undefined) return;
@@ -2394,18 +2702,23 @@ export function useMailSend(
       const about = key !== COMPOSE_SEND_KEY || stillHolds(held);
       const pressSession = key === COMPOSE_SEND_KEY ? held.session : null;
       /** The row the surface holds for this message, when it still holds the message. */
-      const heldRow = (): string | null => (key !== COMPOSE_SEND_KEY ? null : about ? readComposeRow(owner.current) : held.draftId);
+      const heldRow = (): string | null =>
+        key !== COMPOSE_SEND_KEY ? null : about ? readComposeRow(owner.current) : held.draftId;
       if (key === COMPOSE_SEND_KEY && !m.sendAt) {
         if (res.status === "queued") {
           rememberQueuedSend(sentCopyNotesKey(owner.current), res.key, composeOrigin(), {
             draftId: held.draftId ?? res.entityId ?? null,
             fingerprint: recordForEndedSend(res.key, owner.current)?.bfp ?? null,
           });
-        } else finishQueuedSend(sentCopyNotesKey(owner.current), res.key, withdrawn ? "withdrawn" : undefined);
+        } else
+          finishQueuedSend(sentCopyNotesKey(owner.current), res.key, withdrawn ? "withdrawn" : undefined);
       }
       if (res.status === "queued") {
         // A waiting send whose newer words were kept back carries the earlier ones: said once.
-        if ((res.error?.details as { earlierWordsKept?: boolean } | undefined)?.earlierWordsKept === true && !saidGoing.current.has(res.key)) {
+        if (
+          (res.error?.details as { earlierWordsKept?: boolean } | undefined)?.earlierWordsKept === true &&
+          !saidGoing.current.has(res.key)
+        ) {
           saidGoing.current.add(res.key);
           toast(t("reply.toastEarlierGoing"));
         }
@@ -2422,7 +2735,8 @@ export function useMailSend(
            that row as an ordinary draft, and the next press minted a second key for one message.
            Diagnostic on the record, exactly as everywhere else: nothing chooses a key from it. */
         attachSendLockDraft(
-          key, sendSubjects(m, pressSession),
+          key,
+          sendSubjects(m, pressSession),
           m.draftId ?? res.entityId ?? heldRow(),
           owner.current,
         );
@@ -2469,7 +2783,11 @@ export function useMailSend(
         // have been delivered — see `releaseSendLock`.
         const fp = sendFingerprint(m);
         if (res.status === "confirmed" && key === COMPOSE_SEND_KEY) {
-          clearEndedComposeCopies(held, owner.current, recordForEndedSend(res.key, owner.current)?.savedDraft);
+          clearEndedComposeCopies(
+            held,
+            owner.current,
+            recordForEndedSend(res.key, owner.current)?.savedDraft,
+          );
         }
         if (next.phase !== "unverified") releaseEnded(key, fp, res.key);
         // DURABLY, because the phase below is component state: reopening the draft, a reload or
@@ -2498,7 +2816,8 @@ export function useMailSend(
              The lane test is gone with it: a reply or a forward pressed with no row has the same
              gap, and the record for those lanes is named by the parent message either way. */
           attachSendLockDraft(
-            key, sendSubjects(m, pressSession),
+            key,
+            sendSubjects(m, pressSession),
             m.draftId ?? res.error?.entityId ?? heldRow(),
             owner.current,
           );
@@ -2515,7 +2834,14 @@ export function useMailSend(
         const note = sentCopyNoteOf(res);
         const row = m.draftId ?? res.sentDraftId ?? res.entityId;
         const delivered = key === COMPOSE_SEND_KEY && row ? { ...m, draftId: row } : m;
-        settle(key, delivered, res.andDone, earlier && res.earlierWordsKept === true, earlier, note === null ? null : { sendKey: res.key, note });
+        settle(
+          key,
+          delivered,
+          res.andDone,
+          earlier && res.earlierWordsKept === true,
+          earlier,
+          note === null ? null : { sendKey: res.key, note },
+        );
       } else {
         /* AND THE LANES THAT WILL NEVER CONFIRM SAY SO. A failed, duplicate or unverified send
            is the end of this press; an arm still waiting on it would wait for ever. `queued` is
@@ -2526,10 +2852,22 @@ export function useMailSend(
           const shown = shownNow(key) && about;
           /* Said on the foot line when no editor shows the lane and a line is seen; the toast stays
              the fallback for a shell with no line, or one the reader sheet covers. */
-          const line = !shown && noteEnding(
-            key, pressed.current.get(key) ?? m, next, left, key === COMPOSE_SEND_KEY ? held : undefined, handedOff.current.has(key),
-          );
-          outcomeRef.current?.(key, m, false, next.phase, { ...(left ? { left } : {}), ended: next, shown, ...(line ? { line } : {}) });
+          const line =
+            !shown &&
+            noteEnding(
+              key,
+              pressed.current.get(key) ?? m,
+              next,
+              left,
+              key === COMPOSE_SEND_KEY ? held : undefined,
+              handedOff.current.has(key),
+            );
+          outcomeRef.current?.(key, m, false, next.phase, {
+            ...(left ? { left } : {}),
+            ended: next,
+            shown,
+            ...(line ? { line } : {}),
+          });
         }
         setPhase(key, next);
       }
@@ -2588,7 +2926,10 @@ export function useMailSend(
       // A queued mutation that is not one of ours (a move that failed offline, say) is
       // drained by the same call and is none of this state machine's business.
       // A restored send is read through its record; any other verb is none of this machine's business.
-      if (!key || !m) { adoptForeign.current(res); continue; }
+      if (!key || !m) {
+        adoptForeign.current(res);
+        continue;
+      }
       absorb(key, m, res);
       // A send in its undo window has its own timer; the backoff is for one that waits on the wire.
       if (res.status === "queued" && res.undoUntil === undefined) stillQueued = true;
@@ -2618,15 +2959,18 @@ export function useMailSend(
     });
   }, []);
   /** The window of this key's send is over, by the engine too. `false`: this mount holds no window for it. */
-  const closeWindow = useCallback((sendKey: string): boolean => {
-    const held = undoTimers.current.get(sendKey);
-    if (held === undefined) return false;
-    dropUndo(sendKey);
-    engine.endUndoWindow?.(sendKey);
-    // The lane says so only while this is still its send: a newer press on the lane has its own window.
-    if (queued.current.get(sendKey) === held.lane) windowOver(held.lane);
-    return true;
-  }, [engine, dropUndo, windowOver]);
+  const closeWindow = useCallback(
+    (sendKey: string): boolean => {
+      const held = undoTimers.current.get(sendKey);
+      if (held === undefined) return false;
+      dropUndo(sendKey);
+      engine.endUndoWindow?.(sendKey);
+      // The lane says so only while this is still its send: a newer press on the lane has its own window.
+      if (queued.current.get(sendKey) === held.lane) windowOver(held.lane);
+      return true;
+    },
+    [engine, dropUndo, windowOver],
+  );
   /** One flush now, ahead of the backoff: the sends whose window just ended go. */
   const flushNow = useCallback((): Promise<void> => {
     if (timer.current !== null) {
@@ -2635,9 +2979,12 @@ export function useMailSend(
     }
     return flushRef.current();
   }, []);
-  const endUndo = useCallback((sendKey: string): void => {
-    if (closeWindow(sendKey)) void flushNow();
-  }, [closeWindow, flushNow]);
+  const endUndo = useCallback(
+    (sendKey: string): void => {
+      if (closeWindow(sendKey)) void flushNow();
+    },
+    [closeWindow, flushNow],
+  );
   armUndoRef.current = (lane, sendKey, until) => {
     dropUndo(sendKey);
     const wait = Math.max(0, until - Date.now());
@@ -2649,18 +2996,24 @@ export function useMailSend(
    * message goes now, as a plain Send would have. What the page cannot finish, the next start sends
    * under the same key.
    */
-  const sendNow = useCallback((lane: string): void => {
-    for (const [sendKey, held] of [...undoTimers.current]) if (held.lane === lane) endUndo(sendKey);
-  }, [endUndo]);
+  const sendNow = useCallback(
+    (lane: string): void => {
+      for (const [sendKey, held] of [...undoTimers.current]) if (held.lane === lane) endUndo(sendKey);
+    },
+    [endUndo],
+  );
   /** The presses whose send is still being written to the outbox: none of them has a window to end yet. */
   const pressing = useRef(new Set<Promise<void>>());
   /** See {@link MailSendApi.sendAsked}. This mount's own press is flushed as its window's end flushes it. */
-  const sendAsked = useCallback(async (key: string): Promise<boolean> => {
-    if (typeof engine.sendAsked !== "function" || !engine.sendAsked(key)) return false;
-    if (queued.current.has(key)) await flushNow();
-    else await pullLate.current();
-    return true;
-  }, [engine, flushNow]);
+  const sendAsked = useCallback(
+    async (key: string): Promise<boolean> => {
+      if (typeof engine.sendAsked !== "function" || !engine.sendAsked(key)) return false;
+      if (queued.current.has(key)) await flushNow();
+      else await pullLate.current();
+      return true;
+    },
+    [engine, flushNow],
+  );
   /** See {@link MailSendApi.sendAllNow}. */
   const sendAllNow = useCallback(async (): Promise<boolean> => {
     await Promise.all([...pressing.current]);
@@ -2705,16 +3058,18 @@ export function useMailSend(
     restoredPress.current.delete(res.key);
     const notesKey = sentCopyNotesKey(owner.current);
     const withdrawn = cancelledElsewhere(res);
-    const receiptKey = res.status === "confirmed"
-      ? finishQueuedSend(notesKey, res.key, res.earlierWordsKept ? "earlier" : "sent")
-      : null;
+    const receiptKey =
+      res.status === "confirmed"
+        ? finishQueuedSend(notesKey, res.key, res.earlierWordsKept ? "earlier" : "sent")
+        : null;
     if (res.status !== "confirmed" && res.status !== "queued") {
       finishQueuedSend(notesKey, res.key, withdrawn ? "withdrawn" : undefined);
     }
     // At any age: see `recordForEndedSend`.
     const record = recordForEndedSend(res.key, owner.current);
     if (record === null) {
-      if (receiptKey !== null) takeQueuedSendNotices(notesKey, composeOrigin(), reportRestoredSent, receiptKey);
+      if (receiptKey !== null)
+        takeQueuedSendNotices(notesKey, composeOrigin(), reportRestoredSent, receiptKey);
       return;
     }
     /* WHICH SURFACE THIS ANSWER MAY SPEAK TO, asked ONCE because both endings below need it
@@ -2725,13 +3080,14 @@ export function useMailSend(
        session is not a mismatch — a build or a lane that never had one is not evidence of a
        different message. */
     const ownReceipt = receiptKey !== null && ownsQueuedSend(notesKey, res.key, composeOrigin());
-    const speaksForScreen = record.lane !== COMPOSE_SEND_KEY || record.session === undefined
-      || record.session === composeSessionId(owner.current)
-      || (ownReceipt && record.draftId !== null && mountedRow.current?.() === record.draftId);
+    const speaksForScreen =
+      record.lane !== COMPOSE_SEND_KEY ||
+      record.session === undefined ||
+      record.session === composeSessionId(owner.current) ||
+      (ownReceipt && record.draftId !== null && mountedRow.current?.() === record.draftId);
     /** The record's names as a press's, for the foot line's own question — the same test. */
-    const recordHeld: ComposeHeld | undefined = record.lane === COMPOSE_SEND_KEY
-      ? { draftId: null, session: record.session ?? null }
-      : undefined;
+    const recordHeld: ComposeHeld | undefined =
+      record.lane === COMPOSE_SEND_KEY ? { draftId: null, session: record.session ?? null } : undefined;
     if (res.status === "confirmed") {
       const row = record.draftId ?? res.sentDraftId ?? res.entityId ?? null;
       if (recordHeld !== undefined) {
@@ -2744,10 +3100,10 @@ export function useMailSend(
       const copyOnLine = copy !== null && (lineSeenNow() || (ownReceipt && lineProbes.current.size > 0));
       if (copyOnLine) noteLine(res.key, record.lane, restored, recordHeld, copy);
       if (res.andDone !== undefined) {
-        outcomeRef.current?.(
-          record.lane, { kind: "mail_send" } as unknown as MailSend, true, undefined,
-          { andDone: res.andDone, ...(copy && !copyOnLine ? { copy } : {}) },
-        );
+        outcomeRef.current?.(record.lane, { kind: "mail_send" } as unknown as MailSend, true, undefined, {
+          andDone: res.andDone,
+          ...(copy && !copyOnLine ? { copy } : {}),
+        });
       }
       /**
        * THE SEND COMPLETED WHILE NOBODY WAS LISTENING. The surface bound to that message is told, with the row
@@ -2791,37 +3147,57 @@ export function useMailSend(
          composer holds another message, which is not this one's to finish. Its note, when it has one, says so. */
       if (receiptKey !== null) {
         if (ownReceipt) {
-          takeQueuedSendNotices(notesKey, composeOrigin(), (id, earlier) => reportRestoredSent(id, earlier, copy), receiptKey);
+          takeQueuedSendNotices(
+            notesKey,
+            composeOrigin(),
+            (id, earlier) => reportRestoredSent(id, earlier, copy),
+            receiptKey,
+          );
         }
-      } else if (recordHeld !== undefined && speaksForScreen && res.sentDraftId !== undefined && !res.andDone) {
+      } else if (
+        recordHeld !== undefined &&
+        speaksForScreen &&
+        res.sentDraftId !== undefined &&
+        !res.andDone
+      ) {
         if (!copyOnLine) reportRestoredSent(res.key, res.earlierWordsKept, copy);
       } else if (!res.andDone && !copyOnLine && lineSeenNow() && !shownHolding(record.lane, recordHeld)) {
         sayLineSent(record.lane, restored, recordHeld);
       }
       if (!speaksForScreen) {
         console.warn(
-          "ohmail: send_settled_unbound — a send settled for a compose this surface no longer "
-          + `holds (lane "${record.lane}"); the message on screen is a different one and was `
-          + "left alone",
+          "ohmail: send_settled_unbound — a send settled for a compose this surface no longer " +
+            `holds (lane "${record.lane}"); the message on screen is a different one and was ` +
+            "left alone",
         );
         return;
       }
       /* A REPLY'S OR AN INLINE FORWARD'S SCRATCH GOES AS THE LIVE PATH'S DOES (`settle`): the send
          it held has gone, and words left in the dock are one press from a second copy. */
       if (record.lane !== COMPOSE_SEND_KEY) {
-        clearLaneScratch(record.lane, {
-          kind: "mail_send", inReplyTo: record.lane.startsWith("fwd:") ? null : record.lane,
-        } as unknown as MailSend, owner.current, true);
+        clearLaneScratch(
+          record.lane,
+          {
+            kind: "mail_send",
+            inReplyTo: record.lane.startsWith("fwd:") ? null : record.lane,
+          } as unknown as MailSend,
+          owner.current,
+          true,
+        );
       }
-      settledRef.current(record.lane, {
-        kind: "mail_send", draftId: row,
-      } as unknown as MailSend,
-      /* THIS PASS'S OWN VERDICT, WHICH IS THE SAME QUESTION — `speaksForScreen` above is
+      settledRef.current(
+        record.lane,
+        {
+          kind: "mail_send",
+          draftId: row,
+        } as unknown as MailSend,
+        /* THIS PASS'S OWN VERDICT, WHICH IS THE SAME QUESTION — `speaksForScreen` above is
          `composeStillHolds` read off the record instead of off a press, and a settlement
          that failed it never reaches this line. The record's `draftId` is deliberately not
          consulted: it is a diagnostic (`attachSendLockDraft`) that can name the row the
          ADAPTER made for a press carrying none, which this surface never adopted. */
-      true);
+        true,
+      );
       // Once the replay has cleared the dock, its expired claim can go. Other lanes may still be owed.
       if (recordHeld === undefined) expireSendLock(res.key, sendLockOwed(engine), owner.current);
       return;
@@ -2879,12 +3255,23 @@ export function useMailSend(
    * record's names, for a compose — a composer holding another message does not show this one's
    * ending (`speaksForScreen`), so the line or the toast says it.
    */
-  const reportRestored = (lane: string, ended: SendState, left: RefusedRow | undefined, held: ComposeHeld | undefined): void => {
+  const reportRestored = (
+    lane: string,
+    ended: SendState,
+    left: RefusedRow | undefined,
+    held: ComposeHeld | undefined,
+  ): void => {
     const shown = shownHolding(lane, held);
     const line = !shown && noteEnding(lane, undefined, ended, left, held, true);
     outcomeRef.current?.(
-      lane, { kind: "mail_send" } as unknown as MailSend, false, ended.phase,
-      ended.phase === "idle" ? (left ? { left } : undefined)
+      lane,
+      { kind: "mail_send" } as unknown as MailSend,
+      false,
+      ended.phase,
+      ended.phase === "idle"
+        ? left
+          ? { left }
+          : undefined
         : { ...(left ? { left } : {}), ended, shown, ...(line ? { line } : {}) },
     );
   };
@@ -2974,7 +3361,11 @@ export function useMailSend(
      */
     if (engine.hasLateResults()) void collect();
     pullLate.current = collect;
-    return () => { cancelled = true; off(); pullLate.current = async () => undefined; };
+    return () => {
+      cancelled = true;
+      off();
+      pullLate.current = async () => undefined;
+    };
   }, [engine]);
 
   /**
@@ -2993,7 +3384,10 @@ export function useMailSend(
       const reader = typeof engine.read === "function" ? engine.read() : null;
       if (reader === null) return;
       const at = typeof reader.stampOf === "function" ? reader.stampOf(OUTBOX_TYPE) : NaN;
-      if (at !== stamp || Number.isNaN(at)) { stamp = at; pending = pendingSendLanes(reader); }
+      if (at !== stamp || Number.isNaN(at)) {
+        stamp = at;
+        pending = pendingSendLanes(reader);
+      }
       const held = new Set<string>();
       const wire = typeof engine.inFlightMutations === "function" ? engine.inFlightMutations() : [];
       for (const p of [...engine.pendingMutations(), ...wire]) held.add(p.key);
@@ -3017,7 +3411,11 @@ export function useMailSend(
   /** A reply's or an inline forward's send that went from another window: the lane ends as `settle` ends it. */
   const endedElsewhere = useRef<(lane: string) => void>(() => {});
   endedElsewhere.current = (lane: string): void => {
-    const m = { kind: "mail_send", inReplyTo: lane.startsWith("fwd:") ? null : lane, draftId: null } as unknown as MailSend;
+    const m = {
+      kind: "mail_send",
+      inReplyTo: lane.startsWith("fwd:") ? null : lane,
+      draftId: null,
+    } as unknown as MailSend;
     clearLaneScratch(lane, m, owner.current, true);
     setPhase(lane, IDLE);
     settledRef.current(lane, m, true);
@@ -3059,25 +3457,36 @@ export function useMailSend(
    * `sending` or `queued` must still refuse the press it is about, and an unresolved send from another tab or an
    * earlier session must still lock the message it belongs to.
    */
-  const stateFor = useCallback((key: string): SendState => {
-    const held = states[key];
-    const unresolved = unverifiedSendIntents(key, owner.current);
-    const live = held !== undefined && held.phase !== "idle"
-      ? held
-      : (unresolved.length > 0 ? { phase: "unverified" as const } : (held ?? IDLE));
-    /* A queued send past its window that the engine holds for the person's word says so, not that it is tried. */
-    const base = live.phase === "queued" && live.undoUntil === undefined && live.accepted !== true
-      && laneAsks(engine, queued.current, key) ? { ...live, asks: true as const } : live;
-    // Union rather than replace: `absorb` names the intent it just observed, and the record
-    // holds every one this owner still has open, including sends this mount never saw.
-    const named = [...(base.unresolved ?? [])];
-    for (const i of unresolved) if (!named.some((x) => x.fp === i.fp)) named.push(i);
-    if (named.length === 0) return base;
-    // The lane's own subject rides along, because the compose surface's message cannot name
-    // itself until autosave gives it a row — see `SendState.session`.
-    const session = key === COMPOSE_SEND_KEY ? composeSessionId(owner.current) : null;
-    return session === null ? { ...base, unresolved: named } : { ...base, unresolved: named, session };
-  }, [states, engine]);
+  const stateFor = useCallback(
+    (key: string): SendState => {
+      const held = states[key];
+      const unresolved = unverifiedSendIntents(key, owner.current);
+      const live =
+        held !== undefined && held.phase !== "idle"
+          ? held
+          : unresolved.length > 0
+            ? { phase: "unverified" as const }
+            : (held ?? IDLE);
+      /* A queued send past its window that the engine holds for the person's word says so, not that it is tried. */
+      const base =
+        live.phase === "queued" &&
+        live.undoUntil === undefined &&
+        live.accepted !== true &&
+        laneAsks(engine, queued.current, key)
+          ? { ...live, asks: true as const }
+          : live;
+      // Union rather than replace: `absorb` names the intent it just observed, and the record
+      // holds every one this owner still has open, including sends this mount never saw.
+      const named = [...(base.unresolved ?? [])];
+      for (const i of unresolved) if (!named.some((x) => x.fp === i.fp)) named.push(i);
+      if (named.length === 0) return base;
+      // The lane's own subject rides along, because the compose surface's message cannot name
+      // itself until autosave gives it a row — see `SendState.session`.
+      const session = key === COMPOSE_SEND_KEY ? composeSessionId(owner.current) : null;
+      return session === null ? { ...base, unresolved: named } : { ...base, unresolved: named, session };
+    },
+    [states, engine],
+  );
 
   /**
    * EVERY IDEMPOTENCY-KEY THIS MOUNT HAS PRESSED UNDER — the discriminator for "inherited".
@@ -3096,8 +3505,11 @@ export function useMailSend(
       if (!live || !composerReady || scanning || (engine.drainsCompleted?.() ?? 0) === 0) return;
       scanning = true;
       try {
-        for (const record of allSendLocks(Date.now(), sendLockOwed(engine), owner.current, { prune: false })) {
-          if (record.lane !== COMPOSE_SEND_KEY || !record.beforeOutbox || ownKeys.current.has(record.key)) continue;
+        for (const record of allSendLocks(Date.now(), sendLockOwed(engine), owner.current, {
+          prune: false,
+        })) {
+          if (record.lane !== COMPOSE_SEND_KEY || !record.beforeOutbox || ownKeys.current.has(record.key))
+            continue;
           await recoverComposePress(record.beforeOutbox.composer, async () => {
             if (!live) return;
             const receipt = recordForEndedSend(record.key, owner.current)?.beforeOutbox;
@@ -3109,7 +3521,8 @@ export function useMailSend(
               return;
             }
             const result = await engine.mutate(m, {
-              key: record.key, restored: true,
+              key: record.key,
+              restored: true,
               onDurable: () => writeBeforeOutbox(record.key, undefined, sendLockOwed(engine), owner.current),
             });
             if (live && result.status !== "queued") adoptForeign.current(result);
@@ -3119,10 +3532,21 @@ export function useMailSend(
         scanning = false;
       }
     };
-    const scan = (): void => { void recover().catch(() => { /* leave the press for the next drain */ }); };
+    const scan = (): void => {
+      void recover().catch(() => {
+        /* leave the press for the next drain */
+      });
+    };
     const off = engine.subscribe(scan);
-    const stop = whenComposerReady(() => { composerReady = true; scan(); }, owner.current);
-    return () => { live = false; off(); stop(); };
+    const stop = whenComposerReady(() => {
+      composerReady = true;
+      scan();
+    }, owner.current);
+    return () => {
+      live = false;
+      off();
+      stop();
+    };
   }, [engine]);
 
   /**
@@ -3170,12 +3594,16 @@ export function useMailSend(
          `draftId` — the reply's row is the adapter's — and its editor is a per-message scratch
          buffer, so this door asked about `null` and got `free` while the row the previous press
          created sat unconfirmed. The surface knows the row; it hands it in. */
-      const hold = holdOf(engine, {
-        lane: key,
-        draftId: m.draftId ?? opts?.heldRow
-          ?? (key === COMPOSE_SEND_KEY ? readComposeRow(owner.current) : null),
-        session: sessionOf(key),
-      }, owner.current);
+      const hold = holdOf(
+        engine,
+        {
+          lane: key,
+          draftId:
+            m.draftId ?? opts?.heldRow ?? (key === COMPOSE_SEND_KEY ? readComposeRow(owner.current) : null),
+          session: sessionOf(key),
+        },
+        owner.current,
+      );
       if (hold.kind === "parked") {
         attachSendLockDraft(key, sendSubjects(m, sessionOf(key)), m.draftId ?? null, owner.current);
         return false;
@@ -3190,11 +3618,17 @@ export function useMailSend(
        * edited one is a fingerprint mismatch, a fresh key, and a second copy at the recipient. The hold is keyed on
        * WHICH MESSAGE, so a different message never reaches this line.
        */
-      if (key === COMPOSE_SEND_KEY
-        && sendUnsettledFromLastSession(
-          key, latch.current ?? { fp: null, session: null }, ownKeys.current,
-          sendPendingInDurableOutbox(engine, key), owner.current, standingOf(engine),
-        )) {
+      if (
+        key === COMPOSE_SEND_KEY &&
+        sendUnsettledFromLastSession(
+          key,
+          latch.current ?? { fp: null, session: null },
+          ownKeys.current,
+          sendPendingInDurableOutbox(engine, key),
+          owner.current,
+          standingOf(engine),
+        )
+      ) {
         attachSendLockDraft(key, sendSubjects(m, sessionOf(key)), m.draftId ?? null, owner.current);
         return false;
       }
@@ -3261,23 +3695,36 @@ export function useMailSend(
       pressKey.current.set(key, { key: sendKey, minted: standing === null && resumed === null });
       if (sendKey !== resumed) {
         const source = key === COMPOSE_SEND_KEY && m.draftId ? engine.confirmedDraft?.(m.draftId) : undefined;
-        const savedDraft = source?.status === "draft" && source.contentRevision && source.contentRevision === m.ifContentRevision
-          ? { id: source.id, mailboxId: source.mailboxId, contentRevision: source.contentRevision } : undefined;
-        claimSendLock({
-          v: SEND_LOCK_FORMAT, lane: key, key: sendKey, at: now, draftId: m.draftId ?? null, fp,
-          ...(savedDraft ? { savedDraft } : {}),
-          // Recorded at the press, from the mutation AS SENT — the same value `canSend` compares
-          // against, so the UI and the wire cannot come to disagree about which message this is.
-          ...(subject !== undefined ? { subject } : {}),
-          // AND THE LANE'S SESSION BESIDE IT, unconditionally for the compose surface. The
-          // subject can be re-computed to a different string later in this message's life (the
-          // draft row appears); the session cannot, so it is the identity that survives the
-          // window in which a duplicate delivery was reachable — see `SendLock.session`.
-          ...(session !== null ? { session } : {}),
-          // AND THE BUFFER'S OWN FINGERPRINT for the compose lane — the identity a mount after a
-          // reload can recompute. See `SendLock.bfp`; `fp` above is not recomputable there.
-          ...(key === COMPOSE_SEND_KEY && bufferFp !== null ? { bfp: bufferFp } : {}),
-        }, owed, owner.current);
+        const savedDraft =
+          source?.status === "draft" &&
+          source.contentRevision &&
+          source.contentRevision === m.ifContentRevision
+            ? { id: source.id, mailboxId: source.mailboxId, contentRevision: source.contentRevision }
+            : undefined;
+        claimSendLock(
+          {
+            v: SEND_LOCK_FORMAT,
+            lane: key,
+            key: sendKey,
+            at: now,
+            draftId: m.draftId ?? null,
+            fp,
+            ...(savedDraft ? { savedDraft } : {}),
+            // Recorded at the press, from the mutation AS SENT — the same value `canSend` compares
+            // against, so the UI and the wire cannot come to disagree about which message this is.
+            ...(subject !== undefined ? { subject } : {}),
+            // AND THE LANE'S SESSION BESIDE IT, unconditionally for the compose surface. The
+            // subject can be re-computed to a different string later in this message's life (the
+            // draft row appears); the session cannot, so it is the identity that survives the
+            // window in which a duplicate delivery was reachable — see `SendLock.session`.
+            ...(session !== null ? { session } : {}),
+            // AND THE BUFFER'S OWN FINGERPRINT for the compose lane — the identity a mount after a
+            // reload can recompute. See `SendLock.bfp`; `fp` above is not recomputable there.
+            ...(key === COMPOSE_SEND_KEY && bufferFp !== null ? { bfp: bufferFp } : {}),
+          },
+          owed,
+          owner.current,
+        );
       }
       // Closing can interrupt the IndexedDB transaction. Keep the sealed press until it commits.
       if (key === COMPOSE_SEND_KEY) {
@@ -3291,22 +3738,31 @@ export function useMailSend(
       handedOff.current.delete(key);
       endLaneOn(key, pressedHeld.current.get(key));
       const s = sentLine.current.get(key);
-      if (s) { if (s.timer) clearTimeout(s.timer); sentLine.current.delete(key); }
+      if (s) {
+        if (s.timer) clearTimeout(s.timer);
+        sentLine.current.delete(key);
+      }
       setPhase(key, { phase: "sending", since: Date.now() });
       const handOff = opts?.handOff;
       // ACKNOWLEDGE FIRST, WORK SECOND — see {@link afterPaint}. The lock and the durable claim
       // above are synchronous and stay that way: they are what make a second press impossible,
       // and a yield in front of either would open the window they exist to close.
       const undoMs = !m.sendAt && opts?.undoMs !== undefined && opts.undoMs > 0 ? opts.undoMs : undefined;
-      const persist = () => engine.mutate(m, {
-        key: sendKey, ...(opts?.andDone ? { andDone: opts.andDone } : {}),
-        ...(undoMs !== undefined ? { undoMs } : {}),
-        // The editor lets go once the send is on disk; a refused write never calls it.
-        onDurable: () => {
-          if (key === COMPOSE_SEND_KEY) writeBeforeOutbox(sendKey, undefined, owed, owner.current);
-          if (handOff) { handedOff.current.add(key); bumpLine(); handOff(m); }
-        },
-      });
+      const persist = () =>
+        engine.mutate(m, {
+          key: sendKey,
+          ...(opts?.andDone ? { andDone: opts.andDone } : {}),
+          ...(undoMs !== undefined ? { undoMs } : {}),
+          // The editor lets go once the send is on disk; a refused write never calls it.
+          onDurable: () => {
+            if (key === COMPOSE_SEND_KEY) writeBeforeOutbox(sendKey, undefined, owed, owner.current);
+            if (handOff) {
+              handedOff.current.add(key);
+              bumpLine();
+              handOff(m);
+            }
+          },
+        });
       // A first-save dependency already delays dispatch. Record the press before the tab can close.
       let send: ReturnType<typeof persist>;
       try {
@@ -3324,14 +3780,22 @@ export function useMailSend(
         const held = sentFor.current.get(key) ?? { draftId: m.draftId ?? null, session: null };
         const about = key !== COMPOSE_SEND_KEY || stillHolds(held);
         const shown = shownNow(key) && about;
-        const line = !shown && noteEnding(
-          key, m, ended, undefined, key === COMPOSE_SEND_KEY ? held : undefined, handedOff.current.has(key),
-        );
+        const line =
+          !shown &&
+          noteEnding(
+            key,
+            m,
+            ended,
+            undefined,
+            key === COMPOSE_SEND_KEY ? held : undefined,
+            handedOff.current.has(key),
+          );
         outcomeRef.current?.(key, m, false, "failed", { ended, shown, ...(line ? { line } : {}) });
         setPhase(key, ended);
       }, SEND_SETTLE_TIMEOUT_MS);
       sendTimeouts.current.set(key, timeout);
-      const answered = send.then((res) => {
+      const answered = send
+        .then((res) => {
           const timer = sendTimeouts.current.get(key);
           if (timer === timeout) {
             clearTimeout(timer);
@@ -3363,14 +3827,29 @@ export function useMailSend(
       void answered.then(() => pressing.current.delete(answered));
       return true;
     },
-    [engine, stateFor, setPhase, absorb, arm, sessionOf, bumpLine, endLaneOn, stillHolds, shownNow, noteEnding],
+    [
+      engine,
+      stateFor,
+      setPhase,
+      absorb,
+      arm,
+      sessionOf,
+      bumpLine,
+      endLaneOn,
+      stillHolds,
+      shownNow,
+      noteEnding,
+    ],
   );
 
-  const withdrawSend = useCallback(async (key: string) => {
-    const outcome = await engine.withdrawQueued(key);
-    if (outcome === "withdrawn") finishQueuedSend(sentCopyNotesKey(owner.current), key, "withdrawn");
-    return outcome;
-  }, [engine]);
+  const withdrawSend = useCallback(
+    async (key: string) => {
+      const outcome = await engine.withdrawQueued(key);
+      if (outcome === "withdrawn") finishQueuedSend(sentCopyNotesKey(owner.current), key, "withdrawn");
+      return outcome;
+    },
+    [engine],
+  );
 
   /**
    * CANCEL CANCELS — see {@link MailSendApi.withdraw}. The lane's Idempotency-Key is the handle:
@@ -3381,87 +3860,99 @@ export function useMailSend(
    * Everything this lane held goes with the intent. The durable claim is released BY FINGERPRINT,
    * so an unresolved record for a different message on the same lane is untouched.
    */
-  const takeLane = useCallback(async (lane: string, exact: boolean): Promise<CancelSaid> => {
-    let key: string | null = null;
-    for (const [k, l] of queued.current) {
-      if (l === lane) { key = k; break; }
-    }
-    /* A SEND THIS MOUNT NEVER PRESSED IS WITHDRAWN TOO: a reply or forward restored after a restart,
+  const takeLane = useCallback(
+    async (lane: string, exact: boolean): Promise<CancelSaid> => {
+      let key: string | null = null;
+      for (const [k, l] of queued.current) {
+        if (l === lane) {
+          key = k;
+          break;
+        }
+      }
+      /* A SEND THIS MOUNT NEVER PRESSED IS WITHDRAWN TOO: a reply or forward restored after a restart,
        or one another window owns, holds its dock as queued (`replyDockState`), so Cancel means what
        it means on the live path. The engine withdraws its own row, or marks another window's on disk
        and asks its owner; `gone` is a send that already ended there, whose record is not this
        Cancel's to release. */
-    if (key === null) {
-      const restored = standingSendKey(engine, lane);
-      // Nothing out on this lane: the ordinary case for Cancel, not a refusal.
-      if (restored === null) return "close";
-      // Another window's send from an older build: no Cancel from here, said rather than faked.
-      if (typeof engine.foreignCancelRefused === "function" && engine.foreignCancelRefused(restored)) return "elsewhere";
-      const outcome = await withdrawSend(restored);
-      // On its way, or nothing cancelled (the disk refused, or the server could not be asked about a
-      // send that may have left): nothing is released or closed.
-      if (outcome === "on_the_wire" || outcome === "unknown") return cancelSaidOf(engine, restored, outcome);
-      // Words only go back to an editor for a send the engine took back ({@link MailSendApi.takeBack}).
-      if (exact && outcome === "gone") return "already_sent";
-      const record = outcome === "gone" ? null : recordForEndedSend(restored, owner.current);
-      if (record !== null && record.lane === lane) {
-        releaseSendLock(record.lane, record.fp, sendLockOwed(engine), owner.current);
+      if (key === null) {
+        const restored = standingSendKey(engine, lane);
+        // Nothing out on this lane: the ordinary case for Cancel, not a refusal.
+        if (restored === null) return "close";
+        // Another window's send from an older build: no Cancel from here, said rather than faked.
+        if (typeof engine.foreignCancelRefused === "function" && engine.foreignCancelRefused(restored))
+          return "elsewhere";
+        const outcome = await withdrawSend(restored);
+        // On its way, or nothing cancelled (the disk refused, or the server could not be asked about a
+        // send that may have left): nothing is released or closed.
+        if (outcome === "on_the_wire" || outcome === "unknown")
+          return cancelSaidOf(engine, restored, outcome);
+        // Words only go back to an editor for a send the engine took back ({@link MailSendApi.takeBack}).
+        if (exact && outcome === "gone") return "already_sent";
+        const record = outcome === "gone" ? null : recordForEndedSend(restored, owner.current);
+        if (record !== null && record.lane === lane) {
+          releaseSendLock(record.lane, record.fp, sendLockOwed(engine), owner.current);
+        }
+        setPhase(lane, IDLE);
+        return "close";
       }
-      setPhase(lane, IDLE);
-      return "close";
-    }
-    const outcome = await withdrawSend(key);
-    /* THE SERVER HOLDS THE SEND, OR COULD NOT ANSWER FOR ONE THAT MAY HAVE LEFT. Nothing is released:
+      const outcome = await withdrawSend(key);
+      /* THE SERVER HOLDS THE SEND, OR COULD NOT ANSWER FOR ONE THAT MAY HAVE LEFT. Nothing is released:
        the send is still owed an ending and the lane stays locked until it has one. A disk that did
        not take the Cancel is the same: the send stands, and pressing again asks again. */
-    if (outcome === "on_the_wire" || outcome === "unknown") return cancelSaidOf(engine, key, outcome);
-    /* `gone` IS NOT "TAKEN BACK" WHERE THE WORDS GO BACK TO THEIR EDITOR. The queue no longer holding
+      if (outcome === "on_the_wire" || outcome === "unknown") return cancelSaidOf(engine, key, outcome);
+      /* `gone` IS NOT "TAKEN BACK" WHERE THE WORDS GO BACK TO THEIR EDITOR. The queue no longer holding
        the key is also how a send looks that was lifted, delivered and confirmed while its answer has
        not reached this mount yet (a flush still dispatching the rest of its batch). Undo and Edit
        answer `already_sent` there and leave the lane to that answer. */
-    if (exact && outcome === "gone") return "already_sent";
-    /* `withdrawn` is the cancellation; `gone` is a key the queue no longer holds, which the
+      if (exact && outcome === "gone") return "already_sent";
+      /* `withdrawn` is the cancellation; `gone` is a key the queue no longer holds, which the
        engine has already settled elsewhere — either way nothing will be delivered under it, and
        the withdrawal mark refuses it at the wire if a flush is mid-lift. */
-    /**
-     * AND THE LANE IS ENDED HERE, WHICH IS WHY NOTHING DOWNSTREAM NEEDS A WITHDRAWN ARM. A result
-     * for this key can only reach {@link absorb} through `queued`, and `queued` no longer holds
-     * it a line below; the one window where it still does is this call's own await, where the
-     * phase it would set is overwritten by the `IDLE` at the end of this function before anything
-     * renders. A branch nothing can reach is a guard nobody can watch fail, so there is none.
-     */
-    const m = inFlight.current.get(key);
-    // Its window goes with it: a timer left standing would end the window of the lane's next press.
-    dropUndo(key);
-    queued.current.delete(key);
-    inFlight.current.delete(key);
-    locked.current.delete(lane);
-    accepted.current.delete(lane);
-    sentFor.current.delete(lane);
-    if (m !== undefined) releaseSendLock(lane, sendFingerprint(m), sendLockOwed(engine), owner.current);
-    setPhase(lane, IDLE);
-    return "close";
-  }, [engine, setPhase, withdrawSend, dropUndo]);
+      /**
+       * AND THE LANE IS ENDED HERE, WHICH IS WHY NOTHING DOWNSTREAM NEEDS A WITHDRAWN ARM. A result
+       * for this key can only reach {@link absorb} through `queued`, and `queued` no longer holds
+       * it a line below; the one window where it still does is this call's own await, where the
+       * phase it would set is overwritten by the `IDLE` at the end of this function before anything
+       * renders. A branch nothing can reach is a guard nobody can watch fail, so there is none.
+       */
+      const m = inFlight.current.get(key);
+      // Its window goes with it: a timer left standing would end the window of the lane's next press.
+      dropUndo(key);
+      queued.current.delete(key);
+      inFlight.current.delete(key);
+      locked.current.delete(lane);
+      accepted.current.delete(lane);
+      sentFor.current.delete(lane);
+      if (m !== undefined) releaseSendLock(lane, sendFingerprint(m), sendLockOwed(engine), owner.current);
+      setPhase(lane, IDLE);
+      return "close";
+    },
+    [engine, setPhase, withdrawSend, dropUndo],
+  );
   const withdraw = useCallback((lane: string): Promise<CancelSaid> => takeLane(lane, false), [takeLane]);
   /** {@link takeBack}, which is written below the doors that read it at a press. */
   const takeBackRef = useRef<(lane: string) => Promise<CancelSaid>>(withdraw);
 
-  const withdrawKey = useCallback(async (key: string, wordsBack = false): Promise<CancelSaid> => {
-    const lane = queued.current.get(key);
-    if (lane !== undefined) return wordsBack ? takeBackRef.current(lane) : withdraw(lane);
-    if (typeof engine.foreignCancelRefused === "function" && engine.foreignCancelRefused(key)) return "elsewhere";
-    const outcome = await withdrawSend(key);
-    if (outcome === "on_the_wire" || outcome === "unknown") return cancelSaidOf(engine, key, outcome);
-    // Words only go back to an editor for a send the engine took back ({@link MailSendApi.takeBack}).
-    if (wordsBack && outcome === "gone") return "already_sent";
-    // `gone` ended elsewhere: its record is not this Cancel's to release (`withdraw`'s rule).
-    const record = outcome === "gone" ? null : recordForEndedSend(key, owner.current);
-    if (record !== null) {
-      releaseSendLock(record.lane, record.fp, sendLockOwed(engine), owner.current);
-      setPhase(record.lane, IDLE);
-    }
-    return "close";
-  }, [engine, withdraw, setPhase, withdrawSend]);
+  const withdrawKey = useCallback(
+    async (key: string, wordsBack = false): Promise<CancelSaid> => {
+      const lane = queued.current.get(key);
+      if (lane !== undefined) return wordsBack ? takeBackRef.current(lane) : withdraw(lane);
+      if (typeof engine.foreignCancelRefused === "function" && engine.foreignCancelRefused(key))
+        return "elsewhere";
+      const outcome = await withdrawSend(key);
+      if (outcome === "on_the_wire" || outcome === "unknown") return cancelSaidOf(engine, key, outcome);
+      // Words only go back to an editor for a send the engine took back ({@link MailSendApi.takeBack}).
+      if (wordsBack && outcome === "gone") return "already_sent";
+      // `gone` ended elsewhere: its record is not this Cancel's to release (`withdraw`'s rule).
+      const record = outcome === "gone" ? null : recordForEndedSend(key, owner.current);
+      if (record !== null) {
+        releaseSendLock(record.lane, record.fp, sendLockOwed(engine), owner.current);
+        setPhase(record.lane, IDLE);
+      }
+      return "close";
+    },
+    [engine, withdraw, setPhase, withdrawSend],
+  );
   /** The key of the send this mount pressed on the lane and still holds as waiting, or null. */
   const waitingKeyOf = (lane: string): string | null => {
     for (const [k, l] of queued.current) if (l === lane) return k;
@@ -3470,48 +3961,54 @@ export function useMailSend(
   /** The lanes whose send is being taken back now, each with the answer on its way. */
   const takingBack = useRef(new Map<string, Promise<CancelSaid>>());
   /** See {@link MailSendApi.takeBack}. */
-  const takeBack = useCallback((lane: string): Promise<CancelSaid> => {
-    const under = takingBack.current.get(lane);
-    if (under !== undefined) return under;
-    const sendKey = waitingKeyOf(lane);
-    const window = sendKey === null ? undefined : undoTimers.current.get(sendKey);
-    // The timer stops first: the window cannot end between the press and the engine's answer.
-    if (sendKey !== null) dropUndo(sendKey);
-    const run = (async (): Promise<CancelSaid> => {
-      const said = await takeLane(lane, true);
-      if (said === "close" || sendKey === null || queued.current.get(sendKey) !== lane) return said;
-      if (said === "already_sent") {
-        /* The send is the wire's: its window is over whatever the clock says, Undo is no longer
+  const takeBack = useCallback(
+    (lane: string): Promise<CancelSaid> => {
+      const under = takingBack.current.get(lane);
+      if (under !== undefined) return under;
+      const sendKey = waitingKeyOf(lane);
+      const window = sendKey === null ? undefined : undoTimers.current.get(sendKey);
+      // The timer stops first: the window cannot end between the press and the engine's answer.
+      if (sendKey !== null) dropUndo(sendKey);
+      const run = (async (): Promise<CancelSaid> => {
+        const said = await takeLane(lane, true);
+        if (said === "close" || sendKey === null || queued.current.get(sendKey) !== lane) return said;
+        if (said === "already_sent") {
+          /* The send is the wire's: its window is over whatever the clock says, Undo is no longer
            offered, and one flush collects the answer if it is not already on its way here. */
-        engine.endUndoWindow?.(sendKey);
-        windowOver(lane);
-        void flushRef.current();
-      } else if (window !== undefined) {
-        // Not taken back (the disk refused the mark): the send still waits and its window runs on, so
-        // Undo can be pressed again and nothing goes before the instant the person was shown.
-        armUndoRef.current(lane, sendKey, window.until);
-      }
-      return said;
-    })();
-    takingBack.current.set(lane, run);
-    const done = (): void => {
-      if (takingBack.current.get(lane) === run) takingBack.current.delete(lane);
-    };
-    void run.then(done, done);
-    return run;
-  }, [engine, takeLane, dropUndo, windowOver]);
+          engine.endUndoWindow?.(sendKey);
+          windowOver(lane);
+          void flushRef.current();
+        } else if (window !== undefined) {
+          // Not taken back (the disk refused the mark): the send still waits and its window runs on, so
+          // Undo can be pressed again and nothing goes before the instant the person was shown.
+          armUndoRef.current(lane, sendKey, window.until);
+        }
+        return said;
+      })();
+      takingBack.current.set(lane, run);
+      const done = (): void => {
+        if (takingBack.current.get(lane) === run) takingBack.current.delete(lane);
+      };
+      void run.then(done, done);
+      return run;
+    },
+    [engine, takeLane, dropUndo, windowOver],
+  );
   takeBackRef.current = takeBack;
 
   /** UNDO SEND — see {@link MailSendApi.undo}. Only a send still in its window is taken back. */
-  const undo = useCallback(async (lane: string): Promise<CancelSaid> => {
-    // Pressed again (a held key repeats) while the first press is being answered: the same answer.
-    const under = takingBack.current.get(lane);
-    if (under !== undefined) return under;
-    const sendKey = waitingKeyOf(lane);
-    // The window is over (or was never open): the send is the wire's, and Cancel's rules apply.
-    if (sendKey === null || !undoTimers.current.has(sendKey)) return "already_sent";
-    return takeBack(lane);
-  }, [takeBack]);
+  const undo = useCallback(
+    async (lane: string): Promise<CancelSaid> => {
+      // Pressed again (a held key repeats) while the first press is being answered: the same answer.
+      const under = takingBack.current.get(lane);
+      if (under !== undefined) return under;
+      const sendKey = waitingKeyOf(lane);
+      // The window is over (or was never open): the send is the wire's, and Cancel's rules apply.
+      if (sendKey === null || !undoTimers.current.has(sendKey)) return "already_sent";
+      return takeBack(lane);
+    },
+    [takeBack],
+  );
 
   /**
    * The foot line's items — see {@link SendLineItem}. Every one stands on its own: the line shows each
@@ -3525,13 +4022,21 @@ export function useMailSend(
       .filter(([key]) => !copyNotes.some((note) => note.key === key))
       .map(([, item]) => item);
     const lanes = new Set<string>();
-    const add = (item: SendLineItem): void => { lanes.add(item.key); out.push(item); };
+    const add = (item: SendLineItem): void => {
+      lanes.add(item.key);
+      out.push(item);
+    };
     for (const n of copyNotes) {
       const mailboxId = noteMailboxes.current.get(n.key);
       // When the warning also shows delivery, its presentation acknowledges the recovered send.
       const onPresented = recovered.current.get(n.key)?.onPresented;
       out.push({
-        id: `note:${n.key}`, key: n.lane, state: "sent", to: n.to, subject: n.subject, copy: n.note,
+        id: `note:${n.key}`,
+        key: n.lane,
+        state: "sent",
+        to: n.to,
+        subject: n.subject,
+        copy: n.note,
         ...(mailboxId ? { mailboxId } : {}),
         ...(onPresented ? { onPresented } : {}),
       });
@@ -3539,8 +4044,14 @@ export function useMailSend(
     for (const [id, e] of endedLine.current) {
       if (shownHolding(e.lane, e.held)) continue;
       add({
-        id, key: e.lane, state: "ended", to: firstRecipient(engine, e.m), subject: pressSubject(engine, e.m), ended: e.ended,
-        ...(e.left ? { left: e.left } : {}), ...(e.m ? { m: e.m } : {}),
+        id,
+        key: e.lane,
+        state: "ended",
+        to: firstRecipient(engine, e.m),
+        subject: pressSubject(engine, e.m),
+        ended: e.ended,
+        ...(e.left ? { left: e.left } : {}),
+        ...(e.m ? { m: e.m } : {}),
       });
     }
     for (const [key, st] of Object.entries(statesRef.current)) {
@@ -3548,26 +4059,51 @@ export function useMailSend(
       const m = pressed.current.get(key);
       if (m?.sendAt) continue;
       const named = { to: firstRecipient(engine, m), subject: pressSubject(engine, m), ...(m ? { m } : {}) };
-      if (st.phase === "sending") add({ id: `live:${key}`, key, state: "sending", ...named, ...(st.since !== undefined ? { since: st.since } : {}) });
-      else if (st.phase === "queued") add({ id: `live:${key}`, key, state: st.accepted === true ? "sending" : "queued", ...named });
+      if (st.phase === "sending")
+        add({
+          id: `live:${key}`,
+          key,
+          state: "sending",
+          ...named,
+          ...(st.since !== undefined ? { since: st.since } : {}),
+        });
+      else if (st.phase === "queued")
+        add({ id: `live:${key}`, key, state: st.accepted === true ? "sending" : "queued", ...named });
     }
     for (const [key, s] of sentLine.current) {
       if (shownHolding(key, s.held)) continue;
-      add({ id: `sent:${key}`, key, state: "sent", to: firstRecipient(engine, s.m), subject: pressSubject(engine, s.m) });
+      add({
+        id: `sent:${key}`,
+        key,
+        state: "sent",
+        to: firstRecipient(engine, s.m),
+        subject: pressSubject(engine, s.m),
+      });
     }
     // A send restored from the last session (or another window's): the outbox carries it.
     if (typeof engine.read === "function") {
-      const abandoned = typeof engine.abandoned === "function" ? new Set(engine.abandoned().map((a) => a.key)) : new Set<string>();
+      const abandoned =
+        typeof engine.abandoned === "function"
+          ? new Set(engine.abandoned().map((a) => a.key))
+          : new Set<string>();
       /* A send that asks before it goes is not on its way: its own notice says it, with its answers, and it
          holds no restart (it is on the disk, and asks again after one). */
       const asking = new Set<string>();
-      for (const w of typeof engine.waitingSends === "function" ? engine.waitingSends() : []) if (w.asks === true) asking.add(w.key);
+      for (const w of typeof engine.waitingSends === "function" ? engine.waitingSends() : [])
+        if (w.asks === true) asking.add(w.key);
       for (const r of pendingSendRows(engine.read())) {
         if (ownKeys.current.has(r.key) || abandoned.has(r.key)) continue;
         restoredPress.current.set(r.key, r.m);
         if (asking.has(r.key)) continue;
         if (lanes.has(r.lane) || shownNow(r.lane) || r.m.sendAt) continue;
-        add({ id: `out:${r.key}`, key: r.lane, state: "sending", to: firstRecipient(engine, r.m), subject: pressSubject(engine, r.m), m: r.m });
+        add({
+          id: `out:${r.key}`,
+          key: r.lane,
+          state: "sending",
+          to: firstRecipient(engine, r.m),
+          subject: pressSubject(engine, r.m),
+          m: r.m,
+        });
       }
     }
     return out;
@@ -3577,57 +4113,74 @@ export function useMailSend(
     (): boolean => pressing.current.size > 0 || durableSends(engine).keys.size > 0,
     [engine],
   );
-  const subscribeLine = useCallback((cb: () => void): (() => void) => {
-    lineSubs.current.add(cb);
-    /* The outbox moves with the engine: a restored send leaving it ends its item. ONLY ITS MOVES are
+  const subscribeLine = useCallback(
+    (cb: () => void): (() => void) => {
+      lineSubs.current.add(cb);
+      /* The outbox moves with the engine: a restored send leaving it ends its item. ONLY ITS MOVES are
        the line's — every other notify (a sync page, a body) re-rendered each mounted copy of the line
        for nothing, which a first import's walk counted in hundreds of commits. A reader with no stamp
        is asked on every notify, as before. */
-    const stamp = (): number => {
-      const reader = typeof engine.read === "function" ? engine.read() : null;
-      return reader !== null && typeof reader.stampOf === "function" ? reader.stampOf(OUTBOX_TYPE) : NaN;
-    };
-    let at = stamp();
-    const off = typeof engine.subscribe === "function" ? engine.subscribe(() => {
-      const now = stamp();
-      if (!Number.isNaN(now) && now === at) return;
-      at = now;
-      bumpLine();
-    }) : () => {};
-    return () => { lineSubs.current.delete(cb); off(); };
-  }, [engine, bumpLine]);
+      const stamp = (): number => {
+        const reader = typeof engine.read === "function" ? engine.read() : null;
+        return reader !== null && typeof reader.stampOf === "function" ? reader.stampOf(OUTBOX_TYPE) : NaN;
+      };
+      let at = stamp();
+      const off =
+        typeof engine.subscribe === "function"
+          ? engine.subscribe(() => {
+              const now = stamp();
+              if (!Number.isNaN(now) && now === at) return;
+              at = now;
+              bumpLine();
+            })
+          : () => {};
+      return () => {
+        lineSubs.current.delete(cb);
+        off();
+      };
+    },
+    [engine, bumpLine],
+  );
   const lineVersion = useCallback((): number => lineVer.current, []);
   const mountLine = useCallback((seen?: () => boolean): (() => void) => {
     const probe = (): boolean => (seen ? seen() : true);
     lineProbes.current.add(probe);
-    return () => { lineProbes.current.delete(probe); };
+    return () => {
+      lineProbes.current.delete(probe);
+    };
   }, []);
-  const dismissLine = useCallback((id: string): void => {
-    const copyNote = id.startsWith("note:");
-    if (copyNote || id.startsWith("recovered:")) {
-      const key = id.slice(id.indexOf(":") + 1);
-      const removed = recovered.current.delete(key);
-      if (removed) finishQueuedSend(sentCopyNotesKey(owner.current), key);
-      if (copyNote) changeNotes((was) => was.filter((n) => n.key !== key));
-      else if (removed) bumpLine();
-      return;
-    }
-    if (endedLine.current.delete(id)) bumpLine();
-    const sent = id.startsWith("sent:") ? sentLine.current.get(id.slice(5)) : undefined;
-    if (sent) {
-      if (sent.timer) clearTimeout(sent.timer);
-      sentLine.current.delete(id.slice(5));
-      bumpLine();
-    }
-  }, [bumpLine, changeNotes]);
+  const dismissLine = useCallback(
+    (id: string): void => {
+      const copyNote = id.startsWith("note:");
+      if (copyNote || id.startsWith("recovered:")) {
+        const key = id.slice(id.indexOf(":") + 1);
+        const removed = recovered.current.delete(key);
+        if (removed) finishQueuedSend(sentCopyNotesKey(owner.current), key);
+        if (copyNote) changeNotes((was) => was.filter((n) => n.key !== key));
+        else if (removed) bumpLine();
+        return;
+      }
+      if (endedLine.current.delete(id)) bumpLine();
+      const sent = id.startsWith("sent:") ? sentLine.current.get(id.slice(5)) : undefined;
+      if (sent) {
+        if (sent.timer) clearTimeout(sent.timer);
+        sentLine.current.delete(id.slice(5));
+        bumpLine();
+      }
+    },
+    [bumpLine, changeNotes],
+  );
   /** See {@link MailSendApi.pressHere}: in a sent beat, the confirmation's own verdict while the mark holds. */
-  const pressHere = useCallback((lane: string): boolean => {
-    if (lane !== COMPOSE_SEND_KEY) return true;
-    const b = beatAbout.current.get(lane);
-    if (b !== undefined) return b.about && Object.is(markRef.current?.(lane), b.mark);
-    const held = pressedHeld.current.get(lane);
-    return held === undefined || stillHolds(held);
-  }, [stillHolds]);
+  const pressHere = useCallback(
+    (lane: string): boolean => {
+      if (lane !== COMPOSE_SEND_KEY) return true;
+      const b = beatAbout.current.get(lane);
+      if (b !== undefined) return b.about && Object.is(markRef.current?.(lane), b.mark);
+      const held = pressedHeld.current.get(lane);
+      return held === undefined || stillHolds(held);
+    },
+    [stillHolds],
+  );
 
   return useMemo(
     () => ({
@@ -3642,6 +4195,7 @@ export function useMailSend(
        * it names WHICH messages are parked so the surface is not parked with them.
        */
       stateOf: stateFor,
+      answeredReply,
       send,
       withdraw,
       withdrawKey,
@@ -3652,16 +4206,46 @@ export function useMailSend(
       sendAsked,
       showing,
       waits,
-      line, subscribeLine, lineVersion, mountLine, dismissLine, pressHere,
+      line,
+      subscribeLine,
+      lineVersion,
+      mountLine,
+      dismissLine,
+      pressHere,
       reportRestoredSent,
       /** See {@link sendUnsettledFromLastSession} — the mount's own keys are what it excludes. */
       /** See {@link sendUnsettledFromLastSession} — the identity latched at mount is the key. */
-      restoredPending: (lane: string) => lane === COMPOSE_SEND_KEY
-        && sendUnsettledFromLastSession(
-          lane, latch.current ?? { fp: null, session: null }, ownKeys.current,
-          sendPendingInDurableOutbox(engine, lane), owner.current, standingOf(engine),
+      restoredPending: (lane: string) =>
+        lane === COMPOSE_SEND_KEY &&
+        sendUnsettledFromLastSession(
+          lane,
+          latch.current ?? { fp: null, session: null },
+          ownKeys.current,
+          sendPendingInDurableOutbox(engine, lane),
+          owner.current,
+          standingOf(engine),
         ),
     }),
-    [stateFor, send, withdraw, withdrawKey, takeBack, undo, sendNow, sendAllNow, sendAsked, showing, waits, line, subscribeLine, lineVersion, mountLine, dismissLine, pressHere, reportRestoredSent],
+    [
+      stateFor,
+      answeredReply,
+      send,
+      withdraw,
+      withdrawKey,
+      takeBack,
+      undo,
+      sendNow,
+      sendAllNow,
+      sendAsked,
+      showing,
+      waits,
+      line,
+      subscribeLine,
+      lineVersion,
+      mountLine,
+      dismissLine,
+      pressHere,
+      reportRestoredSent,
+    ],
   );
 }

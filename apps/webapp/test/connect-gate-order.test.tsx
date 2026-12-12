@@ -410,8 +410,36 @@ describe("every refusal the client can know in advance gets its OWN sentence", (
     expect(first).toBeGreaterThan(0);
 
     await click(byText(el, copy.connect!)!);
-    await click(byText(el, copy.cancel!)!);
+    expect(location.hash).toBe("#/first-run/add");
+    await unmount();
+    const { mountStage } = await import("./_first-run-stage.js");
+    const { webConnectWire } = await import("../app/(product)/mailbox/connect-wire.js");
+    const stage = await mountStage({
+      rows: [], at: location.hash, door: "cloud", service: "managed",
+      connect: webConnectWire({ owner: () => "acct-1", returned: "page" }),
+    });
+    try {
+      await stage.press(messages.onboarding.cancel);
+      await stage.press(messages.onboarding.cancelConfirm);
+      expect(stage.address()).toBe("#/ohbox");
+    } finally {
+      stage.unmount();
+    }
 
+    const back = mockStatusCalls;
+    expect(byText(await mount(), copy.connect!)).toBeTruthy();
+    expect(mockStatusCalls).toBeGreaterThan(back);
+    expect(mockStatusCalls, "the pane never asked again").toBeGreaterThan(first);
+  });
+
+  it("returning from Edit checks again without remounting the pane", async () => {
+    mockListed = [dto()];
+    mockStatus = answer({ mailboxes: 2 });
+    const el = await mount();
+    const first = mockStatusCalls;
+    expect(first).toBeGreaterThan(0);
+    await click(byText(el, copy.edit!)!);
+    await click(byText(el, copy.cancel!)!);
     expect(byText(el, copy.connect!), "cancel did not return to the list").toBeTruthy();
     expect(mockStatusCalls, "the pane never asked again").toBeGreaterThan(first);
   });

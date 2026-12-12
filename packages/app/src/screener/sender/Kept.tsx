@@ -47,7 +47,7 @@ export function KeptPanel({ view }: { view: ScreenerView }) {
     <>
       <ActionPanel
         label={label}
-        items={[{ note, yield: true }, ...verbs]}
+        items={[{ note, yield: view.segment === "spam" }, ...verbs]}
         folded={folded}
         onFold={setFolded}
         more={{

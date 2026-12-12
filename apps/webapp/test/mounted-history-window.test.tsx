@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -53,6 +54,7 @@ async function scrollUntil(m: Mounted, px: number, slot: number): Promise<void> 
 const metaOf = (m: Mounted): string | null => seatedList(m.host)?.querySelector(".oh-listhead-count")?.textContent ?? null;
 
 describe("History is the store's timeline, rendered as a window", () => {
+  beforeEach(fullRailWindow);
   beforeEach(installShellEnv);
   afterEach(teardownShellEnv);
 

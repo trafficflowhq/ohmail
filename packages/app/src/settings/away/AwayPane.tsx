@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { Gloss } from "@ohmail/ui/body-parts";
-import { Button, Menu, MenuItem, Seg, Slot } from "@ohmail/ui/base";
+import { Button, Menu, MenuItem, Slot } from "@ohmail/ui/base";
 import { SettingArea, SettingLine, SettingNote, SettingsSheet } from "@ohmail/ui/mail";
 import { useText, type Text } from "../../text/index.js";
 import {
@@ -55,82 +55,91 @@ export function AwayPane({
 
   return (
     <SettingsSheet wants={wants} keepActions={!!discardEdit && !model.leaving}>
-      <SettingLine
-        label={t("title")}
-        toggle={{ on: draft.enabled, onChange: (enabled) => model.edit({ enabled }) }}
-        off={pending}
-      />
-      <SettingNote>{saved.enabled ? t("on") : t("off")}</SettingNote>
-      <SettingArea
-        label={t("bodyLabel")}
-        value={draft.body ?? ""}
-        onChange={pending ? undefined : (body) => model.edit({ body })}
-        lines={4}
-        name="away-body"
-      />
-      <SettingLine label={t("audienceLabel")} narrow="under">
-        <Seg
-          label={t("audienceLabel")}
-          value={draft.audience}
-          onChange={(audience) => model.edit({ audience })}
-          options={AUDIENCES.map((value) => ({
-            value,
-            label: t(value === "everyone" ? "everyone" : "screenedIn"),
-          }))}
+      <div className="away-form">
+        <SettingLine
+          label={t("title")}
+          toggle={{ on: draft.enabled, onChange: (enabled) => model.edit({ enabled }) }}
+          off={pending}
         />
-      </SettingLine>
-      <SettingNote>{draft.audience === "everyone" ? t("everyoneNote") : t("screenedInNote")}</SettingNote>
-      <SettingLine
-        label={t("pilesLabel")}
-        narrow="under"
-        describedBy={pilesNoteId}
-        info={<Gloss text={t("never")} placement="chip" className="away-piles-hint" />}
-      >
-        {model.piles.map((choice) => (
-          <Button
-            key={choice.pile}
-            kind={choice.on ? "ink" : "two"}
-            size="s"
-            pressed={choice.on}
-            disabled={pending || choice.fixed || choice.audienceLocked}
-            onPress={() => model.edit({ piles: awayPilesAfter(model.piles, choice.pile, !choice.on) })}
-          >
-            {t(PILE_WORD[choice.word])}
-          </Button>
-        ))}
-      </SettingLine>
-      {model.piles.some((c) => c.fixed) ? (
-        <SettingNote>{`${t("pileOhbox")}: ${t("pileOhboxNote")}`}</SettingNote>
-      ) : null}
-      {model.piles.some((c) => c.audienceLocked) ? (
-        <SettingNote>{`${t("pileScreener")}: ${t("pileScreenerNote")}`}</SettingNote>
-      ) : null}
-      <SettingNote id={pilesNoteId}>{t("pilesNote")}</SettingNote>
-      <SettingLine label={t("untilLabel")} narrow="under">
-        <Slot label={t("untilPick")} onPress={(event) => model.pickEnd(event.currentTarget)}>
-          {model.endsSaid.draft ?? t("untilNone")}
-        </Slot>
-        {draft.endsAt === null ? null : (
-          <Button kind="quiet" size="s" disabled={pending} onPress={() => model.edit({ endsAt: null })}>
-            {t("untilClear")}
+        <SettingNote>{saved.enabled ? t("on") : t("off")}</SettingNote>
+        <SettingArea
+          label={t("bodyLabel")}
+          value={draft.body ?? ""}
+          onChange={pending ? undefined : (body) => model.edit({ body })}
+          lines={4}
+          name="away-body"
+        />
+        <SettingLine label={t("audienceLabel")} narrow="under">
+          <span className="away-audience">
+            {AUDIENCES.map((audience) => (
+              <Button
+                key={audience}
+                kind={draft.audience === audience ? "ink" : "two"}
+                size="s"
+                wrap
+                pressed={draft.audience === audience}
+                onPress={() => model.edit({ audience })}
+              >
+                {t(audience === "everyone" ? "everyone" : "screenedIn")}
+              </Button>
+            ))}
+          </span>
+        </SettingLine>
+        <SettingNote>{draft.audience === "everyone" ? t("everyoneNote") : t("screenedInNote")}</SettingNote>
+        <SettingLine
+          label={t("pilesLabel")}
+          narrow="under"
+          describedBy={pilesNoteId}
+          info={<Gloss text={t("never")} placement="chip" className="away-piles-hint" />}
+        >
+          <span className="away-piles">
+            {model.piles.map((choice) => (
+              <Button
+                key={choice.pile}
+                kind={choice.on ? "ink" : "two"}
+                size="s"
+                pressed={choice.on}
+                disabled={pending || choice.fixed || choice.audienceLocked}
+                onPress={() => model.edit({ piles: awayPilesAfter(model.piles, choice.pile, !choice.on) })}
+              >
+                {t(PILE_WORD[choice.word])}
+              </Button>
+            ))}
+          </span>
+        </SettingLine>
+        {model.piles.some((c) => c.fixed) ? (
+          <SettingNote>{`${t("pileOhbox")}: ${t("pileOhboxNote")}`}</SettingNote>
+        ) : null}
+        {model.piles.some((c) => c.audienceLocked) ? (
+          <SettingNote>{`${t("pileScreener")}: ${t("pileScreenerNote")}`}</SettingNote>
+        ) : null}
+        <SettingNote id={pilesNoteId}>{t("pilesNote")}</SettingNote>
+        <SettingLine label={t("untilLabel")} narrow="under">
+          <Slot label={t("untilPick")} onPress={(event) => model.pickEnd(event.currentTarget)}>
+            {model.endsSaid.draft ?? t("untilNone")}
+          </Slot>
+          {draft.endsAt === null ? null : (
+            <Button kind="quiet" size="s" disabled={pending} onPress={() => model.edit({ endsAt: null })}>
+              {t("untilClear")}
+            </Button>
+          )}
+        </SettingLine>
+        {saved.enabled && model.endsSaid.saved !== null ? (
+          <SettingNote>
+            {model.savedEnded
+              ? t("untilPast", { date: model.endsSaid.saved })
+              : t("untilOn", { date: model.endsSaid.saved })}
+          </SettingNote>
+        ) : null}
+        <AwayRate throttle={draft.throttle} set={(throttle) => model.edit({ throttle })} />
+        {whereAwayRuns(model.runsOn, t)}
+        {discardEdit ? null : (
+          <Button kind="ink" size="s" disabled={pending} onPress={() => model.save()}>
+            {saveWord}
           </Button>
         )}
-      </SettingLine>
-      {saved.enabled && model.endsSaid.saved !== null ? (
-        <SettingNote>
-          {model.savedEnded
-            ? t("untilPast", { date: model.endsSaid.saved })
-            : t("untilOn", { date: model.endsSaid.saved })}
-        </SettingNote>
-      ) : null}
-      <AwayRate throttle={draft.throttle} set={(throttle) => model.edit({ throttle })} />
-      {whereAwayRuns(model.runsOn, t)}
-      {discardEdit ? null : (
-        <Button kind="ink" size="s" disabled={pending} onPress={() => model.save()}>
-          {saveWord}
-        </Button>
-      )}
-      {model.state.outcome ? <Outcome outcome={model.state.outcome} storedOn={saved.enabled} /> : null}
+        {model.state.outcome ? <Outcome outcome={model.state.outcome} storedOn={saved.enabled} /> : null}
+      </div>
     </SettingsSheet>
   );
 }

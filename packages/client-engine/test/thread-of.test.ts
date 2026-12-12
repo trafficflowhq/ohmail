@@ -13,6 +13,8 @@ import { consentPartition, presentationReader, threadOf, winningStates, type Ent
  * absence of a folder filter.
  */
 
+const now = new Date(Date.UTC(2026, 7, 1, 9));
+
 const msg = (
   id: string,
   over: Partial<EngineMessage> = {},
@@ -26,7 +28,7 @@ const msg = (
   from: { name: null, address: `${id}@x.invalid` },
   to: [],
   cc: [],
-  date: "2026-08-01T09:00:00.000Z",
+  date: now.toISOString(),
   folder: "INBOX" as Folder,
   snippet: id,
   unread: false,
@@ -36,7 +38,7 @@ const msg = (
   triage: null,
   labels: [],
   remoteContent: "none",
-  updatedAt: "2026-08-01T09:00:00.000Z",
+  updatedAt: now.toISOString(),
   ...over,
 });
 
@@ -322,7 +324,7 @@ describe("conversation reads across a list", () => {
     ];
     const raw = readerOf(messages);
     const projected = presentationReader(raw, {
-      ...consentPartition(raw),
+      ...consentPartition(raw, { now }),
       placeOf: new Map([["held", "INBOX" as Folder]]),
     });
     const other = readerOf(messages.map((m) => ({ ...m, accountId: "other" })));

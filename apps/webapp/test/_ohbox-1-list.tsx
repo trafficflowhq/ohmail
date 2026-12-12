@@ -43,7 +43,8 @@ function List(pane: PaneProps) {
 }
 
 const { host } = fakeHost({
-  engine: NO_ENGINE,
+  // A mounted window now prefetches nearby letters. Keep the throwing guard on all other calls.
+  engine: Object.create(NO_ENGINE, { bodiesAhead: { value: async () => {} } }),
   service: "self",
   scope: "test",
   places: {

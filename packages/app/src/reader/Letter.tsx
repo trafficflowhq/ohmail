@@ -236,7 +236,9 @@ function useLetterContent(
   t: ReturnType<typeof useText>,
 ) {
   const parts = useParts();
-  const textDrawn = useTextAfterHead(message.id);
+  // A sent letter already has its body from the composer. Keep it in the first
+  // layout on both sides of filing so the scroll range cannot collapse between them.
+  const textDrawn = useTextAfterHead(message.id) || !!pendingSend || !!previewBody;
   const { host } = useFrame();
   const scheme = useSignal(host.device.appearance).scheme;
   const mirrorBody = useLetterBody(message);

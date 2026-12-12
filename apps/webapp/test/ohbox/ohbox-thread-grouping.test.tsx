@@ -154,7 +154,9 @@ it.each([
   const seated = mountSeat(mail.engine, { first: "#/ohbox/m/original", own: [reply.from.address] });
   host = seated.container;
   const reader = await screen.findByRole("region", { name: "Open message" });
-  fireEvent.click(within(reader).getByRole("button", { name: label }));
+  fireEvent.click(within(reader).getByRole("button", { name: "Later, Park, Resurface" }));
+  const filing = await screen.findByRole("menu", { name: "Later" });
+  fireEvent.click(within(filing).getByRole("menuitemradio", { name: label }));
   await waitFor(() => {
     expect(mail.mutations.flatMap((m) => m.kind === "triage_set" ? [[m.messageId, m.state]] : []).sort())
       .toEqual([["original", state], ["sent", state]]);

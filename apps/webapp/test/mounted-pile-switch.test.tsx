@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { fireEvent, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UnscreenedPileWire } from "@ohmail/wire";
 import { createEngine } from "../app/shell/engine-config.js";
 import { NOW, act, message, mountShell, stubDom, unmountAll } from "./_draft-shell.js";
@@ -23,7 +23,12 @@ const go = (path: string) => act(async () => {
 });
 
 describe("the piles among the piles", () => {
-  beforeEach(() => stubDom());
+  beforeEach(() => {
+    stubDom();
+    vi.stubGlobal("innerWidth", 1440);
+    vi.stubGlobal("innerHeight", 900);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
   afterEach(unmountAll);
 
   it("revisiting a stream shows its own letters and leaving removes the stream pane", async () => {

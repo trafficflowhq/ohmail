@@ -25,6 +25,7 @@ const pane = (id: string, key: CatalogueKey): Place => ({
 
 export const PLACES = {
   ohbox: view("ohbox", "ohbox.title"),
+  action: view("action", "action.title"),
   reads: view("reads", "news.title"),
   receipts: view("receipts", "receipts.title"),
   screener: view("screener", "screener.title"),
@@ -42,6 +43,7 @@ export const PLACES = {
   "settings-notifications": pane("notifications", "settings.notifications"),
   "settings-mailboxes": pane("mailboxes", "settings.mailboxes"),
   "settings-screener": pane("screener", "settings.screener"),
+  "settings-needs-action": pane("needs-action", "settings.needsAction"),
   "settings-ai": pane("ai", "settings.ai"),
   "settings-away": pane("away", "settings.away"),
   "settings-billing": pane("billing", "settings.billing"),

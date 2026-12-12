@@ -124,7 +124,9 @@ async function pinSelected(): Promise<string> {
   const id = cursorRow(host!)?.dataset.id;
   expect(id, "no row under the cursor").toBeTruthy();
   await key("Enter");
-  await click(barButton("Resurface"));
+  await click(barButton("More"));
+  await click(barButton("Later, Park, Resurface"));
+  await click(within(document.body).getByRole("menuitemradio", { name: "Resurface" }));
   await click(barButton("Now"));
   expect(idsInGroup("Resurfaced")).toContain(id!);
   return id!;
@@ -132,6 +134,8 @@ async function pinSelected(): Promise<string> {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.stubGlobal("innerWidth", 1440);
+  vi.stubGlobal("innerHeight", 900);
   setViewport();
   window.location.hash = "#/ohbox";
   try { window.localStorage.clear(); } catch { /* storage blocked */ }
@@ -153,6 +157,7 @@ afterEach(async () => {
   await unmount();
   vi.restoreAllMocks();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   (Element.prototype as unknown as { scrollIntoView?: unknown }).scrollIntoView = hadScrollIntoView;
 });
 
@@ -183,7 +188,9 @@ async function openBookedFromThePile(): Promise<{ id: string; name: string }> {
   expect(id, "no row under the cursor").toBeTruthy();
   expect(name, "the booked row has no sender and subject name").toMatch(/.+: .+/);
   await key("Enter");
-  await click(barButton("Resurface"));
+  await click(barButton("More"));
+  await click(barButton("Later, Park, Resurface"));
+  await click(within(document.body).getByRole("menuitemradio", { name: "Resurface" }));
   await click(barButton("Tomorrow"));
   await act(async () => {
     window.location.hash = "#/triage/resurface";

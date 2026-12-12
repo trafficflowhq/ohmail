@@ -603,6 +603,46 @@ function offlineError(): ApiError {
 /** Writes this client has sent, for the access door's join rule (`accessRead`). */
 let writesSent = 0;
 
+/** Only share the transport. Each caller still checks ownership and handles renewal itself. */
+const pendingReads = new Map<string, Promise<Response>>();
+let readingFor: OwnerBinding | undefined;
+let changing = 0;
+
+function sendRequest(
+  url: string, init: RequestInit | undefined, send: () => Promise<Response>,
+): Promise<Response> {
+  const path = apiPathOf(url);
+  if (path === null) return send();
+  if (isPress(init) || path === "/sync" || path === "/sync/snapshot") {
+    // A read started during a write or a mirror pull can predate its answer.
+    pendingReads.clear();
+    changing++;
+    return send().finally(() => { changing--; });
+  }
+  if (changing || binding.kind !== "bound" || !sessionMayAsk() || init?.signal || init?.body != null
+    || !(path === "/calendar/settings" || path === "/consent" || path === "/screener"
+      || path === "/screener/unscreened" || /^\/mailboxes\/[^/]+\/profile-import$/.test(path))) {
+    return send();
+  }
+  if (readingFor !== binding) {
+    pendingReads.clear();
+    readingFor = binding;
+  }
+  const key = JSON.stringify([
+    url, binding.owner, boundFamily, readSessionFamily(), sessionMints(), jarMark(),
+    { ...init, headers: Array.from(new Headers(init?.headers).entries()) },
+  ]);
+  const held = pendingReads.get(key);
+  if (held) return held.then((response) => response.clone());
+  const request = send().finally(() => {
+    if (pendingReads.get(key) === request) pendingReads.delete(key);
+  });
+  pendingReads.set(key, request);
+  // Let every pending clone run before the first caller can consume the body.
+  return request.then((response) => response);
+}
+
+
 /**
  * One request. Returns the parsed body, or throws {@link ApiError}.
  *
@@ -973,7 +1013,8 @@ async function transported(
   const jarAtSend = jarMark();
   let first: Response;
   try {
-    first = checked(await fetch(url, waited ? withFreshCsrf(init) : init));
+    const request = waited ? withFreshCsrf(init) : init;
+    first = checked(await sendRequest(url, request, () => fetch(url, request)));
   } catch (err) {
     ticket?.done(false);
     throw err;
@@ -1004,7 +1045,8 @@ async function transported(
   // A caller that gave up meanwhile (the outbox ends a write at its ceiling) is sent nothing more,
   // whatever the fetch below does with an aborted signal.
   if (init?.signal?.aborted) throw init.signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
-  return checked(await fetch(url, withFreshCsrf(init)));
+  const retry = withFreshCsrf(init);
+  return checked(await sendRequest(url, retry, () => fetch(url, retry)));
 }
 
 registerSessionTransport(sessionTransport);
@@ -1220,7 +1262,8 @@ async function attempt<T>(
     throw new ApiError(0, "suggestion_consent_unavailable", "Suggestion consent is unavailable.", undefined, { coded: false });
   }
   try {
-    res = await fetch(path === SIGN_OUT_PATH ? path : `${API_BASE}${path}`, {
+    const url = path === SIGN_OUT_PATH ? path : `${API_BASE}${path}`;
+    const init: RequestInit = {
       method,
       headers,
       body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
@@ -1229,7 +1272,8 @@ async function attempt<T>(
       // The sign-out's requests: the browser finishes them for a tab closed at the press.
       keepalive: (path === SIGN_OUT_PATH && opts.headers?.[CLEAR_LOGOUT_HEADER] === undefined)
         || opts.signingOutOf !== undefined,
-    });
+    };
+    res = await sendRequest(url, init, () => fetch(url, init));
   } catch {
     ticket?.done(false);
     throw offlineError();
@@ -2317,8 +2361,11 @@ export const mailboxes = {
    * the DTO and why a renderer must read it with a `typeof === "number"` guard rather than treating an absent field
    * as zero.
    */
-  list: (opts: MailboxListOptions = {}, expectedOwner?: string) =>
-    api<{ items: (MailboxDTO & FirstReadProjection)[]; service?: { state: "ok" | "updating" | "catching_up" | "delayed"; since: string | null; until: string | null } | null }>(mailboxListPath(opts), { expectedOwner }),
+  list: (opts: MailboxListOptions & { poll?: boolean } = {}, expectedOwner?: string) =>
+    api<{ items: (MailboxDTO & FirstReadProjection)[]; service?: { state: "ok" | "updating" | "catching_up" | "delayed"; since: string | null; until: string | null } | null }>(mailboxListPath(opts), {
+      expectedOwner,
+      ...(opts.poll && binding.kind === "bound" ? { headers: { "X-Ohmail-Roster-Poll": "1" } } : {}),
+    }),
   /**
    * Queue a mailbox sync. The organizer can rescan its folders. A read-only mailbox
    * can request an ordinary check.

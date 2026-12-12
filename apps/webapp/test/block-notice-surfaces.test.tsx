@@ -182,6 +182,12 @@ describe("the census: every host that mounts the viewer passes onNotice", () => 
     for (const rel of HOSTS.filter((h) => h.startsWith("reader/"))) {
       const src = readFileSync(join(APP, rel), "utf8");
       // The reading column hands it to its head (`notice={notice}`), or limits it to HTML previews. The kit draws it (`BlockedImages`).
+      if (rel === "reader/Letter.tsx") {
+        expect(src).toContain("onNotice={content.setNotice}");
+        expect(src).toContain("notice={content.notice}");
+        expect(src).toContain("const [notice, setNotice] = useState<LetterNotice | null>(null)");
+        continue;
+      }
       expect(/BlockedImages|notice=\{(?:html \? )?notice(?: : null)?\}/.test(src), `${rel} takes the report and renders nothing with it`).toBe(true);
     }
   });

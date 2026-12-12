@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, message, mountShell, stubDom, unmountAll, type DraftShell } from "../_draft-shell.js";
 
 /**
@@ -65,6 +65,10 @@ async function mount(rows: EngineMessage[]): Promise<void> {
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
 }
 
+beforeAll(async () => {
+  await import("../_mail-shell.js");
+});
+
 beforeEach(() => {
   try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* storage blocked */ }
   stubDom();
@@ -104,6 +108,7 @@ const ZONE_REST = [
   "ArrowLeft|Back to the list|off", "h|Back to the list|off",
   "ArrowRight|Back to the list|off", "l|Back to the list|off", "ArrowUp|Up the menu|off", "ArrowDown|Down the menu|off",
   "Escape|Back to the list|off", "Escape|Focus the menu|on", "ArrowUp|Scroll the open message|off",
+  "PageDown|Scroll the open message|off", "PageUp|Scroll the open message|off",
   "ArrowDown|Scroll the open message|off", "ArrowLeft|Focus the menu|on", "h|Focus the menu|on",
 ];
 const EXTEND = [

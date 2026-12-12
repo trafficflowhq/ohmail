@@ -45,7 +45,8 @@ it("scrolling retargets the footer without unfolding the card", async () => {
   });
   expect(card(19).hasAttribute("data-open")).toBe(true);
   expect(within(card(19)).getByRole("button", { name: "Expand" })).toBeTruthy();
-  fireEvent.click(within(panel()!).getByRole("button", { name: "Later" }));
+  fireEvent.click(within(panel()!).getByRole("button", { name: "Later, Park, Resurface" }));
+  fireEvent.click(within(screen.getByRole("menu", { name: "Later" })).getByRole("menuitemradio", { name: "Later" }));
   expect(mail.mutations.filter((write) => write.kind === "triage_set")).toEqual([
     expect.objectContaining({ messageId: "two", state: "reply_later" }),
   ]);

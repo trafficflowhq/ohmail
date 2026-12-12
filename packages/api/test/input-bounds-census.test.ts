@@ -2175,6 +2175,10 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
     origin: { caller: "MAX_SUGGEST_SENDERS, refused in parseSenderSet before the query" },
     count: 1,
   },
+  "send-reconcile-pass.ts :: ids": {
+    origin: { bounded: "one account's subset of roster(window * 8), where window is the internal batch times SEND_RECONCILE_SCAN_FACTOR" },
+    count: 1,
+  },
   "inline-cid-backfill.ts :: ids": { origin: { bounded: "one page's message ids, at most ATTACHMENT_FLAG_BATCH" }, count: 2 },
   "inline-cid-backfill.ts :: accountIds": { origin: { bounded: "the distinct accounts of one page, at most ATTACHMENT_FLAG_BATCH" }, count: 1 },
   "inline-cid-backfill.ts :: flip.slice(i, i + chunk)": { origin: { bounded: "one `FLIP_CHUNK` (500) slice of one message's referenced parts" }, count: 1 },

@@ -2385,6 +2385,13 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
         await this.dropOutbox(p.id);
         this.overlayRev++;
         this.notify();
+        // A fresh press still has a caller. A delete needs the mailbox's answer,
+        // and a decision or release needs to explain a sender returning to the list.
+        const answerCaller = p.mutation.kind === "message_delete" || p.mutation.kind === "move"
+          || p.mutation.kind === "screener_decide";
+        if (missingTarget && answerCaller && !p.told && !p.restored && p.supersededBy === undefined) {
+          return { id: p.id, key: p.key, status: "rolled_back", seq: null, error: rejection };
+        }
         return { id: p.id, key: p.key, status: "superseded", seq: null };
       }
       /* A SAVE OF A ROW ALREADY SENT: the send carried the message, so the save ends silent — no

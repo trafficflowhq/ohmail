@@ -63,6 +63,8 @@ beforeAll(async () => {
 }, 120_000);
 beforeEach(() => {
   installShellEnv();
+  vi.stubGlobal("innerWidth", 1440);
+  vi.stubGlobal("innerHeight", 900);
   layout = stubThreadLayout();
   window.location.hash = "#/ohbox";
 });
@@ -307,11 +309,12 @@ describe("a preview reads nothing until rested on", () => {
     bodies(["p1", "p2", "p3", "p4"]);
     await mountThread(four());
     await key("j");
-    const later = barVerb(document, "Later");
+    const later = barVerb(document, "Later, Park, Resurface");
     // A real click: the press, a moment, the click — the press enters the visit, the verb runs at the click.
     await act(async () => { later?.dispatchEvent(new Event("pointerdown", { bubbles: true })); });
     await tick(90);
     await click(later, "the bar's Later");
+    await click(menuItem("Later"), "Later");
     await dwell();
     expect(glances(), "the press on the verb read nothing before the verb ran").toEqual([]);
 
@@ -343,7 +346,7 @@ describe("a press on a verb is not reading: it never enters a preview", () => {
     bodies(["p1", "p2", "p3", "p4"]);
     await mountThread(four());
     await key("j");
-    await press(barVerb(document, "Later"), "the bar's Later");
+    await press(barVerb(document, "Later, Park, Resurface"), "the bar's Later");
     await dwell();
     expect(glances(), "the press on the bar read the previewed message").toEqual([]);
   }, 60_000);
@@ -352,7 +355,7 @@ describe("a press on a verb is not reading: it never enters a preview", () => {
     bodies(["p1", "p2", "p3", "p4"]);
     await mountThread(four());
     await key("j");
-    const later = barVerb(document, "Later");
+    const later = barVerb(document, "Later, Park, Resurface");
     await press(later, "the bar's Later", "touchstart");
     await dwell();
     expect(glances(), "the touch on the bar read the previewed message").toEqual([]);
@@ -365,9 +368,10 @@ describe("a press on a verb is not reading: it never enters a preview", () => {
     bodies(["p1", "p2", "p3", "p4"]);
     await mountThread(four());
     await key("j");
-    const resurface = barVerb(document, "Resurface");
+    const resurface = barVerb(document, "Later, Park, Resurface");
     await press(resurface, "the bar's Resurface");
     await click(resurface, "the bar's Resurface");
+    await click(menuItem("Resurface"), "Resurface");
     await dwell();
     const tomorrow = menuItem("Tomorrow");
     await press(tomorrow, "Tomorrow");
@@ -380,7 +384,9 @@ describe("a press on a verb is not reading: it never enters a preview", () => {
     bodies(["p1", "p2", "p3", "p4"]);
     await mountThread(four());
     await key("j");
-    const move = barVerb(document, "Move");
+    const direct = barVerb(document, "Move");
+    if (!direct) await click(barVerb(document, "More"), "More");
+    const move = direct ?? menuItem("Move");
     await press(move, "the bar's Move");
     await click(move, "the bar's Move");
     await dwell();

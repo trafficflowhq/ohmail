@@ -249,7 +249,7 @@ describe("leaving with an unsaved change asks", () => {
   it("every verb that writes the hash asks the hold first", () => {
     const address = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../packages/app/src/host/browser/address.ts"), "utf8");
     const writer = address.slice(address.indexOf("  function write("), address.indexOf("\n  return {\n    read,"));
-    expect(writer, "the frame's address").toMatch(/if \(heldBefore\(next, \(\) => write\(next, how, mark\)\)\) return;\n[\s\S]*writeFragment\(window, position, next, how, mark\);/);
+    expect(writer, "the frame's address").toMatch(/if \(heldBefore\(next, \(\) => write\(next, how, mark, view\)\)\) return;\n[\s\S]*writeFragment\(window, position, next, how, mark\);\s*if \(view !== undefined\) listPosition\.save\(view\);/);
     const fragment = address.slice(address.indexOf("function writeFragment("), address.indexOf("function subscribeToFragment("));
     expect(fragment, "the guarded writer pushes or replaces the hash").toContain("window.location.hash = next;");
     expect(fragment).toMatch(/window\.history\.replaceState\([^;]+, "", next\)/);

@@ -538,7 +538,13 @@ it.each([
       const listRight = listBox.x + listBox.width;
       expect(readerBox.x - listRight).toBeCloseTo(tokens.gap - tokens.ring);
       expect(letterBox.x - listRight).toBeCloseTo(tokens.gap + side + (thread && !fold ? tokens.gutter : 0));
-      expect(width - (letterBox.x + letterBox.width)).toBeCloseTo(tokens.edge + side);
+      // The stable scrollbar sits between the paper and its outer inset, even on a short letter.
+      const gutter = await reader.locator("[data-reading-scroll]").evaluate((el) => {
+        if (getComputedStyle(el).scrollbarGutter !== "stable")
+          throw new Error("Missing stable reader gutter");
+        return (el as HTMLElement).offsetWidth - el.clientWidth;
+      });
+      expect(width - (letterBox.x + letterBox.width) - gutter).toBeCloseTo(tokens.edge + side);
       if (thread && fold) {
         const heading = reader.getByRole("heading", { level: 2 }).first();
         const head = heading.locator("..");
@@ -696,7 +702,7 @@ it.each([1440, 1024, 840, 600, 390, 360])(
     const page = await browser!.newPage({ reducedMotion: "reduce", viewport: { width, height: 880 } });
     try {
       await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: html }));
-      const device = width < 700 ? "phone" : width <= 840 ? "fold" : "desktop";
+      const device = width < 700 ? "phone" : width <= 1024 ? "fold" : "desktop";
       await page.goto(`${routeOrigin}/?routeSender&routeAll&open=flurina-workshop&device=${device}`);
       const bar = page.locator(".rd-stop [role=toolbar]");
       await bar.waitFor();
@@ -704,7 +710,7 @@ it.each([1440, 1024, 840, 600, 390, 360])(
       await page.waitForFunction(
         () =>
           document.documentElement.dataset.device ===
-          (innerWidth < 700 ? "phone" : innerWidth <= 840 ? "fold" : "desktop"),
+          (innerWidth < 700 ? "phone" : innerWidth <= 1024 ? "fold" : "desktop"),
       );
       await bar.evaluate((el) =>
         Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))),

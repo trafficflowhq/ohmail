@@ -8,6 +8,7 @@
  * The query string (?demo=1) is untouched by navigation.
  */
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { PANE_IDS, type PaneId } from "@ohmail/app/settings/contract";
 import { abandonOpen, beginOpen, beginSwitch } from "@ohmail/app-logic/session/ui-vitals";
 
 export const VIEWS = [
@@ -68,19 +69,8 @@ export type ScreenerSegmentId = "waiting" | "screened" | "spam";
 export const TRIAGE_PILES = ["reply", "aside", "resurface"] as const;
 export type TriagePileId = (typeof TRIAGE_PILES)[number];
 
-/**
- * The settings panes, and why the router owns the list. `#/settings/<pane>` is a route segment, so the
- * router must validate it like a screener segment or a triage pile: an unknown sub-path falls back
- * rather than 404ing, and `normalizedHash` rewrites the bar to the spelling that reproduces the screen.
- * The list lived in `SettingsView`; a copy in each file is two lists one new pane apart from
- * disagreeing, so the view re-exports this one. Which panes exist on a given surface is still the
- * view's per-surface clamp; this list is only "what may a URL say".
- */
-export const PANE_IDS = [
-  "general", "notifications", "mailboxes", "screener", "ai", "away", "billing", "storage", "invites", "tags",
-  "rules", "folders", "signatures", "about", "help", "security", "account", "desktop", "devices",
-] as const;
-export type PaneId = (typeof PANE_IDS)[number];
+// Validate links against the same sections the Settings menu can open.
+export { PANE_IDS, type PaneId };
 
 /**
  * THE VIEWS WHOSE URL MAY NAME AN OPEN MESSAGE — everything that can show one. Settings and

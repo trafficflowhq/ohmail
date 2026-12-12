@@ -1088,10 +1088,10 @@ export const KNOWN_LOCATOR_PAGE_ROWS = 5_000;
  * so the next pass fetches that copy with its flags and the arm gives it the row. A row whose
  * desire has left Sent (our move in flight) keeps it known. `coalesce` so a row with no locator
  * reads as not-Sent rather than NULL, which `not` would turn into an exclusion. Sent is the
- * Sent-shaped names or the mailbox's recorded `sent_folder`, a bound value so the page keeps one
- * statement text and its plan; `coalesce` again, for an unrecorded one.
+ * Sent-shaped names or the mailbox's recorded `sent_folder`, read with the range or bound once
+ * for a paged scan; `coalesce` again, for an unrecorded one.
  */
-function inboxCopyOfSentRow(recordedSent: string | null): SQL {
+function inboxCopyOfSentRow(recordedSent: string | null | SQL): SQL {
   const sent = [...SENT_SHAPED_PATHS];
   const recorded = (folder: SQL) => sql`coalesce(${folder} = ${recordedSent}, false)`;
   return and(
@@ -1381,7 +1381,7 @@ async function recordedSentForLocators(db: Db, mailboxId: string): Promise<strin
 }
 
 async function knownLocatorPage(
-  db: Db, mailboxId: string, recordedSent: string | null, filters: SQL[], limit: number, bounded: boolean,
+  db: Db, mailboxId: string, recordedSent: string | null | SQL, filters: SQL[], limit: number, bounded: boolean,
 ): Promise<KnownLocator[]> {
   // Long IDs can still be compared by the indexed dedup path. The scan need not
   // retain the full header just to exclude an already-known UID from body fetches.
@@ -4428,7 +4428,8 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     mailboxId: string, folder: string, epoch: string, from: number, through: number, limit: number,
   ): Promise<KnownLocator[]> {
     if (through < from) return [];
-    const sent = await recordedSentForLocators(this.db, mailboxId);
+    // An uncorrelated lookup shares the range's snapshot, including a newly recorded Sent folder.
+    const sent = sql`(select ${mailboxes.sentFolder} from ${mailboxes} where ${mailboxes.id} = ${mailboxId})`;
     return knownLocatorPage(this.db, mailboxId, sent, [
       eq(messageInstances.folder, folder),
       eq(messageInstances.uidvalidity, BigInt(epoch)),

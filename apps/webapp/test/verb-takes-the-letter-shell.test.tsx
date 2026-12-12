@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -144,6 +145,7 @@ beforeAll(async () => {
   await import("./_mail-shell.js");
   await import("@ohmail/ui");
 }, 120_000);
+beforeEach(fullRailWindow);
 beforeEach(() => { installShellEnv(); seq = 0; window.location.hash = "#/ohbox"; });
 afterEach(async () => {
   Object.defineProperty(window, "innerWidth", { configurable: true, writable: true, value: 1024 });

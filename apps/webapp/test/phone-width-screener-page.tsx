@@ -12,7 +12,7 @@ import { WebScreenerSubjectRule } from "../app/(product)/mailbox/WebScreenerSubj
 import { BROWSER_READER } from "../app/shell/browser-mail";
 import { letter } from "../../../packages/app/test/reader/support/mail.js";
 import { fakeHost } from "../../../packages/app/test/support/fake-host.js";
-import { fakeAddress, fakeWindow } from "../../../packages/app/test/support/fake-window.js";
+import { fakeAddress, fakeAppearance, fakeWindow } from "../../../packages/app/test/support/fake-window.js";
 import en from "../messages/en.json";
 
 const scope = "screener-fixture";
@@ -71,6 +71,9 @@ await engine.start();
 
 const noWrite = async () => { throw new Error("This fixture does not write consent"); };
 const coarse = matchMedia("(pointer: coarse)").matches;
+const look = { face: location.hash === "#mono" ? "mono" : "paper", scheme: "light" } as const;
+document.documentElement.dataset.face = look.face;
+document.documentElement.dataset.theme = look.scheme;
 const { host } = fakeHost({
   engine,
   service: "self",
@@ -80,6 +83,7 @@ const { host } = fakeHost({
   reader: BROWSER_READER,
   above: ({ children }) => <MailGround subjectRule={WebScreenerSubjectRule}>{children}</MailGround>,
   address: fakeAddress(screened ? "#/screener/screened" : "#/screener/waiting"),
+  appearance: fakeAppearance(look),
   window: fakeWindow({ pointer: coarse ? "coarse" : "fine", width: innerWidth, height: innerHeight, posture: "flat", reducedMotion: true }),
   mailboxes: async () => mailboxes,
   wires: {

@@ -46,10 +46,12 @@ describe("every verb gate on the browser and the phone reads the verb reader", (
     // The panel delegates to the shared action so the first-use press can remember the account choice.
     const action = codeOf(sliceOfDeclaration(read(`${reader}/actions/ActionMenus.tsx`), "useActionMenu"));
     const keys = read(`${reader}/keys.ts`);
-    expect(panel).toMatch(/\btrash, confirmTrash, trashAcknowledged \}\s*=\s*useActionMenu\(stop, verbs, onScreenKey\)/);
-    expect(panel).toContain("trash={trash}");
-    expect(panel).toContain("confirmTrash={confirmTrash}");
-    expect(panel).toContain("confirm={card !== undefined && !trashAcknowledged}");
+    const model = codeOf(sliceOfDeclaration(read(`${reader}/actions/ActionBar.tsx`), "useActionBar"));
+    expect(model).toContain("const menus = useActionMenu(stop, verbs, onScreenKey)");
+    expect(model).toMatch(/menus: \{\s*\.\.\.menus,[^}]*confirm: !menus\.trashAcknowledged,/);
+    expect(action).toContain("byKey, trash, confirmTrash, trashAcknowledged");
+    expect(panel).toContain("const bar = useActionBar(props)");
+    expect(panel).toContain("<ActionMenus {...bar.menus} />");
     expect(action).toContain('const trashAcknowledged = acknowledgements.has("moveToTrash")');
     expect(action).toMatch(/const trash = \(\) => \{\s*close\(\);\s*verbs\.act\("delete"\);/);
     expect(action).toMatch(/const confirmTrash = \(\) => \{\s*acknowledgements\.remember\?\.\("moveToTrash"\);\s*trash\(\);/);

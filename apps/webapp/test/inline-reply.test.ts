@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -174,6 +174,10 @@ const scrolled: Element[] = [];
 /** The options each `scrollIntoView` call was given, in step with `scrolled`. */
 const scrolledArgs: (ScrollIntoViewOptions | undefined)[] = [];
 let hadScrollIntoView: unknown;
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 beforeEach(() => {
   setViewport(false);

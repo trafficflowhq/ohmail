@@ -115,6 +115,8 @@ describe("the touch layer under a real finger", () => {
     expect(await drawer.count()).toBe(0);
     await run(cdp, edge, { x: 120, y: 3 });
     await drawer.waitFor();
+    // The snap preview is inert. The next tap belongs to the open drawer's scrim.
+    await page.waitForFunction(() => document.elementFromPoint(370, 100)?.hasAttribute("data-scrim"));
     await page.touchscreen.tap(370, 100);
     await drawer.waitFor({ state: "hidden" });
     await page.context().close();
@@ -493,13 +495,18 @@ describe("the touch layer under a real finger", () => {
       return { page, dock, count: sizes.length };
     };
     const wide = await browserPage(440);
-    const narrow = await browserPage(390);
+    const standard = await browserPage(390);
+    const narrow = await browserPage(360);
+    expect(await wide.dock.getByRole("button", { name: "Action" }).count()).toBe(1);
+    expect(await standard.dock.getByRole("button", { name: "Action" }).count()).toBe(1);
+    expect(await standard.dock.getByRole("button", { name: "Receipts" }).count()).toBe(1);
     expect(wide.count - narrow.count).toBe(1);
     expect(await narrow.dock.getByRole("button", { name: "Receipts" }).count()).toBe(0);
     await narrow.dock.getByRole("button", { name: "More" }).click();
     const drawer = narrow.page.getByRole("dialog", { name: "More" });
     await drawer.getByRole("button", { name: "Receipts" }).waitFor();
     await wide.page.close();
+    await standard.page.close();
     await narrow.page.close();
   }, 60_000);
 

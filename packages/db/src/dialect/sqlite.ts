@@ -367,12 +367,16 @@ function headRows(q: string): SQL {
 
 /**
  * The header arm's rank: the subject's and sender's bm25 where they hold the query, else 0 with no
- * read of `messages_fts`: a name in every letter's recipients would cost one read a letter.
+ * score lookup. Keep the stem check separate from scoring: a stopword can select the
+ * unstemmed table. Materialize scores once so a common subject never reopens the word
+ * index for each matching letter.
  */
 function headRank(q: string): SQL {
   const f = ftsFoldedQueryOf(q);
   return f.match === null ? sql`0` : sql`(CASE WHEN m.rowid IN (${matchRows("messages_fts", { match: f.match, stops: f.stops })})
-    THEN ${ftsRank(sql`m.rowid`, "messages_fts", q)} ELSE 0 END)`;
+    THEN -coalesce((with scores as materialized (
+      select rowid as id, bm25(messages_fts) as score from messages_fts where messages_fts match ${f.match}
+    ) select score from scores where id = m.rowid), 0) ELSE 0 END)`;
 }
 
 /** The text arm's rows: the body, or the file names' words, which rank as a body word does. */
@@ -485,10 +489,12 @@ export function ftsFoldedQueryOf(q: string, mode: "words" | "stems" | "starts" =
 
 /** The header columns and the recipients' `terms` LIKE every ß/ss form of `q` (`eszettForms`). */
 function headLike(q: string): SQL {
+  // On the device SQLite LIKE already folds the same ASCII letters as lower().
+  // Avoid copying every subject, sender and search document to lowercase on each page.
   const one = (f: string): SQL => {
     const like = containsPattern(f);
-    return sql`lower(m.subject) like lower(${like}) escape '\\' or lower(m.from_address) like lower(${like}) escape '\\'
-                  or lower(coalesce(s.terms, '')) like lower(${like}) escape '\\'`;
+    return sql`m.subject like ${like} escape '\\' or m.from_address like ${like} escape '\\'
+                  or coalesce(s.terms, '') like ${like} escape '\\'`;
   };
   return sql`(${sql.join(eszettForms(q).map(one), sql` or `)})`;
 }
@@ -501,12 +507,12 @@ function headLike(q: string): SQL {
 function peopleLike(q: string): SQL {
   const one = (f: string): SQL => {
     const like = containsPattern(f);
-    const listed = (col: SQL): SQL => sql`(lower(coalesce(${col}, '')) like lower(${like}) escape '\\'
+    const listed = (col: SQL): SQL => sql`(coalesce(${col}, '') like ${like} escape '\\'
       and exists (select 1 from json_each(case when json_valid(${col}) then ${col} else '[]' end) e
-        where e.type = 'object' and (lower(coalesce(json_extract(e.value, '$.name'), '')) like lower(${like}) escape '\\'
-          or lower(coalesce(json_extract(e.value, '$.address'), '')) like lower(${like}) escape '\\')))`;
-    return sql`lower(coalesce(m.subject, '')) like lower(${like}) escape '\\' or lower(coalesce(m.from_name, '')) like lower(${like}) escape '\\'
-      or lower(coalesce(m.from_address, '')) like lower(${like}) escape '\\' or ${listed(sql`m.to_addresses`)} or ${listed(sql`m.cc_addresses`)}`;
+        where e.type = 'object' and (coalesce(json_extract(e.value, '$.name'), '') like ${like} escape '\\'
+          or coalesce(json_extract(e.value, '$.address'), '') like ${like} escape '\\')))`;
+    return sql`coalesce(m.subject, '') like ${like} escape '\\' or coalesce(m.from_name, '') like ${like} escape '\\'
+      or coalesce(m.from_address, '') like ${like} escape '\\' or ${listed(sql`m.to_addresses`)} or ${listed(sql`m.cc_addresses`)}`;
   };
   return sql`(${sql.join(eszettForms(q).map(one), sql` or `)})`;
 }

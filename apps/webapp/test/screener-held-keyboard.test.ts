@@ -24,7 +24,7 @@ it.each([390, 1100])("at %ipx keeps the newest letter below the stationary sende
       if (!box) throw new Error("Expected the control to be visible");
       return box;
     };
-    await first.click();
+    await first.locator(".oh-row-subject").click();
     const reading = page.getByRole("region", { name: "Sender 0", exact: true });
     const head = reading.getByRole("heading", { name: /Sender 0 goes to/ });
     const letter = page.getByRole("heading", { name: "Newest letter 0", exact: true });

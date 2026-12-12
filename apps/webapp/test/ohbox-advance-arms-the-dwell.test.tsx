@@ -260,7 +260,7 @@ describe("CONTROLS: a command or a press ends the rest", () => {
   it("a held press on the bar's Later reads nothing", async () => {
     await mountThread(four());
     await key("j");
-    await press(barVerb(document, "Later"));
+    await press(barVerb(document, "Later, Park, Resurface"));
     await tick(5000);
     expect(patches).toEqual([]);
   }, 30_000);
