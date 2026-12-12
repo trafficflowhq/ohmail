@@ -78,6 +78,13 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.18" date="2026-12-12">
+      <description>
+        <ul>
+          <li>Write always opens a new message</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.17" date="2026-12-12">
       <description>
         <ul>
@@ -142,22 +149,6 @@
           <li>Search filters, Screener Undo and calendar controls</li>
           <li>The phone dock, keyboard, and Screener fit the screen</li>
           <li>Tags can be switched off in Settings</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.13" date="2026-12-10">
-      <description>
-        <ul>
-          <li>Clearer mail and calendar messages</li>
-          <li>Draft counts agree while you write</li>
-          <li>New mail and your changes show sooner while the desktop catches up</li>
-          <li>Keep mail columns steady when scrollbars appear</li>
-          <li>Desktop updates show download progress in the sidebar</li>
-          <li>Search inside every list</li>
-          <li>Mail and calendar fit narrower windows</li>
-          <li>News keeps its letters aligned as you read</li>
-          <li>Quoted reply history stays folded</li>
-          <li>Route mail from the sender’s place menu</li>
         </ul>
       </description>
     </release>
