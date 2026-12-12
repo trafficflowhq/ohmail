@@ -5,6 +5,7 @@
 import "../base/index.js";
 
 export { AddressText, type AddressTextProps } from "./AddressText.js";
+export { StreamArt, type StreamArtProps } from "./Reading/StreamArt.js";
 
 export { ColumnHandle } from "./Shell/ColumnHandle.js";
 export type { ColumnHandleProps } from "./Shell/ColumnHandle.js";

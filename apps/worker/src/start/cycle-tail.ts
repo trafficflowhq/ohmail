@@ -1,3 +1,4 @@
+import { and, isNull } from "drizzle-orm";
 import { type Tx, accounts, pruneIdempotencyKeys, outboundSendFingerprints } from "@trafficflow/db";
 import {
   owedSuggestAccounts, clearScreenerSuggestOwed, pruneErasedBearers, pruneErasedNotices, pruneAuthThrottle,
@@ -23,9 +24,11 @@ import { pruneWorkerSendFingerprints, retentionPrunePass, signInRetentionPass } 
 import { ohboxTidyPass } from "../ohbox-tidy.js";
 import { screenerAutoActPass, screenerActConsentFrom } from "@ohmail/organizer/screener-auto-act";
 import { screenerImpersonationPass } from "@ohmail/organizer/screener-impersonation";
+import { expireRoutingApprovalsPass } from "@ohmail/organizer/routing-approval-expiry";
 import { retireActAdmissionsPass } from "@ohmail/organizer/act-admission-retire";
 import { CORRESPONDENT_RETRO_EVERY_MS, screenerCorrespondentRetroPass } from "@ohmail/organizer/screener-correspondent-retro";
 import { screenerAutoSuggestPass } from "@ohmail/organizer/screener-auto-suggest";
+import { needsActionMeter, needsActionPass } from "@ohmail/organizer/needs-action-pass";
 import { refundObligationDrainPass } from "../refund-obligation-drain.js";
 import { throttleKeysFor } from "@trafficflow/db/auth-throttle-keys";
 import { accountErasurePass } from "../account-erasure-pass.js";
@@ -113,6 +116,9 @@ export function cycleTailSection(scope: WorkerScope): void {
     /** The identity backfill's per-account retirement, for this process's life. */
     const forAccount = (accountId: string): Tx => scope.forAccount(accountId).db as unknown as Tx;
     const senderCheckTail = senderCheckRetirement({ forAccount });
+    // New routing uses Screener review, so accounts with no legacy work can leave the walk.
+    let approvalExpiryAccounts: readonly string[] | undefined;
+    const approvalsExpired = new Set<string>();
     // BEGIN TAIL_IMPL — the no-IMAP census reads this block: no adapter, runtime or lease here.
     const TAIL_IMPL = {
       screener_suggest_owed: {
@@ -352,6 +358,31 @@ export function cycleTailSection(scope: WorkerScope): void {
               reason: "no held letter was filed past the failure and nothing is marked; the account stays owed, "
                 + "so the next tail asks again",
             });
+          });
+        },
+      },
+      routing_approval_expiry: {
+        enter: async (served) => {
+          // Include accounts whose mailboxes are parked, disconnected or removed.
+          if (approvalExpiryAccounts === undefined) {
+            await scope.runTailStage("cycle.loadApprovalExpiryAccounts", "database", async () => {
+              const rows = await scope.roster.select({ id: accounts.id }).from(accounts)
+                .where(and(isNull(accounts.erasedAt), accountShardFilter(scope.selection, accounts.id)))
+                .orderBy(accounts.id);
+              approvalExpiryAccounts = rows.map(({ id }) => id);
+            }, (err) => {
+              scope.log.error("routing_approval_expiry_accounts_failed", { err });
+            });
+          }
+          return [...new Set([...served, ...(approvalExpiryAccounts ?? [])])].filter((id) => !approvalsExpired.has(id));
+        },
+        run: async (accountId) => {
+          await scope.runTailStage("cycle.expireRoutingApprovalsPass", "database", async () => {
+            if (await expireRoutingApprovalsPass(forAccount(accountId), accountId, new Date())) {
+              approvalsExpired.add(accountId);
+            }
+          }, (err) => {
+            scope.log.error("routing_approval_expiry_failed", { err });
           });
         },
       },
@@ -747,6 +778,40 @@ export function cycleTailSection(scope: WorkerScope): void {
               reason: "no sender was filed past the failure and nothing is marked — a filed sender " +
                 "leaves the Screener and stops being a candidate, so the next cycle resumes at the " +
                 "next waiting sender and every one of them still carries its own Apply",
+            });
+          });
+        },
+      },
+      needs_action: {
+        // ── NEEDS ACTION: ONE SMALL QUESTION PER NEW LETTER OUTSIDE THE OHBOX ───────────────
+        // Off by default; on, each letter that arrived since the switch in News, Receipts, Screened out or
+        // Spam from an authenticated sender is asked once whether a real person or service needs the
+        // reader to act. It spends like filing one letter (`classify_ingest`), `spend()` before every
+        // question and the first refusal stopping the account. A yes only shows the letter in the
+        // Ohbox; it never moves it. A host with no ledger (self-hosted, with a model) runs it unmetered,
+        // as its other AI passes do; only a stored answer is ever charged where there is one.
+        run: async (accountId) => {
+          await scope.runTailStage("cycle.needsActionPass", "mixed", async () => {
+            const done = await needsActionPass(scope.forAccount(accountId).db as unknown as Tx, {
+              accountId, log: scope.log, until: sliceUntil(),
+              noteFault: scope.tailFaultNote("cycle.needsActionPass"),
+              classifier: scope.classifierCircuit?.port(),
+              ...needsActionMeter(scope.spend),
+              ...(scope.obligations ? { obligations: scope.obligations } : {}),
+              ...(scope.usageRelay ? { usageHook: scope.usageRelay.hook } : {}),
+              // A signature kept at intake has its key looked up here, within the pass's own allowance.
+              signatures: scope.signatureCheck,
+            });
+            if (done.ran && (done.asked > 0 || done.stopped)) {
+              scope.log.info("needs_action_pass", {
+                accountId, asked: done.asked, lifted: done.lifted, skipped: done.skipped, stopped: done.stopped,
+              });
+            }
+          }, (err) => {
+            scope.log.error("needs_action_failed", {
+              accountId, err,
+              reason: "a claimed letter stays pending and is asked again next cycle; a charge without "
+                + "a stored answer is given back; nothing was moved",
             });
           });
         },

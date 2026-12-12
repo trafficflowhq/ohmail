@@ -21,6 +21,87 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.16] — 2026-12-12
+
+### Action: mail you must act on gets a place of its own
+
+When Action is on, a letter a real sender needs you to act on moves out of News, Receipts or Screened out into Action, right under the Ohbox in the sidebar, with how many are unread. On the phone it takes the dock's second slot. A yellow bolt circle beside the Screener's in the Ohbox's head counts the unread ones and leads there, and the Screener's circle now carries its own sign. A letter you have open when it is lifted stays where you are reading it until you leave it.
+
+Each row says where the letter came from and, in one line, what to do and by when. Unread letters stand under New, read ones under Earlier, for as long as the Ohbox keeps its Earlier ones. Done marks a letter read and keeps it under Earlier. To Ohbox moves it to your Ohbox. Move can return a letter to its original place. Not action returns it there and excludes that exact sender address. Done and Not action stand on the row under the pointer and on a swipe on touch; the opened letter shows what it asks in a yellow line over it, with Done, To Ohbox and Not action in its bar and on the keys Shift I, o and n. Every one has an Undo. Search names the place Action while a letter stands there.
+
+Turning Action off in Settings sends every letter back to where it came from. The switch follows you across devices, and you can Undo it even when Action was empty. Excluded senders added by Not action say so in the list. Answer Later is now called Later, and Mark all read moved into the Ohbox's menu.
+
+### Send invitations from the event panel
+
+See who will receive an invitation and send it when you add or edit the event.
+
+### Keep calendar dates readable on phones
+
+Day, Week and Month show the date in full on narrow phones. The calendar icon in the header takes you back to today.
+
+### See more calendars when choosing where an event goes
+
+The calendar picker grows when there’s room, shows when you can scroll for more, and opens with the selected calendar in view. The focused calendar stays visible when you resize the window.
+
+### German setup messages on desktop and steadier reading layout
+
+Desktop shows German messages for server setup, sign-in, and sign-out when Deutsch is selected. Invitation status and recipient details stay in view at larger text sizes.
+
+### Clear old AI routing approvals
+
+Pending approvals from the old AI routing queue expire automatically. Review new uncertain AI results in Screener.
+
+### Keep held keys from activating menu actions
+
+Holding a key or using it in a modified shortcut or while composing text no longer activates a toolbar menu item.
+
+### Action checks new mail for what only you can fix
+
+Action has its own section in Settings, right after the Screener. Its switch is off until you turn it on. When it is on, AI checks every new letter in News and Receipts once. Screened out has its own switch, Also check Screened out, off by default: it costs many more checks and rarely finds anything, and once on it checks only Screened out mail that arrives after that. Spam is never checked.
+
+The question is strict: something already failed or is about to stop, and only you can fix it, such as a declined payment, a suspended service, a failed deploy or transfer, errors in production, a blocklist or a resource running out. Sign-in notices, password and member changes, renewal and expiry reminders, invoices, monitoring alerts and marketing are not lifted. The check knows the day a letter arrived, so "in 15 days" becomes a date.
+
+A letter is checked when its sender is verified, now also when your mail provider does not say so: for Action alone, ohmail checks the sender's own signature, and nothing else in ohmail treats that sender as verified because of it. While an unread letter waits in Action, the same sender's letters with the same subject are not checked again and cost nothing. A different invoice or incident number is a different letter and is always checked.
+
+Not action excludes that exact sender address at once and sends every letter of it back to where it came from. You can add or remove excluded domains and addresses in the same section; a domain covers every address at it, and an exclusion you add sends that sender's letters back too. The excluded list applies to all the mailboxes in your account. Only mail that arrives after you turn it on is checked, so older mail that you import, or that a mailbox you add later brings along, is never checked. It needs AI; on the desktop without an AI model it says to choose one in Settings, Desktop. On ohmail Cloud each check that gives an answer uses 1 credit, and a check that fails costs nothing. Web, desktop, phone, Cloud and your own server.
+
+### Moving through the Ohbox is instant again
+
+Clicking a message in the Ohbox or stepping with the arrow keys now highlights the row in the next frame, and the letter follows right after. Before, the highlight waited until the whole letter was drawn, which could take half a second or more in a large mailbox. Holding an arrow key moves through the list without opening every letter on the way. Opening a letter also does less work in every list, on the web, in the desktop app and in the web app on phones.
+
+### Every list moves first, and the letter follows
+
+In News, Receipts, History, your folders and the other lists, the arrow keys and a click now move the highlight right away, and the letter follows. Holding an arrow key keeps the highlighted row in view, and message shortcuts use the highlighted letter. A letter shows its sender and subject first and its text a moment later, so a long letter no longer holds up the next key press. The letters next to the one you are reading are fetched ahead of time. On a phone, a tapped letter opens sooner. Long conversations open faster, and the dock and the notices at the bottom of the phone screen no longer slow down every change in the list.
+
+### The Ohbox answers a key or a click with less work
+
+Moving through the Ohbox with the arrow keys or a click now redraws only the row you leave and the row you land on, not every row on screen. The writing area and the Screener no longer redraw on every step either, and opening a letter no longer recalculates the whole Ohbox. On a touch screen, a tap opens the letter straight away instead of first showing the highlight.
+
+### Review uncertain AI routing in Screener
+
+When AI cannot confidently file a message, Screener asks you where it belongs.
+
+### Typing in search stays instant, and Elsewhere shows each letter's date
+
+Typing in a list's own search field, or in Search, no longer stutters on a large mailbox: each key shows in the field at once and the results follow right behind it, on the web, the desktop app and the phone. After Enter, the letters under Elsewhere are sorted newest first, each shows its date at the end of its first line like every other row, and the place it is in stands quietly beside the sender's name.
+
+### Faster searches for misspelled words with an end date
+
+A search with a misspelled word and an end date ("before") answers as quickly as other searches again, on
+every app and on ohmail Cloud.
+
+### Keep send progress visible after the editor closes
+
+The sidebar shows when a message is sending or waiting to retry after its editor closes. It updates when the server confirms the send.
+
+### Draft recovery and smoother mail sync
+
+Restored draft details come back when you reopen a recovered draft on the web.
+Saved drafts with text on this device can still open if the undo receipt is
+temporarily unavailable.
+Quick checks for new mail keep the pull arrow steady. Closing an IMAP connection
+also stops a pending sign-in from opening a new connection.
+
 ## [2.1.15] — 2026-12-11
 
 ### Move events to writable calendars across accounts
@@ -23272,7 +23353,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.15...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.16...HEAD
+[2.1.16]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.16
 [2.1.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.15
 [2.1.14]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.14
 [2.1.13]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.13

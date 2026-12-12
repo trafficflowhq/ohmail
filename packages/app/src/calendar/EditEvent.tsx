@@ -6,6 +6,7 @@ import {
   type CalendarPort,
   type CalendarRecord,
 } from "@ohmail/app-logic/calendar";
+import { wayOfConnection } from "@ohmail/app-logic/calendar/setup";
 import { Button, RefusalLine } from "@ohmail/ui/base";
 import type { PanelVerb } from "@ohmail/ui/mail";
 import { EditorActionBar } from "./EditorActionBar.js";
@@ -87,19 +88,17 @@ export function EditEvent({
   const { snapshot, initial, draft, setDraft, dirty, patch } = edit;
   const duplicate = useOpenNewDraft(port);
   const saving = useEditLeave(port, snapshot, allowed, patch, face.ref.occurrence, edit);
-  const { busy, conflict, clear, discard, question, scopeAsked, submit } = saving;
   const { chooser, saveMove } = useMoveChooser(move, calendar, dirty, t);
-  const blocked = busy || scopeAsked || question !== null || move.blocked;
-  const ready = !blocked && !conflict && (!!saveMove || (patch !== null && Object.keys(patch).length > 0));
-  const save = saveMove ?? submit;
-  const cancelEdit = () => {
-    if (blocked) return;
-    edit.onLeave();
-    discard();
-  };
+  const { invitation, blocked, ready, save, cancelEdit } = editFooter(
+    saving,
+    saveMove,
+    move.blocked,
+    patch !== null && Object.keys(patch).length > 0,
+    edit.onLeave,
+  );
   const change = (edit: Partial<EventDraft>) => {
     setDraft((previous) => ({ ...previous, ...edit }));
-    clear();
+    saving.clear();
   };
   const sourceZone = original.start.kind === "instant" ? "UTC" : original.start.zone;
   const draftZone = draft.zone ?? sourceZone ?? zone;
@@ -150,6 +149,7 @@ export function EditEvent({
               when,
               blocked,
               saving,
+              invitation,
               save,
               allowed,
               ordinaryOnly,
@@ -168,6 +168,45 @@ export function EditEvent({
   );
 }
 
+function editFooter(
+  saving: ReturnType<typeof useEditLeave>,
+  saveMove: (() => void) | null | undefined,
+  moveBlocked: boolean,
+  hasPatch: boolean,
+  onLeave: () => void,
+) {
+  const { busy, conflict, discard, question, scopeAsked, submit } = saving;
+  const inlineQuestion = !!question?.invited.length;
+  const blocked = busy || scopeAsked || (question !== null && !inlineQuestion) || moveBlocked;
+  return {
+    invitation: inlineQuestion ? question : saveMove ? null : saving.invitation,
+    blocked,
+    ready: !blocked && (inlineQuestion || (!conflict && (!!saveMove || hasPatch))),
+    save: inlineQuestion ? saving.confirm : (saveMove ?? submit),
+    cancelEdit: () => {
+      if (blocked) return;
+      if (inlineQuestion) saving.cancel();
+      else {
+        onLeave();
+        discard();
+      }
+    },
+  };
+}
+
+function invitationRow(
+  invitation: ReturnType<typeof useEditLeave>["invitation"],
+  connection: CalendarConnectionRecord | undefined,
+) {
+  return invitation
+    ? {
+        guests: invitation.invited,
+        updated: invitation.names.slice(0, invitation.names.length - invitation.invited.length),
+        iCloud: connection !== undefined && wayOfConnection(connection) === "icloud",
+      }
+    : undefined;
+}
+
 function EditorContents({
   draft,
   chooser,
@@ -182,6 +221,7 @@ function EditorContents({
   when,
   blocked,
   saving,
+  invitation,
   save,
   shown,
   allowed,
@@ -198,6 +238,7 @@ function EditorContents({
   ready: boolean;
   blocked: boolean;
   saving: ReturnType<typeof useEditLeave>;
+  invitation: ReturnType<typeof useEditLeave>["invitation"];
   save: () => void;
   shown: CalendarEventRecord;
   allowed: Props["allowed"];
@@ -226,10 +267,18 @@ function EditorContents({
           repeatShapes={connection?.repeatShapes}
           placeSource={original.id}
           cancel={{ label: t("edit.cancel"), onPress: cancelEdit }}
-          submit={{ label: t("edit.save"), keyHint: "↵", disabled: !ready, onPress: save }}
+          submit={{
+            label: invitation
+              ? t("edit.sendInvitation", { count: invitation.invited.length })
+              : t("edit.save"),
+            keyHint: "↵",
+            disabled: !ready,
+            onPress: save,
+          }}
           fixedTime={timeEditable ? undefined : when}
           timeZone={zone}
           edit={{
+            invitation: invitationRow(invitation, connection),
             sentGuests: sentInvitees(host.engine.store.get<CalendarEventRecord>("calendar_event", shown.id)),
             canInvite:
               !ordinaryOnly &&
@@ -263,7 +312,7 @@ function EditorContents({
                 </dd>
               </dl>
             )}
-          {conflict && (
+          {conflict && !saving.question?.invited.length && (
             <Button kind="two" size="s" onPress={mine} disabled={busy}>
               {t("edit.keepMine")}
             </Button>

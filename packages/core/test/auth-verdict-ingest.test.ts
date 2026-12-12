@@ -404,21 +404,23 @@ describe("§5 — where the provider writes nothing ohmail believes, the sender'
   const FORGED = "mx.google.com; dkim=pass header.d=paypal.com; dmarc=pass header.from=paypal.com";
 
   /** The check, loaded when asked: the plan step takes it injected, never by import; one cycle's view. */
-  async function signatures(keys: ReturnType<typeof fakeKeys>, listLetters = true) {
+  async function signatures(keys: ReturnType<typeof fakeKeys>, listLetters = true, needsAction = false) {
     const { makeSignatureCheck } = await import("../src/adapters/dkim.js");
-    return signaturesForCycle({ ...makeSignatureCheck({ keys }), listLetters });
+    return signaturesForCycle({ ...makeSignatureCheck({ keys }), listLetters, needsAction });
   }
 
   async function ingestWith(
     repo: FakeRepo, raw: string, trusted: ReadonlySet<string>, keys: ReturnType<typeof fakeKeys>,
-    o: { listLetters?: boolean; change?: Partial<Change>; deps?: Partial<Parameters<typeof planChange>[1]> } = {},
+    o: {
+      listLetters?: boolean; needsAction?: boolean; change?: Partial<Change>; deps?: Partial<Parameters<typeof planChange>[1]>;
+    } = {},
   ): Promise<Ingested & { held?: true }> {
     const change: Change = {
       type: "create", locator: { folder: "INBOX", ref: "1:10" }, raw: Buffer.from(raw, "latin1"), ...o.change,
     };
     const plan = await planChange(change, {
       repo, accountId: "acct-1", mailboxId: "mb-1", readerMode: false, trustedAuthservIds: trusted,
-      signatures: await signatures(keys, o.listLetters ?? true), ...o.deps,
+      signatures: await signatures(keys, o.listLetters ?? true, o.needsAction ?? false), ...o.deps,
     });
     const res = await commitChange(plan, { repo, accountId: "acct-1", mailboxId: "mb-1", storageCap: UNMETERED_STORAGE_CAP });
     const state = await repo.getFolderState(res.messageId);
@@ -504,6 +506,33 @@ describe("§5 — where the provider writes nothing ohmail believes, the sender'
     expect((await ingestWith(new FakeRepo(), signedList, FASTMAIL, keys)).persisted).toBe("pass");
     expect(keys.calls).toEqual(["s1._domainkey.list.example"]);
   });
+
+  it("with Needs action on, a letter's signature is kept for that pass alone: no lookup, and no verdict changes", async () => {
+    // The intake looks nothing up and believes nothing: the routing, the stored verdict and every other reader
+    // see what the provider said. Only the Needs action row keeps the signature as read.
+    const signedPerson = await nodemailerSign(letter({ from: "Anna <anna@friends.example>" }), "friends.example", "s1", LIST);
+    const on = fakeKeys(TABLE);
+    const repo = new FakeRepo();
+    const kept = await ingestWith(repo, signedPerson, FASTMAIL, on, { needsAction: true });
+    expect(on.calls).toEqual([]);
+    expect(kept.persisted).toBe("unavailable");
+    const signature = repo.rows.get(kept.messageId)!.input.needsActionSignature;
+    expect(JSON.parse(signature ?? "[]")).toEqual([expect.objectContaining({ d: "friends.example", s: "s1" })]);
+    // The same letter with the check off: nothing kept, placed exactly where the kept one is.
+    const offRepo = new FakeRepo();
+    const plain = await ingestWith(offRepo, signedPerson, FASTMAIL, fakeKeys(TABLE));
+    expect(offRepo.rows.get(plain.messageId)!.input.needsActionSignature).toBeUndefined();
+    expect(kept.desired).toBe(plain.desired);
+    // A signature by another domain than the From proves nothing about the From: nothing kept.
+    const unaligned = await nodemailerSign(letter({ from: "Anna <anna@friends.example>" }), "list.example", "s1", LIST);
+    const other = new FakeRepo();
+    const u = await ingestWith(other, unaligned, FASTMAIL, fakeKeys(TABLE), { needsAction: true });
+    expect(other.rows.get(u.messageId)!.input.needsActionSignature).toBeUndefined();
+    // A company's letter keeps its own check, as before: one lookup, its verdict stored.
+    const company = fakeKeys(TABLE);
+    expect((await ingestWith(new FakeRepo(), await nodemailerSign(letter(), "paypal.com", "s1", KEY), FASTMAIL, company, { needsAction: true }))
+      .persisted).toBe("pass");
+  });
 });
 
 describe("§6 — a company's own address only inference let in, nothing confirming it (mail 0176)", () => {
@@ -524,7 +553,7 @@ describe("§6 — a company's own address only inference let in, nothing confirm
   }
   async function signatures(keys: ReturnType<typeof fakeKeys>) {
     const { makeSignatureCheck } = await import("../src/adapters/dkim.js");
-    return signaturesForCycle({ ...makeSignatureCheck({ keys }), listLetters: false });
+    return signaturesForCycle({ ...makeSignatureCheck({ keys }), listLetters: false, needsAction: false });
   }
   async function arrive(repo: FakeRepo, raw: string, deps: Partial<Parameters<typeof planChange>[1]> = {}, change: Partial<Change> = {}) {
     const plan = await planChange({ type: "create", locator: { folder: "INBOX", ref: "1:10" }, raw: Buffer.from(raw, "latin1"), ...change }, {
@@ -561,7 +590,7 @@ describe("§6 — a company's own address only inference let in, nothing confirm
     const young = { internalDate: new Date(Date.now() - 29 * DAY) };
     const signed = await nodemailerSign(letter(), "paypal.com", "s1", KEY);
     const { makeSignatureCheck } = await import("../src/adapters/dkim.js");
-    const spent = signaturesForCycle({ ...makeSignatureCheck({ keys: fakeKeys(TABLE), cycleLookupMs: 0 }), listLetters: false });
+    const spent = signaturesForCycle({ ...makeSignatureCheck({ keys: fakeKeys(TABLE), cycleLookupMs: 0 }), listLetters: false, needsAction: false });
     const HELD = { desired: "ohmail/Screener", held: true };
     expect(await arrive(actAdmitted(), signed, {}, { ...young, oversizeBytes: 70 * 1024 * 1024 }), "oversize").toEqual(HELD);
     expect(await arrive(actAdmitted(), signed, { signatures: spent }, young), "the lookup budget spent").toEqual(HELD);

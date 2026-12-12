@@ -48,7 +48,6 @@ apps/desktop/test/desktop-search-supersede.test.ts	source-text	reads source as t
 apps/desktop/test/desktop-sender-sheet-now-in.test.ts	source-text	reads source as text (tsx)	layer 2	desktop-layer	
 apps/desktop/test/desktop-sender-sheet-twin-winner.test.ts	source-text	reads source as text (tsx)	layer 2	desktop-layer	
 apps/desktop/test/desktop-shell.test.ts	source-text	an import census: reads source as text (js, mjs, rs, ts, tsx)	ohmail/package-borders	tools	
-apps/desktop/test/desktop-takeover.test.tsx	source-text	reads source as text (ts)	layer 2	desktop-layer	
 apps/desktop/test/desktop-trash-wire.test.ts	source-text	reads source as text (ts)	layer 2	desktop-layer	
 apps/desktop/test/desktop-update-cadence.test.ts	source-text	reads source as text (ts)	layer 2	desktop-layer	
 apps/desktop/test/desktop-update-closing.test.tsx	source-text	reads source as text (rs)	layer 2	desktop-layer	
@@ -979,6 +978,7 @@ apps/webapp/test/search-locate.test.ts	source-text	reads source as text (css)	st
 apps/webapp/test/search-open-exact.test.tsx	source-text	reads source as text (tsx)	layer 2	search	
 apps/webapp/test/search-open-keyboard.test.tsx	data	through apps/webapp/test/_search-mount.tsx: reads the process's own scheduler reading	none	removals	
 apps/webapp/test/search-render-budget.test.tsx	data	through apps/webapp/test/_search-mount.tsx: reads the process's own scheduler reading	none	removals	
+apps/webapp/test/search-return.test.tsx	duplicate	the primary Search Escape suite covers every case from this copy	layer 2: every duplicate case passed in the primary test file	removals	held:apps/webapp/test/search-escape.test.tsx#first press clears the query, second returns to the view Search was opened from
 apps/webapp/test/search-screen/german-in-a-browser.test.ts	artifact	builds Search's states page (the feature bundled, the tokens' sheets) and reads the comparison's manifest for every state's window, and draws each in German and English at Text size 1.5 in a real browser	none	search	
 apps/webapp/test/search-sort.r12.test.tsx	data	through apps/webapp/test/_search-mount.tsx: reads the process's own scheduler reading	none	removals	
 apps/webapp/test/secondary-ink-contrast.test.ts	source-text	reads source as text (css)	stylelint:declaration-property-value-allowed-list	removals	
@@ -1220,6 +1220,7 @@ packages/api/test/account-header-census.test.ts	source-text	reads source as text
 packages/api/test/admin-overview-plane-bound.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/admin-routes.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/admin-sync-roster.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
+packages/api/test/approvals.test.ts	behaviour	HTTP approval queue and decision routes	none	route-removal	gone:packages/api/src/routes/approvals.ts
 packages/api/test/attachment-staging.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/client-identity.test.ts	source-text	walks source files: where the client's name is spelled	layer 1	services-proof	
 packages/api/test/cloud-health-markers-from-the-journal.test.ts	data	through packages/api/test/journal-marker-derivation.ts: reads the migrations	none	services-proof	
@@ -1271,6 +1272,7 @@ packages/app/test/doors/under-todays-sheets.test.tsx	source-text	reads source as
 packages/app/test/folder/rail-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads, the rail's folders laid out in Chromium	layer 2	places	
 packages/app/test/frame/closed-tab-notice-sentence-whole-in-a-browser.test.tsx	source-text	the recovery report and product styles laid out at desktop and phone widths in Chromium	layer 2	frame	
 packages/app/test/frame/focus-ring-in-a-browser.test.tsx	source-text	reads the frame styles through the Chromium browser fixture	layer 2: frame room and keyboard focus	frame	
+packages/app/test/frame/letter-restyles-its-column-in-a-browser.test.ts	source-text	through test/support/browser-page.ts: every sheet the product page loads, laid out in Chromium and traced	layer 2	frame	
 packages/app/test/frame/notice-bar-in-a-browser.test.tsx	source-text	reads source as text (css): every sheet the product page loads, laid out in Chromium	layer 2	frame	
 packages/app/test/frame/own-classes.test.tsx	source-text	reads source as text (css): the classes the kit's and today's sheets style	stylelint:selector-disallowed-list	frame	
 packages/app/test/frame/rail-digits-in-a-browser.test.tsx	source-text	through test/support/browser-page.ts: every sheet the product page loads, laid out in Chromium	layer 2	frame	
@@ -1430,6 +1432,7 @@ packages/db/test/migration-idempotent-forms.test.ts	data	reads data files (sql)	
 packages/db/test/migration-lock-cost.test.ts	source-text	reads source as text (mjs)	layer 1	services-proof	
 packages/db/test/migration-provenance-record.test.ts	data	reads data files (sql): the migrations	none	services-proof	
 packages/db/test/migration-replay-idempotence.pg.test.ts	data	through packages/db/test/_migration-forms.ts: reads the migrations	none	services-proof	
+packages/db/test/needs-action-migration-upgrade.test.ts	data	reads data files (sql): the 0249 twins, their outcome CHECK	none	services-proof	
 packages/db/test/no-drizzle-kit.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/db/test/no-organizer-one-predicate.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/db/test/notice-sink.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	

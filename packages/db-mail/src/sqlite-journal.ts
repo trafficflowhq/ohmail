@@ -948,5 +948,29 @@ export const SQLITE_JOURNAL: readonly SqliteJournalEntry[] = [
     "statements": [
       "ALTER TABLE \"account_storage\" ADD COLUMN \"blocked_at_cap\" integer;"
     ]
+  },
+  {
+    "name": "0249_needs_action.sql",
+    "statements": [
+      "ALTER TABLE \"account_settings\" ADD COLUMN \"needs_action_at\" integer;",
+      "CREATE TABLE \"needs_action_letters\" (\n  \"message_id\" text PRIMARY KEY NOT NULL REFERENCES \"messages\"(\"id\") ON DELETE CASCADE,\n  \"account_id\" text NOT NULL,\n  \"domain\" text NOT NULL,\n  \"verdict\" text NOT NULL,\n  \"reason\" text,\n  \"deadline\" text,\n  \"outcome\" text,\n  \"place\" text,\n  \"opened_at\" integer,\n  \"attempts\" integer NOT NULL DEFAULT 0,\n  \"checked_at\" integer NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),\n  \"resolved_at\" integer,\n  CONSTRAINT \"needs_action_letters_verdict_check\" CHECK (\"verdict\" IN ('pending', 'yes', 'no', 'skipped')),\n  CONSTRAINT \"needs_action_letters_outcome_check\" CHECK (\"outcome\" IS NULL OR \"outcome\" IN ('done', 'not_action', 'off', 'moved')),\n  CONSTRAINT \"needs_action_letters_reason_length\" CHECK (\"reason\" IS NULL OR length(\"reason\") <= 200),\n  CONSTRAINT \"needs_action_letters_deadline_length\" CHECK (\"deadline\" IS NULL OR length(\"deadline\") <= 10),\n  CONSTRAINT \"needs_action_letters_place_length\" CHECK (\"place\" IS NULL OR length(\"place\") <= 200)\n);",
+      "CREATE INDEX \"needs_action_letters_account_domain_idx\" ON \"needs_action_letters\" (\"account_id\", \"domain\", \"resolved_at\");",
+      "CREATE TABLE \"needs_action_exclusions\" (\n  \"account_id\" text NOT NULL,\n  \"value\" text NOT NULL,\n  \"learned\" integer NOT NULL DEFAULT false,\n  \"learned_by\" text,\n  \"created_at\" integer NOT NULL DEFAULT (CAST(unixepoch('subsec') * 1000 AS INTEGER)),\n  PRIMARY KEY (\"account_id\", \"value\"),\n  CONSTRAINT \"needs_action_exclusions_value_length\" CHECK (length(\"value\") BETWEEN 1 AND 254)\n);"
+    ]
+  },
+  {
+    "name": "0250_needs_action_matter.sql",
+    "statements": [
+      "ALTER TABLE \"account_settings\" ADD COLUMN \"needs_action_screened_at\" integer;",
+      "ALTER TABLE \"needs_action_letters\" ADD COLUMN \"matter\" text\n  CONSTRAINT \"needs_action_letters_matter_length\" CHECK (\"matter\" IS NULL OR length(\"matter\") <= 400);",
+      "ALTER TABLE \"needs_action_letters\" ADD COLUMN \"signature\" text\n  CONSTRAINT \"needs_action_letters_signature_length\" CHECK (\"signature\" IS NULL OR length(\"signature\") <= 2000);",
+      "CREATE INDEX \"needs_action_letters_account_matter_idx\" ON \"needs_action_letters\" (\"account_id\", \"matter\");"
+    ]
+  },
+  {
+    "name": "0251_needs_action_off.sql",
+    "statements": [
+      "ALTER TABLE \"account_settings\" ADD COLUMN \"needs_action_off\" text;"
+    ]
   }
 ] as const;

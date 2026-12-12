@@ -47,14 +47,30 @@ const SCHEMA = {
   properties: { text: { type: "string" } },
 } as const;
 
-export interface ScreenerRewriteRequest {
+/**
+ * ONE STRUCTURED QUESTION to the account's small model: a system prompt, a JSON input, the JSON
+ * schema the answer must meet. Every port and transport implements {@link ScreenerRewriter} over this
+ * shape alone (they send `input` as the user turn and unwrap the JSON), so a second narrow question
+ * (`needs-action.ts`) asks through the same seam rather than a parallel client per provider.
+ */
+export interface StructuredAskRequest {
   system: string;
-  input: ScreenerRewriteInput & { maxWords: number; maxBytes: number };
-  schema: typeof SCHEMA;
+  input: object;
+  /** A strict object schema of flat fields, the one shape every transport validates. */
+  schema: {
+    type: "object";
+    additionalProperties: false;
+    required: readonly string[];
+    properties: Record<string, { type: "string" | "number" | "boolean"; enum?: readonly unknown[] }>;
+  };
   maxTokens: number;
 }
+export interface ScreenerRewriteRequest extends StructuredAskRequest {
+  input: ScreenerRewriteInput & { maxWords: number; maxBytes: number };
+  schema: typeof SCHEMA;
+}
 export type ScreenerRewriter = (
-  request: ScreenerRewriteRequest, call?: AiCallOptions,
+  request: StructuredAskRequest, call?: AiCallOptions,
 ) => Promise<unknown>;
 
 const tokens = (s: string): string[] => s.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];

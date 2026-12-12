@@ -14,6 +14,7 @@ import { receiptsPlace } from "../receipts/place.js";
 import { screenerPlace } from "../screener/place.js";
 import { searchPlace } from "../search/place.js";
 import { ohboxPlace } from "../ohbox/place.js";
+import { actionPlace } from "../action/place.js";
 import { writePlace } from "../write/place.js";
 import { draftsPlaceOn } from "../drafts/place.js";
 import { DraftsList } from "../drafts/DraftsList.js";
@@ -36,6 +37,7 @@ export type MailPlaces = Readonly<Partial<Record<PlaceId, PlaceEntry>>>;
 
 const SEATED: MailPlaces = {
   ohbox: ohboxPlace,
+  action: actionPlace,
   news: newsPlace,
   receipts: receiptsPlace,
   later: laterPlace,

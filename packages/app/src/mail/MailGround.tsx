@@ -34,6 +34,7 @@ import { RestingRestore } from "../trash/keys.js";
 import { ReplyRunShortcut } from "../piles/index.js";
 import type { ScreenerBeside } from "../screener/index.js";
 import { ProfileImportGround } from "../profile-import/ground.js";
+import { ActionGround } from "../action/ground.js";
 import { ConsentMount } from "./ground/ConsentMount.js";
 import { DoorsMount } from "./ground/DoorsMount.js";
 import { MailBadge } from "./ground/MailBadge.js";
@@ -87,7 +88,9 @@ export function MailGround({
                           <ProfileImportGround>
                             <StreamGround>
                               <RestingRestore />
-                              <ReplyRunShortcut>{children}</ReplyRunShortcut>
+                              <ActionGround>
+                                <ReplyRunShortcut>{children}</ReplyRunShortcut>
+                              </ActionGround>
                             </StreamGround>
                           </ProfileImportGround>
                         </PullMount>

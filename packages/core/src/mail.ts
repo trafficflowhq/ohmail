@@ -122,3 +122,4 @@ export * from "./statement-fault.js";
 export * from "./privacy/tracker-blocker.js";
 
 export { askScreenerRewrite, screenerLearnedReason, SCREENER_WEBINAR_REASON, type ScreenerRewriteInput, type ScreenerRewriteReference } from "./screener-learning-rewrite.js";
+export * from "./needs-action.js";

@@ -4,8 +4,9 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { existsSync, readFileSync } from "node:fs";
 import { resetComposerForTest } from "@ohmail/app-logic/writing/compose";
 import messages from "../messages/en.json";
-import * as scan from "../../../scripts/lib/source-scan.mjs";
-import { act, message, stubDom } from "./_draft-shell.js";
+import {
+  act, message, messageRow, mountShell, press as shellPress, stubDom, unmountAll,
+} from "./_draft-shell.js";
 import { mountWriting, rounds, unmountWritings } from "./_write-1-writing.js";
 
 const askWords = messages.write.reply.ask;
@@ -18,6 +19,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await unmountWritings();
+  await unmountAll();
   resetComposerForTest();
 });
 
@@ -70,38 +72,56 @@ describe("the forward ask stands in the dock until it is answered", () => {
   });
 });
 
-/** Every Forward entry point, and the one predicate each must read. */
-const DOORS: Array<[string, RegExp]> = [
-  ["packages/app/src/reader/actions/ActionBar.tsx", /id: "forward",[\s\S]*?onPress: \(\) => act\("forward"\)/],
-  ["packages/app/src/reader/actions/LetterMenu.tsx", /<MenuItem icon="forward" onPress=\{answers\("forward"\)\}>/],
-  [
-    "packages/app/src/reader/actions/use-verbs.ts",
-    /if \(message === null\) return;\s*if \(pendingReplyCopy && \(asked === "later" \|\| asked === "aside"\)\) return;\s*let action = asked;\s*if \(action === "reply" \|\| action === "reply_all" \|\| action === "forward"\) \{\s*const target = \(action === "forward" \? message : replyTo\) \?\? message;\s*if \(answer !== null\) \{\s*answer\(target\.id, action\);\s*return;\s*\}/,
-  ],
-  [
-    "packages/app/src/reader/keys.ts",
-    /FORWARD_KEY = "shift\+f";[\s\S]*if \(open && open\.canAnswerKey\?\.\(open\.letter\.id\) !== false\) open\.verbs\.act\(action\);[\s\S]*\.\.\.\(open === null \? \{ disabled: true, disabledReason: "no_cursor" \} : \{\}\),[\s\S]*answer\(FORWARD_KEY, "key\.forward", "forward"\)/,
-  ],
-];
-const code = (rel: string) => scan.withoutCommentsAndLiterals(source(rel));
-const producer = (rel: string): string => rel === "packages/app/src/reader/actions/ActionBar.tsx"
-  ? "packages/app/src/reader/actions/panel-verbs.ts"
-  : rel;
-
 describe("census: every Forward door reads the one helper", () => {
-  it.each(DOORS)("%s gates Forward on forwardOffered and never on the flag or the mirror", (rel, gate) => {
-    const from = producer(rel);
-    const src = code(rel) + (from === rel ? "" : code(from));
-    if (from !== rel) expect(code(rel)).toMatch(/const all = panelVerbs\(/);
-    expect(scan.withoutComments(source(from))).toMatch(gate);
-    // The two old gates, anywhere in the door's code: the flag and the mirror's answer.
-    expect(src, `${rel} still reads no_forward`).not.toMatch(/no_forward/);
-    expect(src, `${rel} still gates on the mirror`).not.toMatch(/mirrorHolds\??\.?\(/);
-  });
+  it.each(["action bar", "message menu", "keyboard"] as const)(
+    "%s gates Forward on forwardOffered and never on the flag or the mirror",
+    async (door) => {
+      const flagged = message("m1", {
+        sensitivity: { sensitive: true, category: "otp", no_ai: true, no_forward: true, no_kb: true, priority: true },
+      });
+      const shell = await mountShell("#/ohbox", [flagged], []);
+      await shellPress(messageRow(shell.el, flagged.id), "open the flagged letter");
+      const reader = await screen.findByRole("region", { name: "Open message" });
+      if (door === "action bar") {
+        const actions = within(reader).getByRole("toolbar", { name: "Actions" });
+        await shellPress(within(actions).getByRole("button", { name: "Forward" }), "Forward");
+      } else if (door === "message menu") {
+        await shellPress(within(reader).getByRole("button", { name: "Message" }), "Message menu");
+        await shellPress(screen.getByRole("menuitem", { name: "Forward" }), "Forward");
+      } else {
+        await act(async () => {
+          fireEvent.keyDown(document, { key: "F", code: "KeyF", shiftKey: true });
+        });
+      }
 
+      const warning = await screen.findByRole("alertdialog", { name: askWords.question });
+      expect(warning.textContent).toContain(askWords.otp);
+      expect(forwardBody()).toBeNull();
+      await shellPress(within(warning).getByRole("button", { name: askWords.confirm }), askWords.confirm);
+      expect(await screen.findByRole("textbox", { name: messages.write.reply.forwardText })).toBeTruthy();
+      expect(askDialog()).toBeNull();
+      expect(shell.sent.filter((entry) => entry.kind === "mail_send")).toEqual([]);
+    },
+  );
 
-  it("the press decides in forwardPress — the shell's openForward and the phone's reader model", () => {
-    const shell = code("packages/app-logic/src/writing/shell-compose.ts");
-    expect(shell).toMatch(/const press = forwardPress\(m, held != null\)/);
+  it("the press decides in forwardPress — the shell's openForward and the phone's reader model", async () => {
+    const flagged = message("warning", {
+      sensitivity: {
+        sensitive: true,
+        category: "security_alert",
+        no_ai: true,
+        no_forward: true,
+        no_kb: true,
+        priority: true,
+      },
+    });
+    const writing = await mountWriting({ messages: [flagged], hash: "#/ohbox", sheet: [flagged.id] });
+    await act(async () => { writing.now().openForward(flagged.id); });
+    const warning = await screen.findByRole("alertdialog", { name: askWords.question });
+    expect(warning.textContent).toContain(askWords.security_alert);
+    expect(forwardBody()).toBeNull();
+    await press(within(warning).getByRole("button", { name: askWords.cancel }));
+    expect(forwardBody()).toBeNull();
+    expect(writing.sent.filter((entry) => entry.kind === "mail_send")).toEqual([]);
   });
 });

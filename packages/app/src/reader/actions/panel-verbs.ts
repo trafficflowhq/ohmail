@@ -4,6 +4,7 @@ import { ariaShortcut, chordKeys, useBinding, useModGlyph } from "@ohmail/app-lo
 import { useText } from "../../text/index.js";
 import { FORWARD_KEY, REPLY_KEY, type PanelMenu } from "../keys.js";
 import { type Verbs } from "./use-verbs.js";
+import { withAction } from "./action-verbs.js";
 
 /** The room the panel stands in: the upright foldable and the phone keep some verbs behind More. */
 export type PanelRoom = "desktop" | "fold" | "foldl" | "phone";
@@ -57,9 +58,10 @@ export function panelVerbs(
   },
 ): Placed[] {
   const placed = basePanelVerbs(t, words, ohbox, verbs, canTag, toggle, room, hints, conversation, screening);
-  return screening?.place
+  const pill = screening?.place
     ? placePill(placed, screening.place, t("verb.laterGroup"), verbs, toggle, hints, room)
     : placed;
+  return verbs.action ? withAction(pill, verbs.action, room, hints) : pill;
 }
 
 /** The place trigger in the pill: the current place's sign, named for the sender and where their mail goes. */
@@ -265,6 +267,10 @@ export function usePanelHints(readSlot: Verbs["readSlot"], active: boolean, canA
   const move = useBinding("m");
   const screening = useBinding("s");
   const read = useBinding(readSlot === "markRead" ? "shift+i" : "u");
+  /* Action's own keys, where Action opened the letter: Done, To Ohbox, Not action. */
+  const actionDone = useBinding("shift+i");
+  const toOhbox = useBinding("o");
+  const notAction = useBinding("n");
   const hint = (binding: typeof reply) =>
     !active || binding === null
       ? {}
@@ -283,6 +289,9 @@ export function usePanelHints(readSlot: Verbs["readSlot"], active: boolean, canA
     move: hint(move),
     screening: hint(screening),
     read: hint(read),
+    actionDone: hint(actionDone),
+    toOhbox: hint(toOhbox),
+    notAction: hint(notAction),
   };
 }
 

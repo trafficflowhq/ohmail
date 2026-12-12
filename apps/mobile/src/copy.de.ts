@@ -956,7 +956,7 @@ export const DE: Deck = {
   /* ---------------------------------------------------------------- triage */
 
   triage: "Stapel",
-  replyLater: "Später antworten",
+  replyLater: "Später",
   setAside: "Geparkt",
   park: "Parken",
   resurface: "Wieder auftauchen",
@@ -1766,8 +1766,8 @@ export const DE: Deck = {
   placeScreened: "Aussortiert",
   placeSpam: "Spam",
 
-  toastQueued: "In „Später antworten“ vorgemerkt",
-  toastUnqueued: "Aus „Später antworten“ entfernt",
+  toastQueued: "In „Später“ vorgemerkt",
+  toastUnqueued: "Aus „Später“ entfernt",
   toastAside: "Geparkt",
   toastUnparked: "Nicht mehr geparkt",
   toastResurface: (when: string) => `Taucht ${when} wieder auf`,
@@ -2301,8 +2301,6 @@ export const DE: Deck = {
   laterGroup: "Später, Parken, Wieder auftauchen",
   closeRouteGroup: screenerLabels.screening.closeGroup,
   senderGoesTo: (sender: string) => screenerLabels.screening.goesTo.replace("{sender}", () => sender),
-  senderRouteReport: (sender: string, place: string) =>
-    screenerLabels.screening.routeReport.replace("{place}", () => place).replace("{sender}", () => sender),
   unsavedSendAlreadyWent: "Diese Nachricht wurde bereits gesendet. Sie wurde nicht nochmal gesendet.",
   unsavedRetry: "Erneut versuchen",
   unsavedDiscard: "Verwerfen",

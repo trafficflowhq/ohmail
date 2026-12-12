@@ -60,6 +60,36 @@
     "notApplied": "Not applied",
     "suggestions": "Suggestions",
     "details": "About {title}",
-    "confidence": "Only Screen out and Spam, at 90% or more."
+    "confidence": "Only Screen out and Spam, at 90% or more.",
+    "needsAction": {
+      "switch": "Check for mail that needs action",
+      "description": "Checks new mail in News and Receipts.",
+      "screened": "Also check Screened out",
+      "screenedNote": "Uses many more checks and rarely finds anything.",
+      "noModel": "Ask your server administrator to connect an AI model to check for mail that needs action.",
+      "noModelHere": "No AI model is set up on this computer. Choose one in Settings → Desktop.",
+      "aiDisabled": "Turn on AI to check for mail that needs action.",
+      "openAiSettings": "Open AI settings",
+      "price": "Each letter checked uses 1 credit.",
+      "excluded": "Excluded",
+      "excludedEmpty": "No senders are excluded.",
+      "excludedEverywhere": "Excluded senders apply to all your mailboxes.",
+      "learned": "Not action",
+      "remove": "Check {value} again",
+      "add": "Exclude a sender",
+      "addPlaceholder": "example.com or name@example.com",
+      "addAction": "Exclude",
+      "recent": "Recent senders",
+      "pick": "Exclude {value}",
+      "failed": "Could not load or change Action.",
+      "offReport": "{count} · back to {places}",
+      "offEmptyReport": "Action is off",
+      "excludedReport": "{value} · Excluded",
+      "includedReport": "{value} · Checked again",
+      "undo": "Undo",
+      "summaryUnread": "{count, plural, one {1 unread} other {# unread}}",
+      "summaryAllRead": "All read",
+      "summaryExcluded": "{count} excluded"
+    }
   }
 }

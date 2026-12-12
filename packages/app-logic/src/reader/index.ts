@@ -19,6 +19,7 @@ export * from "./verbs.js";
 export * from "./visit.js";
 export { useOlderBodyDoor, type OlderBodyDoor } from "./older-body.js";
 export {
+  awaitsAnyReplyCopy,
   awaitsReplyCopy,
   continuedReply,
   isForwardedByUs,

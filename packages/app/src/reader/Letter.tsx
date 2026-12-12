@@ -3,7 +3,7 @@
  * rule's facts; the text stands in its own block; the body's own controls stand in the head and above the text.
  */
 import type { EngineMessage, MessageBody } from "@ohmail/wire";
-import { useLayoutEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LetterHistory, LetterViews, Message, MessageHead, TextNotKept } from "@ohmail/ui/mail";
 import {
   emptiedForSpace,
@@ -159,12 +159,26 @@ export function Letter({
         {invitation && <div className="rd-invitation-compact-slot" ref={content.invitationSlot} />}
         <div data-read-body="" {...outgoingText(pendingSend)}>
           {content.textFirst ? null : textState}
-          {text}
+          {content.textDrawn ? text : null}
           {content.textFirst ? textState : null}
         </div>
       </Message>
     </div>
   );
+}
+
+/**
+ * THE HEAD FIRST, THE TEXT AFTER: a letter comes up with its sender, subject, date and marks in the commit that opens
+ * it, and its text (the sanitising, the frame, the layout of a long page) is drawn after that commit, as a transition
+ * a newer key or press interrupts. A deferred value would not do: a letter drawn in the column's own deferred pass
+ * takes its final value at once.
+ */
+function useTextAfterHead(id: string): boolean {
+  const [drawn, setDrawn] = useState<string | null>(null);
+  useEffect(() => {
+    if (drawn !== id) startTransition(() => setDrawn(id));
+  }, [drawn, id]);
+  return drawn === id;
 }
 
 function outgoingText(pending?: PendingSend) {
@@ -222,6 +236,7 @@ function useLetterContent(
   t: ReturnType<typeof useText>,
 ) {
   const parts = useParts();
+  const textDrawn = useTextAfterHead(message.id);
   const { host } = useFrame();
   const scheme = useSignal(host.device.appearance).scheme;
   const mirrorBody = useLetterBody(message);
@@ -232,9 +247,9 @@ function useLetterContent(
   /* THE OPEN'S MEASURE ENDS HERE, in the commit that put the opened letter's text in the document: never on a text
      still owed (its snippet, its loading), which would report the wait as over. Held as on screen until it leaves. */
   useLayoutEffect(() => {
-    if (!opened || body.state === "snippet" || body.state === "loading") return undefined;
+    if (!opened || !textDrawn || body.state === "snippet" || body.state === "loading") return undefined;
     return endOpen(message.id);
-  }, [opened, message.id, body.state]);
+  }, [opened, textDrawn, message.id, body.state]);
   const [notice, setNotice] = useState<LetterNotice | null>(null);
   const [controls, setControls] = useState<readonly LetterControl[]>([]);
   const liveWire = host.wires.liveBody;
@@ -275,6 +290,7 @@ function useLetterContent(
     notice,
     tinted,
     textFirst,
+    textDrawn,
     copy,
     views,
     history,

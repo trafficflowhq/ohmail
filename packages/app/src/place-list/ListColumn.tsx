@@ -10,7 +10,7 @@ import { ListTouch, useGroundPull } from "../touch/index.js";
 import "./place-list.css";
 
 /** A letter's row under the column's scroller, by the id it carries (never an id spelled into a selector). */
-function rowOf(scroller: HTMLElement, id: string): HTMLElement | null {
+export function cursorRowOf(scroller: HTMLElement, id: string): HTMLElement | null {
   for (const row of scroller.querySelectorAll<HTMLElement>("[role=option][data-id]"))
     if (row.dataset.id === id) return row;
   return null;
@@ -28,7 +28,7 @@ export function useCursorRowInView(
   useEffect(() => {
     const el = scroller.current;
     if (cursor === null || el === null) return;
-    const row = rowOf(el, cursor);
+    const row = cursorRowOf(el, cursor);
     if (row === null) return;
     if (typeof row.scrollIntoView === "function") row.scrollIntoView({ block: "nearest" });
     const held = el.ownerDocument.activeElement;

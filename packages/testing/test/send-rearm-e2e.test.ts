@@ -1,5 +1,5 @@
 import type { EngineMessage } from "@ohmail/wire";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
 import { eq } from "drizzle-orm";
 import { messages, outboundSends } from "@trafficflow/db";
@@ -122,7 +122,17 @@ describe("a send whose first dial meets a passing fault goes on the first press"
     expect(replayed.map((r) => ({ status: r.status, sameKey: r.key === first.key }))).toEqual([{ status: "confirmed", sameKey: true }]);
     expect(w.delivered).toHaveLength(1);
     expect((await w.rows()).map((r) => r.status)).toEqual(["sent"]);
-    expect(store2.entries(OUTBOX_TYPE)).toHaveLength(0);
+    expect(store2.entries(OUTBOX_TYPE).map(({ entity }) => entity)).toEqual([
+      expect.objectContaining({
+        key: first.key,
+        confirmed: true,
+        draftDelivery: expect.objectContaining({ id: expect.any(String), seq: expect.any(Number) }),
+      }),
+    ]);
+    // The restarted engine keeps the receipt until its sync sees the server's draft removal.
+    await engine2.syncOnce();
+    await vi.waitFor(() => expect(store2.entries(OUTBOX_TYPE)).toEqual([]));
+    expect(w.delivered).toHaveLength(1);
     store2.close();
     expect(await w.db.select().from(outboundSends).where(eq(outboundSends.idempotencyKey, first.key))).toHaveLength(1);
   });

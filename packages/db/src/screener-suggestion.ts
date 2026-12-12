@@ -37,6 +37,17 @@ export const SCREENER_SUGGESTION_PROVENANCE = "screener_suggestion";
  * remember.
  */
 export const SCREENER_SUGGESTION_STATUS = "suggestion";
+export const SCREENER_REVIEW_STATUS = "suggestion_review";
+
+/** The ingest verdict holds this letter for a person's decision. */
+export function hasScreenerReview(accountId: SQL | typeof messages.accountId, messageId: SQL | typeof messages.id): SQL {
+  return sql`exists (
+    select 1 from ${routingDecisions} review
+    where review.account_id = ${accountId} and review.message_id = ${messageId}
+      and review.input_provenance = ${SCREENER_SUGGESTION_PROVENANCE}
+      and review.status = ${SCREENER_REVIEW_STATUS}
+  )`;
+}
 export const SCREENER_LEARNED_SUGGESTION_STATUS = "suggestion_learned";
 const SCREENER_FILING_PROVENANCE = "screener_filing_advice";
 /** Exhausted retries for this message. An explicit purchase can replace this inert row. */
@@ -303,6 +314,7 @@ export interface StoredSenderSuggestion {
   /** True when the suggestion used mailbox learning context. */
   personalized?: boolean;
   failed?: true;
+  review?: true;
 }
 
 /**
@@ -389,7 +401,10 @@ async function readScreenerSuggestions(
       : routingDecisions.status,
     rank: sql<number>`row_number() over (
       partition by ${pendingLetters ? routingDecisions.messageId : sender}
-      order by case when ${routingDecisions.status} = ${SCREENER_SUGGESTION_FAILED} then 1 else 0 end,
+      order by case
+        when ${routingDecisions.status} = ${SCREENER_REVIEW_STATUS} then 0
+        when ${routingDecisions.status} = ${SCREENER_SUGGESTION_FAILED} then 2
+        else 1 end,
         ${routingDecisions.createdAt} desc, ${routingDecisions.id} desc
     )`.as("rank"),
   }).from(routingDecisions)
@@ -424,6 +439,11 @@ async function readScreenerSuggestions(
         // Claims cannot qualify for thread consent. Keep their individual filing advice visible.
         or(isNull(messages.threadId), ne(messages.threadId, rules.admittedThreadId), eq(messages.senderCheck, "impersonation")),
       ))),
+      pendingLetters ? undefined : or(ne(routingDecisions.status, SCREENER_REVIEW_STATUS),
+        exists(db.select({ id: folderState.messageId }).from(folderState).where(and(
+          eq(folderState.accountId, accountId), eq(folderState.messageId, messages.id),
+          eq(folderState.desiredFolder, "ohmail/Screener"), isNull(messages.deletedAt),
+        )))),
       includeFailures ? undefined : ne(routingDecisions.status, SCREENER_SUGGESTION_FAILED),
     ))
     .as("ranked");
@@ -453,7 +473,7 @@ async function readScreenerSuggestions(
       messageId: r.messageId,
       destination: r.destination,
       confidence: r.confidence,
-      rationale: r.rationale,
+      rationale: r.status === SCREENER_REVIEW_STATUS ? null : r.rationale,
       spam: r.spam,
       actRefusal: r.actRefusal ?? null,
       authVerdict: r.authVerdict ?? null,
@@ -464,6 +484,7 @@ async function readScreenerSuggestions(
       threadId: r.threadId,
       ...readScreenerAdvice(r.senderReason ?? null),
       personalized: r.status === SCREENER_LEARNED_SUGGESTION_STATUS,
+      ...(r.status === SCREENER_REVIEW_STATUS ? { review: true } : {}),
       ...(r.status === SCREENER_SUGGESTION_FAILED ? { failed: true } : {}),
   }]);
 }

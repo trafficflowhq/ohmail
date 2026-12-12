@@ -25,7 +25,6 @@ interface Props {
   readonly tone: CalendarTone;
   readonly chooser: CalendarChooser;
   readonly edit?: EditorRows;
-  readonly proposedGuest?: { name: string; take: () => void };
   readonly fixedTime?: string;
   readonly ordinaryOnly?: boolean;
   readonly timeZone?: string;
@@ -52,14 +51,6 @@ function notesRow(draft: EventDraft, change: Props["change"], t: Text): EventFor
           ],
         },
       ];
-}
-
-function inviteeRows(rows: EventFormRow[], guest: Props["proposedGuest"], t: Text): EventFormRow[] {
-  if (!guest) return rows;
-  const slot = { kind: "take" as const, label: guest.name, value: guest.name, onPress: guest.take };
-  return rows.length
-    ? rows.map((row) => ({ ...row, items: [...row.items, slot] }))
-    : [{ id: "invitees", icon: "people", items: [{ kind: "word", text: t("edit.invite") }, slot] }];
 }
 
 function repeatRow(
@@ -100,7 +91,6 @@ export function DraftFields({
   ordinaryOnly,
   timeZone,
   edit,
-  proposedGuest,
   repeatShapes,
   placeSource,
 }: Props) {
@@ -137,15 +127,14 @@ export function DraftFields({
     setMenu({ kind: "repeat", anchor: event.currentTarget });
   const repeat = repeatRow(draft, t, locale, menu?.kind === "repeat", openRepeat, timeZone);
   if (repeat && !ordinaryOnly) rows.push(repeat);
-  rows.push(...inviteeRows(details.beforePlace, proposedGuest, t), ...place.rows, ...details.afterPlace);
-  const inline = chooser.inline === true && menu?.kind === "calendar";
+  rows.push(...details.beforePlace, ...place.rows, ...details.afterPlace);
   const overlay = menu && (
     <DraftMenus
-      {...{ draft, today, calendar, chooser, change, menu, setMenu, timeZone, zone, repeatShapes, inline }}
+      {...{ draft, today, calendar, chooser, change, menu, setMenu, timeZone, zone, repeatShapes }}
     />
   );
-  rows.push({
-    ...calendarRow(
+  rows.push(
+    calendarRow(
       {
         calendar: chooser.selected ?? calendar,
         tone,
@@ -159,8 +148,7 @@ export function DraftFields({
       },
       t,
     ),
-    below: inline ? overlay : undefined,
-  });
+  );
   if (chooser.note && !chooser.choose)
     rows.push({ id: "calendar-note", items: [{ kind: "word", text: chooser.note }] });
   rows.push(...notesRow(draft, change, t));
@@ -202,7 +190,7 @@ export function DraftFields({
       />
       {place.overlay}
       {details.menu}
-      {!inline && overlay}
+      {overlay}
     </>
   );
 }
@@ -218,10 +206,8 @@ function DraftMenus({
   timeZone,
   zone,
   repeatShapes,
-  inline,
 }: Pick<Props, "repeatShapes" | "draft" | "today" | "calendar" | "chooser" | "change" | "timeZone"> & {
   zone: string;
-  inline: boolean;
   menu: MenuAnchor;
   setMenu: (menu: null) => void;
 }) {
@@ -309,7 +295,6 @@ function DraftMenus({
           choices={chooser.choices}
           label={chooser.label}
           note={chooser.note}
-          inline={inline}
           current={chooser.selected?.id ?? calendar?.id}
           choose={(id) => {
             setMenu(null);

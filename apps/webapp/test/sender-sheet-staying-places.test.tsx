@@ -97,7 +97,7 @@ async function render(rows: EngineMessage[], o: {
   const frame = within(await mountScreeningWeb(o.locale));
   await tick(4000);
   const reader = within(frame.getByRole("region", { name: messages.frame.landmark.reading }));
-  await clickMounted(reader.getByRole("button", { name: (name) => name.startsWith(ADDR) }));
+  await clickMounted(reader.getByRole("button", { name: ADDR }));
   const page = within(document.body);
   const sheet = page.getByRole("dialog", { name: messages.screening.aria.replace("{sender}", ADDR) });
   await tick(200);

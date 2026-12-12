@@ -129,6 +129,24 @@ describe("a body shown again is read back, not sanitized again", () => {
     }
   });
 
+  it("a letter naming no embedded part is not drawn again as the reader starts or stops asking for parts", async () => {
+    const engine = new OhmailEngine({ adapter: inertAdapter() });
+    /* Parts asked for and not arrived yet. */
+    const asking = { look: "reader" as const, onCidImages: () => new Promise<void>(() => {}) };
+    const first = await show(engine, base(asking));
+    expect(first.passes, "positive control: the first mount must sanitize").toBeGreaterThan(0);
+    /* A key lands on the letter and leaves it: it previews, asking for no part, then asks again. */
+    expect((await show(engine, base({ look: "reader" }))).passes, "the preview drew the letter again").toBe(0);
+    expect((await show(engine, base(asking))).passes, "asking again drew the letter again").toBe(0);
+    /* A letter that names one does change: its waiting picture is drawn as waiting only while parts are asked for. */
+    const cited = DESIGNED().replace(PICTURE, "cid:p@x");
+    const waits = await show(engine, base({ ...asking, html: cited }));
+    const plain = await show(engine, base({ look: "reader", html: cited }));
+    expect(waits.doc).toContain('data-ohmail-embedded="pending"');
+    expect(plain.passes, "a letter naming a part was served past a change that alters it").toBeGreaterThan(0);
+    expect(plain.doc).not.toContain('data-ohmail-embedded="pending"');
+  });
+
   it("withdrawn consent and a pixel switch turned off draw no proxied picture and no beacon", async () => {
     const engine = new OhmailEngine({ adapter: inertAdapter() });
     const auto = await show(engine, base({ remoteLoaded: true, loadTrackingPixels: true }));

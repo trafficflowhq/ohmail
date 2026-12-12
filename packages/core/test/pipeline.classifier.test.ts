@@ -180,7 +180,7 @@ describe("pipeline AI branch — gating", () => {
     const raw = eml({ subject: "Your verification code", body: "Your one-time code is 900123." });
     const res = await run(createChange("INBOX", raw), d);
     expect(d.classifier.calls).toBe(1);
-    expect(d.routing.decisions).toHaveLength(1);
+    expect(d.routing.decisions).toHaveLength(0);
     expect(res.action).toEqual({ type: "none" });  // sensitive → stays in INBOX
     const stored = (await d.repo.findByDedupKey("mb-1", await dedupKeyFor(raw)))!;
     expect(d.repo.bodies.get(stored.id)!.text).toContain("900123");
@@ -189,25 +189,22 @@ describe("pipeline AI branch — gating", () => {
 });
 
 describe("pipeline AI branch — routing decision + approval vs auto-apply", () => {
-  it("unclear + not graduated → routing_decision(pending_approval) + approval, message left in place", async () => {
+  it("shows an untrained routing result in Screener without filing to the suggested pile", async () => {
     const d = makeDeps(FEED);
     const res = await run(createChange("INBOX", eml()), d);
     expect(d.classifier.calls).toBe(1);
     expect(d.classifier.lastInput!.snippet).not.toContain("cache_control");
-    expect(res.action).toEqual({ type: "none" });               // not moved until approved
-    expect(d.adapter.moves).toEqual([]);
+    expect(res.action).toEqual({ type: "move", to: "ohmail/Screener" });
+    expect(d.adapter.moves).toEqual([{ from: { folder: "INBOX", ref: "1:10" }, to: "ohmail/Screener" }]);
     expect(d.routing.decisions).toHaveLength(1);
-    expect(d.routing.decisions[0]).toMatchObject({ inputProvenance: "ai", destination: "ohmail/News", status: "pending_approval" });
-    expect(d.routing.approvals).toHaveLength(1);
-    expect(d.routing.approvals[0]).toMatchObject({ kind: "routing", action: "move", payload: { folder: "ohmail/News" } });
-    // change_log: thread create + message create + routing_decision create + approval create
-    // (no move). The `thread` row is slice the NEW CONSUMER of this sequence and it leads
-    // deliberately — a client applying the delta in seq order must never see a message
-    // referencing a thread it has not been told about. Widened rather than loosened: the list
-    // is still exact, so a fifth row appearing here still fails.
-    const ops = d.repo.changes.map((c) => `${c.entityType}:${c.op}`);
-    expect(ops).toEqual([
-      "thread:create", "message:create", "routing_decision:create", "approval:create",
+    expect(d.routing.decisions[0]).toMatchObject({
+      inputProvenance: "screener_suggestion",
+      destination: "ohmail/Screener",
+      confidence: FEED.confidence,
+      status: "suggestion_review",
+    });
+    expect(d.repo.changes.map((c) => `${c.entityType}:${c.op}`)).toEqual([
+      "thread:create", "message:create", "message:move", "screener_suggestion:create",
     ]);
   });
 
@@ -218,20 +215,20 @@ describe("pipeline AI branch — routing decision + approval vs auto-apply", () 
     expect(res.action).toEqual({ type: "move", to: "ohmail/News" });
     expect(d.adapter.moves).toEqual([{ from: { folder: "INBOX", ref: "1:10" }, to: "ohmail/News" }]);
     expect(d.routing.decisions[0].status).toBe("auto_applied");
-    expect(d.routing.approvals).toHaveLength(0);
+    expect(d.repo.changes.some((change) => change.entityType === "approval")).toBe(false);
     const ops = d.repo.changes.map((c) => `${c.entityType}:${c.op}`);
     expect(ops).toContain("message:move");
     expect(ops).toContain("routing_decision:create");
     expect(ops).not.toContain("approval:create");
   });
 
-  it("graduated but confidence < bar → NOT auto-applied (falls back to an approval)", async () => {
+  it("shows a low-confidence trained result in Screener without creating an approval", async () => {
     const d = makeDeps({ ...FEED, confidence: AUTO_APPLY_CONFIDENCE_BAR - 0.01 });
     d.routing.graduated.add("sender:friend@known.example→ohmail/News");
     const res = await run(createChange("INBOX", eml()), d);
-    expect(res.action).toEqual({ type: "none" });
-    expect(d.routing.decisions[0].status).toBe("pending_approval");
-    expect(d.routing.approvals).toHaveLength(1);
+    expect(res.action).toEqual({ type: "move", to: "ohmail/Screener" });
+    expect(d.routing.decisions[0].status).toBe("suggestion_review");
+    expect(d.repo.changes.some((change) => change.entityType === "approval")).toBe(false);
   });
 
   it("with NO classifier/routing injected the branch is inert (Phase-0 behavior)", async () => {
@@ -283,7 +280,7 @@ describe("pipeline AI branch — a decline answers for the one message", () => {
     expect(port.calls).toBe(1);
     expect(res.action).toEqual({ type: "none" });   // the AI-off answer above: left in place
     expect(d.routing.decisions).toHaveLength(0);
-    expect(d.routing.approvals).toHaveLength(0);
+    expect(d.repo.changes.some((change) => change.entityType === "approval")).toBe(false);
     expect(d.repo.changes.map((c) => `${c.entityType}:${c.op}`)).toEqual(["thread:create", "message:create"]);
   });
 

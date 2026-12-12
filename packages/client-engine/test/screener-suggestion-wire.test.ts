@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   MemoryMirrorStore,
   SYNC_ENTITY_TYPES,
+  consentPartition,
+  presentationReader,
   screenerSegments,
   type EntityReader,
   type SyncChange,
@@ -73,6 +75,22 @@ describe("a suggestion applied from the delta fills the waiting row's ai", () =>
     const rows = waitingOf(store);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.ai).toEqual({ dest: "ohbox", confidence: 0.8, rationale: "", id: "sg-1" });
+  });
+
+  it("keeps a held routing review visible after the sender becomes dormant", async () => {
+    const verdict = suggestion({ review: true, decision: "hold", destination: "ohmail/Screener" });
+    const store = await mirror([
+      change("message", verdict.messageId, "create", {
+        ...msg(verdict.messageId, verdict.senderKey, "ohmail/Screener"),
+        date: new Date(0).toISOString(),
+        unread: false,
+      }),
+      change("screener_suggestion", verdict.id, "create", verdict),
+    ]);
+    const reader = store as unknown as EntityReader;
+    const placed = consentPartition(reader, { now: NOW, dormancyDays: 1, baselineAt: NOW });
+    const waiting = screenerSegments(presentationReader(reader, placed), NOW).waiting;
+    expect(waiting.map((row) => row.ai?.dest)).toEqual(["screener"]);
   });
 
   it("a suggestion arriving while the bag stands still re-derives that sender", async () => {

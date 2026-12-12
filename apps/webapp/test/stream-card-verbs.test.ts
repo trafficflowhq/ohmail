@@ -60,6 +60,10 @@ function msg(id: string): EngineMessage {
 const TWO = msg("two");
 
 const stream = () => screen.getByRole("region", { name: "News stream" });
+const later = (actions: HTMLElement) => {
+  fireEvent.click(within(actions).getByRole("button", { name: "Later, Park, Resurface" }));
+  fireEvent.click(within(screen.getByRole("menu", { name: "Later" })).getByRole("menuitemradio", { name: "Later" }));
+};
 const card = (id: string) => stream().querySelector<HTMLElement>(`[data-stream-item="${id}"]`)!;
 
 function mountRegisteredReads() {
@@ -101,7 +105,7 @@ describe("the card being read carries the message's verbs", () => {
 
     expect(card("two").hasAttribute("data-open")).toBe(true);
     expect(within(card("two")).getByRole("button", { name: "Expand" })).toBeTruthy();
-    fireEvent.click(within(within(stream()).getByRole("toolbar", { name: "Actions" })).getByRole("button", { name: "Later" }));
+    later(within(stream()).getByRole("toolbar", { name: "Actions" }));
     expect(mail.mutations.filter((write) => write.kind === "triage_set")).toEqual([
       expect.objectContaining({ messageId: "two", state: "reply_later" }),
     ]);
@@ -162,7 +166,7 @@ describe("a letter answered in place", () => {
     await act(async () => { fireEvent.click(within(actions()).getByRole("button", { name: "Reply" })); });
     expect(await within(card("one").parentElement!).findByRole("textbox", { name: "Reply body" })).toBeTruthy();
 
-    await act(async () => { fireEvent.click(within(actions()).getByRole("button", { name: "Later" })); });
+    later(actions());
     expect(mail.mutations.filter((mutation) => mutation.kind === "triage_set")).toEqual([
       expect.objectContaining({ kind: "triage_set", messageId: "one", state: "reply_later" }),
     ]);

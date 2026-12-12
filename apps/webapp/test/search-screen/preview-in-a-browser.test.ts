@@ -42,6 +42,13 @@ const reader = (page: Page) => page.locator(".fr-reading");
 const scroll = (page: Page) => page.locator(".sr-scroll");
 const hash = (page: Page) => new URL(page.url()).hash;
 
+async function enterSearch(page: Page) {
+  await page.evaluate(() => {
+    window.location.hash = "/search";
+  });
+  await field(page).waitFor();
+}
+
 async function search(page: Page) {
   await field(page).fill("glaze");
   await row(page, 1).waitFor();
@@ -95,19 +102,31 @@ it.each([1_440, 390])("the modified Search shortcut selects the focused query at
     await row(page, 25).waitFor();
   }, "#/search", width));
 
-it("the Search shortcut returns from Ohbox to the query after previewing a result", () =>
+it("returns from Ohbox to the query after previewing a result", () =>
   inBrowser(async (page) => {
     await search(page);
     await open(page, 2);
     await page.getByRole("button", { name: "Ohbox", exact: true }).click();
     await page.locator(".fr-list .ob-scroll").waitFor();
-    await page.keyboard.press("/");
+    await enterSearch(page);
     expect(await field(page).inputValue()).toBe("glaze");
+    await page.keyboard.press("ControlOrMeta+/");
     expect(await field(page).evaluate((el) => el === document.activeElement)).toBe(true);
     await page.keyboard.type("sample 25");
     expect(await field(page).inputValue()).toBe("sample 25");
     await row(page, 25).waitFor();
   }));
+
+it("slash focuses quick find and keeps the Ohbox open", () =>
+  inBrowser(async (page) => {
+    const quick = page.getByRole("textbox", { name: "Search the Ohbox", exact: true });
+    await quick.waitFor();
+    await page.keyboard.press("/");
+    await expect.poll(() => quick.evaluate((input) => document.activeElement === input)).toBe(true);
+    await page.keyboard.type("glaze");
+    expect(await quick.inputValue()).toBe("glaze");
+    expect(hash(page)).toBe("#/ohbox");
+  }, "#/ohbox"));
 
 it("opens a News result within Search and highlights the result", () => inBrowser(async (page) => {
   await search(page);
@@ -187,7 +206,7 @@ it("Escape closes the reader and returns focus to the hit", () => inBrowser(asyn
 
 it("Escape unwinds a pushed preview and the next Back leaves Search", () => inBrowser(async (page) => {
   await page.locator(".fr-list .ob-scroll").waitFor();
-  await page.keyboard.press("/");
+  await enterSearch(page);
   await search(page);
   await open(page, 2);
   await page.keyboard.press("j");
@@ -257,7 +276,7 @@ async function searchOhbox(page: Page, text: string) {
   await field(page).fill(text);
   await page.getByRole("button", { name: "Place", exact: true }).click();
   await page.getByRole("menuitem", { name: /^Ohbox/ }).click();
-  await expect.poll(() => page.getByRole("button", { name: "Ohbox", exact: true, pressed: true }).count()).toBe(1);
+  await expect.poll(() => page.getByRole("button", { name: "Place: Ohbox", exact: true, pressed: true }).count()).toBe(1);
 }
 
 async function moveToReceipts(page: Page) {
@@ -281,7 +300,7 @@ it("filing a result outside the current place advances the preview without scrol
   await row(page, 20).waitFor({ state: "detached" });
   expect(await row(page, 21).getAttribute("data-open")).toBe("");
   expect(await field(page).inputValue()).toBe("glaze");
-  expect(await page.getByRole("button", { name: "Ohbox", exact: true, pressed: true }).count()).toBe(1);
+  expect(await page.getByRole("button", { name: "Place: Ohbox", exact: true, pressed: true }).count()).toBe(1);
   expect(await scroll(page).evaluate((el) => el.scrollTop)).toBe(top);
 }));
 
@@ -294,7 +313,7 @@ it("filing the last matching result closes only the preview", () => inBrowser(as
   await expect.poll(() => hash(page)).toMatch(/^#\/search(?:\?|$)/);
   await row(page, 48).waitFor({ state: "detached" });
   expect(await field(page).inputValue()).toBe("sample 48");
-  expect(await page.getByRole("button", { name: "Ohbox", exact: true, pressed: true }).count()).toBe(1);
+  expect(await page.getByRole("button", { name: "Place: Ohbox", exact: true, pressed: true }).count()).toBe(1);
 }));
 
 it("filing within an unfiltered search keeps the same result open", () => inBrowser(async (page) => {
@@ -348,7 +367,7 @@ it("leaves the Ohbox scroll position alone", () => inBrowser(async (page) => {
   await expect.poll(() => ohbox.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(150);
   await ohbox.evaluate((el) => { el.scrollTop = 150; });
   const before = await ohbox.evaluate((el) => el.scrollTop);
-  await page.keyboard.press("/");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   await search(page);
   await open(page, 2);
   expect(await ohbox.count()).toBe(0);
@@ -394,7 +413,7 @@ it.each([1440, 390])("opens older Receipts in Search at %i px", (width) => inBro
   const footer = page.getByRole("button", { name: "Older in Search" });
   await page.getByText("Glaze sample 5", { exact: true }).first().waitFor();
   await footer.click();
-  const receipts = page.getByRole("button", { name: "Receipts", exact: true, pressed: true });
+  const receipts = page.getByRole("button", { name: "Place: Receipts", exact: true, pressed: true });
   const until = page.getByRole("button", { name: /^Until /, pressed: true });
   await receipts.waitFor();
   await until.waitFor();
@@ -485,7 +504,7 @@ it("after a reload, the open letter stays with its filtered Unread result", () =
 
 it.each(["date", "words"] as const)("Back leaves Search after an automatic close by %s", (change) => inBrowser(async (page) => {
   await page.locator(".fr-list .ob-scroll").waitFor();
-  await page.keyboard.press("/");
+  await enterSearch(page);
   await search(page);
   await open(page, 2);
   if (change === "date") {
@@ -511,7 +530,7 @@ it.each(["date", "words"] as const)("Back leaves Search after an automatic close
 
 it.each([0, 10, 20])("keeps every character while closing an open result at %i ms per key", (delay) => inBrowser(async (page) => {
   await page.locator(".fr-list .ob-scroll").waitFor();
-  await page.keyboard.press("/");
+  await enterSearch(page);
   await search(page);
   await open(page, 2);
   const subject = reader(page).getByRole("heading", { name: "Glaze sample 2", exact: true });

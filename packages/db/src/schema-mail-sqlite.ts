@@ -2353,7 +2353,44 @@ export const accountSettings = sqliteTable("account_settings", {
   subjectHeadingAt: integer("subject_heading_at", { mode: "timestamp_ms" }),
   draftReplies: integer("draft_replies", { mode: "boolean" }).notNull().default(true),
   screenerAcknowledgements: integer("screener_acknowledgements").notNull().default(0),
+  /** Mail 0249 — "Needs action" on since, or NULL for off. See the server twin. LAST. */
+  needsActionAt: integer("needs_action_at", { mode: "timestamp_ms" }),
+  /** Mail 0250 — "Also check Screened out" on since, or NULL for off. See the server twin. LAST. */
+  needsActionScreenedAt: integer("needs_action_screened_at", { mode: "timestamp_ms" }),
+  needsActionOff: text("needs_action_off", { mode: "json" }).$type<{ settledAt: string; since: string; screenedSince: string | null }>(),
 });
+
+/** Mail 0249 — one row per letter the needs-action check judged. See the server twin. */
+export const needsActionLetters = sqliteTable("needs_action_letters", {
+  messageId: text("message_id").primaryKey().notNull().references(() => messages.id, { onDelete: "cascade" }),
+  accountId: text("account_id").notNull(),
+  domain: text("domain").notNull(),
+  verdict: text("verdict").$type<"pending" | "yes" | "no" | "skipped">().notNull(),
+  reason: text("reason"),
+  deadline: text("deadline"),
+  outcome: text("outcome").$type<"done" | "not_action" | "off" | "moved">(),
+  place: text("place"),
+  openedAt: integer("opened_at", { mode: "timestamp_ms" }),
+  attempts: integer("attempts").notNull().default(0),
+  checkedAt: integer("checked_at", { mode: "timestamp_ms" }).default(NOW_MS).notNull(),
+  resolvedAt: integer("resolved_at", { mode: "timestamp_ms" }),
+  matter: text("matter"),
+  signature: text("signature"),
+}, (t) => ({
+  accountDomain: index("needs_action_letters_account_domain_idx").on(t.accountId, t.domain, t.resolvedAt),
+  accountMatter: index("needs_action_letters_account_matter_idx").on(t.accountId, t.matter),
+}));
+
+/** Mail 0249 — the senders the needs-action check leaves alone. See the server twin. */
+export const needsActionExclusions = sqliteTable("needs_action_exclusions", {
+  accountId: text("account_id").notNull(),
+  value: text("value").notNull(),
+  learned: integer("learned", { mode: "boolean" }).notNull().default(false),
+  learnedBy: text("learned_by"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).default(NOW_MS).notNull(),
+}, (t) => ({
+  pk: primaryKey({ name: "needs_action_exclusions_pk", columns: [t.accountId, t.value] }),
+}));
 
 export const screenerLearning = sqliteTable("screener_learning", {
   mailboxId: text("mailbox_id").primaryKey().notNull(),

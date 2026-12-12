@@ -44,6 +44,7 @@ import { OhboxAbove } from "./OhboxAbove.js";
 import { OhboxRowAsk } from "./OhboxRowAsk.js";
 import { OhboxTagPicker, type TagAsk } from "./OhboxTagPicker.js";
 import { useOhboxReminderOffer } from "./selection-verbs.js";
+import { useCursorStaging, useStagedKeys } from "./staging.js";
 
 /**
  * THE PAGE THE OHBOX IS DRAWN IN, read through the list's own scroller once the list stands: the seat draws no
@@ -162,6 +163,7 @@ function useOwn(
     pickTags,
     onRowEntered: useKeyboardToEnteredLetter(route.open, page, plan.columns === 1),
     askRow,
+    cursorStaging: useCursorStaging(page),
   };
 }
 
@@ -219,6 +221,7 @@ function useOhboxListFocus(
   /* The selection's bar stands at the list's foot while rows are picked: on a phone the frame draws no dock over it. */
   useSelectionBar(model.pickedRowCount > 0);
   useRowFocusFollow(model.selected?.id ?? null, page.read);
+  useStagedKeys(model.staged, page.read);
   useListKeepsKeyboard(page.read);
   const onDrop = useFolderDrop(model.drag.onDrop, model.clearPicked);
   useRailDrag({ ...model.drag, onDrop, rows: `${SEATED.list} .oh-row[data-id]`, page: page.read });
@@ -255,27 +258,33 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
   const resume = host.setup === NONE ? undefined : host.setup.resume;
   /* The ground's one Pull new mail: the list under a finger and "Ohbox actions" ring the same flight as the foot. */
   const pull = usePull();
+  /* The rows' words, held while what they say stands: a row is drawn again when its words move, never for a new
+     object of the same words. */
+  const words: OhboxBeside["words"] = useMemo(
+    () => ({
+      name: senderName,
+      address: (m) => rowAddress(m),
+      stamp: (m) => {
+        const s = rowStamp(m, now, absoluteTime);
+        return {
+          when: s.time,
+          expanded: absoluteTime,
+          ...(s.timeTitle ? { title: s.timeTitle } : {}),
+          ...(s.timeSpoken ? { spoken: s.timeSpoken } : {}),
+        };
+      },
+      sentTo: (m) => sentLabelOf(m),
+      mailbox: (a) => displayAddress(a),
+      tag: (m) => {
+        const first = tagsEnabled ? tagsOfMessage(m, tags)[0] : undefined;
+        return first ? { name: first.name, hue: tagHue(first.hue) } : null;
+      },
+    }),
+    [now, absoluteTime, sentLabelOf, tags, tagsEnabled],
+  );
   const beside: OhboxBeside = useMemo(
     () => ({
-      words: {
-        name: senderName,
-        address: (m) => rowAddress(m),
-        stamp: (m) => {
-          const s = rowStamp(m, now, absoluteTime);
-          return {
-            when: s.time,
-            expanded: absoluteTime,
-            ...(s.timeTitle ? { title: s.timeTitle } : {}),
-            ...(s.timeSpoken ? { spoken: s.timeSpoken } : {}),
-          };
-        },
-        sentTo: (m) => sentLabelOf(m),
-        mailbox: (a) => displayAddress(a),
-        tag: (m) => {
-          const first = tagsEnabled ? tagsOfMessage(m, tags)[0] : undefined;
-          return first ? { name: first.name, hue: tagHue(first.hue) } : null;
-        },
-      },
+      words,
       mail,
       doorbell: { count: doorbell.count, settled: doorbell.settled },
       notOrganizing,
@@ -301,11 +310,7 @@ export function OhboxSeat({ children }: { readonly children: ReactNode }): React
       },
     }),
     [
-      now,
-      absoluteTime,
-      sentLabelOf,
-      tags,
-      tagsEnabled,
+      words,
       mail,
       doorbell.count,
       doorbell.settled,

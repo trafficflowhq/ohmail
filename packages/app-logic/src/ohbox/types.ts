@@ -26,6 +26,7 @@ import type { KeyBinding } from "../keys/index.js";
 import type { Translator } from "../text/translator.js";
 import type { ListVisit } from "../reading/list-meeting.js";
 import type { OhboxPerson } from "./people.js";
+import type { CursorStaging, StagedCursor } from "./staged-cursor.js";
 export type { OhboxPerson } from "./people.js";
 
 /**
@@ -113,6 +114,8 @@ export interface OhboxListInput {
   tags: TagDTO[];
   now: Date;
   selectedId: string | null;
+  /** How the host holds a selection back until the cursor's row is painted; none: a selection follows at once. */
+  cursorStaging?: CursorStaging | null;
   initialSquare?: string | null;
   lastActed?: React.MutableRefObject<ActedMarker | null>;
   onSelect: (id: string | null, wholeThread?: true) => void;
@@ -227,6 +230,8 @@ export interface OhboxListModel {
   open: (m: EngineMessage) => void;
   enter: (m: EngineMessage) => void;
   selectByUser: (id: string, extend?: boolean) => void;
+  /** The cursor shown ahead of the selection: the row a press or a step went to, until its letter is selected. */
+  staged: StagedCursor;
   /** A press on a row: a pick while picking on a phone, the open where there is no column or on a second press, else select and enter. */
   pressRow: (row: OhboxRowGroup, keyboard?: true) => void;
   markUnread: (m: EngineMessage) => void;

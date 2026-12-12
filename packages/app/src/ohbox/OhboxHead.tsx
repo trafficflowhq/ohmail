@@ -1,6 +1,7 @@
 /**
- * THE OHBOX'S HEAD: its name with the hot dot while something waits, and its own tools: the Screener's doorbell,
- * Mark all read, and the list's menu with Pull new mail and Mark all read.
+ * THE OHBOX'S HEAD: its name with the hot dot while something waits, and its own tools: Action's circle while the
+ * setting is on and something there is unread, the Screener's doorbell, and the list's menu with Pull new mail and
+ * Mark all read.
  */
 import { useRef, useState } from "react";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
@@ -17,6 +18,7 @@ import { useShortcutsMenu } from "../keys/ShortcutsMenuItem.js";
 import { NONE } from "../host/index.js";
 import { useLocale, useText } from "../text/index.js";
 import type { OhboxBeside } from "./beside.js";
+import { ActionCircle } from "../action/ActionCircle.js";
 
 export function OhboxHead({
   model,
@@ -24,13 +26,14 @@ export function OhboxHead({
   plan,
   onMarkAllRead,
   displayOnly = false,
-  counts = true,
+  elsewhere,
 }: {
   model: OhboxListModel;
   beside: OhboxBeside;
   plan: LayoutPlan;
   displayOnly?: boolean;
   counts?: boolean;
+  elsewhere: number;
   /** Mark every unread letter of the Ohbox read; absent where the shell has no such verb. */
   onMarkAllRead: ((ids: string[]) => void) | null;
 }) {
@@ -51,6 +54,7 @@ export function OhboxHead({
   const failedMailbox = pull === NONE ? undefined : pull.result?.mailboxId;
   const checked = useLastMailCheckLabel(menuOpen && pull !== NONE);
   const markAll = onMarkAllRead && unread > 0 ? () => onMarkAllRead(model.unreadIds) : null;
+  const phone = plan.device === "phone";
   return (
     <>
       {!displayOnly ? <NotOrganizingNotice beside={beside} /> : null}
@@ -60,22 +64,13 @@ export function OhboxHead({
         lead={plan.rail === "dock" ? <ProductSwitch kind="round" /> : undefined}
         below={
           displayOnly ? undefined : (
-            <QuickFind place="ohbox" matched={model.navRows.length} phone={plan.device === "phone"} />
+            <QuickFind place="ohbox" matched={model.navRows.length} phone={phone} elsewhere={elsewhere} />
           )
         }
         aside={
           <>
+            {displayOnly ? null : <ActionCircle />}
             <OhboxDoor model={model} beside={beside} />
-            {markAll !== null && plan.pointer !== "coarse" ? (
-              <Button
-                kind="quiet"
-                size="s"
-                onPress={markAll}
-                label={counts ? all("aria", { count: unread }) : all("label")}
-              >
-                {all("label")}
-              </Button>
-            ) : null}
             <Button
               ref={menuButton}
               kind="quiet"
@@ -196,6 +191,7 @@ function OhboxDoor({ model, beside }: { model: OhboxListModel; beside: OhboxBesi
   return (
     <Doorbell
       count={beside.doorbell.count.toLocaleString(locale)}
+      icon="screener"
       label={t("doorbellAria", { count: beside.doorbell.count })}
       onPress={beside.go.screener}
     />

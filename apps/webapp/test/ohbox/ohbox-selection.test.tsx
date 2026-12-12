@@ -1014,11 +1014,11 @@ describe("a long press starts a selection on a phone", () => {
   });
 
   it("neither the hold nor the drag can arm on the other's pointer", () => {
-    const view = readFileSync("packages/app-logic/src/ohbox/pointer.ts", "utf8");
+    const hold = readFileSync("packages/app-logic/src/lists/row-hold.ts", "utf8");
     /* The drag to the rail is the frame's now (`rail-drag.ts`, moved from today's web shell's drag-file.ts). */
     const drag = readFileSync("packages/app/src/frame/rail-drag.ts", "utf8");
     // Both handlers run on the same press, and each returns early for the other's pointer.
-    expect(view).toMatch(/if \(e\.pointerType !== "touch"\) return;/);
+    expect(hold).toMatch(/if \(e\.pointerType !== "touch"\) return;/);
     expect(drag, "drag-to-file stopped excluding touch — the two gestures would both arm")
       .toMatch(/if \([^)]*e\.pointerType === "touch"\) return null;/);
   });

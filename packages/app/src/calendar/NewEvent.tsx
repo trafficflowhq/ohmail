@@ -2,6 +2,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type RefObject,
   type Dispatch,
@@ -38,7 +39,6 @@ import { useNewDraft } from "./new-event-draft.js";
 import { repeatRefusal } from "./repeat.js";
 import { DraftTimeNotice } from "./DraftTimeNotice.js";
 import { DraftFields, readDraftEntry, type NewEventDraft } from "./DraftFields.js";
-import { DraftInvitation, useDraftInvitation, useGuestConfirmation } from "./DraftInvitation.js";
 import {
   draftCalendars,
   draftCalendarIsReadOnly,
@@ -101,7 +101,7 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
   const zone = useTimeZone();
   const draftState = useNewDraft(port, now, zone, initial?.title, props.sourceLetter);
   const { seed, written, setDraft, chosen, choose, recovered, clear } = draftState;
-  const invitation = useDraftInvitation(seed.current?.guests ?? initial?.guests ?? []);
+  const [suggestions] = useState(() => seed.current?.guests ?? initial?.guests ?? []);
   const today = isoOfDay(now.day);
   const parsed = useMemo(() => readDraftEntry(written, today), [written, today]);
   const draft = parsed?.draft ?? written;
@@ -135,9 +135,14 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
   const iCloud = connection !== undefined && wayOfConnection(connection) === "icloud";
   const inviteesRefused = recovered?.calendar === target?.id && recovered?.inviteesRefused;
   const canInvite = !!target && (provider !== "caldav" || target.autoSchedule === true) && !inviteesRefused;
-  const selected = canInvite ? invitation.selected : [];
-  const saveWithoutGuests = !canInvite && Boolean(draft.invitees?.length || invitation.selected.length);
-  const proposedGuest = useQuickGuest(canInvite ? parsed?.guest : undefined, draft, selected, change);
+  const { invitees, invitation, proposedGuests, saveWithoutGuests } = useNewInvitees(
+    draft.invitees,
+    suggestions,
+    canInvite ? parsed?.guest : undefined,
+    canInvite,
+    iCloud,
+    change,
+  );
   const { formDraft, extraAlert, callNotSupported, ready, refused } = draftLimits(
     draft,
     target,
@@ -146,96 +151,97 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
     t,
     e,
   );
-  const { add, confirmation } = useGuestConfirmation(
-    card,
-    saveWithoutGuests ? { ...draft, invitees: [] } : draft,
-    selected,
-    () => ready && !request.current,
-    (confirmedDraft) => void create(confirmedDraft, target, recovered?.writeId),
-    iCloud && canInvite,
-  );
+  const add = () => {
+    if (!ready || request.current) return;
+    void create({ ...draft, invitees }, target, recovered?.writeId);
+  };
   const refusal = failure ?? (recovered?.calendar === target?.id ? recovered?.reason : undefined) ?? refused;
   const noInvitations = target && provider === "caldav" && !canInvite && !inviteesRefused;
   const draftCalendar = chosen ?? target?.id ?? null;
   useNewDraftDeparture(written, draftCalendar, recovered, discardReport, busy, request, committed);
   return (
-    <>
-      <QuickAdd
-        ref={card}
-        busy={busy}
-        label={t("create.title")}
-        tone={tone}
-        line={{
-          label: t("create.title"),
-          placeholder: t("create.example"),
-          value: written.title,
-          found: parsed?.marks,
-          onChange: (title) => change({ title, typed: true }),
-          ref: input,
+    <QuickAdd
+      ref={card}
+      busy={busy}
+      label={t("create.title")}
+      tone={tone}
+      line={{
+        label: t("create.title"),
+        placeholder: t("create.example"),
+        value: written.title,
+        found: parsed?.marks,
+        onChange: (title) => change({ title, typed: true }),
+        ref: input,
+      }}
+      close={{ label: t("closeEvent"), onPress: close }}
+      onAdd={add}
+    >
+      <DraftTimeNotice issue={draftTimes(draft, draft.zone ?? zone).issue} />
+      <DraftFields
+        draft={{ ...formDraft, invitees }}
+        repeatShapes={connection?.repeatShapes}
+        edit={{
+          canInvite,
+          canAddAlert: target !== undefined,
+          canAddSecondAlert: extraAlert || (provider !== "microsoft" && !draft.allDay),
+          showCall: provider === "caldav" || callNotSupported,
+          inviteesAbove: card,
+          invitation,
+          proposedGuests,
         }}
-        close={{ label: t("closeEvent"), onPress: close }}
-        onAdd={add}
-      >
-        {canInvite && <DraftInvitation invitation={invitation} />}
-        <DraftTimeNotice issue={draftTimes(draft, draft.zone ?? zone).issue} />
-        <DraftFields
-          draft={canInvite ? formDraft : { ...formDraft, invitees: [] }}
-          repeatShapes={connection?.repeatShapes}
-          proposedGuest={proposedGuest}
-          edit={{
-            canInvite,
-            canAddAlert: target !== undefined,
-            canAddSecondAlert: extraAlert || (provider !== "microsoft" && !draft.allDay),
-            showCall: provider === "caldav" || callNotSupported,
-            inviteesAbove: card,
-          }}
-          today={today}
-          calendar={target}
-          tone={tone}
-          chooser={{ choices, choose: selectCalendar }}
-          timeZone={draft.zone}
-          change={change}
-          cancel={{ label: t("edit.cancel"), onPress: close }}
-          submit={{
-            label: t(saveWithoutGuests ? "draft.saveWithoutGuests" : "create.add"),
-            keyHint: "↵",
-            disabled: busy || !ready,
-            onPress: add,
-          }}
-        />
-        {noInvitations && <RefusalLine start>{t("edit.noInvitations")}</RefusalLine>}
-        {(refusal || readOnly) && (
-          <RefusalLine start alert={!!failure || !!recovered}>
-            {refusal ?? e("refusal.readOnly")}
-          </RefusalLine>
-        )}
-      </QuickAdd>
-      {confirmation}
-    </>
+        today={today}
+        calendar={target}
+        tone={tone}
+        chooser={{ choices, choose: selectCalendar }}
+        timeZone={draft.zone}
+        change={change}
+        cancel={{ label: t("edit.cancel"), onPress: close }}
+        submit={{
+          label: t(
+            saveWithoutGuests ? "draft.saveWithoutGuests" : invitation ? "create.addAndInvite" : "create.add",
+          ),
+          keyHint: "↵",
+          disabled: busy || !ready,
+          onPress: add,
+        }}
+      />
+      {noInvitations && <RefusalLine start>{t("edit.noInvitations")}</RefusalLine>}
+      {(refusal || readOnly) && (
+        <RefusalLine start alert={!!failure || !!recovered}>
+          {refusal ?? e("refusal.readOnly")}
+        </RefusalLine>
+      )}
+    </QuickAdd>
   );
 }
 
 const QUICK_FIELDS = new Set(["day", "endDay", "from", "to", "allDay", "place", "zone", "alarms"]);
 
-function useQuickGuest(
-  name: string | undefined,
-  draft: EventDraft,
-  selected: readonly CalendarGuest[],
+function useNewInvitees(
+  current: EventDraft["invitees"],
+  suggestions: readonly CalendarGuest[],
+  quickName: string | undefined,
+  canInvite: boolean,
+  iCloud: boolean,
   change: (edit: Partial<EventDraft>) => void,
 ) {
-  const { host } = useFrame();
-  const own = useOwnAddresses();
-  if (!name) return undefined;
-  const guests = draft.invitees ?? [];
-  const exclude = [...own, ...[...guests, ...selected].map(({ address }) => address)].map((address) =>
-    address.toLowerCase(),
-  );
-  const person = calendarInviteeSuggestions(host.engine.read(), name, exclude).find(
-    ({ name: display }) => display.split(/\s+/)[0]?.toLowerCase() === name.toLowerCase(),
-  );
-  return (
-    person && {
-      name: person.name || person.address,
+  const accepted = new Map((current ?? []).map((guest) => [guest.address.toLowerCase(), guest]));
+  const guests = [...accepted.values()];
+  const mail = useText("calmail");
+  const quickGuest = useQuickGuest(quickName, guests);
+  const proposals = new Map<string, CalendarGuest>();
+  for (const person of suggestions) {
+    const address = person.address.toLowerCase();
+    if (!accepted.has(address) && !proposals.has(address)) proposals.set(address, person);
+  }
+  if (quickGuest && !proposals.has(quickGuest.address.toLowerCase())) {
+    proposals.set(quickGuest.address.toLowerCase(), quickGuest);
+  }
+  const proposedGuests = [...proposals.values()].map((person) => {
+    const name = person.name || person.address;
+    return {
+      name,
+      label: person === quickGuest ? name : mail("inviteGuest", { name }),
       take: () =>
         change({
           invitees: [
@@ -243,7 +249,26 @@ function useQuickGuest(
             { address: person.address, name: person.name || null, role: "required", answer: "none" },
           ],
         }),
-    }
+    };
+  });
+  return {
+    invitees: canInvite ? guests : [],
+    invitation:
+      canInvite && guests.length
+        ? { guests: guests.map(({ name, address }) => name || address), iCloud }
+        : undefined,
+    proposedGuests,
+    saveWithoutGuests: !canInvite && guests.length > 0,
+  };
+}
+
+function useQuickGuest(name: string | undefined, guests: readonly CalendarGuest[]) {
+  const { host } = useFrame();
+  const own = useOwnAddresses();
+  if (!name) return undefined;
+  const exclude = [...own, ...guests.map(({ address }) => address)].map((address) => address.toLowerCase());
+  return calendarInviteeSuggestions(host.engine.read(), name, exclude).find(
+    ({ name: display }) => display.split(/\s+/)[0]?.toLowerCase() === name.toLowerCase(),
   );
 }
 

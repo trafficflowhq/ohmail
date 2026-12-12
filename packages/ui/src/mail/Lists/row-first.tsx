@@ -155,6 +155,13 @@ export function RowFirst(
     ) : (
       <span {...addressStyle}>{shownAddress}</span>
     );
+  /* Where a row has no address, its place can stand there: quiet, by the name, the time keeping line one's end. */
+  const placeByName =
+    props.whereByName && props.where && !address ? (
+      <span className="oh-row-address" data-where="">
+        <span className="oh-row-address-words">{props.where}</span>
+      </span>
+    ) : null;
   const expanded = props.whenExpanded && !props.amount;
   const time = props.when ? (
     <time className="oh-row-when" title={props.whenTitle} data-press={onWhen ? "" : undefined} onClick={flip}>
@@ -180,7 +187,7 @@ export function RowFirst(
               <Tag>{props.flag.word}</Tag>
             </span>
           ) : props.senderLayout ? null : (
-            addressControl
+            (addressControl ?? placeByName)
           )}
         </>
       )}
@@ -229,7 +236,7 @@ function FirstLineMarks(props: RowProps) {
         </span>
       ) : null}
       {props.squaresBelow ? null : props.squares}
-      {props.where ? <Where>{props.where}</Where> : null}
+      {props.where && !(props.whereByName && !props.address) ? <Where>{props.where}</Where> : null}
       {props.tag}
       {props.file ? (
         <span className="oh-row-file" role="img" aria-label={props.file}>

@@ -19,7 +19,7 @@
 import { createPortal } from "react-dom";
 import { calendarFileDay, calendarFileSeed, useNewEvent } from "@ohmail/app/reader";
 import { useText } from "@ohmail/app/text";
-import { Button } from "@ohmail/ui/base";
+import { Button, cssRect } from "@ohmail/ui/base";
 import { InvitationCard } from "@ohmail/ui/calendar";
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { DistinctCalendarEvent } from "@ohmail/client-engine";
@@ -192,9 +192,9 @@ function InvitationStatus({ children }: { children: string }) {
     // On opening, reveal a clipped line when the card starts in view and fits in the scrollport.
     const frame = win.requestAnimationFrame(() => {
       if (status.ownerDocument.documentElement.dataset.device !== "phone") return;
-      const viewport = scroll.getBoundingClientRect();
-      const top = card.getBoundingClientRect().top;
-      const bottom = status.getBoundingClientRect().bottom;
+      const viewport = cssRect(scroll);
+      const top = cssRect(card).top;
+      const bottom = cssRect(status).bottom;
       if (top >= viewport.top && top < viewport.bottom && bottom > viewport.bottom && bottom - top < scroll.clientHeight) {
         scroll.scrollTop += Math.ceil(bottom - viewport.bottom);
       }

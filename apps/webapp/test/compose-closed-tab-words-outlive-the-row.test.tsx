@@ -9,7 +9,7 @@
  */
 import { screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { MemoryMirrorStore } from "@ohmail/client-engine";
+import { MemoryMirrorStore, OUTBOX_ATTENTION_DELAY_MS } from "@ohmail/client-engine";
 import messages from "../messages/en.json";
 import de from "../messages/de.json";
 import type { EngineDraft, EngineMessage } from "@ohmail/wire";
@@ -47,6 +47,46 @@ const bodyNow = (): string | null => {
 const pause = async (ms: number): Promise<void> => {
   await act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 };
+
+it("opens a cached draft when the undo receipt service is unavailable", async () => {
+  const { HttpAdapter } = await import("@ohmail/client-engine");
+  const { createSyncGate, registerSyncGate } = await import("@ohmail/app-logic/session/sync-scheduler");
+  const { readReplyMeta, writeReplyMeta } = await import("@ohmail/app-logic/writing/mail-send");
+  document.cookie = "tf_owner=" + OWNER + "; Path=/";
+  onTestFinished(() => { document.cookie = "tf_owner=; Path=/; Max-Age=0"; });
+  const key = "pending-undo";
+  const lane = `undo-create:${key}`;
+  const meta = { recipientText: { to: "unfinished" } };
+  expect(writeReplyMeta(lane, meta, OWNER)).toBe(true);
+  const fetchReceipt = vi.fn(async () => new Response(null, { status: 503 }));
+  const gate = createSyncGate(OWNER);
+  gate.confirm(OWNER);
+  const adapter = gate.guard(new HttpAdapter({ baseUrl: "/api", fetch: fetchReceipt }));
+
+  const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
+  tab("receipt-recovery");
+  const shell = await mountShell("#/drafts", [], [], {
+    server,
+    prepareEngine(engine) {
+      registerSyncGate(engine, gate);
+      engine.draftUndoCreateFor = (id, keys) => adapter.draftUndoCreateFor?.(id, keys);
+    },
+  });
+  const view = within(shell.el);
+  const list = await view.findByRole("listbox", { name: messages.drafts.title });
+  await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+  expect(fetchReceipt).toHaveBeenCalledTimes(1);
+  expect(fetchReceipt).toHaveBeenCalledWith(
+    `/api/drafts/${D}?undoCreate=${key}`,
+    expect.objectContaining({ method: "GET" }),
+  );
+  const editor = await view.findByRole("region", { name: messages.write.letter }, { timeout: 2_000 })
+    .catch(() => null);
+  expect(editor, "the cached draft stayed closed after the receipt request failed").not.toBeNull();
+  expect(within(editor!).getByRole("textbox", { name: messages.write.text }).textContent).toBe(WORDS);
+  expect(readReplyMeta(lane, OWNER)).toEqual(meta);
+  expect(toasts()).not.toContain(messages.drafts.bodyUnavailable);
+}, 45_000);
 
 /**
  * Tab A, another page of this browser: it held the saved row, typed past it, and closed. What its
@@ -731,9 +771,10 @@ it("Undo takes an offline composer discard out of pending work", async () => {
   await composerOn(shell, "saved", subject);
   shell.offline.on = true;
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  onTestFinished(() => { online.mockRestore(); });
   await act(async () => { window.dispatchEvent(new Event("offline")); });
   await act(async () => {
-    await shell.engine.mutate({ kind: "mark_seen", messageIds: [reader.id], unread: false });
+    await shell.engine.mutate({ kind: "move", messageId: reader.id, folder: "ohmail/News" });
   });
   await press(composeSend(shell.el) ?? null, "queue Send");
   await waitFor(() => shell.engine.pendingMutations().some((entry) => entry.mutation.kind === "mail_send"), "a send waits");
@@ -743,16 +784,23 @@ it("Undo takes an offline composer discard out of pending work", async () => {
   await waitFor(() => screen.queryByRole("textbox", { name: messages.write.text })?.textContent?.trim() === opening.trim(), "the restored draft");
   expect(shell.engine.pendingMutations().map((entry) => entry.mutation.kind)).not.toContain("draft_discard");
   expect(shell.engine.pendingMutations().map((entry) => entry.mutation.kind)).not.toContain("mail_send");
-  const showPending = () => screen.queryByRole("button", { name: messages.sync.unsavedShow })
-    ?? screen.queryByRole("menuitem", { name: new RegExp(messages.sync.unsavedShow) });
-  if (!showPending()) await press(screen.queryByRole("button", { name: /more notices?/i }), "more notices");
-  await press(showPending(), "show pending work");
+  expect(screen.queryByRole("button", { name: messages.sync.unsavedReview })).toBeNull();
+  // Reconnect the browser while the server stays unreachable long enough to show the pending move.
+  online.mockReturnValue(true);
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + OUTBOX_ATTENTION_DELAY_MS + 1);
+  onTestFinished(() => { clock.mockRestore(); });
+  await act(async () => { await shell.engine.syncOnce(); });
+  await press(
+    await screen.findByRole("button", { name: messages.sync.unsavedReview }),
+    "review pending changes",
+  );
   const pending = within(await screen.findByRole("dialog"));
-  expect(pending.getByText(messages.sync.unsavedKindRead)).toBeTruthy();
+  expect(pending.getByText(messages.sync.unsavedKindMove)).toBeTruthy();
   expect(pending.queryByText(messages.sync.unsavedKindDraftDiscard)).toBeNull();
   await press(pending.getByRole("button", { name: messages.sync.unsavedHide }), "hide pending work");
+  clock.mockRestore();
   shell.offline.on = false;
-  online.mockReturnValue(true);
   await act(async () => { await shell.engine.flushPending(); await shell.engine.syncOnce(); });
   await unmount();
   await mountShell("#/drafts", [], [], { server });

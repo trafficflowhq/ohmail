@@ -302,6 +302,7 @@ export default defineConfig({
       { find: "@ohmail/organizer/inbound-quiet", replacement: r("./packages/organizer/src/inbound-quiet.ts") },
       { find: "@ohmail/organizer/sender-check-backfill", replacement: r("./packages/organizer/src/sender-check-backfill.ts") },
       { find: "@ohmail/organizer/list-address-backfill", replacement: r("./packages/organizer/src/list-address-backfill.ts") },
+      { find: "@ohmail/organizer/routing-approval-expiry", replacement: r("./packages/organizer/src/routing-approval-expiry.ts") },
       { find: "@ohmail/organizer/act-admission-retire", replacement: r("./packages/organizer/src/act-admission-retire.ts") },
       { find: "@ohmail/organizer/gone-letter-tidy", replacement: r("./packages/organizer/src/gone-letter-tidy.ts") },
       { find: "@ohmail/sidecar", replacement: r("./apps/sidecar/src/index.ts") },

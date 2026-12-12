@@ -12,6 +12,7 @@ import messages from "../../messages/en.json";
 
 beforeEach(() => {
   installShellEnv();
+  vi.stubGlobal("innerWidth", 1440);
   localStorage.clear();
 });
 afterEach(async () => {

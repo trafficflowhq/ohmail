@@ -497,6 +497,8 @@ describe("worker dependency boundary", () => {
       // The self-sent suite reads the Ohbox through `/sync` into a client mirror, the sent-expunge
       // twins' argument: the claim is what a client shows. The import boundary still holds.
       "_self-sent-suite.ts",
+      // Screen a newly connected mailbox through the service's real consent door.
+      "added-mailbox-first-screen.imap.pg.test.ts",
       // A letter expunged out of Answer Later, read where a person reads the pile: `listByState`
       // and `/sync` into a client mirror. The pile is the service's own read. The import boundary still holds.
       "answer-later-expunge.imap.pg.test.ts",
@@ -603,6 +605,8 @@ describe("worker dependency boundary", () => {
       // Its press is `RulesService.update`, whose provenance write the ingest here then honours: a
       // hand-written rules UPDATE would be MY copy of that write, the defect itself. The import boundary still holds.
       "sender-press-outranks-the-posture.imap.pg.test.ts",
+      // The gap honors the sender rule created through the Rules service.
+      "sender-rule-mailbox-gap.imap.pg.test.ts",
       // The two sent-expunge twins read History, Search and `/sync` through the services that
       // serve them: the claim is that a deleted message leaves those three surfaces, and a
       // re-typed query would test a copy. The import boundary still holds: no `apps/worker/src` file imports it.

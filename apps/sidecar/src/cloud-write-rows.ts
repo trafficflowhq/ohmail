@@ -66,7 +66,6 @@ export const WRITE_ROWS: Readonly<Record<string, WriteRoute>> = {
   "PATCH /workflows/:id": none,
   "POST /account/manage-link": none,
   "POST /account/manage-link/change": none,
-  "POST /approvals/:id": direct,
   "POST /attachments/staging": none,
   "POST /auth/2fa/recovery-codes": none,
   "POST /auth/2fa/totp/activate": none,

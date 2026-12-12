@@ -189,3 +189,25 @@ export function placeMenuAboveReport(
   position.top = Math.max(EDGE, bottom - height);
   if (height > bottom - EDGE) position.maxHeight = Math.max(0, bottom - EDGE);
 }
+
+/** Keep a placed menu aligned as its space, content or anchor moves. */
+export function watchMenuPosition(
+  stage: HTMLElement,
+  position: () => void,
+  targets: readonly (Element | null | undefined)[],
+  anchor?: () => Element | null,
+): () => void {
+  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(position) : null;
+  for (const target of targets) if (target) observer?.observe(target);
+  const window = stage.ownerDocument.defaultView;
+  const followAnchor = (event: Event) => {
+    if (event.target instanceof Node && event.target.contains(anchor?.() ?? null)) position();
+  };
+  window?.addEventListener("resize", position);
+  if (anchor) window?.addEventListener("scroll", followAnchor, true);
+  return () => {
+    observer?.disconnect();
+    window?.removeEventListener("resize", position);
+    if (anchor) window?.removeEventListener("scroll", followAnchor, true);
+  };
+}

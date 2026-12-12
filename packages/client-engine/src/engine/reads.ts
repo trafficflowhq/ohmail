@@ -2,6 +2,7 @@ import type { EngineMessage, EngineMutation } from "@ohmail/wire";
 import { type MirrorFreshness, mirrorFreshness } from "@trafficflow/core/drain-policy";
 import { countNotify } from "../client-vitals.js";
 import { warmBodyTermNames } from "../consent-cutline.js";
+import { liftStamp } from "../needs-action.js";
 import type { MutationEffect } from "../mutations.js";
 import { OHBOX_VISIT_ID, ohboxVisitMark, type OhboxVisitMeta } from "../ohbox-where.js";
 import { ohboxView } from "../selectors.js";
@@ -37,6 +38,30 @@ export abstract class EngineReads extends EngineState {
     if (this.store.get<OhboxVisitMeta>("view_meta", OHBOX_VISIT_ID)?.at === at) return false;
     await this.store.putLocal("view_meta", OHBOX_VISIT_ID, { at } satisfies OhboxVisitMeta);
     return true;
+  }
+
+  /**
+   * ACTION, SETTLED HERE: a press that sends letters back to their own place (Not action and every letter it
+   * returns, Move to its own place, an exclusion, Off) takes them out of Action at once, before the server's
+   * record follows; `false` (the press failed, or Undo) puts them back. In memory and never a mutation: the
+   * press itself is a settings call, and the record the server sends next carries the answer. Done is not
+   * settled here: a Done letter stays in Action, read.
+   */
+  settleNeedsAction(ids: string | readonly string[], settled: boolean): void {
+    let moved = false;
+    for (const id of typeof ids === "string" ? [ids] : ids) {
+      if (settled) {
+        // Against THIS opening of the lift: one opened again on another device carries a new stamp.
+        const current = this.readerView.get<EngineMessage>("message", id);
+        const stamp = current ? liftStamp(current) : "";
+        if (this.settledLifts.get(id) === stamp) continue;
+        this.settledLifts.set(id, stamp);
+        moved = true;
+      } else if (this.settledLifts.delete(id)) moved = true;
+    }
+    if (!moved) return;
+    this.overlayRev++;
+    this.notify();
   }
 
   /**

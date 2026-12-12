@@ -145,8 +145,12 @@ export const EXEMPT: Record<string, Exemption[]> = {
   "packages/ui/src/mail/Shell/Sheet.tsx": [
     { text: "[data-reading-scroll]", why: "a CSS selector — `querySelector` finds the box a reading column's sheets scroll in, for a part that does not draw the column" },
   ],
+  "packages/ui/src/mail/Reading/MessageHead.tsx": [
+    { text: "button[data-details]", why: "a CSS selector for the recipient disclosure buttons" },
+  ],
   "packages/ui/src/mail/Lists/row-swipe.tsx": [
     { text: "translateX({}px)", why: "a CSS transform the browser parses — the row's travel under a swipe" },
+    { text: "translateX(min(304px, 92%))", why: "a CSS transform that caps the row's travel under a swipe" },
   ],
 };
 

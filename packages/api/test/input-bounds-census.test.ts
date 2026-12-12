@@ -775,9 +775,7 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   "GET /trash/window/body": { bounds: [TRASH_BODY_MAX_BYTES, IMAP_UINT32_MAX] },
   "GET /trash/window/search": { bounds: [TRASH_SEARCH_MAX_CHARS], door: "per-envelope header bytes, and the provider SEARCH result the adapter sorts before slicing" },
 
-  // ── approvals + triage ──────────────────────────────────────────────────────────────────
-  "GET /approvals": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT] },
-  "POST /approvals/:id": { scalarsOnly: true },
+  // ── triage ──────────────────────────────────────────────────────────────────
   "GET /triage": { bounds: [DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT] },
 
   // ── search ──────────────────────────────────────────────────────────────────────────────
@@ -1327,11 +1325,6 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   // Each key is capped at SEND_KEY_MAX, with at most UNDO_CREATE_LOOKUP_MAX lookups per request.
   "routes/drafts.ts#undoCreate": "length-capped",
 
-  "routes/approvals.ts#cursor": "identifier",
-  // `=== "all"` is the whole comparison: one word widens the window, anything else is the
-  // default. Never parsed as a number, never reaches a query.
-  "routes/approvals.ts#limit": "clamped",
-  "routes/approvals.ts#status": "closed-set",
   "routes/attachments.ts#cursor": "identifier",
   "routes/attachments.ts#limit": "clamped",
   // `listFiles` does not use `q` at all today; it is read here and dropped, so it reaches no
@@ -1399,6 +1392,8 @@ const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
   "routes/screener.ts#live": "closed-set",
   "routes/screener.ts#mailboxId": "identifier",
   "routes/screening.ts#learningMailbox": "identifier", // requireUuid before any lookup
+  // Needs action's read (`?needsAction=1`): its presence alone is read; the value is never used.
+  "routes/screening.ts#needsAction": "closed-set",
   // The organize decision's window: an integer refused outside 1-365, and one of two scope words.
   "routes/screener.ts#dormancyDays": "clamped",
   "routes/screener.ts#scope": "closed-set",
@@ -1830,8 +1825,9 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
     // 20 → 21 for `message_search` (mail 0125), deleted with the bodies on the same page; 21 → 22
     // for the drafts that FORWARD a deleted message, unanchored beside the replies; 22 → 21 for
     // `away_responder_sent`, which mail 0202 dropped; 21 → 22 for `message_invitations` (mail
-    // 0204), deleted with the letters of the same page.
-    count: 23,
+    // 0204), deleted with the letters of the same page; 23 → 24 for `needs_action_letters` (mail
+    // 0249), likewise.
+    count: 24,
   },
   // The response cache at a mailbox erasure: the account's live keys (a 24-hour window) and the
   // ids their stored answers name, both walked in slices of `ID_CHUNK` (500).

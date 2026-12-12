@@ -1,5 +1,5 @@
 /**
- * SEARCH'S SCREEN OVER A PLAIN MAILBOX (`@ohmail/app/search`, mounted alone; here, where a test may build a real
+ * SEARCH'S SCREEN OVER A PLAIN MAILBOX (mounted alone; here, where a test may build a real
  * engine): the real behaviour hook (`useSearchList`) over an engine whose mirror holds plain
  * letters and whose store answers as a case says, the list drawn from its model with the place files' words, beside
  * it what a shell would say. Every store request is written down; a case moves the clock and reads by role and name.
@@ -19,7 +19,10 @@ import { useSearchList } from "@ohmail/app-logic/search";
 import type { LayoutPlan, PaneProps, Route } from "@ohmail/app/frame";
 import { KeymapProvider } from "../../../../test/support/keymap-provider";
 import { NONE } from "@ohmail/app/host";
-import { SearchAbove, SearchList, searchBlankOf, type SearchBeside } from "@ohmail/app/search";
+import { SearchAbove } from "../../../../packages/app/src/search/SearchAbove.js";
+import { SearchList } from "../../../../packages/app/src/search/SearchList.js";
+import { type SearchBeside } from "../../../../packages/app/src/search/beside.js";
+import { blankOf as searchBlankOf } from "../../../../packages/app/src/search/blank.js";
 import { TextProvider, type Messages } from "@ohmail/app/text";
 import de from "../../messages/de.json";
 import en from "../../messages/en.json";

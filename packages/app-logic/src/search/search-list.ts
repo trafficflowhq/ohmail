@@ -6,7 +6,7 @@
  * store's, over the whole match set. Every pass ends in one of three verdicts. Guesses keep their own tier
  * (`search-rank`). No markup: a screen draws the model this hands back.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import type { SearchHit, StoreSearchWalker } from "@ohmail/client-engine";
 import { substringOpen } from "@trafficflow/core/search-rank";
@@ -34,8 +34,10 @@ export function useSearchList(input: SearchListInput): SearchListModel {
   const q = useQuestion(searchBy, storePressed, linkWords && (() => narrowingFromLink(linkWords)));
   const { narrowing, isNarrowed } = q;
   useSearchFilterLink(input, saved, narrowing);
-  const trimmed = wordsAsked(query, searchBy);
-  const resting = query.trim() === "" && !isNarrowed;
+  /* The question follows the field's keys as soon as they leave room; a drawing a newer key overtook is dropped. */
+  const asking = useDeferredValue(query);
+  const trimmed = wordsAsked(asking, searchBy);
+  const resting = asking.trim() === "" && !isNarrowed;
   const mailboxTotal = useMailboxTotal(scope, input.readMailboxTotal, resting);
   const overviewPeople = usePeopleOverview(engine, searchBy === "people" ? input.people : undefined);
   const [sort, setSort] = useSearchSort(scope, trimmed === "" && isNarrowed);

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openLocalDb } from "../src/db.js";
 import { freshDataDir } from "./_datadir.js";
 import { pgliteOf } from "./_store-client.js";
+import { IngestPlans } from "../src/pglite-plans.js";
 import type {
   ChangeBatch, FetchedPart, ImapCapabilities, ImapConfig, MailboxAdapter, NativeLocator,
   OutboundMessage, SendResult,
@@ -80,6 +81,25 @@ describe("the launch drain and the window's first page", () => {
     for (const c of cleanups.splice(0).reverse()) await c();
     resetFirstPageGate();
   });
+
+  function locatorStatements(): string[] {
+    const seen: string[] = [];
+    for (const name of ["query", "exec"] as const) {
+      const original = PGlite.prototype[name];
+      vi.spyOn(PGlite.prototype, name).mockImplementation(function (this: PGlite, text: unknown, ...rest: unknown[]) {
+        seen.push(String(text));
+        return (original as any).call(this, text, ...rest);
+      } as any);
+    }
+    // Prepared reads go straight to the protocol, bypassing PGlite.query.
+    const run = IngestPlans.prototype.run;
+    vi.spyOn(IngestPlans.prototype, "run").mockImplementation(function (this: IngestPlans, ...args) {
+      seen.push(args[0]);
+      return run.apply(this, args);
+    });
+    cleanups.push(() => { vi.restoreAllMocks(); });
+    return seen;
+  }
 
   async function launched(door = true, armedAt?: number): Promise<{
     started: Promise<unknown>; cycles: () => number; lines: string[]; sidecar: Sidecar;
@@ -212,15 +232,7 @@ describe("the launch drain and the window's first page", () => {
     await c.exec(`insert into message_instances (account_id, mailbox_id, message_id, folder, uidvalidity, uid, is_primary)
       select '${mb.account_id}', '${mb.id}', '${m}', 'Archive', 7, g, false from generate_series(1, 200) g`);
     await store.close();
-    const seen: string[] = [];
-    for (const name of ["query", "exec"] as const) {
-      const orig = PGlite.prototype[name];
-      vi.spyOn(PGlite.prototype, name).mockImplementation(function (this: PGlite, text: unknown, ...rest: unknown[]) {
-        seen.push(String(text));
-        return (orig as any).call(this, text, ...rest);
-      } as any);
-    }
-    cleanups.push(() => { vi.restoreAllMocks(); });
+    const seen = locatorStatements();
     const again = await createSidecar({ ...config, adapterFactory: countingMailbox().factory });
     cleanups.push(async () => { await again.stop(); });
     await again.start();
@@ -250,15 +262,7 @@ describe("the launch drain and the window's first page", () => {
         return { ...EMPTY, creates };
       },
     });
-    const seen: string[] = [];
-    for (const name of ["query", "exec"] as const) {
-      const orig = PGlite.prototype[name];
-      vi.spyOn(PGlite.prototype, name).mockImplementation(function (this: PGlite, text: unknown, ...rest: unknown[]) {
-        seen.push(String(text));
-        return (orig as any).call(this, text, ...rest);
-      } as any);
-    }
-    cleanups.push(() => { vi.restoreAllMocks(); });
+    const seen = locatorStatements();
     const sidecar = await createSidecar({
       dataDir,
       imap: { host: "imap.invalid", port: 993, secure: true, auth: { user: "owner@trafficflow.test", pass: "mailbox-unreached-password" } },

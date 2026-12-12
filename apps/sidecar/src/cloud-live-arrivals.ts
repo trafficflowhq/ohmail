@@ -6,7 +6,7 @@ const LIVE_READ_TIMEOUT_MS = 2500;
 const LIVE_READ_LIMIT = 48;
 
 interface LiveArrivalOptions<Generation> {
-  fetch(route: "snapshot" | "changes", query: URLSearchParams, signal: AbortSignal): Promise<Response>;
+  fetch: (route: "snapshot" | "changes", query: URLSearchParams, signal: AbortSignal) => Promise<Response>;
   fatal(error: unknown): boolean;
   leaving(): boolean;
   land(page: SyncResponse, generation: Generation): Promise<void>;

@@ -43,7 +43,7 @@ describe("the settings tab list", () => {
 
   it("keeps the nav's reading order — client basics, mail plumbing, account administration, facts", () => {
     expect(ALL_IDS()).toEqual([
-      "general", "notifications", "mailboxes", "screener", "ai", "away", "rules", "tags",
+      "general", "notifications", "mailboxes", "screener", "needs-action", "ai", "away", "rules", "tags",
       "folders", "signatures", "desktop", "devices", "billing", "storage", "invites", "security",
       "account", "about", "help",
     ]);

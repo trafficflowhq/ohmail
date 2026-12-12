@@ -17,6 +17,7 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 let roots: Root[] = [];
 
 beforeEach(() => {
+  vi.stubGlobal("innerWidth", 1440);
   window.location.hash = "";
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
@@ -60,6 +61,7 @@ afterEach(async () => {
   delete (globalThis as Record<string, unknown>).IntersectionObserver;
   delete (globalThis as Record<string, unknown>).CSS;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 /** The shipped shell on the fixture world, wrapped exactly as the desktop entry wraps it. */
@@ -302,7 +304,7 @@ describe("the ? sheet closes with the same chord that opened it", () => {
 describe("Answer Later is reachable from the keyboard", () => {
   /** The rail's Answer Later count — the number the user actually reads. */
   const pile = (el: HTMLElement): number =>
-    Number(el.querySelector('[data-rail-id="later"] button')?.getAttribute("aria-label")?.match(/^Answer Later (\d+)$/)?.[1] ?? "0");
+    Number(el.querySelector('[data-rail-id="later"] button')?.getAttribute("aria-label")?.match(/^Later (\d+)$/)?.[1] ?? "0");
 
   it("`a` queues the focused message — the pile grows by exactly one", async () => {
     const container = await shell();

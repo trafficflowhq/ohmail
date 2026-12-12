@@ -1,0 +1,31 @@
+/* Exclude a sender: the field and its button on one line; on a phone the button goes under the field, at its end. */
+.na-add {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s2);
+  margin-top: var(--s3);
+}
+
+.na-add > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+:root[data-device="phone"] .na-add {
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+:root[data-device="phone"] .na-add > :first-child {
+  width: 100%;
+}
+
+/* Its buttons stand on the sheet: the sheet's own soft fill, so each reads as a button. */
+.na-add,
+.na-recent {
+  --oh-soft: var(--soft-sheet);
+}
+
+.na-recent {
+  padding-bottom: var(--s2);
+}

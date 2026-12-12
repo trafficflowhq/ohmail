@@ -3,8 +3,9 @@
  * The phone engine over `node:sqlite` against a real IMAP server, with the phone's date parsing: its
  * JS engine refuses the RFC 3501 form INTERNALDATE comes in, and imapflow then keeps the string.
  * Stop, three letters (two from senders with rules, one from a sender nobody knows), Start: the
- * window offers {2, 1}, nothing moves until File, and File files the two by their rules and screens
- * the third, once. Runs under the sqlite project; the default one states the premise.
+ * standing sender rule files on promotion. The window offers one domain-ruled letter and one
+ * stranger. File files the domain-ruled letter and screens the stranger. Runs under the sqlite
+ * project; the default one states the premise.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -115,9 +116,10 @@ async function organizingWithRules(tag: string) {
     return gap(q0);
   };
   const fileThem = async (q0: Phone) => {
+    await expectGapOfferOnServer(user, letters);
     const filed = await q0.engine.handle(new Request(`http://sidecar/mailboxes/${id}/gap-letters`, {
       method: "POST", headers: { authorization: `Bearer ${q0.engine.sessionToken}`, "content-type": "application/json" },
-      body: JSON.stringify({ file: true, count: 2, strangers: 1 }),
+      body: JSON.stringify({ file: true, count: 1, strangers: 1 }),
     }));
     expect(filed.status, await filed.clone().text()).toBe(202);
     const want = ["ohmail/News", "ohmail/Receipts", "ohmail/Screener"];
@@ -130,6 +132,12 @@ async function organizingWithRules(tag: string) {
     expect(at, "File did not file the ruled letters and screen the stranger").toEqual(want);
   };
   return { p, id, n, user, cable, gap, letters, three, taken, startAndOffer, fileThem };
+}
+
+async function expectGapOfferOnServer(user: string, letters: { news: string; receipt: string; first: string }): Promise<void> {
+  await expect.poll(() => folderOnServer(user, letters.news), { timeout: 30_000 }).toBe("ohmail/News");
+  expect([await folderOnServer(user, letters.receipt), await folderOnServer(user, letters.first)])
+    .toEqual(["INBOX", "INBOX"]);
 }
 
 describe.skipIf(ON_DEVICE_STORE)("the default project does not substitute the device schema", () => {
@@ -145,7 +153,7 @@ describe.runIf(ON_DEVICE_STORE && !SERVER_UP)("the mail server this file measure
 });
 
 describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same phone", () => {
-  it("offers the ruled letters and the stranger, moves nothing unasked, and File files them once", async () => {
+  it("files the sender rule at promotion and offers the remaining rule and stranger", async () => {
     const user = `gap-after-stop-${randomUUID()}@trafficflow.test`;
     const n = randomUUID().slice(0, 8);
     const cable = new Cable("reset");
@@ -189,14 +197,13 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same p
       await sleep(500);
     }
     const events = [...new Set(p.lines.map((l) => l.event))].join(", ");
-    expect(await gap(), `the gap letters were not offered — ${events}`).toMatchObject({ letters: 2, strangers: 1 });
+    expect(await gap(), `the gap letters were not offered — ${events}`).toMatchObject({ letters: 1, strangers: 1 });
     expect(p.lines.filter((l) => l.event === "lease_server_clock_unavailable"), "the claim was read with no server stamp").toEqual([]);
-    expect([await folderOnServer(user, news), await folderOnServer(user, receipt), await folderOnServer(user, first)],
-      "mail moved with nobody's press").toEqual(["INBOX", "INBOX", "INBOX"]);
+    await expectGapOfferOnServer(user, { news, receipt, first });
 
     const filed = await p.engine.handle(new Request(`http://sidecar/mailboxes/${id}/gap-letters`, {
       method: "POST", headers: { authorization: `Bearer ${p.engine.sessionToken}`, "content-type": "application/json" },
-      body: JSON.stringify({ file: true, count: 2, strangers: 1 }),
+      body: JSON.stringify({ file: true, count: 1, strangers: 1 }),
     }));
     expect(filed.status, await filed.clone().text()).toBe(202);
     const want = ["ohmail/News", "ohmail/Receipts", "ohmail/Screener"];
@@ -245,7 +252,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same p
 
     const offered = await g.startAndOffer(g.p);
     const events = [...new Set(g.p.lines.map((l) => l.event))].join(", ");
-    expect(offered, `the letters before Stop were not offered — ${events}`).toMatchObject({ letters: 2, strangers: 1 });
+    expect(offered, `the letters before Stop were not offered — ${events}`).toMatchObject({ letters: 1, strangers: 1 });
     await g.fileThem(g.p);
     await sleep(3000);
     const moves = await q(g.p, "select count(*) as n from audit_log where action = 'gap_catchup_move'");
@@ -326,7 +333,7 @@ describe.runIf(ON_DEVICE_STORE && SERVER_UP)("Stop, letters, Start on the same p
     expect((await g.gap(p2)).since, "the window closed before its letters had arrival times").not.toBeNull();
     const offered = await g.startAndOffer(p2);
     const events = [...new Set(p2.lines.map((l) => l.event))].join(", ");
-    expect(offered, `the window closed over letters it could not see — ${events}`).toMatchObject({ letters: 2, strangers: 1 });
+    expect(offered, `the window closed over letters it could not see — ${events}`).toMatchObject({ letters: 1, strangers: 1 });
     expect(p2.lines.filter((l) => l.event === "gap_catchup_unarrived")).toEqual([]);
     await g.fileThem(p2);
   }, 600_000);

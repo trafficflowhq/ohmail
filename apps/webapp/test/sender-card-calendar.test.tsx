@@ -77,23 +77,19 @@ describe("the calendar on a contact card", () => {
     }, { extraSync, calendarSnapshot: true, rules: ["INBOX"], answer: calendarWrites(creates) });
   });
 
-  it("sends an invitation only after Invite and the separate confirmation", async () => {
+  it("sends from the event panel after selecting a contact", async () => {
     const creates: CalendarEventAct[] = [];
     await withMountedSender(async ({ sheet, sender }) => {
       const editor = await startEvent(sheet, "A planning appointment");
       await clickMounted(editor.getByRole("button", { name: "Invite Ada" }));
-      expect(editor.getByText("Guest: Ada")).toBeTruthy();
+      expect(editor.getByText("Ada will receive an invitation.")).toBeTruthy();
       expect(creates).toEqual([]);
-      await clickMounted(editor.getByRole("button", { name: "Add" }));
-      await tick(500);
-      const confirmation = () => within(screen.getByRole("dialog", { name: /Send an invitation to Ada/ }));
+      await clickMounted(editor.getByRole("button", { name: "Remove Ada" }));
+      expect(editor.queryByText("Ada will receive an invitation.")).toBeNull();
       expect(creates).toEqual([]);
-      await clickMounted(confirmation().getByRole("button", { name: "Cancel" }));
-      await tick(500);
-      expect(creates).toEqual([]);
+      await clickMounted(editor.getByRole("button", { name: "Invite Ada" }));
+      await clickMounted(editor.getByRole("button", { name: "Add and invite" }));
       expect(screen.queryByRole("dialog", { name: /Send an invitation to Ada/ })).toBeNull();
-      await clickMounted(editor.getByRole("button", { name: "Add" }));
-      await clickMounted(confirmation().getByRole("button", { name: "Send invitation" }));
       await tick(1000);
       expect(creates).toEqual([expect.objectContaining({
         kind: "calendar_event_create",

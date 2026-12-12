@@ -592,6 +592,10 @@ const ALLOWLIST: Record<string, string> = {
   "packages/db/src/change-log.ts insert accountSyncState": "the doorbell, written on the caller's tx",
   "packages/db/src/change-log.ts insert changeLog": "the doorbell, written on the caller's tx",
   "packages/db/src/storage.ts insert accountStorage": "the stored-byte counter, on the caller's tx",
+  "packages/db/src/needs-action.ts insert accountSettings":
+    "on the caller's tx — `needsActionSettings` fences before it (the switch)",
+  "packages/db/src/needs-action.ts insert needsActionExclusions":
+    "on the caller's tx — `needsActionSettings` fences before it (Excluded, and a learned row)",
   "packages/db/src/learning-signal.ts insert graduations": "on the caller's tx; the request drain fences",
   "packages/db/src/learning-signal.ts insert learningSignals": "on the caller's tx; the request drain fences",
   "packages/db/src/request-apply.ts insert awayResponders":
@@ -632,7 +636,6 @@ const ALLOWLIST: Record<string, string> = {
   "packages/core/src/adapters/drizzle-repo.ts insert threads": "the ingest repository, on the caller's tx",
   "packages/core/src/adapters/drizzle-repo.ts insert contacts": "the ingest repository, on the caller's tx",
   "packages/core/src/adapters/drizzle-repo.ts insert listAddresses": "the ingest repository, on the caller's tx",
-  "packages/core/src/adapters/drizzle-repo.ts insert approvals": "the ingest repository, on the caller's tx",
   // The profile import's one merge (moved from the services door so the organizer can run it): on
   // the CALLER'S tx, and both callers fence — the confirm route through `withAccountTx`, the
   // organizer's job through `fencedAccountWrite` with the mailbox scope. Pinned by the call-site

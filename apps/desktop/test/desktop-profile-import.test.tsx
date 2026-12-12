@@ -7,6 +7,7 @@ import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { IntlProvider } from "use-intl";
 import { within } from "@testing-library/react";
+import { createSourceFile, forEachChild, isIdentifier, isStringLiteralLike, ScriptTarget, type Node } from "typescript";
 import { OhmailEngine } from "@ohmail/client-engine";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 import type { SyncChange } from "@ohmail/wire";
@@ -482,15 +483,34 @@ describe("the wiring, pinned by source", () => {
      `useProfileImport` moved word for word to `desktop-profile-import-todays-shell.test.tsx`. */
   const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? walk(path.join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [path.join(dir, e.name)] : []);
-  const shell = walk(path.resolve(APP, "../../packages/app/src")).map((f) => fs.readFileSync(f, "utf8")).join("\n");
+  const sharedFiles = [
+    ...walk(path.resolve(APP, "../../packages/app/src")),
+    path.resolve(APP, "../webapp/app/shell/ProfileImportCard.tsx"),
+  ];
+
+  function transportReferences(file: string, source: string): string[] {
+    const shared = createSourceFile(file, source, ScriptTarget.Latest);
+    const references: string[] = [];
+    const visit = (node: Node): void => {
+      if ((isIdentifier(node) || isStringLiteralLike(node)) && /bridgeFetch|__TAURI/.test(node.text)) {
+        references.push(node.text);
+      }
+      forEachChild(node, visit);
+    };
+    visit(shared);
+    return references;
+  }
 
   it("the shared files name none of the transport — no bridge, no Tauri, no engine", () => {
-    const cardSource = fs.readFileSync(
-      path.resolve(APP, "../webapp/app/shell/ProfileImportCard.tsx"),
-      "utf8",
-    );
-    for (const shared of [shell, cardSource]) {
-      expect(shared).not.toMatch(/bridgeFetch|__TAURI/);
+    expect(transportReferences("control.ts", "/* bridgeFetch */\n// __TAURI")).toEqual([]);
+    expect(transportReferences("control.ts", 'bridgeFetch(); globalThis["__TAURI"];')).toEqual([
+      "bridgeFetch", "__TAURI",
+    ]);
+    expect(transportReferences("control.ts", "globalThis[`__TAURI_INTERNALS__`];")).toEqual([
+      "__TAURI_INTERNALS__",
+    ]);
+    for (const file of sharedFiles) {
+      expect(transportReferences(file, fs.readFileSync(file, "utf8")), file).toEqual([]);
     }
     // …and the card is genuinely the shared one, imported rather than reimplemented here.
     expect(fs.existsSync(path.join(APP, "src", "DesktopProfileImport.tsx"))).toBe(false);

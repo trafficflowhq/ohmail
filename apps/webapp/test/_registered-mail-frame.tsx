@@ -1,5 +1,6 @@
 import { act, cleanup, render, waitFor as waitUntil } from "@testing-library/react";
 import { MemoryMirrorStore, OhmailEngine, type EngineAdapter, type SyncChange } from "@ohmail/client-engine";
+import type { HostWires } from "../../../packages/app/src/host/wires.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { keySheetOver } from "../../../packages/app/src/keys/sheet/index.js";
 import { Frame } from "../../../packages/app/src/frame/Frame.js";
@@ -27,11 +28,13 @@ export async function mountMailFrame(
   letters: EngineMessage[],
   {
     more = [],
+    wires,
     phone = false,
     prepareEngine,
     window = fakeWindow(phone ? "phone" : "desktop"),
   }: {
     more?: Omit<SyncChange, "seq">[];
+    wires?: Partial<HostWires>;
     phone?: boolean;
     window?: ReturnType<typeof fakeWindow>;
     prepareEngine?: (engine: OhmailEngine) => void;
@@ -63,7 +66,7 @@ export async function mountMailFrame(
   const address = fakeAddress(at);
   const { host } = fakeHost({
     engine, service: "self", account: "acct-1", scope: "acct-1", address,
-    window,
+    window, wires,
     above: MailGround, places: mailPlaces(), overs: { keys: keySheetOver },
     reader: mailReader({ body: bodyDouble().body, look: "none" }),
   });
@@ -73,5 +76,5 @@ export async function mountMailFrame(
     </TextProvider>,
   );
   await act(async () => {});
-  return { el: container, address };
+  return { el: container, address, engine, store };
 }

@@ -3,7 +3,7 @@ import { DEFAULT_DORMANCY_DAYS, LEGACY_NEWS_FOLDER, SCREENING_AUTH_VERDICTS, typ
 import { bridgeTx, type ServiceContext } from "./context.js";
 import { dialect, type Dialect } from "@trafficflow/db/dialect";
 import {
-  activeSenderExpr, anyOf, cutlineArms, CUTLINE_SPAM_FOLDER, cutlineInstant, destinationIsDecisionSql, heldArrivedInsideSql, heldClaimWaitsSql, perMailboxSql,
+  activeSenderExpr, anyOf, cutlineArms, CUTLINE_SPAM_FOLDER, cutlineInstant, destinationIsDecisionSql, heldArrivedInsideSql, heldClaimWaitsSql, hasScreenerReview, perMailboxSql,
   notGoneSql, readGoneMailboxIds, resolveCutline, ruleMatchKeySql, senderHasHeldClaimSql, senderIsDecidedSql, senderIsOwnSql, type CutlineSet,
   type ResolvedCutline,
 } from "@trafficflow/db";
@@ -226,7 +226,9 @@ export async function cutlineCounts(
                folder: sql`fs.desired_folder`, deletedAt: sql`m.deleted_at`, date: sql`m.date`,
                arrivedAt: sql`m.arrived_at`, recordedAt: sql`m.created_at`, mailboxId: sql`m.mailbox_id`,
              }, set))}
-               as held_arrival
+               as held_arrival,
+             ${anyOf(sql`fs.desired_folder = 'ohmail/Screener' and m.deleted_at is null
+               and ${hasScreenerReview(sql`m.account_id`, sql`m.id`)}`)} as held_review
         from messages m
         join folder_state fs on fs.message_id = m.id
        where m.account_id = ${d.castUuid(ctx.accountId)}
@@ -236,7 +238,7 @@ export async function cutlineCounts(
        group by 1${perMailbox === null ? sql`` : sql`, 2`}
     ),
     classified as (
-      select i.addr, i.undecided_residence,
+      select i.addr, i.undecided_residence, i.held_review,
              -- The two CTEs above and the shared predicate now decide a DESTINATION the same way
              -- (both through destinationIsDecisionSql), so the rule arms agree by construction
              -- rather than by having been read side by side. The OR is still carried: the shared
@@ -250,13 +252,15 @@ export async function cutlineCounts(
                   and exists (select 1 from decided_domain dd
                                where dd.m = ${d.substr(sql`i.addr`, sql`${d.strpos(sql`i.addr`, sql`'@'`)} + 1`)}))
               or ${senderIsDecidedSql(d, ctx.accountId, sql`i.addr`)})
+              and not i.held_review
               and not ${senderHasHeldClaimSql(d, ctx.accountId, sql`i.addr`, set, SCREENING_AUTH_VERDICTS, gone)}) as decided,
-             (${active} or i.held_claim or i.held_arrival) as active
+             (${active} or i.held_claim or i.held_arrival or i.held_review) as active
         from inbound i
     )${perMailbox === null ? sql`` : sql`,
     per_sender as (
       select addr,
-             max(case when decided then 1 else 0 end) = 1 as decided,
+             max(case when decided then 1 else 0 end) = 1
+               and max(case when held_review then 1 else 0 end) = 0 as decided,
              max(case when undecided_residence then 1 else 0 end) = 1 as undecided_residence,
              max(case when active then 1 else 0 end) = 1 as active
         from classified group by addr

@@ -44,6 +44,7 @@ export {
 export { useMailboxWord } from "./room-store.js";
 export { useOwnGone } from "./own-gone.js";
 export { useSignal } from "./feeds.js";
+export { HiddenPlaces, useGroundShows, useHiddenPlaces } from "./hidden-places.js";
 export {
   CALENDAR_HOME,
   MAIL_HOME,

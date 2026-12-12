@@ -28,6 +28,7 @@ export * from "./over-contract.js";
 
 export const PLACE_IDS = [
   "ohbox",
+  "action",
   "news",
   "receipts",
   "screener",
@@ -56,6 +57,7 @@ export type RailGroupId = (typeof RAIL_GROUPS)[number];
  */
 export const RAIL_ORDER: readonly PlaceId[] = [
   "ohbox",
+  "action",
   "news",
   "receipts",
   "screener",
@@ -126,6 +128,8 @@ export interface PlaceRail {
   readonly keyStands?: true;
   /** Show the rail entry only in its own place. The shortcut and palette remain available elsewhere. */
   readonly whileOpen?: true;
+  /** The place takes no digit: the digits stay with the places they always went to (Action, under the Ohbox). */
+  readonly noDigit?: true;
   /** The reason the destination's shortcut and palette offer are unavailable on this host. */
   readonly navigationRefusal?: (host: HostContract) => DisabledReason | undefined;
   /** Prepare this place when the person points to or focuses its rail entry. */
@@ -284,7 +288,7 @@ export interface FrameApi {
  */
 
 /*
- * THE CALENDAR'S PART of the contract. A second list of places beside mail's sixteen (which stay as they are), the
+ * THE CALENDAR'S PART of the contract. A second list of places beside mail's seventeen (which stay as they are), the
  * stage and panels the calendar's root registers, and the one command that opens an event from any view. The
  * calendar's root export (`@ohmail/app/calendar`) is one `CalendarEntry`; a shell hands it in as
  * `FrameSupplies.calendar`, or `none`, and a shell that hands in `none` downloads none of it.

@@ -184,6 +184,8 @@ export function useWebHost(
         change: (change) => screeningSettings.set(change, scope),
         readLearning: (mailboxId) => screeningSettings.readLearning(mailboxId, scope),
         changeLearning: (mailboxId, edit) => screeningSettings.changeLearning(mailboxId, edit, scope),
+        readNeedsAction: () => screeningSettings.readNeedsAction(scope),
+        changeNeedsAction: (edit) => screeningSettings.changeNeedsAction(edit, scope),
       },
       autoFiled: {
         list: () => screenerAutoFiled.get(scope),

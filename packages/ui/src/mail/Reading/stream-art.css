@@ -1,0 +1,17 @@
+.oh-root .oh-stream-art {
+  margin: var(--s1) var(--s5) var(--s4);
+}
+
+.oh-root .oh-stream-art > :not(.oh-stream-art-caption) {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--r-row);
+  color: var(--ink3);
+}
+
+.oh-root .oh-stream-art .oh-stream-art-caption {
+  margin-top: var(--s2);
+  font-size: var(--t-meta);
+  color: var(--ink3);
+}

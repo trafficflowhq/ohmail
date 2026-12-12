@@ -1,5 +1,3 @@
-@import "./scrollbars.css";
-
 @layer oh {
   :root {
     --oh-sheet-run-start: 0px;

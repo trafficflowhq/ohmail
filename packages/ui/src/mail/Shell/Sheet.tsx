@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { Button } from "../../base/index.js";
+import "./scrollbars.css";
 import "./sheet.css";
 
 interface PaperProps {

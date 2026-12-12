@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from "react";
-import { cssRect } from "../ui-zoom.js";
+import { revealMenuRow } from "./menu-choices.js";
 import { closeTopmost } from "./overlay-escape.js";
 import { cycleTab } from "./overlay-focus.js";
 import type { MenuProps } from "./Menu.js";
@@ -7,20 +7,15 @@ import type { MenuProps } from "./Menu.js";
 export const ITEM = '[role^="menuitem"]:not(:disabled)';
 const visible = (el: HTMLElement) => getComputedStyle(el).display !== "none";
 const menuItems = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(ITEM)];
+export const checkedStop = (el: HTMLElement) =>
+  menuItems(el).find((row) => row.getAttribute("aria-checked") === "true" && visible(row));
 export const firstStop = (el: HTMLElement) =>
   menuItems(el).find(visible) ?? [...el.querySelectorAll<HTMLElement>("button:not(:disabled)")].find(visible);
 
 function focusMenuRow(box: HTMLElement, row: HTMLElement | undefined): void {
   if (!row) return;
   row.focus({ preventScroll: true });
-  const pane = cssRect(box);
-  const item = cssRect(row);
-  const scale = pane.height / box.offsetHeight;
-  if (!scale) return;
-  const top = (item.top - pane.top) / scale - box.clientTop;
-  const bottom = top + row.offsetHeight;
-  if (top < 0) box.scrollTop += top;
-  else if (bottom > box.clientHeight) box.scrollTop += bottom - box.clientHeight;
+  revealMenuRow(box.querySelector<HTMLElement>(".oh-menu-scroll") ?? box, row);
 }
 
 function moveMenuFocus(box: HTMLElement, key: string): void {
@@ -60,7 +55,16 @@ export function menuKeys(
   const el = e.currentTarget;
   if (dialog || onKey) e.stopPropagation();
   if (onKey?.(e)) return;
-  if (toolbarMenu && /^[a-z]$/i.test(e.key) && !e.altKey && !e.metaKey && !e.ctrlKey) {
+  if (
+    toolbarMenu &&
+    /^[a-z]$/i.test(e.key) &&
+    !e.repeat &&
+    !e.nativeEvent.isComposing &&
+    !e.altKey &&
+    !e.metaKey &&
+    !e.ctrlKey &&
+    !e.shiftKey
+  ) {
     const row = [...el.querySelectorAll<HTMLButtonElement>("button[aria-keyshortcuts]")].find(
       (item) => item.getAttribute("aria-keyshortcuts")?.toLowerCase() === e.key.toLowerCase(),
     );

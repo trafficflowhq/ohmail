@@ -10,6 +10,7 @@ import {
 } from "@trafficflow/core/mail";
 import type { ClassifierInput, DraftInput } from "@trafficflow/core/mail";
 import { ClassifierFaultError } from "@ohmail/organizer/classifier-fault";
+import { NeedsActionSenderExcluded } from "@trafficflow/db";
 import { ANTHROPIC_BASE } from "@trafficflow/core/ai-transports";
 import { hasInstalledModel } from "@trafficflow/core/model-name";
 import {
@@ -388,6 +389,20 @@ describe("a failing model degrades to rules-only and never wedges the mailbox", 
     // The REQUEST path is untouched: somebody who asks for a suggestion still gets an answer,
     // and the answer is the failure rather than silence.
     expect(ai.classifier()).toBeDefined();
+  });
+
+  it("a sender excluded while its question waited is a deliberate stop: the background port stays offered", async () => {
+    const { fetchImpl, calls } = brokenAfterVerify();
+    const ai = await make({ dataDir: dataDir(), fetchImpl, faultThreshold: 2, cooldownMs: 60_000 });
+    await ai.save({ provider: "anthropic", anthropic: { apiKey: KEY } });
+    const before = calls.length;
+    const excluded = { beforeDispatch: async () => { throw new NeedsActionSenderExcluded(); } };
+    for (let i = 0; i < 3; i++) {
+      await expect(ai.classifierForCycle()!.classify(anInput("hello"), excluded))
+        .rejects.toBeInstanceOf(NeedsActionSenderExcluded);
+    }
+    expect(calls.length, "a question left after its sender was excluded").toBe(before);
+    expect(ai.classifierForCycle()).toBeDefined();
   });
 
   it("tags a background fault as a MODEL fault, so a bad model cannot mark a mailbox broken", async () => {

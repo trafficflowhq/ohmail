@@ -27,6 +27,7 @@ async function mountMail(o: { pull?: boolean } = {}) {
 
 beforeEach(() => {
   setup();
+  vi.stubGlobal("innerWidth", 1440);
   window.location.hash = "#/ohbox";
   Element.prototype.animate ??= () => ({ cancel() {}, finished: Promise.resolve() }) as unknown as Animation;
   resetUpdateStoreForTests();
@@ -35,6 +36,7 @@ afterEach(async () => {
   cleanup();
   resetUpdateStoreForTests();
   await teardown();
+  vi.unstubAllGlobals();
 });
 
 const rail = () => screen.getByRole("navigation", { name: "Places" });
@@ -58,7 +60,7 @@ describe("the update notice, on the ground", () => {
     const restart = vi.fn();
     await act(async () => { announceUpdate({ kind: "ready", version: "2.0.1", act: restart } as never); });
     expect(screen.getByText(/2\.0\.1/)).toBeTruthy();
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Restart" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Restart to update" })); });
     expect(restart).toHaveBeenCalledOnce();
   });
 
@@ -78,7 +80,7 @@ describe("the update notice, on the ground", () => {
     const order: string[] = [];
     const release = holdForRestart(async () => { order.push("written"); });
     await act(async () => { announceUpdate({ kind: "ready", version: "2.0.1", act: () => order.push("restarted") } as never); });
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Restart" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Restart to update" })); });
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     expect(order).toEqual(["written", "restarted"]);
     release();
@@ -93,7 +95,7 @@ describe("the update notice, on the ground", () => {
       drop = holdFilesForRestart();
     });
     await act(async () => { announceUpdate({ kind: "ready", version: "2.0.1", act: restart } as never); });
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Restart" })); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Restart to update" })); });
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     expect(restart, "the restart dropped the files the editor took meanwhile").not.toHaveBeenCalled();
     release();

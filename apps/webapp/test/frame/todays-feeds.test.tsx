@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { act, message, mountShell, ROSTER, storeWith, stubDom, unmountAll, waitFor } from "../_draft-shell.js";
 
-const updatedAt = "2026-11-01T00:00:00.000Z";
+const updatedAt = new Date(Date.UTC(2026, 10, 1)).toISOString();
 const rail = () => screen.getByRole("navigation", { name: "Places" });
 
 /** The registered rails read tags and pile counts from the same mirror as the list. */
@@ -24,9 +24,13 @@ async function mountTaggedMail() {
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  vi.stubGlobal("innerWidth", 1440);
   stubDom();
 });
-afterEach(unmountAll);
+afterEach(async () => {
+  await unmountAll();
+  vi.unstubAllGlobals();
+});
 
 describe("today's rail, fed to the frame", () => {
   it("folds the tags as today's rail did, and offers a new tag in place", async () => {

@@ -85,6 +85,10 @@ function bridgeFetch(deps: ApiDeps, token: string): FetchLike {
   };
 }
 
+const ORIGINAL_WORDS = "Kommst du am Freitag in die Werkstatt?";
+const QUOTED_TEXT = `Lena wrote:\n> ${ORIGINAL_WORDS}`;
+const QUOTED_HTML = `<p>Lena wrote:</p><blockquote>${ORIGINAL_WORDS}</blockquote>`;
+
 /**
  * A signed-in account holding ONE inbox message, with that message already in the engine's
  * mirror. The mirror is seeded directly rather than drained, because `/sync` surfaces a
@@ -106,10 +110,10 @@ async function world(opts: { subject?: string; forwardPartsCheck?: boolean } = {
   // `seedMessage` leaves it null — with it null the reply carries no threading headers at all
   // and every correspondent's client starts a new conversation. Set it, because a reply whose
   // threading silently vanishes is exactly the failure this file should notice.
-  await db.update(messages).set({ messageIdHeader: "<parent@atelier.example>" });
+  await db.update(messages).set({ fromName: "Lena", messageIdHeader: "<parent@atelier.example>" });
   // A forwardable original has a STORED body; the send refuses one without (an empty quote is
   // the empty mail a forward fix measured), so the world seeds what ingest writes.
-  await seedBody(db, { messageId: m.id, text: "Kommst du am Freitag in die Werkstatt?" });
+  await seedBody(db, { messageId: m.id, text: ORIGINAL_WORDS });
 
   const calls: string[] = [];
   const base = bridgeFetch(deps, s.token);
@@ -180,7 +184,7 @@ describe("mail_send — the client half of the gated send", () => {
     // The reply keeps the name the parent's sender wrote with (the header shows it).
     expect(w.spy.delivered[0]!.to).toEqual([{ name: "Lena", address: "lena@atelier.example" }]);
     expect(w.spy.delivered[0]!.subject).toBe("Re: Werkstatt-Besuch?");
-    expect(w.spy.delivered[0]!.text).toBe("Gerne — Donnerstag?");
+    expect(w.spy.delivered[0]!.text).toBe(`Gerne — Donnerstag?\n\n${QUOTED_TEXT}`);
     expect(w.spy.delivered[0]!.inReplyTo).toBe("<parent@atelier.example>");
     // The minted id is what SendService reserved, not one the transport invented.
     expect(w.spy.delivered[0]!.messageId).toMatch(/^<.+@.+>$/);
@@ -470,12 +474,11 @@ describe("mail_send — the client half of the gated send", () => {
 
     expect(w.spy.delivered).toHaveLength(1);
     const msg = w.spy.delivered[0]!;
-    expect(msg.html).toBe('<p style="margin:0">Yes — see <a href="https://a.example/q">the quote</a>.</p>');
-    // The link's TARGET is in the plain part, and it is the SERVER's rendering — the client
-    // sent "Yes — see the quote." and never this string.
-    expect(msg.text).toBe("Yes — see the quote (https://a.example/q).");
-
     const rows = await w.db.select().from(drafts);
+    // The submitted note stays in the draft. The transport gets the reply with its original quoted.
+    expect(msg.html).toBe(`${rows[0]!.html}${QUOTED_HTML}`);
+    expect(msg.text).toBe(`${rows[0]!.body}\n\n${QUOTED_TEXT}`);
+
     expect(rows[0]!.html).toBe('<p style="margin:0">Yes — see <a href="https://a.example/q">the quote</a>.</p>');
     expect(rows[0]!.body).toBe("Yes — see the quote (https://a.example/q).");
   });

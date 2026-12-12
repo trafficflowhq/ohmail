@@ -160,12 +160,14 @@ async function landOn(host: HTMLElement, slot: number): Promise<void> {
 describe("a rail press lands on the period pressed and opens that year", () => {
   beforeEach(() => {
     installShellEnv();
+    vi.stubGlobal("innerWidth", 1440);
     rowPx = UNEVEN;
     installLayout();
   });
 
   afterEach(async () => {
     await teardownShellEnv();
+    vi.unstubAllGlobals();
     for (const [target, key, desc] of saved.splice(0).reverse()) Object.defineProperty(target, key, desc);
   });
 

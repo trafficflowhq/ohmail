@@ -2,7 +2,9 @@ import type { EngineMessage, Folder } from "@ohmail/wire";
 import { describe, expect, it } from "vitest";
 import {
   MemoryMirrorStore,
+  ohboxRows,
   ohboxView,
+  resurfacedThreads,
   type EntityReader,
   type SyncChange,
 } from "@ohmail/client-engine";
@@ -91,5 +93,40 @@ describe("ohboxView version memo", () => {
     expect(after.newForYou.map((m) => m.id)).toEqual(["e", "a"]);
     // …and the stale copy was not mutated in place (a caller may still hold it).
     expect(before.newForYou.map((m) => m.id)).toEqual(["a"]);
+  });
+});
+
+describe("ohboxRows memo", () => {
+  /* Every open writes the letter's text (its loading marker, the answer, the cache trim), and no row reads a text:
+     folding the whole Ohbox again for each was the open's own cost before its letter could be drawn. */
+  it("a letter's text arriving keeps the rows; a letter arriving folds them again", async () => {
+    const store = await mirrorOf(pile);
+    const before = ohboxRows(store);
+    await store.putLocal("message_body", "a", { text: "The letter's text." });
+    expect(ohboxRows(store), "a text arrived and the rows were folded again").toBe(before);
+    await store.applyChanges([change(msg({ ...pile[1]!, id: "e", unread: true }))]);
+    const after = ohboxRows(store);
+    expect(after).not.toBe(before);
+    expect(Object.values(after).flat().some((row) => row.members.some((m) => m.id === "e"))).toBe(true);
+  });
+});
+
+describe("the Ohbox's view and its Resurfaced rows", () => {
+  /* The read hold of a pressed row asks the view again, and the row's own face reads the rows: after a letter's text
+     arrived (every open writes one, and the letters beside the cursor are read ahead), both derived the whole
+     Ohbox again inside the press. Neither reads a text. */
+  it("stand as they were when a letter's text arrives, and are derived again when a letter arrives", async () => {
+    const store = await mirrorOf(pile);
+    const view = ohboxView(store);
+    const held = ohboxView(store, "a");
+    const resurfaced = resurfacedThreads(store);
+    await store.putLocal("message_body", "a", { text: "The letter's text." });
+    expect(ohboxView(store), "a text arrived and the view was derived again").toBe(view);
+    expect(ohboxView(store, "a"), "the held view").toBe(held);
+    expect(resurfacedThreads(store), "a text arrived and the Resurfaced rows were derived again").toBe(resurfaced);
+    await store.applyChanges([change(msg({ ...pile[1]!, id: "e", unread: true }))]);
+    expect(ohboxView(store)).not.toBe(view);
+    expect(ohboxView(store).newForYou.map((m) => m.id)).toContain("e");
+    expect(resurfacedThreads(store)).not.toBe(resurfaced);
   });
 });

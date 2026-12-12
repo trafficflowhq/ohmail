@@ -345,6 +345,15 @@ export abstract class EngineBodies extends EngineWindowed {
   }
 
   /**
+   * THE LETTERS BESIDE A LIST'S CURSOR, ASKED AHEAD: the rows the next key lands on. A background read, as the
+   * eager pass's: none of them is on screen, so none is pinned, a body already here asks nothing, and an open of one
+   * still jumps the queue. Not opt-in like the eager pass: a list asks for these few rows itself, for a person.
+   */
+  bodiesAhead(messageIds: string[]): Promise<void> {
+    return this.hydrateMany(messageIds, { rendered: false });
+  }
+
+  /**
    * THE DRAFT'S TEXT, ASKED FOR ONCE, FOR A MIRROR ROW THAT ARRIVED WITHOUT ONE. Returns the text, or `null` when
    * this client cannot get it — an adapter without the capability (the demo world, whose rows always carry a body), a
    * refusal, or a server that named no text. `null` is what compose must not seed an editor from and what autosave

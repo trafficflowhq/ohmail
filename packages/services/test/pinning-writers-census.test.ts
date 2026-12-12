@@ -231,9 +231,9 @@ describe("every server writer of a pinning row", () => {
     .map(([k]) => k)
     .sort();
 
-  it("the pin set reads the four collections this census is written against", () => {
+  it("the pin set reads the collections this census is written against", () => {
     // Derived, so a new clause in `pinnedMessageIds()` lands here rather than nowhere.
-    expect(pinKinds).toEqual(["approval", "draft", "message_state", "routing_decision"]);
+    expect(pinKinds).toEqual(["approval", "draft", "message_state", "routing_decision", "screener_suggestion"]);
   });
 
   it("is classified — no more, no fewer", () => {

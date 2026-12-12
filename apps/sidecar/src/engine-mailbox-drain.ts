@@ -436,6 +436,9 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
              account, not per cycle. Behind the organizer gate, unlike `suggestNew`: filing a
              sender writes the rules the mailbox's organizer owns, so a reader never enters it. */
           if (organizing) await scope.onceForTheAccount(() => scope.actOnSuggestions(actSettings));
+          /* AND ASK ABOUT THE NEW LETTERS OUTSIDE THE OHBOX (Needs action), once per account,
+             after the act so a sender it filed is read where its letters now lie. */
+          if (organizing) await scope.onceForTheAccount(() => scope.askNeedsAction());
           /* AND RELEASE WHO WE WROTE TO — the worker's correspondent retro: teach `contacts` our Sent
              copies, release their held mail to the Ohbox, retire an auto-act spam rule over one.
              Behind the organizer gate (it writes the mailbox's desired state and rules), time-gated
@@ -482,6 +485,7 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
           if (organizing) await scope.onceForTheAccount(scope.repairInferredPresses);
           // The act's past admissions retired, behind the same gate and for the same reason.
           if (organizing) await scope.onceForTheAccount(scope.retireActAdmissions);
+          if (organizing) await scope.onceForTheAccount(scope.expireRoutingApprovals);
           /* AND THE HISTORICAL-NAME REPAIR LAST OF ALL THE WORK, which is the ordering claim the
              suite pins rather than a preference. It is about rows that have been on this disk for as
              long as the install has existed, so nothing it does is urgent, and a cold launch's first

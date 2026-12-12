@@ -23,7 +23,7 @@ import { dirname, join } from "node:path";
 import { and, asc, desc, eq, gt, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { dialect, type Dialect } from "@trafficflow/db/dialect";
 import { recordChange, recordChanges, recordRuleDelta, accountSettings, CAPABILITY_REQUESTS,
-  SCREENER_SUGGESTION_FAILED, SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS, SCREENER_LEARNED_SUGGESTION_STATUS,
+  SCREENER_REVIEW_STATUS, SCREENER_SUGGESTION_FAILED, SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS, SCREENER_LEARNED_SUGGESTION_STATUS,
   // The erasure fence's own reads — the replay writes rows the ACCOUNT owns and rows one
   // MAILBOX owns, and SKIPS rather than throws on either stamp; see the folder arm for why a
   // throw is the wrong verb here.
@@ -31,6 +31,8 @@ import { recordChange, recordChanges, recordRuleDelta, accountSettings, CAPABILI
   isCalendarRecordKind,
   // The one door to `message_invitations` (mail 0204): the copy writes what the record carries.
   putInvitationCopy,
+  // …and the Needs action lift (mail 0249), by the same rule.
+  putNeedsActionCopy,
 } from "@trafficflow/db";
 import {
   calCalendars, calConnections, calEvents, calSettings, calSuggestions,
@@ -43,7 +45,7 @@ import {
 } from "@trafficflow/db/mail";
 import { BODIES_IDS_MAX, syncService } from "@trafficflow/services/mail";
 import { createLiveArrivalPeek } from "./cloud-live-arrivals.js";
-import { StoreStatementFaultError, searchInputsFromStore, upsertMessageSearchRows } from "@trafficflow/core/mail";
+import { StoreStatementFaultError, needsActionSenderKey, searchInputsFromStore, upsertMessageSearchRows } from "@trafficflow/core/mail";
 // THE SHARED DRAIN POLICY — the ONE definition of "is this mirror behind", of the three
 // freshness states, and of the dense-page limit, held with `packages/client-engine`
 // (INSTANT-ARCH §6.7, stage 7's first adopted responsibility). Dependency-free core source —
@@ -2069,6 +2071,10 @@ async function applyUpsert(
          written from the field, and gone when a later record carries none. The local door
          re-derives the field from this row, so the copy shows what Cloud shows. */
       await putInvitationCopy(tx as never, { accountId: world.accountId, messageId: m.id, mailboxId: m.mailboxId }, m.invitation ?? null);
+      // Needs action (mail 0249) rides the record the same way: written from the field, gone without it.
+      await putNeedsActionCopy(tx as never, {
+        accountId: world.accountId, messageId: m.id, domain: needsActionSenderKey(m.from?.address ?? ""),
+      }, m.needsAction);
       gen?.message.add(m.id);
       // Mark the thread STUB too: a surviving message pins its thread via the FK, so the sweep must
       // not treat that thread as a phantom even when the thread's own change never arrives.
@@ -2243,7 +2249,7 @@ async function applyUpsert(
         screenerTopic: s.topic ?? null,
         rationale: s.learnedReason === "webinar" ? "You usually screen out webinar invitations" : null,
         spam: !!s.spam,
-        status: s.failed ? SCREENER_SUGGESTION_FAILED
+        status: s.review ? SCREENER_REVIEW_STATUS : s.failed ? SCREENER_SUGGESTION_FAILED
           : s.personalized === true ? SCREENER_LEARNED_SUGGESTION_STATUS : SCREENER_SUGGESTION_STATUS,
         createdAt: asDate(s.boughtAt) ?? now,
         updatedAt: asDate(s.updatedAt) ?? now,

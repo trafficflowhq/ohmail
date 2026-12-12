@@ -21,6 +21,7 @@
  * owed (a stage of the mailboxes' own).
  */
 import { useMemo, type ReactNode } from "react";
+import { useRecordWhileAlike } from "@ohmail/app-logic/press/stable-callback";
 import { useDemoMode, useEngine } from "@ohmail/app-logic/engine";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { nothingOrganizesOf } from "@ohmail/app-logic/mail-state/mail-state";
@@ -92,12 +93,14 @@ export function ScreenerMount({
   const settled = state.settled;
   const owed = state.owed;
   const storeImportOpen = state.storeImportOpen === true;
-  const beside = useMemo(
-    (): ScreenerBeside => ({
-      letters,
+  /* The held letters' parts move with the open letter's doors; the rest is made without them, so it stays one value. */
+  /* Made anew with every model, said the same while the same senders wait unsuggested. */
+  const unsuggested = useRecordWhileAlike(model.unsuggestedSenders, []);
+  const others = useMemo(
+    (): Omit<ScreenerBeside, "letters"> => ({
       windowNotice: windowDegrade ?? undefined,
       autoOptIn,
-      ownSuggest: ownSuggest?.({ senders: model.unsuggestedSenders, absorb }),
+      ownSuggest: ownSuggest?.({ senders: unsuggested, absorb }),
       junk: junk ?? NONE,
       suggest:
         suggest === null
@@ -112,12 +115,11 @@ export function ScreenerMount({
       undo: () => press.runArmedUndo(),
     }),
     [
-      letters,
       windowDegrade,
       junk,
       autoOptIn,
       ownSuggest,
-      model.unsuggestedSenders,
+      unsuggested,
       absorb,
       suggest,
       standing,
@@ -136,6 +138,7 @@ export function ScreenerMount({
       press,
     ],
   );
+  const beside = useMemo((): ScreenerBeside => ({ ...others, letters }), [others, letters]);
   return (
     <ScreenerAbove model={model} beside={beside}>
       <ScreenerPrimer active={screenerOn ? segmentOf(route.sub) : null} />

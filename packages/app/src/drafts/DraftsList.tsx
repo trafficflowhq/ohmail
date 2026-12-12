@@ -7,7 +7,7 @@ import { MailRow } from "../place-list/MailRowMenu.js";
 import { useContext, useMemo, useRef } from "react";
 import { useListWindow } from "@ohmail/app-logic/lists";
 import type { EngineDraft } from "@ohmail/wire";
-import englishDrafts from "../../messages/drafts.en.json" with { type: "json" };
+import { standDownReasonKeys } from "@ohmail/app-logic/drafts/stand-down";
 import { heldSentence, isHeld, useDraftsModel, type DraftsModel } from "@ohmail/app-logic/drafts";
 import { Empty, RefusalLine } from "@ohmail/ui/base";
 import { GroupHeading, ListHead, Rows, type RowProps } from "@ohmail/ui/mail";
@@ -23,14 +23,6 @@ import { currentDraftOf } from "./current-draft.js";
 import { draftVersionDetails, recipientsOf, refusalKey, type VersionDetails } from "./words.js";
 import "./scheduled.css";
 import "./list.css";
-
-// Stored drafts carry the original English handover sentences.
-const standDownReasonKeys = new Map<string, string>([
-  [englishDrafts.drafts.standDownSendCloud, "standDownSendCloud"],
-  [englishDrafts.drafts.standDownSendLocal, "standDownSendLocal"],
-  [englishDrafts.drafts.standDownSendMobile, "standDownSendMobile"],
-  [englishDrafts.drafts.standDownSendUnknown, "standDownSendUnknown"],
-]);
 
 function focusRefusal(line: HTMLParagraphElement | null): void {
   if (line?.parentElement?.contains(line.ownerDocument.activeElement)) line.focus();

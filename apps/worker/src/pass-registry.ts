@@ -341,6 +341,15 @@ export const WORKER_PASSES: readonly WorkerPass[] = [
       + "`fileImpersonationLetters` writes desired state, a change row and an audit row with its inverse, never a rule",
   },
   {
+    name: "routing_approval_expiry",
+    module: `${O}/routing-approval-expiry.ts`, entry: "expireRoutingApprovalsPass",
+    triggers: ["cycle-tail", "sidecar-drain"],
+    cadence: "one batch per account per tail or standalone organizer drain until the legacy queue is empty",
+    budget: "at most ROUTING_EXPIRY_BATCH approvals and as many decisions in one transaction",
+    owns: "unacted legacy AI routing approvals and decisions expire and their mirrors receive the updates",
+    fence: "account erasure fence and the rule-key lock shared with the approval action",
+  },
+  {
     name: "act_admission_retire",
     module: `${O}/act-admission-retire.ts`, entry: "retireActAdmissionsPass",
     triggers: ["cycle-tail", "sidecar-drain"],
@@ -474,6 +483,17 @@ export const WORKER_PASSES: readonly WorkerPass[] = [
     budget: "AUTO_SUGGEST_BATCH per run; spend-gated through the caller-supplied credits gate; a TAIL_SLICE_BUDGET_MS `until` clock in the tail",
     owns: "new screener senders get a suggestion as they arrive (same watermark/cap/order as the surface)",
     fence: "leader lock; the ledger is reached only through the injected gate (the local engine injects none)",
+  },
+  {
+    name: "needs_action",
+    module: `${O}/needs-action-pass.ts`, entry: "needsActionPass",
+    triggers: ["cycle-tail", "sidecar-drain"],
+    // Its own consent is `account_settings.needs_action_at`, read with `accounts.ai_enabled`.
+    cadence: "every cycle tail and every local drain tail, per account that turned Needs action on; only letters stored since the switch",
+    budget: "NEEDS_ACTION_BATCH model questions per account per run; spend() before each; the first refusal stops the account; "
+      + "a TAIL_SLICE_BUDGET_MS `until` clock in the tail",
+    owns: "each new letter outside the Ohbox is asked about at most once (needs_action_letters claim), and a yes shows it in the Ohbox",
+    fence: "leader lock; the ledger only through the injected gate (the local engine injects none); never moves a letter, never IMAP",
   },
   {
     name: "global_maintenance",

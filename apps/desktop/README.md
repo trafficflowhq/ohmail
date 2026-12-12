@@ -303,7 +303,7 @@ a time.** Every URL in the binary naming `ohmail` or `trafficflow` must be one o
 |---|---|
 | `https://github.com/trafficflowhq/ohmail/releases/latest/download/latest.json` | the pinned update feed — the one endpoint this build reaches on its own. Prefix match, because a Rust literal has no terminator in rodata. |
 | `https://api.ohmail.app` | the hosted service, reached only after somebody signs in to it. Exact match, because it comes from a quote-terminated JavaScript literal. |
-| `https://ohmail.app/mailbox#/settings`, `https://ohmail.app/mailbox?settings=mailboxes#/settings`, `https://ohmail.app/mailbox#/cal/cal-setup?step=signin&way=icloud`, `https://ohmail.app/mailbox?settings=devices#/settings`, `https://ohmail.app/mailbox?settings=storage#/settings`, `https://ohmail.app/link-desktop`, `https://ohmail.app/approve`, `https://ohmail.app/privacy`, `https://ohmail.app/subprocessors`, `https://ohmail.app/join`, `https://ohmail.app/forgot-password`, `https://ohmail.app/login?next=join&fresh=1` | the fixed table in `src-tauri/src/engine.rs` of pages the app may hand to **your own browser**, listed here in the order that table lists them. The window selects one by key and can never name an address itself, so these are compiled in. The three carrying `?settings=` open a named Settings pane on the hosted door rather than its first one — the key is what the window passes, the whole address is decided in the table. `join` and `setup` (which asks you to sign in to continue) are the Cloud door's way to an account; the Mac App Store build never offers them. `approve` opens only with the request id the engine was given, appended by the shell after its own parameter name. The iCloud setup and password-reset URLs are matched exactly. |
+| `https://ohmail.app/mailbox#/settings`, `https://ohmail.app/mailbox?settings=mailboxes#/settings`, `https://ohmail.app/mailbox#/cal/cal-setup?step=signin&way=icloud`, `https://ohmail.app/mailbox?settings=devices#/settings`, `https://ohmail.app/mailbox?settings=storage#/settings`, `https://ohmail.app/link-desktop`, `https://ohmail.app/approve`, `https://ohmail.app/privacy`, `https://ohmail.app/subprocessors`, `https://ohmail.app/support`, `https://ohmail.app/join`, `https://ohmail.app/forgot-password`, `https://ohmail.app/login?next=join&fresh=1` | the fixed table in `src-tauri/src/engine.rs` of pages the app may hand to **your own browser**, listed here in the order that table lists them. The window selects pages by key. A click on the Support link opens the exact address from the same table. The three carrying `?settings=` open a named Settings pane on the hosted door rather than its first one — the key is what the window passes, the whole address is decided in the table. `join` and `setup` (which asks you to sign in to continue) are the Cloud door's way to an account; the Mac App Store build never offers them. `approve` opens only with the request id the engine was given, appended by the shell after its own parameter name. The iCloud setup and password-reset URLs are matched exactly. |
 | `https://ohmail.app` | the exact hosted origin used when opening calendar settings in the browser. |
 
 Anything else naming this project fails the job. The extracted list is re-split on
@@ -431,7 +431,7 @@ verification; the cost was a second data directory for the same mailbox and an
 update path that could never hand over between them, which is a permanent fork in
 every path the app touches in exchange for a convenience while testing.
 
-The version is **`2.1.15`**, bare, in every place it is written: `tauri.conf.json`,
+The version is **`2.1.16`**, bare, in every place it is written: `tauri.conf.json`,
 `Cargo.toml`, `Cargo.lock`, `package.json`, and the macOS `Info.plist`. The
 `-preview` suffix earlier builds carried is retired — it marked "this build
 cannot update itself yet", and this build ships the auto-updater, so the claim is
@@ -454,7 +454,7 @@ identifier and updated through Sparkle, which compares a feed's version against
 the installed `CFBundleVersion` — so a bundle announcing `0.8.0` there would be
 read as a downgrade from a four-digit build number, and every installed copy
 would report itself up to date for ever. Nothing a person sees uses it:
-`CFBundleShortVersionString` is `2.1.15` and is what the app and every download
+`CFBundleShortVersionString` is `2.1.16` and is what the app and every download
 page show. The floor is asserted in `release-feeds.yml`, so a plist that loses
 the key fails the release instead of stranding the installs it protects.
 

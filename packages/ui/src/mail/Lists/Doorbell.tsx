@@ -1,10 +1,15 @@
 import { KeyHint } from "../../base/index.js";
+import { Icon, type IconName } from "../../icons/Icon.js";
 import "./doorbell.css";
 
 export interface DoorbellProps {
   /** How many wait, as it is printed. The app leaves the doorbell out at zero. */
   count: string;
   ink?: boolean;
+  /** Action's yellow, the count and its sign in ink: never the hot of who waits. */
+  act?: boolean;
+  /** The place's sign before the count (the Screener's door, Action's bolt). */
+  icon?: IconName;
   word?: string;
   /** Its name, with where it leads: "6 waiting, Screener". */
   label: string;
@@ -22,6 +27,8 @@ export interface DoorbellProps {
 export function Doorbell({
   count,
   ink,
+  act,
+  icon,
   word,
   label,
   keyHint,
@@ -35,12 +42,15 @@ export function Doorbell({
       type="button"
       className="oh-control oh-display oh-doorbell"
       data-ink={ink ? "" : undefined}
+      data-act={act ? "" : undefined}
+      data-icon={icon ? "" : undefined}
       data-word={word ? "" : undefined}
       data-ringing={ringing ? "" : undefined}
       aria-label={label}
       aria-expanded={expanded}
       onClick={onPress}
     >
+      {icon ? <Icon name={icon} size={16} /> : null}
       <span className="oh-doorbell-count">{count}</span>
       {word && <span className="oh-doorbell-word">{word}</span>}
       {keyHint && keyShown ? <KeyHint shown>{keyHint}</KeyHint> : null}

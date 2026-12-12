@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { makeTestDb } from "@trafficflow/db/testing";
-import { accountSettings, accounts, accountSyncState, changeLog } from "@trafficflow/db";
+import { accountSettings, accounts, accountSyncState, changeLog, needsActionExclusions } from "@trafficflow/db";
 import {
   deleteAccount,
   resetScreeningState,
@@ -14,6 +14,7 @@ import {
   setLocale,
   setScreeningPreference,
   requestOhboxTidy,
+  needsActionSettings,
   ServiceError,
   type ServiceContext,
 } from "../src/index.js";
@@ -51,6 +52,7 @@ const sweptCounts = async (db: Db, accountId: string) => ({
   settings: (await db.select().from(accountSettings).where(eq(accountSettings.accountId, accountId))).length,
   changeLog: (await db.select().from(changeLog).where(eq(changeLog.accountId, accountId))).length,
   syncState: (await db.select().from(accountSyncState).where(eq(accountSyncState.accountId, accountId))).length,
+  excluded: (await db.select().from(needsActionExclusions).where(eq(needsActionExclusions.accountId, accountId))).length,
 });
 
 describe("the erasure fence", () => {
@@ -77,7 +79,7 @@ describe("the erasure fence", () => {
     const seeded = await seedFullAccount(db);
     const ctx = ctxFor(db, seeded.accountId, seeded.userId);
     await deleteAccount(ctx);
-    expect(await sweptCounts(db, seeded.accountId)).toEqual({ settings: 0, changeLog: 0, syncState: 0 });
+    expect(await sweptCounts(db, seeded.accountId)).toEqual({ settings: 0, changeLog: 0, syncState: 0, excluded: 0 });
 
     // Every fenced writer, by name — a writer missing from this list is a writer somebody must
     // rule on, because each one of these could recreate the erased scalars and the doorbell.
@@ -92,6 +94,9 @@ describe("the erasure fence", () => {
       ["resetScreeningState", () => resetScreeningState(ctx)],
       ["setScreeningPreference", () => setScreeningPreference(ctx, { ohboxBar: "people I know" })],
       ["requestOhboxTidy", () => requestOhboxTidy(ctx)],
+      ["needsAction enable", () => needsActionSettings(ctx, { kind: "enable", enabled: true })],
+      ["needsAction exclude", () => needsActionSettings(ctx, { kind: "exclude", value: "billing@paperbird.example" })],
+      ["needsAction screened", () => needsActionSettings(ctx, { kind: "screened", enabled: false })],
     ];
     for (const [name, run] of writers) {
       const err = await run().then(() => null, (e: unknown) => e);
@@ -101,7 +106,7 @@ describe("the erasure fence", () => {
     }
 
     // The promise the sweep makes: still zero, after every writer had its chance.
-    expect(await sweptCounts(db, seeded.accountId)).toEqual({ settings: 0, changeLog: 0, syncState: 0 });
+    expect(await sweptCounts(db, seeded.accountId)).toEqual({ settings: 0, changeLog: 0, syncState: 0, excluded: 0 });
   });
 
   it("a live account is untouched by the fence — the writers still write", async () => {

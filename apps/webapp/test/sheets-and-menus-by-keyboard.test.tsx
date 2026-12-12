@@ -36,6 +36,7 @@ let phone = false;
 
 beforeEach(() => {
   window.location.hash = "";
+  vi.stubGlobal("innerWidth", 1440);
   try { window.localStorage.clear(); } catch { /* storage blocked */ }
   Object.defineProperty(window, "matchMedia", {
     configurable: true, writable: true,
@@ -149,17 +150,25 @@ async function tabTo(match: (el: HTMLElement) => boolean, what: string, limit = 
 /** Enter on the focused button, as a browser presses it: the keydown, then its click. */
 async function enter(): Promise<void> {
   const el = focused();
-  await key("Enter");
-  await act(async () => { el?.click(); });
+  const event = await key("Enter");
+  if (!event.defaultPrevented) await act(async () => { el?.click(); });
   await settle();
 }
 
 async function standOn(index: number): Promise<string> {
   const id = rows()[index]!.dataset.id!;
   for (let i = 0; i < 12 && cursorEl()?.dataset.id !== id; i += 1) await key("j");
+  const row = cursorEl();
+  expect(row?.dataset.id).toBe(id);
+  // The cursor walk opens the reader. Walk through the list to the rail, then back to the same row.
   await key("ArrowLeft");
+  expect(focused()).toBe(cursorEl());
+  await key("ArrowLeft");
+  const rail = screen.getByRole("navigation", { name: "Places" });
+  expect(focused()).toBe(within(rail).getByRole("button", { name: /^Ohbox/, current: "page" }));
   await key("ArrowRight");
-  expect(focused()?.dataset.id, `could not stand on row ${index}: focus is on ${where()}`).toBe(id);
+  expect(focused()).toBe(cursorEl());
+  expect(focused()?.dataset.id).toBe(id);
   return id;
 }
 
@@ -207,17 +216,22 @@ describe("the Screening sheet (R21-04)", () => {
     await shell();
     await standOn(1);
     const reading = within(screen.getByRole("region", { name: "Open message" }));
-    const screening = reading.getByRole("button", { name: messages.screening.action });
-    const opener = await tabTo((el) => el === screening, messages.screening.action);
-    await key("s");
-    await settle();
+    const place = reading.getByRole("button", { name: / goes to(?: |$)/ });
+    const opener = await tabTo((el) => el === place, "the sender's place menu");
+    expect(opener.getAttribute("aria-haspopup")).toBe("menu");
+    await enter();
+    const places = within(screen.getByRole("menu", { name: / goes to$/ }));
+    const screening = places.getByRole("menuitem", { name: /^Screening for / });
+    expect(screening.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(opener.getAttribute("aria-expanded")).toBe("true");
+    await key("End");
+    expect(focused()).toBe(screening);
+    await enter();
     const sheet = screen.getByRole("dialog", { name: /^Options for / });
     expect(within(sheet).getByRole("radiogroup", { name: messages.screening.sectionWhere })).toBeTruthy();
     expect(sheet.getAttribute("aria-modal")).toBe("true");
     expect(sheet.contains(focused())).toBe(true);
-    expect(opener.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(opener.getAttribute("aria-expanded")).toBe("true");
-    expect(opener.getAttribute("aria-controls")).toBe(sheet.id);
+    expect(opener.getAttribute("aria-expanded")).toBe("false");
     for (let i = 0; i < 14; i += 1) {
       await tab();
       expect(sheet.contains(focused()), `Tab ${i + 1} left the sheet for ${where()}`).toBe(true);

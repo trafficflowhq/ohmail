@@ -3,6 +3,7 @@ import { Avatar, Button, mailContextTrigger, type Point } from "../../base/index
 import { Icon } from "../../icons/Icon.js";
 import { HeadStamp } from "./MessageHeadStamp.js";
 import { MessageHeadPerson, type HeadPerson } from "./MessageHeadPerson.js";
+import { recipientDisclosuresOverflow, recipientFit } from "./recipient-fit.js";
 import { AddressText } from "../AddressText.js";
 import { SelectionCircle, SelectionMark, type CircleSelection } from "../Lists/SelectionCircle.js";
 import "./message-head.css";
@@ -273,14 +274,21 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
       : group.people,
   );
   const hasMore = groups.some((group, i) => group.people.length > shown[i]!.length);
-
+  /* Measured again only when what it prints moves: each measure lays the page out, and a conversation draws a head a
+     letter at every step of the cursor. */
+  const drawn = useRef({ groups, shown });
+  drawn.current = { groups, shown };
+  const printed = groups
+    .map((g, i) => `${g.word}:${shown[i]!.length}:${g.people.map((p) => p.name)}`)
+    .join("\n");
+  const toggles = details?.onToggle !== undefined;
   useLayoutEffect(() => {
     const row = line.current;
     if (!capped || combined || !row) return;
-    const less = recipientFit(row, groups, shown);
-    if (Object.keys(less).length) setFits({ ...fits, ...less });
-    else if (details?.onToggle && recipientDisclosuresOverflow(row)) setSingleDisclosure(true);
-  }, [capped, combined, details?.onToggle, fits, groups, shown]);
+    const less = recipientFit(row, drawn.current.groups, drawn.current.shown);
+    if (Object.keys(less).length) setFits((was) => ({ ...was, ...less }));
+    else if (toggles && recipientDisclosuresOverflow(row)) setSingleDisclosure(true);
+  }, [capped, combined, toggles, fits, printed]);
   useLayoutEffect(() => {
     const el = line.current;
     if (!capped || !el || typeof ResizeObserver !== "function") return;
@@ -367,32 +375,4 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
       ) : null}
     </p>
   );
-}
-
-function recipientDisclosuresOverflow(row: HTMLElement): boolean {
-  if (row.closest("[data-preview], [data-stream-window]")) return false;
-  const edge = row.getBoundingClientRect().right;
-  return [...row.querySelectorAll<HTMLButtonElement>("button[data-details]")].some(
-    (button) => button.getBoundingClientRect().right > edge + 1,
-  );
-}
-
-function recipientFit(
-  line: HTMLElement,
-  groups: readonly HeadGroup[],
-  shown: ReadonlyArray<readonly unknown[]>,
-): Record<string, number> {
-  const clipped = [...line.querySelectorAll<HTMLElement>("[data-recipient-field]")].filter((field) =>
-    [...field.querySelectorAll<HTMLElement>("button:not([data-details])")].some(
-      (name) => name.clientWidth > 0 && name.scrollWidth > name.clientWidth + 1,
-    ),
-  );
-  const less: Record<string, number> = {};
-  for (const field of clipped) {
-    const name = field.dataset.recipientField!;
-    const at = groups.findIndex((group) => group.word === name);
-    const count = shown[at]?.length ?? 0;
-    if (count > 1) less[name] = count - 1;
-  }
-  return less;
 }

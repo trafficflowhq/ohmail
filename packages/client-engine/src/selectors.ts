@@ -33,6 +33,7 @@ import { ruleMatchKey, sharedProviderAllowRefusal } from "@trafficflow/core/rule
 import { resurfacedFolds } from "@trafficflow/core/conversation-fold";
 import { isHeldFolder } from "@trafficflow/core/destinations";
 import type { EntityReader } from "./store.js";
+import { derivedStamp, keptPerHeld, type KeptPerHeld } from "./derived-stamp.js";
 /* The address fold and the own-address predicate, from the leaf that owns both — never
    re-spelled here. A LEAF and not `consent-cutline.ts`: the partition imports this module, so
    taking the predicate from it would close an import cycle. */
@@ -40,6 +41,7 @@ import { ownAddressKeys, senderKey } from "./own-address.js";
 import { zonedDayNumber, zonedFields } from "./zone.js";
 import { daysAgo, messageStamp, messageStampWithBand, named } from "./stamp.js";
 import { storeInstantOf } from "./store-pages.js";
+import { isLifted } from "./needs-action.js";
 import {
   FOLDER_OF_VIEW,
   VIEW_OF_FOLDER,
@@ -699,7 +701,8 @@ export function parkedMessageIds(reader: EntityReader): Set<string> {
   return parked;
 }
 
-const ohboxCache = new WeakMap<EntityReader, { v: number; openHeld: string | null; view: OhboxView }>();
+const ohboxCache: KeptPerHeld<OhboxView> = new WeakMap();
+
 
 /**
  * A mail is in exactly one pile — these three groups plus the three bottom piles are the six.
@@ -712,13 +715,14 @@ const ohboxCache = new WeakMap<EntityReader, { v: number; openHeld: string | nul
  * (every other read keeps arrival). A conversation stands in ONE group.
  */
 export function ohboxView(reader: EntityReader, openHeld: string | null = null): OhboxView {
-  // Memoized on the reader's version like its siblings (`resurfacedThreads`, `screenerSegments`,
-  // `threadSizeIndex`): every uncached call re-filters the whole mirror — measured 2.0 ms at
-  // 10 k rows on an UNCHANGED version — and AppShell's `useMemo` shields only the shell, so any
-  // second caller paid it per render. Same version ⇒ the identical object.
-  const v = reader.version();
-  const hit = ohboxCache.get(reader);
-  if (hit && hit.v === v && hit.openHeld === openHeld) return hit.view;
+  // Memoized on the reader's derived stamp like `resurfacedThreads` and `ohboxRows`: every uncached
+  // call re-filters the whole mirror — measured 2.0 ms at 10 k rows on an UNCHANGED version — and
+  // AppShell's `useMemo` shields only the shell, so any second caller paid it per render. Same
+  // stamp and held row ⇒ the identical object; a letter's text arriving keeps it.
+  return keptPerHeld(ohboxCache, reader, derivedStamp(reader), openHeld, () => deriveOhboxView(reader, openHeld));
+}
+
+function deriveOhboxView(reader: EntityReader, openHeld: string | null): OhboxView {
   // The shared date-desc order (`messagesByDateDesc`): a filter of it is newest-first by
   // construction, so the groups below carry no sorts of their own any more.
   const all = messagesByDateDesc(reader);
@@ -794,13 +798,86 @@ export function ohboxView(reader: EntityReader, openHeld: string | null = null):
   }
   const inNew = (m: EngineMessage): boolean => freshKeys.has(conversationKeyOf(m));
 
+  // ACTION: a letter in Action come back from Resurface stands under Action's New, not here.
+  const inAction = actionIds(reader);
   const view: OhboxView = {
-    resurfaced: resurfaced.filter((m) => !parked.has(m.id)),
+    resurfaced: resurfaced.filter((m) => !parked.has(m.id) && !inAction.has(m.id)),
     newForYou: members.filter(inNew),
     previouslySeen: placeEarlier(members.filter((m) => !inNew(m)), reader),
   };
-  ohboxCache.set(reader, { v, openHeld, view });
   return view;
+}
+
+// ── Action ─────────────────────────────────────────────────────────────────
+
+/** The place Action of one account's mirror: per letter, never per conversation. */
+export interface ActionView {
+  /** "New": unread letters, and the one being read until it is left; newest first. */
+  fresh: EngineMessage[];
+  /** "Earlier": read letters, in the Ohbox's Earlier order (arrival, or an open read when later). */
+  earlier: EngineMessage[];
+  /** The unread letters in Action: THE one count (sidebar, dock badge, the Ohbox's circle, Settings). */
+  unread: number;
+  /** Every letter in Action ({@link fresh} and {@link earlier}). */
+  ids: ReadonlySet<string>;
+}
+
+const actionCache = new WeakMap<EntityReader, Map<string, { v: number; view: ActionView }>>();
+
+/**
+ * THE PLACE ACTION: every letter that carries a lift (`isLifted`: in Action on the server's side, not settled
+ * here, still in its own place), held out while it is away (parked, Later, waiting to resurface) exactly as
+ * the Ohbox holds those out; come back from Resurface it stands under New. The Earlier window is the Ohbox's:
+ * a read letter stays while this mirror holds it, then it is History and its own place again. `openHeld` (the
+ * letter being read) stays under New until it is left; `mailboxId` scopes one mailbox. Memoized on the
+ * reader's version.
+ */
+export function actionView(
+  reader: EntityReader, o: { openHeld?: string | null; mailboxId?: string | null } = {},
+): ActionView {
+  const openHeld = o.openHeld ?? null;
+  const mailboxId = o.mailboxId ?? null;
+  const v = typeof reader.version === "function" ? reader.version() : null;
+  const key = JSON.stringify([openHeld, mailboxId]);
+  const hit = v === null ? undefined : actionCache.get(reader)?.get(key);
+  if (hit && hit.v === v) return hit.view;
+  const parked = parkedMessageIds(reader);
+  const members = messagesByDateDesc(reader).filter((m) =>
+    isLifted(m) && !parked.has(m.id) && (mailboxId === null || m.mailboxId === mailboxId));
+  const isNew = (m: EngineMessage): boolean => presentsUnread(m) || m.id === openHeld;
+  const view: ActionView = {
+    fresh: members.filter(isNew),
+    earlier: placeEarlier(members.filter((m) => !isNew(m)), reader),
+    unread: members.filter((m) => m.unread).length,
+    ids: new Set(members.map((m) => m.id)),
+  };
+  if (v !== null) {
+    let byKey = actionCache.get(reader);
+    if (!byKey) actionCache.set(reader, (byKey = new Map()));
+    // One entry per argument pair the surfaces ask with; a stale version is replaced, never kept beside.
+    byKey.set(key, { v, view });
+  }
+  return view;
+}
+
+/** Every letter in Action, all mailboxes: what News, Receipts, Screened out and the Ohbox leave out. */
+export function actionIds(reader: EntityReader): ReadonlySet<string> {
+  return actionView(reader).ids;
+}
+
+/** Whether a letter is in Action now. */
+export function isInAction(reader: EntityReader, id: string): boolean {
+  return actionIds(reader).has(id);
+}
+
+/**
+ * THE PLACE A ROW NAMES (a search result, a History row): "action" while the letter is in Action, else the
+ * view of its folder, or null for a folder no view shows. A row this mirror does not hold is past the window:
+ * it is in its own place.
+ */
+export function placeViewOf(reader: EntityReader, m: Pick<EngineMessage, "id" | "folder">): OhmailView | "action" | null {
+  if (isInAction(reader, m.id)) return "action";
+  return (VIEW_OF_FOLDER as Record<string, OhmailView | undefined>)[m.folder] ?? null;
 }
 
 /**
@@ -1050,14 +1127,16 @@ const rowsCache = new WeakMap<EntityReader, { v: number; rows: ResurfacedThreadR
  * because both this list and {@link ohboxView}'s hold-out read it.
  */
 export function resurfacedThreads(reader: EntityReader): ResurfacedThreadRow[] {
-  const v = reader.version();
+  const v = derivedStamp(reader);
   const hit = rowsCache.get(reader);
   if (hit && hit.v === v) return hit.rows;
 
   const claims = winningStates(reader);
+  // ACTION: a letter in Action is in no Ohbox row; come back from Resurface it stands under Action's New.
+  const inAction = actionIds(reader);
   /* THE MEMBERSHIP IS THE FOLD'S (`@trafficflow/core/conversation-fold`), which the server's
      "New for you" holds out by too: one rule for which conversation a pin brings back. */
-  const members = messagesByDateDesc(reader).map((m) => {
+  const members = messagesByDateDesc(reader).filter((m) => !inAction.has(m.id)).map((m) => {
     const claim = claims.get(m.id);
     return {
       id: m.id, threadId: m.threadId, arrivedMs: arrivalMs(m), fromSomeone: isFromSomeone(m), unread: m.unread,
@@ -1228,10 +1307,13 @@ export interface FeedPartition {
  * names the unread letters present at setup. A line that cannot be placed falls back to this device's
  * first completed sync (`FEED_SINCE_ID`). Neither fallback draws a line.
  */
-export function feedPartition(reader: EntityReader, view: FeedView): FeedPartition {
-  // A stored row without a message ID cannot be opened or sent as a glance.
-  const all = messagesIn(reader, FOLDER_OF_VIEW[view]).filter(({ id }) =>
-    typeof id === "string" && id !== "" && id !== "null" && id !== "undefined");
+export function feedPartition(reader: EntityReader, view: FeedView, keepOpen: string | null = null): FeedPartition {
+  // A stored row without a message ID cannot be opened or sent as a glance. A letter in Action is not
+  // listed here (one letter, one place), but the one open here when it was lifted stays until it is left.
+  const all = messagesIn(reader, FOLDER_OF_VIEW[view]).filter((m) => {
+    const { id } = m;
+    return typeof id === "string" && id !== "" && id !== "null" && id !== "undefined" && (!isLifted(m) || id === keepOpen);
+  });
   const row = reader.get<WaterlineMeta>("view_meta", waterlineIdOf(view)) ?? null;
   const idx = row ? lineIndexOf(all, row) : -1;
   const cut = idx >= 0 ? idx : row ? sinceIndexOf(all, reader.get<FeedSinceMeta>("view_meta", FEED_SINCE_ID)) : -1;
@@ -1277,8 +1359,8 @@ export function lineHoldsAbove(reader: EntityReader, view: FeedView, anchor: Eng
   return a < t || (a === t && anchor.id < row.newestSeenId);
 }
 
-export function readsPartition(reader: EntityReader): FeedPartition {
-  return feedPartition(reader, "reads");
+export function readsPartition(reader: EntityReader, keepOpen: string | null = null): FeedPartition {
+  return feedPartition(reader, "reads", keepOpen);
 }
 
 // ── Receipts: grouped by day ───────────────────────────────────────────────
@@ -1344,9 +1426,12 @@ export function receiptsByDay(
   zone = "UTC",
   /** The caller's own word for today, where it has one (the phone's catalogue). */
   words: ReceiptsWords = {},
+  /** The letter open here when it was lifted into Action: listed until it is left. */
+  keepOpen: string | null = null,
 ): ReceiptsDayGroup[] {
   const groups: ReceiptsDayGroup[] = [];
   for (const m of messagesIn(reader, FOLDER_OF_VIEW.receipts)) {
+    if (isLifted(m) && m.id !== keepOpen) continue;
     const label = dayLabel(m.date ? new Date(m.date) : now, now, locale, zone, words);
     const last = groups[groups.length - 1];
     if (last && last.label === label) last.items.push(m);
@@ -1652,11 +1737,19 @@ function checkedOf(newestFirst: readonly EngineMessage[]): { checked?: ScreenerS
  * pair, so ordinarily there is one row per sender; `boughtAt` breaks the tie inside the one
  * page where both are momentarily present.
  */
-function newestAdviceBySender(reader: EntityReader): Map<string, ScreenerSuggestionEntity> {
+function newestAdviceBySender(
+  reader: EntityReader, routingReviews?: Set<string>, waitingMessageIds?: ReadonlySet<string>,
+): Map<string, ScreenerSuggestionEntity> {
   const advice = new Map<string, ScreenerSuggestionEntity>();
   for (const s of reader.list<ScreenerSuggestionEntity>("screener_suggestion")) {
+    if (s.review) {
+      const message = reader.get<EngineMessage>("message", s.messageId);
+      if (message === undefined ? !waitingMessageIds?.has(s.messageId) : message.folder !== FOLDER_OF_VIEW.screener) continue;
+      if (message !== undefined) routingReviews?.add(s.messageId);
+    }
     const prev = advice.get(s.senderKey);
-    if (!prev || (prev.failed && !s.failed) || (prev.failed === s.failed && s.boughtAt > prev.boughtAt)) {
+    if (!prev || (s.review && !prev.review) || (s.review === prev.review
+        && ((prev.failed && !s.failed) || (prev.failed === s.failed && s.boughtAt > prev.boughtAt)))) {
       advice.set(s.senderKey, s);
     }
   }
@@ -1814,7 +1907,8 @@ function joinStore(
   derived: ReadonlyMap<string, ScreenerSenderDTO>, own: ReadonlySet<string>,
   now: Date, locale: string, zone: string,
 ): { rows: ScreenerSenderDTO[]; leftTheGate: number } {
-  const advice = newestAdviceBySender(reader);
+  const waitingMessageIds = new Set(senders.map((sender) => sender.messageId));
+  const advice = newestAdviceBySender(reader, undefined, waitingMessageIds);
   const out: ScreenerSenderDTO[] = [];
   let leftTheGate = 0;
   for (const s of senders) {
@@ -1955,7 +2049,8 @@ export function screenerSegments(
   // The newest bought advice per sender — see {@link newestAdviceBySender}. This is what fills
   // a WAITING row's `ai` on every surface that renders these rows — the phone's badge included —
   // the second the delta lands.
-  const advice = newestAdviceBySender(reader);
+  const routingReviews = new Set<string>();
+  const advice = newestAdviceBySender(reader, routingReviews);
   const inertDomains = inertSharedDomains(reader);
 
   // Letters each sender has PAST the gate as the lists show them: a waiting row is first contact only
@@ -1966,6 +2061,9 @@ export function screenerSegments(
   for (const m of reader.list<EngineMessage>("message")) {
     const view = VIEW_OF_FOLDER[m.folder] as OhmailView | undefined;
     const segment = view ? SEGMENT_OF_VIEW[view] : undefined;
+    // ACTION: a Screened out letter in Action is listed there, not here. Asked only of a lifted letter, so a
+    // mailbox with nothing lifted walks itself once, as before.
+    if (segment === "screened_out" && isLifted(m)) continue;
     if (!segment) {
       if (view === "ohbox" || view === "reads" || view === "receipts") {
         const past = senderKey(m.from.address);
@@ -1981,7 +2079,7 @@ export function screenerSegments(
     if (segment === "waiting" && own.has(key)) continue;
     // An earlier decision can release a sender's backlog. Any letter still marked for review waits.
     // See {@link heldReleaseClaim}.
-    if (segment === "waiting" && alreadyDecided(key) && !isUnconfirmedHold(m)) continue;
+    if (segment === "waiting" && alreadyDecided(key) && !isUnconfirmedHold(m) && !routingReviews.has(m.id)) continue;
     const bucket = grouped[segment].get(key);
     if (bucket) bucket.push(m);
     else grouped[segment].set(key, [m]);

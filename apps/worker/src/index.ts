@@ -1324,14 +1324,20 @@ export async function startWorkerWithLock(
           dormancyDays: accountSettings.dormancyDays,
           scope: accountSettings.screeningScope,
           blockAutoUnsubscribeAt: accountSettings.blockAutoUnsubscribeAt,
+          needsActionAt: accountSettings.needsActionAt,
         }).from(accountSettings).where(eq(accountSettings.accountId, accountId)).limit(1);
         const cutoff = resolveScreeningCutoff(row?.baselineAt, row?.dormancyDays, row?.scope);
         const value: ScreeningDeps = {
           ohboxPolicy: resolveOhboxPolicy(row?.policy ?? null),
           ...(row?.bar ? { ohboxBar: row.bar } : {}),
           ...(cutoff ? { screeningCutoff: cutoff } : {}),
-          // A one-click letter's sender is worth confirming while a screen-out may unsubscribe.
-          signatures: { ...signatureCheck, listLetters: (row?.blockAutoUnsubscribeAt ?? null) === null },
+          // A one-click letter's sender is worth confirming while a screen-out may unsubscribe. While the
+          // account checks for Needs action, a letter's signature is kept as read, with no lookup, for that pass.
+          signatures: {
+            ...signatureCheck,
+            listLetters: (row?.blockAutoUnsubscribeAt ?? null) === null,
+            needsAction: (row?.needsActionAt ?? null) !== null,
+          },
         };
         screeningCache.set(accountId, { at: now, value });
         return value;
@@ -1340,7 +1346,7 @@ export async function startWorkerWithLock(
         // posture and with NO CUTOFF for the gate — which is the strict direction for the gate —
         // and confirm one-click senders for no unsubscribe.
         log.warn("screening_pref_read_failed", { accountId, err });
-        return { ohboxPolicy: DEFAULT_OHBOX_POLICY, signatures: { ...signatureCheck, listLetters: false } };
+        return { ohboxPolicy: DEFAULT_OHBOX_POLICY, signatures: { ...signatureCheck, listLetters: false, needsAction: false } };
       }
     }
 

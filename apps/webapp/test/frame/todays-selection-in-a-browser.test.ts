@@ -506,7 +506,7 @@ describe("phone notification choices and letter reading", () => {
   });
 });
 
-it.each(["Answer Later", "Parked"])("closes More on browser Back from %s", async (place) => {
+it.each(["Later", "Parked"])("closes More on browser Back from %s", async (place) => {
   const page = await demo("#/ohbox");
   try {
     const more = page.getByRole("navigation", { name: "Places" }).getByRole("button", { name: /^More/ });

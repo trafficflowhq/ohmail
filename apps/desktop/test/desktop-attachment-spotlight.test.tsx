@@ -214,7 +214,7 @@ const dialog = () => screen.queryByRole("dialog");
 const previewDownload = (): HTMLButtonElement | null =>
   (dialog() === null ? null : within(dialog()!).queryByRole("button", { name: "Download" })) as HTMLButtonElement | null;
 const saves = () => invoked.filter((i) => i.command === "save_attachment");
-const pageLine = () => (dialog()?.textContent ?? "").match(/\d+ \/ \d+/)?.[0] ?? null;
+const pageLine = () => dialog()?.querySelector(".oh-quicklook-page-count")?.textContent ?? null;
 const nextPage = (): HTMLButtonElement | null =>
   (dialog() === null ? null : within(dialog()!).queryByRole("button", { name: "Next page" })) as HTMLButtonElement | null;
 const previewSays = () => dialog()?.textContent ?? "";

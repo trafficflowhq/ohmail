@@ -42,7 +42,8 @@ export function useListPosition({
 
   useLayoutEffect(() => {
     const list = scroller.current;
-    if (!ready || !list?.clientHeight || restored.current || !saved) return;
+    /* The size last: asked in a commit it lays the page out before the paint, so only a restore still owed asks. */
+    if (!ready || restored.current || !saved || !list?.clientHeight) return;
     const id = saved.id;
     const anchor = () =>
       id === null

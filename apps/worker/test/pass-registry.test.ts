@@ -123,6 +123,7 @@ const IN_WORKER_PASSES: readonly string[] = [
   "junk-sweep.ts::junkSweepPass",
   "kickstart.ts::runKickstart",
   "mailbox-erasure-pass.ts::mailboxErasurePass",
+  "needs-action-pass.ts::needsActionPass",
   "account-erasure-pass.ts::accountErasurePass",
   "news-fold.ts::newsFoldPass",
   "news-repair.ts::legacyNewsRepairPass",
@@ -131,6 +132,7 @@ const IN_WORKER_PASSES: readonly string[] = [
   "proposal-cron.ts::runProposalCron",
   "reconcile-cron.ts::runReconcileCron",
   "redacted-restore.ts::redactedRestorePass",
+  "routing-approval-expiry.ts::expireRoutingApprovalsPass",
   "rule-retro.ts::ruleRetroPass",
   "gap-catchup.ts::gapCatchupPass",
   "screener-auto-act.ts::screenerAutoActPass",
@@ -702,6 +704,7 @@ describe("the worker pass registry", () => {
 describe("every pass the store keeps progress for is a pass this registry knows", () => {
   /** Kept in `pass_progress` and run by no worker pass, each with where it runs instead. */
   const RUN_ELSEWHERE: ReadonlyMap<string, string> = new Map([
+    ["imap_history", "the IMAP adapter records history pacing through the repository during sync"],
     ["sensitive_rescreen", "the operator's command in packages/services (sensitive-rescreen-cli.ts); no worker pass has that name"],
   ]);
   const registered = new Set(WORKER_PASSES.flatMap((p) => [p.name, ...(p.progress ?? [])]));

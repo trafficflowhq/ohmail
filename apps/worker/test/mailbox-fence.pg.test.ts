@@ -248,11 +248,14 @@ describe.skipIf(!AVAILABLE)("mailbox lifecycle writes are fenced", () => {
     // has just given up the shard would say "not being served" about a mailbox that is.
     const id = await seed("connected");
     await writeHeartbeat(db as unknown as Tx, beatOf(SHARD, "wkr-A"));
+    const blocked = await seed("connected");
+    expect(await markMailboxSyncBlocked(db, blocked, "at_capacity", { fence: A })).toBe(true);
     await clearHeartbeat(db as unknown as Tx, A);
 
     expect(await markMailboxSyncBlocked(db, id, "at_capacity", { fence: A })).toBe(false);
     expect((await rowOf(id)).syncBlockedReason).toBeNull();
-    expect(await clearMailboxSyncBlock(db, id, { fence: A })).toBe(false);
+    expect(await clearMailboxSyncBlock(db, blocked, { fence: A, reason: "at_capacity" })).toBeUndefined();
+    expect((await rowOf(blocked)).syncBlockedReason).toBe("at_capacity");
   });
 
   it("an outgoing leader cannot report a mailbox unserved that the new leader is serving", async () => {
@@ -298,7 +301,10 @@ describe.skipIf(!AVAILABLE)("mailbox lifecycle writes are fenced", () => {
     expect(row.syncBlockedSince!.toISOString(),
       "sync_blocked_since MOVED — a re-observation restarted the clock").toBe(first.toISOString());
 
-    expect(await clearMailboxSyncBlock(db, id, { fence: A })).toBe(true);
+    expect(await clearMailboxSyncBlock(db, id, { fence: A, reason: "at_capacity" })).toBeUndefined();
+    expect((await rowOf(id)).syncBlockedReason).toBe("lease_unreadable");
+    expect(await clearMailboxSyncBlock(db, id, { fence: A, reason: "lease_unreadable" }))
+      .toMatchObject({ syncBlockedReason: null, syncBlockedSince: null });
     row = await rowOf(id);
     expect(row.syncBlockedReason).toBeNull();
     expect(row.syncBlockedSince).toBeNull();
@@ -379,7 +385,8 @@ describe.skipIf(!AVAILABLE)("mailbox lifecycle writes are fenced", () => {
     // THE CLEAR, which is the half that makes the block temporary: the next healthy cycle drops
     // the bucket entry and the roster's clear runs — modelled here by its own function, which is
     // the statement `reconcileSyncBlocks` issues.
-    expect(await clearMailboxSyncBlock(db, id, { fence: A })).toBe(true);
+    expect(await clearMailboxSyncBlock(db, id, { fence: A, reason: "read_limited" }))
+      .toMatchObject({ syncBlockedReason: null, syncBlockedSince: null });
     const cleared = await rowOf(id);
     expect(cleared.syncBlockedReason, "the reason survived the clear").toBeNull();
     expect(cleared.syncBlockedSince, "the start survived the clear").toBeNull();
@@ -418,13 +425,11 @@ describe.skipIf(!AVAILABLE)("mailbox lifecycle writes are fenced", () => {
     expect((await rowOf(id)).syncBlockedReason).toBe("a_reason_of_next_year");
   });
 
-  it("the three status writers each CLEAR the pair, enumerated from the exported set", async () => {
+  it("status writers clear transient blocks and stand-down preserves closure and filing restrictions", async () => {
     // The worker's half of that change. `MailboxService.update` is the fourth writer and is asserted in
     // `packages/services/test/mailbox-failure-state.test.ts`, because it is a service.
     //
-    // Enumerated over the reason set rather than one hardcoded reason: a member added to
-    // `MAILBOX_SYNC_BLOCK_REASONS` gets all three clears checked for free, which is the only way
-    // "every writer clears it" stays true of a set that can grow.
+    // Exercise every reason so the clear and preservation rules cover the whole supported set.
     await writeHeartbeat(db as unknown as Tx, beatOf(SHARD, "wkr-A"));
     const writers: Array<[string, (id: string) => Promise<boolean>]> = [
       ["markMailboxFailed", (id) => markMailboxFailed(db, id, { code: "auth", detail: null }, { fence: A })],
@@ -436,10 +441,14 @@ describe.skipIf(!AVAILABLE)("mailbox lifecycle writes are fenced", () => {
       for (const [name, write] of writers) {
         const id = await seed("connected");
         expect(await markMailboxSyncBlocked(db, id, reason, { fence: A })).toBe(true);
+        const before = await rowOf(id);
         expect(await write(id), `${name} was fenced out`).toBe(true);
         const row = await rowOf(id);
-        expect(row.syncBlockedReason, `${name} left ${reason} on the row`).toBeNull();
-        expect(row.syncBlockedSince, `${name} left sync_blocked_since on the row`).toBeNull();
+        const retainsBlock = name === "markMailboxStoodDown"
+          && (reason === "account_closed" || reason === "organizer_folders_unavailable");
+        expect(row.syncBlockedReason, `${name} after ${reason}`).toBe(retainsBlock ? reason : null);
+        expect(row.syncBlockedSince, `${name} after ${reason}`)
+          .toEqual(retainsBlock ? before.syncBlockedSince : null);
       }
     }
   }, 30_000);

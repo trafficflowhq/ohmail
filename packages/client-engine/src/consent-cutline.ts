@@ -4,6 +4,7 @@ import type {
   MailboxProfileEntity,
   MessageBodyRecord,
   RuleEntity as RuleDTO,
+  ScreenerSuggestionEntity,
 } from "@ohmail/wire";
 import { counterpartyEvidence } from "@trafficflow/core/sender-headers";
 import { canonicalDestination } from "@trafficflow/core/destinations";
@@ -328,8 +329,10 @@ export function consentPartition(reader: EntityReader, opts: ConsentOptions = {}
   const inUserFolder = (m: EngineMessage): boolean =>
     userFolders.has(`${m.mailboxId}|${m.folder}`) || userFolders.has(m.folder);
   const cutOf = cutlineOfMailbox(opts);
+  const routingReviews = new Set(reader.list<ScreenerSuggestionEntity>("screener_suggestion")
+    .filter((suggestion) => suggestion.review).map((suggestion) => suggestion.messageId));
   return partitionMail({
-    messages, live, index, opts, own, gone, heldAhead, inUserFolder, isOwnSent, notWaiting,
+    messages, live, index, opts, own, gone, heldAhead, routingReviews, inUserFolder, isOwnSent, notWaiting,
     decision: (m) => decidedDestination(index, m.from.address, m.mailboxId),
     userFolderDecision: (m) => decidedDestination(index, m.from.address, m.mailboxId),
     placement: (m) => placedDestination(index, m, reader),
