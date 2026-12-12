@@ -89,6 +89,7 @@ apps/mobile/test/account-wall.test.ts	source-text	reads source as text (ts, tsx)
 apps/mobile/test/action-bar-fits.test.ts	source-text	reads source as text (ts, tsx)	layer 2	phone-screens	
 apps/mobile/test/action-parity.test.ts	source-text	reads source as text (ts, tsx)	none	phone-web-views	gone:apps/mobile/src/ui/MessageActions.tsx
 apps/mobile/test/actionbar-pane-admission.test.ts	source-text	reads source as text (ts): the phone	none	phone-web-views	gone:apps/mobile/src/ui/action-bar-layout.ts
+apps/mobile/test/android-letter-zoom.test.ts	source-text	reads Android WebView zoom settings (kt)	layer 2	phone-web-views	
 apps/mobile/test/app-permissions.test.ts	data	reads data files (json)	none	phone-shell	
 apps/mobile/test/app-release.test.ts	data	reads data files (json): a manifest's version	none	phone-shell	
 apps/mobile/test/attachment-fault-note.test.ts	behaviour	one sentence per side, English and German, the tap only where it can help	none	phone-web-views	gone:apps/mobile/src/state/live.ts
