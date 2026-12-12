@@ -192,7 +192,7 @@ describe("tauri.conf.json", () => {
     // from the file it is asserting — an assertion that reads its own subject
     // asserts nothing — so it MUST be bumped by hand with the rest. Every
     // release.
-    expect(conf.version).toBe("2.1.18");
+    expect(conf.version).toBe("2.1.19");
     expect(conf.identifier).toBe("io.ohmail.desktop");
   });
 
@@ -3551,7 +3551,8 @@ describe("the UI bundle's build config", () => {
     }
     expect(read("src/local-suggest.tsx")).toMatch(/runSuggest/);
     expect(read("src/local-suggest-run.ts")).toMatch(/\/screener\/suggest/);
-    expect(mount).toMatch(/ownSuggest\?\.\(\{ senders: model\.unsuggestedSenders, absorb \}\)/);
+    expect(mount).toMatch(/const unsuggested = useRecordWhileAlike\(model\.unsuggestedSenders, \[\]\)/);
+    expect(mount).toMatch(/ownSuggest\?\.\(\{ senders: unsuggested, absorb \}\)/);
     expect(tools).toMatch(/ownSuggest \?\?\s*\(suggest !== NONE/);
     expect(frame, "the window never hands its own suggestion control to the Screener").toMatch(/\bLocalSuggest\b/);
   });

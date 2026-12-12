@@ -91,7 +91,7 @@ const BASE_MESSAGE_NAMESPACES = [
   // surface ever sees `loading`/`failed`), and it is listed for the reason `sync` is: the
   // guard compares this array against what the sources READ, not against what they display.
   // Omitting it would put `body.loading` in the binary where a sentence belongs.
-  "about", "body", "compose", "ohbox", "palette", "rail", "receipts",
+  "about", "body", "compose", "ohbox", "action", "palette", "rail", "receipts",
   // `frame` is the frame's own sentences (`@ohmail/app/frame`, read through `@ohmail/app/text`): the rail's and the
   // dock's names, the notice slot's "N more", the connection's sentences. The window draws the frame.
   "frame",

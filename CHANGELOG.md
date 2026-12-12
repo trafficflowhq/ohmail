@@ -21,6 +21,12 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.19] — 2026-12-12
+
+### Action shows its name and empty state on desktop
+
+The sidebar and the Action list now show their words in English and German. An empty list says so once. The settings fit narrower windows.
+
 ## [2.1.18] — 2026-12-12
 
 ### Write always opens a new message
@@ -23373,7 +23379,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.18...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.19...HEAD
+[2.1.19]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.19
 [2.1.18]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.18
 [2.1.17]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.17
 [2.1.16]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.16

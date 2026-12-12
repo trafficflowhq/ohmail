@@ -78,6 +78,13 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.19" date="2026-12-12">
+      <description>
+        <ul>
+          <li>Action shows its name and empty state on desktop</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.18" date="2026-12-12">
       <description>
         <ul>
@@ -138,17 +145,6 @@
           <li>Sending mail opens the finished message straight away</li>
           <li>Find support when you need it</li>
           <li>Keep the mail already imported when trial storage fills</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.14" date="2026-12-11">
-      <description>
-        <ul>
-          <li>A visible opening screen and less work at startup</li>
-          <li>Mailboxes reconnect after a brief connection drop</li>
-          <li>Search filters, Screener Undo and calendar controls</li>
-          <li>The phone dock, keyboard, and Screener fit the screen</li>
-          <li>Tags can be switched off in Settings</li>
         </ul>
       </description>
     </release>
