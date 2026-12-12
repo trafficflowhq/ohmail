@@ -31,10 +31,6 @@ export function threadSquaresEntryCases(states: () => { browser: Browser; html: 
           ".oh-readinghead-sub, .oh-readinghead > .oh-readinghead-byline",
           ...(tagged ? [".oh-readinghead .oh-tag"] : []),
         ];
-        const boxes = async () => {
-          const elements = await Promise.all(steady.map((selector) => reader.locator(selector).all()));
-          return Promise.all(elements.flat().map((element) => element.boundingBox()));
-        };
         const firstCard = reader.locator(steady[1]!);
         const squares = reader.getByRole("group", { name: /^2 messages/ });
         await firstCard.waitFor();
@@ -45,21 +41,37 @@ export function threadSquaresEntryCases(states: () => { browser: Browser; html: 
         }
         await page.evaluate(async () => {
           await document.fonts.ready;
-          await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => {})));
+          // The sheet's scroll-driven animation has no finite end time.
+          const openings = document.getAnimations().filter((animation) => {
+            const end = animation.effect?.getComputedTiming().endTime;
+            return typeof end === "number" && Number.isFinite(end);
+          });
+          await Promise.all(openings.map((animation) => animation.finished.catch(() => {})));
         });
         expect(await reader.locator('.oh-readsquares[role="group"]').count()).toBe(0);
-        const before = await boxes();
-        expect(before).toHaveLength(tagged ? steady.length - 1 + tagNames.length : steady.length);
-        expect(before.every(Boolean)).toBe(true);
 
         const entry = await reader.evaluateHandle((column, selectors) => {
-          const sample = () =>
-            selectors.flatMap((selector) =>
+          const sample = () => {
+            const card = column.querySelector(selectors[1]!);
+            const sheet = card?.closest(".oh-sheet-run > *");
+            // Hold the independent sheet tilt at its end while comparing the painted bounds.
+            const tilt = sheet
+              ?.getAnimations()
+              .find(
+                (animation) =>
+                  animation instanceof CSSAnimation && animation.animationName === "oh-sheet-pull",
+              );
+            if (tilt) {
+              tilt.pause();
+              tilt.currentTime = new CSSUnitValue(100, "percent");
+            }
+            return selectors.flatMap((selector) =>
               Array.from(column.querySelectorAll(selector), (element) => {
                 const { x, y, width } = element.getBoundingClientRect();
                 return { x, y, width };
               }),
             );
+          };
           const result = {
             name: "",
             duration: 0,
@@ -90,15 +102,19 @@ export function threadSquaresEntryCases(states: () => { browser: Browser; html: 
             result.samples.push(sample());
           });
           observe.observe(column, { childList: true, subtree: true });
-          return result;
+          return { before: sample(), sample, result };
         }, steady);
+        const before = await entry.evaluate((value) => value.before);
+        expect(before).toHaveLength(tagged ? steady.length - 1 + tagNames.length : steady.length);
         await page.evaluate(
           (sent) => (window as unknown as { addThreadReply(sent: boolean): void }).addThreadReply(sent),
           sent,
         );
         await expect.poll(() => squares.count()).toBe(1);
-        await expect.poll(() => entry.evaluate((value) => value.samples.length)).toBeGreaterThanOrEqual(2);
-        const { name, duration, easing, opacity, samples } = await entry.jsonValue();
+        await expect
+          .poll(() => entry.evaluate((value) => value.result.samples.length))
+          .toBeGreaterThanOrEqual(2);
+        const { name, duration, easing, opacity, samples } = await entry.evaluate((value) => value.result);
         expect.soft(name).toBe(reduced ? "none" : "rd-squares-enter");
         if (reduced) {
           expect.soft(opacity).toEqual([1]);
@@ -118,12 +134,12 @@ export function threadSquaresEntryCases(states: () => { browser: Browser; html: 
             expect.soft(box.width).toBeCloseTo(before[index]!.width, 0);
           }
         }
-        const after = await boxes();
+        const after = await entry.evaluate((value) => value.sample());
         expect(after).toHaveLength(before.length);
         for (const [index, box] of after.entries()) {
-          expect.soft(box!.x).toBeCloseTo(before[index]!.x, 0);
-          expect.soft(box!.y).toBeCloseTo(before[index]!.y, 0);
-          expect.soft(box!.width).toBeCloseTo(before[index]!.width, 0);
+          expect.soft(box.x).toBeCloseTo(before[index]!.x, 0);
+          expect.soft(box.y).toBeCloseTo(before[index]!.y, 0);
+          expect.soft(box.width).toBeCloseTo(before[index]!.width, 0);
         }
       } finally {
         await page.close();

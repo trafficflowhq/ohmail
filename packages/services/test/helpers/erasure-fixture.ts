@@ -65,6 +65,8 @@ import {
   messageStates,
   messageTags,
   messages,
+  needsActionExclusions,
+  needsActionLetters,
   notifyRules,
   organizerRequests,
   mailboxProfileMirror,
@@ -382,6 +384,15 @@ export async function seedFullAccount(db: Db, name = "Mila Brunner"): Promise<Se
     date: NOW, nativeLocator: { folder: "INBOX", ref: "1:1" }, snippet: "ciao",
   }).returning();
   const messageId = msg!.id;
+
+  const senderDomain = "example.test";
+  await db.insert(needsActionLetters).values({
+    accountId,
+    messageId,
+    domain: senderDomain,
+    verdict: "yes",
+  });
+  await db.insert(needsActionExclusions).values({ accountId, value: senderDomain });
 
   await db.insert(messageBodies).values({ messageId, accountId, text: "the whole letter" });
   // The message's search document (mail 0125) — its words again, so an erasure must take it.

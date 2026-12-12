@@ -393,7 +393,8 @@ export async function matrixWork(page: SQL, session: SQL[], h: BudgetHandle, fol
   const nodes: PlanNode[] = [];
   const walkNodes = new Set<PlanNode>();
   const walk = (p: PlanNode, inWalk: boolean): void => {
-    const set = inWalk || ["CTE su", "CTE sw", "CTE sr"].includes(String(p["Subplan Name"] ?? ""));
+    const name = String(p["Subplan Name"] ?? "");
+    const set = inWalk || ["CTE su", "CTE sw", "CTE sr"].includes(name) || /^CTE .*exclusion_oldest$/.test(name);
     nodes.push(p);
     if (set) walkNodes.add(p);
     for (const ch of (p["Plans"] as PlanNode[] | undefined) ?? []) walk(ch, set);

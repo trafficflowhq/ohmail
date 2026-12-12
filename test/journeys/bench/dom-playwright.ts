@@ -201,6 +201,10 @@ export class PlaywrightPerson implements Person {
       if (!found.sender) throw new Error("a search result needs its sender and subject");
       return new RegExp(`(?:^|\\s)${escapeRe(found.sender)}\\s+.*?${escapeRe(text)}(?=\\s|$)`);
     }
+    if (c.alternateKey) {
+      const alternate = say(c.alternateKey, found.args ?? {}, this.lang);
+      return new RegExp(`^(?:${escapeRe(text)}|${escapeRe(alternate)})$`);
+    }
     if (c.nameSuffix) return `${text} ${say(c.nameSuffix, {}, this.lang)}`;
     return c.counted ? new RegExp(`^${escapeRe(text)}(?: [0-9][0-9.,'’]*\\+?)?$`) : text;
   }

@@ -59,7 +59,7 @@ private enum MailFace: String {
     switch self {
     case .ohbox: return "Ohbox"
     case .doorbell: return WidgetWords.text("Doorbell", "Screener")
-    case .later: return WidgetWords.text("Answer Later", "Später antworten")
+    case .later: return WidgetWords.text("Later", "Später")
     case .unread: return WidgetWords.text("Unread", "Ungelesen")
     }
   }

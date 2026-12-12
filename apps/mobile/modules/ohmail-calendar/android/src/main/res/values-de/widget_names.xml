@@ -2,7 +2,7 @@
   <string name="ohcal_widget_next">Als Nächstes</string>
   <string name="ohmail_widget_ohbox">Ohbox</string>
   <string name="ohmail_widget_doorbell">Screener</string>
-  <string name="ohmail_widget_answer_later">Später antworten</string>
+  <string name="ohmail_widget_answer_later">Später</string>
   <string name="ohmail_widget_no_mailbox">Kein Postfach</string>
   <string name="ohmail_widget_all_read">Alles gelesen</string>
   <string name="ohmail_widget_answered">Alles beantwortet</string>

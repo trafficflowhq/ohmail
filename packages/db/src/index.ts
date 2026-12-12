@@ -14,7 +14,7 @@ export const DB_VERSION = "0.0.0";
  * put every Cloud table into every consumer of this package — including the desktop engine's
  * shipped bundle. Hosted tables live on `@trafficflow/db/cloud`. */
 export * from "./schema-mail.js";
-export { modelConsentGate, ModelConsentWithdrawn, NeedsActionSenderExcluded, readAiSwitch, readManagedModelConsent } from "./model-consent.js";
+export { modelConsentGate, ModelConsentWithdrawn, NeedsActionSenderExcluded, readAiSwitch, readManagedModelConsent, readManagedModelPermission } from "./model-consent.js";
 export { readAccountSettings, readSuggestionGrant, suggestionConsentGate } from "./suggestion-consent.js";
 // Action (Needs action, mail 0249): the switch, the Excluded list and one row per letter judged.
 export {

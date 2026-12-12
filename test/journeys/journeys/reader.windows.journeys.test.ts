@@ -55,7 +55,12 @@ journeysOf("reader", () => {
       const heardAt = bench.heard.length;
       switch (action) {
         case "park":
-          await reader.act("press", "park");
+          if (await reader.offered("reader-later-group")) {
+            await reader.act("press", "reader-later-group");
+            await reader.act("press", "park-item");
+          } else {
+            await reader.act("press", "park");
+          }
           break;
         case "file":
           if (await reader.offered("reader-move")) await reader.act("press", "reader-move");

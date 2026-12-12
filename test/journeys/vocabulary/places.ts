@@ -7,7 +7,7 @@ import { say, type CatalogueKey, type Language } from "./catalogue.js";
  */
 export type AriaRole =
   | "heading" | "navigation" | "main" | "region" | "listbox" | "option" | "button" | "link" | "tab" | "tablist"
-  | "textbox" | "combobox" | "group" | "status" | "alert" | "dialog" | "menu" | "menuitem" | "article" | "toolbar"
+  | "textbox" | "combobox" | "group" | "status" | "alert" | "dialog" | "menu" | "menuitem" | "menuitemradio" | "article" | "toolbar"
   | "img" | "separator" | "switch" | "checkbox" | "radio" | "form" | "note" | "feed" | "list";
 
 export interface Place {

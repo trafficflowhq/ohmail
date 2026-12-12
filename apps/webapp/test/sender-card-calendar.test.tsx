@@ -100,23 +100,23 @@ describe("the calendar on a contact card", () => {
     }, { extraSync, calendarSnapshot: true, rules: ["INBOX"], answer: calendarWrites(creates) });
   });
 
-  it("keeps counts, placement, audit and mail-derived events in the clicked mailbox", async () => {
+  it("counts mail across covered mailboxes and keeps mail-derived events in the clicked mailbox", async () => {
     const otherSuggestion = {
       ...suggestion, id: "other-suggestion", messageId: "other-mailbox-letter", mailboxId: "mb_2",
       proposed: { ...suggestion.proposed, title: "An event from the other mailbox" },
     };
     await withMountedSender(async ({ sheet }) => {
-      expect.soft(sheet.getByRole("radio", { name: /^This address/ }).textContent).toContain("1 message");
-      expect.soft(sheet.getByRole("radio", { name: /^Everyone at/ }).textContent).toContain("1 message · 1 sender");
+      expect.soft(sheet.getByRole("radio", { name: /^This address/ }).textContent).toContain("2 messages");
+      expect.soft(sheet.getByRole("radio", { name: /^Everyone at/ }).textContent).toContain("2 messages · 1 sender");
       const placement = sheet.getByText(/^Now in/);
-      expect.soft(placement.textContent).toBe("Now in Ohbox");
-      expect.soft(placement.getAttribute("aria-description")).toBe("1 message — now in Ohbox");
+      expect.soft(placement.textContent).toBe("Now in 2 places");
+      expect.soft(placement.getAttribute("aria-description")).toBe("2 messages — Ohbox 1 · News 1");
       expect.soft(sheet.getByText("From the letter")).toBeTruthy();
       expect.soft(sheet.queryByText("An event from the other mailbox")).toBeNull();
       await clickMounted(sheet.getByRole("button", { name: /^See all/ }));
       const audit = within(screen.getByRole("dialog"));
       expect.soft(audit.getByText("A note from Ada")).toBeTruthy();
-      expect.soft(audit.queryByText("From the other mailbox")).toBeNull();
+      expect.soft(audit.getByText("From the other mailbox")).toBeTruthy();
     }, {
       answer: calendarAnswer, rules: ["INBOX"], secondMailbox: true, calendarSnapshot: true,
       extraSync: [...extraSync, { type: "calendar_suggestion", entity: otherSuggestion, id: otherSuggestion.id, op: "create", updatedAt: ISO }],

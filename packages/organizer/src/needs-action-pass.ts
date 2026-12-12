@@ -22,7 +22,7 @@ import {
   senderIsOwnSql,
   unclaimNeedsActionLetter,
   modelConsentGate,
-  readManagedModelConsent,
+  readManagedModelPermission,
   readAiSwitch,
   ModelConsentWithdrawn,
   NeedsActionSenderExcluded,
@@ -56,6 +56,7 @@ import {
 import { readScreeningEvidence } from "@trafficflow/core/adapters/drizzle-repo";
 import type { PreparedSignature, SignatureCheck } from "@trafficflow/core/adapters/dkim";
 import { usageLineOf, type UsageHook } from "./ai-usage-line.js";
+import { DatabaseFaultError } from "./dead-letter.js";
 
 /* ACTION (Needs action in code) — the opt-in check of new letters in News and Receipts. Shaped as
  * `screener-auto-suggest.ts`, the other automatic metered pass: it runs only with a model and a meter
@@ -129,7 +130,7 @@ export interface NeedsActionPassDeps {
   /** Each model call's usage, carried on the letter's release. */
   usageHook?: UsageHook;
   until?: () => boolean;
-  /** The tail runner's hook: a provider fault the pass contains is still reported. */
+  /** The tail runner's hook for database faults the pass contains. */
   noteFault?: (err: unknown) => void;
   log?: Logger;
   now?: () => Date;
@@ -179,32 +180,53 @@ interface Candidate {
 
 const EMPTY = (): NeedsActionPassResult => ({ ran: false, asked: 0, lifted: 0, skipped: 0 });
 
+/** The mixed tail runner needs the origin of a rejected database operation. */
+async function actionQuery<T>(query: () => Promise<T>): Promise<T> {
+  try {
+    return await query();
+  } catch (err) {
+    throw err instanceof DatabaseFaultError ? err : new DatabaseFaultError("needsActionPass", err);
+  }
+}
+
+/** A failed dispatch check closes permission before anything leaves for the model. */
+async function dispatchQuery<T>(deps: NeedsActionPassDeps, query: () => Promise<T>): Promise<T> {
+  try {
+    return await query();
+  } catch (err) {
+    deps.noteFault?.(err);
+    throw new ModelConsentWithdrawn(undefined, { cause: err });
+  }
+}
+
 /** THE PASS, for one account. A no-op (one primary-key read) for every account that has not turned it on. */
 export async function needsActionPass(db: Tx, deps: NeedsActionPassDeps): Promise<NeedsActionPassResult> {
   const { accountId, classifier, credits: gate } = deps;
   const log = deps.log ?? silentLogger;
   if (!classifier?.rewriteScreener) return EMPTY();
   if (!gate && !deps.unmetered) return EMPTY();
-  const since = await readNeedsActionSince(db, accountId);
+  const since = await actionQuery(() => readNeedsActionSince(db, accountId));
   if (since === null) return EMPTY();
   const now = deps.now?.() ?? new Date();
   const result: NeedsActionPassResult = { ...EMPTY(), ran: true };
-  await closeMoved(db, accountId, now);
-  const excluded = new Set((await readNeedsActionExclusions(db, accountId)).map((e) => e.value));
-  // Screened out only on its own switch, from its own watermark: off, its letters are not even read.
-  const screened = await readNeedsActionScreenedSince(db, accountId);
-  // Repeats whose matter no longer has a standing lift are letters again, read with the rest.
-  await releaseRepeats(db, accountId, freshSince(since, now));
-  const page = await selectCandidates(db, accountId, since, now, screened);
+  const { excluded, screened, page } = await actionQuery(async () => {
+    await closeMoved(db, accountId, now);
+    const excluded = new Set((await readNeedsActionExclusions(db, accountId)).map((e) => e.value));
+    // Screened out is read only from its own watermark.
+    const screened = await readNeedsActionScreenedSince(db, accountId);
+    await releaseRepeats(db, accountId, freshSince(since, now));
+    return { excluded, screened, page: await selectCandidates(db, accountId, since, now, screened) };
+  });
   const consent = modelConsentGate(async () => {
-    if (deps.access && !(await readManagedModelConsent(db, accountId, deps.access))) return false;
-    // Unmetered (a self-host has no access port): the account's own AI switch, read before every attempt too.
-    if (!deps.access && (await readAiSwitch(db, accountId)) !== true) return false;
-    const current = await readNeedsActionSince(db, accountId);
-    const screenedNow = await readNeedsActionScreenedSince(db, accountId);
-    return (
-      current !== null && current.getTime() === since.getTime() && stamp(screenedNow) === stamp(screened)
-    );
+    if (deps.access && !(await readManagedModelPermission(accountId, deps.access))) return false;
+    return dispatchQuery(deps, async () => {
+      if ((await readAiSwitch(db, accountId)) !== true) return false;
+      const current = await readNeedsActionSince(db, accountId);
+      const screenedNow = await readNeedsActionScreenedSince(db, accountId);
+      return (
+        current !== null && current.getTime() === since.getTime() && stamp(screenedNow) === stamp(screened)
+      );
+    });
   });
   const ask = classifier.rewriteScreener.bind(classifier);
   const batch = deps.batch ?? NEEDS_ACTION_BATCH;
@@ -222,18 +244,18 @@ export async function needsActionPass(db: Tx, deps: NeedsActionPassDeps): Promis
       if (signed === "later") continue;
       if (signed === "pass") skip = needsActionGate({ ...facts, authVerdict: "pass" }, excluded);
     }
-    const letter = skip === null ? await letterOf(db, accountId, c) : null;
+    const letter = skip === null ? await actionQuery(() => letterOf(db, accountId, c)) : null;
     if (letter === null || !needsActionFits(letter)) {
       // Gated out for free, or a question too large to ask: judged once, never claimed or charged.
-      await recordNeedsActionSkip(db, accountId, c.messageId, domain);
+      await actionQuery(() => recordNeedsActionSkip(db, accountId, c.messageId, domain));
       result.skipped++;
       continue;
     }
     // ONE LIFT PER MATTER: a repeat of an unread lift that still stands is not asked about, not lifted, not
     // charged, and is given back once no unread lift of its matter stands.
     const matter = needsActionMatter(c.fromAddress, c.subject);
-    if (await repeatsStandingLift(db, accountId, { messageId: c.messageId, matter })) {
-      await recordNeedsActionSkip(db, accountId, c.messageId, domain, matter);
+    if (await actionQuery(() => repeatsStandingLift(db, accountId, { messageId: c.messageId, matter }))) {
+      await actionQuery(() => recordNeedsActionSkip(db, accountId, c.messageId, domain, matter));
       result.skipped++;
       continue;
     }
@@ -242,12 +264,13 @@ export async function needsActionPass(db: Tx, deps: NeedsActionPassDeps): Promis
       break;
     }
     // The run's list was read at its start: a sender excluded since is not claimed or charged.
-    if (await excludedNow(db, accountId, c.fromAddress)) {
-      await recordNeedsActionSkip(db, accountId, c.messageId, domain);
+    if (await actionQuery(() => excludedNow(db, accountId, c.fromAddress))) {
+      await actionQuery(() => recordNeedsActionSkip(db, accountId, c.messageId, domain));
       result.skipped++;
       continue;
     }
-    if (!(await claimNeedsActionLetter(db, accountId, c.messageId, domain, matter))) continue;
+    if (!(await actionQuery(() => claimNeedsActionLetter(db, accountId, c.messageId, domain, matter))))
+      continue;
     const stop = await askOne(db, deps, { c, letter, ask, consent, result, log, since, screened });
     if (stop) {
       result.stopped = stop;
@@ -329,11 +352,13 @@ async function signatureOf(
     if (!Array.isArray(parsed)) return "no";
     prepared = parsed as PreparedSignature[];
   } catch {
+    // Malformed stored signature.
     return "no";
   }
-  const r = await deps.signatures
-    .verifyPrepared(prepared, lookups)
-    .catch(() => ({ verdict: "unavailable" as const, reason: "fault" as const }));
+  const r = await deps.signatures.verifyPrepared(prepared, lookups).catch(() => {
+    // A failed signature verification.
+    return { verdict: "unavailable" as const, reason: "fault" as const };
+  });
   log.info("needs_action_dkim", { reason: r.reason });
   if (r.verdict === "pass") return "pass";
   return r.reason === "key_budget" ? "later" : "no";
@@ -389,7 +414,7 @@ async function askOne(
   if (gate) {
     charge = await gate.spend(accountId, "classify_ingest", attemptKey, meta);
     if (charge.verdict !== "ok" && charge.verdict !== "duplicate") {
-      await unclaimNeedsActionLetter(db, accountId, c.messageId);
+      await actionQuery(() => unclaimNeedsActionLetter(db, accountId, c.messageId));
       return refusalOf(charge);
     }
   }
@@ -399,52 +424,58 @@ async function askOne(
     const onUsage = deps.usageHook
       ? { onUsage: deps.usageHook((r) => usage.push(usageLineOf(r, accountId, "classify_ingest"))) }
       : {};
-    const answer = await askNeedsAction(o.ask, o.letter, {
-      ...onUsage,
-      // Before EVERY dispatch, a transport retry included: the consent and the switch, then the
-      // Excluded list as it stands at that moment.
-      beforeDispatch: async () => {
-        await o.consent.beforeDispatch();
-        if (await excludedNow(db, accountId, c.fromAddress)) throw new NeedsActionSenderExcluded();
-      },
-    });
+    let answer: Awaited<ReturnType<typeof askNeedsAction>>;
+    try {
+      answer = await askNeedsAction(o.ask, o.letter, {
+        ...onUsage,
+        // Recheck consent and Excluded before every dispatch, including a transport retry.
+        beforeDispatch: async () => {
+          await o.consent.beforeDispatch();
+          if (await dispatchQuery(deps, () => excludedNow(db, accountId, c.fromAddress))) {
+            throw new NeedsActionSenderExcluded();
+          }
+        },
+      });
+    } catch (err) {
+      if (err instanceof NeedsActionSenderExcluded) {
+        await actionQuery(() =>
+          recordNeedsActionSkip(db, accountId, c.messageId, needsActionSenderKey(c.fromAddress)),
+        );
+        result.skipped++;
+        return undefined;
+      }
+      if (err instanceof ModelConsentWithdrawn) return "consent";
+      if (err instanceof ModelDeclinedError || err instanceof ScreenerInputBudgetError) {
+        await actionQuery(() =>
+          recordNeedsActionSkip(db, accountId, c.messageId, needsActionSenderKey(c.fromAddress)),
+        );
+        if (err instanceof ModelDeclinedError) result.asked++;
+        else result.skipped++;
+        return undefined;
+      }
+      // A provider fault leaves the claim pending for retry.
+      log.warn("needs_action_model_failed", { accountId, messageId: c.messageId, err });
+      return "model_unavailable";
+    }
     result.asked++;
-    answered = await recordNeedsActionAnswer(db, {
-      accountId,
-      messageId: c.messageId,
-      yes: answer.needsAction,
-      reason: answer.reason,
-      deadline: answer.deadline,
-      place: c.folder,
-      watermark: {
-        since: o.since,
-        screenedSince: c.folder === SCREENED_OUT ? o.screened : null,
-        sender: c.fromAddress,
-      },
-    });
-    if (!answered) await unclaimNeedsActionLetter(db, accountId, c.messageId);
+    answered = await actionQuery(() =>
+      recordNeedsActionAnswer(db, {
+        accountId,
+        messageId: c.messageId,
+        yes: answer.needsAction,
+        reason: answer.reason,
+        deadline: answer.deadline,
+        place: c.folder,
+        watermark: {
+          since: o.since,
+          screenedSince: c.folder === SCREENED_OUT ? o.screened : null,
+          sender: c.fromAddress,
+        },
+      }),
+    );
+    if (!answered) await actionQuery(() => unclaimNeedsActionLetter(db, accountId, c.messageId));
     if (answered && answer.needsAction) result.lifted++;
     return undefined;
-  } catch (err) {
-    // First: a withdrawal for this one letter, before the account-wide one it extends.
-    if (err instanceof NeedsActionSenderExcluded) {
-      // Excluded while it waited: judged, not asked, the charge given back.
-      await recordNeedsActionSkip(db, accountId, c.messageId, needsActionSenderKey(c.fromAddress));
-      result.skipped++;
-      return undefined;
-    }
-    if (err instanceof ModelConsentWithdrawn) return "consent";
-    if (err instanceof ModelDeclinedError || err instanceof ScreenerInputBudgetError) {
-      // The model would not answer this letter, or the question would not fit: judged, not lifted, not charged.
-      await recordNeedsActionSkip(db, accountId, c.messageId, needsActionSenderKey(c.fromAddress));
-      if (err instanceof ModelDeclinedError) result.asked++;
-      else result.skipped++;
-      return undefined;
-    }
-    // A provider fault: the claim stays `pending` and the next run asks again, charged again only then.
-    deps.noteFault?.(err);
-    log.warn("needs_action_model_failed", { accountId, messageId: c.messageId, err });
-    return "model_unavailable";
   } finally {
     // ONE RELEASE per spend, on every exit, and after the store: a claim left held answers `inflight`
     // until it expires. Every exit but a stored answer reverses a charge this attempt made.
@@ -483,7 +514,10 @@ async function releaseCharge(
           meta: r.meta,
           ...lines,
         },
-        (f) => r.log.warn("needs_action_refund", { accountId, messageId: r.meta.messageId, fact: f.fact }),
+        (f) => {
+          if (f.fact !== "no_store") deps.noteFault?.(f.err);
+          r.log.warn("needs_action_refund", { accountId, messageId: r.meta.messageId, fact: f.fact });
+        },
       );
     } else {
       await gate.release(accountId, {
