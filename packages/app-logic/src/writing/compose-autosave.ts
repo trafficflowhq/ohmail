@@ -179,6 +179,22 @@ export function worthCreating(f: ComposeFields): boolean {
   );
 }
 
+/**
+ * WORDS SOMEBODY WROTE, as against a letter a door only addressed: what a create keeps, a file, the
+ * other version's words, or a recipient typed by hand that does not parse. A recipient a contact's
+ * Write or a mail link put in is not a letter ({@link worthCreating}), and nothing of it is lost when
+ * another letter takes the composer.
+ */
+export function somethingWritten(f: ComposeFields): boolean {
+  if (worthCreating(f) || (f.attachments?.length ?? 0) > 0) return true;
+  const versions = f.draftVersions;
+  if (versions && (versions.yours.text.trim() !== "" || versions.draft.text.trim() !== "")) return true;
+  return (
+    f.recipientsTyped === true &&
+    [f.to, f.cc ?? "", f.bcc ?? ""].some((line) => parseRecipients(line).invalid.length > 0)
+  );
+}
+
 export { holdsSig, sigOf } from "./compose.js";
 
 /** The fields a save writes, as the row holds them: a queued save has landed when the row reads the same. */
@@ -537,6 +553,12 @@ export interface ComposeAutosave {
    * send's (its row unchanged since, or the words its press carried, unchanged since).
    */
   holdsOnScreen: () => boolean;
+  /**
+   * THE LETTER OFF SCREEN GIVES WAY WITHOUT LOSS: `true` once a save holds its words (kept as a draft
+   * of their own when its row could not take them) or nothing in it was written; `false` while only
+   * this browser holds them (no mailbox, a refused create, files, a send waiting on it).
+   */
+  putAside: () => Promise<boolean>;
   /** The mount's adoption of the row the last session held has answered (or there was none). */
   adoptionAnswered: () => boolean;
   /**
@@ -1753,6 +1775,19 @@ export function useComposeAutosave(opts: {
   const keptNow = (sig: string): boolean =>
     (saved.current === sig && readComposeRow(owner.current) !== null) ||
     [...claims.current.values()].some((c) => c.binding === epoch.current && c.sig === sig);
+  const putAside = async (): Promise<boolean> => {
+    const f = fieldsRef.current;
+    if (!somethingWritten(f)) return true;
+    // Files live in this browser only: no row takes them, so the letter stays where it can be seen.
+    if ((f.attachments?.length ?? 0) > 0) return false;
+    const sig = signatureOf(f);
+    const pending = inFlightP.current;
+    if (pending) await pending;
+    if (fieldsRef.current !== f) return false;
+    if (keptNow(sig) || holdsOnScreen()) return true;
+    const wrote = await writeNowRef.current(true, false, f);
+    return wrote.kind === "saved" || wrote.kind === "forked" || keptNow(sig);
+  };
   /**
    * A LETTER SENT ELSEWHERE, OFF SCREEN: the composer ends holding nothing, so Compose opens a blank
    * letter. Nothing typed since (`at`, what the row held) is simply let go; words typed since, or not
@@ -2297,6 +2332,7 @@ export function useComposeAutosave(opts: {
     baseNow,
     keptAsNew,
     holdsOnScreen,
+    putAside,
     adoptionAnswered,
     rowHoldsOnScreen,
     endWaiting,

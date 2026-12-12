@@ -21,6 +21,12 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.18] — 2026-12-12
+
+### Write always opens a new message
+
+Write opens a new message from every place again. A message you had started and left is kept in Drafts instead of blocking the new one, and a message that cannot be saved yet opens on screen so you can finish it or put it aside.
+
 ## [2.1.17] — 2026-12-12
 
 ### Open a draft in a new window from More
@@ -23367,7 +23373,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.17...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.18...HEAD
+[2.1.18]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.18
 [2.1.17]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.17
 [2.1.16]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.16
 [2.1.15]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.15
