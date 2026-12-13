@@ -32,6 +32,13 @@ export function calendarFileSeed(event: IcsEventPreview): CalendarDraftSeed {
     return true;
   });
   const allDay = event.start.allDay;
+  const zone = event.start.tzid ?? (event.start.utc ? "UTC" : undefined);
+  const end = event.end;
+  // A trip can arrive in another zone. The editor uses one clock for both ends.
+  const endInstant =
+    !allDay && zone && end && !end.allDay && end.tzid !== event.start.tzid && end.epochMs !== null
+      ? end.epochMs
+      : undefined;
   return {
     title: event.summary ?? "",
     guests: uniqueGuests,
@@ -41,7 +48,8 @@ export function calendarFileSeed(event: IcsEventPreview): CalendarDraftSeed {
       from: allDay ? "09:00" : clockOfIcs(event.start),
       to: allDay ? "10:00" : event.end ? clockOfIcs(event.end) : "10:00",
       allDay,
-      ...(event.start.tzid ? { zone: event.start.tzid } : event.start.utc ? { zone: "UTC" } : {}),
+      ...(zone && { zone }),
+      ...(endInstant !== undefined && { endInstant }),
       place: event.location,
       notes: event.description ?? null,
       repeat: event.rule ?? null,

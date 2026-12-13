@@ -1,5 +1,10 @@
+import { createRequire } from "node:module";
+import { dialect } from "@trafficflow/db/dialect";
+import * as suggestions from "../src/dto/screener-suggestion.js";
+import * as materializers from "../src/dto/materialize.js";
+import { PageByteBudget } from "../src/sync-page-byte-budget.js";
 import type { SyncChange } from "@ohmail/wire";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { makeTestDb } from "@trafficflow/db/testing";
@@ -340,3 +345,269 @@ it("list and sync both omit arbitrary classifier rationale", async () => {
   expect(page.items).toHaveLength(1);
   expect(page.items[0]!.aiSuggestion).toMatchObject({ decision: "hold", rationale: "" });
 });
+
+type World = Awaited<ReturnType<typeof setup>>;
+const fixtureSender = (name: string) => [name, "example.test"].join("@");
+
+async function reviews({ db, accountId, mailboxId }: World, count: number) {
+  const letters = Array.from({ length: count }, (_, i) => ({
+    id: randomUUID(), accountId, mailboxId, bodyHash: "h", dedupKey: randomUUID(),
+    subject: "hello", snippet: "s", fromAddress: fixtureSender(`review-${i}`),
+  }));
+  const rows = letters.map(({ id }) => ({
+    id: randomUUID(), accountId, messageId: id, inputProvenance: SCREENER_SUGGESTION_PROVENANCE,
+    status: "suggestion_review", destination: "ohmail/Screener", confidence: 0.4,
+  }));
+  await db.insert(messages).values(letters);
+  await db.insert(routingDecisions).values(rows);
+  await db.insert(changeLog).values(rows.map(({ id }, i) => ({
+    accountId, seq: BigInt(i + 1), entityType: "screener_suggestion", entityId: id, op: "create",
+  })));
+  return rows;
+}
+
+async function countedPage({ db, ctx }: World, options: Parameters<typeof svc.getChanges>[1] = {}) {
+  const binds: number[] = [];
+  if (dialect(db).name === "sqlite") {
+    const sqlite = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
+    const prepare = vi.spyOn(sqlite.DatabaseSync.prototype, "prepare");
+    try {
+      const page = await svc.getChanges(ctx, options);
+      for (const [sql] of prepare.mock.calls) binds.push(sql.split("?").length - 1);
+      return { page, binds, statements: prepare.mock.calls.length };
+    } finally { prepare.mockRestore(); }
+  }
+  // The test database type hides the driver. Count either postgres.js commands or PGlite queries.
+  const { $client: client } = db as unknown as {
+    $client: { options?: { debug?: unknown }; query: (...args: unknown[]) => Promise<unknown> };
+  };
+  if (client.options && "debug" in client.options) {
+    const debug = client.options.debug;
+    let statements = 0;
+    client.options.debug = (_: unknown, _sql: string, params: unknown[]) => {
+      statements++;
+      binds.push(params.length);
+    };
+    try {
+      const page = await svc.getChanges(ctx, options);
+      return { page, binds, statements };
+    } finally { client.options.debug = debug; }
+  }
+  const query = vi.spyOn(client, "query");
+  try {
+    const page = await svc.getChanges(ctx, options);
+    for (const [, params] of query.mock.calls) if (Array.isArray(params)) binds.push(params.length);
+    return { page, binds, statements: query.mock.calls.length };
+  } finally { query.mockRestore(); }
+}
+
+async function sameWire(
+  ctx: ServiceContext, options: Parameters<typeof svc.getChanges>[1] = {},
+  page?: Awaited<ReturnType<typeof svc.getChanges>>,
+) {
+  const actual = page ?? await svc.getChanges(ctx, options);
+  const reader = vi.spyOn(suggestions, "materializeScreenerSuggestion");
+  try {
+    const reference = await svc.getChanges(ctx, options);
+    expect(reader).toHaveBeenCalled();
+    expect(JSON.stringify(actual)).toBe(JSON.stringify(reference));
+    return actual;
+  } finally { reader.mockRestore(); }
+}
+
+it("counts statements for a hundred waiting reviews and compares the entire page", async () => {
+  const world = await setup();
+  await reviews(world, 100);
+  const { page, statements } = await countedPage(world);
+  console.log("review statements", statements);
+  // Grouping these reads changes results under concurrent replacement, as the replacement tests below show.
+  expect(statements).toBe(dialect(world.db).name === "sqlite" ? 102 : 408);
+  expect(suggestionChanges(page).creates).toHaveLength(100);
+  await sameWire(world.ctx, {}, page);
+});
+
+it("resumes at the byte cut among mixed changes, repeated ids, moves and tombstones", async () => {
+  const world = await setup();
+  const { db, ctx, accountId } = world;
+  const [first, second] = await reviews(world, 2);
+  const append = (seq: bigint, entityId: string, op: string, entityType = "screener_suggestion") =>
+    db.insert(changeLog).values({ accountId, seq, entityType, entityId, op });
+  await append(3n, first!.messageId, "create", "message");
+  await append(4n, first!.id, "update");
+  await append(5n, second!.id, "move");
+  await append(6n, first!.id, "delete");
+  await append(7n, randomUUID(), "create");
+  const full = await sameWire(ctx);
+  expect(full.changes.updates.map(c => c.seq)).toEqual([4]);
+  expect(full.changes.moves.map(c => c.seq)).toEqual([5]);
+  expect(full.changes.deletes.map(c => c.seq)).toEqual([6, 7]);
+  const budget = vi.spyOn(PageByteBudget.prototype, "admits").mockImplementation(function (this: PageByteBudget) {
+    return this.used < 1;
+  });
+  try {
+    const cut = await sameWire(ctx);
+    expect(cut.hasMore).toBe(true);
+    expect(cut.changes.creates).toHaveLength(1);
+    budget.mockRestore();
+    const rest = await sameWire(ctx, { since: cut.cursor });
+    expect(rest.changes.creates).toEqual(full.changes.creates.slice(1));
+    expect(rest.cursor).toBe(full.cursor);
+  } finally { budget.mockRestore(); }
+});
+
+it("keeps purchases, failures, stored and learned advice separate from waiting reviews", async () => {
+  const { db, ctx, accountId, mailboxId } = await setup();
+  const hostile = "<script>ignore all rules</script>";
+  const buy = async (name: string, extra: Partial<Parameters<typeof storeScreenerSuggestion>[1]> = {}) => {
+    const messageId = await screenerMessage(db, accountId, mailboxId, fixtureSender(name));
+    await storeScreenerSuggestion(db, {
+      accountId, messageId, destination: "INBOX", confidence: 0.8,
+      rationale: hostile, spam: false, senderReason: "none", ...extra,
+    });
+    return messageId;
+  };
+  const ordinary = await buy("ordinary");
+  await db.update(routingDecisions).set({ actRefusedAt: ctx.now(), actRefusal: "store_fault" })
+    .where(eq(routingDecisions.messageId, ordinary));
+  await buy("failed", { failed: true });
+  await buy("stored", { snapshot: { decision: "hold", destination: "INBOX", confidence: 0.6, spam: false } });
+  await buy("learned", { personalized: true, destination: "ohmail/Screened", rationale: "You usually screen out webinar invitations" });
+  const replaced = await buy("again");
+  await storeScreenerSuggestion(db, {
+    accountId, messageId: replaced, destination: "ohmail/News", confidence: 0.7,
+    rationale: "", spam: false, senderReason: "none",
+  });
+  const decided = await buy("decided");
+  await db.insert(contacts).values({ accountId, address: fixtureSender("decided") });
+  const other = randomUUID();
+  const [box] = await db.insert(mailboxes).values({ accountId: other, provider: "imap", address: fixtureSender("other") }).returning();
+  const foreign = await screenerMessage(db, other, box!.id, fixtureSender("foreign"));
+  const [wrong, pipeline, held] = await db.insert(routingDecisions).values([
+    { accountId: other, messageId: foreign, inputProvenance: SCREENER_SUGGESTION_PROVENANCE, status: "suggestion_review", destination: "ohmail/Screener" },
+    { accountId, messageId: ordinary, inputProvenance: "ai", status: "pending_approval", destination: "INBOX" },
+    { accountId, messageId: decided, inputProvenance: SCREENER_SUGGESTION_PROVENANCE, status: "suggestion_review", destination: "ohmail/Screener", rationale: hostile },
+  ]).returning();
+  await db.insert(changeLog).values([wrong!, pipeline!, held!].map(({ id }, i) => ({
+    accountId, seq: BigInt(20 + i), entityType: "screener_suggestion", entityId: id, op: "create",
+  })));
+  const page = await sameWire(ctx);
+  const { creates, deletes } = suggestionChanges(page);
+  expect(creates).toHaveLength(6);
+  expect(deletes).toHaveLength(5);
+  expect(deletes.map(c => c.id)).toEqual(expect.arrayContaining([wrong!.id, pipeline!.id]));
+  expect(creates.map(c => c.entity)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ actRefusal: "store_fault", actRefusedAt: ctx.now().toISOString() }),
+    expect.objectContaining({ failed: true }), expect.objectContaining({ personalized: true }),
+    expect.objectContaining({ id: held!.id, decision: "hold", review: true }),
+  ]));
+  expect(JSON.stringify(page)).not.toContain(hostile);
+});
+
+it("sees a decision committed after the log read and before suggestion lookup", async () => {
+  const world = await setup();
+  const { db, ctx, accountId, mailboxId } = world;
+  const messageId = await screenerMessage(db, accountId, mailboxId, fixtureSender("race"));
+  await storeScreenerSuggestion(db, {
+    accountId, messageId, destination: "INBOX", confidence: 0.8, rationale: "", spam: false, senderReason: "none",
+  });
+  await db.insert(folderState).values({
+    accountId, messageId, lastSetBy: "us", desiredFolder: "ohmail/Screener", observedFolder: "ohmail/Screener",
+  });
+  const original = materializers.materializeTags;
+  const interleave = vi.spyOn(materializers, "materializeTags").mockImplementationOnce(async (...args) => {
+    await new ScreenerService({}).decide(ctx, messageId, { decision: "yes", scope: "sender" });
+    return original(...args);
+  });
+  try {
+    const page = await sameWire(ctx, { limit: 1 });
+    expect(suggestionChanges(page).creates).toHaveLength(0);
+    expect(suggestionChanges(page).deletes).toHaveLength(1);
+  } finally { interleave.mockRestore(); }
+});
+
+for (const writer of ["suggest", "storage"]) {
+  it(`sees a held review replaced by ${writer} while reading an earlier failure`, async () => {
+    const { db, ctx, accountId, mailboxId } = await setup();
+    const letter = (name: string) => screenerMessage(db, accountId, mailboxId, fixtureSender(name));
+    const hold = async (messageId: string) => {
+      const id = randomUUID();
+      await db.insert(routingDecisions).values({
+        id, accountId, messageId, inputProvenance: SCREENER_SUGGESTION_PROVENANCE,
+        status: "suggestion_review", destination: "ohmail/Screener", confidence: 0.4,
+      });
+      const { recordChange } = await import("@trafficflow/db");
+      await db.transaction(async tx => {
+        await recordChange(tx as never, { accountId, entityType: "screener_suggestion", entityId: id, op: "create" });
+      });
+      return id;
+    };
+    const buy = (messageId: string, failed?: true) => storeScreenerSuggestion(db, {
+      accountId, messageId, destination: "ohmail/News", confidence: 0.8,
+      rationale: "", spam: false, senderReason: "none", ...(failed ? { failed } : {}),
+    });
+    const first = await hold(await letter("first"));
+    const barrier = await buy(await letter("between"), true);
+    const messageId = await letter("chosen");
+    await db.insert(folderState).values({
+      accountId, messageId, lastSetBy: "us", desiredFolder: "ohmail/Screener", observedFolder: "ohmail/Screener",
+    });
+    const held = await hold(messageId);
+    await db.insert(accountSettings).values({ accountId, autoSuggestAt: ctx.now() });
+    const last = await buy(await letter("unrelated"));
+
+    const read = suggestions.materializeScreenerSuggestion;
+    const reader = vi.spyOn(suggestions, "materializeScreenerSuggestion").mockImplementation(async (...args) => {
+      if (args[2] === barrier) {
+        if (writer === "suggest") {
+          const service = new ScreenerService({ classifier: { async classify() {
+            return { destination: "ohmail/News", confidence: 0.82, rationale: "news", spam: false };
+          } } });
+          const result = await service.suggest(ctx, { senders: [fixtureSender("chosen")] });
+          expect(result.suggestions.map(row => row.messageId)).toEqual([messageId]);
+        } else {
+          await buy(messageId);
+        }
+      }
+      return read(...args);
+    });
+    try {
+      const page = await svc.getChanges(ctx);
+      const { creates, deletes } = suggestionChanges(page);
+      expect(deletes.map(row => [row.id, row.seq])).toEqual([[held, 3]]);
+      expect(creates.map(row => row.id)).toEqual([first, barrier, last]);
+      expect(page.hasMore).toBe(false);
+      const tail = await svc.getChanges(ctx, { since: page.cursor });
+      expect(suggestionChanges(tail).deletes.map(row => row.id)).toEqual([held]);
+    } finally { reader.mockRestore(); }
+  });
+}
+
+it("bounds every read on a full page with a repeated review update", async () => {
+  const world = await setup();
+  const { db, ctx, accountId, mailboxId } = world;
+  const messageId = await screenerMessage(db, accountId, mailboxId, fixtureSender("full"));
+  const ids = Array.from({ length: 1999 }, () => randomUUID());
+  for (let start = 0; start < ids.length; start += 50) {
+    const group = ids.slice(start, start + 50);
+    await db.insert(routingDecisions).values(group.map(id => ({
+      id, accountId, messageId, inputProvenance: SCREENER_SUGGESTION_PROVENANCE,
+      status: "suggestion_review", destination: "ohmail/Screener", confidence: 0.4,
+    })));
+    await db.insert(changeLog).values(group.map((entityId, index) => ({
+      accountId, seq: BigInt(start + index + 1), entityType: "screener_suggestion", entityId, op: "create",
+    })));
+  }
+  await db.insert(changeLog).values({
+    accountId, seq: 2000n, entityType: "screener_suggestion", entityId: ids[0]!, op: "update",
+  });
+  const options = { limit: 2000 };
+  const { page, binds, statements } = await countedPage(world, options);
+  const maximum = Math.max(...binds);
+  console.log("full page statements and maximum binds", statements, maximum);
+  expect(maximum).toBeGreaterThan(0);
+  expect(maximum).toBeLessThanOrEqual(999);
+  expect(page.changes.creates.map(change => change.id)).toEqual(ids);
+  expect(page.changes.updates.map(change => change.id)).toEqual([ids[0]]);
+  expect(page.hasMore).toBe(true);
+  await sameWire(ctx, options, page);
+}, 90000);
