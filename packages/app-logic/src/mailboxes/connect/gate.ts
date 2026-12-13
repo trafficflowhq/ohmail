@@ -16,9 +16,6 @@
  * those may be called twice, and the act a step hands back would then be sent twice.
  *
  * One act at a time: while one is on its way or its factor is asked, a second try is not taken.
- *
- * The same machine as the account's panes step, to the letter and with its cases; whichever lands second replaces
- * its copy by the first's.
  */
 /**
  * What a door answers a guarded act: taken, refused with a word (`factor` asks the second factor, `sign_in` says to
