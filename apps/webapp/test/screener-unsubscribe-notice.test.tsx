@@ -224,12 +224,12 @@ afterEach(async () => {
 describe("the Screener says that a screen-out also unsubscribes", () => {
   it("screening out states the consequence", async () => {
     const text = await decideTo("screened");
-    expect(text).toBe(`Screened out ${HELD[0]!.from.address}. Unsubscribe is final if offered.`);
+    expect(text).toBe(`Screened out ${HELD[0]!.from.address}. A one-click unsubscribe is final if offered.`);
   });
 
   it("marking spam states it too — both halves of the endpoint's `no`", async () => {
     const text = await decideTo("spam");
-    expect(text).toBe("Marked spam. Any unsubscribe is final.");
+    expect(text).toBe("Marked spam. Any one-click unsubscribe is final.");
   });
 
   it.each(["ohbox", "reads", "receipts"] as const)(
@@ -251,7 +251,7 @@ describe("the Screener says that a screen-out also unsubscribes", () => {
   it("the parameter DEFAULTS to on — a caller that passes nothing still says it", async () => {
     // The failure worth preventing is the silent one: a decision that quietly leaves a mailing
     // list. Change the default in `useScreenerState`'s signature to `false` and this goes red.
-    expect(await decideTo("screened", {})).toBe(`Screened out ${HELD[0]!.from.address}. Unsubscribe is final if offered.`);
+    expect(await decideTo("screened", {})).toBe(`Screened out ${HELD[0]!.from.address}. A one-click unsubscribe is final if offered.`);
   });
 
   /**
@@ -294,7 +294,7 @@ describe("the Screener says that a screen-out also unsubscribes", () => {
       "a@x.example": "reads",
       "b@x.example": "screened",
     });
-    expect(text).toBe("2 decisions applied (1 to News · 1 screened out), with final unsubscribe requests where offered.");
+    expect(text).toBe("2 decisions applied (1 to News · 1 screened out), with final one-click unsubscribe requests where offered.");
   });
 
   it("applying a batch of SPAM verdicts states it too", async () => {
@@ -305,7 +305,7 @@ describe("the Screener says that a screen-out also unsubscribes", () => {
       "a@x.example": "spam",
       "b@x.example": "spam",
     });
-    expect(text).toBe("2 decisions applied (2 to Spam), with final unsubscribe requests where offered.");
+    expect(text).toBe("2 decisions applied (2 to Spam), with final one-click unsubscribe requests where offered.");
   });
 
   it("applying a batch of KEEPS says nothing — that batch arms nothing", async () => {
@@ -319,7 +319,7 @@ describe("the Screener says that a screen-out also unsubscribes", () => {
 
   it("`Mark all spam` states it — the highest-volume path to the mechanism", async () => {
     const text = await bulk("markAllSpam", { "a@x.example": "reads", "b@x.example": "reads" });
-    expect(text).toBe("2 senders moved to Spam, with final unsubscribe requests where offered.");
+    expect(text).toBe("2 senders moved to Spam, with final one-click unsubscribe requests where offered.");
   });
 
   it("the switch OFF silences both bulk summaries as well", async () => {
@@ -330,12 +330,12 @@ describe("the Screener says that a screen-out also unsubscribes", () => {
       .not.toContain("unsubscrib");
   });
 
-  it("German also qualifies the final request", async () => {
+  it("German says it too, and says it about one-click", async () => {
     // The parity guard proves the KEY exists in both catalogues and that the ICU arguments match.
     // It cannot prove the German branch is the sentence rather than an empty one, which is what a
     // hand-written `select` gets wrong — so the German half is rendered here.
     const text = await decideTo("screened", { locale: "de" });
-    expect(text).toBe(`${HELD[0]!.from.address} aussortiert. Abmeldung endgültig, falls angeboten.`);
+    expect(text).toBe(`${HELD[0]!.from.address} aussortiert. Ein-Klick-Abmeldung endgültig, falls angeboten.`);
   });
 });
 
