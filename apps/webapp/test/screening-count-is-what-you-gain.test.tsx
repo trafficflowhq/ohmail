@@ -218,7 +218,7 @@ async function checkSelectedSenderDecision(): Promise<void> {
   expect(screenBulk(cx, ids, "reads")).toBe(true);
   await Promise.all(reports);
   expect(sentences).toEqual([
-    "3 moved to News with 1 new rule for future mail from 1 sender.",
+    "3 moved to News, creating 1 rule for future mail from 1 sender.",
   ]);
   expect(sent).toEqual([expect.objectContaining({
     kind: "screener_decide", senderId: waiting.id, scope: "sender", dest: "reads", applyRetro: true,

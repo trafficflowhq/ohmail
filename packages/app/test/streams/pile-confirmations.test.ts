@@ -19,6 +19,13 @@ for (const locale of ["en", "de"] as const) {
       en ? "Your mail is in Earlier." : "Die Mails liegen in „Früher“.",
     );
   });
+  it(`explains when a quick Move will redirect future mail in ${locale}`, () => {
+    expect(t("screening.toastPileRerouted", { count: 1, place: "News" })).toBe(
+      en
+        ? "1 message is now in News. Future mail will go there when Undo ends."
+        : "1 Mail ist jetzt in News. Nach Ablauf der Frist landen neue Mails dort.",
+    );
+  });
   it(`keeps rule details in the move sheet and confirms just the result in ${locale}`, () => {
     const sender = "International Workshop for Ceramics";
     const place = "News";

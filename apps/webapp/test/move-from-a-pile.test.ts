@@ -195,7 +195,7 @@ describe("Move → Ohbox, from a pile the router owns", () => {
 
     // ONE sentence, and it states both halves: this mail, and the mail still to come.
     const said = toasts().join(" ");
-    expect(said).toContain("Ohbox");
+    expect(said).toContain("1 message is now in Ohbox");
     expect(said, "the sentence says nothing about future mail").toMatch(/future mail/i);
 
     /* THE FIX, once the window closes: the routing is what decides the place, so the routing is
@@ -228,7 +228,7 @@ describe("Move → Ohbox, from a pile the router owns", () => {
     const said = toasts().join(" ");
     // The shipped defect's sentence, over a write the server refused.
     expect(said, "a refused press still claims the message moved").not.toContain("Moved to Ohbox.");
-    expect(said, "a refused press does not say the rule failed").toMatch(/couldn't be made|unchanged/i);
+    expect(said, "a refused press does not say the rule failed").toBe("1 in Ohbox. Try creating the rule for Weekly Dispatch again");
   });
 
   it("moves the mail too when it really is filed elsewhere, and counts what moved", async () => {
