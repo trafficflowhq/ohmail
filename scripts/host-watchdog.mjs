@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { write } from "node:fs";
+import { request } from "node:http";
 import { pathToFileURL } from "node:url";
 
 /**
@@ -16,7 +17,7 @@ export function supervise([command, ...args], {
   let stopped = false;
   let stalled = false;
   let timer;
-  let lastAnswer = null;
+  let lastProgress = null;
 
   const forward = (signal) => {
     stopped = true;
@@ -37,13 +38,26 @@ export function supervise([command, ...args], {
   const probe = async () => {
     if (stopped) return;
     try {
-      await fetch(`http://127.0.0.1:${port}/live`, {
-        method: "HEAD",
-        signal: AbortSignal.timeout(timeoutMs),
+      await new Promise((resolve, reject) => {
+        const check = request(`http://127.0.0.1:${port}/live`, {
+          method: "HEAD",
+          headers: { Connection: "close" },
+          signal: AbortSignal.timeout(timeoutMs),
+        }, (response) => {
+          response.resume();
+          resolve();
+        });
+        // The listener can accept the first probe and stall before returning headers.
+        // Later connections alone must never refresh the deadline.
+        check.once("socket", (socket) => {
+          socket.once("connect", () => { lastProgress ??= performance.now(); });
+        });
+        check.once("error", reject);
+        check.end();
       });
-      lastAnswer = performance.now();
+      lastProgress = performance.now();
     } catch {
-      if (!stopped && lastAnswer !== null && performance.now() - lastAnswer >= stallMs) {
+      if (!stopped && lastProgress !== null && performance.now() - lastProgress >= stallMs) {
         stopped = true;
         stalled = true;
         child.kill("SIGKILL");

@@ -15,12 +15,13 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
-it.each(["stopped", "blackholed", "responding", "slow-readiness"])("supervises a %s runtime from outside the application", async (mode) => {
+it.each(["stopped", "blackholed", "silent", "responding", "slow-readiness"])("supervises a %s runtime from outside the application", async (mode) => {
   const port = await freePort();
   const app = `
     const http = require("node:http");
     let answered = false;
     const server = http.createServer((req, res) => {
+      if (${JSON.stringify(mode)} === "silent") return;
       if (answered && ${JSON.stringify(mode)} === "blackholed") return;
       if (answered && ${JSON.stringify(mode)} === "slow-readiness" && req.url === "/health") return;
       res.writeHead(503).end();
