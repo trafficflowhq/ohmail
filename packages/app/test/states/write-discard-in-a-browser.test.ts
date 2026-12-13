@@ -355,14 +355,8 @@ for (const { width, height, zoom, face, modes } of [
 }
 
 it.each([
-  [
-    "en",
-    "This is the message you left unfinished. Close it to keep the draft, then choose Write to start a new message. Discard deletes this draft.",
-  ],
-  [
-    "de",
-    "Das ist die Nachricht, die du nicht fertig geschrieben hast. Schließe sie, um den Entwurf zu behalten. Wähle dann Schreiben für eine neue Nachricht. Mit Verwerfen löschst du diesen Entwurf.",
-  ],
+  ["en", "You left this message open. Close it to start another."],
+  ["de", "Diese Nachricht war noch offen. Schließe sie für eine neue Nachricht."],
 ] as const)(
   "explains how to keep a restored draft in %s",
   async (lang, note) => {
@@ -371,7 +365,13 @@ it.each([
       await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
       await page.goto(`${ORIGIN}/?state=draft&device=phone&resumed&lang=${lang}`);
       await page.locator('html[data-ready="1"]').waitFor();
-      expect(await page.getByText(note, { exact: true }).isVisible()).toBe(true);
+      const restored = page.getByText(note, { exact: true });
+      expect(await restored.isVisible()).toBe(true);
+      expect(await restored.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      const words = lang === "de" ? de : en;
+      expect(await page.getByRole("button", { name: words.write.discard, exact: true }).isVisible()).toBe(
+        true,
+      );
     } finally {
       await page.close();
     }
