@@ -99,8 +99,12 @@ permissions:
 
 # One release at a time. Staging tags are run-scoped so an overlap could not cross-promote
 # anyway; serializing keeps `latest` from being decided by a race between two green runs.
+# A CANDIDATE run is not a release: it writes only `rc-<sha>` and moves no public tag, so it has
+# a group of its own, per commit. In one shared group a candidate in flight held a tag's run back
+# for its whole length, and GitHub keeps a single pending run per group, so a second candidate
+# could displace a waiting release.
 concurrency:
-  group: ghcr-images
+  group: ghcr-images${{ github.event.inputs.candidate && format('-candidate-{0}', github.event.inputs.candidate) || '' }}
   cancel-in-progress: false
 
 jobs:
