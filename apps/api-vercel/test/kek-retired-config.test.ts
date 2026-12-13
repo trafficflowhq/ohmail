@@ -14,7 +14,6 @@ const KEY_TWO = "b".repeat(64);
 
 const cfgWith = (ring: Record<string, string>): HostConfig => loadHostConfig({
   // Never dialed: the reading below is injected.
-  TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
   DATABASE_URL_POOLED: "postgres://ohmail_runtime@localhost:5432/x",
   ...ring,
 } as NodeJS.ProcessEnv);

@@ -1085,10 +1085,6 @@ const TABLE = {
     "That is a numeric address on a network, and no certificate authority can vouch for one — "
     + "so ohmail can only trust it through the code your computer shows. Open Settings → "
     + "Devices there and scan that instead.",
-  signInBrowserCode: "Enter the six-digit code shown in your browser",
-  signInBrowserRetry: "Check the code in your browser and try again.",
-  signInBrowserVerify: "Verify code",
-  signInDeviceCode: "Enter this code in the browser. Never share it.",
   signInDeviceCodeDone: "Got it",
   signInExpired: "This sign-in request expired. Start again.",
   signInDenied: "The sign-in request was declined.",

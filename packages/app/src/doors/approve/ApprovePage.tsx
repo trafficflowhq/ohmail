@@ -4,7 +4,7 @@
  * matters and the server's own countdown; Confirm and Not me. A stale second factor is asked over the page by the one
  * dialog, and the confirm runs once it verifies. It holds no address and no request id: every press is the door's.
  */
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Button, Page } from "@ohmail/ui/base";
 import { NONE, type None } from "../../host/contract.js";
 import { useText, type Text } from "../../text/index.js";
@@ -42,19 +42,7 @@ function AskLine({ state, t }: { state: Extract<ApproveState, { at: "ask" }>; t:
       <Fact>{whenOf(asked, t)}</Fact>
       {asked.account !== null ? <Fact>{t("signsIn", { email: asked.account })}</Fact> : null}
       <Break />
-      <Heavy>
-        {t(
-          asked.otherNetwork
-            ? asked.browserCodeAvailable
-              ? "browserCodeOffer"
-              : "sameNetworkRequired"
-            : asked.codeRequired
-              ? asked.networkUnknown
-                ? "networkUnknown"
-                : "deviceCode"
-              : "onlyYours",
-        )}
-      </Heavy>
+      <Heavy>{t("onlyYours")}</Heavy>
       <Break />
       {/* A busy server's wait stands where the time left stands: Confirm stays live meanwhile. */}
       <Fact>
@@ -77,10 +65,6 @@ function Ask({
 }): ReactNode {
   const { asked } = state;
   const waiting = state.retryIn !== null;
-  const [code, setCode] = useState("");
-  const blocked = asked.otherNetwork
-    ? !asked.browserCodeAvailable
-    : asked.codeRequired && (asked.networkUnknown || code.length !== 6);
   const phone = asked.platform === "iOS" || asked.platform === "Android";
   return (
     <>
@@ -90,24 +74,7 @@ function Ask({
         material={<AskLine state={state} t={t} />}
         acts={
           <>
-            {asked.codeRequired && !asked.otherNetwork && !asked.networkUnknown ? (
-              <input
-                aria-label={t("deviceCode")}
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={6}
-                value={code}
-                onChange={(e) => setCode(e.currentTarget.value.replace(/\D/g, ""))}
-                disabled={state.busy}
-              />
-            ) : null}
-            <Button
-              size="l"
-              onPress={() =>
-                asked.codeRequired && !asked.otherNetwork ? door.confirm(code) : door.confirm()
-              }
-              disabled={blocked || (state.busy && !waiting)}
-            >
+            <Button size="l" onPress={door.confirm} disabled={state.busy && !waiting}>
               {state.busy && !waiting ? t("working") : t("confirm")}
             </Button>
             <Button kind="two" size="l" onPress={door.deny} disabled={state.busy}>
@@ -191,26 +158,6 @@ export function ApprovePage({ door }: { door: ApproveDoor | None }): ReactNode {
       return (
         <Page back={back} refusal={[state.said ?? t(state.phone ? "expiredPhone" : "expired")]} acts={null}>
           {state.phone ? <Said text={t("phoneTitle")} /> : title}
-        </Page>
-      );
-    case "code":
-      return (
-        <Page
-          back={back}
-          material={
-            <DoorLine>
-              <Heavy>{t("browserCodeInstructions")}</Heavy>
-              <Break />
-              <Fact>{t("left", { time: clock(state.remaining) })}</Fact>
-            </DoorLine>
-          }
-          acts={
-            <Button kind="two" size="l" onPress={door.deny} disabled={state.busy}>
-              {t("deny")}
-            </Button>
-          }
-        >
-          <span aria-live="polite">{state.code}</span>
         </Page>
       );
     case "done":

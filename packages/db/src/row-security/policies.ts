@@ -222,7 +222,7 @@ export function policiesOfTable(
     add("lock_staff_door", "ALL", api, door, door, "the operators' rows, only through the named door and with no account bound");
   }
   if ((WORKER_WIDE_READ as readonly string[]).includes(table)) {
-    add("lock_worker_wide", "SELECT", [WORKER_ROLE], `${ACCOUNT_READER} IS NULL`, null, "the unbound worker schedules from every row");
+    add("lock_worker_wide", "SELECT", [WORKER_ROLE], "true", null, "the worker schedules from every row");
   }
   const roster = PASS_ROSTERS[table as PassRosterTable];
   if (roster !== undefined) {
@@ -242,7 +242,7 @@ export function policiesOfTable(
     }
   }
   if (table === "account_counters") {
-    add("lock_worker_notices_read", "SELECT", [WORKER_ROLE], `${ACCOUNT_READER} IS NULL AND key LIKE '${NOTICE_FAMILY}'`, null, "the owed security notices the drain sends");
+    add("lock_worker_notices_read", "SELECT", [WORKER_ROLE], `key LIKE '${NOTICE_FAMILY}'`, null, "the owed security notices the drain sends");
   }
   if (adminReadTables().includes(table)) {
     add("lock_admin_read", "SELECT", [STAFF_ROLE], "true", null, "the staff role reads every row of what its column grants name");

@@ -40,7 +40,7 @@ async function person(deps: ApiDeps, db: Db, clock: TestClock, email: string): P
   expect(reg.status, await reg.clone().text()).toBe(201);
   const { user } = await reg.json() as { user: { userId: string; accountId: string } };
   const { token } = await seedSessionFor(db, { ...user, now: clock.now(), lastTwofaAt: clock.now() });
-  const cookie = `__Host-tf_session=${token}; __Host-tf_csrf=${csrfTokenFor(token)}`;
+  const cookie = `tf_session=${token}; tf_csrf=${csrfTokenFor(token)}`;
   const headers = { "x-csrf-token": csrfTokenFor(token) };
   const enroll = await H(req("POST", "/auth/2fa/totp/enroll", { cookie, headers }), deps);
   const { secret } = await enroll.json() as { secret: string };
@@ -74,11 +74,11 @@ describe("a sign-in supersedes the session its jar held", () => {
     expect(jar.tf_session && jar.tf_refresh, "positive control: A's jar was minted").toBeTruthy();
     clock.advance(ACCESS_LAPSED_MS);
 
-    const b = await signIn(deps, clock, "jar-b@x.example", bSecret, `__Host-tf_session=${jar.tf_session}`);
+    const b = await signIn(deps, clock, "jar-b@x.example", bSecret, `tf_session=${jar.tf_session}`);
     expect(b.status, await b.clone().text()).toBe(200);
     expect(setCookieMap(b).tf_session, "B's own session was not minted").toBeTruthy();
 
-    const late = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${jar.tf_refresh}; __Host-tf_resume=${hashToken(jar.tf_refresh!)}` }), deps);
+    const late = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${jar.tf_refresh}` }), deps);
     expect(`${late.status} ${await codeOf(late)}`, "the jar's previous session renewed after B signed in")
       .toBe("401 refresh_revoked");
   });
@@ -90,8 +90,8 @@ describe("a sign-in supersedes the session its jar held", () => {
     const jar = setCookieMap(await signIn(deps, clock, "jar2-a@x.example", aSecret));
     const other = setCookieMap(await signIn(deps, clock, "jar2-a@x.example", aSecret));
     clock.advance(ACCESS_LAPSED_MS);
-    expect((await signIn(deps, clock, "jar2-b@x.example", bSecret, `__Host-tf_session=${jar.tf_session}`)).status).toBe(200);
-    const renew = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${other.tf_refresh}; __Host-tf_resume=${hashToken(other.tf_refresh!)}` }), deps);
+    expect((await signIn(deps, clock, "jar2-b@x.example", bSecret, `tf_session=${jar.tf_session}`)).status).toBe(200);
+    const renew = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${other.tf_refresh}` }), deps);
     expect(renew.status, "a session this jar never held was revoked").toBe(204);
   });
 
@@ -103,11 +103,11 @@ describe("a sign-in supersedes the session its jar held", () => {
     const a = await signIn(deps, clock, "jar3-a@x.example", aSecret);
     const aTokens = (await a.json() as { tokens: { accessToken: string; refreshToken: string } }).tokens;
     clock.advance(ACCESS_LAPSED_MS);
-    const b = await signIn(deps, clock, "jar3-b@x.example", bSecret, `__Host-tf_session=${aTokens.accessToken}`);
+    const b = await signIn(deps, clock, "jar3-b@x.example", bSecret, `tf_session=${aTokens.accessToken}`);
     expect(b.status).toBe(200);
     expect(b.headers.getSetCookie(), "a bearer-only host set a cookie").toEqual([]);
     // …nor a resume marker naming A's family, beside A's own sign-in there.
-    expect((await signIn(deps, clock, "jar3-a@x.example", aSecret, `__Host-tf_resume=${hashToken(aTokens.refreshToken)}`)).status).toBe(200);
+    expect((await signIn(deps, clock, "jar3-a@x.example", aSecret, `tf_resume=${hashToken(aTokens.refreshToken)}`)).status).toBe(200);
     const renew = await H(req("POST", "/auth/refresh", { body: JSON.stringify({ refreshToken: aTokens.refreshToken }) }), deps);
     expect(renew.status, "a cookie on a bearer-only host revoked a session").toBe(200);
   });
@@ -121,7 +121,7 @@ describe("a sign-in supersedes the session its jar held", () => {
  */
 describe("a sign-in retires the family its jar's resume marker names", () => {
   const renew = (deps: ApiDeps, refresh: string): Promise<Response> =>
-    H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${refresh}; __Host-tf_resume=${hashToken(refresh!)}`, body: "{}" }), deps);
+    H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${refresh}`, body: "{}" }), deps);
   const cleared = (res: Response): string[] =>
     res.headers.getSetCookie().filter((c) => /Max-Age=0/.test(c)).map((c) => c.split("=")[0]!).sort();
   const userOf = async (res: Response): Promise<string> =>
@@ -144,14 +144,13 @@ describe("a sign-in retires the family its jar's resume marker names", () => {
         if (shape === "renewed once") jar = renewed;
       }
       clock.advance(ACCESS_LAPSED_MS);
-      const again = await signIn(deps, clock, "mark@x.example", secret, `__Host-tf_resume=${jar.tf_resume}`);
+      const again = await signIn(deps, clock, "mark@x.example", secret, `tf_resume=${jar.tf_resume}`);
       expect(again.status, await again.clone().text()).toBe(200);
       for (const refresh of family) {
         const late = await renew(deps, refresh);
         expect(`${late.status} ${await codeOf(late)}`, "the browser's earlier family still renews").toBe("401 refresh_revoked");
         expect(((await late.json()) as { error: { details?: unknown } }).error.details).toBeUndefined();
-        expect(cleared(late)).toEqual(["__Host-tf_csrf", "__Host-tf_family", "__Host-tf_owner", "__Host-tf_resume", "__Host-tf_session",
-        "tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session"]);
+        expect(cleared(late)).toEqual(["tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session"]);
       }
       expect(await trail(db, await userOf(first), "refresh_reuse_revoked"), "a retired family was swept").toEqual([]);
       expect((await renew(deps, setCookieMap(again).tf_refresh!)).status, "the new sign-in does not renew").toBe(204);
@@ -168,12 +167,12 @@ describe("a sign-in retires the family its jar's resume marker names", () => {
       .from(refreshTokens).where(eq(refreshTokens.tokenHash, hashToken(jar.tf_refresh!)));
     clock.advance(ACCESS_LAPSED_MS);
     // Both carriers name the one family: retired once, written once.
-    const again = setCookieMap(await signIn(deps, clock, "row-a@x.example", aSecret, `__Host-tf_session=${jar.tf_session}; __Host-tf_resume=${jar.tf_resume}`));
+    const again = setCookieMap(await signIn(deps, clock, "row-a@x.example", aSecret, `tf_session=${jar.tf_session}; tf_resume=${jar.tf_resume}`));
     expect(await trail(db, await userOf(first), "logout"))
       .toEqual([`family=${named!.familyId} session=${named!.sessionId} by=supersede`]);
     // B over A's lapsed access cookie ends A's family and writes on neither trail.
     clock.advance(ACCESS_LAPSED_MS);
-    const b = await signIn(deps, clock, "row-b@x.example", bSecret, `__Host-tf_session=${again.tf_session}`);
+    const b = await signIn(deps, clock, "row-b@x.example", bSecret, `tf_session=${again.tf_session}`);
     expect((await renew(deps, again.tf_refresh!)).status, "positive control: B's sign-in ended A's family").toBe(401);
     expect(await trail(db, await userOf(first), "logout")).toHaveLength(1);
     expect(await trail(db, await userOf(b), "logout")).toEqual([]);
@@ -190,8 +189,8 @@ describe("a sign-in retires the family its jar's resume marker names", () => {
     expect(new Set(jars.map((j) => j.tf_resume)).size).toBe(3);
     expect(two.tf_resume).toMatch(/^[A-Za-z0-9_-]{43}$/);
     for (const res of [one, renewed]) {
-      const line = res.headers.getSetCookie().find((c) => c.startsWith("__Host-tf_resume="))!;
-      expect(line.replace(/^__Host-tf_resume=[^;]*/, "tf_resume=")).toBe(
+      const line = res.headers.getSetCookie().find((c) => c.startsWith("tf_resume="))!;
+      expect(line.replace(/^tf_resume=[^;]*/, "tf_resume=")).toBe(
         `tf_resume=; HttpOnly; SameSite=Lax; Secure; Path=/; Max-Age=${Math.floor(deps.authConfig.refreshTtlMs / 1000)}`);
     }
   });
@@ -202,7 +201,7 @@ describe("a sign-in retires the family its jar's resume marker names", () => {
     const here = setCookieMap(await signIn(deps, clock, "two@x.example", secret));
     const there = setCookieMap(await signIn(deps, clock, "two@x.example", secret));
     clock.advance(ACCESS_LAPSED_MS);
-    expect((await signIn(deps, clock, "two@x.example", secret, `__Host-tf_resume=${here.tf_resume}`)).status).toBe(200);
+    expect((await signIn(deps, clock, "two@x.example", secret, `tf_resume=${here.tf_resume}`)).status).toBe(200);
     expect((await renew(deps, there.tf_refresh!)).status, "a family this jar never held was retired").toBe(204);
   });
 
@@ -212,7 +211,7 @@ describe("a sign-in retires the family its jar's resume marker names", () => {
     const bSecret = await person(deps, db, clock, "other-b@x.example");
     const a = setCookieMap(await signIn(deps, clock, "other-a@x.example", aSecret));
     clock.advance(ACCESS_LAPSED_MS);
-    expect((await signIn(deps, clock, "other-b@x.example", bSecret, `__Host-tf_resume=${a.tf_resume}`)).status).toBe(200);
+    expect((await signIn(deps, clock, "other-b@x.example", bSecret, `tf_resume=${a.tf_resume}`)).status).toBe(200);
     expect((await renew(deps, a.tf_refresh!)).status, "a marker retired another person's family").toBe(204);
   });
 
@@ -233,7 +232,7 @@ describe("a sign-in retires the family its jar's resume marker names", () => {
     const phone = ((await redeemed.json()) as Pair).tokens;
     clock.advance(ACCESS_LAPSED_MS);
     for (const named of [desktop, phone]) {
-      expect((await signIn(deps, clock, "dev@x.example", secret, `__Host-tf_resume=${hashToken(named.refreshToken)}`)).status).toBe(200);
+      expect((await signIn(deps, clock, "dev@x.example", secret, `tf_resume=${hashToken(named.refreshToken)}`)).status).toBe(200);
     }
     for (const named of [desktop, phone]) {
       const renewed = await H(req("POST", "/auth/refresh", { body: JSON.stringify({ refreshToken: named.refreshToken }) }), deps);
@@ -246,7 +245,7 @@ describe("a sign-in retires the family its jar's resume marker names", () => {
     const secret = await person(deps, db, clock, "legacy@x.example");
     const jar = setCookieMap(await signIn(deps, clock, "legacy@x.example", secret));
     clock.advance(ACCESS_LAPSED_MS);
-    expect((await signIn(deps, clock, "legacy@x.example", secret, `__Host-tf_resume=${marker}`)).status).toBe(200);
+    expect((await signIn(deps, clock, "legacy@x.example", secret, `tf_resume=${marker}`)).status).toBe(200);
     expect((await renew(deps, jar.tf_refresh!)).status).toBe(204);
   });
 });
@@ -316,10 +315,10 @@ async function seedRefresh(db: Db, s: { accountId: string; userId: string; sessi
 describe("the resume marker goes with an answer that finds nothing to rotate", () => {
   it("a jar holding tf_resume and no tf_refresh hears refresh_missing AND loses the marker", async () => {
     const { deps } = await makeDeps();
-    const res = await H(req("POST", "/auth/refresh", { cookie: "__Host-tf_resume=1", body: "{}" }), deps);
+    const res = await H(req("POST", "/auth/refresh", { cookie: "tf_resume=1", body: "{}" }), deps);
     expect(`${res.status} ${await codeOf(res)}`).toBe("401 refresh_missing");
     expect(res.headers.getSetCookie(), "the marker outlived the answer, so every visit loops through the splash")
-      .toEqual(["__Host-tf_resume=; HttpOnly; SameSite=Lax; Secure; Path=/; Max-Age=0", "tf_resume=; HttpOnly; SameSite=Lax; Secure; Path=/; Max-Age=0"]);
+      .toEqual(["tf_resume=; HttpOnly; SameSite=Lax; Secure; Path=/; Max-Age=0"]);
   });
 
   it("control: no marker, or a bearer-only host, sets no cookie at all", async () => {
@@ -327,7 +326,7 @@ describe("the resume marker goes with an answer that finds nothing to rotate", (
     const bare = await H(req("POST", "/auth/refresh", { body: "{}" }), deps);
     expect(`${bare.status} ${await codeOf(bare)}`).toBe("401 refresh_missing");
     expect(bare.headers.getSetCookie()).toEqual([]);
-    const bearer = await H(req("POST", "/auth/refresh", { cookie: "__Host-tf_resume=1", body: "{}" }), { ...deps, allowCookieAuth: false });
+    const bearer = await H(req("POST", "/auth/refresh", { cookie: "tf_resume=1", body: "{}" }), { ...deps, allowCookieAuth: false });
     expect(bearer.status).toBe(401);
     expect(bearer.headers.getSetCookie()).toEqual([]);
   });
@@ -341,7 +340,7 @@ describe("a busy refresh door says a replay is safe", () => {
     const s = await seedSession(db, { now: FIXED_NOW });
     const refresh = await seedRefresh(db, s);
     for (const r of [
-      req("POST", "/auth/refresh", { cookie: `tf_refresh=${refresh}; __Host-tf_resume=${hashToken(refresh!)}`, body: "{}" }),
+      req("POST", "/auth/refresh", { cookie: `tf_refresh=${refresh}`, body: "{}" }),
       req("POST", "/auth/refresh", { body: JSON.stringify({ refreshToken: refresh, attemptId: randomUUID() }) }),
     ]) {
       const res = await H(r, { ...deps, sessionDb: busyHandle });
@@ -401,28 +400,11 @@ describe("every server reader takes both cookie spellings, and the server still 
     expect(res.status, await res.clone().text()).toBe(204);
   });
 
-  it.each([true, false])("resolves repeated path credentials only by the current host marker, current first %s", async (first) => {
-    const { db, deps } = await makeDeps();
-    const current = await seedRefresh(db, await seedSession(db, { now: FIXED_NOW }));
-    const other = await seedRefresh(db, await seedSession(db, { now: FIXED_NOW }));
-    const values = first ? [current, other] : [other, current];
-    const rotate = (marker: string) => H(req("POST", "/auth/refresh", {
-      cookie: [...values.map(value => `tf_refresh=${value}`), marker].join("; "), body: "{}",
-    }), deps);
-    for (const marker of ["", `tf_resume=${hashToken(current)}`, `__Host-tf_resume=${hashToken(generateToken())}`]) {
-      expect((await rotate(marker)).status).toBe(401);
-    }
-    const response = await rotate(`__Host-tf_resume=${hashToken(current)}`);
-    expect(response.status).toBe(204);
-    expect(setCookieMap(response).tf_refresh).toBeTruthy();
-    expect((await rotate(`__Host-tf_resume=${hashToken(other)}`)).status).toBe(204);
-  });
-
-  it("the path credential rotates with the matching host marker", async () => {
+  it("__Host-tf_refresh rotates at the refresh door, and the answer writes the bare names", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });
     const refresh = await seedRefresh(db, s);
-    const res = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${refresh}; __Host-tf_resume=${hashToken(refresh!)}`, body: "{}" }), deps);
+    const res = await H(req("POST", "/auth/refresh", { cookie: `__Host-tf_refresh=${refresh}`, body: "{}" }), deps);
     expect(res.status, await res.clone().text()).toBe(204);
     const names = Object.keys(setCookieMap(res)).sort();
     expect(names).toEqual(["tf_csrf", "tf_family", "tf_refresh", "tf_resume", "tf_session"]);

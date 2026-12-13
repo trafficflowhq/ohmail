@@ -327,7 +327,7 @@ export function DoorChooser({
    * last poll's reason when the server is busy or unreachable. A generation stops stale
    * loops and browser launches from updating a chooser after it leaves the flow.
    */
-  const [approvalWait, setApprovalWait] = useState<ApprovalWait | null>(null);
+  const [approvalWait, setApprovalWait] = useState<{ note: "busy" | "unreachable" | null } | null>(null);
   /** False once the hosted service answered that it has no approval door: the code path shows. */
   const [approvalOffered, setApprovalOffered] = useState(true);
   /** A pending door's claim was adopted and the engine is being relaunched: "Signing in…". */
@@ -421,13 +421,13 @@ export function DoorChooser({
         return;
       }
       const ends = Date.now() + begun.expiresIn * 1000;
-      setApprovalWait({ note: null, ...(begun.deviceCode ? { deviceCode: begun.deviceCode } : {}) });
       try {
         await openApprovalPage(begun.approvalId);
       } catch {
         if (run === approvalRun.current) setProblem(DOOR_COPY.noBrowser(machineWord()));
       }
       if (run !== approvalRun.current) return;
+      setApprovalWait({ note: null });
       await awaitApproval(run, ends);
     } finally {
       if (run === approvalRun.current) holdApproval(false);
@@ -441,12 +441,6 @@ export function DoorChooser({
    */
   const awaitApproval = async (run: number, ends: number): Promise<void> => {
     let wait = 2_000;
-    let queuedCode: string | undefined;
-    const enterCode = (code: string) => {
-      if (run !== approvalRun.current || queuedCode) return;
-      queuedCode = code;
-      setApprovalWait({ note: null });
-    };
     while (run === approvalRun.current) {
       await new Promise<void>((resolve) => { setTimeout(resolve, wait); });
       if (run !== approvalRun.current) return;
@@ -455,16 +449,11 @@ export function DoorChooser({
         setProblem(DOOR_COPY.cloudApproveExpired);
         return;
       }
-      const sent = queuedCode;
-      queuedCode = undefined;
-      const step = await pollBrowserApproval(sent);
+      const step = await pollBrowserApproval();
       if (run !== approvalRun.current) return;
       if (step.kind === "pending") {
         wait = step.retryAfterMs;
-        if (queuedCode) continue;
-        if (step.browserCodeRequired) {
-          setApprovalWait(previous => ({ note: null, enterCode, incorrect: !!sent || !!previous?.incorrect }));
-        } else setApprovalWait((previous) => ({ ...previous, note: step.note }));
+        setApprovalWait({ note: step.note });
         continue;
       }
       setApprovalWait(null);
@@ -1566,13 +1555,6 @@ export { shortPin };
  * may claim and which authenticates nobody. THE FIELD STAYS: a scheme handler can be missing
  * or silent, and the page shows the code as well as the button — both paths reach one request.
  */
-type ApprovalWait = {
-  note: "busy" | "unreachable" | null;
-  deviceCode?: string;
-  enterCode?: (code: string) => void;
-  incorrect?: boolean;
-};
-
 function CloudDoor({
   busy,
   problem,
@@ -1614,7 +1596,7 @@ function CloudDoor({
   /** A browser approval is starting, waiting, or being cancelled. */
   approvalActive?: boolean;
   /** The approval's wait, or null when none is in flight. */
-  approvalWait?: ApprovalWait | null;
+  approvalWait?: { note: "busy" | "unreachable" | null } | null;
   /** False once the hosted service has no approval door: the browser path is the code path. */
   approvalOffered?: boolean;
   onApprove?: (address: string) => void;
@@ -1629,9 +1611,6 @@ function CloudDoor({
   const [password, setPassword] = useState("");
   const [totp, setTotp] = useState("");
   const [handoff, setHandoff] = useState("");
-  const [browserCode, setBrowserCode] = useState("");
-  const enterCode = approvalWait?.enterCode;
-  useEffect(() => { if (!enterCode) setBrowserCode(""); }, [enterCode]);
   /** The sign-up press could not open a browser: said with the page's address. */
   const [joinProblem, setJoinProblem] = useState<string | null>(null);
   /* The first-run door opens ON the browser path; every other door opens on the password form. */
@@ -1694,8 +1673,7 @@ function CloudDoor({
       onSubmit={(e) => {
         e.preventDefault();
         if (byApproval) {
-          if (enterCode && browserCode.length === 6) enterCode(browserCode);
-          else if (!busy && !adopting && !approvalActive) onApprove?.(address);
+          if (!busy && !adopting && !approvalActive) onApprove?.(address);
         }
         else if (viaBrowser) onSubmitCode(address, handoff);
         else onSubmit(address, password, totp);
@@ -1735,17 +1713,8 @@ function CloudDoor({
               the gate holds this screen, so the relaunch shows as the sign-in finishing. */}
           {adopting ? (
             <p className="join-hint" role="status">{DOOR_COPY.signingIn}</p>
-          ) : enterCode ? (
-            <>
-              <label className="join-label" htmlFor="cloud-browser-code">{DOOR_COPY.cloudBrowserCode}</label>
-              <input id="cloud-browser-code" className="join-input join-code" inputMode="numeric"
-                autoComplete="off" maxLength={6} value={browserCode}
-                onChange={e => setBrowserCode(e.currentTarget.value.replace(/\D/g, ""))} />
-              {approvalWait?.incorrect && <p role="alert">{DOOR_COPY.cloudBrowserRetry}</p>}
-            </>
           ) : approvalWait ? (
             <p className="join-hint" role="status">
-              {approvalWait.deviceCode && <>{DOOR_COPY.cloudApproveCode} <strong>{approvalWait.deviceCode}</strong><br /></>}
               {approvalWait.note === "busy"
                 ? DOOR_COPY.cloudApproveBusy
                 : approvalWait.note === "unreachable"
@@ -1754,18 +1723,14 @@ function CloudDoor({
             </p>
           ) : null}
           <div className="join-actions">
-            {enterCode ? (
-              <Button variant="primary" type="submit" disabled={browserCode.length !== 6}>
-                {DOOR_COPY.cloudBrowserVerify}
-              </Button>
-            ) : <Button
+            <Button
               variant="primary"
               type="button"
               onClick={() => onApprove?.(address)}
               disabled={busy || adopting || approvalActive}
             >
               {addressless ? DOOR_COPY.cloudUseBrowser : DOOR_COPY.cloudOpenBrowser}
-            </Button>}
+            </Button>
           </div>
           <button
             type="button"

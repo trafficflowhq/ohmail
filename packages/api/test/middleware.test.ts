@@ -37,7 +37,7 @@ describe("withSession", () => {
   it("resolves a cookie token (via: cookie)", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });
-    const res = await createApp(routes).handle(req("GET", "/me", { cookie: `__Host-tf_session=${s.token}` }), deps);
+    const res = await createApp(routes).handle(req("GET", "/me", { cookie: `tf_session=${s.token}` }), deps);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ via: "cookie", accountId: s.accountId });
   });
@@ -59,14 +59,14 @@ describe("withSession", () => {
   it("401s an expired session", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW, accessExpiresAt: new Date(FIXED_NOW.getTime() - 1000) });
-    const res = await createApp(routes).handle(req("GET", "/me", { cookie: `__Host-tf_session=${s.token}` }), deps);
+    const res = await createApp(routes).handle(req("GET", "/me", { cookie: `tf_session=${s.token}` }), deps);
     expect(res.status).toBe(401);
   });
 
   it("401s a revoked session", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW, revokedAt: new Date(FIXED_NOW.getTime() - 1000) });
-    const res = await createApp(routes).handle(req("GET", "/me", { cookie: `__Host-tf_session=${s.token}` }), deps);
+    const res = await createApp(routes).handle(req("GET", "/me", { cookie: `tf_session=${s.token}` }), deps);
     expect(res.status).toBe(401);
   });
 
@@ -148,7 +148,7 @@ describe("withCsrf", () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });
     const res = await createApp(routes).handle(
-      req("POST", "/mutate", { cookie: `__Host-tf_session=${s.token}; __Host-tf_csrf=${csrfTokenFor(s.token)}` }), deps);
+      req("POST", "/mutate", { cookie: `tf_session=${s.token}; tf_csrf=${csrfTokenFor(s.token)}` }), deps);
     expect(res.status).toBe(403);
     expect((await res.json()).error.code).toBe("csrf_failed");
   });
@@ -158,7 +158,7 @@ describe("withCsrf", () => {
     const s = await seedSession(db, { now: FIXED_NOW });
     const csrf = csrfTokenFor(s.token);
     const res = await createApp(routes).handle(
-      req("POST", "/mutate", { cookie: `__Host-tf_session=${s.token}; __Host-tf_csrf=${csrf}`, headers: { "x-csrf-token": csrf } }),
+      req("POST", "/mutate", { cookie: `tf_session=${s.token}; tf_csrf=${csrf}`, headers: { "x-csrf-token": csrf } }),
       deps,
     );
     expect(res.status).toBe(200);
@@ -180,22 +180,15 @@ describe("withCsrf", () => {
     const tossed = "attacker-chosen-value";
     const res = await createApp(routes).handle(
       req("POST", "/mutate", {
-        // An unambiguous jar still needs the token derived from this session.
-        cookie: `__Host-tf_session=${s.token}; __Host-tf_csrf=${tossed}`,
+        // Two `tf_csrf` cookies, exactly as a browser sends them when a parent-domain one is
+        // planted next to the host-only one — the LAST wins, which is the attacker's.
+        cookie: `tf_session=${s.token}; tf_csrf=${csrfTokenFor(s.token)}; tf_csrf=${tossed}`,
         headers: { "x-csrf-token": tossed },
       }),
       deps,
     );
     expect(res.status).toBe(403);
     expect((await res.json()).error.code).toBe("csrf_failed");
-    const repeated = await createApp(routes).handle(
-      req("POST", "/mutate", {
-        cookie: `__Host-tf_session=${s.token}; __Host-tf_csrf=${csrfTokenFor(s.token)}; __Host-tf_csrf=${tossed}`,
-        headers: { "x-csrf-token": tossed },
-      }),
-      deps,
-    );
-    expect(repeated.status).toBe(401);
   });
 
   it("exempts Bearer POST (no CSRF token needed)", async () => {

@@ -205,7 +205,7 @@ export function CloudShell({ demo, drawMail, edgeOwner, settingsAccount, wakeSes
   useEffect(() => {
     if (resolvedDemo) return;
     return startBuildWatch({
-      token: process.env.NEXT_PUBLIC_RELEASE_DIGEST ?? buildToken(process.env.NEXT_PUBLIC_APP_VERSION, "dev"),
+      token: buildToken(process.env.NEXT_PUBLIC_APP_VERSION, process.env.NEXT_PUBLIC_BUILD),
     });
   }, [resolvedDemo]);
 

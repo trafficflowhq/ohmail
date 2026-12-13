@@ -10,11 +10,7 @@ import { makeDeps, req } from "./helpers.js";
  * contracted not to throw, and a throw is no reading. Absent, nothing changes.
  */
 const app = createApp(apiRoutes);
-const H = (r: Request, d: ApiDeps): Promise<Response> => {
-  const detailSecret = crypto.randomUUID();
-  r.headers.set("authorization", `Bearer ${detailSecret}`);
-  return app.handle(r, { ...d, session: null, health: { version: "v", ...d.health, detailSecret } });
-};
+const H = (r: Request, d: ApiDeps): Promise<Response> => app.handle(r, { ...d, session: null });
 const IN_USE = {
   error: "kek_retired_version_in_use",
   detail: "a stored secret still names a key version this host retired",

@@ -189,8 +189,6 @@ export type ReplayDisposition =
   | "mints";
 
 export interface RouteOptions {
-  /** This read accepts a JSON query over POST so private values stay out of request paths. */
-  queryBody?: true;
   /** Route needs no session; `withSession` populates it if a token is present but never 401s. */
   public?: boolean;
   /** Requires a recent 2FA (`withStepUp`); else 403 step_up_required. */
@@ -345,12 +343,6 @@ export type MatchResult =
  */
 export function matchRoute(routes: Route[], method: string, pathname: string): MatchResult {
   const m = matchSpec(routes, method, pathname);
-  if (!m.matched && m.methodNotAllowed && method.toUpperCase() === "POST") {
-    const read = matchSpec(routes, "GET", pathname);
-    if (read.matched && read.spec.options?.queryBody) {
-      return { matched: true, route: read.spec, params: read.params };
-    }
-  }
   return m.matched
     ? { matched: true, route: m.spec, params: m.params }
     : { matched: false, methodNotAllowed: m.methodNotAllowed };

@@ -1,4 +1,3 @@
-import { runInNewContext } from "node:vm";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -110,18 +109,6 @@ describe("selfhost-smoke.yml: full-build pull requests, the nightly and dispatch
   });
 });
 
-it("reads the hosted browser markers and authenticates the build and alert checks", () => {
-  const source = readFileSync(join(DIR, "boot-smoke.mjs"), "utf8");
-  const parser = source.slice(source.indexOf("function jarOf("), source.indexOf("async function post("));
-  const jar = runInNewContext(parser + "\njarOf(input)", { input: { headers: {
-    getSetCookie: () => ["csrf", "owner", "family"].map((name) => `__Host-tf_${name}=${name}; Path=/`),
-  } } });
-  expect([jar.csrf, jar.owner, jar.family]).toEqual(["csrf", "owner", "family"]);
-  expect(source).toContain("TF_HEALTH_SECRET");
-  expect(source).toContain("Object.keys(liveness)");
-  expect(readFileSync(SCRIPT, "utf8")).toContain("TF_HEALTH_SECRET");
-});
-
 // ── The script, with docker and node stubbed ─────────────────────────────────────────────
 const COMMIT = "c".repeat(40);
 const OURS: Record<string, string> = { web: "ohmail-web", api: "ohmail-server", organizer: "ohmail-worker" };
@@ -174,10 +161,6 @@ echo "[11] the stub smoke"
 exit "\${STUB_SMOKE_RC:-0}"
 `;
 const CURL_STUB = `#!/usr/bin/env bash
-if [[ "$*" == *"-H @-"* ]]; then
-  read -r scheme kind credential
-  [[ "$scheme $kind" == "Authorization: Bearer" && \${#credential} -ge 24 ]] || exit 1
-fi
 printf 'curl %s\\n' "$*" >> "$STUB_DIR/log"
 set -- \${STUB_HEALTH:-}
 if [ $# -eq 2 ]; then printf '{"ok":true,"version":"%s","buildSource":"%s"}\\n' "$1" "$2"; else echo '{}'; fi
@@ -234,7 +217,7 @@ describe("selfhost-smoke.sh boots exactly the images of this run and the commit 
       config: idx(r.log, / config -q$/), build: idx(r.log, / build web api organizer$/), pull: idx(r.log, / pull /),
       up: idx(r.log, / up -d --no-build --pull never$/), identity: idx(r.log, /^docker inspect --format \{\{\.Image\}\} /),
       smoke: idx(r.log, /boot-smoke\.mjs SMOKE_COMPOSE=/), restarts: idx(r.log, /^docker inspect --format \{\{\.RestartCount\}\} cid-api$/),
-      waits: idx(r.log, / logs --no-color api$/), health: idx(r.log, /^curl -fsS -H @- http:\/\/localhost:3080\/health$/), down: idx(r.log, / down -v$/),
+      waits: idx(r.log, / logs --no-color api$/), health: idx(r.log, /^curl -fsS http:\/\/localhost:3080\/health$/), down: idx(r.log, / down -v$/),
     };
     for (const [k, v] of Object.entries(at)) expect(v, `${k} never ran:\n${r.log.join("\n")}`).toBeGreaterThanOrEqual(0);
     expect(Object.values(at), r.log.join("\n")).toEqual(Object.values(at).slice().sort((a, b) => a - b));
@@ -331,7 +314,7 @@ describe("selfhost-smoke.sh boots exactly the images of this run and the commit 
     // One invite per account the stack's journeys make, under the product's own registration bound with room to spare.
     expect(r.log).toContain(`handover ${relative(REPO, handover)} ${DEFAULT_AUTH_CONFIG.maxRegistrationsPerWindow - 4}`);
     const journeys = idx(r.log, /^npx vitest run /);
-    expect(journeys, r.log.join("\n")).toBeGreaterThan(idx(r.log, /^curl -fsS -H @- http:\/\/localhost:3080\/health$/));
+    expect(journeys, r.log.join("\n")).toBeGreaterThan(idx(r.log, /^curl -fsS http:\/\/localhost:3080\/health$/));
     expect(journeys).toBeLessThan(idx(r.log, / down -v$/));
     expect(r.log[journeys]).toMatch(/^npx vitest run test\/journeys\/guards\.test\.ts test\/journeys\/journeys\/\S+\.journeys\.test\.ts .* TF_JOURNEYS=stack$/);
     expect(r.log[journeys], "a folder as the filter runs the whole suite").not.toMatch(/ test\/journeys( |$)/);

@@ -135,7 +135,6 @@ export function forgetOwner(write?: (cookie: string) => void): void {
   const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
   const expired = `${OWNER_COOKIE}=; Path=/; Max-Age=0; SameSite=Strict${secure}`;
   put(expired, write);
-  if (secure) put(HOST_PREFIX + expired, write);
 }
 
 /**
@@ -161,7 +160,7 @@ function markerLine(value: string): string {
 }
 
 function ownerLine(value: string, secure: boolean): string {
-  return `${secure ? HOST_PREFIX : ""}${OWNER_COOKIE}=${value}; Path=/; Max-Age=${SIGNED_OUT_PENDING_MAX_AGE_S}; SameSite=Strict${secure ? "; Secure" : ""}`;
+  return `${OWNER_COOKIE}=${value}; Path=/; Max-Age=${SIGNED_OUT_PENDING_MAX_AGE_S}; SameSite=Strict${secure ? "; Secure" : ""}`;
 }
 
 /**

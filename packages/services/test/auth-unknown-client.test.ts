@@ -1,11 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { generateSync } from "otplib";
 import { like } from "drizzle-orm";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { bindDb } from "@trafficflow/db";
 import { authThrottle } from "@trafficflow/db/cloud";
 import {
-  AuthService, dbFor, resolveSession, MailService, SpyMailer, makeTestAuthDeps, THROTTLE_PREFIX, ServiceError, throttleKeysFor, type ServiceContext,
+  AuthService, MailService, SpyMailer, makeTestAuthDeps, THROTTLE_PREFIX, ServiceError, throttleKeysFor, type ServiceContext,
 } from "../src/index.js";
 
 /**
@@ -49,15 +48,6 @@ describe("an unknown client", () => {
     expect(await h.attempt("", PASSWORD)).toBe("ok");
     expect(await h.keys(THROTTLE_PREFIX.knownClient)).toEqual([]);
     expect(await h.attempt("10.0.0.2", PASSWORD)).toBe("ok");
-    expect(await h.keys(THROTTLE_PREFIX.knownClient)).toEqual([]);
-    const client = h.ctx("10.0.0.2");
-    const login = await h.svc.login(client, { email: "owner@x.example", password: PASSWORD });
-    if (login.status !== "enrollment") throw new Error("expected enrollment");
-    const session = await resolveSession(bindDb(h.db, { account: null }), login.enrollmentToken, START);
-    const { accountId, userId } = login.user;
-    const enrolled = { ...client, db: dbFor(h.db, accountId), accountId, userId, sessionId: session!.sessionId };
-    const { secret } = await h.svc.totpEnroll(enrolled);
-    await h.svc.totpActivate(enrolled, { code: generateSync({ secret, epoch: START.getTime() / 1000 }) });
     expect(await h.keys(THROTTLE_PREFIX.knownClient)).toHaveLength(1);
 
     for (let i = 0; i < 20; i++) expect(await h.attempt("")).toBe("credential_refused");

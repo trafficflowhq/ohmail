@@ -42,7 +42,6 @@ export const searchRoutes: Route[] = [
   {
     method: "GET",
     pattern: "/search",
-    options: { queryBody: true },
     wire: true,
     relay: true,
     cost: "read",

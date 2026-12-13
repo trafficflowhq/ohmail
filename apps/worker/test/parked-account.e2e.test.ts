@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { accounts, mailboxes, mailboxCredentials } from "@trafficflow/db";
 import { makeDb, pushSubscriptions } from "@trafficflow/db/cloud";
@@ -8,8 +8,7 @@ import { META_FOLDER, parseClaim } from "@trafficflow/core/adapters/organizer-le
 import { startWorker } from "../src/index.js";
 import { imapCfg, rawClient } from "../../../packages/organizer/test/_workerenv.js";
 import { fakePlane, waitFor } from "./_account-fixture.js";
-import { workerDatabase } from "./_worker-db.js";
-import { truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
+import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 
 /**
  * THE PARK, ON A REAL MAILBOX (mail 0124) — the fake-fleet file's headline case, replayed against
@@ -24,7 +23,7 @@ type Db = ReturnType<typeof makeDb>;
 type Cfg = ReturnType<typeof imapCfg>;
 
 const KP = StaticKeyProvider.fromSecret(Buffer.alloc(32, 13));
-const database = workerDatabase("worker_parked");
+let DB = "";
 
 /** Every live claim in the REAL `ohmail/_meta`, by a second IMAP client (the e2e's instrument). */
 async function claimsOnServer(cfg: Cfg): Promise<string[]> {
@@ -66,7 +65,8 @@ function recordingLogger(): { logger: Logger; lines: Array<Record<string, unknow
 }
 
 describe("the park reaches the wire: the claim leaves the real ohmail/_meta", () => {
-  beforeEach(async () => { await truncateAll(database.seed); }, ISOLATED_DB_RESET_BUDGET_MS);
+  beforeAll(async () => { DB = await prepareIsolatedDb("trafficflow_worker_wall_e2e"); }, 60_000);
+  beforeEach(async () => { await truncateAll(DB); }, ISOLATED_DB_RESET_BUDGET_MS);
 
   const closers: Array<() => Promise<void>> = [];
   afterEach(async () => {
@@ -75,7 +75,7 @@ describe("the park reaches the wire: the claim leaves the real ohmail/_meta", ()
 
   it("claim on the server → park → claim GONE, row released, reason written, push rows gone → " +
      "reopen → Cloud's claim BACK on the server and the row organized, logged once", async () => {
-    const db: Db = makeDb(database.seed);
+    const db: Db = makeDb(DB);
     const cfg = imapCfg();
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
@@ -98,7 +98,7 @@ describe("the park reaches the wire: the claim leaves the real ohmail/_meta", ()
 
     const rec = recordingLogger();
     const worker = await startWorker({
-      databaseUrl: database.worker, keyProvider: KP, pollIntervalMs: 500, sentDomain: "trafficflow.test",
+      databaseUrl: DB, keyProvider: KP, pollIntervalMs: 500, sentDomain: "trafficflow.test",
       rosterIntervalMs: 600, syncBlockGraceMs: 0, logger: rec.logger,
       organizer: { installId: "cloud-wall-e2e", displayName: "Cloud", staleAfterMs: 60_000 },
       entitlements: { url: plane.url(), secret: "x".repeat(24), accessTtlMs: 200 },

@@ -1,6 +1,6 @@
 import { createServer, type Server } from "node:http";
 import { randomUUID } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import {
   accounts, mailboxes, mailboxCredentials, messageBodies, messageInstances, messages, messageSearch, routingDecisions,
@@ -15,8 +15,7 @@ import {
 import { ImapBoundExceeded } from "@trafficflow/core/adapters/imap";
 import { runWorkerSupervised } from "../src/supervisor.js";
 import { DEFAULT_SYNC_BLOCK_GRACE_MS, type WorkerConfig } from "../src/config.js";
-import { workerDatabase } from "./_worker-db.js";
-import { truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
+import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 import { FakeAdapterFleet, type FakeControl } from "../../../packages/organizer/test/_fakeadapter.js";
 // The door the first client read after a reopening goes through, driven against the rows this
 // worker left: the catch-up is the two halves meeting, so it is measured where they meet.
@@ -43,7 +42,7 @@ import { reopenedCatchUp, resumeAfterReopen } from "../../../packages/api/src/ac
 type Db = ReturnType<typeof makeDb>;
 
 const KP = StaticKeyProvider.fromSecret(Buffer.alloc(32, 9));
-const database = workerDatabase("worker_wall");
+let DB = "";
 
 /** The fake plane: the wire bodies `verdictOf` reads, flipped per account by the test. */
 function fakePlane(): {
@@ -158,7 +157,7 @@ const said = (lines: Array<Record<string, unknown>>, event: string, mailboxId: s
 
 function cfgFor(fleet: FakeAdapterFleet, planeUrl: string, extra: Partial<WorkerConfig> = {}): WorkerConfig {
   return {
-    databaseUrl: database.worker, keyProvider: KP, pollIntervalMs: 250, sentDomain: "trafficflow.test",
+    databaseUrl: DB, keyProvider: KP, pollIntervalMs: 250, sentDomain: "trafficflow.test",
     rosterIntervalMs: 400, lockHeartbeatMs: 60_000, mailboxRetryMs: 500,
     healthPort: 0, standbyRetryMs: 400, adapterFactory: fleet.factory, logger: quietLogger(),
     // Grace 0: the block's WRITE is under test here, not the anti-flap window in front of it.
@@ -225,7 +224,8 @@ const wordsOf = async (db: Db, id: string) => ({
 });
 
 describe("a parked account leaves the roster and its organizer stands down (mail 0124)", () => {
-  beforeEach(async () => { await truncateAll(database.seed); }, ISOLATED_DB_RESET_BUDGET_MS);
+  beforeAll(async () => { DB = await prepareIsolatedDb("trafficflow_worker_wall"); }, 60_000);
+  beforeEach(async () => { await truncateAll(DB); }, ISOLATED_DB_RESET_BUDGET_MS);
 
   const closers: Array<() => Promise<void>> = [];
   afterEach(async () => {
@@ -234,7 +234,7 @@ describe("a parked account leaves the roster and its organizer stands down (mail
 
   it("park: detached, claim gone from _meta, row released with consent KEPT, push rows gone — " +
      "ONCE per closure, with the open account untouched beside it", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -289,7 +289,7 @@ describe("a parked account leaves the roster and its organizer stands down (mail
 
   it("un-park: the reason clears and the wall's release is ORGANIZED again within one roster pass, " +
      "while a local claim planted during the closure keeps its mailbox and is asked once", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -364,7 +364,7 @@ describe("a parked account leaves the roster and its organizer stands down (mail
   }, 60_000);
 
   it("a mailbox the PERSON released before the wall stays a reader after the account reopens", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -401,7 +401,7 @@ describe("a parked account leaves the roster and its organizer stands down (mail
   }, 60_000);
 
   it("Cloud's OWN stale claim, its nonce lost, is organized again by continuation after the reopening", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -447,7 +447,7 @@ describe("a parked account leaves the roster and its organizer stands down (mail
    * has answered the worker's refusal, so the held refusal predates the clear by milliseconds.
    */
   const heldRefusalCase = async (planeAfterDoor: "open" | "refused") => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -547,7 +547,7 @@ describe("a parked account leaves the roster and its organizer stands down (mail
 
   it("a worker that STARTS while the plane answers 429 keeps a stored closure — no sign-in, the block kept — " +
      "while a paying account and one the door reopened sync", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -576,7 +576,7 @@ describe("a parked account leaves the roster and its organizer stands down (mail
   }, 60_000);
 
   it("…and a running worker holding the refusal keeps it when the kicked row's recheck meets the 429", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -605,7 +605,7 @@ describe("a parked account leaves the roster and its organizer stands down (mail
 
   it("a mailbox held back by our ceiling or a throttled sign-in stores account_closed once parked, " +
      "so a worker that starts inside the 429 keeps it closed", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -657,7 +657,7 @@ describe("a parked account leaves the roster and its organizer stands down (mail
 
   it("the CYCLE-TAIL site: a parked account's pending workflow run is NOT drained while an " +
      "open account's is — the DB passes skip what the roster parked", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -705,7 +705,7 @@ describe("a parked account leaves the roster and its organizer stands down (mail
 
   it("the CYCLE-TAIL site, store-only: the gone-letter tidy takes a parked account's and a disconnected account's " +
      "deleted letters' words in one tail walk, and a letter still on the server keeps them", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -735,7 +735,8 @@ describe("a parked account leaves the roster and its organizer stands down (mail
    door dates its catch-up from; so the pass records the anchor untold FIRST, and a pass that could
    not record it leaves both facts standing for the next one. */
 describe("the catch-up a reopening pass records before it spends it", () => {
-  beforeEach(async () => { await truncateAll(database.seed); }, ISOLATED_DB_RESET_BUDGET_MS);
+  beforeAll(async () => { DB = await prepareIsolatedDb("trafficflow_worker_wall"); }, 60_000);
+  beforeEach(async () => { await truncateAll(DB); }, ISOLATED_DB_RESET_BUDGET_MS);
   const closers: Array<() => Promise<void>> = [];
   afterEach(async () => {
     for (const c of closers.splice(0)) { try { await c(); } catch { /* ignore */ } }
@@ -768,7 +769,7 @@ describe("the catch-up a reopening pass records before it spends it", () => {
   };
 
   it.each(["worker", "account access"])("parking a reader pauses sync and keeps filing blocked after reopening via %s", async (via) => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -819,7 +820,7 @@ describe("the catch-up a reopening pass records before it spends it", () => {
   }, 60_000);
 
   it("an organizer and a reader-only account each keep their own untold row, told once by the door", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -873,7 +874,7 @@ describe("the catch-up a reopening pass records before it spends it", () => {
      At the production block grace too, because the drop must not wait for the block it delays. */
   for (const grace of [0, DEFAULT_SYNC_BLOCK_GRACE_MS]) {
     it(`a door-first read after a short second closure is dated from it (block grace ${grace} ms)`, async () => {
-      const db = makeDb(database.seed);
+      const db = makeDb(DB);
       const plane = fakePlane();
       await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
       closers.push(plane.close);
@@ -907,7 +908,7 @@ describe("the catch-up a reopening pass records before it spends it", () => {
   }
 
   it("two short closures, the second reopening read by the worker first: the third is dated from its own", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -945,7 +946,7 @@ describe("the catch-up a reopening pass records before it spends it", () => {
   }, 90_000);
 
   it("reader-only: a new leader's first pass over a short second closure drops the untold row", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -977,7 +978,7 @@ describe("the catch-up a reopening pass records before it spends it", () => {
   }, 90_000);
 
   it("a drop that fails is owed: a later pass drops it, and the reopening is dated from its own closure", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);
@@ -1015,7 +1016,7 @@ describe("the catch-up a reopening pass records before it spends it", () => {
   }, 90_000);
 
   it("a worker with no entitlements program writes no catch-up across its passes", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const fleet = new FakeAdapterFleet();
     const A = await seedAccount(db);
     const rec = recordingLogger();
@@ -1028,7 +1029,7 @@ describe("the catch-up a reopening pass records before it spends it", () => {
   }, 60_000);
 
   it("a plant that fails defers the spend; the next pass plants, resumes and clears. Erased defers nothing", async () => {
-    const db = makeDb(database.seed);
+    const db = makeDb(DB);
     const plane = fakePlane();
     await new Promise<void>((r) => plane.server.listen(0, "127.0.0.1", () => { r(); }));
     closers.push(plane.close);

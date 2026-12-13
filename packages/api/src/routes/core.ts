@@ -125,11 +125,7 @@ export const coreRoutes: Route[] = [
     options: { public: true, credentialSubject: true, credentialLookup: true },
     handler: async (req, deps) => {
       const body = await readBody<{ email: string; password: string }>(req);
-      const ctx = serviceContext(deps, req);
-      if (deps.hello?.flavor === "managed" && !ctx.ip) {
-        return json({ error: { code: "sign_in_unavailable" } }, 503);
-      }
-      const result = await auth(deps).login(ctx, body);
+      const result = await auth(deps).login(serviceContext(deps, req), body);
       return result.status === "enrollment" ? enrollmentSession(deps, result) : json(result, 200);
     },
   },
@@ -176,8 +172,8 @@ export const coreRoutes: Route[] = [
     // one-use code the app exchanges. `ceremony`: identity lifecycle, one row, no mailbox, no
     // model, no socket. `stepUp: true`, the mirror of the revoke's gate: this adds a device
     // holding a refresh token for `nativeRefreshTtlMs` — a rolling four-hundred-day native
-    // credential, so a merely-left-open session must not grow one.
-    // The body carries at most a challenge, the public half of a
+    // credential — so a merely-left-open session must not grow one; it also makes the claimed
+    // session's `lastTwofaAt` honest. The body carries at most `challenge`, the public half of a
     // PKCE pair: present ⇒ the code is spendable only by a caller producing the verifier (safe to
     // hand over a URL scheme); absent ⇒ retypable as always; malformed ⇒ refused, never ignored.
     method: "POST",
@@ -212,7 +208,7 @@ export const coreRoutes: Route[] = [
       // names the install's previous family; a malformed one names none and refuses nothing.
       const body = await readBody<{ code?: unknown; verifier?: unknown; kind?: unknown; previousSession?: unknown }>(req);
       const ctx = { ...serviceContext(deps, req), supersedesInstall: presentedResumeMarker(body.previousSession) };
-      return json(await auth(deps).claimDesktopLink(ctx, body, deps.hello?.flavor === "managed"), 200);
+      return json(await auth(deps).claimDesktopLink(ctx, body), 200);
     },
   },
 ];

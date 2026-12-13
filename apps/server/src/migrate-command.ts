@@ -12,7 +12,7 @@ export async function migrateCommand(
   try {
     const kind = storeKindOf(argv);
     if (!kind) throw new Error("--store cloud or --store server is required");
-    const settings = loadSettings(env, door, "migrate");
+    const settings = loadSettings(env, door);
     if (settings.managed !== (kind === "cloud")) {
       throw new Error("--store must match the server's managed or self-hosted configuration");
     }

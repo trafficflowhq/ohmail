@@ -11,7 +11,7 @@ import {
   makeSupabaseStagingStorage, makeS3StagingStorage,
   // How the organizer stands: its last completed pass (mail 0097), and whether fetching is behind.
   organizerStandingReader,
-  accountRows, runtimeLock, ACCOUNT_VIEW_RELATIONS, acquireCeilingHandle, SESSION_ACQUIRE_TIMEOUT_MS, makePooledDb, readDbTls, alertHeartbeatFor,
+  accountRows, ACCOUNT_VIEW_RELATIONS, acquireCeilingHandle, SESSION_ACQUIRE_TIMEOUT_MS, makePooledDb, readDbTls, alertHeartbeatFor,
   makeEntitlementsClient, refundObligationsOn, heldStorageLimitOf, preservesTrialBodies, freshConnectProbe,
   kekRetiredReferences, retiredVersionInUseFault, retiredVersionUnreadFault,
   adminDbFor, attestStaffDbFault, GOOGLE_MAIL_SIGN_IN_CAP,
@@ -1071,15 +1071,6 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
     requireVerifiedForProduct: chosen.requireVerified,
     health: {
       version: cfg.build.version,
-      detailSecret: cfg.healthDetailSecret ?? null,
-      ...(chosen.flavor === "managed" ? {
-        lock: async () => {
-          const line = await runtimeLock(rt.db.request(), "ohmail_api");
-          if (line.verdict !== "locked") rt.logger.error("database_isolation_unavailable", {});
-          else if (line.census === "drift") rt.logger.warn("database_catalog_drift", {});
-          return line;
-        },
-      } : {}),
       // BOTH journals: a health probe that certified the mail half alone would bless a half-migrated database.
       schemaTier: "all",
       kek: cfg.keyRing.identity,
@@ -1256,14 +1247,6 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
     admin: staff?.admin
       ? {
         secret: staff.admin.secret,
-        clientIpSecret: staff.admin.clientIpSecret,
-        recoverySecret: staff.admin.recoverySecret,
-        notifyRecovery: async (to, at) => {
-          const sent = await rt.customerMail()?.sendSecurityNotice({ db, now: deps.now }, {
-            to, at, kind: "staff_factor_reset",
-          });
-          if (sent?.status !== "sent") rt.logger.error("staff_recovery_notice_unsent", {});
-        },
         environment: cfg.environment,
         assertion: staffSigningKeyOf(staff.admin.assertionKey, staff.admin.assertionKid),
         // The alert route's own parked reader, so the board's sync_lag reads duty as the pager

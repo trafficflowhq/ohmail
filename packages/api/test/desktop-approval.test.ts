@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 import { createApp, apiRoutes, csrfTokenFor, type ApiDeps } from "@trafficflow/api";
 import { sessions, devices, refreshTokens } from "@trafficflow/db";
 import { loginTokens, authEvents } from "@trafficflow/db/cloud";
-import { DESKTOP_APPROVAL_PURPOSE, hashToken, totpNow } from "@trafficflow/services";
+import { DESKTOP_APPROVAL_PURPOSE, hashToken } from "@trafficflow/services";
 import { calendarFeed } from "@trafficflow/services/calendar";
 import { makeDeps, seedSession, req, FIXED_NOW } from "./helpers.js";
 
@@ -166,126 +166,6 @@ describe("the page reads what it is about to confirm", () => {
 });
 
 describe("the confirm is ONE press, step-up gated, CSRF-bound, own account only", () => {
-  it("requires a new managed desktop to verify its own factor after a link claim", async () => {
-    const { db, deps, clock } = await makeDeps();
-    const hosted = { ...deps, hello: { ...deps.hello!, flavor: "managed" as const } };
-    const me = await signedIn({ db });
-    const enrolled = await H(req("POST", "/auth/2fa/totp/enroll", { bearer: me.token }), hosted);
-    expect(enrolled.status).toBe(200);
-    const { secret } = await enrolled.json();
-    const factor = (path: string, bearer: string) => H(req("POST", path, {
-      bearer, body: JSON.stringify({ code: totpNow(secret, clock.now()) }),
-    }), hosted);
-    expect((await factor("/auth/2fa/totp/activate", me.token)).status).toBe(200);
-    const link = (bearer: string) => H(req("POST", "/auth/desktop-link", { bearer, body: "{}" }), hosted);
-    const minted = await link(me.token);
-    expect(minted.status).toBe(200);
-    const claimed = await H(req("POST", "/auth/desktop-claim", {
-      body: JSON.stringify({ code: (await minted.json()).code, kind: "desktop-linux" }),
-    }), hosted);
-    expect(claimed.status).toBe(200);
-    const desktop = (await claimed.json()).tokens.accessToken;
-    const protectedAction = await link(desktop);
-    expect(protectedAction.status).toBe(403);
-    expect(await code(protectedAction)).toBe("step_up_required");
-    clock.advance(30_000);
-    expect((await factor("/auth/step-up/totp", desktop)).status).toBe(200);
-    expect((await link(desktop)).status).toBe(200);
-  });
-
-  it.each(["desktop-linux", "mobile-ios"])("requires the browser code and original verifier across networks on %s", async (kind) => {
-    const { db, deps } = await makeDeps();
-    const hosted = { ...deps, hello: { ...deps.hello!, flavor: "managed" as const } };
-    const me = await signedIn({ db });
-    const { challenge, verifier } = pkce();
-    const start = async () => (await ask(hosted, { kind, challenge })).json();
-    const headers = { "x-forwarded-for": ["2001", "db8", "", "1"].join(":") };
-    const press = (id: string, extra = {}) => H(req("POST", `/auth/desktop-approval/${id}/confirm`, {
-      bearer: me.token, headers, body: JSON.stringify({ requestBrowserCode: true, ...extra }),
-    }), hosted);
-    const { approvalId, deviceCode } = await start();
-    const read = async () => (await H(req("GET", `/auth/desktop-approval/${approvalId}`, {
-      bearer: me.token, headers,
-    }), hosted)).json();
-    expect((await read()).browserCodeAvailable).toBe(true);
-    expect((await press(approvalId, { deviceCode })).status).toBe(403);
-    const approved = await press(approvalId);
-    expect(approved.status).toBe(200);
-    const { browserCode } = await approved.json();
-    expect(typeof browserCode === "string" && /^\d{6}$/.test(browserCode) && browserCode !== deviceCode).toBe(true);
-    expect((await read()).browserCode).toBeUndefined();
-    expect((await (await press(approvalId)).json()).browserCode).toBeUndefined();
-    const body = { approvalId, verifier, kind };
-    const waiting = await claim(hosted, body);
-    expect(waiting.status).toBe(202);
-    expect(await waiting.json()).toEqual({ status: "pending", retryAfterMs: expect.any(Number), browserCodeRequired: true });
-    expect((await claim(hosted, { ...body, browserCode: deviceCode })).status).toBe(202);
-    expect((await claim(hosted, { ...body, browserCode, verifier: pkce().verifier })).ok).toBe(false);
-    expect((await claim(hosted, { ...body, browserCode })).status).toBe(200);
-    expect((await claim(hosted, { ...body, browserCode })).status).toBe(410);
-
-    const second = await start();
-    const issued = await (await press(second.approvalId)).json();
-    const retry = { ...body, approvalId: second.approvalId };
-    for (let i = 0; i < 5; i++) {
-      expect((await claim(hosted, { ...retry, browserCode: second.deviceCode })).status).toBe(i === 4 ? 410 : 202);
-    }
-    expect((await claim(hosted, { ...retry, browserCode: issued.browserCode })).status).toBe(410);
-  });
-
-  it.each(["desktop-linux", "mobile-ios"])("requires device proof on a managed %s even on shared networks", async (kind) => {
-    const { db, deps } = await makeDeps();
-    const hosted = { ...deps, hello: { ...deps.hello!, flavor: "managed" as const } };
-    const me = await signedIn({ db });
-    const { challenge, verifier } = pkce();
-    const network = (unit: number, host: number) => ["2001", "db8", 0, unit, "", host].join(":");
-    const start = async () => (await ask(hosted, { kind, challenge }, network(1, 1))).json();
-    const press = (id: string, ip: string, deviceCode?: string) => H(req("POST", `/auth/desktop-approval/${id}/confirm`, {
-      bearer: me.token, headers: { "x-forwarded-for": ip }, body: JSON.stringify({ deviceCode }),
-    }), hosted);
-    expect((await ask(hosted, { kind, challenge }, "")).status).toBe(403);
-    const { approvalId, deviceCode } = await start();
-    expect(typeof deviceCode === "string" && /^\d{6}$/.test(deviceCode)).toBe(true);
-    expect((await press(approvalId, "", deviceCode)).status).toBe(403);
-    expect((await press(approvalId, network(1, 2))).status).toBe(403);
-    expect((await press(approvalId, network(2, 1))).status).toBe(403);
-    for (const remote of [network(2, 1), IP]) {
-      const refused = await press(approvalId, remote, deviceCode);
-      expect(refused.status).toBe(403);
-      expect(await code(refused)).toBe("approval_network");
-      expect((await claim(hosted, { approvalId, verifier, kind })).status).toBe(202);
-    }
-    expect((await press(approvalId, network(1, 1), deviceCode)).status).toBe(200);
-    const claimed = await claim(hosted, { approvalId, verifier, kind });
-    expect(claimed.status).toBe(200);
-    const { tokens } = await claimed.json();
-    const step = await H(req("POST", "/auth/desktop-link", { bearer: tokens.accessToken, body: "{}" }), hosted);
-    expect(step.status).toBe(403);
-    expect(await code(step)).toBe("step_up_required");
-    const own = await start();
-    expect((await press(own.approvalId, network(1, 2), own.deviceCode)).status).toBe(200);
-    const limited = await start();
-    const wrong = String((Number(limited.deviceCode) + 1) % 1_000_000).padStart(6, "0");
-    for (let i = 0; i < 5; i++) expect((await press(limited.approvalId, network(1, 2), wrong)).status).toBe(403);
-    expect((await press(limited.approvalId, network(1, 2), limited.deviceCode)).status).toBe(410);
-  });
-
-  it.each(["desktop-linux", "mobile-ios"])("only confirms %s on the requesting network", async (kind) => {
-    const { db, deps } = await makeDeps();
-    const me = await signedIn({ db });
-    const { challenge, verifier } = pkce();
-    const { approvalId } = await (await ask(deps, { kind, challenge })).json() as { approvalId: string };
-    const press = (ip: string) => H(req("POST", `/auth/desktop-approval/${approvalId}/confirm`, {
-      bearer: me.token, headers: { "x-forwarded-for": ip }, body: "{}",
-    }), deps);
-    const different = IP.split(".").map((part, index) => index === 3 ? String(Number(part) ^ 1) : part).join(".");
-    const refusal = await press(different);
-    expect(refusal.status).toBe(403);
-    expect(await code(refusal)).toBe("approval_network");
-    expect((await claim(deps, { approvalId, verifier, kind })).status).toBe(202);
-    expect((await press(IP)).status).toBe(200);
-  });
-
   it("a stale factor is 403 step_up_required and the row is untouched; a fresh one binds it", async () => {
     const { db, deps } = await makeDeps();
     const { id } = await request(deps);
@@ -316,12 +196,12 @@ describe("the confirm is ONE press, step-up gated, CSRF-bound, own account only"
     const { id } = await request(deps);
     const me = await signedIn({ db });
     const bare = await H(req("POST", `/auth/desktop-approval/${id}/confirm`, {
-      cookie: `__Host-tf_session=${me.token}`, body: "{}",
+      cookie: `tf_session=${me.token}`, body: "{}",
     }), deps);
     expect(bare.status).toBe(403);
     const csrf = csrfTokenFor(me.token);
     const good = await H(req("POST", `/auth/desktop-approval/${id}/confirm`, {
-      cookie: `__Host-tf_session=${me.token}; __Host-tf_csrf=${csrf}`, headers: { "x-csrf-token": csrf }, body: "{}",
+      cookie: `tf_session=${me.token}; tf_csrf=${csrf}`, headers: { "x-csrf-token": csrf }, body: "{}",
     }), deps);
     expect(good.status, await good.clone().text()).toBe(200);
   });

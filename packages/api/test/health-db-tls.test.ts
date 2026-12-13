@@ -9,11 +9,7 @@ import { makeDeps, req } from "./helpers.js";
  * must exist wherever the host injects it — and never 503 or darken the host when it faults.
  */
 const app = createApp(apiRoutes);
-const H = (r: Request, d: ApiDeps): Promise<Response> => {
-  const detailSecret = crypto.randomUUID();
-  r.headers.set("authorization", `Bearer ${detailSecret}`);
-  return app.handle(r, { ...d, session: null, health: { version: "v", ...d.health, detailSecret } });
-};
+const H = (r: Request, d: ApiDeps): Promise<Response> => app.handle(r, { ...d, session: null });
 
 describe("GET /health — dbTls", () => {
   it("publishes both hops on the healthy branch, and asks for the backend once the probe reached it", async () => {

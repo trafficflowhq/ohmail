@@ -761,10 +761,6 @@ export const DE: Deck = {
     "Das ist eine numerische Adresse in einem Netz, und dafür kann keine Zertifizierungsstelle "
     + "bürgen — ohmail kann ihr deshalb nur über den Code vertrauen, den dein Computer zeigt. "
     + "Öffne dort Einstellungen → Geräte und scanne den.",
-  signInBrowserCode: "Gib den sechsstelligen Code aus deinem Browser ein",
-  signInBrowserRetry: "Prüfe den Code im Browser und versuche es erneut.",
-  signInBrowserVerify: "Code prüfen",
-  signInDeviceCode: "Gib diesen Code im Browser ein. Gib ihn nie weiter.",
   signInDeviceCodeDone: "Verstanden",
   signInExpired: "Diese Anmeldeanfrage ist abgelaufen. Starte erneut.",
   signInDenied: "Die Anmeldeanfrage wurde abgelehnt.",

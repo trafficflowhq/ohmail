@@ -59,7 +59,8 @@ import { resolveApiBase } from "./server-base.js";
 import type { HelloAnswer as WireHelloAnswer, Untrusted } from "@ohmail/wire";
 
 import { sameOrigin, apiBaseOf } from "./request-base";
-export { MANAGED_ORIGIN } from "./request-base";
+/** The hosted service — the managed picker card negotiates against this and nothing else. */
+export const MANAGED_ORIGIN = "https://api.ohmail.app";
 
 /* ── /hello negotiation ─────────────────────────────────────────────────────────────────────── */
 

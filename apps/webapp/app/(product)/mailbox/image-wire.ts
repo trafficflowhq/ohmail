@@ -1,32 +1,15 @@
-/** Load consented pictures through the session transport, keeping sender URLs out of network paths. */
-import { imagePipeVia } from "@ohmail/app/host";
-import { API_BASE, messageOf, pictureSession, privacy, requestPicture } from "../../api-client";
+/**
+ * THE WEB'S PICTURE WIRE: a letter's remote pictures through this origin's own proxy, as the page's server client
+ * reaches it. The address is same-origin and absolute (`/api/*` is a rewrite, so the session rides the GET, and the
+ * letter's frame derives its `img-src` from exactly this address); the press is recorded by the server client, and
+ * a refusal is said in the server's own sentence. Handed in by the web's supplies where the page has a server client,
+ * and by the host only where the server says it fetches pictures.
+ */
+import { API_BASE, messageOf, privacy } from "../../api-client";
 import { imageProxyUrl, type ImageDoor } from "../../shell/remote-images";
 
-const pipe = imagePipeVia(requestPicture);
-const pictures = new WeakMap<object, Map<string, string>>();
-
-async function load(messageId: string, url: string): Promise<string | null> {
-  const session = pictureSession();
-  if (!session) return pipe.fetch(messageId, url);
-  const key = JSON.stringify([messageId, url]);
-  const cache = pictures.get(session) ?? new Map<string, string>();
-  pictures.set(session, cache);
-  const hit = cache.get(key);
-  if (hit) return hit;
-  const picture = await pipe.fetch(messageId, url);
-  if (pictureSession() !== session) return null;
-  if (picture && picture.length <= 512 * 1024) {
-    if (cache.size >= 16) cache.delete(cache.keys().next().value!);
-    cache.set(key, picture);
-  }
-  return picture;
-}
-
-export const WEB_IMAGES = {
-  // Only a fragment in the parked markup. The server receives the values in a POST body.
-  address: (messageId, url) => imageProxyUrl(API_BASE ?? "", window.location.origin, messageId, url).replace("?", "#"),
-  load,
+export const WEB_IMAGES: ImageDoor = {
+  address: (messageId, url) => imageProxyUrl(API_BASE ?? "", window.location.origin, messageId, url),
   record: async (messageId) => {
     try {
       await privacy.loadRemote(messageId);
@@ -34,4 +17,4 @@ export const WEB_IMAGES = {
       throw new Error(messageOf(err));
     }
   },
-} satisfies ImageDoor;
+};

@@ -247,7 +247,6 @@ describe.skipIf(!PG_UP)("the binding at every door of the API, on the wire (the 
       // The pool is built with the first handle asked of its address: one connection.
       const handle = makePooledDb(url, { max: 1 });
       const program = buildProgram(loadSettings(env({
-        TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
         DATABASE_URL_POOLED: url, [KEY_RING_V1]: KEK, TF_AUTH_ORIGINS: "https://ohmail.app", TF_RP_ID: "ohmail.app",
         TF_ALERT_SECRET: CLOCK_WORD, TF_ADMIN_SECRET: CONSOLE_WORD, ...MS_REGISTRATION,
         // The staff role's own address: named, and dialed by no route this file drives.

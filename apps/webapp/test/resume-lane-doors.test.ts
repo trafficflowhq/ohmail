@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * THE RESUME LANE AT THE TWO API DOORS: a read the lane held never leaves on another account's
  * jar (#9), whichever door it came through; and every browser request in the web app is a lane
@@ -35,8 +34,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-10-20T08:00:00.000Z"));
   sent = [];
   holdLead = null;
-  document.cookie = "__Host-tf_owner=acct_A; Path=/; Secure";
-  document.cookie = "__Host-tf_csrf=c0; Path=/; Secure";
+  document.cookie = "tf_owner=acct_A; Path=/";
+  document.cookie = "tf_csrf=c0; Path=/";
   window.localStorage.clear();
   // A fresh session: no renewal is due, so nothing but the lane holds a request here.
   window.localStorage.setItem("ohmail.session.mintedAt", String(Date.now()));
@@ -68,32 +67,11 @@ afterEach(async () => {
   resetSessionTruthForTests();
   Reflect.deleteProperty(globalThis.navigator as unknown as Record<string, unknown>, "locks");
   Reflect.deleteProperty(document as unknown as Record<string, unknown>, "visibilityState");
-  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
-  document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
+  document.cookie = "tf_owner=; Path=/; Max-Age=0";
+  document.cookie = "tf_csrf=; Path=/; Max-Age=0";
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-
-async function checkSearchBodies({ truth, client }: Awaited<ReturnType<typeof load>>) {
-  const requests: { path: string; init?: RequestInit }[] = [];
-  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
-    requests.push({ path, init });
-    return json(200, {});
-  });
-  try {
-    await truth.sessionFetch("/api/search?q=invoice&parts=page", { priority: "high" });
-    await truth.sessionFetch("/api/trash/window/search?q=invoice", { priority: "high" });
-    await client.screener.junkSearch("invoice");
-    expect(requests.map(r => r.path)).toEqual(["/api/search", "/api/trash/window/search", "/api/screener/junk/search"]);
-    for (const { init } of requests) {
-      expect(init?.method).toBe("POST");
-      expect(new Headers(init?.headers).has("x-csrf-token")).toBe(true);
-      expect(JSON.parse(String(init?.body)).query).toContain("q=invoice");
-    }
-  } finally {
-    vi.unstubAllGlobals();
-  }
-}
 
 describe("#9: a read held in the lane while another tab signs in as somebody else never leaves", () => {
   it("through `api()` and through the engine's transport", async () => {
@@ -106,7 +84,7 @@ describe("#9: a read held in the lane while another tab signs in as somebody els
     await flush();
     expect(sent, "the premise: both reads wait in the lane").toEqual(["/api/mailboxes"]);
     // Another tab signs in to B while they wait.
-    document.cookie = "__Host-tf_owner=acct_B; Path=/; Secure";
+    document.cookie = "tf_owner=acct_B; Path=/";
     holdLead!();
     await flush();
     await lead.catch(() => undefined);
@@ -171,13 +149,11 @@ describe("a read the person asked for is not held by a full window", () => {
   });
 
   it("through `api()`: a search of Junk and the settings export", async () => {
-    const loaded = await fullWindow();
-    const { client } = loaded;
+    const { client } = await fullWindow();
     void client.screener.junkSearch("invoice");
     void client.account.exportSettings();
     await flush();
-    expect(sent.slice(-2)).toEqual(["/api/screener/junk/search", "/api/account/export"]);
-    await checkSearchBodies(loaded);
+    expect(sent.slice(-2)).toEqual(["/api/screener/junk/search?q=invoice", "/api/account/export"]);
   });
 
   it("CONTROL — the same reads unmarked wait for a slot", async () => {

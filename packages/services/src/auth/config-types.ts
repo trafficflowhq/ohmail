@@ -166,7 +166,6 @@ export interface AuthConfig {
    * The whole online bound for an attacker rotating addresses; a known client never meets it.
    */
   maxAddressFailures: number;
-  maxClientFailures: number;
   /** Pre-session second-factor refusals per user per `factorDayMs`, then a `factorDayMs` lock. */
   maxFactorFailuresPerDay: number;
   factorDayMs: number;

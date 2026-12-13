@@ -1,4 +1,3 @@
-import { presentsSecret } from "../secret-auth.js";
 import { sql } from "drizzle-orm";
 /* THE SEAM THAT DECIDES WHETHER THE SCHEMA CENSUS BELOW CAN BE ASKED AT ALL. Branched on the
    handle's own brand rather than on a `typeof` probe or an environment variable — the same rule
@@ -173,12 +172,8 @@ export const healthRoutes: Route[] = [
     relay: true,
     cost: "unauthenticated",
     options: { public: true, raw: true, anonymous: true },
-    handler: async (req, deps) => {
+    handler: async (_req, deps) => {
       const injected = deps.health;
-      const secret = injected?.detailSecret;
-      const detailed = secret && secret.length >= 24 && presentsSecret(req, secret);
-      const healthResponse = (status: number, body: Record<string, unknown>) =>
-        renderHealth(status, detailed ? body : { ok: status === 200 });
       const version = injected?.version ?? API_VERSION;
       // An injected `health` is AUTHORITATIVE: the host already parsed its own environment
       // (and may have captured a KEK failure there). Without one — the test harness, and
@@ -291,7 +286,7 @@ export const healthRoutes: Route[] = [
 ];
 
 /** Always `no-store`: a cached health response is a lie about the present. */
-function renderHealth(status: number, body: Record<string, unknown>): Response {
+function healthResponse(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },

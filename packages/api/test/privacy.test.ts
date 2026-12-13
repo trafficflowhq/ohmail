@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { Socket } from "node:net";
-import { createApp, apiRoutes, csrfTokenFor, privacyRoutesGroup, type ApiDeps } from "@trafficflow/api";
+import { createApp, apiRoutes, privacyRoutesGroup, type ApiDeps } from "@trafficflow/api";
 import { accountSettings, messages, trackerEvents } from "@trafficflow/db";
 import { DbAcquireTimeoutError, DbConnectionCapError } from "@trafficflow/db/cloud";
 import { PROXY_URL_MAX_CHARS, ServiceError, makeNodeRemoteFetch, type RemoteFetch } from "@trafficflow/services/mail";
@@ -101,20 +101,6 @@ describe("GET /img is mounted, and answers only as a bounded image", () => {
     const a = await seeded(png);
     const served = await H(req("GET", `/img?mid=${a.id}&u=${u}`, { bearer: a.own }), png.deps);
     expect(served.status).toBe(200);
-    const body = JSON.stringify({ query: `mid=${a.id}&u=${u}` });
-    const privateImage = await H(req("POST", "/img", { bearer: a.own, body }), png.deps);
-    expect(privateImage.status).toBe(200);
-    const browser = (token: string, csrf = csrfTokenFor(token)) => H(req("POST", "/img", {
-      body, cookie: `__Host-tf_session=${token}; __Host-tf_csrf=${csrfTokenFor(token)}`, headers: { "x-csrf-token": csrf },
-    }), png.deps);
-    const image = await browser(a.own);
-    expect(image.status).toBe(200);
-    expect(await image.arrayBuffer()).toEqual(await served.clone().arrayBuffer());
-    expect((await browser(a.other)).status).toBe(404);
-    expect((await browser(a.own, csrfTokenFor(a.other))).status).toBe(403);
-    expect(await privateImage.arrayBuffer()).toEqual(await served.clone().arrayBuffer());
-    expect((await H(req("POST", "/img", { bearer: a.other, body }), png.deps)).status).toBe(404);
-    expect((await H(req("POST", "/img", { cookie: `__Host-tf_session=${a.own}`, body }), png.deps)).status).toBe(403);
     expect(served.headers.get("cache-control"), "a served image's lifetime").toBe("private, max-age=86400");
     // …keyed on the session (IMG-CACHE-KEPT-WHERE-CLEAR-SITE-DATA-IS-IGNORED): a browser that
     // ignores the purge after a sign-out, or never sent it, keeps a picture only until the cookie rotates.
@@ -604,10 +590,6 @@ describe("GET /img — the shape before the session, and a busy database answere
       { ...deps, db: ownershipThrows(deps.db, busy()) });
     expect(res.status).toBe(503);
     expect((await res.json()).error.code).toBe("db_busy");
-    const post = await H(req("POST", "/img", { bearer: s.token, body: JSON.stringify({ query: `mid=${id}&u=${picture}` }) }),
-      { ...deps, db: ownershipThrows(deps.db, busy()) });
-    expect(post.status).toBe(503);
-    expect((await post.json()).error).toMatchObject({ code: "db_busy", retryable: true });
   });
 });
 

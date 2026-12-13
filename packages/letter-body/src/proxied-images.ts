@@ -37,11 +37,9 @@ const POLL_MS = 50;
 /** Past the proxy's own fetch budget: a slot is never held longer than this. */
 const SLOT_MAX_MS = 15_000;
 
-export type ResolveImage = (address: string) => Promise<string | null>;
-
 export interface ProxiedImageQueue {
   /** Start the parked pictures of a frame's document that has just loaded. */
-  admit(doc: Document | null | undefined, reportFailure?: (failed: boolean) => void, resolve?: ResolveImage): void;
+  admit(doc: Document | null | undefined, reportFailure?: (failed: boolean) => void): void;
   retry(doc: Document): void;
   /** How many pictures are being fetched now. */
   inFlight(): number;
@@ -50,9 +48,7 @@ export interface ProxiedImageQueue {
 /** One fetch: `start` begins it and gives the image whose `complete` ends it; `settle` runs at its end. */
 interface Task {
   owner: Element;
-  address: string;
-  start(src: string): HTMLImageElement;
-  resolve?: ResolveImage;
+  start(): HTMLImageElement | null;
   settle(failed: boolean): void;
   retryable?: boolean;
 }
@@ -81,10 +77,7 @@ export function deferCss(el: Element, images: ReadonlyMap<string, boolean>): voi
 }
 
 /** Each `failed` url out of a live css text, as the sanitizer wrote it (`url("…")`), as `none`. */
-function without(css: string, failed: ReadonlySet<string>, resolved: ReadonlyMap<string, string>): string {
-  for (const [url, data] of resolved) {
-    if (!failed.has(url)) css = css.replaceAll(`url("${url}")`, `url("${data}")`);
-  }
+function without(css: string, failed: ReadonlySet<string>): string {
   for (const url of failed) {
     const written = url.replace(/[\\"]/g, "\\$&").replace(/[\n\r\f]/g, ""); // MessageBody's `cssString`
     css = css.replaceAll(`url("${written}")`, "none");
@@ -99,10 +92,9 @@ function cssTasks(el: Element): Task[] {
   const pixels = urlsOf(el, DEFERRED_CSS_PIXELS_ATTR);
   const pending = new Set(urls);
   const unavailable = new Set<string>();
-  const resolved = new Map<string, string>();
   const apply = (): void => {
-    if (style !== null) el.setAttribute("style", without(style, unavailable, resolved));
-    if (sheet !== null) el.textContent = without(sheet, unavailable, resolved);
+    if (style !== null) el.setAttribute("style", without(style, unavailable));
+    if (sheet !== null) el.textContent = without(sheet, unavailable);
     el.removeAttribute(DEFERRED_STYLE_ATTR);
     el.removeAttribute(DEFERRED_SHEET_ATTR);
     el.removeAttribute(DEFERRED_URLS_ATTR);
@@ -111,11 +103,9 @@ function cssTasks(el: Element): Task[] {
   if (pending.size === 0) apply();
   return [...urls].map((url) => ({
     owner: el,
-    address: url,
-    start: (src) => {
+    start: () => {
       const probe = el.ownerDocument.createElement("img");
-      if (src !== url) resolved.set(url, src);
-      probe.src = src;
+      probe.src = url;
       return probe;
     },
     settle: (failed) => {
@@ -140,11 +130,10 @@ function tasksOf(doc: Document): Task[] {
     if (src) {
       tasks.push({
         owner: el,
-        address: src,
-        start: (value) => {
+        start: () => {
           el.removeAttribute(DEFERRED_SRC_ATTR);
           el.removeAttribute("src");
-          el.setAttribute("src", value);
+          el.setAttribute("src", src);
           return el as HTMLImageElement;
         },
         settle: () => el.removeAttribute(PARK_FLAT_ATTR),
@@ -159,20 +148,19 @@ function tasksOf(doc: Document): Task[] {
 export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): ProxiedImageQueue {
   /** One batch per admitted document, newest first. */
   const waiting: Task[][] = [];
-  type Flight = { image?: HTMLImageElement; at: number; refused?: boolean };
-  const flying = new Map<Task, Flight>();
+  const flying = new Map<HTMLImageElement, { task: Task; at: number }>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   const failures = new WeakMap<Document, Task[]>();
   const reports = new WeakMap<Document, (failed: boolean) => void>();
 
   const pump = (): void => {
     const now = Date.now();
-    for (const [task, { image, at, refused }] of flying) {
+    for (const [img, { task, at }] of flying) {
       const gone = !live(task.owner);
-      if (refused || image?.complete || gone || now - at > SLOT_MAX_MS) {
-        flying.delete(task);
+      if (img.complete || gone || now - at > SLOT_MAX_MS) {
+        flying.delete(img);
         if (gone) continue;
-        const failedLoad = !image?.complete || image.naturalWidth === 0;
+        const failedLoad = !img.complete || img.naturalWidth === 0;
         task.settle(failedLoad);
         if (task.retryable && failedLoad) {
           const doc = task.owner.ownerDocument;
@@ -188,21 +176,8 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
       const task = batch.shift();
       if (batch.length === 0) waiting.shift();
       if (!task || !live(task.owner)) continue;
-      const flight: Flight = { at: now };
-      flying.set(task, flight);
-      if (task.resolve) {
-        // Count the request and decode against the same slot. A retry owns a different flight.
-        void task.resolve(task.address).then((data) => {
-          if (flying.get(task) !== flight || !live(task.owner)) return;
-          if (!data || !/^data:image\/(?:png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon|apng);base64,[a-z0-9+/]+=*$/i.test(data)) {
-            flight.refused = true;
-            return;
-          }
-          flight.image = task.start(data);
-        }).catch(() => { flight.refused = true; });
-      } else {
-        flight.image = task.start(task.address);
-      }
+      const img = task.start();
+      if (img) flying.set(img, { task, at: now });
     }
     if (timer === null && flying.size > 0) {
       timer = setTimeout(() => {
@@ -213,10 +188,9 @@ export function createProxiedImageQueue(max = PROXIED_IMAGES_IN_FLIGHT): Proxied
   };
 
   return {
-    admit(doc, reportFailure, resolve) {
+    admit(doc, reportFailure) {
       if (doc && reportFailure) reports.set(doc, reportFailure);
       const parked = doc ? tasksOf(doc) : [];
-      if (resolve) for (const task of parked) task.resolve = resolve;
       if (parked.length > 0) waiting.unshift(parked);
       pump();
     },

@@ -247,69 +247,6 @@ describe("AuthService — registration & first factor", () => {
 describe("AuthService — the enrollment-scoped session", () => {
   const REG = { email: "gil@x.example", password: "account-signin-password", displayName: "Gil", inviteCode: "INVITE-OK" };
 
-  it("limits password failures across addresses and refunds a correct password", async () => {
-    const h = await harness(makeTestAuthDeps({ maxClientFailures: 2 }));
-    await h.svc.register(h.ctxFor(), REG);
-    const absent = { ...REG, email: "absent-" + REG.email };
-    const invalid = { ...REG, password: REG.password.slice(1) };
-    await expect(h.svc.login(h.ctxFor(), absent)).rejects.toMatchObject({ httpStatus: 401 });
-    await expect(h.svc.login(h.ctxFor(), REG)).resolves.toHaveProperty("user");
-    await expect(h.svc.login(h.ctxFor(), invalid)).rejects.toMatchObject({ httpStatus: 401 });
-    for (const input of [REG, absent]) {
-      await expect(h.svc.login(h.ctxFor(), input)).rejects.toMatchObject({ httpStatus: 429, code: "rate_limited" });
-    }
-    await expect(h.svc.login(h.ctxFor({ ip: [192, 0, 2, 91].join(".") }), REG)).resolves.toHaveProperty("user");
-  });
-
-  it("keeps a completed sign-in available on a busy shared network", async () => {
-    const h = await harness(makeTestAuthDeps({ maxClientFailures: 1, maxFailures: 2 }));
-    const { user } = await h.svc.register(h.ctxFor(), REG);
-    const secret = await enrollTotp(h, user);
-    h.clock.advance(30_000);
-    const challenge = await h.svc.login(h.ctxFor(), REG);
-    if (challenge.status !== "twofa_required") throw new Error("expected a challenge");
-    await h.svc.totpVerify(h.ctxFor(), {
-      loginToken: challenge.loginToken, code: generateSync({ secret, epoch: h.clock.now().getTime() / 1000 }),
-    });
-    const unknown = { ...REG, email: "other-" + REG.email };
-    await expect(h.svc.login(h.ctxFor(), unknown)).rejects.toMatchObject({ httpStatus: 401 });
-    await expect(h.svc.login(h.ctxFor(), REG)).resolves.toMatchObject({ status: "twofa_required" });
-    await expect(h.svc.login(h.ctxFor(), unknown)).rejects.toMatchObject({ httpStatus: 429 });
-    for (let i = 0; i < 2; i++) {
-      await expect(h.svc.login(h.ctxFor(), { ...REG, password: randomUUID() })).rejects.toMatchObject({ httpStatus: 401 });
-    }
-    await expect(h.svc.login(h.ctxFor(), REG)).rejects.toMatchObject({ httpStatus: 423 });
-  });
-
-  it("shares a client allowance across equivalent network spellings", async () => {
-    const h = await harness(makeTestAuthDeps({ maxClientFailures: 1 }));
-    const attempt = (ip: string) => h.svc.login(h.ctxFor({ ip }), REG);
-    const quad = h.ctxFor().ip!;
-    await expect(attempt(quad)).rejects.toMatchObject({ httpStatus: 401 });
-    await expect(attempt("::ffff:" + quad)).rejects.toMatchObject({ httpStatus: 429 });
-    const network = (unit: number, host: number) => ["2001", "db8", 0, unit, "", host].join(":");
-    await expect(attempt(network(1, 1))).rejects.toMatchObject({ httpStatus: 401 });
-    await expect(attempt(network(1, 2))).rejects.toMatchObject({ httpStatus: 429 });
-    await expect(attempt(network(2, 1))).rejects.toMatchObject({ httpStatus: 401 });
-  });
-
-  it("charges a password that changes before session issuance exactly once", async () => {
-    const base = makeTestAuthDeps({ maxClientFailures: 1 });
-    const h = await harness({ ...base, passwordHasher: {
-      hash: (p) => base.passwordHasher.hash(p),
-      async verify(p, s) {
-        const result = await base.passwordHasher.verify(p, s);
-        await h.db.update(credentials).set({ passwordHash: await base.passwordHasher.hash(randomUUID()) });
-        return result;
-      },
-    } });
-    await h.svc.register(h.ctxFor(), REG);
-    await expect(h.svc.login(h.ctxFor(), REG)).rejects.toMatchObject({ httpStatus: 401 });
-    const rows = await h.db.select().from(authThrottle).where(like(authThrottle.key, "pwc:%"));
-    expect(rows).toMatchObject([{ failures: 1, lockedUntil: expect.any(Date) }]);
-    await expect(h.svc.login(h.ctxFor(), REG)).rejects.toMatchObject({ httpStatus: 429 });
-  });
-
   /** Bind a ServiceContext to the session an enrollment token resolves to. */
   async function ctxOf(h: Harness, user: SessionUser, token: string): Promise<ServiceContext & { sessionId: string }> {
     const resolved = await resolveSession(bindDb(h.db, { account: null }), token, h.clock.now());
@@ -2875,7 +2812,7 @@ describe("AuthService — a desktop approval inherits the factor time", () => {
     const verifier = generateToken();
     const kind = "desktop-linux" as const;
     const { approvalId } = await h.svc.issueDesktopApproval(h.ctxFor({ ip }), { challenge: hashToken(verifier), kind });
-    await h.svc.confirmDesktopApproval({ ...by, ip }, approvalId);
+    await h.svc.confirmDesktopApproval(by, approvalId);
     const claimed = await h.svc.claimDesktopApproval(h.ctxFor({ ip }), { approvalId, verifier, kind });
     if (!("tokens" in claimed)) throw new Error("the approval is still pending");
     return claimedRow(h, claimed.tokens.accessToken);

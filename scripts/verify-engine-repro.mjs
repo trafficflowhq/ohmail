@@ -135,12 +135,7 @@ function expectedCommit() {
 /** The health document, from a file or from a running engine. */
 async function readHealth(source) {
   if (/^https?:\/\//.test(source)) {
-    const target = new URL(source);
-    if (!["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)) throw new Error("expected a local engine");
-    const credential = process.env.OHMAIL_ENGINE_BEARER?.trim();
-    if (!credential) throw new Error("a launch credential is required");
-    const res = await fetch(target, { redirect: "error", headers: { authorization: `Bearer ${credential}` } });
-    if (!res.ok) throw new Error("engine health unavailable");
+    const res = await fetch(source);
     return await res.json();
   }
   return JSON.parse(readFileSync(source, "utf8"));
@@ -162,7 +157,7 @@ if (againstAt !== -1) {
   try {
     health = await readHealth(source);
   } catch (err) {
-    console.error("REFUSED: cannot read health. For a local engine set OHMAIL_ENGINE_BEARER or supply a health file.");
+    console.error(`REFUSED: the health document at ${source} could not be read (${err})`);
     process.exit(1);
   }
   const verdict = checkAgainst(health, expectedCommit());

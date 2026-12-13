@@ -1,5 +1,5 @@
 import { classifyRefreshFailure, type SessionLifecycle } from "@trafficflow/services/auth";
-import { hashToken, ServiceError } from "@trafficflow/services/mail";
+import { ServiceError } from "@trafficflow/services/mail";
 import { browserLogoutProofs, serviceContext } from "../context.js";
 import { clearResumeCookie, clearSessionCookies, jarAwaitsBrowserLogout, jarCookie, sessionCookies } from "../cookies.js";
 import { csrfTokenFor } from "../csrf.js";
@@ -42,20 +42,9 @@ export function sessionLifecycle(deps: ApiDeps): SessionLifecycle {
  * under the cookie's path ask it. Gated on the cookie surface: a bearer-only host reads no `tf_*`
  * value at all. An empty value is no presentation.
  */
-function presentedRefreshCookie(req: Request, jar: Readonly<Record<string, string>>, deps: ApiDeps): string | undefined {
-  if (!cookieSurface(deps)) return undefined;
-  const name = "tf_refresh";
-  if (jar[name] !== "") return jar[name];
-  // Repeated path values are ambiguous unless the host-bound marker identifies one.
-  const marker = jar["__Host-tf_resume"];
-  if (!marker) return undefined;
-  for (const field of (req.headers.get("cookie") ?? "").split(";")) {
-    const eq = field.indexOf("=");
-    if (eq < 0 || field.slice(0, eq).trim() !== name) continue;
-    const value = field.slice(eq + 1).trim();
-    if (value && hashToken(value) === marker) return value;
-  }
-  return undefined;
+function presentedRefreshCookie(jar: Readonly<Record<string, string>>, deps: ApiDeps): string | undefined {
+  const value = cookieSurface(deps) ? jarCookie(jar, "tf_refresh") : undefined;
+  return value === "" ? undefined : value;
 }
 
 /**
@@ -130,7 +119,7 @@ export const sessionLifecycleRoutes: Route[] = [
       if (markedFamily !== undefined && markedFamily !== expectedFamily) {
         throw new ServiceError("session_mismatch", 409, "the browser session changed");
       }
-      const cookieRefresh = presentedRefreshCookie(req, jar, deps);
+      const cookieRefresh = presentedRefreshCookie(jar, deps);
       const ctx = serviceContext(deps, req);
       if (req.headers.get("X-Ohmail-Clear-Logout") === "1") {
         if (!browser || expectedFamily === undefined || !jarAwaitsBrowserLogout(jar)) {
@@ -186,7 +175,7 @@ export const sessionLifecycleRoutes: Route[] = [
     },
     handler: async (req, deps) => {
       const jar = parseCookies(req.headers.get("cookie"));
-      const cookieRefresh = presentedRefreshCookie(req, jar, deps);
+      const cookieRefresh = presentedRefreshCookie(jar, deps);
       if (cookieRefresh) {
         // The body's ONE field on this branch: the browser's name for this rotation, the native
         // branch's `attemptId`, so a retry whose answer never landed is re-admitted, not swept.
@@ -200,9 +189,6 @@ export const sessionLifecycleRoutes: Route[] = [
         //
         // REFUSED, not FAILED: see the catch — the two are not the same answer.
         try {
-          if (jarCookie(jar, "tf_resume") !== hashToken(cookieRefresh)) {
-            throw new ServiceError("refresh_revoked", 401, "invalid refresh token");
-          }
           // `concurrentGrace`: this is the cookie surface, where a shared browser jar lets
           // several tabs present one `tf_refresh` at once and the client single-flights refresh
           // only per tab — a duplicate presentation within the grace window is a benign

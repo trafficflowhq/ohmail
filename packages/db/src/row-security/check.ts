@@ -3,7 +3,6 @@ import {
   codePhrase, expectedPolicies, isLogin, isPartitioned, lockDrift, lockedOf, loginsOf, markerOf, partitionPhrase, policyDifferences,
   readLockFacts, readerDifferences, readerOf, viewDifferences, viewGrants, viewOf, viewsStand, type LockFacts, type LockMarker,
 } from "./census.js";
-import { API_ROLES, API_ROLE } from "./logins.js";
 import { LOCK_READERS, READER_SCHEMA } from "./names.js";
 import { tableClass } from "./policies.js";
 import { ACCOUNT_VIEWS, viewName } from "./views.js";
@@ -113,7 +112,7 @@ export interface LockReading {
 }
 
 /** The verdict over `facts`; `expect` names the role the host means to serve as. */
-export function lockVerdict(facts: LockFacts, expect?: { readonly role: string }, serving = false): LockReading {
+export function lockVerdict(facts: LockFacts, expect?: { readonly role: string }): LockReading {
   const why: string[] = [];
   const locked = lockedOf(facts);
   const marker = markerOf(facts);
@@ -122,8 +121,6 @@ export function lockVerdict(facts: LockFacts, expect?: { readonly role: string }
   const allLocked = locked.every((t) => t.rls && t.forced);
   const noneLocked = locked.every((t) => !t.rls && !t.forced);
   for (const t of facts.tables) {
-    // The setup census still reports unrelated tables during a rolling upgrade.
-    if (serving && !t.account && tableClass(t.name, false) === null) continue;
     if (isPartitioned(t)) why.push(`${t.name} is ${partitionPhrase(t)}`);
     else if (tableClass(t.name, t.account) === null) why.push(`a table of public in no class: ${t.name}`);
   }
@@ -178,13 +175,6 @@ export function lockVerdict(facts: LockFacts, expect?: { readonly role: string }
   if (expect !== undefined) {
     if (c.name !== expect.role) why.push(`connected as ${c.name}, not ${expect.role}`);
     if (c.bypass || c.super) why.push(`${c.name} may bypass row security`);
-    // The API health reader can see changes to the worker login between restarts.
-    if (serving) {
-      for (const login of loginsOf(facts)) {
-        const role = facts.roles[login]!;
-        if (login !== c.name && (role.bypass || role.super)) why.push(`${login} may bypass row security`);
-      }
-    }
     if (c.owns > 0) why.push(`${c.name} owns objects`);
     if (c.member > 0) why.push(`${c.name} is a member of a role`);
     if (c.views > 0) why.push(`${c.name} may reach a view or a foreign table of public`);
@@ -202,7 +192,6 @@ export function lockVerdict(facts: LockFacts, expect?: { readonly role: string }
       const differs = policyDifferences(p, r);
       if (differs.length === 0) continue;
       asListed = false;
-      if (serving && differs.every((d) => d.arm === "policies.listed")) continue;
       why.push(`the policy ${p.table}.${p.name} naming ${expect.role} is not as listed: ${differs.map((d) => d.detail).join("; ")}`);
     }
     const wanted = rows.filter((r) => r.roles.includes(expect.role as never)).map((r) => `${r.table}.${r.name}`).sort();
@@ -221,18 +210,6 @@ export function lockVerdict(facts: LockFacts, expect?: { readonly role: string }
       return f !== undefined && viewDifferences(f, v, facts.schema!.owner, facts).length === 0;
     }).length,
   };
-}
-
-/** Attest the client belonging to the service pool, including its actual login. */
-export async function runtimeLock(db: object, role: "ohmail_api" | "ohmail_worker"): Promise<LockHealthLine> {
-  const client = (db as { $client?: Pick<postgres.Sql, "begin"> }).$client;
-  if (!client) throw new Error("The database role could not be verified.");
-  return await client.begin("read only", async (tx) => {
-    const facts = await readLockFacts(tx);
-    const connected = facts.connected.name;
-    const api = role === API_ROLE && API_ROLES.some((name) => name === connected) && connected in facts.roles;
-    return lockHealthLine(lockVerdict(facts, { role: api ? connected : role }, true), null);
-  }) as LockHealthLine;
 }
 
 /** Read the lock in a read-only transaction of its own, and give its verdict. */

@@ -8,7 +8,7 @@ import {
   type StandDownExport,
 } from "@trafficflow/db";
 import {
-  runtimeLock, makeEntitlementsClient, refundObligationsOn, makeOwnedDb, makeChangeWakeHub, type OwnedDb, type ChangeWakeFanout,
+  makeEntitlementsClient, refundObligationsOn, makeOwnedDb, makeChangeWakeHub, type OwnedDb, type ChangeWakeFanout,
   entitlementsFaultRecorder, alertReadersOf,
   markScreenerSuggestOwed, owedSuggestAccounts, clearScreenerSuggestOwed,
   pruneErasedBearers, pruneErasedNotices, pruneAuthThrottle, plantReopenedCatchUp, dropUntoldCatchUps } from "@trafficflow/db/cloud";
@@ -696,11 +696,6 @@ export async function startWorkerWithLock(
   let running: RunningWorker | undefined;
 
   try {
-    if (config.entitlements) {
-      const line = await runtimeLock(db, "ohmail_worker");
-      if (line.verdict !== "locked") throw new Error("The worker cannot verify database isolation.");
-      if (line.census === "drift") config.logger?.warn("database_catalog_drift", {});
-    }
     // ── EVERY SYNC-LOOP DATABASE CALL NAMES ITS ORIGIN ─────────────────────────────────────
     //
     // `SyncDeps.repo` is the one object through which `runSyncCycle` reaches Postgres, and

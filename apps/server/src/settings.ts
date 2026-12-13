@@ -168,7 +168,6 @@ export interface Settings {
   network: {
     port: number; trustedProxies: readonly string[]; externalDoor: ExternalDoor;
     webClientIpSecret: string | null;
-    previousWebClientIpSecret: string | null;
     clientIpHeader: "x-real-ip" | null;
     ingress?: IngressPolicy;
     probeAllowPrivate: boolean; pushAllowPrivate: boolean;
@@ -176,7 +175,6 @@ export interface Settings {
   push: { vapidPublicKey: string | null };
   lifecycle: { connectReminder: "log" | "send"; connectReminderSince: string | null; connectAttempts: "off" | "record" };
   /** `TF_API_CLOCKS=1`: the passes a scheduler pokes run on this program's own clock. Off by default. */
-  healthDetailSecret?: string | null;
   clocks: { inProcess: boolean };
   /**
    * `OHMAIL_CALENDAR=1`: this program keeps a calendar. It hands the calendar's port to the feed,
@@ -531,16 +529,9 @@ function loadClocks(
   return { inProcess: true };
 }
 
-export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, purpose: "serve" | "migrate" = "serve"): Settings {
+export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput): Settings {
   const managed = managedBy(env);
   const webClientIpSecret = managed ? env.TF_WEB_CLIENT_IP_SECRET?.trim() ?? null : null;
-  const previousWebClientIpSecret = managed ? env.TF_WEB_CLIENT_IP_SECRET_PREVIOUS?.trim() ?? null : null;
-  if (managed && purpose === "serve" && webClientIpSecret === null) {
-    throw new Error("TF_WEB_CLIENT_IP_SECRET is required on the managed API");
-  }
-  if (previousWebClientIpSecret !== null && previousWebClientIpSecret.length < 32) {
-    throw new Error("TF_WEB_CLIENT_IP_SECRET_PREVIOUS must be at least 32 characters");
-  }
   if (webClientIpSecret !== null && webClientIpSecret.length < 32) {
     throw new Error("TF_WEB_CLIENT_IP_SECRET must be at least 32 characters");
   }
@@ -643,7 +634,6 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
       trustedProxies,
       ...(ingress ? { ingress } : {}),
       webClientIpSecret,
-      previousWebClientIpSecret,
       clientIpHeader: clientIpHeader ?? null,
       externalDoor: loadTlsTerminator(env),
       // A self-hosted server's two switches. The managed service never dials a private address,
@@ -659,7 +649,6 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, pu
       // Records only on the exact word, as the reminder sends only on its own.
       connectAttempts: chosen.funnel && trimmed(env, "TF_CONNECT_ATTEMPTS") === "record" ? "record" : "off",
     },
-    healthDetailSecret: atLeast24(env, "TF_HEALTH_SECRET"),
     clocks: loadClocks(env, door, alerts, database),
     calendar: loadCalendar(env, dials),
     places: loadPlaces(env),

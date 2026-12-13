@@ -17,7 +17,6 @@
  *    no retry loop — while any other answer, a NETWORK failure or a 503 clears NOTHING;
  *  · recovery is generation-bound: a STALE 401 restamps and replays without rotating again.
  */
-import { MANAGED_ORIGIN } from "../src/net/pairing";
 import { describe, expect, it } from "vitest";
 import { BearerManagerRN, type BearerTokens, type RefreshVault, type SessionDeath } from "../src/net/bearer";
 
@@ -111,63 +110,6 @@ function manager(opts: {
 }
 
 describe("adoption and the stamp", () => {
-  it("sends private reads without the query on the hosted wire", async () => {
-    for (const path of ["/search", "/trash/window/search", "/screener/junk/search", "/img"]) {
-      const { vault } = memoryVault();
-      const wire = scripted([() => json(200, {})]);
-      const bearer = manager({ refresh: null, fetch: wire.fetch, vault });
-      const query = "q=two%20words&address=sender&u=picture";
-      await bearer.fetch(`${ORIGIN}${path}?${query}`);
-      expect(wire.seen[0]?.url).toBe(ORIGIN + path);
-      expect(wire.seen[0]?.method).toBe("POST");
-      expect(JSON.parse(wire.seen[0]!.body!)).toEqual({ query });
-    }
-  });
-
-  it("retries older servers once with the original search or picture read", async () => {
-    for (const path of ["/search", "/api/trash/window/search", "/screener/junk/search", "/api/img"]) {
-      const wire = scripted([() => refusal("method_not_allowed", 405), () => json(200, {})]);
-      const bearer = manager({ refresh: null, fetch: wire.fetch });
-      const url = ORIGIN + path + "?q=two%20words&u=picture";
-      const response = await bearer.fetch(url, { headers: { accept: "application/json" } });
-      expect(response.status).toBe(200);
-      expect(wire.seen.map(r => r.method)).toEqual(["POST", "GET"]);
-      expect(wire.seen[0]!.url).toBe(ORIGIN + path);
-      expect(wire.seen[1]!.url).toBe(url);
-      expect(wire.seen[1]!.body).toBeNull();
-      expect(wire.seen[1]!.headers.accept).toBe("application/json");
-      expect(wire.seen[1]!.headers["content-type"]).toBeUndefined();
-    }
-  });
-
-  it("remembers an older server for subsequent reads in this session only", async () => {
-    const wire = scripted([() => refusal("method_not_allowed", 405), ...Array.from({ length: 3 }, () => () => json(200, {}))]);
-    const bearer = manager({ refresh: null, fetch: wire.fetch });
-    await bearer.fetch(ORIGIN + "/search?q=words");
-    await bearer.fetch(ORIGIN + "/search?q=more");
-    const other = new BearerManagerRN({
-      origin: MANAGED_ORIGIN, accessToken: null, refreshToken: null, vault: memoryVault().vault, fetchImpl: wire.fetch,
-    });
-    await other.fetch(MANAGED_ORIGIN + "/search?q=more");
-    expect(wire.seen.map(r => r.method)).toEqual(["POST", "GET", "GET", "POST"]);
-    expect(wire.seen[2]!.url === ORIGIN + "/search?q=more").toBe(true);
-  });
-
-  it("keeps queries out of managed URLs and never retries an unrelated refusal", async () => {
-    for (const [origin, response] of [
-      [MANAGED_ORIGIN, refusal("method_not_allowed", 405)],
-      [ORIGIN, portalPage(405)],
-      [ORIGIN, refusal("denied", 403)],
-    ] as const) {
-      const wire = scripted([() => response]);
-      const bearer = new BearerManagerRN({
-        origin, accessToken: null, refreshToken: null, vault: memoryVault().vault, fetchImpl: wire.fetch,
-      });
-      expect(await bearer.fetch(origin + "/search?q=words")).toBe(response);
-      expect(wire.seen.map(r => r.url)).toEqual([origin + "/search"]);
-    }
-  });
-
   it("persists the refresh token to the vault, keeps the access token OUT of it, and stamps every request", async () => {
     const { vault, saves } = memoryVault();
     const wire = scripted([() => json(200, { ok: true })]);

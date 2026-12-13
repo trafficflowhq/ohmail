@@ -38,13 +38,7 @@ const TOKENS = {
 const ACCOUNT = "11111111-1111-4111-8111-111111111111";
 
 const ownerLine = (cookies: string[]): string | undefined =>
-  cookies.find((c) => c.startsWith(`__Host-${OWNER_COOKIE}=`));
-
-it("binds root cookies to the issuing host and keeps refresh scoped", () => {
-  const lines = sessionCookies(TOKENS, crypto.randomUUID(), CFG, crypto.randomUUID(), crypto.randomUUID());
-  expect(lines.filter(line => line.startsWith("__Host-") && line.includes("Path=/;") && line.includes("Secure"))).toHaveLength(5);
-  expect(lines.some(line => line.startsWith("tf_refresh=") && line.includes("Path=/auth/refresh;"))).toBe(true);
-});
+  cookies.find((c) => c.startsWith(`${OWNER_COOKIE}=`));
 
 describe("the marker is set beside the session, with the session's own narrowness", () => {
   it("carries the account id, host-only, Secure, Strict — and READABLE", () => {
@@ -76,12 +70,12 @@ describe("the marker is set beside the session, with the session's own narrownes
     const cookies = sessionCookies(TOKENS, "csrf-1", CFG, ACCOUNT);
     expect(cookies).toHaveLength(5);
     expect(cookies[0]).toBe(
-      `__Host-tf_session=${TOKENS.accessToken}; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=${15 * 60}`,
+      `tf_session=${TOKENS.accessToken}; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=${15 * 60}`,
     );
     expect(cookies[1]).toBe(
       `tf_refresh=${TOKENS.refreshToken}; HttpOnly; SameSite=Strict; Secure; Path=/auth/refresh; Max-Age=${30 * 86_400}`,
     );
-    expect(cookies[2]).toBe(`__Host-tf_csrf=csrf-1; SameSite=Strict; Secure; Path=/; Max-Age=${15 * 60}`);
+    expect(cookies[2]).toBe(`tf_csrf=csrf-1; SameSite=Strict; Secure; Path=/; Max-Age=${15 * 60}`);
   });
 
   it("`null` sets NOTHING — an omission is not a clear", () => {
@@ -159,7 +153,7 @@ describe("signing out takes it with the rest", () => {
     expect(line, "logout does not clear the account marker").toBeDefined();
     expect(line).toBe(`${OWNER_COOKIE}=; SameSite=Strict; Secure; Path=/; Max-Age=0`);
     expect(cleared).toContain(`${FAMILY_COOKIE}=; SameSite=Strict; Secure; Path=/; Max-Age=0`);
-    expect(cleared).toHaveLength(11);
+    expect(cleared).toHaveLength(6);
   });
 });
 

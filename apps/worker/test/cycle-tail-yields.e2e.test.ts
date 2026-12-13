@@ -6,7 +6,6 @@ import { makeDb, markScreenerSuggestOwed, screenerSuggestOwed } from "@trafficfl
 import { StaticKeyProvider, createLogger, type Logger } from "@trafficflow/core";
 import { startWorker, type RunningWorker } from "../src/index.js";
 import type { WorkerConfig } from "../src/config.js";
-import { workerDatabase } from "./_worker-db.js";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.js";
 import { ORGANIZER_CONSENT } from "../../../packages/organizer/test/_workerdb.js";
@@ -121,7 +120,6 @@ function syncStartFrom(fleet: FakeAdapterFleet, mailboxId: string, from: number)
 }
 
 describe("the cycle tail yields to new mail", () => {
-  const managed = workerDatabase("worker_cycle");
   beforeAll(async () => { DB = await prepareIsolatedDb("trafficflow_worker_cycle_tail"); }, 120_000);
   beforeEach(async () => { await truncateAll(DB); }, ISOLATED_DB_RESET_BUDGET_MS);
 
@@ -268,12 +266,11 @@ describe("the cycle tail yields to new mail", () => {
   }, 120_000);
 
   it("visits another fresh hold when a wake interrupts the owed section itself", async () => {
-    const db = makeDb(managed.seed);
+    const db = makeDb(DB);
     const screen = vi.fn(async () => ({
       destination: "ohmail/News" as const, confidence: 0.8, rationale: "A periodic bulletin.", spam: false,
     }));
     const { fleet, probe, a } = await warm(db, {
-      databaseUrl: managed.worker,
       entitlements: { url: "http://127.0.0.1:9", secret: "fixture-only".repeat(3) },
       classifier: { classify: screen, screen },
     }, async (firstId, tail, secondId) => {

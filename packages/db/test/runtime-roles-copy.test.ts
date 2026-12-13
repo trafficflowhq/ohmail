@@ -38,14 +38,9 @@ const COVERS: Record<PolicyVerb, readonly string[]> = {
 };
 
 describe("the copied roles' script", () => {
-  it("gives the worker read access alone to provider registrations", () => {
-    expect([...granted("ohmail_worker", "oauth_provider_config")]).toEqual(["SELECT"]);
-    expect(granted("ohmail_api", "oauth_provider_config").has("UPDATE")).toBe(true);
-  });
-
   it("is the kit's file and data, byte for byte", () => {
-    expect(sha256(SCRIPT)).toBe("bb8d43cec928af86a5427098787bfd4299370c9511d52a3b18bc7e7684339f72");
-    expect(sha256(RULE)).toBe("4ed007862e34621491d694888fa120479db9b0e478a4e87f5deba6df015396f7");
+    expect(sha256(SCRIPT)).toBe("38cfc74fde4b2925c340f8762f453c0698a5a3933852fd69532e91a1dc703f4a");
+    expect(sha256(RULE)).toBe("8c71f42159c6bcfac23cd91cae04879ff2691a4656358b2830a5bfe0191b959c");
   });
 
   it("carries the four markers its sections are cut by, once each and in order", () => {

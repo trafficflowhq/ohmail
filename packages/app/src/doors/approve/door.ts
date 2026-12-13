@@ -16,9 +16,6 @@ export interface ApproveAsked {
   readonly network: string | null;
   /** The server compared the computer's network with this browser's and found them different. */
   readonly otherNetwork: boolean;
-  readonly networkUnknown?: boolean;
-  readonly codeRequired?: boolean;
-  readonly browserCodeAvailable?: boolean;
   /** The account the confirm signs it in to, while the page is settled on it. */
   readonly account: string | null;
   /** Seconds left, the server's own count. */
@@ -49,13 +46,12 @@ export type ApproveState =
       /** The confirm met a closed step-up window: the second factor is asked over the page. */
       readonly factor: boolean;
     }
-  | { readonly at: "code"; readonly code: string; readonly remaining: number; readonly busy: boolean }
   | { readonly at: "done"; readonly phone?: boolean }
   | { readonly at: "denied"; readonly phone?: boolean };
 
 export interface ApproveDoor {
   readonly state: ApproveState;
-  confirm(code?: string): void;
+  confirm(): void;
   deny(): void;
   /** The second factor, as the shell answers it, and what its answers do. */
   readonly stepUp: StepUpDoor;
