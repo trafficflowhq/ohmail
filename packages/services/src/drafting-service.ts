@@ -1,5 +1,6 @@
 import { and, desc, eq, exists, isNull, ne, not, sql } from "drizzle-orm";
 import {
+  recordAiUse,
   autoReplyByUsWhere, mailboxes, messageBodies, messageInstances, messages,
   claimIdempotencyKey, draftAttemptKey, draftFromTextAttemptKey, modelConsentGate, ModelConsentWithdrawn,
   readManagedModelConsent, reverseCharge, settleIdempotencyKey,
@@ -561,6 +562,7 @@ export class DraftingService {
     try {
       result = await draftWithin(deps.drafter, input, window?.modelDeadline ?? null,
         { ...usage.call, beforeDispatch: consent.beforeDispatch, onPreview });
+      if (!deps.credits) await recordAiUse(bridgeTx(ctx.db), ctx.accountId, "draft");
     } catch (err) {
       // A DECLINE IS SAID AS ONE: a 422 the person can read, never a retryable 503 — pressing again
       // draws the same refusal. The credits take the same two states as any failed draft.

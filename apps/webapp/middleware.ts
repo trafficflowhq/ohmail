@@ -5,7 +5,7 @@ import { isDemoRequested } from "./app/demo-mode";
 import { API_BASE, HANDLER_PATHS, REFRESH_SCOPED_PATHS, routedPath, zoneCaseVariantOf, zonePathOf } from "./routes.mjs";
 import { armedZone, resolveLandingZone, zoneRequestHeaders, zoneTarget } from "./landing-zone.mjs";
 import { newNonce, nonceCsp } from "./app/security-headers";
-import { cookieFromStore } from "@ohmail/app-logic/storage/cookie-jar";
+import { cookieFromJar, cookieFromStore } from "@ohmail/app-logic/storage/cookie-jar";
 import { OWNER_COOKIE, OWNER_SIGNED_OUT, pendingSignOutCookie } from "@ohmail/app-logic/storage/owner-cookie";
 import {
   APP_ROUTE, DOOR_ROUTE, RESUME_COOKIE, RESUME_ROUTE, SESSION_COOKIE, SIGNED_OUT_COOKIE, firstPageUnasked,
@@ -219,15 +219,18 @@ async function forwardApi(request: NextRequest, routed: string): Promise<NextRes
   const address = request.headers.get("x-real-ip");
   const firstAddress = address?.split(",", 1)[0]?.trim();
   const ip = firstAddress && /^[0-9a-fA-F:.]{1,45}$/.test(firstAddress) ? firstAddress : undefined;
-  if (!secret || !ip) {
+  if (!secret || secret.length < 32 || !ip || !API_ORIGIN) {
     if (!warnedUnsignedApi) {
       warnedUnsignedApi = true;
-      const missing = [!secret && "secret", !ip && "address header"].filter(Boolean).join(", ");
+      const missing = [(!secret || secret.length < 32) && "secret", !ip && "address header", !API_ORIGIN && "destination"].filter(Boolean).join(", ");
       console.warn(`Web client address proof missing input: ${missing}`);
+    }
+    // Without a configured signer, preserve the scrubbed rewrite used by earlier hosts.
+    if (secret && /^\/api\/auth\/(?:login|desktop-approval(?!\/claim(?:\/|$)))(?:\/|$)/i.test(routed)) {
+      return NextResponse.json({ error: { code: "sign_in_unavailable" } }, { status: 503 });
     }
     return nextWithScrubbedHeaders(request);
   }
-  if (!API_ORIGIN) return nextWithScrubbedHeaders(request);
 
   const bytes = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", bytes.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -278,6 +281,20 @@ const methodNotAllowed = (): NextResponse =>
   });
 
 export async function middleware(request: NextRequest): Promise<NextResponse> {
+  const response = await routeRequest(request);
+  const { pathname, searchParams } = request.nextUrl;
+  // A provider return can take a redirect before a document renders, even on a first visit.
+  if (
+    (pathname === "/" || pathname === APP_ROUTE || pathname === RESUME_ROUTE) &&
+    searchParams.has("oauth")
+  ) {
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Referrer-Policy", "no-referrer");
+  }
+  return response;
+}
+
+async function routeRequest(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
 
   // 0. A body never reaches a page, on any host — see `refusesPageBody`.
@@ -298,14 +315,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   if (pathname === APP_ROUTE || pathname === RESUME_ROUTE) {
     const home = request.nextUrl.clone();
     home.pathname = "/";
-    const response = NextResponse.redirect(home, 308);
-    // The resume splash comes back to `/` this way after a cross-site arrival, and a provider's sign-in leaves a
-    // single-use code in that query: a redirect that names it is never stored, and names it to nothing it loads.
-    if (home.searchParams.has("oauth")) {
-      response.headers.set("Cache-Control", "private, no-store");
-      response.headers.set("Referrer-Policy", "no-referrer");
-    }
-    return response;
+    return NextResponse.redirect(home, 308);
   }
 
   // The landing zone answers its paths only with a listed zone AND a bypass, the bypass read per
@@ -380,7 +390,9 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     return response;
   }
 
-  const token = cookieFromStore(request.cookies, SESSION_COOKIE);
+  // Next folds duplicate names when building its store. Check the original header before using a credential.
+  const rawJar = request.headers.get("cookie");
+  const token = rawJar === null ? cookieFromStore(request.cookies, SESSION_COOKIE) : cookieFromJar(rawJar, SESSION_COOKIE);
   // The resume marker is only read for presence and is never sent as a credential.
   const marker = cookieFromStore(request.cookies, RESUME_COOKIE) !== null;
   const signedOutJustNow = /^[a-z]{1,16}$/.test(cookieFromStore(request.cookies, SIGNED_OUT_COOKIE) ?? "");
@@ -471,9 +483,6 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   // when no session cookie came with it — that is the whole `SameSite=Strict` cross-site
   // case — so a CDN must not be allowed to serve one browser's resume splash to another.
   if (token !== null || marker) response.headers.set("Cache-Control", "private, no-store");
-  // A provider's sign-in returns here with a single-use code in the query. The script takes it out of the address
-  // before its first request, but the document's own requests come first: they carry no referrer.
-  if (request.nextUrl.searchParams.has("oauth")) response.headers.set("Referrer-Policy", "no-referrer");
   return response;
 }
 

@@ -20,7 +20,7 @@
  * THE PLACE STANDS ONLY WHERE A SECTION IS REGISTERED: over a host that hands no pane's part there is no Settings in
  * the rail and no page, and its address leads to the Ohbox (the frame's rule), never to an empty menu.
  */
-import { useMemo } from "react";
+import { createElement, useMemo } from "react";
 import { useConsent } from "@ohmail/app-logic/consent";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { accountPane, type AccountPaneParts } from "../account/account/pane.js";
@@ -52,6 +52,7 @@ export function preloadMailSettings(): void {
 /** What a host alone can hand the mail's panes, by pane: `none` where it has nothing of that section to hand. */
 export interface MailPaneParts {
   readonly screener: SettingsPane["Body"] | None;
+  readonly useAiUsage?: () => import("@ohmail/wire").MonthlyAiUsage | undefined;
   readonly ai: SettingsPane["Body"] | None;
   readonly help: SettingsPane["Body"] | None;
   readonly general: SettingsPane["Body"] | None;
@@ -102,6 +103,10 @@ export const NO_PANE_PARTS: MailPaneParts = {
 
 /** The mail's panes over one host's parts. Call it once per mount: a registration made again is a pane mounted again. */
 export function mailPanes(parts: MailPaneParts): SettingsPanes {
+  const useUsage = parts.useAiUsage ?? (() => undefined);
+  function ActionBody() {
+    return createElement(NeedsActionPane, { usage: useUsage() });
+  }
   function useAboutSummary() {
     const version = useFrame().host.device.build.version;
     return version === null ? null : { value: version };
@@ -121,7 +126,7 @@ export function mailPanes(parts: MailPaneParts): SettingsPanes {
     "needs-action":
       parts.screener === NONE
         ? NONE
-        : paneOf("needs-action", { Body: NeedsActionPane, useSummary: useNeedsActionSummary }),
+        : paneOf("needs-action", { Body: ActionBody, useSummary: useNeedsActionSummary }),
     ai: parts.ai === NONE ? NONE : paneOf("ai", { Body: parts.ai, useSummary: parts.useAiSummary }),
     away: parts.away === NONE ? NONE : paneOf("away", { Body: parts.away, useSummary: useAwaySummary }),
     rules:

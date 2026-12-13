@@ -271,3 +271,12 @@ describe("the calendar's settings", () => {
     }
   });
 });
+
+it("uses the cron bearer for details only without a dedicated health credential", () => {
+  const cron = crypto.randomUUID();
+  const dedicated = crypto.randomUUID();
+  const config = { ...BASE, TF_API_CRON_URL: "https://example.invalid", TF_API_CRON_SECRET: cron };
+  expect(loadConfig(BASE).healthDetailSecret).toBeUndefined();
+  expect(loadConfig(config).healthDetailSecret === cron).toBe(true);
+  expect(loadConfig({ ...config, TF_HEALTH_SECRET: dedicated }).healthDetailSecret === dedicated).toBe(true);
+});

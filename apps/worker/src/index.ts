@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
+  recordAiUse,
   pruneIdempotencyKeys, noticeSinkFor, setNoticeSink, accounts, accountSettings, mailboxCredentials, mailboxes,
   messages, folderState, junkSweepCandidateWhere, closeStoodDownAppointments,
   RELEASED_ORGANIZER_SEND_SENTENCE, capabilitiesColumn, exportPendingMovesOnStandDown,
@@ -8,7 +9,7 @@ import {
   type StandDownExport,
 } from "@trafficflow/db";
 import {
-  makeEntitlementsClient, refundObligationsOn, makeOwnedDb, makeChangeWakeHub, type OwnedDb, type ChangeWakeFanout,
+  runtimeLock, makeEntitlementsClient, refundObligationsOn, makeOwnedDb, makeChangeWakeHub, type OwnedDb, type ChangeWakeFanout,
   entitlementsFaultRecorder, alertReadersOf,
   markScreenerSuggestOwed, owedSuggestAccounts, clearScreenerSuggestOwed,
   pruneErasedBearers, pruneErasedNotices, pruneAuthThrottle, plantReopenedCatchUp, dropUntoldCatchUps } from "@trafficflow/db/cloud";
@@ -662,6 +663,11 @@ export async function startWorkerWithLock(
   let running: RunningWorker | undefined;
 
   try {
+    if (config.entitlements) {
+      const line = await runtimeLock(db, "ohmail_worker");
+      if (line.verdict !== "locked") throw new Error("The worker cannot verify database isolation.");
+      if (line.census === "drift") config.logger?.warn("database_catalog_drift", {});
+    }
     // ── EVERY SYNC-LOOP DATABASE CALL NAMES ITS ORIGIN ─────────────────────────────────────
     //
     // `SyncDeps.repo` is the one object through which `runSyncCycle` reaches Postgres, and
@@ -1239,6 +1245,13 @@ export async function startWorkerWithLock(
       : undefined;
     /** The ingest classifier, its calls attributed to `accountId`, where usage is recorded. */
     function attributedIngest(port: ClassifierPort | undefined, accountId: string): ClassifierPort | undefined {
+      if (port && !spend) return {
+        classify: async (input, call) => {
+          const result = await port.classify(input, call);
+          await recordAiUse(binding.forAccount(accountId).db as unknown as Tx, accountId, "classify_ingest");
+          return result;
+        },
+      };
       return port && usageRelay && usageBuffer
         ? attributedIngestClassifier(port, accountId, usageRelay.hook, usageBuffer)
         : port;

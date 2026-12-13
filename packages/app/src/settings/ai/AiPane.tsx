@@ -1,3 +1,4 @@
+import { MonthlyUsage } from "./MonthlyUsage.js";
 import { Button, Tag } from "@ohmail/ui/base";
 import { SettingLine, SettingsSheet } from "@ohmail/ui/mail";
 import { useText } from "../../text/index.js";
@@ -8,6 +9,7 @@ import { CreditLines } from "./credit-words.js";
 import type { AiModel } from "./model.js";
 
 export interface AiPaneProps {
+  readonly usage?: import("@ohmail/wire").MonthlyAiUsage;
   readonly model: AiModel;
   /** The reader's sentence for a server with no model (`aiRefusal.noModel`), said after the switch's own. */
   readonly noModelSaid: string;
@@ -24,6 +26,7 @@ export interface AiPaneProps {
  * the sheet, never left out.
  */
 export function AiPane({
+  usage,
   model,
   noModelSaid,
   cloudModel,
@@ -90,6 +93,7 @@ export function AiPane({
           />
         ) : null}
       </SettingsSheet>
+      {usage ? <MonthlyUsage usage={usage} /> : null}
       {cloudModel ? (
         <SettingsSheet title={own("model")} aside={<Tag>{own("working")}</Tag>}>
           {phone ? (

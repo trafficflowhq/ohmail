@@ -11,6 +11,7 @@ export interface SampleIds { userId: string; mailboxId: string; accountId: strin
 
 export const COUNTER_SAMPLES: Record<string, (ids: SampleIds) => string> = {
   "pw:": () => `pw:${HASH}:${OTHER_HASH}`,
+  "pwc:": () => `pwc:${HASH}`,
   "pwa:": () => `pwa:${HASH}`,
   "known:": () => `known:${HASH}:${OTHER_HASH}`,
   "email:": () => `email:${HASH}`,
@@ -27,6 +28,7 @@ export const COUNTER_SAMPLES: Record<string, (ids: SampleIds) => string> = {
   "desktop_claim:ip:": () => `desktop_claim:ip:${HASH}`,
   "desktop_approval:ip:": () => `desktop_approval:ip:${HASH}`,
   "staff:email:": () => `staff:email:${HASH}`,
+  "staff:totp:": () => `staff:totp:${HASH}`,
   "staff:ip:": () => `staff:ip:${HASH}`,
   "imap:refused:all:": () => `${IMAP_REFUSAL_KEY}:1700000000000`,
   "imap:mailbox:probe:": (i) => `imap:mailbox:probe:${HASH}:${i.accountId}`,

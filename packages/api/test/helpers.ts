@@ -695,7 +695,11 @@ export function setCookieMap(res: Response): Record<string, string> {
     const first = raw.split(";")[0]!;
     const eq = first.indexOf("=");
     if (eq < 0) continue;
-    out[first.slice(0, eq).trim()] = first.slice(eq + 1).trim();
+    const wire = first.slice(0, eq).trim();
+    const name = wire.replace(/^__Host-/, "");
+    const value = first.slice(eq + 1).trim();
+    if (value && /^tf_(session|owner|csrf|family|resume)$/.test(wire)) throw new Error("unprefixed root cookie");
+    out[name] = value;
   }
   return out;
 }
@@ -703,7 +707,7 @@ export function setCookieMap(res: Response): Record<string, string> {
 /** Parse the `Max-Age` attribute of a named Set-Cookie, or null. */
 export function cookieMaxAge(res: Response, name: string): number | null {
   for (const raw of res.headers.getSetCookie()) {
-    if (!raw.startsWith(`${name}=`)) continue;
+    if (!raw.startsWith(`${name}=`) && !raw.startsWith(`__Host-${name}=`)) continue;
     const m = /max-age=(\d+)/i.exec(raw);
     return m ? Number(m[1]) : null;
   }

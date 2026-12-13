@@ -21,8 +21,8 @@ import { makeDeps, seedSessionFor, req } from "./helpers.js";
  * ── THE PROVENANCE ──────────────────────────────────────────────────────────────────────────
  *
  * `establish` stamped `lastTwofaAt: now` on a ceremony that asserted no factor at all, which
- * laundered an authorization into a fresh factor timestamp. The honest value is the authorizing
- * session's REAL `lastTwofaAt`, carried through the code row — see the note on `establish`.
+ * laundered an authorization into a fresh factor timestamp. Self-hosted exchanges keep the original
+ * time. A managed native session starts without a verified factor.
  *
  * ── THE CEREMONY IS NOW TWO GESTURES ────────────────────────────────────────────────────────
  *
@@ -70,13 +70,13 @@ function authorizeQuery(): string {
  * produce it.
  */
 async function ceremonyCode(deps: ApiDeps, token: string): Promise<{ code: string; state: string | null }> {
-  const opened = await H(req("GET", `/oauth/authorize?${authorizeQuery()}`, { cookie: `tf_session=${token}` }), deps);
+  const opened = await H(req("GET", `/oauth/authorize?${authorizeQuery()}`, { cookie: `__Host-tf_session=${token}` }), deps);
   expect(opened.status).toBe(302);
   const request = new URL(opened.headers.get("location")!).searchParams.get("request")!;
   expect(request).toBeTruthy();
   const confirmed = await H(
     req("POST", "/oauth/authorize", {
-      cookie: `tf_session=${token}; tf_csrf=${csrfTokenFor(token)}`,
+      cookie: `__Host-tf_session=${token}; __Host-tf_csrf=${csrfTokenFor(token)}`,
       headers: { "x-csrf-token": csrfTokenFor(token) },
       body: JSON.stringify({ request }),
     }),
@@ -97,7 +97,7 @@ describe("SEC3-AUTH-6 — /oauth/authorize is step-up gated", () => {
       ...id, now: clock.now(), lastTwofaAt: new Date(clock.now().getTime() - 60 * 60_000),
     });
 
-    const res = await H(req("GET", `/oauth/authorize?${authorizeQuery()}`, { cookie: `tf_session=${token}` }), deps);
+    const res = await H(req("GET", `/oauth/authorize?${authorizeQuery()}`, { cookie: `__Host-tf_session=${token}` }), deps);
 
     expect(res.status).toBe(403);
     expect((await res.json()).error.code).toBe("step_up_required");
@@ -110,7 +110,7 @@ describe("SEC3-AUTH-6 — /oauth/authorize is step-up gated", () => {
     const id = await register(deps, "gil@x.example");
     const { token } = await seedSessionFor(db, { ...id, now: clock.now(), lastTwofaAt: null });
 
-    const res = await H(req("GET", `/oauth/authorize?${authorizeQuery()}`, { cookie: `tf_session=${token}` }), deps);
+    const res = await H(req("GET", `/oauth/authorize?${authorizeQuery()}`, { cookie: `__Host-tf_session=${token}` }), deps);
 
     expect(res.status).toBe(403);
     expect((await res.json()).error.code).toBe("step_up_required");
@@ -171,6 +171,30 @@ describe("SEC3-AUTH-6 — the legitimate desktop ceremony still completes", () =
 });
 
 describe("SEC3-AUTH-6 — lastTwofaAt provenance is inherited, never re-stamped", () => {
+  it("requires a fresh factor on a managed native exchange", async () => {
+    const { db, deps, clock } = await makeDeps();
+    const hosted = { ...deps, hello: { ...deps.hello!, flavor: "managed" as const } };
+    const id = await register(deps, [crypto.randomUUID(), "example.test"].join("@"));
+    const { token, sessionId } = await seedSessionFor(db, { ...id, now: clock.now(), lastTwofaAt: clock.now() });
+    const { code } = await ceremonyCode(hosted, token);
+    const query = new URLSearchParams(authorizeQuery());
+    const exchanged = await H(req("POST", "/oauth/token", {
+      body: JSON.stringify({
+        grant_type: "authorization_code", code, redirect_uri: query.get("redirect_uri"),
+        client_id: query.get("client_id"), code_verifier: VERIFIER,
+      }),
+    }), hosted);
+    expect(exchanged.status).toBe(200);
+    const rows = await db.select().from(sessions).where(eq(sessions.userId, id.userId));
+    const native = rows.filter(r => r.id !== sessionId && !r.revokedAt);
+    expect(native).toHaveLength(1);
+    expect(native[0]!.lastTwofaAt).toBeNull();
+    const { accessToken } = await exchanged.json();
+    const again = await H(req("GET", `/oauth/authorize?${authorizeQuery()}`, { bearer: accessToken }), hosted);
+    expect(again.status).toBe(403);
+    expect((await again.json()).error.code).toBe("step_up_required");
+  });
+
   it("the native session carries the AUTHORIZING session's real factor time, not `now`", async () => {
     const { db, deps, clock } = await makeDeps();
     const id = await register(deps, "gil@x.example");

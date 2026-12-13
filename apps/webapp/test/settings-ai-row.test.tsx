@@ -61,14 +61,14 @@ describe("the AI entry in the Settings list", () => {
   it("says the month's credits capped at the allowance", async () => {
     aiCredits = { remaining: 18_885, total: 4_000, setup: { remaining: 12_000, expiresAt: "2027-02-01T12:00:00Z" } };
     await drawn("en");
-    await waitFor(() => expect(screen.getByText("4,000 of 4,000 this month")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("4,000 of 4,000 left")).toBeTruthy());
     expect(document.body.textContent).not.toContain("18,885");
   });
 
   it("says it in German", async () => {
     aiCredits = { remaining: 18_885, total: 4_000 };
     await drawn("de");
-    await waitFor(() => expect(screen.getByText("Noch 4.000 von 4.000 diesen Monat")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Noch 4.000 von 4.000")).toBeTruthy());
     expect(document.body.textContent).not.toContain("18.885");
   });
 });

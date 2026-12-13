@@ -30,3 +30,22 @@ export interface PlansCardWire {
  * it does, but the program does not answer this read.
  */
 export type AccountPlansAnswer = { metered: false } | { metered: true; card: PlansCardWire | null };
+
+export type AiFunction =
+  | "action"
+  | "actionStreams"
+  | "actionScreened"
+  | "screener"
+  | "classify_ingest"
+  | "draft"
+  | "workflow"
+  | "propose";
+
+/** Allowance period when metered, UTC calendar month otherwise. Setup credits never draw on the allowance. */
+export interface MonthlyAiUsage {
+  metered: boolean;
+  amounts: Partial<Record<AiFunction, number>>;
+  setup?: number;
+  since?: string;
+  renewsAt?: string;
+}

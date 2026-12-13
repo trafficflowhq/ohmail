@@ -118,6 +118,7 @@ describe.skipIf(!PG_UP)("the waits of a request on both pools (the program, real
       DATABASE_URL: PG_TEST_URL, OHMAIL_ORIGIN: "http://localhost", [KEY_RING_V1]: KEK,
     }), PROCESS_DOOR), processInput(logger));
     programs.pooled = buildProgram(loadSettings(env({
+      TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
       DATABASE_URL_POOLED: PG_TEST_URL, [KEY_RING_V1]: KEK, TF_AUTH_ORIGINS: "https://ohmail.app", TF_RP_ID: "ohmail.app",
     }), functionDoor()), functionInput(logger));
   }, 120_000);
