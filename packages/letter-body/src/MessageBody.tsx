@@ -2345,7 +2345,8 @@ export function isDesignedLayout(root: Element, styleText: string | readonly str
   }
   // A wide grid needs the sender's columns even when the message also has a text part.
   // A short label/value table or a single signature cell can still use native prose.
-  return root.querySelector("table table, tr > :is(th,td):nth-child(4)") !== null;
+  if (root.querySelector("tr > :is(th,td):nth-child(4)")) return true;
+  return root.querySelector("table table") !== null;
 }
 
 /** A plain white wrapper still takes the reader's dark theme. Keep a table's own palette intact. */
