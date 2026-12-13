@@ -24,6 +24,12 @@ describe("the sign-in return's document", () => {
     expect(await policy(path, "tf_owner=acct-1")).toBe("no-referrer");
   });
 
+  it("keeps a sign-in return out of caches even on a first visit", async () => {
+    const response = await answer("/?oauth=pending");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect((await answer("/")).headers.get("cache-control") ?? "").not.toContain("no-store");
+  });
+
   it("no other document at the root is touched: the policy there stays the app's own", async () => {
     const plain = await policy("/");
     expect(plain).not.toBe("no-referrer");

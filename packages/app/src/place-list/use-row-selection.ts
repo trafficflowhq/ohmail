@@ -16,9 +16,16 @@ export function useRowSelection(order: readonly { readonly id: string }[], scope
     [order],
   );
   const indexOf = (id: string | null) => (id === null ? -1 : (indices.get(id) ?? -1));
-  const { picked, clearPicked, togglePick, pickRangeTo } = usePickSet(rows, indexOf);
+  const { picked, setPicked, anchor, clearPicked, togglePick, pickRangeTo } = usePickSet(rows, indexOf);
   const reset = useStableCallback(clearPicked);
   useLayoutEffect(reset, [scope, reset]);
+  // A row hidden by a filter must not rejoin a later bulk action when the filter clears.
+  useLayoutEffect(() => {
+    if (anchor.current !== null && !indices.has(anchor.current)) anchor.current = null;
+    if (picked.size && [...picked].some((id) => !indices.has(id))) {
+      setPicked((current) => new Set([...current].filter((id) => indices.has(id))));
+    }
+  }, [anchor, indices, picked, setPicked]);
   const pickedRows = order.filter(({ id }) => picked.has(id));
   const active = pickedRows.length > 0;
   useOptionalKeyBindings(

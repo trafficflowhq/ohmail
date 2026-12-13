@@ -268,13 +268,17 @@ function pendingNetworkKey(raw: unknown): string {
   return typeof key === "string" && /^[0-9a-f]{32}$/.test(key) ? key : "";
 }
 
+function approvalCodeHash(raw: unknown): string | null {
+  return typeof raw === "object" && raw && "codeHash" in raw && typeof raw.codeHash === "string" ? raw.codeHash : null;
+}
+
 function calendarApproval(raw: unknown): boolean {
   return typeof raw === "object" && raw !== null && "scope" in raw && raw.scope === "calendar";
 }
 
 /**
  * The meta a desktop grant is written with: the asking session and its factor time, read plainly
- * (the mint proves the session live last). The claim inherits that time, so a desktop signed in from
+ * (the mint proves the session live last). Self-hosted claims inherit that time, so a desktop signed in from
  * this session ages out of step-up on this session's factor, never on the claim's clock.
  */
 async function desktopGrantMeta(db: Tx, ctx: ServiceContext): Promise<DesktopGrantMeta> {
@@ -620,6 +624,15 @@ type ApprovalRow = {
   userId: string | null; approvedAt: Date | null; consumedAt: Date | null;
   revokedAt: Date | null; expiresAt: Date; attempts: number;
 };
+/** Both directions share the request's attempt limit. The caller holds the row lock. */
+async function recordApprovalMistake(db: Tx, row: { id: string; attempts: number }, now: Date): Promise<boolean> {
+  const attempts = row.attempts + 1;
+  const expired = attempts >= DESKTOP_APPROVAL_MAX_ATTEMPTS;
+  await db.update(loginTokens).set({ attempts, ...(expired ? { revokedAt: now } : {}) })
+    .where(eq(loginTokens.id, row.id));
+  return expired;
+}
+
 function approvalRefusal(row: ApprovalRow, now: Date): ServiceError | null {
   if (row.revokedAt) return row.attempts >= DESKTOP_APPROVAL_MAX_ATTEMPTS ? approvalExpired() : approvalDenied();
   if (row.consumedAt) return approvalUsed();
@@ -1322,7 +1335,16 @@ export class AuthService extends SessionLifecycle {
     // RESERVED, not read — see {@link throttleReserve}.
     const { pwKey, ceilingKey, hA, hC } = this.passwordKeys(email, ctx);
     const known = hC !== null && await this.isKnownClient(db, hA, hC);
-    await this.reservePasswordKeys(db, { pwKey, ceilingKey, hA }, known, () => this.noticeRecipient(ctx, email));
+    const clientKey = !known && hC && `${THROTTLE_PREFIX.clientFailures}${hC}`;
+    const clientPolicy: ThrottlePolicy = {
+      max: this.cfg.maxClientFailures, windowMs: this.cfg.failureWindowMs, lockoutMs: this.cfg.failureWindowMs,
+      refuse: () => new ServiceError("rate_limited", 429, "Too many sign-in attempts. Try again in a few minutes."),
+    };
+    const reserve = () => this.reservePasswordKeys(
+      db, { pwKey, ceilingKey, hA }, known, () => this.noticeRecipient(ctx, email),
+      clientKey ? { key: clientKey, policy: clientPolicy } : undefined,
+    );
+    await reserve();
 
     // An input the binder cannot carry follows the same unknown-address path.
     const key = isCredentialKey(email) ? email : null;
@@ -1343,6 +1365,7 @@ export class AuthService extends SessionLifecycle {
     const verified = await this.deps.passwordHasher.verify(
       b.password, cred?.passwordHash ?? await decoyHashFor(this.deps.passwordHasher));
     if (!verified || !user || !cred) {
+      if (clientKey) await this.throttleLock(db, clientKey, clientPolicy);
       if (pwKey) await this.throttleLock(db, pwKey);
       if (!known) await this.throttleLock(db, ceilingKey, this.ceilingPolicy());
       if (user) await this.audit(accountDb, user, "login_failed", "password", owner);
@@ -1353,6 +1376,7 @@ export class AuthService extends SessionLifecycle {
     // `signInCompleted` on success, but the `twofa_required` return does NOT — and without a
     // refund a person who opens the 2FA screen `maxFailures` times without finishing would lock
     // their own client. See {@link throttleRefund} for why this is a decrement and never a reset.
+    if (clientKey) await this.throttleRefund(db, clientKey, clientPolicy);
     if (pwKey) await this.throttleRefund(db, pwKey);
     if (!known) await this.throttleRefund(db, ceilingKey, this.ceilingPolicy());
     const verifiedHash = await this.rehashIfStale(accountDb, user.id, cred.passwordHash, b.password);
@@ -1389,7 +1413,8 @@ export class AuthService extends SessionLifecycle {
     if (!minted) {
       // What this sign-in checked is a wrong password now, and it is answered as one: counted (the
       // refund above is taken back), locked at the threshold, audited, refused in the same words.
-      await this.reservePasswordKeys(db, { pwKey, ceilingKey, hA }, known, () => this.noticeRecipient(ctx, email));
+      await reserve();
+      if (clientKey) await this.throttleLock(db, clientKey, clientPolicy);
       if (pwKey) await this.throttleLock(db, pwKey);
       if (!known) await this.throttleLock(db, ceilingKey, this.ceilingPolicy());
       await this.audit(accountDb, user, "login_failed", "password", owner);
@@ -1625,7 +1650,7 @@ export class AuthService extends SessionLifecycle {
    * says what a revoke running beside it then does).
    */
   async claimDesktopLink(
-    ctx: ServiceContext, b: { code?: unknown; verifier?: unknown; kind?: unknown },
+    ctx: ServiceContext, b: { code?: unknown; verifier?: unknown; kind?: unknown }, managed = false,
   ): Promise<{ tokens: OAuthTokens }> {
     const db = asTx(ctx);
     const now = ctx.now();
@@ -1715,12 +1740,10 @@ export class AuthService extends SessionLifecycle {
       // "native"` is PINNED, not derived, which makes the declaration privilege-free: every
       // admissible kind mints the identical credential, and the kind selects a device row's
       // spelling and nothing else. No `method`, so no `2fa_verified` row: no factor was asserted
-      // HERE. `twofaAt` INHERITS the minting session's factor time off the row, the PKCE exchange's
-      // rule: stamped `now`, a claimed desktop could link the next one and step-up never aged out.
-      // A row that carries none claims into NULL, which fails step-up closed.
+      // HERE. Only self-hosted devices inherit the original factor time.
       const meta = readDesktopGrantMeta(row.oauthMeta);
       const established = await this.establish(txCtx, user, {
-        kind, twofaAt: meta?.twofaAt ? new Date(meta.twofaAt) : null, surface: "native",
+        kind, twofaAt: !managed && meta?.twofaAt ? new Date(meta.twofaAt) : null, surface: "native",
       });
       // The pair and nothing else, the shape `POST /auth/refresh`'s native branch answers with.
       // The claimant is a desktop install; a `user` object it does not read, and a `Set-Cookie`
@@ -1745,8 +1768,8 @@ export class AuthService extends SessionLifecycle {
    */
   async issueDesktopApproval(
     ctx: ServiceContext, b: { challenge?: unknown; kind?: unknown; label?: unknown; scope?: unknown },
-    launchOrigin?: string,
-  ): Promise<{ approvalId: string; expiresIn: number; launch?: string }> {
+    launchOrigin?: string, managed = false,
+  ): Promise<{ approvalId: string; expiresIn: number; launch?: string; deviceCode?: string }> {
     const db = asTx(ctx);
     const now = ctx.now();
     const challenge = typeof b?.challenge === "string" ? b.challenge.trim() : "";
@@ -1758,6 +1781,7 @@ export class AuthService extends SessionLifecycle {
     }
     const label = approvalLabel(b?.label);
     const ip = (ctx.ip ?? "").trim();
+    if (managed && !addressUnitOf(ip)) throw new ServiceError("approval_network", 403, "Cannot verify this network.");
     if (ip.length > 0) {
       const admitted = await reserveIpSlot(db, this.keys, {
         namespace: "desktop_approval:ip", ip, now,
@@ -1768,7 +1792,9 @@ export class AuthService extends SessionLifecycle {
     const approvalId = randomUUID();
     const digest = hashToken(approvalId);
     const unit = addressUnitOf(ip);
+    const deviceCode = managed ? String(randomInt(100000, 1000000)) : undefined;
     const meta = {
+      ...(deviceCode ? { codeHash: hashToken(approvalId + deviceCode) } : {}),
       ...(unit !== "" ? { networkKey: this.keys.approvalNetwork(approvalId, unit) } : {}),
       ...(calendarOnly ? { scope: "calendar" } : {}),
     };
@@ -1790,7 +1816,8 @@ export class AuthService extends SessionLifecycle {
     const launch = launchOrigin !== undefined && PHONE_APPROVAL_KINDS.has(kind)
       ? `${expiresAt}.${this.keys.approvalLaunch(approvalId, launchOrigin, String(expiresAt))}`
       : undefined;
-    return { approvalId, expiresIn: Math.floor(this.cfg.desktopApprovalTtlMs / 1000), ...(launch ? { launch } : {}) };
+    return { approvalId, expiresIn: Math.floor(this.cfg.desktopApprovalTtlMs / 1000),
+      ...(deviceCode ? { deviceCode } : {}), ...(launch ? { launch } : {}) };
   }
 
   /** A phone launch lets the page offer sign-in. Confirmation and claim still require their own proofs. */
@@ -1825,7 +1852,7 @@ export class AuthService extends SessionLifecycle {
     ctx: ServiceContext, approvalId: string,
   ): Promise<{
     label: string; platform: string; requestedAt: string; ipClass: string; network: NetworkVerdict;
-    expiresIn: number; approved: boolean;
+    expiresIn: number; approved: boolean; codeRequired?: boolean; browserCodeAvailable?: boolean;
   }> {
     const userId = this.requireUser(ctx);
     const now = ctx.now();
@@ -1835,41 +1862,65 @@ export class AuthService extends SessionLifecycle {
     if (!row || (row.userId !== null && row.userId !== userId)) throw approvalNotFound();
     const refusal = approvalRefusal(row, now);
     if (refusal) throw refusal;
+    const network = networkVerdict(
+      row.ipClass, pendingNetworkKey(row.oauthMeta), ctx.ip, (unit) => this.keys.approvalNetwork(row.id, unit),
+    );
     return {
-      label: row.label, platform: row.platform, ipClass: row.ipClass,
-      network: networkVerdict(
-        row.ipClass, pendingNetworkKey(row.oauthMeta), ctx.ip, (unit) => this.keys.approvalNetwork(row.id, unit),
-      ),
+      label: row.label, platform: row.platform, ipClass: row.ipClass, network,
+      ...(approvalCodeHash(row.oauthMeta) ? { codeRequired: true } : {}),
+      ...(network === "different" && !row.approvedAt ? { browserCodeAvailable: true } : {}),
       requestedAt: row.createdAt.toISOString(),
       expiresIn: Math.max(0, Math.floor((row.expiresAt.getTime() - now.getTime()) / 1000)),
       approved: row.approvedAt !== null,
     };
   }
 
-  /**
-   * The confirm — the route carries `stepUp: true`. One guarded UPDATE binds the row to this user,
-   * stamps `approved_at` and carries the confirming session's factor time for the claim; a second
-   * press by the same user is the same answer. Nothing is minted here: the desktop's claim, holding
-   * the verifier, is what spends the approval.
-   */
-  async confirmDesktopApproval(ctx: ServiceContext, approvalId: string): Promise<{ approved: true }> {
+  /** A step-up protected press binds the account. Only this response may show a browser code. */
+  async confirmDesktopApproval(
+    ctx: ServiceContext, approvalId: string, deviceCode?: unknown, managed = false, requestBrowserCode = false,
+  ): Promise<{ approved: true; browserCode?: string }> {
     const userId = this.requireUser(ctx);
     if (!APPROVAL_ID_RE.test(approvalId)) throw approvalNotFound();
     // The bind gives the row to this user, a row the erasure deletes: opened on the account row. A
     // confirm is a grant mint, so its user row comes first ({@link lockUserRow}).
-    return this.inTransaction(ctx, async (txCtx) => {
+    const result = await this.inTransaction(ctx, async (txCtx) => {
       const db = asTx(txCtx);
       await lockUserRow(db, userId);
-      // The confirming session's factor time, for the claim to inherit as a desktop link's does:
-      // stamped `approved_at`, a desktop signed in here could confirm the next one into a fresh window.
       const meta = await desktopGrantMeta(db, ctx);
       await rebindTx(txCtx.db, { key: hashToken(approvalId.toLowerCase()) });
       const row = await this.approvalRow(db, approvalId, true);
       if (!row || (row.userId !== null && row.userId !== userId)) throw approvalNotFound();
+      const refusal = approvalRefusal(row, txCtx.now());
+      if (refusal) throw refusal;
+      if (row.approvedAt) return { approved: true as const };
+      const network = networkVerdict(row.ipClass, pendingNetworkKey(row.oauthMeta), ctx.ip,
+        (unit) => this.keys.approvalNetwork(row.id, unit));
+      const expected = approvalCodeHash(row.oauthMeta);
+      if (requestBrowserCode !== (network === "different") || (requestBrowserCode && deviceCode !== undefined)
+          || (managed && (!expected || network === "unknown"))) {
+        throw new ServiceError("approval_network", 403, "Cannot verify this network.");
+      }
+      let browserCode: string | undefined;
+      if (requestBrowserCode) {
+        do {
+          browserCode = String(randomInt(100000, 1000000));
+        } while (hashToken(row.id + browserCode) === expected);
+      } else if (expected) {
+        const code = typeof deviceCode === "string" && /^\d{6}$/.test(deviceCode) ? deviceCode : "";
+        const actual = hashToken(row.id + code);
+        if (actual.length !== expected.length || !timingSafeEqual(Buffer.from(actual), Buffer.from(expected))) {
+          await recordApprovalMistake(db, row, txCtx.now());
+          return null;
+        }
+      }
       const oauthMeta = { ...meta, ...(calendarApproval(row.oauthMeta) ? { scope: "calendar" } : {}) };
       const now = txCtx.now();
       const [bound] = await db.update(loginTokens)
-        .set({ userId, accountId: accountOfUser(userId), approvedAt: now, oauthMeta })
+        .set({
+          userId, accountId: accountOfUser(userId), approvedAt: now, oauthMeta,
+          // Bind both proofs together. A server predating this flow cannot spend it on the verifier alone.
+          ...(browserCode ? { challengeHash: ["browser", row.challengeHash, hashToken(row.id + browserCode)].join(":") } : {}),
+        })
         .where(and(
           eq(loginTokens.id, approvalId),
           eq(loginTokens.purpose, DESKTOP_APPROVAL_PURPOSE),
@@ -1888,8 +1939,11 @@ export class AuthService extends SessionLifecycle {
       await this.audit(db, await this.loadUser(db, userId), "desktop_approval_confirmed", undefined, txCtx);
       // A confirm is a grant: only while the session that pressed it is live ({@link holdLiveSession}).
       await holdLiveSession(db, txCtx);
-      return { approved: true as const };
+      return { approved: true as const, ...(browserCode ? { browserCode } : {}) };
     }, { fence: { accountId: ctx.accountId } });
+    // Refuse after commit so a failed check still spends its attempt.
+    if (!result) throw new ServiceError("approval_code", 403, "Check the code on your device.");
+    return result;
   }
 
   /** "Not me": the request is dead for the desktop that made it, confirmed or not, until claimed. */
@@ -1927,12 +1981,12 @@ export class AuthService extends SessionLifecycle {
    * an unknown request or a wrong verifier costs an IP slot, and the fifth wrong verifier kills the
    * row. Approved: ONE guarded UPDATE is the burn (`approved_at IS NOT NULL` is the confirm, the
    * challenge the binding), then a device row named by the label and a native session, all in one
-   * transaction. `twofaAt` INHERITS the confirming session's factor time off the row, as a desktop
-   * link's claim does; a row that carries none claims into NULL, which fails step-up closed.
+   * transaction. A managed device must complete its own step-up. Other hosts keep the
+   * confirming session's original factor time, as a desktop link's claim does.
    */
   async claimDesktopApproval(
-    ctx: ServiceContext, b: { approvalId?: unknown; verifier?: unknown; kind?: unknown },
-  ): Promise<{ status: "pending"; retryAfterMs: number } | { tokens: OAuthTokens; scope?: "calendar" }> {
+    ctx: ServiceContext, b: { approvalId?: unknown; verifier?: unknown; kind?: unknown; browserCode?: unknown }, managed = false,
+  ): Promise<{ status: "pending"; retryAfterMs: number; browserCodeRequired?: true } | { tokens: OAuthTokens; scope?: "calendar" }> {
     const db = asTx(ctx);
     const now = ctx.now();
     const kind = approvalKind(b?.kind);
@@ -1963,7 +2017,8 @@ export class AuthService extends SessionLifecycle {
     }
     const accountId = row.accountId;
     const verifierHash = hashToken(verifier);
-    if (row.challengeHash !== verifierHash) {
+    const browserProof = row.challengeHash?.startsWith("browser:") ? row.challengeHash.split(":") : null;
+    if ((browserProof ? browserProof[1] : row.challengeHash) !== verifierHash) {
       await chargeSlot();
       const owner = accountId === null ? null : credentialContext(ctx, accountId);
       const attemptDb = owner ? asTx(owner) : lookup;
@@ -2015,12 +2070,25 @@ export class AuthService extends SessionLifecycle {
       const locked = await this.approvalRow(tx, approvalId, true);
       if (!locked) throw approvalExpired();
       const now = txCtx.now();
+      if (browserProof) {
+        const refusal = approvalRefusal(locked, now);
+        if (refusal) throw refusal;
+        const prompt = { status: "pending" as const, retryAfterMs: DESKTOP_APPROVAL_POLL_MS, browserCodeRequired: true as const };
+        if (b.browserCode === undefined) return prompt;
+        const expected = browserProof[2] ?? "";
+        const code = typeof b.browserCode === "string" && /^\d{6}$/.test(b.browserCode) ? b.browserCode : "";
+        const actual = hashToken(locked.id + code);
+        if (actual.length !== expected.length || !timingSafeEqual(Buffer.from(actual), Buffer.from(expected))) {
+          const expired = await recordApprovalMistake(tx, locked, now);
+          return expired ? null : prompt;
+        }
+      }
       const [spent] = await tx.update(loginTokens)
         .set({ consumedAt: now })
         .where(and(
           eq(loginTokens.id, row.id),
           eq(loginTokens.purpose, DESKTOP_APPROVAL_PURPOSE),
-          eq(loginTokens.challengeHash, verifierHash),
+          eq(loginTokens.challengeHash, row.challengeHash!),
           eq(loginTokens.userId, userId),
           isNotNull(loginTokens.approvedAt),
           isNull(loginTokens.consumedAt),
@@ -2041,10 +2109,12 @@ export class AuthService extends SessionLifecycle {
       const meta = readDesktopGrantMeta(spent.oauthMeta);
       const calendarOnly = calendarApproval(spent.oauthMeta);
       const established = await this.establish(txCtx, user, {
-        kind, deviceId: dev!.id, twofaAt: meta?.twofaAt ? new Date(meta.twofaAt) : null, surface: "native", calendarOnly,
+        kind, deviceId: dev!.id, twofaAt: !managed && meta?.twofaAt ? new Date(meta.twofaAt) : null, surface: "native", calendarOnly,
       });
       return { tokens: established.tokens!, ...(calendarOnly ? { scope: "calendar" as const } : {}) };
     }, { fence: { accountId } });
+    // Commit the last failed attempt before reporting expiry.
+    if (!answer) throw approvalExpired();
     // Only the answer that carries the pair made a device; a poll that still waits made none.
     if ("tokens" in answer) await ringDeviceMade(owner, accountId);
     return answer;
@@ -3280,7 +3350,9 @@ export class AuthService extends SessionLifecycle {
     });
 
     await this.audit(db, user, "enrollment_started", "password", ctx);
-    await this.signInCompleted(db, user, ctx);
+    // Enrollment has checked no second factor. Only a full session marks this client known.
+    const { pwKey } = this.passwordKeys(user.email, ctx);
+    if (pwKey) await this.throttleReset(db, pwKey);
 
     // AN ENROLLMENT SESSION IS STILL A SESSION. This mint does not go through `establish` — it
     // writes its own row — so it needs its own report, and without one the zero-factor arms of
@@ -3497,7 +3569,8 @@ export class AuthService extends SessionLifecycle {
       .onConflictDoUpdate({
         target: authThrottle.key,
         set: {
-          failures: next,
+          failures: key.startsWith(THROTTLE_PREFIX.clientFailures) && policy.lockoutMs > 0
+            ? sql`least(${next}, ${max})` : next,
           windowStartedAt: sql`case when ${live} then ${authThrottle.windowStartedAt}
                                     when ${served} then ${nowIso}::timestamptz
                                     when ${rolled} then ${nowIso}::timestamptz
@@ -3634,7 +3707,7 @@ export class AuthService extends SessionLifecycle {
    */
   private passwordKeys(email: string, ctx: ServiceContext): { pwKey: string | null; ceilingKey: string; hA: string; hC: string | null } {
     const hA = this.keys.address(email.trim().toLowerCase());
-    const ip = (ctx.ip ?? "").trim();
+    const ip = addressUnitOf(ctx.ip);
     const hC = ip === "" ? null : this.keys.client(ip);
     const pwKey = hC === null ? null : `${THROTTLE_PREFIX.password}${hA}:${hC}`;
     return { pwKey, ceilingKey: `${THROTTLE_PREFIX.addressCeiling}${hA}`, hA, hC };
@@ -3648,20 +3721,26 @@ export class AuthService extends SessionLifecycle {
   }
 
   /**
-   * A password attempt's two reservations ({@link login}): this client's bucket, then the address
-   * ceiling unless the client is known. A ceiling refusal (429) gives the client's attempt back: no
-   * password was tried, and five such refusals would otherwise lock the client (423). Best effort,
-   * and the ceiling's own error is what the caller hears.
+   * Reject an already limited client without allocating a new counter for each address.
+   * Reserve the pair first so concurrent requests for one account occupy at most five
+   * client slots. A later refusal gives back only the reservations this attempt made.
    */
   private async reservePasswordKeys(
     db: Tx, keys: { pwKey: string | null; ceilingKey: string; hA: string }, known: boolean,
     recipient: () => Promise<NoticeRecipient | undefined>,
+    client?: { key: string; policy: ThrottlePolicy },
   ): Promise<void> {
+    if (client) await this.throttleCheck(db, client.key, client.policy.refuse);
     if (keys.pwKey) await this.throttleReserve(db, keys.pwKey);
-    if (known) return;
+    let counted = false;
     try {
-      await this.reserveCeiling(db, keys.ceilingKey, keys.hA, recipient);
+      if (client) {
+        await this.throttleReserve(db, client.key, client.policy);
+        counted = true;
+      }
+      if (!known) await this.reserveCeiling(db, keys.ceilingKey, keys.hA, recipient);
     } catch (err) {
+      if (counted && client) await this.throttleRefund(db, client.key, client.policy).catch(() => undefined);
       if (keys.pwKey) await this.throttleRefund(db, keys.pwKey).catch(() => undefined);
       throw err;
     }

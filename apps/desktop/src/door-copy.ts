@@ -171,8 +171,8 @@ const EN = {
     + "of your mail here is where you left it.",
   /* The rail's line while ohmail Cloud is not answering or the sign-in cannot be saved — a notice
      over the mail, never the dialog: the session is still there and the engine keeps retrying. */
-  cloudUnreachableTitle: "ohmail Cloud could not be reached — retrying.",
-  serverUnreachableTitle: "Your ohmail server could not be reached — retrying.",
+  cloudUnreachableTitle: "Reconnecting to the cloud…",
+  serverUnreachableTitle: "Reconnecting to your server…",
   cloudUnreachableWhy: "The mail already here keeps reading; new mail arrives once it answers.",
   cloudSealPausedTitle: (machine: string) => `This ${machine} would not save your sign-in.`,
   cloudSealPausedWhy: "New mail waits until it can; you stay signed in.",
@@ -199,11 +199,11 @@ const EN = {
     `This ${machine} would not open a browser. The address is ${address}.`,
   /* ohmail's own gate refused it (an address of the wrong shape, one no surface drew, a press the
      window did not count as the person's): the computer is not to blame, so it is not named. */
-  linkNotOpened: (address: string) => `ohmail could not open this link. The address is ${address}.`,
+  linkNotOpened: (address: string) => `Open this link in your browser: ${address}.`,
   /* Either toast's one action: the whole address, uncut, to the clipboard. */
   linkCopyAddress: "Copy address",
   linkAddressCopied: "Address copied.",
-  linkAddressNotCopied: "The address was not copied.",
+  linkAddressNotCopied: "Select the link and copy it again.",
   browserSignInFailed: "The browser sign-in could not be started.",
   cloudApproveTryAgain: "Browser sign-in couldn’t start. Try again in a moment.",
   /* The Cloud door's way to an account. The press leads to the purchase step, so a store build
@@ -219,9 +219,13 @@ const EN = {
      address label is for a FRESH door only, and says what the address is for. */
   cloudApproveHint: (machine: string) =>
     `Your browser opens ohmail.app. Confirm this ${machine} there — nothing to type here.`,
+  cloudBrowserCode: "Enter the six-digit code shown in your browser",
+  cloudBrowserRetry: "Check the code in your browser and try again.",
+  cloudBrowserVerify: "Verify code",
+  cloudApproveCode: "Enter this code in your browser only",
   cloudApproveWaiting: "Waiting for your browser…",
   cloudApproveBusy: "The ohmail server is busy. Still waiting.",
-  cloudApproveUnreachable: "ohmail could not be reached. Still trying.",
+  cloudApproveUnreachable: "Retrying the connection…",
   cloudApproveExpired: "This request expired before it was confirmed. Start again.",
   cloudTypeCodeInstead: "Type a code instead",
   cloudApproveInstead: "Confirm in the browser instead",
@@ -576,8 +580,7 @@ const EN = {
      password prompt after the next restart. Said here, where the session is described, and only
      while the engine says so. */
   credSealFailedNote: (machine: string) =>
-    `Your sign-in could not be saved on this ${machine}. ohmail keeps the one it has and tries `
-    + "again, so you stay signed in.",
+    `You’re still signed in while this ${machine} retries saving your sign-in.`,
   credReadyValue: "Stored",
   /* ── WHERE THE KEY ACTUALLY IS, BOTH PLACES ─────────────────────────────────────────────
      `resolve_install_key` asks the FILE first and returns from it; a key read from the keystore
@@ -617,12 +620,12 @@ const EN = {
   engineStarting: "Starting…",
   engineRestarting: "Restarting…",
   engineStopped: "Stopped",
-  engineFailed: "ohmail could not start.",
-  selfHostProbeFailed: "ohmail could not check that server. Try again.",
+  engineFailed: "Startup failed. Restart the app.",
+  selfHostProbeFailed: "Check the server address and try again.",
   selfHostProbeNeedsSetup: "Open your server’s address in a browser and finish setup before signing in.",
   selfHostProbeManaged: "This is ohmail Cloud. Go back and choose ohmail Cloud.",
   selfHostProbeLocal: "On the other computer, open Settings → Devices and turn on access for your other devices. Then use the pairing code it shows.",
-  installSignOutFailed: "ohmail could not finish signing out. Try again.",
+  installSignOutFailed: "Still signed in. Try signing out again.",
   selfHostProbeAddress: "Check the server address and try again.",
   selfHostProbeRefused: (address: string) => `Nothing is answering at ${address}. Check the address and port.`,
   selfHostProbeWrongServer: (address: string) => `Something answered at ${address}, but it is not an ohmail server.`,
@@ -630,7 +633,7 @@ const EN = {
     `This computer does not trust the certificate at ${address}. Save the server’s root certificate as ${file} at the location shown above, then open ohmail again.`,
   selfHostProbeName: "The certificate is for another address. Use the address it was issued for.",
   selfHostProbeValidity: "The server’s certificate is not currently valid. Check the date and time on both computers.",
-  gateShellUnavailable: "ohmail could not open the mailbox. Try again.",
+  gateShellUnavailable: "Mailbox unavailable. Try opening it again.",
   gateReload: "Reload the app to try again.",
   selfHostSignInCredentials: "Check your sign-in details and try again.",
   selfHostSignInCode: "The code was refused. Try the current code from your authenticator app.",
@@ -645,8 +648,8 @@ const EN = {
   selfHostNoMailbox: "Your ohmail address on that server is missing.",
   selfHostInvalidMailbox: "That does not look like a mailbox address.",
   selfHostCouldNotUndo: "This computer is now set up for that address. Open this door again to give a different one.",
-  selfHostConfigureFailed: "ohmail could not save the server settings. Try again.",
-  selfHostStillStarting: "ohmail is still starting. Try again in a moment.",
+  selfHostConfigureFailed: "Server settings unchanged. Try again.",
+  selfHostStillStarting: "Still starting. Try again shortly.",
   /* THE MACHINE'S WORD, WHERE IT USED TO SAY "computer" REGARDLESS. The sentence one row above
      already resolved it; this one did not, so a Windows install read "This computer's keystore"
      beside "This PC's keystore would not answer, so …". One fact, one word. */

@@ -282,7 +282,7 @@ describe("Settings → General → Look", () => {
       expect(window.localStorage.getItem(faceKey)).toBe("mono");
       expect(window.localStorage.getItem(ownerKey)).toBe(nextAccount);
       expect(window.localStorage.getItem("ohmail.face")).toBeNull();
-      expect(page.textContent).not.toContain("Couldn't save that");
+      expect(page.textContent).not.toContain("Theme unchanged");
     } finally {
       release();
       bindApiOwner(null);
@@ -334,7 +334,7 @@ describe("Settings → General → Look", () => {
       expect.soft(window.localStorage.getItem(labelKey)).toBe(newAccount);
       expect.soft(window.localStorage.getItem(faceKey), "the old pane cannot replace the other account's face").toBe("mono");
       expect.soft(window.localStorage.getItem("ohmail.face"), "no stale device pin").toBeNull();
-      expect.soft(page.textContent, "no old-frame rollback report").not.toContain("Couldn't save that");
+      expect.soft(page.textContent, "no old-frame rollback report").not.toContain("Theme unchanged");
     } finally {
       globalThis.fetch = inner;
       bindApiOwner(null);
@@ -373,9 +373,9 @@ describe("Settings → General → Look", () => {
     expect(document.documentElement.dataset.face).toBeUndefined();
     expect(window.localStorage.getItem("ohmail.face")).toBeNull();
     expect(window.localStorage.getItem("ohmail.face.account")).toBeNull();
-    expect(container.textContent).toContain("Couldn't save that");
+    expect(container.textContent).toContain("Theme unchanged");
     await tick(50);
-    expect(within(container).getByRole("status", { name: "Couldn't save that — try again." })).toBeTruthy();
+    expect(within(container).getByRole("status", { name: "Theme unchanged. Choose it again." })).toBeTruthy();
   });
 
   /** Hold every `GET /consent` until `release()`; then answer them from the fixture. */
@@ -437,7 +437,7 @@ describe("Settings → General → Look", () => {
     expect(document.documentElement.dataset.face).toBe("mono");
     expect(window.localStorage.getItem("ohmail.face")).toBe("mono");
     expect(window.localStorage.getItem("ohmail.face.account")).toBe("paper");
-    expect(container.textContent).toContain("Couldn't save that");
+    expect(container.textContent).toContain("Theme unchanged");
     expect(scopeButton(container, "This device").getAttribute("aria-pressed")).toBe("true");
   });
 

@@ -1149,3 +1149,21 @@ describe("the calendar's places in the frame", () => {
     expect(address.writes).toEqual([]);
   });
 });
+
+it("hands a mail link to the sibling writer once without leaving the phone event", () => {
+  const writeDraft = vi.fn();
+  const calendar = { ...someCalendar, writeDraft };
+  const { address, view } = mount({
+    window: fakeWindow("phone"),
+    address: fakeAddress("#/cal/week/2026-11-16/e/ev-1"),
+    calendar,
+    products: "calendar",
+  });
+  const link = document.createElement("a");
+  link.href = "mailto:?subject=Read%26reply";
+  view.container.append(link);
+  fireEvent.click(link);
+  expect(writeDraft.mock.calls).toEqual([[expect.objectContaining({ subject: "Read&reply" })]]);
+  expect(address.writes).toEqual([]);
+  expect(screen.getByText("calendar cal at week 2026-11-16 open ev-1")).toBeTruthy();
+});

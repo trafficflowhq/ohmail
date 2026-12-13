@@ -10,12 +10,16 @@ const fixture = vi.hoisted(() => {
   return {
     session: null as ShellSession | null,
     ask: null as ((request: object) => void) | null,
+    alert: vi.fn(),
+    press: null as ShellViewProps["onLinkAsk"] | null,
+    openHeld: vi.fn(async (_id: string) => false),
     posted: [] as Record<string, unknown>[],
   };
 });
 
 vi.mock("react-native", async () => ({
   ...(await import("./_rendered-dom")).rnDom,
+  Alert: { alert: fixture.alert },
   ActivityIndicator: () => null,
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
   BackHandler: { addEventListener: () => ({ remove: () => undefined }), exitApp: () => undefined },
@@ -84,13 +88,14 @@ import { shellSessionOf } from "../src/net/pairing";
 import { ShellScreen } from "../src/shell/ShellScreen";
 import { WakeProvider } from "../src/state/wake";
 
-function WebView({ scope, onEpoch, onMessage, ref }: ShellViewProps & { ref?: Ref<ShellViewHandle> }) {
+function WebView({ scope, onEpoch, onMessage, onLinkAsk, ref }: ShellViewProps & { ref?: Ref<ShellViewHandle> }) {
   useImperativeHandle(ref, () => ({
     post: async (_epoch, text) => { fixture.posted.push(JSON.parse(text)); },
-    openHeld: async () => false,
+    openHeld: fixture.openHeld,
   }));
   useEffect(() => {
     if (scope === null) return;
+    fixture.press = onLinkAsk;
     onEpoch({ nativeEvent: { epoch: "current" } });
     fixture.ask = (request) => onMessage({
       nativeEvent: {
@@ -115,8 +120,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it("removes the mail view on completed sign-out while a mailbox answer is pending", async () => {
-  const origin = ["https:", "", "example.invalid"].join("/");
+function mountMail() {
   let answerRead!: (response: Response) => void;
   const pending = new Promise<Response>((resolve) => { answerRead = resolve; });
   let readStarted = false;
@@ -149,6 +153,12 @@ it("removes the mail view on completed sign-out while a mailbox answer is pendin
   fixture.session = session;
   const view = mount(h(ConnectionProvider, null, h(WakeProvider, null, h(MailView))));
   const ohbox = () => view.el.querySelector('[role="region"][aria-label="Ohbox"]');
+  return { view, ohbox, session, bearer, answerRead, started: () => readStarted };
+}
+
+it("removes the mail view on completed sign-out while a mailbox answer is pending", async () => {
+  const origin = ["https:", "", "example.invalid"].join("/");
+  const { view, ohbox, session, bearer, answerRead, started } = mountMail();
   try {
     await vi.waitFor(async () => {
       await act(async () => {});
@@ -157,7 +167,7 @@ it("removes the mail view on completed sign-out while a mailbox answer is pendin
     expect(ohbox()).not.toBeNull();
     await vi.waitFor(() => expect(session.boundAccount()).toBe("own"));
     fixture.ask!({ id: 2, kind: "http", path: "/mailboxes", method: "GET", headers: [], body: null });
-    await vi.waitFor(() => expect(readStarted).toBe(true));
+    await vi.waitFor(() => expect(started()).toBe(true));
     await act(async () => {
       expect(await bearer.signOut()).toBe("told");
       answerRead(Response.json({ items: [] }));
@@ -167,6 +177,31 @@ it("removes the mail view on completed sign-out while a mailbox answer is pendin
     expect(fixture.posted.some((entry) => entry.id === 2 && entry.ok === true)).toBe(false);
   } finally {
     answerRead(Response.json({ items: [] }));
+    view.unmount();
+  }
+});
+
+it("cancels silently and offers a retry when the confirmed press expired", async () => {
+  const { view } = mountMail();
+  try {
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(fixture.ask).not.toBeNull();
+    });
+    const press = () => {
+      fixture.press!({ nativeEvent: { epoch: "current", token: "held", url: "https://example.test/path" } });
+      return fixture.alert.mock.calls.at(-1)![2];
+    };
+    const cancel = press().find((choice: { style?: string }) => choice.style === "cancel");
+    cancel.onPress?.();
+    expect(fixture.openHeld).not.toHaveBeenCalled();
+    expect(JSON.stringify(fixture.posted)).not.toContain("linkAsk");
+    press().find((choice: { style?: string }) => choice.style !== "cancel").onPress();
+    await vi.waitFor(() => expect(JSON.stringify(fixture.posted)).toContain("linkAsk"));
+    fixture.ask!({ id: 3, kind: "linkAskOpen", token: "held" });
+    await vi.waitFor(() => expect(fixture.openHeld).toHaveBeenCalledOnce());
+    expect(fixture.alert.mock.calls.at(-1)![0]).toMatch(/try again|erneut/i);
+  } finally {
     view.unmount();
   }
 });

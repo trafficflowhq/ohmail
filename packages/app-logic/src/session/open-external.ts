@@ -1,86 +1,35 @@
-/**
- * Links in the APP'S OWN document, on a desktop that has no second window. A `_blank` click is a
- * new-window request the webview hands to its host; this listener decides it first in the app's
- * document — prose mail and the app's own link-outs — and makes an http(s) link exactly that
- * request, for the exact address, INSIDE the click. The shell opens a link only on a request the
- * webview itself counted as the person's click or key press (`link_gate.rs`), and WebKit counts a
- * gesture only while its event is handled: an `await` before the open would lose it. A message
- * frame's clicks never reach this listener: WebKit calls none in a frame sandboxed without
- * scripts, so they arrive at the shell as the new-window request itself. Both end at the same door
- * (`popup_route` in `engine.rs`), the same gate (`external_url`) and the same opener; the window
- * names no address to the shell over any command.
- */
+/** The app document handles clicks synchronously. Script-free letters use the same
+ * destination policy when built, then the browser's native new-window action. */
+import { isMailto, parseMailto, type MailtoDraft } from "@trafficflow/core/mailto";
 
-import { isMailto } from "@trafficflow/core/mailto";
-
-/**
- * The scheme table, in one place. `http:`/`https:` — a new-window request → the shell → the user's
- * own browser, never this window ({@link externalTargetOf} decides; `external_url` in `engine.rs`
- * decides again, because the address comes out of a message). `mailto:` — THIS window → the
- * compose form through the one RFC 6068 parser ({@link mailtoTargetOf} decides,
- * {@link setMailtoSink} is where it lands); never the browser, never a process. Everything else is
- * cancelled with nothing — `cid:` above all: it names a part of the message being read and must
- * not leave this machine. The `mailto:` row was "everything else" for two releases — the fix was
- * reasoned about as a browser, and the one scheme a MAIL CLIENT answers itself was swept into
- * refuse.
- */
-
-/**
- * One document: the app's own. A message frame is a document of its own and carries no listener;
- * its links are the shell's new-window door. Off everywhere except the one build that needs it:
- * {@link enableExternalLinks} is called by the desktop entry point of the engine-bearing build and
- * nothing else, so the web app installs no listener and its anchors keep browser semantics (inert
- * by construction, not by a branch).
- */
-
-/**
- * The classifier — pure, and the whole of the decision. Answers the address to open in the user's
- * own browser, or `null` for "this is not one"; split from the handler so the rule is driven
- * directly by the suite and is the same rule for both documents. `base` decides what a relative
- * href resolves against and what counts as this app's own origin (the frame passes
- * `trustSameOrigin: false` — see {@link interceptLinkClicks}). Only `http:` and `https:` are ever
- * an address; everything else answers `null`, and `cid:` is why the default for an unrecognised
- * scheme is refuse — it names a part of the message being read. `mailto:` answering `null` here is
- * not the end of its story ({@link mailtoTargetOf}), but this function feeds the browser.
- */
-export function externalTargetOf(href: string, base: string): string | null {
+export function externalTargetOf(href: string, base?: string): string | null {
   const raw = href.trim();
   if (raw === "") return null;
   let url: URL;
   try {
-    url = new URL(raw, base);
+    url = /^https?:/i.test(raw) ? new URL(raw) : new URL(raw, base);
   } catch {
     return null;
   }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (
+    [
+      "tauri.localhost",
+      "ipc.localhost",
+      "asset.localhost",
+      "attachment-preview.localhost",
+      "appassets.androidplatform.net",
+    ].includes(url.hostname)
+  )
+    return null;
   // `href`, not the input: the browser's own serialisation is what the shell's gate is written
   // against, and it percent-encodes every character that gate refuses.
   return url.href;
 }
 
-/**
- * The second classifier — the one scheme this app answers ITSELF: the mailto string to open a
- * compose form from, or `null`. The header's rule ("http and https go out, everything else
- * cancelled") was wrong for `mailto:` in the one product where that is least excusable — this app
- * IS the mail client, and an address clicked in a newsletter got nothing, silently;
- * the one parser (`@trafficflow/core/mailto`) and the gate's compose seam already existed, reachable only by a link
- * the OS delivered. The RAW href is returned, never `URL.href`: the WHATWG parser may re-encode a
- * mailto's opaque path, and two normalisations in a row is how `%26` in a subject becomes a new
- * header — `parseMailto` (RFC 6068, split-then-decode) reads the bytes the author wrote.
- */
-
-/**
- * The scheme is read off the bytes, not off a `URL` — whatever decides must be the same bytes as
- * whatever is handed on (`external_url` states the same rule on the other side). `new URL` strips
- * ASCII tab and newline before parsing, so `"mail\nto:a@b.test"` parses as a `mailto:` URL — this
- * function would then approve one string and return another whose scheme `parseMailto`'s own
- * `/^mailto:/i` does not match; that divergence happened to fail closed, which is the kind of luck
- * that stops being luck when a caller changes. So the test is the parser's own, on the string that
- * travels. The string stays untrusted: it becomes text in a compose form and never reaches the
- * browser or a process spawn.
- */
-export function mailtoTargetOf(href: string, base: string): string | null {
-  void base; // deliberately unused — a mailto is absolute or it is not a mailto. See the header.
+/** Match the raw scheme as the composer does. Preserve escapes for its single decoding pass. */
+export function mailtoTargetOf(href: string, base?: string): string | null {
+  void base; // A mailto is always absolute.
   const raw = href.trim();
   // Case-insensitive because a scheme is, and on the RAW value so that the string this
   // function approved is byte-for-byte the string its caller hands to `parseMailto`, whose own
@@ -109,16 +58,10 @@ export function isAppsOwnNavigation(href: string, base: string): boolean {
   }
 }
 
-/**
- * Whether the interceptor has been switched on for this window.
- *
- * A module-level flag rather than a probe for `__TAURI_INTERNALS__`, because the probe cannot
- * tell the two desktop artifacts apart: the runtime defines that object in the preview too, whose
- * window is granted nothing and must call nothing. The build that has the command says so.
- */
+/** Native shells confirm marked links themselves. A web tab uses the reader's warning page. */
 let enabled = false;
 
-/** Switch the interceptor on. Called once, from the engine-bearing desktop build's entry point. */
+/** Called by the desktop and phone shells before the first letter renders. */
 export function enableExternalLinks(): void {
   enabled = true;
 }
@@ -128,16 +71,7 @@ export function externalLinksEnabled(): boolean {
   return enabled;
 }
 
-/**
- * What this window does with a clicked `mailto:` — a compose form, or nothing. A registration
- * rather than an argument to {@link enableExternalLinks}: the two are armed at different moments by
- * different owners — the interceptor once, by the desktop entry point, before React mounts; the
- * thing that can open a compose form is a component's own state and does not exist until the gate
- * has mounted. `null` — the default and the web app's permanent state — means a mailto is
- * cancelled, the behaviour before this seam existed; also the desktop's state before the gate
- * mounts, so the arm degrades to the old outcome rather than an exception. Registering a sink arms
- * nothing on its own: no listener exists unless {@link enableExternalLinks} was called.
- */
+/** The desktop gate owns the sink before any app frame has mounted. */
 let mailtoSink: ((raw: string) => void) | null = null;
 
 /** Point the `mailto:` arm at a compose form, or pass `null` to take it away. */
@@ -151,8 +85,9 @@ export function setMailtoSink(sink: ((raw: string) => void) | null): void {
  * and one it refuses comes back as its `link:refused` event, which the gate says on screen. So
  * nothing here waits for an answer, and `noopener` leaves the page no handle on anything.
  */
-function openInBrowser(url: string): void {
-  window.open(url, "_blank", "noopener,noreferrer");
+export function openInBrowser(win: Window, href: string): void {
+  const url = externalTargetOf(href);
+  if (url) win.open(url, "_blank", "noopener,noreferrer");
 }
 
 /**
@@ -168,37 +103,16 @@ function insideEditable(el: Element): boolean {
 const installed = new WeakSet<Document>();
 
 interface InterceptOptions {
-  /**
-   * Whether a link to this document's OWN origin may be left to the browser. `true` for the app's document, where
-   * same-origin anchors are the client's own navigation — the `#/settings` routes, the in-page jumps — and preventing
-   * them would break the app. `false` for a document where nothing is the app's own navigation, such as a message's. A `srcdoc`
-   * document inherits the embedder's base URL, so a sender writing `<a href="/x">` or an absolute link to the app's
-   * own origin would otherwise be handed straight to the webview, which would navigate the frame — or, having escaped
-   * it, the window — inside the app's origin. That is the catastrophic shape this file's header rules out, and it is
-   * ruled out by refusing every click in a frame that is not an http/https address to open.
-   */
   trustSameOrigin: boolean;
+  write?: (draft: MailtoDraft) => void;
 }
 
-/**
- * Install the one handler on one document. Idempotent, and a no-op unless {@link enableExternalLinks} has been
- * called. CAPTURE phase, so the decision is made before any component's own `onClick` — a surface that stops
- * propagation for its own reasons must not be able to turn a link back into a silent no-op, which is the failure
- * being fixed. Modifier keys are deliberately NOT inspected. In a browser ⌘-click means "open in a new tab", and here
- * every one of these opens in the user's browser regardless; branching on the modifier would produce two behaviours
- * where the platform offers one. Answers a disposer.
- */
-
-/**
- * Neither caller needs one — the app's document lives as long as the window and a frame's dies with the message — and
- * it is returned because a listener with no way off is a listener no test can prove the ABSENCE of: the web app's
- * case is "nothing is installed", and asserting that in a suite that shares one document means being able to get back
- * to nothing.
- */
+/** A web frame supplies Write for its lifetime. The desktop registers its own sink at startup. */
 export function interceptLinkClicks(doc: Document, opts: InterceptOptions): () => void {
-  if (!enabled) return () => {};
+  if (!enabled && !opts.write) return () => {};
   if (installed.has(doc)) return () => {};
   installed.add(doc);
+  if (opts.write) writers.set(doc, opts.write);
 
   const onClick = (ev: Event): void => {
     const mouse = ev as MouseEvent;
@@ -207,12 +121,11 @@ export function interceptLinkClicks(doc: Document, opts: InterceptOptions): () =
     if (typeof mouse.button === "number" && mouse.button !== 0) return;
 
     const from = ev.target as Element | null;
-    const anchor = from?.closest?.("a[href], area[href]") as
-      | (Element & { getAttribute(name: string): string | null })
-      | null;
+    const anchor = from?.closest?.("a[href], area[href]");
     if (!anchor) return;
-    // A link in text being written is text: the click places the caret, and nothing is followed.
-    if (insideEditable(anchor)) {
+    // Plain presses place the caret. A modified press follows the draft's link.
+    const editing = insideEditable(anchor);
+    if (editing && !mouse.metaKey && !mouse.ctrlKey) {
       ev.preventDefault();
       return;
     }
@@ -223,53 +136,71 @@ export function interceptLinkClicks(doc: Document, opts: InterceptOptions): () =
 
     const base = doc.baseURI;
 
-    // THE APP'S OWN NAVIGATION IS DECIDED FIRST, AND THE ORDER IS THE WHOLE OF IT. This test used to sit BELOW the
-    // one after it, which made it dead code for exactly the scheme it exists to judge: `/mailbox#/settings` resolves
-    // to an `http:` URL, so the classifier claimed it and the client's own route was posted to the platform's browser
-    // before the same-origin question was ever asked. On macOS that never showed — the window is served from
-    // `tauri://localhost`, so an in-app link is not http at all and fell through to the check below. On Windows and
-    // Linux the window is served from `http://tauri.localhost`, where every internal link in the app is same-origin
-    // http and would have left for the browser. One ordering, two platforms, and only one of them could see it.
-
-    // The test itself is scheme-and-host rather than origin equality, and that is not a detail: on macOS an origin
-    // comparison answered YES for `mailto:`, `cid:`, `javascript:` and `file:` as well, because every opaque origin
-    // serialises to the same `"null"`. See {@link isAppsOwnNavigation} — that is the mirror of the bug this comment
-    // describes.
-    if (opts.trustSameOrigin && isAppsOwnNavigation(href, base)) return;
-
+    if (!editing && opts.trustSameOrigin && isAppsOwnNavigation(href, base)) return;
+    // File saves and the reader's local warning page keep their own browser actions.
+    if (
+      opts.write &&
+      href.startsWith("blob:") &&
+      (anchor.hasAttribute("download") || anchor.hasAttribute("data-ohmail-ask"))
+    )
+      return;
+    ev.preventDefault();
     const target = externalTargetOf(href, base);
     if (target !== null) {
-      ev.preventDefault();
-      openInBrowser(target);
+      openInBrowser(window, target);
       return;
     }
-
-    // AN ADDRESS IS THIS APP'S OWN BUSINESS. Second, and never first: the ordering is what keeps
-    // the two classifiers from ever both claiming an href, and the http arm is the one with a
-    // process spawn behind it, so it is the one that gets to answer first. See
-    // `mailtoTargetOf` for why the raw href travels rather than `URL.href`.
-    const compose = mailtoTargetOf(href, base);
-    if (compose !== null) {
-      // Cancelled BEFORE the sink is called, and cancelled even when there is no sink. The
-      // webview's answer to a `mailto:` it cannot hand anywhere is its own business and is not
-      // one this window wants: on a machine with another mail app registered, leaving the
-      // default would hand the click to that app, from inside the mail client the person is
-      // reading in.
-      ev.preventDefault();
-      mailtoSink?.(compose);
-      return;
-    }
-
-    // Not an address to open, not a compose, and not this app's own. In a message frame that is
-    // every link the lines above did not claim — `trustSameOrigin` is false there, so a sender
-    // cannot reach this point with a link to the app's origin either. Stopped, because the one
-    // outcome that must never happen is the webview leaving the app for a place a message chose.
-    ev.preventDefault();
+    writeMailto(doc, href);
   };
 
   doc.addEventListener("click", onClick, true);
   return () => {
     doc.removeEventListener("click", onClick, true);
     installed.delete(doc);
+    writers.delete(doc);
   };
+}
+
+const writers = new WeakMap<Document, (draft: MailtoDraft) => void>();
+
+/** The app document owns Write, including when the press came from a letter. */
+export function writeMailto(doc: Document, href: string): void {
+  const raw = mailtoTargetOf(href);
+  if (!raw) return;
+  const write = writers.get(doc);
+  if (!write) {
+    mailtoSink?.(raw);
+    return;
+  }
+  const draft = parseMailto(raw);
+  if (draft) write(draft);
+}
+
+/** Peel sentence punctuation from prose while retaining balanced delimiters in paths and hosts. */
+export function proseDestination(raw: string, before?: string): string {
+  const pairs = [
+    ["(", ")"],
+    ["[", "]"],
+    ["{", "}"],
+  ] as const;
+  const excess = new Map<string, number>();
+  for (const [left, right] of pairs) {
+    let count = 0;
+    for (const char of raw) {
+      if (char === left) count--;
+      if (char === right) count++;
+    }
+    excess.set(right, count);
+  }
+  let end = raw.length;
+  let quoted = before === "'";
+  while (end) {
+    const char = raw[end - 1]!;
+    const extra = excess.get(char) ?? 0;
+    if (extra > 0) excess.set(char, extra - 1);
+    else if (quoted && char === "'") quoted = false;
+    else if (!".,;:!?".includes(char)) break;
+    end--;
+  }
+  return raw.slice(0, end);
 }

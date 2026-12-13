@@ -235,6 +235,7 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
       ...glassFrame,
       calendar: {
         ...frame.calendar, CompanionSwitch: companionSwitch(other, config.os),
+        writeDraft: (draft) => { void other.open({ to: "compose", draft }).catch(() => undefined); },
         writeGuests: async (to, subject) => { await bridge.request("act", { act: "calendar.guests", to, subject }); },
       },
     } : glassFrame,

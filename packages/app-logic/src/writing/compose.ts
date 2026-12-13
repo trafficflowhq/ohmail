@@ -318,7 +318,8 @@ function hasDraftVersionWords(versions: DraftVersions | undefined): boolean {
 
 function hasRecoveryContent(raw: string | null | undefined): boolean {
   try {
-    return worthSaving(decodeComposeDraft(raw));
+    const fields = decodeComposeDraft(raw);
+    return Boolean(fields.subject.trim() || fields.body.trim() || hasDraftVersionWords(fields.draftVersions));
   } catch {
     return false;
   }
@@ -439,20 +440,6 @@ function removeUnit(keys: readonly string[], unit: readonly (string | null)[]): 
   return true;
 }
 
-type OfferComposer = (
-  restore: () => boolean,
-  available: () => boolean,
-  read: () => (string | null)[] | null,
-) => void;
-type RestoreOffer = {
-  restore: () => Promise<boolean>;
-  available: () => boolean;
-  draftId: () => string | null;
-  savedIn: (row: EngineDraft) => boolean;
-  /** The subject of the letter this offer holds, so the notice can name it; empty: no subject. */
-  subject: () => string | null;
-};
-
 type ClosedCompose = { key: string; raw: string; unit: (string | null)[]; ownTab: boolean };
 
 function closedVersion({ unit }: ClosedCompose) {
@@ -545,7 +532,6 @@ function adoptClosedComposer(
   owner: string,
   own: readonly string[],
   live?: ReadonlySet<string>,
-  offer?: OfferComposer,
   ownOnly = false,
 ): boolean {
   const prefix = handoffPrefix(owner);
@@ -600,29 +586,6 @@ function adoptClosedComposer(
       }
       return accepted;
     };
-    if (offer && !selected.ownTab) {
-      offer(
-        () => {
-          const current = handoffs.get(selected.key);
-          const left = decodeUnit(current);
-          if (
-            current === null ||
-            holdsMessage(readUnit(own)) ||
-            left === null ||
-            left[0] !== selected.unit[0] ||
-            !hasRecoveryContent(left[2])
-          )
-            return false;
-          return take(left, current);
-        },
-        () => {
-          const left = decodeUnit(handoffs.get(selected.key));
-          return left !== null && left[0] === selected.unit[0] && hasRecoveryContent(left[2]);
-        },
-        () => decodeUnit(handoffs.get(selected.key)),
-      );
-      return true;
-    }
     const accepted = take(selected.unit, selected.raw);
     if (accepted && !selected.ownTab) unannounced.add(owner);
     return accepted;
@@ -633,6 +596,96 @@ function adoptClosedComposer(
   if (hasRecoveryContent(unit[2])) return moveUnit(legacy, own, unit);
   if (holdsMessage(unit)) removeUnit(legacy, unit);
   return false;
+}
+
+/** A shell with a Drafts list resumes only its own tab. Other editors belong in the list. */
+const draftLists = new Set<string>();
+export function prepareDraftRecovery(scope: StorageScope): void {
+  draftLists.add(scopeSuffix(scope));
+}
+
+function parkLegacy(owner: string): void {
+  const from = unitKeys(owner);
+  const unit = readUnit(from);
+  if (hasRecoveryContent(unit[2])) parkClosedUnit(owner, from, unit);
+  else if (holdsMessage(unit)) removeUnit(from, unit);
+}
+
+function parkClosedUnit(owner: string, from: string[], unit: (string | null)[], parked = unit): boolean {
+  const key = handoffPrefix(owner) + crypto.randomUUID();
+  const raw = JSON.stringify(parked);
+  if (handoffs.set(key, raw) !== "stored") return false;
+  if (removeUnit(from, unit)) return true;
+  handoffs.remove(key);
+  return false;
+}
+
+export function parkLocalLetter(scope: StorageScope): boolean {
+  try {
+    const owner = scopeSuffix(scope);
+    const from = unitKeys(owner + "." + composerId());
+    const unit = readUnit(from);
+    if (unit[1] || !hasRecoveryContent(unit[2])) return false;
+    return parkClosedUnit(owner, from, unit);
+  } catch {
+    return false;
+  }
+}
+
+export interface ClosedLetter {
+  id: string;
+  fields: ComposeFields;
+  row: string | null;
+  revision?: string;
+  edited: boolean;
+  pending: boolean;
+  creates: string[];
+  session: string | null;
+  mutation: string;
+  available(): boolean;
+  remove(): boolean;
+}
+
+/** Keep the handoff as the durable local row until the account accepts it or someone opens it. */
+export function closedLetters(scope: StorageScope): ClosedLetter[] {
+  const letters: ClosedLetter[] = [];
+  if (isolatedComposer) return letters;
+  const prefix = handoffPrefix(scopeSuffix(scope));
+  try {
+    for (const key of composerKeys(prefix)) {
+      const raw = handoffs.get(key);
+      const unit = decodeUnit(raw);
+      if (!unit || raw === null) continue;
+      const available = () => handoffs.get(key) === raw;
+      const remove = () => available() && handoffs.remove(key) === "stored";
+      if (!hasRecoveryContent(unit[2])) {
+        remove();
+        continue;
+      }
+      const fields = decodeComposeDraft(unit[2]);
+      const version = closedVersion({ key, raw, unit, ownTab: false });
+      const buffer = JSON.parse(unit[2]!) as { creates?: string[]; holds?: ComposeRowHolds };
+      const creates = Array.isArray(buffer.creates)
+        ? buffer.creates.filter((item) => typeof item === "string")
+        : [];
+      letters.push({
+        id: "local-compose:" + key.slice(prefix.length),
+        session: unit[0] ?? null,
+        mutation: creates.at(-1) || unit[0] || crypto.randomUUID(),
+        creates,
+        fields,
+        row: unit[1] ?? null,
+        revision: version?.revision,
+        edited: version?.edited ?? true,
+        pending: Boolean(buffer.holds?.pending || buffer.holds?.gone),
+        available,
+        remove,
+      });
+    }
+  } catch {
+    // Storage can become unavailable while the list is open.
+  }
+  return letters;
 }
 
 function adoptHandoff(owner: StorageScope): void {
@@ -649,7 +702,9 @@ function adoptHandoff(owner: StorageScope): void {
   armHandoff();
   try {
     const own = unitKeys(`${o}.${composerId()}`);
-    if (!holdsMessage(readUnit(own))) adoptClosedComposer(o, own, undefined, undefined, isolatedComposer);
+    if (!holdsMessage(readUnit(own)))
+      adoptClosedComposer(o, own, undefined, isolatedComposer || draftLists.has(o));
+    if (!isolatedComposer && draftLists.has(o)) parkLegacy(o);
   } catch {
     /* the browser can refuse storage reads */
   }
@@ -715,7 +770,6 @@ let composerLocked = false;
 let claim: Promise<void> | null = null;
 let claimSettled = false;
 const recoveries = new Map<string, Promise<boolean>>();
-const recoveryOffers = new Map<string, RestoreOffer>();
 const unannounced = new Set<string>();
 const composerLockName = (id: string): string => `${COMPOSER_KEY}.${id}`;
 const RECOVERY_LOCK = `${COMPOSER_KEY}:recover`;
@@ -830,7 +884,7 @@ const writtenUnderLock = (raw: string | null): boolean => {
 };
 
 /** ONE dead tab's unit for this owner, into this composer — serialized across tabs by a lock. */
-function recoverOrphan(locks: ComposerLocks, owner: string, offer?: OfferComposer): Promise<boolean> {
+function recoverOrphan(locks: ComposerLocks, owner: string): Promise<boolean> {
   let late = false;
   const run = async (): Promise<boolean> => {
     try {
@@ -842,8 +896,13 @@ function recoverOrphan(locks: ComposerLocks, owner: string, offer?: OfferCompose
       const own = unitKeys(`${owner}.${mine}`);
       adoptedOwners.add(owner);
       armHandoff();
-      if (holdsMessage(readUnit(own))) return false;
-      if (adoptClosedComposer(owner, own, live, offer)) return false;
+      if (draftLists.has(owner)) {
+        if (!holdsMessage(readUnit(own))) adoptClosedComposer(owner, own, live, true);
+        parkLegacy(owner);
+      } else {
+        if (holdsMessage(readUnit(own))) return false;
+        if (adoptClosedComposer(owner, own, live)) return false;
+      }
       const base = `${COMPOSE_DRAFT_PREFIX}${owner}.`;
       for (const k of Object.keys(window.localStorage)) {
         const id = k.startsWith(base) ? k.slice(base.length) : "";
@@ -855,25 +914,13 @@ function recoverOrphan(locks: ComposerLocks, owner: string, offer?: OfferCompose
           removeUnit(from, unit);
           continue;
         }
-        if (offer) {
-          const [session] = unit;
-          offer(
-            () => {
-              const left = readUnit(from);
-              return (
-                !holdsMessage(readUnit(own)) &&
-                left[0] === session &&
-                hasRecoveryContent(left[2]) &&
-                moveUnit(from, own, left)
-              );
-            },
-            () => {
-              const left = readUnit(from);
-              return left[0] === session && hasRecoveryContent(left[2]);
-            },
-            () => readUnit(from),
-          );
-          return false;
+        if (draftLists.has(owner)) {
+          // We have checked the lock. A detached copy may now be compared with the saved row.
+          const parked = [...unit];
+          const { locked: _locked, ...buffer } = JSON.parse(unit[2]!);
+          parked[2] = JSON.stringify(buffer);
+          parkClosedUnit(owner, from, unit, parked);
+          continue;
         }
         return moveUnit(from, own, unit);
       }
@@ -896,14 +943,9 @@ function recoverOrphan(locks: ComposerLocks, owner: string, offer?: OfferCompose
  * Run `ready` once this page knows which composer it is. At once where nothing is asked, so a
  * window the host names and a browser without Web Locks read their unit exactly as before; every
  * read of the unit at mount waits here — the restore, and the autosave's adoption of its row.
- * A new page opening Compose can offer a different tab's unit without adopting it. That unit
- * stays where it was until the action takes it, under the same lock as automatic recovery.
+ * The shell lists other tabs’ letters in Drafts once this page has claimed its own editor.
  */
-export function whenComposerReady(
-  ready: () => void,
-  owner: StorageScope,
-  offer?: (restore: RestoreOffer) => void,
-): () => void {
+export function whenComposerReady(ready: () => void, owner: StorageScope): () => void {
   const locks = composerLocks();
   if (locks === null) {
     ready();
@@ -922,64 +964,8 @@ export function whenComposerReady(
   }
   let r = recoveries.get(o);
   if (r === undefined) {
-    const defer: OfferComposer | undefined =
-      offer &&
-      ((restore, available, read) => {
-        recoveryOffers.set(o, {
-          available: () => {
-            try {
-              return available();
-            } catch {
-              return false;
-            }
-          },
-          draftId: () => read()?.[1] ?? null,
-          subject: () => {
-            try {
-              return decodeComposeDraft(read()?.[2]).subject || null;
-            } catch {
-              return null;
-            }
-          },
-          savedIn: (row) => {
-            try {
-              const unit = read();
-              if (unit?.[1] !== row.id || !unit[2]) return false;
-              const { holds, creates, locked } = JSON.parse(unit[2]) as {
-                holds?: Partial<ComposeRowHolds>;
-                creates?: string[];
-                locked?: boolean;
-              };
-              let closedHandoff = false;
-              if (locked === true) {
-                const prefix = handoffPrefix(o);
-                closedHandoff = composerKeys(prefix).some((key) => {
-                  const candidate = decodeUnit(handoffs.get(key));
-                  return candidate?.[0] === unit[0] && candidate?.[1] === unit[1];
-                });
-              }
-              return (
-                !closedHandoff &&
-                !creates?.length &&
-                composeBufferMatchesRevision(decodeComposeDraft(unit[2]), holds, row)
-              );
-            } catch {
-              return false;
-            }
-          },
-          restore: async () => {
-            try {
-              const restored = (await locks.request(RECOVERY_LOCK, {}, restore)) === true;
-              if (restored) recoveryOffers.delete(o);
-              return restored;
-            } catch {
-              return false;
-            }
-          },
-        });
-      });
     r = claimComposer(locks)
-      .then(() => recoverOrphan(locks, o, defer))
+      .then(() => recoverOrphan(locks, o))
       .then((got) => {
         if (got) unannounced.add(o);
         return got;
@@ -991,8 +977,6 @@ export function whenComposerReady(
     if (live) {
       if (!adoptedOwners.has(o)) recoveries.delete(o);
       ready();
-      const restore = recoveryOffers.get(o);
-      if (restore?.available()) offer?.(restore);
     }
   });
   return () => {
@@ -1000,13 +984,9 @@ export function whenComposerReady(
   };
 }
 
-/** Did this composer take a dead tab's message? `true` once, for the one sentence that says so. */
-export function takeRecoveredComposer(owner: StorageScope): boolean {
-  return unannounced.delete(scopeSuffix(owner));
-}
-
 /** A fresh page, for a test: nothing adopted yet. The tab's id is the test's own sessionStorage. */
 export function resetComposerForTest(): void {
+  draftLists.clear();
   adoptedOwners.clear();
   detachedUnits.clear();
   composerInMemory = null;
@@ -1017,7 +997,6 @@ export function resetComposerForTest(): void {
   claim = null;
   claimSettled = false;
   recoveries.clear();
-  recoveryOffers.clear();
   unannounced.clear();
   rowHolds.clear();
   createsMem.clear();
@@ -1825,8 +1804,20 @@ export function clearSupersededComposeCopies(
         creates?: string[];
         locked?: boolean;
       };
-      if (!holds?.rev || creates?.length) return false;
       const fields = decodeComposeDraft(buffer);
+      // A final save can land after pagehide without the closing editor seeing its receipt.
+      if (
+        draftLists.has(scopeSuffix(owner)) &&
+        !creates?.length &&
+        !holds?.gone &&
+        typeof now.body === "string" &&
+        !hasLocalComposeDetails(fields) &&
+        matchesSavedAlternate(fields, now.replyAlternate) &&
+        (fields.aiDraft !== true || typeof now.rationale === "string") &&
+        sameSavedComposeFields(fields, now, { awaitingSave: true })
+      )
+        return true;
+      if (!holds?.rev || creates?.length) return false;
       if (holds.pending !== undefined) {
         // The confirmed row can prove this exact copy even if the save never answered.
         if (
@@ -1871,8 +1862,12 @@ export function clearSupersededComposeCopies(
   };
   const scope = scopeSuffix(owner);
   const prefix = handoffPrefix(scope);
+  // A mirror notification can beat the asynchronous tab claim. Leave the returning
+  // editor its own saved letter until it has had the chance to resume it.
+  const returning = draftLists.has(scope) && !adoptedOwners.has(scope) ? prefix + composerId() : null;
   try {
     for (const key of composerKeys(prefix)) {
+      if (returning && (key === returning || key.startsWith(returning + ":"))) continue;
       const raw = handoffs.get(key);
       const unit = decodeUnit(raw);
       if (unit !== null && superseded(unit, true) && handoffs.get(key) === raw) handoffs.remove(key);

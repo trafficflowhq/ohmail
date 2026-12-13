@@ -9,12 +9,13 @@ import { PLAIN_ENV, PROCESS_DOOR, env, processInput, recordingLogger } from "./_
 it("reports when the self-host clock stops beating and logs once when it resumes", async () => {
   const db = await makeTestDb();
   const { logger, lines } = recordingLogger();
-  const program = buildProgram(loadSettings(env(PLAIN_ENV), PROCESS_DOOR), processInput(logger));
+  const detailSecret = crypto.randomUUID();
+  const program = buildProgram(loadSettings(env({ ...PLAIN_ENV, TF_HEALTH_SECRET: detailSecret }), PROCESS_DOOR), processInput(logger));
   program.runtime.db = ownedDbPort(db as unknown as Parameters<typeof ownedDbPort>[0]);
   const pending = Promise.withResolvers<{ sent: number; failed: number; dropped: number }>();
   const drain = vi.spyOn(program.runtime.services.auth, "drainSecurityNotices")
     .mockImplementationOnce(() => pending.promise);
-  const read = () => program.dispatch(new Request("http://localhost/health"));
+  const read = () => program.dispatch(new Request("http://localhost/health", { headers: { authorization: `Bearer ${detailSecret}` } }));
   const finish = () => pending.resolve({ sent: 0, failed: 0, dropped: 0 });
   vi.useFakeTimers();
   const clocks = program.startClocks()!;

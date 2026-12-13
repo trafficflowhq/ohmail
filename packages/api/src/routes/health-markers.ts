@@ -956,6 +956,8 @@ export const MAIL_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
   ["needs_action_letters", "signature"],
   ["account_settings", "needs_action_screened_at"],
   ["account_settings", "needs_action_off"],
+  // mail 0252_send_recovery — install the new roster after migration and before starting services.
+  ["outbound_sends", "rechecked_at"],
 ] as const;
 
 /**
@@ -1399,7 +1401,7 @@ export const MAIL_EXPECTED_MARKERS =
 // mail 0165_account_storage_recount (one recount of the accounts with an erased mailbox) adds no
 // object: no marker.
 // mail 0220_caldav_host_retry resets poll times without changing the schema.
-export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0251_needs_action_off";
+export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0252_send_recovery";
 
 /** The whole mail tier, in one frozen record: what a mail-tier Postgres host is probed against. */
 export interface MailTier {
@@ -1648,14 +1650,13 @@ export async function hostHealthDetails(injected: ApiDeps["health"]) {
       staffDbFault = null;
     }
   }
-  // THE LOCK'S LINE, beside the staff faults and on the same terms: published where the host
-  // injects a reader, never a reason for 503, and a reading that throws publishes nothing.
+  // A managed instance must establish its database role and account isolation.
   let lock: LockHealthLine | null = null;
   if (injected?.lock) {
     try {
       lock = await injected.lock();
     } catch {
-      // A reading that fails is no reading: the line is left out, and /health is not darkened by it.
+      // Omit diagnostic details when the catalog cannot be read.
       lock = null;
     }
   }
@@ -1664,6 +1665,7 @@ export async function hostHealthDetails(injected: ApiDeps["health"]) {
     ...(alertsError ? { alertsFault: alertsError } : {}),
     ...(staffDbFault ? { staffDbFault } : {}),
     ...(lock ? { lock } : {}),
+    ...(injected?.lock && lock?.verdict !== "locked" ? { lockFault: true } : {}),
   };
   // THE ENTITLEMENTS COMPOSITION MARKER, on dbProvider's exact pattern: a fixed string,
   // injected by the host, never a fault. It is the tripwire for a configuration change whose
@@ -1737,7 +1739,7 @@ export async function postgresHealthResponse(input: {
   const expected = fullCensus?.expected ?? mailTierMarkers().expected;
   const fault = input.healthFault({
     schemaOk: probe.schemaOk, markersFound: probe.markersFound, kekError, kekRetiredFault, buildError, expected, through,
-  });
+  }) ?? (host.lockFault ? { error: "database_isolation_unavailable" } : null);
   return {
     status: fault ? 503 : 200,
     body: {

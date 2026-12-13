@@ -9,6 +9,7 @@ import { useConversationColumn } from "./conversation-column.js";
 import type { EngineMessage, MessageBody } from "@ohmail/wire";
 import {
   memo,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -20,7 +21,8 @@ import { JumpBack } from "@ohmail/ui/base";
 import { Sheet } from "@ohmail/ui/mail";
 import { baseSubject, isForwardedByUs, isProtected, type ThreadWalk } from "@ohmail/app-logic/reader";
 import { usePlaceVerbs } from "@ohmail/app-logic/place-list";
-import { ListMoveContext } from "@ohmail/app-logic/reading";
+import { useFiltering } from "@ohmail/app-logic/lists/quick-find";
+import { ListMoveContext, ListMeetingContext } from "@ohmail/app-logic/reading";
 import { scrollByHand } from "@ohmail/app-logic/session/programmatic-scroll";
 import { KEY_WRITING } from "@ohmail/app-logic/keys";
 import type { FrameCommands, PaneProps, Route } from "../frame/contract.js";
@@ -60,7 +62,11 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
   const detached = useWindowHost()?.current?.kind === "reader";
   /* The keyboard stood on the column's scroller when the letter it showed left: the next letter's takes it. */
   const keyboard = useRef(false);
-  const blank = route.open === null;
+  const meeting = useContext(ListMeetingContext);
+  const filtering = useFiltering(route.place);
+  const blank =
+    route.open === null ||
+    (!detached && filtering && meeting !== null && meeting.visit?.openId !== route.open);
   useEffect(() => {
     if (blank) keyboard.current = false;
   }, [blank]);
@@ -70,13 +76,7 @@ export function Reader({ route, plan, keysHere }: PaneProps) {
     if (landing && !landing.message.local && route.open === landing.id)
       commands.go({ place: "ohbox", open: landing.message.id }, { replace: true });
   }, [commands, landing, route.open]);
-  if (route.open === null)
-    return (
-      <>
-        <RestingKeys />
-        <Blank />
-      </>
-    );
+  if (blank) return <RestingReader />;
   const landingHere = landing?.id === route.open;
   const composeLanding = landing && (landingHere || landing.storedId === route.open) ? landing : null;
   const pending = landingHere && landing.message.local ? landing.message : undefined;
@@ -123,9 +123,9 @@ function DetachedReader({ children }: { children: ReactNode }) {
 }
 
 /** With nothing open the letter's keys rest for want of a cursor, listed as the key sheet lists them. */
-function RestingKeys() {
+function RestingReader() {
   useLetterKeys(true, null);
-  return null;
+  return <Blank />;
 }
 
 interface ConversationProps {

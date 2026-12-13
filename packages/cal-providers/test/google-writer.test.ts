@@ -538,6 +538,66 @@ describe("editing a Google series", () => {
     expect(mutations(g).map((s) => s.method)).toEqual(["POST", "PATCH"]);
   });
 
+  it("rejects a birthday patch that loses its recurrence", async () => {
+    const g = google({
+      refuse: (req) =>
+        req.method === "PATCH"
+          ? { status: 200, body: { ...g.records.get("series"), summary: "Birthday", recurrence: [] } }
+          : null,
+    });
+    const recurrence = ["RRULE:FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=18"];
+    const head = g.plant("series", {
+      ...people,
+      recurrence,
+      start: { date: "2026-11-18" },
+      end: { date: "2026-11-19" },
+    });
+    g.records.set("skipped", {
+      id: "skipped",
+      status: "cancelled",
+      recurringEventId: head.id,
+      originalStartTime: { date: "2027-11-18" },
+    });
+    const whole = { ...target(head), audience, recurringSeries: true as const, writeKey: { hex: KEY } };
+    const result = await g.writer.change(connection, calendar, whole, { summary: "Birthday" }, never);
+    expect(word(result)).toBe("version_stale");
+  });
+  it("rejects a retry whose edit marker survived a changed birthday schedule", async () => {
+    const g = google();
+    const master = g.plant("series", { ...people, recurrence: ["RRULE:FREQ=YEARLY"] });
+    const whole = { ...target(master), audience, recurringSeries: true as const, writeKey: { hex: KEY } };
+    const rename = () => g.writer.change(connection, calendar, whole, { summary: "Birthday" }, never);
+    expect(word(await rename())).toBe("ok");
+    const held = g.records.get(master.id)!;
+    g.records.set(master.id, { ...held, recurrence: ["RRULE:FREQ=MONTHLY"] });
+    expect(word(await rename())).toBe("version_stale");
+  });
+
+  it("renames a yearly all-day master without restoring a cancelled birthday", async () => {
+    const g = google();
+    const recurrence = ["RRULE:FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=18"];
+    const head = g.plant("series", {
+      ...people,
+      recurrence,
+      start: { date: "2026-11-18" },
+      end: { date: "2026-11-19" },
+    });
+    g.records.set("skipped", {
+      id: "skipped",
+      status: "cancelled",
+      recurringEventId: head.id,
+      originalStartTime: { date: "2027-11-18" },
+    });
+    const whole = { ...target(head), audience, recurringSeries: true as const, writeKey: { hex: KEY } };
+    const result = await g.writer.change(connection, calendar, whole, { summary: "Birthday" }, never);
+    expect(word(result)).toBe("ok");
+    expect(result).toMatchObject({
+      items: [{ event: { summary: "Birthday", start: plainDate(2026, 11, 18) } }],
+    });
+    expect(g.records.get(head.id)?.recurrence).toEqual(recurrence);
+    expect(g.records.get("skipped")?.status).toBe("cancelled");
+  });
+
   it("refuses a whole-series update when a live exception has a different audience", async () => {
     const g = google();
     const master = plantSeries(g);

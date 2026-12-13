@@ -351,6 +351,7 @@ export interface CalendarPanelProps extends PaneProps {
 }
 /** The calendar's registration: the root export is one of these. Each slot is the entry or `none`. */
 export interface CalendarEntry {
+  readonly writeDraft?: (draft: LinkedDraft) => void;
   readonly writeGuests?: (to: readonly string[], subject: string) => Promise<void>;
   /** A host without the Calendar product may open one validated notification destination. */
   readonly notice?: { readonly fragment: string; readonly place: PlaceEntry };

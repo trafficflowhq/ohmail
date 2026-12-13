@@ -58,6 +58,7 @@ export const trashRoutes: Route[] = [
     // up empty, so the first paint never waits on this.
     method: "GET",
     pattern: "/trash/window/search",
+    options: { queryBody: true },
     relay: true,
     cost: "connection",
     handler: async (req, deps) => {

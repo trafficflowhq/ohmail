@@ -193,24 +193,28 @@ it("shows the failed send with the studio's verdict and way back", async () => {
   }
 }, 30_000);
 
-it("explains an unreachable mail server with the studio's retry wording", async () => {
-  const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
-  try {
-    await page.route(`${ORIGIN}/**`, (route) =>
-      route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
-    );
-    await page.goto(`${ORIGIN}/?state=draft&device=phone&send=unreachable`);
-    await page.locator('html[data-ready="1"]').waitFor();
-    expect(
-      await page
-        .getByRole("status")
-        .filter({ hasText: "It's kept in Drafts, so send it again once your mail server answers." })
-        .count(),
-    ).toBe(1);
-  } finally {
-    await page.close();
-  }
-}, 30_000);
+it.each([
+  ["en", "Not sent. Your mail server couldn't be reached. Retry the copy kept in Drafts."],
+  ["de", "Nicht gesendet. Dein Mailserver war nicht erreichbar. Versuche es in den Entwürfen erneut."],
+] as const)(
+  "explains an unreachable mail server with the studio's retry wording (%s)",
+  async (lang, sentence) => {
+    const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) =>
+        route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
+      );
+      await page.goto(`${ORIGIN}/?state=draft&device=phone&send=unreachable&lang=${lang}`);
+      await page.locator('html[data-ready="1"]').waitFor();
+      const message = page.getByRole("status").getByText(sentence, { exact: true });
+      expect(await message.count()).toBe(1);
+      expect(await message.isVisible()).toBe(true);
+    } finally {
+      await page.close();
+    }
+  },
+  30_000,
+);
 
 for (const { width, height, zoom, face, modes } of [
   { width: 1440, height: 900, modes: ["reply", "reply-all", "forward", "new"] },
@@ -915,9 +919,13 @@ for (const [width, height, room] of [
                 range.setStart(focusNode!, focusOffset);
                 range.collapse(true);
                 if (!range.getClientRects().length) {
-                  // WebKit can leave the caret just after a text node, where a collapsed range has no box.
+                  // Browsers can report the caret at an element boundary with no box of its own.
+                  const next = focusNode?.childNodes[focusOffset];
                   const previous = focusNode?.childNodes[focusOffset - 1];
-                  if (previous instanceof Text && previous.length) {
+                  if (next instanceof Text && next.length) {
+                    range.setStart(next, 0);
+                    range.collapse(true);
+                  } else if (previous instanceof Text && previous.length) {
                     range.setStart(previous, previous.length - 1);
                   }
                 }
@@ -1559,6 +1567,13 @@ describe("editing and scheduling in Write", () => {
   const focused = (page: Page) => page.locator(":focus");
   const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 
+  // Give the action panel a known width without relying on the shell's column proportions.
+  async function constrainActionsAtNarrowWidth(page: Page) {
+    await page.addStyleTag({
+      content: "@media (max-width: 960px) { .write-verbs { max-inline-size: 160px; } }",
+    });
+  }
+
   it("opens a compact desktop Link panel beside its toolbar button and applies with Enter", async () => {
     await inWrite(async (page) => {
       const editor = editorOf(page);
@@ -1847,6 +1862,7 @@ describe("editing and scheduling in Write", () => {
   it("reopens narrow composer More immediately after escaping by keyboard", async () => {
     await inWrite(
       async (page) => {
+        await constrainActionsAtNarrowWidth(page);
         const toolbar = page.getByRole("toolbar", { name: words.verbs });
         const more = toolbar.getByRole("button", { name: "More", exact: true });
         await more.press("Enter", { timeout: 5000 });
@@ -1903,6 +1919,7 @@ describe("editing and scheduling in Write", () => {
   it("moves Send later into and out of an already open More menu as Write resizes", async () => {
     await inWrite(
       async (page) => {
+        await constrainActionsAtNarrowWidth(page);
         const toolbar = page.getByRole("toolbar", { name: words.verbs });
         const later = toolbar.getByRole("button", { name: words.later.verb });
         expect(await later.isVisible()).toBe(true);

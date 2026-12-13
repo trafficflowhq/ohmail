@@ -1564,6 +1564,42 @@ describe("Microsoft recurring event edits", () => {
     expect(result).toMatchObject({ ok: true, items: [{ id: "master" }, { id: "some-day" }] });
   });
 
+  it.each(["reminder", "recurrence"] as const)(
+    "rejects a birthday patch when Graph drops the %s",
+    async (missing) => {
+      const midnight = ["00", "00", "00"].join(":");
+      const birthday = {
+        ...master,
+        isAllDay: true,
+        start: { dateTime: "2026-10-19T" + midnight, timeZone: "UTC" },
+        end: { dateTime: "2026-10-20T" + midnight, timeZone: "UTC" },
+        recurrence: {
+          pattern: { type: "absoluteYearly", month: 10, dayOfMonth: 19, interval: 1 },
+          range: { type: "noEnd", startDate: "2026-10-19", recurrenceTimeZone: "UTC" },
+        },
+      };
+      const fixture = graph((method) =>
+        method === "PATCH"
+          ? {
+              ...birthday,
+              isReminderOn: missing !== "reminder",
+              reminderMinutesBeforeStart: missing === "reminder" ? 0 : 900,
+              ...(missing === "recurrence" && { type: "singleInstance", recurrence: null }),
+            }
+          : birthday,
+      );
+      const result = await fixture.writer.change(
+        connection,
+        cal,
+        { ...target, occurrence: null },
+        { alarms: [900] },
+        signal,
+      );
+      expect(fixture.writes()).toHaveLength(1);
+      expect(result).toMatchObject({ ok: false, reason: "version_stale" });
+    },
+  );
+
   it("updates the all-day master for all events and retains its recurrence", async () => {
     const allDay = {
       ...master,

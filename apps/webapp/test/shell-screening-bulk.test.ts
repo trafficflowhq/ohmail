@@ -239,8 +239,8 @@ type RuleWrite = { method: string; path: string; body: { kind?: string; destinat
 
 async function withScreeningWeb(
   place: "ohbox" | "history",
-  check: (shell: HTMLElement, sheetName: string, writes: string[], ruleWrites: RuleWrite[], finishBacklog: () => Promise<void>) => Promise<void>,
-  fixture: "standing" | "other-sender" | "backlog" | "new-rule" = "standing",
+  check: (shell: HTMLElement, sheetName: string, writes: string[], ruleWrites: RuleWrite[], finishBacklog: () => Promise<void>, destinations: string[]) => Promise<void>,
+  fixture: "standing" | "other-sender" | "backlog" | "new-rule" | "news" | "refused" = "standing",
 ) {
   const web = await import("./fixtures/screening-web.js");
   const letter: EngineMessage = {
@@ -253,6 +253,7 @@ async function withScreeningWeb(
     triage: null, labels: [], remoteContent: "none", updatedAt: web.ISO,
     placeDecided: true,
   };
+  if (fixture === "news" || fixture === "refused") letter.folder = "ohmail/News";
   const rows = [letter];
   if (fixture === "other-sender" || fixture === "backlog") {
     rows.push({
@@ -269,6 +270,7 @@ async function withScreeningWeb(
   let rule = fixture === "standing" ? makeRule("INBOX") : null;
   let seq = 10;
   let completedRule: RuleEntity | undefined;
+  const destinations: string[] = [];
   const ruleWrites: RuleWrite[] = [];
   const writes: string[] = [];
   web.installScreeningWeb(`#/${place}/m/${letter.id}`, (path, query, method, init) => {
@@ -285,7 +287,9 @@ async function withScreeningWeb(
       }
       const moved = rows.find((row) => path === `/api/messages/${row.id}/move`);
       if (moved) {
+        if (fixture === "refused") return Response.json({ error: "conflict" }, { status: 409 });
         moved.folder = (JSON.parse(String(init?.body)) as { folder: EngineMessage["folder"] }).folder;
+        destinations.push(moved.folder);
         return Response.json(moved, { headers: { "X-Sync-Seq": String(++seq) } });
       }
       return Response.json({});
@@ -325,7 +329,7 @@ async function withScreeningWeb(
       seq++;
       await web.act(async () => { window.dispatchEvent(new Event("online")); });
       await web.tick(1000);
-    });
+    }, destinations);
   } finally {
     await web.teardownScreeningWeb();
   }
@@ -412,7 +416,7 @@ describe("a sender's screening, from a list row", () => {
       const sheet = within(within(document.body).getByRole("dialog", { name: sheetName }));
       await click(sheet.getByRole("radio", { name: /^News/ }));
       await act(async () => { await vi.advanceTimersByTimeAsync(250); });
-      expect(reportSays()).toContain("goes there, and so does future mail");
+      expect(reportSays()).toContain("Moved 1 from Ada to News. Rule pending");
       const moves = () => writes.filter((path) => path.endsWith("/move"));
       expect(moves()).toEqual(["/api/messages/opened-letter/move"]);
       expect(ruleWrites).toEqual([]);
@@ -426,7 +430,7 @@ describe("a sender's screening, from a list row", () => {
       expect(writes.filter((path) => path.startsWith("/api/screener"))).toEqual([]);
       expect(moves()).toEqual(["/api/messages/opened-letter/move"]);
       expect(reportSays()).toContain("1 is in News · 1 is still in Ohbox.");
-      expect(reportSays()).toContain("ohmail is applying the rule to the rest of their mail in your mailbox");
+      expect(reportSays()).toContain("Checking older mail");
     }, "backlog");
   });
 
@@ -451,6 +455,40 @@ describe("a sender's screening, from a list row", () => {
     });
   });
 
+  it("offers only rule cancellation when the move was refused", async () => {
+    await withScreeningWeb("history", async (shell, sheetName, writes, ruleWrites, _finish, destinations) => {
+      const reader = within(within(shell).getByRole("region", { name: "Reading" }));
+      await click(reader.getByRole("button", { name: /^Ada / }));
+      const sheet = within(within(document.body).getByRole("dialog", { name: sheetName }));
+      await click(sheet.getByRole("radio", { name: /^Ohbox/ }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+      expect(destinations).toEqual([]);
+      expect(document.querySelector(".fr-report .oh-report-said")?.textContent).toBe("No move to Ohbox. Rule pending for Ada");
+      await click(within(document.body).getByRole("button", { name: /^Undo\b/ }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(UNDO_MS + 500); });
+      expect(destinations).toEqual([]);
+      expect(writes).toEqual(["/api/messages/opened-letter/move"]);
+      expect(ruleWrites).toEqual([]);
+    }, "refused");
+  });
+
+  it("counts the letter moved to Ohbox and reverses just that move on Undo", async () => {
+    await withScreeningWeb("history", async (shell, sheetName, writes, ruleWrites, _finish, destinations) => {
+      const reader = within(within(shell).getByRole("region", { name: "Reading" }));
+      await click(reader.getByRole("button", { name: /^Ada / }));
+      const sheet = within(within(document.body).getByRole("dialog", { name: sheetName }));
+      await click(sheet.getByRole("radio", { name: /^Ohbox/ }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(250); });
+      expect(destinations).toEqual(["INBOX"]);
+      expect(document.querySelector(".fr-report .oh-report-said")?.textContent).toBe("Moved 1 from Ada to Ohbox. Rule pending");
+      await click(within(document.body).getByRole("button", { name: /^Undo\b/ }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(UNDO_MS + 500); });
+      expect(destinations).toEqual(["INBOX", "ohmail/News"]);
+      expect(writes).toEqual(["/api/messages/opened-letter/move", "/api/messages/opened-letter/move"]);
+      expect(ruleWrites).toEqual([]);
+    }, "news");
+  });
+
   /** The second press reads the rule returned by the first. The Undo window owns both writes. */
   it("clicking the same destination twice makes ONE rule, not one per click", async () => {
     await withScreeningWeb("ohbox", async (shell, sheetName, writes, ruleWrites, finishBacklog) => {
@@ -461,6 +499,7 @@ describe("a sender's screening, from a list row", () => {
         await click(sheet.getByRole("radio", { name: /^Ohbox/ }));
       };
       await pressOhbox();
+      expect(reportSays()).toContain("No move to Ohbox. Rule pending for Ada");
       expect(ruleWrites).toEqual([]);
       await act(async () => { await vi.advanceTimersByTimeAsync(UNDO_MS + 500); });
       const creation = {
@@ -469,18 +508,20 @@ describe("a sender's screening, from a list row", () => {
         },
       };
       expect(ruleWrites).toEqual([creation]);
-      const settled = `The 1 message from ${personalAt("fixture.ada", "sender.example")} is in Ohbox.`;
+      const settled = "The 1 message from Ada is in Ohbox.";
       expect(reportSays()).toBe(settled.replace(/\.$/u, ""));
 
       await pressOhbox();
+      expect(reportSays()).toContain("Nothing moved. Mail from Ada still goes to Ohbox");
+      const beforeCommit = reportSays();
       expect(ruleWrites).toEqual([creation]);
       await act(async () => { await vi.advanceTimersByTimeAsync(UNDO_MS + 500); });
       expect(ruleWrites).toEqual([creation, expect.objectContaining({
         method: "PATCH", path: "/api/rules/sender-rule",
         body: expect.objectContaining({ destination: "INBOX", applyRetro: true }),
       })]);
-      expect(reportSays()).toContain("a rule was already sending their future mail there.");
-      expect(reportSays()).toContain("ohmail is now applying it to the mail it has already filed for you");
+      expect(reportSays()).not.toBe(beforeCommit);
+      expect(reportSays()).toBe("0 moved to Ohbox. Checking older mail");
       const rearmed = [...ruleWrites];
       await finishBacklog();
       expect(reportSays()).toBe(settled.replace(/\.$/u, ""));
@@ -795,7 +836,7 @@ describe("a bulk screening decision states what will PERSIST before it commits",
     expect(new Set(moved.map((m) => m.messageId)).size).toBe(moved.length);
     expect(moved.every((m) => m.folder === "ohmail/News")).toBe(true);
     expect(kinds("screener_decide"), "no fixture sender is waiting").toEqual([]);
-    expect(said()).toContain("No rule was made");
+    expect(said()).toContain("4 letters from 3 senders moved to News without a new rule");
 
     window.location.hash = "#/ohbox";
     await mountShell();

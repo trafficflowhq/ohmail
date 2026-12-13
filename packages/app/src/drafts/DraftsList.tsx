@@ -4,7 +4,8 @@ import { MailRow } from "../place-list/MailRowMenu.js";
  * Discard (one press, with Undo). A row that holds a send nobody could confirm says so on its row; its two answers
  * stand in the reading column when it is open. Opening a row is the door's: a reply as that reply, else the composer.
  */
-import { useContext, useMemo, useRef } from "react";
+import { useListFind } from "../place-list/QuickFind.js";
+import { useContext, useEffect, useMemo, useRef } from "react";
 import { useListWindow } from "@ohmail/app-logic/lists";
 import type { EngineDraft } from "@ohmail/wire";
 import { standDownReasonKeys } from "@ohmail/app-logic/drafts/stand-down";
@@ -28,6 +29,32 @@ function focusRefusal(line: HTMLParagraphElement | null): void {
   if (line?.parentElement?.contains(line.ownerDocument.activeElement)) line.focus();
 }
 
+/** Walk the filtered rows without entering an editor. */
+function useDraftWalk(scroller: React.RefObject<HTMLDivElement | null>, filtering: boolean) {
+  useEffect(() => {
+    const list = scroller.current;
+    if (!list || !filtering) return;
+    const move = (event: KeyboardEvent) => {
+      if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || event.defaultPrevented) return;
+      const by =
+        event.key === "ArrowDown" || event.key === "j"
+          ? 1
+          : event.key === "ArrowUp" || event.key === "k"
+            ? -1
+            : 0;
+      if (!by) return;
+      const rows = Array.from(list.querySelectorAll<HTMLElement>("[role=option]"));
+      const at = rows.findIndex((row) => row === event.target);
+      if (at < 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      rows[at + by]?.focus();
+    };
+    list.addEventListener("keydown", move);
+    return () => list.removeEventListener("keydown", move);
+  }, [filtering, scroller]);
+}
+
 export function DraftsList({ route, plan }: PaneProps) {
   const model = useDraftsModel();
   const commands = useContext(FrameContext)?.api.commands;
@@ -48,6 +75,8 @@ export function DraftsList({ route, plan }: PaneProps) {
   const versions = useMemo(() => draftVersionDetails(model.drafts), [model.drafts]);
   const count = draftCount + model.scheduled.length;
   const scroller = useRef<HTMLDivElement>(null);
+  const find = useListFind("drafts", count, plan.device === "phone", route.place === "drafts");
+  useDraftWalk(scroller, find.filtering);
   const appointments = model.scheduled.length;
   // Each heading that is drawn takes one window slot.
   const hasDraftsHeading = appointments > 0 && draftCount > 0;
@@ -125,28 +154,37 @@ export function DraftsList({ route, plan }: PaneProps) {
         </section>
       ) : null}
       {win.padBottom > 0 ? <div aria-hidden style={{ height: win.padBottom }} /> : null}
-      {model.empty && draftCount === 0 ? <DraftsEmpty write={commands && (() => commands.write())} /> : null}
+      {find.tail}
+      {!find.filtering && model.empty && draftCount === 0 ? (
+        <DraftsEmpty write={commands && (() => commands.write())} />
+      ) : null}
       {model.loading ? <Empty label={t("listLoading")} /> : null}
     </>
   );
+  const shown = model.draftsSettled && count > 0 ? count : undefined;
+  const head = <DraftsHead field={find.field} count={shown} restore={restore} />;
   return (
-    <ListColumn
-      plan={plan}
-      phoneListPadding="dock"
-      scrollerRef={scroller}
-      head={<DraftsHead count={model.draftsSettled && count > 0 ? count : undefined} restore={restore} />}
-    >
+    <ListColumn plan={plan} phoneListPadding="dock" scrollerRef={scroller} head={head}>
       {rows}
     </ListColumn>
   );
 }
 
-function DraftsHead({ count, restore }: { count?: number; restore?: () => void }) {
+function DraftsHead({
+  count,
+  restore,
+  field,
+}: {
+  field: React.ReactNode;
+  count?: number;
+  restore?: () => void;
+}) {
   const t = useText("drafts");
   return (
     <>
       <ListHead
         title={t("title")}
+        below={field}
         count={count === undefined ? undefined : t("metaCount", { count })}
         aside={<ListMenu label={t("listMenu")} mail />}
       />
@@ -282,21 +320,25 @@ function DraftRow({
   const filesNote = files?.length
     ? t("versionFiles", { files: files.map((file) => `“${file}”`).join(", ") })
     : files && t("versionNoFiles");
-  const difference = [filesNote, version?.excerpt].filter(Boolean).join(" ");
+  const local = d.id.startsWith("local-compose:");
+  const excerpt = version?.excerpt || (local ? d.body?.trim().replace(/\s+/g, " ").slice(0, 96) : undefined);
+  const difference = [filesNote, excerpt].filter(Boolean).join(" ");
   const waits = model.door.waiting.has(d.id);
   const held = isHeld(model.door, d);
   const reply = model.door.repliesHere(d);
   const reasonKey = d.sendError ? standDownReasonKeys.get(d.sendError) : undefined;
-  const state = waits
-    ? t("waitingToSend")
-    : held
-      ? t(heldSentence(d, model.now))
-      : (model.door.notSent.get(d.id) ??
-        (d.sendError
-          ? t("scheduleFailedNote", { reason: reasonKey && t.has(reasonKey) ? t(reasonKey) : d.sendError })
-          : d.sendFiles
-            ? t("filesNotKeptNote", { count: d.sendFiles })
-            : null));
+  const state = local
+    ? [t("localOnly"), difference].filter(Boolean).join(" ")
+    : waits
+      ? t("waitingToSend")
+      : held
+        ? t(heldSentence(d, model.now))
+        : (model.door.notSent.get(d.id) ??
+          (d.sendError
+            ? t("scheduleFailedNote", { reason: reasonKey && t.has(reasonKey) ? t(reasonKey) : d.sendError })
+            : d.sendFiles
+              ? t("filesNotKeptNote", { count: d.sendFiles })
+              : null));
   const refused = model.refusal?.draftId === d.id ? model.refusal : null;
   return (
     <div className="dr-row" data-id={d.id} data-index={index}>
@@ -307,7 +349,7 @@ function DraftRow({
         labels={held ? [t("heldLabel")] : reply ? [t("isReply")] : undefined}
         subject={subject}
         preview={(held ? d.body : (state ?? (difference || d.body))) ?? undefined}
-        previewWrap={difference !== "" && state === null}
+        previewWrap={local || (difference !== "" && state === null)}
         when={model.stamp(d.updatedAt)}
         open={open}
         own={discard}

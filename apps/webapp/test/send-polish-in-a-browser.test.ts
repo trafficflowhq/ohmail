@@ -307,6 +307,40 @@ async function sendFresh(page: Page, frames = false, body = NEW_BODY, lang: "en"
   await page.getByRole("button", { name: w.send, exact: true }).first().click();
 }
 
+it.each([390, 1024, 1280])("keeps the first line and tools clear when editing a signature at %i px", async (width) => {
+  const page = await open(width, width === 390 ? 844 : 740);
+  try {
+    const w = WORDS.en.write;
+    await page.getByRole("button", { name: frameEn.frame.dock.write }).first().click();
+    const to = page.getByRole("group", { name: w.to, exact: true }).locator("input").first();
+    await to.fill(await page.evaluate(() => window.__sf.recipient));
+    await to.press("Enter");
+    await page.getByRole("textbox", { name: w.subject, exact: true }).fill(NEW_SUBJECT);
+    const body = page.locator('.oh-composer [contenteditable="true"][role="textbox"]');
+    await body.fill(NEW_BODY);
+    await page.getByRole("button", { name: w.more, exact: true }).click();
+    await body.focus();
+    await page.getByRole("button", { name: w.signature.editName, exact: true }).click();
+    const signature = page.getByRole("textbox", { name: w.signature.label, exact: true });
+    await signature.selectText();
+    await signature.press("Backspace");
+    expect((await signature.innerText()).trim()).toBe("");
+    await expect.poll(() => page.locator(".oh-composer-scroll").evaluate((scroll) => {
+      const line = document.createRange();
+      line.selectNodeContents(scroll.querySelector(".oh-composer-text p")!);
+      return line.getBoundingClientRect().top >= scroll.getBoundingClientRect().top;
+    })).toBe(true);
+    const tools = page.locator(".oh-composer-foot button:visible");
+    expect(await tools.count()).toBeGreaterThan(0);
+    await expect.poll(() => tools.evaluateAll((buttons) => buttons.every((button) => {
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }))).toBe(true);
+  } finally {
+    await page.context().close();
+  }
+}, 20_000);
+
 describe("fresh letter landing", () => {
   it.each([{ width: 1440, lang: "en" }, { width: 360, lang: "de" }] as const)(
     "keeps Details open through filing at width $width",

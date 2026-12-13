@@ -1334,8 +1334,12 @@ describe.runIf(ON_DEVICE_STORE)("the engine, composed for a phone", () => {
           const catalog = new sqlite.DatabaseSync(path);
           try {
             const columns = catalog.prepare("PRAGMA table_info(outbound_sends)").all() as { name: string }[];
-            expect(columns.map(({ name }) => name), "outbound_sends column declaration")
-              .toEqual(Object.values(getTableColumns(outboundSends)).map(({ name }) => name));
+            const declared = Object.values(getTableColumns(outboundSends)).map(({ name }) => name);
+            // The in-place case stops at 0242, before 0252 appends the recovery timestamps.
+            const expected = journal
+              ? declared.filter((name) => name !== "held_at" && name !== "rechecked_at")
+              : declared;
+            expect(columns.map(({ name }) => name), "outbound_sends column declaration").toEqual(expected);
           } finally {
             catalog.close();
           }

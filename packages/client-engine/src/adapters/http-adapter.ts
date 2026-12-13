@@ -854,6 +854,16 @@ export class HttpAdapter implements EngineAdapter {
     }
   }
 
+  /** Only an already absent target fulfils a delete. A missing route leaves the change unresolved. */
+  private async absentTarget(res: Response, kind: EngineMutation["kind"]): Promise<boolean> {
+    if (res.status !== 404) return false;
+    // Older tag servers acknowledge an already deleted tag with an empty response.
+    if (kind === "tag_delete" && res.body === null) return true;
+    const error = await this.rejectionOf(res);
+    if (!isMissingOutboxTarget(error, kind)) throw error;
+    return true;
+  }
+
   private async rejectionOf(res: Response, kind: RefusalKind = "write"): Promise<MutationRejectedError> {
     let wire: WireError = {};
     try {
@@ -2258,7 +2268,7 @@ export class HttpAdapter implements EngineAdapter {
           if (!res.ok) {
             const rejection = await this.rejectionOf(res);
             if (rejection.code === "stale_press") { stale = rejection; continue; }
-            if (isMissingOutboxTarget(rejection)) {
+            if (isMissingOutboxTarget(rejection, m.kind)) {
               logObsoleteOutboxChanges(1);
               continue;
             }
@@ -2403,7 +2413,7 @@ export class HttpAdapter implements EngineAdapter {
       }
 
       /**
-       * 204 WITH NO BODY, and a 404 is success — the same reading `rule_delete` uses below.
+       * 204 WITH NO BODY, and a missing tag is success — the same reading `rule_delete` uses below.
        * The tag is gone either way, which is what the caller asked for; treating "already
        * gone" as a failure would roll back an optimistic delete that was correct.
        *
@@ -2416,7 +2426,7 @@ export class HttpAdapter implements EngineAdapter {
           params: { id: m.tagId },
           idempotencyKey: opts.idempotencyKey, ...sig,
         });
-        if (res.status === 404) return { changes: [], seq: null };
+        if (await this.absentTarget(res, m.kind)) return { changes: [], seq: null };
         if (!res.ok) throw await this.rejectionOf(res);
         return { changes: [], seq: this.noteSeq(res) };
       }
@@ -2461,7 +2471,7 @@ export class HttpAdapter implements EngineAdapter {
 
       /**
        * DELETE answers 200 WITH the DTO — the entity persists, wearing `op: { kind: "delete" }`,
-       * until the worker's sweep finishes and the tombstones drain. A 404 is success, the
+       * until the worker's sweep finishes and the tombstones drain. A missing folder is success, the
        * `tag_delete` reading: the folder is gone, which is what the caller asked for.
        */
       case "folder_delete": {
@@ -2469,7 +2479,7 @@ export class HttpAdapter implements EngineAdapter {
           params: { id: m.folderId },
           idempotencyKey: opts.idempotencyKey, ...sig,
         });
-        if (res.status === 404) return { changes: [], seq: null };
+        if (await this.absentTarget(res, m.kind)) return { changes: [], seq: null };
         if (!res.ok) throw await this.rejectionOf(res);
         const seq = this.noteSeq(res);
         const dto = await this.readAnswer<"DELETE /folders/:id">(res);
@@ -2510,18 +2520,8 @@ export class HttpAdapter implements EngineAdapter {
        */
 
       /**
-       * A 404 on a delete is the outcome that was asked for: `RulesService.remove` throws `not_found` on zero rows,
-       * and every lookup is account-scoped, so 404 means exactly "no such rule on this account" — the state a revoke
-       * is trying to reach. Three ordinary paths produce it: a second tab that revoked first, a queued retry whose
-       * reply was lost, a double-click. Treating it as a rejection rolls the tombstone back — the revoked rule
-       * REAPPEARS, then the next drain removes it again: the user watches their own action fail and un-fail.
-       * Swallowed HERE and not at the call site, because every caller is equally right to be told the rule is gone,
-       * and HTTP already says DELETE is idempotent; `seq: null` is honest — nothing was written this time.
-       */
-
-      /**
-       * Nothing else is swallowed: 403, 429 and 500 all still throw — the first two because the user genuinely may
-       * not, the last because the rule may well still be there.
+       * A second tab or a queued retry can find a rule already removed. Keep the optimistic
+       * tombstone only when the service confirms that specific outcome.
        */
       case "rule_delete": {
         const res = await this.call("DELETE /rules/:id", {
@@ -2531,7 +2531,7 @@ export class HttpAdapter implements EngineAdapter {
           }),
           idempotencyKey: opts.idempotencyKey, ...sig,
         });
-        if (res.status === 404 && m.release === undefined) return { changes: [], seq: null };
+        if (m.release === undefined && await this.absentTarget(res, m.kind)) return { changes: [], seq: null };
         if (!res.ok) throw await this.rejectionOf(res);
         // 204 IS A RULE GONE; 202 IS A DELETE ASKED FOR — the route's own words, and on an
         // account whose every live mailbox another install organizes the row is deliberately
@@ -2790,7 +2790,7 @@ export class HttpAdapter implements EngineAdapter {
             status: res.status, code: "discard_unsupported", retryable: false,
           });
         }
-        if (res.status === 404) return { changes: [], seq: null };
+        if (await this.absentTarget(res, m.kind)) return { changes: [], seq: null };
         if (!res.ok) throw await this.rejectionOf(res);
         const seq = this.noteSeq(res);
         /**

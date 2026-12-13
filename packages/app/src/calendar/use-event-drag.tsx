@@ -8,10 +8,12 @@ import {
 } from "react";
 import { clockOf, daySpanOf, eventTimeOf, wallSpanOf, type ZoneSource } from "@ohmail/app-logic/calendar";
 import { EventChip } from "@ohmail/ui/calendar";
-import { cssPoint, cssRect } from "@ohmail/ui/viewport";
+import { cssRect } from "@ohmail/ui/viewport";
 import type { CalendarEventFace } from "./faces.js";
 import { changedTimes, changeFromDrag, type EventChange } from "./event-time-change.js";
 import { calendarInterval } from "./event-words.js";
+import { clearDragPreview, dragLift, labelPosition } from "./drag-lift.js";
+import type { EventClipboard } from "./use-event-clipboard.js";
 import type { EventActions } from "./use-event-actions.js";
 import type { DayEdge, TimedSegment } from "./view.js";
 import { dayDelta, dayTarget, DROP, listenDrag, rangeBoxes, scrollDrag } from "./calendar-drag-target.js";
@@ -52,7 +54,9 @@ interface DragCallbacks {
   preview: (copy: DragPreview | null) => void;
   done: () => void;
   absorbClick: () => void;
-  commit: (change: EventChange) => void;
+  canCopy: boolean;
+  copying: (active: boolean) => void;
+  commit: (change: EventChange, copy: boolean) => void;
 }
 
 function dropKind(source: HTMLElement | null): DropKind | null {
@@ -65,21 +69,13 @@ function verticalDelta(down: PointerEvent, point: PointerEvent, start: DOMRect, 
   return ((point.clientY - end.top) / end.height - (down.clientY - start.top) / start.height) * DAY_MINUTES;
 }
 
-function originalChips(view: HTMLElement, chip: HTMLElement, face: CalendarEventFace) {
-  const record = chip.dataset.record;
-  if (!record || face.ref.occurrence !== null || !chip.matches(".oh-ev")) return [chip];
-  return [...view.querySelectorAll<HTMLElement>(".oh-ev[data-record]")].filter(
-    (part) => part.dataset.record === record,
-  );
-}
-
 function trackDrag(
   chip: HTMLElement,
   down: PointerEvent,
   face: CalendarEventFace,
   edge: DayEdge | undefined,
   dayOrigin: string | undefined,
-  { preview, absorbClick, done, commit, destination, span, stepDay }: DragCallbacks,
+  { preview, absorbClick, done, commit, destination, span, stepDay, canCopy, copying }: DragCallbacks,
 ) {
   const view = chip.closest<HTMLElement>(".cal-body-view");
   if (!view) return null;
@@ -97,7 +93,7 @@ function trackDrag(
   const origin = kind === "month" ? chip.parentElement : view;
   const rowOffset = sourceBox.top - (origin ? cssRect(origin).top : sourceBox.top);
   const doc = chip.ownerDocument;
-  const lifted = originalChips(view, chip, face);
+  const lift = dragLift(view, chip, face, canCopy, copying);
   const touch = down.pointerType === "touch";
   const holdToMove = touch && !(edge && kind === "time");
   let held = false;
@@ -106,9 +102,7 @@ function trackDrag(
   let drop: Destination | null = null;
   const activate = () => {
     held = true;
-    chip.setPointerCapture?.(down.pointerId);
-    for (const original of lifted) original.dataset.drag = "lifted";
-    view.dataset.calRangeHeld = "";
+    lift.start(down);
   };
   const timer = holdToMove ? setTimeout(activate, HOLD_MS) : null;
 
@@ -118,8 +112,7 @@ function trackDrag(
     if (target) delete target.dataset.calDropActive;
     target = null;
     drop = null;
-    for (const original of lifted) delete original.dataset.drag;
-    delete view.dataset.calRangeHeld;
+    lift.clear();
     preview(null);
   };
   const cleanup = () => {
@@ -150,17 +143,12 @@ function trackDrag(
       : null;
   const move = (point: PointerEvent) => {
     if (point.pointerId !== down.pointerId || aborted) return;
-    if (point.altKey) {
-      abort();
-      return;
-    }
+    if (point.altKey && !canCopy) return abort();
     const distance = Math.abs(point.clientY - down.clientY) + Math.abs(point.clientX - down.clientX);
     if (!held && distance < DRAG_DISTANCE) return;
-    if (!held && holdToMove) {
-      cleanup();
-      return;
-    }
+    if (!held && holdToMove) return cleanup();
     if (!held) activate();
+    lift.update(point.altKey);
     point.preventDefault();
     if (scroller) scroller.move(point);
     else draw(point);
@@ -168,10 +156,15 @@ function trackDrag(
   const end = (point: PointerEvent) => {
     if (point.pointerId !== down.pointerId) return;
     // Use the last tracked change, including targets the action must refuse.
-    const change = held && !aborted && !point.altKey && dayTarget(view, point, kind) ? drop?.change : null;
+    const duplicate = canCopy && point.altKey;
+    const valid = held && !aborted && (!point.altKey || duplicate) && dayTarget(view, point, kind);
+    const change =
+      valid && drop
+        ? (drop.change ?? (duplicate ? { kind: "time" as const, days: 0, minutes: 0 } : null))
+        : null;
     cleanup();
     if (held) absorbClick();
-    if (change) commit(change);
+    if (change) commit(change, duplicate);
   };
   const keepTouch = (point: TouchEvent) => {
     if (held && !aborted && point.cancelable) point.preventDefault();
@@ -268,6 +261,7 @@ function destinationForDrag(
 
 export function useEventDrag(
   actions: EventActions,
+  clipboard: EventClipboard,
   page: string,
   zone: string,
   zones: ZoneSource,
@@ -277,11 +271,12 @@ export function useEventDrag(
 ) {
   const t = useText("calendar");
   const locale = useLocale();
+  const [copying, setCopying] = useState(false);
   const [ghost, showGhost] = useState<DragPreview | null>(null);
   const stop = useRef<(() => void) | null>(null);
   const suppress = useRef<HTMLElement | null>(null);
-  const latest = useRef(actions);
-  latest.current = actions;
+  const latest = useRef({ actions, clipboard });
+  latest.current = { actions, clipboard };
   const step = useRef(stepDay);
   step.current = stepDay;
   useLayoutEffect(() => () => stop.current?.(), [page, zone]);
@@ -292,12 +287,14 @@ export function useEventDrag(
     local?: (change: EventChange) => void,
     origin?: TimedSegment | string,
   ) {
-    if (press.button !== 0 || press.altKey || stop.current) return;
+    if (press.button !== 0 || stop.current) return;
     const expected = local ? undefined : actions.moveVersion(face);
-    if (!local && !expected && !face.pendingCreate) return;
     const chip = press.currentTarget;
     const edge = (press.target as HTMLElement).closest<HTMLElement>("[data-cal-resize]")?.dataset.calResize;
     const resize: DayEdge | undefined = edge === "start" || edge === "end" ? edge : undefined;
+    const canCopy = !local && !resize && clipboard.canCopy(face);
+    if (press.altKey && !canCopy) return;
+    if (!local && !expected && !face.pendingCreate && !press.altKey) return;
     const span = daySpanOf(face, zone, zones);
     const dayOrigin = typeof origin === "string" ? origin : undefined;
     stop.current = trackDrag(chip, press.nativeEvent, face, resize, dayOrigin, {
@@ -312,6 +309,8 @@ export function useEventDrag(
         zones,
         (event) => calendarInterval(event, zone, zones, today, locale, t),
       ),
+      canCopy,
+      copying: setCopying,
       preview: showGhost,
       done: () => {
         stop.current = null;
@@ -323,9 +322,10 @@ export function useEventDrag(
           if (suppress.current === chip) suppress.current = null;
         }, 0);
       },
-      commit: (change) => {
-        if (local) local(change);
-        else latest.current.start(face, change, chip, expected);
+      commit: (change, duplicate) => {
+        if (duplicate && change.kind === "time") latest.current.clipboard.copy(face, change);
+        else if (local) local(change);
+        else if (expected || face.pendingCreate) latest.current.actions.start(face, change, chip, expected);
       },
     });
   }
@@ -335,25 +335,7 @@ export function useEventDrag(
     monthSelection: ghost?.compact
       ? { first: ghost.span.first, last: ghost.span.last, tone: ghost.face.tone }
       : undefined,
-    rangePreview: ghost && (
-      <>
-        {ghost.boxes.map((box) => (
-          <div key={box.top} className="cal-day-range-preview" style={box}>
-            <EventChip
-              {...(ghost.kind === "month"
-                ? { size: "line" as const, run: ghost.span.allDay || ghost.span.first !== ghost.span.last }
-                : { size: "pill" as const })}
-              drag="copy"
-              title={ghost.face.title}
-              tone={ghost.face.tone}
-            />
-          </div>
-        ))}
-        <div role="status" className="cal-drag-when" style={ghost.label}>
-          {ghost.when}
-        </div>
-      </>
-    ),
+    rangePreview: ghost && <DragRange ghost={ghost} copying={copying} />,
     preview: ghost?.slot
       ? (day: string, hourHeight: number) => {
           const part = ghost.slot && slotOnDay(ghost.slot, day);
@@ -385,12 +367,30 @@ export function useEventDrag(
   };
 }
 
-function labelPosition(view: HTMLElement, point: PointerEvent): CSSProperties {
-  const box = cssRect(view);
-  const { x, y } = cssPoint(point);
-  // Keep the date and time in the view even in a narrow column or at the scroll edge.
-  return {
-    ...(x - box.left < box.width / 2 ? { left: x - box.left } : { right: box.right - x }),
-    ...(y - box.top < box.height / 2 ? { top: y - box.top } : { bottom: box.bottom - y }),
-  };
+function DragRange({ ghost, copying }: { ghost: DragPreview; copying: boolean }) {
+  const label = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (label.current) clearDragPreview(label.current);
+  });
+  const t = useText("calendar");
+  return (
+    <>
+      {ghost.boxes.map((box) => (
+        <div key={box.top} className="cal-day-range-preview" style={box}>
+          <EventChip
+            {...(ghost.kind === "month"
+              ? { size: "line" as const, run: ghost.span.allDay || ghost.span.first !== ghost.span.last }
+              : { size: "pill" as const })}
+            drag="copy"
+            title={ghost.face.title}
+            tone={ghost.face.tone}
+          />
+        </div>
+      ))}
+      <div ref={label} role="status" className="cal-drag-when" style={ghost.label}>
+        {copying && <span>{t("actions.copy")} </span>}
+        {ghost.when}
+      </div>
+    </>
+  );
 }

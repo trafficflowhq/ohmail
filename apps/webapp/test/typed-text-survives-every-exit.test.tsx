@@ -445,7 +445,7 @@ describe("a tab that closes inside the autosave window", () => {
     await closeTab(reopened);
     window.localStorage.clear();
 
-    // A draft can also have a recipient and no subject or body yet.
+    // A Bcc line alone is not a letter to recover.
     newTab();
     const bccOnly = await mountShell({ hash: "#/compose" });
     const toggle = [...container.querySelectorAll<HTMLButtonElement>(`${LETTER} button`)]
@@ -462,8 +462,9 @@ describe("a tab that closes inside the autosave window", () => {
 
     newTab();
     await mountShell({ hash: "#/compose" });
-    await waitFor(() => drafts().some((draft) => draft.bcc?.some((entry) => entry.address === recipient)),
-      "the recovered Bcc recipient on the draft", AUTOSAVE_DELAY_MS + 3000);
+    await pause(AUTOSAVE_DELAY_MS + 300);
+    expect(readComposeDraft(storageOwner()).bcc).toBe("");
+    expect(drafts().some((draft) => draft.bcc?.some((entry) => entry.address === recipient))).toBe(false);
   }, 60_000);
 
   it("CONTROL: an empty composer closing writes nothing at the next open", async () => {
@@ -513,7 +514,8 @@ describe("a duplicated tab", () => {
     tabNamed("dup-z");
 
     await mountShell({ hash: "#/compose" });
-    await waitFor(() => subjectShown() === "left by a closed tab", "the waiting message in the duplicate");
+    await waitFor(() => subjects().includes("left by a closed tab"), "the waiting message in Drafts");
+    expect(subjectShown()).toBe("");
     expect(window.localStorage.getItem(`ohmail.ui.compose.${OWNER}.dup-z`), "it landed in the original tab's keys")
       .toBeNull();
   });
@@ -562,7 +564,7 @@ describe("a duplicated tab", () => {
 describe("a tab that dies without pagehide", () => {
   /**
    * COMPOSE-TAB-THAT-DIES-KEEPS-ITS-MESSAGE-TO-ITSELF. A crashed tab's unit sits under its own
-   * composer key and no composer adopted it. The next open takes it, says so, and keeps its row.
+   * composer key and no composer adopted it. The next open keeps its row quietly. The case title is the historical test identifier.
    */
   it("is offered back at the next open, with a sentence and its own row", async () => {
     installLocks();
@@ -579,9 +581,10 @@ describe("a tab that dies without pagehide", () => {
     await pause(200);
     await goHash("#/compose");
     await waitFor(() => letterOpen(), "the compose view");
-    expect(subjectShown(), "the dead tab's message was not offered back").toBe("lost in a crash");
+    expect(subjectShown()).toBe("");
+    expect(subjects()).toContain("lost in a crash");
     expect(document.body.textContent ?? "", "the message came back without a word")
-      .toContain(messages.compose.recoveredFromClosedTab.replace(/\.$/, ""));
+      .not.toContain(messages.compose.recoveredFromClosedTab.replace(/\.$/, ""));
     expect(window.localStorage.getItem(`ohmail.ui.compose.${OWNER}.${deadId}`), "the dead tab's unit outlived the adoption")
       .toBeNull();
     await waitFor(() => drafts().length > 0, "the recovered message reaching the account", AUTOSAVE_DELAY_MS + 2000);
@@ -646,8 +649,7 @@ describe("a tab that dies without pagehide", () => {
     await mountShell({ hash: "#/compose" });
     await pause(200);
     expect(subjectShown(), "the dead tab's unit replaced a message in progress").toBe("already writing");
-    expect(window.localStorage.getItem(`ohmail.ui.compose.${OWNER}.dead-y`), "it waits for the next composer")
-      .not.toBeNull();
+    await waitFor(() => subjects().includes("left by a dead tab"), "the other message saved separately");
   });
 });
 

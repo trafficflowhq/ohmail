@@ -3,7 +3,7 @@
  * ═══ WRITE ALWAYS OPENS A LETTER ════════════════════════════════════════════════════════════
  *
  * The composer keeps the letter being written in this browser, and Write refuses to replace words no
- * save holds ("Finish or put aside the message you are writing"). That refusal is only an answer while
+ * save holds. That refusal is only an answer while
  * the letter it protects is ON SCREEN: from Drafts, the Ohbox or after a reload the composer is not
  * shown, Drafts says "No drafts", and a refusal there names a letter nobody can see, finish or put
  * aside. Every Write was refused, for good, and nothing on screen led back to the letter.
@@ -18,7 +18,7 @@ import type { EngineDraft } from "@ohmail/wire";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as React from "react";
 import en from "../messages/en.json";
-import { COMPOSER_KEY, EMPTY_COMPOSE, handOffComposer, resetComposerForTest, writeComposeDraft, writeComposeRow } from "@ohmail/app-logic/writing/compose";
+import { COMPOSER_KEY, EMPTY_COMPOSE, handOffComposer, readComposeDraft, resetComposerForTest, writeComposeDraft, writeComposeRow } from "@ohmail/app-logic/writing/compose";
 import { resetStorageOwnerForTest, setStorageOwner, storageOwner } from "@ohmail/app-logic/storage/storage-owner";
 import { settleEditor } from "./_first-paint.js";
 import { mountShell, press, stubDom, unmountAll, waitFor, type DraftShell } from "./_draft-shell.js";
@@ -69,6 +69,44 @@ beforeEach(() => {
 afterEach(async () => { await unmountAll(); resetComposerForTest(); resetStorageOwnerForTest(); });
 
 describe("Write where no letter is on screen", () => {
+  for (const field of ["to", "cc", "bcc"] as const) {
+    for (const action of ["Write", "another draft"]) {
+      it(`keeps unfinished ${field} on screen when opening ${action}`, async () => {
+        const subject = "New workshop";
+        const fragment = "unfinishedperson";
+        writeComposeDraft({ ...EMPTY_COMPOSE, subject, [field]: fragment, recipientsTyped: true }, storageOwner());
+        const s = await mountShell("#/drafts", [], [letter("other", "Garden delivery", "Some words")]);
+        await rounds(25);
+        if (action === "Write") await press(railWrite(), "Write");
+        else await openDraftRow(s, "other");
+        await waitFor(() => subjectOf(s.el) !== null, "the protected letter", 240);
+        await rounds(25);
+        expect({ subject: subjectOf(s.el)?.value, fragment: readComposeDraft(storageOwner())[field] })
+          .toEqual({ subject, fragment });
+        expect(s.el.querySelector(LETTER)!.textContent).not.toContain(en.compose.draftNote);
+        expect(s.el.querySelector(LETTER)!.textContent).not.toContain(en.compose.resumedNote);
+        expect(rows(s)).toContain("Garden delivery|Some words");
+      }, 60_000);
+    }
+  }
+
+  it("explains how to save the returned letter without a mailbox", async () => {
+    const s = await mountShell("#/ohbox", [], [], { noMailbox: true });
+    await navigate("#/compose");
+    await waitFor(() => subjectOf(s.el) !== null, "the composer");
+    await settleEditor();
+    await setLine(subjectOf(s.el)!, "Workshop");
+    await navigate("#/ohbox");
+    await rounds(20);
+    await press(railWrite(), "Write");
+    await waitFor(() => subjectOf(s.el)?.value === "Workshop", "the returned letter", 240);
+    const note = s.el.querySelector(LETTER)!.textContent;
+    expect(note).toContain("Connect a mailbox to save this draft.");
+    expect(note).not.toContain(en.compose.draftNote);
+    expect(note).not.toContain(en.compose.resumedNote);
+    expect(rows(s)).toEqual([]);
+  }, 60_000);
+
   it("over a recipient a door put in and left: opens a blank letter and makes no draft", async () => {
     writeComposeDraft({ ...EMPTY_COMPOSE, to: "Mila <mila@example.invalid>" }, storageOwner());
     const s = await mountShell("#/drafts", [], []);

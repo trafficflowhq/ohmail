@@ -5,6 +5,7 @@
  * input handed in.
  */
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { useFiltering } from "@ohmail/app-logic/lists/quick-find";
 import { useOptionalKeyBindings } from "@ohmail/app-logic/keys";
 import {
   PilesModelContext,
@@ -75,9 +76,17 @@ export function PilesMeeting({ model, children }: { model: PilesModel; children:
   /* The list's own two steps, named by the drawing. */
   const { up, down } = model.walk;
   const unread = model.mayState ? model.rows.filter(({ message }) => message?.unread).length : 0;
-  const total = model.mayState ? model.counts[model.pile] : 0;
+  const filtering = useFiltering(model.pile);
+  const blank = useText("ohbox");
+  const total = model.mayState ? model.rows.length : 0;
   const blankLabel =
-    unread > 0 ? t("list.unread", { count: unread }) : total > 0 ? pile("summary", { count: total }) : null;
+    unread > 0
+      ? t("list.unread", { count: unread })
+      : total > 0
+        ? pile("summary", { count: total })
+        : filtering && model.mayState
+          ? blank("blank.filtered")
+          : null;
   const { visit } = model;
   const meeting: ListMeeting = useMemo(
     () => ({

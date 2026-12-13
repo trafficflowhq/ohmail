@@ -23,6 +23,7 @@ import { decryptMailboxCredential, mailboxCredentialAssociatedData } from "@traf
  * seed's first launch.
  */
 export async function rosterStartSection(scope: EngineScope, config: SidecarConfig): Promise<void> {
+    await scope.expireRoutingApprovals();
     /**
      * A pause an older build left is ended BEFORE the roster is read. The fourth write of the
      * in-place upgrade below, and the one that cannot sit with the other three: they repair a

@@ -1,6 +1,6 @@
 import { changedSeriesAudience, type CalendarTransfer, type SeriesCancellation } from "@trafficflow/db/calendar";
 import { deleteAudienceOf, sameDeleteAudience } from "@ohmail/cal-core";
-import { cloudDeleteMembers } from "@ohmail/cal-providers/series";
+import { cloudDeleteMembers, implicitSeriesEnd } from "@ohmail/cal-providers/series";
 import { repeatDeleteScopes } from "@ohmail/cal-providers/repeat-shapes";
 /**
  * THE CALENDAR'S WRITES, AS THE SERVER RECORDS THEM. A person's act on an event becomes one
@@ -717,7 +717,7 @@ async function transferOf(
   const alarms = await tx.select({ minutesBefore: calAlarms.minutesBefore, method: calAlarms.method }).from(calAlarms)
     .where(and(eq(calAlarms.accountId, accountId), eq(calAlarms.eventId, event.id))).limit(L.alarms + 1);
   const start = timeOfStored(event.startKind, event.startLocal, event.startZone);
-  const end = timeOfStored(event.endKind, event.endLocal, event.endZone);
+  const end = timeOfStored(event.endKind, event.endLocal, event.endZone) ?? implicitSeriesEnd(start, event.duration, ZONES);
   if (!start || !end || alarms.some((alarm) => alarm.method !== "notice")) throw readOnly("this event cannot be copied safely");
   const copy = checkedAct({ kind: "calendar_event_create", eventId: event.id, calendarId: to.id, event: {
     title: event.title, notes: event.notes, place: event.place, callLink: event.callLink, busy: event.busy, private: event.private,
@@ -898,7 +898,7 @@ async function recordOnEvent(
       throw readOnly("this series is no longer a personal whole-day series");
     }
   }
-  const series = writeRowOf(event) === "series";
+  const series = writeRowOf(event, act) === "series";
   const days = changedDaysOf(event, series ? await changedRows(tx, accountId, cal.id, event.uid) : 0);
   const seriesEdit = series && act.kind === "calendar_event_update" && act.audience !== undefined;
   if (act.kind === "calendar_event_answer" && (event.heldBack || event.status === "cancelled"))
@@ -914,9 +914,10 @@ async function recordOnEvent(
     if (act.copy.calendarId !== cal.id || identity?.attendee !== act.copy.attendee || master?.attendee !== act.copy.attendee)
       throw readOnly("this invitation is no longer the reviewed attendee copy");
   }
-  const unscheduled = seriesEdit && cal.provider === "caldav" && cal.access === "writer" &&
-    sharedSeriesOf(event.original, ZONES);
-  const why = writeActRefusal(event, act, days, own, cal.access, exception !== undefined, unscheduled, cal.provider);
+  const sharedSeries = seriesEdit && cal.access === "writer" &&
+    (cal.provider === "caldav" ? sharedSeriesOf(event.original, ZONES) :
+      (cal.provider === "google" || cal.provider === "microsoft") && (event.calendarOrganizer || act.audience?.guests.length === 0));
+  const why = writeActRefusal(event, act, days, own, cal.access, exception !== undefined, sharedSeries, cal.provider);
   if (why !== null) throw why.word === "read_only" ? readOnly(why.why) : invalid(why.why);
   const predecessor = o.originSession && act.after && act.base === localDraftBase &&
     writableDraftCalendar(cal) && writeRowOf(event) === "single" &&
@@ -956,24 +957,25 @@ async function recordOnEvent(
   const d = shapesOf(cal, o);
   const first = timeOfStored(event.startKind, event.startLocal, event.startZone);
   const rule = writeRowOf(event) === "series" && event.repeatRule !== null ? parseRRule(event.repeatRule) : null;
-  if (writeRowOf(event) === "series") {
-    if (rule === null || first === null) throw invalid("the repeat is not one this calendar's server was proven to keep");
+  const reviewedDelete = act.kind === "calendar_event_delete" && act.audience !== undefined;
+  const masterPatch = seriesEdit && act.scope.kind === "record" && act.change.start === undefined && act.change.end === undefined;
+  if (series) {
+    if ((rule === null && !masterPatch && !(reviewedDelete && act.scope.kind === "record")) || first === null) throw invalid("the repeat is not one this calendar's server was proven to keep");
     const cloud = d.place === "google" || d.place === "microsoft";
     const checkingStoredSeries = (cloud && act.kind === "calendar_event_answer") ||
-      (act.kind === "calendar_event_move" && act.audience !== undefined && (cloud || (cal.provider === "caldav" && !act.copyThenRemove)));
-    const reviewedDelete = act.kind === "calendar_event_delete" && act.audience !== undefined;
-    if (!reviewedDelete) assertProven(d, rule, first, seriesEdit || checkingStoredSeries);
+      (act.kind === "calendar_event_move" && act.audience !== undefined && (cloud || cal.provider === "caldav"));
+    if (!reviewedDelete && !masterPatch) assertProven(d, rule, first, seriesEdit || checkingStoredSeries);
   }
   if (act.kind === "calendar_event_update" && act.scope.kind === "record") {
     const c = act.change;
     const after = c.repeat !== undefined ? (c.repeat === null ? null : parseRRule(c.repeat)) : moved !== undefined ? parseRRule(moved) : rule;
-    assertProven(d, after, c.start === undefined ? first : eventTimeOf(storedTime(c.start)), seriesEdit, c.repeat !== undefined);
+    if (!masterPatch || c.repeat !== undefined) assertProven(d, after, c.start === undefined ? first : eventTimeOf(storedTime(c.start)), seriesEdit, c.repeat !== undefined);
   }
   if (act.kind === "calendar_event_delete" && rule !== null && first !== null &&
-    !repeatDeleteScopes(d.place, rule, first, ZONES, d.now, d.proven).includes(act.scope.kind)) {
+    !repeatDeleteScopes(d.place, rule, first, ZONES, d.now, d.proven, reviewedDelete).includes(act.scope.kind)) {
     throw invalid("this delete scope is not supported for the stored series");
   }
-  const firstEnd = timeOfStored(event.endKind, event.endLocal, event.endZone);
+  const firstEnd = timeOfStored(event.endKind, event.endLocal, event.endZone) ?? implicitSeriesEnd(first, event.duration, ZONES);
   if ("scope" in act && act.scope.kind !== "record" && rule !== null && first !== null && firstEnd !== null) {
     // A day of it at a clock time that is not its own (the night the clocks go forward over that time) is named by no write, one day
     // or the days from it on, whatever today is: where it would be written is a guess. The drain refuses the same.
@@ -987,7 +989,7 @@ async function recordOnEvent(
     }
     if (act.scope.kind === "following") {
       const at = /^\d{1,16}$/.test(act.scope.at) ? Number(act.scope.at) : Number.NaN;
-      assertProven(d, Number.isSafeInteger(at) ? endedRule(rule, first, at, ZONES) : null, first, seriesEdit);
+      assertProven(d, Number.isSafeInteger(at) ? endedRule(rule, first, at, ZONES) : null, first, seriesEdit || reviewedDelete);
     }
   }
   let transfer: CalendarTransfer | undefined;
@@ -1039,7 +1041,7 @@ async function recordOnEvent(
         .where(and(eq(calAttendees.accountId, accountId), eq(calAttendees.eventId, event.id)))
       : undefined;
     const wholeChangedCloud = act.kind === "calendar_event_delete" && act.scope.kind === "record" &&
-      rule !== null && days > 0 && act.audience && (cal.provider === "google" || cal.provider === "microsoft");
+      series && days > 0 && act.audience && (cal.provider === "google" || cal.provider === "microsoft");
     if (wholeChangedCloud && act.kind === "calendar_event_delete" && act.audience) {
       const changed = await changedSeriesAudience(tx, accountId, { ...event, calendarId: cal.id });
       const master = cloudDeleteMembers(d.place, { ...event, deleteGuests, unchangedSeries: true }, true, { kind: "record" });
@@ -1049,7 +1051,7 @@ async function recordOnEvent(
       }
     }
     if (!event.versionTag || Date.parse(act.base) !== ms(event.updatedAt) ||
-      !(seriesCancellation || confirmedDeleteAudience(d.place, { ...event, deleteGuests, unchangedSeries: days === 0 }, rule !== null,
+      !(seriesCancellation || confirmedDeleteAudience(d.place, { ...event, deleteGuests, unchangedSeries: days === 0 }, series,
         act.kind === "calendar_event_delete" ? act.scope : { kind: "record" }, act.audience, ZONES) ||
         (act.kind === "calendar_event_delete" && act.audience === undefined &&
           sharedCalDavCalendar(cal.access, cal.provider) && wholeSingleEvent(event.original)))) {
@@ -1145,6 +1147,7 @@ interface FollowingRow {
   readonly startLocal: string;
   readonly startZone: string | null;
   readonly startsAt: Date;
+  readonly duration: string | null;
   readonly endKind: string | null;
   readonly endLocal: string | null;
   readonly endZone: string | null;
@@ -1181,12 +1184,12 @@ const excludedOf = (
  * own reckoning); `undefined` where the change moves no start; `null` where the end cannot be moved.
  */
 function endMovedOf(
-  row: Pick<FollowingRow, "repeatRule" | "startKind" | "startLocal" | "startZone" | "endKind" | "endLocal" | "endZone">,
+  row: Pick<FollowingRow, "repeatRule" | "startKind" | "startLocal" | "startZone" | "endKind" | "endLocal" | "endZone" | "duration">,
   change: Partial<CalendarEventFields>,
 ): string | undefined | null {
   if (change.start === undefined || change.repeat !== undefined || row.repeatRule === null) return undefined;
   const first = timeOfStored(row.startKind, row.startLocal, row.startZone);
-  const firstEnd = timeOfStored(row.endKind, row.endLocal, row.endZone);
+  const firstEnd = timeOfStored(row.endKind, row.endLocal, row.endZone) ?? implicitSeriesEnd(first, row.duration, ZONES);
   const rule = parseRRule(row.repeatRule);
   const to = eventTimeOf(storedTime(change.start));
   if (first === null || firstEnd === null || rule === null || to === null) return null;
@@ -1204,7 +1207,7 @@ function endMovedOf(
  */
 function followingFields(row: FollowingRow, at: number, change: Partial<CalendarEventFields>, alarms: readonly number[]): CalendarEventFields | null {
   const first = timeOfStored(row.startKind, row.startLocal, row.startZone);
-  const firstEnd = timeOfStored(row.endKind, row.endLocal, row.endZone);
+  const firstEnd = timeOfStored(row.endKind, row.endLocal, row.endZone) ?? implicitSeriesEnd(first, row.duration, ZONES);
   const rule = row.repeatRule === null ? null : parseRRule(row.repeatRule);
   if (first === null || firstEnd === null || rule === null) return null;
   const named = {

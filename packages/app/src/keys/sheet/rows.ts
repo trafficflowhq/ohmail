@@ -1,6 +1,6 @@
 /**
  * THE KEY SHEET'S ROWS, from one reading of the registry. One row per sentence: two chords that do the same thing
- * (`1` and `g o` both go to the Ohbox) are one instruction with two spellings. A row with no usable chord remains listed as unavailable. Columns: moving around; this message and the Screener; the app.
+ * (`1` and `g o` both go to the Ohbox) are one instruction with two spellings. A row with no usable chord remains listed as unavailable. Calendar has its own column. Event actions share the space with navigation and App.
  */
 import type { KeyHelpGroup, KeyHelpRow } from "@ohmail/ui/base";
 import {
@@ -15,9 +15,9 @@ import type { Text } from "../../text/index.js";
 
 type Section = BindingGroup | ShortcutPlace;
 const COLUMNS: readonly (readonly Section[])[] = [
-  ["lists", "navigate", "screener"],
+  ["lists", "navigate", "screener", "app", "events"],
   ["message", "composer"],
-  ["calendar", "app"],
+  ["calendar"],
 ];
 
 /** Fold spellings by label. A disabled reason belongs to the whole row only when every spelling gives it. */

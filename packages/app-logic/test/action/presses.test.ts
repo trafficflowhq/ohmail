@@ -46,6 +46,7 @@ function letterParts(answer: (edit: ActionEdit) => Promise<ActionSettings>) {
       done: "Done",
       undo: "Undo",
       failed: "Nothing changed. Try it again.",
+      refused: "Nothing changed.",
       returned: (sender, place) => `${sender} · ${place}`,
     },
     sender: (m) => m.from.name ?? m.from.address,
@@ -87,7 +88,7 @@ describe("Not action on a letter in Action", () => {
             settledAt: "stamp-2",
             returned: { ids: ["m1", "m2"], places: ["receipts"] },
           })
-        : view(),
+        : view({ returned: { ids: ["m1", "m2"], places: [] } }),
     );
     presses.notAction(letter());
     expect(settled[0]).toEqual([["m1"], true]);
@@ -105,7 +106,7 @@ describe("Not action on a letter in Action", () => {
     const { presses, reports } = letterParts(async () => view({ resolved: false }));
     presses.notAction(letter());
     await flush();
-    expect(reports).toEqual([{ said: "Kassenwerk · Receipts", undo: undefined }]);
+    expect(reports).toEqual([{ said: "Nothing changed.", undo: undefined }]);
   });
 });
 
@@ -123,8 +124,8 @@ function settingsParts(answer: (edit: ActionEdit) => ActionSettings, standing: r
     report: (said, undo) => reports.push({ said, undo }),
     words: {
       off: (count, places) => `${count} · back to ${places.join(" and ")}`,
-      excluded: (value) => `${value} · Excluded`,
-      included: (value) => `${value} · Checked again`,
+      excluded: "The exclusion applies.",
+      removed: "You removed the entry.",
     },
   });
   return { presses, edits, settled, reports };
@@ -140,7 +141,14 @@ describe("Settings › Action", () => {
       places: ["News", "Receipts"],
     };
     const { presses, edits, settled, reports } = settingsParts(
-      (edit) => (edit.kind === "enable" ? view({ on: false, off }) : view()),
+      (edit) =>
+        edit.kind === "enable"
+          ? view({
+              on: false,
+              off,
+              returned: { ids: ["m1", "m2"].slice(0, off.returned), places: off.places },
+            })
+          : view({ returned: { ids: ["m1", "m2"], places: [] } }),
       ["m1", "m2"],
     );
     presses.turn(false);
@@ -155,7 +163,14 @@ describe("Settings › Action", () => {
   it("Off still reports where the server names no stamp it was on since, but offers no Undo", () => {
     const off = { settledAt: "s", since: null, screenedSince: null, returned: 1, places: ["News"] };
     const { presses, settled, reports } = settingsParts(
-      (edit) => (edit.kind === "enable" ? view({ on: false, off }) : view()),
+      (edit) =>
+        edit.kind === "enable"
+          ? view({
+              on: false,
+              off,
+              returned: { ids: ["m1", "m2"].slice(0, off.returned), places: off.places },
+            })
+          : view({ returned: { ids: ["m1", "m2"], places: [] } }),
       ["m1"],
     );
     presses.turn(false);
@@ -172,25 +187,27 @@ describe("Settings › Action", () => {
   });
 
   it("an exclusion by hand sends that sender's letters back, and Undo checks it again with them", () => {
-    const { presses, edits, settled, reports } = settingsParts((edit) =>
-      edit.kind === "exclude"
-        ? view({ settledAt: "x", returned: { ids: ["m3"], places: ["reads"] } })
-        : view(),
+    const { presses, edits, settled, reports } = settingsParts(
+      (edit) =>
+        edit.kind === "exclude"
+          ? view({ settledAt: "x", returned: { ids: ["m3"], places: ["reads"] } })
+          : view({ returned: { ids: ["m3"], places: [] } }),
+      ["m3"],
     );
     presses.exclude("printblitz.example");
     expect(settled).toEqual([[["m3"], true]]);
-    expect(reports.map((r) => r.said)).toEqual(["printblitz.example · Excluded"]);
+    expect(reports.map((r) => r.said)).toEqual(["The exclusion applies."]);
     reports[0]!.undo!();
     expect(edits.at(-1)).toEqual({ kind: "include", value: "printblitz.example", settledAt: "x" });
     expect(settled.at(-1)).toEqual([["m3"], false]);
   });
 
-  it("× checks a sender again, and Undo excludes it again", () => {
+  it("× removes the entry, and Undo excludes it again", () => {
     const { presses, edits, reports } = settingsParts(() => view());
     presses.include("cinderlock.example");
-    expect(reports.map((r) => r.said)).toEqual(["cinderlock.example · Checked again"]);
+    expect(reports.map((r) => r.said)).toEqual(["You removed the entry."]);
     reports[0]!.undo!();
-    expect(edits.at(-1)).toEqual({ kind: "exclude", value: "cinderlock.example" });
+    expect(edits.at(-1)).toEqual({ kind: "exclude", value: "cinderlock.example", exact: true });
   });
 });
 
@@ -216,8 +233,117 @@ it("Off with zero lifts still offers Undo of the switch and watermark", async ()
     settle: () => undefined,
     standing: () => [],
     report: (_said, undo) => outcomes.push(typeof undo === "function"),
-    words: { off: () => "Off", excluded: () => "", included: () => "" },
+    words: { off: () => "Off", excluded: "", removed: "" },
   });
   presses.turn(false);
   expect(outcomes).toEqual([true]);
+});
+
+it.each(["m1", "", null])("waits for the confirmed subset on Not action Undo (%s)", async (id) => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const { presses, settled, reports } = letterParts(async (edit) => {
+    if (edit.kind === "resolve")
+      return view({ resolved: true, settledAt: "s", returned: { ids: ["m1", "m2"], places: [] } });
+    await pending;
+    if (id === null) throw new Error("lost");
+    return view({ returned: { ids: id ? [id] : [], places: [] } });
+  });
+  presses.notAction(letter());
+  await flush();
+  reports[0]!.undo!();
+  expect(settled.filter(([, on]) => !on)).toEqual([]);
+  finish();
+  await flush();
+  expect(settled.filter(([, on]) => !on)).toEqual(id ? [[[id], false]] : []);
+});
+
+it.each(["exclude", "off"])("only clears confirmed local IDs on %s Undo", (kind) => {
+  const off = { settledAt: "s", since: "a", screenedSince: null, returned: 501, places: ["News"] };
+  const { presses, settled, reports } = settingsParts(
+    (edit) =>
+      edit.kind === "include" || edit.kind === "undo_off"
+        ? view({ returned: { ids: ["m2"], places: [] } })
+        : view({
+            off,
+            settledAt: "s",
+            returned: { ids: ["m1", "m2", "remote"], places: off.places, count: 501 },
+          }),
+    ["m1", "m2", "other"],
+  );
+  if (kind === "off") presses.turn(false);
+  else presses.exclude("paper.example");
+  reports[0]!.undo!();
+  expect(settled).toEqual([
+    [["m1", "m2"], true],
+    [["m2"], false],
+  ]);
+});
+
+it("never turns a duplicate into an unstamped removal", () => {
+  const { presses, reports } = settingsParts(() => view());
+  presses.exclude("paper.example");
+  expect(reports.some((r) => r.undo)).toBe(false);
+});
+
+it.each(["exclude", "off"])("keeps the original settlement on a lost %s Undo race", (kind) => {
+  const off = { settledAt: "s", since: "a", screenedSince: null, returned: 1, places: ["News"] };
+  const { presses, settled, reports } = settingsParts(
+    (edit) => {
+      const undo = edit.kind === "include" || edit.kind === "undo_off";
+      return view({
+        off,
+        settledAt: "s",
+        returned: { ids: undo ? [] : ["m1"], places: [], count: undo ? 0 : 1 },
+      });
+    },
+    ["m1", "other"],
+  );
+  if (kind === "off") presses.turn(false);
+  else presses.exclude("paper.example");
+  reports[0]!.undo!();
+  expect(settled).toEqual([[["m1"], true]]);
+});
+
+it("does not infer a local change from the total of a partial reply", () => {
+  const { presses, settled, reports } = settingsParts(
+    () =>
+      view({
+        on: false,
+        off: { settledAt: "s", since: "a", screenedSince: null, returned: 501, places: ["News"] },
+        returned: { ids: [], places: ["News"], count: 501 },
+      }),
+    ["unrelated"],
+  );
+  presses.turn(false);
+  expect(settled).toEqual([]);
+  expect(reports[0]?.said).toBe("501 · back to News");
+});
+
+it("does not promise renewed checks while a parent domain is still excluded", () => {
+  const { presses, reports, edits } = settingsParts(() =>
+    view({ excluded: [{ value: "paperbird.example", learned: false }] }),
+  );
+  presses.include("mail.paperbird.example");
+  expect(reports.map((report) => report.said)).toEqual(["You removed the entry."]);
+  reports[0]!.undo!();
+  expect(edits.at(-1)).toEqual({ kind: "exclude", value: "mail.paperbird.example", exact: true });
+  expect(reports.map((report) => report.said)).not.toContain("mail.paperbird.example · Checked again");
+});
+
+it("does not claim a return to Receipts when another device already moved the letter to the Ohbox", async () => {
+  const { presses, reports } = letterParts(async () => view({ resolved: false, learned: null }));
+  presses.notAction(letter());
+  await flush();
+  expect(reports.map((report) => report.said)).toEqual(["Nothing changed."]);
+});
+
+it("restores the exact exclusion on Undo, even for a learned www host", () => {
+  const { presses, reports, edits } = settingsParts(() => view());
+  const value = "www.paperbird.example";
+  presses.include(value);
+  reports[0]!.undo!();
+  expect(edits.at(-1)).toEqual({ kind: "exclude", value, exact: true });
 });

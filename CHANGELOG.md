@@ -21,6 +21,156 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.20] — 2026-12-13
+
+### Action shows its name and empty state on desktop and phone
+
+The sidebar and the Action list now show their words in English and German. An empty list says so once. Action settings, the sender hint and the Screener time options fit narrow windows.
+
+### Done works again after you mark a letter unread
+
+In Action, you can use Done again even if opening the letter has already marked it read. Leaving Action and coming back while Done saves no longer sends it twice.
+
+Undo restores the exact exclusion you removed. If another device already moved a letter, Not action tells you that nothing changed.
+
+Desktop now shows the Action labels. The sender hint and German Screener time choices fit in narrow windows.
+
+### Action respects newer exclusions when you use Undo
+
+Undo keeps senders you excluded in another window out of Action. If your excluded list is full, Not action leaves the letter in place. Moving a letter back before Action finishes checking its folder keeps it in Action.
+
+When a check has to wait for credits or the model is unavailable, Action can verify the sender again on the next attempt. Only a check that gets an answer uses a credit.
+
+### Action keeps Undo available when a reply is lost
+
+If the connection drops after Done or turning Action off, a retry keeps the original Undo. Letters return to Action as the server confirms them. Settings keeps the last confirmed switch when a refresh fails.
+
+### Copy and paste calendar events
+
+Copy or cut an event and paste it on another day or at another time. Press Cmd+D on Mac or Ctrl+D elsewhere to duplicate it, or hold Option or Alt while dragging. On a phone, choose Duplicate from the event menu. Review guests before sending invitations.
+
+### Choose a time zone when creating an event
+
+New timed events show the current time zone. The picker also finds Zürich, Lissabon and GMT, and the quick entry example fits on a phone.
+
+The time zone list opens above the event form. On a phone, the jump button shows the local time of the nearest event. The invitation count and date fit together in the calendar heading.
+
+### Edit yearly events on shared calendars
+
+You can edit a birthday on a calendar you have permission to change. Choose one event, this and following events or the whole series when the calendar supports it. Editing a title or reminder keeps the existing schedule and exceptions.
+
+Moving a birthday keeps the selected date across leap years and preserves the last occurrence. The save confirmation names the series and which events changed.
+
+All-day reminders show the day and time of the alert. Timed reminders can show hours and minutes together. Event labels stay on one line, including in German.
+
+### Moving mail shows how many letters changed places
+
+When you move a sender’s mail, the notice names the sender and destination, says how many letters moved or whether none did, and keeps Undo beside the result. On desktop and web the notice fits on one line, or up to two on a phone. Shorter English and German messages also explain when a change is waiting and how to retry it.
+
+### Picture quality and attachment size stay in view
+
+On desktop and web, including phone browsers, the picture quality setting and total size now stay below the attachment tiles while you scroll through your message.
+
+### Send later respects the date and time you’re editing
+
+Number shortcuts now work only while the preset times are visible. Done closes a cleared signature, and you can reopen it to keep writing. Confirming a character with an input method leaves the recipient field alone. Backspace keeps recipients in place while the message is locked.
+
+Send later confirms when your message is scheduled. Editing a signature keeps the message and writing tools visible. The formatting buttons wrap in narrow windows and phone letters, and the Send shortcut appears beside the label while you write.
+
+### Confirm a new device across networks
+
+When your phone or computer uses a different network, enter the code shown in your browser on the device you’re signing in. On the same network, enter the device code in your browser as before. A new managed desktop asks you to verify protected actions separately.
+
+### Unfinished recipients stay in your draft
+
+If you start another message or open another draft, the editor keeps unfinished recipients in view. When no mailbox is connected, it explains how to save the draft.
+
+Screener shortcuts wait until you close the place menu. Search fits below the tabs on narrow screens, and the place buttons leave room for Done on Resurface.
+
+### Keep offline drafts and your place in a conversation
+
+- If a reply or forward cannot be saved after a restart, you can copy its text from Unsaved.
+- If the server cannot confirm a send because a route is missing, Unsaved asks you to check Sent before sending again.
+- Returning from Calendar keeps the same passage in view.
+- Elsewhere shows when a message is in Action. On phones, Action now shows its labels in English and German.
+
+### An interrupted swipe leaves the mail list clear
+
+The More drawer now gets out of the way when you put down a second finger or widen the window during a swipe.
+The keyboard focus ring around Write stays visible along the edge of the sidebar.
+
+### Searching a mail list hides the open letter when it does not match
+
+Clearing the search brings back the letter and your place in the list. Action, Tags,
+Drafts and History now have the same search field as the Ohbox.
+
+### Wide letters fit the reading column
+
+Newsletters and wide tables scale down together so you can see every column. Cells make room for long words, and responsive letters keep their own layout. On the phone, you can pinch to zoom, pan across the letter and scroll the last line clear of the action bar.
+
+### Links open in your browser while ohmail stays in place
+
+You can follow links in letters, calendar events, invitations and Settings on the web, desktop and phone.
+On your phone, confirm the destination to open it. In a draft, hold Command or Ctrl while clicking a link.
+Email links open Write in ohmail.
+Links keep apostrophes and balanced brackets in their destinations. You can open Maps from a calendar location.
+Event reminders now show whole hours, including reminders imported from other calendars.
+
+### Search and select mail in a pile
+
+Later, Parked and Resurface give search its own line. On phones, News and Receipts
+explain when nothing matches and show results from other piles after you widen a
+search. Clearing a filter no longer adds hidden messages back to a selection.
+
+On desktop, an empty search no longer says “All read”. In Resurface,
+the filing shortcuts leave Done clear. Reply Run keeps Skip and Exit available on
+phones and in short windows.
+
+Filtering a pile hides unrelated open letters and clearing the search restores
+your place. Older in Search stays available after narrowing Receipts on a phone.
+The confirmations for filing under Earlier and moving mail to a new pile leave
+room for Undo.
+
+### Recovered messages appear quietly in Drafts
+
+Write opens a blank message even after a tab closes. Drafts keeps unfinished messages with a subject or text and shows when a copy is available only on this device.
+
+### Sent mail gets another check after an interruption
+
+When several messages are waiting for delivery confirmation, ohmail now checks each in turn. If a message was delivered but its copy could not be saved in Sent, ohmail checks Sent before trying to file the copy again. It does not send the message again.
+
+### Keyboard shortcuts work again after closing a row menu
+
+After you close a sender’s place menu in the Screener, you can use the decision keys straight away. List shortcuts also work while a row action has focus.
+
+### Screener catches unsolicited campaign mail
+
+Bulk petitions and fundraising appeals from unfamiliar senders can go straight to Spam, even with AI off. Screener checks for earlier reading and correspondence, and looks for order confirmations and service notices in the subject and body before treating a donation link as an appeal.
+
+### Screener search counts match the senders you can act on
+
+Search finds names and subjects with or without accents. Pending decisions and failed sender checks follow the same search. Apply and Mark all spam show how many matching senders they affect.
+
+The learning notice stays in Waiting and tells you if saving fails. Switching mailboxes clears the previous mailbox’s learning error.
+
+On narrow screens, the Screened out actions that need more room are available under More.
+
+Choosing a suggestion group also limits bulk decisions to that group. Pending senders show that their decision is still being processed. If saving the learning notice fails while you visit Spam, you can retry when you return.
+
+On phones, the last group choice clears the dock, and the Spam and failed sender check actions fit the screen.
+
+### Settings and sign-up on narrow screens
+
+Each settings section opens at the top. Long choices in General and Auto-reply wrap inside the sheet. The new tag field has room for its hint, and the password length dots sit clear of the underline during sign-up. Turning off the optional invite code removes it from registration.
+
+German recovery code headings fit on a phone during sign-up and sign-in. Keyboard shortcuts in Settings describe how to focus and scroll the selected section.
+
+Narrow windows also keep the choices readable with a mouse and larger text. After an edit, Auto-reply keeps Save and Discard together as you scroll. Invitation links, the recovery method and the complete list of recovery codes stay in view as text grows. The Action exclusion field has room for its example. Mailboxes tells you when a message could not be saved.
+
+### Write always opens a new message
+
+Write opens a new message from every place again. A message you had started and left is kept in Drafts instead of blocking the new one, and a message that cannot be saved yet opens on screen so you can finish it or put it aside.
+
 ## [2.1.19] — 2026-12-12
 
 ### Action shows its name and empty state on desktop
@@ -23379,7 +23529,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.19...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.20...HEAD
+[2.1.20]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.20
 [2.1.19]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.19
 [2.1.18]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.18
 [2.1.17]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.17

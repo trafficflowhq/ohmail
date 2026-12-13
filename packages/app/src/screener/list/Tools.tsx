@@ -17,7 +17,7 @@ import { GroupHeading } from "@ohmail/ui/mail";
 import { NONE } from "../../host/index.js";
 import { useText, type Text } from "../../text/index.js";
 import { ListMenu, type ListMenuItem } from "../../place-list/ListMenu.js";
-import { useNoAdvice, useScreener, useScreenerBeside } from "../contract.js";
+import { useNoAdvice, type useScreener, useScreenerBeside } from "../contract.js";
 import type { ScreenerSuggest } from "../ports.js";
 
 function ScreeningProgress({ label, done, total }: { label: string; done: number; total: number }) {
@@ -272,18 +272,19 @@ function SuggestMenuContent({
 }
 
 export function Tools({
+  model,
   view,
   touch,
   junkCount,
   extra,
 }: {
+  model: ReturnType<typeof useScreener>;
   view: ScreenerView;
   touch?: boolean;
   junkCount?: number | null;
   extra?: ListMenuItem;
 }) {
   const t = useText("screener");
-  const model = useScreener();
   const { suggest, ownSuggest, facts } = useScreenerBeside();
   const listAnchor = useRef<HTMLButtonElement>(null);
   const [suggestionMenu, setSuggestionMenu] = useState({ again: false, fromList: false });
@@ -331,15 +332,15 @@ export function Tools({
       },
     });
   }
-  if (waiting && count > 0 && may)
+  if (waiting && (view.bulk.spamAllCount ?? count) > 0 && may)
     items.push({
       label: t("markAllSpam"),
       spoken: t("markAllSpam"),
-      note: String(model.spamAllCount),
+      note: String(view.bulk.spamAllCount ?? count),
       onPress: view.askAllSpam,
       apart: items.length === 0,
     });
-  const available = waiting && may ? model.suggestedCount : 0;
+  const available = waiting && may ? view.bulk.suggestedCount : 0;
   const [lastAvailable, setLastAvailable] = useState(available);
   // Keep the same button and label while each decision takes a suggestion out of the list.
   if (applying === null && available !== lastAvailable) setLastAvailable(available);

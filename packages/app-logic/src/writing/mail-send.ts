@@ -137,6 +137,11 @@ const UNTIL_KEYS = {
   too_big: "missingTooBig", full: "waitingFullUntil", refused: "waitingRefusedUntil", unreachable: "waitingUnreachableUntil",
 } as const;
 
+/** The copy warning follows an outcome that can already be a whole sentence. */
+export function sentCopyReport(outcome: string, detail: string): string {
+  return `${outcome}${outcome.endsWith(".") ? "" : "."} ${detail}`;
+}
+
 /** The note's sentence: its `sentCopy.*` message key, and the time it names, read where the reader is. */
 export function sentCopySay(
   note: SentCopyNote, scheduleLabel: (when: string, now: Date) => string, now = new Date(),
@@ -1980,7 +1985,7 @@ export function useMailSend(
     finishQueuedSend(sentCopyNotesKey(scope), id);
     const said = t(earlier ? "compose.toastEarlierWent" : "compose.toastSent");
     const why = copy && sentCopySay(copy, scheduleLabel);
-    if (why) toast(`${said} ${t(why.key, why.values)}`, { duration: SENT_COPY_TOAST_MS });
+    if (why) toast(sentCopyReport(said, t(why.key, why.values)), { duration: SENT_COPY_TOAST_MS });
     else toast(said);
   }, [scope, t, toast, scheduleLabel, bumpLine]);
   useEffect(() => {
@@ -2303,7 +2308,7 @@ export function useMailSend(
           ? t("reply.toastForwarded")
           : t("reply.toastSent");
       const why = copy && !copyOnLine ? sentCopySay(copy, scheduleLabel) : null;
-      if (why) toast(`${said} ${t(why.key, why.values)}`, { duration: SENT_COPY_TOAST_MS });
+      if (why) toast(sentCopyReport(said, t(why.key, why.values)), { duration: SENT_COPY_TOAST_MS });
       // The message says "Sent" itself, in its thread: no report says it a second time.
       else if (shown && sayingLanes.current.has(key)) saidInThread.current.set(key, { at: Date.now(), said });
       else toast(said);

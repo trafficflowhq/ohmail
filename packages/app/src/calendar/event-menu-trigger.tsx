@@ -1,3 +1,7 @@
+import { useModGlyph } from "@ohmail/app-logic/keys";
+import { copyHint } from "./copy-keys.js";
+import type { Slot } from "./event-copy.js";
+import type { EventClipboard } from "./use-event-clipboard.js";
 import { clockTime, dayShort } from "@ohmail/app-logic/calendar";
 import { useLocale, useText } from "../text/index.js";
 import type { useNewEvent } from "./use-new-event.js";
@@ -13,6 +17,7 @@ export type CalendarMenuTarget = Anchor &
   );
 
 export const CalendarMenu = createContext<{
+  clipboard: EventClipboard;
   open: (target: CalendarMenuTarget) => void;
   slot: Extract<CalendarMenuTarget, { kind: "time" }> | null;
 } | null>(null);
@@ -31,6 +36,7 @@ export function useCalendarMenu() {
       },
       onKeyDown: (press: KeyboardEvent<E>) => {
         const opener = press.currentTarget;
+        if (press.target === opener) menu.clipboard.chipKey(event.id, press.nativeEvent);
         if (
           press.target !== opener ||
           !available(press) ||
@@ -145,6 +151,11 @@ export function SlotMenu({
           {t("create.title")}
         </MenuItem>
       )}
+      <PasteMenuItem
+        slot={{ day: context.day, minute: context.kind === "time" ? context.from : undefined }}
+        anchor={context.opener}
+        close={close}
+      />
       {create && onDay && <MenuRule />}
       {onDay && (
         <MenuItem
@@ -158,5 +169,23 @@ export function SlotMenu({
         </MenuItem>
       )}
     </Menu>
+  );
+}
+
+function PasteMenuItem({ slot, anchor, close }: { slot: Slot; anchor: HTMLElement; close: () => void }) {
+  const t = useText("calendar");
+  const mod = useModGlyph();
+  const clipboard = useContext(CalendarMenu)?.clipboard;
+  if (!clipboard?.canPaste()) return null;
+  return (
+    <MenuItem
+      {...copyHint(mod, "V")}
+      onPress={() => {
+        close();
+        clipboard.paste(slot, anchor);
+      }}
+    >
+      {t("actions.paste")}
+    </MenuItem>
   );
 }

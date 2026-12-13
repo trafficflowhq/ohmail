@@ -354,7 +354,7 @@ describe("a decision the wire REFUSES comes back visibly, never silently", () =>
     await tick(200);
 
     const toast = screenerReport();
-    expect(toast, "no toast reported the refusal").toContain("could not be saved");
+    expect(toast, "no toast reported the refusal").toContain("Choose again");
     // The sender as a PERSON reads them — `displayAddressee`, so the display name when there is
     // one. The fixture's rows carry `from.name` of "Sender <id>".
     expect(toast, "the toast does not say whose decision was lost").toContain(`Sender ${ALPHA}`);

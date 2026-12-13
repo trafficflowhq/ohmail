@@ -143,11 +143,13 @@
   }
 
   @container (max-width: 371px) {
-    .oh-sheet[data-writing-keyboard] .oh-draft {
+    :is(.oh-sheet[data-writing-keyboard], .oh-composer-editor[data-short]) .oh-draft {
       flex-basis: auto;
     }
 
-    .oh-sheet[data-writing-keyboard] .oh-draft-control > :is(.oh-draft-word, .oh-draft-short) {
+    :is(.oh-sheet[data-writing-keyboard], .oh-composer-editor[data-short])
+      .oh-draft-control
+      > :is(.oh-draft-word, .oh-draft-short) {
       display: none;
     }
   }

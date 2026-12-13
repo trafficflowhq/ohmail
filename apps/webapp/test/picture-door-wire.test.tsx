@@ -14,6 +14,7 @@ import { WEB_IMAGES } from "../app/(product)/mailbox/image-wire";
 import { useRemoteImages, type ImageDoor } from "../app/shell/remote-images";
 
 /** What the page's own server client was asked to record, and the sentence it refuses with when it does. */
+vi.hoisted(() => { process.env.NEXT_PUBLIC_API_BASE = "/api"; });
 const client = vi.hoisted(() => ({ recorded: [] as string[], refuses: null as string | null }));
 vi.mock("../app/api-client", async (load) => {
   const real = await load<typeof import("../app/api-client")>();
@@ -103,12 +104,50 @@ describe("a caller that hands the door nothing at all", () => {
 });
 
 describe("over the web's own wire, on a page with a server client", () => {
-  it("a picture's address is this origin's proxy, with the letter's id and the sender's address in its query alone", () => {
+  it("a picture's address is this origin's proxy, with the letter's id and the sender's address in its query alone", async () => {
     render(<Mounted options={over(WEB_IMAGES, "auto")} />);
-    const address = new URL(door!.proxyFor("m1")(PICTURE));
+    const proxy = door!.proxyFor("m1");
+    const parked = proxy(PICTURE);
+    const address = new URL(parked);
     expect(address.origin).toBe(window.location.origin);
     expect(address.pathname).toBe("/api/img");
-    expect([address.searchParams.get("mid"), address.searchParams.get("u")]).toEqual(["m1", PICTURE]);
+    expect(address.search).toBe("");
+    const query = new URLSearchParams(address.hash.slice(1));
+    expect([query.get("mid"), query.get("u")]).toEqual(["m1", PICTURE]);
+    expect(parked.split("#")[0]).not.toContain(encodeURIComponent(PICTURE));
+    expect(await proxy.resolveImage!(parked.replace("mid=m1", "mid=other"))).toBeNull();
+    expect(fetched).not.toHaveBeenCalled();
+    await act(async () => { await proxy.resolveImage!(parked); });
+    const [path, init] = vi.mocked(fetch).mock.calls[0]!;
+    expect(path).toBe("/api/img");
+    expect(init?.method).toBe("POST");
+    const params = new URLSearchParams(JSON.parse(String(init?.body)).query);
+    expect([params.get("mid"), params.get("u")]).toEqual(["m1", PICTURE]);
+
+    // Reload the same picture within a session and then switch accounts.
+    fetched.mockClear();
+    const { bindApiOwner } = await import("../app/api-client");
+    const id = crypto.randomUUID();
+    const family = crypto.randomUUID();
+    const csrf = crypto.randomUUID();
+    const jar = `__Host-tf_owner=${id}; __Host-tf_family=${family}; __Host-tf_csrf=${csrf}`;
+    Object.defineProperty(document, "cookie", { configurable: true, get: () => jar });
+    bindApiOwner(id, family);
+    try {
+      fetched.mockImplementation(() => Promise.resolve(new Response(new Uint8Array([1]), { headers: { "content-type": "image/png", "x-ohmail-account": id, "x-ohmail-family": family } })));
+      const load = () => WEB_IMAGES.load!("letter", PICTURE);
+      expect(await load()).toContain("data:image/png");
+      expect(await load()).toContain("data:image/png");
+      expect(fetched).toHaveBeenCalledTimes(1);
+      expect(new Headers(vi.mocked(fetch).mock.calls[0]![1]?.headers).get("x-csrf-token") === csrf).toBe(true);
+      bindApiOwner(crypto.randomUUID(), crypto.randomUUID());
+      expect(await load()).toBeNull();
+      expect(fetched).toHaveBeenCalledTimes(1);
+    } finally {
+      bindApiOwner(null);
+      fetched.mockImplementation(async () => new Response(null, { status: 204 }));
+      Reflect.deleteProperty(document, "cookie");
+    }
   });
 
   it("a press is recorded through the page's server client, once, and then the letter's pictures are admitted", async () => {

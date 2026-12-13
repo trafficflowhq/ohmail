@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 import type { EngineMessage } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -228,7 +229,7 @@ describe("the Search arrival wash in the mounted Ohbox", () => {
     await mountThread([first, second]);
     const fetchMail = globalThis.fetch;
     globalThis.fetch = (input, init) =>
-      /\/search\?/.test(String(input))
+      /\/search$/.test(String(input)) && init?.method === "POST" && String(init.body).includes("invoice")
         ? Promise.resolve(Response.json({ items: [first.entity, second.entity], total: 2, totalExact: true, ms: 4 }))
         : fetchMail(input, init);
 

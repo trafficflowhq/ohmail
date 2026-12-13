@@ -43,7 +43,8 @@ export function useDraftPlace(
     ? { kind: "openText", label, placeholder, value, ref: opener, onPress: open }
     : { kind: "text", label, placeholder, value, ref: places.anchor, suggests: field };
   const items: EventFormItem[] = [input];
-  if (maps) items.push({ kind: "link", text: maps.label, title: maps.title, onPress: maps.onPress });
+  if (maps)
+    items.push({ kind: "link", text: maps.label, href: maps.href, title: maps.title, onPress: maps.onPress });
   if (!phone && places.unavailable) items.push({ kind: "status", text: unavailable });
 
   const list = (

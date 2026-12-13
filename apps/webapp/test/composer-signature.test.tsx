@@ -319,7 +319,7 @@ describe("both send paths derive with effectiveSignature and seal with withSigna
       'const live = d.status === "draft" && autosave.rowNow() === d.id ? composeRef.current : undefined;',
     );
     expect(src).toContain('const meta = d.status === "draft" && !live ? readReplyMeta(`draft:${d.id}`, scope) : {};');
-    expect(src).toContain("const sig = live?.sig ?? meta.sig;");
+    expect(src).toContain("const sig = live?.sig ?? editorMeta.sig;");
   });
 
   it("reopening an autosaved draft reads the block state by the ROW's id — the reload-proof handle", () => {
@@ -327,7 +327,9 @@ describe("both send paths derive with effectiveSignature and seal with withSigna
     // reload) and a content key (a rich draft's local text and server-derived text
     // legitimately differ). The meta lane `draft:<rowId>` is the one handle that survives.
     const src = shellSrc();
-    expect(src).toMatch(/const meta = d\.status === "draft" && !live \? readReplyMeta\(`draft:\$\{d\.id\}`, scope\) : \{\};\s*const sig = live\?\.sig \?\? meta\.sig;/);
+    expect(src).toMatch(
+      /const meta = d\.status === "draft" && !live \? readReplyMeta\(`draft:\$\{d\.id\}`, scope\) : \{\};\s*const editorMeta = !live && d\.pendingCreate \? readDraftEditorMeta\(d, scope\) : meta;\s*const sig = live\?\.sig \?\? editorMeta\.sig;/,
+    );
     expect(src, "the sync effect that mirrors the block state to the row's lane is gone").toMatch(
       /const lane = `draft:\$\{autosave\.draftId\}`;\s*const \{ forwardSources, recovery, recipientText \} = readReplyMeta\(lane, scope\);\s*writeReplyMeta\(\s*lane,\s*\{ sig: sig\?\.kind !== "following" \? sig : undefined,/,
     );

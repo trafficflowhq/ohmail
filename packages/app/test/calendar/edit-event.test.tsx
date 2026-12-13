@@ -2100,12 +2100,13 @@ it.each(["the empty slot", "the time axis", "another event"])(
 );
 
 it.each([
-  ["090000", "100000", "100000", "110000", false],
-  ["090000", "100000", "100000", "110000", true],
-  ["090700", "100700", "100000", "110000", false],
+  ["090000", "100000", "100000", "110000", "move"],
+  ["090000", "100000", "100000", "110000", "copy"],
+  ["090000", "100000", "100000", "110000", "release"],
+  ["090700", "100700", "100000", "110000", "move"],
 ])(
-  "drags a week event from %s to the snapped time, keeping its length",
-  async (start, end, toStart, toEnd, altKey) => {
+  "drags a week event from %s–%s to %s–%s, keeping its length on %s",
+  async (start, end, toStart, toEnd, mode) => {
     const record = meeting({
       start: { kind: "zoned", zone: ZURICH, value: `20261116T${start}` },
       end: { kind: "zoned", zone: ZURICH, value: `20261116T${end}` },
@@ -2122,6 +2123,7 @@ it.each([
     const hit = vi.fn().mockReturnValue(nextDay);
     const originalHit = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
     Object.defineProperty(document, "elementFromPoint", { configurable: true, value: hit });
+    let altKey = mode !== "move";
     const pointer = (target: EventTarget, type: string, x: number, y: number) =>
       fireEvent(
         target,
@@ -2133,6 +2135,12 @@ it.each([
     try {
       pointer(chip, "pointerdown", 100, 540);
       pointer(chip, "pointermove", 220, 600);
+      if (altKey) expect(screen.getByText("Copy event")).toBeTruthy();
+      if (mode === "release") {
+        altKey = false;
+        fireEvent.keyUp(document, { key: "Alt" });
+        expect(screen.queryByText("Copy event")).toBeNull();
+      }
       pointer(chip, "pointerup", 220, 600);
       await act(async () => {});
     } finally {
@@ -2140,7 +2148,20 @@ it.each([
       else Reflect.deleteProperty(document, "elementFromPoint");
     }
     if (altKey) {
-      expect(press).not.toHaveBeenCalled();
+      expect(press.mock.calls).toEqual([
+        [
+          expect.objectContaining({
+            kind: "calendar_event_create",
+            eventId: "new",
+            calendarId: record.calendarId,
+            event: expect.objectContaining({
+              start: { ...record.start, value: `20261117T${toStart}` },
+              end: { ...record.end, value: `20261117T${toEnd}` },
+              invitees: [],
+            }),
+          }),
+        ],
+      ]);
       return;
     }
     expect(press).toHaveBeenCalledWith(
@@ -3187,7 +3208,7 @@ it.each(occurrenceCopies)(
     }
     expect(draft.getByDisplayValue("Kiln check")).toBeTruthy();
     expect(draft.getByDisplayValue("Workshop")).toBeTruthy();
-    expect(draft.getByText("15 minutes before")).toBeTruthy();
+    expect(draft.getByText(timed ? "15 minutes before" : "The day before at 23:45")).toBeTruthy();
     expect(press).not.toHaveBeenCalled();
     fireEvent.click(draft.getByRole("button", { name: "Add" }));
     expect(press).toHaveBeenCalledWith(
@@ -3197,6 +3218,7 @@ it.each(occurrenceCopies)(
           end: timed ? zoned("20261110T103000") : { kind: "date", value: "20261201" },
           invitees: [],
           repeat: null,
+          alarms: [15],
         }),
       }),
     );
@@ -4937,4 +4959,265 @@ it("warns an organizer before moving a meeting to another account", async () => 
       audience: { organizer: organizer.address, guests: [guest.address] },
     }),
   );
+});
+
+function annualEvent() {
+  return meeting({
+    start: { kind: "date", value: "20240128" },
+    end: { kind: "date", value: "20240129" },
+    startsAt: new Date(Date.UTC(2024, 0, 28)).toISOString(),
+    endsAt: new Date(Date.UTC(2024, 0, 29)).toISOString(),
+    repeat: { rules: ["FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=28"], added: [], excluded: [] },
+    alarms: [{ minutesBefore: 900, method: "notice" }],
+  });
+}
+
+const annualRoute = `#/cal/month/2027-01-28/e/firing@${Date.UTC(2027, 0, 28)}`;
+
+it.each(["caldav", "google", "microsoft"] as const)(
+  "edits a writable %s birthday from month view",
+  async (provider) => {
+    const world = eventWorld(annualEvent());
+    world.put(
+      "calendar_connection",
+      "conn-1",
+      connectionRecord({ provider, repeatShapes: ["yearly_by_date/never"] }),
+    );
+    world.put("calendar", "cal-1", calendarRecord({ access: "writer" }));
+    const press = vi.fn(async () => ({ key: "change" }));
+    world.port.press = press;
+    mountFrame(annualRoute, world, NONE);
+    const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
+    fireEvent.click(card.getByRole("button", { name: "Edit" }));
+    const editor = within(screen.getByRole("dialog", { name: "Edit event" }));
+    expect(editor.getByRole("button", { name: "Repeat" }).textContent).toBe("Every year on January 28");
+    expect(editor.getByRole("button", { name: "Alert" }).hasAttribute("disabled")).toBe(false);
+    fireEvent.change(editor.getByRole("textbox", { name: "Event title" }), { target: { value: "Birthday" } });
+    fireEvent.click(editor.getByRole("button", { name: "Save" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /All events/ }));
+    await vi.waitFor(() =>
+      expect(press).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventId: "firing",
+          scope: { kind: "record" },
+          change: { title: "Birthday" },
+          audience: { organizer: null, guests: [] },
+        }),
+      ),
+    );
+  },
+);
+
+it("fits the German repeat label on the birthday card and shows the previous day's time", async () => {
+  const world = eventWorld(annualEvent());
+  mountFrame(annualRoute, world, NONE, { locale: "de", words: calendarDe });
+  const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
+  const label = card.getByText("Wiederholen");
+  expect(getComputedStyle(label).whiteSpace).toBe("nowrap");
+  expect(card.getByText("Am Vortag um 09:00")).toBeTruthy();
+});
+
+it("lets a guest-free shared CalDAV birthday be edited before delete scopes arrive", async () => {
+  const world = eventWorld({ ...annualEvent(), deleteMembers: undefined, deleteScopes: undefined });
+  world.put("calendar", "cal-1", calendarRecord({ access: "writer" }));
+  mountFrame(annualRoute, world, NONE);
+  const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
+  expect(card.getByRole("button", { name: "Edit" })).toBeTruthy();
+  expect(card.queryByRole("button", { name: "Delete" })).toBeNull();
+});
+
+it("keeps extra dates when renaming a birthday", async () => {
+  const event = annualEvent();
+  const world = eventWorld({
+    ...event,
+    repeat: { ...event.repeat!, added: [{ kind: "date", value: "20270129" }] },
+  });
+  const press = vi.fn(async () => ({ key: "change" }));
+  world.port.press = press;
+  mountFrame(annualRoute, world, NONE);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  const editor = within(screen.getByRole("dialog", { name: "Edit event" }));
+  fireEvent.change(editor.getByRole("textbox", { name: "Event title" }), { target: { value: "Birthday" } });
+  fireEvent.click(editor.getByRole("button", { name: "Save" }));
+  await screen.findByRole("menuitem", { name: /All events/ });
+  expect(screen.queryByRole("menuitem", { name: /This and following/ })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: /^This event/ })).toBeNull();
+  fireEvent.click(await screen.findByRole("menuitem", { name: /All events/ }));
+  await vi.waitFor(() =>
+    expect(press).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventId: "firing",
+        scope: { kind: "record" },
+        change: { title: "Birthday" },
+      }),
+    ),
+  );
+});
+
+it.each(["record", "following"] as const)("moves the birthday date for the %s scope only", (kind) => {
+  const master = annualEvent();
+  const shown = {
+    ...master,
+    start: { kind: "date", value: "20270128" } as const,
+    end: { kind: "date", value: "20270129" } as const,
+  };
+  const patch = {
+    start: { kind: "date", value: "20270129" },
+    end: { kind: "date", value: "20270130" },
+  } as const;
+  const at = String(Date.UTC(2027, 0, 28));
+  const scope = kind === "record" ? ({ kind } as const) : ({ kind, at, newEventId: "next" } as const);
+  const moved = patchOnScope(patch, scope, master, shown);
+  expect(moved?.repeat).toBe("FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=29");
+  expect(moved?.start?.value).toBe(kind === "record" ? "20240129" : "20270129");
+  expect(patchOnScope(patch, { kind: "occurrence", at }, master, shown)).toEqual(patch);
+});
+
+it("explains how to change a birthday on a view-only calendar", async () => {
+  const world = eventWorld(annualEvent());
+  world.put("calendar", "cal-1", calendarRecord({ access: "reader" }));
+  mountFrame(annualRoute, world, NONE);
+  const card = within(await screen.findByRole("dialog", { name: "Kiln check" }));
+  expect(card.getByText("Ask the person who shared this calendar for editing access.")).toBeTruthy();
+  expect(card.queryByRole("button", { name: "Edit" })).toBeNull();
+});
+
+it("applies a later birthday's shift to the original day when its end is implicit", () => {
+  const master = { ...annualEvent(), end: null };
+  const shown = {
+    ...master,
+    start: { kind: "date", value: "20270128" } as const,
+    end: { kind: "date", value: "20270129" } as const,
+  };
+  const patch = {
+    start: { kind: "date", value: "20270129" },
+    end: { kind: "date", value: "20270130" },
+  } as const;
+  expect(patchOnScope(patch, { kind: "record" }, master, shown)).toEqual({
+    start: { kind: "date", value: "20240129" },
+    end: { kind: "date", value: "20240130" },
+    repeat: "FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=29",
+  });
+});
+
+it("offers the new date for a counted birthday without choosing a different end", () => {
+  const master = annualEvent();
+  const repeat = { rules: [master.repeat!.rules[0] + ";COUNT=5"], added: [], excluded: [] };
+  const scope = { kind: "following", at: String(Date.UTC(2027, 0, 28)), newEventId: "next" } as const;
+  const patch = {
+    start: { kind: "date", value: "20270129" },
+    end: { kind: "date", value: "20270130" },
+  } as const;
+  expect(patchOnScope(patch, scope, { ...master, repeat }, master)?.repeat).toBe(
+    "FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=29;COUNT=5",
+  );
+});
+
+it.each([
+  [
+    "FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=28",
+    "20240128",
+    "20270128",
+    "20240301",
+    "FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=1",
+  ],
+  ["FREQ=MONTHLY;BYMONTHDAY=28", "20270128", "20270228", "20270201", "FREQ=MONTHLY;BYMONTHDAY=1"],
+])("keeps March first when moving all dates of %s", (rule, first, selected, expected, next) => {
+  const date = (value: string) => ({ kind: "date" as const, value });
+  const master = {
+    ...annualEvent(),
+    start: date(first),
+    end: date(first.slice(0, 6) + "29"),
+    repeat: { rules: [rule], added: [], excluded: [] },
+  };
+  const shown = {
+    ...master,
+    start: date(selected),
+    end: date(selected === "20270228" ? "20270301" : "20270129"),
+  };
+  expect(
+    patchOnScope({ start: date("20270301"), end: date("20270302") }, { kind: "record" }, master, shown),
+  ).toEqual({
+    start: date(expected),
+    end: date(expected.slice(0, 6) + "02"),
+    repeat: next,
+  });
+});
+
+it("confirms the saved birthday title and series scope", async () => {
+  const world = eventWorld(annualEvent());
+  world.port.press = vi.fn(async () => ({ key: "rename" }));
+  world.port.verdict = () => ({ kind: "taken", write: null });
+  mountFrame(annualRoute, world, NONE);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Event title" }), { target: { value: "Birthday" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: /All events/ }));
+  await vi.waitFor(() => expect(standingReports().join(" ")).toContain("Saved all events in “Birthday”"));
+  const saved = screen
+    .getAllByRole("status")
+    .find((status) => status.textContent?.includes("Saved all events in “Birthday”"));
+  expect(saved?.querySelector(".oh-nowrap > .oh-dot")).toBeTruthy();
+});
+
+it("wraps the full access explanation on the birthday card", async () => {
+  const world = eventWorld(annualEvent());
+  world.put("calendar", "cal-1", calendarRecord({ access: "reader" }));
+  mountFrame(annualRoute, world, NONE);
+  const explanation = await screen.findByText("Your calendar provider grants viewing access only.");
+  expect(explanation.closest(".oh-ecard-text")).toBeNull();
+});
+
+it("does not submit a counted leap birthday that skips the requested occurrence", () => {
+  const date = (value: string) => ({ kind: "date" as const, value });
+  const master = {
+    ...annualEvent(),
+    start: date("20240229"),
+    end: date("20240301"),
+    repeat: { rules: ["FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29;COUNT=2"], added: [], excluded: [] },
+  };
+  const shown = { ...master, start: date("20280229"), end: date("20280301") };
+  expect(
+    patchOnScope({ start: date("20280301"), end: date("20280302") }, { kind: "record" }, master, shown),
+  ).toBeNull();
+});
+
+it("moves the inclusive end in the following birthday draft", () => {
+  const date = (value: string) => ({ kind: "date" as const, value });
+  const master = {
+    ...annualEvent(),
+    repeat: { rules: ["FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=28;UNTIL=20290128"], added: [], excluded: [] },
+  };
+  const shown = { ...master, start: date("20270128"), end: date("20270129") };
+  const scope = { kind: "following", at: String(Date.UTC(2027, 0, 28)), newEventId: "next" } as const;
+  expect(patchOnScope({ start: date("20270129"), end: date("20270130") }, scope, master, shown)?.repeat).toBe(
+    "FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=29;UNTIL=20290129",
+  );
+});
+
+it("finds the same city spellings in the zone picker as in a quick entry", async () => {
+  open(meeting());
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  fireEvent.click(screen.getByRole("button", { name: "Time zone" }));
+  const picker = within(screen.getByRole("dialog", { name: "Time zone" }));
+  for (const [query, name] of [
+    ["Zürich", "Europe/Zurich"],
+    ["Lissabon", "Europe/Lisbon"],
+    ["GMT", "UTC"],
+  ]) {
+    fireEvent.change(picker.getByRole("textbox"), { target: { value: query } });
+    expect(picker.getByRole("menuitemradio", { name })).toBeTruthy();
+  }
+});
+
+it("explains an empty time zone search and clears the message on a match", async () => {
+  open(meeting());
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  fireEvent.click(screen.getByRole("button", { name: "Time zone" }));
+  const picker = within(screen.getByRole("dialog", { name: "Time zone" }));
+  const field = picker.getByRole("textbox");
+  fireEvent.change(field, { target: { value: "Atlantis" } });
+  expect(picker.getByRole("status").textContent).toBe("No time zone matches your search.");
+  fireEvent.change(field, { target: { value: "London" } });
+  expect(picker.queryByRole("status")).toBeNull();
 });

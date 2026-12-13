@@ -370,10 +370,10 @@ export function useEventActions(port: CalendarPort, zones: ZoneSource) {
       chooseActionScope(question, kind, own, canWrite, ask, send, () => report(e("refusal.changed"))),
     moveTime: (face: CalendarEventFace, delta: number, snap: boolean) =>
       moveTime(face, delta, snap, zone, zones),
-    moveVersion: (face: CalendarEventFace) => {
+    moveVersion: (face: CalendarEventFace, editOnly = false) => {
       if (busy || question || proposal.draft) return undefined;
       const event = canWrite(face, { kind: "time", days: 0, minutes: 0 });
-      return event ? versionOf(event) : proposal.baseOf(face);
+      return event ? versionOf(event) : editOnly ? undefined : proposal.baseOf(face);
     },
     cancel: () => ask(null),
     confirm: () => question && void send(question),

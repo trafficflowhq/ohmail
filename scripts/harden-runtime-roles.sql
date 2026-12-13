@@ -136,6 +136,7 @@ BEGIN
               ('ohmail_worker', 'staff_audit_events', ''),
               ('ohmail_worker', 'invites',            'SELECT UPDATE DELETE'),
               ('ohmail_worker', 'waitlist',           ''),
+              ('ohmail_worker', 'oauth_provider_config', 'SELECT'),
               ('ohmail_worker', 'worker_topology',    'SELECT')
             ) AS v(role, tbl, verbs)
            GROUP BY v.role

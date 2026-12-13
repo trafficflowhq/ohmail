@@ -20,7 +20,7 @@ export const APPROVE_STATES = [
 export type ApproveStateId = (typeof APPROVE_STATES)[number];
 
 /** The reference's state a door's state draws; the refusals the shell said are told apart by the reference's test. */
-export function approveStateOf(state: ApproveState): ApproveStateId | "checking" | "refused" {
+export function approveStateOf(state: ApproveState): ApproveStateId | "checking" | "refused" | "code" {
   switch (state.at) {
     case "ask":
       if (state.factor) return "factor";

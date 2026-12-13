@@ -13,7 +13,7 @@ import { LinkDesktopPage } from "../../src/doors/link-desktop/index.js";
 import { NoPagePage } from "../../src/doors/no-page/index.js";
 import { SetupPage } from "../../src/doors/setup/index.js";
 import { SignedOutPage } from "../../src/doors/signed-out/index.js";
-import { SignInPage } from "../../src/doors/sign-in/index.js";
+import { SignInPage, type SignInDoor } from "../../src/doors/sign-in/index.js";
 import { StepUpDialog, type StepUpDoor } from "../../src/doors/step-up/index.js";
 import { SubscribedPage } from "../../src/doors/subscribed/index.js";
 import { VerifyPage } from "../../src/doors/verify/index.js";
@@ -29,7 +29,24 @@ const stepUp: StepUpDoor = {
 };
 const blanks = { token: "", code: "", email: "mila@lichtgrat.example", name: "Mila", password: "", otp: "" };
 const press = { busy: false, retryIn: null, refusal: null, discarded: false, signIn: false, factor: false };
-const joinDoor = (): JoinDoor => ({
+export const signInDoor = (): SignInDoor => ({
+  state: { at: "password", busy: false, refusal: { word: "bad_credentials" } },
+  note: "managed-open",
+  continues: null,
+  why: null,
+  pending,
+  fields: { email: "", password: "", code: "" },
+  type: nothing,
+  begin: nothing,
+  passkey: nothing,
+  finish: nothing,
+  use: nothing,
+  restart: nothing,
+  join: { href: "/join" },
+  demo: { href: "/?demo=1" },
+});
+
+export const joinDoor = (): JoinDoor => ({
   state: { at: "account" },
   stations: ["account", "verify", "factor", "codes", "plan", "mailbox"],
   note: "managed-open",
@@ -84,26 +101,7 @@ export const PAGES: Record<string, () => ReactNode> = {
       }}
     />
   ),
-  "sign-in": () => (
-    <SignInPage
-      door={{
-        state: { at: "password", busy: false, refusal: { word: "bad_credentials" } },
-        note: "managed-open",
-        continues: null,
-        why: null,
-        pending,
-        fields: { email: "", password: "", code: "" },
-        type: nothing,
-        begin: nothing,
-        passkey: nothing,
-        finish: nothing,
-        use: nothing,
-        restart: nothing,
-        join: { href: "/join" },
-        demo: { href: "/?demo=1" },
-      }}
-    />
-  ),
+  "sign-in": () => <SignInPage door={signInDoor()} />,
   verify: () => (
     <VerifyPage
       door={{

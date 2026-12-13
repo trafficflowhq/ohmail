@@ -56,7 +56,19 @@
   margin-top: var(--s4);
 }
 
+/* A sideways drag on a zoomed letter pans the visual viewport. */
+:root[data-device="phone"] .rd-column [data-reading-scroll] {
+  overscroll-behavior-x: auto;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+/* Keep a full reading gap between the last card and the phone's action row. */
+:root[data-device="phone"] .rd-column[data-reader-actions] [data-reading-scroll] {
+  --oh-sheet-foot-room: var(--s4);
+}
+
 /* Keep the opening position reachable if the last letter gets shorter while it loads. */
+:root[data-device="phone"] .rd-column[data-reader-actions] [data-reading-scroll],
 .rd-column [data-reading-scroll][data-manual-anchor] {
   --oh-thread-landing-padding: calc(var(--oh-sheet-foot-room) + var(--oh-thread-landing-room, 0px));
 

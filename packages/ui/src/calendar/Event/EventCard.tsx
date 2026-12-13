@@ -28,6 +28,7 @@ export interface EventCardRow {
   tone?: CalendarTone;
   /** The value as a word, cut with an ellipsis where the row ends. */
   text?: string;
+  wrap?: boolean;
   /** A name that leads somewhere: who it is from, the letter it came in. */
   link?: Way;
   /** The words of the letter an event was found in, each marked. */
@@ -54,7 +55,7 @@ export interface EventCardProps {
   when?: string;
   was?: string;
   /** The time on the spot, the place; a place may lead to a map. */
-  where?: readonly { text: string; maps?: Way }[];
+  where?: readonly { text: ReactNode; maps?: Way & { href?: string } }[];
   /** What it overlaps, what changed: a tag each. A hot one waits for you. */
   tags?: readonly { text: string; hot?: boolean; tone?: CalendarTone }[];
   /** A sync waiting or failure, shown before the event details. */
@@ -69,7 +70,7 @@ export interface EventCardProps {
   answers?: ReactNode;
   /** The rows: calendar, invitees, alert, the call, the letter it came in. */
   rows?: readonly EventCardRow[];
-  notes?: string;
+  notes?: ReactNode;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   keyShortcuts?: string;
   /** In a sheet from the foot: the event's verbs, which stay at its foot. */
@@ -197,6 +198,7 @@ export function EventCard(p: EventCardProps) {
                 type="button"
                 className="oh-control oh-ecard-link"
                 title={w.maps.title}
+                data-link-href={w.maps.href}
                 onClick={w.maps.onPress}
               >
                 {w.maps.label}
@@ -295,10 +297,12 @@ function useSheetPull(on: boolean, close: Way) {
 function CardRow({ row: r }: { row: EventCardRow }) {
   return (
     <div className="oh-ecard-row">
-      <dt className="oh-ecard-term">{r.label}</dt>
+      <dt className="oh-ecard-term" style={{ whiteSpace: "nowrap" }}>
+        {r.label}
+      </dt>
       <dd className="oh-ecard-value" data-stacked={r.call ? "" : undefined}>
         {r.tone === undefined ? null : <CalendarSquare tone={r.tone} />}
-        {r.text ? <span className="oh-ecard-text">{r.text}</span> : null}
+        {r.wrap ? r.text : r.text ? <span className="oh-ecard-text">{r.text}</span> : null}
         {r.link ? (
           <button type="button" className="oh-control oh-ecard-link" onClick={r.link.onPress}>
             {r.link.label}

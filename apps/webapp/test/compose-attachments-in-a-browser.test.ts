@@ -3,8 +3,10 @@ import { createReadStream, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
-import { chromium, type Browser } from "@playwright/test";
+import { chromium, type Browser, type Locator, type Page } from "@playwright/test";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import en from "../messages/en.json";
+import de from "../messages/de.json";
 import readerEn from "../../../packages/app/messages/reader.en.json";
 import readerDe from "../../../packages/app/messages/reader.de.json";
 import writeEn from "../../../packages/app/messages/write.en.json";
@@ -53,6 +55,26 @@ afterAll(async () => {
   rmSync(out, { recursive: true, force: true });
 });
 
+async function attachPicture(page: Page, composer: Locator) {
+  const picture = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 120;
+    canvas.height = 80;
+    const paint = canvas.getContext("2d")!;
+    const wash = paint.createLinearGradient(0, 0, 120, 80);
+    wash.addColorStop(0, "cadetblue");
+    wash.addColorStop(1, "goldenrod");
+    paint.fillStyle = wash;
+    paint.fillRect(0, 0, 120, 80);
+    return canvas.toDataURL().split(",")[1]!;
+  });
+  await composer.locator('input[type="file"]').setInputFiles({
+    name: "landscape.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(picture, "base64"),
+  });
+}
+
 it.each([
   { width: 1280, language: "en" },
   { width: 390, language: "en" },
@@ -74,25 +96,9 @@ it.each([
     const composer = page.locator(".oh-sheet-dock .oh-composer");
     const editor = composer.locator('.oh-composer-text [contenteditable="true"][role="textbox"]');
     await editor.fill(language === "en" ? "Here is the picture." : "Hier ist das Bild.");
-    const picture = await page.evaluate(() => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 120;
-      canvas.height = 80;
-      const paint = canvas.getContext("2d")!;
-      const wash = paint.createLinearGradient(0, 0, 120, 80);
-      wash.addColorStop(0, "cadetblue");
-      wash.addColorStop(1, "goldenrod");
-      paint.fillStyle = wash;
-      paint.fillRect(0, 0, 120, 80);
-      return canvas.toDataURL().split(",")[1]!;
-    });
-    await composer.locator('input[type="file"]').setInputFiles({
-      name: "landscape.png",
-      mimeType: "image/png",
-      buffer: Buffer.from(picture, "base64"),
-    });
-
     const room = composer.locator(".oh-attachroom");
+    expect(await room.count()).toBe(0);
+    await attachPicture(page, composer);
     const picker = room.getByRole("button", { name: words[language].files.qualityLabel });
     await picker.waitFor();
     await page.evaluate(() => document.fonts.ready);
@@ -158,6 +164,117 @@ it.each([
     expect.soft(geometry.signatureGap).toBeCloseTo(geometry.rowGap);
     expect.soft(geometry.editorOverflows).toBe(false);
     expect(await picker.textContent()).toBe(words[language].files.level.medium);
+
+    await page.setViewportSize({ width, height: 480 });
+    await editor.fill("A long letter. ".repeat(500));
+    const placement = await composer.evaluate((sheet) => {
+      const body = sheet.querySelector<HTMLElement>(".oh-composer-scroll")!;
+      const tools = sheet.querySelector(".oh-composer-foot")!;
+      const usage = sheet.querySelector(".oh-attachroom")!;
+      body.scrollTop = 0;
+      const start = usage.getBoundingClientRect();
+      body.scrollTop = body.scrollHeight;
+      const end = usage.getBoundingClientRect();
+      return {
+        scrolled: body.scrollTop > 0,
+        fixed: tools.parentElement === usage.closest(".oh-composer-files")?.parentElement,
+        visible: start.top >= 0 && end.bottom <= window.innerHeight && start.top === end.top,
+      };
+    });
+    expect(placement).toEqual({ scrolled: true, fixed: true, visible: true });
+  } finally {
+    await page.close();
+  }
+}, 30_000);
+
+it.each([
+  { mode: "write", width: 1280, language: "de", initialHeight: 800 },
+  { mode: "write", width: 1024, language: "en", initialHeight: 800 },
+  { mode: "write", width: 390, language: "de", initialHeight: 800 },
+  { mode: "forward", width: 1280, language: "en", initialHeight: 800 },
+  { mode: "forward", width: 1024, language: "de", initialHeight: 800 },
+  { mode: "forward", width: 390, language: "de", initialHeight: 800 },
+  { mode: "reply", width: 390, language: "en", initialHeight: 800 },
+  { mode: "reply", width: 390, language: "de", initialHeight: 400 },
+  { mode: "forward", width: 390, language: "en", initialHeight: 400 },
+  { mode: "write", width: 390, language: "en", initialHeight: 400 },
+] as const)("keeps the tile and actions usable in $mode at $width px in $language", async ({ mode, width, language, initialHeight }) => {
+  const touch = width < 600;
+  const startSmall = initialHeight === 400;
+  const page = await browser.newPage({
+    viewport: { width, height: initialHeight },
+    hasTouch: touch,
+    isMobile: touch,
+    reducedMotion: "reduce",
+    locale: language,
+  });
+  try {
+    const t = language === "en" ? en : de;
+    await page.goto(`${base}/?lang=${language}#/ohbox`);
+    const letter = page.getByRole("option", { name: /Glaze delivery/ }).first();
+    await letter.waitFor();
+    if (mode === "write") {
+      await page.getByRole("button", { name: t.frame.dock.write }).first().click();
+    } else {
+      await letter.click();
+      await page.getByRole("button", { name: t.reader.key[mode], exact: true }).first().click();
+    }
+    const composer = page.locator(".oh-composer:visible").last();
+    const editor = composer.locator('.oh-composer-text [contenteditable="true"][role="textbox"]');
+    await editor.fill("A long letter. ".repeat(startSmall ? 2 : 500));
+    await attachPicture(page, composer);
+    await composer.getByRole("button", { name: t.write.files.qualityLabel }).waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await editor.blur();
+    const sizes = startSmall ? [400] : [800, 600, 480, 400];
+    for (const height of sizes) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      const blocked = await composer.evaluate((element) => {
+        const outer = element.closest(".oh-sheet-scroll");
+        if (outer) outer.scrollTop = 0;
+        const sheet = element.closest(".oh-sheet")!;
+        const tile = element.querySelector(".oh-file")!;
+        const list = tile.closest(".oh-files")!.getBoundingClientRect();
+        const box = tile.getBoundingClientRect();
+        const failures = [];
+        if (box.top < list.top || box.bottom > list.bottom) failures.push("clipped tile");
+        const controls = {
+          preview: tile.querySelector(".oh-file-main"),
+          remove: tile.querySelector(".oh-file-save button"),
+          quality: element.querySelector(".oh-attachroom button"),
+          total: element.querySelector(".oh-attachroom-used"),
+          format: element.querySelector(".oh-composer-format button"),
+          emoji: element.querySelector(".oh-composer-emoji button"),
+          send: sheet.querySelector('.oh-composer-send button:last-child, .oh-sheet-foot [data-id="send"]'),
+        };
+        for (const [name, control] of Object.entries(controls)) {
+          const rect = control?.getBoundingClientRect();
+          if (!rect || rect.top < 0 || rect.bottom > innerHeight ||
+              !control!.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))) {
+            failures.push(name);
+          }
+        }
+        return failures;
+      });
+      expect.soft(blocked, `at ${height} px high`).toEqual([]);
+    }
+
+    if (touch) {
+      await composer.locator('input[type="file"]').setInputFiles(
+        ["meeting-notes.txt", "travel-plans.txt", "itinerary.txt"].map((name) => ({
+          name, mimeType: "text/plain", buffer: Buffer.from(name),
+        })),
+      );
+      await composer.locator(".oh-file").nth(3).waitFor({ state: "attached" });
+      const usable = await composer.evaluate((element) => {
+        const tools = element.querySelector(".oh-composer-foot")!.getBoundingClientRect();
+        const panel = element.closest(".oh-sheet")!.querySelector(".oh-sheet-foot")?.getBoundingClientRect();
+        return tools.bottom <= (panel?.height ? panel.top : innerHeight);
+      });
+      expect(usable, "the tools still fit after adding more files").toBe(true);
+    }
   } finally {
     await page.close();
   }

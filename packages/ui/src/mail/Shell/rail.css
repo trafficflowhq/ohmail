@@ -71,6 +71,11 @@
     margin-bottom: var(--s1);
   }
 
+  /* The rail clips anything beyond its first button. */
+  .oh-rail .oh-rail-write > .oh-button:focus-visible {
+    outline-offset: calc(-1 * var(--oh-focus));
+  }
+
   :root[data-icons="1"] .oh-rail-write > .oh-button {
     --oh-button-pad: 0 var(--s5) 0 var(--s4);
   }

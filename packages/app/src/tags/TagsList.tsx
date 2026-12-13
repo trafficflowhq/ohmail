@@ -2,6 +2,7 @@
  * TAGS' LIST. One tag: its letters across every place, read in place, with Rename and Delete in the list's menu.
  * Every tag (no tag named): each tag a group that shuts and opens, its letters under it.
  */
+import { useListFind } from "../place-list/QuickFind.js";
 import { useEffect, useRef, useState } from "react";
 import { useListWindow } from "@ohmail/app-logic/lists";
 import { useTagsModel, type TagsModel } from "@ohmail/app-logic/tags";
@@ -26,6 +27,7 @@ function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel
   const scroller = useRef<HTMLDivElement>(null);
   const { rows, cursor } = model.list;
   const selection = useRowSelection(rows);
+  const find = useListFind("tags", rows.length, plan.device === "phone");
   const contact = useRowContact();
   const win = useListWindow({
     scrollerRef: scroller,
@@ -64,7 +66,9 @@ function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel
               menuAt.current?.focus({ preventScroll: true });
             }}
           />
-        ) : undefined
+        ) : (
+          find.field
+        )
       }
       aside={
         <ListMenu
@@ -110,7 +114,10 @@ function TagsColumn({ plan, model }: { plan: PaneProps["plan"]; model: TagsModel
         <EveryTag model={model} t={t} selection={selection} contact={contact} />
       )}
       {model.loading ? <Empty label={t("loading")} /> : null}
-      {model.empty ? <Empty label={tag === null ? t("empty.none") : t("empty.tag")} /> : null}
+      {find.tail}
+      {!find.filtering && model.empty ? (
+        <Empty label={tag === null ? t("empty.none") : t("empty.tag")} />
+      ) : null}
       {tag !== null && asked === "delete" ? (
         <TagDelete tag={tag} model={model} close={() => setAsked(null)} />
       ) : null}

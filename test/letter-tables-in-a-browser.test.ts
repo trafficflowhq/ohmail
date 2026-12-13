@@ -1,0 +1,282 @@
+import { chromium, type Browser, type Page } from "@playwright/test";
+import { build } from "esbuild";
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+const schedule = [
+  ["Workshop", "Location", "Weekday", "Opening", "Closing", "Instructor", "Capacity", "Reserved", "Remaining"],
+  ["Weaving", "Orchard", "Monday", "09:30", "11:30", "Marigold", "18", "12", "6"],
+  ["Printing", "Garden", "Wednesday", "12:30", "14:30", "Juniper", "24", "16", "8"],
+  ["Ceramics", "Riverside", "Saturday", "14:00", "17:30", "Rosemary", "16", "11", "5"],
+].map((cells, i) => {
+  const tag = i ? "td" : "th";
+  return `<tr>${cells.map(word => `<${tag}>${word}</${tag}>`).join("")}</tr>`;
+}).join("");
+
+const letters = {
+  schedule: {
+    width: 0,
+    html: `<style>table{border-collapse:collapse}th,td{padding:8px;border-bottom:1px solid #bbb}
+      th,footer{background:#16443b;color:white}footer{padding:14px}</style>
+      <header style="background:#f6d898;padding:16px">Community workshops</header>
+      <p>Welcome back! These sessions still have places available.</p>
+      <table width="100%">${schedule}</table><footer>Bookings close on Sunday.</footer>`,
+  },
+  newsletter: {
+    width: 600,
+    html: `<table cellpadding="24" cellspacing="0" style="width:600px;background:#fff2da">
+      <tr><td style="background:#713e21;color:white">The winter kitchen</td></tr>
+      <tr><td><h2>Roasting roots</h2>Pick the smallest carrots and roast them whole with thyme.</td></tr>
+      <tr><td>Next week we make a lemon tart.</td></tr></table>`,
+  },
+  nested: {
+    width: 480,
+    html: `<table width="100%"><tr><td><table width="480" cellpadding="16" bgcolor="#e8f5ed">
+      <tr><td colspan="2">The garden diary</td></tr><tr><td>Planting season</td>
+      <td>Start the seedlings under glass.</td></tr></table></td></tr></table>`,
+  },
+  responsive: {
+    width: 0,
+    html: `<style>.card{width:100%;max-width:620px;table-layout:fixed}
+      @media screen and (max-width:500px){.card td{display:block}}</style>
+      <table class="card" cellpadding="18" bgcolor="#edf2fb"><tr>
+      <td><strong>Morning</strong><p>Meet near the fountain for a walking tour.</p></td>
+      <td><strong>Afternoon</strong><p>Visit the new gallery overlooking the lake.</p></td></tr></table>`,
+  },
+  programme: {
+    width: 1080,
+    html: `<table width="1080" cellpadding="14" bgcolor="#eae2f4">
+      <tr><td>Main stage</td><td>Listening room</td></tr>
+      <tr><td>Chamber orchestra</td><td>Open rehearsal</td></tr></table>`,
+  },
+  outlook: {
+    width: 720,
+    html: `<!--[if mso]><v:rect style="width:540pt"><v:fill color="navy"/></v:rect><![endif]-->
+      <table class="MsoNormalTable" cellpadding="12" style="width:540pt;mso-table-lspace:0pt">
+      <tr><td bgcolor="#153b61" style="color:white">Library bulletin</td></tr>
+      <tr><td><p class="MsoNormal">The reading room reopens on Thursday.</p></td></tr></table>`,
+  },
+  attributes: {
+    width: 760,
+    html: `<table width="760" cellpadding="20" cellspacing="0"><tr>
+      <td width="380" bgcolor="#ffeac3">Season ticket</td><td width="380" bgcolor="#e4eaf2">Balcony seating</td>
+      </tr></table>`,
+  },
+  prose: {
+    width: 0,
+    html: "<p>Hello again,</p><p>Could you bring your sketchbook to the workshop on Saturday?</p><p>Many thanks!</p>",
+  },
+  rtl: {
+    width: 680,
+    html: `<table width="680" dir="rtl" cellpadding="16" bgcolor="#f6efd9">
+      <tr><th>البرنامج</th><th>الوقت</th></tr><tr><td>جولة في الحديقة</td><td>صباح السبت</td></tr></table>`,
+  },
+};
+
+let browser: Browser;
+let page: Page;
+beforeAll(async () => {
+  const bundle = await build({
+    entryPoints: ["apps/webapp/test/reader-frame/table-page.tsx"],
+    bundle: true, write: false, outdir: "out", format: "esm", conditions: ["ohmail-source"], jsx: "automatic",
+    loader: { ".woff2": "dataurl", ".svg": "text" },
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  browser = await chromium.launch();
+  page = await browser.newPage({ hasTouch: true, isMobile: true });
+  await page.route("**/*", route => route.fulfill({
+    contentType: "text/html",
+    body: `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      <body style="margin:0"><main class="oh-root" id="root" style="display:flex;height:100vh;flex-direction:column"></main>`,
+  }));
+  await page.goto("http://letter.invalid/");
+  await page.addStyleTag({ content: bundle.outputFiles.find(f => f.path.endsWith(".css"))!.text });
+  await page.addScriptTag({ type: "module", content: bundle.outputFiles.find(f => f.path.endsWith(".js"))!.text });
+});
+afterAll(async () => browser?.close());
+
+async function read(html: string, scheme: string, width: number) {
+  await page.setViewportSize({ width, height: 720 });
+  const previous = await page.locator("[data-read-column]").elementHandles();
+  await page.evaluate(([html, theme]) => {
+    (window as Window & { readLetter(html: string, scheme: string): void }).readLetter(html!, theme!);
+  }, [html, scheme]);
+  if (previous[0]) await previous[0].waitForElementState("hidden");
+  await page.waitForFunction(() => {
+    const frame = document.querySelector("iframe");
+    return frame ? !!frame.style.height && !!frame.contentDocument?.body?.querySelector("table")
+      : !!document.querySelector(".msg-table,.msg-p");
+  }, undefined, { timeout: 4000 });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
+function geometry() {
+  const frame = document.querySelector("iframe");
+  const doc = frame?.contentDocument ?? document;
+  const body = frame ? doc.body : document.querySelector(".mb")!;
+  const table = body.querySelector("table table") ?? body.querySelector("table");
+  const scale = Number(doc.documentElement.style.getPropertyValue("--ohmail-scale") || 1);
+  const column = frame?.clientWidth ?? body.clientWidth;
+  const split: string[] = [];
+  const collisions: string[] = [];
+  const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const cell = node.parentElement?.closest("td,th");
+    if (!cell) continue;
+    const bounds = cell.getBoundingClientRect();
+    for (const word of node.textContent!.matchAll(/\S+/gu)) {
+      const range = doc.createRange();
+      range.setStart(node, word.index!);
+      range.setEnd(node, word.index! + word[0].length);
+      const rects = Array.from(range.getClientRects());
+      if (new Set(rects.map(r => Math.round(r.top))).size > 1) split.push(word[0]);
+      if (rects.some(r => r.left < bounds.left - 1 || r.right > bounds.right + 1)) collisions.push(word[0]);
+    }
+  }
+  const box = table?.getBoundingClientRect();
+  return {
+    framed: !!frame, column, scale, split, collisions, inset: parseFloat(getComputedStyle(body).paddingLeft), width: table?.offsetWidth ?? 0,
+    left: box?.left ?? 0, right: box?.right ?? 0,
+    height: frame?.clientHeight ?? body.clientHeight,
+    painted: body.getBoundingClientRect().height,
+    outer: body.querySelector("table")?.offsetWidth ?? 0,
+    end: body.lastElementChild!.getBoundingClientRect().bottom - body.getBoundingClientRect().top,
+    layout: table && getComputedStyle(table).tableLayout,
+    direction: table && getComputedStyle(table).direction,
+    stacked: table && getComputedStyle(table.querySelector("td")!).display === "block",
+    filter: getComputedStyle(body).filter,
+    text: body.textContent,
+  };
+}
+
+it("zooms into the fitted table and pans across the letter by touch", async () => {
+  await read(letters.schedule.html, "light", 390);
+  const session = await page.context().newCDPSession(page);
+  const frame = await page.locator("iframe").boundingBox();
+  const y = Math.round(frame!.y + frame!.height / 2);
+  const pinch = async (out: boolean) => {
+    for (let step = 0; step <= 22; step++) {
+      const distance = out ? 22 + step * 4 : 112 - step * 5;
+      await session.send("Input.dispatchTouchEvent", {
+        type: step === 0 ? "touchStart" : "touchMove",
+        touchPoints: [{ x: 150 - distance, y, id: 1 }, { x: 150 + distance, y, id: 2 }],
+      });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    }
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  try {
+    await pinch(true);
+    await page.waitForFunction(() => window.visualViewport!.scale > 1.3, undefined, { timeout: 3000 });
+    const before = await page.evaluate(() => window.visualViewport!.offsetLeft);
+    for (let x = 160; x >= 40; x -= 12) {
+      await session.send("Input.dispatchTouchEvent", {
+        type: x === 160 ? "touchStart" : "touchMove", touchPoints: [{ x, y }],
+      });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+    }
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForFunction(start => window.visualViewport!.offsetLeft > start, before, { timeout: 2000 });
+    expect(await page.evaluate(() => window.visualViewport!.offsetLeft)).toBeGreaterThan(before);
+    await pinch(false);
+    await page.waitForFunction(() => window.visualViewport!.scale === 1, undefined, { timeout: 3000 });
+  } finally {
+    await session.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+    await session.detach();
+  }
+});
+
+it("fits the complete letter at each reading width and keeps responsive and prose mail fluid", async () => {
+  for (const width of [390, 1024, 1280]) {
+    for (const scheme of ["light", "dark"]) {
+      for (const [name, sample] of Object.entries(letters)) {
+        await read(sample.html, scheme, width);
+        const id = `${name}-${width}-${scheme}`;
+        const shots = process.env.LETTER_SHOTS;
+        if (shots) await page.screenshot({ path: `${shots}/${id}.png` });
+        const g = await page.evaluate(geometry);
+        expect.soft(g.framed, id).toBe(name !== "prose");
+        expect.soft(g.split, id).toEqual([]);
+        expect.soft(g.collisions, id).toEqual([]);
+        expect.soft(g.width, id).toBeGreaterThanOrEqual(sample.width);
+        expect.soft(g.left, id).toBeGreaterThanOrEqual(-1);
+        expect.soft(g.right, id).toBeLessThanOrEqual(g.column + 1);
+        expect.soft(g.end, id).toBeLessThanOrEqual(g.height + 1);
+        expect.soft(Math.abs(g.height - g.painted), id).toBeLessThanOrEqual(1);
+        if (sample.width) {
+          expect.soft(g.scale, id).toBeCloseTo(Math.min(1, g.column / (g.outer + 2 * g.inset)), 3);
+        }
+        if (sample.width > g.column - 2 * g.inset || (name === "schedule" && width === 390)) {
+          expect.soft(g.scale, id).toBeLessThan(1);
+          expect.soft(g.right, id).toBeGreaterThan(g.column * 0.9);
+        } else if (name !== "schedule") {
+          expect.soft(g.scale, id).toBe(1);
+        }
+        if (name === "schedule") {
+          expect.soft(g.width, id).toBeGreaterThan(690);
+        }
+        if (name === "responsive") {
+          expect.soft(g.layout, id).toBe("fixed");
+          expect.soft(g.stacked, id).toBe(width === 390);
+          expect.soft(g.width, id).toBeLessThanOrEqual(620);
+        }
+        if (name === "rtl") expect.soft(g.direction, id).toBe("rtl");
+        if (name === "prose") expect.soft(g.text, id).toContain("sketchbook");
+        if (name !== "prose") expect.soft(g.filter, id).toBe("none");
+      }
+    }
+  }
+}, 90000);
+
+it("leaves a reading gap above the phone actions at the end of a long letter", async () => {
+  await read(letters.newsletter.html.repeat(10), "light", 390);
+  const gap = await page.evaluate(() => {
+    const pane = document.querySelector("[data-reading-scroll]")!;
+    pane.scrollTop = pane.scrollHeight;
+    const panel = document.querySelector(".oh-sheet-foot")!;
+    return {
+      scrolled: pane.scrollTop,
+      space: panel.getBoundingClientRect().top - document.querySelector(".oh-message")!.getBoundingClientRect().bottom,
+      minimum: parseFloat(getComputedStyle(panel).getPropertyValue("--s4")),
+    };
+  });
+  expect(gap.scrolled).toBeGreaterThan(0);
+  expect(gap.space).toBeGreaterThanOrEqual(gap.minimum);
+});
+
+const pair = "<tr><td>Auditorium</td><td>Rehearsal</td></tr>";
+const grids = {
+  fixed: `<table style="width:600px;table-layout:fixed" cellpadding="4">${schedule}</table>`,
+  fluid: `<table style="width:100%;max-width:650px;table-layout:fixed" cellpadding="4">${schedule}</table>`,
+  compounds: `<table style="width:100%;max-width:600px;table-layout:fixed" cellpadding="8">
+    <tr><td>Veranstaltungsprogramm</td><td>Einlasskontrolle</td><td>Vorverkauf</td></tr>
+    <tr><td>Kammermusikfestival</td><td>Abends</td><td>Am Eingang</td></tr></table>`,
+  sheet: `<style>table{width:1080px;background:#cee}td{padding:16px}</style><table>${pair}</table>`,
+  card: `<style>.main{width:480px;background:#cee}</style><table class="main" cellpadding="16">${pair}</table>`,
+};
+
+it.each(Object.entries(grids))("keeps the authored grid and fits every word inside its cell in %s mail", async (name, html) => {
+  for (const width of [390, 1024, 1280]) {
+    for (const scheme of ["light", "dark"]) {
+      await read(html, scheme, width);
+      const id = `${name}-${width}-${scheme}`;
+      if (process.env.LETTER_SHOTS) await page.screenshot({ path: `${process.env.LETTER_SHOTS}/${id}.png` });
+      const g = await page.evaluate(geometry);
+      expect.soft(g.framed, id).toBe(true);
+      expect.soft(g.split, id).toEqual([]);
+      expect.soft(g.collisions, id).toEqual([]);
+      expect.soft(g.left, id).toBeGreaterThanOrEqual(-1);
+      expect.soft(g.right, id).toBeLessThanOrEqual(g.column + 1);
+      expect.soft(g.end, id).toBeLessThanOrEqual(g.height + 1);
+      expect.soft(Math.abs(g.height - g.painted), id).toBeLessThanOrEqual(1);
+      if (name === "sheet" || name === "card") {
+        expect.soft(g.width, id).toBe(name === "sheet" ? 1080 : 480);
+        expect.soft(g.filter, id).toBe("none");
+      }
+      if (name === "fixed") expect.soft(g.width, id).toBeGreaterThanOrEqual(600);
+      if (width === 390) expect.soft(g.scale, id).toBeLessThan(1);
+    }
+  }
+});

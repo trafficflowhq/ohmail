@@ -563,7 +563,7 @@ describe("the undo window", () => {
       onHeld: () => {},
       refusal: () => null,
     });
-    const NO_TRASH = "Not deleted — this mailbox has no Trash folder, and ohmail never erases mail.";
+    const NO_TRASH = "No Trash folder here, so your mail stays put and is never erased.";
     queue.remove({ id: "m1", mailboxId: "mb1" });
     await act(async () => { vi.advanceTimersByTime(UNDO_MS); });
     expect(said).toEqual([en.ohbox.toastDeleted, NO_TRASH]);

@@ -229,12 +229,10 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
     ((r.provider === "caldav" && !r.partial) || r.provider === "google" || r.provider === "microsoft") &&
     r.organizer?.trim() && r.organizer.trim().toLowerCase() === r.principal?.trim().toLowerCase().replace(/^mailto:/, ""),
   ).map((r) => r.id));
-  const mayDeleteCloudSeries = (row: (typeof rows)[number]) =>
-    organized.has(row.id) || (row.access === "writer" && row.myAnswer === null);
   const deletion = new Map(sources.flatMap((source) => {
     if (source.provider !== "caldav" || source.partial) return [];
     const members = seriesDeleteMembers(source.original, ZONES);
-    return members && !storedObjectFacts(source.original, null).excludesByRule
+    return members
       ? [[source.id, { members, place: proofPlaceOf("caldav", source.serverUrl) }] as const] : [];
   }));
   const found = detailed.map((r) => r.id);
@@ -266,15 +264,19 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
   const textById = new Map(originals.map(({ id, original }) => [id, original] as const));
   const sourcesById = new Map(sources.map((item) => [item.id, item] as const));
   const records = new Map<string, CalendarEventRecord>();
+  const own = detailed.some((r) => r.organizer !== null)
+    || dav.length > 0 ? await readOwnAddresses(db, accountId) : new Set<string>();
+  const mayDeleteCloudSeries = (row: (typeof rows)[number]) =>
+    organized.has(row.id) || verifiedOrganizer(row.organizer, own) ||
+    (!!row.organizer && row.organizerAddresses?.includes(addressKey(row.organizer))) ||
+    (row.myAnswer === null && (row.access === "writer" || (!row.organizer && !invitees.has(row.id))));
   const changed = new Map<string, Awaited<ReturnType<typeof changedSeriesAudience>>>();
   for (const row of detailed) {
     const source = sourcesById.get(row.id);
-    if (source?.hasOverrides && !source.partial && mayDeleteCloudSeries(row) && (source.provider === "google" || source.provider === "microsoft")) {
+    if (source && (source.hasOverrides || times(row.excludedDates).length > 0) && !source.partial && mayDeleteCloudSeries(row) && (source.provider === "google" || source.provider === "microsoft")) {
       changed.set(row.id, await changedSeriesAudience(db, accountId, row));
     }
   }
-  const own = detailed.some((r) => r.organizer !== null)
-    || dav.length > 0 ? await readOwnAddresses(db, accountId) : new Set<string>();
   for (const r of rows) {
     const rules = r.repeatRule === null ? [] : r.repeatRule.split("\n").map((l) => l.trim()).filter((l) => l !== "");
     const excluded = times(r.excludedDates);
@@ -297,8 +299,8 @@ export async function buildEvents(db: Db, accountId: string, ids: readonly strin
     const start = time(r.startKind, r.startLocal, r.startZone);
     const first = eventTimeOf(start);
     const rule = rules.length === 1 && !added.length ? parseRRule(rules[0]!) : null;
-    const deleteScopes = source && rule && first
-      ? repeatDeleteScopes(source.place, rule, first, ZONES, Date.now(), proven).filter((scope) => !changedDays || scope === "record") : [];
+    const deleteScopes = source && first
+      ? repeatDeleteScopes(source.place, provider && storedObjectFacts(provider.original, null).excludesByRule ? null : rule, first, ZONES, Date.now(), proven, true).filter((scope) => !changedDays || scope === "record") : [];
     const guests = invitees.get(r.id) ?? [];
     const text = textById.get(r.id);
     const projected = text == null

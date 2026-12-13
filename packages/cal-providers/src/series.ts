@@ -6,11 +6,17 @@
  */
 import {
   DEFAULT_LIMITS,
+  addDays,
+  addDuration,
+  parseDuration,
   civilFromDays,
   dayNumber,
   daysFromCivil,
   eventOf,
   expandSeries,
+  formatRRule,
+  movedDateFilters,
+  movedDateEnd,
   instant,
   momentOrUtc,
   newEventComponent,
@@ -38,6 +44,18 @@ import {
   type ZoneSource,
 } from "@ohmail/cal-core";
 import type { ProofPlace } from "./repeat-shapes.js";
+
+/** A DATE without DTEND or DURATION lasts one civil day. Keep explicit durations on their own clock. */
+export function implicitSeriesEnd(
+  start: EventTime | null,
+  duration: string | null | undefined,
+  zones: ZoneSource,
+): EventTime | null {
+  if (!start) return null;
+  if (duration == null) return start.kind === "date" ? addDays(start, 1) : null;
+  const length = parseDuration(duration);
+  return length && addDuration(start, length, zones);
+}
 
 const DAY_MS = 86_400_000;
 
@@ -312,8 +330,18 @@ export function continuedSeries(
     start = cut;
     end = made;
   }
-  if (change.rule !== undefined) return { start, end, rule: change.rule };
-  const next = movedRule({ ...rule, count: left }, first, firstEnd, cut, start, zones);
+  // Moving just the date filters is still the original counted series. Do not restart its count.
+  const shifted = movedDateFilters(rule, cut, start);
+  if (change.rule !== undefined && (shifted === rule || formatRRule(shifted) !== formatRRule(change.rule)))
+    return { start, end, rule: change.rule };
+  const dated = movedDateEnd(rule, cut, start, zones);
+  if (dated === null) return null;
+  const next =
+    dated !== rule
+      ? dated
+      : shifted === rule
+        ? movedRule({ ...rule, count: left }, first, firstEnd, cut, start, zones)
+        : { ...shifted, count: left };
   return next === null ? null : { start, end, rule: next };
 }
 
@@ -558,7 +586,7 @@ export function seriesDeleteMembers(
     masters.length !== 1 ||
     !master?.uid ||
     (repeating
-      ? master.rules.length !== 1 || !master.rules[0]?.rule
+      ? master.rules.length === 0
       : events.length !== 1 ||
         master.rules.length > 0 ||
         master.added.length > 0 ||

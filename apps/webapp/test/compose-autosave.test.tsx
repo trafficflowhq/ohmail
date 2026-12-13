@@ -1468,13 +1468,18 @@ describe("the shell is the consumer, not just the harness", () => {
     expect(
       sites.length,
       "a site that writes a draft row was added or removed — classify it here before shipping it",
-    ).toBe(8);
-    /* TWO SAVES NOW, and the second one is classified below with the other write sites: the
+    ).toBe(9);
+    // Closed letters use the same hold and outbox checks before writing their own draft.
+    const recovery = shell.slice(shell.indexOf("const recoveredRows"), shell.indexOf("const listedDrafts"));
+    expect(recovery.replace(/\s+/g, "")).toMatch(
+      /holdOf\(engine,\{lane:COMPOSE_SEND_KEY,draftId:base\?\.id\?\?null,session:letter\.session,?\},scope,?\);if\(hold\.kind!=="free"\|\|sendPendingInOutbox\(engine,COMPOSE_SEND_KEY\)\|\|sendPendingInDurableOutbox\(engine,COMPOSE_SEND_KEY\)\)continue;.*kind:"draft_save"/,
+    );
+    /* The other saves include the
        orphaned-lane promotion in `mail-send.ts` (the type it takes, and the call inside it) is one
        site spelled twice. It writes for a message whose PARENT has been deleted, which is not the
        same question as a held compose — so it asks the three witnesses the create gate asks, on
        the REPLY lane, and skips the lane when any of them speaks. */
-    expect(sites.filter(([, kind]) => kind === "save"), "the write count moved").toHaveLength(3);
+    expect(sites.filter(([, kind]) => kind === "save"), "the write count moved").toHaveLength(4);
 
     /* ── THE ONE THAT WRITES ─────────────────────────────────────────────────────────────────
        Asked TWICE: when the save is scheduled, and again when it fires. The second is not

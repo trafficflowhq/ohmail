@@ -271,7 +271,7 @@ describe("a change that moves mail says so before and after, with Undo", () => {
       method: "PATCH", path: "/api/rules/r-1", body: { destination: "INBOX", applyRetro: false, refile: true },
     }]);
     expect(reports()).toEqual(expect.arrayContaining([expect.stringContaining(
-      "Ohbox — the rule files there now, and ohmail is moving the 5 messages it filed in Screened out there too",
+      "New matches go to Ohbox. Moving 5 from Screened out too",
     )]));
     expect(pane.getByRole("button", { name: "Files into Ohbox" })).toBeTruthy();
 
@@ -296,7 +296,7 @@ describe("a change that moves mail says so before and after, with Undo", () => {
       method: "PATCH", path: "/api/rules/r-1", body: { destination: "INBOX", applyRetro: false },
     }]);
     expect(reports()).toEqual(expect.arrayContaining([expect.stringContaining(
-      "New mail matching this rule will go to Ohbox. Mail already filed stays where it is",
+      "Only new matches go to Ohbox",
     )]));
   });
 
@@ -313,7 +313,7 @@ describe("a change that moves mail says so before and after, with Undo", () => {
       method: "PATCH", path: "/api/rules/r-1", body: { destination: "INBOX", applyRetro: false, refile: true },
     }]);
     expect(reports()).toEqual(expect.arrayContaining([expect.stringContaining(
-      "Ohbox — the rule files there now, and ohmail is moving the mail it filed in Screened out there too",
+      "New matches go to Ohbox. Moving earlier ones from Screened out too",
     )]));
   });
 });
@@ -352,7 +352,7 @@ describe("a Change says it moves the rule's pile, and nothing else", () => {
     expect(menu.queryByText(/^1 message ohmail has synced was filed in News by this rule/)).toBeNull();
     await choose(menu, "Receipts");
     expect(writes).toEqual([patch("ohmail/Receipts", { applyRetro: false, refile: true })]);
-    report("Receipts — the rule files there now, and ohmail is moving the 1 message it filed in News there too");
+    report("New matches go to Receipts. Moving 1 from News too");
 
     await undo();
     expect(writes).toEqual([
@@ -377,7 +377,7 @@ describe("a Change says it moves the rule's pile, and nothing else", () => {
       patch("ohmail/Screened", { applyRetro: false, refile: true }),
       patch("ohmail/Receipts", { applyRetro: false, refile: true }),
     ]);
-    report("The rule files into Receipts again, and ohmail is moving the mail it filed in News there");
+    report("The rule sends mail to Receipts again, including matches in News");
   });
 
   it("a walk still owed is named and counted as the walk, and Undo asks for it again", async () => {
@@ -391,13 +391,13 @@ describe("a Change says it moves the rule's pile, and nothing else", () => {
     expect(menu.queryByText(/on its way/)).toBeNull();
     await choose(menu, "News");
     expect(writes).toEqual([patch("ohmail/News", { applyRetro: false, refile: true })]);
-    report("News — the rule files there now, and ohmail is moving the 2 messages it matches there too");
+    report("New matches go to News. Moving 2 earlier matches too");
     await undo();
     expect(writes).toEqual([
       patch("ohmail/News", { applyRetro: false, refile: true }),
       patch("ohmail/Receipts", { applyRetro: true }),
     ]);
-    report("The rule files into Receipts again, and ohmail is moving the mail it matches there");
+    report("The rule sends new and earlier matches to Receipts again");
   });
 
   it("a re-filing under way is named by the rule's own place, and Undo moves nothing", async () => {
@@ -422,7 +422,7 @@ describe("a Change says it moves the rule's pile, and nothing else", () => {
     });
     await choose(await openChange("Receipts"), "News");
     expect(writes).toEqual([patch("ohmail/News", { applyRetro: false, refile: true })]);
-    report("News — the rule files there now. The mail it filed is already there");
+    report("New matches go to News. Earlier ones are already there");
   });
 });
 
@@ -435,7 +435,7 @@ describe("the toast reports the outcome, not the intent", () => {
     expect(writes).toEqual([{
       method: "PATCH", path: "/api/rules/r-1", body: { destination: "ohmail/News", applyRetro: false, refile: true },
     }]);
-    expect(screen.getByText("Not changed. The rule files where it did.")).toBeTruthy();
+    expect(screen.getByText("The rule hasn’t changed. Choose the destination again.")).toBeTruthy();
     expect(screen.queryByText(/will go to News|the rule files there now/)).toBeNull();
     expect(pane.getByRole("button", { name: "Files into Ohbox" })).toBeTruthy();
   });
@@ -454,7 +454,7 @@ describe("the toast reports the outcome, not the intent", () => {
         destination: "INBOX", priority: 5, applyRetro: false,
       },
     }]);
-    expect(reports()).toContain("Queued for Studio laptop. The rule is unchanged, and still files mail, until Studio laptop checks this mailbox next");
+    expect(reports()).toContain("The rule stays active until Studio laptop syncs");
     expect(pane.getByText(/Change to Ohbox waits on Studio laptop/)).toBeTruthy();
     expect(pane.getByRole("button", { name: "Files into News" })).toBeTruthy();
     expect(pane.queryByRole("button", { name: "Files into Ohbox" })).toBeNull();
@@ -632,7 +632,7 @@ describe("a reader-only install lists the organizer's copy", () => {
       { method: "DELETE", path: `/api/rules/${PUBLISHED_RULE_ID}`, body: { key: keyOf(cy) } },
     ]));
     expect(screen.queryAllByRole("status").map((status) => status.textContent)).toContain(
-      "Queued for Studio laptop. The rule is unchanged, and still files mail, until Studio laptop checks this mailbox next",
+      "The rule stays active until Studio laptop syncs",
     );
     expect(revoked()).toBe(false);
     expect(pane.getAllByRole("listitem")).toHaveLength(4);

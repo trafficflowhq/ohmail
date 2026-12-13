@@ -824,6 +824,160 @@ describe.skipIf(!AVAILABLE)("NEEDS ACTION — the pass", () => {
     expect(open.map((r) => r.id)).toEqual([repeat]);
   });
 
+  it("reports the first switch read failure once and never asks", async () => {
+    const w = await world();
+    await letter(w);
+    const m = model();
+    const fault = new Error("switch read failed");
+    const select = vi.spyOn(db, "select").mockImplementationOnce(() => {
+      throw fault;
+    });
+    try {
+      await expect(run(w, m.port)).rejects.toBeInstanceOf(DatabaseFaultError);
+      expect(select).toHaveBeenCalledTimes(1);
+    } finally {
+      select.mockRestore();
+    }
+    expect(m.asked).toEqual([]);
+    await turnNeedsActionOff(db, w.accountId);
+    expect(await run(w, m.port)).toMatchObject({ ran: false });
+  });
+
+  it("checks the remaining budget before the first question", async () => {
+    const w = await world();
+    await letter(w);
+    const m = model();
+    expect(await run(w, m.port, { until: () => true })).toMatchObject({ asked: 0 });
+    expect(m.asked).toEqual([]);
+    expect(charged(w)).toEqual([]);
+  });
+
+  const evidence = JSON.stringify([
+    { d: "paperbird.example", s: "mail", a: "rsa-sha256", sub: false, h: "AA==", b: "AA==" },
+  ]);
+
+  async function retained(w: World) {
+    const id = await letter(w, { auth: "unavailable" });
+    await keepNeedsActionSignature(db, {
+      accountId: w.accountId,
+      messageId: id,
+      domain: "paperbird.example",
+      signature: evidence,
+    });
+    return id;
+  }
+
+  for (const reason of ["credits", "outage"]) {
+    it("rechecks retained evidence after " + reason + " and charges only the stored answer", async () => {
+      const w = await world({ credits: reason === "credits" ? 0 : 5 });
+      const id = await retained(w);
+      const m = model();
+      const signatures = {
+        cycleBudget: () => ({ remainingMs: 10 }),
+        verifyPrepared: vi.fn(async () => ({ verdict: "pass" as const, reason: "pass" as const })),
+      };
+      const unavailable = {
+        ...m.port,
+        rewriteScreener: async () => {
+          throw new Error("offline");
+        },
+      };
+      expect((await run(w, unavailable, { signatures })).stopped).toBe(
+        reason === "credits" ? "out_of_credits" : "model_unavailable",
+      );
+      expect(await rowOf(w, id)).toMatchObject({ verdict: "pending", signature: evidence });
+      w.gate.budget(5);
+      expect(await run(w, m.port, { signatures })).toMatchObject({ asked: 1, lifted: 1 });
+      expect(await run(w, m.port, { signatures })).toMatchObject({ asked: 0 });
+      expect(signatures.verifyPrepared).toHaveBeenCalledTimes(2);
+      expect(await rowOf(w, id)).toMatchObject({ verdict: "yes", signature: null });
+      expect(charged(w).length - w.gate.releases.filter((r) => r.refund).length).toBe(1);
+      expect((await db.select().from(messages).where(eq(messages.id, id)))[0]!.authVerdict).toBe(
+        "unavailable",
+      );
+    });
+  }
+
+  it("clears retained evidence on the last failed attempt", async () => {
+    const w = await world();
+    const id = await retained(w);
+    const signatures = {
+      cycleBudget: () => ({ remainingMs: 10 }),
+      verifyPrepared: async () => ({ verdict: "pass" as const, reason: "pass" as const }),
+    };
+    const unavailable = {
+      ...model().port,
+      rewriteScreener: async () => {
+        throw new Error("offline");
+      },
+    };
+    for (let i = 0; i < 3; i++)
+      expect((await run(w, unavailable, { signatures })).stopped).toBe("model_unavailable");
+    expect(await rowOf(w, id)).toMatchObject({ signature: null, verdict: "skipped" });
+    expect(w.gate.releases.filter((r) => !r.refund)).toEqual([]);
+  });
+
+  for (const missing of ["switch", "model", "meter"]) {
+    it("expires evidence after an outage without the " + missing, async () => {
+      const w = await world();
+      const id = await retained(w);
+      const m = model();
+      const signatures = {
+        cycleBudget: () => ({ remainingMs: 10 }),
+        verifyPrepared: vi.fn(async () => ({ verdict: "pass" as const, reason: "pass" as const })),
+      };
+      const down = {
+        ...m.port,
+        rewriteScreener: async () => {
+          throw new Error("offline");
+        },
+      };
+      expect((await run(w, down, { signatures })).stopped).toBe("model_unavailable");
+      expect(await rowOf(w, id)).toMatchObject({ signature: evidence, verdict: "pending" });
+      if (missing === "switch") await turnNeedsActionOff(db, w.accountId);
+      w.now = new Date(w.now.getTime() + 80 * HOUR);
+      const result = await run(w, m.port, {
+        signatures,
+        ...(missing === "meter" ? { credits: undefined } : {}),
+        ...(missing === "model" ? { classifier: undefined } : {}),
+      });
+      expect(result).toMatchObject({ ran: false, asked: 0 });
+      expect(m.asked).toHaveLength(0);
+      expect(signatures.verifyPrepared).toHaveBeenCalledTimes(1);
+      expect(w.gate.releases.map((r) => r.refund)).toEqual([true]);
+      expect(await rowOf(w, id)).toMatchObject({ signature: null });
+    });
+  }
+
+  it("returns the charge and attempt when the budget ends during spend", async () => {
+    const w = await world();
+    const id = await letter(w);
+    const m = model();
+    let sends = 0;
+    const port: ClassifierPort = {
+      ...m.port,
+      rewriteScreener: async (request, options) => {
+        await options?.beforeDispatch?.();
+        sends++;
+        return m.port.rewriteScreener!(request);
+      },
+    };
+    expect((await run(w, port, { until: () => charged(w).length > 0 })).asked).toBe(0);
+    expect(sends).toBe(0);
+    expect(await rowOf(w, id)).toMatchObject({ verdict: "pending", attempts: 0 });
+    expect(w.gate.releases.map((r) => r.refund)).toEqual([true]);
+    expect((await run(w, port)).asked).toBe(1);
+    expect(sends).toBe(1);
+  });
+
+  it("clears aged pending evidence without dispatch", async () => {
+    const w = await world();
+    const id = await retained(w);
+    w.now = new Date(w.now.getTime() + 80 * HOUR);
+    expect(await run(w, model().port)).toMatchObject({ asked: 0 });
+    expect(await rowOf(w, id)).toMatchObject({ signature: null });
+  });
+
   it("where the provider said nothing, the signature kept at intake is looked up by the pass and used for its question alone", async () => {
     const w = await world();
     const unsigned = await letter(w, {

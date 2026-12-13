@@ -38,6 +38,7 @@ function install(): void {
   for (const k of ["TF_SSE_POLL_MS", "TF_SSE", "TF_COOKIE_HOSTS", "VERCEL_ENV", "ENTITLEMENTS_URL",
     "BILLING_PLANE_URL", "BILLING_PLANE_SECRET", "TF_APP_URL"]) delete process.env[k];
   Object.assign(process.env, {
+    TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
     DATABASE_URL_POOLED: PG_TEST_URL, [KEY_RING_V1]: KEK, TF_AUTH_ORIGINS: "https://ohmail.app",
     TF_RP_ID: "ohmail.app", TF_BUILD_VERSION: "test-sha",
   });

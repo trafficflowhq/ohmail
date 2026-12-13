@@ -1,5 +1,6 @@
 import { DESTINATIONS, isConsentingDestination, type Destination } from "./types.js";
 import { BRANDS, UMBRELLA_DOMAINS, type Brand } from "./brands.js";
+import { campaignMail } from "./campaign-mail.js";
 import { foldForMatch, INVISIBLE, SOFT_HYPHEN } from "./text-fold.js";
 import { isSharedProviderDomain } from "./rule-order.js";
 import type { SenderReasonCode } from "@ohmail/wire";
@@ -15,6 +16,9 @@ import { rationaleHoldsAtGate, type ClassifierHeaderFacts } from "./classify-pro
  * subject from strangers, the authentication verdict — hands them to the model as facts, and caps
  * the answer where they decide. Pure: no clock, no store, no network, no node builtin.
  */
+
+/** The mailing's content supports filing only this letter. */
+export const CAMPAIGN_APPEAL_REASON = "campaign_appeal";
 
 /** Stored separately from the displayed reason so automatic action can refuse advisory decisions. */
 export const BILLING_ADVISORY_REASON = "billing_advisory";
@@ -50,6 +54,8 @@ export interface ScreeningEvidence {
   writtenToDomain: boolean;
   providerSpam: boolean;
   headers: ClassifierHeaderFacts;
+  previouslyRead?: boolean;
+  campaignText?: string;
 }
 
 /** One held sender's representative message, as much of it as this check reads. */
@@ -107,6 +113,7 @@ export interface SenderSignals {
   /** Where authenticated custom-domain mail can go if the model corroborates the category. */
   ownDomainDestination?: "INBOX" | "ohmail/News" | "ohmail/Receipts";
   writtenToDomain?: true;
+  campaignMail?: "appeal" | "engaged" | "receipt" | "service";
   providerSpam?: true;
   /**
    * This account WROTE to the sender, or their mail answers a message it sent — a fact the
@@ -967,6 +974,14 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
       }
       if (auth !== "fail" && evidence.writtenToDomain) out.writtenToDomain = true;
       if (evidence.providerSpam) out.providerSpam = true;
+      const campaign = campaignMail({
+        fromAddress: input.fromAddress,
+        subject: input.subject,
+        text: evidence.campaignText || input.snippet,
+        headers: evidence.headers,
+      });
+      if (campaign) out.campaignMail = campaign === "appeal" &&
+        (evidence.previouslyRead || evidence.writtenToDomain) ? "engaged" : campaign;
     }
 
     const text = fold(`${input.subject} ${input.snippet.slice(0, 300)}`);
@@ -1065,10 +1080,12 @@ export interface CheckedSuggestion {
   reasonCode?: SenderReasonCode;
   /** This recommendation requires a person's decision, regardless of its confidence. */
   advisory?: true;
+  campaignAppeal?: true;
 }
 
-export function storedSuggestionReason(suggestion: Pick<CheckedSuggestion, "reasonCode" | "advisory">): string {
-  return suggestion.advisory ? BILLING_ADVISORY_REASON : suggestion.reasonCode ?? "none";
+export function storedSuggestionReason(suggestion: Pick<CheckedSuggestion, "reasonCode" | "advisory" | "campaignAppeal">): string {
+  if (suggestion.advisory) return BILLING_ADVISORY_REASON;
+  return suggestion.campaignAppeal ? CAMPAIGN_APPEAL_REASON : suggestion.reasonCode ?? "none";
 }
 
 /** The floor a capped suggestion is stated at — never below what the model itself said. */
@@ -1088,8 +1105,25 @@ export function guardScreenerSuggestion(
         (model.destination === "INBOX" || model.destination === s.ownDomainDestination)) return model;
     return { destination: "INBOX", confidence: CAP_CONFIDENCE, rationale: "", spam: false };
   }
-  if (!proposedSpam || s.providerSpam || s.auth === "fail" || s.urgentBrandImpersonation ||
+  if (s.providerSpam || s.auth === "fail" || s.urgentBrandImpersonation ||
       s.billingImpersonation === "spoofing" || s.campaign || storedReason === "campaign") return model;
+  if (s.campaignMail && !s.correspondent && !s.conversation && !s.impersonation && !s.billingImpersonation) {
+    if (s.campaignMail === "appeal") {
+      // Page and sync reads can omit Sent history. Preserve the admission made with that history.
+      if (storedReason !== undefined && !proposedSpam && ADMITTING.includes(model.destination)) return model;
+      return {
+        destination: "ohmail/Quarantine",
+        confidence: proposedSpam ? Math.max(model.confidence, CAP_CONFIDENCE) : CAP_CONFIDENCE,
+        rationale: "",
+        spam: true,
+        campaignAppeal: true,
+      };
+    }
+    const destination = s.campaignMail === "receipt" ? "ohmail/Receipts" : "ohmail/News";
+    if (model.destination === destination && !model.spam && !rationaleHoldsAtGate(model.rationale)) return model;
+    return { destination, confidence: CAP_CONFIDENCE, rationale: "", spam: false };
+  }
+  if (!proposedSpam) return model;
   return { destination: "ohmail/Screener", confidence: 0, rationale: "", spam: false, advisory: true };
 }
 
