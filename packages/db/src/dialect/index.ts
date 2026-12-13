@@ -937,7 +937,7 @@ export interface Dialect {
      * `myAXA`; on the device the file names too. Ranked by word similarity where trigrams exist, else recency.
      * Several queries (the sides of a bare `or`): any of them, as {@link names} reads them too.
      */
-    substring(q: string | readonly string[], opts: { trigram: boolean }): SearchArm;
+    substring(q: string | readonly string[], opts: { trigram: boolean; accountId?: string }): SearchArm;
     /**
      * The query's characters inside the letter's file names, where the store reads them apart from
      * the header text (the server: `terms` after {@link SEARCH_NAMES_MARK}), by recency: a branch of

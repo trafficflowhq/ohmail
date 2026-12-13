@@ -9,7 +9,7 @@
  * explicitly because this dialect's `like` folds ASCII only.
  */
 import { sql, type SQL } from "drizzle-orm";
-import { anyPartArms, assertComparable, containsPattern, assertJsonKey, eszettForms, PART_PREFIX_MIN_CHARS, partOperandsOf, partSidesOf, partWordKept, partWordsOf, ENGLISH_STOPWORDS, operandRuns, queryOperandsOf, compoundOperandsOf, compoundPrefixOf, straddlesParts, type QueryOperand, type QueryOperands } from "./index.js";
+import { anyPartArms, assertComparable, containsPattern, assertJsonKey, eszettForms, SEARCH_NAMES_MARK, PART_PREFIX_MIN_CHARS, partOperandsOf, partSidesOf, partWordKept, partWordsOf, ENGLISH_STOPWORDS, operandRuns, queryOperandsOf, compoundOperandsOf, compoundPrefixOf, straddlesParts, type QueryOperand, type QueryOperands } from "./index.js";
 import type { Dialect, LockOptions, MailWordArms, SearchArm, SearchCorpus } from "./index.js";
 
 /**
@@ -488,13 +488,23 @@ export function ftsFoldedQueryOf(q: string, mode: "words" | "stems" | "starts" =
 }
 
 /** The header columns and the recipients' `terms` LIKE every ß/ss form of `q` (`eszettForms`). */
-function headLike(q: string): SQL {
+function headLike(q: string, accountId?: string): SQL {
   // On the device SQLite LIKE already folds the same ASCII letters as lower().
   // Avoid copying every subject, sender and search document to lowercase on each page.
   const one = (f: string): SQL => {
     const like = containsPattern(f);
-    return sql`m.subject like ${like} escape '\\' or m.from_address like ${like} escape '\\'
-                  or coalesce(s.terms, '') like ${like} escape '\\'`;
+    // Common header fragments fill a page after a short walk in date order. Otherwise
+    // read matching ids in storage order, avoiding a random document lookup per letter.
+    // Sample headers without file names since a file hit alone can belong to another arm.
+    const terms = accountId === undefined ? sql`coalesce(s.terms, '') like ${like} escape '\\'`
+      : sql`case when exists (select 1 from (
+          select terms from message_search where account_id = ${accountId} limit 256
+        ) where instr(terms, ${SEARCH_NAMES_MARK}) = 0 and terms like ${like} escape '\\' limit 1 offset 2)
+        then exists (select 1 from message_search where message_id = m.id
+          and account_id = ${accountId} and terms like ${like} escape '\\')
+        else m.id in (select message_id from message_search not indexed
+          where account_id = ${accountId} and terms like ${like} escape '\\') end`;
+    return sql`m.subject like ${like} escape '\\' or m.from_address like ${like} escape '\\' or ${terms}`;
   };
   return sql`(${sql.join(eszettForms(q).map(one), sql` or `)})`;
 }
@@ -804,12 +814,11 @@ export function sqliteDialect(): Dialect {
         const sides = partSidesOf(typeof qs === "string" ? [qs] : qs);
         return sides === null ? null : anyPartArms(sides.map(partArmsOf));
       },
-      substring: (qs: string | readonly string[]): SearchArm => {
-        // Every row, whether or not it has a search document yet: this store has no index for a
-        // substring either way, so the header columns and the recipients' `terms` are one scan. A
+      substring: (qs, opts): SearchArm => {
+        // The subject and sender are searched even where a letter has no document yet. A
         // letter its file names' words find is the text arms', as a body word's is: not read here
         // again, unless its subject or people hold the query too.
-        const one = (q: string): SQL => sql`(${headLike(q)} and not (${filesHold(q)} and not ${peopleLike(q)}))`;
+        const one = (q: string): SQL => sql`(${headLike(q, opts.accountId)} and not (${filesHold(q)} and not ${peopleLike(q)}))`;
         return {
           pred: typeof qs === "string" ? one(qs) : qs.length === 1 ? one(qs[0]!) : sql`(${sql.join(qs.map(one), sql` or `)})`,
           rank: sql`coalesce(m.date, 0)`,

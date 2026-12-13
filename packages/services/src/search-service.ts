@@ -1031,7 +1031,7 @@ export class SearchService {
       out.push({
         name: "substring",
         ranked: false,
-        branches: [held(own(d.search.substring(asked, { trigram }))), ...(part === null && typedRead ? names : []),
+        branches: [held(own(d.search.substring(asked, { trigram, accountId: ctx.accountId }))), ...(part === null && typedRead ? names : []),
           ...(oldSubs[0] ?? []).map((_, j) => bare(anySide(oldSubs.map((o) => o[j]!))))],
       });
     }
