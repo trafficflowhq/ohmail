@@ -592,7 +592,7 @@ it("retries a refused change to free time after reopening the reader, without re
     selfhost: true, metadataOnly: true, copy: result.savedCopy,
     invitation: { ...asks, answer: "declined", answeredAt: ISO },
   });
-  expect(reopened.card.getByText(/The change could not be saved to your calendar/)).toBeTruthy();
+  expect(reopened.card.getByText(/Reply sent\. Check your calendar before trying the update again\./)).toBeTruthy();
   fireEvent.click(reopened.card.getByRole("button", { name: "Retry calendar update" }));
   await tick(1_200);
   expect(reopened.replies).toEqual([]);
@@ -692,7 +692,7 @@ it.each(["version_stale", "earlier_refused"] as const)("explains a %s filing ref
       id: "refused-update", key: "update-key", state: "refused", reason, act, part: null, at: ISO,
     }] },
   });
-  expect(result.card.getByText(/The change could not be saved to your calendar/)).toBeTruthy();
+  expect(result.card.getByText(/Reply sent\. Check your calendar before trying the update again\./)).toBeTruthy();
   expect(result.card.queryByRole("button", { name: "Retry calendar update" })).toBeNull();
 });
 

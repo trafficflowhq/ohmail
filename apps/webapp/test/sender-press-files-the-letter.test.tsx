@@ -287,7 +287,7 @@ describe("the sender sheet's rule press files the letter it was made on", () => 
       await act(async () => { sheet.getByRole("radio", { name: "News" }).click(); });
       await tick(100);
     };
-    const pending = "This decision will file mail in News when Undo ends";
+    const pending = "Mail goes to News when Undo ends";
     await news();
     expect(row()).toContain("Screener");
     expect(reportSays()).toContain(pending);

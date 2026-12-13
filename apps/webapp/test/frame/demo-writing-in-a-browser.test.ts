@@ -313,7 +313,7 @@ it("shows the entire Screener batch report with Undo in the list pane", async ()
   const said = page.locator(".fr-report .oh-report-said");
   const undo = page.locator(".fr-report").getByRole("button", { name: /^Undo/ });
   await undo.waitFor();
-  await page.waitForFunction(() => document.querySelector(".fr-report")?.textContent?.includes("The Screener applied"));
+  await page.waitForFunction(() => document.querySelector(".fr-report")?.textContent?.includes("3 decisions applied ("));
   expect(await undo.isVisible()).toBe(true);
   await capture(page, "screener-apply");
   expect(await said.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -349,7 +349,7 @@ it("adds a batch screen-out to its badge and restores the waiting counts on Undo
   await page.getByRole("button", { name: /^Apply/ }).click();
   const undo = page.locator(".fr-report").getByRole("button", { name: /^Undo/ });
   await undo.waitFor();
-  await page.waitForFunction(() => document.querySelector(".fr-report")?.textContent?.includes("The Screener applied"));
+  await page.waitForFunction(() => document.querySelector(".fr-report")?.textContent?.includes("3 decisions applied ("));
   expect(await screened.innerText()).toMatch(/3$/);
   expect(await railCount(/^Ohbox\b/)).toBeGreaterThan(before[0]!);
   expect(await railCount(/^News\b/)).toBeGreaterThan(before[1]!);
@@ -402,7 +402,7 @@ it.each(["progress", "summary"])("undoes the whole batch from its %s after switc
   await expect.poll(() => waiting.innerText()).toMatch(/2$/);
   await screened.click();
   const report = page.locator(".fr-report");
-  if (when === "summary") await expect.poll(() => report.innerText()).toMatch(/The Screener applied/);
+  if (when === "summary") await expect.poll(() => report.innerText()).toMatch(/3 decisions applied \(/);
   else await expect.poll(() => report.innerText()).toMatch(/applying/i);
   await report.getByRole("button", { name: /^Undo/ }).click();
   await expect.poll(() => waiting.innerText()).toBe(before);
