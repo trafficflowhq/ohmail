@@ -4574,7 +4574,7 @@ jobs:
     name: engine-bearing UI · scan · smoke
     if: ${{ !inputs.desktop_test_sha }}
     runs-on: ${{ vars.OHMAIL_LINUX_RUNNER == 'zorin' && github.repository == 'trafficflowhq/ohmail' && !endsWith(github.actor, '[bot]') && !endsWith(github.triggering_actor, '[bot]') && (github.event_name == 'schedule' || github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next') || github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next' || startsWith(github.ref, 'refs/heads/pr/')) || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'pr/') && github.event.pull_request.user.type == 'User' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)) && fromJSON('["self-hosted","ohmail-zorin"]') || 'ubuntu-24.04' }}
-    timeout-minutes: 15
+    timeout-minutes: 25
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -4605,6 +4605,61 @@ jobs:
         working-directory: apps/desktop
         run: node scripts/smoke.mjs --expect engine
 
+      # Keep the independent window smoke first. The landing build must also
+      # exercise that same bundle and the production web build on this checkout.
+      - name: Install the locked dependency tree
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/retry-infra.sh" npm-network -- npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Apply the patches this repository carries
+        run: node scripts/apply-patches.mjs apply
+
+      # The same type packages, check and module layout the self-host web image builds with.
+      - name: The web build's type packages
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/.github/scripts/retry-infra.sh" npm-network -- npm install --no-save --ignore-scripts --no-audit --no-fund \
+            typescript@5.9.3 \
+            @types/node@22.20.1 \
+            @types/react@19.2.17 \
+            @types/react-dom@19.2.7
+          node scripts/apply-patches.mjs verify-tree --extra typescript --extra @types/node --extra @types/react --extra @types/react-dom
+          [ ! -d apps/webapp/node_modules/react ] \
+            || [ -d apps/webapp/node_modules/styled-jsx ] \
+            || mv node_modules/styled-jsx apps/webapp/node_modules/styled-jsx
+
+      # The image's context drops every test directory (apps/webapp/Dockerfile.dockerignore: **/test),
+      # and next build type-checks every .ts it can see, so this build sees what the image's does.
+      - name: The tree the web image builds
+        run: find apps packages -path '*/node_modules' -prune -o -type d -name test -prune -exec rm -rf {} +
+
+      # webpack reports a missing export as a warning and next build exits 0, while the bundle ships
+      # the name undefined; the build's log is read for one (.github/scripts/webapp-build-check.mjs).
+      - name: next build
+        env:
+          OHMAIL_FLAVOR: selfhost
+          NEXT_PUBLIC_GITHUB_STARS: "1"
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          set -euo pipefail
+          (cd apps/webapp && npx --offline next build) 2>&1 | tee "$RUNNER_TEMP/next-build.log"
+          node .github/scripts/webapp-build-check.mjs imports "$RUNNER_TEMP/next-build.log"
+
+      - name: Install Chromium for the visual tour
+        run: npx playwright install --with-deps chromium
+
+      - name: Visual tour of the web app and desktop window
+        timeout-minutes: 12
+        run: node test/visual/run.mjs
+
+      - name: Keep visual tour screenshots and findings
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: visual-tour
+          path: build/visual/
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Run summary
         if: always()
         run: |
@@ -4617,9 +4672,8 @@ jobs:
             echo "| node | $(node --version) |"
             echo
             echo 'Built with the bridge and rendered against a stub shell.'
-            echo 'This job produces no artifact. It is red or green on its own,'
-            echo 'so that no earlier failure can ever again mean this bundle'
-            echo 'went unrendered — and a red here fails the run like any other.'
+            echo 'The visual tour stores screenshots and findings for one day.'
+            echo 'The window smoke runs before the web build.'
           } >> "$GITHUB_STEP_SUMMARY"
 
   linux-desktop-tests:

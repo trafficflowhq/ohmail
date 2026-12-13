@@ -100,6 +100,10 @@
     --oh-report-pad: var(--s4) var(--s3) var(--s4) var(--s5);
   }
 
+  :root[data-device="phone"] .oh-report[data-report-action]:not([data-multiline]) .oh-report-said {
+    font-size: var(--t-meta);
+  }
+
   :root[data-face="mono"] .oh-report {
     min-height: var(--h-m);
     box-shadow: none;

@@ -182,9 +182,17 @@
     background: var(--ink2);
     pointer-events: none;
   }
+  .oh-mini[data-size="phone"][data-week-numbers] {
+    --oh-mini-week: var(--s6);
+    --oh-mini-pad: 0 0 0 var(--oh-mini-week);
+  }
   .oh-mini[data-size="phone"] .oh-mini-grid > .oh-wn {
     --oh-wn-size: 10px;
-    right: calc(50% + 17px);
+    right: 100%;
+    width: var(--oh-mini-week);
+  }
+  .oh-mini[data-size="phone"] .oh-mini-grid > .oh-wn::after {
+    inset: 0;
   }
   .oh-mini[data-size="phone"][data-compact-days] {
     --oh-cal-phone-rule: repeating-linear-gradient(

@@ -306,19 +306,21 @@ function item(it: EventFormItem, key: number): ReactNode {
 export function EventForm({ rows, adds, more, submit, cancel }: EventFormProps) {
   return (
     <div className="oh-evform">
-      {rows.map((row) => (
-        <div key={row.id} className="oh-evform-row">
-          <span className="oh-evform-lead" aria-hidden="true">
-            {row.mark !== undefined ? (
-              <CalendarSquare tone={row.mark} />
-            ) : row.icon ? (
-              <Icon name={row.icon} size={20} className="oh-evform-lead-ico" />
-            ) : null}
-          </span>
-          <div className="oh-evform-value">{row.items.map(item)}</div>
-          {row.below && <div className="oh-evform-below">{row.below}</div>}
-        </div>
-      ))}
+      <div className="oh-evform-rows">
+        {rows.map((row) => (
+          <div key={row.id} className="oh-evform-row">
+            <span className="oh-evform-lead" aria-hidden="true">
+              {row.mark !== undefined ? (
+                <CalendarSquare tone={row.mark} />
+              ) : row.icon ? (
+                <Icon name={row.icon} size={20} className="oh-evform-lead-ico" />
+              ) : null}
+            </span>
+            <div className="oh-evform-value">{row.items.map(item)}</div>
+            {row.below && <div className="oh-evform-below">{row.below}</div>}
+          </div>
+        ))}
+      </div>
       {adds?.length || more || submit || cancel ? (
         <div className="oh-evform-last">
           <div className="oh-evform-adds">
