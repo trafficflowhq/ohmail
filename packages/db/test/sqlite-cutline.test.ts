@@ -12,7 +12,7 @@ import {
 import { makeTestDb, TEST_DIALECT_ENV } from "../src/testing.js";
 import { dialect, dialectOf } from "../src/dialect/index.js";
 import {
-  resolveCutline, senderIsActiveSql, senderIsDecidedSql, senderIsOwnSql, activeSenderExpr, anyOf,
+  resolveCutline, activeSenderKeysSql, senderIsActiveSql, senderIsDecidedSql, senderIsOwnSql, activeSenderExpr, anyOf,
   CUTLINE_PRESENTED_FOLDERS, CUTLINE_GATE_FOLDER, destinationIsDecision,
 } from "../src/screener-cutline.js";
 
@@ -137,7 +137,13 @@ describe("the cutline, ANSWERED by whichever store the matrix is pointed at", ()
     const { db, cutline } = await seeded("window");
     // `undated` is here because the cutline dates it by its ARRIVAL. RED before the fallback:
     // the answer was `["fresh@ex.test"]` alone, and mail recorded yesterday retired its sender.
-    expect(await activeSenders(db, cutline)).toEqual(["fresh@ex.test", "undated@ex.test"]);
+    const active = await activeSenders(db, cutline);
+    expect(active).toEqual(["fresh@ex.test", "undated@ex.test"]);
+    const d = dialect(db);
+    const candidates = sql`select lower(from_address) from messages
+      where account_id = ${d.castUuid(ACCOUNT)} and lower(from_address) <> ${active[0]}`;
+    const selected = await d.exec(db, activeSenderKeysSql(d, ACCOUNT, cutline, [], candidates));
+    expect(selected.map((row) => String(row[0]))).toEqual(active.slice(1));
   });
 
   it("an UNDATED message that arrived YEARS ago still retires — the arrival is read, not ignored", async () => {
