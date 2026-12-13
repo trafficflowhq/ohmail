@@ -525,8 +525,8 @@ describe("#116 — an active-undecided INBOX sender commits a rule, not a dead d
     const s = await mountWeb(CAROLINE, { refuse: true });
     await pressOhbox(s, address);
     expect(s.writes.filter(({ path }) => path === "/api/rules")).toHaveLength(1);
-    expect(reports().some((text) => /couldn.t be made/i.test(text))).toBe(true);
-    expect(reports().some((text) => /files there too/i.test(text))).toBe(false);
+    expect(reports().join(" ")).toContain(`in Ohbox. Try creating the rule for ${address} again`);
+    expect(reports().some((text) => /files there too|future mail (?:from .* )?goes to Ohbox/i.test(text))).toBe(false);
   });
 });
 
