@@ -119,18 +119,18 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* Under a finger two words leave the field no room beside them: they stand under it, at the line's end. */
-  :root[data-touch="1"] .oh-tagline:has(> .oh-tagline-acts > .oh-button + .oh-button) {
+  :root:is([data-touch="1"], [data-device="phone"]) .oh-tagline {
     grid-template-columns: auto minmax(0, 1fr);
+    row-gap: var(--s2);
   }
 
-  :root[data-touch="1"] .oh-tagline:has(> .oh-tagline-acts > .oh-button + .oh-button) > .oh-tagline-acts {
+  :root:is([data-touch="1"], [data-device="phone"]) .oh-tagline > .oh-tagline-acts {
     grid-column: 1 / -1;
     grid-row: 2;
     justify-self: end;
   }
 
-  :root[data-touch="1"] .oh-tagline:has(> .oh-tagline-acts > .oh-button + .oh-button) .oh-field-refusal {
+  :root:is([data-touch="1"], [data-device="phone"]) .oh-tagline .oh-field-refusal {
     grid-row: 3;
   }
 }

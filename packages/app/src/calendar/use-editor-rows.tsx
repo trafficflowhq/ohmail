@@ -9,6 +9,7 @@ import { useFrame } from "../frame/commands.js";
 import { useOwnAddresses } from "../frame/room.js";
 import { useLocale, useText, type Text } from "../text/index.js";
 import { draftCallLink, type EventDraft } from "./event-draft.js";
+import { reminderLine } from "./repeat.js";
 import { guestNames } from "./event-words.js";
 
 export interface EditorRows {
@@ -72,7 +73,7 @@ export function useEditorRows(draft: EventDraft, change: Change, editor?: Editor
           value:
             minutes === undefined
               ? t(index ? "edit.anotherAlert" : "edit.noAlert")
-              : t("edit.alertMinutes", { minutes }),
+              : reminderLine(minutes, draft.allDay, locale, t),
           state: minutes === undefined ? "none" : undefined,
           disabled:
             !editor.canAddAlert || (index > 0 && (!editor.canAddSecondAlert || alarms.length < index)),
@@ -97,7 +98,14 @@ export function useEditorRows(draft: EventDraft, change: Change, editor?: Editor
       />
     ) : (
       activePicker && (
-        <EditorPicker picker={activePicker} guests={guests} alarms={alarms} change={change} close={close} />
+        <EditorPicker
+          draft={draft}
+          picker={activePicker}
+          guests={guests}
+          alarms={alarms}
+          change={change}
+          close={close}
+        />
       )
     );
   return { beforePlace, afterPlace, adds, menu };
@@ -301,12 +309,14 @@ function InviteePicker({
 }
 
 function EditorPicker({
+  draft,
   picker,
   guests,
   alarms,
   change,
   close,
 }: {
+  draft: EventDraft;
   picker: Picker;
   guests: readonly CalendarInvitee[];
   alarms: readonly number[];
@@ -314,6 +324,7 @@ function EditorPicker({
   close: () => void;
 }) {
   const t = useText("calendar");
+  const locale = useLocale();
   const index = picker.index;
   if (picker.kind === "role") {
     return (
@@ -361,11 +372,11 @@ function EditorPicker({
       <MenuItem checked={alarms[index] === undefined} onPress={() => pick(null)}>
         {t("edit.noAlert")}
       </MenuItem>
-      {[...new Set([...REMINDERS, ...alarms])]
+      {[...new Set([...(draft.allDay ? [0, 900, 2340, 9540] : REMINDERS), ...alarms])]
         .filter((minutes) => !alarms.includes(minutes) || alarms[index] === minutes)
         .map((minutes) => (
           <MenuItem key={minutes} checked={alarms[index] === minutes} onPress={() => pick(minutes)}>
-            {t("edit.alertMinutes", { minutes })}
+            {reminderLine(minutes, draft.allDay, locale, t)}
           </MenuItem>
         ))}
     </Menu>

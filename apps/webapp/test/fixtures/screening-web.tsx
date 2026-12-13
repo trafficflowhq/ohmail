@@ -40,7 +40,7 @@ export function installScreeningWeb(fragment: string, answer: Answer, folders = 
   Element.prototype.animate ??= () => ({ cancel() {}, finished: Promise.resolve() }) as unknown as Animation;
   Element.prototype.scrollIntoView ??= () => {};
   vi.spyOn(console, "error").mockImplementation(() => {});
-  document.cookie = `tf_owner=${ACCOUNT}; Path=/`;
+  document.cookie = `__Host-tf_owner=${ACCOUNT}; Path=/; Secure`;
   window.history.replaceState(null, "", fragment);
 
   let sessions = 0;
@@ -122,7 +122,7 @@ export async function teardownScreeningWeb(): Promise<void> {
   if (root) await act(() => root?.unmount());
   root = undefined;
   document.body.replaceChildren();
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
   window.localStorage.clear();
   resetStorageOwnerForTest();
   resetResumeLaneForTests();

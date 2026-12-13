@@ -14,6 +14,11 @@ export type RowHoldProps = Pick<
   | "onContextMenuCapture"
 >;
 
+/** Enter and Space press the focused button. List shortcuts still work when a menu returns focus. */
+export function rowButtonKey(event: KeyboardEvent<HTMLButtonElement>): void {
+  if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+}
+
 export function rowClickProps(
   selection: RowProps["selection"],
   press: (() => void) | undefined,

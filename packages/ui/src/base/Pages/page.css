@@ -246,6 +246,16 @@
     --oh-page-pad: var(--s5);
     --oh-page-lead: 0px;
     --oh-page-top: 52px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :root[data-device="phone"] .oh-page-top {
+    height: auto;
+    min-height: var(--oh-page-top);
+    flex-wrap: wrap;
+    row-gap: var(--s1);
+  }
+  :root[data-device="phone"] .oh-page-aside {
+    margin-inline-start: auto;
   }
   /*
    * ON A PHONE THE LINE HAS ROOM BESIDE THE WAY BACK FOR ONE THING, NOT TWO: a corner stands under an aside that holds
@@ -284,6 +294,14 @@
   }
   :root[data-device="phone"] .oh-page[data-smaller] .oh-page-say > .oh-sentence[data-size="xl"] {
     font-size: var(--t-head);
+  }
+  /* Reserve room for the whole recovery method, its menu arrow and the sentence dot. */
+  :root[data-device="phone"] .oh-page[data-smaller="fit"] .oh-page-say {
+    container-type: inline-size;
+  }
+  :root[data-device="phone"] .oh-page[data-smaller="fit"] .oh-page-say > .oh-sentence[data-size="xl"] {
+    --oh-page-method-size: min(var(--t-head), 7cqi);
+    font-size: var(--oh-page-method-size);
   }
   :root[data-device="phone"] .oh-page-trail {
     --oh-page-trail-pad: var(--s2) 0 var(--s4);

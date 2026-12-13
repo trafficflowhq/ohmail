@@ -250,7 +250,7 @@ describe("the copy is a claim, in both catalogues", () => {
     const never = [en.rail?.folderErrNoTrash, en.ohbox?.deleteNoTrash, en.trash?.noErase]
       .filter((v): v is string => typeof v === "string");
     expect(never.length, "a cited sentence moved — this reads it by key").toBe(3);
-    for (const line of never) expect(line).toMatch(/ohmail never erases mail/);
+    for (const line of never) expect(line).toMatch(/mail (?:stays put and )?is never erased/i);
     expect(en.ohbox).not.toHaveProperty("deleteNote");
     // The new sentences never claim to erase MAIL: every erase names the copy.
     for (const k of keys) expect(copy[k]).not.toMatch(/erases? (your|the) mail\b/i);

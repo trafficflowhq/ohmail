@@ -232,23 +232,21 @@
   @media (hover: hover) and (pointer: fine) {
     :root:not([data-face="mono"], [data-device="phone"])
       :is(.oh-sheet, [data-stream-item]):has(.oh-composer:focus-within)
-      .oh-actionpanel-verb[data-shortcut-send] {
+      .oh-actionpanel-verb[data-shortcut-send]:not([data-short]) {
       position: relative;
+      padding-inline: var(--s2) var(--s5);
     }
 
     :root:not([data-face="mono"], [data-device="phone"])
       :is(.oh-sheet, [data-stream-item]):has(.oh-composer:focus-within)
-      .oh-actionpanel-verb[data-shortcut-send]
+      .oh-actionpanel-verb[data-shortcut-send]:not([data-short])
       > .oh-key {
       position: absolute;
-      inset-block-end: 2px;
-      inset-inline: 0;
-      width: max-content;
-      margin-inline: auto;
+      inset-inline-end: var(--s2);
       display: inline-flex;
-      height: 1em;
+      height: var(--oh-key-size);
       min-width: 0;
-      padding-inline: var(--s1);
+      padding-inline: var(--oh-hair);
       font-weight: var(--w-text);
       box-shadow: none;
       opacity: 0.6;
@@ -258,10 +256,11 @@
 
     :root:not([data-face="mono"], [data-device="phone"])
       :is(.oh-sheet, [data-stream-item]):has(.oh-composer:focus-within)
-      .oh-actionpanel-verb[data-shortcut-send]
-      > :is(.oh-icon, .oh-actionpanel-label) {
-      position: relative;
-      inset-block-start: -5px;
+      .oh-actionpanel-verb[data-shortcut-send]:not([data-short])
+      > .oh-icon {
+      /* Reserve the icon's space beside the word for the shortcut without resizing the button. */
+      order: 1;
+      visibility: hidden;
     }
   }
 
@@ -385,22 +384,35 @@
   /* A kept Spam letter can expose five direct destinations. On a phone the capsule itself scrolls
      horizontally so every label stays a single, tappable word instead of shrinking into a column. */
   @media (max-width: 500px) {
-    .oh-actionpanel:not([data-folds]) {
+    .oh-actionpanel:not([data-folds], [data-wrap-labels]) {
       justify-content: flex-start;
       overflow-x: auto;
       scrollbar-width: none;
+    }
+
+    .oh-actionpanel[data-wrap-labels] > .oh-actionpanel-bar {
+      --oh-actionpanel-pad-soft: 0 var(--s2);
+    }
+
+    .oh-actionpanel[data-wrap-labels] .oh-actionpanel-verb {
+      flex-shrink: 1;
+      white-space: normal;
     }
 
     .oh-actionpanel::-webkit-scrollbar {
       display: none;
     }
 
-    .oh-actionpanel:not([data-folds]) > .oh-actionpanel-bar {
+    .oh-actionpanel:not([data-folds], [data-wrap-labels]) > .oh-actionpanel-bar {
       max-width: max-content;
     }
   }
 
   /* A note that is to stay, once nothing else can give: it takes the room that is left, on as many lines as it needs. */
+  .oh-actionpanel-bar:has(> .oh-actionpanel-note[data-fold]) {
+    --oh-actionpanel-pad-soft: 0 var(--s2);
+  }
+
   .oh-actionpanel-note[data-fold] {
     --oh-actionpanel-note-lh: 1.25;
 

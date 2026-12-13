@@ -113,6 +113,7 @@ export function RecipientType({
     onTake: (row) => offers?.onTake?.(line.id, row.person),
   });
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (locked || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     if (!offers || !suggestions.keys(event)) return onKeys(event);
     /* A person was taken with Tab: the caret stays on the line for the next one. */
     if (event.key === "Tab") event.preventDefault();

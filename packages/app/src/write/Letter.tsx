@@ -3,17 +3,8 @@
  * subject at the head, the shell's editor as its text, what happened to it over its lines, and its verbs at the foot.
  * Every word, person and file lives in the composition; this view holds the open lines and nothing of the letter.
  */
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
-import { Composer, SendStatus, Sheet, type RecipientsProps } from "@ohmail/ui/mail";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Composer, Sheet, type RecipientsProps } from "@ohmail/ui/mail";
 import { requiredMissingAttachments } from "@ohmail/app-logic/writing/compose";
 import { COMPOSE_SEND_KEY, sendRefusal } from "@ohmail/app-logic/writing/mail-send";
 import { useFocusFollows } from "@ohmail/app-logic/keys";
@@ -134,7 +125,7 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
           forwarded={forwarded.forwarded}
           files={files.files}
           note={letterNote(
-            { wait: w.composeWaitNote, send: letterSendNote(w, tc, lines.foot) },
+            { wait: w.composeWaitNote, send: forkSaid(w) ? null : lines.foot },
             saving,
             long.line ?? empty.line,
             draft?.notice ?? null,
@@ -176,20 +167,6 @@ function LetterWriting({ keysHere, plan }: PaneProps) {
       />
     </>
   );
-}
-
-function letterSendNote(w: Writing, t: ReturnType<typeof useText>, foot: ReactNode): ReactNode {
-  const offer = w.restoreClosedCompose;
-  if (offer) {
-    return (
-      <SendStatus place="foot" acts={[{ label: t("restoreDraft"), onPress: offer.restore }]}>
-        {offer.subject
-          ? t("recoveredFromClosedTabNamed", { subject: offer.subject })
-          : t("recoveredFromClosedTab")}
-      </SendStatus>
-    );
-  }
-  return forkSaid(w) ? null : foot;
 }
 
 function useComposeSending({ showSend, composeSend }: Writing): boolean {

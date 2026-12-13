@@ -5,10 +5,12 @@ import { Button } from "@ohmail/ui/base";
 import { EventBridge, type EventCardRow, type EventCardProps } from "@ohmail/ui/calendar";
 import { useEventPlacement } from "./use-event-placement.js";
 import type { Text } from "../text/index.js";
+import { linkedText } from "../text/linked-text.js";
 import { EventInvitees } from "./EventInvitees.js";
 import { movePending } from "./editable-event.js";
 import type { CalendarEventFace } from "./faces.js";
 import type { useMaps } from "./use-place-suggestions.js";
+import { reminderLine } from "./repeat.js";
 import { repeatLine } from "./EventActionQuestion.js";
 
 function peopleRows(
@@ -51,14 +53,14 @@ export function eventDetails(
   if (repeat?.rules.length === 1 && !repeat.added.length) {
     rows.push({
       label: t("edit.repeatLabel"),
-      text: repeatLine(repeat.rules[0], start.value, t, locale, start.zone),
+      children: repeatLine(repeat.rules[0], start.value, t, locale, start.zone),
     });
   }
   if (alarms.length) {
     const alert = new Intl.ListFormat(locale).format(
-      alarms.map(({ minutesBefore }) => t("edit.alertMinutes", { minutes: minutesBefore })),
+      alarms.map(({ minutesBefore }) => reminderLine(minutesBefore, start?.kind === "date", locale, t)),
     );
-    rows.push({ label: t("edit.alert"), text: alert });
+    rows.push({ label: t("edit.alert"), text: alert, wrap: true });
   }
   return rows;
 }
@@ -90,8 +92,8 @@ export function readCardDetails(
       : invited && !canEdit
         ? { text: t("edit.invited") }
         : undefined,
-    where: event.second ? [{ text: event.second, maps }] : undefined,
-    notes: event.notes ?? undefined,
+    where: event.second ? [{ text: linkedText(event.second), maps }] : undefined,
+    notes: event.notes ? linkedText(event.notes) : undefined,
     status: event.conflict ? undefined : (event.status ?? undefined),
   };
 }
@@ -106,6 +108,15 @@ export function eventTimeRestriction(
     return {
       label: t("edit.action"),
       children: t(event.viewOnly ? "edit.repeatReadOnly" : "edit.repeatUnavailable"),
+      note: event.viewOnly
+        ? t(
+            event.viewOnlyReason === "permission"
+              ? "edit.askAccess"
+              : event.viewOnlyReason === "subscription"
+                ? "edit.changeSubscription"
+                : "edit.checkConnection",
+          )
+        : undefined,
     };
   }
 }

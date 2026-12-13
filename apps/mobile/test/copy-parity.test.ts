@@ -520,7 +520,6 @@ describe("the phone's two copy decks", () => {
    */
   const SAME_OUTPUT_IN_BOTH: Record<string, { arm?: boolean; why: string }> = {
     serversForgetFailed: { why: "returns its argument unchanged — the sentence is the caller's" },
-    scheduledFor: { why: "forwards the appointment stamp the caller already localized" },
     filingStuckWhy: { why: "a mailbox and a reason joined by a middle dot, as the web's sync.filingStuckWhy" },
     filingsReasonCounted: { why: "a reason and its count in brackets, as the web's mailboxFilings.reasonCounted" },
     aiSuggests: { why: "a place name and a number, with no words of its own" },
@@ -712,8 +711,8 @@ describe("the phone's two copy decks", () => {
   it.each(["Monday, 9:05 AM", "Montag, 09:05 Uhr"])(
     "keeps the already-localized scheduled time %s unchanged in both copy decks",
     (stamp) => {
-      expect(EN.scheduledFor(stamp)).toBe(stamp);
-      expect(DE.scheduledFor(stamp)).toBe(stamp);
+      expect(EN.scheduledFor(stamp)).toBe(`It’s scheduled for ${stamp}.`);
+      expect(DE.scheduledFor(stamp)).toBe(`Der Versand ist für ${stamp} geplant.`);
     },
   );
 

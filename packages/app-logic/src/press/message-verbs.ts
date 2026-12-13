@@ -8,7 +8,7 @@
 import type { EngineMessage, OhmailView } from "@ohmail/wire";
 import { FOLDER_OF_VIEW, inverseMutations } from "@ohmail/client-engine";
 import { readerMoveRefusal } from "../mail-state/mail-state.js";
-import { dayStamp, PLACE_LABEL, resurfaceLabel, tomorrowAt } from "../text/format.js";
+import { PLACE_LABEL, resurfaceLabel, tomorrowAt } from "../text/format.js";
 import type { MessageAction, MoveSubject } from "./actions.js";
 import { decidesAtGate, fileThroughRouting, planMoveToPlace } from "./move-to-place.js";
 import { pressMoveSet, removeSpending, runBulkAction } from "./selection-verbs.js";
@@ -195,7 +195,7 @@ function pressDone(cx: VerbContext, m: EngineMessage): void {
       cx.press.toastWithUndo(
         (m.triage?.state as string | undefined) === "resurfaced"
           ? cx.t("ohbox.toastResurfaceDoneTop")
-          : cx.t("ohbox.toastResurfaceDone", { when: dayStamp(m.date) }),
+          : cx.t("ohbox.toastResurfaceDone", { count: 1 }),
         inverses,
       );
     }

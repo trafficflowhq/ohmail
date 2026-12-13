@@ -1,4 +1,4 @@
-import { isMissingOutboxTarget, logObsoleteOutboxChanges } from "../adapters/refusal-shape.js";
+import { missingSendAnswer, isMissingOutboxTarget, logObsoleteOutboxChanges } from "../adapters/refusal-shape.js";
 import type {
   EngineMessage,
   EngineMutation,
@@ -535,7 +535,13 @@ export abstract class EngineLifecycle extends EngineTrash {
      * cleanup simply replays next session, idempotently — the safe direction.
      */
     if (this.overlays.has(e.id) || this.queue.some((q) => q.id === e.id)) return false;
-    if (isMissingOutboxTarget(e.lastError)) {
+    // A missing route or dependency says nothing about delivery. Never submit this send on startup.
+    if (!receipt && !e.confirmed && e.mutation.kind === "mail_send" &&
+      (missingSendAnswer(e.lastError, e.mutation.kind) || e.lastError?.code === "send_unverified")) {
+      void this.retireAtRestore(e, true);
+      return false;
+    }
+    if (isMissingOutboxTarget(e.lastError, e.mutation.kind)) {
       this.sayEnded(e, "refused");
       void this.dropOutbox(e.id).then((removed) => {
         if (removed) logObsoleteOutboxChanges(1);
@@ -553,7 +559,7 @@ export abstract class EngineLifecycle extends EngineTrash {
     // The same predicate `retryAbandoned` applies — see {@link pastCreateDedupe}. It was two
     // copies of one rule for as long as there was only one caller.
     if (pastCreateDedupe(e, this.now().getTime())) {
-      void this.expireAtRestore(e);
+      void this.retireAtRestore(e);
       return false;
     }
     try {

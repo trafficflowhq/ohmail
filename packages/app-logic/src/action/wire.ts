@@ -45,7 +45,11 @@ export function isActionSettings(value: unknown): value is ActionSettings {
     return false;
   if (
     view.returned !== undefined &&
-    (!view.returned || !strings(view.returned.ids) || !strings(view.returned.places))
+    (!view.returned ||
+      !strings(view.returned.ids) ||
+      !strings(view.returned.places) ||
+      (view.returned.count !== undefined &&
+        (!isCount(view.returned.count) || view.returned.count < view.returned.ids.length)))
   )
     return false;
   if (view.settledAt !== undefined && typeof view.settledAt !== "string") return false;

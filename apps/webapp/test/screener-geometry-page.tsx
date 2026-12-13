@@ -18,16 +18,29 @@ const screenedOut = Array.from({ length: 24 }, (_, n) => sender(`offers-${n}`, `
     };
   }),
 })) as unknown as ScreenerState["screenedOut"];
-const model = modelOf({ flushes: 0 }, { screenedOut });
+const query = new URLSearchParams(location.search);
+const section = query.get("section") ?? "screened";
+const waiting = [
+  sender("bulletin", "Bulletin", { ai: { dest: "reads", confidence: 0.9 } }),
+  sender("order", "Order", { ai: { dest: "receipts", confidence: 0.9 } }),
+  sender("friend", "Visitor"),
+];
+const model = modelOf({ flushes: 0 }, {
+  screenedOut,
+  ...(section === "waiting" ? { waiting, waitingCount: waiting.length, suggestedCount: 2 } : {}),
+  ...(section === "spam" ? { spam: [{ sender: sender("sale", "Sale", { segment: "spam" }), pinned: false }] } : {}),
+  ...(section === "failed" ? { failedAtGate: [{
+    id: "check", from: screenedOut[0]!.from, subject: "Schedule", time: "09:00", mailboxId: "box", own: false,
+  }] } : {}),
+});
 const bodies = Object.fromEntries(screenedOut.flatMap((entry) => entry.held.map((letter) => [
   letter.id, { state: "ready", text: "Thistle review invoice garden beacon ember pantry glacier harbour. "
     .repeat(letter.id === "offer-0-0" ? 120 : 10), html: null },
 ])));
-const query = new URLSearchParams(location.search);
 const scope = "acct-1";
 const { host } = fakeHost({
   engine: screenerEngine(bodies).engine, service: "self", scope,
-  places: { screener: screenerPlace }, window: screen, address: fakeAddress("#/screener/screened"),
+  places: { screener: screenerPlace }, window: screen, address: fakeAddress(section === "waiting" || section === "failed" ? "#/screener" : `#/screener/${section}`),
   appearance: fakeAppearance({
     face: query.get("face") === "mono" ? "mono" : "paper",
     scheme: query.get("theme") === "dark" ? "dark" : "light",
@@ -39,4 +52,5 @@ createRoot(document.getElementById("root")!).render(inWords(
       <Frame host={host} />
     </ScreenerAbove>
   </TestConsent>,
+  query.get("lang") === "de" ? "de" : "en",
 ));

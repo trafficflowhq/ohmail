@@ -470,8 +470,9 @@ export interface NeedsActionView {
   /**
    * After Not action, Move to its own place, or an exclusion by hand: every letter sent back to its own place
    * (the pressed one first), and those places as folders, each once, in the order News, Receipts, Screened out.
+   * With a compact reply, count can exceed the confirmed IDs included here.
    */
-  returned?: { ids: string[]; places: string[] };
+  returned?: { ids: string[]; places: string[]; count?: number };
   /**
    * After turning off: what its one Undo needs (`undo_off`), and the report: how many letters went back, to
    * which places (folders, each once, in the order News, Receipts, Screened out).
@@ -496,7 +497,8 @@ export type NeedsActionEdit =
   /** "Also check Screened out": on stamps its own watermark, so no back-scan; refused while the check is off. */
   | { kind: "screened"; enabled: boolean }
   /** Exclude by hand: also sends back every letter in Action it covers (answers `returned` and `settledAt`). */
-  | { kind: "exclude"; value: string }
+  /** Undo restores the stored host verbatim, including a leading www label. */
+  | { kind: "exclude"; value: string; exact?: true }
   /** × on an Excluded row; with `settledAt`, the Undo of an exclusion by hand (its letters come back to Action). */
   | { kind: "include"; value: string; settledAt?: string }
   /** Done, Not action, or Move to its own place, on a letter in Action. */

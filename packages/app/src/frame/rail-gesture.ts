@@ -25,6 +25,12 @@ function draw(panel: HTMLElement, drag: Drag): void {
   panel.parentElement?.style.setProperty("--oh-drawer-scrim", String(1 + offset / drag.width));
 }
 
+function primaryTouch(event: PointerEvent): event is PointerEvent & { target: Element } {
+  return (
+    event.pointerType === "touch" && event.isPrimary && event.button === 0 && event.target instanceof Element
+  );
+}
+
 function startDrag(event: PointerEvent, open: boolean): Drag {
   return {
     id: event.pointerId,
@@ -144,9 +150,9 @@ export function useRailGesture(
   const cancelSnap = useRef<() => void>(() => {});
   const wasOpen = useRef(open);
   useLayoutEffect(() => {
-    if (wasOpen.current !== open) cancelSnap.current();
+    if (!enabled || wasOpen.current !== open) cancelSnap.current();
     wasOpen.current = open;
-  }, [open]);
+  }, [enabled, open]);
 
   useEffect(() => {
     const el = frame.current;
@@ -170,15 +176,11 @@ export function useRailGesture(
 
     const down = (event: PointerEvent): void => {
       swallow = 0;
-      if (
-        drag ||
-        animation ||
-        event.pointerType !== "touch" ||
-        !event.isPrimary ||
-        event.button !== 0 ||
-        !(event.target instanceof Element)
-      )
+      if (drag && event.pointerType === "touch" && event.pointerId !== drag.id) {
+        cancelSnap.current();
         return;
+      }
+      if (drag || animation || !primaryTouch(event)) return;
       const open = current.current.open;
       if (open ? !panel.current?.contains(event.target) : !fromDrawerStart(el, event.target, event.clientX))
         return;

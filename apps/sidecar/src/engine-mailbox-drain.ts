@@ -485,7 +485,6 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
           if (organizing) await scope.onceForTheAccount(scope.repairInferredPresses);
           // The act's past admissions retired, behind the same gate and for the same reason.
           if (organizing) await scope.onceForTheAccount(scope.retireActAdmissions);
-          if (organizing) await scope.onceForTheAccount(scope.expireRoutingApprovals);
           /* AND THE HISTORICAL-NAME REPAIR LAST OF ALL THE WORK, which is the ordering claim the
              suite pins rather than a preference. It is about rows that have been on this disk for as
              long as the install has existed, so nothing it does is urgent, and a cold launch's first

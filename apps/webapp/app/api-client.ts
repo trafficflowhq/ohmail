@@ -2829,10 +2829,20 @@ export const screeningSettings = {
     }),
   readNeedsAction: (expectedOwner?: string) =>
     api<import("@ohmail/wire").NeedsActionView>("/account/screening?needsAction=1", { expectedOwner }),
-  changeNeedsAction: (needsActionEdit: import("@ohmail/wire").NeedsActionEdit, expectedOwner?: string) =>
-    api<import("@ohmail/wire").NeedsActionView>("/account/screening", {
-      method: "PATCH", body: { needsActionEdit }, expectedOwner,
-    }),
+  changeNeedsAction: async (needsActionEdit: import("@ohmail/wire").NeedsActionEdit, expectedOwner = boundApiOwner()) => {
+    const headers = { "Idempotency-Key": crypto.randomUUID() };
+    const send = () => api<import("@ohmail/wire").NeedsActionView>("/account/screening", {
+      method: "PATCH", body: { needsActionEdit, compact: true }, headers, expectedOwner,
+    });
+    try {
+      return await send();
+    } catch (error) {
+      // Re-enter the account checks with the same press after losing the connection or response body.
+      if (!(error instanceof ApiError && error.status === 0 && error.code === OFFLINE_CODE)
+        && !(error instanceof TypeError)) throw error;
+      return send();
+    }
+  },
 };
 
 /** One message the Screener filed on its own, still where it put it (`GET /screener/auto-filed`). */

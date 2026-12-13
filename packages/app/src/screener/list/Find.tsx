@@ -5,11 +5,11 @@
  */
 import { useMemo, useState, type ReactNode } from "react";
 import { senderMatches } from "@ohmail/app-logic/press/quarantine-shelf";
-import type { ScreenerState } from "@ohmail/app-logic/screener";
+import { hasRealSuggestion, type ScreenerState } from "@ohmail/app-logic/screener";
 import { Field } from "@ohmail/ui/base";
 import { ListLine } from "@ohmail/ui/mail";
 import { useText } from "../../text/index.js";
-import { quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
+import { foldWords, quickTerms, useQuickState } from "@ohmail/app-logic/lists/quick-find";
 import { useScreener, type ScreenerSegment } from "../contract.js";
 
 export function Find({
@@ -41,9 +41,11 @@ export function Find({
 export interface ScreenedSearch {
   /** The Screener's state as it is. */
   readonly all: ScreenerState;
+  readonly filtering: boolean;
+  readonly matched: number;
   readonly query: string;
   readonly setQuery: (query: string) => void;
-  /** The Screener's state with Screened out cut down to the senders the words find. */
+  /** The section's matching rows and the counts for actions on them. */
   readonly model: ScreenerState;
   /** The section holds senders: its search stands. */
   readonly offered: boolean;
@@ -62,21 +64,34 @@ export function useScreenedSearch(segment: ScreenerSegment): ScreenedSearch {
   /* The Screener's own field narrows the senders waiting: by name, address and the subjects they sent. */
   const quickWords = useQuickState("screener").words;
   const asked = waitingOn ? quickWords : "";
-  const waiting = model.waiting;
-  const narrowed = useMemo(() => {
-    const quick = quickTerms(asked);
-    return quick.length === 0
-      ? waiting
-      : waiting.filter((sender) => quick.every((word) => senderMatches(sender, word)));
-  }, [waiting, asked]);
   const found = useMemo(() => {
-    const kept = narrowed === waiting ? model : { ...model, waiting: narrowed };
-    return term.length > 0
-      ? { ...kept, screenedOut: senders.filter((sender) => senderMatches(sender, term)) }
-      : kept;
-  }, [model, senders, term, narrowed, waiting]);
+    if (term) return { ...model, screenedOut: senders.filter((sender) => senderMatches(sender, term)) };
+    const terms = quickTerms(asked);
+    if (!terms.length) return model;
+    const includesTerms = (fields: (string | null | undefined)[]) => {
+      const words = foldWords(fields.join("\n"));
+      return terms.every((term) => words.includes(term));
+    };
+    const matches = ({ from, held }: ScreenerState["waiting"][number]) =>
+      includesTerms([from.name, from.address, ...held.map((letter) => letter.subject)]);
+    const waiting = model.waiting.filter(matches);
+    const undecided = waiting.filter((sender) => !model.isExiting(sender.id));
+    return {
+      ...model,
+      waiting,
+      waitingCount: undecided.length,
+      spamAllCount: undecided.length,
+      suggestedCount: undecided.filter(hasRealSuggestion).length,
+      decided: model.decided.filter(({ sender }) => matches(sender)),
+      failedAtGate: model.failedAtGate?.filter(({ from, subject }) =>
+        includesTerms([from.name, from.address, subject]),
+      ),
+    };
+  }, [model, senders, term, asked]);
   return {
     all: model,
+    filtering: found !== model,
+    matched: found.waiting.length + found.decided.length + (found.failedAtGate?.length ?? 0),
     query,
     setQuery,
     model: found,

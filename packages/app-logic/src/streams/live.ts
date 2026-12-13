@@ -119,12 +119,12 @@ function readableText(body: MessageBody | undefined): string | null {
   return body?.state === "full" || body?.state === "withheld" ? body.text : null;
 }
 
-/** The stream's own field narrows it: each side of the line keeps the letters the words find, and the open one. */
-function useQuickPartition(place: StreamPlace, partition: FeedPartition, open: string | null): FeedPartition {
+/** The stream's own field narrows it: each side of the line keeps the letters the words find. */
+function useQuickPartition(place: StreamPlace, partition: FeedPartition): FeedPartition {
   const both = useMemo(() => [...partition.fresh, ...partition.seen], [partition.fresh, partition.seen]);
   useQuickLetters(place, both);
-  const fresh = useQuickLetters(place, partition.fresh, open, false);
-  const seen = useQuickLetters(place, partition.seen, open, false);
+  const fresh = useQuickLetters(place, partition.fresh, false);
+  const seen = useQuickLetters(place, partition.seen, false);
   return useMemo(
     () =>
       fresh === partition.fresh && seen === partition.seen
@@ -140,7 +140,7 @@ export function useStreamLive(place: StreamPlace, args: PlaceLiveArgs, own: Stre
   const { state: mail } = useMailState();
   const { press, scope, route, commands, entered } = args;
   const view = FEED_OF[place];
-  const partition = useQuickPartition(place, useGroundPartition(view, route.open), route.open);
+  const partition = useQuickPartition(place, useGroundPartition(view, route.open));
   /* The items' words are their bodies: the place draws again as one lands. */
   useBodyStamp();
   const now = useDayClock(null, own.zone);

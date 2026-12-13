@@ -109,7 +109,7 @@ for (const shape of ["a record left standing, the server holding its key", "no r
     expect({ said, settled: settled.includes("compose"), deliveries: deliveries.length }).toEqual(
       shape === "no record: a first delivery"
         ? { said: ["Sent"], settled: true, deliveries: 1 }
-        : { said: ["This message had already been sent. It went once."], settled: true, deliveries: 0 },
+        : { said: ["Already sent once."], settled: true, deliveries: 0 },
     );
   });
 }
@@ -132,7 +132,7 @@ for (const lane of ["reply", "forward"] as const) {
     const said: string[] = []; const settled: string[] = [];
     const press = await mount(engine, said, settled, m, surface);
     await press(); await settleAll();
-    expect({ said, deliveries: deliveries.length }).toEqual({ said: ["This message had already been sent. It went once."], deliveries: 0 });
+    expect({ said, deliveries: deliveries.length }).toEqual({ said: ["Already sent once."], deliveries: 0 });
   });
 }
 

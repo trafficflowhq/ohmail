@@ -11,6 +11,9 @@
     gap: var(--s3);
     min-height: var(--h-l);
     min-width: 0;
+    max-width: min(100%, 720px);
+    width: fit-content;
+    box-sizing: border-box;
     padding: var(--oh-report-pad);
     border-radius: var(--r-pill);
     background: var(--solid);
@@ -23,7 +26,22 @@
     min-width: 0;
   }
   .oh-report:not([data-multiline]) .oh-report-said {
-    padding-block: var(--s2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  :root[data-device="phone"] .oh-report:not([data-multiline]) {
+    --oh-report-pad: var(--s1) var(--s2) var(--s1) var(--s3);
+    gap: var(--s1);
+  }
+  :root[data-device="phone"] .oh-report .oh-key {
+    display: none;
+  }
+  :root[data-device="phone"] .oh-report:not([data-multiline]) :is(.oh-report-said, .oh-report-why) {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
     overflow-wrap: anywhere;
   }
   .oh-report .oh-dot {
@@ -47,8 +65,12 @@
   /* With a sentence: a block, not a pill, on the same ground in the same place. */
   .oh-report:is([data-kind="why"], [data-kind="detail"], [data-multiline]) {
     --oh-report-pad: var(--s3) var(--s2) var(--s3) var(--s5);
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     border-radius: var(--r-sheet);
+  }
+  .oh-report[data-multiline] {
+    flex-wrap: wrap;
+    width: auto;
   }
   .oh-report[data-multiline] .oh-report-said {
     flex: 1 1 18em;
@@ -64,10 +86,12 @@
   }
   .oh-report-why {
     flex: 1 1 0;
-    min-width: min(12em, 100%);
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-weight: var(--w-text);
     line-height: 1.35;
-    text-wrap: pretty;
   }
   .oh-report-verdict {
     font-weight: var(--w-bold);

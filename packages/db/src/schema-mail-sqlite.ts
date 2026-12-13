@@ -1930,6 +1930,8 @@ export const outboundSends = sqliteTable("outbound_sends", {
   offerState: text("offer_state").notNull().default("unknown"),
   // The migration appends the sender-private audience to the completed attempt.
   sentBcc: text("sent_bcc", { mode: "json" }),
+  heldAt: integer("held_at", { mode: "timestamp_ms" }),
+  recheckedAt: integer("rechecked_at", { mode: "timestamp_ms" }),
 }, (t) => ({
   ixIdAccount: uniqueIndex("outbound_sends_id_account_uq").on(t.id, t.accountId),
   uqKey: unique().on(t.accountId, t.idempotencyKey),         // the per-account idempotency reservation gate

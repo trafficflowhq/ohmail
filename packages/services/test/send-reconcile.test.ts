@@ -12,7 +12,7 @@ import {
   SEND_RECONCILE_GIVE_UP_MS,
   SEND_RECONCILE_SCAN_FACTOR, SEND_STALE_AFTER_MS,
   SEND_UNVERIFIED_RECHECK_MS, SEND_UNVERIFIED_MIRROR_MS, SEND_UNVERIFIED_PROBE_AT_MS, SEND_UNVERIFIED_PROBE_WINDOW_MS,
-  dbFor, inUnverifiedProbeWindow,
+  SendService, dbFor, inUnverifiedProbeWindow,
   SEND_COPY_OWED_CALL_CEILING_MS, SEND_COPY_OWED_DIAL_DEADLINE_MS, SEND_COPY_OWED_FILES_CALL_CEILING_MS,
   SEND_COPY_OWED_FILES_FETCH_CEILING_MS, SEND_COPY_OWED_FILES_END_MS,
 } from "../src/index.js";
@@ -1577,6 +1577,42 @@ describe("runSendReconcilePass — the second look at an unverified send", () =>
     expect(SEND_UNVERIFIED_PROBE_AT_MS.length, "two logins per row is the bound this file states").toBe(2);
     expect(Math.max(...SEND_UNVERIFIED_PROBE_AT_MS) + SEND_UNVERIFIED_PROBE_WINDOW_MS)
       .toBeLessThanOrEqual(SEND_UNVERIFIED_RECHECK_MS);
+  });
+
+  it("finds a mirror hit two hours after a day-late hold without a roster", async () => {
+    const w = await world();
+    const row = await closedUnverified(w, { ageMs: 26 * 60 * MIN, heldAgoMs: 120 * MIN });
+    await mirror(w, row.minted);
+    const spy = spyAdapter(false);
+    expect((await run(w, { openSendAdapter: spy.factory })).recheckedSent).toBe(1);
+    expect(spy.opened).toEqual([]);
+  });
+
+  it("rotates clustered holds through both probe windows and the mirror tail across restarts", async () => {
+    const w = await world();
+    const cluster = [];
+    const older = [];
+    for (let i = 0; i < 13; i++) {
+      cluster.push(await closedUnverified(await sibling(w), { ageMs: 30 * MIN, heldAgoMs: 0 }));
+      older.push(await closedUnverified(w, { ageMs: 180 * MIN, heldAgoMs: 120 * MIN }));
+    }
+    const byId = (a: { sendId: string }, b: { sendId: string }) => a.sendId.localeCompare(b.sendId);
+    const last = cluster.sort(byId)[12]!;
+    const tail = older.sort(byId)[12]!;
+    await mirror(w, tail.minted);
+    for (const start of [1, 15]) {
+      const seen = new Set<string>();
+      for (let minute = start; minute < start + 5; minute++) {
+        const spy = spyAdapter(() => start === 15 && spy.probed.at(-1) === last.minted);
+        await run(w, { sends: new SendService(), openSendAdapter: spy.factory, now: () => new Date(NOW.getTime() + minute * MIN) });
+        expect(spy.opened.length).toBeLessThanOrEqual(3);
+        expect(spy.delivered).toHaveLength(0);
+        for (const id of spy.probed) seen.add(id);
+      }
+      expect(seen.size).toBe(13);
+    }
+    expect((await sendRow(w, last.sendId)).status).toBe("sent");
+    expect((await sendRow(w, tail.sendId)).status).toBe("sent");
   });
 
   it("ages from the moment the row was held: probed at held+1 and held+15 minutes, never dialled past held+20", async () => {

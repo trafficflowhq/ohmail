@@ -379,3 +379,125 @@ it("keeps a queued cancellation on its original version when an earlier edit lan
   expect(stored?.version).toBe('"two"');
   expect(after?.version).toBe('"one"');
 }, 40_000);
+
+describe("dispatching changes to writable calendar series", () => {
+  const edit = (place: string, rule: string, scope: CalendarRemoveScope, shared = true) => {
+    const stored = series(false);
+    const event = {
+      ...stored,
+      repeatRule: rule,
+      deleteGuests: [],
+      original: place.startsWith("caldav:") ? stored.original!.replace(stored.repeatRule!, rule) : null,
+    };
+    return writeCallOf({
+      place,
+      organizer: null,
+      owners: new Set(),
+      access: shared ? "writer" : "owner",
+      to: null,
+      zones,
+      now: Date.UTC(2026, 10, 15),
+      event,
+      base: event.versionTag,
+      act: {
+        kind: "calendar_event_update",
+        eventId: "kiln",
+        base,
+        scope: scope.kind === "following" ? { ...scope, newEventId: "later" } : scope,
+        change: { title: "Annual review", alarms: [900] },
+        audience: { organizer: null, guests: [] },
+      },
+    });
+  };
+  for (const place of [BENCH_CALDAV_PLACE, "google", "microsoft"]) {
+    it.each(["record", "occurrence", "following"] as const)(
+      "writes %s on a shared annual " + place.split(":")[0] + " calendar",
+      (kind) => {
+        const at = String(Date.UTC(2027, 10, 16));
+        const call = edit(
+          place,
+          "FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=16",
+          kind === "record" ? { kind } : { kind, at },
+        );
+        expect(call).toMatchObject({
+          kind: kind === "following" ? "end" : "change",
+          target: { recurringSeries: true, audience: { organizer: null, guests: [] } },
+        });
+      },
+    );
+  }
+  it.each(["FREQ=YEARLY;X-CUSTOM=KEEP", "FREQ=MONTHLY;BYDAY=MO,TU;BYSETPOS=-1"])(
+    "leaves %s untouched on a title and alert change",
+    (rule) => {
+      const call = edit(BENCH_CALDAV_PLACE, rule, { kind: "record" }, false);
+      expect(call).toMatchObject({ kind: "change", target: { recurringSeries: true } });
+      expect(call.kind === "change" && call.change.rule).toBeUndefined();
+    },
+  );
+});
+
+it.each(["occurrence", "following"] as const)(
+  "deletes the reviewed %s of a CalDAV series with an excluded day",
+  (kind) => {
+    const event = series(false);
+    const rule = "FREQ=WEEKLY;COUNT=7";
+    const excluded = "EXDATE;VALUE=DATE:20261123";
+    const stored = {
+      ...event,
+      repeatRule: rule,
+      changedDays: 1,
+      original: event.original!.replace(event.repeatRule!, rule + "\r\n" + excluded),
+    };
+    const call = writeCallOf({
+      place: "caldav:studio",
+      organizer: null,
+      owners: new Set(),
+      access: "writer",
+      to: null,
+      zones,
+      now: Date.UTC(2026, 10, 15),
+      event: stored,
+      base: stored.versionTag,
+      act: {
+        kind: "calendar_event_delete",
+        eventId: "kiln",
+        base,
+        scope: { kind, at: String(Date.UTC(2026, 10, 30)) },
+        audience: { organizer: null, guests: [] },
+      },
+    });
+    expect(call).toMatchObject({
+      kind: kind === "following" ? "end" : "remove",
+      target: { recurringSeries: true },
+    });
+  },
+);
+
+it("reschedules a yearly all-day event with an implicit one-day duration", () => {
+  const held = series(false);
+  const repeatRule = "FREQ=YEARLY";
+  const original = held
+    .original!.replace(held.repeatRule!, repeatRule)
+    .replace("DTEND;VALUE=DATE:20261117\r\n", "");
+  const event = { ...held, original, repeatRule, endKind: null, endLocal: null };
+  const call = writeCallOf({
+    place: BENCH_CALDAV_PLACE,
+    organizer: null,
+    owners: new Set(),
+    access: "owner",
+    to: null,
+    zones,
+    now: Date.UTC(2026, 10, 15),
+    event,
+    base: event.versionTag,
+    act: {
+      kind: "calendar_event_update",
+      eventId: "kiln",
+      base,
+      scope: { kind: "record" },
+      change: { start: { kind: "date", value: "20261117" }, end: { kind: "date", value: "20261118" } },
+      audience: { organizer: null, guests: [] },
+    },
+  });
+  expect(call).toMatchObject({ kind: "change", change: { start: { kind: "date", day: 17 } } });
+});

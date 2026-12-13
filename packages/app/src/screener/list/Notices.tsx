@@ -19,55 +19,85 @@ import { useScreener, useScreenerBeside } from "../contract.js";
 function useLearningNotice(waiting: boolean): SlotNotice | null {
   const learning = useScreenerLearningSettings();
   const t = useText("settingsScreener");
-  const { commands } = useFrame();
+  const { commands, host } = useFrame();
+  const account = host.session.scope;
   const read = learning?.read;
   const key = learning?.mailboxes.map((box) => box.id).join(",") ?? "";
-  const [pending, setPending] = useState<{ read: typeof read; key: string; ids: string[] }>();
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<{
+    account: typeof account;
+    read: typeof read;
+    key: string;
+    ids: string[];
+    failed?: boolean;
+    busy?: boolean;
+  }>();
+  // A read started before a save settled must not restore an acknowledged mailbox.
+  const inFlight = useRef<{ account: typeof account; read: typeof read; key: string } | null>(null);
   useEffect(() => {
     if (!waiting || !read || !key) return;
     let active = true;
+    const request = { account, read, key };
+    inFlight.current = request;
     const ids = key.split(",");
     void Promise.allSettled(ids.map((id) => read(id))).then((results) => {
-      if (!active) return;
+      if (!active || inFlight.current !== request) return;
       const first = results.flatMap((result, index) =>
         result.status === "fulfilled" && result.value.enabled && result.value.aiEnabled && result.value.notice
           ? [ids[index]!]
           : [],
       );
-      setPending({ read, key, ids: first });
+      setPending((current) => {
+        if (current && current.account === account && current.read === read && current.key === key) {
+          if (current.busy) return current;
+          const failed = current.failed && current.ids.some((id) => first.includes(id));
+          return { account, read, key, ids: first, failed };
+        }
+        return { account, read, key, ids: first };
+      });
     });
     return () => {
       active = false;
     };
-  }, [waiting, key, read]);
+  }, [waiting, account, key, read]);
 
-  if (!learning || !pending || pending.read !== read || pending.key !== key || !pending.ids.length)
+  if (
+    !waiting ||
+    !learning ||
+    !pending ||
+    pending.account !== account ||
+    pending.read !== read ||
+    pending.key !== key ||
+    !pending.ids.length
+  )
     return null;
   return {
     id: "screener-learning",
     rank: 4,
     title: t("learning.description").replace(/\.$/, ""),
-    ...(learning.metered ? { line: t("learning.price") } : {}),
+    line: pending.failed
+      ? t("learning.acknowledgementFailed")
+      : learning.metered
+        ? t("learning.price")
+        : undefined,
     acts: [
       { label: t("learning.settings"), onPress: () => commands.go({ place: "settings", sub: "screener" }) },
       {
         label: t("learning.ok"),
-        busy,
+        busy: pending.busy,
         onPress: () => {
-          if (busy) return;
-          setBusy(true);
+          if (pending.busy) return;
+          const saving = { ...pending, busy: true };
+          setPending(saving);
           void Promise.allSettled(pending.ids.map((id) => learning.change(id, { kind: "notice" }))).then(
             (results) => {
+              const request = inFlight.current;
+              if (request && request.account === account && request.read === read && request.key === key) {
+                inFlight.current = null;
+              }
+              const ids = pending.ids.filter((_, index) => results[index]?.status !== "fulfilled");
               setPending((current) =>
-                current === pending
-                  ? {
-                      ...pending,
-                      ids: pending.ids.filter((_, index) => results[index]?.status !== "fulfilled"),
-                    }
-                  : current,
+                current === saving ? { ...pending, ids, busy: false, failed: ids.length > 0 } : current,
               );
-              setBusy(false);
             },
           );
         },

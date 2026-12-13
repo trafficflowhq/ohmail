@@ -190,7 +190,8 @@ function useEventSave(
         return;
       }
       if (heard.say) {
-        const sent = heard.verdict?.kind === "taken" ? sentLabel(latest.record, change, update) : undefined;
+        const savedScope = heard.verdict?.write?.state === "pending" ? undefined : scope;
+        const sent = heard.verdict && sentLabel(latest.record, change, update, savedScope);
         reportCalendarUpdate(
           report,
           sent ?? e(heard.say),

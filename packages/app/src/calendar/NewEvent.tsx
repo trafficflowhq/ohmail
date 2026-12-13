@@ -193,7 +193,7 @@ function EventForm(props: Props & { initial?: CalendarDraftSeed; sourceLetter?: 
         calendar={target}
         tone={tone}
         chooser={{ choices, choose: selectCalendar }}
-        timeZone={draft.zone}
+        timeZone={draft.zone ?? zone}
         change={change}
         cancel={{ label: t("edit.cancel"), onPress: close }}
         submit={{

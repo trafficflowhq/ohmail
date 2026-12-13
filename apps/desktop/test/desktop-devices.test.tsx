@@ -415,7 +415,7 @@ describe("add a device — the QR moment", () => {
     await mount();
     await click(button(enHost.addAction!));
     expect(engineAsked.some(({ method, url }) => method === "POST" && url === "/pair")).toBe(true);
-    expect(text()).toContain("ohmail could not create a pairing link. Try again.");
+    expect(text()).toContain("No pairing link created. Try again.");
     expect(text()).not.toMatch(/Private pairing detail|502|unexpected/);
   });
 

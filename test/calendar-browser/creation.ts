@@ -118,7 +118,15 @@ export async function checkMonthViewSwitch(bench: Bench) {
       for (const target of cases) {
         for (const source of ["day", "week", "year"] as const) {
           await go(`#/cal/${source}/${target.day}`);
-          await page.getByRole("button", { name: "Month", exact: true }).click();
+          const current = { day: "Day", week: "Week", year: "Year" }[source];
+          const view = page.getByRole("button", { name: current, exact: true });
+          await expect(view).toBeVisible();
+          if ((await view.getAttribute("aria-haspopup")) === "menu") {
+            await view.click();
+            await page.getByRole("menuitemradio", { name: "Month", exact: true }).click();
+          } else {
+            await page.getByRole("button", { name: "Month", exact: true }).click();
+          }
           await expect.poll(() => pageRoute(page)).toBe(`#/cal/month/${target.day}`);
           await expect(page.locator("h1.oh-calhead-title")).toContainText(target.month);
           const month = page.locator(".oh-mo-weeks[data-run]");

@@ -16,7 +16,7 @@ import type { EngineDraft, EngineMessage } from "@ohmail/wire";
 import { setSendsInThreadForTest } from "@ohmail/app-logic/writing/mail-send";
 import {
   COMPOSER_KEY, COMPOSE_DRAFT_PREFIX, COMPOSE_ROW_PREFIX, COMPOSE_SESSION_PREFIX, EMPTY_COMPOSE,
-  composeSessionId, handOffComposer, markComposeRowHolds, readComposeDraft, resetComposerForTest, writeComposeDraft, writeComposeRow,
+  clearSupersededComposeCopies, prepareDraftRecovery, composeSessionId, handOffComposer, markComposeRowHolds, resetComposerForTest, writeComposeDraft, writeComposeRow,
 } from "@ohmail/app-logic/writing/compose";
 import { holdsSig } from "@ohmail/app-logic/writing/compose-autosave";
 import { UNDO_MS } from "@ohmail/app-logic/press/undo-window";
@@ -167,10 +167,13 @@ describe("a closed tab's newer words, when this tab ends the saved draft", () =>
     tab("tab-c");
     await mountShell("#/compose", [], [], { server });
     await pause(400);
-    const alternateKept = () => Object.entries(window.localStorage).some(([key, data]) =>
+    const { readReplyMeta } = await import("@ohmail/app-logic/writing/mail-send");
+    const alternateKept = () => [...server.rows.values()].some(row =>
+      readReplyMeta("draft:" + row.id, OWNER).recovery?.draftVersions?.yours.text === CORRECTION,
+    ) || Object.entries(window.localStorage).some(([key, data]) =>
       key.startsWith(COMPOSE_DRAFT_PREFIX) && data.includes(CORRECTION));
-    expect(alternateKept(), "the correction remains in recovery storage").toBe(true);
-    const restore = await screen.findByRole("button", { name: messages.compose.restoreDraft }, { timeout: 5_000 });
+    expect(alternateKept() || [...server.rows.values()].some(row => row.body === CORRECTION || JSON.stringify(row.replyAlternate)?.includes(CORRECTION)), "the correction remains available").toBe(true);
+    const restore = await screen.findByRole("option", { name: new RegExp(SUBJECT) }, { timeout: 5_000 });
     await press(restore, "Restore draft");
     await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the restored editor");
     if (alternate) {
@@ -224,6 +227,30 @@ describe("a closed tab's copy of a version the row has moved past", () => {
     handOffComposer();
   }
 
+  it.each(["tab-a", "fresh"])("claims a locked saved letter only on reload in %s", async id => {
+    const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
+    closedAtSavedVersion(server);
+    const slot = `${COMPOSE_DRAFT_PREFIX}${OWNER}:handoff:tab-a`;
+    const unit = JSON.parse(localStorage.getItem(slot)!);
+    unit[2] = JSON.stringify({ ...JSON.parse(unit[2]), locked: true, to: `"${RECIPIENT.name}" <${RECIPIENT.address}>` });
+    localStorage.setItem(slot, JSON.stringify(unit));
+    const store = new MemoryMirrorStore();
+    await store.load();
+    await store.applyChanges(server.log);
+    tab(id);
+    // Run the first mirror notification before the asynchronous tab claim settles.
+    prepareDraftRecovery(OWNER);
+    clearSupersededComposeCopies(OWNER, row => server.rows.get(row), true);
+    const reload = id === "tab-a";
+    expect(localStorage.getItem(slot) !== null).toBe(reload);
+    await mountShell(reload ? "#/compose" : "#/drafts", [], [], { server, store });
+    await pause(300);
+    if (reload) expect(await bodyText()).toBe(WORDS);
+    else expect(screen.getAllByRole("option", { name: new RegExp(SUBJECT) })).toHaveLength(1);
+    expect(localStorage.getItem(slot)).toBeNull();
+    expect(toasts()).toBe("");
+  }, 30_000);
+
   it.each([["with a saved sequence", true], ["without a saved sequence", false]] as const)(
     "%s: no Restore when the newer version is confirmed, and Drafts opens that version",
     async (_, recordSequence) => {
@@ -250,8 +277,8 @@ describe("a closed tab's copy of a version the row has moved past", () => {
       server,
       prepareEngine: (engine) => { engine.readDraftBody = async () => null; },
     });
-    const restore = await screen.findByRole("button", { name: messages.compose.restoreDraft });
-    await press(restore, "Restore the copy");
+    const restore = await screen.findByText(messages.drafts.localOnly, { exact: false });
+    await press(restore.closest(".dr-row")!.querySelector<HTMLElement>('[role="option"]'), "Restore the copy");
     await waitFor(() => screen.queryByRole("region", { name: messages.write.letter }) !== null, "the recovered editor");
     expect(await bodyText()).toBe(WORDS);
     expect(shell.engine.confirmedDraft(D)?.body).toBe(NEWER);
@@ -267,7 +294,7 @@ describe("a closed tab's copy of a version the row has moved past", () => {
     saveNewer(server);
     tab("tab-c");
     await mountShell("#/drafts", [], [], { server });
-    await screen.findByRole("button", { name: messages.compose.restoreDraft }, { timeout: 5_000 });
+    await waitFor(() => [...server.rows.values()].some(row => row.body === CORRECTION), "the correction in a separate draft");
   }, 30_000);
 });
 
@@ -420,7 +447,8 @@ describe("an open draft follows a newer saved row", () => {
     anotherTabClosesWithNewerWords(server);
     tab("fresh-browser");
     const shell = await mountShell("#/drafts", [], [], { server });
-    await press(await screen.findByRole("button", { name: messages.compose.restoreDraft }), "restore the recovered copy");
+    await waitFor(() => server.rows.get(D)?.body === CORRECTION, "the correction saved");
+    await press(await screen.findByRole("option", { name: new RegExp(SUBJECT) }), "open the recovered copy");
     await waitFor(() => bodyNow()?.includes(CORRECTION) === true, "the recovered editor");
     await press((await form()).getByRole("button", { name: messages.write.discard }), "Discard");
     await pause(UNDO_MS);
@@ -451,6 +479,27 @@ describe("an open draft follows a newer saved row", () => {
   }, 30_000);
 });
 
+it.each(["unverified", "sending"] as const)("keeps closed edits behind the original %s send", async status => {
+  const server = new DraftServer([{ ...letter(D, SUBJECT, WORDS, RECIPIENT), status }]);
+  tab("reader");
+  anotherTabClosesWithNewerWords(server);
+  const shell = await mountShell("#/drafts", [], [], { server });
+  const list = await screen.findByRole("listbox", { name: messages.drafts.title });
+  await pause(150);
+  const rows = within(list).getAllByRole("option", { name: new RegExp(SUBJECT) });
+  expect(rows.map(row => row.closest(".dr-row")?.getAttribute("data-id"))).toEqual([D]);
+  expect(localStorage.getItem(`${COMPOSE_DRAFT_PREFIX}${OWNER}:handoff:tab-a`)).toContain(CORRECTION);
+  await press(rows[0]!, "open the held letter");
+  await pause(150);
+  const answers = within(await screen.findByRole("toolbar", { name: messages.drafts.heldActs }));
+  expect(answers.getByRole("button", { name: messages.drafts.heldItWasSent })).toBeTruthy();
+  expect(answers.getByRole("button", { name: messages.drafts.sendAgain })).toBeTruthy();
+  expect(composeSend(shell.el)).toBeUndefined();
+  expect(shell.el.textContent).toContain(WORDS);
+  expect(localStorage.getItem(`${COMPOSE_DRAFT_PREFIX}${OWNER}:handoff:tab-a`)).toContain(CORRECTION);
+  expect(server.rows.size).toBe(1);
+}, 30_000);
+
 it("no Restore when a closed tab only holds the current saved words", async () => {
   const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
   tab("tab-a");
@@ -464,6 +513,9 @@ it("no Restore when a closed tab only holds the current saved words", async () =
   await mountShell("#/drafts", [], [], { server });
   await screen.findByRole("listbox", { name: messages.drafts.title });
   await pause(100);
+  expect(screen.getAllByRole("option", { name: new RegExp(SUBJECT) })).toHaveLength(1);
+  expect(screen.queryByText(messages.drafts.localOnly, { exact: false })).toBeNull();
+  expect(localStorage.getItem(`${COMPOSE_DRAFT_PREFIX}${OWNER}:handoff:tab-a`)).toBeNull();
   expect(screen.queryByRole("button", { name: messages.compose.restoreDraft })).toBeNull();
 }, 30_000);
 
@@ -521,7 +573,7 @@ it.each(["identical", "saved alternate", "withheld alternate", "changed alternat
     }
     await screen.findByRole("listbox", { name: messages.drafts.title });
     await pause(100);
-    const restore = screen.queryByRole("button", { name: messages.compose.restoreDraft });
+    const restore = screen.queryByText(messages.drafts.localOnly, { exact: false });
     if (detail === "identical" || matchingAlternate) {
       expect(restore).toBeNull();
       const handoff = `${COMPOSE_DRAFT_PREFIX}${OWNER}:handoff:lost-save-answer`;
@@ -550,7 +602,10 @@ it("withdraws an adopted closed copy when a newer saved version reaches an initi
   });
   tab("tab-c");
   const shell = await mountShell("#/drafts", [], [], { server, store: new MemoryMirrorStore(), syncHeld: { on: true } });
-  await screen.findByRole("button", { name: messages.compose.restoreDraft });
+  const pending = await screen.findByRole("option", { name: new RegExp(SUBJECT) });
+  await press(pending, "check the local letter before sync");
+  await pause(50);
+  expect(screen.queryByRole("region", { name: messages.write.letter })).toBeNull();
   shell.syncHeld.on = false;
   await act(async () => { await shell.engine.syncOnce(); });
   expect(shell.engine.confirmedDraft(D)?.body).toBe(newer);
@@ -588,16 +643,19 @@ it.each(["same", "edited", "unavailable", "crashed"] as const)("Restore with a w
   if (kind === "unavailable") server.rows.delete(D);
   tab("tab-c");
   const shell = await mountShell(kind === "crashed" ? "#/compose" : "#/drafts", [], [], { server, store, syncHeld: { on: true } });
-  expect(shell.engine.confirmedDraft(D)?.body).toBeNull();
-  const restore = () => screen.queryByRole("button", { name: messages.compose.restoreDraft });
+  if (kind !== "edited") expect(shell.engine.confirmedDraft(D)?.body).toBeNull();
+  const restore = () => screen.queryByText(messages.drafts.localOnly, { exact: false })?.closest(".dr-row")?.querySelector<HTMLElement>('[role="option"]') ?? null;
   if (kind === "edited") {
-    await waitFor(() => restore() !== null, "Restore for the unsaved correction");
-    await press(restore(), "Restore");
+    await waitFor(() => server.rows.get(D)?.body === CORRECTION, "the correction saved");
+    await press(await screen.findByRole("option", {name:new RegExp(SUBJECT)}), "Open the correction");
     expect(await bodyText()).toBe(CORRECTION);
   } else {
     await pause(300);
-    expect(restore()).toBeNull();
-    if (kind === "unavailable") expect(readComposeDraft(OWNER).body).toBe(WORDS);
+    if (kind === "unavailable") {
+      expect(restore()).toBeTruthy();
+      await press(restore(), "Open the local copy");
+      expect(await bodyText()).toBe(WORDS);
+    } else expect(restore()).toBeNull();
   }
 }, 30_000);
 
@@ -629,18 +687,19 @@ it("offers the closed tab's correction after the draft body becomes available", 
       };
     },
   });
-  const restore = () => screen.queryByRole("button", { name: messages.compose.restoreDraft });
+  const restore = () => screen.queryByText(messages.drafts.localOnly, { exact: false })?.closest(".dr-row")?.querySelector<HTMLElement>('[role="option"]') ?? null;
   await waitFor(() => refusedReads > 0, "the initial body read was refused");
-  expect(restore()).toBeNull();
+  expect(restore()).toBeTruthy();
+  expect(server.rows.get(D)?.body).toBe(WORDS);
   bodyAvailable = true;
   expect(await shell.engine.readDraftBody(D)).toMatchObject({ body: WORDS, contentRevision: revision });
   await act(async () => {
     await shell.engine.syncOnce();
     await shell.engine.syncOnce();
   });
-  expect(shell.engine.confirmedDraft(D)?.body).toBeNull();
-  await waitFor(() => restore() !== null, "Restore offers the unsaved correction");
-  await press(restore(), "Restore");
+  await waitFor(() => server.rows.get(D)?.body === CORRECTION, "the correction saved once the body arrived");
+  expect(restore()).toBeNull();
+  await press(await screen.findByRole("option", {name:new RegExp(SUBJECT)}), "Open the recovered draft");
   expect(await bodyText()).toBe(CORRECTION);
 }, 30_000);
 
@@ -665,7 +724,7 @@ const unmount = async () => {
     setSendsInThreadForTest(null);
   });
 
-it("an adopted closed draft notice follows the live language", async () => {
+it("the recovered row opens in the live language", async () => {
   window.sessionStorage.setItem(COMPOSER_KEY, "writer");
   composeSessionId(scope);
   writeComposeDraft({ ...EMPTY_COMPOSE, subject, body: opening, fromMailboxId: "mb1" }, scope);
@@ -673,10 +732,10 @@ it("an adopted closed draft notice follows the live language", async () => {
   resetComposerForTest();
   window.sessionStorage.setItem(COMPOSER_KEY, "reader");
   const shell = await mountShell("#/drafts", []);
-  await screen.findByRole("button", { name: messages.compose.restoreDraft });
+  await screen.findByRole("option", { name: new RegExp(subject) });
   await shell.setLocale("de");
-  expect(toasts()).toContain(de.compose.recoveredFromClosedTab.replace(/\.$/, ""));
-  await press(screen.getByRole("button", { name: de.compose.restoreDraft }), "Restore draft");
+  expect(toasts()).not.toContain(de.compose.recoveredFromClosedTab.replace(/\.$/, ""));
+  await press(screen.getByRole("option", { name: new RegExp(subject) }), "Open recovered draft");
   expect(screen.getByRole("textbox", { name: de.write.subject })).toHaveProperty("value", subject);
 }, 30_000);
 
@@ -688,7 +747,7 @@ it("changing language keeps a separate draft's discard Undo in the active slot",
   resetComposerForTest();
   window.sessionStorage.setItem(COMPOSER_KEY, "reader");
   const shell = await mountShell("#/drafts", [], [], { server: new DraftServer([seed()]) });
-  await screen.findByRole("button", { name: messages.compose.restoreDraft });
+  await screen.findByRole("option", { name: /Recover these words/ });
   const row = options().getByRole("option", { name: new RegExp(subject) });
   await press(within(row.parentElement!).getByRole("button", { name: messages.drafts.discard }), "Discard the separate draft");
   const undo = await screen.findByRole("button", { name: messages.ohbox.undo });

@@ -56,3 +56,9 @@
   background-color: var(--wash);
   color: inherit;
 }
+
+.pl-pile-switch {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}

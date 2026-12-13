@@ -308,7 +308,7 @@ export const DE: Deck = {
   settingsStopLeftOther:
     "Die Einstellungen dieses Handys sind auf diesem Handy geblieben: Das Postfach enthält Einstellungen aus einem neueren ohmail, die dieses nicht lesen kann.",
   settingsStopLeftUnsaved:
-    "Die Einstellungen dieses Handys konnten nicht im Postfach gespeichert werden und sind nur auf diesem Handy.",
+    "Die Einstellungen sind nur auf diesem Handy gespeichert.",
   /* Ein Blick, der nicht angekommen ist — eigener Satz, nicht der darüber: hier ist auf diesem
      Handy nichts schiefgegangen, das Postfach konnte nur nicht gefragt werden. */
   settingsStartHereUnreadable:
@@ -480,7 +480,7 @@ export const DE: Deck = {
   serversStopHereSettingsUnknown:
     "Beim Entfernen werden vielleicht Einstellungen gelöscht, die du auf diesem Handy geändert hast und die noch nicht im Postfach sind.",
   serversStopHereSettingsUnsaved:
-    "Einstellungen, die du auf diesem Handy geändert hast, konnten nicht im Postfach gespeichert werden, darum wurde nichts entfernt. Wenn du es jetzt entfernst, werden sie gelöscht.",
+    "Nichts entfernt. Beim Entfernen gehen nur hier gespeicherte Einstellungen verloren.",
   serversStopHereAnyway: "Trotzdem entfernen",
   serversForget: "Vergessen",
   serversForgetNote:
@@ -571,7 +571,7 @@ export const DE: Deck = {
   connectionLost: "Verbindung verloren. Verbinde neu …",
   connectionNeedsPassword: "Dieses Postfach braucht sein Passwort erneut. Gib es ein, damit wieder synchronisiert wird.",
   connectionGoneSince: (time: string) => `Seit ${time} keine Verbindung`,
-  connectionMailHeld: "Neue Mails ließen sich auf diesem Handy nicht speichern. Deine Mails liegen weiter auf deinem Server.",
+  connectionMailHeld: "Die Mails sind auf dem Server. Prüfe den Speicher auf diesem Handy.",
 
   networkOffline: "Dieses Handy hat kein Netz. ohmail holt nach, sobald es wieder da ist.",
   networkOfflineHeld: "Dieses Handy hat kein Netz. Angezeigt werden die neueren Mails, die es hat.",
@@ -761,6 +761,7 @@ export const DE: Deck = {
     "Das ist eine numerische Adresse in einem Netz, und dafür kann keine Zertifizierungsstelle "
     + "bürgen — ohmail kann ihr deshalb nur über den Code vertrauen, den dein Computer zeigt. "
     + "Öffne dort Einstellungen → Geräte und scanne den.",
+  signInDeviceCodeDone: "Verstanden",
   signInExpired: "Diese Anmeldeanfrage ist abgelaufen. Starte erneut.",
   signInDenied: "Die Anmeldeanfrage wurde abgelehnt.",
   signInUnreachable: "Der Server ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
@@ -1081,7 +1082,7 @@ export const DE: Deck = {
   folderErrBadName: "Dein Mailserver nutzt eines dieser Zeichen, um Ordner zu trennen — wähle einen anderen Namen.",
   folderErrExists: "Ein Ordner mit diesem Namen existiert bereits.",
   folderErrGone: "Diesen Ordner gibt es auf deinem Mailserver nicht mehr.",
-  folderErrNoTrash: "Dieses Postfach hat keinen Papierkorb, und ohmail löscht nie endgültig — lösche den Ordner in deinem eigenen Mailprogramm.",
+  folderErrNoTrash: "Ohne Papierkorb wird nichts endgültig gelöscht. Lösche den Ordner im Mailprogramm.",
   folderErrGotMail: "In diesen Ordner kamen neue Mails, während er geleert wurde, deshalb wurde er nicht gelöscht. Lösch ihn noch einmal, um ihn erneut zu leeren.",
   folderNameEmpty: "Gib dem Ordner einen Namen.",
   folderNameSpaces: "Der Name darf nicht mit einem Leerzeichen beginnen oder enden.",
@@ -1347,7 +1348,7 @@ export const DE: Deck = {
   faceScopeAll: "Gilt auf allen deinen Geräten.",
   faceScopeDevice: "Gilt nur auf diesem Gerät.",
   faceApplyAll: "Auf allen Geräten anwenden",
-  faceFailed: "Das ließ sich nicht speichern — versuch es nochmal.",
+  faceFailed: "Design unverändert. Wähle es erneut.",
 
 
   about: "Über diesen Build",
@@ -1510,17 +1511,18 @@ export const DE: Deck = {
 
   groupResurfaced: "Wieder aufgetaucht",
   newSinceResurfaced: (n: number) => `${n} neu`,
-  liveSaveFailed: "Diese Änderung ließ sich nicht speichern. Versuch es nochmal.",
+  liveSaveFailed: "Nichts geändert. Versuche es erneut.",
   readerPressRefusedNobody:
     "Nichts hat sich geändert — dieses Handy liest dieses Postfach nur. Im Moment organisiert es nichts.",
   liveDecided: (dest: string, target: string) =>
-    `${dest} — künftige Mails von ${target} werden automatisch dorthin einsortiert.`,
+    `Neue Mails von ${target} landen in ${dest}.`,
   liveDecidedClaims: (dest: string, brand: string) =>
-    `${dest} — nur die Nachrichten, die sich als ${brand} ausgeben. Es wurde keine Regel erstellt, die übrigen Mails der Liste bleiben, wo sie sind.`,
+    `${dest} · Nur Mails im Namen von ${brand} verschoben, ohne neue Regel.`,
   liveAlsoUnsubscribing: (said: string, how: UnsubToast) =>
-    how === "sends" || how === "sent"
-      ? `${said} ohmail sendet eine Ein-Klick-Abmeldung für die wartenden Mails. Gesendete Anfragen lassen sich nicht zurücknehmen.`
-      : `${said} Bieten die wartenden Mails Ein-Klick-Abmeldung an, schickt ohmail Abmeldeanfragen. Gesendete Anfragen lassen sich nicht zurücknehmen.`,
+    how === "sends" ? `${said} Rückgängig stoppt die Abmeldung.`
+      : how === "may" ? `${said} Rückgängig stoppt eine mögliche Abmeldung.`
+        : how === "sent" ? `${said} Die Abmeldung ist endgültig.`
+          : `${said} Abmeldung endgültig, falls angeboten.`,
   liveDecidedElsewhere: (name: string, target: string) =>
     `Entschieden — ${name} sortiert ${target} beim nächsten Durchlauf ein.`,
   liveDecidedElsewhereUnknown: (target: string) =>
@@ -1557,9 +1559,9 @@ export const DE: Deck = {
   liveVerdictKept: (count: number, place: string, kept: number, keptPlace: string, term: string) =>
     `${count === 1 ? "1 liegt" : `${count} liegen`} in ${place} · ${kept === 1 ? "1 bleibt" : `${kept} bleiben`} nach deiner Regel »${term}« in ${keptPlace}.`,
   liveVerdictKeptDomain: (count: number, place: string, kept: number, keptPlace: string, domain: string, term: string) =>
-    `${count === 1 ? "1 liegt" : `${count} liegen`} in ${place} · ${kept === 1 ? "1 bleibt" : `${kept} bleiben`} nach deiner Regel für alle bei ${domain} (Betreff enthält »${term}«) in ${keptPlace}.`,
+    `${count} in ${place}, ${kept} in ${keptPlace} wegen „${term}“ im Betreff bei ${domain}.`,
   liveVerdictKeptDomainBody: (count: number, place: string, kept: number, keptPlace: string, domain: string, term: string) =>
-    `${count === 1 ? "1 liegt" : `${count} liegen`} in ${place} · ${kept === 1 ? "1 bleibt" : `${kept} bleiben`} nach deiner Regel für alle bei ${domain} (Text enthält »${term}«) in ${keptPlace}.`,
+    `${count} in ${place}, ${kept} in ${keptPlace} wegen „${term}“ im Text bei ${domain}.`,
   liveVerdictKeptMany: (count: number, place: string, kept: number) =>
     `${count === 1 ? "1 liegt" : `${count} liegen`} in ${place} · ${kept === 1 ? "1 bleibt" : `${kept} bleiben`}, wo deine Regeln sie einsortieren.`,
   liveVerdictStill: (count: number, place: string, still: number, stillPlace: string) =>
@@ -1567,15 +1569,15 @@ export const DE: Deck = {
   liveVerdictStillSpread: (count: number, place: string, still: number) =>
     `${count === 1 ? "1 liegt" : `${count} liegen`} in ${place} · ${still === 1 ? "1 liegt" : `${still} liegen`} noch an mehreren Orten.`,
   liveVerdictUndecided: (count: number, place: string, still: number, stillPlace: string, term: string) =>
-    `${count === 1 ? "1 liegt" : `${count} liegen`} in ${place} · ${still === 1 ? "1 liegt" : `${still} liegen`} noch in ${stillPlace}, wo deine Regel für Text mit »${term}« sie halten kann.`,
+    `${count} in ${place}, ${still} noch in ${stillPlace}, eventuell wegen „${term}“.`,
   liveVerdictStillLegacy: (count: number, place: string, still: number, folder: string, stillPlace: string) =>
-    `${count === 1 ? "1 liegt" : `${count} liegen`} in ${place} · ${still === 1 ? "1 liegt" : `${still} liegen`} noch im Ordner ${folder}, dem alten Namen von ${stillPlace}.`,
+    `${count} in ${place}, ${still} noch in ${folder} (heute ${stillPlace}).`,
   liveVerdictApplying: (count: number, place: string) =>
-    `${count === 1 ? "1 liegt" : `${count} liegen`} in ${place}. Auf den Rest ihrer Mails im Postfach wendet ohmail die Regel gerade an.`,
+    `Bisher ${count} in ${place}, ältere Mails werden geprüft.`,
   liveDecideFailed: (sender: string) =>
-    `Diese Entscheidung ließ sich nicht speichern — ${sender} wartet weiter.`,
+    `${sender} wartet noch. Entscheide erneut.`,
   liveRuleFailedMoved: (place: string, target: string) =>
-    `${place} — diese Nachricht ist verschoben, aber die Regel ließ sich nicht anlegen. Für künftige Mails von ${target} ändert sich nichts.`,
+    `${place} · Mail verschoben. Lege die Regel für ${target} erneut an.`,
   liveOwnAddress: "Das ist deine eigene Adresse. Regeln sortieren Mails von anderen.",
   liveDecideUndoLate: "Zu spät — diese Entscheidung ist schon raus.",
   undoReplaced: "Eine spätere Wahl für diesen Absender hat diese ersetzt, hier gibt es nichts rückgängig zu machen.",
@@ -1591,18 +1593,18 @@ export const DE: Deck = {
    * following the product rather than inventing for the phone.
    */
   liveReleased: (n: number, dest: string) =>
-    `${dest} — ${n === 1 ? "1 zurückgehaltene Nachricht" : `${n} zurückgehaltene Nachrichten`} freigegeben. Es wurde keine Regel geändert.`,
+    `${dest} · ${n} freigegeben, Regel unverändert.`,
   liveReleasedRuled: (n: number, dest: string) =>
-    `${dest} — ${n === 1 ? "1 zurückgehaltene Nachricht" : `${n} zurückgehaltene Nachrichten`} freigegeben; die zurückhaltende Regel sortiert jetzt auch dorthin ein.`,
+    `${dest} · ${n} freigegeben. Neue Mails landen auch dort.`,
   liveReleasedAddress: (n: number, dest: string, domain: string) =>
-    `${dest} — ${n === 1 ? "1 zurückgehaltene Nachricht" : `${n} zurückgehaltene Nachrichten`} freigegeben; dieser Absender ist dort ab jetzt zugelassen, die Regel für ${domain} sortiert alle anderen dort weiterhin aus.`,
+    `${dest} · ${n} freigegeben. Andere bei ${domain} bleiben aussortiert.`,
   liveReleaseRuleStands: (sender: string, domain: string) =>
-    `Nichts geändert: Die Regel für ${domain} entscheidet über Mails von ${sender}. Behalte oder grenze sie zuerst im Web unter Einstellungen → Regeln ein.`,
+    `Ändere für ${sender} die Regel für ${domain} in den Einstellungen.`,
   liveAskAgain: (sender: string) => `Noch einmal fragen — ${sender} steht wieder unter „Wartend“.`,
   liveReleaseFailed: (sender: string) =>
-    `Diese Freigabe ließ sich nicht speichern. Mails von ${sender} liegen, wo sie lagen.`,
+    `Mails von ${sender} sind noch da. Gib sie erneut frei.`,
   livePileAdded: (title: string) => `${title} — hinzugefügt.`,
-  livePileFailed: (title: string) => `${title} — ließ sich nicht speichern. Versuch es nochmal.`,
+  livePileFailed: (title: string) => `Füge „${title}“ erneut hinzu.`,
   liveBodyLoading: "Die ganze Nachricht wird geladen…",
   liveBodyFailed: "Nur die Vorschau ließ sich laden. Öffne sie erneut, um es nochmal zu versuchen.",
   liveBodyWithheldJunk:
@@ -1683,7 +1685,7 @@ export const DE: Deck = {
   mailOpenLinkTitle: "Diesen Link öffnen?",
   mailOpenLinkOpen: "Öffnen",
   mailOpenLinkCancel: "Abbrechen",
-  linkOpenRefused: "Nichts auf diesem Handy kann diesen Link öffnen.",
+  linkOpenRefused: "Der Link konnte nicht geöffnet werden. Tippe erneut auf den Link.",
   attachmentEmbedded: "eingebettet",
   attachmentEmbeddedLabel: (name: string) => `${name}, eingebettet`,
   attachmentOpening: "Wird geöffnet…",
@@ -1736,7 +1738,7 @@ export const DE: Deck = {
   toastMovingToTrash: "Wird in den Papierkorb verschoben.",
   toastMovingToTrashMany: (count: number) => `${count} Nachrichten werden in den Papierkorb verschoben.`,
   toastDeleted: "In den Papierkorb verschoben.",
-  deleteFailed: "Das Löschen konnte nicht gespeichert werden — die Nachricht ist noch an ihrem Platz.",
+  deleteFailed: "Die Mail ist noch da. Versuche erneut, sie zu löschen.",
 
   resurfaceWhen: "Wann wieder auftauchen?",
   resurfaceNow: "Jetzt",
@@ -1789,17 +1791,17 @@ export const DE: Deck = {
   toastMoved: (place: string) => `Verschoben: ${place}.`,
   /* Die Worte des Web-Katalogs (`screening.toastRuledMoved` / `toastRuledFuture`), siehe `copy.en.ts`. */
   toastRuledMoved: (place: string, n: number, sender: string) =>
-    `${place} — ${n === 1 ? `1 Nachricht von ${sender} verschoben` : `${n} Nachrichten von ${sender} verschoben`}. Künftige Mails von ihm landen auch dort. Seine übrigen Mails hier bleiben, wo sie sind.`,
+    `${n} ${n === 1 ? "Mail" : "Mails"} von ${sender} ${place === "Ohbox" ? "in die Ohbox" : `nach ${place}`} verschoben. Neue landen auch dort.`,
   toastRuledFuture: (place: string, sender: string) =>
-    `${place} — künftige Mails von ${sender} landen auch dort. Mails, die schon hier sind, bleiben, wo sie sind.`,
+    `Nichts verschoben. Neue Mails von ${sender} landen in ${place}.`,
   toastMoveAlready: (place: string) => `Schon in ${place}.`,
   /** Siehe `copy.en.ts`: 202 heisst vorgemerkt, nicht erledigt — verschoben wurde nichts. */
   toastMoveQueued: (place: string, holder: string) =>
-    `Für ${holder} vorgemerkt — beim nächsten Durchgang: ${place}.`,
+    `${holder} verschiebt die Mail beim nächsten Abgleich nach ${place}.`,
   toastMoveQueuedUnknown: (place: string) =>
-    `Für den Organizer vorgemerkt — beim nächsten Durchgang: ${place}.`,
-  toastDeleteQueued: (holder: string) => `Für ${holder} vorgemerkt — gelöscht wird beim nächsten Durchgang.`,
-  toastDeleteQueuedUnknown: "Für den Organizer vorgemerkt — gelöscht wird beim nächsten Durchgang.",
+    `Verschieben nach ${place} für den nächsten Abgleich vorgemerkt.`,
+  toastDeleteQueued: (holder: string) => `${holder} verschiebt die Mail beim nächsten Abgleich in den Papierkorb.`,
+  toastDeleteQueuedUnknown: "Die Mail kommt beim nächsten Abgleich in den Papierkorb.",
   /* UNDO — die Worte des Web-Katalogs (`ohbox.undo`-Familie). */
   undo: "Rückgängig",
   toastUndone: "Rückgängig gemacht.",
@@ -1808,19 +1810,15 @@ export const DE: Deck = {
   toastRoutingUndone: "Die Mails sind wieder da, wo sie waren, und es wurde keine Regel angelegt.",
   /* Siehe `copy.en.ts`. Der Doppelpunkt vor dem Ort nimmt keinen Fall — `toastMoved`s Regel. */
   routingReplayedTo: (n: number, place: string) =>
-    n === 1
-      ? `Beim Schließen von ohmail wartete noch 1 Nachricht — verschoben: ${place}.`
-      : `Beim Schließen von ohmail warteten noch ${n} Nachrichten — verschoben: ${place}.`,
+    `${n} wartende ${n === 1 ? "Mail" : "Mails"} nach ${place} verschoben.`,
   routingReplayed: (n: number) =>
-    n === 1
-      ? "Beim Schließen von ohmail wartete noch 1 Nachricht — jetzt verschoben."
-      : `Beim Schließen von ohmail warteten noch ${n} Nachrichten — jetzt verschoben.`,
+    `${n} wartende ${n === 1 ? "Mail" : "Mails"} verschoben.`,
   routingReplayExpired: (n: number) =>
-    `${n === 1 ? "1 Regel wurde" : `${n} Regeln wurden`} nie angelegt, weil seit der Anfrage zu viel Zeit vergangen ist. Verschieb die Mails noch einmal, wenn du die Regel weiterhin willst.`,
+    `Frist für ${n} ${n === 1 ? "Regel" : "Regeln"} abgelaufen. Verschiebe die Mails erneut.`,
   deleteReplayExpired: (n: number) =>
-    `${n === 1 ? "1 Nachricht wurde" : `${n} Nachrichten wurden`} nicht in den Papierkorb verschoben — seit der Anfrage ist zu viel Zeit vergangen. Lösche sie noch einmal, wenn du das weiterhin willst.`,
+    `Löschfrist für ${n} ${n === 1 ? "Mail" : "Mails"} abgelaufen. Lösche sie erneut.`,
   deleteReplayGone: (n: number) =>
-    `${n === 1 ? "1 Nachricht wurde" : `${n} Nachrichten wurden`} nicht in den Papierkorb verschoben — dieses Handy hat sie beim nächsten Start nicht gefunden. Lösche sie noch einmal, wenn du das weiterhin willst.`,
+    `${n} ${n === 1 ? "Mail fehlt" : "Mails fehlen"} zum Löschen. Prüfe zuerst den Papierkorb.`,
   /* Das Angebot der Ohbox — die `screener.unscreened*`-Sätze des Web-Katalogs, Wort für Wort. */
   unscreenedLead: (n: number, atLeast?: boolean) =>
     `${atLeast ? "Mindestens " : ""}${n === 1
@@ -1866,7 +1864,7 @@ export const DE: Deck = {
   trashRestoring: "Wird wiederhergestellt…",
   trashToastRestoring: (place: string) => `Wird in ${place} wiederhergestellt…`,
   trashToastRestored: (place: string) => `In ${place} wiederhergestellt.`,
-  trashToastRestoreFailed: "Konnte nicht wiederhergestellt werden — sie ist noch im Papierkorb.",
+  trashToastRestoreFailed: "Noch im Papierkorb. Versuche erneut, die Mail wiederherzustellen.",
   trashToastRestoreGone: "Sie ist nicht mehr im Papierkorb.",
   trashNoErase: "ohmail löscht nie unwiderruflich — zum endgültigen Entfernen nutze deinen eigenen Mail-Client.",
   trashListFailed: "Der Papierkorb ließ sich gerade nicht lesen.",
@@ -1875,8 +1873,8 @@ export const DE: Deck = {
   trashRowGone: "Diese Nachricht ist nicht mehr im Papierkorb.",
   trashPreviewNote: "Das ist die gespeicherte Vorschau — stelle die Nachricht wieder her, um alles zu lesen.",
   pressQueuedForOrganizer: (holder: string) =>
-    `Für ${holder} vorgemerkt — passiert beim nächsten Durchgang.`,
-  pressQueuedForOrganizerUnknown: "Für den Organizer vorgemerkt — passiert beim nächsten Durchgang.",
+    `Änderung für ${holder} beim nächsten Abgleich vorgemerkt.`,
+  pressQueuedForOrganizerUnknown: "Änderung für den nächsten Abgleich vorgemerkt.",
   organizerStillWaiting: (holder: string) => `Warte weiterhin auf ${holder}.`,
   organizerStillWaitingUnknown: "Warte weiterhin auf den Organizer.",
 
@@ -1898,14 +1896,14 @@ export const DE: Deck = {
   replySent: "Gesendet",
   replyEarlierWent: "Diese Antwort wurde bereits gesendet. Dein neuerer Text wurde nicht als zweite Kopie gesendet.",
   earlierGoing: "Eine frühere Fassung dieser Nachricht wird bereits gesendet. Dein neuerer Text wird nicht als zweite Kopie gesendet.",
-  replyQueued: "Noch nicht gesendet. ohmail versucht es weiter.",
+  replyQueued: "Noch nicht gesendet. Neuer Versuch läuft.",
   replySendingLong: "Sendet noch.",
-  replyQueuedOffline: "Noch nicht gesendet. Dieses Handy hat kein Netz; die Nachricht geht raus, sobald es wieder da ist.",
+  replyQueuedOffline: "Versand wartet auf eine Verbindung.",
   replyUnverified: "Wir konnten diesen Versand nicht bestätigen. Schau in deinen Gesendet-Ordner, bevor du nochmal sendest.",
   replyAlreadySent: "Zu spät zum Abbrechen. Diese Nachricht ist schon unterwegs.",
-  replyCancelUnreachable: "Der Server war zum Abbrechen nicht erreichbar. ohmail fragt weiter nach und sendet das nicht noch einmal.",
-  replyCancelUnreachableKept: "Der Server war zum Abbrechen nicht erreichbar. ohmail fragt weiter nach und sendet das nicht noch einmal. Der Text bleibt als Entwurf erhalten.",
-  replyCancelUnreachableNotKept: "Der Server war zum Abbrechen nicht erreichbar, und der Text konnte nicht als Entwurf behalten werden. ohmail fragt weiter nach und sendet das nicht noch einmal.",
+  replyCancelUnreachable: "Abbruch läuft noch. Es wird keine zweite Kopie gesendet.",
+  replyCancelUnreachableKept: "Abbruch läuft noch. Entwurf behalten, kein erneuter Versand.",
+  replyCancelUnreachableNotKept: "Abbruch läuft noch. Kein Entwurf, kein erneuter Versand.",
   replyFailed: "Senden hat nicht geklappt. Versuch es nochmal.",
   replyNotSecured: "Nicht gesendet. Die Verbindung zu deinem Mailserver konnte nicht gesichert werden.",
   replyLoginRefused: "Nicht gesendet. Dein Mailserver hat die Anmeldung abgelehnt.",
@@ -1915,7 +1913,7 @@ export const DE: Deck = {
   replyStagingRefused: "Nicht gesendet. So große Dateien können von diesem Telefon nicht hochgeladen werden. Dein Entwurf ist gesichert; entferne die größten Dateien und sende nochmal.",
   replyStagingUnreachable: "Nicht gesendet. Eine Datei konnte nicht hochgeladen werden. Prüfe deine Verbindung und sende nochmal.",
   replyStagingFailed: "Nicht gesendet. Eine Datei konnte nicht hochgeladen werden. Sende nochmal.",
-  replyBusy: "Nicht gesendet. Dein Mailserver ist gerade ausgelastet und nimmt nichts an. Versuch es gleich nochmal.",
+  replyBusy: "Nicht gesendet. Dein Mailserver ist ausgelastet. Versuche es später erneut.",
   replyNotSignedIn: "Nicht gesendet — dein Entwurf ist gesichert. Dieses Postfach ist hier nicht angemeldet. Melde es in den Einstellungen neu an.",
   forwardFilesHead: "Wird mitgesendet",
   forwardFilesLine: (kept: string, more: string) => `Weitergeleitete Dateien: ${kept}. Bis zu ${more} mehr von diesem Handy.`,
@@ -1930,9 +1928,9 @@ export const DE: Deck = {
   forwardFilesUnreadRemovedGo: "Die Dateien der Nachricht konnten hier nicht gelesen werden. Dein Server sendet alle mit, auch die entfernten.",
   forwardFilesTooLarge: (limit: string) => `Die weitergeleiteten Dateien sind über ${limit}. Entferne einige, um sie zu senden.`,
   forwardTotalTooLarge: (limit: string) => `Das ist über den ${limit}, die dein Mailserver annimmt. Entferne einige Dateien, um sie zu senden.`,
-  replyForwardPartsUnsupported: "Nicht gesendet. Dein Server sendet jede Datei einer Weiterleitung mit und kann die entfernten nicht weglassen.",
-  replyForwardPartsChanged: "Nichts wurde gesendet. Die Dateien der weitergeleiteten Nachricht haben sich geändert. Öffne sie noch einmal und leite sie weiter.",
-  replyForwardOriginalUnavailable: "Nicht gesendet. Das Original konnte nicht geladen werden, darum wurde es nicht weitergeleitet.",
+  replyForwardPartsUnsupported: "Nicht gesendet. Leite die Mail mit allen ursprünglichen Anhängen weiter.",
+  replyForwardPartsChanged: "Nicht gesendet. Die Anhänge haben sich geändert. Öffne das Original erneut.",
+  replyForwardOriginalUnavailable: "Nicht gesendet. Das Original konnte nicht geladen werden. Öffne es erneut.",
   replySentElsewhere: "Nicht gesendet: Dieser Entwurf ging bereits von einem anderen Gerät aus.",
   composeSentElsewhere: "Dieser Entwurf wurde von einem anderen Gerät gesendet. Was du jetzt schreibst, wird als neuer Entwurf gespeichert.",
   composeSendAsNew: "Als neue Nachricht senden",
@@ -1997,22 +1995,22 @@ export const DE: Deck = {
   composeFromSubstituted: (was: string) => `${was} ist getrennt, daher geht diese Nachricht von der Adresse oben raus.`,
   composeFromSubstitutedUnknown: "Die Adresse dieses Entwurfs ist getrennt, daher geht er von der Adresse oben raus.",
   composeSent: "Gesendet.",
-  composeEarlierWent: "Diese Nachricht wurde bereits gesendet. Dein neuerer Text wurde nicht als zweite Kopie gesendet.",
+  composeEarlierWent: "Einmal gesendet, ohne deine letzten Änderungen.",
   sentCopyMissing: (reason: string, said: string) => `${said} ${
-    reason === "too_big" ? "Dein Mailserver behält keine so große Kopie in deinem Gesendet-Ordner. Die Nachricht ist versendet; du musst nichts erneut senden."
-      : reason === "full" ? "Dein Postfach auf dem Mailserver ist voll, deshalb liegt keine Kopie in deinem Gesendet-Ordner. Die Nachricht ist versendet; schaffe dort Platz."
-        : reason === "refused" ? "Dein Mailserver hat die Kopie für deinen Gesendet-Ordner abgelehnt, deshalb liegt dort keine. Die Nachricht ist versendet; du musst nichts erneut senden."
-          : reason === "unreachable" ? "Dein Mailserver war nicht erreichbar, deshalb liegt keine Kopie in deinem Gesendet-Ordner. Die Nachricht ist versendet; du musst nichts erneut senden."
-            : "Die Kopie für deinen Gesendet-Ordner konnte nicht gespeichert werden. Die Nachricht ist versendet; du musst nichts erneut senden."}`,
+    reason === "too_big" ? "Die Kopie war zu groß für „Gesendet“."
+      : reason === "full" ? "Keine Kopie in „Gesendet“. Schaffe Platz im Postfach."
+        : reason === "refused" ? "Der Server hat die Kopie abgelehnt. Nicht erneut senden."
+          : reason === "unreachable" ? "Der Server war für die Kopie in „Gesendet“ nicht erreichbar."
+            : "Keine Kopie in „Gesendet“. Nicht erneut senden."}`,
   sentCopyWaiting: (reason: string, said: string) => `${said} ${
-    reason === "full" ? "Dein Postfach auf dem Mailserver ist voll, deshalb liegt noch keine Kopie in deinem Gesendet-Ordner. Die Nachricht ist versendet; schaffe dort Platz, dann versucht ohmail es erneut."
-      : reason === "unreachable" ? "Dein Mailserver war nicht erreichbar, deshalb liegt noch keine Kopie in deinem Gesendet-Ordner. Die Nachricht ist versendet; ohmail versucht es später erneut."
-        : "Dein Mailserver hat die Kopie für deinen Gesendet-Ordner vorerst abgelehnt. Die Nachricht ist versendet; ohmail versucht es später erneut."}`,
+    reason === "full" ? "Schaffe für den nächsten Versuch Platz im Postfach."
+      : reason === "unreachable" ? "Die Kopie folgt, sobald der Server erreichbar ist."
+        : "Der Server hat die Kopie abgelehnt. Neuer Versuch folgt."}`,
   sentCopyWaitingUntil: (reason: string, said: string, until: string) => `${said} ${
-    reason === "full" ? `Dein Postfach auf dem Mailserver ist voll, deshalb liegt noch keine Kopie in deinem Gesendet-Ordner. Die Nachricht ist versendet; schaffe dort Platz, ohmail versucht es bis ${until} erneut.`
-      : reason === "unreachable" ? `Dein Mailserver war nicht erreichbar, deshalb liegt noch keine Kopie in deinem Gesendet-Ordner. Die Nachricht ist versendet; ohmail versucht es bis ${until} erneut.`
-        : reason === "refused" ? `Dein Mailserver hat die Kopie für deinen Gesendet-Ordner vorerst abgelehnt. Die Nachricht ist versendet; ohmail versucht es bis ${until} erneut.`
-          : `Die Kopie für deinen Gesendet-Ordner ist noch nicht gespeichert. Die Nachricht ist versendet; ohmail versucht es bis ${until} erneut.`}`,
+    reason === "full" ? `Schaffe vor ${until} Platz für die Kopie, dann enden die Versuche.`
+      : reason === "unreachable" ? `Server für Kopie unerreichbar. Weitere Versuche bis ${until}.`
+        : reason === "refused" ? `Server hat Kopie abgelehnt. Weitere Versuche bis ${until}.`
+          : `Weitere Versuche für die Kopie bis ${until}.`}`,
   composeKept: "In den Entwürfen behalten.",
   composeKeptWithoutFiles: "In den Entwürfen behalten. Die Anhänge wurden nicht behalten.",
   composeKeptQueued: "Als Entwurf behalten. Er erscheint in den Entwürfen, sobald dieses Handy wieder online ist.",
@@ -2060,7 +2058,7 @@ export const DE: Deck = {
   sendLaterUnavailable: "Später senden ist für Nachrichten mit Anhängen oder Weiterleitungen noch nicht verfügbar.",
   sendLaterFilesNotHere: "Dieser Server kann Dateien nicht für einen späteren Versand aufbewahren, darum lässt sich diese Nachricht mit ihnen nicht planen. Sende sie jetzt, oder entferne die Dateien, um sie zu planen.",
   sendLaterFilesDays: (days: number) => `Eine Nachricht mit Dateien lässt sich bis zu ${days} ${days === 1 ? "Tag" : "Tage"} im Voraus planen.`,
-  scheduledFor: (when: string) => when,
+  scheduledFor: (when: string) => `Der Versand ist für ${when} geplant.`,
 
   scheduled: "Geplant",
   scheduledWhen: (when: string) => `Wird gesendet: ${when}`,
@@ -2642,7 +2640,7 @@ export const DE: Deck = {
   storageMails: "Speicher-Mails",
   storageMailsOn: "ohmail schreibt dir einmal bei 90 % und einmal, wenn der Speicher voll ist.",
   storageMailsOff: "ohmail schickt dir keine Speicher-Mails.",
-  storageMailsFailed: "Das ließ sich gerade nicht speichern. Versuch es gleich nochmal.",
+  storageMailsFailed: "Speichereinstellungen unverändert. Versuche es erneut.",
   storageNone: "Dieser Server hat keine Speichergrenze.",
   storageEmptied:
     "Der Text dieser Nachricht ist nicht in der Cloud gespeichert, weil dein Speicher voll ist. Auf deinem Mailserver ist sie vollständig.",
@@ -2750,9 +2748,9 @@ export const DE: Deck = {
     "Schau nochmal auf die Leute, denen du geschrieben hast, und entscheide, wer durchkommt. Wen du schon entschieden hast, bleibt wie er ist; das hier nimmt nur Leute dazu, für die du noch nicht geantwortet hast — und genau die bringt ein neu verbundenes Postfach mit.",
   seedReopenAction: "Ansehen",
   toastMoveQueuedWithRule: (place: string, holder: string) =>
-    `Für ${holder} vorgemerkt — die Nachricht und die Regel für den Absender gehen beim nächsten Durchgang dorthin: ${place}.`,
+    `${holder} verschiebt die Mail und erstellt die Regel für ${place} beim Abgleich.`,
   toastMoveQueuedWithRuleUnknown: (place: string) =>
-    `Für den Organizer vorgemerkt — die Nachricht und die Regel für den Absender gehen beim nächsten Durchgang dorthin: ${place}.`,
+    `Verschieben und Regel für ${place} zum nächsten Abgleich vorgemerkt.`,
   toastQueuedRuleUndone: (holder: string) => `Keine Regel angelegt. Die Nachricht wartet weiter auf ${holder}.`,
   toastQueuedRuleUndoneUnknown: "Keine Regel angelegt. Die Nachricht wartet weiter auf den Organizer.",
   waitingStrip: (count: number, holder: string) =>
@@ -2771,7 +2769,7 @@ export const DE: Deck = {
   waitingOther: "Eine Änderung",
   waitingTheOrganizer: "Der Organizer",
   waitingRefused: (holder: string) => `${holder} hat das nicht ausgeführt.`,
-  deleteNoTrash: "Dieses Postfach hat keinen Papierkorb, und ohmail löscht nie endgültig — die Nachricht ist noch an ihrem Platz.",
+  deleteNoTrash: "Ohne Papierkorb bleibt die Mail hier und wird nie endgültig gelöscht.",
   trashEmptyHintStandalone: "Mails, die du auf diesem Handy löschst, erscheinen hier.",
   composeReplyAside: "Eine Antwort auf diese Nachricht liegt schon in den Entwürfen.",
   previewClose: "Schließen",

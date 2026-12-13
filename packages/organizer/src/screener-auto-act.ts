@@ -72,6 +72,7 @@ import {
 import { SENDER_CHECK_BACKFILL_BATCH, writeSenderChecks } from "./sender-check-backfill.js";
 import {
   BILLING_ADVISORY_REASON,
+  CAMPAIGN_APPEAL_REASON,
   billingFilingPolicy,
   canonicalDestination,
   customMailDomain,
@@ -261,6 +262,7 @@ interface ActPlan {
    * is a fact about that letter (`denyMayRuleTheAddress`), at no list address a person let in.
    */
   standing: boolean;
+  campaignAppeal?: true;
 }
 
 /**
@@ -317,7 +319,15 @@ export function plannedDecision(
     advice.authVerdict === null ||
     advice.authVerdict === "unavailable" ||
     advice.authVerdict === "unauthenticated";
-  const positivePattern = advice.senderReason === "impersonation" || advice.senderReason === "campaign";
+  const campaignAppeal = advice.senderReason === CAMPAIGN_APPEAL_REASON;
+  if (
+    campaignAppeal &&
+    (folder !== "ohmail/Quarantine" || letInList || ownDomains?.has(customMailDomain(address)))
+  ) {
+    return null;
+  }
+  const positivePattern =
+    advice.senderReason === "impersonation" || advice.senderReason === "campaign" || campaignAppeal;
   if (authUnavailable && !positivePattern) return null;
   const confirmed = advice.authVerdict === "pass";
   /* Learned context is allowed to guide a sender-specific review, but it cannot turn one
@@ -327,7 +337,8 @@ export function plannedDecision(
     folder === "ohmail/Quarantine" &&
     advice.personalized &&
     confirmed &&
-    advice.senderReason !== "impersonation"
+    advice.senderReason !== "impersonation" &&
+    !campaignAppeal
   )
     return null;
   return {
@@ -338,8 +349,10 @@ export function plannedDecision(
     suggestionId: advice.id,
     refused: advice.actRefusal != null,
     confirmed,
+    ...(campaignAppeal ? { campaignAppeal: true as const } : {}),
     // An account-wide rule would also reach authenticated colleagues in another mailbox.
     standing:
+      !campaignAppeal &&
       confirmed &&
       billing !== "urgent" &&
       denyMayRuleTheAddress(advice.senderReason) &&
@@ -953,6 +966,12 @@ async function fileOneAdvisedLetter(
     billingPolicy: billingFilingPolicy,
     ...(admissionRuleId === undefined ? {} : { admissionRuleId }),
   };
+  if (plan.campaignAppeal) {
+    const repo = makeDrizzleRepo(tx);
+    if (await repo.hasCampaignSenderHistory(accountId, plan.address)) {
+      return { skipped: "engaged" as const, rerouted: [], heldElsewhere: [], lastSeq: null };
+    }
+  }
   const filed = plan.confirmed
     ? await rerouteAdvisedLetter(tx, { ...input, messageId: plan.messageId })
     : await rerouteUnconfirmedHeld(tx, { ...input, only: plan.messageId });

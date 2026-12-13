@@ -93,13 +93,18 @@ export const PASS_ROSTERS = {
     account: "account_id", id: "id", order: "random()",
   },
   outbound_sends: {
-    using: "draft_id IS NOT NULL AND ((status = 'pending' AND created_at < now() - interval '10 minutes') OR (status = 'unverified' AND resolved_by IS NULL AND created_at > now() - interval '25 hours'))",
+    using: "draft_id IS NOT NULL AND ((status = 'pending' AND created_at < now() - interval '10 minutes') OR (status = 'unverified' AND resolved_by IS NULL AND (held_at IS NULL OR held_at > now() - interval '24 hours')))",
     account: "account_id", id: "id",
-    order: "row_number() OVER (PARTITION BY account_id ORDER BY created_at, id), created_at, id",
+    // Interleave discovery so pending reservations cannot fill the roster before either held page.
+    // Pending rows rotate by account. Held rows compete across accounts within each window.
+    order: `CASE WHEN status = 'pending' THEN row_number() OVER (PARTITION BY account_id, status ORDER BY created_at, id)
+      ELSE row_number() OVER (PARTITION BY status, (held_at > now() - interval '20 minutes')
+        ORDER BY rechecked_at NULLS FIRST, coalesce(held_at, created_at), id) END,
+      (status = 'pending'), rechecked_at NULLS FIRST, coalesce(held_at, created_at), id`,
   },
   outbound_sent_copies: {
-    using: "seq = 0 AND (next_attempt_at <= now() OR (files_until IS NOT NULL AND (files_next_attempt_at <= now() OR (files_until <= now() AND (files_next_attempt_at IS NULL OR files_next_attempt_at > now() + interval '5 minutes')))) OR (created_at < now() - interval '7 days' AND next_attempt_at > now() + interval '5 minutes'))",
-    account: "account_id", id: "send_id", order: "least(next_attempt_at, files_next_attempt_at), created_at, send_id",
+    using: "seq = 0 AND (next_attempt_at <= now() OR (files_until = make_timestamptz(9999, 12, 31, 0, 0, 0, 'UTC') AND staged_parts IS NULL AND files_next_attempt_at IS NULL AND created_at < now() - interval '5 minutes') OR (files_until IS NOT NULL AND (files_next_attempt_at <= now() OR (files_until <= now() AND (files_next_attempt_at IS NULL OR files_next_attempt_at > now() + interval '5 minutes')))) OR (created_at < now() - interval '7 days' AND next_attempt_at > now() + interval '5 minutes'))",
+    account: "account_id", id: "send_id", order: "CASE WHEN files_until IS NOT NULL AND staged_parts IS NULL THEN coalesce(files_next_attempt_at, created_at) ELSE least(next_attempt_at, files_next_attempt_at) END, created_at, send_id",
   },
   sessions: {
     using: "device_id IS NULL AND scope = 'full' AND revoked_at IS NULL AND refresh_expires_at < now() AND refresh_expires_at - last_seen_at < interval '100 days'",

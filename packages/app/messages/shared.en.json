@@ -19,7 +19,11 @@
       "later": "Search Later",
       "parked": "Search Parked",
       "resurface": "Search Resurface",
-      "screener": "Search the Screener"
+      "screener": "Search the Screener",
+      "action": "Search Action",
+      "tags": "Search Tags",
+      "drafts": "Search Drafts",
+      "history": "Search History"
     },
     "none": {
       "ohbox": "Nothing in the Ohbox matches “{q}”.",
@@ -28,7 +32,11 @@
       "later": "Nothing in Later matches “{q}”.",
       "parked": "Nothing in Parked matches “{q}”.",
       "resurface": "Nothing in Resurface matches “{q}”.",
-      "screener": "Nothing in the Screener matches “{q}”."
+      "screener": "Nothing in the Screener matches “{q}”.",
+      "action": "Nothing in Action matches “{q}”.",
+      "tags": "Nothing in Tags matches “{q}”.",
+      "drafts": "Nothing in Drafts matches “{q}”.",
+      "history": "Nothing in History matches “{q}”."
     },
     "said": {
       "ohbox": "{count} in the Ohbox",
@@ -37,7 +45,11 @@
       "later": "{count} in Later",
       "parked": "{count} in Parked",
       "resurface": "{count} in Resurface",
-      "screener": "{count} in the Screener"
+      "screener": "{count} in the Screener",
+      "action": "We found {count, plural, one {# match} other {# matches}} in Action.",
+      "tags": "We found {count, plural, one {# match} other {# matches}} in Tags.",
+      "drafts": "We found {count, plural, one {# match} other {# matches}} in Drafts.",
+      "history": "We found {count, plural, one {# match} other {# matches}} in History."
     },
     "saidWide": {
       "ohbox": "{count} in the Ohbox, {elsewhere} elsewhere",
@@ -46,7 +58,11 @@
       "later": "{count} in Later, {elsewhere} elsewhere",
       "parked": "{count} in Parked, {elsewhere} elsewhere",
       "resurface": "{count} in Resurface, {elsewhere} elsewhere",
-      "screener": "{count} in the Screener, {elsewhere} elsewhere"
+      "screener": "{count} in the Screener, {elsewhere} elsewhere",
+      "action": "We found {count, plural, one {# match} other {# matches}} in Action and {elsewhere} elsewhere.",
+      "tags": "We found {count, plural, one {# match} other {# matches}} in Tags and {elsewhere} elsewhere.",
+      "drafts": "We found {count, plural, one {# match} other {# matches}} in Drafts and {elsewhere} elsewhere.",
+      "history": "We found {count, plural, one {# match} other {# matches}} in History and {elsewhere} elsewhere."
     },
     "clear": "Clear",
     "all": "Search all mail for “{q}”",

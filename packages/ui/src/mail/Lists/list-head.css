@@ -169,6 +169,15 @@
     min-width: 0;
   }
 
+  /* Give a field beside the tabs its own line before its hint gets clipped. */
+  .oh-listhead-run:has(> .oh-seg + *) {
+    flex-wrap: wrap;
+  }
+
+  .oh-listhead-run > .oh-seg + * {
+    flex-basis: 14em;
+  }
+
   .oh-listhead-run > .oh-seg {
     flex: none;
   }

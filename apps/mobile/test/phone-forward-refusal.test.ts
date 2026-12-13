@@ -26,8 +26,8 @@ const SEND = "/drafts/d-1/send";
 const UNAVAILABLE_409 = {
   error: { code: "forward_original_unavailable", message: "The original could not be loaded, so it was not forwarded." },
 };
-const EN = "Not sent. The original could not be loaded, so it was not forwarded.";
-const DE_SENTENCE = "Nicht gesendet. Das Original konnte nicht geladen werden, darum wurde es nicht weitergeleitet.";
+const EN = "Not sent. The original couldn’t load. Reopen it and forward again.";
+const DE_SENTENCE = "Nicht gesendet. Das Original konnte nicht geladen werden. Öffne es erneut.";
 
 const open: { close(): void }[] = [];
 afterEach(() => { for (const o of open.splice(0)) o.close(); });
@@ -53,8 +53,8 @@ const FILES = [
   { id: "att-2", filename: "rota-photo.png", contentType: "image/png", sizeBytes: 823 * KB },
   { id: "att-3", filename: "rota-data.bin", contentType: "application/octet-stream", sizeBytes: 3 * 1024 * KB },
 ];
-const UNSUPPORTED_EN = "Not sent. Your server sends every file of a forward and can't leave out the ones you removed.";
-const UNSUPPORTED_DE = "Nicht gesendet. Dein Server sendet jede Datei einer Weiterleitung mit und kann die entfernten nicht weglassen.";
+const UNSUPPORTED_EN = "Not sent. Include all original attachments to forward this message.";
+const UNSUPPORTED_DE = "Nicht gesendet. Leite die Mail mit allen ursprünglichen Anhängen weiter.";
 const posts = (fake: ReturnType<typeof mailServer>) => fake.seen.filter((r) => r.method === "POST");
 const sentBody = (fake: ReturnType<typeof mailServer>) =>
   JSON.parse(fake.seen.find((r) => r.method === "POST" && r.url === SEND)!.body) as { forwardParts?: string[]; attachments?: unknown[] };

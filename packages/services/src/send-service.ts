@@ -314,7 +314,7 @@ export const OWED_COPY_CLOUD: OwedCopyPolicy = { files: true, endsWithAnswer: tr
 
 interface PreparedCopy {
   dueAt: Date;
-  committed?: boolean;
+  activation?: "active" | "deferred";
 }
 
 /**
@@ -343,6 +343,35 @@ function acceptedCopyPredicate() {
     isNull(outboundSentCopies.filesUntil), ne(outboundSentCopies.filesUntil, SEND_COPY_AWAITING_ACCEPTANCE),
     isNotNull(outboundSentCopies.stagedParts),
   );
+}
+
+/** Retry a failed activation only after the live filing deadline, from the settled send.
+ * The head selects the whole letter. The marker on every piece makes concurrent repairs harmless. */
+export async function repairPreparedCopies(
+  tx: LedgerTx, at: Date, limit: number, scope?: { accountId: string; mailboxId?: string; id?: string },
+): Promise<void> {
+  const c = outboundSentCopies;
+  const dormant = and(eq(c.filesUntil, SEND_COPY_AWAITING_ACCEPTANCE), isNull(c.stagedParts));
+  const confirmed = await tx.select({ sendId: c.sendId, accountId: c.accountId }).from(c)
+    .innerJoin(outboundSends, and(eq(outboundSends.id, c.sendId), eq(outboundSends.accountId, c.accountId)))
+    .innerJoin(mailboxes, and(eq(mailboxes.id, c.mailboxId), eq(mailboxes.accountId, c.accountId)))
+    .where(and(
+      scope && eq(c.accountId, scope.accountId), scope?.mailboxId ? eq(c.mailboxId, scope.mailboxId) : undefined,
+      scope?.id ? eq(c.sendId, scope.id) : undefined,
+      eq(c.seq, 0), dormant, isNull(mailboxes.erasedAt),
+      eq(outboundSends.status, "sent"), isNotNull(outboundSends.providerMessageId),
+      lte(outboundSends.sentAt, new Date(at.getTime() - SEND_COPY_OWED_CLAIM_MS)),
+    )).orderBy(asc(c.createdAt), asc(c.sendId)).limit(limit);
+  for (const row of confirmed) {
+    await tx.update(c).set({ nextAttemptAt: at, filesUntil: null, filesNextAttemptAt: null })
+      .where(and(eq(c.accountId, row.accountId), eq(c.sendId, row.sendId), dormant));
+  }
+  // The roster cannot see the send. Let later candidates through while this one waits.
+  if (scope?.id && !confirmed.length) {
+    await tx.update(c).set({ filesNextAttemptAt: new Date(at.getTime() + SEND_COPY_OWED_CLAIM_MS) })
+      .where(and(eq(c.accountId, scope.accountId), eq(c.sendId, scope.id), eq(c.seq, 0), dormant,
+        or(isNull(c.filesNextAttemptAt), lte(c.filesNextAttemptAt, at))));
+  }
 }
 
 /** `staged_parts` read back, or null when it is not one this build wrote. */
@@ -2289,7 +2318,8 @@ export class SendService {
           try {
             seq = await this.finalizeSent(ctx, sendId, providerMessageId, draftId, mailboxId, "accepted", preparedCopy);
             if (preparedCopy !== undefined) {
-              kept = { recorded: true, owed: preparedCopy.committed === true, filesUntil: undefined };
+              const owed = preparedCopy.activation !== undefined;
+              kept = { recorded: owed, owed, filesUntil: undefined };
             }
           } catch (err) {
             log.error("send_accepted_not_settled", { draftId, accountId: ctx.accountId, sendId, err });
@@ -2299,7 +2329,7 @@ export class SendService {
               const activated = await withAccountTx(ctx, (tx) =>
                 this.activatePreparedCopy(tx, ctx, sendId, mailboxId, dueAt), { mailboxId },
               ).catch(() => false);
-              kept = { recorded: activated, owed: activated, filesUntil: undefined };
+              kept = { recorded: activated === "active", owed: activated === "active", filesUntil: undefined };
             } else if (kept?.recorded === false && unfiled !== undefined) {
               kept = await this.keepCopy(ctx, deps, sendId, mailboxId, unfiled, draftId, carriesFiles, uploads);
             }
@@ -2663,6 +2693,7 @@ export class SendService {
     const log = deps.log ?? defaultLog;
     const out: OwedCopiesResult = { filed: 0, dropped: 0, failed: 0 };
     const db = asTx(ctx);
+    await db.transaction((tx) => repairPreparedCopies(tx, ctx.now(), SEND_COPY_OWED_BATCH, { accountId: ctx.accountId, mailboxId }));
     const due = await db.select({
       sendId: outboundSentCopies.sendId, attempts: outboundSentCopies.attempts, createdAt: outboundSentCopies.createdAt,
     })
@@ -4518,30 +4549,30 @@ export class SendService {
       return { seq, keptCopy };
     }));
     if (preparedCopy !== undefined && result?.keptCopy) {
-      preparedCopy.committed = true;
+      preparedCopy.activation = result.keptCopy;
       this.owedRecorded.set(mailboxId, this.owedCopiesRecorded(mailboxId) + 1);
     }
     return result === null ? null : Number(result.seq);
   }
 
   /** A copy-store failure must leave the confirmed delivery recorded. */
-  private async activatePreparedCopy(tx: LedgerTx, ctx: ServiceContext, sendId: string, mailboxId: string, dueAt: Date): Promise<boolean> {
+  private async activatePreparedCopy(tx: LedgerTx, ctx: ServiceContext, sendId: string, mailboxId: string, dueAt: Date): Promise<false | "active" | "deferred"> {
     try {
       return await tx.transaction(async (savepoint) => {
         // Mailbox erasure removes the reservation and cascades to the copy.
         const [mailbox] = await savepoint.select({ erasedAt: mailboxes.erasedAt }).from(mailboxes)
           .where(and(eq(mailboxes.id, mailboxId), eq(mailboxes.accountId, ctx.accountId))).limit(1);
         if (mailbox?.erasedAt !== null) return false;
-        const pieces = await savepoint.update(outboundSentCopies).set({ nextAttemptAt: dueAt, filesUntil: null })
+        const pieces = await savepoint.update(outboundSentCopies).set({ nextAttemptAt: dueAt, filesUntil: null, filesNextAttemptAt: null })
           .where(and(
             eq(outboundSentCopies.sendId, sendId), eq(outboundSentCopies.accountId, ctx.accountId),
             eq(outboundSentCopies.filesUntil, SEND_COPY_AWAITING_ACCEPTANCE), isNull(outboundSentCopies.stagedParts),
           )).returning({ seq: outboundSentCopies.seq });
-        return pieces.some(({ seq }) => seq === 0);
+        return pieces.some(({ seq }) => seq === 0) ? "active" as const : false;
       });
     } catch (err) {
       defaultLog.warn("send_sent_copy_unrecorded", { accountId: ctx.accountId, sendId, err });
-      return false;
+      return "deferred";
     }
   }
 
@@ -4654,7 +4685,7 @@ export class SendService {
     const now = ctx.now();
     const seq = await settling(ctx, sendId, () => asTx(ctx).transaction(async (tx) => {
       await settleLocks(tx, ctx, draftId);
-      const won = await tx.update(outboundSends).set({ status: "unverified" })
+      const won = await tx.update(outboundSends).set({ status: "unverified", heldAt: now })
         .where(and(
           eq(outboundSends.id, sendId), eq(outboundSends.accountId, ctx.accountId), eq(outboundSends.status, "pending"),
           ne(outboundSends.offerState, "accepted"),

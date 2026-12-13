@@ -27,6 +27,7 @@ export type SendRefusal = "notReady" | "tooMany" | "malformed";
 
 export interface SenderDeps {
   readonly app: "ohmail" | "ohcal";
+  readonly launchOnly?: boolean;
   readonly native: SwitchNative | null;
   /** This app is the one in front now. */
   readonly inFront: () => boolean;
@@ -73,9 +74,14 @@ export function switchSender(deps: SenderDeps): Sender {
       const at = deps.now();
       if (at - last < PRESS_GAP_MS) return { refused: "tooMany" };
       last = at;
-      const d = await deps.digest().catch(() => null);
+      // Store calendar launches stay at the root. Write may prefill an already paired mailbox,
+      // without requesting a sign-in or opening the generic mail handler.
+      const compose = place.to === "compose";
+      if (deps.launchOnly && !compose) place = { to: "last" };
+      const d = deps.launchOnly && !compose ? null : await deps.digest().catch(() => null);
+      if (compose && !d) return { refused: "notReady" };
       const plain: SwitchPayload = { v: "1", k: "open", p: encodePlace(place), ...(d !== null ? { d } : {}) };
-      const handed = await within(handoffFor(deps, d), HANDOFF_WAIT_MS);
+      const handed = compose || deps.launchOnly ? null : await within(handoffFor(deps, d), HANDOFF_WAIT_MS);
       const withCode: SwitchPayload | null = handed === null ? null : { ...plain, c: handed.c, l: handed.l };
       // A code goes only in a payload the receiver's own codec reads; otherwise the place alone.
       const payload = withCode !== null && readPayload(payloadFields(withCode)) !== null ? withCode : plain;

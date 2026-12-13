@@ -78,6 +78,36 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.21" date="2026-12-13">
+      <description>
+        <ul>
+          <li>Action shows its name and empty state on desktop and phone</li>
+          <li>Done works again after you mark a letter unread</li>
+          <li>Action respects newer exclusions when you use Undo</li>
+          <li>Action keeps Undo available when a reply is lost</li>
+          <li>Copy and paste calendar events</li>
+          <li>Choose a time zone when creating an event</li>
+          <li>Edit yearly events on shared calendars</li>
+          <li>Moving mail shows how many letters changed places</li>
+          <li>Picture quality and attachment size stay in view</li>
+          <li>Send later respects the date and time you’re editing</li>
+          <li>Unfinished recipients stay in your draft</li>
+          <li>Keep offline drafts and your place in a conversation</li>
+          <li>An interrupted swipe leaves the mail list clear</li>
+          <li>Searching a mail list hides the open letter when it does not match</li>
+          <li>Wide letters fit the reading column</li>
+          <li>Links open in your browser while ohmail stays in place</li>
+          <li>Search and select mail in a pile</li>
+          <li>Recovered messages appear quietly in Drafts</li>
+          <li>Sent mail gets another check after an interruption</li>
+          <li>Keyboard shortcuts work again after closing a row menu</li>
+          <li>Screener catches unsolicited campaign mail</li>
+          <li>Screener search counts match the senders you can act on</li>
+          <li>Settings and sign-up on narrow screens</li>
+          <li>Write always opens a new message</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.19" date="2026-12-12">
       <description>
         <ul>
@@ -120,31 +150,6 @@
           <li>Faster searches for misspelled words with an end date</li>
           <li>Keep send progress visible after the editor closes</li>
           <li>Draft recovery and smoother mail sync</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.15" date="2026-12-11">
-      <description>
-        <ul>
-          <li>Move events to writable calendars across accounts</li>
-          <li>Remove new calendar events after working offline</li>
-          <li>Cloud recovers Sent copies with attachments</li>
-          <li>Desktop stays responsive while saving synced mail</li>
-          <li>Draft and contact changes are more reliable</li>
-          <li>Removed the focus outline around mail lists</li>
-          <li>The News marker moves instantly with reduced motion</li>
-          <li>Correct organizer names on iPad and fonts in classic Outlook</li>
-          <li>Reply from News on your phone</li>
-          <li>Pick up where you left off connecting your first mailbox</li>
-          <li>Mail list quick actions leave more of the message visible</li>
-          <li>The Screener shows when AI leaves a letter for you to review</li>
-          <li>The Screener stays responsive when the database is busy</li>
-          <li>The Screener’s Spam notice is shorter</li>
-          <li>Search with excluded words can return results sooner</li>
-          <li>Keep unsent messages safe</li>
-          <li>Sending mail opens the finished message straight away</li>
-          <li>Find support when you need it</li>
-          <li>Keep the mail already imported when trial storage fills</li>
         </ul>
       </description>
     </release>

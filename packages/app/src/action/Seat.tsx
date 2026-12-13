@@ -24,6 +24,7 @@ export function ActionSeat({ children }: { readonly children: ReactNode }): Reac
       done: t("report.done"),
       undo: t("report.undo"),
       failed: t("report.failed"),
+      refused: t("report.refused"),
       returned: (sender: string, place: string) => t("report.returned", { sender, place }),
       keyDone: t("key.done"),
       keyNotAction: t("key.notAction"),

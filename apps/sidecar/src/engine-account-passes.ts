@@ -562,13 +562,17 @@ export function accountPassesSection(scope: EngineScope, config: SidecarConfig):
     const retireActAdmissions = async (): Promise<void> => { if (!scope.stopping) await retireOnce(); };
     let routingApprovalsExpired = false;
     const expireRoutingApprovals = async (): Promise<void> => {
-      if (routingApprovalsExpired || scope.stopping) return;
+      if (routingApprovalsExpired || scope.stopping || scope.organizerKind === "cloud") return;
       try {
         routingApprovalsExpired = await expireRoutingApprovalsPass(
           scope.db as unknown as Tx, scope.world.accountId, scope.now(),
         );
       } catch (err) {
         scope.log("routing_approval_expiry_failed", { err });
+      }
+      if (!routingApprovalsExpired && !scope.stopping) {
+        const timer = setTimeout(expireRoutingApprovals, 1000);
+        timer.unref?.();
       }
     };
     scope.expireRoutingApprovals = expireRoutingApprovals;

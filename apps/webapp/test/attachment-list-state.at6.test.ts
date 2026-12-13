@@ -109,7 +109,7 @@ describe("the strip can tell “we could not ask” from “there is nothing”"
 
   it("`network` is a different sentence: nothing refused us, we never got there", () => {
     mount({ state: "failed", code: "network", retryable: true, onRetry: () => {} });
-    expect(row()!.textContent).toContain("Couldn't reach ohmail — check your connection.");
+    expect(row()!.textContent).toContain("Check your connection and try again.");
   });
 
   it("retryable means a button, and the button is the whole point of the row", () => {

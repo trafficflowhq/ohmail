@@ -225,6 +225,7 @@ function FactorStep(p: {
   };
   const page = (
     <Page
+      smaller={factor === "recovery" ? "fit" : false}
       back={<Button kind="quiet" icon="back" label={login("back")} onPress={door.restart} />}
       trail={
         <DoorLine>

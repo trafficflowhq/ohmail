@@ -28,6 +28,7 @@ import {
   WALL_CLOCK_CASES, WALL_CLOCK_ZONE, askedTime, daysAhead,
 } from "../../../test/support/wall-clock-days";
 import { Copy } from "../src/copy";
+import { DE } from "../src/copy.de";
 import { dto, listen, mailServer } from "./helpers/mail-server";
 import { sqlWorld } from "./helpers/pair-server";
 
@@ -100,6 +101,8 @@ describe("the Send-later strings are the webapp catalogue's, word for word", () 
     expect(Copy.sendLaterPast).toBe(en.compose.sendLaterPast);
     expect(Copy.sendLaterZone("Europe/Zurich")).toBe(en.compose.sendLaterZone!.replace("{zone}", "Europe/Zurich"));
     expect(Copy.sendLaterUnavailable).toBe(en.compose.sendLaterUnavailable);
+    expect(Copy.scheduledFor("Fri 18:00")).toBe("It’s scheduled for Fri 18:00.");
+    expect(DE.scheduledFor("Fr. 18:00")).toBe("Der Versand ist für Fr. 18:00 geplant.");
     expect(Copy.scheduledFor("Fri 18:00")).toBe(en.compose.toastScheduled!.replace("{when}", "Fri 18:00"));
   });
 

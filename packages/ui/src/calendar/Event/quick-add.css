@@ -133,6 +133,9 @@
     --oh-qa-line-sides: calc(var(--s4) * 2);
     --oh-qa-line-top: 0;
   }
+  :root[data-device="phone"] .oh-qa-input::placeholder {
+    font-size: var(--t-ui);
+  }
   :root[data-device="phone"] .oh-qa > .oh-evform {
     --oh-qa-form-out: 0 0 var(--s2);
     flex: none;

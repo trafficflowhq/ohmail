@@ -32,7 +32,7 @@ const msg = (id: string): EngineMessage => ({
 let root: Root | null = null;
 
 /** One routing window, mounted under a scope, over a mirror that holds the press's letter. */
-async function mountWindow(scope: string): Promise<{ hold: (id: string) => void }> {
+async function mountWindow(scope: string): Promise<{ routing: RoutingUndo; hold: (id: string) => void }> {
   const store = new MemoryMirrorStore();
   await store.load();
   await store.applyChanges([
@@ -54,6 +54,7 @@ async function mountWindow(scope: string): Promise<{ hold: (id: string) => void 
   root = createRoot(document.createElement("div"));
   await act(async () => { root!.render(React.createElement(Probe)); });
   return {
+    routing: latest!,
     hold: (id) => {
       latest!.hold({
         id, seedId: "m1", address: ADDR, dest: "reads", messageIds: ["m1"],
@@ -154,4 +155,24 @@ describe("a routing window keeps its held presses in its own scope", () => {
       kept: 0,
     });
   });
+});
+
+it("reverses only successful moves and cancels only the pressed rule", async () => {
+  const { trackScreenMoves } = await import("@ohmail/app-logic/press/routing-undo");
+  setStorageOwner(A);
+  const { hold, routing } = await mountWindow(A);
+  hold("earlier");
+  const changes: number[] = [];
+  const tracked = trackScreenMoves(
+    [Promise.resolve({status: "confirmed"}), Promise.resolve({status: "rolled_back"})],
+    ["first", "second"].map(messageId => [{kind: "move" as const, messageId, folder: "INBOX" as const}]),
+    routing.subjectOf(ADDR), "earlier", routing.undo, (moved) => changes.push(moved),
+  );
+  await tracked.ready();
+  expect(tracked.reverse()).toEqual([{kind:"move", messageId:"first", folder:"INBOX"}]);
+  expect(changes.at(-1)).toBe(1);
+  hold("later");
+  expect(tracked.cancel()).toBe(false);
+  expect(journals(A, "later")).toBe(true);
+  expect(routing.undo(routing.subjectOf(ADDR), "later")).toBe(true);
 });

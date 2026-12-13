@@ -14,7 +14,7 @@ export interface InvitationCardProps {
   compactNote?: string;
   was?: string;
   /** The place, who it is from: a quiet line each. */
-  lines?: readonly string[];
+  lines?: readonly ReactNode[];
   /** What stands around it, two lines at most: the neighbour's square, its time and title, and a tag (overlaps, free). */
   around?: readonly { tone?: CalendarTone; text: string; tag: string }[];
   /** The answer: the answer switch. Left out for a sender who still waits at the door. */

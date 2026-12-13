@@ -1,4 +1,8 @@
 /** @vitest-environment jsdom */
+import { Report } from "@ohmail/ui/base";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { WindowSheet } from "../../../src/settings/screener/WindowSheet.js";
 import { fakeMail } from "../../reader/support/fake-mail.js";
 import { NO_ENGINE } from "../../support/fake-host.js";
 import { chromium, pageOf } from "../../support/browser-page.js";
@@ -8,6 +12,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { READER_SCROLL_STEP } from "@ohmail/app-logic/keys";
+import { keySheetOver } from "../../../src/keys/sheet/index.js";
 import { Frame } from "../../../src/frame/Frame.js";
 import type { PaneProps, PlaceEntry } from "../../../src/frame/contract.js";
 import { NONE } from "../../../src/host/index.js";
@@ -21,6 +26,8 @@ import { paneOf } from "../../../src/settings/facts.js";
 import { settingsPlace } from "../../../src/settings/place.js";
 import { TextProvider, type Messages } from "../../../src/text/index.js";
 import settingsEn from "../../../messages/settings.en.json" with { type: "json" };
+import { AwaySettings } from "../../../src/settings/away/index.js";
+import menuDe from "../../../messages/settings-menu.de.json" with { type: "json" };
 import menuEn from "../../../messages/settings-menu.en.json" with { type: "json" };
 import { FRAME_WORDS } from "../../support/frame-words.js";
 import { fakeAddress, fakeWindow } from "../../support/fake-window.js";
@@ -28,7 +35,7 @@ import { madeOf, SETTINGS } from "./hosts.js";
 
 const WORDS: Messages = {
   ...FRAME_WORDS.en,
-  settings: settingsEn.settings,
+  ...settingsEn,
   ...menuEn,
   ohbox: { title: "Ohbox" },
 };
@@ -83,9 +90,10 @@ function shellBeside(address: { visit(next: string): void }, startAt: PaneId | n
 
 function mount(
   at: string,
-  room: "desktop" | "phone" = "desktop",
+  room: "desktop" | "fold" | "phone" = "desktop",
   setting = "W-d",
   panes: SettingsPanes = ALL,
+  germanMenu = false,
   engine = NO_ENGINE,
 ) {
   const address = fakeAddress(at);
@@ -99,9 +107,26 @@ function mount(
     address,
     window: fakeWindow(room),
     places: { ohbox, settings },
+    overs: { keys: keySheetOver },
   });
+  if (panes.away !== ALL.away) {
+    const row = {
+      enabled: false,
+      body: "Back Monday",
+      startsAt: null,
+      endsAt: null,
+      audience: "screened_in",
+      throttle: "per_day",
+      updatedAt: null,
+    } as const;
+    Object.assign(made.host.wires, { away: { state: async () => row, save: async () => row } });
+  }
   render(
-    <TextProvider locale="en" messages={WORDS} timeZone="Europe/Zurich">
+    <TextProvider
+      locale="en"
+      messages={germanMenu ? { ...WORDS, ...menuDe } : WORDS}
+      timeZone="Europe/Zurich"
+    >
       <Frame host={made.host} />
     </TextProvider>,
   );
@@ -122,6 +147,41 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("walking Settings with the keyboard", () => {
+  it("names the settings section in the focus and scroll shortcuts", async () => {
+    mount("#/settings");
+    key("?");
+    const sheet = within(await screen.findByRole("dialog", { name: /Keyboard shortcuts/ }));
+    expect(sheet.getByText("Focus the settings section")).toBeTruthy();
+    expect(sheet.getByText("Scroll the settings section")).toBeTruthy();
+  });
+
+  it("gives German shortcut instructions for the settings section", async () => {
+    mount("#/settings", "desktop", "W-d", ALL, true);
+    key("?");
+    const sheet = within(await screen.findByRole("dialog", { name: /Keyboard shortcuts/ }));
+    expect(sheet.getByText("Wechsle zum Einstellungsbereich")).toBeTruthy();
+    expect(sheet.getByText("Scrolle im Einstellungsbereich")).toBeTruthy();
+  });
+
+  it("offers one Save and Discard area for edits in a narrow web window", async () => {
+    mount("#/settings/away", "phone", "W-m", { ...ALL, away: paneOf("away", { Body: AwaySettings }) });
+    const audience = await screen.findByRole("button", { name: settingsEn.away.everyone });
+    const save = () => screen.queryAllByRole("button", { name: settingsEn.away.save });
+    expect(save()).toHaveLength(0);
+    fireEvent.click(audience);
+    expect(save()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: settingsEn.away.leaveDiscard }));
+    expect(save()).toHaveLength(0);
+    expect(audience.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("opens a different section at the top after scrolling General", () => {
+    mount("#/settings", "desktop", "W-m");
+    section("General").scrollTop = 420;
+    fireEvent.click(entry("Screener"));
+    expect(section("Screener").scrollTop).toBe(0);
+  });
+
   it("enters on General and walks the menu without going past either end", () => {
     mount("#/settings");
     const items = menu().getAllByRole("button");
@@ -317,46 +377,165 @@ describe("Settings as a place, over the fake host", () => {
   });
 });
 
-it("keeps Action settings in the available column when the window narrows", async () => {
-  const read = async () => ({ on: true, screened: false, aiEnabled: true, excluded: [], recent: [] });
+// Load the same faces as the product without making a network request from the test page.
+const fontDir = resolve("packages/tokens/src/design");
+const fonts = readFileSync(resolve(fontDir, "fonts.css"), "utf8").replace(
+  /url\("([^"]+)"\)/g,
+  (_, file: string) =>
+    `url(data:font/woff2;base64,${readFileSync(resolve(fontDir, file)).toString("base64")})`,
+);
+
+async function loadSettings(page: import("@playwright/test").Page, room: "desktop" | "fold" | "phone") {
+  const html = document.body.innerHTML;
+  const root = `data-device="${room}" data-touch="${room === "desktop" ? "0" : "1"}"`;
+  await page.setContent(
+    pageOf({ html, root }, fonts, [
+      "packages/app/src/settings/settings-menu.css",
+      "packages/app/src/settings/needs-action/needs-action.css",
+    ]),
+  );
+  const loaded = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return (await document.fonts.load('16px "Hanken Grotesk"')).length;
+  });
+  expect(loaded).toBeGreaterThan(0);
+}
+
+for (const lang of ["en", "de"] as const) {
+  it(`keeps Action settings and the entire sender hint in the available column in ${lang}`, async () => {
+    const read = async () => ({ on: true, screened: false, aiEnabled: true, excluded: [], recent: [] });
+    const Body = () => (
+      <TextProvider locale={lang} messages={ACTING_WORDS[lang]} timeZone="Europe/Zurich">
+        <NeedsActionSheet needsAction={{ read, change: read, metered: true }} />
+      </TextProvider>
+    );
+    const pane = { ...paneOf("needs-action", { Body }), listed: () => true };
+    // Include the desktop during a resize as well as the settled icon rail and phone.
+    const widths = { desktop: [1280, 1100, 800, 720], fold: [1024, 800, 720, 700], phone: [390, 360, 320] };
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      for (const room of ["desktop", "fold", "phone"] as const) {
+        mount(
+          "#/settings/needs-action",
+          room,
+          "W-d",
+          { ...ALL, "needs-action": pane },
+          false,
+          fakeMail([]).engine,
+        );
+        await screen.findByText(said(lang, "settingsScreener", "needsAction.description"));
+        await loadSettings(page, room);
+        for (const width of widths[room]) {
+          await page.setViewportSize({ width, height: 820 });
+          const fit = await page.locator(".na-add").evaluate((row) => {
+            const field = row.querySelector("input")!;
+            const input = field.getBoundingClientRect();
+            const button = row.querySelector("button")!.getBoundingClientRect();
+            const sheet = row.closest(".oh-sheet-scroll")!;
+            const style = getComputedStyle(field);
+            const hint = getComputedStyle(field, "::placeholder");
+            const example = document.createElement("span");
+            example.style.cssText = "position:absolute;white-space:pre;visibility:hidden";
+            for (const prop of [
+              "font-family",
+              "font-size",
+              "font-weight",
+              "font-style",
+              "font-stretch",
+              "font-variation-settings",
+              "font-feature-settings",
+              "letter-spacing",
+            ]) {
+              example.style.setProperty(prop, hint.getPropertyValue(prop) || style.getPropertyValue(prop));
+            }
+            example.textContent = field.placeholder;
+            field.parentElement!.append(example);
+            const needed = example.getBoundingClientRect().width;
+            example.remove();
+            const available =
+              field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            return {
+              inside:
+                sheet.getBoundingClientRect().right <= innerWidth && sheet.scrollWidth <= sheet.clientWidth,
+              usable: input.width >= 190 && input.width >= Math.min(row.clientWidth, 280),
+              button: button.right <= row.getBoundingClientRect().right,
+              hint: needed > 0 && needed <= available,
+            };
+          });
+          expect
+            .soft(fit, `${room} ${width}`)
+            .toEqual({ inside: true, usable: true, button: true, hint: true });
+        }
+        cleanup();
+      }
+    } finally {
+      await browser.close();
+    }
+  }, 30_000);
+}
+
+it("keeps every German Screener time option inside the phone sheet", async () => {
   const Body = () => (
     <TextProvider locale="de" messages={ACTING_WORDS.de} timeZone="Europe/Zurich">
-      <NeedsActionSheet needsAction={{ read, change: read, metered: true }} />
+      <WindowSheet window={{ days: 90, defaultDays: 90, scope: "window", note: null, set: async () => {} }} />
     </TextProvider>
   );
-  const pane = { ...paneOf("needs-action", { Body }), listed: () => true };
+  const screener = { ...paneOf("screener", { Body }), listed: () => true };
+  mount("#/settings/screener", "phone", "W-d", { ...ALL, screener });
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
-    for (const room of ["desktop", "phone"] as const) {
-      mount("#/settings/needs-action", room, "W-d", { ...ALL, "needs-action": pane }, fakeMail([]).engine);
-      await screen.findByText(said("de", "settingsScreener", "needsAction.description"));
-      const html = document.body.innerHTML;
-      await page.setContent(
-        pageOf({ html, root: `data-device="${room}"` }, "", [
-          "packages/app/src/settings/settings-menu.css",
-          "packages/app/src/settings/needs-action/needs-action.css",
-        ]),
-      );
-      // Resize the desktop before the next layout plan arrives.
-      for (const width of room === "desktop" ? [1280, 1100, 800, 720] : [390, 320]) {
-        await page.setViewportSize({ width, height: 820 });
-        const fit = await page.locator(".na-add").evaluate((row) => {
-          const input = row.querySelector("input")!.getBoundingClientRect();
-          const button = row.querySelector("button")!.getBoundingClientRect();
-          const sheet = row.closest(".oh-sheet-scroll")!;
-          return {
-            inside:
-              sheet.getBoundingClientRect().right <= innerWidth && sheet.scrollWidth <= sheet.clientWidth,
-            usable: input.width >= 190 && input.width >= Math.min(row.clientWidth, 280),
-            button: button.right <= row.getBoundingClientRect().right,
-          };
+    await loadSettings(page, "phone");
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 820 });
+      const fits = await page.locator(".oh-settingssheet .oh-seg").evaluate((track) => {
+        const line = track.closest(".oh-settingline")!.getBoundingClientRect();
+        return [track, ...track.querySelectorAll("button")].every((part) => {
+          const box = part.getBoundingClientRect();
+          return box.left >= line.left && box.right <= line.right;
         });
-        expect.soft(fit, String(width)).toEqual({ inside: true, usable: true, button: true });
-      }
-      cleanup();
+      });
+      expect.soft(fits, String(width)).toBe(true);
     }
   } finally {
     await browser.close();
   }
 }, 30_000);
+
+it.each(["en", "de"] as const)(
+  "keeps exclusion confirmations on one line beside Undo in %s",
+  async (lang) => {
+    const text = (key: string) =>
+      said(lang, "settingsScreener", "needsAction." + key).replace("{value}", "mail.paperbird.example");
+    const undo = { label: text("undo"), onPress: () => {} };
+    render(
+      <div className="fr-report">
+        <Report undo={undo}>{text("includedReport")}</Report>
+        <Report undo={undo}>{text("excludedReport")}</Report>
+      </div>,
+    );
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      await loadSettings(page, "phone");
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator(".fr-report").evaluate((node) => {
+        node.parentElement!.className = "fr-frame";
+        node.parentElement!.dataset.rail = "dock";
+      });
+      const lines = await page.locator(".oh-report-said").evaluateAll((items) =>
+        items.map((item) => {
+          const range = document.createRange();
+          range.selectNodeContents(item);
+          return new Set(
+            [...range.getClientRects()].filter((rect) => rect.width > 0).map((rect) => Math.round(rect.top)),
+          ).size;
+        }),
+      );
+      expect(lines).toEqual([1, 1]);
+    } finally {
+      await browser.close();
+    }
+  },
+);

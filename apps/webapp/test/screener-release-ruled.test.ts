@@ -282,7 +282,7 @@ describe("releasing a sender a RULE holds in Spam", () => {
 
     expect(rowIds(c), "the released sender is still listed in Spam").not.toContain(REP);
     expect(c.textContent, "a successful release claimed a failure").not.toContain("Not saved");
-    expect(toastText(), "a successful release raised the refusal sentence").not.toContain("could not be saved");
+    expect(toastText(), "a successful release raised the refusal sentence").not.toContain("Try moving the mail again");
     // Claims are contracts: the rule WAS rewritten, so the no-rule sentence would be false here.
     expect(toastText(), "the toast denies the rule rewrite it just made").not.toContain("future mail is unchanged");
 
@@ -306,7 +306,7 @@ describe("releasing a sender a RULE holds in Spam", () => {
     expect(w.posts).toEqual([`move ${QUARANTINED} → ${GATE}`]);
 
     expect(rowIds(c), "the sender is still listed in Spam").not.toContain(REP);
-    expect(toastText()).not.toContain("could not be saved");
+    expect(toastText()).not.toContain("Try moving the mail again");
   }, 30000);
 
   it("a refused rule retarget marks the row and says so — the rule half is watched", async () => {
@@ -319,7 +319,7 @@ describe("releasing a sender a RULE holds in Spam", () => {
     expect(w.patches, "no retarget was even attempted").toEqual([`rule ${SPAM_RULE} → INBOX`]);
     expect(rowIds(c), "the refused release dropped the row anyway").toContain(REP);
     expect(c.textContent, "the returned row carries no refusal note").toContain("Not saved");
-    expect(toastText(), "no toast reported the refusal").toContain("could not be saved");
+    expect(toastText(), "no toast reported the refusal").toContain("Try moving the mail again");
   }, 30000);
 });
 
@@ -357,7 +357,7 @@ describe("the release's Undo offer and its moves", () => {
     await selectRow(c, REP);
     releaseScreenerRow(c, "ohbox");
     await tick(200);
-    expect(toastText(), "no toast reported the refusal").toContain("could not be saved");
+    expect(toastText(), "no toast reported the refusal").toContain("Try moving the mail again");
     expect(toastText(), "an Undo was offered over a release that did not happen").not.toContain("Undo");
     await tick(9000);
     expect(w.patches).toEqual([`rule ${SPAM_RULE} → INBOX`]);
@@ -395,7 +395,7 @@ describe("releasing a sender a RULE holds in Screened out", () => {
     expect(w.msgs.get("earlier-news")?.folder).toBe("ohmail/News");
     expect(rowIds(c)).not.toContain("s-rep");
     expect(c.textContent).not.toContain("Not saved");
-    expect(toastText()).not.toContain("could not be saved");
+    expect(toastText()).not.toContain("Try moving the mail again");
     // Claims are contracts: the rule WAS rewritten, so the no-rule sentence would be false here.
     expect(toastText(), "the toast denies the rule rewrite it just made").not.toContain("future mail is unchanged");
   }, 30000);
