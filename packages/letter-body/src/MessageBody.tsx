@@ -2344,8 +2344,36 @@ export function isDesignedLayout(root: Element, styleText: string | readonly str
     if (style && declaresResponsiveCanvas(style)) return true;
   }
   // A wide grid needs the sender's columns even when the message also has a text part.
-  // A short label/value table or a single signature cell can still use native prose.
-  return root.querySelector("table table, tr > :is(th,td):nth-child(4)") !== null;
+  if (root.querySelector("table table, tr > :is(th,td):nth-child(4)")) return true;
+  for (const table of root.querySelectorAll("table")) {
+    if (tableKind(table) === "layout") return true;
+  }
+  return false;
+}
+
+/** A stack of lines is a common notification template. A lone plain cell often wraps a reply. */
+function tableKind(table: Element): "layout" | "wrapper" | "data" {
+  const role = table.getAttribute("role")?.trim().toLowerCase();
+  if (role === "presentation" || role === "none") return "layout";
+  if (
+    role === "table" ||
+    role === "grid" ||
+    table.hasAttribute("data-ohmail-datatable") ||
+    table.querySelector("th, caption") ||
+    Number.parseInt(table.getAttribute("border") ?? "0", 10) > 0
+  )
+    return "data";
+  if (table.matches("[width][align], [width][bgcolor]")) return "layout";
+  if (table.querySelector("tr > td ~ td")) {
+    return table.querySelector("td div, td p, td img") ? "layout" : "data";
+  }
+  if (
+    table.querySelectorAll("tr").length > 1 ||
+    table.matches("[style], [bgcolor]") ||
+    table.querySelector("td[style], td[bgcolor], td[align]")
+  )
+    return "layout";
+  return "wrapper";
 }
 
 /** A plain white wrapper still takes the reader's dark theme. Keep a table's own palette intact. */
@@ -2889,7 +2917,9 @@ function tableOf(el: Element, depth: number, b: RichBudget, out: BodyNode[], nes
       out.push(...blocksOf(child, depth, b, nest + 1));
     }
   }
-  if (rows.length > 0 && spend(b)) out.push({ kind: "table", rows });
+  if (rows.length === 1 && tableKind(el) === "wrapper") {
+    out.push(...rows[0]!.cells[0]!.children);
+  } else if (rows.length > 0 && spend(b)) out.push({ kind: "table", rows });
 }
 
 /**

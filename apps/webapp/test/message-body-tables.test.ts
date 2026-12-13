@@ -184,3 +184,37 @@ describe("the native table keeps its values whole and scrolls instead", () => {
     expect(decl(ruleOf(MSG_CSS, ".msg-table-wrap"), "max-width")).toBe("100%");
   });
 });
+
+describe("layout tables in letters with a text alternative", () => {
+  it("reads an unstyled quote wrapper as prose without boxing it in a grid", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const out = sanitizeMailHtml(
+      '<p>Hello</p><table width="100%" border="0"><tr><td><p>Earlier reply</p></td></tr></table>',
+    );
+    expect(out.prose).toBe(true);
+    expect(out.rich).toEqual(sanitizeMailHtml("<p>Hello</p><p>Earlier reply</p>").rich);
+  });
+
+  it("keeps the sender's layout when the table explicitly has no semantic role", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const out = sanitizeMailHtml('<table role="none"><tr><td>News</td><td>Read more</td></tr></table>');
+    expect(out.prose).toBe(false);
+  });
+
+  it("keeps the two columns of a footer in the sender's layout", async () => {
+    const { sanitizeMailHtml } = await mod();
+    expect(sanitizeMailHtml(TWO_COL_LAYOUT).prose).toBe(false);
+  });
+
+  it("keeps a value grid even when the table has a width and background", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const out = sanitizeMailHtml(PLAIN_GRID.replace("<table>", '<table width="100%" bgcolor="white">'));
+    expect(out.rich?.map((node) => node.kind)).toEqual(["table"]);
+  });
+
+  it("keeps a bordered list of values as a table even in one column", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const out = sanitizeMailHtml('<table border="1"><tr><td>Tea</td></tr><tr><td>Coffee</td></tr></table>');
+    expect(out.rich?.map((node) => node.kind)).toEqual(["table"]);
+  });
+});

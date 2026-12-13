@@ -280,3 +280,86 @@ it.each(Object.entries(grids))("keeps the authored grid and fits every word insi
     }
   }
 });
+
+const layouts = {
+  microsoft: `<table dir="ltr">
+    <tr><td style="font-family:Arial;font-size:16px;color:#666;padding-bottom:6px">Microsoft account</td></tr>
+    <tr><td style="font-family:Arial;font-size:36px;color:#146abb;padding-bottom:24px">Verify your email address</td></tr>
+    <tr><td style="font-family:Arial;font-size:15px;color:#242424;padding-bottom:16px">Use the sample below to confirm your account.</td></tr>
+    <tr><td style="font-family:Arial;font-size:18px;color:#242424;padding-bottom:16px">Verification code: <b>EXAMPLE</b></td></tr>
+    <tr><td style="font-family:Arial;font-size:15px;color:#242424;padding-bottom:16px"><a href="https://example.invalid/help">Get help signing in</a></td></tr>
+    <tr><td style="font-family:Arial;font-size:15px;color:#242424;padding-bottom:8px">Thanks,<br>The account team</td></tr>
+    </table><footer><a href="https://example.invalid/privacy">Privacy</a><br>Example postal line</footer>`,
+  google: `<table cellspacing="0"><tr><td align="center" style="font-size:24px">Security alert</td></tr>
+    <tr><td style="padding:16px">A new browser signed in to your Google account.</td></tr>
+    <tr><td align="center"><a href="https://example.invalid/review">Review activity</a></td></tr></table>`,
+  apple: `<table role="presentation"><tr><td style="padding:16px">
+    <h2>Apple Account updated</h2><p>Your trusted devices have changed.</p></td></tr></table>`,
+  github: `<table><tr><td><strong>Garden project</strong></td></tr>
+    <tr><td>A new pull request is ready for review.</td></tr>
+    <tr><td><a href="https://example.invalid/change">View on GitHub</a></td></tr></table>`,
+  receipt: `<table role="presentation" width="100%" cellpadding="12">
+    <tr><td colspan="2" style="font-size:24px">Receipt from Paper Shop</td></tr>
+    <tr><td>Sketchbook</td><td align="right">CHF 16</td></tr>
+    <tr><td>Total paid</td><td align="right"><strong>CHF 16</strong></td></tr></table>`,
+  bank: `<table border="0"><tr><td style="font-weight:bold">Deposit received</td></tr>
+    <tr><td style="padding-top:12px">Your balance is up to date.</td></tr></table>`,
+  newsletter: `<table role="presentation"><tr><td><table role="presentation">
+    <tr><td style="font-size:26px">Field notes</td></tr>
+    <tr><td>This week we explore the coast.</td></tr></table></td></tr></table>`,
+  attributes: `<table align="center" width="100%" bgcolor="#eef5fa" cellpadding="14">
+    <tr><td>Winter market</td><td align="right">Free entry</td></tr></table>`,
+};
+
+const dataGrids = {
+  invoice: `<table border="1"><tr><td>Materials</td><td>24.00</td></tr><tr><td>Tax</td><td>1.50</td></tr></table>`,
+  headers: `<table><tr><th>Destination</th></tr><tr><td>Lucerne</td></tr></table>`,
+  timetable: `<table><tr><td>Monday</td><td>09:30</td><td>Studio</td></tr>
+    <tr><td>Friday</td><td>14:30</td><td>Hall</td></tr></table>`,
+  pairs: `<table><tr><td>Colour</td><td>Green</td></tr><tr><td>Size</td><td>Small</td></tr></table>`,
+};
+
+it.each(Object.entries(layouts))(
+  "keeps the sender's layout without a reader grid in %s mail",
+  async (name, html) => {
+    for (const width of [1440, 390]) {
+      for (const scheme of ["light", "dark"]) {
+        await read(html, scheme, width);
+        const id = `${name}-${width}-${scheme}`;
+        const g = await page.evaluate(geometry);
+        expect(g.framed, id).toBe(true);
+        expect(g.right, id).toBeLessThanOrEqual(g.column + 1);
+        const frame = page.frameLocator("iframe");
+        const cells = frame.locator("td");
+        const borders = await cells.evaluateAll((items) =>
+          items.map((cell) => getComputedStyle(cell).borderTopWidth),
+        );
+        expect(new Set(borders), id).toEqual(new Set(["0px"]));
+        if (name === "microsoft") {
+          const heading = await cells.nth(1).evaluate((cell) => {
+            const style = getComputedStyle(cell);
+            return [style.fontSize, style.color, style.paddingBottom];
+          });
+          expect(heading, id).toEqual(["36px", "rgb(20, 106, 187)", "24px"]);
+          expect(await frame.locator("b").evaluate((el) => getComputedStyle(el).fontWeight), id).toBe("700");
+          expect(await frame.locator("footer").innerText(), id).toContain("Privacy");
+        }
+      }
+    }
+  },
+);
+
+it.each(Object.entries(dataGrids))("keeps the reader grid for %s data", async (name, html) => {
+  for (const width of [1440, 390]) {
+    await read(html, "light", width);
+    const grid = page.locator(".msg-table");
+    expect(await grid.count(), name).toBe(1);
+    expect(
+      await grid
+        .locator("td")
+        .first()
+        .evaluate((cell) => getComputedStyle(cell).borderTopWidth),
+    ).toBe("1px");
+    expect((await page.evaluate(geometry)).split, name).toEqual([]);
+  }
+});
