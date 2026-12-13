@@ -26,15 +26,11 @@ function stateOf(c: ApproveCeremony, request: string, entry: ApprovalEntry, say:
   const retryIn = c.retryAt !== null ? c.retryIn : null;
   if (c.loading || c.settled.kind !== "owner") return { at: "checking", retryIn };
   if (!c.asked) return { at: "gone", said: c.error, phone: entry.phone === true };
-  if (c.browserCode) return { at: "code", code: c.browserCode, remaining: c.remaining, busy: c.busy };
   const minutes = Math.floor(Math.max(0, Date.now() - Date.parse(c.asked.requestedAt)) / 60_000);
   return {
     at: "ask",
     asked: {
-      label: c.asked.codeRequired ? null : c.asked.label || null,
-      codeRequired: c.asked.codeRequired === true,
-      browserCodeAvailable: c.asked.network === "different" && c.asked.browserCodeAvailable === true,
-      networkUnknown: c.asked.network === "unknown",
+      label: c.asked.label || null,
       platform: c.asked.platform || null,
       minutes,
       network: c.asked.ipClass || null,

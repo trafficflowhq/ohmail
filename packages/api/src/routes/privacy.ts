@@ -118,7 +118,7 @@ export const privacyRoutes: Route[] = [
        is what makes `mid` an authorisation rather than a parameter. The carried envelope
        answers a busy session or ownership read 503 `db_busy`, as the byte routes' does;
        the shape refusals run before the session. */
-    options: { raw: true, queryBody: true, middleware: [withErrorEnvelope, withImageInputShape] },
+    options: { raw: true, middleware: [withErrorEnvelope, withImageInputShape] },
     handler: async (req, deps) => {
       /* The handler still builds its own refusals — the same shape the attachment byte
          routes use, and for the same reason. Without it a refusal (a 404 for a

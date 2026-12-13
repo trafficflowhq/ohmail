@@ -219,10 +219,6 @@ const EN = {
      address label is for a FRESH door only, and says what the address is for. */
   cloudApproveHint: (machine: string) =>
     `Your browser opens ohmail.app. Confirm this ${machine} there — nothing to type here.`,
-  cloudBrowserCode: "Enter the six-digit code shown in your browser",
-  cloudBrowserRetry: "Check the code in your browser and try again.",
-  cloudBrowserVerify: "Verify code",
-  cloudApproveCode: "Enter this code in your browser only",
   cloudApproveWaiting: "Waiting for your browser…",
   cloudApproveBusy: "The ohmail server is busy. Still waiting.",
   cloudApproveUnreachable: "Retrying the connection…",

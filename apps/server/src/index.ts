@@ -147,7 +147,7 @@ async function main(): Promise<void> {
   if (door.door === "external") {
     logger.info("external_door_configured", { configVar: "OHMAIL_TLS_TERMINATOR", effective, proxyPeerFrom: PROXY_PEER_HEADER });
   }
-  const { webClientIpSecret: clientIpSecret, previousWebClientIpSecret: previousClientIpSecret, clientIpHeader } = settings.network;
+  const { webClientIpSecret: clientIpSecret, clientIpHeader } = settings.network;
   const eventStreamShutdown = new AbortController();
   const server = makeHttpServer(program.dispatch, {
     localLiveness: true,
@@ -157,7 +157,6 @@ async function main(): Promise<void> {
     eventStreamShutdown: eventStreamShutdown.signal,
     trustedProxies,
     ...(clientIpSecret ? { clientIpSecret } : {}),
-    ...(previousClientIpSecret ? { previousClientIpSecret } : {}),
     ...(clientIpHeader ? { clientIpHeader } : {}),
     ...(door.door === "external" ? { proxyPeerHeader: PROXY_PEER_HEADER } : {}),
     onForwardingNote: (n) => {

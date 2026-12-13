@@ -40,7 +40,6 @@ const shape = (body: string): RegExp => new RegExp(`^${body}$`);
 
 export const COUNTER_KEY_FAMILIES: readonly CounterKeyFamily[] = [
   { prefix: "pw:", class: "stays", shape: shape(`pw:${H}:${H}`), counts: "the sign-in lock, per address and client" },
-  { prefix: "pwc:", class: "stays", shape: shape(`pwc:${H}`), counts: "failed sign-ins per client" },
   { prefix: "pwa:", class: "stays", shape: shape(`pwa:${H}`), counts: "the per-address ceiling over every client" },
   { prefix: "known:", class: "stays", shape: shape(`known:${H}:${H}`), counts: "a client that completed a sign-in to the address" },
   { prefix: "email:", class: "stays", shape: shape(`email:${H}`), counts: "the first lock's hashed form: no writer, named by the erasure, pruned by age" },
@@ -56,7 +55,6 @@ export const COUNTER_KEY_FAMILIES: readonly CounterKeyFamily[] = [
   { prefix: "verify:ip:", class: "stays", shape: shape(`verify:ip:${H}`), counts: "verification mails per client" },
   { prefix: "desktop_claim:ip:", class: "stays", shape: shape(`desktop_claim:ip:${H}`), counts: "desktop approval claims per client" },
   { prefix: "desktop_approval:ip:", class: "stays", shape: shape(`desktop_approval:ip:${H}`), counts: "desktop approval requests per client" },
-  { prefix: "staff:totp:", class: "stays", shape: shape(`staff:totp:${H}`), counts: "factor checks per staff member" },
   { prefix: "staff:email:", class: "stays", shape: shape(`staff:email:${H}`), counts: "the staff door, per address" },
   { prefix: "staff:ip:", class: "stays", shape: shape(`staff:ip:${H}`), counts: "the staff door, per client" },
   { prefix: "imap:refused:all:", class: "stays", shape: shape("imap:refused:all:[0-9]+"), counts: "refused mail connections, one bucket a minute for the whole service" },

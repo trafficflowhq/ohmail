@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { refusalBeforeRouter, json } from "@ohmail/server/program";
-import { presentsSecret } from "@trafficflow/api";
 import { hostState } from "./config.js";
 import { programFor } from "./deps.js";
 import { normalizeRequest } from "./normalize.js";
@@ -59,7 +58,7 @@ export function handleApiRequest(req: Request): Promise<Response> {
 
 function answer(req: Request): Promise<Response> {
   const state = hostState();
-  return state.ok ? programFor(state.cfg).dispatch(req) : unconfigured(req, state.error, state.version, state.healthDetailSecret);
+  return state.ok ? programFor(state.cfg).dispatch(req) : unconfigured(req, state.error, state.version);
 }
 
 /**
@@ -67,7 +66,7 @@ function answer(req: Request): Promise<Response> {
  * program would (`normalize.ts`), so a malformed path is still a 400 and `/api/health` is still
  * `/health`; then {@link misconfigured}.
  */
-async function unconfigured(req: Request, error: string, version: string, secret: string | null): Promise<Response> {
+async function unconfigured(req: Request, error: string, version: string): Promise<Response> {
   const requestId = randomUUID();
   let pathname: string;
   try {
@@ -78,21 +77,21 @@ async function unconfigured(req: Request, error: string, version: string, secret
     console.error(JSON.stringify({ level: "error", event: "unhandled", requestId, method: req.method }));
     return json(500, { error: { code: "internal", message: "internal error" } }, requestId);
   }
-  return misconfigured(pathname, error, version, requestId, !!secret && secret.length >= 24 && presentsSecret(req, secret));
+  return misconfigured(pathname, error, version, requestId);
 }
 
 /**
  * A host whose configuration did not load answers 503 everywhere — but `/health` answers
- * 503 with the reason for authenticated monitors, because an operator staring at a broken deployment needs to know
+ * 503 *with the reason*, because an operator staring at a broken deployment needs to know
  * WHICH variable is wrong, and the messages this carries name variables, never values.
  *
  * It takes the ALREADY-CANONICAL pathname. Re-normalizing here was a real contract break:
  * `normalizePathname` strips exactly ONE `/api` by design, so applying it twice turned
  * `/api/api/health` — which must 404 — into `/health` and handed it the diagnostic detail.
  */
-function misconfigured(pathname: string, error: string, version: string, requestId: string, detailed: boolean): Response {
+function misconfigured(pathname: string, error: string, version: string, requestId: string): Response {
   if (pathname === "/health") {
-    return json(503, detailed ? { ok: false, version, error: "config_invalid", detail: error } : { ok: false }, requestId);
+    return json(503, { ok: false, version, error: "config_invalid", detail: error }, requestId);
   }
   return json(503, { error: { code: "service_misconfigured", message: "service is misconfigured" } }, requestId);
 }

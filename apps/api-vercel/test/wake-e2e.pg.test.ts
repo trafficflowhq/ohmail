@@ -57,7 +57,6 @@ const writer = brandDialect(drizzle(writerSql), "pg");
 const eventsHeldMs: number[] = [];
 
 const ENV_KEYS = [
-  "TF_WEB_CLIENT_IP_SECRET",
   "DATABASE_URL_POOLED", "DATABASE_URL_SESSION", "TF_SSE", KEY_RING_V1, "TF_SSE_LIFETIME_MS", "OHMAIL_RELEASE",
 ] as const;
 const saved: Record<string, string | undefined> = {};
@@ -285,7 +284,6 @@ describe.skipIf(!PG_UP)("the wake channel, end to end against real Postgres", ()
   beforeAll(async () => {
     for (const k of ENV_KEYS) saved[k] = process.env[k];
     // The production configuration: streaming on and a session-mode URL for the LISTEN.
-    process.env.TF_WEB_CLIENT_IP_SECRET = crypto.randomUUID();
     process.env.DATABASE_URL_POOLED = PG_TEST_URL;
     process.env.DATABASE_URL_SESSION = PG_TEST_URL;
     process.env.TF_SSE = "1";

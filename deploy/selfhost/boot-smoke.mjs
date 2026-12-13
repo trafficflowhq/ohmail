@@ -139,9 +139,9 @@ function jarOf(res) {
   }
   return {
     cookie: Object.entries(values).map(([k, v]) => `${k}=${v}`).join("; "),
-    csrf: values["__Host-tf_csrf"] ?? "",
-    owner: values["__Host-tf_owner"],
-    family: values["__Host-tf_family"],
+    csrf: values["tf_csrf"] ?? "",
+    owner: values["tf_owner"],
+    family: values["tf_family"],
   };
 }
 
@@ -356,7 +356,7 @@ async function main() {
   // [7] The cookie contract, attribute by attribute, from the real Set-Cookie lines.
   step("session cookie attributes: HttpOnly, SameSite=Strict, Secure, and NO Domain=");
   const byName = new Map(setCookies.map((line) => [line.split("=")[0], line]));
-  for (const name of ["__Host-tf_owner", "__Host-tf_family", "__Host-tf_session", "tf_refresh", "__Host-tf_csrf", "__Host-tf_resume"]) {
+  for (const name of ["tf_session", "tf_refresh", "tf_csrf", "tf_resume"]) {
     assert(byName.has(name), `${name} must be minted on sign-in`, [...byName.keys()]);
   }
   for (const [name, line] of byName) {
@@ -365,13 +365,13 @@ async function main() {
     // except Safari accepts it (the same-box caveat the Caddyfile documents).
     assert(/;\s*Secure/i.test(line), `${name} must be Secure`, redacted);
     assert(!/Domain=/i.test(line), `${name} must be HOST-ONLY — a Domain= attribute is the widening this topology forbids`, redacted);
-    if (name === "__Host-tf_resume") assert(/SameSite=Lax/i.test(line), `${name} must be SameSite=Lax`, redacted);
+    if (name === "tf_resume") assert(/SameSite=Lax/i.test(line), `${name} must be SameSite=Lax`, redacted);
     else assert(/SameSite=Strict/i.test(line), `${name} must be SameSite=Strict`, redacted);
-    if (name === "__Host-tf_session" || name === "tf_refresh" || name === "__Host-tf_resume") {
+    if (name === "tf_session" || name === "tf_refresh" || name === "tf_resume") {
       assert(/HttpOnly/i.test(line), `${name} must be HttpOnly`, redacted);
     }
-    if (name === "__Host-tf_csrf") {
-      assert(!/HttpOnly/i.test(line), "__Host-tf_csrf must NOT be HttpOnly — the double-submit needs the client to read it", redacted);
+    if (name === "tf_csrf") {
+      assert(!/HttpOnly/i.test(line), "tf_csrf must NOT be HttpOnly — the double-submit needs the client to read it", redacted);
     }
     // BROWSER SEMANTICS the hand-held jar cannot feel, asserted from the attributes instead:
     // this script resends every value regardless of Path or lifetime, so a cookie scoped off
@@ -642,12 +642,6 @@ async function main() {
   // pass is the only one that sees a stopped organizer, so TF_ALERT_SECRET arms the routes AND a
   // pass inside the api every minute. The secret is read where compose read it — the shell first,
   // then the env file — and never written here. Unarmed, the documented answer is 404.
-  const live = await fetch(`${BASE}/health`, { redirect: "error" });
-  await expectStatus(live, 200, "GET /health");
-  const liveness = await live.json();
-  assert(liveness.ok === true && Object.keys(liveness).length === 1, "anonymous health must report only liveness");
-  const healthSecret = (process.env.TF_HEALTH_SECRET || envValues.TF_HEALTH_SECRET || "")
-    .trim().replace(/^(["'])(.*)\1$/, "$2");
   const alertSecret = (process.env.TF_ALERT_SECRET || envValues.TF_ALERT_SECRET || "")
     .trim().replace(/^(["'])(.*)\1$/, "$2");
   if (alertSecret.length >= 24) {
@@ -669,17 +663,13 @@ async function main() {
     assert(apiDriver !== null,
       "the api's alert pass has not run in the last 90s — read: docker compose logs api (alert_clock_armed, alert_pass_failed)",
       alertRead);
-    if (healthSecret.length >= 24) {
-      const healthRes = await fetch(`${BASE}/health`, {
-        redirect: "error", headers: { Authorization: `Bearer ${healthSecret}` },
-      });
+    const healthRes = await fetch(`${BASE}/health`);
     await expectStatus(healthRes, 200, "GET /health");
     const health = await healthRes.json();
     assert(!("alertsFault" in health), "an armed pager must leave /health without alertsFault", health.alertsFault);
     assert(Array.isArray(health.alertSinks), "/health must publish the api's alert arms as alertSinks", health);
     ok(`the api driver last ran at ${apiDriver.ranAt}; /health arms ${JSON.stringify(health.alertSinks.map((a) => a.name))}, ` +
        `${health.alertPasses} pass(es) on this api`);
-    }
   } else {
     step("the pager is unarmed (no TF_ALERT_SECRET of 24+ characters): the alert endpoint answers 404");
     const res = await fetch(`${BASE}/internal/alerts`);
@@ -690,7 +680,7 @@ async function main() {
   // The browser first revokes the family, then clears the pending jar under its cookie lock.
   step("sign out at the refresh path's door: revoke the family, expire its cookies, refuse the old refresh");
   assert(jar.owner && jar.family, "the signed-in browser jar names its account and family");
-  const pending = { ...jar, cookie: jar.cookie.replace(/(^|; )__Host-tf_owner=[^;]*/, "$1__Host-tf_owner=signed_out_pending") };
+  const pending = { ...jar, cookie: jar.cookie.replace(/(^|; )tf_owner=[^;]*/, "$1tf_owner=signed_out_pending") };
   const family = { "x-ohmail-expected-family": jar.family };
   const signedOut = await post("/auth/refresh/logout", {}, pending, { ...family, "x-ohmail-expected-account": jar.owner });
   await expectStatus(signedOut, 204, "revoking the signed-in browser's family");
@@ -701,8 +691,8 @@ async function main() {
   await expectStatus(cleaned, 204, "clearing the revoked browser's pending jar");
   const cleared = cleaned.headers.getSetCookie();
   const clearedNames = cleared.map((line) => line.split("=")[0]).sort();
-  assert(clearedNames.join(",") === "__Host-tf_csrf,__Host-tf_family,__Host-tf_owner,__Host-tf_resume,__Host-tf_session,tf_csrf,tf_family,tf_owner,tf_refresh,tf_resume,tf_session",
-    "the sign-out must expire the current and retired session cookies by name", clearedNames);
+  assert(clearedNames.join(",") === "tf_csrf,tf_family,tf_owner,tf_refresh,tf_resume,tf_session",
+    "the sign-out must expire the six session cookies by name", clearedNames);
   for (const line of cleared) {
     const redacted = line.replace(/^([^=]+)=[^;]*/, "$1=<redacted>");
     assert(/Max-Age=0(;|$)/.test(line), "every cleared cookie must carry Max-Age=0", redacted);

@@ -182,16 +182,8 @@ describe("STA-F6 — a bare 401 gets the form's own sentence, not the wire strin
     expect(container.textContent).not.toContain("too many failed attempts");
   });
 
-  it("uses the translated wait instruction for the client limit", async () => {
-    answers["/api/auth/login"] = coded(429, "rate_limited", "service diagnostic");
-    const container = await mountLogin();
-    await submitPassword(container);
-    expect(container.querySelector('[role="alert"]')!.textContent).toBe(messages.login.tooManyAttempts);
-    expect(container.textContent).not.toContain("service diagnostic");
-  });
-
   it("a refusal RICHER than a bare 401 keeps the server's own sentence — the taxonomy is not re-derived", async () => {
-    answers["/api/auth/login"] = coded(429, "other_limit", "Too many attempts. Try again in 12 minutes.");
+    answers["/api/auth/login"] = coded(429, "rate_limited", "Too many attempts. Try again in 12 minutes.");
     const container = await mountLogin();
     await submitPassword(container);
     expect(container.querySelector('[role="alert"]')!.textContent)

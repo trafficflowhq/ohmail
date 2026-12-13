@@ -317,13 +317,10 @@ export function createWriteThroughProxy(cfg: WriteThroughProxyConfig): WriteThro
       if (suggestion && (pendingConsentReads !== 0 || pendingConsentBodies !== 0 || pendingSuggestionWrites !== 0 ||
         !suggestionGrant || req.headers.get(SUGGESTION_GRANT_HEADER) !== suggestionGrant.value ||
         (automaticPurchase && suggestionGrant.stamp === null))) return suggestionConsentUnavailable();
-      const privateRead = method === "GET" && url.search &&
-        ["/search", "/screener/junk/search", "/trash/window/search", "/img"].some((route) => route === canonical);
-      if (privateRead) headers.set("content-type", "application/json");
-      res = await cfg.auth.authedFetch(privateRead ? url.pathname : path, {
-        method: privateRead ? "POST" : method,
+      res = await cfg.auth.authedFetch(path, {
+        method,
         headers,
-        ...(privateRead ? { body: JSON.stringify({ query: url.search.slice(1) }) } : body && body.byteLength > 0 ? { body } : {}),
+        ...(body && body.byteLength > 0 ? { body } : {}),
         /* A WRITE THE WINDOW MADE IS THE WINDOW'S. Its own signal keeps it out of what the session's
            stop ends: a sign-out pressed while it is out lets it finish on this deadline, and the
            account receives it once. A read stays the session's, and a sign-out ends it. */

@@ -4,13 +4,14 @@ import { lockHealthLine, type LockReading } from "@trafficflow/db/cloud";
 import type { HealthConfig } from "../src/deps.js";
 import { makeDeps, req } from "./helpers.js";
 
-/** The managed database must attest a locked role before this host is ready. */
+/**
+ * `/health` publishes the lock's line where the host injects a reader: the verdict, the counts (the
+ * account's views among them) and the census, and when the lock is off, since when, by whom and why. Beside the staff faults and on
+ * their terms: it never changes the status, and a reading that throws publishes nothing. No host
+ * injects it yet; the reader is armed with the runtime logins.
+ */
 const app = createApp(apiRoutes);
-const detailSecret = crypto.randomUUID();
-const H = (r: Request, d: ApiDeps): Promise<Response> => {
-  r.headers.set("authorization", `Bearer ${detailSecret}`);
-  return app.handle(r, { ...d, session: null, health: { version: "v", ...d.health, detailSecret } });
-};
+const H = (r: Request, d: ApiDeps): Promise<Response> => app.handle(r, { ...d, session: null });
 
 const reading = (over: Partial<LockReading> = {}): LockReading => ({
   verdict: "locked", why: [], listed: 101, on: 101, forced: 101, marker: null,
@@ -21,14 +22,6 @@ const reading = (over: Partial<LockReading> = {}): LockReading => ({
 const reader = (r: LockReading): NonNullable<HealthConfig["lock"]> => async () => lockHealthLine(r, null);
 
 describe("GET /health — the lock", () => {
-  it("returns only readiness without the health credential", async () => {
-    const { deps } = await makeDeps();
-    const health = { version: "v", detailSecret, lock: reader(reading()) };
-    const res = await app.handle(req("GET", "/health"), { ...deps, health });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
-  });
-
   it("publishes the injected line on the healthy answer", async () => {
     const { deps } = await makeDeps();
     const res = await H(req("GET", "/health"), { ...deps, health: { version: "v", lock: reader(reading()) } });
@@ -45,11 +38,11 @@ describe("GET /health — the lock", () => {
     ]);
   });
 
-  it("a broken lock is published and refuses readiness", async () => {
+  it("a broken lock is published and the status is untouched", async () => {
     const { deps } = await makeDeps();
     const broken = reading({ verdict: "broken", why: ["connected as ohmail_migrator, not ohmail_api"], census: 3, views: 2, role: { name: "ohmail_migrator", bypass: true, owns: 9, member: 0, policies: "differ" } });
     const res = await H(req("GET", "/health"), { ...deps, health: { version: "v", lock: reader(broken) } });
-    expect(res.status).toBe(503);
+    expect(res.status).toBe(200);
     expect((await res.json()).lock).toEqual({ verdict: "broken", role: "ohmail_migrator", listed: 101, forced: 101, census: "drift", policies: "differ", views: 2, reads: "unasked" });
   });
 
@@ -66,10 +59,10 @@ describe("GET /health — the lock", () => {
     expect("lock" in body).toBe(false);
   });
 
-  it("an unreadable lock refuses readiness without publishing details", async () => {
+  it("a reading that throws publishes nothing, and the status is untouched", async () => {
     const { deps } = await makeDeps();
     const res = await H(req("GET", "/health"), { ...deps, health: { version: "v", lock: async () => { throw new Error("catalog unreadable"); } } });
-    expect(res.status).toBe(503);
+    expect(res.status).toBe(200);
     expect("lock" in (await res.json())).toBe(false);
   });
 });

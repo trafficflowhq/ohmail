@@ -627,8 +627,6 @@ export interface LockHealthLine {
 }
 
 export interface HealthConfig {
-  /** Detailed monitoring is restricted to the service operator. */
-  detailSecret?: string | null;
   /** Build identity — the deployment's commit sha where the platform provides one. */
   version: string;
   /**
@@ -710,8 +708,8 @@ export interface HealthConfig {
   /**
    * THE LOCK'S LINE: the database's verdict on the account lock (row security on every locked
    * table and the listed policies), as the host reads it (`readLock` and `lockHealthLine` of the
-   * hosted database package). An injected reader must attest a locked database
-   * for the service to report readiness.
+   * hosted database package). Published as `lock` beside the staff faults; it never changes the
+   * status, and a reading that throws publishes nothing. Absent on a host that injects none.
    */
   lock?: (() => Promise<LockHealthLine | null>) | null;
   /**

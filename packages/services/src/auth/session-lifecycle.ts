@@ -727,9 +727,9 @@ export class SessionLifecycle {
    * arguing a full session only comes from completed 2FA "(or the PKCE code that one produced)" —
    * and the parenthesis broke it: the PKCE exchange asserts no factor. No safe default, so no
    * default; every call site says which ceremony it is: a factor asserted HERE — `ctx.now()`; an
-   * inherited authorization (PKCE or a self-hosted desktop handoff) — the minting or confirming
+   * INHERITED authorization (PKCE, the desktop link, the desktop approval) — the minting or confirming
    * session's real `last_twofa_at`, carried on the row, so a chain of claims cannot renew step-up.
-   * Managed desktop handoffs start with NULL and require a new factor.
+   * NULL fails step-up closed.
    * Nothing rotates the stamp forward — a session ages out of step-up on its factor's schedule.
    */
   protected async establish(

@@ -154,7 +154,6 @@ export type SecurityNoticeData = {
   locale?: MailLocale;
 } & (
   | { kind: "sign_in_slowed" | "factor_refused"; devicesUrl: string; supportEmail: string }
-  | { kind: "staff_factor_reset" }
   | { kind: "password_changed"; resetUrl: string }
 );
 
@@ -214,18 +213,6 @@ const SECURITY_COPY: Record<MailLocale, {
 function securityNotice(d: SecurityNoticeData): MailDoc {
   const lang = loc(d.locale);
   const c = SECURITY_COPY[lang];
-  if (d.kind === "staff_factor_reset") {
-    const de = lang === "de";
-    const subject = de ? "Dein zweiter Faktor für den Teamzugang wurde zurückgesetzt" : "Your staff sign-in factor was reset";
-    return {
-      lang, subject, title: `${subject}.`,
-      blocks: [p(de
-        ? "Alle Sitzungen für den Teamzugang wurden beendet. Falls du das nicht angefordert hast, melde dich sofort bei der Administration."
-        : "All your staff sessions have ended. If you did not request this, contact your administrator immediately."),
-      { facts: [[c.time, d.at]] }, strong(NEVER[lang])],
-      footer: [line(COMPANY[lang])],
-    };
-  }
   if (d.kind === "password_changed") {
     const de = lang === "de";
     const subject = de ? "Dein ohmail-Passwort wurde geändert" : "Your ohmail password was changed";

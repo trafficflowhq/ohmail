@@ -39,7 +39,7 @@ export interface Horizon {
   readonly guards: ReadonlyArray<{ readonly table: string; readonly what: string }>;
   /** `unbound`: it decides by the row's own columns. `bound`: per account, after a roster read. */
   readonly runs: "unbound" | "bound";
-  /** The prune policy applies only when unbound. Account jobs have their own account policy. */
+  /** The worker is admitted only while no account is bound (the staff sessions). */
   readonly onlyUnbound: boolean;
 }
 
@@ -65,9 +65,9 @@ const COOKIE_WINDOW = ms("COOKIE_WINDOW_UNDER_MS", 100 * DAY_MS);
 const NOTICE_KEEP = { name: "ERASED_NOTICE_KEEP_YEARS", value: ERASED_NOTICE_KEEP_YEARS, unit: "years" } as const;
 const THROTTLE = ms("AUTH_THROTTLE_RETENTION_MS", AUTH_THROTTLE_RETENTION_MS);
 
-const h = (table: string, constants: HorizonConstant[], using: string, opts: Partial<Pick<Horizon, "lock" | "guards" | "runs">> = {}): Horizon => ({
+const h = (table: string, constants: HorizonConstant[], using: string, opts: Partial<Pick<Horizon, "lock" | "guards" | "runs" | "onlyUnbound">> = {}): Horizon => ({
   table, constants, using, lock: opts.lock ?? false, guards: opts.guards ?? [], runs: opts.runs ?? "unbound",
-  onlyUnbound: true,
+  onlyUnbound: opts.onlyUnbound ?? false,
 });
 
 export const HORIZONS: readonly Horizon[] = [
@@ -111,7 +111,7 @@ export const HORIZONS: readonly Horizon[] = [
   h("account_counters", [THROTTLE],
     `${ago("window_started_at", THROTTLE)} AND (locked_until IS NULL OR locked_until <= pg_catalog.now())`, { lock: true }),
   // The one staff table the worker touches, and only while no account is bound.
-  h("staff_sessions", [SIGN_IN], ago("expires_at", SIGN_IN), { lock: true }),
+  h("staff_sessions", [SIGN_IN], ago("expires_at", SIGN_IN), { lock: true, onlyUnbound: true }),
 ];
 
 /** The horizon of `table`, or undefined. */

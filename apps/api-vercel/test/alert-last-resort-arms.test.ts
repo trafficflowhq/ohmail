@@ -11,7 +11,6 @@ import { alertSinksFor, buildDeps, lastResortSinksFor, resetServices } from "../
  */
 const SECRET = "s".repeat(32);
 const cfgWith = (extra: Record<string, string>): HostConfig => loadHostConfig({
-  TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
   DATABASE_URL_POOLED: "postgres://ohmail_runtime:p@localhost:5432/x",
   [KEY_RING_V1]: "ab".repeat(32),
   TF_ALERT_SECRET: SECRET,

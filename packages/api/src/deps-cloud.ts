@@ -154,10 +154,6 @@ export interface AdminConfig {
    * account's metadata — the host loader refuses anything shorter than 24 characters.
    */
   secret: string;
-  /** Independent operator credential, unavailable on the console. */
-  recoverySecret?: string;
-  notifyRecovery?: (to: string, at: Date) => Promise<void>;
-  clientIpSecret?: string;
   /** `production` / `preview` — echoed as `OverviewSnapshot.environment`. */
   environment?: string;
   /**

@@ -49,11 +49,11 @@ const pkce = (): { verifier: string; challenge: string } => {
 /** A fresh client address per call: the fixed clock never rolls the limiter's window. */
 const freshIp = (): string => `198.18.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
 
-const post = (db: Db, path: string, body: unknown, bearer?: string, server = app, now?: () => Date, ip = freshIp()): Promise<Response> =>
+const post = (db: Db, path: string, body: unknown, bearer?: string, server = app, now?: () => Date): Promise<Response> =>
   server.handle(new Request(`http://localhost${path}`, {
     method: "POST",
     headers: {
-      "content-type": "application/json", "x-forwarded-for": ip,
+      "content-type": "application/json", "x-forwarded-for": freshIp(),
       ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
     },
     body: JSON.stringify(body),
@@ -110,17 +110,16 @@ describe.skipIf(!PG_UP)("the desktop approval against real Postgres", () => {
       refreshExpiresAt: new Date(FIXED_NOW.getTime() + 7_200_000), lastTwofaAt: FIXED_NOW,
     });
     const { verifier, challenge } = pkce();
-    const ip = freshIp();
-    const asked = await post(fixture, "/auth/desktop-approval", { challenge, kind, label }, undefined, server, undefined, ip);
+    const asked = await post(fixture, "/auth/desktop-approval", { challenge, kind, label }, undefined, server);
     expect(asked.status, await asked.clone().text()).toBe(200);
     const { approvalId } = (await asked.json()) as { approvalId: string };
     made.approvalIds.push(approvalId);
-    return { userId: user!.id, accountId: acct!.id, id: approvalId, verifier, token, ip };
+    return { userId: user!.id, accountId: acct!.id, id: approvalId, verifier, token };
   }
 
   async function confirmed(spec = desktop) {
     const request = await requested(spec);
-    const ok = await post(fixture, `/auth/desktop-approval/${request.id}/confirm`, {}, request.token, spec.server, undefined, request.ip);
+    const ok = await post(fixture, `/auth/desktop-approval/${request.id}/confirm`, {}, request.token, spec.server);
     expect(ok.status, await ok.clone().text()).toBe(200);
     return request;
   }
@@ -141,23 +140,6 @@ describe.skipIf(!PG_UP)("the desktop approval against real Postgres", () => {
     expect(await fixture.select().from(sessions).where(eq(sessions.userId, userId))).toHaveLength(2);
     const devs = await fixture.select().from(devices).where(eq(devices.userId, userId));
     expect(devs.map((d) => [d.kind, d.label])).toEqual([[spec.kind, spec.label]]);
-  }, 60_000);
-
-  it("shows one browser code and spends it once under concurrent requests", async () => {
-    const { id, verifier, token, userId } = await requested(phone);
-    const remote = ["2001", "db8", "", "1"].join(":");
-    const responses = await Promise.all(dbs.slice(0, FANOUT).map(db =>
-      post(db, `/auth/desktop-approval/${id}/confirm`, { requestBrowserCode: true }, token, phone.server, undefined, remote)));
-    expect(responses.every(r => r.status === 200)).toBe(true);
-    const issued = (await Promise.all(responses.map(async r => (await r.json()).browserCode))).filter(Boolean);
-    expect(issued.length).toBe(1);
-    const claims = await Promise.all(dbs.slice(0, FANOUT).map(db =>
-      post(db, "/auth/desktop-approval/claim", {
-        approvalId: id, verifier, kind: phone.kind, browserCode: issued[0],
-      }, undefined, phone.server)));
-    expect(claims.filter(r => r.status === 200).length).toBe(1);
-    expect(claims.filter(r => r.status === 410).length).toBe(FANOUT - 1);
-    expect((await fixture.select().from(sessions).where(eq(sessions.userId, userId))).length).toBe(2);
   }, 60_000);
 
   async function tickWhileBlocked(

@@ -64,7 +64,7 @@ const pending = (note?: string): Uint8Array =>
 beforeEach(() => {
   vi.useFakeTimers();
   asked = [];
-  approval = () => encode(200, JSON.stringify({ approvalId: ID, expiresIn: 300, deviceCode: '012345' }));
+  approval = () => encode(200, JSON.stringify({ approvalId: ID, expiresIn: 300 }));
   polls = [pending()];
   verdict = null;
   stops = 0;
@@ -151,27 +151,6 @@ const pollsMade = (): number =>
   asked.filter((a) => a.command === "engine_request" && a.payload?.url === "/cloud/signin").length;
 
 describe("the browser path is one confirm, not a code", () => {
-  it("takes the browser code on the computer when the networks differ", async () => {
-    const prompt = encode(202, JSON.stringify({ status: "pending", browserCodeRequired: true, retryAfterMs: 2000 }));
-    polls = [prompt, encode(200, JSON.stringify({ status: "signed_in" }))];
-    const { el, entered } = await mount("signIn");
-    await click(buttonSaying(el, "Sign in with browser"));
-    await click(buttonSaying(el, "Open ohmail.app"));
-    await elapse(2000);
-    expect(el.querySelector("#cloud-browser-code")).not.toBeNull();
-    const submit = buttonSaying(el, "Verify code");
-    expect(submit.disabled).toBe(true);
-    await type(el, "cloud-browser-code", "6".repeat(6));
-    await click(submit);
-    await elapse(2000);
-    const claims = asked.filter(a => a.payload?.url === "/cloud/signin").map(a => {
-      const body = new TextDecoder().decode(Uint8Array.from(a.payload!.body as number[]));
-      return JSON.parse(body).browserCode;
-    });
-    expect(claims[0] === undefined && claims[1] === "6".repeat(6)).toBe(true);
-    expect(entered).toHaveLength(1);
-  });
-
   it("on a door already chosen: no address, the page opened by its request id, signed in on approval", async () => {
     polls = [pending(), pending(), encode(200, JSON.stringify({ status: "signed_in" }))];
     const { el, entered } = await mount("signIn");
@@ -184,7 +163,6 @@ describe("the browser path is one confirm, not a code", () => {
     const opened = asked.filter((a) => a.command === "open_link");
     expect(opened.map((a) => a.payload)).toEqual([{ key: "approve", request: ID }]);
     expect(el.textContent).toContain("Waiting for your browser…");
-    expect(el.textContent).toContain("012345");
 
     await elapse(2000);
     await elapse(2000);

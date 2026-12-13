@@ -71,7 +71,6 @@ export interface AdapterOptions {
   trustedProxies?: TrustedProxies;
   /** Authenticate the managed web edge's client address on requests through a trusted peer. */
   clientIpSecret?: string;
-  previousClientIpSecret?: string;
   /** A client address supplied by a trusted proxy. An authenticated web address takes precedence. */
   clientIpHeader?: "x-real-ip";
   /**
@@ -201,12 +200,12 @@ function forwardFor(headers: Headers, peer: string, trust: ForwardingTrust): str
 }
 
 /** Verify a fresh proof before canonicalizing its address for throttling. */
-export function verifiedClientIp(proof: string | null | undefined, secret: string | undefined, now = Date.now(), futureSkewSeconds = 5): string {
+function verifiedWebIp(proof: string | null | undefined, secret: string | undefined): string {
   if (!proof || !secret) return "";
   const match = /^(([0-9a-fA-F:.]{1,45});([0-9]{1,12}));([0-9a-f]{64})$/.exec(proof);
   if (!match) return "";
-  const age = Math.floor(now / 1000) - Number(match[3]);
-  if (age < -futureSkewSeconds || age > 60) return "";
+  const age = Math.floor(Date.now() / 1000) - Number(match[3]);
+  if (age < -5 || age > 60) return "";
   const expected = createHmac("sha256", secret).update(match[1]!).digest();
   return timingSafeEqual(expected, Buffer.from(match[4]!, "hex")) ? canonicalIp(match[2]!) : "";
 }
@@ -217,7 +216,7 @@ const WEB_CLIENT_IP = "x-ohmail-client-ip";
  * Build the fetch Request for one inbound message. Exported for the adapter's own tests. `signal`:
  * the client's leave ({@link serve} aborts it when the socket closes before the answer is written).
  */
-type WebRequestOptions = Pick<AdapterOptions, "bodyMaxBytes" | "proxyPeerHeader" | "clientIpSecret" | "previousClientIpSecret" | "clientIpHeader"> & {
+type WebRequestOptions = Pick<AdapterOptions, "bodyMaxBytes" | "proxyPeerHeader" | "clientIpSecret" | "clientIpHeader"> & {
   onTooLarge: () => void; trust?: ForwardingTrust; signal?: AbortSignal;
 };
 
@@ -278,13 +277,8 @@ function requestFromNode(req: IncomingMessage, opts: WebRequestOptions): { reque
     if (opts.trust?.peerTrusted) proxyPeer = canonicalIp(headers.get(opts.proxyPeerHeader) ?? "");
     headers.delete(opts.proxyPeerHeader);
   }
-  const now = Date.now();
-  const skew = opts.clientIpHeader ? 60 : 5;
-  const webIp = opts.trust?.peerTrusted && opts.clientIpSecret
-    ? verifiedClientIp(webProof, opts.clientIpSecret, now, skew)
-      || verifiedClientIp(webProof, opts.previousClientIpSecret, now, skew)
-    : "";
-  const clientIp = webIp || (webProof === undefined && directAddress && !directAddress.includes("%") && isIP(directAddress)
+  const webIp = opts.trust?.peerTrusted ? verifiedWebIp(webProof, opts.clientIpSecret) : "";
+  const clientIp = webIp || (directAddress && !directAddress.includes("%") && isIP(directAddress)
     ? canonicalIp(directAddress)
     : "");
   const socketIp = canonicalIp(req.socket?.remoteAddress ?? "");
@@ -295,9 +289,6 @@ function requestFromNode(req: IncomingMessage, opts: WebRequestOptions): { reque
   }
   if (clientIp !== "") {
     headers.set("x-forwarded-for", clientIp);
-  } else if (opts.trust?.peerTrusted && opts.clientIpHeader !== undefined) {
-    headers.delete("x-forwarded-for");
-    opts.trust.onNote?.({ kind: "no_client_address", peer: socketIp });
   } else if (opts.trust) {
     const client = forwardFor(headers, socketIp, opts.trust);
     if (proxyPeer !== "" && client === proxyPeer) opts.trust.onNote?.({ kind: "proxy_peer_is_client", peer: client });
@@ -509,7 +500,6 @@ async function serve(
     ...(trust ? { trust } : {}),
     ...(opts.proxyPeerHeader !== undefined ? { proxyPeerHeader: opts.proxyPeerHeader } : {}),
     ...(opts.clientIpSecret !== undefined ? { clientIpSecret: opts.clientIpSecret } : {}),
-    ...(opts.previousClientIpSecret !== undefined ? { previousClientIpSecret: opts.previousClientIpSecret } : {}),
     ...(opts.clientIpHeader !== undefined ? { clientIpHeader: opts.clientIpHeader } : {}),
     signal: left.signal,
     bodyMaxBytes: opts.bodyMaxBytes,
@@ -524,14 +514,6 @@ async function serve(
     },
   });
 
-  // Platform probes may arrive without client metadata. Keep the normal handler's health verdict.
-  if (opts.clientIpHeader && trust?.peerTrusted && !webReq.headers.has("x-forwarded-for")
-      && !((webReq.method === "GET" || webReq.method === "HEAD")
-        && ["/health", "/live"].includes(new URL(webReq.url).pathname))) {
-    res.writeHead(503, REFUSED_HEADERS);
-    res.end(JSON.stringify({ error: { code: "client_unavailable", message: "Cannot verify this network." } }));
-    return;
-  }
   const response = await handle(webReq, socketClientIp);
   if (tooLarge) {
     await response.body?.cancel().catch(() => { /* released */ });

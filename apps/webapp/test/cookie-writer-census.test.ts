@@ -111,10 +111,6 @@ const CLEARING_WRITERS = ["clearSessionCookies", "erasureReply"] as const;
  * new file fails here and a human maps it, rather than the route scan quietly missing it.
  */
 const WRITER_MODULES = [
-  // Exactly one clear-only call in withSession, on the ambiguous-credential 401 for
-  // a protected request with no usable credential. Deliberately outside cookieWritingPaths
-  // and CLEARS_ONLY, this route-independent clear only expires an already unusable jar.
-  "packages/api/src/middleware.ts",
   "packages/api/src/cookies.ts",
   "packages/api/src/routes/account.ts",
   "packages/api/src/routes/session-lifecycle.ts",
@@ -419,39 +415,6 @@ describe("the scan's own blind spots, pinned rather than implied", () => {
    * `{@link sessionCookies}` in a docblock is not a mention at all and nothing has to discount
    * it — which is what removes the class of error where the discounting takes something real.
    */
-  it("middleware clears only an ambiguous jar on a protected request returning unauthorized", () => {
-    const file = read(`${REPO}packages/api/src/middleware.ts`);
-    expect(writerOffences(file)).toEqual([]);
-    const source = parse(file);
-    const calls: ts.CallExpression[] = [];
-    eachNode(source, (node) => {
-      if (!ts.isCallExpression(node)) return;
-      const name = calleeName(node.expression);
-      if (name && (WRITER_NAMES as readonly string[]).includes(name)) calls.push(node);
-    });
-    expect(calls).toHaveLength(1);
-    const call = calls[0]!;
-    expect(call.getText(source)).toBe("clearSessionCookies()");
-    const response = call.parent;
-    if (!ts.isCallExpression(response)) throw new Error("expected response");
-    expect(response.expression.getText(source)).toBe("json");
-    expect(response.arguments[1]?.getText(source)).toBe("401");
-    expect(response.arguments[2]).toBe(call);
-    const returned = response.parent;
-    const block = returned.parent;
-    const branch = block.parent;
-    if (!ts.isReturnStatement(returned) || !ts.isBlock(block) || !ts.isIfStatement(branch)) throw new Error("expected guarded return");
-    expect(branch.thenStatement).toBe(block);
-    expect(branch.expression.getText(source)).toBe('token === "ambiguous" && !route.options?.public');
-    const handler = branch.parent.parent;
-    const factory = handler.parent;
-    const declaration = factory.parent;
-    if (!ts.isArrowFunction(handler) || !ts.isArrowFunction(factory) || !ts.isVariableDeclaration(declaration)) {
-      throw new Error("expected middleware handler");
-    }
-    expect(declaration.name.getText(source)).toBe("withSession");
-  });
-
   it("no writer is referenced anywhere except by calling it", () => {
     const files = [...readRouteFiles(ROUTES_DIR), read(`${REPO}packages/api/src/cookies.ts`)];
     const offences = files.flatMap(writerOffences);
@@ -490,8 +453,6 @@ describe("the scan's own blind spots, pinned rather than implied", () => {
     };
 
     for (const file of WRITER_MODULES.map((m) => read(`${REPO}${m}`))) {
-      // The middleware clear is pinned above. It is independent of all route wrappers.
-      if (file.path === `${REPO}packages/api/src/middleware.ts`) continue;
       const sf = parse(file);
       const stack: Array<string | null> = [];
       const walk = (n: ts.Node): void => {

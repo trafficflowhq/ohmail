@@ -14,7 +14,6 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import Constants from "expo-constants";
 import { PostureProvider, WindowControlsInsets } from "../src/ui/posture";
-import { BrowserCodeSheet } from "../src/ui/BrowserCodeSheet";
 import { AppLockGate } from "../src/ui/AppLock";
 import { recoverWidgetLaunch } from "../src/calendar/calendar-native";
 import { ThemeProvider, useTheme } from "../src/theme";
@@ -75,7 +74,6 @@ function Routes() {
   const t = useTheme();
   return (
     <>
-      <BrowserCodeSheet />
       <StatusBar style={t.scheme === "dark" ? "light" : "dark"} />
       {/* THE NET UNDER EVERY ROUTE: a render throw ends here as a sentence with Retry, never as a process abort. */}
       <SurfaceBoundary surface="shell">

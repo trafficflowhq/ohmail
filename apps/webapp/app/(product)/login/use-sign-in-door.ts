@@ -56,10 +56,10 @@ const BAD_FACTOR = {
 } as const;
 
 function loginRefusal(err: unknown, tried: FactorTried): SignInRefusal {
-  // The throttle's refusals, each its own sentence: a client that renders them as "wrong
+  // The throttle's two refusals, each its own sentence: a client that renders them as "wrong
   // password" hides the one thing to do next, which is to wait.
   if (err instanceof ApiError && err.code === "sign_in_slowed") return { word: "slowed" };
-  if (err instanceof ApiError && (err.code === "account_locked" || err.code === "rate_limited")) return { word: "locked" };
+  if (err instanceof ApiError && err.code === "account_locked") return { word: "locked" };
   if (err instanceof ApiError && err.status === 401) {
     return { word: BAD_FACTOR[tried] };
   }

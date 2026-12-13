@@ -1941,7 +1941,6 @@ export async function signInToCloudWithCode(
 export interface ApprovalBegun {
   approvalId: string | null;
   expiresIn: number;
-  deviceCode?: string;
   status: EngineStatus | null;
   problem: string | null;
   notOffered?: boolean;
@@ -1961,7 +1960,7 @@ export interface ApprovalBegun {
  * door it wrote (`relaunchAdoptedDoor`) — or ended, with the refusal's code for its sentence.
  */
 export type ApprovalStep =
-  | { kind: "pending"; retryAfterMs: number; browserCodeRequired?: boolean; note: "busy" | "unreachable" | null }
+  | { kind: "pending"; retryAfterMs: number; note: "busy" | "unreachable" | null }
   | { kind: "signed-in"; result: DoorResult }
   | { kind: "adopted"; address: string }
   | { kind: "ended"; result: DoorResult; code: string | null };
@@ -2043,15 +2042,13 @@ async function beginApproval(address: string, configured: boolean, pending: bool
         ...(code === APPROVAL_NOT_OFFERED ? { notOffered: true } : {}),
       };
     }
-    const body = (await res.json()) as { approvalId?: unknown; expiresIn?: unknown; deviceCode?: unknown };
+    const body = (await res.json()) as { approvalId?: unknown; expiresIn?: unknown };
     const approvalId = typeof body.approvalId === "string" ? body.approvalId : "";
     const expiresIn = typeof body.expiresIn === "number" ? body.expiresIn : 0;
     if (!approvalId || expiresIn <= 0) {
       return { approvalId: null, expiresIn: 0, status: settled, problem: "The mail engine did not start a browser sign-in." };
     }
-    const { deviceCode } = body;
-    return { approvalId, expiresIn, status: settled, problem: null,
-      ...(typeof deviceCode === "string" && /^\d{6}$/.test(deviceCode) ? { deviceCode } : {}) };
+    return { approvalId, expiresIn, status: settled, problem: null };
   } catch (err) {
     return { approvalId: null, expiresIn: 0, status: settled, problem: sentence(err) };
   }
@@ -2062,21 +2059,20 @@ async function beginApproval(address: string, configured: boolean, pending: bool
  * signed-in answer is the code path's result; anything else ends the request with its sentence
  * (and the account-switch flag the code path sets for the same refusal).
  */
-export async function pollBrowserApproval(browserCode?: string): Promise<ApprovalStep> {
+export async function pollBrowserApproval(): Promise<ApprovalStep> {
   let res: Response;
   try {
     res = await bridgeFetch("/cloud/signin", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ approval: true, browserCode }),
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ approval: true }),
     });
   } catch (err) {
     return { kind: "ended", result: { status: null, problem: sentence(err) }, code: null };
   }
   if (res.status === 202) {
-    const body = (await res.json().catch(() => ({}))) as { retryAfterMs?: unknown; note?: unknown; browserCodeRequired?: unknown };
+    const body = (await res.json().catch(() => ({}))) as { retryAfterMs?: unknown; note?: unknown };
     const wait = typeof body.retryAfterMs === "number" ? body.retryAfterMs : 2_000;
     const note = body.note === "busy" || body.note === "unreachable" ? body.note : null;
-    return { kind: "pending", retryAfterMs: Math.min(8_000, Math.max(500, wait)), note,
-      ...(body.browserCodeRequired === true ? { browserCodeRequired: true } : {}) };
+    return { kind: "pending", retryAfterMs: Math.min(8_000, Math.max(500, wait)), note };
   }
   if (!res.ok) {
     const { problem, code } = await refused(res);

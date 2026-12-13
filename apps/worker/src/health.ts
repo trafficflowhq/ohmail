@@ -183,8 +183,18 @@ export interface HealthSnapshot {
   error?: string;
 }
 
-/** The public listener reports only the readiness flag it adds to this projection. */
-export const PUBLIC_HEALTH_KEYS = [] as const satisfies readonly (keyof HealthSnapshot)[];
+/**
+ * THE KEYS ANYBODY MAY READ — the verdict, the build and KEK identity, and the pager and schedule
+ * arms. An ALLOW-list, so a count added to the snapshot later is private by default: population
+ * counts and the degraded clocks told a stranger how many accounts and mailboxes the service runs
+ * and when sync degrades. The whole snapshot answers a request bearing
+ * `WorkerConfig.healthDetailSecret`; the admin console reads the counts from `worker_heartbeats`.
+ */
+export const PUBLIC_HEALTH_KEYS = [
+  "version", "buildError", "leader", "standby", "takingOver", "healthy", "unhealthyReason",
+  "waitingForLockSeconds", "waitingForDatabaseSeconds", "waitingForDatabaseCode", "kekFingerprint", "kekActiveVersion", "kekVersionCount", "kek", "shard", "topologyGuarded",
+  "alertSinks", "pager", "apiCron", "parkedReader", "dbTls", "error",
+] as const satisfies readonly (keyof HealthSnapshot)[];
 
 export type PublicHealth = Pick<HealthSnapshot, (typeof PUBLIC_HEALTH_KEYS)[number]>;
 

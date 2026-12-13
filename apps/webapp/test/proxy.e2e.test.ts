@@ -711,20 +711,6 @@ describe.skipIf(!ENABLED)("the /api rewrite, over a real socket", () => {
     }
   });
 
-  it("keeps sign-in returns private with or without a session", async () => {
-    sessionUpstream(200, FULL);
-    for (const [init, status] of [
-      [{}, 404], // No website in this build.
-      [withSession, 200],
-    ] as const) {
-      const response = await fetch(app("/?oauth=pending"), { ...init, redirect: "manual" });
-      expect(response.status).toBe(status);
-      expect(response.headers.get("referrer-policy")).toBe("no-referrer");
-      expect(response.headers.get("cache-control")).toContain("no-store");
-      await response.text();
-    }
-  });
-
   it("EVERY response carries the security headers this origin used to ship none of (finding 4)", async () => {
     for (const path of ["/", "/privacy", "/login", "/join", "/og.png"]) {
       const res = await fetch(app(path), { redirect: "manual" });

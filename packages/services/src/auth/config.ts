@@ -108,7 +108,6 @@ export const DEFAULT_AUTH_CONFIG: Omit<AuthConfig, "rpID" | "rpName" | "origin">
   failureWindowMs: 15 * MIN,
   // 20 per window is 1 920 guesses a day at one address for an attacker rotating clients.
   maxAddressFailures: 20,
-  maxClientFailures: 30,
   maxFactorFailuresPerDay: 20,
   factorDayMs: 24 * 60 * MIN,
   maxRegistrationsPerWindow: 20,

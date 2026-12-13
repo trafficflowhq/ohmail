@@ -43,8 +43,7 @@ import { scryptHasher, totpNow, newTotpSecret, makeTestAuthDeps, throttleKeysFor
 const PG_UP = await realPgAvailable();
 
 const SECRET = "admin-console-internal-secret-fixture-token";
-const recoverySecret = crypto.randomUUID();
-const ADMIN: AdminConfig = { recoverySecret, secret: SECRET, environment: "test" };
+const ADMIN: AdminConfig = { secret: SECRET, environment: "test" };
 const PASSWORD = "staff-console-sign-in-password";
 const app = createApp(apiRoutes);
 
@@ -86,7 +85,6 @@ function post(path: string, body: unknown, ip: string): Request {
     method: "POST",
     headers: {
       authorization: `Bearer ${SECRET}`,
-      ...(path.endsWith("/reset") ? { "x-ohmail-staff-recovery": recoverySecret } : {}),
       "content-type": "application/json",
       "x-forwarded-for": ip,
     },
@@ -223,11 +221,9 @@ describe.skipIf(!PG_UP)("admin staff sign-in against real Postgres", () => {
     const code = totpNow(secret, now);
     const body = { email, password: PASSWORD, code };
 
-    const left = freshIp();
-    const right = freshIp();
     const [a, b] = await raceOnStaffRow(email, [
-      () => app.handle(post("/admin/staff/session", body, left), { ...depsOn(dbA, now), session: null, idempotency: null }),
-      () => app.handle(post("/admin/staff/session", body, right), { ...depsOn(dbB, now), session: null, idempotency: null }),
+      () => app.handle(post("/admin/staff/session", body, freshIp()), { ...depsOn(dbA, now), session: null, idempotency: null }),
+      () => app.handle(post("/admin/staff/session", body, freshIp()), { ...depsOn(dbB, now), session: null, idempotency: null }),
     ]);
 
     const statuses = [a!.status, b!.status].sort();
@@ -240,13 +236,6 @@ describe.skipIf(!PG_UP)("admin staff sign-in against real Postgres", () => {
     // …and the refusal is the ordinary one. A replay must not be distinguishable from a wrong
     // code, or the response tells an attacker their timing was nearly right.
     expect(await loser.json()).toEqual({ ok: false, status: "invalid" });
-
-    // Both supplied the right factor. Only one consumed it.
-    const keys = throttleKeysFor(depsOn(dbA, now).keyProvider);
-    for (const client of [left, right]) {
-      const [slot] = await dbA.select().from(authThrottle).where(eq(authThrottle.key, `staff:ip:${keys.client(client)}`));
-      expect(slot?.failures ?? 0).toBe(0);
-    }
 
     // The consumed step advanced exactly once.
     const [row] = await dbA.select().from(staffUsers).where(eq(staffUsers.email, email));
@@ -417,23 +406,18 @@ describe.skipIf(!PG_UP)("the staff throttle against real Postgres", () => {
     const depsA = { ...depsOn(db, now), session: null, idempotency: null };
     const depsB = { ...depsOn(dbB, now), session: null, idempotency: null };
 
-    const ip = freshIp();
     await Promise.all([
-      app.handle(post("/admin/staff/session", { email, password: "w" }, ip), depsA),
-      app.handle(post("/admin/staff/session", { email, password: "w" }, ip), depsB),
-      app.handle(post("/admin/staff/session", { email, password: "w" }, ip), depsA),
-      app.handle(post("/admin/staff/session", { email, password: "w" }, ip), depsB),
-      app.handle(post("/admin/staff/session", { email, password: "w" }, ip), depsA),
+      app.handle(post("/admin/staff/session", { email, password: "w" }, freshIp()), depsA),
+      app.handle(post("/admin/staff/session", { email, password: "w" }, freshIp()), depsB),
+      app.handle(post("/admin/staff/session", { email, password: "w" }, freshIp()), depsA),
+      app.handle(post("/admin/staff/session", { email, password: "w" }, freshIp()), depsB),
+      app.handle(post("/admin/staff/session", { email, password: "w" }, freshIp()), depsA),
     ]);
 
     const [row] = await db.select().from(authThrottle).where(eq(authThrottle.key, `staff:email:${throttleKeysFor(makeTestAuthDeps({}).keyProvider).address(email)}`));
     expect(row, "the email key must exist").toBeDefined();
     expect(row!.failures, "no increment may be lost").toBe(5);
-    expect(row!.lockedUntil).toBeNull();
-    const keys = throttleKeysFor(makeTestAuthDeps({}).keyProvider);
-    const [pair] = await db.select().from(authThrottle).where(eq(authThrottle.key, `staff:pw:${keys.address(email)}:${keys.client(ip)}`));
-    expect(pair!.failures).toBe(5);
-    expect(pair!.lockedUntil, "five failures lock this pair").not.toBeNull();
+    expect(row!.lockedUntil, "five failures is the lock threshold").not.toBeNull();
   }, 30_000);
 
   /**
@@ -456,10 +440,9 @@ describe.skipIf(!PG_UP)("the staff throttle against real Postgres", () => {
     const depsA = { ...depsOn(db, now), session: null, idempotency: null };
     const depsB = { ...depsOn(dbB, now), session: null, idempotency: null };
 
-    const ip = freshIp();
     const results = await Promise.all(
       Array.from({ length: 40 }, (_unused, i) => app.handle(
-        post("/admin/staff/session", { email, password: `guess-${i}-password` }, ip),
+        post("/admin/staff/session", { email, password: `guess-${i}-password` }, freshIp()),
         i % 2 === 0 ? depsA : depsB,
       )),
     );

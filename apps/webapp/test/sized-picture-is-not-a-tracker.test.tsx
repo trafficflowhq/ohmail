@@ -96,7 +96,7 @@ function proxiedOnOpen(el: HTMLDivElement): string[] {
   return [...frameDoc(el).querySelectorAll("img")]
     .map((img) => img.getAttribute(DEFERRED_SRC_ATTR) ?? img.getAttribute("src") ?? "")
     .filter((s) => /^https?:\/\//i.test(s))
-    .map((s) => new URLSearchParams(new URL(s).hash.slice(1)).get("u") ?? s);
+    .map((s) => new URL(s).searchParams.get("u") ?? s);
 }
 
 const thePicture = (el: HTMLDivElement): Element | null => frameDoc(el).querySelector('img[alt="a picture"]');
