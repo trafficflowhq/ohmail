@@ -22,7 +22,8 @@ import { type EnabledMailbox, authRetryDeadline, loadMailboxCreds, makeSyncWrite
 import { OrganizerProfileSync } from "@ohmail/organizer/profile";
 import { type OrganizerWriteAuthority, cycleWriteAuthority, writeDoorOf, LeaseUnavailableError, leaseBlockReason, organizerFoldersUnavailable } from "@ohmail/organizer/lease";
 import { deriveRequestKey } from "@trafficflow/core/adapters/organizer-lease";
-import { type MailboxRuntime, JUNK_SWEEP_PER_CYCLE } from "../index.js";
+import type { MailboxRuntime } from "../index.js";
+import { JUNK_SWEEP_PER_CYCLE } from "./limits.js";
 import { imapCloseOf } from "./quarantine.js";
 import type { WorkerScope } from "./scope.js";
 

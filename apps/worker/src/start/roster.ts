@@ -6,7 +6,7 @@ import {
   authRetryDeadline, loadRosterMailboxes, resumeParkedMailbox, markMailboxReleased, type EnabledMailbox, loadAttachHosts, accountsOf,
   deleteParkedPushRows, markMailboxSyncBlocked, clearMailboxSyncBlock,
 } from "../mailboxes.js";
-import { sample } from "../index.js";
+import { sample } from "./sample.js";
 import type { WorkerScope } from "./scope.js";
 
 const MANAGED_MAILBOX_CAPACITY_TARGET = 60;
