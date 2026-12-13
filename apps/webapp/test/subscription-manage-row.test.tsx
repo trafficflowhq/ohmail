@@ -1,5 +1,4 @@
 /** @vitest-environment jsdom */
-import { setFormatWords } from "@ohmail/app-logic/text";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -65,7 +64,8 @@ afterEach(async () => {
   await act(async () => { root.unmount(); });
   host.remove();
   vi.unstubAllGlobals();
-  setFormatWords(null);
+  const { setActiveFormatZone } = await import("../app/shell/locale");
+  setActiveFormatZone(null);
 });
 
 async function mount(node: React.ReactNode): Promise<void> {
@@ -76,7 +76,8 @@ async function mount(node: React.ReactNode): Promise<void> {
       locale: "en", messages, children: h(ThemeProvider, { children: node }),
     }));
   });
-  setFormatWords({ locale: () => "en", zone: () => DISPLAY_ZONE, translatorOf: () => null });
+  const { setActiveFormatZone } = await import("../app/shell/locale");
+  setActiveFormatZone(DISPLAY_ZONE);
 }
 
 const text = (): string => host.textContent ?? "";
