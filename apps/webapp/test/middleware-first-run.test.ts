@@ -28,6 +28,14 @@ function expectRedirect(response: Response, path: string) {
 }
 
 describe("the first page on a self-hosted server", () => {
+  it("keeps sign-in returns private on a setup redirect", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(hello(true)));
+    const open = await frontDoor();
+    const response = await open(new NextRequest(`${WEB}/?oauth=pending`));
+    expectRedirect(response, "/setup?oauth=pending");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
   it("opens setup when the server cannot answer before the deadline", async () => {
     let timedOut = false;
     const fetchHello = vi.fn((_url: string, { signal }: RequestInit) => new Promise<Response>((resolve, reject) => {

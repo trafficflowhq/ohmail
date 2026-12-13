@@ -1,8 +1,9 @@
+import { accountSettings } from "@trafficflow/db";
 import { describe, it, expect } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { mailboxFolders, messages } from "@trafficflow/db";
-import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
+import { createApp, apiRoutes, csrfTokenFor, type ApiDeps } from "@trafficflow/api";
 import { createLogger, reindexMessageSearch } from "@trafficflow/core/mail";
 import { makeDeps, seedSession, seedMailbox, seedMessage, seedBody, seedSearchDocuments, req, FIXED_NOW } from "./helpers.js";
 
@@ -17,6 +18,28 @@ const H = (r: Request, d: ApiDeps): Promise<Response> => app.handle(r, { ...d, s
  * unknown q is handled, and results are account-scoped.
  */
 describe("GET /search — hybrid search endpoint", () => {
+  it("applies session, request and paging checks to searches in a body", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW });
+    const body = JSON.stringify({ query: "q=invoice" });
+    await db.insert(accountSettings).values({ accountId: s.accountId, foldersEnabledAt: FIXED_NOW });
+    for (const path of ["/search", "/trash/window/search", "/screener/junk/search"]) {
+      expect((await H(req("POST", path, { body }), deps)).status).toBe(401);
+      const csrf = csrfTokenFor(s.token);
+      const read = await H(req("POST", path, { body,
+        cookie: `__Host-tf_session=${s.token}; __Host-tf_csrf=${csrf}`, headers: { "x-csrf-token": csrf },
+      }), deps);
+      const get = await H(req("GET", path + "?q=invoice", { bearer: s.token }), deps);
+      expect(read.status, path).toBe(200);
+      const original = await get.json();
+      const expected = "ms" in original ? { ...original, ms: expect.any(Number) } : original;
+      expect(await read.json()).toEqual(expected);
+      expect((await H(req("POST", path, { body, cookie: `__Host-tf_session=${s.token}` }), deps)).status).toBe(403);
+    }
+    const invalid = JSON.stringify({ query: "q=invoice&limit=bogus" });
+    expect((await H(req("POST", "/search", { body: invalid, bearer: s.token }), deps)).status).toBe(400);
+  });
+
   it("lists every searchable folder path with exact counts for the session's account", async () => {
     const { db, deps } = await makeDeps();
     const owner = await seedSession(db, { now: FIXED_NOW });
@@ -93,6 +116,13 @@ describe("GET /search — hybrid search endpoint", () => {
 
     await seedSearchDocuments(db, s.accountId);
     const res = await H(req("GET", "/search?q=invoice", { bearer: s.token }), deps);
+    const privateRead = await H(req("POST", "/search", { bearer: s.token, body: JSON.stringify({ query: "q=invoice" }) }), deps);
+    expect(privateRead.status).toBe(200);
+    const { ms, ...result } = await privateRead.json();
+    const { ms: originalMs, ...original } = await res.clone().json();
+    expect(ms).toEqual(expect.any(Number));
+    expect(originalMs).toEqual(expect.any(Number));
+    expect(result).toEqual(original);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.items.map((m: { id: string }) => m.id)).toContain(inv.id);

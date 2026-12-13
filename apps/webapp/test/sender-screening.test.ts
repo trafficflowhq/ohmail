@@ -1,5 +1,8 @@
 /** @vitest-environment jsdom */
 import type { EngineMessage, EngineMutation, Folder, RuleEntity as RuleDTO } from "@ohmail/wire";
+import { createTranslator } from "next-intl";
+import en from "../messages/en.json";
+import de from "../messages/de.json";
 import { describe, expect, it } from "vitest";
 import {
   MemoryMirrorStore,
@@ -527,6 +530,16 @@ describe("the sentence follows what the server actually said", () => {
     retro,
     senders: 1,
     unsubscribes: false,
+  });
+
+  it.each([
+    ["en", en, "Moved 6 from Ada to Ohbox. Future mail too.", "Nothing moved. Mail from Ada still goes to Ohbox."],
+    ["de", de, "6 von Ada nach Ohbox verschoben. Neue folgen.", "Nichts verschoben. Post von Ada bleibt in Ohbox."],
+  ] as const)("counts only the move covered by Undo in %s", (locale, messages, moved, unchanged) => {
+    const t = createTranslator({ locale, messages: messages as never, namespace: "screening" });
+    const say = (count: number) => t(screeningToast(plan("already"), null, count), { sender: "Ada", place: "Ohbox", count });
+    expect(say(6)).toBe(moved);
+    expect(say(0)).toBe(unchanged);
   });
 
   it("a refusal says the rule was not made, and never 'future mail files there too'", () => {

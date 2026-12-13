@@ -100,24 +100,28 @@ export function Sentence({
       ? sender.detection
       : undefined;
   const claim = waiting ? model.unsubClaimOf(sender, scope) : "none";
-  const lead = t.rich("place.goes", {
-    who: participantsOf(sender) ?? whoOf(sender),
-    place,
-    slot: (chunks: unknown) =>
-      choosing ? (
-        <Slot
-          ref={slotAt}
-          kind={words.dest === null ? "none" : "fill"}
-          label={t("rowMoreAria")}
-          expanded={view.shown === "place"}
-          onPress={() => view.show(view.shown === "place" ? null : "place")}
-        >
-          {chunkText(chunks)}
-        </Slot>
-      ) : (
-        <b>{chunkText(chunks)}</b>
-      ),
-  });
+  const who = participantsOf(sender) ?? whoOf(sender);
+  const pending = waiting && view.decided.some((row) => row.sender.id === sender.id);
+  const lead = pending
+    ? t("pendingSender", { who })
+    : t.rich("place.goes", {
+        who,
+        place,
+        slot: (chunks: unknown) =>
+          choosing ? (
+            <Slot
+              ref={slotAt}
+              kind={words.dest === null ? "none" : "fill"}
+              label={t("rowMoreAria")}
+              expanded={view.shown === "place"}
+              onPress={() => view.show(view.shown === "place" ? null : "place")}
+            >
+              {chunkText(chunks)}
+            </Slot>
+          ) : (
+            <b>{chunkText(chunks)}</b>
+          ),
+      });
   const delivery = mailbox ? t("place.deliveredTo", { label: mailbox }) : null;
   return (
     <div>

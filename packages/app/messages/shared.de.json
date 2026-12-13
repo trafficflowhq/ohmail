@@ -19,7 +19,11 @@
       "later": "In „Später“ suchen",
       "parked": "In Geparkt suchen",
       "resurface": "In Wieder auftauchen suchen",
-      "screener": "Im Screener suchen"
+      "screener": "Im Screener suchen",
+      "action": "In Aktion suchen",
+      "tags": "In Tags suchen",
+      "drafts": "In Entwürfen suchen",
+      "history": "In der Historie suchen"
     },
     "none": {
       "ohbox": "Nichts in der Ohbox passt zu „{q}“.",
@@ -28,7 +32,11 @@
       "later": "Nichts in „Später“ passt zu „{q}“.",
       "parked": "Nichts in Geparkt passt zu „{q}“.",
       "resurface": "Nichts in Wieder auftauchen passt zu „{q}“.",
-      "screener": "Nichts im Screener passt zu „{q}“."
+      "screener": "Nichts im Screener passt zu „{q}“.",
+      "action": "Nichts in Aktion passt zu „{q}“.",
+      "tags": "Nichts in Tags passt zu „{q}“.",
+      "drafts": "Nichts in Entwürfen passt zu „{q}“.",
+      "history": "Nichts in der Historie passt zu „{q}“."
     },
     "said": {
       "ohbox": "{count} in der Ohbox",
@@ -37,7 +45,11 @@
       "later": "{count} in „Später“",
       "parked": "{count} in Geparkt",
       "resurface": "{count} in Wieder auftauchen",
-      "screener": "{count} im Screener"
+      "screener": "{count} im Screener",
+      "action": "Wir haben in Aktion {count} Treffer gefunden.",
+      "tags": "Wir haben in Tags {count} Treffer gefunden.",
+      "drafts": "Wir haben in Entwürfen {count} Treffer gefunden.",
+      "history": "Wir haben in der Historie {count} Treffer gefunden."
     },
     "saidWide": {
       "ohbox": "{count} in der Ohbox, {elsewhere} anderswo",
@@ -46,7 +58,11 @@
       "later": "{count} in „Später“, {elsewhere} anderswo",
       "parked": "{count} in Geparkt, {elsewhere} anderswo",
       "resurface": "{count} in Wieder auftauchen, {elsewhere} anderswo",
-      "screener": "{count} im Screener, {elsewhere} anderswo"
+      "screener": "{count} im Screener, {elsewhere} anderswo",
+      "action": "Wir haben in Aktion {count} Treffer und anderswo {elsewhere} weitere gefunden.",
+      "tags": "Wir haben in Tags {count} Treffer und anderswo {elsewhere} weitere gefunden.",
+      "drafts": "Wir haben in Entwürfen {count} Treffer und anderswo {elsewhere} weitere gefunden.",
+      "history": "Wir haben in der Historie {count} Treffer und anderswo {elsewhere} weitere gefunden."
     },
     "clear": "Leeren",
     "all": "„{q}“ in allen Mails suchen",

@@ -100,7 +100,7 @@ export interface HostConfig {
 
 export type HostState =
   | { ok: true; cfg: HostConfig }
-  | { ok: false; error: string; version: string };
+  | { ok: false; error: string; version: string; healthDetailSecret: string | null };
 
 /** Build the host configuration from an environment, or throw naming the variable at fault. */
 export function loadHostConfig(env: NodeJS.ProcessEnv): HostConfig {
@@ -127,6 +127,7 @@ export function loadHostState(env: NodeJS.ProcessEnv): HostState {
     return {
       ok: false, error: err instanceof Error ? err.message : String(err),
       version: buildVersionOf(env, functionDoor(env)),
+      healthDetailSecret: env.TF_HEALTH_SECRET?.trim() || null,
     };
   }
 }

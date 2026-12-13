@@ -16,7 +16,7 @@ import {
   triageSubjectIds,
 } from "@ohmail/client-engine";
 import { readerMoveRefusal } from "../mail-state/mail-state.js";
-import { dayStamp, PLACE_LABEL, resurfaceLabel, tomorrowAt } from "../text/format.js";
+import { PLACE_LABEL, resurfaceLabel, tomorrowAt } from "../text/format.js";
 import type { BulkAction, BulkActionOptions } from "./actions.js";
 import {
   decidesAtGate,
@@ -121,12 +121,7 @@ function releaseSet(cx: VerbContext, ids: string[]): boolean {
         cx.press.toastWithUndo(cx.t("ohbox.toastResurfaceDoneTop"), inverses);
         return;
       }
-      // A booked row never came back: its newest member names the slot, the date its row wears.
-      const newest = rows.reduce<string | null>(
-        (best, r) => (r.date && (!best || r.date > best) ? r.date : best),
-        null,
-      );
-      cx.press.toastWithUndo(cx.t("ohbox.toastResurfaceDone", { when: dayStamp(newest) }), inverses);
+      cx.press.toastWithUndo(cx.t("ohbox.toastResurfaceDone", { count: ids.length }), inverses);
     }
   })();
   return true;

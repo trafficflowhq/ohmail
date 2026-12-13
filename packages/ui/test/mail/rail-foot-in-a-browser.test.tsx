@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launch } from "../../../../test/compare/render.mjs";
 import { ActivityLine } from "../../src/base/Feedback/ActivityLine.js";
-import { RailFoot } from "../../src/mail/index.js";
+import { Rail, RailFoot } from "../../src/mail/index.js";
 import { entryCss, fontsCss } from "../compare/harness.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
@@ -92,3 +92,27 @@ it("leaves a centered, static line a third as wide when reduced motion is reques
     await page.close();
   }
 }, 30_000);
+
+it("keeps the whole keyboard focus ring around Write inside the rail", async () => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  try {
+    const rail = renderToStaticMarkup(<Rail label="Places" write={{ label: "Write" }} groups={[]} />);
+    await page.setContent(
+      `<!doctype html><html data-face="paper" data-scheme="light" data-device="desktop"><head><style>${await entryCss("mail")}</style></head><body><div class="oh-root">${rail}</div></body></html>`,
+    );
+    const write = page.getByRole("button", { name: "Write", exact: true });
+    await write.focus();
+    const ring = await write.evaluate((button) => {
+      const style = getComputedStyle(button);
+      const width = parseFloat(style.outlineWidth);
+      const reach = width + parseFloat(style.outlineOffset);
+      const rect = button.getBoundingClientRect();
+      const rail = button.closest("nav")!.getBoundingClientRect();
+      return { width, clearance: Math.min(rect.top - rail.top, rect.left - rail.left) - reach };
+    });
+    expect(ring.width).toBeGreaterThan(0);
+    expect(ring.clearance).toBeGreaterThanOrEqual(0);
+  } finally {
+    await page.close();
+  }
+});

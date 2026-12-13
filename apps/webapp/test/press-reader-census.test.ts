@@ -27,6 +27,7 @@ const SITES: Record<string, ReadonlyArray<"refusal-only" | "says-done" | "via-pr
   "../../packages/app-logic/src/writing/shell-compose.ts": [
     "refusal-only",     // the adopted reply row is re-saved through the recovery path
     "refusal-only",     // a refused create clears its persisted recovery receipt
+    "refusal-only",     // a closed letter stays local unless the save is confirmed
     "says-done",        // schedule cancel
     "says-done",        // edit a scheduled draft after the cancel settles
     "says-done",        // resolve a held draft, including when reopening it

@@ -3,6 +3,7 @@
  * mirror is owed it says so; with the server's store silent, the device's recent mail stands under that sentence.
  * The month rail at the list's right edge steps through its time (`months.ts` lays it out for the room).
  */
+import { useListFind } from "../place-list/QuickFind.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useHistoryModel, type HistoryModel, type HistoryMonth } from "@ohmail/app-logic/history";
 import { Empty, RefusalLine, Seg } from "@ohmail/ui/base";
@@ -20,6 +21,16 @@ import { MailSelectionFoot } from "../place-list/MailSelectionFoot.js";
 import { useRowContact } from "../place-list/use-row-contact.js";
 import { useRowSelection } from "../place-list/use-row-selection.js";
 
+function useMonthPicker(...args: Parameters<typeof useMonthScroll>) {
+  const { months } = args[1];
+  const go = useMonthScroll(...args);
+  return (id: string, keyboard = false): void => {
+    const month = monthAt(months, id);
+    const destination = months.find((entry) => entry.month === month);
+    if (destination) go(destination, keyboard);
+  };
+}
+
 export function HistoryList({ plan }: PaneProps) {
   const model = useHistoryModel();
   const t = useText("history");
@@ -28,6 +39,7 @@ export function HistoryList({ plan }: PaneProps) {
   const localScroller = useRef<HTMLDivElement>(null);
   const scroller = model.windowed?.scroller ?? localScroller;
   const windowed = model.windowed;
+  const find = useListFind("history", model.count ?? model.list.rows.length, plan.device === "phone");
   const squareRoom = useSquaresRoom(scroller);
   const selection = useRowSelection(model.list.rows);
   const contact = useRowContact();
@@ -41,12 +53,7 @@ export function HistoryList({ plan }: PaneProps) {
     () => railOf(months, shown, { years: byFinger, locale, undated: t("railUndated") }),
     [months, shown, byFinger, locale, t],
   );
-  const go = useMonthScroll(scroller, model, setAt);
-  const pick = (id: string, keyboard = false): void => {
-    const month = monthAt(months, id);
-    const destination = months.find((entry) => entry.month === month);
-    if (destination) go(destination, keyboard);
-  };
+  const pick = useMonthPicker(scroller, model, setAt);
   const years = yearsOf(months);
   const head = (
     <ListHead
@@ -60,14 +67,17 @@ export function HistoryList({ plan }: PaneProps) {
       }
       aside={<ListMenu label={t("list.menu")} mail />}
       below={
-        inHead && years.length > 0 ? (
-          <Seg
-            label={t("year")}
-            options={years.map((year) => ({ value: `y:${year}`, label: year }))}
-            value={`y:${shown?.slice(0, 4) ?? ""}`}
-            onChange={pick}
-          />
-        ) : undefined
+        <>
+          {find.field}
+          {inHead && years.length > 0 ? (
+            <Seg
+              label={t("year")}
+              options={years.map((year) => ({ value: `y:${year}`, label: year }))}
+              value={`y:${shown?.slice(0, 4) ?? ""}`}
+              onChange={pick}
+            />
+          ) : null}
+        </>
       }
     />
   );
@@ -131,7 +141,8 @@ export function HistoryList({ plan }: PaneProps) {
           </SquaresRoomContext.Provider>
         ) : null}
         {model.loading ? <Empty label={t("loading")} /> : null}
-        {model.empty ? <Empty label={t("emptyTitle")} /> : null}
+        {find.tail}
+        {!find.filtering && model.empty ? <Empty label={t("emptyTitle")} /> : null}
       </MonthRail>
       {contact.card}
     </ListColumn>

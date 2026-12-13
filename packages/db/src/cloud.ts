@@ -84,7 +84,7 @@ export {
 } from "./row-security/account-road.js";
 /** The lock's check: its reading of the catalog, the verdict a handle is built on, and the health line. */
 export {
-  lockVerdict, readLock, lockHealthLine, type LockVerdictWord, type LockReading, type LockHealthLine,
+  lockVerdict, readLock, runtimeLock, lockHealthLine, type LockVerdictWord, type LockReading, type LockHealthLine,
 } from "./row-security/check.js";
 export type { LockMarker, LockFacts } from "./row-security/census.js";
 export { HORIZONS, horizonOf, horizonVerbs, intervalOf, type Horizon, type HorizonConstant } from "./horizons.js";

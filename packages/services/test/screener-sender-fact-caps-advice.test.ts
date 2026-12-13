@@ -4,11 +4,12 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { makeTestDb } from "@trafficflow/db/testing";
 import {
-  accountSettings, accounts, folderState, mailboxes, messageBodies, messages, routingDecisions, readScreenerAdvice,
+  accountSettings, accounts, folderState, mailboxFolders, mailboxes, messageBodies, messageInstances, messages, routingDecisions, readScreenerAdvice,
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS,
 } from "@trafficflow/db";
 import type { ClassifierResult } from "@trafficflow/core";
 import { ScreenerService } from "../src/screener-service.js";
+import { materializeScreenerSuggestion } from "../src/dto/screener-suggestion.js";
 import type { ServiceContext } from "../src/context.js";
 
 /**
@@ -113,8 +114,41 @@ describe("a pressed purchase stores the fact that capped its suggestion", () => 
     const svc = new ScreenerService({ classifier: { classify: async () => RECEIPTS, screen: async () => RECEIPTS } });
     const stored = async (messageId: string) =>
       (await db.select().from(routingDecisions).where(eq(routingDecisions.messageId, messageId)))[0];
-    return { db, accountId, held, ctx, svc, stored };
+    return { db, accountId, held, ctx, svc, stored, mailbox: mb! };
   }
+
+  it.each([
+    ["bulletin", "INBOX"],
+    ["organizer", "ohmail/News"],
+  ])("keeps campaign advice consistent after writing to the %s", async (recipient, destination) => {
+    const { db, accountId, held, ctx, mailbox } = await shops();
+    const mailboxId = mailbox.id;
+    const at = new Date(NOW.getTime() - 60_000);
+    await db.update(mailboxes).set({ createdAt: new Date(at.getTime() - 60_000) }).where(eq(mailboxes.id, mailboxId));
+    await db.insert(mailboxFolders).values({ accountId, mailboxId, folder: "Sent", uidvalidity: 7n, uidnext: 2n });
+    const [sent] = await db.insert(messages).values({
+      accountId, mailboxId, bodyHash: "prior", dedupKey: "prior", subject: "Plans",
+      fromAddress: mailbox.address, toAddresses: [{ name: null, address: [recipient, "park-group.example"].join("@") }],
+      date: at, arrivedAt: at, nativeLocator: { folder: "Sent", ref: "7:1" },
+    }).returning();
+    await db.insert(messageInstances).values({
+      accountId, mailboxId, messageId: sent!.id, folder: "Sent", uidvalidity: 7n, uid: 1, isPrimary: true,
+    });
+    const sender = ["bulletin", "park-group.example"].join("@");
+    const messageId = await held(sender, "Support our woodland");
+    await db.update(messageBodies).set({
+      headers: { precedence: ["bulk"] }, text: "Sign our petition today.",
+    }).where(eq(messageBodies.messageId, messageId));
+    const service = new ScreenerService({ classifier: { classify: async () => ({
+      destination: "ohmail/Quarantine", confidence: 0.99, spam: true, rationale: "",
+    }) } });
+    const [fresh] = (await service.suggest(ctx, { senders: [sender] })).suggestions;
+    const expected = { destination, decision: "yes", spam: false };
+    expect(fresh).toMatchObject(expected);
+    expect.soft((await service.list(ctx, {})).items[0]?.aiSuggestion).toMatchObject(expected);
+    expect.soft(await materializeScreenerSuggestion(db, accountId, fresh!.id!)).toMatchObject(expected);
+    expect((await service.suggest(ctx, { senders: [sender] })).suggestions[0]).toMatchObject(expected);
+  });
 
   it("one subject from two first-time shops: stored as the crowd's; a shop alone: stored as none", async () => {
     const w = await shops();

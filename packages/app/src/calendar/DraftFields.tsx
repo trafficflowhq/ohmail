@@ -126,7 +126,7 @@ export function DraftFields({
   const openRepeat = (event: MouseEvent<HTMLButtonElement>) =>
     setMenu({ kind: "repeat", anchor: event.currentTarget });
   const repeat = repeatRow(draft, t, locale, menu?.kind === "repeat", openRepeat, timeZone);
-  if (repeat && !ordinaryOnly) rows.push(repeat);
+  if (repeat) rows.push(repeat);
   rows.push(...details.beforePlace, ...place.rows, ...details.afterPlace);
   const overlay = menu && (
     <DraftMenus

@@ -74,7 +74,20 @@ export function useStanding(place: string, sub: string | null): void {
   useEffect(() => () => standing(null), [standing]);
 }
 
-function useScreenerList({ route, plan, keysHere }: PaneProps, model: ScreenerState) {
+function useSenderPreview(segment: ScreenerSegment, filtering: boolean) {
+  const above = useScreenerAbove();
+  const [preview, setPreview] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!filtering) setPreview(undefined);
+  }, [filtering, segment]);
+  const select = useCallback(
+    (id: string | null) => (filtering ? setPreview(id) : above.select(segment, id)),
+    [above, segment, filtering],
+  );
+  return { selected: filtering && preview !== undefined ? preview : above.selected(segment), select };
+}
+
+function useScreenerList({ route, plan, keysHere }: PaneProps, model: ScreenerState, filtering: boolean) {
   const beside = useScreenerBeside();
   const above = useScreenerAbove();
   const { commands } = useFrame();
@@ -89,7 +102,7 @@ function useScreenerList({ route, plan, keysHere }: PaneProps, model: ScreenerSt
     (to: ScreenerSegment) => commands.go({ place: "screener", sub: to === "waiting" ? null : to }),
     [commands],
   );
-  const select = useCallback((id: string | null) => above.select(segment, id), [above, segment]);
+  const { selected, select } = useSenderPreview(segment, filtering);
   const selectJunk = useCallback((key: string | null) => above.select("junk", key), [above]);
   const oneColumn = plan.columns === 1;
   const senderOpen = route.words.sender === "open";
@@ -119,7 +132,8 @@ function useScreenerList({ route, plan, keysHere }: PaneProps, model: ScreenerSt
   const view = useScreenerView({
     state,
     segment,
-    selected: above.selected(segment),
+    filtering,
+    selected,
     select,
     go,
     undo: beside.undo,
@@ -212,7 +226,7 @@ function OnSheet({ phone, children }: { phone: boolean; children: ReactNode }) {
 /** The waiting senders' own field, in the head; the other sections have none. */
 function quickField(segment: ScreenerSegment, found: ScreenedSearch, phone: boolean, elsewhere: number) {
   return segment === "waiting" ? (
-    <QuickFind place="screener" matched={found.model.waiting.length} phone={phone} elsewhere={elsewhere} />
+    <QuickFind place="screener" matched={found.matched} phone={phone} elsewhere={elsewhere} />
   ) : undefined;
 }
 
@@ -229,10 +243,10 @@ function WaitingEnd({
   elsewhere: ReturnType<typeof useQuickElsewhere>;
 }) {
   if (segment !== "waiting") return <Empty view={view} />;
-  const narrowed = found.model.waiting.length < found.all.waiting.length;
+  const narrowed = found.filtering;
   return (
     <>
-      {narrowed ? <QuickNone place="screener" matched={found.model.waiting.length} /> : <Empty view={view} />}
+      {narrowed ? <QuickNone place="screener" matched={found.matched} /> : <Empty view={view} />}
       <QuickElsewhere place="screener" rest={elsewhere} />
     </>
   );
@@ -250,7 +264,7 @@ function ScreenerPrompts({ view }: { view: ScreenerView }) {
 export function ScreenerList(pane: PaneProps) {
   const found = useScreenedSearch(segmentOf(pane.route.sub));
   const { t, segment, go, phoneWindow, listScroller, setShelfPicked, view, junk, junkView, quarantine } =
-    useScreenerList(pane, found.model);
+    useScreenerList(pane, found.model, found.filtering);
   const elsewhere = useQuickElsewhere("screener", segment === "waiting");
   const junkOn = junk !== null;
   const [providerOpen, setProviderOpen] = useState(false);
@@ -266,6 +280,7 @@ export function ScreenerList(pane: PaneProps) {
   }, [segment]);
   const selection = useRowSelection(view.rows.map(viewSender), segment);
   const contact = useRowContact();
+  const rowProps = { model: found.model, selection, contact };
   const selected = view.rows.filter((row) => selection.ids.includes(viewSender(row).id));
   const verbs =
     segment === "waiting" ? waitingVerbs(view, selection.ids, t) : keptVerbs(found.all, segment, selected, t);
@@ -299,6 +314,7 @@ export function ScreenerList(pane: PaneProps) {
             {junkOn ? (
               <>
                 <Tools
+                  model={found.model}
                   view={view}
                   junkCount={spamCount ?? null}
                   extra={
@@ -331,9 +347,8 @@ export function ScreenerList(pane: PaneProps) {
                       <GroupHeading count={String(view.rows.length)}>{t("quarantineShelf")}</GroupHeading>
                     ) : null}
                     <Rows
+                      {...rowProps}
                       label={t(shelfFirst ? "segSpam" : "quarantineShelf")}
-                      contact={contact}
-                      selection={selection}
                       view={{
                         ...view,
                         openId: quarantine ? view.openId : null,
@@ -348,9 +363,9 @@ export function ScreenerList(pane: PaneProps) {
               </>
             ) : (
               <>
-                <Tools view={view} touch={pane.plan.pointer === "coarse"} />
+                <Tools model={found.model} view={view} touch={pane.plan.pointer === "coarse"} />
                 <ScreenedFind search={found} />
-                <Rows view={view} scroller={listScroller} selection={selection} contact={contact} />
+                <Rows view={view} scroller={listScroller} {...rowProps} />
                 <ScreenedNone search={found} empty={empty} />
                 {segment === "waiting" ? <Tail /> : null}
               </>

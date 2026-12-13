@@ -2,7 +2,8 @@
  * WHAT STANDS ABOVE A STREAM PLACE'S COLUMNS (News, Receipts): the model, made once, for the list and the stream.
  */
 import { StepPastSenderContext, nextOtherSender, type StepPastSender } from "@ohmail/app-logic/reading";
-import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from "react";
+import { QuickCapture } from "../place-list/quick-return.js";
+import { createContext, useRef, useCallback, useContext, useSyncExternalStore, type ReactNode } from "react";
 import { useStagedCursor, type StagedCursor } from "@ohmail/app-logic/ohbox";
 import { StreamModelContext, useStream, type StreamInput, type StreamModel } from "@ohmail/app-logic/streams";
 import { useFrame } from "../frame/commands.js";
@@ -33,6 +34,7 @@ export function useStagedRow(
 }
 
 export function StreamState({ model, children }: { model: StreamModel; children: ReactNode }) {
+  const capture = useRef<(() => void) | null>(null);
   const { host } = useFrame();
   const reader = host.features.reader;
   const useInlineReply = reader === NONE ? noReply : (reader.useInlineReply ?? noReply);
@@ -55,7 +57,9 @@ export function StreamState({ model, children }: { model: StreamModel; children:
     <StreamModelContext.Provider value={model}>
       <StreamStagedContext.Provider value={staged}>
         <StreamReplyContext.Provider value={reply}>
-          <StepPastSenderContext.Provider value={pastSender}>{children}</StepPastSenderContext.Provider>
+          <StepPastSenderContext.Provider value={pastSender}>
+            <QuickCapture.Provider value={capture}>{children}</QuickCapture.Provider>
+          </StepPastSenderContext.Provider>
         </StreamReplyContext.Provider>
       </StreamStagedContext.Provider>
     </StreamModelContext.Provider>

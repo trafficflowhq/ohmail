@@ -16,7 +16,7 @@
     "calendarDisabled": "Calendar is unavailable on this server. Save the event in your calendar app.",
     "detailsUnavailable": "The event details needed to save this invitation are unavailable. Ask the organizer for an updated invitation.",
     "calendarRefused": "Your reply was sent. The event could not be added to your calendar. {reason}",
-    "calendarUpdateRefused": "Your reply was sent. The change could not be saved to your calendar. {reason}",
+    "calendarUpdateRefused": "Reply sent. Check your calendar before trying the update again. {reason}",
     "calendarPending": "Your reply was sent. The calendar update is pending.",
     "connect": "Connect a calendar",
     "add": "Add to calendar",

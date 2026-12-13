@@ -76,7 +76,7 @@ export function Failed({ view, letter }: { view: ScreenerView; letter: FailedAtG
           <p className="oh-text">{caution}</p>
         </div>
       }
-      foot={<ActionPanel label={t("failedAria")} items={items} />}
+      foot={<ActionPanel label={t("failedAria")} items={items} wrapLabels={role.mode === "organizer"} />}
     >
       <HeldLetter
         letter={letter}

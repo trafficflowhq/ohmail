@@ -76,6 +76,12 @@ const QUOTA_REASONS: ReadonlySet<string> = new Set([
 const NOTIFY = "sendUpdates=all";
 // Google keeps these keys on this calendar's own copy only. They establish that a retried request
 // already landed, even when an instance edit did not change the master's tag.
+const EDIT_SCHEDULE = "ohmailRecurringSchedule";
+const scheduleDigest = (recurrence: unknown) =>
+  createHash("sha256")
+    .update(JSON.stringify(recurrence ?? []))
+    .digest("hex");
+
 const EDIT_KEY = "ohmailRecurringEdit";
 const EXCEPTION_EDIT_KEY = "ohmailRecurringEditException";
 const SPLIT_KEY = "ohmailRecurringSplit";
@@ -129,7 +135,7 @@ function exceptionSnapshot(raw: Json, body: Json): string {
   for (const field of Object.keys(body)) delete fields[field];
   if (isRecord(extendedProperties)) {
     const { private: _private, ...extended } = extendedProperties;
-    const { [EDIT_KEY]: _masterMarker, ...properties } = privateProperties(raw);
+    const { [EDIT_KEY]: _masterMarker, [EDIT_SCHEDULE]: _schedule, ...properties } = privateProperties(raw);
     if (Object.keys(properties).length > 0) extended.private = properties;
     if (Object.keys(extended).length > 0) fields.extendedProperties = extended;
   }
@@ -378,6 +384,16 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     return event.recurrenceId === null && event.rules.length > 0;
   }
 
+  /** A retry has only the current copy. Bind the edit receipt to the schedule it must still carry. */
+  function keptSchedule(held: HeldEvent, body: Json): boolean {
+    if (body.recurrence !== undefined)
+      return scheduleDigest(body.recurrence) === scheduleDigest(held.raw.recurrence);
+    return (
+      isSeriesMaster(held) &&
+      privateProperties(held.raw)[EDIT_SCHEDULE] === scheduleDigest(held.raw.recurrence)
+    );
+  }
+
   function seriesHead(held: HeldEvent, target: WriteTarget): boolean {
     return isSeriesMaster(held) && validSeriesAudience(held, target);
   }
@@ -561,7 +577,9 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     )
       return refused("version_stale");
     for (const raw of index.exceptions) {
-      if (!check.metadataOnly || raw.cancelled) return refused("repeat_unsupported");
+      if (!check.metadataOnly) return refused("repeat_unsupported");
+      // A cancelled instance has no guests to notify and stays cancelled on a metadata patch.
+      if (raw.cancelled) continue;
       const exception = await readEvent(token, events, raw.id, signal);
       if ("ok" in exception) return exception.reason === "event_gone" ? refused("version_stale") : exception;
       if (
@@ -662,7 +680,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       reviewed === undefined ||
       !seriesHead(master, target) ||
       (alreadyChanged
-        ? !alreadyHolds(change, master.item.event, deps.zones)
+        ? !keptSchedule(master, body) || !alreadyHolds(change, master.item.event, deps.zones)
         : master.item.version !== target.version)
     )
       return refused("version_stale");
@@ -761,7 +779,10 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     if ("ok" in master) return master;
     if (whole && target.exception)
       return changeFromException(token, events, master, target, key, change, body, signal);
-    if (whole && privateProperties(master.raw)[EDIT_KEY] === key) return answered([master.item]);
+    if (whole && privateProperties(master.raw)[EDIT_KEY] === key)
+      return keptSchedule(master, body) && alreadyHolds(change, master.item.event, deps.zones)
+        ? answered([master.item])
+        : refused("version_stale");
     const validMaster = (held: HeldEvent) =>
       !whole && target.exception !== undefined
         ? isSeriesMaster(held) && (held.item.event.organizer?.email ?? null) === target.audience?.organizer
@@ -824,13 +845,17 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     const id = segment(held.item.id);
     const tag = held.raw.etag;
     if (id === null || typeof tag !== "string" || !sendableTag(tag)) return refused("version_unknown");
+    const schedule = marker === EDIT_KEY ? scheduleDigest(body.recurrence ?? held.raw.recurrence) : null;
     const res = await send(
       token,
       "PATCH",
       `${events}/${id}?${NOTIFY}`,
       {
         ...body,
-        extendedProperties: withPrivateKeys(held.raw, { [marker]: key }),
+        extendedProperties: withPrivateKeys(held.raw, {
+          [marker]: key,
+          ...(schedule && { [EDIT_SCHEDULE]: schedule }),
+        }),
       },
       signal,
       { kind: "unchanged", tag },
@@ -839,11 +864,16 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
     if (res.status === 412) {
       const now = await readEvent(token, events, held.item.id, signal);
       if ("ok" in now) return now;
-      return privateProperties(now.raw)[marker] === key ? answered([now.item]) : refused("version_stale");
+      return privateProperties(now.raw)[marker] === key &&
+        (!schedule || schedule === scheduleDigest(now.raw.recurrence))
+        ? answered([now.item])
+        : refused("version_stale");
     }
     if (res.status !== 200) return refusalOf(res, "event_gone");
-    const saved = itemOf(res)?.item;
-    return saved?.kind === "upsert" && saved.id === held.item.id ? wrote([saved]) : refused("unknown");
+    const saved = itemOf(res);
+    if (saved?.item?.kind !== "upsert" || saved.item.id !== held.item.id) return refused("unknown");
+    if (schedule && schedule !== scheduleDigest(saved.raw.recurrence)) return refused("version_stale");
+    return wrote([saved.item]);
   }
 
   function splitBoundary(master: HeldEvent, target: WriteTarget) {

@@ -210,14 +210,15 @@ describe("each locked table's policies", () => {
 
   it("the doors beside the account's: the wide read only reads, the notices only their family, and each horizon policy the horizon's own expression", () => {
     for (const r of rows.filter((x) => x.name === "lock_worker_wide")) {
-      expect(r, r.table).toMatchObject({ verb: "SELECT", roles: [WORKER_ROLE], using: "true", check: null });
+      expect(r, r.table).toMatchObject({ verb: "SELECT", roles: [WORKER_ROLE], using: "ohmail.current_account() IS NULL", check: null });
     }
     expect(rows.filter((r) => r.name === "lock_worker_notices_read")).toEqual([expect.objectContaining({
-      table: "account_counters", verb: "SELECT", roles: [WORKER_ROLE], using: "key LIKE 'notice:%'", check: null,
+      table: "account_counters", verb: "SELECT", roles: [WORKER_ROLE], using: "ohmail.current_account() IS NULL AND key LIKE 'notice:%'", check: null,
     })]);
     for (const x of HORIZONS) {
       const own = rows.filter((r) => r.table === x.table && r.name.startsWith("lock_worker_") && r.name !== "lock_worker_wide" && r.name !== "lock_worker_notices_read");
       expect(own.length, x.table).toBeGreaterThan(0);
+      expect(x.onlyUnbound, x.table).toBe(true);
       const using = x.onlyUnbound ? `ohmail.current_account() IS NULL AND (${x.using})` : x.using;
       for (const r of own) expect(r.using, `${x.table}.${r.name}`).toBe(using);
     }

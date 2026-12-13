@@ -57,3 +57,21 @@ describe("the report's room on a phone", () => {
     stop?.();
   });
 });
+
+it("moves the report above the selected letter only while they overlap", async () => {
+  const { frame, report } = foot();
+  const row = document.createElement("div");
+  row.className = "oh-row";
+  row.setAttribute("data-cursor", "");
+  frame.append(row);
+  vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 580, 320, 80));
+  vi.spyOn(report, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 590, 320, 48));
+  const stop = measureReport(report);
+  report.append(said("Moved", true));
+  await settle();
+  expect(parseFloat(report.style.marginBottom)).toBeGreaterThan(58);
+  report.replaceChildren();
+  await settle();
+  expect(report.style.marginBottom).toBe("");
+  stop?.();
+});

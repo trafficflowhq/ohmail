@@ -424,7 +424,7 @@ describe("Settings → this install", () => {
     await click("Sign out");
     expect(shell.asked.map((a) => a.command).filter((c) => c !== "engine_request"))
       .toEqual(["engine_logout"]);
-    expect(hostEl.textContent).toContain("ohmail could not finish signing out. Try again.");
+    expect(hostEl.textContent).toContain("Still signed in. Try signing out again.");
     expect(hostEl.textContent).not.toContain(detail);
     expect(landed).toBeNull();
 

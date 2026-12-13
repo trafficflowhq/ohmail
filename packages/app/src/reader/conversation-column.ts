@@ -24,6 +24,7 @@ import {
   useOffMirrorLetter,
   useThreadRead,
 } from "@ohmail/app-logic/reading";
+import { useFilterPosition } from "./reading-position.js";
 import type { Route } from "../frame/contract.js";
 import { NONE } from "../host/index.js";
 import type { FrameHost } from "../frame/contract.js";
@@ -78,7 +79,8 @@ export function useConversationColumn(
   const [columnRoot, columnEl] = useKeyboardStays(setRoot, keyboard);
   const scroller = useMemo(() => ({ current: scrollerOf(root) }), [root]);
   const entry = useReaderEntry(host, route);
-  const { saved } = entry;
+  const { saved, filterTop } = entry;
+  useFilterPosition(scroller.current, filterTop);
   const under = useContentUnderHead(scroller.current, phone);
   useThreadRead({ scroller, wiring: column.wiring ?? undefined, active: opened !== null, names: READER_DOM });
   useOwnOpen(opened !== null, column);
@@ -106,9 +108,9 @@ export function useConversationColumn(
     channel: column.wiring?.walk,
     onEnter: column.enter,
     names: READER_DOM,
-    anchor: true,
+    anchor: filterTop === undefined,
     heights: entry.heights,
-    scale: phone && entry.returning ? arrivalScale : undefined,
+    scale: phone && entry.returning?.square ? arrivalScale : undefined,
     resume: saved,
     standsDown: () =>
       composeLanding || outgoing || ordered.some((message) => message.id === replyTarget) || sentJoined(),
@@ -221,13 +223,16 @@ function useReaderEntry(host: FrameHost, route: Route) {
   }));
   const [resume] = useState(useResumingReader());
   const returning = resume?.address === fragment && entry.scope === scope ? resume : null;
+  const filterTop = returning?.filterScope !== undefined ? returning.top : undefined;
   const saved =
-    returning ?? (entry.fragment === fragment && entry.scope === scope ? entry.position : undefined);
+    returning?.filterScope !== undefined
+      ? undefined
+      : (returning ?? (entry.fragment === fragment && entry.scope === scope ? entry.position : undefined));
   const heights = useMemo(
     () => (host.capabilities.products === "both" ? new Map<string, number>() : undefined),
     [host.capabilities.products],
   );
-  return { browser, scope, fragment, saved, heights, returning };
+  return { browser, scope, fragment, saved, heights, returning, filterTop };
 }
 
 /** The phone scales the product on entry. Its scroll coordinates stay in layout pixels. */
@@ -243,6 +248,10 @@ function useKeepReaderEntry(
   square: string | undefined,
 ): void {
   const memory = useReaderPosition();
+  useLayoutEffect(() => {
+    if (memory.current?.filterScope !== undefined && memory.current.address === fragment)
+      memory.current = null;
+  }, [memory, fragment]);
   useLayoutEffect(() => {
     if (!port || !square || (!heights && !browser.keepReaderPosition)) return;
     const win = port.ownerDocument.defaultView;

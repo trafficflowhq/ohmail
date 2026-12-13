@@ -237,7 +237,7 @@ describe("a claim through a list's address: Screen out files those letters alone
     expect(screen().queryByText(`Ohbox, News and Receipts become a rule — future mail from ${ONE_CLICK} files automatically. Screen out and Spam write no rule here.`)).toBeNull();
     await click(capsule(/^Screen out/));
     expect(page().queryByRole("dialog", { name: /unsubscribe/i })).toBeNull();
-    expect(report()).toBe(`Screened out — only the messages from ${ONE_CLICK} that claim to be PostFinance. No rule was made, so the list's other mail stays where it is`);
+    expect(report()).toBe(`Screened out only mail from ${ONE_CLICK} claiming to be PostFinance, without a rule`);
     await expectScreenOutRequest("l1");
     const destinations = [
       ["Ohbox", "INBOX"], ["News", "ohmail/News"], ["Receipts", "ohmail/Receipts"], ["Spam", "ohmail/Quarantine"],
@@ -252,8 +252,8 @@ describe("a claim through a list's address: Screen out files those letters alone
       expect(writes).toEqual([]);
       const spam = name === "Spam";
       expect(report()).toBe(spam
-        ? `Marked spam — only the messages from ${ONE_CLICK} that claim to be PostFinance. No rule was made, so the list's other mail stays where it is`
-        : `Mail from ${ONE_CLICK} now goes to ${name} automatically`);
+        ? `Marked as spam only mail from ${ONE_CLICK} claiming to be PostFinance, without a rule`
+        : `Mail from ${ONE_CLICK} now goes to ${name}`);
       await tick(COMMIT_MS + 800);
       expect(writes).toEqual([{
         path: "/api/screener/l1",
@@ -276,7 +276,7 @@ describe("a claim through a list's address: Screen out files those letters alone
     )).toBeTruthy();
     expect(writes, "nothing is sent before Yes").toEqual([]);
     await click(confirmation.getByRole("button", { name: copy.place.unsub.screened }));
-    expect(report()).toContain(`Screened out — ${ONE_CLICK}.`);
+    expect(report()).toContain(`Screened out ${ONE_CLICK}.`);
     await tick(COMMIT_MS + 800);
     expect(writes).toEqual([{
       path: "/api/screener/l3",

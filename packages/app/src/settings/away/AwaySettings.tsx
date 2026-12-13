@@ -54,7 +54,7 @@ export function PhoneAwaySettings() {
 }
 
 function AwayConfiguration({ phone = false }: { phone?: boolean }) {
-  const { host } = useFrame();
+  const { host, plan } = useFrame();
   const wire = host.wires.away;
   const runsOn = host.capabilities.awayRunsOn;
   const locale = useLocale();
@@ -113,7 +113,11 @@ function AwayConfiguration({ phone = false }: { phone?: boolean }) {
   };
   return (
     <>
-      <AwayPane model={model} rules={AWAY_RULES} discardEdit={phone ? drop : undefined} />
+      <AwayPane
+        model={model}
+        rules={AWAY_RULES}
+        discardEdit={phone || plan.device === "phone" ? drop : undefined}
+      />
       {picker}
     </>
   );

@@ -1838,6 +1838,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
         let tokens: CloudTokens;
         try {
           if (namesApproval && approval) {
+            const { browserCode } = body as { browserCode?: unknown };
             const polled = await pollDesktopApproval(
               {
                 baseUrl: cloudBase,
@@ -1849,6 +1850,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
                 ...(previousSession ? { previousSession } : {}),
               },
               approval.id,
+              typeof browserCode === "string" && /^\d{6}$/.test(browserCode) ? browserCode : undefined,
             );
             if (polled.status === "pending") {
               if (asked && approval === asked) holdApproval({
@@ -1858,10 +1860,7 @@ export async function createCloudSidecar(config: CloudSidecarConfig): Promise<Cl
                   expiresAt: approvalVerdict?.expiresAt ?? now().toISOString(),
                 },
               });
-              return json(
-                { status: "pending", retryAfterMs: polled.retryAfterMs, ...(polled.note ? { note: polled.note } : {}) },
-                202,
-              );
+              return json(polled, 202);
             }
             holdApproval(null);
             log?.("cloud_approval_claimed", { mailboxId: served });

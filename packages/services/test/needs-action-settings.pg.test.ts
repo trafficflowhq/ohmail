@@ -10,6 +10,7 @@ import { runMigrations } from "@trafficflow/db/admin";
 import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import { dbFor, type ServiceContext } from "../src/context.js";
 import { ServiceError } from "../src/errors.js";
+import { MessageService } from "../src/message-service.js";
 import { SyncService } from "../src/sync-service.js";
 import { needsActionSettings } from "../src/needs-action-settings.js";
 
@@ -86,6 +87,54 @@ describe.skipIf(!PG_UP)("Needs action settings through the service", () => {
       expect(changes.find((change) => change.type === "settings")?.entity).toMatchObject(expected);
       since = delta.cursor;
     }
+  });
+
+  it("accepts Done after a previously completed letter was marked unread again", async () => {
+    const { ctx, id } = await accountWithLift();
+    await needsActionSettings(ctx, { kind: "enable", enabled: true });
+    const done = { kind: "resolve", messageId: id, outcome: "done" } as const;
+    const first = await needsActionSettings(ctx, done);
+    expect(first.resolved).toBe(true);
+    await db.update(messages).set({ unread: true, lastReadAt: null }).where(eq(messages.id, id));
+    const second = await needsActionSettings(ctx, done);
+    expect(second.resolved).toBe(true);
+    expect(second.settledAt).not.toEqual(first.settledAt);
+    expect((await needsActionSettings(ctx, done)).resolved).toBe(false);
+    const undo = (settledAt: string) => needsActionSettings(ctx, { kind: "reopen", messageId: id, settledAt });
+    expect((await undo(first.settledAt!)).returned?.ids).toEqual([]);
+    expect((await db.select().from(messages).where(eq(messages.id, id)))[0]?.unread).toBe(false);
+    expect((await undo(second.settledAt!)).returned?.ids).toEqual([id]);
+    expect((await db.select().from(messages).where(eq(messages.id, id)))[0]?.unread).toBe(true);
+  });
+
+  it("accepts one fresh Done after opening a completed letter that was marked unread again", async () => {
+    const { ctx, id } = await accountWithLift();
+    await needsActionSettings(ctx, { kind: "enable", enabled: true });
+    const svc = new MessageService();
+    const done = () => needsActionSettings(ctx, { kind: "resolve", messageId: id, outcome: "done" });
+    const first = await done();
+    expect(first.resolved).toBe(true);
+    await svc.markSeen(ctx, { ids: [id], unread: true });
+    await svc.markSeen(ctx, { ids: [id], unread: false, openRead: true });
+    const [read] = await db.select().from(messages).where(eq(messages.id, id));
+    expect(read?.unread).toBe(false);
+    expect(read?.openReadAt).toBeTruthy();
+    const results = await Promise.all([done(), done()]);
+    expect(results.filter(r => r.resolved)).toHaveLength(1);
+    expect(results.find(r => r.resolved)?.settledAt).not.toBe(first.settledAt);
+    await svc.markSeen(ctx, { ids: [id], unread: false, openRead: true });
+    expect((await done()).resolved).toBe(false);
+    const old = await needsActionSettings(ctx, { kind: "reopen", messageId: id, settledAt: first.settledAt! });
+    expect(old.returned?.ids).toEqual([]);
+  });
+
+  it("restores a learned www host without widening it to its parent", async () => {
+    const { ctx } = await accountWithLift();
+    const value = "www.paperbird.example";
+    await addNeedsActionExclusion(db as never, ctx.accountId, value, true);
+    expect((await needsActionSettings(ctx, { kind: "include", value })).excluded).toEqual([]);
+    const restored = await needsActionSettings(ctx, { kind: "exclude", value, exact: true });
+    expect(restored.excluded.map(entry => entry.value)).toEqual([value]);
   });
 
   it("Done and its stamped Undo persist the read flag and the settlement together", async () => {

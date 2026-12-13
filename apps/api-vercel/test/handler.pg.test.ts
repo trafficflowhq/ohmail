@@ -8,7 +8,7 @@ import {
 } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { accounts, drafts, mailboxes, refreshTokens, scheduledSendFiles, sessions, users } from "@trafficflow/db";
-import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
+import { MIGRATED_DB_SETUP_BUDGET_MS, MIGRATOR_ROLE, PG_MAJORS, startLockGround, type LockGround, PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import { generateToken, hashToken } from "@trafficflow/services";
 import { EVENTS_MAX_DURATION_S, PROD_SSE_LIFETIME_MS, loadHostConfig, resetHostState } from "../src/config.js";
 import { buildDeps, programFor, resetServices } from "../src/deps.js";
@@ -59,13 +59,37 @@ it("the API composition builds no platform-signal port, whatever the environment
  * different host than the one that gets deployed.
  */
 const PG_UP = await realPgAvailable();
+const diagnostics = randomUUID();
+let locked: LockGround | undefined;
+
+// The lane database is a migration connection. Only a real runtime login can pass readiness.
+beforeAll(async () => {
+  if (!PG_UP) return;
+  locked = await startLockGround(PG_MAJORS[0]!, "health_service", "service");
+  await locked.setup("service");
+  await locked.makeRoles("service");
+  await locked.setup("service", MIGRATOR_ROLE, { lock: "apply" });
+  await locked.runRolesScript("service", locked.server.superuser, { prepareApiReplacement: true });
+  await locked.password("ohmail_api_next");
+  await locked.setup("service", MIGRATOR_ROLE, { lock: "apply" });
+  await locked.runRolesScript("service");
+}, MIGRATED_DB_SETUP_BUDGET_MS);
+afterAll(() => locked?.stop());
+
+function healthyHost(over: Record<string, string | undefined> = {}) {
+  install(envFor({ ...over, DATABASE_URL_POOLED: locked!.urlAs("service", "ohmail_api") }));
+}
+
+const detailedHealth = (path = "/health") => at(path, { headers: { authorization: `Bearer ${diagnostics}` } });
 
 const KEK = "ab".repeat(32);
 
 /** The environment a production-shaped instance loads (localhost is exempt from the pooler guard). */
 function envFor(over: Record<string, string | undefined> = {}): NodeJS.ProcessEnv {
   return {
+    TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
     DATABASE_URL_POOLED: PG_TEST_URL,
+    TF_HEALTH_SECRET: diagnostics,
     [KEY_RING_V1]: KEK,
     TF_AUTH_ORIGINS: "https://ohmail.app",
     TF_RP_ID: "ohmail.app",
@@ -83,7 +107,7 @@ function envFor(over: Record<string, string | undefined> = {}): NodeJS.ProcessEn
  */
 function install(env: NodeJS.ProcessEnv): void {
   for (const k of ["DATABASE_URL_POOLED", KEY_RING_V1, "TF_AUTH_ORIGINS", "TF_RP_ID", "TF_BUILD_VERSION",
-    "TF_SSE_POLL_MS", "TF_SSE", "TF_COOKIE_HOSTS", "VERCEL_ENV",
+    "TF_SSE_POLL_MS", "TF_SSE", "TF_COOKIE_HOSTS", "VERCEL_ENV", "TF_HEALTH_SECRET",
     // The entitlements block is all-or-nothing and a leftover STRIPE_* is a cold-start THROW, so
     // a leaked variable from one test would darken the NEXT one's host at config load. This list
     // named `BILLING_PLANE_URL` alone after the pair became `ENTITLEMENTS_URL` + the same secret,
@@ -136,8 +160,26 @@ describe.skipIf(!PG_UP)("apps/api-vercel — handleApiRequest against real Postg
   afterAll(async () => { await closePooledDbs(); resetHostState(); resetServices(); });
   beforeEach(() => { install(envFor()); });
 
+  it.each([["ohmail_api_next", 200], ["ohmail_worker", 503]] as const)(
+    "checks the actual serving role during rotation (%s)", async (role, status) => {
+      install(envFor({ DATABASE_URL_POOLED: locked!.urlAs("service", role) }));
+      const res = await handleApiRequest(detailedHealth());
+      expect(res.status).toBe(status);
+      expect((await res.json()).lock).toMatchObject({ role, verdict: status === 200 ? "locked" : "broken" });
+    },
+  );
+
+  it("refuses a migration connection for managed traffic", async () => {
+    const health = await handleApiRequest(at("/health"));
+    expect(health.status).toBe(503);
+    expect(await health.json()).toEqual({ ok: false });
+    expect((await (await handleApiRequest(detailedHealth())).json()).error).toBe("database_isolation_unavailable");
+  });
+
   it("GET /health → 200 on a real SELECT, no-store, with a request id", async () => {
-    const res = await handleApiRequest(at("/health"));
+    healthyHost();
+    expect(await (await handleApiRequest(at("/health"))).json()).toEqual({ ok: true });
+    const res = await handleApiRequest(detailedHealth());
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/);
@@ -150,6 +192,7 @@ describe.skipIf(!PG_UP)("apps/api-vercel — handleApiRequest against real Postg
   });
 
   it("GET /api/health is byte-identical to GET /health (prefix normalization, end to end)", async () => {
+    healthyHost();
     const direct = await (await handleApiRequest(at("/health"))).json();
     const prefixed = await (await handleApiRequest(at("/api/health"))).json();
     // dbLatencyMs is a live measurement; everything else must match exactly.
@@ -300,6 +343,7 @@ describe.skipIf(!PG_UP)("apps/api-vercel — handleApiRequest against real Postg
   }, 20_000);
 
   it("HEAD /health → 200 with NO body — the monitor case that used to 405", async () => {
+    healthyHost();
     const res = await handleApiRequest(at("/health", { method: "HEAD" }));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
@@ -307,6 +351,7 @@ describe.skipIf(!PG_UP)("apps/api-vercel — handleApiRequest against real Postg
   });
 
   it("HEAD /api/health also works, and HEAD on a POST-only route is still 405", async () => {
+    healthyHost();
     expect((await handleApiRequest(at("/api/health", { method: "HEAD" }))).status).toBe(200);
     // `/auth/login` has no GET, so mapping HEAD→GET must not invent one.
     expect((await handleApiRequest(at("/auth/login", { method: "HEAD" }))).status).toBe(405);
@@ -355,13 +400,20 @@ describe.skipIf(!PG_UP)("apps/api-vercel — handleApiRequest against real Postg
   });
 
   describe("the config-failure path", () => {
+    it("reports only availability without a diagnostic credential even if configuration fails", async () => {
+      install(envFor({ DATABASE_URL_POOLED: undefined }));
+      const health = await handleApiRequest(at("/health"));
+      expect(health.status).toBe(503);
+      expect(await health.json()).toEqual({ ok: false });
+    });
+
     it("503 service_misconfigured everywhere, and 503 config_invalid WITH the reason on /health", async () => {
       install(envFor({ DATABASE_URL_POOLED: undefined }));
       const other = await handleApiRequest(at("/sync"));
       expect(other.status).toBe(503);
       expect((await other.json()).error.code).toBe("service_misconfigured");
 
-      const health = await handleApiRequest(at("/health"));
+      const health = await handleApiRequest(detailedHealth());
       expect(health.status).toBe(503);
       const body = await health.json();
       expect(body.error).toBe("config_invalid");
@@ -370,16 +422,16 @@ describe.skipIf(!PG_UP)("apps/api-vercel — handleApiRequest against real Postg
 
     it("/api/health also gets the reason (one strip), /api/api/health does NOT (not two)", async () => {
       install(envFor({ DATABASE_URL_POOLED: undefined }));
-      expect((await (await handleApiRequest(at("/api/health"))).json()).error).toBe("config_invalid");
+      expect((await (await handleApiRequest(detailedHealth("/api/health"))).json()).error).toBe("config_invalid");
       // The double-normalization bug: `/api/api/health` must be a plain misconfigured 503,
       // because it is NOT `/health` — it is a path that matches no route at all.
-      const doubled = await (await handleApiRequest(at("/api/api/health"))).json();
+      const doubled = await (await handleApiRequest(detailedHealth("/api/api/health"))).json();
       expect(doubled.error).toEqual({ code: "service_misconfigured", message: "service is misconfigured" });
     });
 
     it("a config error names the VARIABLE and never a value", async () => {
       install(envFor({ TF_SSE_POLL_MS: "77" }));
-      const body = await (await handleApiRequest(at("/health"))).json();
+      const body = await (await handleApiRequest(detailedHealth())).json();
       expect(body.detail).toContain("TF_SSE_POLL_MS");
       expect(body.detail).not.toContain("77");         // the offending value is not echoed
     });
@@ -388,7 +440,7 @@ describe.skipIf(!PG_UP)("apps/api-vercel — handleApiRequest against real Postg
   describe("build identity and KEK are reported, not assumed", () => {
     it("a PRODUCTION deploy with no build identity is 503 build_identity_unknown", async () => {
       install(envFor({ TF_BUILD_VERSION: undefined, VERCEL_ENV: "production" }));
-      const res = await handleApiRequest(at("/health"));
+      const res = await handleApiRequest(detailedHealth());
       expect(res.status).toBe(503);
       const body = await res.json();
       expect(body.error).toBe("build_identity_unknown");
@@ -396,15 +448,15 @@ describe.skipIf(!PG_UP)("apps/api-vercel — handleApiRequest against real Postg
     });
 
     it("the same host outside production is 200 (a local run is not a broken deploy)", async () => {
-      install(envFor({ TF_BUILD_VERSION: undefined }));
-      const res = await handleApiRequest(at("/health"));
+      healthyHost({ TF_BUILD_VERSION: undefined });
+      const res = await handleApiRequest(detailedHealth());
       expect(res.status).toBe(200);
       expect((await res.json()).version).toBe("dev");
     });
 
     it("a broken KEK degrades /health to 503 without darkening the host", async () => {
       install(envFor({ [KEY_RING_V1]: "nothex" }));
-      const health = await handleApiRequest(at("/health"));
+      const health = await handleApiRequest(detailedHealth());
       expect(health.status).toBe(503);
       const body = await health.json();
       expect(body.error).toBe("kek_env_invalid");
@@ -448,7 +500,10 @@ describe.skipIf(!PG_UP)("apps/api-vercel — handleApiRequest against real Postg
       expect(refused.status).toBe(401);
       expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("refresh_revoked");
       expect(refused.headers.getSetCookie().filter((c) => /Max-Age=0/.test(c)).map((c) => c.split("=")[0]).sort())
-        .toEqual(["tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session"]);
+        .toEqual([
+            "__Host-tf_csrf", "__Host-tf_family", "__Host-tf_owner", "__Host-tf_resume", "__Host-tf_session",
+            "tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session",
+          ]);
       expect(refused.headers.get("clear-site-data"), "the refusal is held for a cache walk").toBeNull();
 
       const purge = await handleApiRequest(at("/auth/refresh", {
@@ -469,7 +524,10 @@ describe.skipIf(!PG_UP)("apps/api-vercel — handleApiRequest against real Postg
       const ended = async (res: Response, status: number, what: string): Promise<void> => {
         expect(res.status, `${what}: ${await res.clone().text()}`).toBe(status);
         expect(res.headers.getSetCookie().filter((c) => /Max-Age=0/.test(c)).map((c) => c.split("=")[0]).sort(), what)
-          .toEqual(["tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session"]);
+          .toEqual([
+            "__Host-tf_csrf", "__Host-tf_family", "__Host-tf_owner", "__Host-tf_resume", "__Host-tf_session",
+            "tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session",
+          ]);
         expect(res.headers.get("clear-site-data"), `${what}: held for a cache walk`).toBeNull();
       };
       const empty = await handleApiRequest(at("/auth/refresh/logout", { method: "POST", headers: browser }));
@@ -497,13 +555,13 @@ describe.skipIf(!PG_UP)("apps/api-vercel — handleApiRequest against real Postg
           accountId: acct!.id, userId: user!.id, sessionId: s!.id, familyId, tokenHash: hashToken(refresh),
           expiresAt: new Date(now.getTime() + 7_200_000),
         });
-        return { cookie: `tf_session=${access}; tf_refresh=${refresh}; tf_csrf=${csrfTokenFor(access)}`, csrf: csrfTokenFor(access), familyId };
+        return { cookie: `__Host-tf_session=${access}; tf_refresh=${refresh}; __Host-tf_resume=${hashToken(refresh!)}; __Host-tf_csrf=${csrfTokenFor(access)}`, csrf: csrfTokenFor(access), familyId };
       };
       const first = await jarFor();
       const second = await jarFor();
       const pending = {
         ...browser,
-        cookie: `${first.cookie}; tf_owner=signed_out_pending; tf_family=${first.familyId}`,
+        cookie: `${first.cookie}; __Host-tf_owner=signed_out_pending; __Host-tf_family=${first.familyId}`,
         "x-csrf-token": first.csrf,
         "x-ohmail-expected-family": first.familyId,
       };
@@ -631,7 +689,7 @@ describe.skipIf(!PG_UP)("apps/api-vercel — the retired webhook door, and the c
       calls.push({ url: String(url), auth: new Headers(init?.headers).get("authorization") ?? "" });
       return { status: 400, json: async () => ({ error: "unexpected_outbound_call" }) };
     };
-    install(envFor(meteredEnv));
+    healthyHost(meteredEnv);
   });
 
   const SIGNATURE = "t=1723800000,v1=deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdead";
@@ -652,7 +710,7 @@ describe.skipIf(!PG_UP)("apps/api-vercel — the retired webhook door, and the c
       expect(res.status).toBe(404);
       expect(calls, `${path} dialled outward`).toHaveLength(0);
       // The host is otherwise healthy — an absent door is not a broken deployment.
-      expect((await handleApiRequest(at("/health"))).status).toBe(200);
+      expect((await handleApiRequest(detailedHealth())).status).toBe(200);
     },
   );
 
@@ -672,18 +730,18 @@ describe.skipIf(!PG_UP)("apps/api-vercel — the retired webhook door, and the c
   it("…and with NO entitlements env either: still 404, still healthy", async () => {
     // The old case here expected 503 `billing_unconfigured`. That refusal existed for the relay
     // and went with it, so "unconfigured" is no longer a state this door can be in.
-    install(envFor());
+    healthyHost();
     const res = await handleApiRequest(post("/billing/webhook"));
     expect(res.status).toBe(404);
     expect(calls).toHaveLength(0);
-    expect((await handleApiRequest(at("/health"))).status).toBe(200);
+    expect((await handleApiRequest(detailedHealth())).status).toBe(200);
   });
 
   it("a HALF-configured entitlements block darkens the host at 503 rather than booting", async () => {
     // A URL with no bearer is a client whose every call 401s, which fails OPEN — every account
     // allowed, silently. Refused at cold start instead, and the message names VARIABLES.
     install(envFor({ ENTITLEMENTS_URL }));
-    const health = await handleApiRequest(at("/health"));
+    const health = await handleApiRequest(detailedHealth());
     expect(health.status).toBe(503);
     const body = await health.json();
     expect(body.error).toBe("config_invalid");
@@ -693,7 +751,7 @@ describe.skipIf(!PG_UP)("apps/api-vercel — the retired webhook door, and the c
 
   it("a LEFTOVER STRIPE_* variable darkens the host — the stale-credential refusal, end to end", async () => {
     install(envFor({ ...meteredEnv, STRIPE_SECRET_KEY: STRIPE_KEY }));
-    const health = await handleApiRequest(at("/health"));
+    const health = await handleApiRequest(detailedHealth());
     expect(health.status).toBe(503);
     const body = await health.json();
     expect(body.error).toBe("config_invalid");

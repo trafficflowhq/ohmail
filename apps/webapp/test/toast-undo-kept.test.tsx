@@ -8,7 +8,7 @@ import {
   scriptRefresh, scriptSession, scriptSync, sessionFull, teardownConfirmEnv, tick, warmCloudShell,
 } from "./fixtures/cloud-confirm-shell";
 
-const FILED = "Ohbox — filed";
+const FILED = "Mail goes to Ohbox";
 const SUMMARY = "1 suggestion · 1 credit used";
 const UNDONE = /^Undone — 1 waiting again$/;
 
@@ -177,7 +177,7 @@ describe("on a fake server: the decision's Undo beside the suggestion summary", 
     await answer();
     await tick(400);
     expect(waitingRows(), "the row left").toHaveLength(0);
-    expect(reportText()).toContain(FILED);
+    expect(reportText()).toBe(FILED);
     expect(reportSlot().textContent).not.toContain(SUMMARY);
 
     await tick(1400);
@@ -199,7 +199,7 @@ describe("on a fake server: the decision's Undo beside the suggestion summary", 
     await tick(200);
     await answer();
     await tick(1800);
-    expect(reportText()).toContain(FILED);
+    expect(reportText()).toBe(FILED);
     expect(reportSlot().textContent).not.toContain(SUMMARY);
     await undo();
     expect(undoButton(), "Undo dismissed its own capsule").toBeNull();
@@ -234,18 +234,32 @@ describe("on a fake server: the Undo's own sentence outlives the suggestion summ
 });
 
 describe("the window is the guard's, not the capsule's", () => {
-  it("a second decision replaces the first capsule and leaves the first decision's commit time as it was", async () => {
+  it.each(["o", "n"])("a second decision replaces the first capsule and leaves the first decision's commit time as it was", async (key) => {
     await mount([msg("a"), msg("b")]);
     const whose = () => /\b([ab])@fixture\.example/.exec(reportText() ?? "")?.[1] ?? "none";
-    await press("o");
-    const first = whose();
-    await tick(1000);
-    await press("o");
-    const second = whose();
+    const decide = async () => {
+      const before = waitingRows().map((row) => row.textContent);
+      const prior = report();
+      await press(key);
+      expect(report()).not.toBeNull();
+      expect(report()).not.toBe(prior);
+      await tick(400);
+      if (key === "n") return whose();
+      expect(reportText()).toBe(FILED);
+      const remaining = waitingRows().map((row) => row.textContent);
+      expect(remaining).toHaveLength(before.length - 1);
+      return ["a", "b"].find((id) => {
+        const matches = (text: string | null) => text?.includes(msg(id).from.address);
+        return before.some(matches) && !remaining.some(matches);
+      });
+    };
+    const first = await decide();
+    await tick(1000 - 400);
+    const second = await decide();
     expect([first, second].sort(), "the second capsule replaced the first").toEqual(["a", "b"]);
     expect(within(reportSlot()).getAllByRole("button", { name: /^Undo/ })).toHaveLength(1);
 
-    await tick(COMMIT_MS - 1000 - 1);
+    await tick(COMMIT_MS - 1000 - 400 - 1);
     expect(decisions, "the first not sent before its own window closed").toEqual([]);
     await tick(1);
     expect(decisions, "the first at its own commit time, its capsule long replaced").toEqual([first]);

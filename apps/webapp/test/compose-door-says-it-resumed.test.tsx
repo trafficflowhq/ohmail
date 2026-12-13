@@ -183,7 +183,7 @@ describe("the plain compose door, over a message left unfinished", () => {
     expect(subjectField().value, "the reload did not restore the message").toBe("Bis Montag");
     expect(notes(), "the restored message was not said as resumed").toContain(compose.resumedNote);
     expect(notes()).toContain(
-      "This is the message you left unfinished. Close it to keep the draft, then choose Write to start a new message. Discard deletes this draft.",
+      "You left this message open. Close it to start another.",
     );
   }, 30_000);
 
@@ -219,7 +219,7 @@ describe("the plain compose door, over a message left unfinished", () => {
     expect(within(stillKept).getByRole("option", { name: `${RECIPIENT}: Bis Montag` }).dataset.id).toBe(id);
   }, 30_000);
 
-  it("offers the words from a closed tab through a restore action", async () => {
+  it("opens the words from a closed tab through Drafts", async () => {
     await mountShell();
     await act(async () => { root!.unmount(); });
     host?.remove();
@@ -233,7 +233,9 @@ describe("the plain compose door, over a message left unfinished", () => {
 
     await mountShell();
     expect(within(host!).queryByRole("region", { name: messages.write.letter })).toBeNull();
-    const restore = within(document.body).getByRole("button", { name: "Restore draft" });
+    expect(within(document.body).queryByRole("button", { name: "Restore draft" })).toBeNull();
+    await goto("#/drafts");
+    const restore = await within(host!).findByRole("option", {name:/Garden notes/});
     await press(restore);
     await settleFirstPaint();
     expect(subjectField().value).toBe("Garden notes");
@@ -327,7 +329,8 @@ describe("recovering and ending a draft", () => {
     await unmountAll();
     tab("another-fresh-tab");
     await mountWithDraftServer("#/drafts", [], [], { server });
-    const restore = await screen.findByRole("button", { name: messages.compose.restoreDraft });
+    await waitFor(() => server.rows.get(id)?.body?.includes(correction) === true, "the correction saved to the same row");
+    const restore = await screen.findByRole("option", { name: new RegExp(subject) });
     await pressInShell(restore, "restore the draft in another fresh tab");
     expect((await form()).getByRole("textbox", { name: messages.write.text }).textContent).toContain(latest);
     expect((await form()).getByRole("textbox", { name: messages.write.text }).textContent).toContain(correction);
@@ -454,8 +457,7 @@ describe("recovering and ending a draft", () => {
     composeSessionId(owner);
     writeComposeDraft(fields, owner);
     writeComposeRow(draftId, owner);
-    // The mirror cannot order this older-format handoff against a different revision. The
-    // authoritative deletion below can still retire a copy that holds exactly its saved words.
+    // The confirmed body proves this older handoff is already in Drafts, even before deletion.
     markComposeRowHolds({ row: draftId, sig: holdsSig(fields), rev: "closed-tab-saved-revision" }, owner);
     handOffComposer();
     expect(hasRecovery()).toBe(true);
@@ -463,8 +465,11 @@ describe("recovering and ending a draft", () => {
     resetComposerForTest();
     window.sessionStorage.setItem(COMPOSER_KEY, "next-tab");
     const { engine } = await mountWithDraftServer("#/compose", [], [], { server });
-    expect.soft(offer() !== null, "Restore before sync").toBe(offered);
-    expect.soft(hasRecovery(), "recovery storage before sync").toBe(offered);
+    expect.soft(offer(), "No notice before sync").toBeNull();
+    expect.soft(screen.queryByText(messages.drafts.localOnly, { exact: false }), "no duplicate beside the matching account row").toBeNull();
+    expect.soft(hasRecovery(), "no stale handoff before sync").toBe(false);
+    expect(engine.confirmedDraft(draftId)?.body).toBe(body);
+    if (offered) expect(screen.getAllByRole("option", {name: new RegExp(messages.drafts.noSubject)}).length).toBeGreaterThan(0);
     expect(engine.confirmedDraft(draftId)?.status).toBe("draft");
 
     server.answer({ kind: "draft_discard", draftId });
@@ -482,7 +487,7 @@ const sends = (shell: DraftShell) => shell.sent.filter((mutation) => mutation.ki
 async function openReply(shell: DraftShell) {
   await waitFor(() => messageRow(shell.el, "m1") !== null, "the received letter");
   await pressInShell(messageRow(shell.el, "m1"), "the received letter");
-  await pressInShell(letterVerb(shell.el, "Reply"), "Reply");
+  if (!replyText(shell.el)) await pressInShell(letterVerb(shell.el, "Reply"), "Reply");
   await waitFor(() => replyText(shell.el) !== null, "the reply editor");
 }
 
@@ -573,7 +578,9 @@ it("names a forward's missing picked file when it is reopened in a fresh browser
   stubDom();
   const back = await mountWithDraftServer("#/ohbox", [message("m1")], [], { server, parts: true });
   await waitFor(() => back.engine.confirmedDraft(row)?.status === "draft", "the saved forward in the fresh browser");
-  await openForward(back);
+  await waitFor(() => messageRow(back.el, "m1") !== null, "the original message");
+  await pressInShell(messageRow(back.el, "m1"), "the original message");
+  if (!forwardDock(back.el)) await pressInShell(letterVerb(back.el, "Forward"), "Forward");
   await waitFor(() => forwardText(back.el)?.textContent?.includes("Thursday works") === true, "the reopened forward editor");
   // The original's files ride the server; only the file picked on the other device needs attaching again.
   await waitFor(() => forwardDock(back.el)?.textContent?.includes("Attach notes.txt again before sending.") === true,
@@ -674,7 +681,7 @@ async function openReplyFiles() {
   const shell = await mountWithDraftServer("#/ohbox", [message("m1")]);
   await waitFor(() => messageRow(shell.el, "m1") !== null, "the received letter");
   await pressInShell(messageRow(shell.el, "m1"), "the received letter");
-  await pressInShell(letterVerb(shell.el, "Reply"), "Reply");
+  if (!replyText(shell.el)) await pressInShell(letterVerb(shell.el, "Reply"), "Reply");
   await waitFor(() => openRegion(shell.el) !== null, "the composer");
   return openRegion(shell.el)!;
 }

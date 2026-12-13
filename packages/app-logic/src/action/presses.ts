@@ -17,6 +17,7 @@ export interface ActionPressWords {
   readonly done: string;
   readonly undo: string;
   readonly failed: string;
+  readonly refused: string;
   /** "<Sender> · <Place>": the letter went back to where it came from. */
   readonly returned: (sender: string, place: string) => string;
 }
@@ -34,7 +35,7 @@ export interface ActionPressParts {
 }
 
 export interface ActionPresses {
-  readonly done: (m: EngineMessage) => void;
+  readonly done: (m: EngineMessage, update?: (settledAt: string | null) => void) => void;
   readonly notAction: (m: EngineMessage) => void;
   readonly moveToOrigin: (m: EngineMessage) => void;
 }
@@ -50,17 +51,21 @@ export function actionPresses(parts: ActionPressParts): ActionPresses {
     if (!view.returned?.ids.includes(id)) failed();
     return view.returned?.ids ?? [];
   };
-  const done = (m: EngineMessage): void => {
+  const done: ActionPresses["done"] = (m, update) => {
+    const refused = () => {
+      update?.(null);
+      failed();
+    };
     void change({ kind: "resolve", messageId: m.id, outcome: "done" }).then((view) => {
       const { resolved, settledAt } = view;
-      if (resolved !== true || !settledAt) {
-        failed();
-        return;
-      }
+      if (resolved !== true || !settledAt) return refused();
+      update?.(settledAt);
       reportWithUndo(report, words.done, words.undo, () => {
-        void reopen(m.id, settledAt).catch(failed);
+        void reopen(m.id, settledAt).then((ids) => {
+          if (ids.includes(m.id)) update?.(null);
+        }, failed);
       });
-    }, failed);
+    }, refused);
   };
   const moveToOrigin = (m: EngineMessage): void => {
     settle([m.id], true);
@@ -87,8 +92,7 @@ export function actionPresses(parts: ActionPressParts): ActionPresses {
         const { resolved, settledAt, returned } = view;
         if (resolved !== true || !settledAt) {
           settle([m.id], false);
-          if (resolved === false) report(said);
-          else failed();
+          report(resolved === false ? words.refused : words.failed);
           return;
         }
         const ids = returned?.ids ?? [m.id];
@@ -120,8 +124,8 @@ export interface ActionSettingsParts {
   readonly words: {
     /** "<n> · back to <places>". */
     readonly off: (count: number, places: readonly string[]) => string;
-    readonly excluded: (value: string) => string;
-    readonly included: (value: string) => string;
+    readonly excluded: string;
+    readonly removed: string;
   };
 }
 
@@ -130,7 +134,7 @@ export interface ActionSettingsPresses {
   readonly turn: (enabled: boolean) => void;
   /** A sender by hand: its letters in Action go back at once; Undo checks it again and brings them back. */
   readonly exclude: (value: string, after?: () => void) => void;
-  /** × on an excluded sender: checked again; Undo excludes it again. */
+  /** Remove just this entry. A parent domain can still exclude the sender. */
   readonly include: (value: string) => void;
 }
 
@@ -163,17 +167,21 @@ export function actionSettingsPresses(parts: ActionSettingsParts): ActionSetting
       );
     });
   };
-  const exclude = (value: string, after?: () => void): void => {
+  const exclude = (value: string, after?: () => void, exact?: true): void => {
     const local = new Set(standing());
-    change({ kind: "exclude", value }, (next) => {
+    change({ kind: "exclude", value, ...(exact ? { exact } : {}) }, (next) => {
       after?.();
       const { settledAt } = next;
       if (!settledAt) return;
       settleLocal(next, local);
-      report(words.excluded(value), () => change({ kind: "include", value, settledAt }, restore));
+      report(words.excluded, () => change({ kind: "include", value, settledAt }, restore));
     });
   };
   const include = (value: string): void =>
-    change({ kind: "include", value }, () => report(words.included(value), () => exclude(value)));
+    change({ kind: "include", value }, (next) => {
+      if (!next.excluded.some((entry) => entry.value === value)) {
+        report(words.removed, () => exclude(value, undefined, true));
+      }
+    });
   return { turn, exclude, include };
 }

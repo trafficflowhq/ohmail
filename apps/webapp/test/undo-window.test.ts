@@ -228,9 +228,9 @@ describe("an Undo is offered for exactly as long as it is real", () => {
     await act(async () => {
       get().decide(claims, "screened", { read: false, scope: "sender", reportPending: true });
     });
-    expect(toasts.at(-1)?.message).toMatch(/only the messages.*claim to be Birch Bank/i);
+    expect(toasts.at(-1)?.message).toMatch(/only .* mail posing as Birch Bank goes to Screened Out/i);
     expect(toasts.at(-1)?.message).toContain("when Undo ends");
-    expect(toasts.at(-1)?.message).toContain("No rule will be made");
+    expect(toasts.at(-1)?.message).toContain("without a rule");
     expect(sent).toEqual([]);
     expect(toasts.at(-1)?.action).toBe("Undo");
   });

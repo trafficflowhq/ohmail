@@ -35,7 +35,13 @@ export function useSettingsZone(
     if (pane !== undefined) go(pane);
   };
 
-  useZoneNav(t, {
+  const settings = useText("settingsMenu");
+  const shortcut = (key: string) => {
+    if (key === "zoneRead") return settings("focusSection");
+    if (key === "zoneScroll") return settings("scrollSection");
+    return t(key);
+  };
+  useZoneNav(shortcut, {
     listFocusSelector: entry,
     list: {
       up: { disabled: disableRoving, label: t("zoneMenuUp"), run: () => rove(-1) },

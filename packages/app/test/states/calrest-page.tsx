@@ -255,13 +255,9 @@ const host = {
 createRoot(document.getElementById("root")!).render(
   <TextProvider locale={lang} messages={fillOver(WORDS.en, WORDS[lang])} timeZone={ZONE}>
     <SetupPortProvider value={world.setup}>
-      {state === "calendar-choices" ? (
-        <portalRenderer.Provider value={createPortal}>
-          <Frame host={host} />
-        </portalRenderer.Provider>
-      ) : (
+      <portalRenderer.Provider value={createPortal}>
         <Frame host={host} />
-      )}
+      </portalRenderer.Provider>
     </SetupPortProvider>
   </TextProvider>,
 );

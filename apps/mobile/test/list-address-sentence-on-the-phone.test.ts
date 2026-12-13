@@ -45,9 +45,9 @@ describe("the list sentence on the phone", () => {
     expect(de.decideRuleListClaim(LIST)).toBe(`Ohbox, News und Belege werden zur Regel: Künftige Mails von ${LIST} werden automatisch einsortiert. `
       + "Aussortieren und Spam schreiben hier keine Regel. Die ✓-Hälfte markiert diese Mails außerdem als gelesen.");
     expect(en.liveDecidedClaims(en.segScreened, "PostFinance"))
-      .toBe("Screened out — only the messages that claim to be PostFinance. No rule was made, so the list's other mail stays where it is.");
+      .toBe("Only mail claiming to be PostFinance went to Screened out. No rule was made.");
     expect(de.liveDecidedClaims(de.segScreened, "PostFinance"))
-      .toBe("Aussortiert — nur die Nachrichten, die sich als PostFinance ausgeben. Es wurde keine Regel erstellt, die übrigen Mails der Liste bleiben, wo sie sind.");
+      .toBe("Aussortiert · Nur Mails im Namen von PostFinance verschoben, ohne neue Regel.");
     expect(/\b(Sie|Ihnen|Ihr|Ihre)\b/.test(de.decideRuleListClaim(LIST) + de.liveDecidedClaims("Spam", "PostFinance"))).toBe(false);
   });
 

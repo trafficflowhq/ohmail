@@ -9,7 +9,18 @@ import type { ReactNode } from "react";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NO_RUN } from "@ohmail/app-logic/screener";
 import { BESIDE, modelOf, mountPlace } from "../screener/screener-world.js";
-import { ActionPanel, BlankColumn } from "@ohmail/ui/mail";
+import { renderToStaticMarkup } from "react-dom/server";
+import { GeneralPane, generalState } from "../../src/settings/general/index.js";
+import { TagsPane, tagsState } from "../../src/settings/tags/index.js";
+import { AwayPane, awayStates, AWAY_STATE_RULES } from "../../src/settings/away/index.js";
+import { ACTING_WORDS } from "../settings/acting/words.js";
+import mailboxesDe from "../../messages/mailboxes.de.json" with { type: "json" };
+import mailboxesEn from "../../messages/mailboxes.en.json" with { type: "json" };
+import generalDe from "../../messages/settings-general.de.json" with { type: "json" };
+import tagsDe from "../../messages/settings-tags.de.json" with { type: "json" };
+import { away, settings } from "../../messages/settings.de.json" with { type: "json" };
+import { Button, Seg } from "@ohmail/ui/base";
+import { AccountRow, ActionPanel, BlankColumn, SettingLine, TagLine } from "@ohmail/ui/mail";
 import { Frame } from "../../src/frame/Frame.js";
 import type { PaneProps, PlaceEntry } from "../../src/frame/contract.js";
 import { TextProvider } from "../../src/text/index.js";
@@ -574,3 +585,187 @@ it.each([
     }
   },
 );
+
+it.each([
+  [settings.afterVerb, Object.values(settings.afterVerbChoice)],
+  [away.audienceLabel, [away.screenedIn, away.everyone]],
+] as const)("keeps every choice inside the phone sheet for %s", async (label, choices) => {
+  const page = await browser!.newPage({ viewport: ROOMS.phone });
+  try {
+    const html = renderToStaticMarkup(
+      <div className="oh-root" style={{ width: 300 }}>
+        <SettingLine label={label} narrow="under">
+          <Seg
+            label={label}
+            value={choices[0]!}
+            fit="tighter"
+            options={choices.map((word) => ({ label: word, value: word }))}
+          />
+        </SettingLine>
+      </div>,
+    );
+    await page.setContent(pageOf({ html, root: 'lang="de" data-touch="1" data-device="phone"' }));
+    const row = page.locator(".oh-settingline");
+    expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    for (const choice of choices) {
+      const button = page.getByRole("button", { name: choice });
+      expect(await button.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    }
+  } finally {
+    await page.close();
+  }
+});
+
+it("shows the whole new tag hint with the German add action on a phone", async () => {
+  const page = await browser!.newPage({ viewport: ROOMS.phone });
+  try {
+    const html = renderToStaticMarkup(
+      <div className="oh-root" style={{ width: 300 }}>
+        <TagLine
+          hue={150}
+          field={{
+            label: settings.tagNew,
+            placeholder: settings.tagNewPlaceholder,
+            value: "",
+            onChange() {},
+          }}
+          acts={
+            <Button kind="two" size="s">
+              {settings.tagAdd}
+            </Button>
+          }
+        />
+      </div>,
+    );
+    await page.setContent(pageOf({ html, root: 'lang="de" data-touch="1" data-device="phone"' }));
+    const clipped = await page.getByRole("textbox").evaluate((input: HTMLInputElement) => {
+      input.value = input.placeholder;
+      return input.scrollWidth - input.clientWidth;
+    });
+    expect(clipped).toBeLessThanOrEqual(1);
+  } finally {
+    await page.close();
+  }
+});
+
+describe.each(["general", "away", "tags"])("narrow German %s pane", (pane) => {
+  it.each([
+    [0, 1],
+    [1, 1.25],
+    [1, 1.5],
+  ])("fits the pane with touch %s and zoom %s", async (touch, zoom) => {
+    const page = await browser!.newPage({ viewport: ROOMS.phone });
+    const model = awayStates({ body: "Montag", date: "Montag", host: "Laptop" }).rest.model;
+    const view = render(
+      <TextProvider
+        locale="de"
+        timeZone="Europe/Zurich"
+        messages={{ ...ACTING_WORDS.de, ...generalDe, ...tagsDe }}
+      >
+        <div className="oh-root" style={{ paddingInline: 16 }}>
+          {pane === "away" ? (
+            <AwayPane model={model} rules={AWAY_STATE_RULES} />
+          ) : pane === "tags" ? (
+            <TagsPane model={tagsState()} />
+          ) : (
+            <GeneralPane model={generalState()} />
+          )}
+        </div>
+      </TextProvider>,
+    );
+    try {
+      const root = `lang="de" data-touch="${touch}" data-device="phone" style="zoom:${zoom};--ui-zoom:${zoom}"`;
+      await page.setContent(pageOf({ html: view.container.innerHTML, root }));
+      if (pane === "tags") {
+        const excess = await page
+          .locator(".oh-tagline input")
+          .first()
+          .evaluate((field: HTMLInputElement) => {
+            field.value = field.placeholder;
+            return field.scrollWidth - field.clientWidth;
+          });
+        expect(excess).toBeLessThanOrEqual(1);
+      } else {
+        const choices = page.locator(".oh-settingline .oh-seg-item");
+        expect(await choices.count()).toBeGreaterThan(1);
+        for (const button of await choices.all()) {
+          const fits = await button.evaluate((el) => {
+            const line = el.closest(".oh-settingline")!.getBoundingClientRect();
+            return el.getBoundingClientRect().right <= line.right + 1 && el.scrollWidth <= el.clientWidth + 1;
+          });
+          expect(fits).toBe(true);
+        }
+        if (pane === "away") {
+          const lines = await page
+            .getByText(away.title, { exact: true })
+            .first()
+            .evaluate((el) => {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              return range.getClientRects().length;
+            });
+          expect(lines).toBe(1);
+        }
+      }
+    } finally {
+      view.unmount();
+      await page.close();
+    }
+  });
+});
+
+it("keeps both Auto-reply actions inside the sheet at the largest text size", async () => {
+  const page = await browser!.newPage({ viewport: ROOMS.phone });
+  const model = awayStates({ body: "Montag", date: "Montag", host: "Laptop" }).unsavedoff.model;
+  const view = render(
+    <TextProvider locale="de" timeZone="Europe/Zurich" messages={ACTING_WORDS.de}>
+      <div className="oh-root" style={{ paddingInline: 8 }}>
+        <AwayPane model={model} rules={AWAY_STATE_RULES} discardEdit={() => {}} />
+      </div>
+    </TextProvider>,
+  );
+  try {
+    await page.setContent(
+      pageOf({
+        html: view.container.innerHTML,
+        root: 'lang="de" data-touch="1" data-device="phone" style="zoom:1.5;--ui-zoom:1.5"',
+      }),
+    );
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    for (const name of [away.save, away.leaveDiscard]) {
+      const button = page.getByRole("button", { name, exact: true });
+      expect(await button.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(390);
+      expect(await button.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
+    }
+  } finally {
+    view.unmount();
+    await page.close();
+  }
+});
+
+it.each([
+  ["de", mailboxesDe.mailboxes],
+  ["en", mailboxesEn.mailboxes],
+] as const)("shows the complete mailbox storage error on the phone in %s", async (lang, words) => {
+  const page = await browser!.newPage({ viewport: ROOMS.phone });
+  try {
+    const html = renderToStaticMarkup(
+      <div className="oh-root" style={{ paddingInline: 8 }}>
+        <AccountRow
+          name="Studio"
+          address="Studio"
+          facts={[words.err_storage, "412"]}
+          state={words.status_error}
+          expanded={false}
+        />
+      </div>,
+    );
+    await page.setContent(pageOf({ html, root: `lang="${lang}" data-touch="1" data-device="phone"` }));
+    const error = page.locator(".oh-accountrow-fact").filter({ hasText: words.err_storage });
+    expect(await error.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(words.err_storage).not.toContain("ohmail");
+  } finally {
+    await page.close();
+  }
+});

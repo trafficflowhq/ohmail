@@ -8,6 +8,8 @@ import { addressProblem, parseServerAddress, PROBE_DEADLINE_MS } from "./server-
 export type ApprovalBrowserExit = "cancelled" | "failed" | "wrong-server";
 
 export interface BrowserApprovalDeps {
+  showCode?: (code: string) => Promise<void>;
+  enterCode?: (incorrect: boolean, signal: AbortSignal, expiresAt: number) => Promise<string | null>;
   readonly fetchImpl: FetchLike;
   readonly kind: MobileDeviceKind;
   readonly label: string;
@@ -69,6 +71,8 @@ export async function probeBrowserSignIn(env: PairingEnv, origin: string, signal
 type ApprovalBody = {
   approvalId?: unknown;
   expiresIn?: unknown;
+  deviceCode?: unknown;
+  browserCodeRequired?: unknown;
   launch?: unknown;
   scope?: unknown;
   retryAfterMs?: unknown;
@@ -136,13 +140,19 @@ export async function awaitBrowserApproval(
     return refused(refuse("signInUnreachable"));
   }
   if (!started.ok) return refused(refusalFor(started.status, started.body?.error?.code));
-  const { approvalId, expiresIn, launch } = started.body ?? {};
+  const { approvalId, expiresIn, launch, deviceCode } = started.body ?? {};
   if (typeof approvalId !== "string" || !APPROVAL_ID.test(approvalId) ||
       typeof expiresIn !== "number" || !Number.isFinite(expiresIn) || expiresIn <= 0) return refused(refuse("signInRefused"));
 
   if (signal.aborted) return refused(refuse("connectSuperseded"));
   const expiresAt = startedAt + expiresIn * 1000;
   if (deps.now() >= expiresAt) return refused(refuse("signInExpired"));
+
+  if (deviceCode !== undefined) {
+    if (typeof deviceCode !== "string" || !/^\d{6}$/.test(deviceCode) || !deps.showCode) return refused(refuse("signInRefused"));
+    await deps.showCode(deviceCode);
+    if (signal.aborted) return refused(refuse("connectSuperseded"));
+  }
 
   const page = new URL("/approve", selfHosted ? origin : WEB_APP_URL);
   page.searchParams.set("request", approvalId);
@@ -174,6 +184,7 @@ export async function awaitBrowserApproval(
     approvalId, verifier, kind: deps.kind,
     ...(deps.previousSession === null ? {} : { previousSession: deps.previousSession }),
   };
+  let browserCode: string | undefined;
   try {
     for (;;) {
       if (signal.aborted) return refused(refuse("connectSuperseded"));
@@ -182,7 +193,7 @@ export async function awaitBrowserApproval(
       if (deps.now() >= expiresAt) return refused(refuse("signInExpired"));
       // Let a claim that already went out settle so its caller can revoke a late mint after Back.
       const browserReturned = closed === "cancelled";
-      const response = await post(deps.fetchImpl, `${origin}/auth/desktop-approval/claim`, claim);
+      const response = await post(deps.fetchImpl, `${origin}/auth/desktop-approval/claim`, { ...claim, browserCode });
       if (response.status !== 202) {
         if (!response.ok) return refused(refusalFor(response.status, response.body?.error?.code));
         const { accessToken, refreshToken } = response.body?.tokens ?? {};
@@ -194,6 +205,17 @@ export async function awaitBrowserApproval(
         return browserRefusal
           ? { ok: false, reason: browserRefusal, issued }
           : { ok: true, approved: issued, ...(response.body?.scope === "calendar" ? { scope: "calendar" } : {}) };
+      }
+      // Let the person read the code before closing the browser. The native sheet opens on return.
+      if (response.body?.browserCodeRequired === true && closed === "cancelled") {
+        if (signal.aborted) return refused(refuse("connectSuperseded"));
+        if (!deps.enterCode) return refused(refuse("signInRefused"));
+        const entered = await deps.enterCode(browserCode !== undefined, signal, expiresAt);
+        if (signal.aborted) return refused(refuse("connectSuperseded"));
+        if (deps.now() >= expiresAt) return refused(refuse("signInExpired"));
+        if (!entered || !/^\d{6}$/.test(entered)) return refused(refuse("signInCancelled"));
+        browserCode = entered;
+        continue;
       }
       // Android may resume the app only after its browser is closed. Claim once on return before giving up.
       if (browserReturned) return refused(refuse("signInCancelled"));

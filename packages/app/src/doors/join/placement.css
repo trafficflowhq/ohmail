@@ -24,6 +24,10 @@
   gap: var(--s2);
 }
 
+.way-join-length {
+  margin-top: var(--s2);
+}
+
 .way-join-legal {
   margin-top: var(--s2);
   font-size: var(--t-meta);
@@ -56,10 +60,14 @@
   font: inherit;
 }
 
-/* The ten codes in two columns, set apart in the text face as the reference sets them. */
+/* Keep two columns where both fit. A long code must not set the width of the whole page. */
+.way-door-fields:has(> .way-join-codes) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .way-join-codes {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
   gap: var(--s2) var(--s6);
   max-width: 420px;
   margin: 0;

@@ -179,7 +179,7 @@ describe("the toast reports the outcome, not the intent", () => {
     await click(revoke());
     await click(confirm().getByRole("button", { name: R.revoke }));
     expect(mutations).toEqual([{ method: "DELETE", path: "/api/rules/r-1" }]);
-    expect(screen.getByText("Not revoked. The rule is still in place.")).toBeTruthy();
+    expect(screen.getByText("The rule is still active. Try removing it again.")).toBeTruthy();
     expect(reports()).not.toEqual(expect.arrayContaining([expect.stringContaining("Rule revoked.")]));
     expect((revoke() as HTMLButtonElement).disabled).toBe(false);
   });
@@ -190,7 +190,7 @@ describe("the toast reports the outcome, not the intent", () => {
     Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
     await act(async () => { window.dispatchEvent(new Event("offline")); });
     await click(confirm().getByRole("button", { name: R.revoke }));
-    expect(reports()).toContain("Revoke queued. It goes through when you are back online");
+    expect(reports()).toContain("The rule will be revoked when you reconnect");
     expect(reports()).not.toContain("Revoked");
     expect(pane.getByText(R.queuedRevokeUnsent, { exact: false })).toBeTruthy();
     expect((revoke() as HTMLButtonElement).disabled).toBe(true);

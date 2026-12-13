@@ -20,6 +20,7 @@ describe("the desktop job's files in this tree", () => {
 
   it("are the desktop tests that import the desktop's vite config or carry the desktop-install marker, and the map names none of them", () => {
     expect(files).toEqual([
+      "apps/desktop/test/action-views.test.tsx",
       "apps/desktop/test/desktop-messages.test.ts",
       "apps/desktop/test/desktop-sent-copy-line.test.tsx",
       "apps/desktop/test/desktop-shell.test.ts",

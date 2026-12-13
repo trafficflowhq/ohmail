@@ -33,11 +33,11 @@ function fake(answers: Array<(call: Call) => Response | Promise<Response>>): { f
 
 describe("requestDesktopApproval", () => {
   it("sends the challenge, the label and the kind, and answers the id and lifetime", async () => {
-    const { fetchImpl, calls } = fake([() => json({ approvalId: ID, expiresIn: 300 })]);
+    const { fetchImpl, calls } = fake([() => json({ approvalId: ID, expiresIn: 300, deviceCode: '012345' })]);
     const got = await requestDesktopApproval(
       { baseUrl: "https://cloud.test/", fetchImpl, label: "studio", deviceKind: "desktop-linux" }, "c".repeat(43),
     );
-    expect(got).toEqual({ approvalId: ID, expiresIn: 300 });
+    expect(got).toEqual({ approvalId: ID, expiresIn: 300, deviceCode: '012345' });
     expect(calls).toEqual([{ path: "/auth/desktop-approval", body: { challenge: "c".repeat(43), label: "studio", kind: "desktop-linux" } }]);
   });
 
@@ -68,6 +68,16 @@ describe("requestDesktopApproval", () => {
 
 describe("pollDesktopApproval", () => {
   const opts = (fetchImpl: typeof fetch) => ({ baseUrl: "https://cloud.test", fetchImpl, verifier: "v".repeat(43) });
+
+  it("passes the browser code prompt and sends only an entered code", async () => {
+    const pending = () => json({ status: "pending", retryAfterMs: 2000, browserCodeRequired: true }, 202);
+    const { fetchImpl, calls } = fake([pending, pending]);
+    expect(await pollDesktopApproval(opts(fetchImpl), ID)).toMatchObject({ browserCodeRequired: true });
+    const entered = "6".repeat(6);
+    await pollDesktopApproval(opts(fetchImpl), ID, entered);
+    expect(calls[0]!.body.browserCode).toBeUndefined();
+    expect(calls[1]!.body.browserCode === entered).toBe(true);
+  });
 
   it("pending, busy and unreachable are all a wait, at the server's cadence", async () => {
     const { fetchImpl, calls } = fake([

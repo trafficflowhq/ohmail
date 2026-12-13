@@ -24,6 +24,7 @@ export function ActionSeat({ children }: { readonly children: ReactNode }): Reac
       done: t("report.done"),
       undo: t("report.undo"),
       failed: t("report.failed"),
+      refused: t("report.refused"),
       returned: (sender: string, place: string) => t("report.returned", { sender, place }),
       keyDone: t("key.done"),
       keyNotAction: t("key.notAction"),
@@ -45,17 +46,13 @@ export function ActionSeat({ children }: { readonly children: ReactNode }): Reac
 function ActionAbove({ model, children }: { model: ActionModel; children: ReactNode }) {
   const t = useText("action");
   const unread = model.unread ?? 0;
-  const label =
-    model.list.rows.length === 0
-      ? t("empty")
-      : unread > 0
-        ? t("blank.unread", { count: unread })
-        : t("blank.clear");
+  // The empty list already says so. Only a populated list needs a summary beside it.
+  const label = unread > 0 ? t("blank.unread", { count: unread }) : t("blank.clear");
   return (
     <ActionModelContext.Provider value={model}>
       <PlaceMeeting
         visit={model.list.visit}
-        blank={model.loading ? null : { label, hot: unread > 0 }}
+        blank={model.loading || model.list.rows.length === 0 ? null : { label, hot: unread > 0 }}
         steps={{ up: t("step.up"), down: t("step.down") }}
       >
         {children}

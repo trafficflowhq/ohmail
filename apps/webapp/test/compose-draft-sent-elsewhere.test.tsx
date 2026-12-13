@@ -333,7 +333,7 @@ describe("Compose after the letter went from another device", () => {
   }, 60_000);
 
   const movedSaid = (): Promise<boolean> =>
-    waitFor(recoveryToast, "the toast").then(() => true, () => false);
+    waitFor(() => listed().length === 1, "the separate draft").then(() => recoveryToast());
   /** Compose on A after the close: blank, no note, the typed words in Drafts once, and said. */
   async function composeAfterClose(toast: boolean): Promise<unknown> {
     await drain();
@@ -351,7 +351,7 @@ describe("Compose after the letter went from another device", () => {
     await go("#/history");
     const said = await movedSaid();
     await pause(AUTOSAVE_DELAY_MS);
-    expect(await composeAfterClose(said)).toEqual({ subject: "", note: false, drafts: ["A new plan for Monday"], toast: true });
+    expect(await composeAfterClose(said)).toEqual({ subject: "", note: false, drafts: ["A new plan for Monday"], toast: false });
   }, 60_000);
 
   it("the close's save held on the wire while the drain bringing B's send lands: Compose is blank, Drafts holds the words", async () => {
@@ -366,7 +366,7 @@ describe("Compose after the letter went from another device", () => {
     await drain();
     shell.saveGate.wait = null;
     await act(async () => { release(); });
-    expect(await composeAfterClose(await movedSaid())).toEqual({ subject: "", note: false, drafts: ["Plans for Friday and Saturday"], toast: true });
+    expect(await composeAfterClose(await movedSaid())).toEqual({ subject: "", note: false, drafts: ["Plans for Friday and Saturday"], toast: false });
   }, 60_000);
 
   it("Send as a new letter, handed off: no toast says the words are in Drafts, and the composer stays bound until it settles", async () => {
@@ -423,7 +423,7 @@ describe("Compose after the letter went from another device", () => {
     expect({
       subject: field("Subject"), drafts: listed(), sentRow, sentListed: seen.some((l) => l.includes("Plans for Friday")),
       toast: recoveryToast(),
-    }).toEqual({ subject: "", drafts: ["Plans for Friday and Saturday"], sentRow: [row.id], sentListed: false, toast: true });
+    }).toEqual({ subject: "", drafts: ["Plans for Friday and Saturday"], sentRow: [row.id], sentListed: false, toast: false });
   }, 60_000);
 
   it("control: an ordinary unfinished letter is still resumed by Compose", async () => {

@@ -40,8 +40,8 @@ function checkedEdit(value: unknown): CheckedEdit {
   if (v.kind === "enable" && typeof v.enabled === "boolean") return { kind: "enable", enabled: v.enabled };
   if (v.kind === "screened" && typeof v.enabled === "boolean") return { kind: "screened", enabled: v.enabled };
   if (v.kind === "exclude" && typeof v.value === "string") {
-    const sender = needsActionExclusionOf(v.value);
-    if (sender === null) invalid();
+    const sender = v.exact === true ? needsActionKeysOf(v.value)[0] : needsActionExclusionOf(v.value);
+    if (sender == null) invalid();
     return { kind: "exclude", value: sender };
   }
   if (v.kind === "include" && typeof v.value === "string") {

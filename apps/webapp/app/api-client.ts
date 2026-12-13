@@ -895,6 +895,15 @@ function refusedForAnotherAccount(first: Response, path: string, press: boolean)
  * ONCE more, unchanged but for the renewed jar's CSRF token — the same `Idempotency-Key`, so the
  * server reads one press. A refused renewal or a second refusal is the answer the caller sees.
  */
+const BODY_READS = new Set(["/search", "/trash/window/search", "/screener/junk/search", "/img"]);
+
+/** Change only the outgoing request. Scheduling, ownership and renewal still treat this as a read. */
+function privateRead(url: string, method: string, base: string) {
+  const split = url.indexOf("?");
+  if (method !== "GET" || split < 0 || !url.startsWith(base) || !BODY_READS.has(url.slice(base.length, split))) return null;
+  return { path: url.slice(0, split), body: { query: url.slice(split + 1) } };
+}
+
 async function sessionTransport(url: string, init?: RequestInit, owner?: string | null): Promise<Response> {
   const path = apiPathOf(url);
   const press = isPress(init);
@@ -911,6 +920,13 @@ async function sessionTransport(url: string, init?: RequestInit, owner?: string 
   });
   const ticket = entry instanceof Promise ? await entry : entry;
   try {
+    const read = API_BASE && privateRead(url, init?.method ?? "GET", API_BASE);
+    if (read) {
+      const headers = new Headers(init?.headers);
+      headers.set("content-type", "application/json");
+      init = withFreshCsrf({ ...init, headers, method: "POST", body: JSON.stringify(read.body), cache: "no-store" });
+      url = read.path;
+    }
     return await transported(url, init, path, press, ticket, expected, family);
   } finally {
     ticket?.done(false);
@@ -1008,6 +1024,18 @@ async function transported(
 }
 
 registerSessionTransport(sessionTransport);
+
+/** Scope cached picture bytes to this confirmed browser session, including its family. */
+export function pictureSession(): object | null {
+  return binding.kind === "bound" && apiOwnerVerdict("/img") === "holds" &&
+    boundFamily !== null && boundFamily === readSessionFamily() ? binding : null;
+}
+
+/** Bind a picture to the current mailbox and keep its URL out of the request path. */
+export function requestPicture(path: string, init?: RequestInit): Promise<Response> {
+  if (!API_BASE || !path.startsWith("/img?")) throw new Error("The image service is unavailable.");
+  return sessionTransport(API_BASE + path, init, boundApiOwner());
+}
 
 /** The API path a transport URL names, or `null` for anything off this client's base (storage PUTs). */
 function apiPathOf(url: string): string | null {
@@ -1194,6 +1222,11 @@ async function attempt<T>(
 ): Promise<T> {
   if (!API_BASE) {
     throw new ApiError(0, "api_unconfigured", said("refusedUnconfigured", "This build is not connected to an ohmail server."));
+  }
+  const read = privateRead(path, opts.method ?? "GET", "");
+  if (read) {
+    path = read.path;
+    opts = { ...opts, method: "POST", body: read.body };
   }
   const method = opts.method ?? "GET";
   // Every ask declares it understands `410 account_erased` — see `shell/account-erased.ts` — and
@@ -2105,9 +2138,9 @@ export const auth = {
   desktopApproval: (id: string, opts: { signal?: AbortSignal } = {}) =>
     api<DesktopApprovalDTO>(`/auth/desktop-approval/${encodeURIComponent(id)}`, opts),
 
-  confirmDesktopApproval: (id: string) =>
-    api<{ approved: true }>(`/auth/desktop-approval/${encodeURIComponent(id)}/confirm`, {
-      method: "POST", body: {},
+  confirmDesktopApproval: (id: string, deviceCode?: string, requestBrowserCode = false) =>
+    api<{ approved: true; browserCode?: string }>(`/auth/desktop-approval/${encodeURIComponent(id)}/confirm`, {
+      method: "POST", body: requestBrowserCode ? { requestBrowserCode } : { deviceCode },
     }),
 
   denyDesktopApproval: (id: string) =>
@@ -2118,6 +2151,8 @@ export const auth = {
 
 /** What the approval page shows. `ipClass` is a network class, never an address. */
 export interface DesktopApprovalDTO {
+  browserCodeAvailable?: boolean;
+  codeRequired?: boolean;
   label: string;
   platform: string;
   requestedAt: string;

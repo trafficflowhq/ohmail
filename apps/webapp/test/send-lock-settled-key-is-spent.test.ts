@@ -87,7 +87,7 @@ describe("Cancel's sentence is the server's", () => {
       onTheWire: en.compose.cancelAlreadySent,
     }).toEqual({
       sites: 2,
-      en: "Couldn't reach the server to cancel. ohmail will keep asking and will not send this again.",
+      en: "Still trying to cancel. No second copy will be sent.",
       de: "string", onTheWire: "Already on its way. Too late to cancel.",
     });
   });
