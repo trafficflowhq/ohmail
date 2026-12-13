@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * ═══ A SCHEDULED ENGINE IS NOT A MERGING ENGINE ═══════════════════════════════════════════
  *
@@ -138,8 +139,8 @@ const seededPage = (): SyncResponse => ({
 
 function setOwnerCookie(id: string | null): void {
   document.cookie = id === null
-    ? "tf_owner=; Path=/; Max-Age=0"
-    : `tf_owner=${id}; Path=/`;
+    ? "__Host-tf_owner=; Path=/; Secure; Max-Age=0"
+    : `__Host-tf_owner=${id}; Path=/; Secure`;
 }
 
 /** A `document` whose visibility the test owns, so the loop is not at jsdom's mercy. */

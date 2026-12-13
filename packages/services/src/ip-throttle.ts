@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { type Tx } from "@trafficflow/db";
 import { authThrottle } from "@trafficflow/db/cloud";
+import { addressUnitOf } from "./auth/ip-class.js";
 import type { ThrottleKeys } from "./auth/throttle-keys.js";
 
 /**
@@ -20,7 +21,7 @@ export async function reserveIpSlot(
   keys: ThrottleKeys,
   input: { namespace: string; ip: string; now: Date; max: number; windowMs: number },
 ): Promise<boolean> {
-  const key = `${input.namespace}:${keys.client(input.ip)}`;
+  const key = `${input.namespace}:${keys.client(addressUnitOf(input.ip) || input.ip)}`;
   const floorIso = new Date(input.now.getTime() - input.windowMs).toISOString();
   const nowIso = input.now.toISOString();
   const rolled = sql`${authThrottle.windowStartedAt} < ${floorIso}::timestamptz`;

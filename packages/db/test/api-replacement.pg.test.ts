@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { BINDER_SQL } from "../src/bound.js";
 import { freshConnectProbe } from "../src/client.js";
-import { readLock } from "../src/row-security/check.js";
+import { readLock, runtimeLock } from "../src/row-security/check.js";
 import { API_REPLACEMENT_ROLE, API_ROLE } from "../src/row-security/logins.js";
 import { MIGRATED_DB_SETUP_BUDGET_MS, MIGRATOR_ROLE, ownServersAvailable, startLockGround } from "../src/testing.js";
 import { plantAccount } from "./_store-at-old-heads.js";
@@ -36,6 +36,15 @@ it.skipIf(!available)("keeps the replacement API's direct grants and account iso
       const login = ground.connectAs(database, role);
       try {
         expect(await readLock(login, { role })).toMatchObject({ verdict: "locked", role: { member: 0, policies: "equal" } });
+        const health = () => runtimeLock({ $client: login }, API_ROLE);
+        expect((await health()).verdict).toBe("locked");
+        await owner.unsafe("alter role ohmail_worker bypassrls");
+        try {
+          expect((await health()).verdict).toBe("broken");
+        } finally {
+          await owner.unsafe("alter role ohmail_worker nobypassrls");
+        }
+        expect((await health()).verdict).toBe("locked");
         await login.begin("read only", async (tx) => {
           await tx.unsafe(BINDER_SQL, [accountId, ""]);
           const rows = await tx<Array<{ id: string }>>`select id::text as id from public.accounts`;

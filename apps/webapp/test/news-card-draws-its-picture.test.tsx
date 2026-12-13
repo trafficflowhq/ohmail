@@ -45,7 +45,7 @@ beforeEach(() => {
   fetched = [];
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   const inner = globalThis.fetch;
-  globalThis.fetch = vi.fn(liveAccountFetch(async (input: unknown, init?: unknown) => {
+  globalThis.fetch = vi.fn(liveAccountFetch(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     if (/\/messages\/[^/?]+\/attachments(?:$|\?)/.test(url)) {
       return json({ items: [{
@@ -61,8 +61,8 @@ beforeEach(() => {
       fetched.push(decodeURIComponent(bytes[1]!));
       return new Response(PNG, { status: 200, headers: { "content-type": "image/png" } });
     }
-    if (/\/search\?/.test(url)) {
-      const q = new URL(url, "https://harness.invalid").searchParams.get("q") ?? "";
+    if (url.endsWith("/search") && init?.method === "POST") {
+      const q = new URLSearchParams(JSON.parse(String(init.body)).query).get("q") ?? "";
       const items = /quillfen/i.test(q) ? [letter] : [];
       return json({ items, total: items.length, totalExact: true, ms: 4 });
     }
@@ -205,8 +205,8 @@ describe("a stream letter opened from Search turns read", () => {
         if (held && items.length > 0) await held;
         return json({ items });
       }
-      if (/\/search\?/.test(url)) {
-        const q = (new URL(url, "https://harness.invalid").searchParams.get("q") ?? "").toLowerCase();
+      if (url.endsWith("/search") && init?.method === "POST") {
+        const q = (new URLSearchParams(JSON.parse(String(init.body)).query).get("q") ?? "").toLowerCase();
         const items = pile.filter((p) => q.includes(p.view)).map(entity);
         return json({ items, total: items.length, totalExact: true, ms: 4 });
       }

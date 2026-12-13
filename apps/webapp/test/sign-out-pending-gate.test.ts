@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveSurface } from "../app/session-gate.js";
@@ -157,14 +158,14 @@ const MANAGED = { TF_API_ORIGIN: API };
 const SELF_HOST = { NEXT_PUBLIC_OHMAIL_FLAVOR: "selfhost", OHMAIL_INTERNAL_API_ORIGIN: "http://api:8080" };
 
 /** The word as the edge re-sets it: a server cookie, host-only, never HttpOnly, ninety days. */
-const HELD = "tf_owner=signed_out_pending; Path=/; Max-Age=7776000; SameSite=Strict; Secure";
-const ownerLines = (res: Response): string[] => res.headers.getSetCookie().filter((l) => l.startsWith("tf_owner="));
+const HELD = "__Host-tf_owner=signed_out_pending; Path=/; Max-Age=7776000; SameSite=Strict; Secure";
+const ownerLines = (res: Response): string[] => res.headers.getSetCookie().filter((l) => /^(?:__Host-)?tf_owner=/.test(l));
 
 describe("the front door sends a pending sign-out to the sign-in page", () => {
   for (const [build, env] of [["managed", MANAGED], ["self-host", SELF_HOST]] as const) {
     for (const [jar, cookie] of [
-      ["an access cookie", `tf_session=${ISSUED}; tf_resume=1; tf_owner=signed_out_pending`],
-      ["a lapsed access cookie", "tf_resume=1; tf_owner=signed_out_pending"],
+      ["an access cookie", `__Host-tf_session=${ISSUED}; __Host-tf_resume=1; __Host-tf_owner=signed_out_pending`],
+      ["a lapsed access cookie", "__Host-tf_resume=1; __Host-tf_owner=signed_out_pending"],
     ] as const) {
       it(`${build}, ${jar}: 307 to /login, the query dropped, private and no-store, nothing fetched, the word re-set`, async () => {
         const { res, asked } = await front(env, cookie);
@@ -179,9 +180,9 @@ describe("the front door sends a pending sign-out to the sign-in page", () => {
   }
 
   it("/login re-sets the word beside a session cookie, and not without one, nor over an account's marker", async () => {
-    expect(ownerLines((await front(MANAGED, "tf_resume=1; tf_owner=signed_out_pending", "/login")).res)).toEqual([HELD]);
-    expect(ownerLines((await front(MANAGED, "tf_owner=signed_out_pending", "/login")).res)).toEqual([]);
-    expect(ownerLines((await front(MANAGED, "tf_resume=1; tf_owner=acct_A", "/login")).res)).toEqual([]);
+    expect(ownerLines((await front(MANAGED, "__Host-tf_resume=1; __Host-tf_owner=signed_out_pending", "/login")).res)).toEqual([HELD]);
+    expect(ownerLines((await front(MANAGED, "__Host-tf_owner=signed_out_pending", "/login")).res)).toEqual([]);
+    expect(ownerLines((await front(MANAGED, "__Host-tf_resume=1; __Host-tf_owner=acct_A", "/login")).res)).toEqual([]);
   });
 
   const DAY = 86_400_000;
@@ -220,9 +221,9 @@ describe("the front door sends a pending sign-out to the sign-in page", () => {
   it("a sign-out refused at the press and again at the sign-in page: eight days on, the next visit still goes to the sign-in page", async () => {
     const jar = cappedJar();
     let now = Date.parse("2026-11-03T10:00:00Z");
-    jar.write(`tf_session=${ISSUED}; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=900`, now, "server");
-    jar.write("tf_resume=1; HttpOnly; SameSite=Lax; Secure; Path=/; Max-Age=7776000", now, "server");
-    jar.write("tf_owner=acct_A; SameSite=Strict; Secure; Path=/; Max-Age=7776000", now, "server");
+    jar.write(`__Host-tf_session=${ISSUED}; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=900`, now, "server");
+    jar.write("__Host-tf_resume=1; HttpOnly; SameSite=Lax; Secure; Path=/; Max-Age=7776000", now, "server");
+    jar.write("__Host-tf_owner=acct_A; SameSite=Strict; Secure; Path=/; Max-Age=7776000", now, "server");
     bindDocumentCookie(jar, () => now);
     // The press, its door refused: the word, written by script.
     doorDown();
@@ -249,7 +250,7 @@ describe("the front door sends a pending sign-out to the sign-in page", () => {
   });
 
   it("keeps the wake entry through the mailbox rewrite even without a current access cookie", async () => {
-    const { res, asked } = await front(MANAGED, "tf_resume=1; tf_owner=acct_A", "/?wake=1");
+    const { res, asked } = await front(MANAGED, "__Host-tf_resume=1; __Host-tf_owner=acct_A", "/?wake=1");
     const destination = new URL(res.headers.get("x-middleware-rewrite")!);
     expect(destination.pathname).toBe("/mailbox");
     expect(destination.searchParams.get("wake")).toBe("1");
@@ -258,7 +259,7 @@ describe("the front door sends a pending sign-out to the sign-in page", () => {
   });
 
   it("THE CONTROL — the same jar naming an account is the splash: a rewrite, never a redirect", async () => {
-    const { res, asked } = await front(MANAGED, "tf_resume=1; tf_owner=acct_A", "/");
+    const { res, asked } = await front(MANAGED, "__Host-tf_resume=1; __Host-tf_owner=acct_A", "/");
     expect(res.status).toBe(200);
     expect(res.headers.get("location")).toBeNull();
     expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe("/resume");
@@ -267,7 +268,7 @@ describe("the front door sends a pending sign-out to the sign-in page", () => {
   });
 
   it("THE CONTROL — the marker alone, nothing left to finish: the landing, never the sign-in page", async () => {
-    const { res } = await front(MANAGED, "tf_owner=signed_out_pending", "/");
+    const { res } = await front(MANAGED, "__Host-tf_owner=signed_out_pending", "/");
     expect(res.status).toBe(200);
     expect(res.headers.get("location")).toBeNull();
     expect(res.headers.getSetCookie(), "a cacheable landing carried a cookie").toEqual([]);

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * A REQUEST WAITS FOR ANOTHER TAB'S RENEWAL, through the one cross-tab lock and the same 15 s bound.
  *
@@ -47,7 +48,7 @@ const later = <T,>(ms: number, fn: () => T): Promise<T> => new Promise((r) => se
 /** A rotation's answer: the account's marker stays as it is. */
 function setJar(g: number): void {
   access = g;
-  document.cookie = `tf_csrf=${csrfOf(g)}; Path=/`;
+  document.cookie = `__Host-tf_csrf=${csrfOf(g)}; Path=/; Secure`;
 }
 
 function serve(url: string, init?: RequestInit): Promise<Response> {
@@ -102,7 +103,7 @@ beforeEach(() => {
   arriveMs = ARRIVE;
   window.localStorage.clear();
   window.sessionStorage.clear();
-  document.cookie = "tf_owner=acct_A; Path=/";
+  document.cookie = "__Host-tf_owner=acct_A; Path=/; Secure";
   setJar(0);
   let chain: Promise<unknown> = Promise.resolve();
   Object.defineProperty(globalThis.navigator, "locks", {
@@ -123,8 +124,8 @@ afterEach(async () => {
   const { resetSessionTruthForTests } = await import("@ohmail/app-logic/session/session-truth");
   resetSessionTruthForTests();
   Reflect.deleteProperty(globalThis.navigator as unknown as Record<string, unknown>, "locks");
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
-  document.cookie = "tf_csrf=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
+  document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -206,7 +207,7 @@ describe("a request beside a renewal another tab is making", () => {
  */
 describe("a jar another tab renewed is taken, never rotated again", () => {
   it("two resume splashes over one lapsed jar: one rotation, and both resume", async () => {
-    document.cookie = "tf_csrf=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
     const [tab1, tab2] = [await openTab(), await openTab()];
     const answers = [tab1, tab2].map((t) => t.refresh.resumeSession({ landing: true, mayProceed: () => true }));
     await advance(200);
@@ -247,8 +248,8 @@ describe("a jar another tab renewed is taken, never rotated again", () => {
     const [tab1, tab2] = [await openTab(), await openTab()];
     let land!: () => void;
     const signIn = tab2.refresh.withSessionCookieLock(() => new Promise<void>((r) => { land = r; }).then(() => {
-      document.cookie = "tf_owner=acct_B; Path=/";
-      document.cookie = "tf_csrf=csrf-B; Path=/";
+      document.cookie = "__Host-tf_owner=acct_B; Path=/; Secure";
+      document.cookie = "__Host-tf_csrf=csrf-B; Path=/; Secure";
     }));
     await advance(1);
     const resume = tab1.refresh.resumeSession();
@@ -278,6 +279,7 @@ describe("a resume splash judges the jar its navigation carried", () => {
     Object.defineProperty(window, "location", {
       configurable: true,
       value: {
+        protocol: "https:",
         origin: "https://mail.example",
         href: "https://mail.example/?connect=calendar#/ohbox",
         search: "?connect=calendar",
@@ -311,7 +313,7 @@ describe("a resume splash judges the jar its navigation carried", () => {
     return refresh;
   }
   /** The access window lapsed: what both navigations carried. */
-  const lapsed = (): string => { document.cookie = "tf_csrf=; Path=/; Max-Age=0"; return document.cookie; };
+  const lapsed = (): string => { document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0"; return document.cookie; };
   /** Tab 1, the first splash: its renewal's answer lands and it records it. */
   async function renewedElsewhere(): Promise<void> {
     const first = (await openTab()).refresh.resumeSession({ landing: true, mayProceed: () => true });
@@ -337,7 +339,7 @@ describe("a resume splash judges the jar its navigation carried", () => {
   it("CONTROL: a jar another account signed in to is neither taken nor rotated; the splash leaves", async () => {
     const carried = lapsed();
     const tab1 = await openTab();
-    await tab1.refresh.withSessionCookieLock(async () => { document.cookie = "tf_owner=acct_B; Path=/"; setJar(1); });
+    await tab1.refresh.withSessionCookieLock(async () => { document.cookie = "__Host-tf_owner=acct_B; Path=/; Secure"; setJar(1); });
     const tab2 = await splash(carried);
     expect(tab2.lastRefreshReport(), "acct_B's session was taken for acct_A's splash").toBeNull();
     expect([refreshes(), reloads]).toEqual([0, 1]);

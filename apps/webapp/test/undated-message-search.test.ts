@@ -20,7 +20,9 @@ describe("the separator is never printed without a value on both sides", () => {
     globalThis.fetch = liveAccountFetch((input, init) => {
       const url = new URL(String(input), "https://harness.invalid");
       if (url.pathname.endsWith("/search")) {
-        const items = url.searchParams.get("q") === "kingfisher" ? [hit] : [];
+        if (url.search || init?.method !== "POST") throw new Error("Expected a search in the request body");
+        const params = new URLSearchParams(JSON.parse(String(init.body)).query);
+        const items = params.get("q") === "kingfisher" ? [hit] : [];
         return Promise.resolve(Response.json({ items, total: items.length, totalExact: true, ms: 4 }));
       }
       return fetch(input, init);

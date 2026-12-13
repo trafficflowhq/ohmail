@@ -45,7 +45,7 @@ import { ASK_ATTR, armAsks, askPage, linkWarningHref, LinkWarningPathContext, ty
 import { IDN_TLDS } from "./idn-tlds";
 import { CAPTION_KEY, type BlockNotice, type NoticeKind } from "./BlockNotice";
 import { treeWithin } from "@ohmail/client-engine/html-tree-budget";
-import { DEFERRED_SHEET_ATTR, DEFERRED_SRC_ATTR, DEFERRED_STYLE_ATTR, PARK_FLAT_ATTR, deferCss, proxiedImages } from "./proxied-images";
+import { DEFERRED_SHEET_ATTR, DEFERRED_SRC_ATTR, DEFERRED_STYLE_ATTR, PARK_FLAT_ATTR, deferCss, proxiedImages, type ResolveImage } from "./proxied-images";
 import { QUOTED_HISTORY_LIMITS, drawsNoWords, hiddenByOwnStyle, isForwardSubject, quotedDomTree, quotedHistoryVerdictOfHtml, withoutFiller, type QuotedDomNode, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
 import {
   letterBand, letterMediaAt, letterPaperOf, parseCssColor, type LetterBody, type LetterBreak, type LetterFrame, type LetterPaper, type Rgb,
@@ -2934,7 +2934,7 @@ export interface SanitizeOptions {
    * which is the ONLY way an image may ever load, because it is what keeps the sender from
    * seeing the reader's address.
    */
-  imageProxy?: ((url: string) => string) | null;
+  imageProxy?: (((url: string) => string) & { resolveImage?: ResolveImage }) | null;
   /**
    * The message's own embedded images: `contentId → URL`, from the part's own bytes
    * (`OhmailEngine.loadInlineImages`) — its object URL on a browser door, which the frame loads
@@ -4512,7 +4512,7 @@ export interface MessageBodyProps {
    * url's origin and path are is what {@link proxyImgSource} writes into `img-src`, and a
    * function this file cannot read a source out of is treated as absent in every position.
    */
-  imageProxy?: ((url: string) => string) | null;
+  imageProxy?: (((url: string) => string) & { resolveImage?: ResolveImage }) | null;
   /** Called when the reader asks for images. Absent ⇒ no button. */
   onLoadRemote?: () => void;
   /**
@@ -5780,7 +5780,7 @@ export function MessageBody({
               setFailedPictures(null);
               proxiedImages.admit(doc, (failed) => {
                 if (frameRef.current?.contentDocument === doc) setFailedPictures(failed ? doc ?? null : null);
-              });
+              }, proxy?.resolveImage);
             }}
           />
         </div>

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * THE LIST PLACES OVER THE WEB'S REAL ENTRY. `CloudShell` itself is mounted, as the page mounts it, over a session the
  * server confirms; the account uses folders, its mailbox's folders and one letter arrive over `/sync`. Nothing here
@@ -154,7 +155,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   window.history.replaceState(null, "", "/");
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
   resetStorageOwnerForTest();
   await teardownConfirmEnv();
   vi.unstubAllGlobals();

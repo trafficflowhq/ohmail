@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * The frame honours the existing shortcuts into the mail rail and gives a narrow Settings section a way back.
  */

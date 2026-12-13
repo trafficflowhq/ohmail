@@ -15,6 +15,7 @@ import {
   type AccessPort, type AccessReadOpts, type AccessVerdict, type EntitlementsComposition,
   type EntitlementsPort, type RefundObligationPort, type SpendPort,
 } from "@trafficflow/db";
+import { jarCookie, RESUME_COOKIE, SESSION_COOKIE } from "../cookies.js";
 import type { ImapAdmissionPort, ApiDeps } from "../deps.js";
 
 /* THE MAIL-HALF ACCESSORS ONLY. The hosted ones — the identity ceremony, the two paid surfaces,
@@ -306,15 +307,31 @@ export async function readBody<T>(req: Request): Promise<T> {
 }
 
 export function parseCookies(header: string | null): Record<string, string> {
-  const out: Record<string, string> = {};
+  return browserCookies(header) ?? {};
+}
+
+/** Ignore retired fields beside a current session. Never pick by header order. */
+export function browserCookies(header: string | null): Record<string, string> | null {
+  const out: Record<string, string> = Object.create(null);
   if (!header) return out;
+  let retiredRepeat = false;
   for (const part of header.split(";")) {
     const eq = part.indexOf("=");
     if (eq < 0) continue;
     const k = part.slice(0, eq).trim();
+    if (k in out) {
+      if (/^__Host-tf_(?:session|csrf|owner|family|resume)$/.test(k)) return null;
+      if (/^tf_refresh$/.test(k)) {
+        // Only the refresh route can resolve repeated values against the host marker.
+        out[k] = "";
+        retiredRepeat = true;
+        continue;
+      }
+      if (/^tf_(?:session|csrf|owner|family|resume)$/.test(k)) retiredRepeat = true;
+    }
     if (k) out[k] = part.slice(eq + 1).trim();
   }
-  return out;
+  return retiredRepeat && !jarCookie(out, SESSION_COOKIE) && !jarCookie(out, RESUME_COOKIE) ? null : out;
 }
 
 /** JSON body + optional Set-Cookie headers (multiple, via append). */

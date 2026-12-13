@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { and, eq, isNull } from "drizzle-orm";
-import { staffRoleGrants } from "@trafficflow/db/cloud";
-import { totpNow } from "@trafficflow/services";
+import { generateKeyPairSync } from "node:crypto";
+import { authThrottle, staffSessions, staffRoleGrants } from "@trafficflow/db/cloud";
+import { totpNow, throttleKeysFor } from "@trafficflow/services";
 import type { ApiDeps } from "@trafficflow/api";
 import { FIXED_NOW } from "./helpers.js";
-import { H, get, post, seedStaff, staffDeps, auditRowsFor, type Staff } from "./_staff-fixtures.js";
+import { H, get, post, PASSWORD, seedStaff, staffDeps, auditRowsFor, type Staff } from "./_staff-fixtures.js";
 
 /**
  * Staff roles (cloud 0047): read live on every request, granted and revoked by an owner with a
@@ -25,6 +26,48 @@ const liveRoles = async (deps: ApiDeps, staffId: string): Promise<string[]> =>
     .where(and(eq(staffRoleGrants.staffUserId, staffId), isNull(staffRoleGrants.revokedAt)))).map((r) => r.role).sort();
 
 describe("roles are read live", () => {
+  it.each(["roles", "assertion"])("charges failed factors and clears a good factor for %s", async (path) => {
+    const deps = await staffDeps();
+    const { privateKey } = generateKeyPairSync("ed25519");
+    deps.admin = { ...deps.admin!, assertion: { kid: "fixture", privateKey } };
+    const by = await seedStaff(deps);
+    const other = await seedStaff(deps, { roles: [] });
+    const key = `staff:totp:${throttleKeysFor(deps.keyProvider).staffFactor(by.staffId)}`;
+    const seed = () => deps.db.insert(authThrottle).values({ key, failures: 4, windowStartedAt: FIXED_NOW, updatedAt: FIXED_NOW });
+    const check = (totp: string) => H(post("/admin/staff/" + path, {
+      sessionToken: by.token, totp, op: "grant", role: "ops", staffEmail: other.email,
+      scope: "write", audience: "service", requests: [{ method: "POST", path: "/write", bodySha256: "a".repeat(64) }],
+    }), deps);
+    await seed();
+    const good = totpNow(by.totpSecret, deps.now());
+    expect((await check(good)).status).toBe(200);
+    expect(await deps.db.select().from(authThrottle).where(eq(authThrottle.key, key))).toHaveLength(0);
+    await seed();
+    const bad = good === "0".repeat(6) ? "1".repeat(6) : "0".repeat(6);
+    expect((await check(bad)).status).toBe(401);
+    const [session] = await deps.db.select().from(staffSessions).where(eq(staffSessions.id, by.sessionId));
+    expect(session!.revokedAt).toBeInstanceOf(Date);
+    const [row] = await deps.db.select().from(authThrottle).where(eq(authThrottle.key, key));
+    expect(row!.lockedUntil).toBeInstanceOf(Date);
+    const login = await H(post("/admin/staff/session", {
+      email: by.email, password: PASSWORD, code: good,
+    }), deps);
+    expect(login.status).toBe(429);
+  });
+
+  it("refunds a valid factor on a missing role target and on reuse", async () => {
+    const deps = await staffDeps();
+    const by = await seedStaff(deps);
+    const other = await seedStaff(deps, { roles: [] });
+    const body = { op: "grant", role: "ops", staffEmail: other.email };
+    for (let i = 0; i < 6; i++) expect((await change(by, deps, { ...body, staffEmail: "" })).status).toBe(404);
+    for (let i = 0; i < 6; i++) expect((await change(by, deps, { ...body, staffEmail: by.email })).status).toBe(409);
+    for (let i = 0; i < 6; i++) expect((await change(other, deps, body)).status).toBe(403);
+    expect((await change(by, deps, body)).status).toBe(200);
+    for (let i = 0; i < 6; i++) expect((await change(by, deps, body)).status).toBe(401);
+    expect((await change(by, later(deps, 1), body)).status).toBe(200);
+  });
+
   it("whoami names the live roles, and a revoke is the next request's answer", async () => {
     const deps = await staffDeps();
     const owner = await seedStaff(deps, { roles: ["owner"] });

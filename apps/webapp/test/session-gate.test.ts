@@ -479,11 +479,12 @@ describe("the product document's first language reads the session claim off the 
     expect(claimsSession(null)).toBe(false);
     expect(claimsSession("")).toBe(false);
     expect(claimsSession("other=1")).toBe(false);
-    expect(claimsSession("tf_resume=1")).toBe(true);
-    expect(claimsSession("other=1;  tf_resume=1")).toBe(true);
-    expect(claimsSession(`${SESSION_COOKIE}=abc`)).toBe(true);
+    expect(claimsSession("__Host-tf_resume=1")).toBe(true);
+    expect(claimsSession("other=1;  __Host-tf_resume=1")).toBe(true);
+    expect(claimsSession(`__Host-${SESSION_COOKIE}=abc`)).toBe(true);
     /* A lookalike name, or the marker's name inside another cookie's value, claims nothing. */
     expect(claimsSession("tf_resumed=1; x=tf_resume")).toBe(false);
+    expect(claimsSession("__Host-tf_resumed=1; x=__Host-tf_resume")).toBe(false);
   });
 
   it("the layout asks this claim of the request's own cookie header for its first language", () => {

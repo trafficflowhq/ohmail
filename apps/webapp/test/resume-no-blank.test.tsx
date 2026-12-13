@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * THE SPLASH IS NEVER A BLANK PAGE. Reported on ohmail.app: a bare page in the canvas colour for over
  * 20 s, then the sign-in form. The resume splash rendered an empty `div.gate` for as long as the
@@ -43,7 +44,7 @@ beforeEach(async () => {
   reloads = 0;
   replaced = [];
   sessionStorage.clear();
-  document.cookie = "tf_owner=acct_A; Path=/";
+  document.cookie = "__Host-tf_owner=acct_A; Path=/; Secure";
   Object.defineProperty(window, "location", {
     configurable: true,
     value: {
@@ -68,7 +69,7 @@ afterEach(async () => {
   host?.remove();
   host = null;
   globalThis.fetch = priorFetch;
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
   sessionStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();

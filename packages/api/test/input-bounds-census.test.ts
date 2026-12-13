@@ -285,9 +285,7 @@ const PATH_PARAMS_ONLY: ReadonlyArray<string> = [
   "POST /auth/2fa/recovery-codes",
   "GET /devices",
   "DELETE /devices/:id",
-  // The approval page's three doors read their request id from the path, shape-checked as a uuid.
-  "GET /auth/desktop-approval/:id",
-  "POST /auth/desktop-approval/:id/confirm",
+  // Deny reads only the request id. Read and confirm also take caller input.
   "POST /auth/desktop-approval/:id/deny",
   "POST /auth/step-up/webauthn/options",
   "DELETE /pair/:id",
@@ -572,6 +570,9 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   // The desktop approval: `label` is cut to 64 characters in the service and stored on one row;
   // the claim's id is shape-checked (uuid) before any query, the verifier capped at 512 before a hash.
   "POST /auth/desktop-approval": { door: "`label` is capped at 64 characters and stored on one login_tokens row" },
+  // Recovery is an exact flag. Confirmation compares a six-digit proof and a boolean.
+  "GET /auth/desktop-approval/:id": { scalarsOnly: true },
+  "POST /auth/desktop-approval/:id/confirm": { scalarsOnly: true },
   "POST /auth/desktop-approval/claim": { scalarsOnly: true },
   "POST /auth/2fa/totp/activate": { scalarsOnly: true },
   "POST /auth/2fa/totp/verify": { scalarsOnly: true },
@@ -1317,6 +1318,7 @@ const QUERY_PARAM_READS: Readonly<Record<string, number>> = {
 };
 
 const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
+  "routes/desktop-approval.ts#recover": "closed-set",
   // Forward as attachment adds EML and a caller-selected byte limit checked before reading.
   "routes/attachments.ts#format": "closed-set",
   "routes/attachments.ts#maxBytes": "clamped",
@@ -1619,6 +1621,10 @@ describe("SECTION 2 — every query parameter this API reads has a stated bound"
       .sort();
     expect(drift, "the number of reads moved without the census moving").toEqual([]);
     expect(total).toBeGreaterThan(55);
+
+    const approval = readFileSync(resolve(API_SRC, "routes/desktop-approval.ts"), "utf8");
+    expect(approval).toContain('searchParams.get("recover") === "1"');
+    expect(approval).toContain("body?.requestBrowserCode === true");
 
     // These reads share the session route. Pin the actual guard, including its placement before
     // the key provider, so a census entry alone cannot pass over an unbounded reader.

@@ -693,10 +693,11 @@ describe.skipIf(!PG_UP)("a grant minted while a revoke runs, on Postgres", () =>
       grant: "a desktop approval", refusal: "approval_denied",
       prepare: async (auth, p) => {
         const verifier = generateToken();
-        const { approvalId } = await auth.issueDesktopApproval(ctxOn(db(), p, null), { challenge: hashToken(verifier), kind: "desktop-linux" });
-        return { verifier, approvalId };
+        const request = ctxOn(db(), p, null);
+        const { approvalId } = await auth.issueDesktopApproval(request, { challenge: hashToken(verifier), kind: "desktop-linux" });
+        return { verifier, approvalId, ip: request.ip! };
       },
-      mint: (auth, h, p, by, prep) => auth.confirmDesktopApproval(ctxOn(h, p, by), prep.approvalId!),
+      mint: (auth, h, p, by, prep) => auth.confirmDesktopApproval({ ...ctxOn(h, p, by), ip: prep.ip! }, prep.approvalId!),
       spend: async (auth, h, p, _minted, prep) => {
         const claimed = await auth.claimDesktopApproval(ctxOn(h, p, null), { approvalId: prep.approvalId!, verifier: prep.verifier!, kind: "desktop-linux" });
         if (!("tokens" in claimed)) throw Object.assign(new Error("still pending"), { code: "pending" });
@@ -862,9 +863,10 @@ describe.skipIf(!PG_UP)("a grant minted while a revoke runs, on Postgres", () =>
     },
     async (auth, h, p, count) => {
       const verifier = generateToken();
-      const asked = await settle(auth.issueDesktopApproval(ctxOn(h, p, null), { challenge: hashToken(verifier), kind: "desktop-linux" }));
+      const request = ctxOn(h, p, null);
+      const asked = await settle(auth.issueDesktopApproval(request, { challenge: hashToken(verifier), kind: "desktop-linux" }));
       if (!asked.ok) { count(`approval-ask ${answer(asked)}`); return true; }
-      const c = await settle(auth.confirmDesktopApproval(ctxOn(h, p, p.other), asked.v.approvalId));
+      const c = await settle(auth.confirmDesktopApproval({ ...ctxOn(h, p, p.other), ip: request.ip! }, asked.v.approvalId));
       if (!c.ok) { count(`approval-confirm ${answer(c)}`); return answer(c) !== "unauthorized"; }
       const cl = await settle(auth.claimDesktopApproval(ctxOn(h, p, null), { approvalId: asked.v.approvalId, verifier, kind: "desktop-linux" }));
       count(`approval-claim ${cl.ok ? ("tokens" in cl.v ? "ok" : "pending") : answer(cl)}`);
