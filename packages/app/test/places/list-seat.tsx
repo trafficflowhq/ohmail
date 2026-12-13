@@ -85,6 +85,7 @@ export function listFrame(o: ListSeatOptions) {
     storePagesAvailable: () => false,
     serverAddressSearchAvailable: () => false,
     drainsCompleted: () => 0,
+    searchIndexRevision: () => 0,
     messagesWith: (address: string, direction?: AddressDirection) =>
       fixtureSearchIndex(mail.engine.read()).messagesWith(address, direction),
     storePageRow: (item: EngineMessage) =>

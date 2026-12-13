@@ -5,7 +5,7 @@ import { scopeSuffix, type StorageScope } from "@ohmail/app-logic/storage/scope"
 import { dayOfIso, isoOfDay, nowIn, readerZones, type CalendarPort } from "@ohmail/app-logic/calendar";
 import { useCalendarDraftSeed, useFrame } from "../frame/commands.js";
 import { useDraftRestore, type DraftWriteFailure } from "./draft-undo.js";
-import { startDraft } from "./event-draft.js";
+import { clockAt, startDraft } from "./event-draft.js";
 import type { NewEventDraft } from "./DraftFields.js";
 import type { Props } from "./NewEvent.js";
 
@@ -43,14 +43,17 @@ export function useNewDraft(
     const clock = nowIn(Date.now(), zone, readerZones()) ?? now;
     const day = dayOfIso(route.words.draftDay ?? route.sub) ?? clock.day;
     const event = seed.current?.event;
+    const arrival =
+      event?.endInstant !== undefined && event.zone ? clockAt(event.endInstant, event.zone) : null;
     return {
       ...startDraft(isoOfDay(day), clock.minutes, route.words.slot),
       title: seed.current?.title ?? initialTitle ?? "",
       ...(event && {
         day: event.day,
-        endDay: event.endDay,
+        endDay: arrival?.day ?? event.endDay,
         from: event.from,
-        to: event.to,
+        to: arrival?.to ?? event.to,
+        laterEnd: arrival?.laterEnd,
         allDay: event.allDay,
         zone: event.zone,
         place: event.place,

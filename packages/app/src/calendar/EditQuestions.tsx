@@ -59,7 +59,7 @@ export function EditQuestions({
           onClose={cancel}
           question={t("edit.changeSeries", { title })}
           follows={editScopeLine(
-            repeatLine(original.repeat?.rules[0], original.start.value, t, locale),
+            repeatLine(original.repeat?.rules[0], original.start.value, t, locale, original.start.zone),
             exception !== null,
             Number(exception?.recurrenceId) === Date.parse(original.startsAt),
             t,

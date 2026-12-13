@@ -84,6 +84,7 @@ export interface CalendarDraftSeed {
   readonly event?: {
     readonly day: string;
     readonly endDay: string | null;
+    readonly endInstant?: number;
     readonly from: string;
     readonly to: string;
     readonly allDay: boolean;
