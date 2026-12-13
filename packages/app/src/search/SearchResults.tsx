@@ -146,19 +146,16 @@ export function SearchHitRow({
   const who = hitWho(hit, beside.words);
   const contactActions = contact?.rowProps(m.from, m.id);
   const cut = markedSubject(m.subject, hit);
-  const subject = (
-    <>
-      {cut === null ? (
-        m.subject
-      ) : (
-        <>
-          {cut.before}
-          <mark className="sr-match">{cut.marked}</mark>
-          {cut.after}
-        </>
-      )}
-    </>
-  );
+  const subject =
+    cut === null ? (
+      <>{m.subject}</>
+    ) : (
+      <>
+        {cut.before}
+        <mark className="sr-match">{cut.marked}</mark>
+        {cut.after}
+      </>
+    );
   return (
     <MailRow
       {...selection?.rowProps(m.id)}

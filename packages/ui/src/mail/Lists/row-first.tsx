@@ -119,11 +119,12 @@ export function RowFirst(
     "data-domain": keepAddressDomain ? "" : undefined,
     onClick: contact,
   };
-  const shownAddress = (
-    <span className="oh-row-address-words">
-      {keepAddressDomain && address ? <AddressText address={address} /> : address}
-    </span>
-  );
+  const shownAddress =
+    !address || props.flag ? null : (
+      <span className="oh-row-address-words">
+        {keepAddressDomain && address ? <AddressText address={address} /> : address}
+      </span>
+    );
   const shownWho = keepAddressDomain && !address ? <AddressText address={who} /> : who;
   const name = rowName(shownWho, { href: address ? undefined : href, contact, nameAction, nameActions });
   const line = useFirstLineFit(!keepAddressDomain && Boolean(props.tag));
@@ -172,61 +173,67 @@ export function RowFirst(
       {props.when}
     </time>
   ) : null;
+  const grouped = groupSender && !props.senderLayout;
   const contents = (
     <>
-      {groupSender && !props.senderLayout ? (
+      {grouped ? (
         <span className="oh-row-sender">
           {sender}
           {addressControl}
         </span>
       ) : (
-        <>
-          {sender}
-          {props.senderCheck ? <Tag title={props.senderCheck.title}>{props.senderCheck.label}</Tag> : null}
-          {props.flag ? (
-            <span className="oh-row-flag">
-              <span className="oh-row-flag-sign" role="img" aria-label={props.flag.label}>
-                <Icon name="warn" size={18} />
-              </span>
-              <Tag>{props.flag.word}</Tag>
-            </span>
-          ) : props.senderLayout ? null : (
-            (addressControl ?? placeByName)
-          )}
-        </>
+        sender
+      )}
+      {props.senderCheck ? <Tag title={props.senderCheck.title}>{props.senderCheck.label}</Tag> : null}
+      {props.flag ? (
+        <span className="oh-row-flag">
+          <span className="oh-row-flag-sign" role="img" aria-label={props.flag.label}>
+            <Icon name="warn" size={18} />
+          </span>
+          <Tag>{props.flag.word}</Tag>
+        </span>
+      ) : props.senderLayout || grouped ? null : (
+        (addressControl ?? placeByName)
       )}
       <FirstLineMarks {...props} />
       {props.amount ? <RowAmount figure={props.amount} said={props.amountSaid} /> : expanded ? null : time}
       {props.senderLayout && props.place ? <RowPlaceFace place={props.place} room={!props.twin} /> : null}
     </>
   );
-  return (
+  const first = (
+    <span
+      ref={line}
+      className="oh-row-first"
+      aria-hidden={props.twin && !props.senderLayout ? true : undefined}
+    >
+      {props.senderLayout ? (
+        <>
+          <span className="oh-row-sender-line">{contents}</span>
+          <span className="oh-row-sender-address">{addressControl}</span>
+        </>
+      ) : (
+        contents
+      )}
+    </span>
+  );
+  return expanded ? (
     <>
-      {expanded ? time : null}
-      <span
-        ref={line}
-        className="oh-row-first"
-        aria-hidden={props.twin && !props.senderLayout ? true : undefined}
-      >
-        {props.senderLayout ? (
-          <>
-            <span className="oh-row-sender-line">{contents}</span>
-            <span className="oh-row-sender-address">{addressControl}</span>
-          </>
-        ) : (
-          contents
-        )}
-      </span>
+      {time}
+      {first}
     </>
+  ) : (
+    first
   );
 }
+
+const rowRoom = <span className="oh-row-room" />;
 
 function FirstLineMarks(props: RowProps) {
   const mailbox =
     typeof props.mailbox === "string" ? { label: props.mailbox, title: props.mailbox } : props.mailbox;
   return (
     <>
-      <span className="oh-row-room" />
+      {rowRoom}
       {props.labels && props.labels.length > 0 ? (
         <span className="oh-row-labels">
           {props.labels.map((label) => (

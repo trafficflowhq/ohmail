@@ -48,7 +48,7 @@ export function RowSecond({
         </span>
       ) : (
         <>
-          {(preview || ask) && subject !== "" ? <> </> : null}
+          {(preview || ask) && subject !== "" ? " " : null}
           {snippet}
         </>
       )}
