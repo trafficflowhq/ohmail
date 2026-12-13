@@ -127,6 +127,16 @@ describe("remove, behind the one dialog", () => {
     expect(screen.getByText(M.cancelledNothingChanged)).toBeTruthy();
   });
 
+  it("closing the pane drops a pending removal even if verification arrives later", async () => {
+    const { pane, seen, view } = await removing({ remove: [WINDOW_CLOSED, ok(null)] });
+    press(M.removeConfirm);
+    await settle();
+    const ask = seen.asks[0]!;
+    view.unmount();
+    await act(async () => ask.onVerified());
+    expect(pane.of("remove")).toHaveLength(1);
+  });
+
   it("with no dialog to ask, a closed window says sign in again and parks nothing", async () => {
     const pane = fakePane({
       list: [ok([row("mbx-a", A)])],

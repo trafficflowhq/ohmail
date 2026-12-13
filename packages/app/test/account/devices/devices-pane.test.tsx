@@ -497,6 +497,52 @@ describe("the pane over its door", () => {
     expect(seen(dev("revoked"))).toBe(true);
   });
 
+  it.each([false, true])(
+    "a late confirmation cannot remove a device after switching accounts (phone=%s)",
+    async (phone) => {
+      const slot = { asked: null as GatedAsk | null };
+      const factor: FactorSlot = (ask) => {
+        slot.asked = ask;
+        return null;
+      };
+      function Account({ door }: { door: DevicesDoor }) {
+        return <DevicesPane model={useDevices(door)} factor={factor} qr={qr} phone={phone} />;
+      }
+      const account = (id: string, door: DevicesDoor) => (
+        <TextProvider locale="en" messages={WORDS.en} timeZone="Europe/Zurich">
+          <Account key={id} door={door} />
+        </TextProvider>
+      );
+      const first = fakeDevicesDoor({ reads: [ok(lists())], removes: [FACTOR, ok(null)] });
+      const second = fakeDevicesDoor({
+        reads: [ok(lists()), ok(lists([THIS]))],
+        removes: [FACTOR, ok(null)],
+      });
+      const view = render(account("first", first));
+      await settle();
+      await pressed(dev("remove"));
+      await pressed(dev("remove"), screen.getByRole("dialog"));
+      const previous = slot.asked!;
+      view.rerender(account("second", second));
+      await settle();
+      await pressed(dev("remove"));
+      await pressed(dev("remove"), screen.getByRole("dialog"));
+      await act(async () => previous.onVerified());
+      expect(first.calls()).toEqual(["read", "groupsWebSessions", "remove:d-phone"]);
+      expect(second.calls()).toEqual(["read", "groupsWebSessions", "remove:d-phone"]);
+      await act(async () => slot.asked!.onVerified());
+      await settle();
+      expect(second.calls()).toEqual([
+        "read",
+        "groupsWebSessions",
+        "remove:d-phone",
+        "remove:d-phone",
+        "read",
+      ]);
+      expect(seen(dev("removed"))).toBe(true);
+    },
+  );
+
   it("a device is signed out only from the question's own answer; the factor is asked through the slot and sends once", async () => {
     const slot = { asked: null as GatedAsk | null };
     const factor: FactorSlot = (ask) => {
