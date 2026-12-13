@@ -244,4 +244,20 @@ describe("a notice opens inside its tables, a letter above its signature", () =>
     expect(sanitizeMailHtml(`<p>Thanks, received.</p>${signature}`).prose).toBe(true);
     expect(sanitizeMailHtml(`${signature}<p>Thanks, received.</p>`).prose).toBe(false);
   });
+
+  it("fits a whole notice to the column only for a picture wider than a phone", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const notice = (picture: string) =>
+      `<table role="presentation" width="100%" style="max-width:600px"><tr><td>${picture}</td></tr>
+      <tr><td>Your parcel left our warehouse this morning.</td></tr></table>`;
+    expect(
+      sanitizeMailHtml(notice('<img src="cid:logo" width="140" height="32" alt="Shop">')).tableCanvas,
+    ).toBe(false);
+    expect(sanitizeMailHtml(notice('<img src="cid:open" width="1" height="1" alt="">')).tableCanvas).toBe(
+      false,
+    );
+    expect(
+      sanitizeMailHtml(notice('<img src="cid:bread" width="480" height="200" alt="Bread">')).tableCanvas,
+    ).toBe(true);
+  });
 });

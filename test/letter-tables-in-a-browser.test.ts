@@ -477,3 +477,53 @@ it.each(Object.entries(shortNotes))(
     expect(await line.evaluate((el) => getComputedStyle(el).fontSize), name).toBe("17px");
   },
 );
+
+it("keeps a responsive mail at reading size on a phone when only a logo sits in its table", async () => {
+  const html = `<div style="max-width:600px;margin:0 auto;font-family:Arial,sans-serif">
+    <img src="cid:spring" width="600" height="250" alt="Spring collection">
+    <table role="presentation" cellpadding="0" cellspacing="0">
+    <tr><td style="padding:12px 0"><img src="cid:shop" width="100" height="24" alt="Example Shop"></td></tr>
+    <tr><td style="font-size:22px;color:#222;padding-bottom:8px">The spring collection is here</td></tr>
+    <tr><td style="font-size:15px;color:#444;line-height:1.5">Linen shirts, light jackets and the return of the canvas
+    tote. Members get early access until Sunday.</td></tr></table></div>`;
+  for (const width of [390, 320]) {
+    await read(html, "light", width);
+    const id = String(width);
+    const g = await page.evaluate(geometry);
+    expect(g.framed, id).toBe(true);
+    expect(g.scale, id).toBe(1);
+    const frame = page.frameLocator("iframe");
+    expect(await frame.locator("html").getAttribute("data-ohmail-reflow"), id).toBe("1");
+    const hero = frame.locator('img[alt="Spring collection"]');
+    expect(await hero.evaluate((img) => img.getBoundingClientRect().right), id).toBeLessThanOrEqual(
+      g.column + 1,
+    );
+  }
+});
+
+it("keeps a notice with a long raw link at the sender's type size on a phone", async () => {
+  const link = `https://example.invalid/account/verify?token=${"q7vzk2".repeat(16)}`;
+  const html = `<table cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif">
+    <tr><td style="padding:16px 0"><img src="cid:service" width="140" height="32" alt="Sample Service"></td></tr>
+    <tr><td style="font-size:26px;color:#222;padding-bottom:16px">Confirm your email address</td></tr>
+    <tr><td style="font-size:15px;color:#333;padding-bottom:16px">Tap the button below to confirm the address.</td></tr>
+    <tr><td style="padding-bottom:16px"><a href="${link}" style="background:#1a73e8;color:#fff;padding:10px 18px">Confirm
+    address</a></td></tr>
+    <tr><td style="font-size:13px;color:#666">If the button does not work, copy this link into your browser:<br>
+    <a href="${link}">${link}</a></td></tr></table>`;
+  for (const scheme of ["light", "dark"]) {
+    await read(html, scheme, 390);
+    const g = await page.evaluate(geometry);
+    expect(g.framed, scheme).toBe(true);
+    expect(g.scale, scheme).toBe(1);
+    const cells = page.frameLocator("iframe").locator("td");
+    const borders = await cells.evaluateAll((items) =>
+      items.map((cell) => getComputedStyle(cell).borderTopWidth),
+    );
+    expect(new Set(borders), scheme).toEqual(new Set(["0px"]));
+    const button = cells.nth(3).locator("a");
+    expect(await button.evaluate((el) => el.getBoundingClientRect().right), scheme).toBeLessThanOrEqual(
+      g.column + 1,
+    );
+  }
+});

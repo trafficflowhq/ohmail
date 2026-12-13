@@ -2396,6 +2396,18 @@ function tableKind(table: Element): "layout" | "wrapper" | "data" {
   return table.querySelectorAll("tr").length > 1 ? "layout" : "wrapper";
 }
 
+/** A picture this wide runs past the reading column of a small phone; logos and beacons stay well below. */
+const WIDE_PICTURE_PX = 300;
+
+/** A picture as wide as a phone sets the width of the table around it; a logo or a beacon does not. */
+function hasWidePicture(root: Element): boolean {
+  for (const img of root.querySelectorAll("table img")) {
+    const width = widthAttrPx(img.getAttribute("width"));
+    if (width !== null && width >= WIDE_PICTURE_PX) return true;
+  }
+  return false;
+}
+
 /** A plain white wrapper still takes the reader's dark theme. Keep a table's own palette intact. */
 function hasTableColours(root: Element, sheets: readonly string[]): boolean {
   const paints = /(?:^|[;{])\s*(?:background(?:-color)?|color)\s*:/i;
@@ -3710,10 +3722,12 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
   const rigid = isRigidLayout(sanitized, classSheets);
   const designed = rigid || isDesignedLayout(sanitized, classSheets);
   const designedTable = designed && sanitized.querySelector("table") !== null;
-  // A picture can set the minimum width of even a single-column layout.
+  // A wide picture can set the minimum width of even a single-column layout; a logo or a beacon cannot.
   const tableCanvas =
     designedTable &&
-    (rigid || sanitized.querySelector("table table, table img, tr > :is(th,td):nth-child(2)") !== null);
+    (rigid ||
+      sanitized.querySelector("table table, tr > :is(th,td):nth-child(2)") !== null ||
+      hasWidePicture(sanitized));
   const tableColours = designedTable && hasTableColours(sanitized, sanitizedSheets);
   const whole = sanitized.innerHTML;
   // THE WALK RUNS ON THE SAME ELEMENT the line above serialized — the sanitized, post-passed
