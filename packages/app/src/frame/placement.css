@@ -322,7 +322,8 @@
 }
 
 /* Keep the reader's action bar reachable for both Undo and the confirmation that replaces it. */
-.fr-frame:not([data-rail="dock"]):has(.fr-reading) .fr-report {
+.fr-frame:not([data-rail="dock"])[data-letter] > .fr-report,
+.fr-frame:not([data-rail="dock"]) > .fr-columns[data-columns="2"]:not([data-wide]) ~ .fr-report {
   --fr-report-selection-clearance: calc(var(--h-xl) + var(--s4));
 }
 
