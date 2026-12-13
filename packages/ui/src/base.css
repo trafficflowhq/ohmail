@@ -78,6 +78,6 @@ html.scheme-shift,html.scheme-shift *,html.scheme-shift *::before,html.scheme-sh
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition: none !important;
+    transition-duration: 0s !important;
   }
 }
