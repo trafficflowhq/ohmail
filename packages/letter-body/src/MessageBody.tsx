@@ -3705,7 +3705,10 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
   const rigid = isRigidLayout(sanitized, classSheets);
   const designed = rigid || isDesignedLayout(sanitized, classSheets);
   const designedTable = designed && sanitized.querySelector("table") !== null;
-  const tableCanvas = designedTable && (rigid || sanitized.querySelector("table table, tr > :is(th,td):nth-child(2)") !== null);
+  // A picture can set the minimum width of even a single-column layout.
+  const tableCanvas =
+    designedTable &&
+    (rigid || sanitized.querySelector("table table, table img, tr > :is(th,td):nth-child(2)") !== null);
   const tableColours = designedTable && hasTableColours(sanitized, sanitizedSheets);
   const whole = sanitized.innerHTML;
   // THE WALK RUNS ON THE SAME ELEMENT the line above serialized — the sanitized, post-passed

@@ -413,3 +413,22 @@ it.each(Object.entries(correspondence))("keeps reader prose for %s mail", async 
   expect(await line.innerText()).toMatch(/Hello|Guten Tag/);
   expect(await line.evaluate((el) => getComputedStyle(el).fontSize)).toBe("17px");
 });
+
+it("fits a single-column newsletter with a wide picture on a phone", async () => {
+  await read(
+    `<table role="presentation" cellspacing="0" cellpadding="0">
+    <tr><td style="font-size:30px">The bakery letter</td></tr>
+    <tr><td><img src="cid:bread" width="480" height="200" alt="Bread"></td></tr>
+    <tr><td>This month we bake rye sourdough with caraway and learn how to keep a starter alive over the holidays.</td></tr>
+    </table>`,
+    "light",
+    390,
+  );
+  const g = await page.evaluate(geometry);
+  expect(g.framed).toBe(true);
+  expect(g.width).toBeGreaterThanOrEqual(480);
+  expect(g.right).toBeLessThanOrEqual(g.column + 1);
+  expect(g.scale).toBeCloseTo(g.column / (g.outer + 2 * g.inset), 3);
+  expect(g.end).toBeLessThanOrEqual(g.height + 1);
+  expect(g.collisions).toEqual([]);
+});
