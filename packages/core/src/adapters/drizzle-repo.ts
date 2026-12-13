@@ -4726,7 +4726,8 @@ function priorReadLetter(accountId: string, sender: SQL, before?: SQL): SQL<bool
       and lower(campaign_history.from_address) = ${sender}
       and (campaign_history.unread = false or campaign_history.open_read_at is not null)
       and campaign_history.deleted_at is null
-      and campaign_folder.desired_folder not in ('ohmail/Quarantine', 'ohmail/Trash')
+      and campaign_folder.desired_folder <> 'ohmail/Quarantine'
+      and campaign_folder.desired_folder is distinct from campaign_mailbox.trash_folder
       and campaign_folder.observed_folder is distinct from campaign_mailbox.junk_folder
       and campaign_folder.observed_folder is distinct from campaign_mailbox.trash_folder
       ${before === undefined ? sql`` : sql`and campaign_history.created_at < ${before}`}

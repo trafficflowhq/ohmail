@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
-import { mailboxes, messages as messagesTbl, rules as rulesTbl, contacts as contactsTbl } from "@trafficflow/db";
+import { accounts, mailboxes, messages as messagesTbl, rules as rulesTbl, contacts as contactsTbl } from "@trafficflow/db";
 import { makeDb, closeDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import { makeDrizzleRepo } from "../../src/adapters/drizzle-repo.js";
@@ -199,5 +199,24 @@ describe("DrizzleRepo (RepoPort + WorkerRepo, real Postgres)", () => {
     expect(await repo.markKickstarted(nowhere, new Date())).toBe(false);
     expect(await repo.clearDeletedOnAdopt(nowhere)).toBe(false);
     expect(await repo.getMailbox(nowhere)).toBeNull();
+  });
+
+  it("stops counting read mail as campaign history when it is headed for the mailbox trash", async () => {
+    await db.insert(accounts).values({ id: ACCT, name: "campaign" }).onConflictDoNothing();
+    const repo = makeDrizzleRepo(db);
+    const trashFolder = "Deleted Items";
+    const sender = ["campaign", "example.invalid"].join("@");
+    await db.update(mailboxes).set({ trashFolder }).where(eq(mailboxes.id, mailboxId));
+    const row = await repo.insertMessage(letter("campaign", 93, { fromAddress: sender }));
+    await db.update(messagesTbl).set({ unread: false }).where(eq(messagesTbl.id, row.id));
+    const place = async (desiredFolder: string, observedFolder: string) => {
+      await repo.upsertFolderState(row.id, { desiredFolder, observedFolder, lastSetBy: "us" });
+      return repo.hasCampaignSenderHistory(ACCT, sender);
+    };
+    expect(await place("INBOX", "INBOX")).toBe(true);
+    expect(await place(trashFolder, "INBOX")).toBe(false);
+    expect(await place("INBOX", trashFolder)).toBe(false);
+    expect(await place("ohmail/Quarantine", "INBOX")).toBe(false);
+    expect(await place("INBOX", "INBOX")).toBe(true);
   });
 });
