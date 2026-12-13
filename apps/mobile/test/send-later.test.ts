@@ -88,6 +88,8 @@ const en = JSON.parse(read("../../webapp/messages/en.json")) as {
   drafts: Record<string, string>;
 };
 
+const de = JSON.parse(read("../../webapp/messages/de.json")) as typeof en;
+
 describe("the Send-later strings are the webapp catalogue's, word for word", () => {
   it("the composer's", () => {
     expect(Copy.sendLater).toBe(en.compose.sendLater);
@@ -101,8 +103,9 @@ describe("the Send-later strings are the webapp catalogue's, word for word", () 
     expect(Copy.sendLaterPast).toBe(en.compose.sendLaterPast);
     expect(Copy.sendLaterZone("Europe/Zurich")).toBe(en.compose.sendLaterZone!.replace("{zone}", "Europe/Zurich"));
     expect(Copy.sendLaterUnavailable).toBe(en.compose.sendLaterUnavailable);
-    expect(Copy.scheduledFor("Fri 18:00")).toBe("It’s scheduled for Fri 18:00.");
-    expect(DE.scheduledFor("Fr. 18:00")).toBe("Der Versand ist für Fr. 18:00 geplant.");
+    expect(Copy.scheduledFor("Fri 18:00")).toBe("Scheduled for Fri 18:00.");
+    expect(DE.scheduledFor("Fr. 18:00")).toBe("Versand für Fr. 18:00 geplant.");
+    expect(DE.scheduledFor("Fr. 18:00")).toBe(de.compose.toastScheduled!.replace("{when}", "Fr. 18:00"));
     expect(Copy.scheduledFor("Fri 18:00")).toBe(en.compose.toastScheduled!.replace("{when}", "Fri 18:00"));
   });
 
@@ -111,6 +114,7 @@ describe("the Send-later strings are the webapp catalogue's, word for word", () 
     expect(Copy.scheduledWhen("Fri 18:00")).toBe(en.drafts.scheduledWhen!.replace("{when}", "Fri 18:00"));
     expect(Copy.scheduledCancel).toBe(en.drafts.scheduledCancel);
     expect(Copy.scheduledNoSubject).toBe(en.drafts.noSubject);
+    expect(DE.scheduledNoRecipient).toBe(de.drafts.noRecipient);
     expect(Copy.scheduledNoRecipient).toBe(en.drafts.noRecipient);
     expect(Copy.scheduleFailedNote("nope")).toBe(en.drafts.scheduleFailedNote!.replace("{reason}", "nope"));
     expect(Copy.scheduleCancelled).toBe(en.drafts.scheduleCancelled);

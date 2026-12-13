@@ -2058,13 +2058,13 @@ export const DE: Deck = {
   sendLaterUnavailable: "Später senden ist für Nachrichten mit Anhängen oder Weiterleitungen noch nicht verfügbar.",
   sendLaterFilesNotHere: "Dieser Server kann Dateien nicht für einen späteren Versand aufbewahren, darum lässt sich diese Nachricht mit ihnen nicht planen. Sende sie jetzt, oder entferne die Dateien, um sie zu planen.",
   sendLaterFilesDays: (days: number) => `Eine Nachricht mit Dateien lässt sich bis zu ${days} ${days === 1 ? "Tag" : "Tage"} im Voraus planen.`,
-  scheduledFor: (when: string) => `Der Versand ist für ${when} geplant.`,
+  scheduledFor: (when: string) => `Versand für ${when} geplant.`,
 
   scheduled: "Geplant",
   scheduledWhen: (when: string) => `Wird gesendet: ${when}`,
   scheduledCancel: "Versand abbrechen",
   scheduledNoSubject: "(kein Betreff)",
-  scheduledNoRecipient: "Noch kein Empfänger",
+  scheduledNoRecipient: "An wen geht sie?",
   scheduleFailedNote: (reason: string) =>
     `Diese Nachricht wurde zur geplanten Zeit nicht gesendet: ${reason}`,
   scheduleCancelled: "Geplanter Versand abgebrochen. Die Nachricht liegt in den Entwürfen.",
