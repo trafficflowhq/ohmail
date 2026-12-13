@@ -2347,29 +2347,34 @@ export function isDesignedLayout(root: Element, styleText: string | readonly str
   if (root.querySelector("table table, tr > :is(th,td):nth-child(4)")) return true;
   if (!root.querySelector("table")) return false;
 
-  // A notification is built from its tables. A letter may only put a signature or quote in one.
+  // A notification is built from its tables and opens inside one. A letter opens with a greeting
+  // above its signature, and may only put that signature or a quote in a table.
   let layoutText = 0;
   let otherText = 0;
-  const pending = [{ el: root, layout: false }];
+  let opensInLayout: boolean | null = null;
+  const pending: { node: Node; layout: boolean }[] = [{ node: root, layout: false }];
   while (pending.length) {
-    const { el, layout } = pending.pop()!;
-    for (const child of el.childNodes) {
-      if (child.nodeType === 3) {
-        const length = withoutFiller(child.nodeValue ?? "").replace(/\s/g, "").length;
-        if (layout) layoutText += length;
-        else otherText += length;
-      } else if (child.nodeType === 1) {
-        const element = child as Element;
-        if (unseen(element)) continue;
-        const template =
-          element.localName === "table" &&
-          !element.closest("blockquote, .gmail_quote, .gmail_signature, .moz-signature, #Signature") &&
-          tableKind(element) === "layout";
-        pending.push({ el: element, layout: layout || template });
+    const { node, layout } = pending.pop()!;
+    if (node.nodeType === 3) {
+      const length = withoutFiller(node.nodeValue ?? "").replace(/\s/g, "").length;
+      if (layout) layoutText += length;
+      else otherText += length;
+      if (length > 0 && opensInLayout === null) opensInLayout = layout;
+      continue;
+    }
+    const element = node as Element;
+    const template =
+      element.localName === "table" &&
+      !element.closest("blockquote, .gmail_quote, .gmail_signature, .moz-signature, #Signature") &&
+      tableKind(element) === "layout";
+    // Last child first, so the walk meets the text in reading order.
+    for (let child = element.lastChild; child; child = child.previousSibling) {
+      if (child.nodeType === 3 || (child.nodeType === 1 && !unseen(child as Element))) {
+        pending.push({ node: child, layout: layout || template });
       }
     }
   }
-  return layoutText > 0 && layoutText >= otherText;
+  return opensInLayout === true && layoutText >= otherText;
 }
 
 /** A single cell often wraps a reply or disclaimer, even when it sets its own type. */

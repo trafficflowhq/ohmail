@@ -234,3 +234,14 @@ describe("layout tables in letters with a text alternative", () => {
     expect(sanitizeMailHtml("<p>Thanks!</p>" + quote).prose).toBe(true);
   });
 });
+
+describe("a notice opens inside its tables, a letter above its signature", () => {
+  const signature = `<table border="0"><tr><td><img src="cid:logo" width="72" height="72" alt="Logo"></td>
+    <td><p>Jonas Sample</p><p>Project lead, Example Works</p><p>example.invalid</p></td></tr></table>`;
+
+  it("keeps a short note above a longer logo signature in prose", async () => {
+    const { sanitizeMailHtml } = await mod();
+    expect(sanitizeMailHtml(`<p>Thanks, received.</p>${signature}`).prose).toBe(true);
+    expect(sanitizeMailHtml(`${signature}<p>Thanks, received.</p>`).prose).toBe(false);
+  });
+});

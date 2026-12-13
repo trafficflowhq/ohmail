@@ -432,3 +432,48 @@ it("fits a single-column newsletter with a wide picture on a phone", async () =>
   expect(g.end).toBeLessThanOrEqual(g.height + 1);
   expect(g.collisions).toEqual([]);
 });
+
+const outlookHead = `<html><head><meta name="Generator" content="Microsoft Word 15 (filtered medium)"><style>
+  p.MsoNormal{margin:0cm;font-size:11.0pt;font-family:"Calibri",sans-serif}
+  @page WordSection1{size:612.0pt 792.0pt;margin:72.0pt 72.0pt 72.0pt 72.0pt}
+  div.WordSection1{page:WordSection1}</style></head><body lang="DE-CH"><div class="WordSection1">`;
+const gap = '<p class="MsoNormal">&nbsp;</p>';
+const logoSignature = `<table class="MsoNormalTable" border="0" cellspacing="0" cellpadding="0"><tr>
+  <td width="90" valign="top"><p class="MsoNormal"><img width="72" height="72" src="cid:works" alt="Example Works"></p></td>
+  <td valign="top" style="border-left:solid #1f3864 1pt;padding-left:7.5pt">
+  <p class="MsoNormal"><b><span style="font-size:10pt;color:#1f3864">Jonas Sample</span></b></p>
+  <p class="MsoNormal"><span style="font-size:9pt;color:#595959">Project lead | Example Works Ltd</span></p>
+  <p class="MsoNormal"><span style="font-size:9pt;color:#595959">+41 00 000 00 00 | example.invalid</span></p>
+  </td></tr></table>`;
+const legalSignature = `<table class="MsoNormalTable" border="0" cellspacing="0" cellpadding="0"><tr>
+  <td width="110" valign="top"><p class="MsoNormal"><img width="96" height="40" src="cid:office" alt="Sample Treuhand"></p></td>
+  <td valign="top"><p class="MsoNormal"><b><span style="font-size:10pt;color:#1f3864">Anna Example</span></b></p>
+  <p class="MsoNormal"><span style="font-size:9pt;color:#595959">Senior accountant</span></p>
+  <p class="MsoNormal"><span style="font-size:9pt;color:#595959">Sample Treuhand AG | Beispielweg 12 | Musterstadt</span></p></td></tr>
+  <tr><td colspan="2"><p class="MsoNormal"><span style="font-size:7.5pt;color:#7f7f7f">This message and any attachments are
+  confidential and may be legally privileged. If you are not the intended recipient, please tell the sender at once and
+  delete it from your system. Sample Treuhand AG accepts no liability for changes made to this message after it was sent.
+  </span></p></td></tr></table>`;
+const shortNotes = {
+  "Outlook note": `${outlookHead}<p class="MsoNormal">Hi Mila,</p>${gap}
+    <p class="MsoNormal">thanks, received. I will look at it tomorrow.</p>${gap}
+    <p class="MsoNormal">Best,</p>${gap}${logoSignature}</div></body></html>`,
+  "Apple Mail note": `<html><body style="overflow-wrap:break-word;line-break:after-white-space">Sounds good, see you then.
+    <div><br></div><div><table cellpadding="0" cellspacing="0" style="font:12px Helvetica,Arial,sans-serif;color:#333">
+    <tr><td style="padding-right:10px"><img src="cid:portrait" width="48" height="48" alt=""></td>
+    <td><b>Pia Example</b><br>Illustrator · example.invalid<br>+33 0 00 00 00 00</td></tr></table></div></body></html>`,
+  "German note": `${outlookHead}<p class="MsoNormal">Hallo Herr Sample,</p>${gap}
+    <p class="MsoNormal">anbei die unterschriebene Vollmacht. Das Original geht heute per Post raus.</p>${gap}
+    <p class="MsoNormal">Freundliche Grüsse</p>${gap}${legalSignature}</div></body></html>`,
+};
+
+it.each(Object.entries(shortNotes))(
+  "keeps reader prose for a short %s above a longer table signature",
+  async (name, html) => {
+    await read(html, "dark", 390);
+    expect(await page.locator("iframe").count(), name).toBe(0);
+    const line = page.locator(".msg-p,.msg-line").first();
+    expect(await line.innerText(), name).toMatch(/^(Hi Mila|Sounds good|Hallo Herr Sample)/);
+    expect(await line.evaluate((el) => getComputedStyle(el).fontSize), name).toBe("17px");
+  },
+);
