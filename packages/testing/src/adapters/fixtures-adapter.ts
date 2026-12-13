@@ -510,6 +510,10 @@ export class FixturesAdapter implements EngineAdapter {
       effects[0] = { type: "draft", id: row.id, entity: row };
     }
     if (effects.length === 0) {
+      // Match the service's specific refusal only when the letter itself is missing.
+      if (m.kind === "move" && !reader.get<EngineMessage>("message", m.messageId)) {
+        throw new MutationRejectedError("message not found", { status: 404, code: "not_found" });
+      }
       throw new MutationRejectedError(`mutation target not found (${m.kind})`, { status: 404, code: "not_found" });
     }
     const deleted = m.kind === "message_delete" ? reader.get<EngineMessage>("message", m.messageId) : undefined;
