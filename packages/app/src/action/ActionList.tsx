@@ -5,6 +5,7 @@
  * pointer or the keys a row offers Done (under New) and Not action over its first line; under a finger it is swiped:
  * the read side Done, the other Not action. The list ends with "Older mail · History"; empty, it says so.
  */
+import { useListFind } from "../place-list/QuickFind.js";
 import { Fragment, useRef } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { useActionModel, type ActionModel } from "@ohmail/app-logic/action";
@@ -31,6 +32,7 @@ export function ActionList({ plan }: PaneProps) {
     { id: "earlier", rows: model.earlier },
   ] as const;
   const total = model.list.rows.length;
+  const find = useListFind("action", total, plan.device === "phone");
   /* A row that leaves or moves between New and Earlier: the rows around it glide to their places. */
   const scroller = useRef<HTMLDivElement | null>(null);
   useMovingRows(
@@ -43,6 +45,7 @@ export function ActionList({ plan }: PaneProps) {
       head={
         <ListHead
           title={t("title")}
+          below={find.field}
           hot={(model.unread ?? 0) > 0}
           aside={<ListMenu label={t("list.menu")} mail />}
         />
@@ -62,7 +65,6 @@ export function ActionList({ plan }: PaneProps) {
                   key={m.id}
                   model={model}
                   m={m}
-                  fresh={id === "new"}
                   index={(g === 0 ? 0 : model.fresh.length) + k}
                   of={total}
                   contact={contact}
@@ -73,12 +75,13 @@ export function ActionList({ plan }: PaneProps) {
           </Fragment>
         ),
       )}
-      {total > 0 ? (
+      {find.tail}
+      {!find.filtering && total > 0 ? (
         <ListTail way={{ label: t("end.history"), onPress: () => commands.go({ place: "history" }) }}>
           {t("end.older")}
         </ListTail>
       ) : null}
-      {model.empty ? <Empty label={t("empty")} /> : null}
+      {!find.filtering && model.empty ? <Empty label={t("empty")} /> : null}
       {contact.card}
     </ListColumn>
   );
@@ -87,7 +90,6 @@ export function ActionList({ plan }: PaneProps) {
 function ActionRow({
   model,
   m,
-  fresh,
   index,
   of,
   contact,
@@ -95,7 +97,6 @@ function ActionRow({
 }: {
   model: ActionModel;
   m: EngineMessage;
-  fresh: boolean;
   index: number;
   of: number;
   contact: RowContact;
@@ -107,7 +108,7 @@ function ActionRow({
   const open = m.id === model.list.cursor;
   const ask = m.needsAction;
   const due = ask?.deadline ? t("row.by", { date: dueDay(locale, ask.deadline) }) : undefined;
-  const done = fresh && model.answers ? { label: t("row.done"), icon: "check" as const } : null;
+  const done = model.doneOffered(m) ? { label: t("row.done"), icon: "check" as const } : null;
   const notAction = model.answers ? { label: t("row.notAction"), icon: "x" as const } : null;
   const swipe = useRowSwipe(m.id, {
     left: done ? { ...done, press: () => model.done(m) } : undefined,

@@ -96,14 +96,14 @@ describe("the changes-that-did-not-land strip", () => {
       { id: "a", kind: "mail_send", message: "internal error", code: "internal", status: 500 },
       { id: "b", kind: "move", message: "That folder is read-only.", code: "conflict", status: 409 },
     ]);
-    expect(unsavedTitle(words, rows.length, 0)).toBe("2 changes could not be saved");
+    expect(unsavedTitle(words, rows.length, 0)).toBe("2 changes didn’t go through");
     const closed = render(rows, {}, false);
     expect(dialog()).toBeNull();
     act(() => { root!.unmount(); });
     closed.remove();
 
     const opened = render(rows);
-    expect(dialog()!.textContent).toContain("2 changes could not be saved");
+    expect(dialog()!.textContent).toContain("2 changes didn’t go through");
     expect(within(dialog()!).getAllByRole("listitem")).toHaveLength(2);
     expect(opened.textContent).toContain("Sending a message");
     expect(opened.textContent).toContain("Filing a message");

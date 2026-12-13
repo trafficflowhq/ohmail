@@ -19,7 +19,7 @@ export interface ActionModel {
   readonly stamp: (iso: string) => string;
   /** The place a letter came from, as a word ("News"). */
   readonly origin: (m: EngineMessage) => string;
-  /** Done is offered while the letter stands under New. */
+  /** A letter can stay under New after Done is confirmed. */
   readonly doneOffered: (m: EngineMessage) => boolean;
   readonly done: (m: EngineMessage) => void;
   readonly notAction: (m: EngineMessage) => void;

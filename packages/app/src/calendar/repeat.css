@@ -1,8 +1,9 @@
 [id="calendar-custom-repeat"] {
-  --oh-menu-width: 396px;
+  --oh-menu-width: min(396px, calc(100vw - 2 * var(--oh-menu-edge)));
 }
 .cal-custom-repeat {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s3);
 }
 .cal-repeat-preview {

@@ -3,6 +3,8 @@
  * Waiting, or to the Ohbox). Each is the model's own release, held in its undo window as 1.0.11 holds it. An install
  * that may not move this mailbox's mail draws no verb: who decides, and the way to Mailboxes.
  */
+import { useRef, useState } from "react";
+import { Menu, MenuItem } from "@ohmail/ui/base";
 import { viewSender, type ViewRow, type ScreenerView, type SpamRow } from "@ohmail/app-logic/screener";
 import { ActionPanel, type PanelVerb } from "@ohmail/ui/mail";
 import { useFrame } from "../../frame/commands.js";
@@ -14,6 +16,8 @@ export function KeptPanel({ view }: { view: ScreenerView }) {
   const t = useText("screener");
   const model = useScreener();
   const { commands } = useFrame();
+  const [folded, setFolded] = useState<readonly string[]>([]);
+  const moreAt = useRef<HTMLElement | null>(null);
   const open = view.open;
   if (open === null || view.segment === "waiting") return null;
   const label = t("place.panel");
@@ -37,11 +41,46 @@ export function KeptPanel({ view }: { view: ScreenerView }) {
   }
   const verbs = keptVerbs(model, view.segment, [open], t);
   const note = t(view.segment === "screened" ? "place.allow" : "place.notSpam");
+  const more = view.shown === "more";
+  const overflow = verbs.filter((verb) => folded.includes(verb.id));
   return (
-    <ActionPanel
-      label={label}
-      items={[{ note, keep: view.segment === "screened", yield: view.segment === "spam" }, ...verbs]}
-    />
+    <>
+      <ActionPanel
+        label={label}
+        items={[{ note, yield: true }, ...verbs]}
+        folded={folded}
+        onFold={setFolded}
+        more={{
+          label: t("place.more"),
+          behind: false,
+          expanded: more,
+          onPress: (at) => {
+            moreAt.current = at;
+            view.show(more ? null : "more");
+          },
+        }}
+      />
+      <Menu
+        open={more && overflow.length > 0}
+        onClose={() => view.show(null)}
+        anchor={moreAt}
+        label={t("place.more")}
+        up
+        right
+      >
+        {overflow.map((verb) => (
+          <MenuItem
+            key={verb.id}
+            onPress={() => {
+              view.show(null);
+              if (moreAt.current) verb.onPress?.(moreAt.current);
+            }}
+          >
+            {verb.label}
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
   );
 }
 
@@ -58,7 +97,7 @@ export function keptVerbs(
         id: "askAgain",
         label: t("place.askAgain"),
         kind: "soft",
-        rank: 0,
+        rank: 2,
         onPress: () => {
           for (const row of rows) model.askAgain(viewSender(row), "screened");
         },
@@ -67,7 +106,7 @@ export function keptVerbs(
         id: dest,
         label: t(dest === "ohbox" ? "pileOhbox" : dest === "reads" ? "pileReads" : "pileReceipts"),
         kind: "soft" as const,
-        rank: 0,
+        rank: dest === "ohbox" ? 0 : 1,
         onPress: () => {
           for (const row of rows) model.allowScreened(viewSender(row), dest);
         },
@@ -99,7 +138,7 @@ export function keptVerbs(
       id: "reads",
       label: t("pileReads"),
       kind: "soft",
-      rank: 0,
+      rank: 1,
       onPress: () => {
         for (const row of rows) model.notSpamToPlace(row as SpamRow, "reads");
       },
@@ -108,7 +147,7 @@ export function keptVerbs(
       id: "receipts",
       label: t("pileReceipts"),
       kind: "soft",
-      rank: 0,
+      rank: 1,
       onPress: () => {
         for (const row of rows) model.notSpamToPlace(row as SpamRow, "receipts");
       },

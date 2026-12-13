@@ -1,4 +1,4 @@
-import type { EventTime, ZoneSource } from "@ohmail/cal-core";
+import { addDays, type EventTime, type ZoneSource } from "@ohmail/cal-core";
 import type {
   CalendarRef,
   CalendarWriter,
@@ -107,7 +107,10 @@ function clockOf(time: EventTime | null) {
 }
 
 function matches(item: Upsert, draft: EventDraft, zones: ZoneSource) {
-  const event = item.event;
+  const raw = item.event;
+  // A DATE with neither DTEND nor DURATION is the same day-long event as its explicit copy.
+  const event =
+    raw.start?.kind === "date" && !raw.end && !raw.duration ? { ...raw, end: addDays(raw.start, 1) } : raw;
   return (
     matchesGuests(item, draft.attendees) &&
     (item.text === null ? item.portableCopy === true : portableCalendarText(item.text)) &&

@@ -104,8 +104,26 @@
 
   .oh-settingssheet-acts {
     display: flex;
+    flex-wrap: wrap;
+    max-width: 100%;
     align-items: center;
     gap: var(--s2);
+  }
+
+  /* Let an edit at the bottom keep its actions in reach without pinning the whole explanation. */
+  .oh-settingssheet[data-keep-actions] :is(.oh-settingssheet-said, .oh-settingssheet-say) {
+    display: contents;
+  }
+
+  .oh-settingssheet[data-keep-actions] .oh-settingssheet-acts {
+    position: sticky;
+    top: 0;
+    z-index: var(--oh-layer-jump);
+    --oh-settingssheet-out: calc(-1 * var(--sheet-pad));
+    margin-inline: var(--oh-settingssheet-out);
+    max-width: none;
+    padding: var(--s2) var(--sheet-pad);
+    background: var(--sheet-new);
   }
 
   /* A quiet action lines up with the text edge, including after wrapping onto its own line. */

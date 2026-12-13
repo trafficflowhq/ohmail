@@ -1,8 +1,9 @@
+import { createHmac } from "node:crypto";
 import { describe, it, expect } from "vitest";
 import { managedAddress } from "../../../test/support/fixture-credentials.js";
 import { createApp, apiRoutes, type AdminConfig, type ApiDeps } from "@trafficflow/api";
 import { staffUsers, staffSessions, authThrottle } from "@trafficflow/db/cloud";
-import { scryptHasher, totpNow, newTotpSecret } from "@trafficflow/services";
+import { scryptHasher, totpNow, newTotpSecret, throttleKeysFor } from "@trafficflow/services";
 import { eq } from "drizzle-orm";
 import { makeDeps, FIXED_NOW } from "./helpers.js";
 
@@ -300,6 +301,76 @@ describe("staff sessions — revocable, which is the whole reason they are rows"
 });
 
 describe("staff sign-in — the throttle", () => {
+  it("uses a fresh signed client address for the staff budget", async () => {
+    const deps = await deps0();
+    const clientIpSecret = crypto.randomUUID();
+    const admin = { ...ADMIN, clientIpSecret };
+    const send = async (part: number, age = 0, signer = clientIpSecret, prefix?: number) => {
+      const request = post("/admin/staff/session", { email: EMAIL }, { bearer: SECRET });
+      const ip = prefix ? ["2001", "db8", 0, prefix, "", part].join(":") : [192, 0, 2, part].join(".");
+      const payload = `${ip};${Math.floor(deps.now().getTime() / 1000) - age}`;
+      const signature = createHmac("sha256", signer).update(payload).digest("hex");
+      request.headers.set("x-ohmail-staff-client-ip", `${payload};${signature}`);
+      return H(request, { ...deps, admin });
+    };
+    for (const part of [1, 2]) expect((await send(part)).status).toBe(401);
+    const count = async () => (await deps.db.select().from(authThrottle)).filter(r => r.key.startsWith("staff:ip:")).length;
+    expect(await count()).toBe(2);
+    await send(3, 120);
+    await send(4, 120);
+    await send(5, 0, crypto.randomUUID());
+    await send(6, 0, crypto.randomUUID());
+    await H(post("/admin/staff/session", { email: EMAIL }, { bearer: SECRET }), { ...deps, admin });
+    expect(await count()).toBe(3);
+    for (let host = 1; host <= 5; host++) expect((await send(host, 0, clientIpSecret, 1)).status).toBe(401);
+    expect((await send(6, 0, clientIpSecret, 1)).status).toBe(429);
+    expect((await send(6, 0, clientIpSecret, 2)).status).toBe(401);
+    expect(await count()).toBe(5);
+  });
+
+  it("keeps sign-in available to a different verified client and bounds the total", async () => {
+    const deps = await deps0();
+    const { totpSecret } = await seedStaff(deps, { activated: true });
+    const clientIpSecret = crypto.randomUUID();
+    const attempt = async (part: number, correct = false) => {
+      const request = post("/admin/staff/session", { email: EMAIL,
+        ...(correct ? { password: PASSWORD, code: totpNow(totpSecret, deps.now()) } : {}),
+      }, { bearer: SECRET });
+      const payload = `${[192, 0, 2, part].join(".")};${Math.floor(deps.now().getTime() / 1000)}`;
+      const mac = createHmac("sha256", clientIpSecret).update(payload).digest("hex");
+      request.headers.set("x-ohmail-staff-client-ip", `${payload};${mac}`);
+      return H(request, { ...deps, admin: { ...ADMIN, clientIpSecret } });
+    };
+    for (let i = 0; i < 5; i++) expect((await attempt(1)).status).toBe(401);
+    expect((await attempt(1)).status).toBe(429);
+    expect((await (await attempt(2, true)).json()).status).toBe("signed_in");
+    expect((await attempt(1)).status).toBe(429);
+    const key = `staff:email:${throttleKeysFor(deps.keyProvider).address(EMAIL)}`;
+    const now = deps.now();
+    await deps.db.insert(authThrottle).values({ key, failures: 29, updatedAt: now, windowStartedAt: now })
+      .onConflictDoUpdate({ target: authThrottle.key, set: { failures: 29 } });
+    expect((await attempt(3)).status).toBe(401);
+    expect((await attempt(4)).status).toBe(429);
+  });
+
+  it("charges factor checks to the staff member and ends a session at the failure limit", async () => {
+    const deps = await deps0();
+    const { id, totpSecret } = await seedStaff(deps, { activated: true });
+    const login = await H(post("/admin/staff/session",
+      { email: EMAIL, password: PASSWORD, code: totpNow(totpSecret, deps.now()) }, { bearer: SECRET }), deps);
+    expect(login.status).toBe(200);
+    const { token } = await login.json() as { token: string };
+    const now = deps.now();
+    await deps.db.insert(authThrottle).values({ key: `staff:totp:${throttleKeysFor(deps.keyProvider).staffFactor(id)}`, failures: 4, windowStartedAt: now, updatedAt: now });
+    const step = await H(post("/admin/staff/step-up", { token, code: "0".repeat(6) }, { bearer: SECRET }), deps);
+    expect(step.status).toBe(401);
+    const [session] = await deps.db.select().from(staffSessions).where(eq(staffSessions.staffUserId, id));
+    expect(session!.revokedAt).not.toBeNull();
+    const next = await H(post("/admin/staff/session", { email: EMAIL, password: PASSWORD, code: "0".repeat(6) },
+      { bearer: SECRET, ip: [192, 0, 2, 30].join(".") }), deps);
+    expect(next.status).toBe(429);
+  });
+
   it("locks after five failures, on a key the IP cannot be read out of", async () => {
     const deps = await deps0();
     await seedStaff(deps, { activated: true });

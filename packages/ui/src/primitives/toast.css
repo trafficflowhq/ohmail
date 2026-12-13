@@ -4,22 +4,95 @@
    phone). It is measured from the VIEWPORT, so on a phone whose viewport reaches under the home
    indicator it has to clear that too, or the toast and the pill it was spaced away from end up in
    the same strip. `env(...,0px)` is 0 in a browser window and on the desktop. */
-.toast{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom,0px));translate:-50% 12px;z-index:var(--z-toast);
-  background:var(--float);border-radius:var(--r-pill);box-shadow:var(--lift-2);
-  padding:9px 18px;font-size:calc(12.5px + var(--type-up));color:var(--ink);opacity:0;pointer-events:none;
-  transition:opacity .25s var(--swift), translate .3s var(--spring);max-width:88vw;text-align:center}
-.toast.on{opacity:1;translate:-50% 0;pointer-events:auto}
-.toast-act{margin-left:12px;font-size:calc(12.5px + var(--type-up));font-weight:650;color:var(--accent-ink);
-  border:0;background:none;cursor:pointer;font-family:inherit;padding:0}
-.toast-act:hover{text-decoration:underline}
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  translate: -50% 12px;
+  z-index: var(--z-toast);
+  background: var(--float);
+  border-radius: var(--r-pill);
+  box-shadow: var(--lift-2);
+  padding: 9px 18px;
+  font-size: calc(12.5px + var(--type-up));
+  color: var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.25s var(--swift),
+    translate 0.3s var(--spring);
+  display: flex;
+  align-items: center;
+  width: max-content;
+  max-width: min(720px, 92vw);
+  box-sizing: border-box;
+  text-align: start;
+}
+.toast.on {
+  opacity: 1;
+  translate: -50% 0;
+  pointer-events: auto;
+}
+.oh-toast > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  .oh-toast > :first-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+.toast-act {
+  flex: none;
+  white-space: nowrap;
+  margin-left: 12px;
+  font-size: calc(12.5px + var(--type-up));
+  font-weight: 650;
+  color: var(--accent-ink);
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 0;
+}
+.toast-act:hover {
+  text-decoration: underline;
+}
 /* The Undo slot at rest: the capsule's resting geometry, empty, so a toast arriving into it fades and
    rises from the place a notice does. Over a notice it is lifted by `--toast-lift` (the host). */
-.toast-slot{position:fixed;left:50%;bottom:calc(72px + env(safe-area-inset-bottom,0px));translate:-50% 12px;opacity:0;pointer-events:none}
-.toast.toast-held{translate:-50% calc(12px - var(--toast-lift,0px))}
-.toast.toast-held.on{translate:-50% calc(0px - var(--toast-lift,0px))}
+.toast-slot {
+  position: fixed;
+  left: 50%;
+  bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  translate: -50% 12px;
+  opacity: 0;
+  pointer-events: none;
+}
+.toast.toast-held {
+  translate: -50% calc(12px - var(--toast-lift, 0px));
+}
+.toast.toast-held.on {
+  translate: -50% calc(0px - var(--toast-lift, 0px));
+}
 /* UNDO IS A THUMB'S SIZE: drawn 32×20 inside the capsule, it takes an invisible
    44px strip both ways — the sentence beside it holds no control and nothing else is near. */
-@media (max-width: 640px), (pointer: coarse){
-  .toast-act{position:relative}
-  .toast-act::before{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:44px;translate:-50% -50%}
+@media (max-width: 640px), (pointer: coarse) {
+  .toast-act {
+    position: relative;
+  }
+  .toast-act::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: 44px;
+    translate: -50% -50%;
+  }
 }

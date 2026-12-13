@@ -177,20 +177,20 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
             </>
           }
           below={
-            <>
-              <Seg
-                label={tl("switch.label")}
-                options={options}
-                value={model.pile}
-                onChange={(pile) => commands.go({ place: pile })}
-              />
-              <QuickFind
-                place={model.pile}
-                matched={model.rows.length}
-                phone={plan.device === "phone"}
-                elsewhere={elsewhere.length}
-              />
-            </>
+            <Seg
+              label={tl("switch.label")}
+              options={options}
+              value={model.pile}
+              onChange={(pile) => commands.go({ place: pile })}
+            />
+          }
+          search={
+            <QuickFind
+              place={model.pile}
+              matched={model.rows.length}
+              phone={plan.device === "phone"}
+              elsewhere={elsewhere.length}
+            />
           }
         />
       }

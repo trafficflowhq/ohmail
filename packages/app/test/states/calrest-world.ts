@@ -422,6 +422,22 @@ export function worldOf(at: WorldState): World {
     connections.push(connection(id, "caldav", `Workshop calendar ${i}`, null));
   }
   const events = [...OWN, ...invitations(at.state), ...addedOf(at.state)].map(event);
+  if (at.state === "annual-card" || at.state === "annual-reader") {
+    connections = connections.map((c) => ({ ...c, repeatShapes: ["yearly_by_date/never"] }));
+    events.splice(0, events.length, {
+      ...event({
+        id: "annual",
+        cal: at.state === "annual-card" ? "mila" : "holidays",
+        title: "Ceramics",
+        day: "20240128",
+        from: "09:30",
+        to: "10:30",
+      }),
+      startsAt: new Date(Date.UTC(2024, 0, 28, 8, 30)).toISOString(),
+      endsAt: new Date(Date.UTC(2024, 0, 28, 9, 30)).toISOString(),
+      repeat: { rules: ["FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=28"], added: [], excluded: [] },
+    });
+  }
   if (at.state === "reader")
     Object.assign(
       events.find((item) => item.id === "ev-poster-review")!,

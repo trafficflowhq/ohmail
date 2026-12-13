@@ -425,8 +425,12 @@ export interface CalendarWriteRowFacts {
   readonly reachesForward: boolean;
 }
 
-export function writeRowOf(row: CalendarWriteRowFacts): CalendarWriteRow {
+export function writeRowOf(row: CalendarWriteRowFacts, act?: CalendarEventAct): CalendarWriteRow {
   if (row.recurrenceId !== "") return "day";
+  // A reviewed master patch that leaves the schedule alone can keep even a provider-specific set of dates.
+  if (row.repeatRule && (act?.kind === "calendar_event_update" || act?.kind === "calendar_event_delete") &&
+      act.scope.kind === "record" && act.audience && (act.kind === "calendar_event_delete" ||
+        (act.change.repeat === undefined && act.change.start === undefined && act.change.end === undefined))) return "series";
   if (row.excludesByRule || (Array.isArray(row.addedDates) && row.addedDates.length > 0)) return "listed";
   if (row.repeatRule === null || row.repeatRule === "") return "single";
   return row.repeatRule.includes("\n") ? "listed" : "series";
@@ -510,7 +514,7 @@ export interface CalendarWriteActRefusal {
  *   event can be changed in its own details and removed, whoever organized it; a line that names
  *   the account still takes its answer. Google and Microsoft verify the organizer and reviewed audience
  *   before changing a shared meeting.
- * - A series' listed days, or a series of more than one rule, are written by no act.
+ * - A listed series keeps its dates when editing the details of its master.
  * - One day of a series is named through its series (scope `occurrence` on the series' own row),
  *   never as a record of its own: a record's act on it would reach the series it stands in.
  * - Only a series has days to name.
@@ -531,14 +535,15 @@ export function writeActRefusal(
       !(sharedCalDavCalendar(access, provider) && row.myAnswer !== null && !verifiedOrganizer(row.organizer, own))) {
     return readOnly("the account is not invited to this event");
   }
-  const kind = writeRowOf(row);
+  const kind = writeRowOf(row, act);
   if (sharedCopyNeedsProtection(row, own, access)) {
     if (act.kind === "calendar_event_update") {
       // A series on a shared calendar is changed with the audience it was reviewed with; door and drain confirm it on the stored text.
       const reviewedSeries = kind === "series" && sharedSeries && act.audience !== undefined;
       const single = kind === "single" && !reviewedException && act.scope.kind === "record";
       if ((row.organizer === "" && !sharedCalDavCalendar(access, provider)) || (!single && !reviewedSeries) ||
-          Object.keys(act.change).some((key) => !["title", "start", "end", "place", "notes"].includes(key))) {
+          Object.keys(act.change).some((key) => !["title", "start", "end", "place", "notes"].includes(key) &&
+            !(reviewedSeries && (key === "alarms" || key === "repeat")))) {
         return readOnly("this shared copy only takes changes to its own event details");
       }
     }

@@ -438,7 +438,7 @@ const TABLE = {
   settingsStopLeftOther:
     "This phone's settings stayed on this phone: the mailbox holds settings from a newer ohmail this one cannot read.",
   settingsStopLeftUnsaved:
-    "This phone's settings could not be saved to the mailbox, so they are on this phone only.",
+    "Settings are stored only on this phone.",
   /**
    * A LOOK THAT DID NOT LAND, and its own sentence rather than the one above.
    *
@@ -638,7 +638,7 @@ const TABLE = {
     "Settings you changed on this phone are not in the mailbox: a newer ohmail saved the mailbox's settings. Update ohmail first, or removing deletes them.",
   serversStopHereSettingsUnknown: "Removing it may delete settings you changed on this phone that are not in the mailbox yet.",
   serversStopHereSettingsUnsaved:
-    "Settings you changed on this phone could not be saved to the mailbox, so nothing was removed. Removing it now deletes them.",
+    "Nothing removed. Removing now deletes settings stored only on this phone.",
   serversStopHereAnyway: "Remove anyway",
   serversForget: "Forget",
   // CLAIMS ARE CONTRACTS. This sentence used to stop at "removes the pairing", and that was the
@@ -803,7 +803,7 @@ const TABLE = {
   connectionGoneSince: (time: string) => `Couldn't reconnect since ${time}`,
   /* THE LINK IS UP AND THE MAIL HAS STOPPED: messages kept failing to save on this phone, so the
      engine stopped setting them aside and waits. The mail is on the server, untouched. */
-  connectionMailHeld: "New mail could not be saved on this phone. Your mail is still on your server.",
+  connectionMailHeld: "Mail is still on the server. Check storage on this phone.",
 
   /* THE PHONE HAS NO NETWORK — read from the platform (`net/network-door.ts`), never inferred from
      a failed request. It outranks both lines above: no network is WHY the link is gone and the
@@ -1085,6 +1085,11 @@ const TABLE = {
     "That is a numeric address on a network, and no certificate authority can vouch for one — "
     + "so ohmail can only trust it through the code your computer shows. Open Settings → "
     + "Devices there and scan that instead.",
+  signInBrowserCode: "Enter the six-digit code shown in your browser",
+  signInBrowserRetry: "Check the code in your browser and try again.",
+  signInBrowserVerify: "Verify code",
+  signInDeviceCode: "Enter this code in the browser. Never share it.",
+  signInDeviceCodeDone: "Got it",
   signInExpired: "This sign-in request expired. Start again.",
   signInDenied: "The sign-in request was declined.",
   signInUnreachable: "Could not reach the server. Check your connection and try again.",
@@ -1523,7 +1528,7 @@ const TABLE = {
   folderErrBadName: "Your mail server uses one of these characters to separate folders — pick a different name.",
   folderErrExists: "A folder with that name already exists.",
   folderErrGone: "That folder no longer exists on your mail server.",
-  folderErrNoTrash: "This mailbox has no Trash folder, and ohmail never erases mail — delete the folder in your own mail client instead.",
+  folderErrNoTrash: "No Trash folder here, so mail is never erased. Delete the folder in your mail app.",
   folderErrGotMail: "This folder received new mail while it was being emptied — it was not deleted. Delete it again to empty it once more.",
   folderNameEmpty: "Give the folder a name.",
   folderNameSpaces: "The name can’t begin or end with a space.",
@@ -1831,7 +1836,7 @@ const TABLE = {
   faceScopeAll: "Applies on all your devices.",
   faceScopeDevice: "Applies on this device only.",
   faceApplyAll: "Apply on all devices",
-  faceFailed: "Couldn't save that — try again.",
+  faceFailed: "Theme unchanged. Choose it again.",
 
   about: "About this build",
   /** The build's own name, on the About block. Two shapes — see `src/build-info.ts`. */
@@ -2105,22 +2110,23 @@ const TABLE = {
   /** The badge on a resurfaced conversation somebody has written to since the pin went up. */
   newSinceResurfaced: (n: number) => `${n} new`,
   /** One plain sentence for any rejected write; the optimistic view has rolled back. */
-  liveSaveFailed: "That change could not be saved. Try it again.",
+  liveSaveFailed: "Nothing changed. Try again.",
   readerPressRefusedNobody: "Nothing changed — this phone only reads this mailbox. Nothing organizes it now.",
   liveDecided: (dest: string, target: string) =>
-    `${dest} — future mail from ${target} files there automatically.`,
+    `Future mail from ${target} goes to ${dest}.`,
   /** A screen-out that filed a list's claims alone (mail 0150): what it set aside, and that no rule was made. */
   liveDecidedClaims: (dest: string, brand: string) =>
-    `${dest} — only the messages that claim to be ${brand}. No rule was made, so the list's other mail stays where it is.`,
+    `Only mail claiming to be ${brand} went to ${dest}. No rule was made.`,
   /**
    * A SCREEN-OUT OR SPAM DECIDE THAT SENDS THE ONE-CLICK UNSUBSCRIBE — the webapp's `toastScreened`
    * `unsub` arms, after whatever the press said: with Undo still to come (`sends`, `may`) it says
    * Undo stops the request; sent at once (`sent`, `maysent`), that it cannot be taken back.
    */
   liveAlsoUnsubscribing: (said: string, how: UnsubToast) =>
-    how === "sends" || how === "sent"
-      ? `${said} ohmail is sending a one-click unsubscribe request for the waiting mail. Sent requests cannot be taken back.`
-      : `${said} Where the waiting mail offers one-click unsubscribe, ohmail asks to unsubscribe you. Sent requests cannot be taken back.`,
+    how === "sends" ? `${said} Undo cancels unsubscribe.`
+      : how === "may" ? `${said} Undo stops unsubscribe if offered.`
+        : how === "sent" ? `${said} Unsubscribe request is final.`
+          : `${said} Unsubscribe is final if offered.`,
   /**
    * THE SAME PRESS ON A MAILBOX THIS PHONE DOES NOT ORGANIZE — and it must not say "files".
    *
@@ -2176,9 +2182,9 @@ const TABLE = {
   liveVerdictKept: (count: number, place: string, kept: number, keptPlace: string, term: string) =>
     `${count === 1 ? "1 is" : `${count} are`} in ${place} · ${kept === 1 ? "1 stays" : `${kept} stay`} in ${keptPlace} by your rule »${term}«.`,
   liveVerdictKeptDomain: (count: number, place: string, kept: number, keptPlace: string, domain: string, term: string) =>
-    `${count === 1 ? "1 is" : `${count} are`} in ${place} · ${kept === 1 ? "1 stays" : `${kept} stay`} in ${keptPlace} by your rule for everyone at ${domain}, subject contains »${term}«.`,
+    `${count} in ${place}, ${kept} in ${keptPlace} by subject “${term}” for ${domain}.`,
   liveVerdictKeptDomainBody: (count: number, place: string, kept: number, keptPlace: string, domain: string, term: string) =>
-    `${count === 1 ? "1 is" : `${count} are`} in ${place} · ${kept === 1 ? "1 stays" : `${kept} stay`} in ${keptPlace} by your rule for everyone at ${domain}, text contains »${term}«.`,
+    `${count} in ${place}, ${kept} in ${keptPlace} by text “${term}” for ${domain}.`,
   liveVerdictKeptMany: (count: number, place: string, kept: number) =>
     `${count === 1 ? "1 is" : `${count} are`} in ${place} · ${kept === 1 ? "1 stays" : `${kept} stay`} where your rules file them.`,
   liveVerdictStill: (count: number, place: string, still: number, stillPlace: string) =>
@@ -2186,16 +2192,16 @@ const TABLE = {
   liveVerdictStillSpread: (count: number, place: string, still: number) =>
     `${count === 1 ? "1 is" : `${count} are`} in ${place} · ${still === 1 ? "1 is" : `${still} are`} still in several places.`,
   liveVerdictUndecided: (count: number, place: string, still: number, stillPlace: string, term: string) =>
-    `${count === 1 ? "1 is" : `${count} are`} in ${place} · ${still === 1 ? "1 is" : `${still} are`} still in ${stillPlace}, where your rule for text containing »${term}« may keep ${still === 1 ? "it" : "them"}.`,
+    `${count} in ${place}, ${still} still in ${stillPlace}, possibly matching “${term}”.`,
   liveVerdictStillLegacy: (count: number, place: string, still: number, folder: string, stillPlace: string) =>
-    `${count === 1 ? "1 is" : `${count} are`} in ${place} · ${still === 1 ? "1 is" : `${still} are`} still in the folder ${folder}, the old name of ${stillPlace}.`,
+    `${count} in ${place}, ${still} still in ${folder} (now ${stillPlace}).`,
   liveVerdictApplying: (count: number, place: string) =>
-    `${count === 1 ? "1 is" : `${count} are`} in ${place}. ohmail is applying the rule to the rest of their mail in your mailbox.`,
+    `${count} in ${place} so far, checking older mail.`,
   liveDecideFailed: (sender: string) =>
-    `That decision could not be saved — ${sender} is still waiting.`,
+    `${sender} is still waiting. Choose again.`,
   /* A sheet press whose letter moved, and whose rule the server refused or has not taken yet. */
   liveRuleFailedMoved: (place: string, target: string) =>
-    `${place} — this message moved, but the rule couldn't be made. Future mail from ${target} is unchanged.`,
+    `Letter moved to ${place}. Try creating the rule for ${target} again.`,
   /* A Screening press about one of the account's own addresses: refused here and by the server. */
   liveOwnAddress: "That's your own address. Rules sort mail from other people.",
   liveDecideUndoLate: "Too late to undo — that decision has already been sent.",
@@ -2204,18 +2210,18 @@ const TABLE = {
   /* The same, where the replaced press moved letters: they come back, and the later choice stands. */
   undoReplacedLetterBack: "The mail is back where it was. A later choice for this sender decides where their mail goes.",
   liveReleased: (n: number, dest: string) =>
-    `Released ${n} held message${n === 1 ? "" : "s"} to ${dest}. No rule was changed.`,
+    `${n} released to ${dest} without changing the rule.`,
   liveReleasedRuled: (n: number, dest: string) =>
-    `Released ${n} held message${n === 1 ? "" : "s"} to ${dest} — the holding rule now files there too.`,
+    `${n} released to ${dest}. Future mail goes there too.`,
   liveReleasedAddress: (n: number, dest: string, domain: string) =>
-    `Released ${n} held message${n === 1 ? "" : "s"} to ${dest} — this sender is allowed there from now on; the rule for ${domain} still screens everyone else there.`,
+    `${n} released to ${dest}. Others at ${domain} are still screened.`,
   liveReleaseRuleStands: (sender: string, domain: string) =>
-    `Nothing changed — the rule for ${domain} decides mail from ${sender}. Keep it or narrow it first under Settings → Rules.`,
+    `To release ${sender}, edit the rule for ${domain} in Settings.`,
   liveAskAgain: (sender: string) => `Ask me again — ${sender} is back in Waiting.`,
   liveReleaseFailed: (sender: string) =>
-    `That release could not be saved — mail from ${sender} is where it was.`,
+    `Mail from ${sender} stayed in place. Try releasing it again.`,
   livePileAdded: (title: string) => `${title} — added.`,
-  livePileFailed: (title: string) => `${title} — could not be saved. Try it again.`,
+  livePileFailed: (title: string) => `Try adding “${title}” again.`,
   /** The reading pane while the full text is on its way / when the fetch was refused. */
   liveBodyLoading: "Loading the whole message…",
   liveBodyFailed: "Only the preview could be loaded. Reopen to try again.",
@@ -2394,7 +2400,7 @@ const TABLE = {
   toastMovingToTrash: "Moving to Trash.",
   toastMovingToTrashMany: (count: number) => `Moving ${count} messages to Trash.`,
   toastDeleted: "Moved to Trash.",
-  deleteFailed: "That delete could not be saved — the message is where it was.",
+  deleteFailed: "The letter stayed where it was. Try deleting it again.",
   /*
    * UNDO (the 0.20 review, the phone half) — the pill's verb and its two settlements, the webapp's
    * words (`ohbox.undo` / `ohbox.toastUndone` / `ohbox.deleteUndone`). The delete's undo is a
@@ -2418,21 +2424,17 @@ const TABLE = {
    * offered, so the next launch makes it and says so; past a day it is not made, and said.
    */
   routingReplayedTo: (n: number, place: string) =>
-    n === 1
-      ? `Moved 1 message to ${place} that was waiting when ohmail closed.`
-      : `Moved ${n} messages to ${place} that were waiting when ohmail closed.`,
+    `Moved ${n} waiting ${n === 1 ? "letter" : "letters"} to ${place}.`,
   routingReplayed: (n: number) =>
-    n === 1
-      ? "Moved 1 message that was waiting when ohmail closed."
-      : `Moved ${n} messages that were waiting when ohmail closed.`,
+    `Moved ${n} waiting ${n === 1 ? "letter" : "letters"}.`,
   routingReplayExpired: (n: number) =>
-    `${n === 1 ? "1 filing rule was" : `${n} filing rules were`} never made — too much time passed since you asked. File that mail again if you still want the rule.`,
+    `Time ran out for ${n} ${n === 1 ? "rule" : "rules"}. File the mail again to set ${n === 1 ? "it" : "them"}.`,
   /* A LAUNCH DROPPING A DELETE a killed session left past a day: the Move's rule, one verb over. */
   deleteReplayExpired: (n: number) =>
-    `${n === 1 ? "1 message was" : `${n} messages were`} not moved to Trash — too much time passed since you asked. Delete it again if you still want it there.`,
+    `Time ran out for ${n} ${n === 1 ? "deletion" : "deletions"}. Try deleting again.`,
   /* A LAUNCH THAT COULD NOT FIND a message a killed session's delete named (a History or Search row). */
   deleteReplayGone: (n: number) =>
-    `${n === 1 ? "1 message was" : `${n} messages were`} not moved to Trash — this phone could not find ${n === 1 ? "it" : "them"} when the app started again. Delete ${n === 1 ? "it" : "them"} again if you still want ${n === 1 ? "it" : "them"} there.`,
+    `Couldn’t find ${n} ${n === 1 ? "letter" : "letters"} to delete. Check Trash before retrying.`,
   /** THE OHBOX'S UNDECIDED-SENDER OFFER — the web's `screener.unscreened*` sentences, word for word. */
   unscreenedLead: (n: number, atLeast?: boolean) =>
     `${atLeast ? "At least " : ""}${n === 1
@@ -2481,7 +2483,7 @@ const TABLE = {
   trashToastRestoring: (place: string) => `Restoring to ${place}…`,
   /** The server answered `pending: false`: the move is already done. */
   trashToastRestored: (place: string) => `Restored to ${place}.`,
-  trashToastRestoreFailed: "Couldn't restore — it's still in Trash.",
+  trashToastRestoreFailed: "Still in Trash. Try restoring again.",
   trashToastRestoreGone: "It's no longer in Trash.",
   trashNoErase: "ohmail never erases mail — to remove it for good, use your own mail client.",
   trashListFailed: "Trash couldn't be read just now.",
@@ -2530,9 +2532,9 @@ const TABLE = {
    * letter was already filed there and only the rule changed. `toastMoved` stays the one-off's.
    */
   toastRuledMoved: (place: string, n: number, sender: string) =>
-    `${place} — ${n === 1 ? `1 message from ${sender} moved` : `${n} messages from ${sender} moved`}. Future mail from them files there too. The rest of their mail here stays where it is.`,
+    `${n} ${n === 1 ? "letter" : "letters"} from ${sender} moved to ${place}. Future mail goes there too.`,
   toastRuledFuture: (place: string, sender: string) =>
-    `${place} — future mail from ${sender} files there too. Mail already here stays where it is.`,
+    `Nothing moved. Future mail from ${sender} goes to ${place}.`,
   /**
    * Said when a Move press has nothing to do — the mail is already in that place and no rule
    * sends it anywhere else. The press used to return in silence, which is how "Move → Ohbox did
@@ -2546,18 +2548,18 @@ const TABLE = {
    * are the three-state holder shape every sentence in this family already has.
    */
   toastMoveQueued: (place: string, holder: string) =>
-    `Queued for ${holder} — it goes to ${place} on the next pass.`,
+    `Move to ${place} queued for ${holder} at the next sync.`,
   toastMoveQueuedUnknown: (place: string) =>
-    `Queued for the organizer — it goes to ${place} on the next pass.`,
-  toastDeleteQueued: (holder: string) => `Queued for ${holder} — it is deleted on the next pass.`,
-  toastDeleteQueuedUnknown: "Queued for the organizer — it is deleted on the next pass.",
+    `Move to ${place} queued for the next sync.`,
+  toastDeleteQueued: (holder: string) => `Move to Trash queued for ${holder} at the next sync.`,
+  toastDeleteQueuedUnknown: "Move to Trash queued for the next sync.",
   /** Pressed again while the first request is still waiting, and past the engine's stated bound. */
   /** ANY press the server recorded for the organizing install — the one sentence every verb
    *  that used to say "done" over a recorded request now says. Move and Delete keep their own
    *  wording because they can name the place and the act. */
   pressQueuedForOrganizer: (holder: string) =>
-    `Queued for ${holder} — it happens on the next pass.`,
-  pressQueuedForOrganizerUnknown: "Queued for the organizer — it happens on the next pass.",
+    `Change queued for ${holder} at the next sync.`,
+  pressQueuedForOrganizerUnknown: "Change queued for the next sync.",
   organizerStillWaiting: (holder: string) => `Still waiting for ${holder}.`,
   organizerStillWaitingUnknown: "Still waiting for the organizer.",
   /** The reply / forward composer (`reply.*`). */
@@ -2585,19 +2587,19 @@ const TABLE = {
      states it AND this press carried different words; either alone is an ordinary send. */
   replyEarlierWent: "This reply had already been sent. Your newer text was not sent as a second copy.",
   earlierGoing: "An earlier version of this message is already being sent. Your newer text will not be sent as a second copy.",
-  replyQueued: "Not sent yet. ohmail is still trying.",
+  replyQueued: "Not sent yet. Retrying.",
   /* The server accepted the send and its submission is still running (the web's `statusSendingLong`). */
   replySendingLong: "Still sending.",
   /* A send pressed with no network waits in the outbox and goes once it is back (`send-waits.ts`). */
-  replyQueuedOffline: "Not sent yet. This phone has no network; the message goes when it is back.",
+  replyQueuedOffline: "Waiting for a connection to send.",
   replyUnverified: "We couldn't confirm this send. Check your Sent folder before sending it again.",
   /* The server holds the send: sent, or still being handed to the mail server. Never "withdrawn". */
   replyAlreadySent: "Too late to cancel. This message is already on its way.",
   /* The server could not be asked about a send that may have left; the Cancel is asked again. */
-  replyCancelUnreachable: "Couldn't reach the server to cancel. ohmail will keep asking and will not send this again.",
+  replyCancelUnreachable: "Still trying to cancel. No second copy will be sent.",
   /* A send with no row, cancelled from Drafts while the server could not be asked. */
-  replyCancelUnreachableKept: "Couldn't reach the server to cancel. ohmail will keep asking and will not send this again. The words are kept as a draft.",
-  replyCancelUnreachableNotKept: "Couldn't reach the server to cancel, and the words could not be kept as a draft. ohmail will keep asking and will not send this again.",
+  replyCancelUnreachableKept: "Still trying to cancel. Draft kept without resending.",
+  replyCancelUnreachableNotKept: "Still trying to cancel. No draft kept and no second send.",
   replyFailed: "Sending didn't work. Try again.",
   /* A send that never got past securing the connection or signing in: nothing left, and why. */
   replyNotSecured: "Not sent. The connection to your mail server couldn't be secured.",
@@ -2611,7 +2613,7 @@ const TABLE = {
   replyStagingUnreachable: "Not sent. A file could not be uploaded. Check your connection and send again.",
   replyStagingFailed: "Not sent. A file could not be uploaded. Send again.",
   /* It took the dial and would not serve it now, past the send's own retries. */
-  replyBusy: "Not sent. Your mail server is busy and wouldn't take it right now. Try again in a moment.",
+  replyBusy: "Not sent. Your mail server is busy. Try again shortly.",
   replyNotSignedIn: "Not sent — your draft is kept. This mailbox isn't signed in here. Sign in again in Settings.",
   /* A FORWARD LISTS THE ORIGINAL'S FILES (`compose/forward-files.ts`); a forward never says "total". */
   forwardFilesHead: "Forwarded with it",
@@ -2628,9 +2630,9 @@ const TABLE = {
   forwardFilesUnreadRemovedGo: "The letter's files could not be read here. Your server sends all of them, the ones you removed too.",
   forwardFilesTooLarge: (limit: string) => `The forwarded files are over ${limit}. Remove some to send it.`,
   forwardTotalTooLarge: (limit: string) => `This is over the ${limit} your mail server takes. Remove some files to send it.`,
-  replyForwardPartsUnsupported: "Not sent. Your server sends every file of a forward and can't leave out the ones you removed.",
-  replyForwardPartsChanged: "Nothing was sent. The files of the message you're forwarding changed. Open it again and forward it.",
-  replyForwardOriginalUnavailable: "Not sent. The original could not be loaded, so it was not forwarded.",
+  replyForwardPartsUnsupported: "Not sent. Include all original attachments to forward this message.",
+  replyForwardPartsChanged: "Not sent. The attachments changed, so open the original again.",
+  replyForwardOriginalUnavailable: "Not sent. The original couldn’t load. Reopen it and forward again.",
   replySentElsewhere: "Not sent: this draft already went from another device.",
   composeSentElsewhere: "This draft was sent from another device. Anything you type now is kept as a new draft.",
   composeSendAsNew: "Send as a new letter",
@@ -2710,25 +2712,25 @@ const TABLE = {
   composeFromSubstituted: (was: string) => `${was} is disconnected, so this message sends from the address above.`,
   composeFromSubstitutedUnknown: "The address this draft was written from is disconnected, so it sends from the address above.",
   composeSent: "Sent.",
-  composeEarlierWent: "This message had already been sent. Your newer text was not sent as a second copy.",
+  composeEarlierWent: "Sent once, without your latest edits.",
   /** PHONE-ONLY: a delivered letter whose Sent copy could not be written, and why (`""`: no reason given), after what it says. */
   sentCopyMissing: (reason: string, said: string) => `${said} ${
-    reason === "too_big" ? "Your mail server would not keep a copy this large in your Sent folder. The message went out; nothing to send again."
-      : reason === "full" ? "Your mailbox on your mail server is full, so no copy was saved in your Sent folder. The message went out; free up space there."
-        : reason === "refused" ? "Your mail server refused the copy for your Sent folder, so none was saved there. The message went out; nothing to send again."
-          : reason === "unreachable" ? "Your mail server could not be reached to save the copy in your Sent folder. The message went out; nothing to send again."
-            : "The copy for your Sent folder could not be saved. The message went out; nothing to send again."}`,
+    reason === "too_big" ? "The copy was too large for Sent."
+      : reason === "full" ? "No copy saved. Free up space."
+        : reason === "refused" ? "Copy refused. Don’t resend."
+          : reason === "unreachable" ? "No copy in Sent because the server was unreachable."
+            : "No copy saved. Don’t resend."}`,
   /** PHONE-ONLY: a delivered letter whose Sent copy is still owed, for the reason its server gave. */
   sentCopyWaiting: (reason: string, said: string) => `${said} ${
-    reason === "full" ? "Your mailbox on your mail server is full, so the copy for your Sent folder is not saved yet. The message went out; free up space there and ohmail tries again."
-      : reason === "unreachable" ? "Your mail server could not be reached to save the copy in your Sent folder. The message went out; ohmail tries again later."
-        : "Your mail server refused the copy for your Sent folder for now. The message went out; ohmail tries again later."}`,
+    reason === "full" ? "Free up mailbox space for another attempt to save the copy."
+      : reason === "unreachable" ? "Saving the copy again when the server reconnects."
+        : "Copy refused. Retrying later."}`,
   /** PHONE-ONLY: a delivered letter whose Sent copy is kept without its files, tried until `until` (`reason` may be `""`). */
   sentCopyWaitingUntil: (reason: string, said: string, until: string) => `${said} ${
-    reason === "full" ? `Your mailbox on your mail server is full, so the copy for your Sent folder is not saved yet. The message went out; free up space there, and ohmail tries again until ${until}.`
-      : reason === "unreachable" ? `Your mail server could not be reached to save the copy in your Sent folder. The message went out; ohmail tries again until ${until}.`
-        : reason === "refused" ? `Your mail server refused the copy for your Sent folder for now. The message went out; ohmail tries again until ${until}.`
-          : `The copy for your Sent folder is not saved yet. The message went out; ohmail tries again until ${until}.`}`,
+    reason === "full" ? `Free up space for the copy before retries end at ${until}.`
+      : reason === "unreachable" ? `Server unreachable for the copy. Retrying until ${until}.`
+        : reason === "refused" ? `Your server refused the copy. Retrying until ${until}.`
+          : `Retrying the copy for Sent until ${until}.`}`,
   /* A CLOSED COMPOSER KEEPS ITS TEXT. The pill's Undo discards the draft it just kept. */
   composeKept: "Kept in Drafts.",
   composeKeptWithoutFiles: "Kept in Drafts. The attachments were not kept.",
@@ -3605,7 +3607,7 @@ const TABLE = {
   storageMails: "Storage mails",
   storageMailsOn: "ohmail mails you once at 90% and once when storage is full.",
   storageMailsOff: "ohmail sends you no storage mails.",
-  storageMailsFailed: "This could not be saved just now. Try again in a moment.",
+  storageMailsFailed: "Storage settings unchanged. Try again.",
   storageNone: "This server keeps no storage limit.",
   /** An emptied letter in the reader: the demo's sentence; its mailbox no longer read, nothing comes back. */
   storageEmptied: "This letter's text isn't kept on Cloud because your storage is full. It's complete on your mail server.",
@@ -3721,9 +3723,9 @@ const TABLE = {
   /* WHAT WAITS ON THE ORGANIZER (the rules-page lane): a queued Move's rule, the pass that
      finished, and the list of what the other computer has not carried out yet. */
   toastMoveQueuedWithRule: (place: string, holder: string) =>
-    `Queued for ${holder}: the letter and the sender's rule go to ${place} on its next pass.`,
+    `${holder} will move the letter and add the rule for ${place} on sync.`,
   toastMoveQueuedWithRuleUnknown: (place: string) =>
-    `Queued for the organizer: the letter and the sender's rule go to ${place} on its next pass.`,
+    `Move and rule for ${place} queued for the next sync.`,
   toastQueuedRuleUndone: (holder: string) => `No rule was made. The letter still waits on ${holder}.`,
   toastQueuedRuleUndoneUnknown: "No rule was made. The letter still waits on the organizer.",
   waitingStrip: (count: number, holder: string) =>
@@ -3743,7 +3745,7 @@ const TABLE = {
   waitingTheOrganizer: "The organizer",
   waitingRefused: (holder: string) => `${holder} did not carry this out.`,
   /* A delete refused for want of a Trash folder (worded as `folderErrNoTrash`). */
-  deleteNoTrash: "This mailbox has no Trash folder, and ohmail never erases mail — the message is where it was.",
+  deleteNoTrash: "No Trash folder here, so your mail stays put and is never erased.",
   /* Trash on the standalone phone lists this phone's own deletes. */
   trashEmptyHintStandalone: "Mail you delete on this phone appears here.",
   /* Reply over a kept reply this phone cannot write whole. */

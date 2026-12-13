@@ -158,6 +158,7 @@ describe("the session door under a held pool", () => {
     resetManagedServices();
     resetHostState();
     const state = hostState({
+      TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
       DATABASE_URL_POOLED: pg.url, [KEY_RING_V1]: KEK, TF_BUILD_VERSION: "held-pool",
     } as NodeJS.ProcessEnv);
     expect(state.ok, "the managed host must boot on the fixture").toBe(true);
@@ -199,6 +200,7 @@ describe("each host's send door keeps its owed Sent copies", () => {
     resetManagedServices();
     cleanups.push(() => resetManagedServices());
     const managed = buildManagedDeps(new Request("https://api.ohmail.app/drafts"), loadHostConfig({
+      TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
       DATABASE_URL_POOLED: "postgres://held:unused@127.0.0.1:1/never_dialed", [KEY_RING_V1]: KEK,
     } as NodeJS.ProcessEnv));
     expect(managed.services?.sendKeepOwedCopy).toEqual(OWED_COPY_CLOUD);
@@ -216,6 +218,7 @@ describe("each hosted host budgets its connect probes", () => {
     resetManagedServices();
     cleanups.push(() => resetManagedServices());
     const managed = buildManagedDeps(new Request("https://api.ohmail.app/mailboxes/probe"), loadHostConfig({
+      TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
       DATABASE_URL_POOLED: "postgres://held:unused@127.0.0.1:1/never_dialed", [KEY_RING_V1]: KEK,
     } as NodeJS.ProcessEnv));
     expect(buildServerServices(cfg, owned.db).imapAdmission).toBe(HOSTED_IMAP_ADMISSION);

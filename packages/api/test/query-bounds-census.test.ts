@@ -85,7 +85,7 @@ function callsPagingNumber(src: ts.SourceFile): boolean {
  * shifts under an insertion, and this set is what the census is about.
  */
 const PAGING_ROUTE_FILES = [
-  "admin.ts", "approvals.ts", "attachments.ts", "contacts.ts", "devices.ts", "kb.ts",
+  "admin.ts", "attachments.ts", "contacts.ts", "devices.ts", "kb.ts",
   "messages.ts", "notify.ts", "privacy.ts", "screener.ts", "search.ts", "snippets.ts",
   "sync.ts", "triage.ts", "workflows.ts",
 ];

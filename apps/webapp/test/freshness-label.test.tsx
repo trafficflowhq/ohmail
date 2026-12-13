@@ -226,8 +226,8 @@ describe("the ladder's stale arm", () => {
     for (const sentence of [en, deSentence]) {
       expect(sentence).toContain("{time}");
     }
-    expect(en).toBe("As of {time} · catching up");
-    expect(deSentence).toBe("Stand {time} · wird nachgeholt");
+    expect(en).toBe("Syncing changes since {time}.");
+    expect(deSentence).toBe("Änderungen seit {time} werden abgeglichen.");
   });
 });
 

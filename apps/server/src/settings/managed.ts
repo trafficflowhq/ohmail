@@ -135,6 +135,8 @@ export function loadSseListenUrl(env: NodeJS.ProcessEnv): string | null {
  * (`packages/api/src/routes/admin.ts` states the authorization model).
  */
 export interface AdminHostConfig {
+  recoverySecret?: string;
+  clientIpSecret?: string;
   /** `TF_ADMIN_SECRET`. A DIFFERENT value from `TF_ALERT_SECRET` — see {@link loadAdminConfig}. */
   secret: string;
   /**
@@ -442,9 +444,16 @@ export function loadAdminConfig(env: NodeJS.ProcessEnv): AdminLoad {
   const staff = loadStaffDbConfig(env);
   if (!staff.staffDb) return unarmed(staff.refusal!);
 
+  const client = env.TF_STAFF_CLIENT_IP_SECRET?.trim();
+  const recovery = env.TF_STAFF_RECOVERY_SECRET?.trim();
+  const independent = (value: string | undefined) => value && value.length >= 32 && value !== secret
+    && value !== env.TF_ALERT_SECRET?.trim() && value !== env.TF_WEB_CLIENT_IP_SECRET?.trim()
+    && value !== env.TF_WEB_CLIENT_IP_SECRET_PREVIOUS?.trim();
   return {
     admin: {
       secret,
+      ...(independent(client) ? { clientIpSecret: client } : {}),
+      ...(independent(recovery) && recovery !== client ? { recoverySecret: recovery } : {}),
       assertionKey: env.STAFF_ASSERTION_SIGNING_KEY?.trim() || undefined,
       assertionKid: env.STAFF_ASSERTION_KID?.trim() || undefined,
     },

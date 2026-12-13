@@ -10,6 +10,7 @@
  * `--oh-dock-cap`, `--oh-dock-wide`) and the form on the reading sheet (`data-dock`), where the kit lays them out.
  */
 import { useLayoutEffect, useState, type RefObject } from "react";
+import { useReplyRunState } from "@ohmail/app-logic/piles";
 import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
 
 const FULL = { lines: 6, keep: 200, peek: 148 } as const;
@@ -48,7 +49,8 @@ export function useDock(
   aside: boolean,
   landscape: boolean,
 ): boolean | null {
-  const [compact, setCompact] = useState<boolean | null>(phone ? true : null);
+  const running = useReplyRunState() !== null;
+  const [compact, setCompact] = useState<boolean | null>(phone && !running ? true : null);
   useLayoutEffect(() => {
     const el = composer.current;
     const sheet = el?.closest<HTMLElement>('.oh-sheet[data-kind="reading"]');
@@ -60,8 +62,10 @@ export function useDock(
       const pane = sheet.clientHeight;
       if (pane === 0) return;
       const small = phone || pane < COMPACT_BELOW;
-      setCompact(small);
-      sheet.dataset.dock = aside ? "line" : small ? "compact" : "full";
+      // Use the shorter editor on a phone, but keep the Reply Run panel with Skip and Exit.
+      const inlineSend = small && !running;
+      setCompact(inlineSend);
+      sheet.dataset.dock = aside && !running ? "line" : inlineSend ? "compact" : "full";
       const text = el.querySelector<HTMLElement>(".oh-composer-scroll");
       const thread = sheet.querySelector<HTMLElement>(":scope > .oh-sheet-body");
       if (!text || !thread) return;
@@ -90,7 +94,7 @@ export function useDock(
       watch?.disconnect();
       delete sheet.dataset.dock;
     };
-  }, [composer, phone, aside, landscape]);
+  }, [composer, phone, aside, landscape, running]);
   return compact;
 }
 

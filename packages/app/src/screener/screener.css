@@ -59,6 +59,7 @@
   background: var(--sheet);
 }
 .sc-tool-heading {
+  --oh-menu-sheet-offset: var(--oh-dock-room, 0px);
   flex: 1 1 auto;
   min-inline-size: 0;
   white-space: nowrap;

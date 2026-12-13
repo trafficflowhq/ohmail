@@ -26,6 +26,7 @@ import {
   type ScreeningScope,
 } from "./sender-screening.js";
 import { browserOffline, queuedWaitOf } from "./queued-sentence.js";
+import { offerScreenMoves, reportSender } from "./routing-undo.js";
 import type { ShellDispatch } from "./shell-dispatch.js";
 import type { Translator } from "../text/translator.js";
 
@@ -171,18 +172,23 @@ export function screenContact(input: ContactChoice): void {
     resolution: "keep",
     shown: [],
     moves: receipts,
-    after: ({ worst, results }) => {
+    after: ({ worst, results, moved }) => {
       if (reservation?.signal.aborted || worst === null || worst === "confirmed" || worst === "superseded")
         return;
       const key = screeningToast(plan, worst, moves.length, queuedWaitOf(results, browserOffline()));
-      toast(t(`screening.${key}`, note));
+      toast(t(`screening.${key}`, { ...note, count: moved }));
     },
   });
-  const sentence = input.quick?.sentence ?? t(`screening.${screeningToast(plan, null, moves.length)}`, note);
+  if (!input.quick) {
+    const existing = plan.ruleState === "already" && !plan.claimed;
+    offerContactMoves(input, sender.address, id, receipts, inverses, existing, opened.held);
+    return;
+  }
+  const sentence = input.quick.sentence;
   if (opened.held) {
     const cancel = {
       cancel: () => press.routing.undo(press.routing.subjectOf(sender.address), id),
-      undone: input.quick ? (input.quick.restore ?? (() => {})) : t("screening.toastRoutingUndone"),
+      undone: input.quick.restore ?? (() => {}),
     };
     if (reservation) {
       const undo = settledMoves(receipts, inverses, moves, reservation.signal, (retained) =>
@@ -199,6 +205,39 @@ export function screenContact(input: ContactChoice): void {
     toast(`${sentence} ${t("session.noUndoHere")}`);
   }
   input.quick?.advance?.();
+}
+
+function offerContactMoves(
+  input: ContactChoice,
+  address: string,
+  id: string,
+  receipts: Promise<MutationResult>[],
+  inverses: EngineMutation[][],
+  existing: boolean,
+  held: boolean,
+) {
+  const { press, engine, name, place, t, toast, makeRule } = input;
+  const short = { sender: reportSender(name), place };
+  offerScreenMoves(
+    press,
+    engine,
+    address,
+    id,
+    receipts,
+    inverses,
+    (count, pending, queued) => {
+      if (pending) return t("screening.toastMovePending", { ...short, count, pending });
+      if (queued) return t("screening.toastMoveWaiting", { ...short, count, queued });
+      if (count && count < receipts.length)
+        return t("screening.toastMovePartial", { ...short, count, failed: receipts.length - count });
+      if (!makeRule) return t("screening.toastMoved", { ...short, count });
+      return existing
+        ? t("screening.toastAlreadyRuledRetro", { ...short, count })
+        : t("screening.toastPressRuled", { ...short, count });
+    },
+    t("screening.toastRoutingUndone"),
+    held ? undefined : (line) => toast(`${line} ${t("session.noUndoHere")}`),
+  );
 }
 
 function settledMoves(

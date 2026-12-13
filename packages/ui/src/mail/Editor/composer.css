@@ -394,15 +394,44 @@
     color: var(--ink2);
   }
 
-  /* Files: the tile a received file has, inside the editor's box. */
+  .oh-composer-envelope {
+    display: contents;
+  }
+
+  /* Share the available height between the fields and the text. Keep the attachment row,
+     the usage line and the tools at their natural height, including when Send wraps. */
+  .oh-composer:is([data-docked], [data-fill]):has(.oh-attachroom) {
+    position: relative;
+    min-block-size: 0;
+  }
+
+  .oh-composer[data-fill]:has(.oh-attachroom) {
+    max-block-size: calc(100cqh - var(--ringw));
+  }
+
+  .oh-composer:is([data-docked], [data-fill]):has(.oh-attachroom) > .oh-composer-envelope {
+    display: block;
+    overflow-y: auto;
+    min-block-size: var(--h-s);
+  }
+
+  .oh-composer:is([data-docked], [data-fill]) > .oh-composer-editor:has(.oh-attachroom) {
+    display: contents;
+  }
+
+  /* Lay out tiles and usage as separate flex items so only the tiles scroll when space runs short. */
   .oh-composer-files {
-    margin-block-start: var(--s2);
+    display: contents;
   }
 
   .oh-composer-files > .oh-files {
+    flex: none;
+    overflow-y: auto;
+    max-block-size: 20dvh;
     margin-top: 0;
   }
 
+  .oh-composer-files > :first-child,
   .oh-composer-files > .oh-files + .oh-files,
   .oh-composer-files > .oh-files + .oh-composer-fileshead,
   .oh-composer-files > .oh-attachroom,
@@ -479,10 +508,6 @@
     min-block-size: var(--oh-dock-least);
     max-block-size: max(var(--oh-dock-least), var(--oh-dock-cap, 40dvh));
     scrollbar-width: thin;
-  }
-
-  .oh-composer[data-docked]:not([data-expanded]) .oh-composer-scroll:has(> .oh-composer-files) {
-    min-block-size: 0;
   }
 
   .oh-composer[data-docked] .oh-composer-text,
@@ -812,4 +837,45 @@
     .oh-composer-scroll {
     max-block-size: max(var(--oh-dock-least), var(--oh-dock-cap, 40dvh));
   }
+}
+
+/* Keep the dock inside the reading column even when the envelope and Send need several lines. */
+.oh-sheet-dock:has(.oh-attachroom) {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 1;
+  min-block-size: 0;
+  margin-block-start: 0;
+}
+
+/* The measured dock minimum assumes the text is the only scrolling part. With files,
+   give the text one line before letting the address fields scroll. */
+.oh-sheet
+  .oh-composer:is([data-fill], [data-docked]):has(.oh-attachroom)
+  .oh-composer-editor
+  .oh-composer-scroll {
+  flex-shrink: 100;
+  min-block-size: var(--oh-composer-lh);
+}
+
+.oh-sheet:has(.oh-composer[data-fill] .oh-attachroom):not([data-writing-keyboard]) {
+  --oh-sheet-foot-room: var(--s2);
+}
+
+.oh-sheet:has(.oh-composer[data-fill] .oh-attachroom):not([data-writing-keyboard]) > .oh-sheet-foot {
+  position: relative;
+  inset: auto;
+  flex: none;
+  margin-block: var(--s2) var(--oh-sheet-foot-own);
+}
+
+/* A short editor keeps a full row of tiles, with further files reachable sideways. */
+.oh-composer-editor[data-short] .oh-composer-files > .oh-files:not([data-set]) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-block-size: none;
+}
+
+.oh-composer-editor[data-short] .oh-composer-files > .oh-files:not([data-set]) > .oh-file {
+  flex: none;
 }

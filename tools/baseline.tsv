@@ -543,7 +543,6 @@ packages/app-logic/src/reader/attachments.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/reader/attachments.ts	react-hooks/exhaustive-deps	2	ruling:composition-lift
 packages/app-logic/src/reader/remote-images.ts	max-lines-per-function	1	ruling:composition-lift
 packages/app-logic/src/reader/remote-images.ts	no-restricted-globals	1	ruling:composition-lift
-packages/app-logic/src/reader/remote-images.ts	prettier	1	ruling:composition-lift
 packages/app-logic/src/reading/conversation-on-screen.ts	prettier	1	lift-a
 packages/app-logic/src/reading/live-body.ts	prettier	1	lift-a
 packages/app-logic/src/reading/ohbox-visit.ts	no-restricted-globals	5	lift-a
@@ -601,9 +600,7 @@ packages/app-logic/src/session/sync-scheduler.ts	prettier	1	lift-a
 packages/app-logic/src/session/ui-vitals.ts	max-lines	1	lift-a
 packages/app-logic/src/session/ui-vitals.ts	no-restricted-globals	8	lift-a
 packages/app-logic/src/session/ui-vitals.ts	prettier	1	lift-a
-packages/app-logic/src/storage/cookie-jar.ts	prettier	1	lift-a
-packages/app-logic/src/storage/owner-cookie.ts	no-restricted-globals	10	lift-a
-packages/app-logic/src/storage/owner-cookie.ts	prettier	1	lift-a
+packages/app-logic/src/storage/owner-cookie.ts	no-restricted-globals	8	lift-a
 packages/app-logic/src/storage/persisted-ui.ts	no-restricted-globals	4	lift-a
 packages/app-logic/src/storage/persisted-ui.ts	ohmail/no-inline-config	1	lift-a
 packages/app-logic/src/storage/persisted-ui.ts	react-hooks/exhaustive-deps	1	lift-a
@@ -933,7 +930,6 @@ packages/organizer/src/calendar/microsoft.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/roster.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/sign-in.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/calendar/types.ts	prettier	1	ruling:organizer-cut
-packages/organizer/src/calendar/write-request.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/dead-letter.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/entry.ts	prettier	1	ruling:organizer-cut
 packages/organizer/src/folder-ops.ts	prettier	1	ruling:organizer-cut
@@ -1433,7 +1429,6 @@ packages/ui/src/primitives/text-field.css	stylelint:declaration-property-unit-di
 packages/ui/src/primitives/text-field.css	stylelint:declaration-property-value-allowed-list	3	kit
 packages/ui/src/primitives/text-field.css	stylelint:selector-class-pattern	11	kit
 packages/ui/src/primitives/text-field.css	stylelint:selector-max-type	2	kit
-packages/ui/src/primitives/toast.css	prettier	1	kit
 packages/ui/src/primitives/toast.css	stylelint:declaration-property-unit-disallowed-list	2	kit
 packages/ui/src/primitives/toast.css	stylelint:declaration-property-value-allowed-list	5	kit
 packages/ui/src/primitives/toast.css	stylelint:selector-class-pattern	13	kit
@@ -1498,7 +1493,6 @@ packages/wire/src/client.ts	prettier	1	wire
 packages/wire/src/complete.ts	prettier	1	wire
 packages/wire/src/mailboxes.ts	prettier	1	wire
 packages/wire/src/readings.ts	prettier	1	wire
-packages/wire/src/reasons.ts	prettier	1	wire
 packages/wire/src/records.ts	prettier	1	wire
 packages/wire/src/requests.ts	prettier	1	wire
 packages/wire/src/rest-only.ts	prettier	1	wire

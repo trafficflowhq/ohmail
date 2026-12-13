@@ -94,12 +94,20 @@ export interface CalendarDraftSeed {
   };
 }
 
-export interface ReaderPosition {
-  readonly address: string;
-  readonly square: string;
-  readonly offset: number;
-  readonly heights?: ReadonlyMap<string, number>;
-}
+export type ReaderPosition =
+  | {
+      readonly filterScope: string | null;
+      readonly address: string;
+      readonly square: null;
+      readonly top: number;
+    }
+  | {
+      readonly filterScope?: undefined;
+      readonly address: string;
+      readonly square: string;
+      readonly offset: number;
+      readonly heights?: ReadonlyMap<string, number>;
+    };
 
 export interface SearchPosition {
   readonly address: string;
@@ -164,7 +172,14 @@ export function useReaderPosition() {
 export function useResumingReader(): ReaderPosition | null {
   const { api, readerPosition } = useInner();
   const last = readerPosition.current;
-  return api.previousProduct === "cal" && last?.address === fragmentOf(api.route) ? last : null;
+  if (!last || last.address !== fragmentOf(api.route)) return null;
+  return last.filterScope !== undefined
+    ? last.filterScope === api.host.session.scope
+      ? last
+      : null
+    : api.previousProduct === "cal"
+      ? last
+      : null;
 }
 
 function useInner(): FrameInner {

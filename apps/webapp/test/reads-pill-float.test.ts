@@ -145,7 +145,7 @@ describe("the reading card's pill floats", () => {
        up in the same strip — the toast covering the Undo it is offering to replace.
        Mutation watched red: put the bare `bottom:72px` back. */
     expect(ruleFor(toast(), ".toast"))
-      .toContain("bottom:calc(72px + env(safe-area-inset-bottom,0px))");
+      .toContain("bottom: calc(72px + env(safe-area-inset-bottom, 0px))");
   });
 
   it("KEYCAPS DO NOT RENDER WHERE THERE ARE NO KEYS", async () => {

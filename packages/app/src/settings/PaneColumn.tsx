@@ -58,6 +58,6 @@ export function PaneColumn(props: PaneColumnProps) {
   return useSummary ? (
     <SummedColumn key={props.pane.id} {...props} useSummary={useSummary} />
   ) : (
-    <Column {...props} summary={null} />
+    <Column key={props.pane.id} {...props} summary={null} />
   );
 }

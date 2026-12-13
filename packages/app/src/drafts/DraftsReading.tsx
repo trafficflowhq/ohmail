@@ -5,6 +5,7 @@
  * open draft is the composer's, which its seat stands here.
  */
 import { heldSentence, isHeld, useDraftsModel, type DraftsDoor } from "@ohmail/app-logic/drafts";
+import { useFiltering } from "@ohmail/app-logic/lists/quick-find";
 import type { EngineDraft } from "@ohmail/wire";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Menu, MenuItem } from "@ohmail/ui/base";
@@ -44,9 +45,11 @@ export function DraftsReading(props: PaneProps) {
   ) {
     lastReply.current = null;
   }
-  useOpenReply(replyUnder === null ? null : open, model.door.open);
+  const filtering = useFiltering("drafts");
+  const hidden = filtering && open === null;
+  useOpenReply(replyUnder === null ? null : open, model.door.open, hidden);
   // The draft can leave the list when its send queues or its first save takes a permanent id.
-  const letter = lastReply.current?.letter ?? null;
+  const letter = hidden ? null : (lastReply.current?.letter ?? null);
   if (letter !== null && reader !== NONE)
     return <reader.Reading {...props} route={{ ...route, open: letter }} />;
   if (open !== null && isHeld(model.door, open)) {
@@ -98,12 +101,12 @@ export function DraftsReading(props: PaneProps) {
  * The reply of the open row is opened once for each time its row is opened, a reload included; a reply the person
  * closed stays closed until the row is pressed again.
  */
-function useOpenReply(draft: EngineDraft | null, openRow: DraftsDoor["open"]): void {
+function useOpenReply(draft: EngineDraft | null, openRow: DraftsDoor["open"], hidden: boolean): void {
   const opened = useRef<string | null>(null);
   const id = draft?.id ?? null;
   useEffect(() => {
     if (id === null) {
-      opened.current = null;
+      if (!hidden) opened.current = null;
       return;
     }
     if (opened.current === id || draft === null) return;
@@ -112,7 +115,7 @@ function useOpenReply(draft: EngineDraft | null, openRow: DraftsDoor["open"]): v
     queueMicrotask(() => {
       if (opened.current === id) openRow(draft);
     });
-  }, [id, draft, openRow]);
+  }, [id, draft, openRow, hidden]);
 }
 
 function HeldDraftActions({ note, verbs }: { note: string; verbs: readonly PanelVerb[] }) {

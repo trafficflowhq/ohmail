@@ -46,6 +46,7 @@ function letterParts(answer: (edit: ActionEdit) => Promise<ActionSettings>) {
       done: "Done",
       undo: "Undo",
       failed: "Nothing changed. Try it again.",
+      refused: "Nothing changed.",
       returned: (sender, place) => `${sender} · ${place}`,
     },
     sender: (m) => m.from.name ?? m.from.address,
@@ -105,7 +106,7 @@ describe("Not action on a letter in Action", () => {
     const { presses, reports } = letterParts(async () => view({ resolved: false }));
     presses.notAction(letter());
     await flush();
-    expect(reports).toEqual([{ said: "Kassenwerk · Receipts", undo: undefined }]);
+    expect(reports).toEqual([{ said: "Nothing changed.", undo: undefined }]);
   });
 });
 
@@ -123,8 +124,8 @@ function settingsParts(answer: (edit: ActionEdit) => ActionSettings, standing: r
     report: (said, undo) => reports.push({ said, undo }),
     words: {
       off: (count, places) => `${count} · back to ${places.join(" and ")}`,
-      excluded: (value) => `${value} · Excluded`,
-      included: (value) => `${value} · Checked again`,
+      excluded: "The exclusion applies.",
+      removed: "You removed the entry.",
     },
   });
   return { presses, edits, settled, reports };
@@ -195,18 +196,18 @@ describe("Settings › Action", () => {
     );
     presses.exclude("printblitz.example");
     expect(settled).toEqual([[["m3"], true]]);
-    expect(reports.map((r) => r.said)).toEqual(["printblitz.example · Excluded"]);
+    expect(reports.map((r) => r.said)).toEqual(["The exclusion applies."]);
     reports[0]!.undo!();
     expect(edits.at(-1)).toEqual({ kind: "include", value: "printblitz.example", settledAt: "x" });
     expect(settled.at(-1)).toEqual([["m3"], false]);
   });
 
-  it("× checks a sender again, and Undo excludes it again", () => {
+  it("× removes the entry, and Undo excludes it again", () => {
     const { presses, edits, reports } = settingsParts(() => view());
     presses.include("cinderlock.example");
-    expect(reports.map((r) => r.said)).toEqual(["cinderlock.example · Checked again"]);
+    expect(reports.map((r) => r.said)).toEqual(["You removed the entry."]);
     reports[0]!.undo!();
-    expect(edits.at(-1)).toEqual({ kind: "exclude", value: "cinderlock.example" });
+    expect(edits.at(-1)).toEqual({ kind: "exclude", value: "cinderlock.example", exact: true });
   });
 });
 
@@ -232,7 +233,7 @@ it("Off with zero lifts still offers Undo of the switch and watermark", async ()
     settle: () => undefined,
     standing: () => [],
     report: (_said, undo) => outcomes.push(typeof undo === "function"),
-    words: { off: () => "Off", excluded: () => "", included: () => "" },
+    words: { off: () => "Off", excluded: "", removed: "" },
   });
   presses.turn(false);
   expect(outcomes).toEqual([true]);
@@ -319,4 +320,30 @@ it("does not infer a local change from the total of a partial reply", () => {
   presses.turn(false);
   expect(settled).toEqual([]);
   expect(reports[0]?.said).toBe("501 · back to News");
+});
+
+it("does not promise renewed checks while a parent domain is still excluded", () => {
+  const { presses, reports, edits } = settingsParts(() =>
+    view({ excluded: [{ value: "paperbird.example", learned: false }] }),
+  );
+  presses.include("mail.paperbird.example");
+  expect(reports.map((report) => report.said)).toEqual(["You removed the entry."]);
+  reports[0]!.undo!();
+  expect(edits.at(-1)).toEqual({ kind: "exclude", value: "mail.paperbird.example", exact: true });
+  expect(reports.map((report) => report.said)).not.toContain("mail.paperbird.example · Checked again");
+});
+
+it("does not claim a return to Receipts when another device already moved the letter to the Ohbox", async () => {
+  const { presses, reports } = letterParts(async () => view({ resolved: false, learned: null }));
+  presses.notAction(letter());
+  await flush();
+  expect(reports.map((report) => report.said)).toEqual(["Nothing changed."]);
+});
+
+it("restores the exact exclusion on Undo, even for a learned www host", () => {
+  const { presses, reports, edits } = settingsParts(() => view());
+  const value = "www.paperbird.example";
+  presses.include(value);
+  reports[0]!.undo!();
+  expect(edits.at(-1)).toEqual({ kind: "exclude", value, exact: true });
 });

@@ -497,7 +497,8 @@ export type NeedsActionEdit =
   /** "Also check Screened out": on stamps its own watermark, so no back-scan; refused while the check is off. */
   | { kind: "screened"; enabled: boolean }
   /** Exclude by hand: also sends back every letter in Action it covers (answers `returned` and `settledAt`). */
-  | { kind: "exclude"; value: string }
+  /** Undo restores the stored host verbatim, including a leading www label. */
+  | { kind: "exclude"; value: string; exact?: true }
   /** × on an Excluded row; with `settledAt`, the Undo of an exclusion by hand (its letters come back to Action). */
   | { kind: "include"; value: string; settledAt?: string }
   /** Done, Not action, or Move to its own place, on a letter in Action. */

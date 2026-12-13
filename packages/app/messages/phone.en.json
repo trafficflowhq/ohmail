@@ -208,7 +208,7 @@
       "draftsUnknown": "Removing it deletes any unsent drafts on this phone. No mail server has them.",
       "settingsAnswer": "Settings you changed on this phone are not in the mailbox yet. They wait for your answer to the settings question above your mail. Answer it first, or removing deletes them.",
       "settingsNewer": "Settings you changed on this phone are not in the mailbox, because a newer ohmail saved the mailbox’s settings. Update ohmail first, or removing deletes them.",
-      "settingsUnsaved": "Settings you changed on this phone could not be saved to the mailbox, so nothing was removed. Removing it now deletes them.",
+      "settingsUnsaved": "Nothing removed. Removing now deletes settings stored only on this phone.",
       "settingsUnknown": "Removing it may delete settings you changed on this phone that are not in the mailbox yet.",
       "removeDrafts": "Remove and delete drafts",
       "removeAnyway": "Remove anyway"
@@ -439,7 +439,7 @@
     "serversStopHereSettingsAnswer": "Settings you changed on this phone are not in the mailbox yet. They wait for your answer to the settings question above your mail. Answer it first, or removing deletes them.",
     "serversStopHereSettingsNewer": "Settings you changed on this phone are not in the mailbox, because a newer ohmail saved the mailbox’s settings. Update ohmail first, or removing deletes them.",
     "serversStopHereSettingsUnknown": "Removing it may delete settings you changed on this phone that are not in the mailbox yet.",
-    "serversStopHereSettingsUnsaved": "Settings you changed on this phone could not be saved to the mailbox, so nothing was removed. Removing it now deletes them.",
+    "serversStopHereSettingsUnsaved": "Nothing removed. Removing now deletes settings stored only on this phone.",
     "standaloneAlreadyOpen": "This phone already has a mailbox open. Forget it in Servers before opening another one.",
     "standaloneAuthAppOnly": "{1} refused your {1} password, because {0} signs in only with an App Password. Turn on 2-Step Verification, then create an App Password and paste its 16 letters here, with or without the spaces.",
     "standaloneAuthImapDisabled": "{1} says IMAP is turned off for this account. Try again once an administrator has turned it on in the {1} Admin console. The password may be right.",

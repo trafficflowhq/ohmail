@@ -134,7 +134,7 @@ describe("a failed send never relays the wire", () => {
       { phase: "failed", reason: "The original could not be loaded, so it was not forwarded.", code: "forward_original_unavailable" },
       en, "en",
     );
-    expect(en1).toContain("The original could not be loaded, so it was not forwarded.");
+    expect(en1).toContain("The original couldn’t load. Reopen it and forward again.");
     expect(en1).not.toContain("Sending did not work");
     const de1 = await render(
       { phase: "failed", reason: "The original could not be loaded, so it was not forwarded.", code: "forward_original_unavailable" },
@@ -208,10 +208,10 @@ describe("a failed send never relays the wire", () => {
     // again" — the one sentence that says nothing about what failed. Each code below can reach a
     // person from the send route, and each now names its cause and the act that helps.
     const cases = [
-      ["attachment_part_mismatch", "An attachment of the original didn't come back from your mail server the way it arrived",
-        "Ein Anhang des Originals kam von deinem Mailserver nicht so zurück, wie er angekommen ist"],
-      ["forward_source_moved", "The message you're forwarding has moved on your mail server",
-        "Die Nachricht, die du weiterleitest, wurde auf deinem Mailserver verschoben"],
+      ["attachment_part_mismatch", "An attachment didn’t match",
+        "Ein Anhang weicht ab"],
+      ["forward_source_moved", "The original moved",
+        "Das Original wurde verschoben"],
       ["send_timeout", "Your mail server didn't answer in time", "Dein Mailserver hat nicht rechtzeitig geantwortet"],
     ] as const;
     for (const [code, enText, deText] of cases) {
@@ -241,12 +241,12 @@ describe("a failed send never relays the wire", () => {
     expect(send).toMatchObject({ phase: "failed", code: "mailbox_not_signed_in" });
     for (const scope of ["reply", "compose"] as const) {
       expect(await render(send, en, "en", scope))
-        .toBe("Not sent. This mailbox isn't signed in here. Your draft is kept, so sign in again in Mailboxes.");
+        .toBe("Not sent. Sign in again under Mailboxes, then send your draft.");
       expect(host?.querySelector('[role="status"] button'), "mailbox sign-in has no retry").toBeNull();
       act(() => root?.unmount());
       host?.remove();
       expect(await render(send, de, "de", scope))
-        .toBe("Nicht gesendet. Dieses Postfach ist hier nicht angemeldet. Dein Entwurf ist gesichert, melde es also unter Postfächer erneut an.");
+        .toBe("Nicht gesendet. Melde dich unter Postfächer an und sende den Entwurf erneut.");
       expect(host?.querySelector('[role="status"] button'), "mailbox sign-in has no German retry").toBeNull();
       act(() => root?.unmount());
       host?.remove();
@@ -280,12 +280,12 @@ describe("a failed send never relays the wire", () => {
       const send: SendState = { phase: "failed", reason: "the server's own words", code };
       for (const scope of ["reply", "compose"] as const) {
         const en1 = await render(send, en, "en", scope);
-        expect(en1, `${code} ${scope}`).toMatch(/^Not sent\. This (message|reply) could not be saved first/);
+        expect(en1, `${code} ${scope}`).toMatch(/^Not sent\. Save the draft first and try again/);
         for (const lie of ["kept", "Sending did not work"]) expect(en1, `${code} ${scope}`).not.toContain(lie);
         act(() => root?.unmount());
         host?.remove();
         const de1 = await render(send, de, "de", scope);
-        expect(de1, `${code} ${scope}`).toMatch(/^Nicht gesendet\. Diese (Nachricht|Antwort) konnte vorher nicht gespeichert werden/);
+        expect(de1, `${code} ${scope}`).toMatch(/^Nicht gesendet\. Speichere zuerst den Entwurf und versuche es erneut/);
         for (const lie of ["gesichert", "Senden hat nicht geklappt"]) expect(de1, `${code} ${scope}`).not.toContain(lie);
         act(() => root?.unmount());
         host?.remove();
@@ -296,12 +296,12 @@ describe("a failed send never relays the wire", () => {
   it("a compose send refused over a version changed elsewhere says so, and never that the words are kept before they are", async () => {
     const send: SendState = { phase: "failed", reason: "x", code: "draft_changed" };
     const en1 = await render(send, en, "en", "compose");
-    expect(en1).toMatch(/^Not sent\. This draft was changed in another window or on another device/);
+    expect(en1).toMatch(/^Not sent\. Review edits from another window or device before sending/);
     expect(en1).not.toContain("kept");
     act(() => root?.unmount());
     host?.remove();
     const de1 = await render(send, de, "de", "compose");
-    expect(de1).toMatch(/^Nicht gesendet\. Dieser Entwurf wurde in einem anderen Fenster oder auf einem anderen Gerät geändert/);
+    expect(de1).toMatch(/^Nicht gesendet\. Prüfe die Änderungen aus einem anderen Fenster oder Gerät/);
     expect(de1).not.toContain("gespeichert");
   });
 
@@ -310,12 +310,12 @@ describe("a failed send never relays the wire", () => {
     const send = phaseFor({ status: "rolled_back", error: { code: "staging_refused", retryable: false, message: "x" } } as never);
     for (const scope of ["reply", "compose"] as const) {
       expect(await render(send, en, "en", scope)).toBe(
-        "Not sent. Files this large can't be uploaded from this page — your draft is kept. Remove the largest attachments and send again.",
+        "Not sent. Remove the largest attachments from your draft and try again.",
       );
       act(() => root?.unmount());
       host?.remove();
       expect(await render(send, de, "de", scope)).toBe(
-        "Nicht gesendet. So große Dateien können von dieser Seite nicht hochgeladen werden — dein Entwurf ist gesichert. Entferne die größten Anhänge und sende sie nochmal.",
+        "Nicht gesendet. Entferne die größten Anhänge und sende den Entwurf erneut.",
       );
       act(() => root?.unmount());
       host?.remove();

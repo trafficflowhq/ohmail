@@ -21,20 +21,16 @@ import type { OAuthTokens } from "@trafficflow/services";
  * `POST /auth/refresh`. The native surface's longer window never reaches this file — a bearer
  * client gets a JSON token pair and no Set-Cookie. Every cookie minted here is host-only (no
  * `Domain=`) and must stay so; the rewrite suite asserts that beside `HttpOnly`, `SameSite`,
- * `Secure` and the refresh path. Readers also take each name's `__Host-` spelling ({@link
- * jarCookie}); these writes keep the bare names until installed desktops read both. */
+ * `Secure` and the refresh path. Readers require each root name's `__Host-` spelling ({@link
+ * jarCookie}). The path-scoped refresh cookie keeps its narrow path. */
 const seconds = (ms: number): number => Math.floor(ms / 1000);
 
-/**
- * THE TWO SPELLINGS EVERY READER TAKES, `__Host-` first. The browser stores a `__Host-` cookie
- * only from this host, `Secure`, `Path=/` and without `Domain=`, so a sibling host cannot plant
- * one; when both spellings are present the prefixed one is ours and wins.
- */
+/** Root credentials are read only in their host-bound spelling. */
 export const HOST_PREFIX = "__Host-";
-export type CredentialCookie = "tf_session" | "tf_refresh" | "tf_csrf" | "tf_resume" | "tf_owner" | "tf_family";
+export type CredentialCookie = "tf_session" | "tf_csrf" | "tf_resume" | "tf_owner" | "tf_family";
 
 export function jarCookie(jar: Readonly<Record<string, string>>, name: CredentialCookie): string | undefined {
-  return jar[`${HOST_PREFIX}${name}`] ?? jar[name];
+  return jar[HOST_PREFIX + name];
 }
 
 /**
@@ -72,7 +68,7 @@ export function jarAwaitsBrowserLogout(jar: Readonly<Record<string, string>>): b
   return jarCookie(jar, OWNER_COOKIE) === "signed_out_pending";
 }
 
-const FAMILY_CLEAR = `${FAMILY_COOKIE}=; SameSite=Strict; Secure; Path=/; Max-Age=0`;
+const FAMILY_CLEAR = `__Host-${FAMILY_COOKIE}=; SameSite=Strict; Secure; Path=/; Max-Age=0`;
 
 /**
  * The account-id characters this will put in a cookie value, and nothing else. It keeps an id
@@ -108,17 +104,17 @@ export function sessionCookies(
   const accessMax = seconds(cfg.accessTtlMs);
   const refreshMax = seconds(cfg.refreshTtlMs);
   return [
-    `tf_session=${tokens.accessToken}; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=${accessMax}`,
+    `__Host-tf_session=${tokens.accessToken}; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=${accessMax}`,
     `tf_refresh=${tokens.refreshToken}; HttpOnly; SameSite=Strict; Secure; Path=/auth/refresh; Max-Age=${refreshMax}`,
-    `tf_csrf=${csrfToken}; SameSite=Strict; Secure; Path=/; Max-Age=${accessMax}`,
+    `__Host-tf_csrf=${csrfToken}; SameSite=Strict; Secure; Path=/; Max-Age=${accessMax}`,
     // The edge reads it by presence only; the value names the family ({@link resumeMarkerFor}).
     // HttpOnly — nothing in the client needs to see it, and a marker JS cannot touch is a marker
     // XSS cannot plant.
-    `${RESUME_COOKIE}=${resumeMarkerFor(tokens.refreshToken)}; HttpOnly; SameSite=Lax; Secure; Path=/; Max-Age=${refreshMax}`,
+    `__Host-${RESUME_COOKIE}=${resumeMarkerFor(tokens.refreshToken)}; HttpOnly; SameSite=Lax; Secure; Path=/; Max-Age=${refreshMax}`,
     ...ownerCookie(owner, cfg),
     // A stable, readable identifier for matching tabs across access-token rotation.
     ...(familyId && ownerCookieValue(familyId)
-      ? [`${FAMILY_COOKIE}=${familyId}; SameSite=Strict; Secure; Path=/; Max-Age=${refreshMax}`] : []),
+      ? [`__Host-${FAMILY_COOKIE}=${familyId}; SameSite=Strict; Secure; Path=/; Max-Age=${refreshMax}`] : []),
   ];
 }
 
@@ -135,7 +131,7 @@ export function sessionCookies(
 export function ownerCookie(owner: string | null, cfg: AuthConfig): string[] {
   const ownerId = ownerCookieValue(owner);
   if (!ownerId) return [];
-  return [`${OWNER_COOKIE}=${ownerId}; SameSite=Strict; Secure; Path=/; Max-Age=${seconds(cfg.refreshTtlMs)}`];
+  return [`__Host-${OWNER_COOKIE}=${ownerId}; SameSite=Strict; Secure; Path=/; Max-Age=${seconds(cfg.refreshTtlMs)}`];
 }
 
 /** The refresh cookie's clear, at the path it is set on: one spelling for both answers that expire it. */
@@ -160,12 +156,12 @@ export function enrollmentCookies(
 ): string[] {
   const max = seconds(cfg.loginTokenTtlMs);
   return [
-    `tf_session=${enrollmentToken}; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=${max}`,
-    `tf_csrf=${csrfToken}; SameSite=Strict; Secure; Path=/; Max-Age=${max}`,
+    `__Host-tf_session=${enrollmentToken}; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=${max}`,
+    `__Host-tf_csrf=${csrfToken}; SameSite=Strict; Secure; Path=/; Max-Age=${max}`,
     REFRESH_CLEAR,
     ...clearResumeCookie(),
     ...(familyId && ownerCookieValue(familyId)
-      ? [`${FAMILY_COOKIE}=${familyId}; SameSite=Strict; Secure; Path=/; Max-Age=${max}`] : [FAMILY_CLEAR]),
+      ? [`__Host-${FAMILY_COOKIE}=${familyId}; SameSite=Strict; Secure; Path=/; Max-Age=${max}`] : [FAMILY_CLEAR]),
   ];
 }
 
@@ -180,17 +176,25 @@ export function enrollmentCookies(
  * client also clears it and wipes the mirror (`apps/webapp/app/sign-out.ts`).
  */
 export function clearSessionCookies(): string[] {
-  return [
-    "tf_session=; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=0",
+  const clears = [
+    "__Host-tf_session=; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=0",
     REFRESH_CLEAR,
-    "tf_csrf=; SameSite=Strict; Secure; Path=/; Max-Age=0",
-    ...clearResumeCookie(),
-    `${OWNER_COOKIE}=; SameSite=Strict; Secure; Path=/; Max-Age=0`,
+    "__Host-tf_csrf=; SameSite=Strict; Secure; Path=/; Max-Age=0",
+    RESUME_CLEAR,
+    `__Host-${OWNER_COOKIE}=; SameSite=Strict; Secure; Path=/; Max-Age=0`,
     FAMILY_CLEAR,
   ];
+  return clears.flatMap(clearBoth);
 }
+
+/** Expire pre-upgrade cookies at the same time as their replacements. */
+function clearBoth(line: string): string[] {
+  return line.startsWith(HOST_PREFIX) ? [line, line.slice(HOST_PREFIX.length)] : [line];
+}
+
+const RESUME_CLEAR = `__Host-${RESUME_COOKIE}=; HttpOnly; SameSite=Lax; Secure; Path=/; Max-Age=0`;
 
 /** The resume marker's clear alone, with the attributes it was set with (`Lax` included). */
 export function clearResumeCookie(): string[] {
-  return [`${RESUME_COOKIE}=; HttpOnly; SameSite=Lax; Secure; Path=/; Max-Age=0`];
+  return clearBoth(RESUME_CLEAR);
 }

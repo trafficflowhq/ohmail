@@ -284,3 +284,32 @@ describe("a list's own field", () => {
     expect(focusQuickField()).toBe(false);
   });
 });
+
+it("activating the Search all mail button opens Search with the current words", () => {
+  const world = ohbox(rows(), { engine });
+  type("glaze");
+  fireEvent.click(screen.getByRole("button", { name: /Search all mail/ }));
+  expect(world.address.writes.map((w) => w.next)).toContainEqual(
+    expect.stringMatching(/^#\/search\?q=glaze/),
+  );
+});
+
+it("filtering a recently acted-on row is not a removal by that action", () => {
+  const moves: (string | null)[] = [];
+  const lastActed = { current: { id: "b", at: Date.now() } };
+  ohbox({ ...rows(), selectedId: "b", lastActed, onSelect: (id) => moves.push(id) });
+  type("glaze");
+  expect(names()).toHaveLength(2);
+  expect(moves).toEqual([]);
+  type("");
+  expect(screen.getByRole("option", { name: /Petra/, selected: true })).toBeTruthy();
+});
+
+it("filters a list on a phone without keeping its last cursor in the results", () => {
+  ohbox({ ...rows(), selectedId: "b" }, { plan: PHONE });
+  type("glaze");
+  expect(names()).toHaveLength(2);
+  expect(screen.queryByRole("option", { name: /Petra/ })).toBeNull();
+  fireEvent.keyDown(field(), { key: "Escape" });
+  expect(screen.getByRole("option", { name: /Petra/, selected: true })).toBeTruthy();
+});

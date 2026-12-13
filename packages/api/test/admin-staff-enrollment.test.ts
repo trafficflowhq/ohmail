@@ -17,7 +17,8 @@ import { makeDeps } from "./helpers.js";
 
 const app = createApp(apiRoutes);
 const SECRET = "admin-enrollment-console-fixture-token";
-const ADMIN: AdminConfig = { secret: SECRET, environment: "test" };
+const recoverySecret = crypto.randomUUID();
+const ADMIN: AdminConfig = { recoverySecret, secret: SECRET, environment: "test" };
 const EMAIL = managedAddress("fixture.ops");
 const PASSWORD = "admin-staff-enrollment-fixture-password";
 const MINUTE = 60_000;
@@ -28,7 +29,10 @@ const H = (r: Request, d: ApiDeps): Promise<Response> =>
 function post(path: string, body: unknown): Request {
   return new Request(`https://api.test${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${SECRET}` },
+    headers: {
+      "Content-Type": "application/json", Authorization: `Bearer ${SECRET}`,
+      ...(path.endsWith("/reset") ? { "x-ohmail-staff-recovery": recoverySecret } : {}),
+    },
     body: JSON.stringify(body),
   });
 }
@@ -74,6 +78,12 @@ describe("a second enrolment never disturbs the authenticator in use", () => {
     expect(blocked.status).toBe(429);
 
     clock.advance(16 * MINUTE);
+    const stale = await H(post("/admin/staff/totp/begin", { sessionToken, password: PASSWORD }), deps);
+    expect(stale.status).toBe(401);
+    const step = await H(post("/admin/staff/step-up", {
+      token: sessionToken, code: totpNow(began.secret as string, deps.now()),
+    }), deps);
+    expect(step.status).toBe(200);
     const retry = await H(post("/admin/staff/totp/begin", { sessionToken, password: PASSWORD }), deps);
     expect(retry.status).toBe(200);
     const replacement = await body(retry);
@@ -127,10 +137,20 @@ describe("a second enrolment never disturbs the authenticator in use", () => {
     clock.advance(MINUTE);
     const b = await body(await H(post("/admin/staff/totp/begin", { sessionToken: session, password: PASSWORD }), deps));
     clock.advance(MINUTE);
+    let notices = 0;
+    deps.admin = { ...ADMIN, notifyRecovery: async () => { notices++; } };
+    const another = await body(await H(post("/admin/staff/session", {
+      email: EMAIL, password: PASSWORD, code: totpNow(a.secret as string, deps.now()),
+    }), deps));
+    expect(another.status).toBe("signed_in");
     const reenrolled = await body(await H(post("/admin/staff/totp/confirm", {
       sessionToken: session, password: PASSWORD, code: totpNow(b.secret as string, deps.now()),
     }), deps));
     expect(reenrolled.status).toBe("reenrolled");
+    expect(notices).toBe(1);
+    expect((await H(post("/admin/staff/whoami", { token: another.token }), deps)).status).toBe(401);
+    clock.advance(6 * MINUTE);
+    expect((await H(post("/admin/staff/totp/confirm", { sessionToken: session, password: PASSWORD }), deps)).status).toBe(401);
 
     clock.advance(MINUTE);
     const withB = await body(await H(post("/admin/staff/session", {
@@ -155,7 +175,7 @@ describe("a second enrolment never disturbs the authenticator in use", () => {
  * SQL on the hosted service. `POST /admin/staff/totp/reset` is the supported way back: it returns a named
  * staff member to "not enrolled", revokes their live sessions and leaves a `staff_audit_log` row.
  *
- * What it deliberately is NOT: access. Its authority is the deployment's shared secret — held by
+ * What it deliberately is NOT: access. It also requires a separate recovery credential held by
  * whoever operates the service — and after it runs, signing in still costs the PASSWORD and then
  * a fresh enrolment. An operator command drives it; the runbook has the
  * procedure.
@@ -167,6 +187,26 @@ const RESET = {
 } as const;
 
 describe("the second-factor recovery an operator runs", () => {
+  it("requires a separately configured recovery credential and notifies the staff member", async () => {
+    const { deps } = await world();
+    const path = "/admin/staff/totp/reset";
+    const payload = { ...RESET, email: EMAIL };
+    const before = await deps.db.select().from(staffUsers);
+    const request = post(path, payload);
+    request.headers.delete("x-ohmail-staff-recovery");
+    expect((await H(request, deps)).status).toBe(401);
+    for (const recoverySecret of [undefined, SECRET]) {
+      const unarmed = { ...deps, admin: { ...ADMIN, recoverySecret } };
+      expect((await H(post(path, payload), unarmed)).status).toBe(404);
+    }
+    expect(await deps.db.select().from(staffUsers)).toEqual(before);
+    expect(await deps.db.select().from(staffAuditLog)).toHaveLength(0);
+    const notified: string[] = [];
+    const admin = { ...ADMIN, notifyRecovery: async (to: string) => { notified.push(to); } };
+    expect((await H(post(path, payload), { ...deps, admin })).status).toBe(200);
+    expect(notified.length === 1 && notified[0] === EMAIL).toBe(true);
+  });
+
   it("leaves the sign-in budget intact after a superseded enrollment is refused", async () => {
     const { deps, clock } = await world();
     const grant = await enrollToken(deps);

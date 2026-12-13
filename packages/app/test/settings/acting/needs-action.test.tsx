@@ -114,7 +114,9 @@ describe("Settings › Needs action", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Exclude paperbird.example" }));
     await settle();
-    fireEvent.click(screen.getByRole("button", { name: "Check makersdozen.example again" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove makersdozen.example from the exclusion list." }),
+    );
     await settle();
 
     expect(edits).toEqual([
@@ -136,11 +138,11 @@ describe("Settings › Needs action", () => {
     });
     drawn(<NeedsActionSheet needsAction={needsAction} />);
     await settle();
-    const first = screen.getByRole("button", { name: "Check hostwerk.example again" });
+    const first = screen.getByRole("button", { name: "Remove hostwerk.example from the exclusion list." });
     first.focus();
     fireEvent.click(first);
     await settle();
-    const next = screen.getByRole("button", { name: "Check makersdozen.example again" });
+    const next = screen.getByRole("button", { name: "Remove makersdozen.example from the exclusion list." });
     expect(document.activeElement).toBe(next);
     fireEvent.click(next);
     await settle();

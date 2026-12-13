@@ -9,16 +9,22 @@
  * What stands under it can read which scope that is (`useScopeHere`): the one mount of the scope is also its one
  * provider, so a part never looks an owner up.
  */
-import { createContext, useContext, type ReactNode } from "react";
+import { createQuickStore, QuickScope } from "@ohmail/app-logic/lists/quick-find";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { scopeMayMount } from "@ohmail/app-logic/storage/scope";
 
 const ScopeHere = createContext<string | null>(null);
+
+function ListSearches({ children }: { children?: ReactNode }) {
+  const [store] = useState(createQuickStore);
+  return <QuickScope.Provider value={store}>{children}</QuickScope.Provider>;
+}
 
 export function Scoped({ scope, children }: { scope: string | null; children?: ReactNode }) {
   if (!scopeMayMount(scope)) return null;
   return (
     <ScopeHere.Provider key={scope} value={scope}>
-      {children}
+      <ListSearches>{children}</ListSearches>
     </ScopeHere.Provider>
   );
 }

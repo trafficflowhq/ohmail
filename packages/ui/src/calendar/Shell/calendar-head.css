@@ -154,6 +154,7 @@
   :root .oh-calhead .oh-doorbell {
     --oh-calhead-bell: 0 var(--s1);
     --oh-doorbell-lead: var(--s2);
+    flex: none;
     margin: var(--oh-calhead-bell);
   }
   /* Stand-in: the sheet gives mono this edge in a window, and the tokens do not carry it yet. */
@@ -346,6 +347,14 @@
     }
   }
   /* The desktop's head holds the whole switch, so it sheds earlier. */
+  @container oh-calhead (max-width: 1060px) {
+    :root[data-device="desktop"] .oh-calhead:has(.oh-doorbell) .oh-calhead-full {
+      display: none;
+    }
+    :root[data-device="desktop"] .oh-calhead:has(.oh-doorbell) .oh-calhead-short {
+      display: inline;
+    }
+  }
   @container oh-calhead (max-width: 940px) {
     :root[data-device="desktop"] .oh-calhead .oh-key {
       display: none;

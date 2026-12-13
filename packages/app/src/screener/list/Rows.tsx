@@ -14,7 +14,7 @@ import { Tag, type Point } from "@ohmail/ui/base";
 import { GroupHeading, Rows as KitRows, type RowPlace } from "@ohmail/ui/mail";
 import { useMovingRows } from "../../place-list/use-moving-rows.js";
 import { useText, type Text } from "../../text/index.js";
-import { useScreener, useScreenerBeside } from "../contract.js";
+import { type useScreener, useScreenerBeside } from "../contract.js";
 import { PlaceMenu } from "../sender/PlaceMenu.js";
 import { participantsOf, peopleOf } from "../sender/Sentence.js";
 
@@ -265,12 +265,14 @@ function useQueueMotion(view: ScreenerView, scroller?: RefObject<HTMLDivElement 
 }
 
 export function Rows({
+  model,
   view,
   label,
   scroller,
   selection,
   contact,
 }: {
+  model: ReturnType<typeof useScreener>;
   view: ScreenerView;
   label?: string;
   scroller?: RefObject<HTMLDivElement | null>;
@@ -278,11 +280,10 @@ export function Rows({
   contact?: RowContact;
 }) {
   const t = useText("screener");
-  const model = useScreener();
   const { mailboxWord } = useScreenerBeside();
   const waiting = view.segment === "waiting";
   useQueueMotion(view, scroller);
-  const failed = waiting ? (model.failedAtGate ?? []) : [];
+  const failed = waiting ? (view.failedRows ?? model.failedAtGate ?? []) : [];
   /* A right click opens that sender with its menu where the pointer is; only a sender this install may decide. */
   const [menuAt, setMenuAt] = useState<Point | RefObject<Element | null> | null>(null);
   const deciding = waiting && !refused(model.role);

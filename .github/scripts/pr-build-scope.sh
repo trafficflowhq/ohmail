@@ -50,6 +50,7 @@ shared() {
 desktop() {
   case "$1" in
     .github/workflows/build.yml | apps/desktop/* | apps/webapp/* | Resources/*) return 0 ;;
+    .github/scripts/webapp-build-check.mjs | test/visual/*.mjs) return 0 ;;
     Cargo.toml | Cargo.lock | */Cargo.toml | */Cargo.lock) return 0 ;;
   esac
   shared "$1"

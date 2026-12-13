@@ -103,6 +103,9 @@ describe("a computer asks to be signed in", () => {
   it("from another network: says so, as a refusal to read before the press", () => {
     draw(ask({}, { otherNetwork: true }));
     expect(screen.getByRole("alert").textContent).toContain(W.otherNetwork);
+    expect(page()).toContain(stop(W.sameNetworkRequired));
+    expect((screen.getByRole("button", { name: W.confirm }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: W.deny }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("a busy server is a wait with Confirm still live; a press in flight is not", () => {

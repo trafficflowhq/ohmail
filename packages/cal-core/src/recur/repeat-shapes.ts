@@ -1,9 +1,9 @@
 import { eventOf, newEventComponent } from "../ical/event.js";
 import { momentOrUtc } from "../stored/time.js";
 import { daysFromCivil, daysInMonth, wallFromSeconds, weekdayOf } from "../time/arith.js";
-import { instant, type EventTime, type ZoneSource } from "../time/types.js";
+import { instant, plainDate, type EventTime, type ZoneSource } from "../time/types.js";
 import type { RRule } from "./rrule.js";
-import { expandSeries, seriesOf } from "./series.js";
+import { occurrenceOf, expandSeries, seriesOf } from "./series.js";
 
 /** The repeats a person can make, as the proof names them. */
 export type RepeatBase =
@@ -50,7 +50,7 @@ export function normalizeRepeatPosition(rule: RRule): RRule {
 }
 
 /** Only these parts are taken: a rule with any other (hours, minutes, week numbers, days of the year, positions) has no shape. */
-function plain(rule: RRule): boolean {
+function plain(rule: RRule, customIntervals: boolean): boolean {
   return (
     rule.bySecond.length === 0 &&
     rule.byMinute.length === 0 &&
@@ -58,12 +58,12 @@ function plain(rule: RRule): boolean {
     rule.byYearDay.length === 0 &&
     rule.byWeekNo.length === 0 &&
     rule.bySetPos.length === 0 &&
-    rule.weekStart === "MO"
+    (customIntervals || rule.weekStart === "MO")
   );
 }
 
 function baseOf(rule: RRule, customIntervals = false): RepeatBase | null {
-  if (!plain(rule)) return null;
+  if (!plain(rule, customIntervals)) return null;
   const days = rule.byDay;
   const plainDays = days.every((d) => d.ordinal === 0);
   switch (rule.freq) {
@@ -108,6 +108,104 @@ function baseOf(rule: RRule, customIntervals = false): RepeatBase | null {
     default:
       return null;
   }
+}
+
+function dateFrequency(rule: RRule) {
+  const base = baseOf(rule, true);
+  if (base === "yearly_by_date") return "year";
+  if (base === "monthly_by_date" || base === "monthly_late_date") return "month";
+  return null;
+}
+
+/** Map by calendar periods, as a fixed number of days can cross February differently in the master year. */
+export function masterDateShift(
+  rule: RRule,
+  first: EventTime,
+  shown: EventTime,
+  requested: EventTime,
+): number | null | undefined {
+  const unit = dateFrequency(rule);
+  if (!unit) return undefined;
+  const original = startDay(first, true);
+  const selected = startDay(shown, true);
+  const wanted = startDay(requested, true);
+  if (!original || !selected || !wanted) return undefined;
+  const years = original.year - selected.year;
+  const months = years * 12 + (unit === "month" ? original.month - selected.month : 0);
+  const index = wanted.month - 1 + months;
+  const year = wanted.year + Math.floor(index / 12);
+  const month = (((index % 12) + 12) % 12) + 1;
+  if (year < 1 || year > 9999 || wanted.day > daysInMonth(year, month)) return null;
+  return daysFromCivil(year, month, wanted.day) - daysFromCivil(wanted.year, wanted.month, wanted.day);
+}
+
+function scheduled(rule: RRule, start: EventTime, zones: ZoneSource) {
+  return seriesOf(
+    [eventOf(newEventComponent({ uid: "schedule", dtstamp: instant(0), start, end: start, rule }))],
+    zones,
+  )[0];
+}
+
+export function includesRuleDate(
+  rule: RRule,
+  start: EventTime,
+  requested: EventTime,
+  zones: ZoneSource,
+): boolean {
+  const series = scheduled(rule, start, zones);
+  return !!series && occurrenceOf(series, requested, zones) !== null;
+}
+
+/** Retain as many dates as the original inclusive end allowed, even across short months and leap years. */
+export function movedDateEnd(rule: RRule, from: EventTime, to: EventTime, zones: ZoneSource): RRule | null {
+  if (!rule.until || !dateFrequency(rule)) return rule;
+  const before = startDay(from, true);
+  const after = startDay(to, true);
+  if (
+    !before ||
+    !after ||
+    (before.year === after.year && before.month === after.month && before.day === after.day)
+  )
+    return rule;
+  const old = scheduled(rule, from, zones);
+  if (!old) return null;
+  const startMs = momentOrUtc(from, zones) - DAY_MS;
+  const endMs = momentOrUtc(rule.until, zones) + 2 * DAY_MS;
+  const found = expandSeries(old, { startMs, endMs, viewerZone: "Etc/UTC" }, zones);
+  if (found.capped || !found.occurrences.length) return null;
+  const moved = movedDateFilters(rule, from, to);
+  const count = found.occurrences.length;
+  const next = scheduled({ ...moved, count, until: null }, to, zones);
+  if (!next) return null;
+  const at = momentOrUtc(to, zones);
+  const dates = expandSeries(
+    next,
+    { startMs: at - DAY_MS, endMs: at + COUNT_LOOK_DAYS * DAY_MS, viewerZone: "Etc/UTC" },
+    zones,
+  );
+  const last = dates.occurrences[count - 1]?.start;
+  if (!last || dates.capped) return null;
+  const day = startDay(last, true);
+  if (!day) return null;
+  const until =
+    last.kind === "date" || (rule.until.kind === "date" && from.kind !== "date")
+      ? plainDate(day.year, day.month, day.day)
+      : instant(momentOrUtc(last, zones));
+  return { ...moved, until };
+}
+
+/** Only explicit filters tied to the old date follow a moved monthly or yearly event. */
+export function movedDateFilters(rule: RRule, from: EventTime, to: EventTime): RRule {
+  const base = baseOf(rule, true);
+  if (base !== "monthly_by_date" && base !== "monthly_late_date" && base !== "yearly_by_date") return rule;
+  const before = startDay(from, true);
+  const after = startDay(to, true);
+  if (!before || !after || !inStep(rule, base, before) || inStep(rule, base, after)) return rule;
+  return {
+    ...rule,
+    byMonth: rule.byMonth.length ? [after.month] : [],
+    byMonthDay: rule.byMonthDay.length ? [after.day] : [],
+  };
 }
 
 /** The shape of a rule, or `null` for one outside the list: such a rule is proven nowhere. */
@@ -279,10 +377,7 @@ function lastOf(
 ): number | null | { readonly reaches: number } | "unknown" {
   if (rule.until !== null) return momentOrUtc(rule.until, zones);
   if (rule.count === null) return null;
-  const [series] = seriesOf(
-    [eventOf(newEventComponent({ uid: "last", dtstamp: instant(0), start, end: start, rule }))],
-    zones,
-  );
+  const series = scheduled(rule, start, zones);
   if (series === undefined) return "unknown";
   const from = momentOrUtc(start, zones);
   const found = expandSeries(

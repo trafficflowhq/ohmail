@@ -101,6 +101,8 @@ export interface ActionPanelProps {
   };
   /** Key hints are switched on. */
   keysShown?: boolean;
+  /** Let paired answers share the phone width and wrap instead of scrolling. */
+  wrapLabels?: boolean;
   /** How it stands before it has measured its room: the verbs that are folded, and those that show their icon alone. */
   folded?: readonly string[];
   short?: readonly string[];
@@ -114,7 +116,16 @@ const isNote = (item: PanelVerb | PanelNote): item is PanelNote => "note" in ite
  * The verbs of what is open, in one panel at the foot of its column. It never wraps and never clips:
  * short of room, verbs fold behind More by rank, then the floor gives up its words.
  */
-export function ActionPanel({ label, items, more, keysShown, folded, short, onFold }: ActionPanelProps) {
+export function ActionPanel({
+  label,
+  items,
+  more,
+  keysShown,
+  folded,
+  short,
+  onFold,
+  wrapLabels,
+}: ActionPanelProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const told = useRef("");
   const tell = useRef(onFold);
@@ -137,12 +148,17 @@ export function ActionPanel({ label, items, more, keysShown, folded, short, onFo
     const watch = new ResizeObserver(fit);
     watch.observe(el);
     return () => watch.disconnect();
-  }, [drawn, more?.behind, keysShown]);
+  }, [drawn, more?.behind, keysShown, wrapLabels]);
 
   let segment = "";
   const anyFolded = Boolean(folded?.length);
   return (
-    <div ref={wrap} className="oh-actionpanel" data-folds={onFold ? "" : undefined}>
+    <div
+      ref={wrap}
+      className="oh-actionpanel"
+      data-folds={onFold ? "" : undefined}
+      data-wrap-labels={wrapLabels ? "" : undefined}
+    >
       <div className="oh-actionpanel-bar" role="toolbar" aria-label={label}>
         {items.map((item, index) => {
           if (isNote(item)) {
@@ -198,6 +214,8 @@ interface VerbProps {
   verb: PanelVerb;
   apart: boolean;
   keysShown?: boolean;
+  /** Let paired answers share the phone width and wrap instead of scrolling. */
+  wrapLabels?: boolean;
   folded?: boolean;
   short?: boolean;
 }

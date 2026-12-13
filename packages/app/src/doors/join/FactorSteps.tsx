@@ -196,6 +196,7 @@ export function CodesStep({ door, state, join, progress }: StepProps<"codes">): 
   const { codes } = state;
   const own = (material: ReactNode, acts: ReactNode): ReactNode => (
     <Page
+      smaller="fit"
       aside={progress}
       back={<JoinBack door={door} join={join} signIn />}
       refusal={refusalOf(pending, door.refusal)}

@@ -6,10 +6,11 @@
  *
  * The viewport drives paging. The timeline answers the count and the rail independently of loaded rows.
  */
-import { useEffect, useMemo, type RefObject } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { physicalFolderOf, placedThreadMembers, threadMarkOf } from "@ohmail/client-engine";
 import type { EngineMessage, FolderEntity } from "@ohmail/wire";
 import { atStamp, useDerivedVersion, useEngine } from "../engine/context.js";
+import { useFiltering, useQuickLetters } from "../lists/quick-find.js";
 import { useListWindow } from "../lists/list-window.js";
 import type { PlaceLiveArgs } from "../lists/place-live.js";
 import { usePlaceListFeed, usePlaceListKeys, type PlaceListLiveOwn } from "../place-list/live.js";
@@ -30,6 +31,45 @@ export interface HistoryLiveOwn extends PlaceListLiveOwn {
   readonly placeLabel: (folder: string) => string;
 }
 
+function useFilteredTimeline(
+  archive: ReturnType<typeof useStoreTimeline>,
+  mirrorRows: readonly EngineMessage[],
+  zone: string,
+) {
+  // A local search walks the device's letters, independent of the current page of the archive.
+  const filtering = useFiltering("history");
+  // Include archive rows already on screen even if they are older than the mirror.
+  const page = useRef({ start: 0, end: 0 });
+  const available = useMemo(() => {
+    if (!filtering || archive.state !== "ready") return mirrorRows;
+    const rows = new Map(mirrorRows.map((m) => [m.id, m]));
+    for (let i = page.current.start; i < Math.min(page.current.end, archive.length); i++) {
+      const row = archive.rowAt(i);
+      if (row && row !== "gone") rows.set(row.id, row);
+    }
+    return [...rows.values()].sort(newestFirst);
+  }, [filtering, archive, mirrorRows]);
+  const local = useQuickLetters("history", available);
+  // The same list window and rail walk either the archive or the local result.
+  const tl = useMemo(
+    () =>
+      filtering
+        ? {
+            ...archive,
+            length: local.length,
+            total: local.length,
+            shifted: 0,
+            rowAt: (i: number) => local[i] ?? null,
+            want: () => {},
+            jump: () => {},
+            segments: monthsOf(local, zone),
+          }
+        : archive,
+    [archive, filtering, local, zone],
+  );
+  return { tl, page, local, filtering };
+}
+
 export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): HistoryModel {
   const engine = useEngine();
   const derived = useDerivedVersion();
@@ -39,7 +79,8 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
     () => atStamp(derived, [...engine.read().list<EngineMessage>("message")].sort(newestFirst)),
     [engine, derived],
   );
-  const tl = useStoreTimeline(engine, derived, mirrorRows);
+  const archive = useStoreTimeline(engine, derived, mirrorRows);
+  const { tl, page, local, filtering } = useFilteredTimeline(archive, mirrorRows, own.zone);
   // Leave room for the list pane's bottom padding in the physical scrollbar.
   const window = useListWindow({
     scrollerRef: own.scroller,
@@ -47,11 +88,11 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
     inserted: tl.shifted,
     maxScrollHeight: 8_000_000 - 16,
   });
+  if (!filtering) page.current = { start: window.start, end: window.end };
   const { want } = tl;
-  useEffect(
-    () => want(window.visibleStart, window.visibleEnd),
-    [want, window.visibleStart, window.visibleEnd],
-  );
+  useEffect(() => {
+    want(window.visibleStart, window.visibleEnd);
+  }, [want, window.visibleStart, window.visibleEnd]);
   const { held } = args.press.deleting;
   const presented = usePresented();
   const conversations = useMemo(() => {
@@ -60,11 +101,13 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
     const raw = engine.read();
     const fromPresented = atStamp(derived, placedThreadMembers(presented));
     const fromRaw = placedThreadMembers(raw);
+    const matching = filtering ? new Set(local.map((m) => m.id)) : null;
     const collect = (groups: typeof fromPresented, present: boolean): void => {
       for (const messages of groups.values()) {
         const members = messages.filter(
           (message) =>
             !message.local &&
+            (!matching || matching.has(message.id)) &&
             !held.has(message.id) &&
             (present || presented.get<EngineMessage>("message", message.id) === undefined),
         );
@@ -77,7 +120,7 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
     collect(fromPresented, true);
     collect(fromRaw, false);
     return { folded, marks };
-  }, [engine, presented, derived, held]);
+  }, [engine, presented, derived, held, local, filtering]);
   const slots = useMemo(() => {
     const out: (EngineMessage | "gone" | "folded" | null)[] = [];
     for (let i = window.start; i < window.end; i++) {
@@ -89,12 +132,15 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
     return out;
   }, [tl, held, conversations, window.start, window.end]);
   const messages = useMemo(
-    () => slots.filter((row): row is EngineMessage => row !== null && row !== "gone" && row !== "folded"),
-    [slots],
+    () =>
+      filtering
+        ? local.filter((row) => !held.has(row.id) && !conversations.folded.has(row.id))
+        : slots.filter((row): row is EngineMessage => row !== null && row !== "gone" && row !== "folded"),
+    [slots, filtering, local, held, conversations],
   );
   const feed = usePlaceListFeed(args, own, messages);
   /* Where the store does not answer, the mirror's facts say whether the list may be called empty; else the store's. */
-  const mirrorOnly = tl.state === "unavailable";
+  const mirrorOnly = filtering || tl.state === "unavailable";
   const { placeLabel } = own;
   const folderPaths = useMemo(
     () =>
@@ -106,12 +152,12 @@ export function useHistoryLive(args: PlaceLiveArgs, own: HistoryLiveOwn): Histor
     [engine, derived],
   );
   const months = useMemo(
-    () => (tl.state === "ready" ? tl.segments : monthsOf(mirrorRows, own.zone)),
-    [tl.state, tl.segments, mirrorRows, own.zone],
+    () => (filtering || tl.state === "ready" ? tl.segments : monthsOf(local, own.zone)),
+    [tl.state, tl.segments, local, own.zone, filtering],
   );
   const model = useHistoryList({
     ...feed.list,
-    arrival: "first",
+    arrival: filtering ? "rest" : "first",
     walk: { ...feed.list.walk, replacePreview: (id) => args.commands.open(id, "replace") },
     messages,
     conversationMarks: conversations.marks,

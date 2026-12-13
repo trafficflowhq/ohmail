@@ -506,6 +506,33 @@ describe("the built page in a browser", () => {
     }
   }, 120_000);
 
+  for (const [language, title, empty] of [
+    ["en", "Action", "Nothing here"],
+    ["de", "Aktion", "Hier ist nichts"],
+  ] as const) {
+    it(`names the dock and empty Action list in the built phone page in ${language}`, async () => {
+      const settings = { on: true, screened: false, excluded: [], recent: [], aiEnabled: true };
+      const reply = {
+        status: 200,
+        headers: [["content-type", "application/json"]],
+        body: { as: "text", text: JSON.stringify(settings) },
+      };
+      const { page, close } = await drawn(
+        { ...CONFIG, language, setting: "selfHosted", place: "#/action" },
+        [], undefined, { width: 390, height: 844 }, {}, { snapshot: [] }, undefined,
+        { "http:GET /account/screening?needsAction=1": reply, "http:PATCH /account/screening": reply },
+      );
+      try {
+        const list = page.locator(".fr-list");
+        await browserExpect(list.getByRole("heading", { name: title, exact: true })).toBeVisible();
+        await browserExpect(list.locator(".oh-empty-label")).toHaveText(empty);
+        await browserExpect(page.locator("nav").getByRole("button", { name: title, exact: true })).toBeVisible();
+      } finally {
+        await close();
+      }
+    }, 60_000);
+  }
+
   it("follows the native appearance at startup and live while the media query stays light", async () => {
     const { page, close } = await drawn(
       { ...CONFIG, language: "en" }, [], undefined, { width: 390, height: 844 }, { appearance: "dark" },

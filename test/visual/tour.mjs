@@ -1,0 +1,274 @@
+import { address, piles } from "./world.mjs";
+
+async function route(page, path) {
+  await page.evaluate((to) => {
+    location.hash = "#/" + to;
+  }, path);
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
+const shown = (page, selector) => page.locator(selector).first().waitFor({ state: "visible" });
+
+async function mail(page, visit, empty) {
+  for (const [id, path] of Object.entries(piles)) {
+    await visit(id + (empty ? "-empty" : "-list"), async () => {
+      // Unmount the previous pile so a retained empty list cannot satisfy
+      // the next visit during a lazy load.
+      if (empty) {
+        await route(page, "settings");
+        await shown(page, "[data-settings-menu] .oh-row");
+      }
+      await route(page, path);
+      if (!empty && page.viewportSize().width === 390 && (id === "news" || id === "receipts")) {
+        await page
+          .getByText("Workshop " + id, { exact: false })
+          .first()
+          .waitFor();
+        return;
+      }
+      await shown(
+        page,
+        empty
+          ? (id === "ohbox" ? ".ob-list" : ".pl-list") + " .oh-empty:not([role=status]) .oh-empty-label"
+          : `.oh-row[data-id="${id}"],.oh-row[data-message-id="${id}"]`,
+      );
+    });
+    if (!empty)
+      await visit(id + "-reader", async () => {
+        await route(page, path + "/m/" + id);
+        await shown(page, "[data-reading-scroll]");
+        await page
+          .locator("[data-reading-scroll]")
+          .getByText("See you in the workshop for " + id + ".", { exact: false })
+          .first()
+          .waitFor();
+      });
+  }
+}
+
+async function settings(page, visit, calendar, visited) {
+  const path = calendar ? "cal/calendars" : "settings";
+  const prefix = calendar ? "calendar-settings" : "settings";
+  const menu = '[data-settings-menu="' + (calendar ? "calendar" : "") + '"]';
+  let ids = [];
+  await visit(prefix, async () => {
+    await route(page, path);
+    const rows = page.locator(menu + " .oh-row[data-id]");
+    await rows.first().waitFor();
+    ids = await rows.evaluateAll((nodes) => nodes.map((n) => n.dataset.id));
+    if (!ids.includes("general")) throw Error("Incomplete settings menu");
+  });
+  for (const id of ids) {
+    if (visited.has(id)) continue;
+    visited.add(id);
+    await visit(prefix + "-" + id, async () => {
+      await route(page, path);
+      const row = page.locator(menu + ' .oh-row[data-id="' + id + '"]');
+      await row.click();
+      await shown(page, ".oh-settingshead-title");
+      await page.waitForFunction((wanted) => location.hash.split("?")[0].endsWith("/" + wanted), id);
+    });
+    const viewport = page.viewportSize();
+    if (id === "needs-action" && viewport.width === 1280) {
+      for (const width of [1100, 800, 720]) {
+        await visit("settings-resize-" + width, async () => {
+          await page.setViewportSize({ ...viewport, width });
+          await shown(page, ".oh-settingshead-title");
+        });
+      }
+      await page.setViewportSize(viewport);
+    }
+  }
+}
+
+async function compose(page, visit) {
+  await visit("compose", async () => {
+    await route(page, "compose");
+    await shown(page, ".oh-composer-foot");
+    await shown(page, '.write-verbs button[data-id="send"]');
+  });
+  await visit("recipients", async () => {
+    const input = page.locator('.oh-recipients-line[data-line="people"] input').first();
+    await input.click();
+    await page.keyboard.insertText(address("workshop-coordination"));
+    await page.keyboard.press("Enter");
+    await shown(page, ".oh-recipients-person");
+    await page.locator(".oh-recipients-subject").fill("Workshop plans");
+    await page.locator('.oh-composer [contenteditable="true"]').first().fill("Here are the plans.");
+  });
+  await visit("attachments", async () => {
+    const picture = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1600;
+      canvas.height = 900;
+      const paint = canvas.getContext("2d");
+      paint.fillStyle = "cadetblue";
+      paint.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL().split(",")[1];
+    });
+    await page
+      .locator('.oh-composer input[type="file"]')
+      .first()
+      .setInputFiles([
+        { name: "drawing.png", mimeType: "image/png", buffer: Buffer.from(picture, "base64") },
+        { name: "plan.txt", mimeType: "text/plain", buffer: Buffer.from("Workshop") },
+      ]);
+    await shown(page, ".oh-attachroom button");
+  });
+}
+
+async function calendar(page, visit) {
+  for (const [path, view] of Object.entries({
+    week: ".cw-week",
+    month: ".cal-mo",
+    year: ".cal-yr",
+    agenda: ".cal-ag",
+    find: ".cal-sr",
+    "from-mail": ".oh-listhead",
+    day: ".cd-day",
+  }))
+    await visit("calendar-" + path, async () => {
+      await route(page, "cal/" + path);
+      await shown(page, view);
+    });
+  for (const id of ["single", "repeating"]) {
+    await visit("event-" + id, async () => {
+      await route(page, "cal/day");
+      await page.locator(`.cd-day [data-record="${id}"]`).first().click();
+      await shown(page, ".oh-ecard");
+    });
+    await visit("edit-" + id, async () => {
+      await page
+        .getByRole("button", { name: /^(Edit|Bearbeiten)$/ })
+        .first()
+        .click();
+      await shown(page, ".oh-ecard[data-editing]");
+    });
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+  }
+}
+
+async function screener(page, visit) {
+  for (const [id, suffix] of [
+    ["waiting", ""],
+    ["decided", "/screened"],
+    ["spam", "/spam"],
+    ["review", ""],
+  ]) {
+    await visit("screener-" + id, async () => {
+      await route(page, "screener" + suffix);
+      const row = page
+        .locator(".oh-row")
+        .filter({ hasText: "Alexandra " + id })
+        .first();
+      await row.waitFor();
+      if (id === "review") {
+        await page.getByRole("button", { name: /Review AI result|KI-Ergebnis prüfen/ }).click();
+        await shown(page, '[role="menu"]');
+      }
+    });
+  }
+  await page.keyboard.press("Escape");
+}
+
+async function reports(page, visit) {
+  for (const [id, name] of [
+    ["park", /^(Park|Parken)/],
+    ["later", /^(Later|Später)/],
+    ["delete", /^(Delete|Löschen)/],
+  ]) {
+    await visit("toast-" + id, async () => {
+      await route(page, "ohbox/m/ohbox");
+      await shown(page, "[data-reading-scroll]");
+      await page
+        .locator(id === "delete" ? ".oh-actionpanel [data-more]" : '.oh-actionpanel [data-id="later"]')
+        .first()
+        .click();
+      await page.locator(".oh-menu-item").filter({ hasText: name }).first().click();
+      if (id === "delete") {
+        await visit("confirm-delete", () => shown(page, ".oh-dialog-acts"));
+        await page
+          .locator(".oh-dialog-acts button")
+          .filter({ hasText: /^(Move|Verschieben)/ })
+          .first()
+          .click();
+      }
+      await shown(page, ".oh-report button");
+    });
+    if (id !== "delete")
+      await visit("undo-" + id, async () => {
+        const undo = page.locator(".oh-report button").first();
+        await undo.click();
+        await undo.waitFor({ state: "hidden" });
+        await shown(page, '.oh-row[data-id="ohbox"]');
+      });
+  }
+}
+
+export async function tour(page, visit, { state, surface, origin }) {
+  if (state === "signin") {
+    await visit("onboarding", async () => {
+      await page.goto(origin + (surface === "desktop" ? "/" : "/join"));
+      await shown(page, ".way-stage button, form input,.door-tile");
+    });
+    await visit("signin", async () => {
+      if (surface === "desktop") await page.locator(".door-tile").last().click();
+      else await page.goto(origin + "/login");
+      await shown(page, ".way-stage input,.join-input,.join-actions button");
+    });
+    return;
+  }
+  await visit(state + "-start", async () => {
+    await page.goto(origin + "/#/ohbox");
+    await shown(page, ".oh-listhead-title");
+    await shown(
+      page,
+      state === "empty" ? ".ob-list .oh-empty:not([role=status]) .oh-empty-label" : ".oh-row",
+    );
+  });
+  if (state === "reports") return reports(page, visit);
+  await visit(state + "-navigation", async () => {
+    const drawer = page.locator("[data-drawer-toggle]:visible");
+    if (await drawer.count()) await drawer.first().click();
+    await shown(page, '[data-rail-id="action"] .oh-railentry');
+    const ids = await page
+      .locator("[data-rail-id]")
+      .evaluateAll((rows) => rows.map((row) => row.dataset.railId));
+    const known = new Set([
+      ...Object.keys(piles),
+      "screener",
+      "drafts",
+      "settings",
+      "search",
+      "history",
+      "trash",
+      "tags",
+      "folder",
+      "write",
+    ]);
+    if (ids.some((id) => !known.has(id))) throw Error("Add the new navigation destination to the tour");
+  });
+  await page.keyboard.press("Escape");
+  await mail(page, visit, state === "empty");
+  if (state === "empty") return;
+  await screener(page, visit);
+  for (const [id, path, selector] of [
+    ["search", "search?q=Workshop", ".sr-list .oh-row"],
+    ["history", "history", ".history-head"],
+    ["trash", "trash", ".oh-listhead"],
+    ["drafts", "drafts", ".drafts-empty"],
+    ["tags", "tag", ".oh-listhead"],
+    ["tag", "tag/exhibition", ".pl-list .oh-row"],
+    ["folder", "folder/studio", ".pl-list .oh-listhead"],
+    ["address", "address/" + encodeURIComponent(address("ohbox")), ".sr-below"],
+  ])
+    await visit(id, async () => {
+      await route(page, path);
+      await shown(page, selector);
+    });
+  const visited = new Set();
+  await settings(page, visit, false, visited);
+  await calendar(page, visit);
+  await settings(page, visit, true, visited);
+  await compose(page, visit);
+}

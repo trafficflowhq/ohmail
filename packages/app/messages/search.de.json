@@ -123,7 +123,15 @@
     "backLabelLater": "Später",
     "backLabelParked": "Geparkt",
     "backLabelResurface": "Wieder auftauchen",
-    "backLabelScreener": "Screener"
+    "backLabelScreener": "Screener",
+    "backToAction": "Zurück zu Aktion",
+    "backLabelAction": "Aktion",
+    "backToTags": "Zurück zu den Tags",
+    "backLabelTags": "Tags",
+    "backToDrafts": "Zurück zu den Entwürfen",
+    "backLabelDrafts": "Entwürfe",
+    "backToHistory": "Zurück zur Historie",
+    "backLabelHistory": "Historie"
   },
   "palette": {
     "placeholder": "Befehl eingeben …",

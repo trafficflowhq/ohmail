@@ -46,7 +46,7 @@
     "folderErrBadName": "Your mail server uses one of these characters to separate folders — pick a different name.",
     "folderErrExists": "A folder with that name already exists.",
     "folderErrGone": "That folder no longer exists on your mail server.",
-    "folderErrNoTrash": "This mailbox has no Trash folder, and ohmail never erases mail — delete the folder in your own mail client instead.",
+    "folderErrNoTrash": "No Trash folder here, so mail is never erased. Delete the folder in your mail app.",
     "folderErrGotMail": "This folder received new mail while it was being emptied — it was not deleted. Delete it again to empty it once more.",
     "folderNameEmpty": "Give the folder a name.",
     "folderNameSpaces": "The name can’t begin or end with a space.",
@@ -105,7 +105,7 @@
     "ownerLost": "This window has lost track of which account it is for, so nothing is syncing. Reload the page.",
     "reload": "Reload",
     "catchingUp": "Catching up…",
-    "staleAsOf": "As of {time} · catching up",
+    "staleAsOf": "Syncing changes since {time}.",
     "offline": "Offline — showing what this device holds.",
     "behindTitle": "New mail is late.",
     "behindTitleDays": "{days, plural, one {New mail is a day late.} other {New mail is # days late.}}",
@@ -194,13 +194,13 @@
     "pullBehindServer": "Not checked. Your ohmail server is not checking right now, and new mail arrives by itself as soon as it does.",
     "unreachable": "Can't reach the mail server.",
     "pullUnreachable": "Can't reach the mail server, so nothing new could be checked.",
-    "unsavedCount": "{count, plural, one {# change could not be saved} other {# changes could not be saved}}",
+    "unsavedCount": "{count, plural, one {# change didn’t go through} other {# changes didn’t go through}}",
     "unsavedDiscardAll": "Discard all",
     "unsavedGroupReason": "{count, number} changes met the same problem. {reason}",
     "unsavedMoveForbidden": "You cannot move mail to this folder.",
     "unsavedReview": "Review changes",
     "unsavedReviewMore": "{count, plural, one {One other change needs review.} other {# other changes need review.}}",
-    "unsavedOneFailed": "{kind, select, move {A message could not be moved.} message_delete {A message could not be deleted.} mail_send {A message could not be sent.} draft_save {A draft could not be saved.} draft_discard {A draft could not be discarded.} rule_create {A rule could not be saved.} rule_update {A rule could not be saved.} rule_delete {A rule could not be deleted.} screener_decide {A Screener decision could not be saved.} tag_assign {A tag change could not be saved.} tag_create {A tag change could not be saved.} tag_rename {A tag change could not be saved.} tag_recolor {A tag change could not be saved.} tag_delete {A tag change could not be saved.} folder_create {A folder change could not be saved.} folder_rename {A folder change could not be saved.} folder_delete {A folder change could not be saved.} triage_set {A change to a message’s follow-up could not be saved.} draft_schedule_cancel {A scheduled send could not be cancelled.} draft_accept {A draft change could not be saved.} draft_resolve {A draft change could not be saved.} other {One of your changes could not be saved.}}",
+    "unsavedOneFailed": "{kind, select, move {Try moving the letter again.} message_delete {Try deleting the letter again.} mail_send {Check the letter before resending.} draft_save {Try saving the draft again.} draft_discard {Try discarding the draft again.} rule_create {Create the rule again.} rule_update {Edit the rule again.} rule_delete {Remove the rule again.} screener_decide {Decide again in Screener.} tag_assign {Apply the tag again.} tag_create {Create the tag again.} tag_rename {Rename the tag again.} tag_recolor {Choose the tag colour again.} tag_delete {Remove the tag again.} folder_create {Create the folder again.} folder_rename {Rename the folder again.} folder_delete {Remove the folder again.} triage_set {Set the follow-up again.} draft_schedule_cancel {Check the scheduled send before cancelling again.} draft_accept {Accept the draft again.} draft_resolve {Resolve the draft again.} other {Review the change and try again.}}",
     "unsavedOneWaiting": "{kind, select, move {A message is still waiting to be moved.} message_delete {A message is still waiting to be deleted.} mail_send {A message is still waiting to be sent.} draft_save {A draft is still waiting to be saved.} draft_discard {A draft is still waiting to be discarded.} rule_create {A rule is still waiting to be saved.} rule_update {A rule is still waiting to be saved.} rule_delete {A rule is still waiting to be deleted.} screener_decide {A Screener decision is still waiting to be saved.} tag_assign {A tag change is still waiting to be saved.} tag_create {A tag change is still waiting to be saved.} tag_rename {A tag change is still waiting to be saved.} tag_recolor {A tag change is still waiting to be saved.} tag_delete {A tag change is still waiting to be saved.} folder_create {A folder change is still waiting to be saved.} folder_rename {A folder change is still waiting to be saved.} folder_delete {A folder change is still waiting to be saved.} triage_set {A change to a message’s follow-up is still waiting to be saved.} draft_schedule_cancel {A scheduled send is still waiting to be cancelled.} draft_accept {A draft change is still waiting to be saved.} draft_resolve {A draft change is still waiting to be saved.} other {One of your changes is still waiting to be saved.}}",
     "unsavedShow": "Show",
     "unsavedHide": "Hide",
@@ -477,7 +477,7 @@
       },
       "behind": {
         "title": "Catching up",
-        "asOf": "As of {time, date, ::HHmm}, catching up"
+        "asOf": "Syncing changes since {time, date, ::HHmm}"
       },
       "serviceUpdating": {
         "title": "ohmail is updating",

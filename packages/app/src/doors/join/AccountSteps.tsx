@@ -63,6 +63,10 @@ export function AccountStep({ door, state, join, progress }: StepProps<"account"
   const remaining = PASSWORD_MIN - filled;
   const lengthHintId = "join-password-length";
   const [withCode, setWithCode] = useState(fields.code.trim() !== "");
+  const toggleCode = () => {
+    if (withCode) door.type("code", "");
+    setWithCode(!withCode);
+  };
   const { at, wanted, typed } = useWanted(ACCOUNT_FIELDS);
   const type = (field: AccountField, value: string): void => {
     typed(field);
@@ -104,7 +108,7 @@ export function AccountStep({ door, state, join, progress }: StepProps<"account"
             <span className="way-join-row">
               <Tag>{join(door.note === "selfhost" ? "whereServer" : "whereCloud")}</Tag>
               {door.invited ? null : (
-                <Button kind="quiet" size="s" pressed={withCode} onPress={() => setWithCode(!withCode)}>
+                <Button kind="quiet" size="s" pressed={withCode} onPress={toggleCode}>
                   {join("inviteLabel")}
                 </Button>
               )}
@@ -146,7 +150,7 @@ export function AccountStep({ door, state, join, progress }: StepProps<"account"
           wanted={wanted}
           type={type}
         />
-        <div className="way-join-row">
+        <div className="way-join-row way-join-length">
           <span
             className="oh-stepdots-mark"
             role="img"

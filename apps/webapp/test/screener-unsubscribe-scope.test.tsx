@@ -19,7 +19,7 @@ describe("the unsubscribe coupling is disclosed BEFORE it runs", () => {
     expect(within(shell).getByText(notice)).toBeTruthy();
     await clickUnsubscribe(unsubscribeActions(shell).getByRole("button", { name: "Screen out" }));
     expect(unsubscribeQuestion()).toBeNull();
-    expect(screenerReport()).toContain("No rule was made");
+    expect(screenerReport()).toContain("without a rule");
     await tick(COMMIT_MS + 1);
     expect(writes).toEqual([{
       path: "/api/screener/1",
