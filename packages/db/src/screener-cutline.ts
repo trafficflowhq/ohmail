@@ -227,13 +227,17 @@ export function activeSenderKeysSql(
     const wanted = pgOnly(sql`and lower(mc.from_address) in (select wanted from unnest(array(${candidates})) wanted)`);
     const matches = activeSenderFilter(d, accountId, set, gone, wanted);
     const source = messageRows ?? sql`messages`;
-    // Look up folders only for matching messages, keeping both halves scoped to the account.
-    return sql`with matching as materialized (
-        select mc.id, lower(mc.from_address) as sender from ${source} mc ${matches}
+    // Activity is a yes or no per sender. Stop looking up folders at the first eligible
+    // message in each group, even if an import brought many letters from the same sender.
+    return pgOnly(sql`with matching as materialized (
+        select lower(mc.from_address) as sender, array_agg(mc.id) as ids
+        from ${source} mc ${matches} group by lower(mc.from_address)
       )
-      select distinct m.sender from matching m
-      join folder_state f on f.message_id = m.id and f.account_id = ${d.castUuid(accountId)}
-      where f.desired_folder in ${activityFolders()}`;
+      select m.sender from matching m where exists (
+        select 1 from folder_state f
+        where f.message_id = any(m.ids) and f.account_id = ${d.castUuid(accountId)}
+          and f.desired_folder in ${activityFolders()}
+      )`);
   }
   const all = sql`select distinct lower(mc.from_address) as sender
     ${activeSenderRowsSql(d, accountId, set, gone, sql``, messageRows)}`;

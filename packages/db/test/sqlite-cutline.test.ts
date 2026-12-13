@@ -114,7 +114,7 @@ async function seeded(scope: string) {
   await held("undated@ex.test", null, true, YESTERDAY);
   await held("staleundated@ex.test", null, false, ANCIENT);
   await held("fresh@ex.test", new Date("2026-09-09T00:00:00.000Z"), true, YESTERDAY);
-  return { db, cutline: resolveCutline({ baselineAt: BASELINE, dormancyDays: 365, scope, now: NOW }) };
+  return { db, held, cutline: resolveCutline({ baselineAt: BASELINE, dormancyDays: 365, scope, now: NOW }) };
 }
 
 /** Every held sender this store calls ACTIVE, through the predicate the three readers use. */
@@ -134,12 +134,14 @@ async function activeSenders(db: Awaited<ReturnType<typeof makeTestDb>>, c: Retu
 
 describe("the cutline, ANSWERED by whichever store the matrix is pointed at", () => {
   it("keeps the two active senders and retires the other three", async () => {
-    const { db, cutline } = await seeded("window");
+    const { db, cutline, held } = await seeded("window");
     // `undated` is here because the cutline dates it by its ARRIVAL. RED before the fallback:
     // the answer was `["fresh@ex.test"]` alone, and mail recorded yesterday retired its sender.
     const active = await activeSenders(db, cutline);
     expect(active).toEqual(["fresh@ex.test", "undated@ex.test"]);
     const d = dialect(db);
+    // Multiple active letters, including mixed case, still identify one sender.
+    await held(active[1]!.toUpperCase(), NOW, true, NOW);
     const candidates = sql`select lower(from_address) from messages
       where account_id = ${d.castUuid(ACCOUNT)} and lower(from_address) <> ${active[0]}`;
     const selected = await d.exec(db, activeSenderKeysSql(d, ACCOUNT, cutline, [], candidates));
