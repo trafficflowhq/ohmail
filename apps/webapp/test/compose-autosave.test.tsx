@@ -1567,7 +1567,7 @@ describe("the shell is the consumer, not just the harness", () => {
       .toMatch(/if \(hold\.kind !== "parked"\) return state;/);
     expect(send, "the press does not ask the predicate, so a caller that is not the button gets past "
       + "what the button enforces")
-      .toMatch(/const hold = holdOf\(engine, \{[\s\S]{0,260}\}, owner\.current\);\n\s*if \(hold\.kind === "parked"\) \{/);
+      .toMatch(/const hold = holdOf\(\s*engine,\s*\{\s*lane: key,\s*draftId:\s*m\.draftId \?\? opts\?\.heldRow \?\? \(key === COMPOSE_SEND_KEY \? readComposeRow\(owner\.current\) : null\),\s*session: sessionOf\(key\),?\s*\},\s*owner\.current,?\s*\);\s*if \(hold\.kind === "parked"\) \{/);
   });
 
   it("draftsList: drafts, unverified and stranded sends — never sent, never a live send", async () => {
