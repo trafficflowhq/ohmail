@@ -1,7 +1,7 @@
 import type { EngineMessage, Folder } from "@ohmail/wire";
 import { describe, expect, it } from "vitest";
 import { managedDomain } from "../../../test/support/fixture-credentials.js";
-import { threadOf, type EntityReader } from "@ohmail/client-engine";
+import { consentPartition, presentationReader, threadOf, winningStates, type EntityReader } from "@ohmail/client-engine";
 
 /**
  * `threadOf` — the conversation selector behind that change.
@@ -278,5 +278,100 @@ describe("threadOf", () => {
       msg("b", { threadId: "t1", messageIdHeader: null, date: at }),
     ]);
     expect(threadOf(r, "a").map((m) => m.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("conversation reads across a list", () => {
+  it("counts message walks for visible threads in each mirror version", () => {
+    const opens = Array.from({ length: 12 }, (_, i) => msg(`open-${i}`, { threadId: `thread-${i}` }));
+    const messages = opens.flatMap((open) => [open, msg(`reply-${open.id}`, { threadId: open.threadId })]);
+    const direct = readerOf(messages);
+    let walks = 0;
+    let version = 0;
+    const reader: EntityReader = {
+      ...direct,
+      version: () => version,
+      list<T>(type: string) {
+        if (type === "message") walks++;
+        return direct.list<T>(type);
+      },
+    };
+    for (const order of [opens, [...opens].reverse()]) {
+      version++;
+      winningStates(reader);
+      walks = 0;
+      for (const open of order) {
+        expect(threadOf(reader, open.id)).toEqual(threadOf(direct, open.id));
+      }
+      // Target one candidate walk per version once Read and Undo both hold up with a letter open.
+      expect(walks).toBe(opens.length);
+    }
+  });
+
+  it("keeps the opened twin, folder and account specific to each reader", () => {
+    const threadId = "conversation";
+    const messageIdHeader = "shared";
+    const sent = { threadId, messageIdHeader, folder: "Sent" as Folder };
+    const messages = [
+      msg("reply", { threadId, folder: "ohmail/News", date: new Date(0).toISOString() }),
+      msg("copy", sent),
+      msg("local", { ...sent, local: true }),
+      msg("inbound", { threadId, messageIdHeader }),
+      msg("held", { threadId, folder: "ohmail/Screener" }),
+      msg("alone"),
+    ];
+    const raw = readerOf(messages);
+    const projected = presentationReader(raw, {
+      ...consentPartition(raw),
+      placeOf: new Map([["held", "INBOX" as Folder]]),
+    });
+    const other = readerOf(messages.map((m) => ({ ...m, accountId: "other" })));
+    const ids = (reader: EntityReader, id: string) => threadOf(reader, id).map((m) => m.id);
+    expect(ids(raw, "local")).toEqual(["reply", "inbound", "local"]);
+    expect(ids(raw, "copy")).toEqual(["reply", "copy", "inbound"]);
+    expect(ids(raw, "held")).toEqual(["reply", "copy", "held", "inbound"]);
+    expect(ids(projected, "copy")).toEqual(["reply", "copy", "held", "inbound"]);
+    expect(threadOf(projected, "copy")[2]?.physicalFolder).toBe("ohmail/Screener");
+    expect(ids(raw, "alone")).toEqual([]);
+    threadOf(raw, "local").splice(0);
+    for (const reader of [raw, projected, other, raw]) {
+      const direct = readerOf(reader.list<EngineMessage>("message").reverse());
+      for (const message of messages) {
+        expect(threadOf(reader, message.id)).toEqual(threadOf(direct, message.id));
+      }
+    }
+  });
+
+  it("rechecks a pin, an edit, deletion and reset on the same reader", () => {
+    const threadId = "conversation";
+    const rows = [msg("open", { threadId }), msg("held", { threadId, folder: "ohmail/Screener" })];
+    const base = readerOf(rows);
+    let version = 0;
+    let pinned = false;
+    const reader: EntityReader = {
+      ...base,
+      version: () => version,
+      list<T>(type: string) {
+        if (type !== "message_state" || !pinned) return base.list<T>(type);
+        return [{ messageId: "held", state: "resurfaced", updatedAt: new Date(0).toISOString() }] as T[];
+      },
+    };
+    const check = (expected: string[]) => {
+      version++;
+      const answer = threadOf(reader, "open");
+      expect(answer.map((m) => m.subject)).toEqual(expected);
+      expect(answer).toEqual(threadOf({ ...reader }, "open"));
+    };
+    check([]);
+    pinned = true;
+    check(["held", "open"]);
+    rows[1] = msg("held", { threadId, subject: "edited" });
+    check(["edited", "open"]);
+    rows.pop();
+    check([]);
+    rows.length = 0;
+    check([]);
+    rows.push(msg("open", { threadId }), msg("new", { threadId }));
+    check(["new", "open"]);
   });
 });

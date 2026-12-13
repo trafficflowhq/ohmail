@@ -1,5 +1,5 @@
 import type { EngineMessage, MessageBodyWire, MutationOutcome } from "@ohmail/wire";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SearchIndex } from "../src/search.js";
 import { OhmailEngine } from "../src/engine.js";
 import { MemoryMirrorStore } from "../src/store.js";
@@ -303,6 +303,9 @@ describe("the engine — a version bump costs the messages that moved", () => {
 
     await engine.warmSearchIndex();
     expect(engine.search("kingfisher", { limit: 5_000 }).items.length).toBe(600);
+    const settled = engine.search("kingfisher", { limit: 5_000 });
+    expect(ids(settled.items)).toEqual(page.map((change) => change.id));
+    expect(settled.coverage).toEqual({ messages: N + page.length, full: 0 });
     expect(engine.search("kingfisher").indexing).toBe(false);
   });
 });
@@ -346,4 +349,40 @@ describe("the fuzzy arm — pruned, and not narrowed", () => {
     expect([...cache.keys()], "a two-character term earned a trigram set no arm can reach")
       .not.toContain("in");
   });
+});
+
+it("returning to a current index keeps both answers without walking or publishing again", async () => {
+  const store = await mirrorOf(32);
+  const engine = new OhmailEngine({ adapter: adapterOf(), store, now: () => NOW });
+  const address = msg({ id: "m-0" }).from.address;
+  const walk = vi.spyOn(store, "list");
+  await engine.warmSearchIndex();
+  expect(walk).toHaveBeenCalledWith("message");
+  const answers = () => [
+    engine.search("Lena"),
+    engine.search("measur"),
+    engine.search("neasurements"),
+    engine.search(address),
+    engine.messagesWith(address),
+  ] as const;
+  const before = answers();
+  expect(ids(before[0].items)).toEqual(["m-0", "m-8", "m-16", "m-24"]);
+  expect(ids(before[1].items)).toEqual(["m-2", "m-12", "m-22"]);
+  expect(ids(before[2].similar)).toEqual(ids(before[1].items));
+  expect(ids(before[3].items)).toEqual(ids(before[0].items));
+  expect(ids(before[4].items)).toEqual(ids(before[0].items));
+  expect(before[4].counts).toEqual({ any: 4, from: 4, to: 0 });
+  expect(before[0].coverage).toEqual({ messages: 32, full: 0 });
+  const revision = engine.searchIndexRevision();
+  const notified = vi.fn();
+  engine.subscribe(notified);
+  walk.mockClear();
+  const repeat = engine.warmSearchIndex();
+  const immediate = answers();
+  await repeat;
+  expect.soft(walk).not.toHaveBeenCalled();
+  expect.soft(engine.searchIndexRevision()).toBe(revision);
+  expect.soft(notified).not.toHaveBeenCalled();
+  expect(immediate).toEqual(before);
+  expect(answers()).toEqual(before);
 });

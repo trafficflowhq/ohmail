@@ -144,6 +144,7 @@ export abstract class EngineLocalSearch extends EngineBodies {
    * nothing is in flight; it never rejects and never blocks the caller's frame.
    */
   async warmSearchIndex(): Promise<void> {
+    if (this.searchBuild === null && this.searchCache?.version === this.readerView.version()) return;
     this.startSearchBuild();
     await this.searchBuild?.done;
   }
