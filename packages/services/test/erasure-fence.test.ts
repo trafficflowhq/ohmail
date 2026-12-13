@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { dbFor } from "../src/context.js";
 import { eq } from "drizzle-orm";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { accountSettings, accounts, accountSyncState, changeLog, needsActionExclusions } from "@trafficflow/db";
@@ -46,7 +47,7 @@ import { NOW, LATER, seedFullAccount, type Db } from "./helpers/erasure-fixture.
  */
 
 const ctxFor = (db: Db, accountId: string, userId: string | null): ServiceContext =>
-  ({ db, accountId, userId, now: () => LATER, requestId: "fence" } as ServiceContext);
+  ({ db: dbFor(db, accountId), accountId, userId, now: () => LATER, requestId: "fence" } as ServiceContext);
 
 const sweptCounts = async (db: Db, accountId: string) => ({
   settings: (await db.select().from(accountSettings).where(eq(accountSettings.accountId, accountId))).length,
