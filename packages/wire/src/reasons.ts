@@ -25,6 +25,8 @@ export type ServiceErrorCode =
   | "invalid_ai_endpoint_model"
   | "invalid_ai_endpoint_url"
   | "approval_expired"
+  | "approval_network"
+  | "approval_code"
   | "approval_used"
   | "attachment_part_mismatch"
   | "auto_suggest_required"

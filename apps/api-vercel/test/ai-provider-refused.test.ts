@@ -15,6 +15,7 @@ import { KEY_RING_V1 } from "../../../test/support/key-ring-env.js";
 /* The connection string's role is interpolated: a whole credentialed URL literal is a credential to the push gate. */
 const ROLE = "ohmail_runtime";
 const env = (over: Record<string, string> = {}): NodeJS.ProcessEnv => ({
+  TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
   DATABASE_URL_POOLED: `postgres://${ROLE}:p@localhost:5432/x`,
   [KEY_RING_V1]: "ab".repeat(32),
   ...over,

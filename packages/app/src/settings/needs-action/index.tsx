@@ -11,9 +11,9 @@ import { NeedsActionSheet } from "./NeedsActionSheet.js";
 export { NeedsActionSheet } from "./NeedsActionSheet.js";
 
 /** The section's body: the sheet over the host's screening wire; nothing where the host carries none (the demo). */
-export function NeedsActionPane() {
+export function NeedsActionPane({ usage }: { usage?: import("@ohmail/wire").MonthlyAiUsage }) {
   const needsAction = useNeedsActionSettings();
-  return needsAction ? <NeedsActionSheet needsAction={needsAction} /> : null;
+  return needsAction ? <NeedsActionSheet usage={usage} needsAction={needsAction} /> : null;
 }
 
 /** Its line in the menu, from memory alone: "On · 3 unread · 2 excluded", "On · All read", or "Off". */

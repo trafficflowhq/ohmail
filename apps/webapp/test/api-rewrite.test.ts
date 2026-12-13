@@ -278,7 +278,7 @@ describe("the two cookie files the one-origin rewrite must not loosen", () => {
     // was done to avoid. `SameSite=None` is the rejected third-party-cookie design. Both
     // are the "obvious fix" for a cross-origin 401, and both are wrong here.
     const src = read("../../../packages/api/src/cookies.ts");
-    const setCookies = src.match(/`tf_(?:session|refresh|csrf)=[^`]*`/g) ?? [];
+    const setCookies = src.match(/`(?:__Host-tf_(?:session|csrf)|tf_refresh)=[^`]*`/g) ?? [];
     expect(setCookies.length).toBeGreaterThanOrEqual(3);
     for (const c of setCookies) {
       expect(c, c).toContain("SameSite=Strict");
@@ -308,7 +308,7 @@ describe("the two cookie files the one-origin rewrite must not loosen", () => {
    */
   it("the storage-owner marker is host-only, Secure, Strict — and readable, which is why it is scoped", () => {
     const src = read("../../../packages/api/src/cookies.ts");
-    const lines = [...src.matchAll(/`\$\{OWNER_COOKIE\}=[^`]*`/g)].map((m) => m[0]);
+    const lines = [...src.matchAll(/`__Host-\$\{OWNER_COOKIE\}=[^`]*`/g)].map((m) => m[0]);
     // Two: the one `sessionCookies` sets and the one `clearSessionCookies` expires.
     expect(lines.length, "the account marker is no longer set through OWNER_COOKIE").toBe(2);
     for (const c of lines) {

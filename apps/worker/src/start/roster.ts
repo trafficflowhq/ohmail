@@ -425,16 +425,16 @@ export function rosterSection(scope: WorkerScope): void {
 
       // Push rows go with the block, after it is written: idempotent, and only for an account
       // every live mailbox of which says `account_closed` as the delete runs (mail 0135).
-      const parkedAccounts = [...new Set(roster.parked.map((m) => m.accountId))];
-      try {
-        // ONE statement over every parked account of the shard: it names none, and runs on the roster's view.
-        await deleteParkedPushRows(scope.roster, parkedAccounts);
-      } catch (err) {
-        scope.log.error("parked_push_delete_failed", {
-          accounts: parkedAccounts.length, err,
-          reason: "push subscriptions of parked accounts could not be deleted this pass; " +
-            "the delete repeats next pass",
-        });
+      for (const accountId of new Set(roster.parked.map((m) => m.accountId))) {
+        try {
+          await deleteParkedPushRows(scope.forAccount(accountId).db, [accountId]);
+        } catch (err) {
+          scope.log.error("parked_push_delete_failed", {
+            accounts: 1, err,
+            reason: "push subscriptions of a parked account could not be deleted this pass; " +
+              "the delete repeats next pass",
+          });
+        }
       }
     }
 

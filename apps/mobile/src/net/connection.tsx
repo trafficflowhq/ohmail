@@ -262,6 +262,9 @@ async function reopenWithBackground(
   return opened;
 }
 
+type BrowserPrompt = { incorrect: boolean; answer: (value: string | null) => void };
+export const BrowserCodeContext = createContext<BrowserPrompt | null>(null);
+
 export function ConnectionProvider({ children }: { children: ReactNode }) {
   /** Where a relaunch's store upgrade is told — set by the connect that is waiting on it, and only then. */
   const migratingSink = useRef<((progress: StoreMigrating) => void) | null>(null);
@@ -366,6 +369,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     [env],
   );
 
+  const [prompt, setPrompt] = useState<BrowserPrompt | null>(null);
   const [state, setState] = useState<ConnectionState>({ k: "starting" });
   const [profiles, setProfiles] = useState<ServerProfile[]>([]);
   const [signOutNotices, setSignOutNotices] = useState<Connection["signOutNotices"]>([]);
@@ -1124,6 +1128,22 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       const kind = mobileDeviceKind(Platform.OS);
       const approved = await awaitBrowserApproval({
         ...approvalBrowser(selfHosted), fetchImpl,
+        enterCode: (incorrect, waiting, expiresAt) => new Promise<string | null>((resolve) => {
+          const cancel = () => answer(null);
+          const timer = setTimeout(cancel, Math.max(0, expiresAt - Date.now()));
+          function answer(value: string | null) {
+            clearTimeout(timer);
+            waiting.removeEventListener("abort", cancel);
+            setPrompt(current => current?.answer === answer ? null : current);
+            resolve(value);
+          }
+          if (!stillCurrent()) return cancel();
+          waiting.addEventListener("abort", cancel, { once: true });
+          setPrompt({ incorrect, answer });
+        }),
+        showCode: (code) => new Promise<void>((resolve) => {
+          Alert.alert(Copy.signInDeviceCode, code, [{ text: Copy.signInDeviceCodeDone, onPress: () => resolve() }], { cancelable: false });
+        }),
         kind, label: PAIRING_DEVICE_NAMES[kind],
         calendarOnly: env.calendarOnly,
         previousSession: await familyReplacedAt(env, admission.origin),
@@ -1330,5 +1350,9 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <ConnectionContext.Provider value={api}>{children}</ConnectionContext.Provider>;
+  return (
+    <ConnectionContext.Provider value={api}>
+      <BrowserCodeContext.Provider value={prompt}>{children}</BrowserCodeContext.Provider>
+    </ConnectionContext.Provider>
+  );
 }

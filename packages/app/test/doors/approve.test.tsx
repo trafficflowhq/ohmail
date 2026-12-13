@@ -100,9 +100,20 @@ describe("a computer asks to be signed in", () => {
     expect(page()).toContain(stop(W.title));
   });
 
+  it.each(["Android", "Linux"])("warns and confirms %s once after a rollback to 2.1.21", (platform) => {
+    const { door } = draw(ask({}, { platform, otherNetwork: true, legacyApproval: true }));
+    expect(screen.getByRole("alert").textContent).toContain(W.otherNetwork);
+    fireEvent.click(screen.getByRole("button", { name: W.confirm }));
+    expect(door.confirm).toHaveBeenCalledTimes(1);
+    expect(door.confirm).toHaveBeenCalledWith();
+  });
+
   it("from another network: says so, as a refusal to read before the press", () => {
     draw(ask({}, { otherNetwork: true }));
     expect(screen.getByRole("alert").textContent).toContain(W.otherNetwork);
+    expect(page()).toContain(stop(W.sameNetworkRequired));
+    expect((screen.getByRole("button", { name: W.confirm }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: W.deny }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("a busy server is a wait with Confirm still live; a press in flight is not", () => {

@@ -25,12 +25,14 @@ export interface ThrottleKeys {
    * identify, and takes no lock: the password lock never keys on it (`AuthService.passwordKeys`).
    */
   client(ip: string): string;
+  staffFactor(id: string): string;
   /**
    * A desktop approval's network key: the address unit it was asked from (`addressUnitOf`), salted
    * by the request's id, so two requests from one address, and a request and its client key, are
    * not linkable. No throttle row carries it.
    */
   approvalNetwork(requestId: string, unit: string): string;
+  approvalCode(requestId: string, sessionId: string, nonce: string): string;
   approvalLaunch(requestId: string, origin: string, expiresAt: string): string;
 }
 
@@ -42,7 +44,12 @@ export function throttleKeys(keyProvider: ThrottleKeyProvider): ThrottleKeys {
   };
   return {
     address: (email) => mac("address", email), client: (ip) => mac("client", ip),
+    staffFactor: (id) => mac("staff-factor", id),
     approvalNetwork: (requestId, unit) => mac("approval-network", `${requestId} ${unit}`),
+    approvalCode: (requestId, sessionId, nonce) => {
+      const digest = mac("approval-code", JSON.stringify([requestId, sessionId, nonce]));
+      return String(100000 + Number.parseInt(digest.slice(0, 12), 16) % 900000);
+    },
     approvalLaunch: (requestId, origin, expiresAt) => mac("approval-launch", `${requestId} ${origin} ${expiresAt}`),
   };
 }
@@ -73,6 +80,7 @@ export const THROTTLE_PREFIX = {
   password: "pw:",
   /** The per-address ceiling over every client: `pwa:<hA>`. */
   addressCeiling: "pwa:",
+  clientFailures: "pwc:",
   /** A client that completed a sign-in to the address: `known:<hA>:<hC>`. */
   knownClient: "known:",
   /** Second-factor refusals, per user, 15 min: `user:<id>`. */

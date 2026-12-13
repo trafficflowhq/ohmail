@@ -15,14 +15,14 @@
  */
 import { confirmedAccountForScope } from "@ohmail/app/host";
 import { mirrorOwnerOf } from "@ohmail/app-logic/session/sync-scheduler";
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { PaneBodyProps } from "@ohmail/app/settings";
 import { BrowserFoldersPane, BrowserNotificationsPane, BrowserSignaturesPane } from "./browser-settings-panes";
 import { BrowserSettingsAbove } from "./browser-settings-panes";
 import { WebRulesPane } from "./WebRulesPane";
 import { useText } from "@ohmail/app/text";
 import { standingOf } from "./subscription-door";
-import { accessAiCredits, accessFeedFor, onAccessFeed } from "../../api-client";
+import { account, accessAiCredits, accessFeedFor, onAccessFeed } from "../../api-client";
 import { useConsent } from "@ohmail/app-logic/consent";
 import { useFrame } from "@ohmail/app/frame";
 import { useWriting } from "@ohmail/app/write";
@@ -124,12 +124,27 @@ function useWebAiSummary() {
   return useAiBudgetSummary(accessAiCredits(useWebAccess()));
 }
 
+function useUsageAccess() {
+  const owner = useSettingsOwner();
+  const fallback = useWebAccess();
+  const [read, setRead] = useState<{ owner: string; answer: Awaited<ReturnType<typeof account.usage>> }>();
+  useEffect(() => {
+    let current = true;
+    if (owner) void account.usage(owner).then(answer => {
+      if (current) setRead({ owner, answer });
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [owner]);
+  return read && read.owner === owner ? read.answer : fallback;
+}
+
 function WebAiPane() {
   const { commands, host } = useFrame();
-  const credits = accessAiCredits(useWebAccess());
+  const access = useUsageAccess();
+  const credits = accessAiCredits(access);
   const owner = useSettingsOwner();
   const { draftReplies, setDraftReplies } = useConsent();
-  return <AiSection owner={owner} key={owner} credits={credits}
+  return <AiSection owner={owner} key={owner} usage={access?.aiUsage} credits={credits}
     toPlans={host.features.subscription === NONE ? undefined : () => commands.go({ place: "settings", sub: "billing" })}
     draftReplies={
     draftReplies !== null && setDraftReplies ? { enabled: draftReplies, set: setDraftReplies } : undefined
@@ -173,6 +188,7 @@ export const WEB_PANE_PARTS: MailPaneParts = {
   general: () => <WebGeneralPane captureOwner={captureFaceOwner} />,
   about: WebAboutPane,
   ai: WebAiPane,
+  useAiUsage: () => useUsageAccess()?.aiUsage,
   useAiSummary: useWebAiSummary,
   billing: WebSubscriptionPane,
   billingHasFoot: true,

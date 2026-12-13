@@ -7,7 +7,7 @@
  */
 import { useMemo, useState } from "react";
 import type { EngineMessage } from "@ohmail/wire";
-import { atStamp, useDerivedVersion, useEngine } from "../engine/context.js";
+import { atStamp, useDerivedVersion, useEngine, useSearchIndexRevision } from "../engine/context.js";
 import type { PlaceLiveArgs } from "../lists/place-live.js";
 import { usePlaceListFeed, usePlaceListKeys, type PlaceListLiveOwn } from "../place-list/live.js";
 import { useStableCallback } from "../press/stable-callback.js";
@@ -28,6 +28,7 @@ export interface AddressLiveOwn extends PlaceListLiveOwn {
 export function useAddressLive(args: PlaceLiveArgs, own: AddressLiveOwn): AddressModel {
   const engine = useEngine();
   const derived = useDerivedVersion();
+  const revision = useSearchIndexRevision();
   const now = useDayClock(null, own.zone);
   /* The route names the address; a link that names none is an answered question with nothing in it. */
   const address = args.route.sub ?? "";
@@ -44,9 +45,9 @@ export function useAddressLive(args: PlaceLiveArgs, own: AddressLiveOwn): Addres
     () =>
       atStamp(
         derived,
-        engine.messagesWith(address, "any").items.map((hit) => hit.message),
+        atStamp(revision, engine.messagesWith(address, "any")).items.map((hit) => hit.message),
       ),
-    [engine, address, derived],
+    [engine, address, derived, revision],
   );
   const archiveRows = useMemo(
     () =>

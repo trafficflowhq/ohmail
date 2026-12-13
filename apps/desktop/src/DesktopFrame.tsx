@@ -54,7 +54,7 @@ import { BUILD_SHA, BUILD_VERSION } from "./build-id.js";
 import { useDefaultMailNotice } from "./DesktopDefaultMail.js";
 import { DesktopAbout } from "./DesktopAbout.js";
 import { useAiBudgetSummary, type AiCredits } from "@ohmail/app/settings/ai";
-import { DesktopAiAccount } from "./DesktopAiAccount.js";
+import { DesktopAiAccount, useDesktopUsage } from "./DesktopAiAccount.js";
 import { DesktopPairingDevices } from "./DesktopDevices.js";
 import { DesktopMailboxes, readMirrorFreshness } from "./DesktopMailboxes.js";
 import { ownModelAutoSuggest } from "./local-auto-suggest.js";
@@ -346,6 +346,7 @@ const HOSTED_MAIL_PARTS = {
   ...DESKTOP_MAIL_PARTS,
   paneParts: {
     ...DESKTOP_PANE_PARTS,
+    useAiUsage: () => useDesktopUsage()?.usage,
     account: { useBrowserDoor: useAccountBrowserDoor },
     security: { useBrowserDoor: useSecurityBrowserDoor },
   },
