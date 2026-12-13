@@ -5716,7 +5716,17 @@ export class ImapAdapter implements MailboxAdapter, AdapterPort, FolderScanner {
     let remainingRows = IMAP_ENUM_MAX_UIDS;
     for (const folder of folders) {
       if (this.dateLookupSpent()) return null;
-      const { lock } = await select(folder);
+      let lock: { release(): void };
+      try {
+        ({ lock } = await select(folder));
+      } catch (err) {
+        // Before consent a reader has no organizer folders. Leave confirmed absences to the normal scan.
+        if (lockListConfirmedMissing(err) && !isProviderRefusal(err)
+          && (OHMAIL_FOLDERS as readonly string[]).includes(folder)
+          && !this.listedOwnFolders.has(folder) && !this.createdOwnFolders.has(folder)
+          && !epochOf(stored.get(folder)?.uidValidity).known) continue;
+        throw err;
+      }
       try {
         const mailbox = this.client.mailbox;
         if (!mailbox || !epochOf(mailbox.uidValidity).known || mailbox.exists > remainingRows
