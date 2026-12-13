@@ -130,6 +130,31 @@ describe("the required contexts report on every pull request", () => {
   });
 });
 
+it("requires a successful visual tour in the landing and release build", () => {
+  const workflow = load(BUILD) as {
+    on: { push: { branches: string[] }; pull_request: { types: string[] } };
+    jobs: Record<string, Job & { "continue-on-error"?: boolean }>;
+  };
+  expect(workflow.on.push.branches).toContain("next");
+  expect(workflow.on.pull_request.types).toContain("ready_for_review");
+  const job = workflow.jobs["engine-ui-smoke"]!;
+  expect(job.if).toBe("${{ !inputs.desktop_test_sha }}");
+  expect(job["continue-on-error"]).toBeFalsy();
+  const steps = job.steps ?? [];
+  const index = steps.findIndex((step) => step.run === "node test/visual/run.mjs");
+  expect(index).toBeGreaterThan(0);
+  expect(steps[index]).not.toHaveProperty("if");
+  expect(steps[index]).not.toHaveProperty("continue-on-error");
+  expect(steps[index]?.name).toBe("Visual tour of the web app and desktop window");
+  const before = steps
+    .slice(0, index)
+    .map((step) => step.run)
+    .join("\n");
+  expect(before).toContain("npm run ui:build:engine");
+  expect(before).toContain("next build");
+  expect(before).toContain("playwright install");
+});
+
 describe("the platform builds are gated on a pull request and nowhere else", () => {
   const build = load(BUILD).jobs ?? {}, android = load(ANDROID).jobs ?? {};
 
@@ -440,6 +465,7 @@ describe("pr-build-scope.sh answers the paths each build reads", () => {
     ["the engine's type program", ["tools/tsconfig.engine.json"], "true", "true"],
     ["this script", [".github/scripts/pr-build-scope.sh"], "true", "true"],
     ["the Play upload script", [".github/scripts/play-upload.mjs"], "false", "true"],
+    ["the visual tour", ["test/visual/run.mjs"], "true", "false"],
     ["the CI retry wrapper", [".github/scripts/retry-infra.sh"], "true", "true"],
     ["nothing", [], "false", "false"],
     ["a changelog fragment", ["changelog.d/x.md"], "false", "false"],

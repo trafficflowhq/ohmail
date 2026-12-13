@@ -19,6 +19,7 @@ export function AddressList({ plan }: PaneProps) {
   const head = (
     <ListHead
       title={model.name}
+      wrapTitle
       meta={
         model.name.toLowerCase() === model.address.toLowerCase() ? undefined : displayAddress(model.address)
       }

@@ -9,6 +9,9 @@
     min-width: 0;
     margin-top: var(--s3);
   }
+  .oh-evform-rows {
+    display: contents;
+  }
   .oh-evform-row {
     --oh-evform-row-gap: 0 var(--s3);
     display: grid;

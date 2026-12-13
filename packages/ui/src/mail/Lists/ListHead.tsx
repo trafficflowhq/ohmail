@@ -24,6 +24,8 @@ export interface Way {
 export interface ListHeadProps {
   /** Where you are. */
   title: string;
+  /** Allow a long name or address to share the line with the tools. */
+  wrapTitle?: boolean;
   /** A panel nested beside the main view has a subordinate heading. */
   heading?: "h1" | "h2";
   /** Something there is open: the title ends in the hot dot. */
@@ -69,6 +71,7 @@ function fitWay(line: HTMLElement): void {
 /** Where you are, and the list's own tools. */
 export function ListHead({
   title,
+  wrapTitle = false,
   heading: Heading = "h1",
   hot,
   lead,
@@ -95,7 +98,11 @@ export function ListHead({
   return (
     <header className="oh-listhead" data-way={way ? "" : undefined} data-sections={sections ? "" : undefined}>
       {lead}
-      <Heading className="oh-text oh-display oh-listhead-title">
+      <Heading
+        className="oh-text oh-display oh-listhead-title"
+        data-wrap={wrapTitle ? "" : undefined}
+        aria-label={wrapTitle ? title : undefined}
+      >
         <EndDot kind={hot ? "hot" : "ink"}>{title}</EndDot>
       </Heading>
       {sections ? <div className="oh-listhead-sections">{sections}</div> : null}
