@@ -184,6 +184,7 @@ describe("the button's word and its state attribute come from one derivation", (
     await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: /^Tomorrow morning/ })); });
     await rounds(10);
     const said = w.reports.map((r) => r.message);
+    expect(said).toContainEqual(expect.stringMatching(/^Scheduled for .+\.$/));
     const scheduled = en.compose.toastScheduled.split("{when}")[0]!;
     expect(said.some((m) => m.startsWith(scheduled)), `the schedule was not said: ${JSON.stringify(said)}`).toBe(true);
     expect(said, "a schedule was reported as a send").not.toContain(GROUND_CATALOGUE("compose.toastSent"));

@@ -5,8 +5,7 @@
  * words; it is sent as stored until they are changed, and its Edit says that its formatting then goes. A field
  * written down to nothing stays, empty, so the caret is never taken from under the person: the letter then goes
  * with no signature (the engine's rule, decided at the send), and Remove takes the field away. Until its Edit is
- * pressed it is folded to one line under the text; a field written down to nothing is opened, so it is never hidden
- * empty.
+ * pressed it is folded to one line under the text; a cleared field stays open until Done is pressed.
  */
 import { useState } from "react";
 import type { ComposerProps } from "@ohmail/ui/mail";
@@ -35,7 +34,7 @@ export function useSignature(
   const w = useWriting();
   const beside = useWriteBeside();
   /* Under the text it is one quiet line: its name, its first words, and Edit, which opens it in place. */
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => letter.state?.kind === "edited" && !letter.state.text.trim());
   const fold = {
     open,
     edit: t("signature.edit"),
@@ -60,7 +59,7 @@ export function useSignature(
   /* Written down to nothing: the signer answers none, and the field stays, empty. */
   if (signed === null) {
     if (written === null || written.trim() !== "") return { signature: undefined, then };
-    return { signature: { label, text: written, onChange, remove, fold: { ...fold, open: true } }, then };
+    return { signature: { label, text: written, onChange, remove, fold }, then };
   }
   /* A formatted one is written over as its words, at the same press that opens it: the formatting goes with the
      first change, and Edit's name says so. Until then it is sent as it is stored. */

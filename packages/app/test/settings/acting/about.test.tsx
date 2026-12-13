@@ -120,6 +120,10 @@ describe("the About pane", () => {
 
   it("links the three documents where they govern, and none on a self-hosted install", () => {
     drawn(<AboutPane model={states.synced.model} />);
+    for (const document of screen.getAllByRole("link").slice(1)) {
+      expect(document.getAttribute("target")).toBe("_blank");
+      expect(document.getAttribute("rel")).toContain("noopener");
+    }
     const links = screen.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")]);
     expect(links).toEqual([
       ["help@example.org", "mailto:help@example.org"],

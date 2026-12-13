@@ -190,13 +190,13 @@ export function useMaps(place: string | null) {
   const open = useFrame().host.device.openLink;
   const t = useText("calendar");
   if (open === NONE || !place || !physicalPlace(place.trim())) return undefined;
+  const target = new URL(MAPS);
+  target.searchParams.set("query", place.trim());
+  const href = target.href;
   return {
     label: t("location.maps"),
     title: t("location.mapsTitle"),
-    onPress: () => {
-      const target = new URL(MAPS);
-      target.searchParams.set("query", place.trim());
-      open(target.href);
-    },
+    href,
+    onPress: () => open(href),
   };
 }

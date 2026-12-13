@@ -1,3 +1,4 @@
+import { forgetQuick } from "@ohmail/app-logic/lists/quick-find";
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +18,10 @@ beforeEach(() => {
   localStorage.clear();
   Element.prototype.animate ??= () => ({ cancel() {}, finished: Promise.resolve() }) as unknown as Animation;
 });
-afterEach(cleanup);
+afterEach(() => {
+  forgetQuick();
+  cleanup();
+});
 
 const QUEUE = [sender("lena", "Lena Hart"), sender("ben", "Ben Kiln"), sender("ada", "Ada Pine")];
 const list = () => screen.getByRole("listbox", { name: "Screener" });
@@ -807,4 +811,26 @@ describe("on a phone", () => {
       }
     },
   );
+});
+
+it("leaves the reader quiet while the search hides the open sender", () => {
+  mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3 }));
+  const field = screen.getByRole("textbox", { name: "Search the Screener" });
+  fireEvent.change(field, { target: { value: "Hart" } });
+  expect(reading().textContent).toContain("Lena Hart");
+  fireEvent.change(field, { target: { value: "Kiln" } });
+  expect(within(list()).getAllByRole("option")).toHaveLength(1);
+  expect(reading().textContent).not.toMatch(/Lena Hart|Ben Kiln/);
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(reading().textContent).toContain("Lena Hart");
+});
+
+it("keeps the actual waiting count when the search finds no sender", () => {
+  mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, queueAnswered: false }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Search the Screener" }), {
+    target: { value: "absent" },
+  });
+  expect(screen.getByRole("region", { name: "Messages" }).textContent).not.toMatch(/all clear/i);
+  expect(reading().textContent).not.toContain("No one’s waiting");
+  expect(screen.getByRole("region", { name: "Messages" }).textContent).toContain("matches “absent”");
 });

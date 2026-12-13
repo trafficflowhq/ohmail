@@ -179,6 +179,11 @@ export function worthCreating(f: ComposeFields): boolean {
   );
 }
 
+/** A matching save only covers parsed addresses. Keep the editor until every recipient can be saved. */
+export function hasUnfinishedRecipient(f: ComposeFields): boolean {
+  return [f.to, f.cc ?? "", f.bcc ?? ""].some((line) => parseRecipients(line).invalid.length > 0);
+}
+
 /**
  * WORDS SOMEBODY WROTE, as against a letter a door only addressed: what a create keeps, a file, the
  * other version's words, or a recipient typed by hand that does not parse. A recipient a contact's
@@ -189,10 +194,7 @@ export function somethingWritten(f: ComposeFields): boolean {
   if (worthCreating(f) || (f.attachments?.length ?? 0) > 0) return true;
   const versions = f.draftVersions;
   if (versions && (versions.yours.text.trim() !== "" || versions.draft.text.trim() !== "")) return true;
-  return (
-    f.recipientsTyped === true &&
-    [f.to, f.cc ?? "", f.bcc ?? ""].some((line) => parseRecipients(line).invalid.length > 0)
-  );
+  return f.recipientsTyped === true && hasUnfinishedRecipient(f);
 }
 
 export { holdsSig, sigOf } from "./compose.js";
@@ -1777,6 +1779,7 @@ export function useComposeAutosave(opts: {
     [...claims.current.values()].some((c) => c.binding === epoch.current && c.sig === sig);
   const putAside = async (): Promise<boolean> => {
     const f = fieldsRef.current;
+    if (hasUnfinishedRecipient(f)) return false;
     if (!somethingWritten(f)) return true;
     // Files live in this browser only: no row takes them, so the letter stays where it can be seen.
     if ((f.attachments?.length ?? 0) > 0) return false;
@@ -2233,10 +2236,8 @@ export function useComposeAutosave(opts: {
   };
   const holdsOnScreen = (): boolean => {
     const f = fieldsRef.current;
+    if (hasUnfinishedRecipient(f)) return false;
     if (!hasContentToSave(f)) return true;
-    // A recipient that does not parse is on no row: only the screen holds it.
-    if ([f.to, f.cc ?? "", f.bcc ?? ""].some((line) => parseRecipients(line).invalid.length > 0))
-      return false;
     const sig = signatureOf(f);
     // The row's or a create's, an update on the outbox, or the message let go of unchanged.
     if (keptNow(sig) || pendingLand.current?.signature === sig) return true;

@@ -182,11 +182,11 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
     /* THE SWITCH: this app's pairing named by its digest only, a code minted only for a signed-out sibling from a
        paired door; the store verb falls back to the other app's own page. */
     const launchOnly = launchOnlySwitch(APP);
-    const digest = () => launchOnly || session.standalone
+    const digest = () => session.standalone
       ? Promise.resolve(null) : pairingDigest(sha256Base64, session.profile.origin, session.profile.accountId);
     const sender = switchSender({
       app: APP.app, native: switcher, inFront: () => AppState.currentState === "active", now: Date.now, digest,
-      mint: launchOnly ? undefined : handoffMinter(session, siblingOf(APP).app),
+      launchOnly, mint: launchOnly ? undefined : handoffMinter(session, siblingOf(APP).app),
     });
     const page = siblingOf(APP).links.host;
     /* A MAIL NOTICE THE PAGE ASKS FOR: drawn natively, for this session's pairing only while it is the one that
@@ -226,7 +226,8 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
       switch: {
         read: async () => ({ other: otherOf(switcher) }),
         open: async (to) => {
-          const went = await sender.open(launchOnly ? { to: "last" } : to);
+          const went = await sender.open(to);
+          if (to.to === "compose" && went !== "opened") Alert.alert(Copy.linkOpenRefused);
           return typeof went === "string" ? { went } : went;
         },
         store: async () => ({
@@ -320,7 +321,11 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
         }
       },
       wake: (request) => answerWakePane(request, wakeNow.current, standing.current === session ? session : null, os),
-      openHeld: async (token) => (await view.current?.openHeld(token)) ?? false,
+      openHeld: async (token) => {
+        const opened = await view.current?.openHeld(token).catch(() => false);
+        if (!opened) Alert.alert(Copy.linkOpenRefused);
+        return opened ?? false;
+      },
       ready: (place) => {
         lastPlace.current = place;
         drawnRef.current = true;
@@ -455,7 +460,12 @@ export function ShellScreen({ session, top = 0 }: { session: ShellSession; top?:
         scope={scope}
         onEpoch={(e) => host.begin(e.nativeEvent.epoch)}
         onMessage={(e) => host.receive(e.nativeEvent)}
-        onLinkAsk={(e) => host.send({ type: "linkAsk", token: e.nativeEvent.token, url: e.nativeEvent.url })}
+        onLinkAsk={({ nativeEvent: { url, token } }) => {
+          Alert.alert(Copy.mailOpenLinkTitle, url, [
+            { text: Copy.mailOpenLinkCancel, style: "cancel" },
+            { text: Copy.mailOpenLinkOpen, onPress: () => host.send({ type: "linkAsk", token, url }) },
+          ]);
+        }}
         onMailto={(e) => { if (!calendarOnly) host.send({ type: "mailto", url: e.nativeEvent.url }); }}
         onRefused={(e) => setRefused(e.nativeEvent)}
       />

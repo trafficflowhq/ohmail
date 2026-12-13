@@ -1,6 +1,13 @@
 import {
   addDays,
   dayNumberOf,
+  eventTimeOf,
+  movedDateFilters,
+  movedDateEnd,
+  masterDateShift,
+  includesRuleDate,
+  readerZones,
+  parseRRule,
   storedTimeOf,
   type CalendarEventRecord,
   type CalendarRecord,
@@ -23,17 +30,55 @@ export function editCopy(record: CalendarEventRecord, face: CalendarEventFace): 
     : record;
 }
 
-/** The form shows the selected occurrence. An all-events edit applies its civil day shift to the master. */
+/** Move explicit date filters with a date change, preserving every other part as supplied. */
+function onNewDate(patch: Partial<CalendarEventFields>, master: CalendarEventRecord, anchor = master.start) {
+  const text = master.repeat?.rules[0];
+  if (
+    !patch.start ||
+    patch.repeat !== undefined ||
+    !text ||
+    master.repeat?.rules.length !== 1 ||
+    master.repeat.added.length
+  )
+    return patch;
+  const rule = parseRRule(text);
+  const from = eventTimeOf(anchor);
+  const to = eventTimeOf(patch.start);
+  if (!rule || !from || !to) return patch;
+  const moved = movedDateFilters(rule, from, to);
+  const adjusted = movedDateEnd(rule, from, to, readerZones());
+  if (!adjusted) return null;
+  if (moved === rule && adjusted === rule) return patch;
+  const repeat = text
+    .replace(/\bBYMONTHDAY=\+?\d+/i, "BYMONTHDAY=" + moved.byMonthDay[0])
+    .replace(/\bBYMONTH=\+?\d+/i, "BYMONTH=" + moved.byMonth[0]);
+  const updated = adjusted.until
+    ? repeat.replace(/\bUNTIL=[^;]+/i, "UNTIL=" + storedTimeOf(adjusted.until).value)
+    : repeat;
+  return updated === text ? patch : { ...patch, repeat: updated };
+}
+
+/** The form shows the occurrence. Apply its edit to the master using calendar periods for date rules. */
 export function patchOnScope(
   patch: Partial<CalendarEventFields>,
   scope: CalendarChangeScope | undefined,
   master: CalendarEventRecord,
   shown: CalendarEventRecord,
 ): Partial<CalendarEventFields> | null {
-  if (scope?.kind !== "record" || !master.repeat || !patch.start || !patch.end || !master.end || !shown.end)
-    return patch;
+  if (scope?.kind === "following") return onNewDate(patch, master, shown.start);
+  if (scope?.kind !== "record" || !master.repeat || !patch.start || !patch.end || !shown.end) return patch;
+  const first = eventTimeOf(master.start);
+  const selected = eventTimeOf(shown.start);
+  const requested = eventTimeOf(patch.start);
+  const rule =
+    !shown.recurrenceId && master.repeat.rules.length === 1 && !master.repeat.added.length
+      ? parseRRule(master.repeat.rules[0]!)
+      : null;
+  const offset =
+    rule && first && selected && requested ? masterDateShift(rule, first, selected, requested) : undefined;
+  if (offset === null) return null;
   const shift = (time: CalendarTime, first: CalendarTime, occurrence: CalendarTime): CalendarTime => {
-    const days = dayNumberOf(draftDayOf(first))! - dayNumberOf(draftDayOf(occurrence))!;
+    const days = offset ?? dayNumberOf(draftDayOf(first))! - dayNumberOf(draftDayOf(occurrence))!;
     const date = addDays(draftDayOf(time), days);
     if (
       shown.recurrenceId &&
@@ -52,16 +97,26 @@ export function patchOnScope(
     return { ...time, value: date.replaceAll("-", "") + time.value.slice(8) };
   };
   const start = shift(patch.start, master.start, shown.start);
+  const result = (end: CalendarTime) => {
+    const edit = onNewDate({ ...patch, start, end }, master);
+    if (!edit || offset === undefined || !requested || patch.repeat !== undefined) return edit;
+    const next = edit.repeat ? parseRRule(edit.repeat) : rule;
+    const anchor = eventTimeOf(start);
+    return next && anchor && includesRuleDate(next, anchor, requested, readerZones()) ? edit : null;
+  };
   const zone = patch.start.zone;
   if (patch.start.kind === "zoned" && zone) {
     const { draft, timeEditable } = draftOfRecord({ ...shown, start: patch.start, end: patch.end }, zone);
     if (timeEditable) {
       const { minutes } = draftTimes(draft, zone);
       const end = minutes === undefined ? null : timedEndAfter(start, minutes, zone);
-      return end === null ? null : { ...patch, start, end };
+      return end === null ? null : result(end);
     }
   }
-  return { ...patch, start, end: shift(patch.end, master.end, shown.end) };
+  const end = master.end
+    ? shift(patch.end, master.end, shown.end)
+    : shift(patch.end, master.start, shown.start);
+  return result(end);
 }
 
 /** A locally created record has no provider UID. A queued creation is still waiting for its invitation. */
@@ -114,25 +169,25 @@ export function draftOfRecord(record: CalendarEventRecord, viewerZone?: string) 
   return { draft, timeEditable };
 }
 
+/** Keep guests for review, never their old replies or the original conference. */
 export function draftForDuplicate(
   record: CalendarEventRecord,
   occurrence: CalendarEventFace,
   zone: string,
+  fields?: CalendarEventFields,
 ): EventDraft {
-  if (occurrence.ref.occurrence === null) {
-    return { ...draftOfRecord(record, zone).draft, callLink: null, invitees: [] };
-  }
   const { draft } = draftOfRecord(
     {
       ...record,
-      start: storedTimeOf(occurrence.start),
-      end: storedTimeOf(occurrence.end),
+      start: fields?.start ?? storedTimeOf(occurrence.start),
+      end: fields?.end ?? storedTimeOf(occurrence.end),
     },
     zone,
   );
   return {
     ...draft,
-    repeat: null,
+    copied: true,
+    repeat: fields?.repeat ?? null,
     callLink: null,
     invitees: draft.invitees
       ?.filter(({ role }) => role === "required" || role === "optional")

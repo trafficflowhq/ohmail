@@ -208,7 +208,7 @@
       "draftsUnknown": "Beim Entfernen werden alle nicht gesendeten Entwürfe auf diesem Handy gelöscht. Kein Mailserver hat sie.",
       "settingsAnswer": "Einstellungen, die du auf diesem Handy geändert hast, sind noch nicht im Postfach. Sie warten auf deine Antwort auf die Frage zu den Einstellungen über deinen Mails. Beantworte sie zuerst, sonst werden sie beim Entfernen gelöscht.",
       "settingsNewer": "Einstellungen, die du auf diesem Handy geändert hast, sind nicht im Postfach, weil ein neueres ohmail die Einstellungen des Postfachs gespeichert hat. Aktualisiere ohmail zuerst, sonst werden sie beim Entfernen gelöscht.",
-      "settingsUnsaved": "Einstellungen, die du auf diesem Handy geändert hast, konnten nicht im Postfach gespeichert werden, darum wurde nichts entfernt. Wenn du es jetzt entfernst, werden sie gelöscht.",
+      "settingsUnsaved": "Nichts entfernt. Beim Entfernen gehen nur hier gespeicherte Einstellungen verloren.",
       "settingsUnknown": "Beim Entfernen werden vielleicht Einstellungen gelöscht, die du auf diesem Handy geändert hast und die noch nicht im Postfach sind.",
       "removeDrafts": "Entfernen und Entwürfe löschen",
       "removeAnyway": "Trotzdem entfernen"
@@ -439,7 +439,7 @@
     "serversStopHereSettingsAnswer": "Einstellungen, die du auf diesem Handy geändert hast, sind noch nicht im Postfach. Sie warten auf deine Antwort auf die Frage zu den Einstellungen über deinen Mails. Beantworte sie zuerst, sonst werden sie beim Entfernen gelöscht.",
     "serversStopHereSettingsNewer": "Einstellungen, die du auf diesem Handy geändert hast, sind nicht im Postfach, weil ein neueres ohmail die Einstellungen des Postfachs gespeichert hat. Aktualisiere ohmail zuerst, sonst werden sie beim Entfernen gelöscht.",
     "serversStopHereSettingsUnknown": "Beim Entfernen werden vielleicht Einstellungen gelöscht, die du auf diesem Handy geändert hast und die noch nicht im Postfach sind.",
-    "serversStopHereSettingsUnsaved": "Einstellungen, die du auf diesem Handy geändert hast, konnten nicht im Postfach gespeichert werden, darum wurde nichts entfernt. Wenn du es jetzt entfernst, werden sie gelöscht.",
+    "serversStopHereSettingsUnsaved": "Nichts entfernt. Beim Entfernen gehen nur hier gespeicherte Einstellungen verloren.",
     "standaloneAlreadyOpen": "Dieses Handy hat schon ein Postfach geöffnet. Entferne es unter Server, bevor du ein anderes öffnest.",
     "standaloneAuthAppOnly": "{1} hat dein {1}-Passwort abgelehnt, weil {0} sich nur mit einem App-Passwort anmeldet. Schalte die Bestätigung in zwei Schritten ein, erstell dann ein App-Passwort und füg hier seine 16 Buchstaben ein, mit oder ohne Leerzeichen.",
     "standaloneAuthImapDisabled": "{1} meldet, dass IMAP für dieses Konto ausgeschaltet ist. Versuch es erneut, sobald eine Administratorin oder ein Administrator es in der {1} Admin-Konsole eingeschaltet hat. Das Passwort kann richtig sein.",

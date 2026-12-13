@@ -35,6 +35,7 @@ import {
   routingIntentsKey,
   routingSubject,
   type EntityReader,
+  type OhmailEngine,
   type JarIntent,
   type MutationRejectedError,
   type MutationStatus,
@@ -47,6 +48,7 @@ import {
 import { createIntentWindows, intentWindowsChannel } from "./intent-windows.js";
 import { localStorageDoor } from "../storage/durable.js";
 import { usePinnedScope, type StorageScope } from "../storage/scope.js";
+import type { ShellDispatch } from "./shell-dispatch.js";
 import { UNDO_MS } from "./undo-window.js";
 import {
   planScreeningChange,
@@ -124,10 +126,82 @@ export interface RoutingPressInput {
   note: RoutingNote;
 }
 
+/** Keep each receipt beside its inverse. A later press can replace the rule before this Undo is taken. */
+export function trackScreenMoves(
+  receipts: readonly Promise<RoutingSendResult>[],
+  inverses: readonly EngineMutation[][],
+  subject: string,
+  pressId: string,
+  undo: (subject: string, id: string) => boolean,
+  update: (confirmed: number, pending: number, queued: number) => void,
+) {
+  const accepted = new Set<number>();
+  let confirmed = 0;
+  let queued = 0;
+  let pending = receipts.length;
+  let taken = false;
+  const settled = Promise.all(receipts.map(async (receipt, index) => {
+    const status = await receipt.then((answer) => answer.status, () => "rolled_back");
+    // A locally queued write still needs its counter-write, but has not moved on the server.
+    if (status === "confirmed" || status === "queued") accepted.add(index);
+    if (status === "confirmed") confirmed++;
+    if (status === "queued" || status === "awaiting_organizer") queued++;
+    pending--;
+    if (!taken) update(confirmed, pending, queued);
+  }));
+  return {
+    cancel: () => {
+      taken = true;
+      return undo(subject, pressId);
+    },
+    ready: async () => { await settled; return true; },
+    reverse: () => inverses.flatMap((group, index) => accepted.has(index) ? group : []),
+  };
+}
+
+/** Replace only our own report, keeping the original deadline even when a reply is slow. */
+export function offerScreenMoves(
+  press: Pick<ShellDispatch, "routing" | "toastWithUndo" | "reserveUndo">,
+  engine: OhmailEngine,
+  address: string,
+  id: string,
+  receipts: readonly Promise<RoutingSendResult>[],
+  inverses: readonly EngineMutation[][],
+  line: (confirmed: number, pending: number, queued: number) => string,
+  undone: string,
+  withoutUndo?: (message: string) => void,
+) {
+  const reservation = withoutUndo ? null : press.reserveUndo();
+  const deadline = Date.now() + UNDO_MS;
+  const tracked = trackScreenMoves(receipts, inverses, press.routing.subjectOf(address), id, press.routing.undo,
+    (confirmed, pending, queued) => {
+      if (Date.now() >= deadline || reservation?.signal.aborted || (reservation && !reservation.ownsOffer())) return;
+      offer(line(confirmed, pending, queued));
+    });
+  function offer(message: string) {
+    if (withoutUndo) {
+      withoutUndo(message);
+      return;
+    }
+    press.toastWithUndo(message, tracked.reverse, { cancel: tracked.cancel, undone }, reservation?.claim,
+      reservation ? { engine, signal: reservation.signal, ready: tracked.ready, deadline } : undefined);
+  }
+  offer(line(0, receipts.length, 0));
+}
+
+/** Reserve the rest of a short report for the result and destination. */
+export function reportSender(name: string): string {
+  const letters = Array.from(name.trim());
+  if (letters.length <= 10) return name.trim();
+  const first = name.trim().split(/\s+/u)[0]!;
+  return Array.from(first).length <= 10 ? first : letters.slice(0, 9).join("") + "…";
+}
+
 /** What a sender-sheet press's commit answered, handed to the press that made it. */
 export interface ScreenCommitOutcome {
   /** The worst answer among the rule writes, `null` when there were none. */
   worst: MutationStatus | null;
+  moved: number;
   results: readonly RoutingSendResult[];
   mutations: readonly EngineMutation[];
   /** Rules the step showed that changed or went inside the window — left as they are. */
@@ -149,7 +223,7 @@ export interface ScreenPressInput extends RoutingPressInput {
   resolution: "remove" | "keep";
   shown: { id: string; fp: string }[];
   /** The mail half already dispatched; the commit's reading waits for every one to settle. */
-  moves: readonly Promise<unknown>[];
+  moves: readonly Promise<RoutingSendResult>[];
   /** Said once the rules are answered and the moves settled. Absent for a replayed press. */
   after?: (outcome: ScreenCommitOutcome) => void;
 }
@@ -312,10 +386,16 @@ export function useRoutingUndo(deps: RoutingUndoDeps): RoutingUndo {
         const held = screens.current.get(i.id);
         screens.current.delete(i.id);
         notes.current.delete(i.id);
-        await Promise.allSettled(held?.press?.moves ?? []);
+        const moves = await Promise.allSettled(held?.press?.moves ?? []);
         const results = await Promise.all(mutations.map((m) => latest.current.send(m)));
         const outcome: ScreenCommitOutcome = {
-          worst: worstStatus(results), results, mutations, changed: held?.changed ?? [],
+          moved: moves.filter(
+            (answer) => answer.status === "fulfilled" && answer.value.status === "confirmed",
+          ).length,
+          worst: worstStatus(results),
+          results,
+          mutations,
+          changed: held?.changed ?? [],
         };
         landingHold.settle(i.id, { worst: outcome.worst, ruleIds: writtenRuleIds(mutations, results) });
         recompute();

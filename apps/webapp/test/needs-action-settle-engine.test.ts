@@ -1,5 +1,6 @@
+/** @vitest-environment jsdom */
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { getFixtures, type MessageFixture } from "@ohmail/testing";
 import { OhmailEngine, actionView, ohboxView, type EngineAdapter, type SyncChange } from "@ohmail/client-engine";
 import { DEMO_NOW, FixturesAdapter } from "@ohmail/testing/adapter";
@@ -121,4 +122,60 @@ describe("a lift settled on this device", () => {
     engine.settleNeedsAction(["news", "absent"], false);
     expect(actionView(engine.read()).fresh.map((m) => m.id)).toEqual(["news"]);
   });
+});
+
+it("forgets temporary settlements on a new opening and ignores absent or ordinary mail", async () => {
+  const { engine, lift } = await world();
+  const held = (engine as unknown as { settledLifts: Map<string, string> }).settledLifts;
+  engine.settleNeedsAction(["absent", "own", "news"], true);
+  expect([...held.keys()]).toEqual(["news"]);
+  lift.openedAt = at(11);
+  await engine.mutate(read("news"));
+  expect(inBox(engine)).toEqual(["news", "own"]);
+  expect(held.size).toBe(0);
+});
+
+it("retries a lost Action reply once, bound to the same account and press", async () => {
+  vi.stubEnv("NEXT_PUBLIC_API_BASE", "/api");
+  const { bindApiOwner, screeningSettings } = await import("../app/api-client");
+  const owner = crypto.randomUUID();
+  const marker = vi.spyOn(document, "cookie", "get").mockReturnValue(`tf_owner=${owner}`);
+  bindApiOwner(owner);
+  const requests: RequestInit[] = [];
+  const edit = { kind: "enable", enabled: false } as const;
+  const press = () => screeningSettings.changeNeedsAction(edit, owner);
+  vi.stubGlobal("fetch", async (_path: string, init: RequestInit) => {
+    requests.push(init);
+    if (requests.length === 1) throw new TypeError("disconnected");
+    return Response.json({ settledAt: "original" }, { headers: { "X-Ohmail-Account": owner } });
+  });
+  try {
+    await expect(press()).resolves.toMatchObject({ settledAt: "original" });
+    await press();
+    expect(requests).toHaveLength(3);
+    const operations = requests.map(r => new Headers(r.headers).get("Idempotency-Key"));
+    expect(operations[0]).toBeTruthy();
+    expect(operations[0] === operations[1]).toBe(true);
+    expect(operations[1] === operations[2]).toBe(false);
+    for (const request of requests) {
+      expect(new Headers(request.headers).get("X-Ohmail-Expected-Account") === owner).toBe(true);
+      expect(JSON.parse(String(request.body))).toEqual({ needsActionEdit: edit, compact: true });
+    }
+    for (const failure of ["switched", "offline"]) {
+      let calls = 0;
+      vi.stubGlobal("fetch", async () => {
+        calls++;
+        if (failure === "switched") bindApiOwner(null);
+        throw new TypeError("disconnected");
+      });
+      await expect(press()).rejects.toBeDefined();
+      expect(calls).toBe(failure === "switched" ? 1 : 2);
+      bindApiOwner(owner);
+    }
+  } finally {
+    bindApiOwner(null);
+    marker.mockRestore();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
 });

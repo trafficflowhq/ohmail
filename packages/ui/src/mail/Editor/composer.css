@@ -394,15 +394,44 @@
     color: var(--ink2);
   }
 
-  /* Files: the tile a received file has, inside the editor's box. */
+  .oh-composer-envelope {
+    display: contents;
+  }
+
+  /* Share the available height between the fields and the text. Keep the attachment row,
+     the usage line and the tools at their natural height, including when Send wraps. */
+  .oh-composer:is([data-docked], [data-fill]):has(.oh-attachroom) {
+    position: relative;
+    min-block-size: 0;
+  }
+
+  .oh-composer[data-fill]:has(.oh-attachroom) {
+    max-block-size: calc(100cqh - var(--ringw));
+  }
+
+  .oh-composer:is([data-docked], [data-fill]):has(.oh-attachroom) > .oh-composer-envelope {
+    display: block;
+    overflow-y: auto;
+    min-block-size: var(--h-s);
+  }
+
+  .oh-composer:is([data-docked], [data-fill]) > .oh-composer-editor:has(.oh-attachroom) {
+    display: contents;
+  }
+
+  /* Lay out tiles and usage as separate flex items so only the tiles scroll when space runs short. */
   .oh-composer-files {
-    margin-block-start: var(--s2);
+    display: contents;
   }
 
   .oh-composer-files > .oh-files {
+    flex: none;
+    overflow-y: auto;
+    max-block-size: 20dvh;
     margin-top: 0;
   }
 
+  .oh-composer-files > :first-child,
   .oh-composer-files > .oh-files + .oh-files,
   .oh-composer-files > .oh-files + .oh-composer-fileshead,
   .oh-composer-files > .oh-attachroom,
@@ -452,6 +481,15 @@
     );
   }
 
+  /* Leave room for the open signature or touch toolbar before scrolling the message or pushing tools under Send. */
+  :root:is([data-touch="1"], [data-device="phone"])
+    .oh-composer[data-fill]
+    .oh-composer-marks
+    ~ .oh-composer-scroll,
+  .oh-composer[data-fill] .oh-composer-scroll:has(.oh-composer-signature) {
+    --oh-composer-text-min: calc(6 * var(--oh-composer-lh));
+  }
+
   /* THE DOCK: at the foot of a reading column the text starts at its least lines, grows with what is written to the
      cap its column hands, and then scrolls inside. Expanded, it takes the column but for a strip of the conversation.
      The app measures the column and writes the three (`--oh-dock-min`, `--oh-dock-cap`, `--oh-dock-wide`). */
@@ -470,10 +508,6 @@
     min-block-size: var(--oh-dock-least);
     max-block-size: max(var(--oh-dock-least), var(--oh-dock-cap, 40dvh));
     scrollbar-width: thin;
-  }
-
-  .oh-composer[data-docked]:not([data-expanded]) .oh-composer-scroll:has(> .oh-composer-files) {
-    min-block-size: 0;
   }
 
   .oh-composer[data-docked] .oh-composer-text,
@@ -669,10 +703,41 @@
     min-height: 100%;
   }
 
-  /* The narrow strip scrolls sideways, its far end fading where more waits. */
-  :root:is([data-touch="1"], [data-device="phone"]) .oh-composer-marks {
+  /* Fit the controls to the editor, including the strip in signature settings. */
+  .oh-composer-marks {
+    container: marks / inline-size;
+    flex-wrap: wrap;
+  }
+
+  @container marks (max-width: 510px) {
+    .oh-composer-mark {
+      padding-inline: 0;
+    }
+
+    .oh-composer-hair {
+      margin-inline: 0;
+    }
+  }
+
+  /* Six tools per row leaves the paragraph and link controls together. */
+  @container marks (max-width: 428px) {
+    .oh-composer-mark {
+      flex: 1 0 calc(100% / 6 - var(--oh-composer-gap));
+    }
+
+    .oh-composer-hair {
+      display: none;
+    }
+  }
+
+  /* In a docked reply or above the keyboard, keep a line for the message. */
+  :root:is([data-touch="1"], [data-device="phone"])
+    :is(.oh-composer[data-reply], .oh-sheet[data-writing-keyboard])
+    .oh-composer-marks {
     --oh-composer-fade: 28px;
 
+    container: none;
+    flex-wrap: nowrap;
     padding-right: var(--s5);
     mask-image: linear-gradient(90deg, var(--ink) calc(100% - var(--oh-composer-fade)), transparent);
   }
@@ -772,4 +837,45 @@
     .oh-composer-scroll {
     max-block-size: max(var(--oh-dock-least), var(--oh-dock-cap, 40dvh));
   }
+}
+
+/* Keep the dock inside the reading column even when the envelope and Send need several lines. */
+.oh-sheet-dock:has(.oh-attachroom) {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 1;
+  min-block-size: 0;
+  margin-block-start: 0;
+}
+
+/* The measured dock minimum assumes the text is the only scrolling part. With files,
+   give the text one line before letting the address fields scroll. */
+.oh-sheet
+  .oh-composer:is([data-fill], [data-docked]):has(.oh-attachroom)
+  .oh-composer-editor
+  .oh-composer-scroll {
+  flex-shrink: 100;
+  min-block-size: var(--oh-composer-lh);
+}
+
+.oh-sheet:has(.oh-composer[data-fill] .oh-attachroom):not([data-writing-keyboard]) {
+  --oh-sheet-foot-room: var(--s2);
+}
+
+.oh-sheet:has(.oh-composer[data-fill] .oh-attachroom):not([data-writing-keyboard]) > .oh-sheet-foot {
+  position: relative;
+  inset: auto;
+  flex: none;
+  margin-block: var(--s2) var(--oh-sheet-foot-own);
+}
+
+/* A short editor keeps a full row of tiles, with further files reachable sideways. */
+.oh-composer-editor[data-short] .oh-composer-files > .oh-files:not([data-set]) {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-block-size: none;
+}
+
+.oh-composer-editor[data-short] .oh-composer-files > .oh-files:not([data-set]) > .oh-file {
+  flex: none;
 }

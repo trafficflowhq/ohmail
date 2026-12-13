@@ -857,7 +857,7 @@ describe("the page settles whose browser this is before it asks for the request"
     realRead = true;
     // Not id-shaped, so it reads as absent; each settle heals it from the session read, and this
     // browser keeps none of those writes (a shadowing cookie, a blocked write).
-    document.cookie = "tf_owner=acct%2F1; path=/";
+    document.cookie = `tf_owner=${encodeURIComponent("acct/1")}; path=/`;
     const jar = Object.getOwnPropertyDescriptor(Document.prototype, "cookie")!;
     const set = vi.spyOn(Document.prototype, "cookie", "set").mockImplementation(function (this: Document, v: string) {
       if (!v.startsWith("tf_owner=")) jar.set!.call(this, v);

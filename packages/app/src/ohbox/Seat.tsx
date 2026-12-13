@@ -164,6 +164,7 @@ function useOwn(
     onRowEntered: useKeyboardToEnteredLetter(route.open, page, plan.columns === 1),
     askRow,
     cursorStaging: useCursorStaging(page),
+    restoring: useResumingReader()?.filterScope !== undefined,
   };
 }
 

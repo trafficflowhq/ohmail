@@ -22,6 +22,7 @@ import { abandonOpen, beginOpen } from "../session/ui-vitals.js";
 
 /** What only the seat can read of the document, as this state asks it. */
 export interface OpenAndCursorOwn {
+  readonly restoring?: boolean;
   /** A row was entered where one column stands: the keyboard goes to the letter over the list. */
   readonly onRowEntered: (id: string) => void;
   /** A letter's row in the list, where the list has mounted it. */
@@ -37,7 +38,7 @@ const ARRIVAL_LOOK_MS = 2000;
  * in a later commit, so the row is looked for after each commit, for a short while. A letter this list named itself
  * moves no list: its row is where the person pressed.
  */
-function useArrivalInView(open: string | null, row: OpenAndCursorOwn["row"]) {
+function useArrivalInView(open: string | null, row: OpenAndCursorOwn["row"], restoring = false) {
   /* The letter this list holds as named: its own press's, which the address then only echoes, else the address's
      last. Back to a letter pressed earlier is an arrival: another letter was named since. */
   const named = useRef<string | null>(null);
@@ -46,7 +47,9 @@ function useArrivalInView(open: string | null, row: OpenAndCursorOwn["row"]) {
   if (last.current !== open) {
     last.current = open;
     owed.current =
-      open !== null && open !== named.current ? { id: open, until: Date.now() + ARRIVAL_LOOK_MS } : null;
+      !restoring && open !== null && open !== named.current
+        ? { id: open, until: Date.now() + ARRIVAL_LOOK_MS }
+        : null;
     named.current = open;
   }
   useEffect(() => {
@@ -75,7 +78,7 @@ export function useOpenAndCursor(args: PlaceLiveArgs, own: OpenAndCursorOwn) {
   const [rowSeed, setRowSeed] = useState<{ id: string; ownFace: string | null } | null>(null);
   const oneColumn = args.plan.columns === 1;
   const open = args.route.open;
-  const nameIt = useArrivalInView(open, own.row);
+  const nameIt = useArrivalInView(open, own.row, own.restoring);
   const onSelect = useStableCallback((id: string | null, wholeThread?: true, afterVerb = false) => {
     const m = id === null ? undefined : presented.get<EngineMessage>("message", id);
     const next = m

@@ -54,7 +54,7 @@ export function AwayPane({
     : undefined;
 
   return (
-    <SettingsSheet wants={wants}>
+    <SettingsSheet wants={wants} keepActions={!!discardEdit && !model.leaving}>
       <SettingLine
         label={t("title")}
         toggle={{ on: draft.enabled, onChange: (enabled) => model.edit({ enabled }) }}

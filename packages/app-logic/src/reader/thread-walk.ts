@@ -9,7 +9,7 @@
 import type { EngineMessage } from "@ohmail/wire";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { threadWalk, type Walk } from "@ohmail/client-engine";
-import { nextFrame, THREAD_DOM, type ThreadDomNames } from "../reading/reader-seen.js";
+import { nextFrame, type ThreadDomNames } from "../reading/reader-seen.js";
 import type { ThreadWalkChannel } from "../reading/thread-walk-channel.js";
 import { scrollProgrammatically, stampLive } from "../session/programmatic-scroll.js";
 import {
@@ -19,6 +19,7 @@ import {
   threadLayout,
   threadOpeningAt,
   useThreadPosition,
+  useReturnGeometry,
 } from "./thread-landing.js";
 
 export { END_FAR_PX, OPEN_GAP_PX } from "./thread-landing.js";
@@ -39,8 +40,15 @@ export interface ThreadWalkInput {
    * a hand scroll, a square's press, or after {@link ANCHOR_CEILING_MS}.
    */
   readonly anchor?: boolean;
+  /** Letter boxes to reserve on a return from Calendar. */
+  readonly heights?: Map<string, number>;
+  readonly scale?: (port: HTMLElement) => number;
   readonly initialId?: string;
-  readonly resume?: { readonly square: string; readonly offset: number };
+  readonly resume?: {
+    readonly square: string;
+    readonly offset: number;
+    readonly heights?: ReadonlyMap<string, number>;
+  };
   readonly newestFirst?: boolean;
   /**
    * The open's anchor stands down for good while this answers true: the person's own reply has joined the
@@ -65,26 +73,16 @@ export interface ThreadWalk {
   readonly refreshLayout: () => void;
 }
 
-export function useThreadWalk({
-  scroller,
-  scope = scroller,
-  messages,
-  openedId,
-  channel,
-  onEnter,
-  names = THREAD_DOM,
-  anchor = false,
-  initialId,
-  resume,
-  newestFirst = false,
-  standsDown,
-}: ThreadWalkInput): ThreadWalk {
+export function useThreadWalk(input: ThreadWalkInput): ThreadWalk {
+  const { scroller, scope = scroller, messages, openedId, channel } = input;
+  const { anchor = false, initialId, resume, newestFirst = false } = input;
+  useReturnGeometry(scroller, resume?.heights);
   const ids = messages.map((m) => m.id);
   const list = useRef(ids);
   list.current = ids;
   const pin = useRef<string | null>(initialId ?? null);
-  const latest = useRef({ onEnter, names, standsDown });
-  latest.current = { onEnter, names, standsDown };
+  const latest = useRef(input);
+  latest.current = input;
   /* The open's anchor, live from the open until it is let go. */
   const anchored = useRef(anchor);
   const keepLanding = scope === scroller;
@@ -99,7 +97,7 @@ export function useThreadWalk({
   const measure = useCallback(
     (bodyChanged = false): void => {
       if (!scroller || !scope) return;
-      const geometry = (layout.current = threadLayout(scroller, scope, latest.current.names));
+      const geometry = (layout.current = threadLayout(scroller, scope, latest.current));
       const { line, at, view } = geometry;
       const standsDown = latest.current.standsDown?.() === true;
       if (standsDown) releaseOpening();

@@ -1,3 +1,4 @@
+import { forgetQuick } from "@ohmail/app-logic/lists/quick-find";
 /** @vitest-environment jsdom */
 import type { EngineDraft } from "@ohmail/wire";
 import words from "../../messages/drafts.en.json" with { type: "json" };
@@ -141,6 +142,7 @@ beforeEach(() => {
   vi.useFakeTimers();
 });
 afterEach(() => {
+  forgetQuick();
   cleanup();
   vi.useRealTimers();
 });
@@ -201,8 +203,8 @@ describe("Drafts lists the sends set for later first, then the drafts", () => {
   it("a row with nobody to send to says so, and a press opens it through the door", () => {
     const seen = fresh();
     draw(<Drafts seen={seen} drafts={[draft({ id: "d1", to: [] })]} />);
-    expect(screen.getByText("No recipient yet")).toBeTruthy();
-    fireEvent.click(screen.getByRole("option", { name: /No recipient yet/ }));
+    expect(screen.getByText("Who is it for?")).toBeTruthy();
+    fireEvent.click(screen.getByRole("option", { name: /Who is it for\?/ }));
     expect(seen.opened).toEqual(["d1"]);
   });
 
@@ -532,4 +534,58 @@ it("a touch hold opens only the selected draft actions", async () => {
   fireEvent.click(second, { detail: 1 });
   expect(screen.queryByRole("menu")).toBeNull();
   expect(seen.opened).toEqual(["first", "second"]);
+});
+
+it("filters a held draft out of both panes until the field clears", () => {
+  const seen = fresh();
+  draw(
+    <Drafts
+      seen={seen}
+      open="held"
+      drafts={[
+        draft({ id: "held", subject: "Market date", status: "unverified" }),
+        draft({ id: "other", subject: "Glaze order" }),
+      ]}
+    />,
+  );
+  const field = screen.getByRole("textbox", { name: "Search Drafts" });
+  fireEvent.change(field, { target: { value: "market" } });
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Send again" })).toBeTruthy();
+  fireEvent.change(field, { target: { value: "glaze" } });
+  expect(screen.queryByText("Market date")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Send again" })).toBeNull();
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(screen.getAllByRole("option")).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Send again" })).toBeTruthy();
+  expect(seen.opened).toEqual([]);
+});
+
+it("walks filtered draft rows without entering an editor", () => {
+  const seen = fresh();
+  draw(
+    <Drafts
+      seen={seen}
+      drafts={[
+        draft({ id: "one", subject: "Glaze order" }),
+        draft({ id: "two", subject: "Market date" }),
+        draft({ id: "three", subject: "Glaze plans" }),
+      ]}
+    />,
+  );
+  const field = screen.getByRole("textbox", { name: "Search Drafts" });
+  fireEvent.change(field, { target: { value: "glaze" } });
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  const key = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+  expect(document.activeElement).toBe(screen.getByRole("option", { name: /Glaze order/ }));
+  for (const [next, prev] of [
+    ["j", "k"],
+    ["ArrowDown", "ArrowUp"],
+  ] as const) {
+    key(next);
+    expect(document.activeElement).toBe(screen.getByRole("option", { name: /Glaze plans/ }));
+    key(prev);
+    expect(document.activeElement).toBe(screen.getByRole("option", { name: /Glaze order/ }));
+  }
+  expect(seen.opened).toEqual([]);
 });

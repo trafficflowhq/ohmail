@@ -33,6 +33,7 @@ import { Fragment, memo, useId, useMemo, useState, type CSSProperties, type Reac
 import { BODY_PAGE_CHARS, pageEnd, pageEnds, type TagHueName } from "@ohmail/ui/body-parts";
 import { LetterHistoryHandle } from "@ohmail/ui/mail";
 import { QUOTED_HISTORY_LIMITS, quotedHistoryOfText, type QuotedAt, type QuotedHint, type QuotedVerdict } from "@ohmail/client-engine";
+import { mailtoTargetOf, proseDestination, writeMailto } from "@ohmail/app-logic/session/open-external";
 import { bodyCopy } from "./words";
 import { RenderedLinks } from "./rendered-links";
 import { ASK_ATTR, useAskPage } from "./link-ask";
@@ -222,7 +223,7 @@ export const IMAGE_PLACEHOLDER_PX = 120;
  * inside a coloured run. A name this code chose, never the sender's value.
  */
 export interface InkRun { kind: "ink"; tone: TagHueName | "plain"; children: InlineNode[] }
-export type InlineNode = TextRun | LineBreak | StyledRun | LinkRun | ImageRun | InkRun;
+export type InlineNode = { kind: "write"; href: string; children: InlineNode[] } | TextRun | LineBreak | StyledRun | LinkRun | ImageRun | InkRun;
 
 /**
  * The `data:` shape an embedded image's `src` may take — the sender's own pictures, and the ones
@@ -345,14 +346,11 @@ export const COPY: typeof EN = bodyCopy("bodyText", EN, { linkTitle: ["host"], m
  * That is on purpose and it is the whole design: if the pattern itself only ever matched `https?://`, the scheme rule
  * would be an invisible property of a regex nobody can watch fail, and `test/body-text.test.ts` case 1 would pass
  * vacuously. The rejection happens in one named place ({@link anchorFor}), where it can be deleted and watched go
- * red. The body charset excludes whitespace and the quote/angle characters. Brackets and parens ARE allowed inside —
+ * red. Keep apostrophes in paths. Exclude whitespace, double quotes and angle brackets. Brackets and parens ARE allowed inside —
  * `http://[::1]:8080/x` is a real URL — and are stripped only from the END, which is what unwraps the `text [url]`
  * pairs `htmlToText` emits.
  */
-const URL_CANDIDATE = /[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>"'`]+/g;
-
-/** Sentence and bracket punctuation that ended up glued to a URL, never part of it. */
-const TRAILING_PUNCTUATION = /[.,;:!?)\]}>"'`]+$/;
+const URL_CANDIDATE = /[a-zA-Z][0-9a-zA-Z+.-]{1,31}:[^\s<>"`]+/g;
 
 /**
  * THE ALLOW-LIST, AND IT IS THE ONLY GATE.
@@ -433,8 +431,19 @@ function linkify(block: string, keyBase: string, links: DrawnLinks): ReactNode[]
   for (const match of block.matchAll(URL_CANDIDATE)) {
     const raw = match[0];
     const start = match.index ?? 0;
-    const candidate = raw.replace(TRAILING_PUNCTUATION, "");
+    const candidate = proseDestination(raw, block[start - 1]);
     if (!candidate) continue;
+    if (mailtoTargetOf(candidate)) {
+      if (start > cursor) out.push(block.slice(cursor, start));
+      out.push(
+        <button key={`write${keyBase}-${n++}`} type="button" className="msg-link"
+          onClick={(event) => writeMailto(event.currentTarget.ownerDocument, candidate)}>
+          {candidate}
+        </button>,
+      );
+      cursor = start + candidate.length;
+      continue;
+    }
     const anchor = anchorFor(candidate);
     // Rejected: `cursor` is not advanced, so the substring stays inside the surrounding text
     // run and reaches the DOM as a text node — visible, inert, exactly as the sender wrote it.
@@ -489,6 +498,12 @@ function renderInline(nodes: InlineNode[], keyBase: string, own: ReadonlySet<str
       // Literal characters inside a sentence. Faint tint, no border, no highlighting — this is
       // received mail, and the app is not pretending to be an editor for somebody else's source.
       case "code": return <code className="msg-code" key={key}>{renderInline(node.children, key, own, links)}</code>;
+      case "write":
+        return (
+          <button key={key} type="button" className="msg-link" onClick={(event) => writeMailto(event.currentTarget.ownerDocument, node.href)}>
+            {renderInline(node.children, key, own, links)}
+          </button>
+        );
       case "link":
         links.hrefs.push(node.href);
         // Marked: the desktop shell asks before it opens it, as it does a frame's; the web asks in a tab.

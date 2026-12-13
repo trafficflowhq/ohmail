@@ -9,12 +9,12 @@
 }
 
 .na-add > :first-child {
-  flex: 1 1 20em;
+  flex: 1 1 21em;
   min-width: 0;
 }
 
 :root[data-device="phone"] .na-add > :first-child {
-  flex-basis: 100%;
+  flex: 0 0 100%;
 }
 
 /* Its buttons stand on the sheet: the sheet's own soft fill, so each reads as a button. */

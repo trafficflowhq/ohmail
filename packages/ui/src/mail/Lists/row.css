@@ -1010,7 +1010,32 @@
     top: 0;
     right: var(--oh-row-end);
     bottom: 0;
+    z-index: var(--oh-row-layer);
     margin-block: auto;
+  }
+
+  /* Keep the hover actions beside the standing button, even when its translated label is wide. */
+  :root[data-touch="0"] .oh-row-slot:has(> .oh-row-quick):has(> .oh-row-verb[data-own]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    > .oh-row {
+      grid-column: 1 / -1;
+      grid-row: 1 / -1;
+    }
+
+    > .oh-row-quick {
+      grid-column: 1 / 2;
+      padding-right: 0;
+    }
+
+    > .oh-row-verb[data-own] {
+      position: relative;
+      right: auto;
+      grid-column: 2;
+      grid-row: 1 / -1;
+      margin-inline: var(--s3) var(--oh-row-end);
+    }
   }
 
   .oh-row[data-swiping] ~ .oh-row-verb[data-own] {

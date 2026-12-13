@@ -63,6 +63,43 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+function touch(type: string, x: number, id = 1) {
+  const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: 100 });
+  Object.defineProperties(event, {
+    pointerType: { value: "touch" },
+    pointerId: { value: id },
+    isPrimary: { value: id === 1 },
+  });
+  fireEvent(theRow(), event);
+}
+
+describe("a swipe toward More", () => {
+  it("drops the unfinished drawer when the window widens and narrows again", () => {
+    const room = fakeWindow("phone");
+    mount(room);
+    touch("pointerdown", 5);
+    touch("pointermove", 160);
+    const drawer = () => screen.queryByRole("dialog", { hidden: true });
+    expect(drawer()).not.toBeNull();
+    act(() => room.resize(1440, 900, "fine"));
+    expect(drawer()).toBeNull();
+    touch("pointerup", 160);
+    act(() => room.resize(390, 844, "coarse"));
+    expect(drawer()).toBeNull();
+  });
+
+  it("puts the drawer away when a second finger joins the swipe", () => {
+    mount(fakeWindow("phone"));
+    touch("pointerdown", 5);
+    touch("pointermove", 160);
+    expect(screen.queryByRole("dialog", { hidden: true })).not.toBeNull();
+    touch("pointerdown", 220, 2);
+    touch("pointerup", 220, 2);
+    touch("pointerup", 160);
+    expect(screen.queryByRole("dialog", { hidden: true })).toBeNull();
+  });
+});
+
 describe("the rail and the keys", () => {
   it("where the rail stands at the side, h from the list puts the keys on its entry for the place on screen", async () => {
     mount(fakeWindow("desktop"));

@@ -1,10 +1,10 @@
 [
   {
     "language": "en-US",
-    "text": "ohmail 2.1.1 keeps mail and calendar work steady.\n\n- Calendar invitations keep their answers after sync.\n- Search and mailbox setup are clearer.\n- Drafts, sign-in and notifications recover more reliably."
+    "text": "Links in letters open in your browser again.\nAction: Done works after you mark a letter unread, and Action shows on phones.\nWide letters and tables fit the screen.\nCalendar: duplicate an event, edit one or all of a series, pick time zones.\nDrafts keep unfinished recipients. Settings fit larger text.\nSteadier sync and security fixes."
   },
   {
     "language": "de-DE",
-    "text": "ohmail 2.1.1 hält Mail und Kalender zuverlässig.\n\n- Antworten auf Kalendereinladungen bleiben nach der Synchronisierung erhalten.\n- Suche und Einrichtung von Mailboxen sind klarer.\n- Entwürfe, Anmeldung und Benachrichtigungen erholen sich zuverlässiger."
+    "text": "Links in Briefen öffnen sich wieder im Browser.\nAction: Erledigt funktioniert nach Als ungelesen markieren, und Action erscheint auf dem Telefon.\nBreite Briefe und Tabellen passen auf den Bildschirm.\nKalender: Termine duplizieren, einen oder alle Termine einer Serie bearbeiten, Zeitzonen wählen.\nEntwürfe behalten angefangene Empfänger. Einstellungen passen zu größerer Schrift.\nStabilere Synchronisierung und Sicherheitskorrekturen."
   }
 ]

@@ -123,7 +123,15 @@
     "backLabelLater": "Later",
     "backLabelParked": "Parked",
     "backLabelResurface": "Resurface",
-    "backLabelScreener": "Screener"
+    "backLabelScreener": "Screener",
+    "backToAction": "Back to Action",
+    "backLabelAction": "Action",
+    "backToTags": "Back to Tags",
+    "backLabelTags": "Tags",
+    "backToDrafts": "Back to Drafts",
+    "backLabelDrafts": "Drafts",
+    "backToHistory": "Back to History",
+    "backLabelHistory": "History"
   },
   "palette": {
     "placeholder": "Type a command…",
@@ -161,6 +169,7 @@
       "app": "App",
       "lists": "Lists",
       "composer": "Composer",
+      "events": "Events",
       "calendar": "Calendar"
     },
     "undo": "Undo last action",

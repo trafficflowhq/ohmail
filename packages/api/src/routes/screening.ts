@@ -3,6 +3,7 @@ import {
   DEFAULT_OHBOX_BAR, type ScreeningPreferenceUpdate,
 } from "@trafficflow/services/mail";
 import { serviceContext } from "../context.js";
+import { withIdempotency } from "../middleware.js";
 import { jsonResponse } from "../responses.js";
 import type { NeedsActionView, ScreenerLearningView } from "@ohmail/wire";
 import type { ApiDeps, HelloConfig } from "../deps.js";
@@ -31,9 +32,28 @@ async function readLearning(
 }
 
 /** Needs action's settings, with why the switch cannot be turned on when no model can answer. */
-async function readNeedsAction(req: Request, deps: ApiDeps, edit?: unknown): Promise<NeedsActionView> {
-  const view = await needsActionSettings(serviceContext(deps, req), edit);
+async function readNeedsAction(req: Request, deps: ApiDeps, edit?: unknown, compact = false): Promise<NeedsActionView> {
+  const view = await needsActionSettings(serviceContext(deps, req), edit, {
+    idempotency: deps.idempotency, compact, replay: edit === undefined && req.method === "PATCH",
+  });
   return { ...view, aiUnavailable: aiUnavailableOf(deps.hello, view.aiEnabled) };
+}
+
+/** Only Action presses claim a receipt. The other screening controls remain ordinary state edits. */
+async function actionResponse(req: Request, deps: ApiDeps, edit: unknown, compact: boolean): Promise<Response> {
+  let first: Response | undefined;
+  const action: Route = {
+    method: "PATCH", pattern: "/account/screening", relay: true, cost: "work", options: { idempotent: true },
+    handler: async (request, bound) => {
+      first = jsonResponse(await readNeedsAction(request, bound, edit, compact));
+      return first;
+    },
+  };
+  const response = await withIdempotency(action.handler, action)(req, deps, {});
+  if (!response.ok || response === first) return response;
+  const result = await response.json() as Partial<NeedsActionView>;
+  // The ledger stores only what this press did. Never replay an earlier switch or exclusion list.
+  return jsonResponse({ ...await readNeedsAction(req, deps), ...result });
 }
 
 /**
@@ -94,10 +114,12 @@ export const screeningRoutes: Route[] = [
       // pass it switched was retired and its column went with mail 0202.)
       const body = await readBody<{
         ohboxPolicy?: unknown; ohboxBar?: unknown; impersonationFiling?: unknown;
-        learningMailbox?: unknown; learningEdit?: unknown; needsActionEdit?: unknown;
-      }>(req);
+        learningMailbox?: unknown; learningEdit?: unknown; needsActionEdit?: unknown; compact?: unknown;
+      }>(req.headers.has("idempotency-key") ? req.clone() : req);
       // Action: the switch, the Excluded list, and Done / Not action / Move on a letter in Action.
-      if ("needsActionEdit" in body) return jsonResponse(await readNeedsAction(req, deps, body.needsActionEdit));
+      if ("needsActionEdit" in body) {
+        return actionResponse(req, deps, body.needsActionEdit, body.compact === true);
+      }
       if ("learningMailbox" in body || "learningEdit" in body) {
         return jsonResponse(await readLearning(req, deps, body.learningMailbox, body.learningEdit));
       }

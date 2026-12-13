@@ -193,12 +193,20 @@ export function seriesProven(
 /** A proved series can only offer the remove scopes its writer implements. */
 export function repeatDeleteScopes(
   place: ProofPlace | null,
-  rule: RRule,
+  rule: RRule | null,
   first: EventTime,
   zones: ZoneSource,
   nowMs: number,
   proven: ProvenRepeats = PROVEN_REPEATS,
+  reviewed = false,
 ): readonly ("record" | "occurrence" | "following")[] {
+  // A reviewed resource has the same occurrence and end writers as an edit on this connection.
+  if (reviewed && (place === "google" || place === "microsoft" || place?.startsWith("caldav:"))) {
+    return rule && seriesEditShape(place, rule, first, zones, nowMs)
+      ? ["record", "occurrence", "following"]
+      : ["record"];
+  }
+  if (!rule) return [];
   if (place === "google" || place === "microsoft")
     return seriesEditShape(place, rule, first, zones, nowMs) ? ["record", "occurrence", "following"] : [];
   if (!place?.startsWith("caldav:")) return [];

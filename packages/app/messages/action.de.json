@@ -36,6 +36,7 @@
       "done": "Erledigt",
       "returned": "{sender} · {place}",
       "undo": "Rückgängig",
+      "refused": "Es hat sich nichts geändert.",
       "failed": "Nichts geändert. Bitte noch einmal versuchen."
     },
     "circle": "{count, plural, one {1 ungelesen} other {# ungelesen}}, Aktion",

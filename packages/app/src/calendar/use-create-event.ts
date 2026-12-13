@@ -20,6 +20,8 @@ import { fieldsOfDraft } from "./event-draft.js";
 import { closeEventDraft, fadeRejectedEvent } from "./event-save-motion.js";
 import { eventWhen, guestNames } from "./event-words.js";
 import { calendarViewWords } from "./use-agenda-panel.js";
+import { sharedCalDav } from "./editable-event.js";
+import { reportCopy } from "./copy-report.js";
 import { repeatRefusal } from "./repeat.js";
 
 export function useCreateEvent(
@@ -93,7 +95,12 @@ export function useCreateEvent(
       const result = await finish(
         act,
         draft,
-        { dav, iCloud: connection !== undefined && wayOfConnection(connection) === "icloud", replaceWriteId },
+        {
+          dav,
+          draftCalendar: actual.access === "owner" || sharedCalDav(actual.access, connection),
+          iCloud: connection !== undefined && wayOfConnection(connection) === "icloud",
+          replaceWriteId,
+        },
         () => request.current === ticket,
         () => {
           committed.current = true;
@@ -143,7 +150,7 @@ function useFinishCreatedEvent(
   return async (
     act: Extract<CalendarAct, { kind: "calendar_event_create" }>,
     draft: NewEventDraft,
-    options: { dav: boolean; iCloud: boolean; replaceWriteId?: string },
+    options: { dav: boolean; draftCalendar: boolean; iCloud: boolean; replaceWriteId?: string },
     active: () => boolean,
     commit: () => void,
   ) => {
@@ -165,6 +172,8 @@ function useFinishCreatedEvent(
       }
     };
     const reportAdded = () => {
+      if (draft.copied && !act.event.invitees.length)
+        return reportCopy(port, act, t("actions.copyCreated"), report, e, options.draftCalendar);
       const guests = (draft.invitees ?? []).map(({ name, address }) => name || address);
       report(
         guests.length && !options.iCloud
@@ -214,7 +223,12 @@ function useFinishCreatedEvent(
     );
     const afterFlush = () => {
       const result = port.verdict(key);
-      if (!refused && result?.kind === "taken" && (!options.iCloud || result.write?.state !== "pending"))
+      if (
+        !refused &&
+        result?.kind !== "refused" &&
+        ((draft.copied && !act.event.invitees.length) ||
+          (result?.kind === "taken" && (!options.iCloud || result.write?.state !== "pending")))
+      )
         reportAdded();
     };
     if (options.dav) afterFlush();

@@ -54,8 +54,8 @@ export interface PageProps {
    * buttons (a sentence with a long blank, beside sheets to read).
    */
   stack?: boolean;
-  /** On a phone the sentence is set a step smaller, where it carries a whole address that has to be read on one line. */
-  smaller?: boolean;
+  /** Use the smaller phone heading. With "fit", also scale a long unbroken method name to the available line. */
+  smaller?: boolean | "fit";
   /** Inset the Mono page on an unfolded phone. */
   foldInset?: boolean;
   /**
@@ -164,7 +164,7 @@ export function Page(props: PageProps) {
       data-center-lead={centerLead ? "" : undefined}
       data-high={high ? "" : undefined}
       data-stack={stack ? "" : undefined}
-      data-smaller={smaller ? "" : undefined}
+      data-smaller={smaller === "fit" ? "fit" : smaller ? "" : undefined}
       data-fold-inset={foldInset ? "" : undefined}
       data-list-below={listBelow ? "" : undefined}
     >

@@ -3,6 +3,7 @@
  * Rename and Delete. With none (the place's own address, `#/tag`), every tag as a group that shuts and opens, in
  * account order. A tag is ohmail's own row: Delete takes it off its letters, which stay where they are.
  */
+import { useQuickLetters, useFiltering } from "../lists/quick-find.js";
 import { useStableCallback } from "../press/stable-callback.js";
 import { countWhen, listSurface, saysEmpty } from "@ohmail/client-engine";
 import type { EngineMessage, TagEntity as TagDTO } from "@ohmail/wire";
@@ -74,7 +75,13 @@ export function compareTagOrder(a: TagDTO, b: TagDTO): number {
 }
 
 export function useTagsList(input: TagsInput): TagsModel {
-  const { tags, messages, tagId, settled, owed } = input;
+  const { tags, tagId, settled, owed } = input;
+  const filtering = useFiltering("tags");
+  const tagged = useMemo(
+    () => (tagId === null ? input.messages : input.messages.filter((m) => m.labels.includes(tagId))),
+    [input.messages, tagId],
+  );
+  const messages = useQuickLetters("tags", tagged);
   const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set());
   const ordered = useMemo(() => [...tags].sort(compareTagOrder), [tags]);
   const tag = tagId === null ? null : (tags.find((x) => x.id === tagId) ?? null);
@@ -93,14 +100,16 @@ export function useTagsList(input: TagsInput): TagsModel {
     () =>
       tagId !== null
         ? []
-        : ordered.map((x) => ({ tag: x, rows: carrying.get(x.id) ?? [], shut: shut.has(x.id) })),
-    [tagId, ordered, carrying, shut],
+        : ordered
+            .map((x) => ({ tag: x, rows: carrying.get(x.id) ?? [], shut: shut.has(x.id) }))
+            .filter((group) => !filtering || group.rows.length > 0),
+    [tagId, ordered, carrying, shut, filtering],
   );
   const rows = useMemo(
     () => (tag !== null ? (carrying.get(tag.id) ?? []) : groups.flatMap((g) => (g.shut ? [] : g.rows))),
     [tag, carrying, groups],
   );
-  const list = usePlaceList({ ...input, rows });
+  const list = usePlaceList({ ...input, rows, arrival: filtering ? "rest" : input.arrival });
   const toggle = useStableCallback((id: string) => {
     setShut((prev) => {
       const next = new Set(prev);

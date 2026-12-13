@@ -21,7 +21,7 @@ import { localStorageDoor } from "@ohmail/client-engine/durable";
 import { enableDesktopAttachments } from "../../webapp/app/shell/open-attachment";
 import { enableDesktopDroppedFiles, installFileDropGuard } from "@ohmail/app-logic/write/dropped-files";
 import { enableExternalLinks, interceptLinkClicks } from "@ohmail/app-logic/session/open-external";
-import { setRenderedLinksBatchSink } from "@ohmail/letter-body/links";
+import { setRenderedLinksBatchSink, watchDocumentLinks } from "@ohmail/letter-body/links";
 import { stampColumns } from "@ohmail/app-logic/lists/column-store";
 import { installTextSizeApplier } from "@ohmail/app-logic/text/text-size";
 import { applyDesktopTextSize } from "./text-zoom.js";
@@ -136,6 +136,7 @@ interceptLinkClicks(document, { trustSameOrigin: true });
    before the first render, so a message's links are on the shell's list before anybody can
    press one; in batches, one bridge call per frame's worth of reports. */
 setRenderedLinksBatchSink(reportRenderedLinksToShell);
+watchDocumentLinks(document);
 enableDesktopAttachments();
 /* …AND A FILE MANAGER'S DROP. WebKitGTK withholds its files from the page and the shell holds them
    for the compose they landed on (`dropped-files.ts`); anywhere else the guard keeps WebKit from

@@ -75,7 +75,6 @@ export function editGuestUpdate(
   if (sharedCopy) {
     if (
       (connection?.provider === "google" || connection?.provider === "microsoft") &&
-      !record.repeat &&
       record.organizer &&
       guestsOf(record).addresses.length > 0
     ) {

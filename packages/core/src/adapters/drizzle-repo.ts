@@ -1,5 +1,6 @@
 import { MAX_SECTIONS } from "../mime-sections.js";
 import type { EmailAddress } from "@ohmail/wire";
+import { CAMPAIGN_TEXT_LIMIT } from "../campaign-mail.js";
 import { classifierHeaderFacts } from "../classify-prompt.js";
 import { customMailDomain, type ScreeningEvidence } from "../sender-check.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
@@ -2952,6 +2953,13 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     return releaseOwnMailAtGate(this.db as LedgerTx, this.d, { accountId, mailboxId, limit });
   }
 
+  async hasCampaignSenderHistory(accountId: string, sender: string): Promise<boolean> {
+    const db = this.db as unknown as Tx;
+    const [prior] = await db.select({ read: priorReadLetter(accountId, sql`${sender}`) })
+      .from(accounts).where(eq(accounts.id, accountId)).limit(1);
+    return Boolean(prior?.read) || await hasWrittenTo(db, accountId, sender);
+  }
+
   /** {@link RepoPort.isCorrespondent} — the reply arm of the one predicate, on this connection. */
   async isCorrespondent(
     accountId: string, sender: string, references: readonly string[],
@@ -4707,6 +4715,23 @@ function headerArray(value: unknown): unknown {
   }
 }
 
+/** A prior read in a live mail folder is evidence of interest in this sender. */
+function priorReadLetter(accountId: string, sender: SQL, before?: SQL): SQL<boolean> {
+  return sql<boolean>`exists (
+    select 1 from ${messages} campaign_history
+    join ${folderState} campaign_folder on campaign_folder.message_id = campaign_history.id
+    join ${mailboxes} campaign_mailbox on campaign_mailbox.id = campaign_history.mailbox_id
+    where campaign_history.account_id = ${accountId}
+      and lower(campaign_history.from_address) = ${sender}
+      and (campaign_history.unread = false or campaign_history.open_read_at is not null)
+      and campaign_history.deleted_at is null
+      and campaign_folder.desired_folder not in ('ohmail/Quarantine', 'ohmail/Trash')
+      and campaign_folder.observed_folder is distinct from campaign_mailbox.junk_folder
+      and campaign_folder.observed_folder is distinct from campaign_mailbox.trash_folder
+      ${before === undefined ? sql`` : sql`and campaign_history.created_at < ${before}`}
+  )`;
+}
+
 /** Read the mailbox, Sent history and fixed header facts for the advised letters. */
 export async function readScreeningEvidence(
   db: Tx,
@@ -4724,6 +4749,11 @@ export async function readScreeningEvidence(
       observedFolder: folderState.observedFolder,
       junkFolder: mailboxes.junkFolder,
       unsubscribe: d.jsonGet(messageBodies.headers, "list-unsubscribe").as("classifier_unsubscribe"),
+      listId: d.jsonGet(messageBodies.headers, "list-id").as("classifier_list_id"),
+      previouslyRead: priorReadLetter(accountId, sql`lower(${messages.fromAddress})`, sql`${messages.createdAt}`),
+      campaignText: sql<string | null>`case when length(${messageBodies.text}) <= ${CAMPAIGN_TEXT_LIMIT}
+        then ${messageBodies.text} else substr(${messageBodies.text}, 1, ${CAMPAIGN_TEXT_LIMIT / 2})
+          || ' ' || substr(${messageBodies.text}, length(${messageBodies.text}) - ${CAMPAIGN_TEXT_LIMIT / 2} + 1) end`,
       precedence: d.jsonGet(messageBodies.headers, "precedence").as("classifier_precedence"),
       submitted: d.jsonGet(messageBodies.headers, "auto-submitted").as("classifier_submitted"),
       attachments: messages.hasAttachments,
@@ -4756,9 +4786,12 @@ export async function readScreeningEvidence(
         mailboxAddress: row.mailboxAddress,
         writtenToDomain: writtenDomains.has(customMailDomain(row.fromAddress)),
         providerSpam: row.junkFolder !== null && row.junkFolder === row.observedFolder,
+        previouslyRead: Boolean(row.previouslyRead),
+        campaignText: row.campaignText ?? undefined,
         headers: classifierHeaderFacts(
           {
             "list-unsubscribe": headerArray(row.unsubscribe),
+            "list-id": headerArray(row.listId),
             precedence: headerArray(row.precedence),
             "auto-submitted": headerArray(row.submitted),
           },

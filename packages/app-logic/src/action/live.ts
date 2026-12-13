@@ -6,7 +6,7 @@
  *
  * Keys, on the open letter, else on the row the keys are on: `n` Not action, `o` To Ohbox, `⇧I` Done.
  */
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import type { EngineMessage } from "@ohmail/wire";
 import { atStamp, useDerivedVersion, useEngine, useEngineOrNull } from "../engine/context.js";
 import { useKeyBindings, type KeyBinding } from "../keys/index.js";
@@ -22,10 +22,12 @@ import { actionOriginOf, actionView } from "./engine.js";
 import { countOf, isEmpty, type ActionModel } from "./model.js";
 import { usePlaceList } from "../place-list/place-list.js";
 import { listSurface } from "@ohmail/client-engine";
-import { actionPresses, type ActionPressWords } from "./presses.js";
+import { actionPresses, type ActionPresses, type ActionPressWords } from "./presses.js";
 import type { ActionWire } from "./wire.js";
 
 /** What only Action's seat can read. */
+import { useQuickLetters } from "../lists/quick-find.js";
+
 export interface ActionLiveOwn extends PlaceListLiveOwn {
   readonly zone: string;
   /** The host's wire for Action's presses; null where it carries none (the demo). */
@@ -68,7 +70,10 @@ export function useActionLive(args: PlaceLiveArgs, own: ActionLiveOwn): ActionMo
     () => (kept === null ? base : atStamp(derived, actionView(presented, { openHeld: kept }))),
     [base, kept, presented, derived],
   );
-  const rows = useMemo(() => [...view.fresh, ...view.earlier], [view]);
+  const all = useMemo(() => [...view.fresh, ...view.earlier], [view]);
+  const rows = useQuickLetters("action", all);
+  const fresh = useQuickLetters("action", view.fresh, false);
+  const earlier = useQuickLetters("action", view.earlier, false);
   const feed = usePlaceListFeed(args, own, rows);
   /* Action opens no letter on arrival: its list stands alone until a row is chosen. */
   const list = usePlaceList({ ...feed.list, arrival: "rest", rows });
@@ -88,10 +93,7 @@ export function useActionLive(args: PlaceLiveArgs, own: ActionLiveOwn): ActionMo
     const next = rows[at + 1] ?? rows[at - 1] ?? null;
     args.commands.open(args.plan.columns === 2 && next !== null ? next.id : null);
   });
-  const doneOffered = useStableCallback((m: EngineMessage) => view.fresh.some((r) => r.id === m.id));
-  const done = useStableCallback((m: EngineMessage) => {
-    if (doneOffered(m)) presses?.done(m);
-  });
+  const { doneOffered, done } = useDone(view.fresh, presses);
   const notAction = useStableCallback((m: EngineMessage) => {
     if (presses === null) return;
     leave(m);
@@ -106,20 +108,21 @@ export function useActionLive(args: PlaceLiveArgs, own: ActionLiveOwn): ActionMo
     leave(m);
     presses.moveToOrigin(m);
   });
+  const offerDone = !!list.visit?.row && doneOffered(list.visit.row);
   const visit = useMemo<ListVisit | null>(() => {
     const v = list.visit;
     if (v === null || !v.row?.needsAction) return v;
     const m = v.row;
     const action: ActionVisit = {
       line: { reason: m.needsAction!.reason, deadline: m.needsAction!.deadline },
-      done: presses !== null && view.fresh.some((r) => r.id === m.id) ? () => done(m) : null,
+      done: offerDone ? () => done(m) : null,
       toOhbox: () => toOhbox(m),
       ...(presses !== null && actionOriginOf(m) !== null ? { returnToOrigin: () => returnToOrigin(m) } : {}),
       notAction: () => notAction(m),
       words: words.verbs,
     };
     return { ...v, action };
-  }, [list.visit, presses, view.fresh, done, toOhbox, returnToOrigin, notAction, words.verbs]);
+  }, [list.visit, presses, offerDone, done, toOhbox, returnToOrigin, notAction, words.verbs]);
   /* The keys act on the open letter, else on the row the keys are on. */
   const target = (): EngineMessage | undefined => {
     const id = args.route.open ?? list.cursor;
@@ -132,8 +135,8 @@ export function useActionLive(args: PlaceLiveArgs, own: ActionLiveOwn): ActionMo
   const count = countOf({ settled: feed.settled, owed: feed.owed, count: rows.length }, view.unread);
   return {
     list: placeList,
-    fresh: view.fresh,
-    earlier: view.earlier,
+    fresh,
+    earlier,
     unread: count,
     loading: surface === "skeleton" || surface === "pending",
     empty: isEmpty(surface),
@@ -145,6 +148,72 @@ export function useActionLive(args: PlaceLiveArgs, own: ActionLiveOwn): ActionMo
     toOhbox,
     answers: presses !== null,
   };
+}
+
+interface Completion {
+  read: boolean;
+  settledAt?: string;
+}
+
+function completionStore() {
+  const held = new Map<string, Completion>();
+  const listeners = new Set<() => void>();
+  let revision = 0;
+  return {
+    held,
+    snapshot: () => revision,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    refresh() {
+      revision++;
+      for (const notify of listeners) notify();
+    },
+  };
+}
+
+// A save can outlive the Action screen. Only visits using the same engine share it.
+const completions = new WeakMap<ReturnType<typeof useEngine>, ReturnType<typeof completionStore>>();
+
+function useDone(fresh: readonly EngineMessage[], presses: ActionPresses | null) {
+  const engine = useEngine();
+  let store = completions.get(engine);
+  if (!store) {
+    store = completionStore();
+    completions.set(engine, store);
+  }
+  const { held, snapshot, subscribe, refresh } = store;
+  const revision = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const rows = useMemo(() => new Map(fresh.map((m) => [m.id, m])), [fresh]);
+  useEffect(() => {
+    for (const [id, press] of held) {
+      const row = rows.get(id);
+      if (row && !row.unread) press.read = true;
+      if (!press.settledAt) continue;
+      // A sync can skip the intermediate read and deliver only the newer unread letter.
+      if (!row || (row.unread && (press.read || Date.parse(row.updatedAt) > Date.parse(press.settledAt)))) {
+        held.delete(id);
+        refresh();
+      }
+    }
+  }, [rows, revision, held, refresh]);
+  const doneOffered = useStableCallback(
+    (m: EngineMessage) => presses !== null && rows.has(m.id) && !held.has(m.id),
+  );
+  const done = useStableCallback((m: EngineMessage) => {
+    if (!presses || !doneOffered(m)) return;
+    const press: Completion = { read: !m.unread };
+    held.set(m.id, press);
+    refresh();
+    presses.done(m, (settledAt) => {
+      if (held.get(m.id) !== press) return;
+      if (settledAt === null) held.delete(m.id);
+      else press.settledAt = settledAt;
+      refresh();
+    });
+  });
+  return { doneOffered, done };
 }
 
 /** The place's own keys, on the open letter, else on the row the keys are on: `n`, `o` and `⇧I`. */

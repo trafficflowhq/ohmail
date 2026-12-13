@@ -12,6 +12,7 @@
  * names no shell command, so a bundle that carries it carries none (`scan-artifact.mjs`).
  */
 import { useEffect, useState } from "react";
+import { externalTargetOf } from "@ohmail/app-logic/session/open-external";
 
 /** Where a report goes: the shell's list in the desktop window, nowhere elsewhere. */
 export type RenderedLinksSink = (surface: string, hrefs: readonly string[], asks: readonly string[]) => void;
@@ -95,12 +96,47 @@ export function reportRenderedLinks(surface: string, hrefs: readonly string[], a
 
 /** The address a renderer reports for `raw`: its `URL.href` when it is absolute http(s), else `null`. */
 export function linkHref(raw: string): string | null {
-  try {
-    const url = new URL(raw);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
-  } catch {
-    return null;
-  }
+  return externalTargetOf(raw);
+}
+
+/** Report the pressed anchor or app button with a rendered destination before document capture requests a window. A link
+ * in a sandboxed document cannot bubble here and is reported by its renderer. */
+export function watchDocumentLinks(doc: Document): () => void {
+  const win = doc.defaultView;
+  let pressed: Element | null = null;
+  const surface = "document-links";
+  const forget = () => {
+    if (!pressed) return;
+    pressed = null;
+    reportRenderedLinks(surface, []);
+  };
+  const destination = (node: Element) =>
+    node.getAttribute(node.localName === "button" ? "data-link-href" : "href");
+  const changes = new MutationObserver(() => {
+    if (pressed && (!pressed.isConnected || destination(pressed) !== current)) {
+      changes.disconnect();
+      forget();
+    }
+  });
+  let current: string | null = null;
+  const report = (event: Event) => {
+    const anchor = (event.target as Element | null)?.closest?.("a[href], area[href], button[data-link-href]");
+    if (!anchor) return;
+    const raw = destination(anchor);
+    const href = raw && linkHref(raw);
+    if (!href) return;
+    pressed = anchor;
+    current = raw;
+    changes.observe(doc, { subtree: true, childList: true, attributes: true, attributeFilter: ["href", "data-link-href"] });
+    reportRenderedLinks(surface, [href]);
+    flushRenderedLinks();
+  };
+  win?.addEventListener("click", report, true);
+  return () => {
+    win?.removeEventListener("click", report, true);
+    changes.disconnect();
+    forget();
+  };
 }
 
 let mounts = 0;

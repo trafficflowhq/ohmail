@@ -25,6 +25,33 @@ describe("the people line's keys", () => {
     expect(onCommit).not.toHaveBeenCalled();
   });
 
+  it("leaves Enter to the input method until composition finishes", () => {
+    const onCommit = vi.fn();
+    typedIn(onCommit);
+    const to = screen.getByRole("textbox", { name: "To" });
+    expect(fireEvent.keyDown(to, { key: "Enter", isComposing: true })).toBe(true);
+    fireEvent.compositionStart(to);
+    expect(fireEvent.keyDown(to, { key: "Enter", keyCode: 229, isComposing: false })).toBe(true);
+    expect(onCommit).not.toHaveBeenCalled();
+    fireEvent.compositionEnd(to);
+    fireEvent.keyDown(to, { key: "Enter" });
+    expect(onCommit).toHaveBeenCalledOnce();
+  });
+
+  it("leaves recipients unchanged when Backspace reaches a locked line", () => {
+    const onRemove = vi.fn();
+    const person = { id: "ben", name: "Ben", remove: "Remove Ben" };
+    render(
+      <Recipients
+        locked
+        lines={[{ id: "to", label: "To", people: [person], typed: "" }]}
+        onRemove={onRemove}
+      />,
+    );
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "To" }), { key: "Backspace" });
+    expect(onRemove).not.toHaveBeenCalled();
+  });
+
   it("plain Enter and Tab still make the typed words a person", () => {
     const onCommit = vi.fn();
     typedIn(onCommit);

@@ -8,7 +8,7 @@ import { barVerb, letterShown, lettersShown, menuItem, reportSays } from "./ohbo
 /**
  * A MOVE ON OUR OWN LETTER WRITES NO RULE ABOUT OUR OWN ADDRESS, through the shipped
  * shell. The Move strip's press retargeted the rule standing for our own address (one made before
- * the create door refused them) and said "Future mail from them files there too"; on a conversation
+ * the create door refused them) and said "Future mail goes to News too"; on a conversation
  * whose newest letter was ours it took our Sent copy out of Sent and left the reply where it was.
  * Now a conversation's press moves its received letters under their sender's rule and leaves our
  * Sent copies in Sent; a sent letter moved on its own moves with no rule and the plain sentence.
@@ -283,6 +283,6 @@ describe("Move on our own letter", () => {
       `POST /api/messages/fr/move {"folder":"ohmail/News","pressRule":true}`,
       `PATCH /api/rules/rule_friend {"destination":"ohmail/News","applyRetro":false}`,
     ]);
-    expect(said).toContain("Future mail from them files there too");
+    expect(said).toContain("Future mail goes to News too");
   });
 });

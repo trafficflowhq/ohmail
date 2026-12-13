@@ -4,17 +4,61 @@
  * refuses it before anything is sent. Nothing a person typed becomes an address, a header or an id
  * here: the writer is handed typed drafts and what a reading stored.
  */
-import { eventTimeOf, formatRRule, parseRRule, storedTimeOf, type DeleteMember, type EventTime, type RRule, type StoredTime, type ZoneSource } from "@ohmail/cal-core";
 import {
-  clockOf, continuedSeries, endedRule, movedRule, offItsClock, sameTime, repeatDeleteScopes, seriesProven, untilSkipped, type EventChange, type EventDraft, type ProofPlace,
-  type ProvenRepeats, type ProviderRefusal, type WriteRefusal, type WriteReply, type WriteTarget,
+  eventTimeOf,
+  formatRRule,
+  parseRRule,
+  storedTimeOf,
+  type DeleteMember,
+  type EventTime,
+  type RRule,
+  type StoredTime,
+  type ZoneSource,
+} from "@ohmail/cal-core";
+import {
+  clockOf,
+  continuedSeries,
+  endedRule,
+  movedRule,
+  offItsClock,
+  sameTime,
+  repeatDeleteScopes,
+  seriesProven,
+  untilSkipped,
+  type EventChange,
+  type EventDraft,
+  type ProofPlace,
+  type ProvenRepeats,
+  type ProviderRefusal,
+  type WriteRefusal,
+  type WriteReply,
+  type WriteTarget,
 } from "@ohmail/cal-providers";
 import {
-  CONTINUED_FIELDS, isAttendeeCopy, sharedCalDavCalendar, sharedCopyNeedsProtection, verifiedOrganizer, writeActRefusal, writeRowOf, type CalendarWriteContinuation, type CalendarWritePayload, type CalendarWriteRowFacts,
+  CONTINUED_FIELDS,
+  isAttendeeCopy,
+  sharedCalDavCalendar,
+  sharedCopyNeedsProtection,
+  verifiedOrganizer,
+  writeActRefusal,
+  writeRowOf,
+  type CalendarWriteContinuation,
+  type CalendarWritePayload,
+  type CalendarWriteRowFacts,
   type ContinuedField,
 } from "@trafficflow/db/calendar";
-import { personalSeriesOf, confirmedDeleteAudience, sharedSeriesOf, wholeSingleEvent } from "@ohmail/cal-providers/series";
-import { draftRepeatSupported, invitedRepeatSupported, seriesEditShape } from "@ohmail/cal-providers/repeat-shapes";
+import {
+  implicitSeriesEnd,
+  personalSeriesOf,
+  confirmedDeleteAudience,
+  sharedSeriesOf,
+  wholeSingleEvent,
+} from "@ohmail/cal-providers/series";
+import {
+  draftRepeatSupported,
+  invitedRepeatSupported,
+  seriesEditShape,
+} from "@ohmail/cal-providers/repeat-shapes";
 import { timeOfKey } from "./map.js";
 
 type Act = CalendarWritePayload["act"];
@@ -43,6 +87,7 @@ export interface StoredEvent extends CalendarWriteRowFacts {
   readonly status?: string;
   readonly thisAndFuture?: boolean;
   /** The first day's end as the row keeps it. */
+  readonly duration?: string | null;
   readonly endKind: string | null;
   readonly endLocal: string | null;
   readonly endZone: string | null;
@@ -56,11 +101,20 @@ export interface StoredEvent extends CalendarWriteRowFacts {
 
 /** The start as the row keeps it: a series' first day. */
 const startOf = (e: StoredEvent): EventTime | null =>
-  eventTimeOf((e.startZone === null ? { kind: e.startKind, value: e.startLocal } : { kind: e.startKind, value: e.startLocal, zone: e.startZone }) as StoredTime);
+  eventTimeOf(
+    (e.startZone === null
+      ? { kind: e.startKind, value: e.startLocal }
+      : { kind: e.startKind, value: e.startLocal, zone: e.startZone }) as StoredTime,
+  );
 /** The first day's end as the row keeps it. */
-const endOf = (e: StoredEvent): EventTime | null =>
-  e.endKind === null || e.endLocal === null ? null
-    : eventTimeOf((e.endZone === null ? { kind: e.endKind, value: e.endLocal } : { kind: e.endKind, value: e.endLocal, zone: e.endZone }) as StoredTime);
+const endOf = (e: StoredEvent, zones: ZoneSource): EventTime | null =>
+  e.endKind === null || e.endLocal === null
+    ? implicitSeriesEnd(startOf(e), e.duration, zones)
+    : eventTimeOf(
+        (e.endZone === null
+          ? { kind: e.endKind, value: e.endLocal }
+          : { kind: e.endKind, value: e.endLocal, zone: e.endZone }) as StoredTime,
+      );
 
 export type WriteCall =
   | { readonly kind: "create"; readonly draft: EventDraft }
@@ -71,13 +125,21 @@ export type WriteCall =
   | { readonly kind: "end"; readonly target: WriteTarget; readonly deleteFollowing?: true }
   /** The days of the series `from` names from its day `from.occurrence` on, made from that series' own component. */
   | {
-      readonly kind: "continue"; readonly from: WriteTarget; readonly start: EventTime; readonly end: EventTime; readonly rule: RRule;
-      readonly change: EventChange; readonly event: EventDraft; readonly requireExisting?: true;
+      readonly kind: "continue";
+      readonly from: WriteTarget;
+      readonly start: EventTime;
+      readonly end: EventTime;
+      readonly rule: RRule;
+      readonly change: EventChange;
+      readonly event: EventDraft;
+      readonly requireExisting?: true;
     }
   | { readonly kind: "refuse"; readonly reason: WriteWord };
 
 const timeOf = (t: Time): EventTime | null =>
-  eventTimeOf(t.zone === undefined ? { kind: t.kind, value: t.value } : { kind: t.kind, value: t.value, zone: t.zone });
+  eventTimeOf(
+    t.zone === undefined ? { kind: t.kind, value: t.value } : { kind: t.kind, value: t.value, zone: t.zone },
+  );
 
 /** An event's fields as a writer's draft, or `null` for fields this version cannot turn into one. */
 export function draftOf(f: Fields, organizer: string | null): EventDraft | null {
@@ -86,9 +148,22 @@ export function draftOf(f: Fields, organizer: string | null): EventDraft | null 
   const rule = f.repeat === null ? null : parseRRule(f.repeat);
   if (start === null || end === null || (f.repeat !== null && rule === null)) return null;
   return {
-    start, end, summary: f.title, description: f.notes, location: f.place, url: f.callLink, busy: f.busy, private: f.private,
-    rule, organizer: f.invitees.length > 0 ? organizer : null,
-    attendees: f.invitees.map((p) => ({ email: p.address, name: p.name, optional: p.role === "optional", ...(p.resource === true && { resource: true as const }) })),
+    start,
+    end,
+    summary: f.title,
+    description: f.notes,
+    location: f.place,
+    url: f.callLink,
+    busy: f.busy,
+    private: f.private,
+    rule,
+    organizer: f.invitees.length > 0 ? organizer : null,
+    attendees: f.invitees.map((p) => ({
+      email: p.address,
+      name: p.name,
+      optional: p.role === "optional",
+      ...(p.resource === true && { resource: true as const }),
+    })),
     alarms: [...f.alarms],
   };
 }
@@ -131,7 +206,12 @@ export function changeOf(c: Partial<Fields>, organizer: string | null): EventCha
     out.rule = rule;
   }
   if (c.invitees !== undefined) {
-    out.attendees = c.invitees.map((p) => ({ email: p.address, name: p.name, optional: p.role === "optional", ...(p.resource === true && { resource: true as const }) }));
+    out.attendees = c.invitees.map((p) => ({
+      email: p.address,
+      name: p.name,
+      optional: p.role === "optional",
+      ...(p.resource === true && { resource: true as const }),
+    }));
     out.organizer = c.invitees.length > 0 ? organizer : null;
   }
   if (c.alarms !== undefined) out.alarms = [...c.alarms];
@@ -165,15 +245,26 @@ const sameStored = (a: Time, t: EventTime): boolean => {
  * as no part at all. A row of another shape is no door's, and nothing of it is sent.
  */
 export function pressShaped(o: {
-  readonly act: Act; readonly part: CalendarWritePayload["part"]; readonly key: string; readonly firstKey: string | null; readonly second: boolean;
+  readonly act: Act;
+  readonly part: CalendarWritePayload["part"];
+  readonly key: string;
+  readonly firstKey: string | null;
+  readonly second: boolean;
   readonly firstEnded: string | null;
 }): boolean {
   const { act, part } = o;
   const following = "scope" in act && act.scope.kind === "following";
-  if (following && act.kind === "calendar_event_update") return part !== null && part.n === 1 && part.of === o.key && o.second;
+  if (following && act.kind === "calendar_event_update")
+    return part !== null && part.n === 1 && part.of === o.key && o.second;
   if (following || part === null) return part === null;
-  return part.n === 2 && act.kind === "calendar_event_create" && part.from !== undefined && o.key === `${part.of}:2` && o.firstKey === part.of
-    && o.firstEnded === part.from.at;
+  return (
+    part.n === 2 &&
+    act.kind === "calendar_event_create" &&
+    part.from !== undefined &&
+    o.key === `${part.of}:2` &&
+    o.firstKey === part.of &&
+    o.firstEnded === part.from.at
+  );
 }
 
 /**
@@ -182,14 +273,23 @@ export function pressShaped(o: {
  * every first part, whatever copy the store holds; a second part that is not is never sent, and
  * neither is its first.
  */
-export function secondPartIsThePress(first: Extract<Act, { kind: "calendar_event_update" }>, second: CalendarWritePayload): boolean {
+export function secondPartIsThePress(
+  first: Extract<Act, { kind: "calendar_event_update" }>,
+  second: CalendarWritePayload,
+): boolean {
   const made = second.act;
   const from = second.part?.from;
-  if (made.kind !== "calendar_event_create" || first.scope.kind !== "following" || from === undefined) return false;
+  if (made.kind !== "calendar_event_create" || first.scope.kind !== "following" || from === undefined)
+    return false;
   const named = CONTINUED_FIELDS.filter((f) => first.change[f] !== undefined);
-  if (from.personalSeries !== first.personalSeries || (first.audience !== undefined && !from.confirmed) ||
-    from.at !== first.scope.at || from.eventId !== first.eventId ||
-    [...from.named].sort().join() !== [...named].sort().join()) return false;
+  if (
+    from.personalSeries !== first.personalSeries ||
+    (first.audience !== undefined && !from.confirmed) ||
+    from.at !== first.scope.at ||
+    from.eventId !== first.eventId ||
+    [...from.named].sort().join() !== [...named].sort().join()
+  )
+    return false;
   return !named.some((f) => JSON.stringify(made.event[f]) !== JSON.stringify(first.change[f]));
 }
 
@@ -200,12 +300,20 @@ export function secondPartIsThePress(first: Extract<Act, { kind: "calendar_event
  * that is not is never sent, and neither is its first.
  */
 export function secondPartHolds(
-  event: StoredEvent, first: Extract<Act, { kind: "calendar_event_update" }>, second: CalendarWritePayload, zones: ZoneSource,
+  event: StoredEvent,
+  first: Extract<Act, { kind: "calendar_event_update" }>,
+  second: CalendarWritePayload,
+  zones: ZoneSource,
 ): boolean {
   const made = second.act;
-  if (made.kind !== "calendar_event_create" || first.scope.kind !== "following" || !secondPartIsThePress(first, second)) return false;
+  if (
+    made.kind !== "calendar_event_create" ||
+    first.scope.kind !== "following" ||
+    !secondPartIsThePress(first, second)
+  )
+    return false;
   const start = startOf(event);
-  const end = endOf(event);
+  const end = endOf(event, zones);
   const rule = event.repeatRule === null ? null : parseRRule(event.repeatRule);
   const at = /^\d{1,16}$/.test(first.scope.at) ? Number(first.scope.at) : Number.NaN;
   if (start === null || end === null || rule === null || !Number.isSafeInteger(at)) return false;
@@ -216,8 +324,12 @@ export function secondPartHolds(
     ...(c.repeat === undefined || c.repeat === null ? {} : { rule: parseRRule(c.repeat) ?? undefined }),
   };
   const next = continuedSeries({ first: start, firstEnd: end, rule }, at, times, zones);
-  return next !== null && sameStored(made.event.start, next.start) && sameStored(made.event.end, next.end)
-    && made.event.repeat === formatRRule(next.rule);
+  return (
+    next !== null &&
+    sameStored(made.event.start, next.start) &&
+    sameStored(made.event.end, next.end) &&
+    made.event.repeat === formatRRule(next.rule)
+  );
 }
 
 /**
@@ -260,48 +372,95 @@ export function writeCallOf(o: {
 }): WriteCall {
   const { act } = o;
   const caldav = o.place?.startsWith("caldav:") === true;
+  const cloud = o.place === "google" || o.place === "microsoft";
   if (act.kind === "calendar_event_delete" && act.localOnly) return { kind: "refuse", reason: "read_only" };
-  const seriesEdit = act.kind === "calendar_event_update" && (act.audience !== undefined || o.confirmedFollowing) &&
-    o.event !== null && writeRowOf(o.event) === "series";
+  const seriesRow = o.event !== null && writeRowOf(o.event, act) === "series";
+  const seriesEdit =
+    seriesRow && act.kind === "calendar_event_update" && (act.audience !== undefined || o.confirmedFollowing);
+  const reviewedDelete = act.kind === "calendar_event_delete" && act.audience !== undefined;
+  const masterPatch =
+    seriesEdit &&
+    act.scope.kind === "record" &&
+    act.change.start === undefined &&
+    act.change.end === undefined;
   const editing = seriesEdit || o.continuation?.from.confirmed === true;
   const unproven = (rule: EventDraft["rule"] | undefined, start: EventTime | null): boolean =>
-    rule !== undefined && rule !== null && (start === null || !(editing
-      ? seriesEditShape(o.place, rule, start, o.zones, o.now)
-      : seriesProven(o.place, rule, start, o.zones, o.now, o.proven)));
+    rule !== undefined &&
+    rule !== null &&
+    (start === null ||
+      !(editing
+        ? seriesEditShape(o.place, rule, start, o.zones, o.now)
+        : seriesProven(o.place, rule, start, o.zones, o.now, o.proven)));
   const ambiguousEnd = (rule: EventDraft["rule"] | undefined, start: EventTime | null): boolean =>
     rule != null && start !== null && untilSkipped({ first: start, firstEnd: start, rule }, o.zones);
   if (act.kind === "calendar_event_create") {
     const draft = draftOf(act.event, o.organizer);
     if (draft === null) return { kind: "refuse", reason: "content_refused" };
     // An accepted invitation's series is held to the shapes the editor writes, like a rule a person selected.
-    const unsupported = (act.repeatSelected || act.invitationMessageId !== undefined) && draft.rule !== null && o.continuation === undefined
-      ? !(act.repeatSelected ? draftRepeatSupported : invitedRepeatSupported)(o.place, draft.rule, draft.start, o.zones, o.now)
-      : unproven(draft.rule, draft.start);
+    const unsupported =
+      (act.repeatSelected || act.invitationMessageId !== undefined) &&
+      draft.rule !== null &&
+      o.continuation === undefined
+        ? !(act.repeatSelected ? draftRepeatSupported : invitedRepeatSupported)(
+            o.place,
+            draft.rule,
+            draft.start,
+            o.zones,
+            o.now,
+          )
+        : unproven(draft.rule, draft.start);
     const newRepeat = o.continuation === undefined || act.repeatSelected || o.continuation.newRepeat;
     if (unsupported || (newRepeat && ambiguousEnd(draft.rule, draft.start)))
       return { kind: "refuse", reason: "repeat_unsupported" };
     if (o.continuation === undefined) {
-      if (caldav && draft.attendees.length > 0 && draft.organizer === null) return { kind: "refuse", reason: "invitees_unsupported" };
+      if (caldav && draft.attendees.length > 0 && draft.organizer === null)
+        return { kind: "refuse", reason: "invitees_unsupported" };
       return { kind: "create", draft };
     }
     const { from, source } = o.continuation;
     if (source === null) return { kind: "refuse", reason: "event_gone" };
     if (caldav && source.partial) return { kind: "refuse", reason: "read_only" };
-    if (from.personalSeries && (!o.place?.startsWith("caldav:") || !personalSeriesOf(source.original))) return { kind: "refuse", reason: "version_stale" };
+    if (from.personalSeries && (!o.place?.startsWith("caldav:") || !personalSeriesOf(source.original)))
+      return { kind: "refuse", reason: "version_stale" };
     // A new series goes out under the series' own organizer. An attendee copy cannot be carried on.
-    if (isAttendeeCopy(source, o.owners, o.access, caldav ? "caldav" : undefined) ||
+    if (
+      isAttendeeCopy(source, o.owners, o.access, caldav ? "caldav" : undefined) ||
       (sharedCopyNeedsProtection(source, o.owners, o.access) &&
-        !(caldav && from.confirmed && sharedSeriesOf(source.original, o.zones)))) return { kind: "refuse", reason: "read_only" };
+        !(
+          from.confirmed &&
+          (caldav
+            ? sharedSeriesOf(source.original, o.zones)
+            : cloud && !source.partial && (source.calendarOrganizer || draft.attendees.length === 0))
+        ))
+    )
+      return { kind: "refuse", reason: "read_only" };
     const cut = timeOfKey(from.at);
     if (draft.rule === null || cut === null) return { kind: "refuse", reason: "content_refused" };
-    if (source.versionTag === null || source.versionTag === "") return { kind: "refuse", reason: "version_unknown" };
+    if (source.versionTag === null || source.versionTag === "")
+      return { kind: "refuse", reason: "version_unknown" };
     const organizer = source.organizer?.trim().toLowerCase() ?? null;
     const attendees = draft.attendees.filter((person) => person.email.trim().toLowerCase() !== organizer);
-    const audience = { organizer, guests: attendees.map((person) => person.email.trim().toLowerCase()).sort() };
+    const audience = {
+      organizer,
+      guests: attendees.map((person) => person.email.trim().toLowerCase()).sort(),
+    };
     return {
-      kind: "continue", from: { id: source.providerId, version: source.versionTag, text: source.original, occurrence: cut,
-        ...(from.confirmed ? { recurringSeries: true, audience } : from.personalSeries ? { personalSeries: true } : {}) },
-      start: draft.start, end: draft.end, rule: draft.rule, change: namedChange(draft, from.named),
+      kind: "continue",
+      from: {
+        id: source.providerId,
+        version: source.versionTag,
+        text: source.original,
+        occurrence: cut,
+        ...(from.confirmed
+          ? { recurringSeries: true, audience }
+          : from.personalSeries
+            ? { personalSeries: true }
+            : {}),
+      },
+      start: draft.start,
+      end: draft.end,
+      rule: draft.rule,
+      change: namedChange(draft, from.named),
       event: { ...draft, organizer, attendees },
       ...(from.confirmed && { requireExisting: true }),
     };
@@ -309,62 +468,141 @@ export function writeCallOf(o: {
   if (o.event === null) return { kind: "refuse", reason: "event_gone" };
   if (o.event.partial && (caldav || (act.kind === "calendar_event_update" && o.access === "writer")))
     return { kind: "refuse", reason: "read_only" };
-  if (seriesEdit && o.firstAttempt && o.event.updatedAt && o.event.updatedAt.getTime() !== Date.parse(act.base))
+  if (
+    seriesEdit &&
+    o.firstAttempt &&
+    o.event.updatedAt &&
+    o.event.updatedAt.getTime() !== Date.parse(act.base)
+  )
     return { kind: "refuse", reason: "version_stale" };
   const personal = act.kind === "calendar_event_update" && act.personalSeries;
-  if (personal && (!o.place?.startsWith("caldav:") || o.event.myAnswer !== null || !personalSeriesOf(o.event.original))) return { kind: "refuse", reason: "version_stale" };
+  if (
+    personal &&
+    (!o.place?.startsWith("caldav:") || o.event.myAnswer !== null || !personalSeriesOf(o.event.original))
+  )
+    return { kind: "refuse", reason: "version_stale" };
   // What the door refuses on this row as it stands is not sent either: a row recorded before a check of the door's. An attendee copy takes
   // only the account's answer.
-  const unscheduled = seriesEdit && caldav && o.access === "writer" && sharedSeriesOf(o.event.original, o.zones);
-  const why = writeActRefusal(o.event, act, o.event.changedDays, o.owners, o.access, o.exception !== undefined, unscheduled,
-    caldav ? "caldav" : undefined);
+  const sharedSeries =
+    seriesEdit &&
+    o.access === "writer" &&
+    (caldav
+      ? sharedSeriesOf(o.event.original, o.zones)
+      : cloud && (o.event.calendarOrganizer || act.audience?.guests.length === 0));
+  const why = writeActRefusal(
+    o.event,
+    act,
+    o.event.changedDays,
+    o.owners,
+    o.access,
+    o.exception !== undefined,
+    sharedSeries,
+    caldav ? "caldav" : undefined,
+  );
   if (why !== null) return { kind: "refuse", reason: why.word };
   // A series is written only where its own repeat, from its own start, is a shape the provider was proven to keep.
   const stored = writeRowOf(o.event) === "series" ? parseRRule(o.event.repeatRule!) : null;
   const first = startOf(o.event);
   let updateAudience = act.kind === "calendar_event_update" ? act.audience : undefined;
-  if (stored !== null && act.kind === "calendar_event_update" && !updateAudience && (!personal || o.confirmedFollowing)) {
+  if (
+    stored !== null &&
+    act.kind === "calendar_event_update" &&
+    !updateAudience &&
+    (!personal || o.confirmedFollowing)
+  ) {
     const organizer = o.event.organizer?.trim().toLowerCase() ?? null;
     const guests = o.event.deleteGuests;
-    if (!guests || guests.some((person) => person.address.trim().toLowerCase() !== organizer) ||
-      (o.place?.startsWith("caldav:") && o.event.original !== null &&
-        !confirmedDeleteAudience(o.place, o.event, true, act.scope, undefined, o.zones)))
+    if (
+      !guests ||
+      guests.some((person) => person.address.trim().toLowerCase() !== organizer) ||
+      (o.place?.startsWith("caldav:") &&
+        o.event.original !== null &&
+        !confirmedDeleteAudience(o.place, o.event, true, act.scope, undefined, o.zones))
+    )
       return { kind: "refuse", reason: "version_stale" };
-    if (o.place === "google" || o.place === "microsoft" || o.confirmedFollowing) updateAudience = { organizer, guests: [] };
+    if (o.place === "google" || o.place === "microsoft" || o.confirmedFollowing)
+      updateAudience = { organizer, guests: [] };
   }
-  if (writeRowOf(o.event) === "series") {
-    const cloud = o.place === "google" || o.place === "microsoft";
-    const checkingStoredSeries = (cloud && act.kind === "calendar_event_answer") ||
-      (act.kind === "calendar_event_move" && act.audience !== undefined && (cloud || (caldav && !act.copyThenRemove)));
-    const reviewedDelete = act.kind === "calendar_event_delete" && act.audience !== undefined;
-    if (stored === null || first === null || (!reviewedDelete && (checkingStoredSeries
-      ? !seriesEditShape(o.place, stored, first, o.zones, o.now)
-      : unproven(stored, first)))) return { kind: "refuse", reason: "repeat_unsupported" };
-    if (act.kind === "calendar_event_delete" &&
-      !repeatDeleteScopes(o.place, stored, first, o.zones, o.now, o.proven).includes(act.scope.kind))
+  if (seriesRow) {
+    const checkingStoredSeries =
+      (cloud && act.kind === "calendar_event_answer") ||
+      (act.kind === "calendar_event_move" &&
+        act.audience !== undefined &&
+        (cloud || (caldav && !act.copyThenRemove)));
+    if (
+      (stored === null && !masterPatch && !(reviewedDelete && act.scope.kind === "record")) ||
+      first === null ||
+      (stored &&
+        !reviewedDelete &&
+        !masterPatch &&
+        (checkingStoredSeries
+          ? !seriesEditShape(o.place, stored, first, o.zones, o.now)
+          : unproven(stored, first)))
+    )
+      return { kind: "refuse", reason: "repeat_unsupported" };
+    if (
+      act.kind === "calendar_event_delete" &&
+      !repeatDeleteScopes(o.place, stored, first, o.zones, o.now, o.proven, reviewedDelete).includes(
+        act.scope.kind,
+      )
+    )
       return { kind: "refuse", reason: "repeat_unsupported" };
   }
   // A day of the series whose clock time is not the series' own (the night its zone's clocks go forward over that time) is named by
   // no write, one day or the days from it on, whatever today is: where it is written would be a guess. The door refuses the same.
-  const firstDayEnd = endOf(o.event);
-  const series = stored === null || first === null || firstDayEnd === null ? null : { first, firstEnd: firstDayEnd, rule: stored };
-  if ("scope" in act && act.scope.kind !== "record" && series !== null && offItsClock(series, act.scope.at, o.zones)) {
+  const firstDayEnd = endOf(o.event, o.zones);
+  const series =
+    stored === null || first === null || firstDayEnd === null
+      ? null
+      : { first, firstEnd: firstDayEnd, rule: stored };
+  if (
+    "scope" in act &&
+    act.scope.kind !== "record" &&
+    series !== null &&
+    offItsClock(series, act.scope.at, o.zones)
+  ) {
     return { kind: "refuse", reason: "repeat_unsupported" };
   }
   // One day of the series, or the day the series ends before, is named by the time it was first at, as its key says it.
   const day = "scope" in act && act.scope.kind !== "record" ? timeOfKey(act.scope.at) : null;
-  if ("scope" in act && act.scope.kind !== "record" && day === null) return { kind: "refuse", reason: "content_refused" };
+  if ("scope" in act && act.scope.kind !== "record" && day === null)
+    return { kind: "refuse", reason: "content_refused" };
   const whole = targetOf(o.event, o.base);
   if (whole === null) return { kind: "refuse", reason: "version_unknown" };
-  const deleteAudience = act.kind === "calendar_event_delete" && o.base === o.event.versionTag
-    ? (o.seriesCancellation && act.scope.kind === "record" && stored && (o.place === "google" || o.place === "microsoft") ? (act.audience ?? null) : confirmedDeleteAudience(o.place, { ...o.event, unchangedSeries: o.event.changedDays === 0 }, stored !== null, act.scope, act.audience, o.zones))
-    : null;
+  const deleteAudience =
+    act.kind === "calendar_event_delete" && o.base === o.event.versionTag
+      ? o.seriesCancellation &&
+        act.scope.kind === "record" &&
+        seriesRow &&
+        (o.place === "google" || o.place === "microsoft")
+        ? (act.audience ?? null)
+        : confirmedDeleteAudience(
+            o.place,
+            { ...o.event, unchangedSeries: o.event.changedDays === 0 },
+            seriesRow,
+            act.scope,
+            act.audience,
+            o.zones,
+          )
+      : null;
   // A single event on a shared CalDAV calendar the account writes is removed on the calendar's access.
-  const sharedRemoval = act.kind === "calendar_event_delete" && act.audience === undefined && o.base === o.event.versionTag &&
-    sharedCalDavCalendar(o.access, caldav ? "caldav" : undefined) && wholeSingleEvent(o.event.original);
-  const checkCancellation = act.kind === "calendar_event_delete" && o.cancellationAttempted === true
-    && o.place?.startsWith("caldav:") === true && o.base !== o.event.versionTag;
-  if (act.kind === "calendar_event_delete" && deleteAudience === null && !checkCancellation && !sharedRemoval) {
+  const sharedRemoval =
+    act.kind === "calendar_event_delete" &&
+    act.audience === undefined &&
+    o.base === o.event.versionTag &&
+    sharedCalDavCalendar(o.access, caldav ? "caldav" : undefined) &&
+    wholeSingleEvent(o.event.original);
+  const checkCancellation =
+    act.kind === "calendar_event_delete" &&
+    o.cancellationAttempted === true &&
+    o.place?.startsWith("caldav:") === true &&
+    o.base !== o.event.versionTag;
+  if (
+    act.kind === "calendar_event_delete" &&
+    deleteAudience === null &&
+    !checkCancellation &&
+    !sharedRemoval
+  ) {
     return { kind: "refuse", reason: "version_stale" };
   }
   const target: WriteTarget = {
@@ -380,7 +618,7 @@ export function writeCallOf(o: {
         recurringSeries: true,
         text: o.event.versionTag === o.base ? whole.text : null,
       }),
-    ...(stored !== null &&
+    ...(seriesRow &&
       updateAudience && {
         recurringSeries: true,
         audience: updateAudience,
@@ -401,7 +639,7 @@ export function writeCallOf(o: {
     const endedUnproven =
       ended !== null &&
       first !== null &&
-      (o.place === "google" || o.place === "microsoft"
+      (cloud || reviewedDelete
         ? !seriesEditShape(o.place, ended, first, o.zones, o.now)
         : unproven(ended, first));
     if (ended === null || first === null || endedUnproven)
@@ -409,8 +647,17 @@ export function writeCallOf(o: {
     // The days from that day on at a new time: their end moves with the time, which an end in the stretch the zone skips cannot
     // (`untilSkipped`, the door's own reckoning through `continuedSeries`): nothing of the press is sent.
     const cut = first === null ? null : clockOf(first, at, o.zones);
-    const moved = act.kind === "calendar_event_update" && act.change.start !== undefined ? timeOf(act.change.start) : null;
-    if (series !== null && cut !== null && moved !== null && !sameTime(cut, moved) && untilSkipped(series, o.zones)) {
+    const moved =
+      act.kind === "calendar_event_update" && act.change.start !== undefined
+        ? timeOf(act.change.start)
+        : null;
+    if (
+      series !== null &&
+      cut !== null &&
+      moved !== null &&
+      !sameTime(cut, moved) &&
+      untilSkipped(series, o.zones)
+    ) {
       return { kind: "refuse", reason: "repeat_unsupported" };
     }
     return {
@@ -422,10 +669,11 @@ export function writeCallOf(o: {
   switch (act.kind) {
     case "calendar_event_update": {
       const event = o.event;
-      const sharedCopy = !unscheduled && sharedCopyNeedsProtection(event, o.owners, o.access);
+      const sharedCopy = !sharedSeries && sharedCopyNeedsProtection(event, o.owners, o.access);
       const existingAddress = event.organizer?.trim().toLowerCase();
-      const noGuests = event.deleteGuests?.every(({ address }) => address.trim().toLowerCase() === existingAddress);
-      const cloud = o.place === "google" || o.place === "microsoft";
+      const noGuests = event.deleteGuests?.every(
+        ({ address }) => address.trim().toLowerCase() === existingAddress,
+      );
       if (cloud && o.access === "writer" && !noGuests && !event.calendarOrganizer)
         return { kind: "refuse", reason: "read_only" };
       const audience = sharedCopy ? (cloud && !noGuests ? act.audience : undefined) : act.audience;
@@ -437,25 +685,39 @@ export function writeCallOf(o: {
           (!dav && !noGuests && !audience?.guests.length)
         )
           return { kind: "refuse", reason: "read_only" };
-        if (event.original !== null && event.versionTag !== o.base) return { kind: "refuse", reason: "version_stale" };
+        if (event.original !== null && event.versionTag !== o.base)
+          return { kind: "refuse", reason: "version_stale" };
       }
-      if (caldav && act.change.invitees?.length && o.organizer === null) return { kind: "refuse", reason: "invitees_unsupported" };
-      const organizer = !caldav && existingAddress && o.owners.has(existingAddress) ? existingAddress : o.organizer;
+      if (caldav && act.change.invitees?.length && o.organizer === null)
+        return { kind: "refuse", reason: "invitees_unsupported" };
+      const organizer =
+        !caldav && existingAddress && o.owners.has(existingAddress) ? existingAddress : o.organizer;
       let change = changeOf(act.change, organizer);
       if (change === null) return { kind: "refuse", reason: "content_refused" };
       // A whole series' new start, with no repeat named, moves the series' end (UNTIL) with it, from the series as it stands
       // now (behind a write of it that went first, too): its last day stays its last. Where it cannot be moved, nothing leaves.
-      if (target.occurrence === null && stored !== null && first !== null && change.start !== undefined && change.rule === undefined) {
-        const firstEnd = endOf(o.event);
-        const moved = firstEnd === null ? null : movedRule(stored, first, firstEnd, first, change.start, o.zones);
+      if (
+        target.occurrence === null &&
+        stored !== null &&
+        first !== null &&
+        change.start !== undefined &&
+        change.rule === undefined
+      ) {
+        const firstEnd = endOf(o.event, o.zones);
+        const moved =
+          firstEnd === null ? null : movedRule(stored, first, firstEnd, first, change.start, o.zones);
         if (moved === null) return { kind: "refuse", reason: "repeat_unsupported" };
         if (moved !== stored) change = { ...change, rule: moved };
       }
       // The series as it would stand after a change of the record: its repeat (the new one, or its own) from its start (the new
       // one, or its own). One day's change moves that day alone; the series stands as it was, and was asked above.
       const newStart = change.start ?? first;
-      if (target.occurrence === null &&
-        (unproven(change.rule === undefined ? stored : change.rule, newStart) || ambiguousEnd(change.rule, newStart))) {
+      if (
+        target.occurrence === null &&
+        (!masterPatch || change.rule !== undefined) &&
+        (unproven(change.rule === undefined ? stored : change.rule, newStart) ||
+          ambiguousEnd(change.rule, newStart))
+      ) {
         return { kind: "refuse", reason: "repeat_unsupported" };
       }
       return {
@@ -466,22 +728,48 @@ export function writeCallOf(o: {
     }
     case "calendar_event_delete":
       // Cloud writers compare the live audience under this same provider version before deleting.
-      return { kind: "remove", target: deleteAudience && (o.place === "google" || o.place === "microsoft")
-        ? { ...target, audience: deleteAudience, ...(stored && { recurringSeries: true }), ...(o.seriesCancellation && { seriesCancellation: o.seriesCancellation }) }
-        : target };
+      return {
+        kind: "remove",
+        target:
+          deleteAudience && (o.place === "google" || o.place === "microsoft")
+            ? {
+                ...target,
+                audience: deleteAudience,
+                ...(seriesRow && { recurringSeries: true }),
+                ...(o.seriesCancellation && { seriesCancellation: o.seriesCancellation }),
+              }
+            : target,
+      };
     case "calendar_event_answer":
-      if (o.event.ownInvitee === null || o.event.status === "cancelled") return { kind: "refuse", reason: "content_refused" };
-      return { kind: "answer", target: day === null ? target : { ...target, recurringSeries: true }, as: o.event.ownInvitee, reply: REPLY[act.answer] };
+      if (o.event.ownInvitee === null || o.event.status === "cancelled")
+        return { kind: "refuse", reason: "content_refused" };
+      return {
+        kind: "answer",
+        target: day === null ? target : { ...target, recurringSeries: true },
+        as: o.event.ownInvitee,
+        reply: REPLY[act.answer],
+      };
     case "calendar_event_move": {
       if (o.place === "google" && !verifiedOrganizer(o.event.organizer, o.owners))
         return { kind: "refuse", reason: "read_only" };
       if (o.to === null) return { kind: "refuse", reason: "not_found" };
-      const audience = o.base === o.event.versionTag
-        ? confirmedDeleteAudience(o.place, { ...o.event, unchangedSeries: o.event.changedDays === 0 },
-          stored !== null, { kind: "record" }, act.audience, o.zones)
-        : null;
+      const audience =
+        o.base === o.event.versionTag
+          ? confirmedDeleteAudience(
+              o.place,
+              { ...o.event, unchangedSeries: o.event.changedDays === 0 },
+              stored !== null,
+              { kind: "record" },
+              act.audience,
+              o.zones,
+            )
+          : null;
       return audience
-        ? { kind: "move", target: { ...target, audience, ...(stored && { recurringSeries: true }) }, to: o.to }
+        ? {
+            kind: "move",
+            target: { ...target, audience, ...(seriesRow && { recurringSeries: true }) },
+            to: o.to,
+          }
         : { kind: "refuse", reason: "version_stale" };
     }
   }

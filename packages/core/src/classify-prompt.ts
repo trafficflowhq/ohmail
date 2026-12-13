@@ -133,7 +133,10 @@ export const SCREENING_PREFIX = /* @__PURE__ */ [
   "  however promotional it is, and a stranger writing to them personally about anything other",
   "  than selling is not junk however unwelcome. But a stranger writing personally IN ORDER TO",
   "  SELL is. Where a mailing is bulk, commercial, and unrequested by anyone at this address, it",
-  "  is junk.",
+  "  is junk. This includes unsolicited mass petitions, fundraising appeals and advocacy campaigns.",
+  "  An unsubscribe footer or tracking image shows distribution, never subscription. Prior reading,",
+  "  replies or an established subscription support News. Receipts, orders and government service",
+  "  notices about the recipient's own business never become junk because of a promotional footer.",
   "",
   "Set \"spam\" true only for ohmail/Quarantine, and false for every other destination.",
   "",
@@ -264,6 +267,8 @@ export interface ClassifyUserPayload extends ScreenerLearningContext {
 export interface ClassifierHeaderFacts {
   listUnsubscribe: boolean;
   bulk: boolean;
+  listId?: true;
+  listPrecedence?: true;
   autoSubmitted: boolean;
   attachments: boolean;
 }
@@ -275,6 +280,9 @@ export function classifierHeaderFacts(
   return {
     listUnsubscribe: Array.isArray(headers["list-unsubscribe"]) && headers["list-unsubscribe"].length > 0,
     bulk: Array.isArray(precedence) && precedence.some((value) => typeof value === "string" && /bulk/i.test(value)),
+    ...(Array.isArray(headers["list-id"]) && headers["list-id"].length > 0 ? { listId: true } : {}),
+    ...(Array.isArray(precedence) && precedence.some((value) => typeof value === "string" && value.trim().toLowerCase() === "list")
+      ? { listPrecedence: true } : {}),
     autoSubmitted: Array.isArray(headers["auto-submitted"]) && headers["auto-submitted"].length > 0,
     attachments,
   };
@@ -285,6 +293,8 @@ export function classifierHeaderDigest(facts?: ClassifierHeaderFacts): string {
   const labels: string[] = [];
   if (facts.listUnsubscribe) labels.push("list-unsubscribe");
   if (facts.bulk) labels.push("precedence:bulk");
+  if (facts.listId) labels.push("list-id");
+  if (facts.listPrecedence) labels.push("precedence:list");
   if (facts.autoSubmitted) labels.push("auto-submitted");
   if (facts.attachments) labels.push("attachments");
   return labels.join(",");

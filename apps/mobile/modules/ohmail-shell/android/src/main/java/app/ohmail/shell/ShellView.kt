@@ -210,7 +210,10 @@ class ShellView(context: Context, appContext: AppContext) : ExpoView(context, ap
       setSupportMultipleWindows(true)
       javaScriptCanOpenWindowsAutomatically = false
       mediaPlaybackRequiresUserGesture = true
-      setSupportZoom(false)
+      // A fitted letter can be smaller than the reading size. Allow pinch and pan without floating buttons.
+      setSupportZoom(true)
+      builtInZoomControls = true
+      displayZoomControls = false
       // The system's text size, as the rest of the phone reads it: the page's words grow with it.
       textZoom = (context.resources.configuration.fontScale * 100).toInt().coerceIn(85, 200)
       if (Build.VERSION.SDK_INT >= 26) safeBrowsingEnabled = false

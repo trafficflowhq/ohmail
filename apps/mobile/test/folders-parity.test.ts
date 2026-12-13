@@ -64,7 +64,8 @@ describe("the delete verb — the engine's, behind a confirm", () => {
     expect(Copy.deleteAsk).toBe(web.deleteAsk);
     expect(Copy.deleteNote).toContain("your own mail server");
     expect(Copy.deleteNote).toContain("ohmail never erases mail");
-    expect(web.deleteNoTrash).toContain("ohmail never erases mail");
+    expect(web.deleteNoTrash).toContain("your mail stays put and is never erased");
+    expect(Copy.deleteNoTrash).toBe(web.deleteNoTrash);
     expect(Copy.toastDeleted).toBe(web.toastDeleted);
     expect(Copy.deleteFailed).toBe(web.deleteFailed);
   });

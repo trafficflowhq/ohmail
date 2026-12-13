@@ -699,9 +699,9 @@ describe("useJunkWindow — the review round's rules", () => {
     expect(control!.items).toHaveLength(1);
     expect(control!.items[0]!.rescue, "a refused press marks nothing").toBeUndefined();
     expect(control!.visible.map((i) => i.uid), "a press that was not recorded keeps its row").toEqual([60]);
-    expect(toasts.at(-1)).toBe("Couldn't ask for that move — try again.");
+    expect(toasts.at(-1)).toBe("Nothing moved. Try moving the letter again.");
     await pressNotJunk(row);
-    expect(toasts.at(-1)).toBe("Couldn't ask for that move — try again.");
+    expect(toasts.at(-1)).toBe("Nothing moved. Try moving the letter again.");
   });
 });
 

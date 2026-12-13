@@ -57,8 +57,8 @@ const retry = (): HTMLButtonElement | null => host!.querySelector(".oh-file butt
 
 /** [class, code, status, retryable, en, de] — one row per side. */
 const SIDES: [string, string | null, number | null, boolean, string, string][] = [
-  ["ohmail", "internal", 500, true, "ohmail couldn't fetch this file", "ohmail konnte diese Datei nicht holen"],
-  ["busy", "mailbox_busy", 429, true, "ohmail already has this mailbox's connections open", "ohmail hat die Verbindungen zu diesem Postfach schon offen"],
+  ["ohmail", "internal", 500, true, "File download failed", "Download fehlgeschlagen"],
+  ["busy", "mailbox_busy", 429, true, "All mailbox connections are busy", "Alle Verbindungen zum Postfach sind belegt"],
   ["unreachable", "mail_server_unreachable", 424, true, "Your mail server didn't answer", "Dein Mailserver hat nicht geantwortet"],
   ["server_busy", "mail_server_busy", 424, true, "Your mail server isn't serving this mailbox right now", "Dein Mailserver bedient dieses Postfach gerade nicht"],
   ["not_secured", "mail_server_not_secured", 424, false, "Your mail server wouldn't secure the connection", "Dein Mailserver hat die Verbindung nicht gesichert"],
@@ -66,8 +66,8 @@ const SIDES: [string, string | null, number | null, boolean, string, string][] =
   ["reconnect", "mailbox_reconnect_required", 424, false, "This mailbox's sign-in has expired — reconnect it in Settings", "Die Anmeldung dieses Postfachs ist abgelaufen — verbinde es in den Einstellungen neu"],
   ["not_signed_in", "mailbox_not_signed_in", 424, false, "This mailbox isn't signed in here — sign in again in Settings", "Dieses Postfach ist hier nicht angemeldet — melde es in den Einstellungen neu an"],
   ["gone", "not_found", 404, false, "Not where your mailbox had it — moved or deleted", "Nicht dort, wo dein Postfach sie hatte — verschoben oder gelöscht"],
-  ["refused", "step_up_required", 403, false, "ohmail can't fetch this file here", "ohmail kann diese Datei hier nicht holen"],
-  ["offline", "network", null, true, "Couldn't reach ohmail — check your connection", "ohmail war nicht erreichbar — prüf deine Verbindung"],
+  ["refused", "step_up_required", 403, false, "Open the file from your mailbox", "Öffne die Datei direkt im Postfach"],
+  ["offline", "network", null, true, "Check your connection", "Prüfe deine Verbindung"],
 ];
 
 describe("each side that failed has its own sentence, in English and German", () => {
@@ -155,8 +155,8 @@ describe("Try again is offered where asking again can help, and only there", () 
 
 describe("a picture the engine will ask for again says so", () => {
   it.each([
-    ["mailbox_busy", 429, "ohmail already has this mailbox's connections open. ohmail will try again shortly.", "ohmail versucht es gleich noch einmal. ohmail hat die Verbindungen zu diesem Postfach schon offen."],
-    ["mail_server_unreachable", 424, "Your mail server didn't answer. ohmail will try again shortly.", "ohmail versucht es gleich noch einmal. Dein Mailserver hat nicht geantwortet."],
+    ["mailbox_busy", 429, "All mailbox connections are busy. Retrying shortly.", "Alle Verbindungen zum Postfach sind belegt. Neuer Versuch in Kürze."],
+    ["mail_server_unreachable", 424, "Your mail server didn't answer. Retrying shortly.", "Dein Mailserver hat nicht geantwortet. Neuer Versuch in Kürze."],
   ] as const)("%s", async (code, status, sayEn, sayDe) => {
     await mount(failed({ code, status, retryable: true, reasking: true }));
     expect(reason()).toBe(sayEn);
@@ -166,7 +166,7 @@ describe("a picture the engine will ask for again says so", () => {
 
   it("control: without the re-ask the line reads as before", async () => {
     await mount(failed({ code: "mailbox_busy", status: 429, retryable: true }));
-    expect(reason()).toBe("ohmail already has this mailbox's connections open");
+    expect(reason()).toBe("All mailbox connections are busy");
     expect(retry()?.textContent).toBe("Try again");
   });
 });

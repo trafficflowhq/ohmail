@@ -190,6 +190,39 @@ it.each([true, false])(
   20_000,
 );
 
+it("fits the formatting tools in a phone letter when the strip opens", async () => {
+  const page = await open("ohbox", true);
+  await write(page);
+  const show = page.getByRole("button", { name: "Show formatting", exact: true });
+  if (await show.isVisible()) await show.click();
+  const divider = page.getByRole("button", { name: "Divider", exact: true });
+  const toolbar = page.getByRole("toolbar").filter({ has: divider });
+  await toolbar.waitFor();
+  expect(await toolbar.evaluate((bar) => bar.scrollWidth - bar.clientWidth)).toBe(0);
+  await divider.click();
+  expect(await page.locator(".oh-composer hr").count()).toBe(1);
+}, 20_000);
+
+it("keeps every formatting button visible in a narrow desktop letter", async () => {
+  const page = await open("ohbox");
+  await page.setViewportSize({ width: 1024, height: 740 });
+  await write(page);
+  const divider = page.getByRole("button", { name: "Divider", exact: true });
+  const toolbar = page.getByRole("toolbar").filter({ has: divider });
+  await toolbar.waitFor();
+  const sizes = await toolbar.evaluate((bar) => ({ content: bar.scrollWidth, available: bar.clientWidth }));
+  expect(sizes.content).toBeLessThanOrEqual(sizes.available);
+  for (const width of [1025, 1000]) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.evaluate(() => document.fonts.ready);
+    await expect.poll(() => toolbar.evaluate((bar) => bar.scrollWidth - bar.clientWidth)).toBe(0);
+    expect(await divider.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    })).toBe(true);
+  }
+}, 20_000);
+
 it("keeps the Send key beside the label at desktop width", async () => {
   const page = await open("ohbox");
   const editor = await write(page);

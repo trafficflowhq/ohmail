@@ -45,7 +45,7 @@ afterEach(async () => {
 });
 
 /** A mounted account with the decisions the organizer already holds and a wire that records new ones. */
-async function mount(mail: EngineMessage[], opts: { advice?: ScreenerSuggestionEntity[]; pending?: boolean } = {}) {
+async function mount(mail: EngineMessage[], opts: { advice?: ScreenerSuggestionEntity[]; pending?: boolean; providerConfirms?: boolean } = {}) {
   const store = new MemoryMirrorStore();
   let seq = 0;
   await store.load();
@@ -106,7 +106,7 @@ async function mount(mail: EngineMessage[], opts: { advice?: ScreenerSuggestionE
   };
   window.location.hash = "#/screener";
   host = await mountShell([mailbox({
-    id: mailboxId, lastSyncAt: ISO,
+    id: mailboxId, lastSyncAt: ISO, providerConfirms: opts.providerConfirms,
     ...(opts.pending ? {
       organizerRole: "reader", organizedBy: { kind: "cloud", name: holder, since: ISO },
       organizerAcceptsRequests: true,
@@ -159,6 +159,57 @@ const commit = () => tick(COMMIT_MS + 1);
 const askNow = () => within(document.body).queryByRole("dialog", { name: /Mark \d+ as spam/ });
 
 describe("quick-adjust — the decision on the row", () => {
+  it("keeps decision keys inside a touch menu until Escape returns to its sender", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    answerConsentWith({ screenerAcknowledgements: 0 });
+    const style = document.createElement("style");
+    style.textContent = '[role="menu"] { --oh-touch: 1; }';
+    document.head.append(style);
+    try {
+      await mount([msg("first", "anna", 10), msg("second", "bert", 9), msg("third", "cara", 8)], { providerConfirms: true });
+      const choose = within(row("second")!.parentElement!).getByRole("button", { name: "Choose a place" });
+      await act(async () => { choose.focus(); });
+      await click(choose);
+      const menu = within(document.body).getByRole("menu");
+      expect(getComputedStyle(menu).getPropertyValue("--oh-touch").trim()).toBe("1");
+      await press("c");
+      expect(menu.isConnected).toBe(true);
+      expect(leaving("second")).toBe(false);
+      await press("n");
+      expect(within(document.body).queryByRole("dialog", { name: /Screen out and unsubscribe/ })).toBeNull();
+      await press("Escape");
+      expect(menu.isConnected).toBe(false);
+      expect(document.activeElement === choose).toBe(true);
+      await press("c");
+      await commit();
+      expect(decided()).toEqual(["second"]);
+    } finally {
+      style.remove();
+    }
+  });
+
+  it("takes a decision key again after Escape closes the selected row's place menu", async () => {
+    answerConsentWith({ screenerAcknowledgements: 0 });
+    await mount([msg("first", "anna", 10), msg("second", "bert", 9)], { providerConfirms: true });
+    const question = () => within(document.body).queryByRole("dialog", { name: /Screen out and unsubscribe/ });
+    await press("n");
+    expect(question()).not.toBeNull();
+    await press("Escape");
+    expect(question()).toBeNull();
+    await selectScreenerRow(host, "second");
+    const choose = within(row("second")!.parentElement!).getByRole("button", { name: "Choose a place" });
+    await act(async () => { choose.focus(); });
+    await click(choose);
+    expect(within(document.body).queryByRole("menu")).not.toBeNull();
+    await press("n");
+    await press("Escape");
+    expect(within(document.body).queryByRole("menu")).toBeNull();
+    expect(document.activeElement === choose).toBe(true);
+    await press("n");
+    expect(question()).not.toBeNull();
+    expect(decided()).toEqual([]);
+  });
+
   it("presses through the decide funnel: pending first, the wire only when the undo window closes", async () => {
     const letter = msg("m1", "news", 9);
     await mount([letter], { advice: [suggestion(letter, "ohmail/News")] });

@@ -11,7 +11,30 @@ export function measureReport(node: HTMLDivElement | null) {
   const frame = node?.parentElement;
   if (!node || !frame) return;
   let room: string | null = null;
+  let previous: Element | null = null;
   const measure = () => {
+    // Place the whole stack once per action, before a pointer can reach Undo.
+    const current = node.lastElementChild;
+    if (current !== previous) {
+      previous = current;
+      node.style.removeProperty("margin-bottom");
+      const row = current && frame.querySelector('.oh-row[data-cursor], .oh-row[aria-selected="true"]');
+      if (row) {
+        const item = row.getBoundingClientRect();
+        const box = node.getBoundingClientRect();
+        const lift = box.bottom - item.top + 8;
+        if (
+          box.right > item.left &&
+          box.left < item.right &&
+          box.top < item.bottom &&
+          box.bottom > item.top &&
+          lift < box.top
+        ) {
+          node.style.marginBottom = lift + "px";
+        }
+      }
+    }
+    if (frame.dataset.rail && frame.dataset.rail !== "dock") return;
     const now = node.querySelector("[data-report-action]") ? `${node.offsetHeight}px` : null;
     if (now === room) return;
     room = now;

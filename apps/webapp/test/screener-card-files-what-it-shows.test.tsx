@@ -691,7 +691,7 @@ describe("the Screener card's decision files what the card shows", () => {
     await press(get);
     expect(sent.filter((m) => m.kind === "screener_decide")).toHaveLength(1);
     expect(sent.filter((m) => m.kind === "move")).toEqual([]);
-    expect(said.join(" | ")).toContain("could not be saved");
+    expect(said.join(" | ")).toContain("Choose again");
   });
 
   it("a refused rule past the gate moves no letter by id either", async () => {

@@ -69,8 +69,19 @@ describe("Needs action's columns reach a store that applied 0249 first", () => {
     };
     const through = SQLITE_JOURNAL.findIndex((e) => e.name === "0250_needs_action_matter.sql");
     await migrateSqlite(target, SQLITE_JOURNAL.slice(0, through + 1));
-    expect(await migrateSqlite(target, SQLITE_JOURNAL)).toEqual(["0251_needs_action_off.sql"]);
+    const off = SQLITE_JOURNAL.slice(0, through + 2);
+    expect(await migrateSqlite(target, off)).toEqual(["0251_needs_action_off.sql"]);
     expect(db.prepare("select needs_action_off from account_settings").all()).toEqual([]);
+    expect(await migrateSqlite(target, off)).toEqual([]);
+
+    db.exec("PRAGMA foreign_keys = OFF");
+    db.exec(`insert into outbound_sends (id, account_id, idempotency_key, minted_message_id, status, created_at)
+      values ('held', 'account', 'attempt', 'message', 'unverified', 1)`);
+    const recovery = SQLITE_JOURNAL.slice(0, through + 3);
+    expect(await migrateSqlite(target, recovery)).toEqual(["0252_send_recovery.sql"]);
+    expect(db.prepare("select status, held_at, rechecked_at from outbound_sends where id = 'held'").all())
+      .toEqual([{ status: "unverified", held_at: null, rechecked_at: null }]);
+    await migrateSqlite(target, SQLITE_JOURNAL);
     expect(await migrateSqlite(target, SQLITE_JOURNAL)).toEqual([]);
   });
 });

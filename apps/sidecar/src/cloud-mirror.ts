@@ -1681,9 +1681,6 @@ async function applyAccountUpsert(
         .onConflictDoUpdate({ target: accountSettings.accountId, set: cols });
       // And the calendar's switch, which the local feed's gate reads (`cloud-mirror-calendar.ts`).
       await storeCalendarSwitch(tx, dia, world.accountId, st.calendarEnabledAt);
-      // And the account's devices, which the window's record answers in place of this copy's own
-      // count (`cloud-mirror-devices.ts`): this copy's device rows are not the hosted account's.
-      keepHostedDevices(world.accountId, ch.entity);
       return true;
     }
     case "thread": {
@@ -2504,7 +2501,7 @@ async function groupPageLetters(db: LocalDb, accountId: string, steps: PageStep[
  * Apply one `/sync` page in store turns, recording each applied entity with its store write.
  * `gen` marks touched rows so the bootstrap sweep can tell survivors from phantoms.
  */
-async function applyPage(
+export async function applyPage(
   db: LocalDb,
   world: LocalWorld,
   resp: SyncResponse,
@@ -2572,7 +2569,8 @@ async function applyPage(
   );
   const movesFolders = changes.some((c) => c.type === "folder");
   let at = 0;
-  const turn = async (tx: Tx): Promise<number> => {
+  const turn = async (tx: Tx) => {
+    let settings: SyncChange | undefined;
     /* ONE TURN OF THE PAGE, ITS CPU WORK IN TURNS OF THE LOOP (`loop-hold.ts`). A turn commits
        whole or not at all. The page's cursor moves only after its last turn, so a page cut by a
        fault or a quit is asked for again and its upserts land a second time on the same rows. */
@@ -2632,17 +2630,19 @@ async function applyPage(
      * rest of the page lands and the cursor can advance. Only class-23 errors are caught: a
      * network or resource failure mid-page must still abort the page and retry whole.
      */
-    const guarded = async (step: (t: Tx) => Promise<void>, ch: SyncChange): Promise<void> => {
+    const guarded = async (step: (t: Tx) => Promise<void>, ch: SyncChange): Promise<boolean> => {
       if (!quarantine) {
         await step(tx);
-        return;
+        return true;
       }
       try {
         await tx.transaction(async (sp) => { await step(sp as unknown as Tx); });
+        return true;
       } catch (err) {
         const facts = integrityFacts(err);
         if (!facts) throw err;
         quarantine.take(ch, facts);
+        return false;
       }
     };
 
@@ -2652,7 +2652,10 @@ async function applyPage(
       if (taken > 0 && orderedSteps[at]!.startsGroup && performance.now() - began >= turnMs) break;
       const { ch, remove } = orderedSteps[at]!;
       await hold();
-      await guarded(remove ? (t) => deleteOne(t, ch) : (t) => upsertOne(t, ch), ch);
+      const before = applied;
+      const landed = await guarded(remove ? (t) => deleteOne(t, ch) : (t) => upsertOne(t, ch), ch);
+      // Only a released savepoint contributes to the turn's hosted settings.
+      if (landed && !remove && ch.type === "settings" && applied > before) settings = ch;
       folders ||= ch.type === "folder";
     }
     /* A MESSAGE THAT CHANGED UPSTREAM RE-OWES A REFILLABLE HUSK OF ITS BODY. The hosted side
@@ -2679,11 +2682,13 @@ async function applyPage(
       await reconcileLocalFoldersFlag(tx, dialect(db), world, now);
     }
     await loopTurn();
-    return applied;
+    return { applied, settings };
   };
   let landed = 0;
   do {
-    landed += await db.transaction(turn);
+    const committed = await db.transaction(turn);
+    if (committed.settings) keepHostedDevices(world.accountId, committed.settings.entity);
+    landed += committed.applied;
     // The commit is a stretch of its own: what follows it (the next turn, the marks' fsync, the
     // cursor) waits a turn of the loop, and a reader waiting for the store takes its place here.
     await loopTurn();

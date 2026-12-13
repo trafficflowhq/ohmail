@@ -1,4 +1,4 @@
-import { and, isNull } from "drizzle-orm";
+import { and, gt, isNull } from "drizzle-orm";
 import { type Tx, accounts, pruneIdempotencyKeys, outboundSendFingerprints } from "@trafficflow/db";
 import {
   owedSuggestAccounts, clearScreenerSuggestOwed, pruneErasedBearers, pruneErasedNotices, pruneAuthThrottle,
@@ -117,8 +117,9 @@ export function cycleTailSection(scope: WorkerScope): void {
     const forAccount = (accountId: string): Tx => scope.forAccount(accountId).db as unknown as Tx;
     const senderCheckTail = senderCheckRetirement({ forAccount });
     // New routing uses Screener review, so accounts with no legacy work can leave the walk.
-    let approvalExpiryAccounts: readonly string[] | undefined;
-    const approvalsExpired = new Set<string>();
+    let approvalCursor: string | undefined;
+    let discoveryDone = false;
+    const pendingExpiry = new Set<string>();
     // BEGIN TAIL_IMPL — the no-IMAP census reads this block: no adapter, runtime or lease here.
     const TAIL_IMPL = {
       screener_suggest_owed: {
@@ -362,24 +363,28 @@ export function cycleTailSection(scope: WorkerScope): void {
         },
       },
       routing_approval_expiry: {
-        enter: async (served) => {
-          // Include accounts whose mailboxes are parked, disconnected or removed.
-          if (approvalExpiryAccounts === undefined) {
+        enter: async () => {
+          // The roster includes disconnected accounts. Carry only unfinished work to the next walk.
+          const room = 50 - pendingExpiry.size;
+          if (!discoveryDone && room > 0) {
             await scope.runTailStage("cycle.loadApprovalExpiryAccounts", "database", async () => {
               const rows = await scope.roster.select({ id: accounts.id }).from(accounts)
-                .where(and(isNull(accounts.erasedAt), accountShardFilter(scope.selection, accounts.id)))
-                .orderBy(accounts.id);
-              approvalExpiryAccounts = rows.map(({ id }) => id);
+                .where(and(isNull(accounts.erasedAt), accountShardFilter(scope.selection, accounts.id),
+                  approvalCursor === undefined ? undefined : gt(accounts.id, approvalCursor)))
+                .orderBy(accounts.id).limit(room);
+              for (const { id } of rows) pendingExpiry.add(id);
+              approvalCursor = rows.at(-1)?.id;
+              discoveryDone = rows.length < room;
             }, (err) => {
               scope.log.error("routing_approval_expiry_accounts_failed", { err });
             });
           }
-          return [...new Set([...served, ...(approvalExpiryAccounts ?? [])])].filter((id) => !approvalsExpired.has(id));
+          return [...pendingExpiry];
         },
         run: async (accountId) => {
           await scope.runTailStage("cycle.expireRoutingApprovalsPass", "database", async () => {
             if (await expireRoutingApprovalsPass(forAccount(accountId), accountId, new Date())) {
-              approvalsExpired.add(accountId);
+              pendingExpiry.delete(accountId);
             }
           }, (err) => {
             scope.log.error("routing_approval_expiry_failed", { err });

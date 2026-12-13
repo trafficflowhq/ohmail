@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { isContextMenuKey } from "../../base/Overlays/menu-place.js";
+import { rowButtonKey } from "./row-clicks.js";
 import { Icon } from "../../icons/Icon.js";
 import type { RowProps } from "./Row.js";
 
@@ -29,9 +29,7 @@ export function RowVerbs({
               aria-label={verb.label}
               title={verb.label}
               onClick={(event) => (stop(event), verb.onPress())}
-              onKeyDown={(event) => {
-                if (!isContextMenuKey(event)) stop(event);
-              }}
+              onKeyDown={rowButtonKey}
             >
               <Icon name={verb.icon} size={16} />
             </button>
@@ -42,14 +40,13 @@ export function RowVerbs({
               type="button"
               className="oh-control oh-row-verb"
               onClick={(event) => (stop(event), verb.onPress?.())}
-              onKeyDown={(event) => {
-                if (!isContextMenuKey(event)) stop(event);
-              }}
+              onKeyDown={rowButtonKey}
             >
               <Icon name={verb.icon} size={16} />
               <span>{verb.label}</span>
             </button>
           ))}
+          {own ? <OwnRoom own={own} /> : null}
         </span>
       ) : null}
       {own ? (
@@ -59,14 +56,22 @@ export function RowVerbs({
           data-own=""
           style={travel}
           onClick={(event) => (stop(event), own.onPress?.())}
-          onKeyDown={(event) => {
-            if (!isContextMenuKey(event)) stop(event);
-          }}
+          onKeyDown={rowButtonKey}
         >
           {own.icon ? <Icon name={own.icon} size={16} /> : null}
           <span>{own.label}</span>
         </button>
       ) : null}
     </>
+  );
+}
+
+/** The room the row keeps for its own button, which stands beside it over this room: the same box, unseen. */
+export function OwnRoom({ own }: { own: NonNullable<RowProps["own"]> }) {
+  return (
+    <span className="oh-row-verb" data-own="" data-room="" aria-hidden="true">
+      {own.icon ? <Icon name={own.icon} size={16} /> : null}
+      <span data-label={own.label} />
+    </span>
   );
 }

@@ -7,6 +7,7 @@ import { useEngine } from "@ohmail/app-logic/engine/context";
 import { useMailState } from "@ohmail/app-logic/mail-state";
 import { otherOrganizerOf } from "@ohmail/app-logic/mail-state/mail-state";
 import { shellConsentOptions } from "@ohmail/app-logic/press/consent-options";
+import { offerScreenMoves, reportSender } from "@ohmail/app-logic/press/routing-undo";
 import { browserOffline, queuedWaitOf } from "@ohmail/app-logic/press/queued-sentence";
 import { moveInBatches, retroOf, screeningReadBack, screeningShown, verdictAction, verdictArgs, verdictKeyOf, writtenRuleIds } from "@ohmail/app-logic/press/press-verdict";
 import {
@@ -27,7 +28,7 @@ import {
 } from "@ohmail/client-engine";
 import { cssRect } from "@ohmail/ui/base";
 import { isOrganizedFolder } from "@trafficflow/core/destinations";
-import type { EngineMessage } from "@ohmail/wire";
+import type { EngineMessage, EngineMutation } from "@ohmail/wire";
 import { usePileNames } from "../../shell/decision-copy";
 import { SenderAuditPanel } from "../../screening/SenderAuditPanel";
 import { SenderMenu, type SenderMenuState } from "../../components/sender-menu/SenderMenu";
@@ -162,7 +163,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
     const extras = resolutionExtras(answer);
     const plan = path === "window" ? base : withResolution(base, extras);
     const moves = movesAtLanding(plan, latest, resolution);
-    const who = scope === "domain" ? displayDomain(current.sender.domain) : displayAddress(current.sender.address);
+    const who = scope === "domain" ? displayDomain(current.sender.domain) : current.sender.name?.trim() || displayAddress(current.sender.address);
     const place = piles[dest];
     const facts = () => ({
       consent, now: now(), ownAddresses, ...(firstImportDoneAt ? { firstImportDoneAt } : {}),
@@ -203,7 +204,7 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
         } : undefined);
       }
     };
-    const send: Parameters<typeof dispatchScreeningChange>[2] = (mutation) => {
+    const send = (mutation: EngineMutation) => {
       const scoped = mutation.kind === "screener_decide" && unsubscribeIds !== undefined
         ? { ...mutation, unsubscribeIds } : mutation;
       return press.fileAndRefresh(engine.mutate(over ? outrankCoveringDomains(over, scoped) : scoped));
@@ -236,18 +237,20 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
     }
 
     const moving = new Set(moves.map((move) => move.messageId));
-    const inverses = moves.flatMap((move) => inverseMutations(current.read, move));
+    const inverses = moves.map((move) => inverseMutations(current.read, move));
+    const receipts = moves.map(send);
+    const id = crypto.randomUUID();
     const opened = press.routing.holdScreen({
-      id: crypto.randomUUID(), seedId: current.message.id, address: current.sender.address, dest,
+      id, seedId: current.message.id, address: current.sender.address, dest,
       messageIds: latest[resolution].landing.filter((id) => !moving.has(id)).slice(0, PRESS_VISIBLE_ROWS),
       note: { sender: who, place, count: moves.length }, makeRule, applyRetro, resolution,
       shown: (answer?.shown ?? []).map((rule) => ({ id: rule.id, fp: ruleFingerprint(rule) })),
-      moves: moves.map(send),
-      after: ({ worst, results, mutations, changed }) => {
+      moves: receipts,
+      after: ({ worst, results, mutations, changed, moved }) => {
         if (!ownsEngine() || worst === "superseded") return;
         if (worst === "rolled_back" || worst === "awaiting_organizer" || worst === "queued") {
-          const key = screeningToast(plan, worst, moves.length, queuedWaitOf(results, browserOffline()));
-          report(t(key, { ...args, count: pressGained(before, shownNow()) }));
+          const key = screeningToast(plan, worst, moved, queuedWaitOf(results, browserOffline()));
+          report(t(key, { ...args, count: moved }));
           return;
         }
         for (const rule of answer?.shown ?? []) {
@@ -260,9 +263,10 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
         const retro = !applyRetro || !makeRule ? "done" : ids ? retroOf(engine.verbRead(), ids) : "unknown";
         const rearming = retro === "applying" && plan.ruleState === "already";
         const applying = rearming
-          ? t("toastAlreadyRuledRetro", args)
+          ? t("toastCheckingOlder", { ...args, count: moved })
           : t("verdictApplying", { ...args, count: back.at });
-        if (back.verdict.key === "none") {
+        if (rearming && back.verdict.key === "applying") report(applying);
+        else if (back.verdict.key === "none") {
           report(retro === "done" ? t("verdictAll", { ...args, count: back.at }) : applying);
         } else {
           const explainsBacklog = retro === "applying" && (rearming || back.verdict.key !== "applying");
@@ -287,25 +291,30 @@ export function WebContactScreening({ person, onClose, children }: ContactScreen
       .filter((group) => group.cause === "term-subject" || group.cause === "term-body")
       .map((group) => group.rule);
     const removed = terms.filter((rule) => answer?.shown.some((shown) => shown.id === rule.id));
-    const ready = !applyRetro
-      ? t(screeningToast(plan, null, moves.length), { ...args, count: pressGained(before, latest[resolution].landing) })
-      : resolution === "remove" && removed.length
-        ? t("toastPressRemoved", { ...args, rules: removed.length, term: termOf(removed[0]) })
-        : resolution === "keep" && terms.length === 1
-          ? t("toastPressKeptOne", { ...args, term: termOf(terms[0]), keptPlace: placeLabel(terms[0]!.destination) })
-          : resolution === "keep" && terms.length > 1
-            ? t("toastPressKeptMany", { ...args, rules: terms.length })
-            : latest.exception
-              ? t("toastPressException", { ...args, domain: displayDomain(latest.exception.rule.match),
-                  domainPlace: placeLabel(latest.exception.rule.destination) })
-              : t("toastPressRuled", args);
-    if (!opened.held) {
-      report(`${ready} ${sessionText("noUndoHere")}`);
-      return;
-    }
-    press.toastWithUndo(ready, inverses, {
-      cancel: () => press.routing.undo(press.routing.subjectOf(current.sender.address)), undone: t("toastRoutingUndoneRules"),
-    });
+    const short = { sender: reportSender(who), place };
+    const ready = (count: number, pending: number, queued: number) => {
+      if (pending) return t("toastMovePending", { ...short, count, pending });
+      if (queued) return t("toastMoveWaiting", { ...short, count, queued });
+      if (moves.length > count && count) return t("toastMovePartial", { ...short, count, failed: moves.length - count });
+      if (!makeRule) return t("toastMoved", { ...short, count });
+      if (plan.ruleState === "already" && !plan.claimed) return t("toastAlreadyRuledRetro", { ...short, count });
+      if (applyRetro && count === moves.length) {
+        if (resolution === "remove" && removed.length)
+          return t("toastPressRemoved", { ...args, rules: removed.length, term: termOf(removed[0]) });
+        if (resolution === "keep" && terms.length === 1)
+          return t("toastPressKeptOne", { ...args, term: termOf(terms[0]), keptPlace: placeLabel(terms[0]!.destination) });
+        if (resolution === "keep" && terms.length > 1)
+          return t("toastPressKeptMany", { ...args, rules: terms.length });
+        if (latest.exception)
+          return t("toastPressException", { ...args, domain: displayDomain(latest.exception.rule.match),
+            domainPlace: placeLabel(latest.exception.rule.destination) });
+      }
+      return t("toastPressRuled", { ...short, count });
+    };
+    offerScreenMoves(press, engine, current.sender.address, id, receipts, inverses, ready,
+      t("toastRoutingUndoneRules"), opened.held ? undefined : (line) => {
+        if (ownsEngine()) report(`${line} ${sessionText("noUndoHere")}`);
+      });
   };
 
   const moveStayed = (

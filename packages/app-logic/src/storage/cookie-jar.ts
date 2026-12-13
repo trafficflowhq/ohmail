@@ -20,6 +20,9 @@ export function cookieFromJar(jar: string, name: string, hostPrefix = HOST_PREFI
 }
 
 /** The same read over Next's request or header cookie store. */
-export function cookieFromStore(store: { get(name: string): { value: string } | undefined }, name: string): string | null {
+export function cookieFromStore(
+  store: { get(name: string): { value: string } | undefined },
+  name: string,
+): string | null {
   return store.get(`${HOST_PREFIX}${name}`)?.value ?? store.get(name)?.value ?? null;
 }

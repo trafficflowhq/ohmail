@@ -1,38 +1,19 @@
 "use client";
 
 /**
- * The spy-pixel blocker's consent half — the first consumer `GET /img` has ever had.
- * `MessageBody.tsx` blocks every remote reference; this module is the consent path. Why a proxy: the
- * reader's IP is the thing being protected, and "load images" in every other client hands it to the
- * sender. `GET /img` makes the request ours — `PrivacyService.proxyImage` fetches server-side
- * through a port whose signature takes ONLY a url, so no client header can travel, structurally. The
- * url is same-origin and load-bearing: the frame's `img-src` admits `data:` and this origin+path
- * only ({@link imageProxyUrl} is what `proxyImgSource` derives from, so the CSP cannot drift);
- * `/api/*` is a Next rewrite, so `tf_session` rides the GET; built absolute for `srcdoc`.
- */
-
-/**
- * Consent is awaited, not assumed: the local flag decides what this render fetches and the server
- * flag what the next one does, so flipping locally on a POST that fails gives images now and none
- * after a reload — the click awaits the write, and a refusal loads nothing. The button is now the
- * minority case: the default moved to loading pictures on open, through the proxy (mail 0048,
- * `account_settings.block_remote_images_at`); this module is the opt-out branch, unchanged. A pixel
- * is not fetched in either mode unless the pixel switch says so (mail 0072,
- * {@link RemoteImagesChrome.loadPixels}); stylesheets stay blocked in every mode. The proxy is why
- * the new default is affordable: an unpressed image hands the sender none of the reader's network.
- */
-
-/**
- * WHICH SERVER, AND HOW, IS THE HOST'S. This door reaches a picture through the picture wire its host hands
- * ({@link ImageDoor}) and through nothing else: it imports no server client, and over a host that named no wire no
- * door stands at all.
+ * The host supplies the picture transport. The web client builds an absolute, same-origin
+ * proxy URL for the message frame so the sender never receives the reader's IP.
+ * Wait for the server to save consent before loading manually. Tracking pixels stay blocked
+ * unless the reader explicitly enables them.
  */
 
 import { imageProxyUrl } from "./image-proxy-url.js";
 export { imageProxyUrl } from "./image-proxy-url.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  INLINE_IMAGE_MAX_BYTES, INLINE_IMAGE_MAX_PARTS, INLINE_IMAGE_MAX_TOTAL_BYTES,
+  INLINE_IMAGE_MAX_BYTES,
+  INLINE_IMAGE_MAX_PARTS,
+  INLINE_IMAGE_MAX_TOTAL_BYTES,
 } from "@ohmail/client-engine";
 
 /**
@@ -192,7 +173,9 @@ export function useRemoteImages(opts: RemoteImagesOptions): RemoteImagesChrome |
    * the consent state itself.
    */
   const onFailedRef = useRef(opts.onFailed);
-  useEffect(() => { onFailedRef.current = opts.onFailed; });
+  useEffect(() => {
+    onFailedRef.current = opts.onFailed;
+  });
 
   /** The host's wire, read at USE time: a press or a rendering always meets the wire this mount stands over now. */
   const wireRef = useRef(wireOf(opts.wire));
@@ -216,7 +199,9 @@ export function useRemoteImages(opts: RemoteImagesOptions): RemoteImagesChrome |
     if (mayMemo.current) return mayMemo.current.v;
     const v = may();
     mayMemo.current = { v };
-    queueMicrotask(() => { mayMemo.current = null; });
+    queueMicrotask(() => {
+      mayMemo.current = null;
+    });
     return v;
   };
   const mayNowRef = useRef(mayNow);
@@ -249,7 +234,9 @@ export function useRemoteImages(opts: RemoteImagesOptions): RemoteImagesChrome |
       /* An origin door names its own proxy. A pipe door has none to name: its pictures arrive as bytes
          ({@link needRemote}), and what stands here is the address on this window's own origin that the rendering
          reads a source out of only where that origin is a web one, as it always was for such a door. */
-      return isPipe(wire) ? imageProxyUrl("", window.location.origin, messageId, url) : wire.address(messageId, url);
+      return isPipe(wire)
+        ? imageProxyUrl("", window.location.origin, messageId, url)
+        : wire.address(messageId, url);
     };
     proxies.current.set(key, proxy);
     return proxy;
@@ -265,7 +252,7 @@ export function useRemoteImages(opts: RemoteImagesOptions): RemoteImagesChrome |
       const wire = wireRef.current;
       if (wire === "none") return;
       // A stale window can still have the button that was drawn for the previous account.
-      const ownerNow = () => consentOwnerRef.current ? consentOwnerRef.current() : wireRef.current;
+      const ownerNow = () => (consentOwnerRef.current ? consentOwnerRef.current() : wireRef.current);
       const owner = ownerNow();
       if (owner === null) return;
       const stillOwns = () => wireRef.current === wire && ownerNow() === owner;
@@ -305,9 +292,7 @@ export function useRemoteImages(opts: RemoteImagesOptions): RemoteImagesChrome |
    * for this url will answer "no" again — without this, a refused picture would be re-fetched
    * on every render, which is the most expensive loop in the product.
    */
-  const [resolved, setResolved] = useState<ReadonlyMap<string, ReadonlyMap<string, string>>>(
-    () => new Map(),
-  );
+  const [resolved, setResolved] = useState<ReadonlyMap<string, ReadonlyMap<string, string>>>(() => new Map());
   const inFlight = useRef(new Set<string>());
   const refused = useRef(new Set<string>());
   /**
@@ -378,7 +363,10 @@ export function useRemoteImages(opts: RemoteImagesOptions): RemoteImagesChrome |
   const stands = wire !== "none";
   const fetchRemote = stands && isPipe(wire) ? needRemote : undefined;
   return useMemo(
-    () => (stands ? { proxyFor, consented, consent, auto, loadPixels, resolvedFor, needRemote: fetchRemote } : undefined),
+    () =>
+      stands
+        ? { proxyFor, consented, consent, auto, loadPixels, resolvedFor, needRemote: fetchRemote }
+        : undefined,
     [proxyFor, consented, consent, auto, loadPixels, resolvedFor, fetchRemote, stands],
   );
 }

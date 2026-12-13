@@ -2,7 +2,7 @@ import type { EngineMessage, EngineMutation } from "@ohmail/wire";
 import { type MirrorFreshness, mirrorFreshness } from "@trafficflow/core/drain-policy";
 import { countNotify } from "../client-vitals.js";
 import { warmBodyTermNames } from "../consent-cutline.js";
-import { liftStamp } from "../needs-action.js";
+import { isLifted, liftStamp } from "../needs-action.js";
 import type { MutationEffect } from "../mutations.js";
 import { OHBOX_VISIT_ID, ohboxVisitMark, type OhboxVisitMeta } from "../ohbox-where.js";
 import { ohboxView } from "../selectors.js";
@@ -53,7 +53,8 @@ export abstract class EngineReads extends EngineState {
       if (settled) {
         // Against THIS opening of the lift: one opened again on another device carries a new stamp.
         const current = this.readerView.get<EngineMessage>("message", id);
-        const stamp = current ? liftStamp(current) : "";
+        if (!current || !isLifted(current)) continue;
+        const stamp = liftStamp(current);
         if (this.settledLifts.get(id) === stamp) continue;
         this.settledLifts.set(id, stamp);
         moved = true;
@@ -241,8 +242,18 @@ export abstract class EngineReads extends EngineState {
     return true;
   }
 
+  private settledMessageStamp = -1;
+
   private notifyNow(): void {
     if (this.disposed) return;
+    const messages = this.store.stampOf("message");
+    if (messages !== this.settledMessageStamp) {
+      this.settledMessageStamp = messages;
+      for (const [id, stamp] of this.settledLifts) {
+        const current = this.store.get<EngineMessage>("message", id);
+        if (!current?.needsAction || liftStamp(current) !== stamp) this.settledLifts.delete(id);
+      }
+    }
     /* COUNTED. Every one of these makes the shell re-derive over the whole mirror, and the
        incident's eager pass produced two thousand in one session — the `ui_vitals` line reports
        how many arrived in the last five minutes beside what the derivation cost. */

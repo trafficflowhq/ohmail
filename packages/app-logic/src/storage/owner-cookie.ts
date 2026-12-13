@@ -52,10 +52,7 @@ export const OWNER_SIGNED_OUT = "signed_out_pending";
  * asks a different question — "may this mirror still be trusted?" — and for that the difference
  * between silence and a refused sign-out is the whole answer.
  */
-export type OwnerMarker =
-  | { kind: "account"; id: string }
-  | { kind: "signed-out" }
-  | { kind: "absent" };
+export type OwnerMarker = { kind: "account"; id: string } | { kind: "signed-out" } | { kind: "absent" };
 
 /**
  * Read the marker without collapsing it. Synchronous and side-effect-free, like {@link readOwner},
@@ -137,12 +134,7 @@ function rawOwnerCookie(jar?: string): string | null {
 export function forgetOwner(write?: (cookie: string) => void): void {
   const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
   const expired = `${OWNER_COOKIE}=; Path=/; Max-Age=0; SameSite=Strict${secure}`;
-  if (write) {
-    write(expired);
-    return;
-  }
-  if (typeof document === "undefined") return;
-  document.cookie = expired;
+  put(expired, write);
 }
 
 /**
