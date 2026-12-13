@@ -440,6 +440,10 @@
   }
 
   /* Leave room for both the place and the sender when text is enlarged. */
+  .oh-row:has(.oh-where) {
+    --oh-row-end: clamp(var(--s1), 100% - 15em, var(--s3));
+  }
+
   .oh-row-first:has(> .oh-where) {
     column-gap: var(--s1);
   }
