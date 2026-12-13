@@ -2345,13 +2345,34 @@ export function isDesignedLayout(root: Element, styleText: string | readonly str
   }
   // A wide grid needs the sender's columns even when the message also has a text part.
   if (root.querySelector("table table, tr > :is(th,td):nth-child(4)")) return true;
-  for (const table of root.querySelectorAll("table")) {
-    if (tableKind(table) === "layout") return true;
+  if (!root.querySelector("table")) return false;
+
+  // A notification is built from its tables. A letter may only put a signature or quote in one.
+  let layoutText = 0;
+  let otherText = 0;
+  const pending = [{ el: root, layout: false }];
+  while (pending.length) {
+    const { el, layout } = pending.pop()!;
+    for (const child of el.childNodes) {
+      if (child.nodeType === 3) {
+        const length = withoutFiller(child.nodeValue ?? "").replace(/\s/g, "").length;
+        if (layout) layoutText += length;
+        else otherText += length;
+      } else if (child.nodeType === 1) {
+        const element = child as Element;
+        if (unseen(element)) continue;
+        const template =
+          element.localName === "table" &&
+          !element.closest("blockquote, .gmail_quote, .gmail_signature, .moz-signature, #Signature") &&
+          tableKind(element) === "layout";
+        pending.push({ el: element, layout: layout || template });
+      }
+    }
   }
-  return false;
+  return layoutText > 0 && layoutText >= otherText;
 }
 
-/** A stack of lines is a common notification template. A lone plain cell often wraps a reply. */
+/** A single cell often wraps a reply or disclaimer, even when it sets its own type. */
 function tableKind(table: Element): "layout" | "wrapper" | "data" {
   const role = table.getAttribute("role")?.trim().toLowerCase();
   if (role === "presentation" || role === "none") return "layout";
@@ -2367,13 +2388,7 @@ function tableKind(table: Element): "layout" | "wrapper" | "data" {
   if (table.querySelector("tr > td ~ td")) {
     return table.querySelector("td div, td p, td img") ? "layout" : "data";
   }
-  if (
-    table.querySelectorAll("tr").length > 1 ||
-    table.matches("[style], [bgcolor]") ||
-    table.querySelector("td[style], td[bgcolor], td[align]")
-  )
-    return "layout";
-  return "wrapper";
+  return table.querySelectorAll("tr").length > 1 ? "layout" : "wrapper";
 }
 
 /** A plain white wrapper still takes the reader's dark theme. Keep a table's own palette intact. */

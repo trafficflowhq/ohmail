@@ -217,4 +217,20 @@ describe("layout tables in letters with a text alternative", () => {
     const out = sanitizeMailHtml('<table border="1"><tr><td>Tea</td></tr><tr><td>Coffee</td></tr></table>');
     expect(out.rich?.map((node) => node.kind)).toEqual(["table"]);
   });
+
+  it("counts only visible words across the tables that make up a notice", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const notice = `<style>td {color: navy}</style><div style="display:none">Your daily update</div>
+      <table role="presentation"><tr><td>Open</td></tr></table>
+      <table role="presentation"><tr><td>today</td></tr></table>`;
+    expect(sanitizeMailHtml(notice + "<p>Shop hours</p>").prose).toBe(false);
+    expect(sanitizeMailHtml(notice + "<p>Shop hours?</p>").prose).toBe(true);
+  });
+
+  it("keeps a short reply in prose even when a quoted table is longer", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const quote =
+      "<blockquote><table><tr><td>Team</td></tr><tr><td>Weekly update</td></tr></table></blockquote>";
+    expect(sanitizeMailHtml("<p>Thanks!</p>" + quote).prose).toBe(true);
+  });
 });

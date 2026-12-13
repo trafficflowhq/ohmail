@@ -104,7 +104,7 @@ async function read(html: string, scheme: string, width: number) {
   await page.waitForFunction(() => {
     const frame = document.querySelector("iframe");
     return frame ? !!frame.style.height && !!frame.contentDocument?.body?.querySelector("table")
-      : !!document.querySelector(".msg-table,.msg-p");
+      : !!document.querySelector(".msg-table,.msg-p,.msg-line");
   }, undefined, { timeout: 4000 });
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -362,4 +362,54 @@ it.each(Object.entries(dataGrids))("keeps the reader grid for %s data", async (n
     ).toBe("1px");
     expect((await page.evaluate(geometry)).split, name).toEqual([]);
   }
+});
+
+const draft = `<p class="MsoNormal">Hello, could you send the revised draft on Thursday?</p>
+  <p class="MsoNormal">The team would like to read it before our meeting. Many thanks!</p>`;
+const logo = '<td><img src="cid:logo" width="56" height="56" alt="Logo"></td>';
+const signature = `<table class="MsoNormalTable" border="0"><tr>${logo}
+  <td><p style="color:navy">Sam Example</p><p>Project lead</p></td></tr></table>`;
+const correspondence = {
+  "Outlook signature": draft + signature,
+  "Outlook reply":
+    draft +
+    signature +
+    `<p><b>From:</b> Jo<br><b>Sent:</b> Tuesday</p>
+    <div style="border-left:solid blue"><p>Here is the first draft.</p>
+    <table><tr><td>Jo</td></tr><tr><td>For the team only.</td></tr></table></div>`,
+  "Outlook web reply": `<div class="elementToProof">Hello, the meeting room is booked for Friday morning.</div>
+    <div id="Signature"><table><tr>${logo}<td><div>Lee</div><div>Office manager</div></td></tr></table></div>
+    <div id="divRplyFwdMsg"><b>From:</b> Kim</div><div>Can you book the room?</div>`,
+  "Gmail signature": `<div dir="ltr">Hello, here are the corrected pages we discussed last week.
+    <div class="gmail_signature"><table><tr>${logo}<td>Max<br>Translator</td></tr></table></div></div>`,
+  "Numbers paste": `Hello, here is the holiday rota.<div>Let me know if you need to swap.</div>
+    <table><tr><td style="background:silver"><p>Day</p></td><td><p>Who</p></td></tr>
+    <tr><td><p>Friday</p></td><td><p>Mo and Lea</p></td></tr></table>`,
+  "Word price list":
+    draft +
+    `<table class="MsoNormalTable" border="0">
+    <tr><td><p>Service</p></td><td><p>Unit</p></td><td><p>Price</p></td></tr>
+    <tr><td><p>Cleaning</p></td><td><p>Window</p></td><td><p>12</p></td></tr></table>`,
+  "Outlook web shift plan": `<div class="elementToProof">Hello, here is the shift plan for next week.</div>
+    <table><tr><td><div>Mon</div></td><td><div>Early</div></td><td><div>Lina</div></td></tr>
+    <tr><td><div>Tue</div></td><td><div>Late</div></td><td><div>Omar</div></td></tr></table>`,
+  "styled wrapper": `<table width="100%"><tr><td style="font:14px Arial;color:#222">${draft}</td></tr></table>`,
+  "tournament results":
+    draft +
+    `<table role="presentation"><tr><td>Place</td><td>Team</td><td>Points</td></tr>
+    <tr><td>1</td><td>Riverside</td><td>14</td></tr><tr><td>2</td><td>Hilltop</td><td>11</td></tr></table>`,
+  "long disclaimer": `<div>Hello, the draft is attached.</div><table><tr><td style="font:9px Arial;color:gray">
+    This message is confidential. Please contact the sender if you received it in error.</td></tr></table>`,
+  "German signature": `<p>Guten Tag, vielen Dank für Ihre Nachricht. Wir melden uns bis Ende Woche.</p>
+    <table><tr><td>Musterfirma</td></tr><tr><td>Vertrieb</td></tr><tr><td>Musterstadt</td></tr></table>`,
+  "Gmail text signature": `<div>Hello, the keys are with the neighbour. See you next week.</div>
+    <div class="gmail_signature"><table><tr><td>Kim</td></tr><tr><td>Choir secretary</td></tr></table></div>`,
+};
+
+it.each(Object.entries(correspondence))("keeps reader prose for %s mail", async (name, html) => {
+  await read(html, "dark", 390);
+  expect(await page.locator("iframe").count(), name).toBe(0);
+  const line = page.locator(".msg-p,.msg-line").first();
+  expect(await line.innerText()).toMatch(/Hello|Guten Tag/);
+  expect(await line.evaluate((el) => getComputedStyle(el).fontSize)).toBe("17px");
 });
