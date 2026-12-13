@@ -39,7 +39,7 @@ describe("the auto-act beside a rule written after its page was read", () => {
 
   /** One held letter of WHO, advised to `destination` (Spam unless said); confirmed by its provider unless said. */
   async function world(
-    o: { destination?: string; authVerdict?: string } = {},
+    o: { destination?: string; authVerdict?: string; senderReason?: string } = {},
   ): Promise<{ accountId: string; messageId: string }> {
     const destination = o.destination ?? SPAM;
     const accountId = randomUUID();
@@ -94,7 +94,7 @@ describe("the auto-act beside a rule written after its page was read", () => {
       rationale: "",
       spam: destination === SPAM,
       status: SCREENER_SUGGESTION_STATUS,
-      senderReason: o.authVerdict === "unavailable" ? "impersonation" : "none",
+      senderReason: o.senderReason ?? (o.authVerdict === "unavailable" ? "impersonation" : "none"),
     });
     return { accountId, messageId: m!.id };
   }
@@ -143,6 +143,17 @@ describe("the auto-act beside a rule written after its page was read", () => {
     expect((await rulesFor(w.accountId)).map((x) => [x.provenance, x.destination])).toEqual([
       ["promoted", SPAM],
     ]);
+  });
+
+  it("files corroborated bulk appeal advice on the one held letter without teaching a rule", async () => {
+    const w = await world({ authVerdict: "unavailable", senderReason: "campaign_appeal" });
+    expect(await screenerAutoActPass(db, { accountId: w.accountId, consent: GIVEN })).toMatchObject({
+      unconfirmedDenies: 1,
+      failed: 0,
+    });
+    expect(await rulesFor(w.accountId)).toHaveLength(0);
+    const [fs] = await db.select().from(folderState).where(eq(folderState.messageId, w.messageId));
+    expect(fs?.desiredFolder).toBe(SPAM);
   });
 
   /* A DENY ON A LETTER ITS PROVIDER DID NOT CONFIRM files that letter alone and writes no rule; a

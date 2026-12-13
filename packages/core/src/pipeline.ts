@@ -1,3 +1,4 @@
+import { campaignMail } from "./campaign-mail.js";
 import { classifierHeaderDigest, classifierHeaderFacts } from "./classify-prompt.js";
 import type { AuthVerdict } from "@ohmail/wire";
 import { countRealFiles, itipReplyByHeaders, normalizeMime } from "./mime.js";
@@ -18,13 +19,13 @@ import {
 } from "./rules.js";
 import {
   billingFilingPolicy,
-  claimedIdentity, companyDomainsOf, ownedBrand, registrableDomain, senderDomainOf, type IdentityFact,
+  claimedIdentity, companyDomainsOf, customMailDomain, ownedBrand, registrableDomain, senderDomainOf, type IdentityFact,
 } from "./sender-check.js";
 // TYPE-ONLY: the check is injected by the Node compositions, so no bundle carries it through here.
 import type { LookupBudget, SignatureCheck } from "./adapters/dkim.js";
 import { authScreens } from "./sender-headers.js";
 import { isProviderBrand, providerBrand } from "./authserv-ids.js";
-import { isSharedProviderDomain, ruleMatchKey } from "./rule-order.js";
+import { isSharedProviderDomain, namesAuthor, ruleMatchKey } from "./rule-order.js";
 import { ADDRESS_SHAPE, listPostAddresses } from "./list-address.js";
 import { HISTORIC_LETTER_MAX_RECIPIENTS, OUT_OF_OFFICE, hasMachineSentHeaders, isRobotAddress } from "./seed-filters.js";
 import { classifyDedup, type DedupOutcome } from "./dedup.js";
@@ -1705,6 +1706,23 @@ async function planFromRaw(change: Change, deps: PlanDeps, parsed: NormalizedMes
     const filedOnArrival = isFiledPile(change.locator.folder) && decision.source !== "screener"
       && !deniedByConsent && !authScreens(authVerdict) && !fileBounceAsReceipt;
     if (filedOnArrival) desired = change.locator.folder;
+
+    // An unsolicited bulk appeal can file this letter. It never teaches a rule about its sender.
+    const author = gateAuthor(normalized)?.toLowerCase();
+    if (desired === SCREENER_HOLD && decision.source === "screener" && !decision.identity &&
+      !decision.unconfirmed && !billingReview && !sensitivity.sensitive && !sensitivity.flags.no_ai &&
+      !normalized.calendar && !preBaselineBacklog && !heldForImport && !change.exchangeHistory &&
+      change.seen !== true && arrivalLocator.folder === "INBOX" && author &&
+      !ownAddresses.has(author) && !known.addresses.has(author) && !known.lists.has(author) &&
+      !rules.some((rule) => namesAuthor(rule, author)) &&
+      repo.hasCampaignSenderHistory && campaignMail({
+        fromAddress: author, subject: normalized.subject, text: normalized.textBody,
+        headers: classifierHeaderFacts(normalized.headers, normalized.hasAttachments),
+      }) === "appeal" &&
+      ![...ownAddresses].some((own) => customMailDomain(own) && customMailDomain(own) === customMailDomain(author)) &&
+      !(await repo.hasCampaignSenderHistory(accountId, author))) {
+      desired = "ohmail/Quarantine";
+    }
 
     let ai: AiPlan | undefined;
     // The identity of ONE classification of THIS mail — the mailbox and the hashed dedup key,

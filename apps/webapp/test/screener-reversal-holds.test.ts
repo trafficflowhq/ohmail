@@ -277,7 +277,7 @@ describe("a reversal the wire TAKES behaves exactly as before", () => {
     expect(w.posts).toEqual([`move ${SPAMMER} → INBOX`]);
     expect(rowIds(c), "the released sender is still listed in Spam").not.toContain(SPAMMER);
     expect(c.textContent, "a successful release claimed a failure").not.toContain("Not saved");
-    expect(toastText(), "a successful release raised the refusal sentence").not.toContain("could not be saved");
+    expect(toastText(), "a successful release raised the refusal sentence").not.toContain("Try moving the mail again");
   }, 30000);
 
   it("'Allow' on a screened-out sender releases their mail and marks nothing", async () => {
@@ -323,7 +323,7 @@ describe("a reversal the wire RECORDS for the organizer is a wait, never a relea
     const toast = toastText();
     expect(toast, "the release was reported as done over a recorded request").not.toContain("Released");
     expect(toast, "no toast named the wait").toContain("queued for the laptop");
-    expect(toast, "a wait was reported as a refusal").not.toContain("could not be saved");
+    expect(toast, "a wait was reported as a refusal").not.toContain("Try moving the mail again");
   }, 30000);
 });
 
@@ -356,7 +356,7 @@ describe("a reversal the wire REFUSES is reported, never swallowed", () => {
     // …and the product says so, on the row, where it outlives the toast.
     expect(noteOf(c, SPAMMER), "the returned row carries no refusal note").toContain("Not saved");
     const toast = toastText();
-    expect(toast, "no toast reported the refusal").toContain("could not be saved");
+    expect(toast, "no toast reported the refusal").toContain("Try moving the mail again");
     expect(toast, "the toast does not say whose change was lost").toContain(`Sender ${SPAMMER}`);
     // It names the pile the sender is STILL in — never "back in the queue", which is the decide's
     // sentence and would send the reader to a segment this row is not in.
@@ -372,7 +372,7 @@ describe("a reversal the wire REFUSES is reported, never swallowed", () => {
     expect(w.posts).toEqual([`move ${SPAMMER} → ohmail/Screener`]);
     expect(rowIds(c)).toContain(SPAMMER);
     expect(noteOf(c, SPAMMER)).toContain("Not saved");
-    expect(toastText()).toContain("could not be saved");
+    expect(toastText()).toContain("Try moving the mail again");
   }, 30000);
 
   it("'Allow' on a screened-out sender leaves them screened out and marks the row", async () => {
@@ -385,7 +385,7 @@ describe("a reversal the wire REFUSES is reported, never swallowed", () => {
     expect(rowIds(c)).toContain(SCREENED_ONE);
     expect(noteOf(c, SCREENED_ONE), "the returned row carries no refusal note").toContain("Not saved");
     const toast = toastText();
-    expect(toast).toContain("could not be saved");
+    expect(toast).toContain("Try moving the mail again");
     // The Screened-out segment's own name, not Spam's.
     expect(toast, "the refusal named the wrong pile").toContain("Screened out");
   }, 30000);
@@ -522,7 +522,7 @@ describe("a PINNED spam row — the one piece of state the engine cannot roll ba
     expect(rowIds(c), "the pinned row was replaced by one this press never named")
       .toEqual(["gate1"]);
     expect(noteOf(c, "gate1"), "the restored pin carries no refusal note").toContain("Not saved");
-    expect(toastText()).toContain("could not be saved");
+    expect(toastText()).toContain("Try moving the mail again");
   }, 30000);
 });
 
@@ -557,6 +557,6 @@ describe("a PARTIAL release — the case a mark on the pressed id would miss", (
     expect(rowIds(c), "the partially released sender is listed on the wrong message").toEqual(["old1"]);
     expect(noteOf(c, "old1"), "the row that came back carries no refusal note").toContain("Not saved");
     expect(toastText(), "a partial release said nothing about the half that failed")
-      .toContain("could not be saved");
+      .toContain("Try moving the mail again");
   }, 30000);
 });

@@ -4,6 +4,7 @@ import { accounts, calAttendees, calCalendars, calConnections, calEvents, calSet
 import { makeTestDb } from "@trafficflow/db/testing";
 import { proofPlaceOf } from "@ohmail/cal-providers";
 import type { CalendarEventAct } from "@ohmail/wire";
+import { buildEvents } from "../src/calendar/feed.js";
 import { recordCalendarWrite } from "../src/calendar/writes.js";
 import { dbFor, type ServiceContext } from "../src/context.js";
 
@@ -37,6 +38,7 @@ async function mounted(
   text: string | null,
   repeating = true,
   cloud?: { provider: "google" | "microsoft"; guests: string[]; partial?: boolean },
+  series?: { rule: string; extra?: boolean; shared?: boolean; implicit?: boolean },
 ) {
   const [account] = await db.insert(accounts).values({ name: "Calendar tests" }).returning();
   const accountId = account!.id;
@@ -46,12 +48,13 @@ async function mounted(
     accountId, provider: cloud?.provider ?? "caldav", label: "Study", status: "active", serverUrl: dav,
   }).returning();
   const [calendar] = await db.insert(calCalendars).values({
-    accountId, connectionId: connection!.id, providerId: dav, name: "Study", access: "owner",
+    accountId, connectionId: connection!.id, providerId: dav, name: "Study", access: series?.shared ? "writer" : "owner",
   }).returning();
   const [event] = await db.insert(calEvents).values({
     accountId, calendarId: calendar!.id, providerId: dav + "kiln.ics", versionTag: '"one"', uid: "kiln",
-    title: "Kiln", original: text, organizer: cloud ? organizer : null, partial: cloud?.partial, repeatRule: repeating ? "FREQ=DAILY;COUNT=4" : null,
-    startKind: "date", startLocal: "20261116", endKind: "date", endLocal: "20261117",
+    title: "Kiln", original: text, organizer: cloud ? organizer : null, partial: cloud?.partial, repeatRule: series?.rule ?? (repeating ? "FREQ=DAILY;COUNT=4" : null),
+    addedDates: series?.extra ? [{ kind: "date", value: "20270201" }] : null,
+    startKind: "date", startLocal: "20261116", endKind: series?.implicit ? null : "date", endLocal: series?.implicit ? null : "20261117",
     startsAt: new Date("2026-11-16T00:00:00Z"), endsAt: new Date("2026-11-20T00:00:00Z"),
   }).returning();
   if (cloud?.guests.length) {
@@ -59,8 +62,9 @@ async function mounted(
   }
   const ctx: ServiceContext = { db: dbFor(db, accountId), accountId, userId: null, now: () => now, requestId: "test" };
   const act = { kind: "calendar_event_delete", eventId: event!.id, base: event!.updatedAt.toISOString() } as const;
-  return (key: string, scope: Extract<CalendarEventAct, {kind: "calendar_event_delete"}>["scope"], audience?: { organizer: string; guests: string[] }, base = act.base) =>
+  const remove = (key: string, scope: Extract<CalendarEventAct, {kind: "calendar_event_delete"}>["scope"], audience?: { organizer: string; guests: string[] }, base = act.base) =>
     recordCalendarWrite(ctx, key, { ...act, base, scope, ...(audience && { audience }) }, { proven });
+  return Object.assign(remove, { ctx, event: event! });
 }
 
 it.each([{ kind: "record" }, { kind: "occurrence", at }, { kind: "following", at }] as const)(
@@ -130,4 +134,69 @@ it.each(["google", "microsoft"] as const)("checks the stored %s guest list befor
   const partial = await mounted(null, false, { provider, guests: [], partial: true });
   const { answer } = await partial("partial", scope);
   expect([answer.write?.state, answer.write?.reason]).toEqual(["refused", "version_stale"]);
+});
+
+it.each([
+  ["FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=16;WKST=SU", false],
+  ["FREQ=YEARLY;X-CUSTOM=KEEP", false],
+  ["FREQ=WEEKLY;COUNT=6", true],
+] as const)("records a metadata edit without replacing %s", async (rule, extra) => {
+  const text = original(false).replace("FREQ=DAILY;COUNT=4", rule + (extra ? "\r\nRDATE;VALUE=DATE:20270201" : ""));
+  const { ctx, event } = await mounted(text, true, undefined, { rule, extra, shared: true });
+  const record = (await buildEvents(db, ctx.accountId, [event.id])).get(event.id)!;
+  const { answer } = await recordCalendarWrite(ctx, "rename", {
+    kind: "calendar_event_update", eventId: record.id, base: record.updatedAt, scope: { kind: "record" },
+    change: { title: "Annual review", alarms: [900] }, audience: { organizer: null, guests: [] },
+  });
+  expect(answer.write?.state).toBe("pending");
+  expect(record.repeat?.rules).toEqual([rule]);
+  expect(record.deleteScopes).toContain("record");
+});
+
+it("offers all three scopes for a reviewed weekly CalDAV series on a writable calendar", async () => {
+  const rule = "FREQ=WEEKLY;COUNT=6";
+  const text = original(false).replace("FREQ=DAILY;COUNT=4", rule);
+  const { ctx, event } = await mounted(text, true, undefined, { rule, shared: true });
+  const record = (await buildEvents(db, ctx.accountId, [event.id])).get(event.id)!;
+  expect(record.deleteScopes).toEqual(["record", "occurrence", "following"]);
+  const { answer } = await recordCalendarWrite(ctx, "remove", {
+    kind: "calendar_event_delete", eventId: record.id, base: record.updatedAt,
+    scope: { kind: "following", at: String(Date.UTC(2026, 10, 30)) }, audience: { organizer: null, guests: [] },
+  });
+  expect(answer.write?.state).toBe("pending");
+});
+
+it.each(["google", "microsoft"] as const)("offers deletion for a %s organizer verified by the mailbox", async (provider) => {
+  const { ctx, event } = await mounted(null, true, { provider, guests: [] });
+  const record = (await buildEvents(db, ctx.accountId, [event.id])).get(event.id)!;
+  expect(record.ownOrganizer).toBe(true);
+  expect(record.deleteScopes).toEqual(["record", "occurrence", "following"]);
+});
+
+it("records a move of a personal annual event to another writable calendar", async () => {
+  const rule = "FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=16";
+  const { ctx, event } = await mounted(original(false).replace("FREQ=DAILY;COUNT=4", rule), true, undefined, { rule });
+  const [other] = await db.insert(calConnections).values({
+    accountId: ctx.accountId, provider: "google", label: "Other", status: "active",
+  }).returning();
+  const [target] = await db.insert(calCalendars).values({
+    accountId: ctx.accountId, connectionId: other!.id, providerId: "other", name: "Other", access: "owner",
+  }).returning();
+  const { answer } = await recordCalendarWrite(ctx, "move", {
+    kind: "calendar_event_move", eventId: event.id, base: event.updatedAt.toISOString(),
+    toCalendarId: target!.id, copyThenRemove: true, audience: { organizer: null, guests: [] },
+  });
+  expect(answer.write?.state).toBe("pending");
+});
+
+it("splits a yearly all-day event with an implicit one-day duration", async () => {
+  const rule = "FREQ=YEARLY";
+  const text = original(false).replace("FREQ=DAILY;COUNT=4", rule).replace("DTEND;VALUE=DATE:20261117\r\n", "");
+  const { ctx, event } = await mounted(text, true, undefined, { rule, implicit: true });
+  const { answer } = await recordCalendarWrite(ctx, "split", {
+    kind: "calendar_event_update", eventId: event.id, base: event.updatedAt.toISOString(),
+    scope: { kind: "following", at: String(Date.UTC(2027, 10, 16)), newEventId: crypto.randomUUID() },
+    audience: { organizer: null, guests: [] }, change: { title: "Birthday" },
+  });
+  expect(answer.write?.state).toBe("pending");
 });

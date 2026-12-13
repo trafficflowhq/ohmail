@@ -180,7 +180,7 @@ export function worthCreating(f: ComposeFields): boolean {
 }
 
 /** A matching save only covers parsed addresses. Keep the editor until every recipient can be saved. */
-function hasUnfinishedRecipient(f: ComposeFields): boolean {
+export function hasUnfinishedRecipient(f: ComposeFields): boolean {
   return [f.to, f.cc ?? "", f.bcc ?? ""].some((line) => parseRecipients(line).invalid.length > 0);
 }
 

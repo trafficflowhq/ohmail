@@ -31,10 +31,36 @@ const app = createApp(routes);
 const H = (r: Request, d: ApiDeps): Promise<Response> => app.handle(r, d);
 
 describe("allowCookieAuth — default (absent / true) accepts either transport", () => {
+  it.each(["tf_session", "__Host-tf_session", "tf_refresh", "tf_csrf", "tf_owner", "tf_family", "tf_resume"])(
+    "refuses duplicate %s fields and expires the session", async (name) => {
+      const { db, deps } = await makeDeps();
+      const s = await seedSession(db, { now: FIXED_NOW });
+      const field = `${name}=${s.token}`;
+      const cookie = [`tf_session=${s.token}`, field, field].join("; ");
+      const res = await H(req("GET", "/me", { cookie }), deps);
+      expect(res.status).toBe(401);
+      expect(res.headers.getSetCookie().some(line => line.startsWith(name + "=") && line.includes("Max-Age=0"))).toBe(true);
+    },
+  );
+
+  it("uses only the unique host credential and leaves a fresh login available", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW });
+    const old = `tf_session=${s.token}; tf_csrf=${csrfTokenFor(s.token)}`;
+    expect((await H(req("GET", "/me", { cookie: old }), { ...deps })).status).toBe(401);
+    const repeats = `${old}; ${old}; tf_owner=a; tf_owner=b`;
+    const current = `__Host-tf_session=${s.token}; ${repeats}`;
+    expect((await H(req("GET", "/me", { cookie: current }), { ...deps })).status).toBe(200);
+    const login = createApp([{ method: "POST", pattern: "/auth/login", options: { public: true }, handler: echo }]);
+    const res = await login.handle(req("POST", "/auth/login", { cookie: repeats, body: "{}" }), { ...deps, session: null });
+    expect(res.status).toBe(200);
+    expect((await res.json()).via).toBeNull();
+  });
+
   it("absent: a cookie authenticates", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });
-    const res = await H(req("GET", "/me", { cookie: `tf_session=${s.token}` }), deps);
+    const res = await H(req("GET", "/me", { cookie: `__Host-tf_session=${s.token}` }), deps);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ via: "cookie", accountId: s.accountId });
   });
@@ -42,7 +68,7 @@ describe("allowCookieAuth — default (absent / true) accepts either transport",
   it("explicit true: a cookie authenticates", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });
-    const res = await H(req("GET", "/me", { cookie: `tf_session=${s.token}` }), { ...deps, allowCookieAuth: true });
+    const res = await H(req("GET", "/me", { cookie: `__Host-tf_session=${s.token}` }), { ...deps, allowCookieAuth: true });
     expect(await res.json()).toEqual({ via: "cookie", accountId: s.accountId });
   });
 });
@@ -67,7 +93,7 @@ describe("an EXPLICIT bearer outranks an AMBIENT cookie, on a dual-mode host", (
     expect(cookieUser.accountId).not.toBe(bearerUser.accountId);
 
     const res = await H(
-      req("GET", "/me", { cookie: `tf_session=${cookieUser.token}`, bearer: bearerUser.token }),
+      req("GET", "/me", { cookie: `__Host-tf_session=${cookieUser.token}`, bearer: bearerUser.token }),
       // `allowCookieAuth` absent = the dual-mode host, where both credentials are accepted.
       deps,
     );
@@ -78,7 +104,7 @@ describe("an EXPLICIT bearer outranks an AMBIENT cookie, on a dual-mode host", (
   it("a cookie-only browser request is untouched by the reordering", async () => {
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });
-    const res = await H(req("GET", "/me", { cookie: `tf_session=${s.token}` }), deps);
+    const res = await H(req("GET", "/me", { cookie: `__Host-tf_session=${s.token}` }), deps);
     expect(await res.json()).toEqual({ via: "cookie", accountId: s.accountId });
   });
 
@@ -87,7 +113,7 @@ describe("an EXPLICIT bearer outranks an AMBIENT cookie, on a dual-mode host", (
     const { db, deps } = await makeDeps();
     const s = await seedSession(db, { now: FIXED_NOW });
     const res = await H(
-      req("GET", "/me", { cookie: `tf_session=${s.token}`, headers: { authorization: "Bearer   " } }),
+      req("GET", "/me", { cookie: `__Host-tf_session=${s.token}`, headers: { authorization: "Bearer   " } }),
       deps,
     );
     expect(res.status).toBe(200);
@@ -103,7 +129,7 @@ describe("allowCookieAuth: false — the bearer-only host (api.ohmail.app)", () 
     const s = await seedSession(db, { now: FIXED_NOW });
     const bearerOnly: ApiDeps = { ...deps, allowCookieAuth: false };
 
-    const viaCookie = await H(req("GET", "/me", { cookie: `tf_session=${s.token}` }), { ...bearerOnly, session: null });
+    const viaCookie = await H(req("GET", "/me", { cookie: `__Host-tf_session=${s.token}` }), { ...bearerOnly, session: null });
     expect(viaCookie.status).toBe(401);
     expect((await viaCookie.json()).error.code).toBe("unauthorized");
 
@@ -119,7 +145,7 @@ describe("allowCookieAuth: false — the bearer-only host (api.ohmail.app)", () 
     const s = await seedSession(db, { now: FIXED_NOW });
     const other = await seedSession(db, { now: FIXED_NOW });
     const res = await H(
-      req("GET", "/me", { cookie: `tf_session=${other.token}`, bearer: s.token }),
+      req("GET", "/me", { cookie: `__Host-tf_session=${other.token}`, bearer: s.token }),
       { ...deps, allowCookieAuth: false },
     );
     const body = await res.json();
@@ -135,14 +161,14 @@ describe("allowCookieAuth: false — the bearer-only host (api.ohmail.app)", () 
     const s = await seedSession(db, { now: FIXED_NOW });
 
     const onCookieHost = await H(
-      req("POST", "/write", { cookie: `tf_session=${s.token}`, body: "{}" }),
+      req("POST", "/write", { cookie: `__Host-tf_session=${s.token}`, body: "{}" }),
       { ...deps, session: null },
     );
     expect(onCookieHost.status).toBe(403);
     expect((await onCookieHost.json()).error.code).toBe("csrf_failed");
 
     const onBearerHost = await H(
-      req("POST", "/write", { cookie: `tf_session=${s.token}`, body: "{}" }),
+      req("POST", "/write", { cookie: `__Host-tf_session=${s.token}`, body: "{}" }),
       { ...deps, session: null, allowCookieAuth: false },
     );
     expect(onBearerHost.status).toBe(401);
@@ -193,7 +219,23 @@ describe("allowCookieAuth: false — cookie INGRESS and EGRESS are both refused"
   }
 
   const refreshReq = (cookie: string): Request =>
-    req("POST", "/auth/refresh", { cookie: `tf_refresh=${cookie}`, body: "{}" });
+    req("POST", "/auth/refresh", { cookie: `tf_refresh=${cookie}; __Host-tf_resume=${hashToken(cookie)}`, body: "{}" });
+
+  it("requires the host resume digest before renewing the path credential", async () => {
+    const { db, deps } = await makeDeps();
+    const s = await seedSession(db, { now: FIXED_NOW });
+    const refresh = await seedRefresh(db, s);
+    for (const extra of [`tf_resume=${hashToken(refresh)}`, `__Host-tf_resume=${hashToken(generateToken())}`, ""]) {
+      const res = await real.handle(req("POST", "/auth/refresh", {
+        cookie: `tf_refresh=${refresh}; ${extra}`, body: "{}",
+      }), { ...deps });
+      expect(res.status).toBe(401);
+      expect(res.headers.getSetCookie().every((line) => line.includes("Max-Age=0"))).toBe(true);
+    }
+    expect((await real.handle(req("POST", "/auth/refresh", {
+      cookie: `tf_refresh=${refresh}; __Host-tf_resume=${hashToken(refresh)}`, body: "{}",
+    }), { ...deps })).status).toBe(204);
+  });
 
   it("a VALID tf_refresh cookie rotates on the cookie host and is IGNORED on the bearer host", async () => {
     const { db, deps } = await makeDeps();
@@ -283,7 +325,7 @@ describe("allowCookieAuth: false — cookie INGRESS and EGRESS are both refused"
     const s2 = await seedSession(db, { now: FIXED_NOW });
     const onCookieHost = await real.handle(
       req("POST", "/auth/logout", {
-        cookie: `tf_session=${s2.token}; tf_csrf=${csrfTokenFor(s2.token)}`,
+        cookie: `__Host-tf_session=${s2.token}; __Host-tf_csrf=${csrfTokenFor(s2.token)}`,
         headers: { "x-csrf-token": csrfTokenFor(s2.token) }, body: "{}",
       }),
       { ...deps },
@@ -298,8 +340,9 @@ describe("allowCookieAuth: false — cookie INGRESS and EGRESS are both refused"
     // reason: it is the name the web client opens a local mail mirror from BEFORE asking who is
     // signed in. Left behind on a shared machine it would have the app paint a signed-out
     // person's chrome from a database the sign-out was meant to end.
-    expect(onCookieHost.headers.getSetCookie()).toHaveLength(6);
+    expect(onCookieHost.headers.getSetCookie()).toHaveLength(11);
     expect(onCookieHost.headers.getSetCookie().map((c) => c.split("=")[0]).sort())
-      .toEqual(["tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session"]);
+      .toEqual(["__Host-tf_csrf", "__Host-tf_family", "__Host-tf_owner", "__Host-tf_resume", "__Host-tf_session",
+        "tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session"]);
   });
 });

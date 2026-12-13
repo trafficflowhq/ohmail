@@ -59,8 +59,8 @@ export function NeedsActionSheet({ needsAction }: { readonly needsAction: Screen
         count === 0
           ? t("needsAction.offEmptyReport")
           : t("needsAction.offReport", { count, places: where(places) }),
-      excluded: (value) => t("needsAction.excludedReport", { value }),
-      included: (value) => t("needsAction.includedReport", { value }),
+      excluded: t("needsAction.excludedReport"),
+      removed: t("needsAction.includedReport"),
     },
   });
   const unavailable = view?.aiUnavailable ?? (view?.aiEnabled === false ? "disabled" : null);

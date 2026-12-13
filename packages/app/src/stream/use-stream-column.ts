@@ -9,6 +9,7 @@ import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-s
 import { StreamVisits, type StreamModel } from "@ohmail/app-logic/streams";
 import { onReplyPress } from "@ohmail/app-logic/writing/sent-reveal";
 import { useListPosition } from "../frame/list-position.js";
+import { useFilterPosition } from "./filter-position.js";
 import type { ReaderEntry } from "../host/index.js";
 
 export interface Clip {
@@ -156,7 +157,7 @@ export function useStreamViewport(model: StreamModel, phone: boolean) {
   };
 }
 
-type Viewport = Pick<
+export type Viewport = Pick<
   ReturnType<typeof useStreamViewport>,
   "ids" | "start" | "end" | "ensure" | "armed" | "browserRestore"
 >;
@@ -211,7 +212,7 @@ function useStreamPosition(
   }, [positions, place, scroller]);
 }
 
-interface Landing {
+export interface Landing {
   id: string;
   entry: StreamModel["entered"] | null;
   mayExpand: boolean;
@@ -256,6 +257,7 @@ export function useStreamClips(
   const clip: Clip = { phone, whole, linked: linkedOpen === openId ? linkedOpen : null, set: setOne };
   const openAt = openId === null ? -1 : model.items.findIndex((m) => m.id === openId);
 
+  useFilterPosition(model, viewport, routeOpen, landed, linkedOpen, setLinkedOpen);
   useStreamLanding({
     model,
     phone,

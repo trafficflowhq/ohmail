@@ -106,6 +106,29 @@ describe("CalDAV's writer", () => {
       "END:VCALENDAR",
       "",
     ].join("\r\n");
+  it("round-trips a provider rule and excluded dates unchanged when editing the master", async () => {
+    const b = await bench();
+    const rule = "FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=16;X-CUSTOM=KEEP";
+    const excluded = "EXDATE;VALUE=DATE:20271116";
+    const text = personalText([excluded]).replace("FREQ=DAILY;COUNT=5", rule);
+    const target = {
+      id: b.member("kiln.ics"),
+      text,
+      version: '"original"',
+      occurrence: null,
+      recurringSeries: true as const,
+      audience: { organizer: null, guests: [] },
+    };
+    b.dav.put("studio", "kiln.ics", text, target.version);
+    const result = await b.writer.change(b.connection, b.cal, target, { summary: "Annual review" }, never);
+    expect(word(result)).toBe("ok");
+    const saved = result.ok && result.items[0];
+    if (!saved || saved.kind !== "upsert") throw new Error("missing master");
+    expect(saved.event.summary).toBe("Annual review");
+    expect(saved.text).toContain(rule);
+    expect(saved.text).toContain(excluded);
+  });
+
   const cut = plainDate(2026, 11, 18);
 
   it.each(

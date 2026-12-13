@@ -185,7 +185,7 @@ function ingressClass(path: string): IngressClass {
   return "ordinary";
 }
 
-const SESSION_COOKIE = /(?:^|;)\s*(?:__Host-)?tf_session=([^;]*)/;
+const SESSION_COOKIE = /(?:^|;)\s*__Host-tf_session=([^;]*)/;
 
 /**
  * The credential a request presents, as a digest, or null. Read, never checked: a made-up one only
@@ -302,11 +302,13 @@ export function makeDispatch(p: Pipeline): (req: Request, socketClientIp?: strin
       if (forRouter.method === "GET" && new URL(forRouter.url).pathname === "/health") {
         const clocks = p.clockProgress?.();
         if (clocks && result.headers.get("content-type")?.includes("application/json")) {
-          const body = await result.json();
+          const body: unknown = await result.json();
+          if (typeof body !== "object" || body === null) throw new Error("Invalid health response");
           const unhealthy = Object.values(clocks).some((clock) => clock.stalled);
           const headers = new Headers(result.headers);
           headers.delete("content-length");
-          result = new Response(JSON.stringify({ ...body, clocks, ...(unhealthy ? { ok: false, ready: false } : {}) }), {
+          const details = "version" in body ? { clocks, ...(unhealthy ? { ready: false } : {}) } : {};
+          result = new Response(JSON.stringify({ ...body, ...details, ...(unhealthy ? { ok: false } : {}) }), {
             status: unhealthy ? 503 : result.status,
             headers,
           });

@@ -42,7 +42,7 @@ async function render(send: SendState, messages: typeof en | typeof de, locale: 
   host?.remove();
   const world = await mountWriting({ view: true, send, locale: locale === "de" || messages === de ? "de" : "en" });
   host = world.el;
-  await rounds(2);
+  await rounds(20);
   return lineOf(host);
 }
 
@@ -81,14 +81,14 @@ describe("a press this client could not save first", () => {
   it("says so in English, without claiming another window wrote anything", async () => {
     const text = await render(phaseFor(refused()), en, "en");
     expect(text, "the send is claimed to have gone").toContain("Not sent");
-    expect(text).toContain("couldn't be saved");
+    expect(text).toContain("Your edits weren’t saved");
     expect(text, "a change nobody made is announced").not.toContain("another window");
   });
 
   it("says so in German", async () => {
     const text = await render(phaseFor(refused()), de, "de");
     expect(text).toContain("Nicht gesendet");
-    expect(text).toContain("nicht gespeichert werden");
+    expect(text).toContain("Änderungen fehlen");
     expect(text).not.toContain("anderen Fenster");
   });
 

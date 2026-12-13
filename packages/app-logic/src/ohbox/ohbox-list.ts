@@ -14,7 +14,7 @@ import { ohboxKeys } from "./keys.js";
 import { useAfterVerbLanding } from "./landing.js";
 import { useMarks } from "./marks.js";
 import { useExtendPick, usePickSet, usePickVerbs, useVisitPicks } from "./picks.js";
-import { useSessionPlacement } from "./placement.js";
+import { useSessionPlacement, type SessionPlacement } from "./placement.js";
 import { useOhboxPointer } from "./pointer.js";
 import { useReadWiring } from "./read-wiring.js";
 import { ohboxDrag, ohboxPressRow } from "./row-press.js";
@@ -44,12 +44,12 @@ export type {
  * they were one body: that order is behaviour (a verb's record is written before a departure reads it).
  */
 export function useOhboxList(whole: OhboxListInput): OhboxListModel {
-  const input = useQuickInput(whole);
+  const placement = useSessionPlacement(whole);
+  const { returnToNew, unreadHold } = placement;
+  const { input, display } = useQuickInput(whole, placement);
   const { selectedId, senderName } = input;
   const t = input.t;
-  const placement = useSessionPlacement(input);
-  const { returnToNew, unreadHold } = placement;
-  const groups = useOhboxGroups(input, placement);
+  const groups = useOhboxGroups(input, { ...placement, ...display });
   const { all, shown, navRows, groupedResurfaced, groupedNew, groupedPrev } = groups.model;
   const { rowIndexOf } = groups;
   const view = useOhboxWindow(groupedNew, groupedPrev);
@@ -164,31 +164,52 @@ export function useOhboxList(whole: OhboxListInput): OhboxListModel {
 const NO_RESURFACED: NonNullable<OhboxListInput["resurfacedRows"]> = [];
 const membersOf = (row: NonNullable<OhboxListInput["resurfacedRows"]>[number]) => row.members;
 
-/** The list's own field narrows the Ohbox: its three groups keep the rows the words find, and the open letter. */
-function useQuickInput(input: OhboxListInput): OhboxListInput {
-  const keep = input.selectedId ?? null;
-  const resurfaced = input.resurfacedRows ?? NO_RESURFACED;
+/** The list's own field narrows the Ohbox: its three groups keep the rows the words find. */
+function useQuickInput(whole: OhboxListInput, placement: SessionPlacement) {
+  const resurfaced = whole.resurfacedRows ?? NO_RESURFACED;
   const all = useMemo(
-    () => [...resurfaced.flatMap(membersOf), ...input.newForYou, ...input.previouslySeen],
-    [resurfaced, input.newForYou, input.previouslySeen],
+    () => [...resurfaced.flatMap(membersOf), ...whole.newForYou, ...whole.previouslySeen],
+    [resurfaced, whole.newForYou, whole.previouslySeen],
   );
-  /* What the Ohbox holds, whatever is typed: the rest of the mail is said without it. */
-  useQuickLetters("ohbox", all);
-  const resurfacedRows = useQuickRows("ohbox", resurfaced, membersOf, keep, false);
-  const newForYou = useQuickLetters("ohbox", input.newForYou, keep, false);
-  const previouslySeen = useQuickLetters("ohbox", input.previouslySeen, keep, false);
-  return useMemo(
-    () =>
-      resurfacedRows === resurfaced &&
-      newForYou === input.newForYou &&
-      previouslySeen === input.previouslySeen
-        ? input
-        : {
-            ...input,
-            ...(input.resurfacedRows ? { resurfacedRows: resurfacedRows as typeof resurfaced } : {}),
-            newForYou: newForYou as EngineMessage[],
-            previouslySeen: previouslySeen as EngineMessage[],
-          },
-    [input, resurfaced, resurfacedRows, newForYou, previouslySeen],
-  );
+  const matches = useQuickLetters("ohbox", all);
+  const resurfacedRows = useQuickRows("ohbox", resurfaced, membersOf, false);
+  const { displayResurfaced, displayNew, displayPrev } = placement;
+  // Keep the session order intact, including read rows held in New until the person leaves.
+  const visible = useMemo(() => {
+    if (matches === all) return null;
+    const ids = new Set(matches.map((m) => m.id));
+    for (const row of resurfacedRows) for (const m of row.members) ids.add(m.id);
+    const keep = (m: EngineMessage) => ids.has(m.id);
+    return {
+      ids,
+      newForYou: whole.newForYou.filter(keep),
+      previouslySeen: whole.previouslySeen.filter(keep),
+      display: {
+        displayResurfaced: displayResurfaced.filter(keep),
+        displayNew: displayNew.filter(keep),
+        displayPrev: displayPrev.filter(keep),
+      },
+    };
+  }, [
+    matches,
+    all,
+    resurfacedRows,
+    whole.newForYou,
+    whole.previouslySeen,
+    displayResurfaced,
+    displayNew,
+    displayPrev,
+  ]);
+  if (!visible) return { input: whole, display: null };
+  const hidden =
+    whole.selectedId !== null && placement.byId.has(whole.selectedId) && !visible.ids.has(whole.selectedId);
+  const input: OhboxListInput = {
+    ...whole,
+    // Hiding a recently acted-on row must not trigger the action's advance.
+    lastActed: hidden ? undefined : whole.lastActed,
+    resurfacedRows: resurfacedRows as typeof resurfaced,
+    newForYou: visible.newForYou,
+    previouslySeen: visible.previouslySeen,
+  };
+  return { input, display: visible.display };
 }

@@ -49,6 +49,7 @@ export {
 } from "./pagination.js";
 // Identifier shapes, checked before a value reaches a `uuid` column or an IMAP command.
 export { isUuid, requireUuid, requireImapUint32, IMAP_UINT32_MAX } from "./ids.js";
+export { addressUnitOf } from "./auth/ip-class.js";
 export { OAUTH_STATE_MAX_CHARS } from "./auth/auth-service.js";
 export {
   LearningService, learningService, patternKeyFor,

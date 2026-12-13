@@ -28,6 +28,7 @@ export interface EventCardRow {
   tone?: CalendarTone;
   /** The value as a word, cut with an ellipsis where the row ends. */
   text?: string;
+  wrap?: boolean;
   /** A name that leads somewhere: who it is from, the letter it came in. */
   link?: Way;
   /** The words of the letter an event was found in, each marked. */
@@ -296,10 +297,12 @@ function useSheetPull(on: boolean, close: Way) {
 function CardRow({ row: r }: { row: EventCardRow }) {
   return (
     <div className="oh-ecard-row">
-      <dt className="oh-ecard-term">{r.label}</dt>
+      <dt className="oh-ecard-term" style={{ whiteSpace: "nowrap" }}>
+        {r.label}
+      </dt>
       <dd className="oh-ecard-value" data-stacked={r.call ? "" : undefined}>
         {r.tone === undefined ? null : <CalendarSquare tone={r.tone} />}
-        {r.text ? <span className="oh-ecard-text">{r.text}</span> : null}
+        {r.wrap ? r.text : r.text ? <span className="oh-ecard-text">{r.text}</span> : null}
         {r.link ? (
           <button type="button" className="oh-control oh-ecard-link" onClick={r.link.onPress}>
             {r.link.label}

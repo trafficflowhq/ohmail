@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, like, ne, not, notExists, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, like, lt, ne, not, notExists, notInArray, or, sql } from "drizzle-orm";
 import { recordChanges, type LedgerTx, type Tx } from "./change-log.js";
 import { dialect } from "./dialect/index.js";
 import { LEGACY_NEWS_FOLDER, NEWS_FOLDER } from "./screener-apply.js";
@@ -465,9 +465,9 @@ async function settlePages(tx: Tx, accountId: string, o: {
 
 async function lockLetterForRead(
   tx: Tx, accountId: string, messageId: string,
-): Promise<{ unread: boolean; lastReadAt: Date | null } | undefined> {
+): Promise<{ unread: boolean; openReadAt: Date | null; lastReadAt: Date | null } | undefined> {
   const [row] = await dialect(tx).forUpdate(tx.select({
-    unread: messages.unread, lastReadAt: messages.lastReadAt,
+    unread: messages.unread, openReadAt: messages.openReadAt, lastReadAt: messages.lastReadAt,
   }).from(messages).where(and(eq(messages.id, messageId), eq(messages.accountId, accountId), isNull(messages.deletedAt))),
   { mode: "no key update" });
   return row;
@@ -506,14 +506,17 @@ export async function resolveNeedsAction(
   return withActionLock(db, accountId, async (tx) => {
     now = await nextStamp(tx, accountId, now);
     const own = and(eq(needsActionLetters.accountId, accountId), eq(needsActionLetters.messageId, messageId));
-    // Done closes only a lift not yet Done; the others close any lift still in Action.
-    const open = outcome === "done"
-      ? and(eq(needsActionLetters.verdict, "yes"), isNull(needsActionLetters.outcome))
-      : inAction();
+    const open = inAction();
     if (outcome !== "not_action") {
       const letter = outcome === "done" ? await lockLetterForRead(tx, accountId, messageId) : undefined;
       if (outcome === "done" && !letter) return none;
-      const [row] = await tx.update(needsActionLetters).set({ outcome, resolvedAt: now }).where(and(own, open))
+      // Opening an unread letter can mark it read before Done arrives. Consume that opening once.
+      if (letter?.openReadAt && letter.openReadAt > now) now = letter.openReadAt;
+      const fresh = letter && !letter.unread ? or(
+        isNull(needsActionLetters.outcome),
+        letter.openReadAt ? lt(needsActionLetters.resolvedAt, letter.openReadAt) : undefined,
+      ) : undefined;
+      const [row] = await tx.update(needsActionLetters).set({ outcome, resolvedAt: now }).where(and(own, open, fresh))
         .returning({ messageId: needsActionLetters.messageId, place: needsActionLetters.place });
       if (!row) return none;
       await rememberStamp(tx, accountId, now);

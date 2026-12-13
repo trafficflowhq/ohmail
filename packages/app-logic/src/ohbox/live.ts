@@ -69,6 +69,8 @@ function useEarlierRows(rows: EngineMessage[], landing: ComposeLanding | null) {
 
 /** What only the Ohbox's seat can read: the words, the document's nodes, and what other features answer there. */
 export interface OhboxLiveOwn {
+  /** Clearing the filter restores the list position. The original letter is already in place. */
+  readonly restoring?: boolean;
   /** The Ohbox's own words. */
   readonly t: Translator;
   /** The sentences its verbs say, by `namespace.key`: `ohbox`, `screening`, `session`, `tag` and `markAll`. */
@@ -249,7 +251,11 @@ export function useOhboxLive(
   const now = useDayClock(null, own.zone);
   const mirror = useOhboxMirror();
   const threads = useThreadFacts();
-  const where = useOpenAndCursor(args, { onRowEntered: own.onRowEntered, row: own.anchors.row });
+  const where = useOpenAndCursor(args, {
+    onRowEntered: own.onRowEntered,
+    row: own.anchors.row,
+    restoring: own.restoring,
+  });
   const previouslySeen = useEarlierRows(mirror.ohbox.previouslySeen, pendingCompose);
   const [absoluteTime, setAbsoluteTime] = useState(false);
   const flipTime = useStableCallback(() => setAbsoluteTime((v) => !v));

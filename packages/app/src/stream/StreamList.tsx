@@ -156,7 +156,14 @@ export function StreamList({ plan, keysHere }: PaneProps) {
       <div className="pl-list st-phone-list" data-stream-phone-list="">
         {head}
         <div className="pl-fill">
-          <StreamColumn phone keysHere={keysHere} selection={selection} />
+          <StreamColumn phone keysHere={keysHere} selection={selection}>
+            {quick ? (
+              <>
+                <QuickNone place={model.place} matched={model.items.length} />
+                <QuickElsewhere place={model.place} rest={elsewhere} />
+              </>
+            ) : null}
+          </StreamColumn>
         </div>
         <MailSelectionFoot selection={selection} verbs={model.verbs} />
       </div>

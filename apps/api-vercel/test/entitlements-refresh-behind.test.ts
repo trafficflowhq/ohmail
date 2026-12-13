@@ -90,6 +90,7 @@ afterEach(() => {
 const depsFor = (): ApiDeps => buildDeps(
   new Request("https://api.ohmail.app/mailboxes"),
   loadHostConfig({
+    TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
     DATABASE_URL_POOLED: "postgres://ohmail_runtime:p@localhost:5432/x",
     [KEY_RING_V1]: "ab".repeat(32),
     ENTITLEMENTS_URL: "https://entitlements.example",

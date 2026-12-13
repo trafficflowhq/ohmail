@@ -1,3 +1,6 @@
+/** The hosted service — the managed picker card negotiates against this and nothing else. */
+export const MANAGED_ORIGIN = "https://api.ohmail.app";
+
 /**
  * WHERE ON A SERVER THIS APP'S REQUESTS GO — one resolver, and every helper composes off it.
  *

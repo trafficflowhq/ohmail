@@ -1731,7 +1731,7 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
         return refused("version_stale");
     }
     const rule = change.rule === undefined ? master.item.event.rules[0]?.rule : change.rule;
-    if (rule === null) body.recurrence = null;
+    if (change.rule === null) body.recurrence = null;
     else if (reshapes) {
       const start = change.start ?? master.item.event.start;
       const next = rule && start !== null && recurrenceFor(rule, start, deps.zones);
@@ -1744,10 +1744,17 @@ export function makeWriter(deps: MicrosoftDeps): CalendarWriter {
     if (res.status !== 200) return refusalOf(res, "event_gone");
     const saved = itemOf(res);
     if (saved?.item?.kind !== "upsert" || saved.item.id !== target.id) return refused("unavailable");
+    if (!reshapes && !submittedValuesMatch(master.raw.recurrence, saved.raw.recurrence))
+      return refused("version_stale");
+    // Compare Graph's submitted pattern directly. Its read representation can express the same rule differently.
+    if (reshapes && !submittedValuesMatch(body.recurrence, saved.raw.recurrence))
+      return refused("version_stale");
+    if (!alreadyHolds({ ...change, rule: undefined }, saved.item.event, deps.zones))
+      return refused("version_stale");
     if (!target.exception) return wrote([saved.item]);
 
     const pre = preconditionOf(saved.raw, res.header("etag"));
-    if (pre === null || !alreadyHolds(change, saved.item.event, deps.zones)) return refused("version_stale");
+    if (pre === null) return refused("version_stale");
     const receipt = {
       version: pre.tag,
       ...(exceptionEndMs !== undefined && { exceptionEndMs }),

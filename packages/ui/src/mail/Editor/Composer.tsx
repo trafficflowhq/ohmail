@@ -154,8 +154,10 @@ export function Composer(props: ComposerProps) {
       data-dropping={(props.dropping ?? over) ? "" : undefined}
       {...fileEvents}
     >
-      {status}
-      {head}
+      <div className="oh-composer-envelope">
+        {status}
+        {head}
+      </div>
       <ComposerEditor
         marks={marks}
         tabs={tabs}
@@ -164,18 +166,18 @@ export function Composer(props: ComposerProps) {
         scrollMeta={props.scrollMeta}
         meta={signature?.fold ? <SignatureLine signature={signature} going={props.going} /> : undefined}
         afterText={
-          <>
-            {signature && signature.fold?.open !== false ? (
-              <ComposerSignature signature={signature} going={props.going} />
-            ) : null}
-            {forwarded || files ? (
-              <div className="oh-composer-files">
-                {forwarded ? <h3 className="oh-text oh-composer-fileshead">{forwarded.heading}</h3> : null}
-                {forwarded?.files}
-                {files}
-              </div>
-            ) : null}
-          </>
+          signature && signature.fold?.open !== false ? (
+            <ComposerSignature signature={signature} going={props.going} />
+          ) : null
+        }
+        files={
+          forwarded || files ? (
+            <div className="oh-composer-files">
+              {forwarded ? <h3 className="oh-text oh-composer-fileshead">{forwarded.heading}</h3> : null}
+              {forwarded?.files}
+              {files}
+            </div>
+          ) : null
         }
         footer={
           <>

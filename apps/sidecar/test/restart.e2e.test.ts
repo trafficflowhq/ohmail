@@ -186,7 +186,7 @@ async function enterCredential(l: Launch, cfg: ReturnType<typeof greenmail>): Pr
 
 /** What `/health` publishes about the key ring — never the key itself. */
 async function readKek(l: Launch): Promise<{ active: number; count: number; fingerprint: string } | null> {
-  const res = await l.client.fetch("/health");
+  const res = await l.client.fetch("/health", { headers: { authorization: `Bearer ${l.sidecar.sessionToken}` } });
   const body = await res.json() as {
     ok: boolean; schemaOk: boolean;
     schemaMarkers: { found: number; expected: number };

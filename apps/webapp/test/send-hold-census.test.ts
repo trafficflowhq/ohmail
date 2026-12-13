@@ -97,8 +97,8 @@ const CALL_SITES: Array<[file: string, count: number, sites: string]> = [
   // TWELVE: a dock reads the row its lane last wrote, at its open and while open: one sent from another device ends the lane.
   // ELEVEN AGAIN: writeTo and the mailto seam became one door, `replaceComposer`, which Compose takes too.
   // TWELVE AGAIN: orphaned-lane promotion also checks the saved row it may reuse from another tab.
-  ["../../../../packages/app-logic/src/writing/shell-compose.ts", 12,
-    "openDraft (above the reply arm, so a held reply takes the held view), replaceComposer (the "
+  ["../../../../packages/app-logic/src/writing/shell-compose.ts", 14,
+    "closed letter recovery (before saving to the account and before listing or opening), openDraft (above the reply arm, so a held reply takes the held view), replaceComposer (the "
     + "new-letter door: Compose, Write-to, a mail link), the Drafts list's Delete, replySendState (the reply editor's own lane, row "
     + "included), the orphaned-lane promotion (a dead parent's reply becoming a row), the "
     + "composer's Discard (what it will do with its row), laneRowOf (the row a refused "
@@ -111,7 +111,7 @@ const CALL_SITES: Array<[file: string, count: number, sites: string]> = [
 ];
 
 /** The SUM, apart from the rows: a split that loses part of a count cannot pass on the rows alone. */
-const CALL_SITES_TOTAL = 20;
+const CALL_SITES_TOTAL = 22;
 
 describe("the send hold is answered in one place, and every write site asks", () => {
   it("(a) the call-site count per file", () => {
@@ -173,7 +173,6 @@ describe("the send hold is answered in one place, and every write site asks", ()
       // consumer cannot introduce a second answer to the hold question.
       "../../../../packages/app-logic/src/writing/shell-compose.ts": [
         // Cross-device reply recovery distinguishes an absent row from its stored revision.
-        'if (row?.status !== "draft") return true;',
         'if (row?.status !== "draft" || !row.contentRevision) return;',
         // Reads the HOLD's own answer, as the composer's sent-elsewhere read does: a `sent` by status
         // is another device's send, and Reply ends the lane's row as a delete ends it.
@@ -182,6 +181,8 @@ describe("the send hold is answered in one place, and every write site asks", ()
         'row?.status === "draft" &&',
         '} else if (row?.status !== "draft") {',
         'if (row?.status !== "draft") return false;',
+        // Only update the saved base when the exact revision is still current after the hold check.
+        'const update = base?.status === "draft" && base.contentRevision === letter.revision;',
         // WHICH ROW TO ASK ABOUT, not whether it is held. A message can carry an ordinary reply
         // draft AND a row a send left unconfirmed; handing the press the ordinary one would ask
         // the predicate a question it answers `free` and send beside the held row. The verdict is
@@ -706,7 +707,7 @@ describe("a compose's ending is written in one place", () => {
       "the doors that replace the message on screen are the only places that forget the binding: "
       + "the reopened draft, a replacement compose, leaving a recovered copy, and handoff to another window",
     ).toBe(4);
-    expect(shell).toMatch(/releaseRecoveredRef\.current = \(\) => \{\s+recoveredCopyOpen\.current = false;\s+autosave\.release\(\);/);
+    expect(shell).toMatch(/if \(!onComposeView && putBackLocal\(\)\) \{\s+autosave\.release\(\);\s+setCompose\(EMPTY_COMPOSE\);/);
     const detach = withoutComments(sliceOfDeclaration(shell, "detachCompose"));
     expect(detach, "the source editor releases only after the new window takes its binding")
       .toMatch(/if \(!opened\) return false;\s*if \(draftFrame\.current === frame && autosave\.epochNow\(\) === epoch\) \{\s*autosave\.release\(\);/);

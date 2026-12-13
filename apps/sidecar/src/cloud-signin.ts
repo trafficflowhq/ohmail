@@ -588,11 +588,12 @@ interface ApprovalRequestOptions extends CloudSignInOptions {
 interface ApprovalStart {
   approvalId: string;
   expiresIn: number;
+  deviceCode?: string;
 }
 
 /** One poll's answer: still waiting (and for how long), or the pair. */
 type ApprovalPoll =
-  | { status: "pending"; retryAfterMs: number; note?: "busy" | "unreachable" }
+  | { status: "pending"; retryAfterMs: number; browserCodeRequired?: true; note?: "busy" | "unreachable" }
   | { status: "approved"; tokens: CloudTokens };
 
 /** The request asks at most this many times while the server answers busy. */
@@ -661,7 +662,8 @@ export async function requestDesktopApproval(
       const code = res.status >= 500 ? "approval_start_unavailable" : "hosted_refused";
       throw new CloudSignInError(code, 502, `the hosted service answered HTTP ${res.status} to the approval request`);
     }
-    return { approvalId, expiresIn };
+    const deviceCode = (answer as { deviceCode?: unknown } | null)?.deviceCode;
+    return { approvalId, expiresIn, ...(typeof deviceCode === "string" && /^\d{6}$/.test(deviceCode) ? { deviceCode } : {}) };
   }
 }
 
@@ -675,7 +677,7 @@ const APPROVAL_REFUSALS: Readonly<Record<string, string>> = {
 
 /** One poll of the claim. Needs the verifier on the options; never throws for a wait. */
 export async function pollDesktopApproval(
-  opts: CloudSignInOptions, approvalId: string,
+  opts: CloudSignInOptions, approvalId: string, browserCode?: string,
 ): Promise<ApprovalPoll> {
   const fetchImpl = dial(opts);
   const base = opts.baseUrl.replace(/\/+$/, "");
@@ -689,7 +691,7 @@ export async function pollDesktopApproval(
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        approvalId, verifier, ...(opts.deviceKind ? { kind: opts.deviceKind } : {}), ...previousOf(opts),
+        approvalId, verifier, browserCode, ...(opts.deviceKind ? { kind: opts.deviceKind } : {}), ...previousOf(opts),
       }),
     });
   } catch {
@@ -698,8 +700,10 @@ export async function pollDesktopApproval(
   if (await busyAnswer(res)) return { status: "pending", retryAfterMs: retryAfterMs(res, 2_000), note: "busy" };
   const answer = await readJson(res);
   if (res.status === 202) {
-    const wait = Number((answer as { retryAfterMs?: unknown } | null)?.retryAfterMs);
-    return { status: "pending", retryAfterMs: clampWait(Number.isFinite(wait) ? wait : 2_000) };
+    const pending = answer as { retryAfterMs?: unknown; browserCodeRequired?: unknown } | null;
+    const wait = Number(pending?.retryAfterMs);
+    return { status: "pending", retryAfterMs: clampWait(Number.isFinite(wait) ? wait : 2_000),
+      ...(pending?.browserCodeRequired === true ? { browserCodeRequired: true } : {}) };
   }
   if (res.ok) {
     const tokens = tokensFromResponse(answer, res);

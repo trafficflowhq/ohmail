@@ -11,6 +11,7 @@ import { THREAD_READ_HOLD_MS } from "../../../../test/support/engine-fixtures.js
 import { SEEN_MAX_LATENCY_MS } from "@ohmail/app-logic/reading/seen-batch";
 import { MENU_KEY_CHORD } from "../../../ui/src/base/Overlays/menu-place.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { filterScenarios } from "./filter-scenarios.js";
 import type { TimedStreamRead } from "./streams-page.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
@@ -489,3 +490,5 @@ it("a recoverable attachment offers its existing retry from the menu key", async
     await page.close();
   }
 }, 20_000);
+
+describe("filtering a mail list", () => filterScenarios(() => browser!));

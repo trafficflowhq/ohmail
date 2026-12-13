@@ -312,9 +312,7 @@ export function FrameParts({
           }}
         />
         {plan.rail === "dock" && !letterUp ? navigation("dock", null) : null}
-        {staged
-          ? null
-          : renderReport(slot, "fr-report", false, plan.device === "phone" ? measureReport : undefined)}
+        {staged ? null : renderReport(slot, "fr-report", false, measureReport)}
       </div>
       <RailDrawer
         frame={frame}

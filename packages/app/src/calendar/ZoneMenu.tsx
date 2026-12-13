@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Field, Menu, MenuItem } from "@ohmail/ui/base";
 import { useText } from "../text/index.js";
-import { knownZones, zoneName } from "./zone-names.js";
+import { knownZones, zoneForCity, zoneName } from "./zone-names.js";
 
 export function ZoneMenu({
   anchor,
@@ -17,12 +17,19 @@ export function ZoneMenu({
   const t = useText("calendar");
   const [query, setQuery] = useState("");
   const zones = [...new Set([zone, "UTC", ...knownZones()])];
+  const term = query.trim().toLowerCase();
+  const city = term && zoneForCity(term);
   const matches = zones
-    .filter((name) => zoneName(name).toLowerCase().includes(query.trim().toLowerCase()))
+    .filter((name) => name === city || zoneName(name).toLowerCase().includes(term))
     .slice(0, 8);
   return (
-    <Menu open kind="card" anchor={anchor} label={t("create.timeZone")} onClose={close}>
+    <Menu open portal kind="card" anchor={anchor} label={t("create.timeZone")} onClose={close}>
       <Field label={t("create.findZone")} value={query} onChange={setQuery} bare sign="search" />
+      {!matches.length && (
+        <p role="status" className="oh-menu-note">
+          {t("create.noZoneMatch")}
+        </p>
+      )}
       {matches.map((name) => (
         <MenuItem
           key={name}

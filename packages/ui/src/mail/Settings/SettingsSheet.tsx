@@ -19,6 +19,8 @@ export interface SettingsSheetProps {
   aside?: ReactNode;
   /** What the sheet wants, said once: a word that ends in the dot, at most a line, at most two buttons. It tints the sheet. */
   wants?: { word: string; line?: string; acts?: ReactNode; alert?: boolean };
+  /** Keep the actions in reach while the edited settings scroll. */
+  keepActions?: boolean;
   /** A settled explanation with its own action, such as the way to delete the account. */
   note?: { line: string; acts: ReactNode };
   /** Its lines. */
@@ -34,6 +36,7 @@ export function SettingsSheet({
   hot,
   aside,
   wants,
+  keepActions,
   note,
   children,
 }: SettingsSheetProps) {
@@ -47,7 +50,11 @@ export function SettingsSheet({
   const message = wants ?? note;
   return (
     <Sheet kind="plain">
-      <div className="oh-settingssheet" data-wants={hot || wants ? "" : undefined}>
+      <div
+        className="oh-settingssheet"
+        data-keep-actions={keepActions && wants?.acts ? "" : undefined}
+        data-wants={hot || wants ? "" : undefined}
+      >
         {title ? (
           <header className="oh-settingssheet-head">
             {lead}

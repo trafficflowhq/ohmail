@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { chromium, expect as browserExpect, type Browser, type Locator, type Page } from "@playwright/test";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { gardenGuests } from "./guest-fixture.js";
+import { annualCardCases } from "./annual-card-in-a-browser.cases.js";
 import { calendarChoiceCases } from "./calendar-choices-in-a-browser.cases.js";
 import { calendarTimedTripCases } from "./timed-trips-in-a-browser.cases.js";
 import { calendarEditAndDragCases } from "./edit-and-drag-in-a-browser.cases.js";
@@ -432,6 +433,7 @@ it.each(["en", "de"])(
   },
 );
 
+annualCardCases(() => browser);
 calendarChoiceCases(() => browser);
 calendarEditAndDragCases(() => browser);
 calendarMonthRangeCases();
@@ -755,6 +757,142 @@ it.each([
       await browserExpect(button).toBeInViewport({ ratio: 1 });
       await button.tap({ trial: true });
     }
+  } finally {
+    await page.close();
+  }
+});
+
+it("fits the full German quick entry hint beside the close button on a phone", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    await openCalRestPage(page, "screen=day&viewport&device=phone&lang=de");
+    await page.getByRole("button", { name: "Neuer Termin", exact: true }).first().click();
+    const field = page.getByRole("textbox", { name: "Neuer Termin" });
+    const spare = await field.evaluate(async (input: HTMLInputElement) => {
+      await document.fonts.ready;
+      const style = getComputedStyle(input, "::placeholder");
+      const sample = document.createElement("span");
+      sample.style.fontFamily = style.fontFamily;
+      sample.style.fontSize = style.fontSize;
+      sample.style.fontWeight = style.fontWeight;
+      sample.style.fontVariationSettings = style.fontVariationSettings;
+      sample.style.letterSpacing = style.letterSpacing;
+      sample.style.whiteSpace = "pre";
+      sample.textContent = input.placeholder;
+      input.after(sample);
+      return input.clientWidth - sample.getBoundingClientRect().width;
+    });
+    expect(spare).toBeGreaterThanOrEqual(0);
+  } finally {
+    await page.close();
+  }
+});
+
+async function novemberDraft(browser: Browser, width: number, lang: string) {
+  const phone = width === 390;
+  const page = await browser.newPage({
+    viewport: { width, height: phone ? 844 : 800 },
+    hasTouch: phone,
+    timezoneId: "Europe/Zurich",
+  });
+  await openCalRestPage(
+    page,
+    `screen=day&viewport&record-times&day=2026-11-12&lang=${lang}&device=${phone ? "phone" : "desktop"}&motion=full`,
+  );
+  await page
+    .getByRole("button", { name: lang === "de" ? "Neuer Termin" : "New event", exact: true })
+    .first()
+    .click();
+  await page.evaluate(() => document.fonts.ready);
+  return page;
+}
+
+it.each([390, 1024, 1280])("shows the whole zone list above a fresh draft at %i", async (width) => {
+  const page = await novemberDraft(browser, width, "en");
+  try {
+    await page.getByRole("button", { name: "Time zone" }).click();
+    const picker = page.getByRole("dialog", { name: "Time zone" });
+    const rows = picker.getByRole("menuitemradio");
+    await browserExpect(rows).toHaveCount(8);
+    for (const row of [picker.getByRole("textbox"), rows.first(), rows.last()]) {
+      await browserExpect(row).toBeInViewport({ ratio: 1, timeout: 2000 });
+    }
+  } finally {
+    await page.close();
+  }
+});
+
+async function expectJumpTime(text: Locator, time: string, title: string) {
+  await browserExpect(text).toHaveText(`${time} ${title}`);
+  const fits = await text.evaluate((el, clock) => {
+    const sample = document.createElement("span");
+    sample.textContent = clock + "…";
+    sample.style.position = "absolute";
+    el.after(sample);
+    const required = sample.getBoundingClientRect().width;
+    sample.remove();
+    return el.clientWidth >= required || el.scrollWidth <= el.clientWidth;
+  }, time);
+  expect.soft(fits).toBe(true);
+}
+
+it("keeps the local time readable on the phone jump button before and after saving", async () => {
+  const page = await novemberDraft(browser, 390, "en");
+  try {
+    await page.getByRole("textbox", { name: "New event" }).fill("Test");
+    await page.getByRole("button", { name: "Time zone" }).click();
+    await page.getByRole("textbox", { name: "Find a time zone" }).fill("Tokyo");
+    await page.getByRole("menuitemradio", { name: "Asia/Tokyo" }).click();
+    const jump = page.locator(".oh-oos-text").first();
+    await expectJumpTime(jump, "02:00", "Test");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await browserExpect(page.getByRole("dialog", { name: "New event" })).toBeHidden();
+    await expectJumpTime(jump, "02:00", "Test");
+    await jump.click();
+    await browserExpect(page.locator(".oh-tg-grid .oh-ev").filter({ hasText: "Test" })).toBeInViewport();
+  } finally {
+    await page.close();
+  }
+});
+
+it("keeps both ends of the German invitation label inside the Day button", async () => {
+  const page = await novemberDraft(browser, 1280, "de");
+  try {
+    const bell = page.locator(".oh-calhead .oh-doorbell");
+    await browserExpect(bell.locator(".oh-doorbell-word")).toBeVisible();
+    await browserExpect(bell).toContainText("zu beantworten");
+    const date = page.locator(".oh-calhead-goto");
+    expect(await date.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const fits = await bell.evaluate((button) => {
+      const bounds = button.getBoundingClientRect();
+      const style = getComputedStyle(button);
+      const children = [...button.children].filter((child) => child.clientWidth > 0);
+      return children.every((child) => {
+        const box = child.getBoundingClientRect();
+        return (
+          box.left >= bounds.left + parseFloat(style.paddingLeft) - 1 &&
+          box.right <= bounds.right - parseFloat(style.paddingRight) + 1
+        );
+      });
+    });
+    expect(fits).toBe(true);
+  } finally {
+    await page.close();
+  }
+});
+
+it("reserves the nearest time when four phone events are above the grid", async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    await openCalRestPage(page, "screen=day&device=phone&viewport&state=crowded-day");
+    const grid = page.locator(".oh-tg-scroll");
+    await grid.getByRole("button", { name: /^Timed visit/ }).waitFor();
+    await grid.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
+    const jump = page.locator('.oh-oos[data-side="above"]');
+    await browserExpect(jump.locator(".oh-oos-item")).toHaveCount(4);
+    await expectJumpTime(jump.locator(".oh-oos-text").first(), "16:00", "Late visit");
   } finally {
     await page.close();
   }

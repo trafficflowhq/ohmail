@@ -14,7 +14,7 @@ import type { DecisionDestination, DecisionScope } from "./decision.js";
 import type { KeySegment } from "./keys.js";
 import { nextAfterDecision } from "./next-sender.js";
 import type { ConfirmedBulkDecision, ConfirmedSenders, ScreenerState } from "./screener-state.js";
-import { acceptDestOf } from "./filter.js";
+import { acceptDestOf, filterGroupOf, type ScreenerFilterId } from "./filter.js";
 import type { ScreenerAsk, ScreenerShown } from "./view.js";
 import { decideOne } from "./view-conversation.js";
 
@@ -57,12 +57,13 @@ function stillWaiting(
   return remaining;
 }
 
-/** The two bulk actions share one account-bound question and one snapshot of what can leave. */
+/** Both bulk actions share one account-bound snapshot of the selected group, including unsubscribe requests. */
 export function useBulkAsk(
   state: ScreenerState,
   segment: KeySegment,
   scopeOf: (row: ScreenerSenderDTO) => DecisionScope,
   simulated: boolean,
+  active: ScreenerFilterId | null = null,
 ) {
   const engine = useEngineOrNull();
   const acknowledgements = useScreenerAcknowledgements();
@@ -74,7 +75,9 @@ export function useBulkAsk(
   } | null>(null);
   const current =
     segment === "waiting" && draft?.engine === engine && draft.account === state.accountScope ? draft : null;
-  const waiting = state.waiting.filter((row) => !state.isExiting(row.id));
+  const waiting = state.waiting.filter(
+    (row) => !state.isExiting(row.id) && (active === null || filterGroupOf(row) === active),
+  );
   const rowIds = new Map(
     waiting.map((row) => [
       senderKey(row.from.address),
@@ -149,6 +152,10 @@ export function useBulkAsk(
     else setDraft({ engine, account: state.accountScope, kind, senders });
   };
   return {
+    bulk: {
+      spamAllCount: active === null ? state.spamAllCount : waiting.length,
+      suggestedCount: active === null ? state.suggestedCount : active === "none" ? 0 : waiting.length,
+    },
     question:
       current && remaining.size > 0
         ? {

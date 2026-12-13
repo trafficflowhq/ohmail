@@ -33,7 +33,7 @@ const approvalRoutes = (phoneOnly: boolean): Route[] => [
       if (phoneOnly && !isPhone(body?.kind)) return unavailable();
       if (body?.scope === "calendar" && !deps.services?.calendar) return unavailable();
       const origin = phoneOnly ? launchOrigin(body?.launchOrigin) : undefined;
-      return json(await auth(deps).issueDesktopApproval(serviceContext(deps, req), body, origin), 200);
+      return json(await auth(deps).issueDesktopApproval(serviceContext(deps, req), body, origin, deps.hello?.flavor === "managed"), 200);
     },
   },
   {
@@ -46,11 +46,11 @@ const approvalRoutes = (phoneOnly: boolean): Route[] => [
     cost: "ceremony",
     options: { public: true, credentialSubject: true, credentialLookup: true },
     handler: async (req, deps) => {
-      const body = await readBody<{ approvalId?: unknown; verifier?: unknown; kind?: unknown; previousSession?: unknown }>(req);
+      const body = await readBody<{ approvalId?: unknown; verifier?: unknown; kind?: unknown; browserCode?: unknown; previousSession?: unknown }>(req);
       if (phoneOnly && !isPhone(body?.kind)) return unavailable();
       // `/auth/desktop-claim`'s carrier: the install's previous family, or nothing.
       const ctx = { ...serviceContext(deps, req), supersedesInstall: presentedResumeMarker(body.previousSession) };
-      const result = await auth(deps).claimDesktopApproval(ctx, body);
+      const result = await auth(deps).claimDesktopApproval(ctx, body, deps.hello?.flavor === "managed");
       return "tokens" in result ? json(result, 200) : json(result, 202);
     },
   },
@@ -73,8 +73,12 @@ const approvalRoutes = (phoneOnly: boolean): Route[] => [
     relay: false,  /* the browser hand-off ceremony */
     cost: "ceremony",
     options: { stepUp: true },
-    handler: async (req, deps, params) =>
-      json(await auth(deps).confirmDesktopApproval(serviceContext(deps, req), params.id!), 200),
+    handler: async (req, deps, params) => {
+      const body = await readBody<{ deviceCode?: unknown; requestBrowserCode?: unknown }>(req);
+      const result = await auth(deps).confirmDesktopApproval(serviceContext(deps, req), params.id!,
+        body?.deviceCode, deps.hello?.flavor === "managed", body?.requestBrowserCode === true);
+      return json(result, 200);
+    },
   },
   {
     // "Not me". No step-up: refusing a computer can only reduce what can reach the account.

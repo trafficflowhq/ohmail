@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { storeInstantOf, StoreSearchWalker, type OhmailEngine } from "@ohmail/client-engine";
 import type { EngineMessage } from "@ohmail/wire";
 import { useEngineOrNull } from "../engine/context.js";
-import { quickHeld, quickTerms, useQuickState, type QuickPlace } from "./quick-find.js";
+import { useQuickStore, quickTerms, useQuickState, type QuickPlace } from "./quick-find.js";
 
 /** How many of the rest the list shows: Search, a press away, has them all. */
 export const ELSEWHERE_MAX = 40;
@@ -16,6 +16,7 @@ const idle = () => 0;
 
 export function useQuickElsewhere(place: QuickPlace, enabled = true): readonly EngineMessage[] {
   const engine = useEngineOrNull();
+  const { quickHeld } = useQuickStore();
   const { words, widened } = useQuickState(place);
   const asked = enabled && widened && quickTerms(words).length > 0 ? words.trim() : "";
   const walker = useMemo(() => (engine ? new StoreSearchWalker(engine) : null), [engine]);
@@ -24,7 +25,10 @@ export function useQuickElsewhere(place: QuickPlace, enabled = true): readonly E
   const asking = engine !== null && asked !== "" ? engine : null;
   const follow = useCallback((tell: () => void) => asking?.subscribe(tell) ?? (() => undefined), [asking]);
   const indexRev = useSyncExternalStore(follow, () => asking?.searchIndexRevision() ?? 0, idle);
-  const local = useMemo(() => deviceRows(engine, asked, place, indexRev), [engine, asked, place, indexRev]);
+  const local = useMemo(
+    () => deviceRows(engine, asked, quickHeld(place), indexRev),
+    [engine, asked, place, indexRev, quickHeld],
+  );
   const stored = useStoreRows(walker, asked, place);
   return useMemo(() => {
     if (asked === "") return NOTHING;
@@ -37,7 +41,7 @@ export function useQuickElsewhere(place: QuickPlace, enabled = true): readonly E
       rest.push(m);
     }
     return rest.sort(newestFirst).slice(0, ELSEWHERE_MAX);
-  }, [asked, local, stored, place]);
+  }, [asked, local, stored, place, quickHeld]);
 }
 
 /** Newest first, as the lists above it: the letter's arrival, then its id. */
@@ -53,11 +57,10 @@ function newestFirst(a: EngineMessage, b: EngineMessage): number {
 function deviceRows(
   engine: OhmailEngine | null,
   asked: string,
-  place: QuickPlace,
+  held: ReadonlySet<string>,
   _indexRev: number,
 ): readonly EngineMessage[] {
   if (!engine || asked === "") return NOTHING;
-  const held = quickHeld(place);
   try {
     return engine
       .search(asked, { limit: ELSEWHERE_MAX, accept: (m) => !held.has(m.id), compare: newestFirst })
@@ -69,6 +72,7 @@ function deviceRows(
 
 /** Keep the outside rows as the walk advances, even after it evicts their pages. */
 function useStoreRows(walker: StoreSearchWalker | null, asked: string, place: QuickPlace) {
+  const { quickHeld } = useQuickStore();
   const [stored, setStored] = useState<{
     walker: StoreSearchWalker;
     asked: string;
@@ -112,7 +116,7 @@ function useStoreRows(walker: StoreSearchWalker | null, asked: string, place: Qu
       unsubscribe();
       walker.clear();
     };
-  }, [walker, asked, place]);
+  }, [walker, asked, place, quickHeld]);
   return stored?.walker === walker && stored.asked === asked && stored.place === place
     ? stored.rows
     : NOTHING;

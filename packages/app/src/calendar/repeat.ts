@@ -63,3 +63,37 @@ export function repeatRefusal(
   if (!value || repeatFits(value, start, shapes, allowUtc)) return null;
   return t(shapes?.length ? "repeat.unsupported" : "repeat.unavailable");
 }
+
+/** All-day reminders count back from civil midnight, independent of the viewer's time zone. */
+export function reminderLine(minutes: number, allDay: boolean, locale: string, t: Text): string {
+  if (allDay) {
+    const days = Math.ceil(minutes / 1440);
+    const time = new Intl.DateTimeFormat(locale, {
+      timeZone: "UTC",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).format((days * 1440 - minutes) * 60_000);
+    return t("edit.alertDayTime", { days, time });
+  }
+  if (!minutes) return t("edit.alertStart");
+  if (minutes % 10080 === 0) return t("edit.alertWeeks", { count: minutes / 10080 });
+  if (minutes % 1440 === 0) return t("edit.alertDays", { count: minutes / 1440 });
+  if (minutes % 60 === 0) return t("edit.alertHours", { count: minutes / 60 });
+  if (minutes < 60) return t("edit.alertMinutes", { count: minutes });
+  const units = [
+    ["week", 10080],
+    ["day", 1440],
+    ["hour", 60],
+    ["minute", 1],
+  ] as const;
+  const parts: string[] = [];
+  let remaining = minutes;
+  for (const [unit, size] of units) {
+    const count = Math.floor(remaining / size);
+    remaining %= size;
+    if (count)
+      parts.push(new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" }).format(count));
+  }
+  return t("edit.alertMixed", { duration: new Intl.ListFormat(locale).format(parts) });
+}

@@ -384,17 +384,26 @@
   /* A kept Spam letter can expose five direct destinations. On a phone the capsule itself scrolls
      horizontally so every label stays a single, tappable word instead of shrinking into a column. */
   @media (max-width: 500px) {
-    .oh-actionpanel:not([data-folds]) {
+    .oh-actionpanel:not([data-folds], [data-wrap-labels]) {
       justify-content: flex-start;
       overflow-x: auto;
       scrollbar-width: none;
+    }
+
+    .oh-actionpanel[data-wrap-labels] > .oh-actionpanel-bar {
+      --oh-actionpanel-pad-soft: 0 var(--s2);
+    }
+
+    .oh-actionpanel[data-wrap-labels] .oh-actionpanel-verb {
+      flex-shrink: 1;
+      white-space: normal;
     }
 
     .oh-actionpanel::-webkit-scrollbar {
       display: none;
     }
 
-    .oh-actionpanel:not([data-folds]) > .oh-actionpanel-bar {
+    .oh-actionpanel:not([data-folds], [data-wrap-labels]) > .oh-actionpanel-bar {
       max-width: max-content;
     }
   }

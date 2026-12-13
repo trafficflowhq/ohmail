@@ -6,15 +6,13 @@
  */
 import { usePresentedMirror } from "@ohmail/app-logic/reading";
 import { useActionIds } from "@ohmail/app-logic/action";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import {
-  forgetQuick,
+  useQuickStore,
   quickTerms,
-  setQuickWords,
-  typeQuickWords,
+  useFiltering,
   useQuickState,
   useQuickTyped,
-  widenQuick,
   type QuickPlace,
 } from "@ohmail/app-logic/lists/quick-find";
 import { useDayClock } from "@ohmail/app-logic/session/day-clock";
@@ -23,7 +21,9 @@ import { displayTime } from "@ohmail/app-logic/text/format";
 import type { EngineMessage } from "@ohmail/wire";
 import { FindField, KeyHint } from "@ohmail/ui/base";
 import { GroupHeading, ListLine, Row, Rows } from "@ohmail/ui/mail";
-import { useFrame } from "../frame/commands.js";
+import { useQuickElsewhere } from "@ohmail/app-logic/lists/quick-elsewhere";
+import { useQuickReturn } from "./quick-return.js";
+import { FrameContext, useFrame } from "../frame/commands.js";
 import { useText } from "../text/index.js";
 import { usePlaceLabel } from "./own.js";
 import "./quick-find.css";
@@ -106,18 +106,8 @@ function useMarks(field: { readonly current: HTMLElement | null }, words: string
   }, [field, words]);
 }
 
-/** `/` reaches this list's field while it stands; another account's lists start with no words. */
-function useQuickReach(
-  place: QuickPlace,
-  box: { readonly current: HTMLInputElement | null },
-  scope: string | null,
-) {
-  const scopeSeen = useRef(scope);
-  useEffect(() => {
-    if (scopeSeen.current === scope) return;
-    scopeSeen.current = scope;
-    forgetQuick();
-  }, [scope]);
+/** `/` reaches this list's field while it stands. */
+function useQuickReach(place: QuickPlace, box: { readonly current: HTMLInputElement | null }) {
   useEffect(() => {
     const own = {
       place,
@@ -169,7 +159,7 @@ export function QuickFind({
   elsewhere: number;
 }) {
   const t = useText("quickFind");
-  const { commands, host } = useFrame();
+  const frame = useContext(FrameContext)?.api;
   /* The field shows the keys at once; the list's own words follow them (see quick-find). */
   const shown = useQuickTyped(place);
   const { words, widened: listWidened } = useQuickState(place);
@@ -178,13 +168,15 @@ export function QuickFind({
   const [focused, setFocused] = useState(false);
   const listId = useId();
   const typed = quickTerms(shown).length > 0;
-  useQuickReach(place, box, host.session.scope);
+  const change = useQuickReturn(place, words, box);
+  const { widenQuick } = useQuickStore();
+  useQuickReach(place, box);
   useMarks(box, words);
   const said = useQuickSaid(place, matched, elsewhere);
 
   const openSearch = () => {
     searchFrom = place;
-    commands.go({ place: "search", open: null, words: { q: shown.trim() } });
+    frame?.commands.go({ place: "search", open: null, words: { q: shown.trim() } });
   };
   const enter = () => {
     if (!typed) return;
@@ -203,7 +195,7 @@ export function QuickFind({
     } else if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      if (shown !== "") setQuickWords(place, "");
+      if (shown !== "") change("");
       else {
         box.current?.blur();
         const root = list();
@@ -231,7 +223,7 @@ export function QuickFind({
         label={t(`label.${place}`)}
         placeholder={t(`label.${place}`)}
         value={shown}
-        onChange={(next) => typeQuickWords(place, next)}
+        onChange={change}
         onKeyDown={keys}
         enterKeyHint="search"
         keyShortcuts="/"
@@ -240,7 +232,7 @@ export function QuickFind({
         clear={{
           label: t("clear"),
           onPress: () => {
-            setQuickWords(place, "");
+            change("");
             box.current?.focus();
           },
         }}
@@ -252,7 +244,7 @@ export function QuickFind({
           className="oh-control pl-quick-on"
           aria-keyshortcuts="Enter"
           onMouseDown={(event) => event.preventDefault()}
-          onClick={widened ? openSearch : enter}
+          onClick={openSearch}
         >
           <span className="pl-quick-on-words">{widened ? t("filters") : t("all", { q: shown.trim() })}</span>
           {focused && !phone ? (
@@ -267,6 +259,24 @@ export function QuickFind({
       </p>
     </div>
   );
+}
+
+/** The field and its two possible additions for an ordinary list column. */
+export function useListFind(place: QuickPlace, matched: number, phone: boolean, enabled = true) {
+  const filtering = useFiltering(place) && enabled;
+  const rest = useQuickElsewhere(place, enabled);
+  return {
+    filtering,
+    field: enabled ? (
+      <QuickFind place={place} matched={matched} phone={phone} elsewhere={rest.length} />
+    ) : null,
+    tail: filtering ? (
+      <>
+        <QuickNone place={place} matched={matched} />
+        {rest.length ? <QuickElsewhere place={place} rest={rest} /> : null}
+      </>
+    ) : null,
+  };
 }
 
 /** What the list says under its rows while words find nothing in it. */

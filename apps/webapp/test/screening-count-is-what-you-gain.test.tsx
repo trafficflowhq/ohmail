@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 import { readFileSync } from "node:fs";
 import { clickMounted, withMountedSender } from "./fixtures/mounted-sender-sheet.js";
 import { tick as tickWeb } from "./fixtures/screening-web.js";
@@ -217,7 +218,7 @@ async function checkSelectedSenderDecision(): Promise<void> {
   expect(screenBulk(cx, ids, "reads")).toBe(true);
   await Promise.all(reports);
   expect(sentences).toEqual([
-    "News — 3 messages from 1 sender are now there, and 1 rule was made: future mail from them files there too.",
+    "3 moved to News with 1 new rule for future mail from 1 sender.",
   ]);
   expect(sent).toEqual([expect.objectContaining({
     kind: "screener_decide", senderId: waiting.id, scope: "sender", dest: "reads", applyRetro: true,
@@ -323,7 +324,7 @@ describe("the sender sheet's count is the same reading", () => {
         method: "POST", path: "/api/rules",
         body: expect.objectContaining({ kind: "domain", destination: "ohmail/News" }),
       }]);
-      expect(reportSays()).toBe("News — 2 messages from sender.example are now there. Future mail from them files there too");
+      expect(reportSays()).toBe("2 letters from sender.example are now in News. Future mail goes to News too");
       expect(document.querySelector('.fr-report [role="status"] .oh-nowrap > .oh-dot')).not.toBeNull();
     }, { organizerFilesBacklog: true });
 
@@ -335,8 +336,8 @@ describe("the sender sheet's count is the same reading", () => {
           `/api/messages/${id}/move`,
         ]);
         expect(writes.filter(({ path }) => path === "/api/rules")).toHaveLength(1);
-        expect(reportSays()).toContain("mail already here stays where it is");
-        expect(reportSays()).toContain(refused ? "the rule couldn't be made" : "the server answered the rule with an error");
+        expect(reportSays()).toContain("0 in News");
+        expect(reportSays()).toContain(refused ? "Try creating the rule" : "Retrying the rule");
         expect(reportSays()).not.toMatch(/\b[1-9] messages? from/);
       }, { refused, queued: !refused, extraPlaced: true });
     }

@@ -31,6 +31,7 @@ export function WindowSheet({ window: dial }: { readonly window: ScreenerWindow 
       <SettingLine
         label={t("dormancy.title")}
         narrow="under"
+        wrapValue
         info={
           <SettingDetails
             title={t("dormancy.title")}

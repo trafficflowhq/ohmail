@@ -1601,3 +1601,31 @@ it("restores a midnight end after switching through all day", () => {
   const timed = { ...allDay, ...toggleDraftAllDay(allDay, false) };
   expect(timed).toMatchObject({ from: "09:00", to: "10:00", endDay: "2026-11-21" });
 });
+
+it("offers the current zone on a fresh timed event and saves both times in the chosen zone", async () => {
+  const w = world();
+  const pressed: CalendarAct[] = [];
+  w.port.press = async (act) => {
+    pressed.push(act);
+    return { key: "create" };
+  };
+  mountFrame("#/cal/week/2026-11-16?panel=new&slot=600-660", w, NONE, { timeZone: ZURICH });
+  const form = within(await screen.findByRole("dialog", { name: "New event" }));
+  await form.findByText("Personal");
+  const zone = form.getByRole("button", { name: "Time zone" });
+  expect(zone.textContent).toContain(ZURICH);
+  fireEvent.click(zone);
+  const picker = within(screen.getByRole("dialog", { name: "Time zone" }));
+  fireEvent.change(picker.getByRole("textbox"), { target: { value: "Tokyo" } });
+  fireEvent.click(picker.getByRole("menuitemradio", { name: "Asia/Tokyo" }));
+  fireEvent.change(form.getByRole("textbox", { name: "New event" }), { target: { value: "Review" } });
+  fireEvent.click(form.getByRole("button", { name: "Add" }));
+  await vi.waitFor(() =>
+    expect(pressed).toMatchObject([
+      {
+        kind: "calendar_event_create",
+        event: { start: { zone: "Asia/Tokyo" }, end: { zone: "Asia/Tokyo" } },
+      },
+    ]),
+  );
+});

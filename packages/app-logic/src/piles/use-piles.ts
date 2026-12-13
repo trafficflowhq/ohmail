@@ -6,7 +6,7 @@
  * and the list's walk (the list places' one walk, `../place-list/walk.ts`: the steps by key, Enter, the first letter
  * on arrival, the placer), a Resurface row's Done, and the Reply Run over Answer Later. Called once, above both panes.
  */
-import { useQuickRows } from "../lists/quick-find.js";
+import { useQuickRows, useFiltering } from "../lists/quick-find.js";
 import { useStableCallback } from "../press/stable-callback.js";
 import { createContext, useContext, useLayoutEffect, useMemo, type Context } from "react";
 import type { TriagePileEntry, TriagePiles } from "@ohmail/client-engine";
@@ -109,8 +109,8 @@ export function usePiles(input: PilesInput): PilesModel {
       }),
     [piles, pile, messageOf],
   );
-  /* The pile's own field narrows it: the rows its words find, and the open letter. */
-  const rows = useQuickRows(pile, whole, lettersOfRow, openId);
+  const filtering = useFiltering(pile);
+  const rows = useQuickRows(pile, whole, lettersOfRow);
   const representative =
     openId === null ? undefined : rows.find(({ entry }) => entry.memberIds?.includes(openId))?.message?.id;
   useLayoutEffect(() => {
@@ -129,7 +129,7 @@ export function usePiles(input: PilesInput): PilesModel {
     rows: letters,
     openId,
     open: input.open,
-    arrival: input.arrival,
+    arrival: filtering ? "rest" : input.arrival,
     markSeen: input.markSeen,
     act: input.onAction,
     entered: input.entered ?? NO_ENTERED,

@@ -142,7 +142,7 @@ it("names a permanent move refusal and opens the action for that change", async 
     }),
   );
   await act(async () => engine.mutate(move));
-  expect(screen.getByRole("status").textContent).toContain("A message could not be moved");
+  expect(screen.getByRole("status").textContent).toContain("Try moving the letter again");
   expect(within(screen.getByRole("status")).getAllByRole("button")).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Review changes" }));
   const dialog = within(screen.getByRole("dialog"));

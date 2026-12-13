@@ -419,6 +419,8 @@ export interface MessageIdCandidate { row: StoredMessage; date: Date | null; inS
 
 export interface RepoPort {
   findByDedupKey(mailboxId: string, dedupKey: string): Promise<StoredMessage | null>;
+  /** Whether there is prior reading or writing for this candidate bulk appeal. */
+  hasCampaignSenderHistory?(accountId: string, sender: string): Promise<boolean>;
   /**
    * {@link findByDedupKey} for several keys in one statement: the rows found, by key. Optional;
    * without it the dedup lookup asks one key at a time.

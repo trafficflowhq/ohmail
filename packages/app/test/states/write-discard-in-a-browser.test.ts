@@ -193,24 +193,28 @@ it("shows the failed send with the studio's verdict and way back", async () => {
   }
 }, 30_000);
 
-it("explains an unreachable mail server with the studio's retry wording", async () => {
-  const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
-  try {
-    await page.route(`${ORIGIN}/**`, (route) =>
-      route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
-    );
-    await page.goto(`${ORIGIN}/?state=draft&device=phone&send=unreachable`);
-    await page.locator('html[data-ready="1"]').waitFor();
-    expect(
-      await page
-        .getByRole("status")
-        .filter({ hasText: "It's kept in Drafts, so send it again once your mail server answers." })
-        .count(),
-    ).toBe(1);
-  } finally {
-    await page.close();
-  }
-}, 30_000);
+it.each([
+  ["en", "Not sent. Your mail server couldn't be reached. Retry the copy kept in Drafts."],
+  ["de", "Nicht gesendet. Dein Mailserver war nicht erreichbar. Versuche es in den Entwürfen erneut."],
+] as const)(
+  "explains an unreachable mail server with the studio's retry wording (%s)",
+  async (lang, sentence) => {
+    const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    try {
+      await page.route(`${ORIGIN}/**`, (route) =>
+        route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
+      );
+      await page.goto(`${ORIGIN}/?state=draft&device=phone&send=unreachable&lang=${lang}`);
+      await page.locator('html[data-ready="1"]').waitFor();
+      const message = page.getByRole("status").getByText(sentence, { exact: true });
+      expect(await message.count()).toBe(1);
+      expect(await message.isVisible()).toBe(true);
+    } finally {
+      await page.close();
+    }
+  },
+  30_000,
+);
 
 for (const { width, height, zoom, face, modes } of [
   { width: 1440, height: 900, modes: ["reply", "reply-all", "forward", "new"] },

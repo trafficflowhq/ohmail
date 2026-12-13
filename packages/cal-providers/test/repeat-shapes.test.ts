@@ -727,3 +727,33 @@ it("refuses a Friday pattern when the Microsoft series still starts Tuesday", ()
   const rule = parseRRule("FREQ=WEEKLY;BYDAY=FR")!;
   expect(seriesEditShape("microsoft", rule, start, intlZones(), Date.UTC(2026, 10, 16))).toBe(false);
 });
+
+it("moves a counted birthday with the remaining years when splitting the series", () => {
+  const rule = parseRRule("FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=28;COUNT=5")!;
+  const first = plainDate(2025, 1, 28);
+  const firstEnd = plainDate(2025, 1, 29);
+  const change = { start: plainDate(2027, 2, 1), end: plainDate(2027, 2, 2) };
+  const shifted = { ...rule, byMonth: [2], byMonthDay: [1] };
+  expect(
+    continuedSeries({ first, firstEnd, rule }, Date.UTC(2027, 0, 28), { ...change, rule: shifted }, ZONES),
+  ).toEqual({
+    ...change,
+    rule: { ...shifted, count: 3 },
+  });
+  expect(continuedSeries({ first, firstEnd, rule }, Date.UTC(2027, 0, 28), change, ZONES)).toEqual({
+    ...change,
+    rule: { ...rule, byMonth: [2], byMonthDay: [1], count: 3 },
+  });
+});
+
+it("keeps the last birthday when moving this and following past the inclusive end day", () => {
+  const rule = parseRRule("FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=28;UNTIL=20290128")!;
+  const changed = { ...rule, byMonthDay: [29] };
+  const next = continuedSeries(
+    { first: plainDate(2024, 1, 28), firstEnd: plainDate(2024, 1, 29), rule },
+    Date.UTC(2027, 0, 28),
+    { start: plainDate(2027, 1, 29), end: plainDate(2027, 1, 30), rule: changed },
+    ZONES,
+  );
+  expect(next?.rule.until).toEqual(plainDate(2029, 1, 29));
+});

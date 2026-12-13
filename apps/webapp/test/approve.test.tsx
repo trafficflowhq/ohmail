@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -137,7 +138,7 @@ function held<T>(): { promise: Promise<T>; release: (v: T) => void } {
 const LOST = /lost the name of the account|lost track of which account/;
 /** Module state the real client keeps between cases: the binding, the jar, the death latch. */
 function clearClientState(): void {
-  for (const name of ["tf_owner", "tf_csrf"]) document.cookie = `${name}=; path=/; max-age=0`;
+  for (const name of ["__Host-tf_owner", "__Host-tf_csrf"]) document.cookie = `${name}=; path=/; Secure; max-age=0`;
   localStorage.removeItem("ohmail.session.mintedAt");
   // AFTER the jar is empty: a revival over a marker arms a renewal that fires in the next case.
   markSessionAlive();
@@ -253,13 +254,57 @@ describe("the page says when the computer asked from another network", () => {
     expect(networkLine(el)!.textContent).toBe("Diese Anfrage kam von einer anderen Netzwerkadresse als dieser Browser.");
   });
 
-  it("the line stays on screen while the factor is asked for inline", async () => {
+  it("shows the browser code only after confirming a supported cross-network request", async () => {
+    const browserCode = "7".repeat(6);
+    readAnswers = [() => Promise.resolve(facts({ network: "different", codeRequired: true, browserCodeAvailable: true }))];
+    confirmAnswers = [() => Promise.resolve({ approved: true, browserCode })];
+    const el = await mount();
+    await waitFor(() => networkLine(el) !== null, "the warning");
+    expect(el.querySelector("input")).toBeNull();
+    expect(el.textContent!.includes(browserCode)).toBe(false);
+    expect(button(el, "Confirm").disabled).toBe(false);
+    await press(button(el, "Confirm"));
+    await waitFor(() => el.textContent!.includes(browserCode), "the browser code");
+    expect(el.textContent!.includes(DONE)).toBe(false);
+    expect(confirmCalls).toBe(1);
+  });
+
+  it("keeps a different network blocked even when a device code is required", async () => {
+    readAnswers = [() => Promise.resolve(facts({ network: "different", codeRequired: true }))];
+    const el = await mount();
+    await waitFor(() => networkLine(el) !== null, "the warning");
+    expect(networkLine(el)?.textContent).toBe(messages.approve.otherNetwork);
+    expect(el.querySelector('input[inputmode="numeric"]')).toBeNull();
+    expect(button(el, "Confirm").disabled).toBe(true);
+    await press(button(el, "Confirm"));
+    expect(confirmCalls).toBe(0);
+    expect(dialog(el)).toBeNull();
+  });
+
+  it("allows the same network after entering the code shown by the device", async () => {
+    readAnswers = [() => Promise.resolve(facts({ network: "same", codeRequired: true }))];
+    confirmAnswers = [() => Promise.resolve({ approved: true })];
+    const el = await mount();
+    await waitFor(() => el.querySelector("input") !== null, "the code prompt");
+    expect(networkLine(el)).toBeNull();
+    const input = el.querySelector<HTMLInputElement>('input[inputmode="numeric"]');
+    expect(input).not.toBeNull();
+    expect(button(el, "Confirm").disabled).toBe(true);
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => { setter.call(input, "1".repeat(6)); input!.dispatchEvent(new Event("input", { bubbles: true })); });
+    await press(button(el, "Confirm"));
+    expect(confirmCalls).toBe(1);
+  });
+
+  it("the line stays on screen and a different network cannot open the factor prompt", async () => {
     readAnswers = [() => Promise.resolve(facts({ network: "different" }))];
     confirmAnswers = [() => Promise.reject(refusal(403, "step_up_required")), () => Promise.resolve({ approved: true })];
     const el = await mount();
     await waitFor(() => el.textContent!.includes("studio-mac"), "the request");
     await press(button(el, "Confirm"));
-    await waitFor(() => dialog(el) !== null, "the inline prompt");
+    expect(button(el, "Confirm").disabled).toBe(true);
+    expect(confirmCalls).toBe(0);
+    expect(dialog(el)).toBeNull();
     expect(networkLine(el)?.textContent).toBe(messages.approve.otherNetwork);
   });
 
@@ -274,13 +319,13 @@ describe("the page says when the computer asked from another network", () => {
     expect(networkLine(el)).toBeNull();
   });
 
-  it("the line adds no press: one Confirm still confirms", async () => {
+  it("a request on another network can still be denied", async () => {
     readAnswers = [() => Promise.resolve(facts({ network: "different" }))];
     const el = await mount();
     await waitFor(() => el.textContent!.includes("studio-mac"), "the request");
-    await press(button(el, "Confirm"));
-    await waitFor(() => el.textContent!.includes(DONE), "done");
-    expect(confirmCalls).toBe(1);
+    await press(button(el, "Not me"));
+    expect(denyCalls).toBe(1);
+    expect(confirmCalls).toBe(0);
   });
 });
 
@@ -356,8 +401,8 @@ describe("the ways a request ends, and the ways the server says wait", () => {
     realRead = true;
     const original = globalThis.fetch;
     const sent: string[] = [];
-    document.cookie = "tf_csrf=stale; path=/";
-    document.cookie = "tf_owner=acct-1; path=/";
+    document.cookie = "__Host-tf_csrf=stale; path=/; Secure";
+    document.cookie = "__Host-tf_owner=acct-1; path=/; Secure";
     globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
       const url = String(input);
       sent.push(`${init?.method ?? "GET"} ${url}`);
@@ -374,7 +419,7 @@ describe("the ways a request ends, and the ways the server says wait", () => {
       expect(replaced).toEqual([]);
     } finally {
       globalThis.fetch = original;
-      document.cookie = "tf_owner=; max-age=0; path=/";
+      document.cookie = "__Host-tf_owner=; max-age=0; path=/; Secure";
     }
     // The client's own renewal retries before the sentence (3.7 s on the CI VMs), under the 8 s waitFor.
   }, 15_000);
@@ -476,8 +521,8 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("control: a signed-in browser reads the request and one press confirms it", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
-    document.cookie = "tf_csrf=c1; path=/";
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
+    document.cookie = "__Host-tf_csrf=c1; path=/; Secure";
     wire((m, url) => {
       if (url === "/api/auth/session") return { status: 200, body: session(ACCT) };
       if (url === READ) return { status: 200, body: facts() };
@@ -494,7 +539,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("a browser whose marker names ANOTHER account says so, binds nothing and asks for no request", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${OTHER}; path=/`;
+    document.cookie = `__Host-tf_owner=${OTHER}; path=/; Secure`;
     wire((_m, url) => {
       if (url === "/api/auth/session") return { status: 200, body: session(ACCT) };
       if (url === READ) return { status: 200, body: facts() };
@@ -510,7 +555,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("a sign-out this browser asked for and the server never confirmed is said, and nothing is bound", async () => {
     realRead = true;
-    document.cookie = "tf_owner=signed_out_pending; path=/";
+    document.cookie = "__Host-tf_owner=signed_out_pending; path=/; Secure";
     wire((_m, url) => (url === "/api/auth/session" ? { status: 200, body: session(ACCT) } : UNAUTHORIZED));
     const el = await mount();
     await waitFor(() => el.textContent!.includes(messages.session.refusedOwnerSignedOut), "the sign-in-again sentence");
@@ -520,7 +565,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("control: a signed-in browser's expired request reads its own sentence", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
     wire((_m, url) => {
       if (url === "/api/auth/session") return { status: 200, body: session(ACCT) };
       if (url === READ) return { status: 410, body: { error: { code: "approval_expired", message: "server words" } } };
@@ -533,7 +578,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("control: a read that meets a renewal fault says to reload, after the session read named the account", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
     wire((_m, url) => {
       if (url === "/api/auth/session") return { status: 200, body: session(ACCT) };
       if (url === "/auth/refresh") return { status: 503, body: { error: { code: "db_busy", message: "busy" } } };
@@ -547,7 +592,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("a marker that goes before the press sends the page back through the settle step, not to a dead end", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
     let signedIn = true;
     wire((_m, url) => {
       if (url === "/auth/refresh") return REFRESH_MISSING;
@@ -560,7 +605,7 @@ describe("the page settles whose browser this is before it asks for the request"
       && accountLine(el) !== "", "the request and the account line");
     // Another tab signed out: the server ended the session and cleared the jar, marker included.
     signedIn = false;
-    document.cookie = "tf_owner=; path=/; max-age=0";
+    document.cookie = "__Host-tf_owner=; path=/; Secure; max-age=0";
     await press(button(el, "Confirm"));
     await waitFor(() => replaced.length > 0, "the sign-in");
     expect(replaced).toEqual(["/login"]);
@@ -571,7 +616,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("a tab latched dead with a live session in the jar reads the request once the settle names the account", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
     // The mint is now, so the renewal the revival arms is minutes away rather than due.
     localStorage.setItem("ohmail.session.mintedAt", String(Date.now()));
     const truth = await import("@ohmail/app-logic/session/session-truth");
@@ -590,7 +635,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("a tab whose own sign-out was never confirmed says sign in again, and nothing is bound", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
     blockApiOwner();
     wire((_m, url) => (url === "/api/auth/session" ? { status: 200, body: session(ACCT) } : UNAUTHORIZED));
     const el = await mount();
@@ -614,7 +659,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("a session read that meets a busy server is asked again on the ladder, and the page renders", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
     let asked = 0;
     wire((_m, url) => {
       if (url === "/api/auth/session") {
@@ -633,7 +678,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("Not me with the marker gone goes back through the settle step too", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
     let signedIn = true;
     wire((_m, url) => {
       if (url === "/auth/refresh") return REFRESH_MISSING;
@@ -645,7 +690,7 @@ describe("the page settles whose browser this is before it asks for the request"
     await waitFor(() => el.textContent!.includes("studio-mac")
       && accountLine(el) !== "", "the request and the account line");
     signedIn = false;
-    document.cookie = "tf_owner=; path=/; max-age=0";
+    document.cookie = "__Host-tf_owner=; path=/; Secure; max-age=0";
     await press(button(el, "Not me"));
     await waitFor(() => replaced.length > 0, "the sign-in");
     expect(replaced).toEqual(["/login"]);
@@ -655,7 +700,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("a jar that became another account's before the press says so in the reader's language", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
     wire((_m, url) => {
       if (url === "/api/auth/session") return { status: 200, body: session(ACCT) };
       if (url === READ) return { status: 200, body: facts() };
@@ -663,7 +708,7 @@ describe("the page settles whose browser this is before it asks for the request"
     });
     const el = await mount(ID, "de");
     await waitFor(() => el.textContent!.includes("studio-mac"), "the request");
-    document.cookie = `tf_owner=${OTHER}; path=/`;
+    document.cookie = `__Host-tf_owner=${OTHER}; path=/; Secure`;
     // A countdown tick renders the page again: the settled binding must not follow the jar.
     await act(async () => { await new Promise((r) => setTimeout(r, 1100)); });
     expect(apiOwnerBinding(), "a render re-pended the page to the jar's new account").toEqual({ kind: "bound", owner: ACCT });
@@ -677,8 +722,8 @@ describe("the page settles whose browser this is before it asks for the request"
      again onto that account, and the page kept naming the first one over a Confirm bound to the second. */
   it("a settle again that lands on another account never names the first account", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
-    document.cookie = "tf_csrf=c1; path=/";
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
+    document.cookie = "__Host-tf_csrf=c1; path=/; Secure";
     let phase = 1;
     let later = 0;
     wire((_m, url) => {
@@ -695,7 +740,7 @@ describe("the page settles whose browser this is before it asks for the request"
     const el = await mount();
     await waitFor(() => accountLine(el).includes("first@example.test"), "the first account line");
     phase = 2;
-    document.cookie = "tf_owner=; path=/; max-age=0";
+    document.cookie = "__Host-tf_owner=; path=/; Secure; max-age=0";
     await press(button(el, "Confirm"));
     await waitFor(() => reads().length >= 2 && later >= 2
       && [...el.querySelectorAll("button")].some((b) => (b.textContent ?? "").trim().startsWith("Confirm")), "the page settled again");
@@ -707,7 +752,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("control: after that settle the line names the second account once its own read lands", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
     let phase = 1;
     let later = 0;
     wire((_m, url) => {
@@ -722,7 +767,7 @@ describe("the page settles whose browser this is before it asks for the request"
     const el = await mount();
     await waitFor(() => accountLine(el).includes("first@example.test"), "the first account line");
     phase = 2;
-    document.cookie = "tf_owner=; path=/; max-age=0";
+    document.cookie = "__Host-tf_owner=; path=/; Secure; max-age=0";
     await press(button(el, "Confirm"));
     await waitFor(() => accountLine(el).includes("second@example.test"), "the second account line");
     expect(el.textContent).not.toContain("first@example.test");
@@ -730,7 +775,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("a settle again whose request read fails leaves no earlier request and no Confirm on screen", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
     let phase = 1;
     wire((_m, url) => {
       if (url === "/api/auth/session") {
@@ -746,7 +791,7 @@ describe("the page settles whose browser this is before it asks for the request"
     const el = await mount();
     await waitFor(() => el.textContent!.includes("studio-mac"), "the request");
     phase = 2;
-    document.cookie = "tf_owner=; path=/; max-age=0";
+    document.cookie = "__Host-tf_owner=; path=/; Secure; max-age=0";
     await press(button(el, "Confirm"));
     await waitFor(() => el.textContent!.includes("This request has expired. Start again from your computer."), "the expired sentence");
     expect(el.textContent).not.toContain("studio-mac");
@@ -755,7 +800,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("while the page settles again it says so and offers nothing to press", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
     let phase = 1;
     const answer = held<Wire>();
     wire((_m, url) => {
@@ -766,7 +811,7 @@ describe("the page settles whose browser this is before it asks for the request"
     const el = await mount();
     await waitFor(() => el.textContent!.includes("studio-mac"), "the request");
     phase = 2;
-    document.cookie = "tf_owner=; path=/; max-age=0";
+    document.cookie = "__Host-tf_owner=; path=/; Secure; max-age=0";
     await press(button(el, "Confirm"));
     await waitFor(() => el.textContent!.includes(messages.approve.working), "the working line");
     expect(el.querySelectorAll("button")).toHaveLength(0);
@@ -777,7 +822,7 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("a settle the page abandoned binds nothing when its answer lands late", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
     const answer = held<Wire>();
     wire((_m, url) => (url === "/api/auth/session" ? answer.promise : UNAUTHORIZED));
     await mount();
@@ -795,15 +840,15 @@ describe("the page settles whose browser this is before it asks for the request"
      the confirm it parked does not run by itself after the page settled again. */
   it("a marker that goes under the step-up prompt's own read settles the page again, never the reload sentence", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
-    document.cookie = "tf_csrf=c1; path=/";
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
+    document.cookie = "__Host-tf_csrf=c1; path=/; Secure";
     let stage: "page" | "prompt" | "after" = "page";
     wire((m, url) => {
       if (url === "/api/auth/session") {
         if (stage !== "prompt") return { status: 200, body: session(ACCT) };
         // The prompt's read: another tab's sign-out takes the marker under it, and nothing writes it back.
         stage = "after";
-        document.cookie = "tf_owner=; path=/; max-age=0";
+        document.cookie = "__Host-tf_owner=; path=/; Secure; max-age=0";
         return { status: 200, body: session(ACCT) };
       }
       if (url === READ) return { status: 200, body: facts() };
@@ -826,8 +871,8 @@ describe("the page settles whose browser this is before it asks for the request"
 
   it("a marker that goes before the factor is verified settles the page again, and the parked confirm does not run", async () => {
     realRead = true;
-    document.cookie = `tf_owner=${ACCT}; path=/`;
-    document.cookie = "tf_csrf=c1; path=/";
+    document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
+    document.cookie = "__Host-tf_csrf=c1; path=/; Secure";
     wire((m, url) => {
       if (url === "/api/auth/session") return { status: 200, body: session(ACCT) };
       if (url === READ) return { status: 200, body: facts() };
@@ -841,7 +886,7 @@ describe("the page settles whose browser this is before it asks for the request"
     await waitFor(() => el.textContent!.includes("studio-mac"), "the request");
     await press(button(el, "Confirm"));
     await waitFor(() => codeField(el) !== null, "the inline prompt's code field");
-    document.cookie = "tf_owner=; path=/; max-age=0";
+    document.cookie = "__Host-tf_owner=; path=/; Secure; max-age=0";
     const input = codeField(el)!;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
     await act(async () => { setter.call(input, "123456"); input.dispatchEvent(new Event("input", { bubbles: true })); });
@@ -857,10 +902,10 @@ describe("the page settles whose browser this is before it asks for the request"
     realRead = true;
     // Not id-shaped, so it reads as absent; each settle heals it from the session read, and this
     // browser keeps none of those writes (a shadowing cookie, a blocked write).
-    document.cookie = "tf_owner=acct%2F1; path=/";
+    document.cookie = "__Host-tf_owner=acct%2F1; path=/; Secure";
     const jar = Object.getOwnPropertyDescriptor(Document.prototype, "cookie")!;
     const set = vi.spyOn(Document.prototype, "cookie", "set").mockImplementation(function (this: Document, v: string) {
-      if (!v.startsWith("tf_owner=")) jar.set!.call(this, v);
+      if (!v.startsWith("__Host-tf_owner=")) jar.set!.call(this, v);
     });
     try {
       wire((_m, url) => {
@@ -872,7 +917,7 @@ describe("the page settles whose browser this is before it asks for the request"
       await waitFor(() => el.textContent!.includes(messages.approve.signInUnchecked), "the could-not-be-checked sentence");
       expect(el.textContent).not.toMatch(LOST);
       expect(sent.filter((s) => s === "GET /api/auth/session")).toHaveLength(2);
-      expect(set.mock.calls.filter(([v]) => String(v).startsWith(`tf_owner=${ACCT};`)), "no settle healed the jar").toHaveLength(2);
+      expect(set.mock.calls.filter(([v]) => String(v).startsWith(`__Host-tf_owner=${ACCT};`)), "no settle healed the jar").toHaveLength(2);
       expect(reads()).toEqual([]);
     } finally {
       set.mockRestore();
@@ -908,8 +953,8 @@ const STEP_UP_REQUIRED = { error: { code: "step_up_required", message: "recent 2
  *  marker went (owner_absent -> the page settles again), and ONLY THEN the factor's answer lands. */
 async function inflight(opts: { resettleAs: string; factorHeader: string | null }): Promise<Record<string, unknown>> {
   realRead = true;
-  document.cookie = `tf_owner=${ACCT}; path=/`;
-  document.cookie = "tf_csrf=c1; path=/";
+  document.cookie = `__Host-tf_owner=${ACCT}; path=/; Secure`;
+  document.cookie = "__Host-tf_csrf=c1; path=/; Secure";
   let jar = ACCT;
   let stage: "page" | "prompt" | "after" = "page";
   const promptRead = held<void>();
@@ -922,7 +967,7 @@ async function inflight(opts: { resettleAs: string; factorHeader: string | null 
       if (stage === "prompt") {
         stage = "after";
         await promptRead.promise;
-        document.cookie = "tf_owner=; path=/; max-age=0";
+        document.cookie = "__Host-tf_owner=; path=/; Secure; max-age=0";
         jar = opts.resettleAs;
         return { status: 200, body: session(ACCT), account: ACCT };
       }
@@ -986,8 +1031,8 @@ describe("a factor in flight when the page settles again runs no parked confirm"
   it("a return onto a binding another account left names whom it signs in, and confirms nothing", async () => {
     realRead = true;
     bindApiOwner(ACCT);
-    document.cookie = `tf_owner=${OTHER}; path=/`;
-    document.cookie = "tf_csrf=c2; path=/";
+    document.cookie = `__Host-tf_owner=${OTHER}; path=/; Secure`;
+    document.cookie = "__Host-tf_csrf=c2; path=/; Secure";
     wire((m, url) => {
       if (url === "/api/auth/session") return { status: 200, body: sessionAs(OTHER, "b@example.test"), account: OTHER };
       if (url === READ) return { status: 200, body: facts(), account: OTHER };

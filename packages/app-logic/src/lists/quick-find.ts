@@ -9,11 +9,18 @@
  * hears it. The words the lists narrow by follow as a transition: React draws them between keys and drops a drawing
  * a newer key has overtaken, so the newest words always win and the caret never stalls behind a long list.
  */
-import { startTransition, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  createContext,
+  useContext,
+  startTransition,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { EmailAddress, EngineMessage } from "@ohmail/wire";
 
-export type QuickPlace = "ohbox" | "news" | "receipts" | "later" | "parked" | "resurface" | "screener";
-export const QUICK_PLACES: readonly QuickPlace[] = [
+export const QUICK_PLACES = [
   "ohbox",
   "news",
   "receipts",
@@ -21,7 +28,12 @@ export const QUICK_PLACES: readonly QuickPlace[] = [
   "parked",
   "resurface",
   "screener",
-];
+  "action",
+  "tags",
+  "drafts",
+  "history",
+] as const;
+export type QuickPlace = (typeof QUICK_PLACES)[number];
 export const isQuickPlace = (place: string): place is QuickPlace =>
   (QUICK_PLACES as readonly string[]).includes(place);
 
@@ -31,79 +43,104 @@ export interface QuickState {
   readonly widened: boolean;
 }
 const IDLE: QuickState = { words: "", widened: false };
-const states = new Map<string, QuickState>();
-/** What each field shows: ahead of `states` while the list catches up with a key. */
-const typedWords = new Map<string, string>();
-const shown = new Map<string, ReadonlySet<string>>();
-const listeners = new Set<() => void>();
-const fieldListeners = new Set<() => void>();
-const tell = () => {
-  for (const listener of listeners) listener();
-};
-const tellFields = () => {
-  for (const listener of fieldListeners) listener();
-};
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
+/** The scope provider owns both the immediate field and the list's deferred view. */
+export function createQuickStore() {
+  const states = new Map<string, QuickState>();
+  /** What each field shows: ahead of `states` while the list catches up with a key. */
+  const typedWords = new Map<string, string>();
+  const shown = new Map<string, ReadonlySet<string>>();
+  const listeners = new Set<() => void>();
+  const fieldListeners = new Set<() => void>();
+  const tell = () => {
+    for (const listener of listeners) listener();
   };
-};
-const subscribeField = (listener: () => void) => {
-  fieldListeners.add(listener);
-  return () => {
-    fieldListeners.delete(listener);
+  const tellFields = () => {
+    for (const listener of fieldListeners) listener();
   };
-};
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+  const subscribeField = (listener: () => void) => {
+    fieldListeners.add(listener);
+    return () => {
+      fieldListeners.delete(listener);
+    };
+  };
 
-export function quickStateOf(place: string): QuickState {
-  return states.get(place) ?? IDLE;
+  function quickStateOf(place: string): QuickState {
+    return states.get(place) ?? IDLE;
+  }
+  /** What the field shows: the words as typed, which the list's own words follow. */
+  function quickTypedOf(place: string): string {
+    return typedWords.get(place) ?? quickStateOf(place).words;
+  }
+  function setTyped(place: string, words: string): void {
+    if (quickTypedOf(place) === words) return;
+    typedWords.set(place, words);
+    tellFields();
+  }
+  /** The list's words, at once: the field and the list together (a clear, Escape). */
+  function setQuickWords(place: string, words: string): void {
+    setTyped(place, words);
+    const was = quickStateOf(place);
+    if (was.words === words) return;
+    /* New words are asked of this list again: Enter widens them anew. */
+    states.set(place, { words, widened: words.trim() === "" ? false : was.widened && words === was.words });
+    tell();
+  }
+  /** A key in the field: the field shows it now, the list narrows to it as soon as the keys leave room. */
+  function typeQuickWords(place: string, words: string): void {
+    setTyped(place, words);
+    startTransition(() => setQuickWords(place, words));
+  }
+  /** Enter: the words in the field, not the ones the list has caught up to, are widened. */
+  function widenQuick(place: string): void {
+    setQuickWords(place, quickTypedOf(place));
+    const was = quickStateOf(place);
+    if (was.widened || was.words.trim() === "") return;
+    states.set(place, { ...was, widened: true });
+    tell();
+  }
+  /** Every list's words go, as when the account changes. */
+  function forgetQuick(): void {
+    if (states.size === 0 && typedWords.size === 0) return;
+    states.clear();
+    typedWords.clear();
+    shown.clear();
+    tell();
+    tellFields();
+  }
+  /** The letters a list holds under its words, which the rest of the mail is said without. */
+  function quickHeld(place: string): ReadonlySet<string> {
+    return shown.get(place) ?? new Set();
+  }
+
+  return {
+    subscribe,
+    subscribeField,
+    quickStateOf,
+    quickTypedOf,
+    setQuickWords,
+    typeQuickWords,
+    widenQuick,
+    forgetQuick,
+    quickHeld,
+    shown,
+  };
 }
-/** What the field shows: the words as typed, which the list's own words follow. */
-export function quickTypedOf(place: string): string {
-  return typedWords.get(place) ?? quickStateOf(place).words;
-}
-function setTyped(place: string, words: string): void {
-  if (quickTypedOf(place) === words) return;
-  typedWords.set(place, words);
-  tellFields();
-}
-/** The list's words, at once: the field and the list together (a clear, Escape). */
-export function setQuickWords(place: string, words: string): void {
-  setTyped(place, words);
-  const was = quickStateOf(place);
-  if (was.words === words) return;
-  /* New words are asked of this list again: Enter widens them anew. */
-  states.set(place, { words, widened: words.trim() === "" ? false : was.widened && words === was.words });
-  tell();
-}
-/** A key in the field: the field shows it now, the list narrows to it as soon as the keys leave room. */
-export function typeQuickWords(place: string, words: string): void {
-  setTyped(place, words);
-  startTransition(() => setQuickWords(place, words));
-}
-/** Enter: the words in the field, not the ones the list has caught up to, are widened. */
-export function widenQuick(place: string): void {
-  setQuickWords(place, quickTypedOf(place));
-  const was = quickStateOf(place);
-  if (was.widened || was.words.trim() === "") return;
-  states.set(place, { ...was, widened: true });
-  tell();
-}
-/** Every list's words go, as when the account changes. */
-export function forgetQuick(): void {
-  if (states.size === 0 && typedWords.size === 0) return;
-  states.clear();
-  typedWords.clear();
-  shown.clear();
-  tell();
-  tellFields();
-}
+const standalone = createQuickStore();
+export const QuickScope = createContext(standalone);
+export const useQuickStore = () => useContext(QuickScope);
+export const forgetQuick = standalone.forgetQuick;
 /**
  * The list's words. Not an external-store read: a list that hears them inside a transition draws them as one, which
  * a store read would turn into a blocking drawing.
  */
 export function useQuickState(place: string): QuickState {
+  const { subscribe, quickStateOf } = useQuickStore();
   const [held, hold] = useState(() => ({ place, state: quickStateOf(place) }));
   useLayoutEffect(() => {
     const follow = () =>
@@ -113,21 +150,17 @@ export function useQuickState(place: string): QuickState {
       });
     follow();
     return subscribe(follow);
-  }, [place]);
+  }, [place, subscribe, quickStateOf]);
   return held.place === place ? held.state : quickStateOf(place);
 }
 /** What the field shows, within the keystroke. */
 export function useQuickTyped(place: string): string {
+  const { subscribeField, quickTypedOf } = useQuickStore();
   return useSyncExternalStore(
     subscribeField,
     () => quickTypedOf(place),
     () => "",
   );
-}
-
-/** The letters a list holds under its words, which the rest of the mail is said without. */
-export function quickHeld(place: string): ReadonlySet<string> {
-  return shown.get(place) ?? new Set();
 }
 
 /** Lower case, without accents: "Zürich" is found by "zurich". */
@@ -165,19 +198,20 @@ export function letterMatches(m: EngineMessage, terms: readonly string[], extra 
   return terms.every((term) => hay.includes(term));
 }
 
-/**
- * A list's rows under its words: each row matches by any of its letters (a conversation by any member). `keep` names
- * a letter that stays whatever is typed: the one open beside the list, so the reading column keeps what it shows.
- */
+export function useFiltering(place: string): boolean {
+  return quickTerms(useQuickState(place).words).length > 0;
+}
+
+/** A conversation matches by any of its letters. Being open never counts as a match. */
 export function useQuickRows<Row>(
   place: QuickPlace,
   rows: readonly Row[],
   /** A row's letters: a function that stays the same from render to render. */
   lettersOf: (row: Row) => readonly (EngineMessage | null | undefined)[],
-  keep: string | null = null,
   /** These rows are all the list holds: the rest of the mail is said without them. */
   whole = true,
 ): readonly Row[] {
+  const { shown } = useQuickStore();
   const { words } = useQuickState(place);
   return useMemo(() => {
     const terms = quickTerms(words);
@@ -187,19 +221,16 @@ export function useQuickRows<Row>(
       shown.set(place, ids);
     }
     if (terms.length === 0) return rows;
-    return rows.filter((row) =>
-      lettersOf(row).some((m) => m != null && (m.id === keep || letterMatches(m, terms))),
-    );
-  }, [place, rows, lettersOf, words, keep, whole]);
+    return rows.filter((row) => lettersOf(row).some((m) => m != null && letterMatches(m, terms)));
+  }, [place, rows, lettersOf, words, whole, shown]);
 }
 
 /** A list's whole array of letters under its words. */
 export function useQuickLetters(
   place: QuickPlace,
   rows: readonly EngineMessage[],
-  keep: string | null = null,
   whole = true,
 ): readonly EngineMessage[] {
-  return useQuickRows(place, rows, one, keep, whole);
+  return useQuickRows(place, rows, one, whole);
 }
 const one = (m: EngineMessage) => [m];

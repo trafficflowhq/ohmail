@@ -17,7 +17,12 @@ export function useScreenerEmpty(view: ScreenerView | null): ScreenerEmpty {
   const model = useScreener();
   const { facts } = useScreenerBeside();
   if (view === null || (view.segment === "waiting" && !model.queueSettled)) return { kind: "loading" };
-  return emptyOf(view.segment, model, facts, view.rows.length + view.decided.length);
+  // A search hides rows without changing the number still waiting for a decision.
+  const count =
+    view.segment === "waiting"
+      ? model.waiting.length + model.decided.length + (model.failedAtGate?.length ?? 0)
+      : view.rows.length + view.decided.length;
+  return emptyOf(view.segment, model, facts, count);
 }
 
 export function Empty({ view }: { view: ScreenerView }) {

@@ -75,7 +75,7 @@ describe("the Move press over a sender waiting at the gate", () => {
     const key = await pressMoveToNews("refuse");
     expect(key).toBe("toastDecideRefused");
     const said = en.screening.toastDecideRefused;
-    expect(said).toMatch(/nothing moved/);
+    expect(said).toMatch(/^Nothing moved to {place}/);
     expect(said).not.toMatch(/messages? from .* moved|files there too/);
   });
 

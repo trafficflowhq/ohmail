@@ -179,6 +179,7 @@ export function LearningControls({ learning }: { readonly learning: ScreenerLear
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!id) return;
+    setFailed(false);
     let active = true;
     const read = learning.read;
     void read(id).then(

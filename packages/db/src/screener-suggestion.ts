@@ -86,7 +86,10 @@ function reasonMatches(column: SQL, reason: string): SQL {
 /** A corroborated campaign supplies evidence only for the letter on which it was bought. */
 export function hasQuarantinePattern(): SQL {
   return sql`coalesce((
-    select rd.destination = 'ohmail/Quarantine' and ${reasonMatches(sql`rd.sender_reason`, "campaign")}
+    select rd.destination = 'ohmail/Quarantine' and (
+        ${reasonMatches(sql`rd.sender_reason`, "campaign")}
+        or ${reasonMatches(sql`rd.sender_reason`, "campaign_appeal")}
+      )
       from ${routingDecisions} rd
      where rd.account_id = ${messages.accountId} and rd.message_id = ${messages.id}
        and rd.input_provenance in (${SCREENER_SUGGESTION_PROVENANCE}, ${SCREENER_FILING_PROVENANCE})

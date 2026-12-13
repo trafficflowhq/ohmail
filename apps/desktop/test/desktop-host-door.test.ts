@@ -516,7 +516,7 @@ it("shows a localised fallback for an unfamiliar self-host probe error", async (
     error: { code: "unexpected", message: "Private server detail" },
   })) };
   expect(await probeConfiguredServer()).toEqual({
-    sentence: "ohmail could not check that server. Try again.",
+    sentence: "Check the server address and try again.",
     suggestion: null,
   });
 });

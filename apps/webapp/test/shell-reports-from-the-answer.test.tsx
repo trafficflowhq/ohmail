@@ -55,9 +55,8 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const copy = messages.ohbox as unknown as Record<string, string>;
-/* The Done sentence up to its `{when}` placeholder — the release names the date the row is filed
-   under, and `said` matches by inclusion. */
-const doneSaid = copy.toastResurfaceDone!.replace(/\s*\{when\}.*$/u, "");
+/* The report draws the final stop as a dot. Match all the words, including the filing destination. */
+const doneSaid = "Your mail is in Earlier";
 /** The refusal the seam renders for an organizer-only verb, with the holder named. */
 const REFUSED = "Nothing changed — the laptop organizes this mailbox";
 
