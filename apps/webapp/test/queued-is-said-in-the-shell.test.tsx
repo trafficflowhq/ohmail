@@ -43,7 +43,7 @@ const act = (React as unknown as { act: (cb: () => Promise<void> | void) => Prom
 
 const copy = messages.ohbox as unknown as Record<string, string>;
 /** The sentence the seam renders for a press recorded for the organizing install. */
-const QUEUED_SAID = `Queued for ${QUEUED_HOLDER}`;
+const QUEUED_SAID = `Change queued for ${QUEUED_HOLDER} at the next sync`;
 
 let roots: Root[] = [];
 let host: HTMLElement | null = null;
@@ -180,7 +180,7 @@ describe("one press: a recorded request is told as a wait, never as a completion
     await cursorOnFirstRow();
     await key("e");
     await waitFor(() => said(copy.toastAside!), "the ordinary press said nothing");
-    expect(said("Queued for"), "an applied press was reported as waiting").toBe(false);
+    expect(said("Change queued for") || said("Queued for"), "an applied press was reported as waiting").toBe(false);
   }, 20000);
 });
 
@@ -196,7 +196,7 @@ describe("a set: the sentence counts the whole press", () => {
     recording = true;
     await key("a");
     await waitFor(() => said(QUEUED_SAID), "the wait is never rendered");
-    expect(said("queued in Later"), "the set claimed a count nothing applied").toBe(false);
+    expect(said("queued in Later") || said("· Later") || said("in Later"), "the set claimed a count nothing applied").toBe(false);
   }, 20000);
 
   /**
