@@ -72,7 +72,12 @@ html.scheme-shift,html.scheme-shift *,html.scheme-shift *::before,html.scheme-sh
     border-color 280ms var(--swift),fill 280ms var(--swift),stroke 280ms var(--swift),
     outline-color 280ms var(--swift)}
 
-@media (prefers-reduced-motion: reduce){
-  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;
-    transition-duration:.01ms !important}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+  }
 }
