@@ -14,7 +14,7 @@ it("keeps the German release actions accessible without splitting the introducto
     await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body }));
     await page.goto("https://screener.states.invalid/?lang=de");
     const panel = page.getByRole("toolbar").filter({ hasText: "Zulassen" });
-    await panel.getByRole("button", { name: "Noch einmal fragen" }).waitFor();
+    await panel.getByRole("button", { name: "Ohbox", exact: true }).waitFor();
     await page.evaluate(() => document.fonts.ready);
     const lines = await panel.getByText("Zulassen", { exact: true }).evaluate((node) => {
       const range = document.createRange();
@@ -25,6 +25,10 @@ it("keeps the German release actions accessible without splitting the introducto
     for (const name of ["Ohbox", "News", "Belege"]) {
       expect(await panel.getByRole("button", { name }).isVisible()).toBe(true);
     }
+    const more = panel.getByRole("button", { name: "Mehr", exact: true });
+    if (await more.isVisible()) await more.click();
+    const again = { name: "Noch einmal fragen", exact: true };
+    await page.getByRole("menuitem", again).or(panel.getByRole("button", again)).waitFor();
   } finally {
     await browser.close();
   }
@@ -39,10 +43,12 @@ it("keeps Receipts reachable from a screened sender on a phone", async () => {
     await page.goto("https://screener.states.invalid/?lang=de");
     await page.getByRole("option").first().locator(".oh-row-subject").first().click();
     const bar = page.getByRole("toolbar").filter({ hasText: "Zulassen" });
-    await bar.getByRole("button", { name: "Noch einmal fragen" }).waitFor();
+    await bar.getByRole("button", { name: "Ohbox", exact: true }).waitFor();
     await page.evaluate(() => document.fonts.ready);
-    const more = bar.getByRole("button", { name: "Mehr" });
+    const more = bar.getByRole("button", { name: "Mehr", exact: true });
     if (await more.isVisible()) await more.click();
+    const again = { name: "Noch einmal fragen", exact: true };
+    await page.getByRole("menuitem", again).or(bar.getByRole("button", again)).waitFor();
     const receipts = page
       .getByRole("menuitem", { name: "Belege" })
       .or(bar.getByRole("button", { name: "Belege" }));
