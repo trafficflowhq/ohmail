@@ -2709,7 +2709,16 @@ describe("a tag's line", () => {
               ],
               pulled: rest!.left - box(colour).left,
               s2: probe("var(--s2)"),
-              together: word("Delete").left - word("Rename").right,
+              buttonGap: word("Delete").left - word("Rename").right,
+              labelGap: (() => {
+                const labels = [...document.querySelectorAll(".oh-tagline-acts button")].map((button) => {
+                  const range = document.createRange();
+                  range.selectNodeContents(button);
+                  return range.getBoundingClientRect();
+                });
+                return labels[1]!.left - labels[0]!.right;
+              })(),
+              quietPad: probe("var(--cap-q)"),
               edge: rest!.right - word("Delete").right,
               beside: touch
                 ? [word("Rename").top >= box(colour).bottom - 0.5, count.left - rest!.left]
@@ -2761,7 +2770,8 @@ describe("a tag's line", () => {
         expect(seen.middle[2], at).toBeCloseTo(12 * zoom, 0);
         expect(seen.pulled, at).toBeCloseTo(seen.s2, 0);
         /* The two words stand a step closer than separate buttons, with the last aligned to the line's edge. */
-        expect(seen.together, at).toBeCloseTo(-seen.s2, 0);
+        expect(seen.buttonGap, at).toBe(0);
+        expect(seen.labelGap, at).toBeCloseTo(2 * seen.quietPad - seen.s2, 0);
         expect(seen.edge, at).toBeCloseTo(0, 0);
         /* On a desktop the count and the words beside the name; under a finger under it, the count set in by the colour. */
         if (device === "desktop") expect(seen.beside, at).toEqual([true, true]);

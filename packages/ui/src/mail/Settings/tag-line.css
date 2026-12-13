@@ -46,15 +46,20 @@
 
   /* The two words that act stand as one group, a step closer than two buttons stand; the last ends on the edge. */
   .oh-tagline-acts {
-    --oh-tagline-closer: calc(var(--s2) * -1);
+    --oh-tagline-inner: calc(var(--cap-q) - var(--s1));
     display: inline-flex;
     flex: none;
     align-items: center;
     color: var(--ink);
   }
 
+  .oh-tagline-acts > .oh-button[data-kind="quiet"]:has(+ .oh-button[data-kind="quiet"]) {
+    padding-right: var(--oh-tagline-inner);
+  }
+
   .oh-tagline-acts > .oh-button[data-kind="quiet"] + .oh-button[data-kind="quiet"] {
-    margin-left: var(--oh-tagline-closer);
+    margin-left: 0;
+    padding-left: var(--oh-tagline-inner);
   }
 
   .oh-tagline-acts > .oh-button + .oh-button {
