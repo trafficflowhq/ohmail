@@ -686,8 +686,18 @@ describe.each(["general", "away", "tags"])("narrow German %s pane", (pane) => {
           });
         expect(excess).toBeLessThanOrEqual(1);
       } else {
-        const choices = page.locator(".oh-settingline .oh-seg-item");
+        const choices = page.locator(
+          pane === "away"
+            ? ".oh-settingline :is(.away-audience, .away-piles) button[aria-pressed]"
+            : ".oh-settingline .oh-seg-item",
+        );
         expect(await choices.count()).toBeGreaterThan(1);
+        if (pane === "away") {
+          expect(await choices.count()).toBe(2 + model.piles.length);
+          expect(await choices.allTextContents()).toEqual(
+            expect.arrayContaining([away.screenedIn, away.everyone]),
+          );
+        }
         for (const button of await choices.all()) {
           const fits = await button.evaluate((el) => {
             const line = el.closest(".oh-settingline")!.getBoundingClientRect();
