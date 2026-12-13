@@ -45,7 +45,7 @@ import { storageStatsPass } from "../storage-stats.js";
 import {
   type EnabledMailbox, loadEnabledMailboxes, organizedMailboxIdsOf, accountShardFilter, shardFilter, accountsOf,
 } from "../mailboxes.js";
-import { BUBBLE_UP_EVERY_MS, INBOUND_QUIET_EVERY_MS, AWAY_REPLY_REDELIVER_RETRY_MS } from "../index.js";
+import { BUBBLE_UP_EVERY_MS, INBOUND_QUIET_EVERY_MS, AWAY_REPLY_REDELIVER_RETRY_MS } from "./limits.js";
 import type { TailWalk, WorkerScope } from "./scope.js";
 
 /** The worker's start function, one section: the cycle's tail: the maintenance sections, walked in slices between cycles. */
