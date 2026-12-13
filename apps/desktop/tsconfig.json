@@ -131,6 +131,7 @@
       "@ohmail/app/settings/ai": ["../../packages/app/src/settings/ai/index.ts"],
       "@ohmail/app/settings/browser": ["../../packages/app/src/settings/browser/index.ts"],
       "@ohmail/app/settings/away": ["../../packages/app/src/settings/away/index.ts"],
+      "@ohmail/app/settings/contract": ["../../packages/app/src/settings/contract.ts"],
       "@ohmail/app/settings/folders": ["../../packages/app/src/settings/folders/index.ts"],
       "@ohmail/app/settings/general": ["../../packages/app/src/settings/general/index.ts"],
       "@ohmail/app/settings/help": ["../../packages/app/src/settings/help/index.ts"],

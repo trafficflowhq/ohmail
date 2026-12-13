@@ -956,6 +956,7 @@ export default defineConfig({
       { find: "@ohmail/app/settings/ai", replacement: r("../../packages/app/src/settings/ai/index.ts") },
       { find: "@ohmail/app/settings/browser", replacement: r("../../packages/app/src/settings/browser/index.ts") },
       { find: "@ohmail/app/settings/away", replacement: r("../../packages/app/src/settings/away/index.ts") },
+      { find: "@ohmail/app/settings/contract", replacement: r("../../packages/app/src/settings/contract.ts") },
       { find: "@ohmail/app/settings/folders", replacement: r("../../packages/app/src/settings/folders/index.ts") },
       { find: "@ohmail/app/settings/general", replacement: r("../../packages/app/src/settings/general/index.ts") },
       { find: "@ohmail/app/settings/help", replacement: r("../../packages/app/src/settings/help/index.ts") },
