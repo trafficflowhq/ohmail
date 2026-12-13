@@ -50,6 +50,7 @@ let db: ReturnType<typeof drizzle<typeof schema>>;
 
 /** Every statement the driver actually sent, captured for the boundedness assertion. */
 let statements: string[] = [];
+const classifierReads: { query: string; bindings: unknown[] }[] = [];
 
 const ctx = (accountId: string): ServiceContext => ({
   db: db as unknown as ServiceContext["db"],
@@ -184,7 +185,10 @@ describe.skipIf(!PG_UP)("the Screener pages exactly once, on real Postgres", () 
     client = postgres(PG_TEST_URL, { max: 4, onnotice: () => {} });
     db = brandDialect(drizzle(client, {
       schema,
-      logger: { logQuery: (q) => { statements.push(q); } },
+      logger: { logQuery: (q, params) => {
+        statements.push(q);
+        if (q.includes('"classifier_list_id"')) classifierReads.push({ query: q, bindings: params });
+      } },
     }), "pg");
   }, 120_000);
   afterAll(async () => { await client?.end({ timeout: 5 }); });
@@ -381,12 +385,19 @@ describe.skipIf(!PG_UP)("the Screener pages exactly once, on real Postgres", () 
     });
 
     statements = [];
+    classifierReads.length = 0;
     const bought = await svc.suggest(ctx(accountId), { senders: [FROM] });
 
-    // THE READ ITSELF. The statement that reads held mail is the windowed one, and the window is
-    // what bounds it: `rank = 1` returns one row per sender whatever the bag holds.
+    // The classifier's campaign history also reads the desired folder. Its outer read
+    // must fetch exactly the chosen message on this account, never the sender's whole bag.
+    expect(classifierReads).toHaveLength(1);
+    const [facts] = classifierReads;
+    const bound = /where \("messages"\."account_id" = \$(\d+) and "messages"\."id" in \(\$(\d+)\)\)\s*$/i.exec(facts!.query);
+    expect(bound).not.toBeNull();
+    expect(facts!.bindings[Number(bound![1]) - 1]).toBe(accountId);
+    expect(facts!.bindings[Number(bound![2]) - 1]).toBe(ids[0]);
     const heldReads = statements.filter(
-      (q) => /from_address/i.test(q) && /desired_folder/i.test(q),
+      (q) => q !== facts!.query && /from_address/i.test(q) && /desired_folder/i.test(q),
     );
     expect(heldReads.length, "no held read was captured — the assertion would be vacuous")
       .toBeGreaterThan(0);
