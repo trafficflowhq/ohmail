@@ -225,6 +225,7 @@ export default defineConfig({
       { find: /^@ohmail\/app-logic\/([a-z-]+)$/, replacement: `${r("./packages/app-logic/src")}/$1/index.ts` },
       { find: /^@ohmail\/app-logic\/([a-z-]+\/[A-Za-z0-9-]+)$/, replacement: `${r("./packages/app-logic/src")}/$1.ts` },
       // The browser shells' device answers, ABOVE the contract's door (the prefix-match reason above).
+      { find: "@ohmail/app/host/browser/navigation", replacement: r("./packages/app/src/host/browser/navigation.ts") },
       { find: "@ohmail/app/host/browser", replacement: r("./packages/app/src/host/browser/index.ts") },
       // The host contract's types and its two small values.
       { find: "@ohmail/app/host/contract", replacement: r("./packages/app/src/host/contract.ts") },
