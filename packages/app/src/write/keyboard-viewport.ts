@@ -125,6 +125,13 @@ export function useWritingViewport(ref: RefObject<HTMLElement | null>, touch: bo
       clear();
     };
   }, [ref, touch, native]);
+  useLayoutEffect(() => {
+    if (layout === "closed") return;
+    // Moving the details into the text scroller changes which part of the editor fits above Send.
+    const sheet = ref.current?.closest<HTMLElement>('.oh-sheet[data-kind="reading"]');
+    const scroll = sheet && readingScroller(sheet);
+    if (scroll) revealCaret(scroll);
+  }, [layout, ref]);
   return { compact: layout === "compact", writingAboveKeyboard: layout !== "closed" };
 }
 
