@@ -159,18 +159,34 @@ const pages = (asked: ServerSearchOpts[]) => asked.filter((o) => o.parts === "pa
 
 describe("the search header offers an order", () => {
   it("renders exactly the five options, and only once there is a query", async () => {
-    const engine = await engineWith({ searchServer: async () => ({ items: [], total: 0 }) } as unknown as Partial<EngineAdapter>);
+    // The empty archive answer removes the device results and their heading.
+    // Deliver it only after checking the menu on those results.
+    let answer!: () => void;
+    const ready = new Promise<void>((resolve) => { answer = resolve; });
+    const engine = await engineWith({
+      searchServer: async () => {
+        await ready;
+        return { items: [], total: 0 };
+      },
+    } as unknown as Partial<EngineAdapter>);
 
     // Nothing to order when nothing has been asked.
     await render(engine, "");
     expect(control()).toBeNull();
 
     await render(engine, "heron");
+    expect(hits()).toHaveLength(3);
     expect(control()?.getAttribute("aria-label")).toBe(announcedOrder("relevance"));
     await act(async () => { fireEvent.click(control()!); });
     expect(within(sortMenu()).getAllByRole("menuitemradio").map((item) => item.textContent))
       .toEqual(SERVER_SEARCH_SORTS.map(orderLabel));
     expect(within(sortMenu()).getByRole("menuitemradio", { name: orderLabel("relevance"), checked: true })).toBeTruthy();
+
+    await act(async () => { answer(); });
+    await settleArchive();
+    expect(resultRows()).toHaveLength(0);
+    expect(control()).toBeNull();
+    expect(within(host).queryByRole("menu", { name: messages.search.sortLabel })).toBeNull();
   });
 
   it("choosing an order RE-ASKS the archive for it", async () => {
