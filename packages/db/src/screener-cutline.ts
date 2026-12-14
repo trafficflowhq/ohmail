@@ -219,21 +219,24 @@ export function heldSenderKeysSql(d: Dialect, accountId: string, gone: readonly 
 
 /** One set of active senders, for a queue read where RLS prevents a per-sender index seek. */
 export function activeSenderKeysSql(
-  d: Dialect, accountId: string, set: CutlineSet, gone: readonly string[], candidates?: SQL, messageRows?: SQL,
+  d: Dialect, accountId: string, set: CutlineSet, gone: readonly string[],
+  candidates?: SQL | { representatives: SQL }, messageRows?: SQL,
 ): SQL {
-  if (d.name === "pg" && candidates !== undefined) {
-    // Read the representatives once. An array expanded in FROM lets parallel workers join the
-    // same small set without scanning the representatives' materialized relation themselves.
-    const wanted = pgOnly(sql`and exists (
-      select 1 from unnest(array(${candidates})) wanted where wanted = lower(mc.from_address)
-    )`);
-    const matches = activeSenderFilter(d, accountId, set, gone, wanted);
+  // The ranked queue already has one row per sender. A list of held messages can repeat one.
+  const senders = candidates && "representatives" in candidates ? candidates.representatives
+    : candidates && d.name === "pg" ? sql`select distinct sender from (${candidates}) as names(sender)`
+    : candidates;
+  if (d.name === "pg" && senders !== undefined) {
+    // Expand the small set in each parallel worker. Grouping by its spelling avoids folding
+    // every matched message address again after the join.
+    const wanted = pgOnly(sql`join unnest(array(${senders})) as wanted(sender) on wanted.sender = lower(mc.from_address)`);
+    const matches = activeSenderFilter(d, accountId, set, gone, sql``);
     const source = messageRows ?? sql`messages`;
     // Activity is a yes or no per sender. Stop looking up folders at the first eligible
     // message in each group, even if an import brought many letters from the same sender.
     return pgOnly(sql`with matching as materialized (
-        select lower(mc.from_address) as sender, array_agg(mc.id) as ids
-        from ${source} mc ${matches} group by lower(mc.from_address)
+        select wanted.sender, array_agg(mc.id) as ids
+        from ${source} mc ${wanted} ${matches} group by wanted.sender
       )
       select m.sender from matching m where exists (
         select 1 from folder_state f
@@ -243,8 +246,8 @@ export function activeSenderKeysSql(
   }
   const all = sql`select distinct lower(mc.from_address) as sender
     ${activeSenderRowsSql(d, accountId, set, gone, sql``, messageRows)}`;
-  return candidates === undefined ? all : sql`with activity as materialized (${all})
-    select sender from activity where sender in (${candidates})`;
+  return senders === undefined ? all : sql`with activity as materialized (${all})
+    select sender from activity where sender in (${senders})`;
 }
 
 /** A presented message can make its sender active under the window of its own mailbox. */

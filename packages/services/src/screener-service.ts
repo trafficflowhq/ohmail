@@ -1825,7 +1825,7 @@ export class ScreenerReadService {
     // for senders whose held rows did not already answer the cutline.
     const candidates = sql`select lower(from_address) from reps where held_active = 0 and held_arrival = 0`;
     return sql`with reps as materialized (select * from (${held.rows}) ranked where rank = 1),
-      active_senders as materialized (${activeSenderKeysSql(d, ctx.accountId, cutline, gone, candidates, letters)}),
+      active_senders as materialized (${activeSenderKeysSql(d, ctx.accountId, cutline, gone, { representatives: candidates }, letters)}),
       claimed_senders as materialized (${heldClaimKeysSql(d, ctx.accountId, cutline, SCREENING_AUTH_VERDICTS, gone, letters)})`;
   }
 
