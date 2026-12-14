@@ -428,6 +428,12 @@ function withLaneRow(row: string | null, base: string | null, m: MailSendMutatio
   return row === null ? m : { ...m, draftId: row, ...(base !== null ? { ifContentRevision: base } : {}) };
 }
 
+function matchesReplyLane(draft: EngineDraft, lane: string, forwardOf: string | null): boolean {
+  return forwardOf === null
+    ? draft.inReplyToMessageId === lane
+    : draft.forwardOfMessageId === forwardOf && draft.inReplyToMessageId == null;
+}
+
 export interface ShellComposeInput {
   engine: OhmailEngine;
   /** The mirror as it is — `engine.read()` from the render, never re-read here. */
@@ -2396,12 +2402,7 @@ export function useShellCompose({
     let best: EngineDraft | null = null;
     for (const d of drafts) {
       // `holdOf` parks every row past `draft`, so a free row is an ordinary draft.
-      if (
-        fwd === null
-          ? d.inReplyToMessageId !== lane
-          : d.forwardOfMessageId !== fwd || d.inReplyToMessageId != null
-      )
-        continue;
+      if (!matchesReplyLane(d, lane, fwd)) continue;
       if (holdOf(engine, { lane, draftId: d.id, session: null }, scope).kind !== "free") continue;
       // A manual Reply can keep its local create separate from the account's row.
       // A reader opening a saved draft can adopt either through the Drafts door.
@@ -4152,17 +4153,23 @@ export function useShellCompose({
    * A stale sending row whose own delivery was confirmed belongs to the previous reply.
    * A new local record still holds it while the next attempt waits for an answer.
    */
-  const heldReplyRow = useStableCallback((messageId: string): string | null => {
-    const held = (d: EngineDraft, by: "row" | "record") =>
-      d.inReplyToMessageId === messageId &&
-      (by === "row"
-        ? d.status !== "draft" &&
-          (!engine.confirmedReplyDraft?.(d) || sendRecordNames(messageId, d.id, null, scope))
-        : sendRecordsNaming(messageId, d.id, null, scope).some((record) => record.unverified));
-    // A missing response can leave the mirror behind the local hold. Only a recorded
-    // unverified press on this very row can make a plain draft answerable.
-    return drafts.find((d) => held(d, "row"))?.id ?? drafts.find((d) => held(d, "record"))?.id ?? null;
-  });
+  const heldReplyRow = useStableCallback(
+    (messageId: string): string | null =>
+      drafts.find(
+        (d) =>
+          d.inReplyToMessageId === messageId &&
+          d.status !== "draft" &&
+          (!engine.confirmedReplyDraft?.(d) || sendRecordNames(messageId, d.id, null, scope)),
+      )?.id ??
+      // A missing response can leave the mirror behind the local hold. Only a recorded
+      // unverified press on this very row can make a plain draft answerable.
+      drafts.find(
+        (d) =>
+          matchesReplyLane(d, messageId, null) &&
+          sendRecordsNaming(messageId, d.id, null, scope).some((record) => record.unverified),
+      )?.id ??
+      null,
+  );
   const replyParentOf = useStableCallback((draft: EngineDraft): EngineMessage | null => {
     const parent = draft.inReplyToMessageId;
     return parent ? (reader.get<EngineMessage>("message", parent) ?? null) : null;
