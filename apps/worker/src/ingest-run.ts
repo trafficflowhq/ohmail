@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import {
-  accountStorage, attachments, bodyBytesOf, EVICT_INLINE_MAX_BODIES, folderState, lockStorageCounter, messageBodies,
+  assertThreadStructure, accountStorage, attachments, bodyBytesOf, EVICT_INLINE_MAX_BODIES, folderState, lockStorageCounter, messageBodies,
   oldestStoredBodies, replayReserveEvicting, type Tx,
 } from "@trafficflow/db";
 import type { Dialect } from "@trafficflow/db/dialect";
@@ -10,7 +10,7 @@ import {
   threadKeyOf, UNMETERED_STORAGE_CAP, type FoldThread, type RepoChangeInput,
 } from "@trafficflow/core/mail";
 import {
-  attachmentRowsOf, DrizzleRepo, folderStateRowOf, insertMessageRows, insertNewThreads, instanceTupleOf,
+  probeThreadAnchors, attachmentRowsOf, DrizzleRepo, folderStateRowOf, insertMessageRows, insertNewThreads, instanceTupleOf,
   type IngestRunContext, type IngestRunMember, type IngestRunResult, type WorkerRepo,
 } from "@trafficflow/core/adapters/drizzle-repo";
 
@@ -73,6 +73,7 @@ export async function persistNewRun(
     throw new RunConflictError("a letter of the run carries an invitation, which only the per-letter commit writes");
   }
   const { accountId, mailboxId } = ctx;
+  assertThreadStructure(db, accountId);
   const capBytes = ctx.storageCap === UNMETERED_STORAGE_CAP ? null : ctx.storageCap;
   const writes = members.map((m) => newBodyWriteOf(m.plan, accountId));
   // A husk the plan decided (`too_large`) reserves nothing.
@@ -188,6 +189,9 @@ export async function persistNewRun(
       if (!own.has(String(r[0]))) parents.push({ id: String(r[0]), header: (r[1] as string | null) ?? null, threadId: (r[2] as string | null) ?? null });
     }
   }
+  if (letters.some(l => l.messageIdHeader && candidates.includes(l.messageIdHeader))) {
+    throw new RunConflictError("A reply depends on another member of the run");
+  }
   const hit = new Set(parents.map((p) => p.header));
   const parentThreads = new Set<string>();
   const roots = new Set<string>();
@@ -251,6 +255,11 @@ export async function persistNewRun(
     const move = newMoveDeltaOf(m.plan, accountId, messageIds[i]!);
     if (move !== null) deltas.push(move);
   });
+  const moves = await probeThreadAnchors(db, accountId, messageIds);
+  for (const c of moves) {
+    if (c.entityType === "message" && own.has(c.entityId)) continue;
+    deltas.push({ ...c, accountId, meta: null });
+  }
   await repo.recordChanges(deltas, ctx.mailboxMustBeLive);
   return { persisted: members.length, messageIds };
 }

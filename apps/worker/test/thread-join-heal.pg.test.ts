@@ -102,6 +102,27 @@ describe.skipIf(!AVAILABLE)("thread-join heal", () => {
     return m!.id;
   }
 
+  it("never rejoins a refused notification hub on the later subject pass", async () => {
+    const { messageBodies } = await import("@trafficflow/db");
+    const s = await seedAccount();
+    const title = "Ticket replies";
+    const parentId = randomUUID() + "@" + "example.invalid";
+    const first = await seedThread(s, title, new Date(t0));
+    const second = await seedThread(s, title, new Date(t0 + DAY));
+    const parent = await seedMessage(s, first, { subject:title, date:new Date(t0), from:COUNTERPART, to:[OWNER] });
+    await db.update(messages).set({messageIdHeader:parentId}).where(eq(messages.id,parent));
+    await db.update(threads).set({rootMessageIdHeader:parentId}).where(eq(threads.id,second));
+    for (let n=0;n<=20;n++) {
+      const threadId = n ? await seedThread(s, title + n,new Date(t0)) : second;
+      const messageId = await seedMessage(s, threadId, { subject:"Re: " + title,date:new Date(t0+DAY),from:OWNER,to:[COUNTERPART] });
+      await db.insert(messageBodies).values({accountId:s.accountId, messageId, headers:{"in-reply-to":["<"+parentId+">"]}});
+    }
+    const result = await threadJoinHealPass({db:db as unknown as Tx,accountId:s.accountId,apply:true});
+    expect(result.failed).toBe(0);
+    expect(result.merged).toBe(0);
+    expect(await db.select().from(threads).where(eq(threads.id,second))).toHaveLength(1);
+  });
+
   /** The production shape. `reverseSeedOrder` seeds the forward chain FIRST — arrival order
    * must not decide the survivor, the messages' own dates must. */
   async function seedProductionSplit(reverseSeedOrder = false) {

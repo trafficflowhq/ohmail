@@ -56,6 +56,8 @@ export const PASS_NAMES = [
   "screener_correspondent_retro",
   /** Per account: the last provisional placement visited by the same pass's promotion walk. */
   "screener_thread_promotion",
+  /** Per account, historical reverse anchors and oversized moves. */
+  "thread_anchors",
 ] as const;
 
 export type PassName = (typeof PASS_NAMES)[number];

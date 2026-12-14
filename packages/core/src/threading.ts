@@ -186,9 +186,9 @@ export interface ThreadResolution {
 
 /** One delta row owed by a resolution. Mirrors `RepoChangeInput` minus the account. */
 export interface ThreadChange {
-  entityType: "thread" | "message";
+  entityType: "thread" | "message" | "draft" | "rule";
   entityId: string;
-  op: "create" | "update";
+  op: "create" | "update" | "delete";
 }
 
 /**
@@ -206,6 +206,8 @@ export async function resolveThread(
   input: ThreadResolutionInput,
 ): Promise<ThreadResolution> {
   const { accountId, messageId } = input;
+  if (repo.probeThreadAnchors && !repo.assertThreadStructure) throw new Error("Missing thread structure lock assertion");
+  repo.assertThreadStructure?.(accountId);
   const key = threadKeyOf(input.messageIdHeader, input.headers);
 
   const parent = key.candidates.length > 0
@@ -246,6 +248,9 @@ export async function resolveThread(
     changes.push({ entityType: "message", entityId: messageId, op: "update" });
   }
 
+  if (attached && input.messageIdHeader && (parent?.threadId || input.messageIdHeader !== key.rootMessageIdHeader)) {
+    changes.push(...await repo.probeThreadAnchors?.(accountId, messageId) ?? []);
+  }
   return { threadId, created, parentFound: parent !== null, changes };
 }
 

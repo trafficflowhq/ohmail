@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
-  mailboxes, mailboxCredentials, isOrganizerRole, organizerDisplayName, capabilitiesColumn, type Tx,
+  lockThreadStructure, mailboxes, mailboxCredentials, isOrganizerRole, organizerDisplayName, capabilitiesColumn, type Tx,
   organizerKindColumn, closedSetValue, fenceErased, MailboxErasedError,
   type OrganizerRole, type OrganizerKind, type OrganizerState,
   rules, recordMailboxProfileChange, type LedgerTx, parkedResumeWhere, parkedResumeSet, mailboxRowsInIdOrder,
@@ -990,7 +990,7 @@ export function makeSyncWriteFence(
       return rows.length > 0;
     },
     async transaction<T>(
-      fn: (repo: DrizzleRepo) => Promise<T>,
+      fn: (repo: DrizzleRepo) => Promise<T>, ingestAccount?: string, incoming?: string | null,
     ): Promise<FenceVerdict<T>> {
       if (lost()) return { fenced: true };
       // The other half of the sync loop's database surface. `SyncDeps.repo` is wrapped where the
@@ -1003,12 +1003,14 @@ export function makeSyncWriteFence(
       // wrapper and classifies to the message domain.
       return asDatabaseFault("fence.transaction", () => db.transaction(async (tx) => {
         const w = tx as unknown as WorkerDb;
+        const bound = carryDialect(db, tx) as unknown as Tx;
+        if (ingestAccount) await lockThreadStructure(bound, ingestAccount, incoming);
         // `status` rides the statement that was already taking this row — the whole of the third
         // outcome's cost. Under EvalPlanQual the value is the one the row carries AFTER any lock
         // wait this statement absorbed, which is why a removal that held the row first is read as
         // its tombstone rather than as the state it had when this transaction began.
         const held = await w.select({ id: mailboxes.id, status: mailboxes.status }).from(mailboxes)
-          .where(eq(mailboxes.id, mailboxId)).for("update");
+          .where(and(eq(mailboxes.id, mailboxId), ingestAccount ? eq(mailboxes.accountId, ingestAccount) : undefined)).for("update");
         if (held.length === 0) return { fenced: false as const, removed: null };
         const status = held[0]!.status;
         if (mailboxIsGoneForWrites(status)) return { fenced: false as const, removed: status };
@@ -1025,7 +1027,7 @@ export function makeSyncWriteFence(
           // connection's dialect brand, and a repository built straight from it refuses on its
           // first locking statement — which is every write this fence exists to group.
           // And the batched ingest's door (`ingest-run.ts`), over the same transaction.
-          result: await fn(markDatabaseFaults(withIngestRuns(makeDrizzleRepo(carryDialect(db, tx) as unknown as Tx)), "repo")),
+          result: await fn(markDatabaseFaults(withIngestRuns(makeDrizzleRepo(bound)), "repo")),
         };
       }));
     },

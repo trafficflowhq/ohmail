@@ -418,6 +418,10 @@ export type InsertedMessage = StoredMessage & { created: boolean };
 export interface MessageIdCandidate { row: StoredMessage; date: Date | null; inSent: boolean }
 
 export interface RepoPort {
+  lockAccountThreadStructure?(accountId: string, incoming?: string | null): Promise<void>;
+  assertThreadStructure?(accountId: string): void;
+  probeThreadAnchors?(accountId: string, messageId: string, restored?: boolean): Promise<import("./threading.js").ThreadChange[]>;
+  admissionThreadForRule?(accountId: string, ruleId: string): Promise<string | null>;
   findByDedupKey(mailboxId: string, dedupKey: string): Promise<StoredMessage | null>;
   /** Whether there is prior reading or writing for this candidate bulk appeal. */
   hasCampaignSenderHistory?(accountId: string, sender: string): Promise<boolean>;

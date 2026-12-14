@@ -138,6 +138,7 @@ export const AUDIT_LOG_ACTIONS: readonly string[] = [
   "screener.thread_admitted", "screener.thread_admission_undone",
   // A later letter filed by the automatic rule has placement provenance but supplies no consent evidence.
   "screener.thread_rule_routed",
+  "thread.merged", "thread.hub", "thread.ambiguous",
   // ── Settings → Mailboxes' two presses on waiting filings (`packages/services/src/mailbox-filings.ts`) ─
   "filing.retry", "filing.leave",
 ];

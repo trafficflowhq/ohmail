@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { threads } from "@trafficflow/db";
+import { auditLog, mailboxes, messageBodies, messages, threads } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { DrizzleRepo } from "../src/adapters/drizzle-repo.js";
@@ -158,4 +158,33 @@ describe("a conversation lists at most the bound of people, on both stores", () 
     expect(await repo.mergeThreadMessage(created.id, { participants: people(5, "c"), lastMessageAt: null }), "nothing moved").toBe(false);
     expect(await listed(db, created.id)).toEqual(full);
   });
+});
+
+it("joins an early reply on the device store and resumes the same repair on old mail", async () => {
+  const { randomUUID } = await import("node:crypto");
+  const { resolveThread } = await import("../src/threading.js");
+  const { repairThreadAnchors } = await import("../src/adapters/drizzle-repo.js");
+  const { db, repo } = await repoFor();
+  const accountId = randomUUID();
+  const id = () => randomUUID() + "@" + "example.invalid";
+  const [box] = await db.insert(mailboxes).values({accountId, address:id(), provider:"imap"}).returning();
+  for (const legacy of [false,true]) {
+    const parent = id(), root = id();
+    const [target, source] = await db.insert(threads).values([root,parent].map(rootMessageIdHeader => ({
+      accountId, rootMessageIdHeader, subject:"Conversation", participants:[],
+    }))).returning();
+    const [child,middle] = await db.insert(messages).values([id(),parent].map((messageIdHeader,i)=>({
+      accountId, mailboxId:box!.id, messageIdHeader, fromAddress:id(), subject:"Reply", bodyHash:id(), dedupKey:id(),
+      nativeLocator:{folder:"INBOX",ref:id()}, threadId: i ? legacy ? target!.id : null : source!.id,
+    }))).returning();
+    await db.insert(messageBodies).values({accountId,messageId:child!.id,headers:{references:["<"+parent+">"]}});
+    if (legacy) await repairThreadAnchors(db as never, accountId);
+    else await repo.transaction(async tx => {
+      await tx.lockAccountThreadStructure(accountId);
+      await resolveThread(tx,{accountId,messageId:middle!.id,messageIdHeader:parent,headers:{references:["<"+root+">"]},
+        participants:[],date:null,subject:"Reply",emitMessageUpdate:true});
+    });
+    expect((await db.select().from(messages).where(eq(messages.id,child!.id)))[0]!.threadId).toBe(target!.id);
+  }
+  expect(await db.select().from(auditLog).where(eq(auditLog.accountId,accountId))).toHaveLength(2);
 });

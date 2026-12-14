@@ -115,7 +115,7 @@ export interface SyncWriteFence {
    * ⇒ nothing was written; `removed` ⇒ nothing was written either, and it is the mailbox that has
    * gone rather than the lease.
    */
-  transaction<T>(fn: (repo: DrizzleRepo) => Promise<T>): Promise<FenceVerdict<T>>;
+  transaction<T>(fn: (repo: DrizzleRepo) => Promise<T>, ingestAccount?: string, incoming?: string | null): Promise<FenceVerdict<T>>;
 }
 
 /** The label of a build that names none: what a cycle writes when its host passes no {@link SyncDeps.buildVersion}. */
@@ -700,8 +700,16 @@ type LiveScope = FenceScope & Pick<SyncDeps, "mailboxId">;
  * `repo.transaction`, fenced: the ingest and flag transactions run INSIDE the fence's own
  * transaction, so the leadership verdict and the writes it authorizes commit or vanish together.
  */
-async function fencedIngest<T>(deps: FenceScope, fn: (repo: DrizzleRepo) => Promise<T>): Promise<T> {
-  return measureCommit(deps, () => deps.fence ? underFence(deps, fn) : deps.repo.transaction(fn));
+async function fencedIngest<T>(
+  deps: FenceScope & Pick<SyncDeps, "accountId">, fn: (repo: DrizzleRepo) => Promise<T>, plan?: ChangePlan,
+): Promise<T> {
+  const incoming = plan?.new?.normalized.canonical.messageIdHeader;
+  const locked = async (repo: DrizzleRepo) => {
+    // Copies and restores take both locks as part of the opening mailbox check.
+    if (!plan || plan.outcome === "new") await repo.lockAccountThreadStructure?.(deps.accountId, incoming);
+    return fn(repo);
+  };
+  return measureCommit(deps, () => deps.fence ? underFence(deps, locked, deps.accountId, incoming) : deps.repo.transaction(locked));
 }
 
 /**
@@ -736,7 +744,7 @@ async function measureCommit<T>(deps: FenceScope, commit: () => Promise<T>): Pro
  * rows). Dropping costs one query on the next cycle this process is allowed to run — and if it never
  * runs one, nothing at all.
  */
-async function underFence<T>(deps: FenceScope, fn: (repo: DrizzleRepo) => Promise<T>): Promise<T> {
+async function underFence<T>(deps: FenceScope, fn: (repo: DrizzleRepo) => Promise<T>, ingestAccount?: string, incoming?: string | null): Promise<T> {
   const fence = deps.fence as SyncWriteFence;
   if (fence.lost()) {
     deps.knownSet?.drop("lease-lost");
@@ -750,7 +758,7 @@ async function underFence<T>(deps: FenceScope, fn: (repo: DrizzleRepo) => Promis
   cache?.enterWrite();
   let out;
   try {
-    out = await fence.transaction(cache ? (r) => fn(watchKnownSet(r, cache)) : fn);
+    out = await fence.transaction(cache ? (r) => fn(watchKnownSet(r, cache)) : fn, ingestAccount, incoming);
   } catch (e) {
     cache?.leaveWrite(false);
     throw e;
@@ -875,8 +883,8 @@ export function refusalIsRemoval(err: unknown): boolean {
  * cannot currently REACH the mailbox, the ordinary state a recovering cycle commits from, and
  * refusing there would turn a transient outage into mail this pass never writes.
  */
-async function assertMailboxStillHere(repo: WorkerRepo, mailboxId: string): Promise<void> {
-  refuseRemovedMailbox(await repo.mailboxStatusForWrite(mailboxId));
+async function assertMailboxStillHere(repo: WorkerRepo, mailboxId: string, ingestAccount?: string): Promise<void> {
+  refuseRemovedMailbox(await repo.mailboxStatusForWrite(mailboxId, ingestAccount));
 }
 
 /**
@@ -917,6 +925,7 @@ interface OpenRun {
   /** Every dedup key a member answers to, and every Message-ID one carries, lower-cased. */
   keys: Set<string>;
   ids: Set<string>;
+  cited: Set<string>;
   bodyBytes: number;
   openedAt: number;
   /** A member names list addresses: it is the run's last, so the next plan reads them. */
@@ -943,7 +952,7 @@ function runMeets(run: OpenRun, msg: NormalizedMessage, raw: Uint8Array): boolea
   const k = dedupKeysOf(msg);
   if (run.keys.has(k.fp) || run.keys.has(k.legacy) || (k.prior !== null && run.keys.has(k.prior))) return true;
   const mid = msg.canonical.messageIdHeader;
-  if (mid !== null && run.ids.has(mid.toLowerCase())) return true;
+  if (mid !== null && (run.ids.has(mid.toLowerCase()) || run.cited.has(mid))) return true;
   const cited = [...threadKeyOf(mid, msg.headers).candidates, ...(dsnVerdict(msg, raw)?.originalMessageIds ?? [])];
   return cited.some((c) => run.ids.has(c.toLowerCase()));
 }
@@ -953,6 +962,7 @@ function joinRun(run: OpenRun, ch: Change, plan: ChangePlan, msg: NormalizedMess
   for (const key of [k.fp, k.legacy, k.prior, insert.dedupKey]) if (key !== null) run.keys.add(key);
   const mid = msg.canonical.messageIdHeader;
   if (mid !== null) run.ids.add(mid.toLowerCase());
+  for (const id of threadKeyOf(mid, msg.headers).candidates) run.cited.add(id);
   run.members.push({ ch, plan, insert });
   run.bodyBytes += msg.textBody.length + (msg.htmlBody?.length ?? 0);
   if ((plan.new?.listAddresses.length ?? 0) > 0) run.teaches = true;
@@ -1020,7 +1030,7 @@ async function commitFenced(
   // and these writes — a second question here would be a second statement for an answer we have.
   if (alreadyAsked) return commitChange(plan, deps);
   if (plan.outcome !== "new") {
-    await assertMailboxStillHere(txRepo, mailboxId);
+    await assertMailboxStillHere(txRepo, mailboxId, deps.accountId);
     return commitChange(plan, deps);
   }
   let asked: string | null | undefined;
@@ -1915,7 +1925,7 @@ async function syncCycleWithin(
         repo: txRepo, routing: txRepo, accountId, mailboxId, storageCap, preserveStoredBodies: deps.preserveStoredBodies,
         ...(deps.observedSince !== undefined ? { observedSince: deps.observedSince } : {}),
         ...(log !== undefined ? { log } : {}),
-      }, deps.fence !== undefined));
+      }, deps.fence !== undefined), plan);
     if (deps.imapTurn && committed.outcome === "new") deps.imapTurn.distinctCreates++;
     if ((committed.outcome === "new" && (plan.new?.threadAdmission !== undefined || plan.new?.ruleAdmission !== undefined))
       || (committed.action.type === "adopt_external" && plan.existing?.state.desiredFolder === "INBOX")) {
@@ -1948,7 +1958,7 @@ async function syncCycleWithin(
       const plan = await planChange(ch, { repo: planRepo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log, specialFolders: await specialFoldersForCycle(), ...(ownAddresses !== undefined ? { ownAddresses } : {}),
         ...identityReader }, parsed);
       if (runs !== undefined && parsed !== undefined && runnable(plan)) {
-        const run = open ??= { members: [], keys: new Set(), ids: new Set(), bodyBytes: 0, openedAt: Date.now(), teaches: false };
+        const run = open ??= { members: [], keys: new Set(), ids: new Set(), cited: new Set(), bodyBytes: 0, openedAt: Date.now(), teaches: false };
         joinRun(run, ch, plan, parsed, newMessageInsertOf(plan.new!, accountId, mailboxId));
         // A letter naming list addresses ends its run: the next plan reads them as known.
         if (run.teaches || run.members.length >= runs.maxMembers || run.bodyBytes >= runs.maxBodyBytes
@@ -1972,7 +1982,7 @@ async function syncCycleWithin(
   // later flag in the slice went unapplied and the mailbox retried the same one for ever.
   for (const ch of batch.flagChanges) {
     await attempt(ch, async () => {
-      await fencedIngest(deps, async (txRepo) => {
+      await fencedGroup(deps, async (txRepo) => {
         // THE SAME QUESTION AS THE INGEST ABOVE, for the same reason, and asked in the same one
         // place. A flag write updates a row rather than creating one, so a removed mailbox's sweep
         // has usually taken the row out from under it already — but "usually" is the wrong word for
@@ -2641,7 +2651,7 @@ async function retryFailedMessages(
               ...(log !== undefined ? { log } : {}),
             },
             deps.fence !== undefined,
-          ),
+          ), plan,
         );
         if ((committed.outcome === "new" && (plan.new?.threadAdmission !== undefined || plan.new?.ruleAdmission !== undefined))
           || (committed.action.type === "adopt_external" && plan.existing?.state.desiredFolder === "INBOX")) {

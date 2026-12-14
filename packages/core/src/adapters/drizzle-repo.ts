@@ -5,7 +5,7 @@ import { classifierHeaderFacts } from "../classify-prompt.js";
 import { customMailDomain, type ScreeningEvidence } from "../sender-check.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn, PgInsertValue } from "drizzle-orm/pg-core";
-import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite, keepNeedsActionSignature } from "@trafficflow/db";
+import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, threadAnchorResolver, lockThreadStructure, assertThreadStructure, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite, keepNeedsActionSignature } from "@trafficflow/db";
 import type {
   RepoPort, RoutingPort, ExternalOverrideInput, ExternalOverrideOutcome,
   StoredMessage, MessageIdCandidate, InsertedMessage, InsertMessageInput, FolderStateRow, FlagStateRow,
@@ -35,7 +35,7 @@ import type { BlankMessageRow } from "../blank-repair.js";
 import type { NewPlan, RuleAdmission, StorageCap } from "../pipeline.js";
 import { listBlankMessageRows } from "./blank-rows.js";
 import { foldMessageIdDomain } from "../identity.js";
-import { MAX_THREAD_PARTICIPANTS, THREAD_ADMITTED_AUDIT } from "../threading.js";
+import { type ThreadChange, boundedReferenceIds, parseMessageIds, MAX_THREAD_PARTICIPANTS, THREAD_ADMITTED_AUDIT } from "../threading.js";
 import { MAX_STORED_ADDRESS_CHARS, storedAddress, storedMessageId, storedSubject } from "../stored-values.js";
 import { ADDRESS_SHAPE } from "../list-address.js";
 // THE ONE DOOR for a UIDVALIDITY comparison — `epoch.ts`. A bare `===` between two generations
@@ -60,7 +60,7 @@ import type { ImapHistoryState, ImapHistoryStore } from "./imap-history.js";
 import type { BudgetStop, FolderBudgetStop, ImapConfig, LetterAsk, MailboxAdapter } from "./imap-types.js";
 import { outgoingHostOf } from "./imap-auth.js";
 import { providerAuthservIds } from "../authserv-ids.js";
-import { correspondentsAmong, inSentFolderSql, ownSentCopies, recipientsOfOwnWriting, type CorrespondentEvidence } from "../correspondent.js";
+import { addressesOf, headerLines, correspondentsAmong, inSentFolderSql, ownSentCopies, recipientsOfOwnWriting, type CorrespondentEvidence } from "../correspondent.js";
 import {
   acceptedConversationOf, conversationStillAccepts, hasWrittenTo, THREAD_ADMISSION_LETTERS,
   type ThreadAdmissionEvidence, type ThreadReplyQuestion,
@@ -534,7 +534,7 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
    * returns the tombstone. Shared, not exclusive, so ingests of one mailbox do not queue behind
    * each other; a removal excludes them all. `null` ⇔ no such row.
    */
-  mailboxStatusForWrite(mailboxId: string): Promise<string | null>;
+  mailboxStatusForWrite(mailboxId: string, ingestAccount?: string): Promise<string | null>;
   /** Record that the kickstart COMPLETED. Returns false when it had already run. */
   markKickstarted(mailboxId: string, at: Date): Promise<boolean>;
   /**
@@ -569,7 +569,7 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
    * in the OPPOSITE order (see the constant's own doc). Nothing else needs it: every other
    * writer of a thread touches only the few rows one message or merge group involves.
    */
-  lockAccountThreadStructure(accountId: string): Promise<void>;
+  lockAccountThreadStructure(accountId: string, incoming?: string | null): Promise<void>;
   getMailboxFolders(mailboxId: string): Promise<Array<{ folder: string } & PersistedFolderCursor>>;
   upsertMailboxFolder(mailboxId: string, folder: string, cursor: PersistedFolderCursor): Promise<void>;
   /** {@link upsertMailboxFolder} for several folders of one mailbox: one fence, one statement. */
@@ -3319,8 +3319,22 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    * LEFT JOIN and Postgres refuses to lock that; the LEFT JOIN itself is deliberate — a message
    * with no body row still deserves a thread.
    */
-  async lockAccountThreadStructure(accountId: string): Promise<void> {
-    await this.d.advisoryLock(this.db, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, accountId);
+  async lockAccountThreadStructure(accountId: string, incoming?: string | null): Promise<void> {
+    await lockThreadStructure(this.db, accountId, incoming);
+  }
+
+  assertThreadStructure(accountId: string): void {
+    assertThreadStructure(this.db, accountId);
+  }
+
+  async probeThreadAnchors(accountId: string, messageId: string, restored = false): Promise<ThreadChange[]> {
+    return probeThreadAnchors(this.db, accountId, [messageId], { restored });
+  }
+
+  async admissionThreadForRule(accountId: string, ruleId: string): Promise<string | null> {
+    const [row] = await this.db.select({ thread: rulesTbl.admittedThreadId }).from(rulesTbl)
+      .where(and(eq(rulesTbl.accountId, accountId), eq(rulesTbl.id, ruleId)));
+    return row?.thread ?? null;
   }
 
   async listThreadBacklog(accountId: string, limit: number): Promise<ThreadBacklogRow[]> {
@@ -3419,10 +3433,11 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    * stamped row throws its class rather than being handed to a caller that admits `error` and
    * `disabled`. Both come out of the one locked read the removal fence already paid for.
    */
-  async mailboxStatusForWrite(mailboxId: string): Promise<string | null> {
+  async mailboxStatusForWrite(mailboxId: string, ingestAccount?: string): Promise<string | null> {
+    if (ingestAccount) await this.lockAccountThreadStructure(ingestAccount);
     const rows = await this.d.forUpdate(
       this.db.select({ status: mailboxes.status, erasedAt: mailboxes.erasedAt }).from(mailboxes)
-        .where(eq(mailboxes.id, mailboxId)).limit(1),
+        .where(and(eq(mailboxes.id, mailboxId), ingestAccount ? eq(mailboxes.accountId, ingestAccount) : undefined)).limit(1),
       { mode: "share" },
     );
     if (rows[0]?.erasedAt != null) throw new MailboxErasedError(mailboxId);
@@ -5409,3 +5424,11 @@ async function removeTaughtContact(tx: Tx, accountId: string, address: string): 
       : [];
   return removed.length > 0;
 }
+
+export const { probeThreadAnchors, repairThreadAnchors, safeAnchorGroup }: ReturnType<typeof threadAnchorResolver> = threadAnchorResolver({
+  participantLimit: MAX_THREAD_PARTICIPANTS,
+  candidatesOf: (own, reply, refs) =>
+    boundedReferenceIds(own, parseMessageIds(headerLines(reply)), parseMessageIds(headerLines(refs))),
+  sentCounterparty: (folder, recorded, to, cc, sender) =>
+    !isSentFolderOf(folder, recorded) || [...addressesOf(to), ...addressesOf(cc)].includes(sender.trim().toLowerCase()),
+});
