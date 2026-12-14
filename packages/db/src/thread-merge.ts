@@ -1,7 +1,7 @@
 import type { EmailAddress } from "@ohmail/wire";
 import { and, asc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Tx } from "./change-log.js";
-import { dialect } from "./dialect/index.js";
+import { dialect, pgOnly } from "./dialect/index.js";
 import { fenceErased, inTransactionHandle } from "./erasure-fence.js";
 import { lockAccountRuleKeys, repointThreadAdmissions } from "./rule-key.js";
 import {
@@ -139,9 +139,11 @@ export async function mergeDirectReplies(
 ) {
   const lock = assertThreadStructure(tx, accountId);
   if (!lock.rules) throw new Error("Missing admission lock for thread merge");
+  const d = dialect(tx);
+  if (d.name !== "pg") return null;
   const sources = links.map((l) => l.source);
   const ids = [...new Set(links.flatMap((l) => [l.source, l.target]))];
-  const locked = await dialect(tx).forUpdate(
+  const locked = await d.forUpdate(
     tx
       .select({ id: threads.id, participants: threads.participants })
       .from(threads)
@@ -219,7 +221,7 @@ export async function mergeDirectReplies(
   const updated = await tx
     .update(messages)
     .set({ threadId: sql`moves.destination`, updatedAt: now })
-    .from(sql`jsonb_to_recordset(${JSON.stringify(mapping)}::jsonb) as moves(id uuid,destination uuid)`)
+    .from(pgOnly(sql`jsonb_to_recordset(${JSON.stringify(mapping)}::jsonb) as moves(id uuid,destination uuid)`))
     .where(
       and(
         eq(messages.accountId, accountId),
@@ -329,7 +331,7 @@ export async function mergeLockedThreads(
     .set({
       payload:
         d.name === "pg"
-          ? sql`jsonb_set(${auditLog.payload}, '{threadId}', to_jsonb(${target}::text))`
+          ? pgOnly(sql`jsonb_set(${auditLog.payload}, '{threadId}', to_jsonb(${target}::text))`)
           : sql`json_set(${auditLog.payload}, '$.threadId', ${target})`,
     })
     .where(

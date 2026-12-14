@@ -10,7 +10,7 @@ import {
 import { mailboxes, messageBodies, messages, threads } from "./schema-mail.js";
 import { notFailedAuthSql } from "./own-mail.js";
 import { recordChanges, type LedgerTx, type Tx } from "./change-log.js";
-import { dialect } from "./dialect/index.js";
+import { dialect, pgOnly } from "./dialect/index.js";
 
 const INLINE_ROWS = 500;
 // Backfill can call the resolver once per message inside one transaction.
@@ -109,11 +109,11 @@ export function threadAnchorResolver({
     const refs = d.jsonGet(sql`b.headers`, "references");
     const needle = JSON.stringify(only).slice(1, -1);
     const contains = (field: typeof reply) =>
-      d.name === "pg" ? sql`strpos(${field}::text, ${needle}) > 0` : sql`instr(${field}, ${needle}) > 0`;
+      d.name === "pg" ? pgOnly(sql`strpos(${field}::text, ${needle}) > 0`) : sql`instr(${field}, ${needle}) > 0`;
     const lookup =
       d.name === "pg"
-        ? sql`cross join lateral (select headers from message_bodies
-          where message_id = recent.id and account_id = ${accountId} limit 1) b`
+        ? pgOnly(sql`cross join lateral (select headers from message_bodies
+          where message_id = recent.id and account_id = ${accountId} limit 1) b`)
         : sql`cross join message_bodies b on b.message_id = recent.id and b.account_id = ${accountId}`;
     const rows = await d.exec(
       tx,
