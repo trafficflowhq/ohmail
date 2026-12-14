@@ -1528,7 +1528,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       // `listKnownLocators`, its body re-fetched every cycle for ever. Only on a genuine insert:
       // `onConflictDoNothing` returning nothing means the row already existed, and re-asserting
       // its primary instance would drag it back to an arrival locator that may no longer exist.
-      await this.setPrimaryInstance(inserted[0].id, input.nativeLocator);
+      await this.setPrimaryInstance(inserted[0].id, input.nativeLocator, "new");
       // Needs action's pending row, born with its letter: the signature for that pass's own key lookup.
       if (input.needsActionSignature !== undefined) {
         await keepNeedsActionSignature(this.db as unknown as Tx, {
@@ -1557,7 +1557,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
   // every read here is by message.
 
   /**
-   * Point the message's primary instance at `locator`, creating it if none. Three statements, and
+   * Point the message's primary instance at `locator`, creating it if none. A repoint takes up to three statements, and
    * the order is the correctness: the destination tuple is vacated first because a non-primary
    * instance of this same message can already sit there (exactly what an `external_copy`
    * recorded); without the vacate the UPDATE raises 23505 on `message_instances_locator_uq` and
@@ -1565,22 +1565,27 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    * by a different message is an anomaly, and deleting it would be a write an attacker could aim
    * — it is left alone, the UPDATE fails loudly, the cycle retries.
    */
-  private async setPrimaryInstance(messageId: string, locator: NativeLocator): Promise<void> {
+  private async setPrimaryInstance(
+    messageId: string, locator: NativeLocator, mode: "new" | "repoint",
+  ): Promise<void> {
     const uid = parseUid(locator.ref);
     const uidValidity = BigInt(parseUidValidity(locator.ref));
-    await this.db.delete(messageInstances).where(and(
-      eq(messageInstances.messageId, messageId),
-      eq(messageInstances.folder, locator.folder),
-      eq(messageInstances.uidvalidity, uidValidity),
-      eq(messageInstances.uid, uid),
-      eq(messageInstances.isPrimary, false),
-    ));
-    const moved = await this.db.update(messageInstances).set({
-      folder: locator.folder, uidvalidity: uidValidity, uid, lastSeenAt: new Date(),
-    }).where(and(
-      eq(messageInstances.messageId, messageId), eq(messageInstances.isPrimary, true),
-    )).returning({ id: messageInstances.id });
-    if (moved.length > 0) return;
+    // A row just inserted in this transaction has no instances to vacate or move.
+    if (mode === "repoint") {
+      await this.db.delete(messageInstances).where(and(
+        eq(messageInstances.messageId, messageId),
+        eq(messageInstances.folder, locator.folder),
+        eq(messageInstances.uidvalidity, uidValidity),
+        eq(messageInstances.uid, uid),
+        eq(messageInstances.isPrimary, false),
+      ));
+      const moved = await this.db.update(messageInstances).set({
+        folder: locator.folder, uidvalidity: uidValidity, uid, lastSeenAt: new Date(),
+      }).where(and(
+        eq(messageInstances.messageId, messageId), eq(messageInstances.isPrimary, true),
+      )).returning({ id: messageInstances.id });
+      if (moved.length > 0) return;
+    }
     const created = await this.db.insert(messageInstances).values({
       // The account and mailbox come from the MESSAGE, not from the caller: an instance is a
       // physical fact about a row that already exists, and a caller-supplied account id would be a
@@ -2497,8 +2502,10 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     // compensation — and the rolling window runs only for a body that will actually land.
     // The probe-to-insert race window readmits the old behaviour at worst (a conflict after a
     // plain reserve), never a wrongful eviction.
-    const dupe = husk !== undefined || storage.preserveStoredBodies ? [] : await this.db.select({ id: messageBodies.id })
-      .from(messageBodies).where(eq(messageBodies.messageId, messageId)).limit(1);
+    // An unmetered reserve never evicts. A duplicate still releases its reservation below.
+    const dupe = husk !== undefined || storage.preserveStoredBodies || storage.capBytes === null
+      ? []
+      : await this.db.select({ id: messageBodies.id }).from(messageBodies).where(eq(messageBodies.messageId, messageId)).limit(1);
     // `reserveBodyBytesEvicting` (the 2026-08-21 rolling window): at cap it husks the oldest
     // stored bodies to fit THIS one — bounded, same transaction — and only past that bound does
     // it answer `false`, which is the old decline-new shape kept as the pathological ceiling.
@@ -2837,7 +2844,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     // not happen — and it can refuse (the tuple belongs to another message). In this order a
     // refusal leaves the message advertising the place it still occupies, with or without a
     // transaction around the pair.
-    await this.setPrimaryInstance(messageId, locator);
+    await this.setPrimaryInstance(messageId, locator, "repoint");
     await this.db.update(messages).set({ nativeLocator: locator }).where(eq(messages.id, messageId));
   }
 
