@@ -855,9 +855,16 @@ it("routes to the next letter in the dark reader and Undo restores the first", a
     const place = page.locator('.rd-stop button[data-id="place"]');
     const title = await place.getAttribute("aria-label");
     const circle = place.locator(".oh-actionpanel-circle");
-    const rest = await circle.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const circleColor = () =>
+      circle.evaluate(async (el) => {
+        await Promise.all(el.getAnimations().map((animation) => animation.finished));
+        return getComputedStyle(el).backgroundColor;
+      });
+    expect(await place.getAttribute("aria-expanded")).toBe("false");
+    const rest = await circleColor();
     await place.press("ArrowUp");
-    expect(await circle.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(rest);
+    expect(await place.getAttribute("aria-expanded")).toBe("true");
+    expect(await circleColor()).not.toBe(rest);
     await page.keyboard.press("r");
     await page.waitForFunction(
       (name) => {
