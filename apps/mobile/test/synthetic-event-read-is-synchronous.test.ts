@@ -10,6 +10,7 @@
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { lineOf, withoutCommentsAndLiterals } from "../../../scripts/lib/source-scan.mjs";
 
@@ -76,10 +77,37 @@ function insideANestedFunction(src: string, from: number, at: number): boolean {
   return stack.length > 0;
 }
 
-/** Every `x.nativeEvent` read in one source, classified. */
+/** A destructured handler reads each named field on entry, even if a callback uses its value later. */
+function boundReads(source: string, src: string): Read[] {
+  if (!src.includes("nativeEvent")) return [];
+  const file = ts.createSourceFile("handler.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const out: Read[] = [];
+  function visit(node: ts.Node): void {
+    if (ts.isBindingElement(node) && (node.propertyName ?? node.name).getText(file) === "nativeEvent") {
+      const binding = node.parent.parent;
+      const parameter = ts.isParameter(binding);
+      const receiver = ts.isVariableDeclaration(binding) ? binding.initializer : undefined;
+      const id = receiver && ts.isIdentifier(receiver) ? receiver.text : "";
+      const decl = id ? declaringArrow(src, node.getStart(file), id) : -1;
+      const fields = ts.isObjectBindingPattern(node.name) ? node.name.elements : [node];
+      for (const field of fields) {
+        const at = field.getStart(file);
+        out.push({
+          at, id: id || field.name.getText(file), declared: parameter || decl >= 0,
+          deferred: decl >= 0 && insideANestedFunction(src, decl, at),
+        });
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  return out;
+}
+
+/** Every property read and binding of nativeEvent in one source, classified. */
 export function nativeEventReads(source: string): Read[] {
   const src = withoutCommentsAndLiterals(source);
-  const out: Read[] = [];
+  const out = boundReads(source, src);
   for (let at = src.indexOf(".nativeEvent"); at >= 0; at = src.indexOf(".nativeEvent", at + 1)) {
     let j = at - 1;
     while (j >= 0 && /[\w$]/.test(src[j]!)) j--;
@@ -106,6 +134,10 @@ describe("the detector, on fixtures, before it is believed about the tree", () =
     const f = "<V onLayout={(e) => {\n  const w = e.nativeEvent.layout.width;\n  setRoom((r) => nextRoom(r, w));\n}} />";
     expect(one(f).filter((r) => r.deferred)).toHaveLength(0);
     expect(one(f).filter((r) => r.declared)).toHaveLength(1);
+    const fields = one("const h = ({ nativeEvent: { url, name: label } }) => later(() => use(url, label));");
+    expect(fields.map((r) => [r.id, r.declared, r.deferred])).toEqual([["url", true, false], ["label", true, false]]);
+    const late = one("const h = (e) => later(() => { const { nativeEvent: { url } } = e; use(url); });");
+    expect(late.filter((r) => r.deferred)).toHaveLength(1);
   });
   it("ADMITS a plain synchronous read and a curried handler", () => {
     expect(one("<V onLayout={(e) => standing(foot + e.nativeEvent.layout.height)} />").filter((r) => r.deferred)).toHaveLength(0);
