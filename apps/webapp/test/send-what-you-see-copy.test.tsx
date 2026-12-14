@@ -81,14 +81,14 @@ describe("a draft that moved under the press", () => {
 
   it("says so in English, and does not quote the wire", async () => {
     const text = await render(phaseFor(refused()), en, "en");
-    expect(text).toContain("changed in another window");
-    expect(text).toContain("review it before sending");
+    expect(text).toBe("Not sent. Review edits from another window or device before sending.");
+    expect(text).toContain("Review edits");
     expect(text, "the send is claimed to have gone").toContain("Not sent");
   });
 
   it("says so in German", async () => {
     const text = await render(phaseFor(refused()), de, "de");
-    expect(text).toContain("in einem anderen Fenster oder auf einem anderen Gerät geändert");
+    expect(text).toBe("Nicht gesendet. Prüfe die Änderungen aus einem anderen Fenster oder Gerät.");
     expect(text).toContain("Nicht gesendet");
   });
 

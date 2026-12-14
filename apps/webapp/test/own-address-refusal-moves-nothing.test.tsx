@@ -110,7 +110,7 @@ describe("a sender-sheet press the server refuses as being about our own address
     expect(wire.filter((k) => k === "move")).toEqual(["move"]);
     expect(wire.some((k) => k.startsWith("rule_"))).toBe(true);
     expect(said.some((t) => t.includes(en.screening.toastOwnAddress))).toBe(false);
-    expect(said.some((t) => t.includes("but the rule couldn't be made")), said.join(" | ")).toBe(true);
+    expect(said.some((t) => t.includes(`Try creating the rule for ${FRIEND} again`)), said.join(" | ")).toBe(true);
   });
 
   it("CONTROL: with the rule switched off the press moves the mail and asks for no rule", async () => {

@@ -36,14 +36,14 @@ function mount(
 
 afterEach(cleanInstallPane);
 
-const NOTE = "could not be saved on this";
+const NOTE = "This computer would not save your sign-in.";
 
 describe("Settings → Desktop says when this install's sign-in did not reach the disk", () => {
   it("renders the sentence while the engine reports the seal refused", async () => {
     const pane = await mount(true);
     expect(pane.textContent).toContain(NOTE);
     expect(pane.textContent, "and it names what happens next, not the filesystem's error")
-      .toContain("you stay signed in");
+      .toContain("You’re still signed in while this computer retries saving your sign-in.");
     expect(pane.textContent, "the old promise of a sign-in after a restart is gone — it is false now")
       .not.toContain("sign in again after a restart");
     expect(pane.textContent, "never the thrown value's message or a path").not.toMatch(/EISDIR|\/tmp\//);
@@ -65,7 +65,7 @@ describe("Settings → Desktop says when this install's sign-in did not reach th
 
   it("…and the sentence comes from the catalogue, so a German install reads German", async () => {
     const pane = await mount(true, "de");
-    expect(pane.textContent).toContain("konnte auf diesem");
+    expect(pane.textContent).toContain("Dieser Computer hat deine Anmeldung nicht gespeichert.");
     expect(pane.textContent, "no English left standing in the middle of a German pane").not.toContain(NOTE);
   });
 });
