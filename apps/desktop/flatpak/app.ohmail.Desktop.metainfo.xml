@@ -78,6 +78,13 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.23" date="2026-12-14">
+      <description>
+        <ul>
+          <li>Keep the newest message in view while writing</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.22" date="2026-12-14">
       <description>
         <ul>
@@ -127,15 +134,6 @@
       <description>
         <ul>
           <li>Write always opens a new message</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.17" date="2026-12-12">
-      <description>
-        <ul>
-          <li>Open a draft in a new window from More</li>
-          <li>Reopen a conversation at its newest message</li>
-          <li>Searches with an excluded word load faster in large mailboxes</li>
         </ul>
       </description>
     </release>

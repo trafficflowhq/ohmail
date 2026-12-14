@@ -21,6 +21,12 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.23] — 2026-12-14
+
+### Keep the newest message in view while writing
+
+When you show the newest message first, replying, forwarding or reopening a draft keeps it in view above the editor.
+
 ## [2.1.22] — 2026-12-14
 
 ### Account emails keep their original layout
@@ -23538,7 +23544,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.22...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.23...HEAD
+[2.1.23]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.23
 [2.1.22]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.22
 [2.1.21]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.21
 [2.1.19]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.19
