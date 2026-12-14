@@ -537,7 +537,7 @@ export abstract class EngineLifecycle extends EngineTrash {
     if (this.overlays.has(e.id) || this.queue.some((q) => q.id === e.id)) return false;
     // A missing route or dependency says nothing about delivery. Never submit this send on startup.
     if (!receipt && !e.confirmed && e.mutation.kind === "mail_send" &&
-      (missingSendAnswer(e.lastError, e.mutation.kind) || e.lastError?.code === "send_unverified")) {
+      (missingSendAnswer(e.lastError, e.mutation) || e.lastError?.code === "send_unverified")) {
       void this.retireAtRestore(e, true);
       return false;
     }
