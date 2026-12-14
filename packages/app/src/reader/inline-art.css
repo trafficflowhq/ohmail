@@ -1,8 +1,8 @@
-figure.rd-inline-art {
+.rd-inline-art {
   margin: var(--s1) var(--s5) var(--s4);
 }
 
-figure.rd-inline-art > img {
+.rd-inline-art > .rd-art-image {
   display: block;
   width: 100%;
   height: auto;
@@ -10,7 +10,7 @@ figure.rd-inline-art > img {
   color: var(--ink3);
 }
 
-figure.rd-inline-art > figcaption {
+.rd-inline-art > .rd-art-caption {
   margin-top: var(--s2);
   font-size: var(--t-meta);
   color: var(--ink3);
