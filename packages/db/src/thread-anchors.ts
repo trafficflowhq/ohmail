@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { accountPass, readPassProgress, writePassProgress } from "./pass-progress.js";
 import {
   assertThreadStructure,
@@ -23,7 +23,7 @@ const body = (accountId: string) =>
   and(eq(messageBodies.messageId, messages.id), eq(messageBodies.accountId, accountId));
 
 interface Cursor {
-  before?: { date: string | null; id: string };
+  after?: string;
   pending?: string[];
   scanned?: boolean;
 }
@@ -40,7 +40,7 @@ async function enqueue(tx: Tx, accountId: string, id: string) {
   // A burst beyond the queue budget re-arms the indexed walk, which covers every pending pair.
   if (cursor.pending.length > PAGE) {
     cursor.pending = cursor.pending.slice(0, PAGE);
-    delete cursor.before;
+    delete cursor.after;
     delete cursor.scanned;
   }
   await writePassProgress(tx, pass, {
@@ -59,7 +59,6 @@ async function pairs(tx: Tx, accountId: string, scope: { messages: string[] } | 
       source: sql<string>`${threads.id}`.as("anchor_thread"),
       from: messages.fromAddress,
       trusted: notFailedAuthSql(messages),
-      hash: messages.bodyHash,
     })
     .from(messages)
     .innerJoin(mailboxes, box(accountId))
@@ -101,49 +100,66 @@ export function threadAnchorResolver({
   ) => boolean;
   participantLimit: number;
 }) {
-  /** Only pay for the account-wide hub check on an actual reverse hit. An anchor alone
-   * cannot tell how many other conversations reference a reused notification id. */
-  async function verdict(tx: Tx, accountId: string, pair: Pair) {
+  /** Limit the account in message order before touching bodies. Look up each body
+   * by message id so the planner cannot scan a tenant's headers for a rare hit. */
+  async function isHub(tx: Tx, accountId: string, pair: Pair) {
+    if (!pair.own || !pair.target) return false;
+    const d = dialect(tx);
+    const reply = d.jsonGet(sql`b.headers`, "in-reply-to");
+    const refs = d.jsonGet(sql`b.headers`, "references");
+    const needle = JSON.stringify(pair.own).slice(1, -1);
+    const contains = (field: typeof reply) =>
+      d.name === "pg" ? sql`strpos(${field}::text, ${needle}) > 0` : sql`instr(${field}, ${needle}) > 0`;
+    const lookup =
+      d.name === "pg"
+        ? sql`cross join lateral (select headers from message_bodies
+          where message_id = recent.id and account_id = ${accountId} limit 1) b`
+        : sql`cross join message_bodies b on b.message_id = recent.id and b.account_id = ${accountId}`;
+    const rows = await d.exec(
+      tx,
+      sql`
+      select recent.thread_id, recent.from_address, recent.message_id_header, ${reply} as reply, ${refs} as refs
+      from (
+        select id, mailbox_id, thread_id, from_address, message_id_header
+        from messages where account_id = ${accountId} and deleted_at is null
+        order by date desc nulls last, id desc limit 2000
+      ) recent
+      join mailboxes mb on mb.id = recent.mailbox_id and mb.account_id = ${accountId} and mb.erased_at is null
+      ${lookup}
+      where recent.thread_id not in (${pair.source}, ${pair.target})
+        and (${contains(reply)} or ${contains(refs)})`,
+    );
+    const citing = new Set<string>();
+    const parentDomain = domain(pair.from);
+    for (const [thread, from, own, replyIds, references] of rows) {
+      if (!candidatesOf(own as string | null, replyIds, references).includes(pair.own)) continue;
+      citing.add(String(thread));
+      if (citing.size > 20 || domain(String(from)) !== parentDomain) return true;
+    }
+    return false;
+  }
+
+  async function verdict(tx: Tx, accountId: string, pair: Pair, continuation: boolean) {
     if (!pair.trusted || !pair.own) return "thread.ambiguous";
     const copies = await tx
-      .select({
-        thread: messages.threadId,
-        from: messages.fromAddress,
-        hash: messages.bodyHash,
-        trusted: notFailedAuthSql(messages),
-      })
+      .select({ thread: messages.threadId, trusted: notFailedAuthSql(messages) })
       .from(messages)
       .innerJoin(mailboxes, box(accountId))
       .where(and(live(accountId), eq(messages.messageIdHeader, pair.own)));
-    if (
-      !copies.length ||
-      copies.some(
-        (c) =>
-          !c.trusted ||
-          c.thread !== pair.target ||
-          c.hash !== pair.hash ||
-          c.from.toLowerCase() !== pair.from.toLowerCase(),
-      )
-    )
+    if (!copies.length || copies.some((c) => !c.trusted || c.thread !== pair.target))
       return "thread.ambiguous";
+    if (await isHub(tx, accountId, pair)) return "thread.hub";
 
     const d = dialect(tx);
     const reply = d.jsonGet(messageBodies.headers, "in-reply-to");
     const refs = d.jsonGet(messageBodies.headers, "references");
-    const needle = JSON.stringify(pair.own).slice(1, -1);
-    const contains = (field: typeof reply) =>
-      d.name === "pg" ? sql`strpos(${field}::text, ${needle}) > 0` : sql`instr(${field}, ${needle}) > 0`;
-    const citing = new Set<string>();
-    const domains = new Set<string>();
+    let read = 0;
     let after: string | undefined;
-    let proven = false;
     do {
       const rows = await tx
         .select({
           id: messages.id,
           own: messages.messageIdHeader,
-          thread: messages.threadId,
-          from: messages.fromAddress,
           to: messages.toAddresses,
           cc: messages.ccAddresses,
           locator: messages.nativeLocator,
@@ -158,9 +174,8 @@ export function threadAnchorResolver({
         .where(
           and(
             live(accountId),
-            isNotNull(messages.threadId),
+            eq(messages.threadId, pair.source),
             after ? lt(messages.id, after) : undefined,
-            sql`(${contains(reply)} or ${contains(refs)})`,
           ),
         )
         .orderBy(desc(messages.id))
@@ -168,12 +183,7 @@ export function threadAnchorResolver({
       for (const child of rows) {
         const candidates = candidatesOf(child.own, child.reply, child.refs);
         const rank = candidates.indexOf(pair.own);
-        if (rank < 0) continue;
-        citing.add(child.thread!);
-        domains.add(domain(child.from));
-        if (citing.size > 20 || (domains.size > 1 && [...domains].some((name) => name !== domain(pair.from))))
-          return "thread.hub";
-        if (child.thread !== pair.source || !child.trusted || proven) continue;
+        if (rank < 0 || !child.trusted) continue;
         // Rerun the forward choice. A nearer hit in the source establishes its own branch,
         // even when an earlier candidate also names the proposed survivor.
         if (rank > 0) {
@@ -194,27 +204,24 @@ export function threadAnchorResolver({
           if (hits.length && folder && !sentCounterparty(folder, child.sent, child.to, child.cc, pair.from))
             continue;
         }
-        proven = true;
+        return null;
       }
+      read += rows.length;
+      if (!continuation && read >= INLINE_ROWS) return "defer";
       after = rows.length === PAGE ? rows.at(-1)!.id : undefined;
     } while (after);
-    return proven ? null : "thread.ambiguous";
+    return "thread.ambiguous";
   }
 
-  async function eligible(tx: Tx, accountId: string, pair: Pair) {
-    if (!pair.target) return false;
-    const refused = await verdict(tx, accountId, pair);
-    if (!refused) return true;
-    await assertThreadStructure(tx, accountId).audit({ action: refused, payload: { threadId: pair.target } });
-    return false;
-  }
-
-  /** A later subject match cannot override a refused header link. */
+  /** The subject pass has independent evidence. Only a hub vetoes that match. */
   async function safeAnchorGroup(tx: Tx, accountId: string, group: string[]) {
-    assertThreadStructure(tx, accountId);
+    const lock = assertThreadStructure(tx, accountId);
     const seen = new Set<string>();
     for (const pair of await pairs(tx, accountId, { threads: group })) {
-      if (!seen.has(pair.source) && !(await eligible(tx, accountId, pair))) return false;
+      if (!seen.has(pair.source) && pair.target && (await isHub(tx, accountId, pair))) {
+        await lock.audit({ action: "thread.hub", payload: { threadId: pair.target } });
+        return false;
+      }
       seen.add(pair.source);
     }
     return true;
@@ -254,7 +261,16 @@ export function threadAnchorResolver({
       // A previous move in this run can have changed either endpoint.
       const pair = changes.length ? (await pairs(tx, accountId, { messages: [seed.id] }))[0] : seed;
       if (!pair?.target) continue;
-      if (!(await eligible(tx, accountId, pair))) continue;
+      const refused = await verdict(tx, accountId, pair, !!opts.continuation);
+      if (refused) {
+        if (refused === "defer") await enqueue(tx, accountId, pair.id);
+        else
+          await assertThreadStructure(tx, accountId).audit({
+            action: refused,
+            payload: { threadId: pair.target },
+          });
+        continue;
+      }
       const moved = await mergeLockedThreads(tx, accountId, pair.target, [pair.source], {
         automatic: true,
         now: new Date(),
@@ -271,7 +287,7 @@ export function threadAnchorResolver({
     return changes;
   }
 
-  /** One roster turn. Keyset by the original stored timestamp, including sub-millisecond precision. */
+  /** One roster turn visits only split anchors. All copies of an anchor share its verdict. */
   async function repairThreadAnchors(db: Tx, accountId: string, takeSlot?: (tx: Tx) => Promise<boolean>) {
     const pass = accountPass("thread_anchors", accountId);
     if ((await readPassProgress(db, pass)).doneAt) return;
@@ -286,38 +302,30 @@ export function threadAnchorResolver({
       const ids: string[] = [];
       if (pending) ids.push(pending);
       else {
-        const d = dialect(tx);
-        const before = cursor.before;
-        const page = (past: ReturnType<typeof and>, limit: number) =>
-          tx
-            .select({ id: messages.id, date: d.castText(messages.date) })
-            .from(messages)
-            .where(and(eq(messages.accountId, accountId), isNull(messages.deletedAt), past))
-            .orderBy(sql`${messages.date} desc nulls last`, desc(messages.id))
-            .limit(limit);
-        // Keep each range contiguous in the account/date index, including undated mail.
-        const at = d.name === "pg" ? sql`${before?.date ?? null}::timestamptz` : sql`${Number(before?.date)}`;
-        const rows =
-          before?.date === null
-            ? []
-            : await page(
-                and(
-                  isNotNull(messages.date),
-                  before ? sql`(${messages.date}, ${messages.id}) < (${at}, ${before.id})` : undefined,
-                ),
-                PAGE,
-              );
-        if (rows.length < PAGE) {
-          rows.push(
-            ...(await page(
-              and(isNull(messages.date), before?.date === null ? lt(messages.id, before.id) : undefined),
-              PAGE - rows.length,
-            )),
-          );
-        }
+        const rows = await tx
+          .select({ id: messages.id, source: sql<string>`${threads.id}`.as("anchor_thread") })
+          .from(threads)
+          .innerJoin(
+            messages,
+            and(
+              eq(messages.accountId, threads.accountId),
+              eq(messages.messageIdHeader, threads.rootMessageIdHeader),
+              ne(messages.threadId, threads.id),
+            ),
+          )
+          .innerJoin(mailboxes, box(accountId))
+          .where(
+            and(
+              eq(threads.accountId, accountId),
+              live(accountId),
+              cursor.after ? gt(threads.id, cursor.after) : undefined,
+            ),
+          )
+          .orderBy(asc(threads.id))
+          .limit(PAGE);
         ids.push(...rows.map((r) => r.id));
         if (rows.length < PAGE) cursor.scanned = true;
-        else cursor.before = { id: rows.at(-1)!.id, date: rows.at(-1)!.date as string | null };
+        else cursor.after = rows.at(-1)!.source;
       }
       const done = !!cursor.scanned && !cursor.pending?.length;
       const now = new Date();

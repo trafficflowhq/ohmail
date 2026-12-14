@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { and, eq, sql } from "drizzle-orm";
 import {
   accounts,
   auditLog,
@@ -89,11 +90,13 @@ async function split() {
     return m!.id;
   }
   await letter(target, root, [], id());
-  const child = await letter(source, id(), [parent]);
+  const reply = id();
+  const child = await letter(source, reply, [parent]);
   const middle = await letter(null, parent, [root], id());
   const repo = new DrizzleRepo(db as never);
-  const arrive = (locked = true) =>
+  const arrive = (locked = true, start?: () => void) =>
     repo.transaction(async (tx) => {
+      start?.();
       if (locked) await tx.lockAccountThreadStructure(accountId);
       return resolveThread(tx, {
         accountId,
@@ -122,6 +125,8 @@ async function split() {
     mailboxId,
     sender,
     parent,
+    root,
+    reply,
     source,
     target,
     middle,
@@ -154,9 +159,17 @@ it("repairs a split once on an empty sync and records only the moved ids", async
 it.each(["many", "domains", "branch", "failed"])("isolates and counts unsafe links (%s)", async (reason) => {
   const s = await split();
   if (reason === "many") {
-    for (let i = 0; i < 20; i++) await s.letter(await s.thread(id()), id(), [s.parent]);
+    const edge = await split();
+    await edge.letter(edge.target, id(), [edge.parent], randomUUID() + "@" + "other.invalid");
+    for (let i = 0; i < 20; i++) await edge.letter(await edge.thread(id()), id(), [edge.parent]);
+    await edge.arrive();
+    expect(await edge.membership()).toBe(edge.target);
+    expect(await edge.log("thread.hub")).toHaveLength(0);
+    for (let i = 0; i < 21; i++) await s.letter(await s.thread(id()), id(), [s.parent]);
   } else if (reason === "domains") {
-    await s.letter(s.source, id(), [s.parent], randomUUID() + "@" + "other.invalid");
+    const outside = randomUUID() + "@" + "other.invalid";
+    await s.db.update(messages).set({ fromAddress: outside }).where(eq(messages.id, s.child));
+    await s.letter(await s.thread(id()), id(), [s.parent], outside);
   } else if (reason === "branch") {
     const nearer = id();
     await s.letter(s.source, nearer, []);
@@ -267,3 +280,106 @@ it("uses the same case normalization for an early reply as for a forward match",
   expect(await different.membership()).toBe(different.source);
   expect(await different.log("thread.ambiguous")).toHaveLength(1);
 });
+
+it("joins both parties when the peer answered before the missing parent arrived", async () => {
+  const s = await split();
+  await s.db
+    .update(messages)
+    .set({ fromAddress: randomUUID() + "@" + "other.invalid" })
+    .where(eq(messages.id, s.child));
+  const answer = await s.letter(s.source, id(), [s.root, s.parent, s.reply]);
+  await s.arrive();
+  for (const message of [s.middle, s.child, answer]) expect(await s.membership(message)).toBe(s.target);
+  expect(await s.log("thread.merged")).toHaveLength(1);
+  expect(await s.log("thread.hub")).toHaveLength(0);
+});
+
+it("repairs trusted copies with a rewritten sender and a provider footer in a second mailbox", async () => {
+  const s = await split();
+  const { db, accountId } = s;
+  const [other] = await db
+    .insert(mailboxes)
+    .values({ accountId, address: id(), provider: "imap" })
+    .returning();
+  await db.update(messages).set({ threadId: s.target, fromName: "Sender" }).where(eq(messages.id, s.middle));
+  await db.update(messageBodies).set({ text: "Hello" }).where(eq(messageBodies.messageId, s.middle));
+  const copy = await s.letter(s.target, s.parent, [s.root], randomUUID() + "@" + "list.invalid");
+  await db
+    .update(messages)
+    .set({ mailboxId: other!.id, fromName: "Sender via list" })
+    .where(eq(messages.id, copy));
+  await db
+    .update(messageBodies)
+    .set({ text: "Hello with a list footer" })
+    .where(eq(messageBodies.messageId, copy));
+  await s.repair();
+  expect(await s.membership()).toBe(s.target);
+  expect(await s.log("thread.ambiguous")).toHaveLength(0);
+});
+
+it("pages only split anchors, finishes sparse accounts and resumes after a full page", async () => {
+  const s = await split();
+  const { db, accountId } = s;
+  await db.update(messages).set({ threadId: s.target }).where(eq(messages.id, s.middle));
+  for (let i = 0; i < 100; i++) {
+    const anchor = id();
+    await s.letter(await s.thread(anchor), id(), [anchor]);
+    await s.letter(s.target, anchor, [s.root]);
+  }
+  const done = async () =>
+    (
+      await db
+        .select()
+        .from(passProgress)
+        .where(and(eq(passProgress.accountId, accountId), eq(passProgress.job, "thread_anchors")))
+    )[0]!.doneAt;
+  await s.repair();
+  expect(await s.log("thread.merged")).toHaveLength(100);
+  expect(await done()).toBeNull();
+  await s.repair();
+  expect(await s.log("thread.merged")).toHaveLength(101);
+  expect(await done()).not.toBeNull();
+}, 60000);
+
+it("bounds one reverse hit under the structure lock in a large shared store", async () => {
+  const s = await split();
+  const other = await split();
+  const seed = async (a: typeof s, n: number) => {
+    const filler = await a.thread(id());
+    await a.db
+      .execute(sql`insert into messages (account_id, mailbox_id, thread_id, message_id_header, body_hash, dedup_key, date)
+      select ${a.accountId}, ${a.mailboxId}, ${filler}, 'letter-' || g, md5(g::text), md5(g::text), now()
+      from generate_series(1,${n}::int) g`);
+    await a.db.execute(sql`insert into message_bodies (message_id,account_id,headers)
+      select id,account_id,jsonb_build_object('references',jsonb_build_array('<root-' || id || '>','<parent-' || id || '>'),
+      'in-reply-to',jsonb_build_array('<parent-' || id || '>'),
+      'received',(select string_agg(md5(id::text || k), '') from generate_series(1,60) k)) from messages
+      where account_id=${a.accountId} and thread_id=${filler}`);
+  };
+  await seed(other, 200000);
+  await seed(s, 100000);
+  await s.db.execute(sql`analyze messages`);
+  await s.db.execute(sql`analyze message_bodies`);
+  const queries = vi.spyOn(PgDialect.prototype, "sqlToQuery");
+  let started = 0;
+  try {
+    await s.arrive(true, () => {
+      started = performance.now();
+    });
+    const elapsed = performance.now() - started;
+    const index = queries.mock.results.findIndex(
+      (r) => r.type === "return" && r.value.sql.includes("strpos(") && r.value.sql.includes("date"),
+    );
+    console.info("Reverse hit through commit (ms)", elapsed);
+    expect(await s.membership()).toBe(s.target);
+    expect(elapsed).toBeLessThan(250);
+    expect(index).toBeGreaterThanOrEqual(0);
+    const statement = queries.mock.calls[index]![0];
+    const plan = await s.db.execute(sql`explain ${statement}`);
+    const text = JSON.stringify(plan);
+    expect(text).toContain("messages_account_msg_order_idx");
+    expect(text).not.toContain("messages_pkey");
+  } finally {
+    queries.mockRestore();
+  }
+}, 180000);

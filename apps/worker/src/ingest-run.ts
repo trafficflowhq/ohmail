@@ -178,8 +178,8 @@ export async function persistNewRun(
   const letters = members.map((m, i) => newThreadInputOf(m.plan, accountId, messageIds[i]!));
   const keys = letters.map((l) => threadKeyOf(l.messageIdHeader, l.headers));
   const candidates = [...new Set(keys.flatMap((k) => k.candidates))];
-  // A letter of the run is nobody's parent here: one before it is cited by none (the caller ends
-  // a run first), and one after it was not stored yet when the letter would have been alone.
+  // Earlier members cannot cite a stored parent from later in this run.
+  // Resolve those reverse links once every member has a thread.
   const own = new Set(messageIds);
   const parents: Array<{ id: string; header: string | null; threadId: string | null }> = [];
   for (const chunk of chunks(candidates, IDS_PER_STATEMENT)) {
@@ -188,9 +188,6 @@ export async function persistNewRun(
     for (const r of rows) {
       if (!own.has(String(r[0]))) parents.push({ id: String(r[0]), header: (r[1] as string | null) ?? null, threadId: (r[2] as string | null) ?? null });
     }
-  }
-  if (letters.some(l => l.messageIdHeader && candidates.includes(l.messageIdHeader))) {
-    throw new RunConflictError("A reply depends on another member of the run");
   }
   const hit = new Set(parents.map((p) => p.header));
   const parentThreads = new Set<string>();

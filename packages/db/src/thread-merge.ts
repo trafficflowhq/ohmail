@@ -172,12 +172,15 @@ export async function mergeLockedThreads(
         if (key && !union.has(key) && union.size < options.participantLimit) union.set(key, p);
       }
     }
+    // Group by the fixed thread so a sparse, undated conversation uses the thread
+    // index instead of walking the whole account in date order for the maximum.
     const [latest] = await tx
       .select({ date: sql`max(${messages.date})`.mapWith(messages.date) })
       .from(messages)
       .where(
         and(eq(messages.accountId, accountId), eq(messages.threadId, target), isNull(messages.deletedAt)),
-      );
+      )
+      .groupBy(messages.threadId);
     await tx
       .update(threads)
       .set({

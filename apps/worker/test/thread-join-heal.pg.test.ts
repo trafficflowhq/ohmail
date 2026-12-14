@@ -123,6 +123,32 @@ describe.skipIf(!AVAILABLE)("thread-join heal", () => {
     expect(await db.select().from(threads).where(eq(threads.id,second))).toHaveLength(1);
   });
 
+  it("uses corroborated subject evidence when the anchor alone is ambiguous", async () => {
+    const s = await seedAccount();
+    const title = "Travel plans";
+    const first = await seedThread(s, title, new Date(t0));
+    const second = await seedThread(s, title, new Date(t0 + DAY));
+    const parent = await seedMessage(s, first, {
+      subject: title,
+      date: new Date(t0),
+      from: COUNTERPART,
+      to: [OWNER],
+    });
+    const parentId = randomUUID() + "@" + "example.invalid";
+    await db.update(messages).set({ messageIdHeader: parentId }).where(eq(messages.id, parent));
+    await db.update(threads).set({ rootMessageIdHeader: parentId }).where(eq(threads.id, second));
+    await seedMessage(s, second, {
+      subject: "Re: " + title,
+      date: new Date(t0 + DAY),
+      from: OWNER,
+      to: [COUNTERPART],
+    });
+    const result = await threadJoinHealPass({ db: db as unknown as Tx, accountId: s.accountId, apply: true });
+    expect(result.failed).toBe(0);
+    expect(result.merged).toBe(1);
+    expect(await db.select().from(threads).where(eq(threads.id, second))).toHaveLength(0);
+  });
+
   /** The production shape. `reverseSeedOrder` seeds the forward chain FIRST — arrival order
    * must not decide the survivor, the messages' own dates must. */
   async function seedProductionSplit(reverseSeedOrder = false) {

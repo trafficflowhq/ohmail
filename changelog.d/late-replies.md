@@ -1,3 +1,3 @@
-### Replies stay in the conversation when mail arrives out of order
+### Replies can rejoin a conversation across mailboxes
 
-Replies can arrive in one mailbox before the message they answer arrives in another. Sync now rejoins those replies as the missing mail arrives and checks older conversations in the background.
+If a reply arrives first, sync can now put it back in the conversation when the message it refers to arrives in another mailbox. Sync also checks older conversations for the same split.

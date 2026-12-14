@@ -925,7 +925,6 @@ interface OpenRun {
   /** Every dedup key a member answers to, and every Message-ID one carries, lower-cased. */
   keys: Set<string>;
   ids: Set<string>;
-  cited: Set<string>;
   bodyBytes: number;
   openedAt: number;
   /** A member names list addresses: it is the run's last, so the next plan reads them. */
@@ -952,7 +951,7 @@ function runMeets(run: OpenRun, msg: NormalizedMessage, raw: Uint8Array): boolea
   const k = dedupKeysOf(msg);
   if (run.keys.has(k.fp) || run.keys.has(k.legacy) || (k.prior !== null && run.keys.has(k.prior))) return true;
   const mid = msg.canonical.messageIdHeader;
-  if (mid !== null && (run.ids.has(mid.toLowerCase()) || run.cited.has(mid))) return true;
+  if (mid !== null && run.ids.has(mid.toLowerCase())) return true;
   const cited = [...threadKeyOf(mid, msg.headers).candidates, ...(dsnVerdict(msg, raw)?.originalMessageIds ?? [])];
   return cited.some((c) => run.ids.has(c.toLowerCase()));
 }
@@ -962,7 +961,6 @@ function joinRun(run: OpenRun, ch: Change, plan: ChangePlan, msg: NormalizedMess
   for (const key of [k.fp, k.legacy, k.prior, insert.dedupKey]) if (key !== null) run.keys.add(key);
   const mid = msg.canonical.messageIdHeader;
   if (mid !== null) run.ids.add(mid.toLowerCase());
-  for (const id of threadKeyOf(mid, msg.headers).candidates) run.cited.add(id);
   run.members.push({ ch, plan, insert });
   run.bodyBytes += msg.textBody.length + (msg.htmlBody?.length ?? 0);
   if ((plan.new?.listAddresses.length ?? 0) > 0) run.teaches = true;
@@ -1958,7 +1956,7 @@ async function syncCycleWithin(
       const plan = await planChange(ch, { repo: planRepo, accountId, mailboxId, classifier, credits, readModelConsent: deps.readModelConsent, consentRefunds: deps.consentRefunds, routing: repo, trustedAuthservIds, signatures, ohboxPolicy, ohboxBar, screeningCutoff, correspondenceSince, importHold, readerMode, log, specialFolders: await specialFoldersForCycle(), ...(ownAddresses !== undefined ? { ownAddresses } : {}),
         ...identityReader }, parsed);
       if (runs !== undefined && parsed !== undefined && runnable(plan)) {
-        const run = open ??= { members: [], keys: new Set(), ids: new Set(), cited: new Set(), bodyBytes: 0, openedAt: Date.now(), teaches: false };
+        const run = open ??= { members: [], keys: new Set(), ids: new Set(), bodyBytes: 0, openedAt: Date.now(), teaches: false };
         joinRun(run, ch, plan, parsed, newMessageInsertOf(plan.new!, accountId, mailboxId));
         // A letter naming list addresses ends its run: the next plan reads them as known.
         if (run.teaches || run.members.length >= runs.maxMembers || run.bodyBytes >= runs.maxBodyBytes
