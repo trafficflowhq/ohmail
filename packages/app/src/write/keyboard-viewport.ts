@@ -82,15 +82,7 @@ export function useWritingViewport(ref: RefObject<HTMLElement | null>, touch: bo
         sheet.toggleAttribute("data-writing-compact", room < SHORT_ROOM);
         setLayout(room < SHORT_ROOM ? "compact" : "open");
       }
-      if (scroll && composer && text) {
-        // The envelope and tools take their natural height. The text takes the space left, down to one line.
-        const chrome = composer.getBoundingClientRect().height - text.getBoundingClientRect().height;
-        const space = Math.max(0, (scroll.getBoundingClientRect().height - chrome) / zoom - 1);
-        const value = `${space}px`;
-        if (sheet.style.getPropertyValue("--write-text-room") !== value) {
-          sheet.style.setProperty("--write-text-room", value);
-        }
-      }
+      if (scroll && composer && text) fitText(sheet, scroll, composer, text, zoom);
       if (scroll) revealCaret(scroll);
     };
     const schedule = () => {
@@ -133,6 +125,22 @@ export function useWritingViewport(ref: RefObject<HTMLElement | null>, touch: bo
     if (scroll) revealCaret(scroll);
   }, [layout, ref]);
   return { compact: layout === "compact", writingAboveKeyboard: layout !== "closed" };
+}
+
+function fitText(
+  sheet: HTMLElement,
+  scroll: HTMLElement,
+  composer: HTMLElement,
+  text: HTMLElement,
+  zoom: number,
+) {
+  // The envelope and tools take their natural height. The text takes the space left, down to one line.
+  const chrome = composer.getBoundingClientRect().height - text.getBoundingClientRect().height;
+  const space = Math.max(0, (scroll.getBoundingClientRect().height - chrome) / zoom - 1);
+  const value = `${space}px`;
+  if (sheet.style.getPropertyValue("--write-text-room") !== value) {
+    sheet.style.setProperty("--write-text-room", value);
+  }
 }
 
 function revealCaret(scroll: HTMLElement): void {
