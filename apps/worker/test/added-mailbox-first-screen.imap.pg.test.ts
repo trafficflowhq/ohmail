@@ -90,7 +90,10 @@ describe.each(["imap", "google", "live-holder"] as const)("adding a mailbox on C
         );
         await server.append("INBOX", emlOf({ from: filtered, subject: "Account rule", messageId: filtered }));
         if (door !== "google") {
-          const claimAt = door === "live-holder" ? rigAppendDate(0, now.getTime()) : rigAppendDate(86_400_000, now.getTime());
+          // The rig shifts explicit noon dates back, which can age a live claim past the lease.
+          // Let the mailbox stamp a fresh arrival. Only the expired claim needs a backdated arrival.
+          const expiredAt = door === "imap" ? rigAppendDate(86_400_000, now.getTime()) : undefined;
+          const claimAt = expiredAt ?? now;
           const meta = "ohmail._meta";
           await server.mailboxCreate(meta);
           await server.append(
@@ -106,7 +109,7 @@ describe.each(["imap", "google", "live-holder"] as const)("adding a mailbox on C
               nonce: "retired-computer-nonce",
             }),
             ["\\Seen"],
-            claimAt,
+            expiredAt,
           );
         }
         const sentAt = new Date(Date.UTC(2016, 4, 6, 8, 15));
