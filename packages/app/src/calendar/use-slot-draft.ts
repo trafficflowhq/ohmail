@@ -32,7 +32,8 @@ export function useSlotDraft(
         const kind = cell.dataset.calDropKind;
         if (kind !== "time" && kind !== "month") return;
         if (kind === "time" && (event.target as Element).closest("button, a")) return;
-        if (kind === "month" && event.pointerType !== "touch") event.preventDefault();
+        // Native text selection scrolls the hours independently, even after Escape ends the drag.
+        if (event.pointerType !== "touch") event.preventDefault();
         stop.current = trackSlot(
           day,
           kind,
