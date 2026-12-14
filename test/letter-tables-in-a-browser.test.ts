@@ -104,7 +104,7 @@ async function read(html: string, scheme: string, width: number) {
   await page.waitForFunction(() => {
     const frame = document.querySelector("iframe");
     return frame ? !!frame.style.height && !!frame.contentDocument?.body?.querySelector("table")
-      : !!document.querySelector(".msg-table,.msg-p");
+      : !!document.querySelector(".msg-table,.msg-p,.msg-line");
   }, undefined, { timeout: 4000 });
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -278,5 +278,252 @@ it.each(Object.entries(grids))("keeps the authored grid and fits every word insi
       if (name === "fixed") expect.soft(g.width, id).toBeGreaterThanOrEqual(600);
       if (width === 390) expect.soft(g.scale, id).toBeLessThan(1);
     }
+  }
+});
+
+const layouts = {
+  microsoft: `<table dir="ltr">
+    <tr><td style="font-family:Arial;font-size:16px;color:#666;padding-bottom:6px">Microsoft account</td></tr>
+    <tr><td style="font-family:Arial;font-size:36px;color:#146abb;padding-bottom:24px">Verify your email address</td></tr>
+    <tr><td style="font-family:Arial;font-size:15px;color:#242424;padding-bottom:16px">Use the sample below to confirm your account.</td></tr>
+    <tr><td style="font-family:Arial;font-size:18px;color:#242424;padding-bottom:16px">Verification code: <b>EXAMPLE</b></td></tr>
+    <tr><td style="font-family:Arial;font-size:15px;color:#242424;padding-bottom:16px"><a href="https://example.invalid/help">Get help signing in</a></td></tr>
+    <tr><td style="font-family:Arial;font-size:15px;color:#242424;padding-bottom:8px">Thanks,<br>The account team</td></tr>
+    </table><footer><a href="https://example.invalid/privacy">Privacy</a><br>Example postal line</footer>`,
+  google: `<table cellspacing="0"><tr><td align="center" style="font-size:24px">Security alert</td></tr>
+    <tr><td style="padding:16px">A new browser signed in to your Google account.</td></tr>
+    <tr><td align="center"><a href="https://example.invalid/review">Review activity</a></td></tr></table>`,
+  apple: `<table role="presentation"><tr><td style="padding:16px">
+    <h2>Apple Account updated</h2><p>Your trusted devices have changed.</p></td></tr></table>`,
+  github: `<table><tr><td><strong>Garden project</strong></td></tr>
+    <tr><td>A new pull request is ready for review.</td></tr>
+    <tr><td><a href="https://example.invalid/change">View on GitHub</a></td></tr></table>`,
+  receipt: `<table role="presentation" width="100%" cellpadding="12">
+    <tr><td colspan="2" style="font-size:24px">Receipt from Paper Shop</td></tr>
+    <tr><td>Sketchbook</td><td align="right">CHF 16</td></tr>
+    <tr><td>Total paid</td><td align="right"><strong>CHF 16</strong></td></tr></table>`,
+  bank: `<table border="0"><tr><td style="font-weight:bold">Deposit received</td></tr>
+    <tr><td style="padding-top:12px">Your balance is up to date.</td></tr></table>`,
+  newsletter: `<table role="presentation"><tr><td><table role="presentation">
+    <tr><td style="font-size:26px">Field notes</td></tr>
+    <tr><td>This week we explore the coast.</td></tr></table></td></tr></table>`,
+  attributes: `<table align="center" width="100%" bgcolor="#eef5fa" cellpadding="14">
+    <tr><td>Winter market</td><td align="right">Free entry</td></tr></table>`,
+};
+
+const dataGrids = {
+  invoice: `<table border="1"><tr><td>Materials</td><td>24.00</td></tr><tr><td>Tax</td><td>1.50</td></tr></table>`,
+  headers: `<table><tr><th>Destination</th></tr><tr><td>Lucerne</td></tr></table>`,
+  timetable: `<table><tr><td>Monday</td><td>09:30</td><td>Studio</td></tr>
+    <tr><td>Friday</td><td>14:30</td><td>Hall</td></tr></table>`,
+  pairs: `<table><tr><td>Colour</td><td>Green</td></tr><tr><td>Size</td><td>Small</td></tr></table>`,
+};
+
+it.each(Object.entries(layouts))(
+  "keeps the sender's layout without a reader grid in %s mail",
+  async (name, html) => {
+    for (const width of [1440, 390]) {
+      for (const scheme of ["light", "dark"]) {
+        await read(html, scheme, width);
+        const id = `${name}-${width}-${scheme}`;
+        const g = await page.evaluate(geometry);
+        expect(g.framed, id).toBe(true);
+        expect(g.right, id).toBeLessThanOrEqual(g.column + 1);
+        const frame = page.frameLocator("iframe");
+        const cells = frame.locator("td");
+        const borders = await cells.evaluateAll((items) =>
+          items.map((cell) => getComputedStyle(cell).borderTopWidth),
+        );
+        expect(new Set(borders), id).toEqual(new Set(["0px"]));
+        if (name === "microsoft") {
+          const heading = await cells.nth(1).evaluate((cell) => {
+            const style = getComputedStyle(cell);
+            return [style.fontSize, style.color, style.paddingBottom];
+          });
+          expect(heading, id).toEqual(["36px", "rgb(20, 106, 187)", "24px"]);
+          expect(await frame.locator("b").evaluate((el) => getComputedStyle(el).fontWeight), id).toBe("700");
+          expect(await frame.locator("footer").innerText(), id).toContain("Privacy");
+        }
+      }
+    }
+  },
+);
+
+it.each(Object.entries(dataGrids))("keeps the reader grid for %s data", async (name, html) => {
+  for (const width of [1440, 390]) {
+    await read(html, "light", width);
+    const grid = page.locator(".msg-table");
+    expect(await grid.count(), name).toBe(1);
+    expect(
+      await grid
+        .locator("td")
+        .first()
+        .evaluate((cell) => getComputedStyle(cell).borderTopWidth),
+    ).toBe("1px");
+    expect((await page.evaluate(geometry)).split, name).toEqual([]);
+  }
+});
+
+const draft = `<p class="MsoNormal">Hello, could you send the revised draft on Thursday?</p>
+  <p class="MsoNormal">The team would like to read it before our meeting. Many thanks!</p>`;
+const logo = '<td><img src="cid:logo" width="56" height="56" alt="Logo"></td>';
+const signature = `<table class="MsoNormalTable" border="0"><tr>${logo}
+  <td><p style="color:navy">Sam Example</p><p>Project lead</p></td></tr></table>`;
+const correspondence = {
+  "Outlook signature": draft + signature,
+  "Outlook reply":
+    draft +
+    signature +
+    `<p><b>From:</b> Jo<br><b>Sent:</b> Tuesday</p>
+    <div style="border-left:solid blue"><p>Here is the first draft.</p>
+    <table><tr><td>Jo</td></tr><tr><td>For the team only.</td></tr></table></div>`,
+  "Outlook web reply": `<div class="elementToProof">Hello, the meeting room is booked for Friday morning.</div>
+    <div id="Signature"><table><tr>${logo}<td><div>Lee</div><div>Office manager</div></td></tr></table></div>
+    <div id="divRplyFwdMsg"><b>From:</b> Kim</div><div>Can you book the room?</div>`,
+  "Gmail signature": `<div dir="ltr">Hello, here are the corrected pages we discussed last week.
+    <div class="gmail_signature"><table><tr>${logo}<td>Max<br>Translator</td></tr></table></div></div>`,
+  "Numbers paste": `Hello, here is the holiday rota.<div>Let me know if you need to swap.</div>
+    <table><tr><td style="background:silver"><p>Day</p></td><td><p>Who</p></td></tr>
+    <tr><td><p>Friday</p></td><td><p>Mo and Lea</p></td></tr></table>`,
+  "Word price list":
+    draft +
+    `<table class="MsoNormalTable" border="0">
+    <tr><td><p>Service</p></td><td><p>Unit</p></td><td><p>Price</p></td></tr>
+    <tr><td><p>Cleaning</p></td><td><p>Window</p></td><td><p>12</p></td></tr></table>`,
+  "Outlook web shift plan": `<div class="elementToProof">Hello, here is the shift plan for next week.</div>
+    <table><tr><td><div>Mon</div></td><td><div>Early</div></td><td><div>Lina</div></td></tr>
+    <tr><td><div>Tue</div></td><td><div>Late</div></td><td><div>Omar</div></td></tr></table>`,
+  "styled wrapper": `<table width="100%"><tr><td style="font:14px Arial;color:#222">${draft}</td></tr></table>`,
+  "tournament results":
+    draft +
+    `<table role="presentation"><tr><td>Place</td><td>Team</td><td>Points</td></tr>
+    <tr><td>1</td><td>Riverside</td><td>14</td></tr><tr><td>2</td><td>Hilltop</td><td>11</td></tr></table>`,
+  "long disclaimer": `<div>Hello, the draft is attached.</div><table><tr><td style="font:9px Arial;color:gray">
+    This message is confidential. Please contact the sender if you received it in error.</td></tr></table>`,
+  "German signature": `<p>Guten Tag, vielen Dank für Ihre Nachricht. Wir melden uns bis Ende Woche.</p>
+    <table><tr><td>Musterfirma</td></tr><tr><td>Vertrieb</td></tr><tr><td>Musterstadt</td></tr></table>`,
+  "Gmail text signature": `<div>Hello, the keys are with the neighbour. See you next week.</div>
+    <div class="gmail_signature"><table><tr><td>Kim</td></tr><tr><td>Choir secretary</td></tr></table></div>`,
+};
+
+it.each(Object.entries(correspondence))("keeps reader prose for %s mail", async (name, html) => {
+  await read(html, "dark", 390);
+  expect(await page.locator("iframe").count(), name).toBe(0);
+  const line = page.locator(".msg-p,.msg-line").first();
+  expect(await line.innerText()).toMatch(/Hello|Guten Tag/);
+  expect(await line.evaluate((el) => getComputedStyle(el).fontSize)).toBe("17px");
+});
+
+it("fits a single-column newsletter with a wide picture on a phone", async () => {
+  await read(
+    `<table role="presentation" cellspacing="0" cellpadding="0">
+    <tr><td style="font-size:30px">The bakery letter</td></tr>
+    <tr><td><img src="cid:bread" width="480" height="200" alt="Bread"></td></tr>
+    <tr><td>This month we bake rye sourdough with caraway and learn how to keep a starter alive over the holidays.</td></tr>
+    </table>`,
+    "light",
+    390,
+  );
+  const g = await page.evaluate(geometry);
+  expect(g.framed).toBe(true);
+  expect(g.width).toBeGreaterThanOrEqual(480);
+  expect(g.right).toBeLessThanOrEqual(g.column + 1);
+  expect(g.scale).toBeCloseTo(g.column / (g.outer + 2 * g.inset), 3);
+  expect(g.end).toBeLessThanOrEqual(g.height + 1);
+  expect(g.collisions).toEqual([]);
+});
+
+const outlookHead = `<html><head><meta name="Generator" content="Microsoft Word 15 (filtered medium)"><style>
+  p.MsoNormal{margin:0cm;font-size:11.0pt;font-family:"Calibri",sans-serif}
+  @page WordSection1{size:612.0pt 792.0pt;margin:72.0pt 72.0pt 72.0pt 72.0pt}
+  div.WordSection1{page:WordSection1}</style></head><body lang="DE-CH"><div class="WordSection1">`;
+const gap = '<p class="MsoNormal">&nbsp;</p>';
+const logoSignature = `<table class="MsoNormalTable" border="0" cellspacing="0" cellpadding="0"><tr>
+  <td width="90" valign="top"><p class="MsoNormal"><img width="72" height="72" src="cid:works" alt="Example Works"></p></td>
+  <td valign="top" style="border-left:solid #1f3864 1pt;padding-left:7.5pt">
+  <p class="MsoNormal"><b><span style="font-size:10pt;color:#1f3864">Jonas Sample</span></b></p>
+  <p class="MsoNormal"><span style="font-size:9pt;color:#595959">Project lead | Example Works Ltd</span></p>
+  <p class="MsoNormal"><span style="font-size:9pt;color:#595959">+41 00 000 00 00 | example.invalid</span></p>
+  </td></tr></table>`;
+const legalSignature = `<table class="MsoNormalTable" border="0" cellspacing="0" cellpadding="0"><tr>
+  <td width="110" valign="top"><p class="MsoNormal"><img width="96" height="40" src="cid:office" alt="Sample Treuhand"></p></td>
+  <td valign="top"><p class="MsoNormal"><b><span style="font-size:10pt;color:#1f3864">Anna Example</span></b></p>
+  <p class="MsoNormal"><span style="font-size:9pt;color:#595959">Senior accountant</span></p>
+  <p class="MsoNormal"><span style="font-size:9pt;color:#595959">Sample Treuhand AG | Beispielweg 12 | Musterstadt</span></p></td></tr>
+  <tr><td colspan="2"><p class="MsoNormal"><span style="font-size:7.5pt;color:#7f7f7f">This message and any attachments are
+  confidential and may be legally privileged. If you are not the intended recipient, please tell the sender at once and
+  delete it from your system. Sample Treuhand AG accepts no liability for changes made to this message after it was sent.
+  </span></p></td></tr></table>`;
+const shortNotes = {
+  "Outlook note": `${outlookHead}<p class="MsoNormal">Hi Mila,</p>${gap}
+    <p class="MsoNormal">thanks, received. I will look at it tomorrow.</p>${gap}
+    <p class="MsoNormal">Best,</p>${gap}${logoSignature}</div></body></html>`,
+  "Apple Mail note": `<html><body style="overflow-wrap:break-word;line-break:after-white-space">Sounds good, see you then.
+    <div><br></div><div><table cellpadding="0" cellspacing="0" style="font:12px Helvetica,Arial,sans-serif;color:#333">
+    <tr><td style="padding-right:10px"><img src="cid:portrait" width="48" height="48" alt=""></td>
+    <td><b>Pia Example</b><br>Illustrator · example.invalid<br>+33 0 00 00 00 00</td></tr></table></div></body></html>`,
+  "German note": `${outlookHead}<p class="MsoNormal">Hallo Herr Sample,</p>${gap}
+    <p class="MsoNormal">anbei die unterschriebene Vollmacht. Das Original geht heute per Post raus.</p>${gap}
+    <p class="MsoNormal">Freundliche Grüsse</p>${gap}${legalSignature}</div></body></html>`,
+};
+
+it.each(Object.entries(shortNotes))(
+  "keeps reader prose for a short %s above a longer table signature",
+  async (name, html) => {
+    await read(html, "dark", 390);
+    expect(await page.locator("iframe").count(), name).toBe(0);
+    const line = page.locator(".msg-p,.msg-line").first();
+    expect(await line.innerText(), name).toMatch(/^(Hi Mila|Sounds good|Hallo Herr Sample)/);
+    expect(await line.evaluate((el) => getComputedStyle(el).fontSize), name).toBe("17px");
+  },
+);
+
+it("keeps a responsive mail at reading size on a phone when only a logo sits in its table", async () => {
+  const html = `<div style="max-width:600px;margin:0 auto;font-family:Arial,sans-serif">
+    <img src="cid:spring" width="600" height="250" alt="Spring collection">
+    <table role="presentation" cellpadding="0" cellspacing="0">
+    <tr><td style="padding:12px 0"><img src="cid:shop" width="100" height="24" alt="Example Shop"></td></tr>
+    <tr><td style="font-size:22px;color:#222;padding-bottom:8px">The spring collection is here</td></tr>
+    <tr><td style="font-size:15px;color:#444;line-height:1.5">Linen shirts, light jackets and the return of the canvas
+    tote. Members get early access until Sunday.</td></tr></table></div>`;
+  for (const width of [390, 320]) {
+    await read(html, "light", width);
+    const id = String(width);
+    const g = await page.evaluate(geometry);
+    expect(g.framed, id).toBe(true);
+    expect(g.scale, id).toBe(1);
+    const frame = page.frameLocator("iframe");
+    expect(await frame.locator("html").getAttribute("data-ohmail-reflow"), id).toBe("1");
+    const hero = frame.locator('img[alt="Spring collection"]');
+    expect(await hero.evaluate((img) => img.getBoundingClientRect().right), id).toBeLessThanOrEqual(
+      g.column + 1,
+    );
+  }
+});
+
+it("keeps a notice with a long raw link at the sender's type size on a phone", async () => {
+  const link = `https://example.invalid/account/verify?token=${"q7vzk2".repeat(16)}`;
+  const html = `<table cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif">
+    <tr><td style="padding:16px 0"><img src="cid:service" width="140" height="32" alt="Sample Service"></td></tr>
+    <tr><td style="font-size:26px;color:#222;padding-bottom:16px">Confirm your email address</td></tr>
+    <tr><td style="font-size:15px;color:#333;padding-bottom:16px">Tap the button below to confirm the address.</td></tr>
+    <tr><td style="padding-bottom:16px"><a href="${link}" style="background:#1a73e8;color:#fff;padding:10px 18px">Confirm
+    address</a></td></tr>
+    <tr><td style="font-size:13px;color:#666">If the button does not work, copy this link into your browser:<br>
+    <a href="${link}">${link}</a></td></tr></table>`;
+  for (const scheme of ["light", "dark"]) {
+    await read(html, scheme, 390);
+    const g = await page.evaluate(geometry);
+    expect(g.framed, scheme).toBe(true);
+    expect(g.scale, scheme).toBe(1);
+    const cells = page.frameLocator("iframe").locator("td");
+    const borders = await cells.evaluateAll((items) =>
+      items.map((cell) => getComputedStyle(cell).borderTopWidth),
+    );
+    expect(new Set(borders), scheme).toEqual(new Set(["0px"]));
+    const button = cells.nth(3).locator("a");
+    expect(await button.evaluate((el) => el.getBoundingClientRect().right), scheme).toBeLessThanOrEqual(
+      g.column + 1,
+    );
   }
 });
