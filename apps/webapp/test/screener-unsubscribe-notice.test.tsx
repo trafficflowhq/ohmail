@@ -294,7 +294,7 @@ describe("the Screener says that a screen-out also unsubscribes", () => {
       "a@x.example": "reads",
       "b@x.example": "screened",
     });
-    expect(text).toBe("2 decisions applied (1 to News · 1 screened out), with final one-click unsubscribe requests where offered.");
+    expect(text).toBe("2 decisions applied (1 to News · 1 screened out). One-click unsubscribe requests are final if offered.");
   });
 
   it("applying a batch of SPAM verdicts states it too", async () => {
@@ -305,7 +305,7 @@ describe("the Screener says that a screen-out also unsubscribes", () => {
       "a@x.example": "spam",
       "b@x.example": "spam",
     });
-    expect(text).toBe("2 decisions applied (2 to Spam), with final one-click unsubscribe requests where offered.");
+    expect(text).toBe("2 decisions applied (2 to Spam). One-click unsubscribe requests are final if offered.");
   });
 
   it("applying a batch of KEEPS says nothing — that batch arms nothing", async () => {
@@ -319,7 +319,7 @@ describe("the Screener says that a screen-out also unsubscribes", () => {
 
   it("`Mark all spam` states it — the highest-volume path to the mechanism", async () => {
     const text = await bulk("markAllSpam", { "a@x.example": "reads", "b@x.example": "reads" });
-    expect(text).toBe("2 senders moved to Spam, with final one-click unsubscribe requests where offered.");
+    expect(text).toBe("2 senders moved to Spam. One-click unsubscribe requests are final if offered.");
   });
 
   it("the switch OFF silences both bulk summaries as well", async () => {
