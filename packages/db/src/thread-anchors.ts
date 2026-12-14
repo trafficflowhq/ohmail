@@ -4,6 +4,7 @@ import {
   assertThreadStructure,
   lockThreadStructure,
   mergeLockedThreads,
+  mergeDirectReplies,
   type ThreadMove,
 } from "./thread-merge.js";
 import { mailboxes, messageBodies, messages, threads } from "./schema-mail.js";
@@ -102,12 +103,11 @@ export function threadAnchorResolver({
 }) {
   /** Limit the account in message order before touching bodies. Look up each body
    * by message id so the planner cannot scan a tenant's headers for a rare hit. */
-  async function isHub(tx: Tx, accountId: string, pair: Pair) {
-    if (!pair.own || !pair.target) return false;
+  async function readSample(tx: Tx, accountId: string, only: string | null) {
     const d = dialect(tx);
     const reply = d.jsonGet(sql`b.headers`, "in-reply-to");
     const refs = d.jsonGet(sql`b.headers`, "references");
-    const needle = JSON.stringify(pair.own).slice(1, -1);
+    const needle = JSON.stringify(only).slice(1, -1);
     const contains = (field: typeof reply) =>
       d.name === "pg" ? sql`strpos(${field}::text, ${needle}) > 0` : sql`instr(${field}, ${needle}) > 0`;
     const lookup =
@@ -126,20 +126,49 @@ export function threadAnchorResolver({
       ) recent
       join mailboxes mb on mb.id = recent.mailbox_id and mb.account_id = ${accountId} and mb.erased_at is null
       ${lookup}
-      where recent.thread_id not in (${pair.source}, ${pair.target})
-        and (${contains(reply)} or ${contains(refs)})`,
+      where recent.thread_id is not null
+        ${only ? sql`and (${contains(reply)} or ${contains(refs)})` : sql``}`,
     );
-    const citing = new Set<string>();
-    const parentDomain = domain(pair.from);
+    const citations = new Map<string, { thread: string; from: string }[]>();
     for (const [thread, from, own, replyIds, references] of rows) {
-      if (!candidatesOf(own as string | null, replyIds, references).includes(pair.own)) continue;
-      citing.add(String(thread));
-      if (citing.size > 20 || domain(String(from)) !== parentDomain) return true;
+      const citation = { thread: String(thread), from: String(from) };
+      for (const id of candidatesOf(own as string | null, replyIds, references)) {
+        const list = citations.get(id) ?? [];
+        list.push(citation);
+        citations.set(id, list);
+      }
     }
-    return false;
+    return citations;
   }
 
-  async function verdict(tx: Tx, accountId: string, pair: Pair, continuation: boolean) {
+  function hubCheck(tx: Tx, accountId: string, seeds: Pair[]) {
+    let sample: ReturnType<typeof readSample> | undefined;
+    const moved = new Map<string, string>();
+    async function isHub(pair: Pair) {
+      if (!pair.own || !pair.target) return false;
+      sample ??= readSample(tx, accountId, seeds.length === 1 ? pair.own : null);
+      const citing = new Set<string>();
+      const parentDomain = domain(pair.from);
+      for (const row of (await sample).get(pair.own) ?? []) {
+        // Follow earlier merges so exclusions and distinct counts reflect the current pair.
+        let thread = row.thread;
+        while (moved.has(thread)) thread = moved.get(thread)!;
+        if (thread === pair.source || thread === pair.target) continue;
+        citing.add(thread);
+        if (citing.size > 20 || domain(row.from) !== parentDomain) return true;
+      }
+      return false;
+    }
+    return { isHub, moved };
+  }
+
+  async function verdict(
+    tx: Tx,
+    accountId: string,
+    pair: Pair,
+    continuation: boolean,
+    isHub: (pair: Pair) => Promise<boolean>,
+  ) {
     if (!pair.trusted || !pair.own) return "thread.ambiguous";
     const copies = await tx
       .select({ thread: messages.threadId, trusted: notFailedAuthSql(messages) })
@@ -148,7 +177,7 @@ export function threadAnchorResolver({
       .where(and(live(accountId), eq(messages.messageIdHeader, pair.own)));
     if (!copies.length || copies.some((c) => !c.trusted || c.thread !== pair.target))
       return "thread.ambiguous";
-    if (await isHub(tx, accountId, pair)) return "thread.hub";
+    if (await isHub(pair)) return "thread.hub";
 
     const d = dialect(tx);
     const reply = d.jsonGet(messageBodies.headers, "in-reply-to");
@@ -217,9 +246,14 @@ export function threadAnchorResolver({
   async function safeAnchorGroup(tx: Tx, accountId: string, group: string[]) {
     const lock = assertThreadStructure(tx, accountId);
     const seen = new Set<string>();
-    for (const pair of await pairs(tx, accountId, { threads: group })) {
-      if (!seen.has(pair.source) && pair.target && (await isHub(tx, accountId, pair))) {
-        await lock.audit({ action: "thread.hub", payload: { threadId: pair.target } });
+    const seeds = await pairs(tx, accountId, { threads: group });
+    const { isHub } = hubCheck(tx, accountId, seeds);
+    for (const pair of seeds) {
+      if (!seen.has(pair.source) && pair.target && (await isHub(pair))) {
+        await lock.audit({
+          action: "thread.hub",
+          payload: { threadId: pair.target, sourceThreadId: pair.source },
+        });
         return false;
       }
       seen.add(pair.source);
@@ -244,6 +278,50 @@ export function threadAnchorResolver({
       .limit(1);
   }
 
+  /** A unique parent and a trusted first-choice child prove the normal verdict
+   * without a lookup per pair. Any uncertainty goes through the full resolver. */
+  async function directLinks(tx: Tx, accountId: string, seeds: Pair[], hub: ReturnType<typeof hubCheck>) {
+    if (seeds.some((p) => !p.own || !p.trusted || !p.target)) return null;
+    const parents = seeds.map((p) => p.own!);
+    const sources = seeds.map((p) => p.source);
+    if (new Set(sources).size !== seeds.length || new Set(parents).size !== seeds.length) return null;
+    const copies = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .innerJoin(mailboxes, box(accountId))
+      .where(and(live(accountId), inArray(messages.messageIdHeader, parents)))
+      .limit(seeds.length + 1);
+    if (copies.length !== seeds.length) return null;
+    const d = dialect(tx);
+    const children = await tx
+      .select({
+        thread: messages.threadId,
+        own: messages.messageIdHeader,
+        reply: d.jsonGet(messageBodies.headers, "in-reply-to").as("reply"),
+        refs: d.jsonGet(messageBodies.headers, "references").as("refs"),
+      })
+      .from(messages)
+      .innerJoin(mailboxes, box(accountId))
+      .innerJoin(messageBodies, body(accountId))
+      .where(and(live(accountId), inArray(messages.threadId, sources), notFailedAuthSql(messages)))
+      .limit(INLINE_ROWS + 1);
+    if (children.length > INLINE_ROWS) return null;
+    const proofs = children.map((c) => ({
+      source: c.thread,
+      parent: candidatesOf(c.own, c.reply, c.refs)[0],
+    }));
+    const links = [];
+    for (const seed of seeds) {
+      if (!proofs.some((c) => c.source === seed.source && c.parent === seed.own)) return null;
+      let target = seed.target!;
+      while (hub.moved.has(target)) target = hub.moved.get(target)!;
+      if (target === seed.source || (await hub.isHub({ ...seed, target }))) return null;
+      links.push({ source: seed.source, target });
+      hub.moved.set(seed.source, target);
+    }
+    return links;
+  }
+
   async function probeThreadAnchors(
     tx: Tx,
     accountId: string,
@@ -255,19 +333,33 @@ export function threadAnchorResolver({
     if (opts.restored) ids = [...ids, ...(await restoredParents(tx, accountId, ids[0]!)).map((r) => r.id)];
     let remaining = inlineRemaining.get(tx) ?? INLINE_ROWS;
     const checked = new Set<string>();
-    for (const seed of await pairs(tx, accountId, { messages: ids })) {
+    const seeds = await pairs(tx, accountId, { messages: ids });
+    const hub = hubCheck(tx, accountId, seeds);
+    if (seeds.length > 1 && seeds.length <= PAGE && !opts.continuation && dialect(tx).name === "pg") {
+      const links = await directLinks(tx, accountId, seeds, hub);
+      if (links) {
+        const batch = await mergeDirectReplies(tx, accountId, links, remaining, participantLimit);
+        if (batch) {
+          inlineRemaining.set(tx, remaining - batch.rows);
+          return batch.changes;
+        }
+      }
+      hub.moved.clear();
+    }
+    const { isHub, moved: redirects } = hub;
+    for (const seed of seeds) {
       if (checked.has(seed.source)) continue;
       checked.add(seed.source);
       // A previous move in this run can have changed either endpoint.
       const pair = changes.length ? (await pairs(tx, accountId, { messages: [seed.id] }))[0] : seed;
       if (!pair?.target) continue;
-      const refused = await verdict(tx, accountId, pair, !!opts.continuation);
+      const refused = await verdict(tx, accountId, pair, !!opts.continuation, isHub);
       if (refused) {
         if (refused === "defer") await enqueue(tx, accountId, pair.id);
         else
           await assertThreadStructure(tx, accountId).audit({
             action: refused,
-            payload: { threadId: pair.target },
+            payload: { threadId: pair.target, sourceThreadId: pair.source },
           });
         continue;
       }
@@ -279,6 +371,7 @@ export function threadAnchorResolver({
       });
       if (!moved) await enqueue(tx, accountId, pair.id);
       else {
+        redirects.set(pair.source, pair.target);
         remaining -= moved.rows;
         inlineRemaining.set(tx, remaining);
         changes.push(...moved.changes);

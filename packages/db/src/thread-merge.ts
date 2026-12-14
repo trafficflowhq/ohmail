@@ -1,5 +1,5 @@
 import type { EmailAddress } from "@ohmail/wire";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import type { Tx } from "./change-log.js";
 import { dialect } from "./dialect/index.js";
 import { fenceErased, inTransactionHandle } from "./erasure-fence.js";
@@ -10,14 +10,18 @@ import {
   drafts,
   folderState,
   messages,
+  rules,
   threadNotes,
   threads,
 } from "./schema-mail.js";
 import { auditAction } from "./staff-channels.js";
 
 type ThreadEvent =
-  | { action: "thread.merged"; payload: { threadId: string; sourceThreadIds: string[]; messageIds: string[] } }
-  | { action: "thread.hub" | "thread.ambiguous"; payload: { threadId: string } };
+  | {
+      action: "thread.merged";
+      payload: { threadId: string; sourceThreadIds: string[]; messageIds: string[] };
+    }
+  | { action: "thread.hub" | "thread.ambiguous"; payload: { threadId: string; sourceThreadId: string } };
 
 interface StructureLock {
   readonly accountId: string;
@@ -57,6 +61,22 @@ export async function lockThreadStructure(
     rules,
     // Bind the audit writer to the fenced account and the transaction that owns this lock.
     async audit({ action, payload }) {
+      // The account structure lock serializes refusal checks across probes and heal walks.
+      if (action !== "thread.merged") {
+        const [prior] = await tx
+          .select({ id: auditLog.id })
+          .from(auditLog)
+          .where(
+            and(
+              eq(auditLog.accountId, accountId),
+              eq(auditLog.action, action),
+              eq(sql`(${auditLog.payload} ->> 'threadId')`, payload.threadId),
+              eq(sql`(${auditLog.payload} ->> 'sourceThreadId')`, payload.sourceThreadId),
+            ),
+          )
+          .limit(1);
+        if (prior) return;
+      }
       await tx.insert(auditLog).values({ accountId, action: auditAction(action), payload });
     },
   });
@@ -72,6 +92,162 @@ export interface ThreadMove {
   entityType: "message" | "thread" | "draft" | "rule";
   entityId: string;
   op: "update" | "delete";
+}
+
+type ParticipantRow = Pick<typeof threads.$inferSelect, "id" | "participants">;
+function mergedParticipants(
+  survivor: ParticipantRow,
+  locked: ParticipantRow[],
+  ids: string[],
+  participantLimit: number,
+) {
+  const people = (row: ParticipantRow) => (row.participants as EmailAddress[] | null) ?? [];
+  const union = new Map(people(survivor).map((p) => [p.address.toLowerCase(), p]));
+  for (const id of ids) {
+    for (const p of people(locked.find((r) => r.id === id)!)) {
+      const key = p.address.toLowerCase();
+      if (key && !union.has(key) && union.size < participantLimit) union.set(key, p);
+    }
+  }
+  return [...union.values()];
+}
+
+const admissionActions = [
+  "screener.thread_admitted",
+  "screener.thread_admission_undone",
+  "screener.thread_rule_routed",
+];
+
+/** A short run with only messages can share the ordered locks and dependent checks.
+ * Fall back before writing if any move needs the general merge or the deferred queue. */
+export async function mergeDirectReplies(
+  tx: Tx,
+  accountId: string,
+  links: { source: string; target: string }[],
+  remaining: number,
+  participantLimit: number,
+) {
+  const lock = assertThreadStructure(tx, accountId);
+  if (!lock.rules) throw new Error("Missing admission lock for thread merge");
+  const sources = links.map((l) => l.source);
+  const ids = [...new Set(links.flatMap((l) => [l.source, l.target]))];
+  const locked = await dialect(tx).forUpdate(
+    tx
+      .select({ id: threads.id, participants: threads.participants })
+      .from(threads)
+      .where(and(eq(threads.accountId, accountId), inArray(threads.id, ids)))
+      .orderBy(asc(threads.id)),
+  );
+  if (locked.length !== ids.length) throw new Error("Conversation changed during merge");
+  const dependents = or(
+    ...[drafts, threadNotes].map((table) =>
+      exists(
+        tx
+          .select({ id: table.id })
+          .from(table)
+          .where(and(eq(table.accountId, accountId), inArray(table.threadId, sources))),
+      ),
+    ),
+    exists(
+      tx
+        .select({ id: rules.id })
+        .from(rules)
+        .where(and(eq(rules.accountId, accountId), inArray(rules.admittedThreadId, sources))),
+    ),
+    exists(
+      tx
+        .select({ id: folderState.messageId })
+        .from(folderState)
+        .where(and(eq(folderState.accountId, accountId), inArray(folderState.admissionThreadId, sources))),
+    ),
+    exists(
+      tx
+        .select({ id: auditLog.id })
+        .from(auditLog)
+        .where(
+          and(
+            eq(auditLog.accountId, accountId),
+            inArray(auditLog.action, admissionActions),
+            inArray(sql`(${auditLog.payload} ->> 'threadId')`, sources),
+          ),
+        ),
+    ),
+  );
+  const [dependent] = await tx
+    .select({ id: threads.id })
+    .from(threads)
+    .where(and(eq(threads.accountId, accountId), eq(threads.id, sources[0]!), dependents));
+  if (dependent) return null;
+  const members = await tx
+    .select({ id: messages.id, thread: messages.threadId, deleted: messages.deletedAt })
+    .from(messages)
+    .where(and(eq(messages.accountId, accountId), inArray(messages.threadId, sources)))
+    .limit(remaining + 1);
+  if (members.length > remaining) return null;
+  const changes: ThreadMove[] = [];
+  const audits = [];
+  let rows = 0;
+  for (const { source, target } of links) {
+    const moved = members.filter((m) => m.thread === source);
+    rows += moved.length;
+    if (rows > remaining) return null;
+    for (const m of moved) {
+      m.thread = target;
+      if (!m.deleted) changes.push({ entityType: "message", entityId: m.id, op: "update" });
+    }
+    const survivor = locked.find((r) => r.id === target)!;
+    survivor.participants = mergedParticipants(survivor, locked, [source], participantLimit);
+    audits.push({
+      accountId,
+      action: auditAction("thread.merged"),
+      payload: { threadId: target, sourceThreadIds: [source], messageIds: moved.map((m) => m.id) },
+    });
+    changes.push(
+      { entityType: "thread", entityId: target, op: "update" },
+      { entityType: "thread", entityId: source, op: "delete" },
+    );
+  }
+  // Preserve each intermediate audit and delta, but write the final membership once.
+  const now = new Date();
+  const mapping = members.map((m) => ({ id: m.id, destination: m.thread }));
+  const updated = await tx
+    .update(messages)
+    .set({ threadId: sql`moves.destination`, updatedAt: now })
+    .from(sql`jsonb_to_recordset(${JSON.stringify(mapping)}::jsonb) as moves(id uuid,destination uuid)`)
+    .where(
+      and(
+        eq(messages.accountId, accountId),
+        inArray(messages.threadId, sources),
+        eq(messages.id, sql`moves.id`),
+      ),
+    )
+    .returning({ id: messages.id });
+  if (updated.length !== members.length) throw new Error("Conversation changed during merge");
+  for (const survivor of locked) {
+    if (sources.includes(survivor.id)) continue;
+    const latest = tx
+      .select({ date: sql`max(${messages.date})` })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.accountId, accountId),
+          eq(messages.threadId, survivor.id),
+          isNull(messages.deletedAt),
+        ),
+      )
+      .groupBy(messages.threadId);
+    await tx
+      .update(threads)
+      .set({
+        participants: survivor.participants,
+        updatedAt: now,
+        lastMessageAt: sql`greatest(coalesce(${threads.lastMessageAt},to_timestamp(0)),(${latest}))`,
+      })
+      .where(and(eq(threads.accountId, accountId), eq(threads.id, survivor.id)));
+  }
+  await tx.insert(auditLog).values(audits);
+  await tx.delete(threads).where(and(eq(threads.accountId, accountId), inArray(threads.id, sources)));
+  return { changes, rows };
 }
 
 /** Lock in id order and count all FK dependents before committing to an inline move.
@@ -153,25 +329,13 @@ export async function mergeLockedThreads(
     .where(
       and(
         eq(auditLog.accountId, accountId),
-        inArray(auditLog.action, [
-          "screener.thread_admitted",
-          "screener.thread_admission_undone",
-          "screener.thread_rule_routed",
-        ]),
+        inArray(auditLog.action, admissionActions),
         inArray(sql`(${auditLog.payload} ->> 'threadId')`, ids),
       ),
     );
 
   const targetRow = and(eq(threads.accountId, accountId), eq(threads.id, target));
   if (options.automatic) {
-    const people = (row: typeof survivor) => (row.participants as EmailAddress[] | null) ?? [];
-    const union = new Map(people(survivor).map((p) => [p.address.toLowerCase(), p]));
-    for (const id of ids) {
-      for (const p of people(locked.find((r) => r.id === id)!)) {
-        const key = p.address.toLowerCase();
-        if (key && !union.has(key) && union.size < options.participantLimit) union.set(key, p);
-      }
-    }
     // Group by the fixed thread so a sparse, undated conversation uses the thread
     // index instead of walking the whole account in date order for the maximum.
     const [latest] = await tx
@@ -184,7 +348,7 @@ export async function mergeLockedThreads(
     await tx
       .update(threads)
       .set({
-        participants: [...union.values()],
+        participants: mergedParticipants(survivor, locked, ids, options.participantLimit),
         updatedAt: now,
         lastMessageAt: d.greatest(
           sql`coalesce(${threads.lastMessageAt}, ${d.ts(new Date(0))})`,

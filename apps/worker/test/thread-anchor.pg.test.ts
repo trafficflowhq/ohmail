@@ -8,6 +8,7 @@ import {
   bindDb,
   drafts,
   folderState,
+  lockThreadStructure,
   mailboxes,
   messageBodies,
   messages,
@@ -23,6 +24,7 @@ import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
 import { resolveThread } from "@trafficflow/core";
 import {
   DrizzleRepo,
+  probeThreadAnchors,
   repairThreadAnchors,
   undoWithdrawnThreadAdmissions,
 } from "@trafficflow/core/adapters/drizzle-repo";
@@ -341,25 +343,50 @@ it("pages only split anchors, finishes sparse accounts and resumes after a full 
   expect(await done()).not.toBeNull();
 }, 60000);
 
-it("bounds one reverse hit under the structure lock in a large shared store", async () => {
+it("records a refused pair only once across repeated probes", async () => {
+  const s = await split();
+  await s.db
+    .update(messages)
+    .set({ threadId: s.target, authVerdict: "fail" })
+    .where(eq(messages.id, s.middle));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await s.db.transaction(async (raw) => {
+      const tx = raw as unknown as Tx;
+      await lockThreadStructure(tx, s.accountId);
+      await probeThreadAnchors(tx, s.accountId, [s.middle]);
+    });
+  }
+  expect(await s.membership()).toBe(s.source);
+  expect(await s.log("thread.ambiguous")).toHaveLength(1);
+});
+
+let store: ReturnType<typeof seedStore> | undefined;
+async function seedStore() {
   const s = await split();
   const other = await split();
   const seed = async (a: typeof s, n: number) => {
-    const filler = await a.thread(id());
-    await a.db
-      .execute(sql`insert into messages (account_id, mailbox_id, thread_id, message_id_header, body_hash, dedup_key, date)
+    for (let offset = 0; offset < n; offset += 25000) {
+      const filler = await a.thread(id());
+      await a.db
+        .execute(sql`insert into messages (account_id, mailbox_id, thread_id, message_id_header, body_hash, dedup_key, date)
       select ${a.accountId}, ${a.mailboxId}, ${filler}, 'letter-' || g, md5(g::text), md5(g::text), now()
-      from generate_series(1,${n}::int) g`);
-    await a.db.execute(sql`insert into message_bodies (message_id,account_id,headers)
+      from generate_series(${offset + 1}::int,${Math.min(offset + 25000, n)}::int) g`);
+      await a.db.execute(sql`insert into message_bodies (message_id,account_id,headers)
       select id,account_id,jsonb_build_object('references',jsonb_build_array('<root-' || id || '>','<parent-' || id || '>'),
       'in-reply-to',jsonb_build_array('<parent-' || id || '>'),
       'received',(select string_agg(md5(id::text || k), '') from generate_series(1,60) k)) from messages
       where account_id=${a.accountId} and thread_id=${filler}`);
+    }
   };
   await seed(other, 200000);
   await seed(s, 100000);
   await s.db.execute(sql`analyze messages`);
   await s.db.execute(sql`analyze message_bodies`);
+  return s;
+}
+
+it("bounds one reverse hit under the structure lock in a large shared store", async () => {
+  const s = await (store ??= seedStore());
   const queries = vi.spyOn(PgDialect.prototype, "sqlToQuery");
   let started = 0;
   try {
@@ -382,4 +409,40 @@ it("bounds one reverse hit under the structure lock in a large shared store", as
   } finally {
     queries.mockRestore();
   }
+}, 180000);
+
+it("joins a dense newest-first run under the structure lock in a large shared store", async () => {
+  const s = await (store ??= seedStore());
+  const ids: string[] = [];
+  const groups: string[][] = [];
+  for (let chain = 0; chain < 25; chain++) {
+    const headers = Array.from({ length: 5 }, id);
+    const group: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const parent = headers[i + 1]!;
+      group.push(await s.letter(await s.thread(parent), headers[i]!, [parent]));
+    }
+    ids.push(...group);
+    groups.push(group);
+  }
+  let start = 0;
+  const changes = await s.db.transaction(async (raw) => {
+    const tx = raw as unknown as Tx;
+    await lockThreadStructure(tx, s.accountId);
+    start = performance.now();
+    return probeThreadAnchors(tx, s.accountId, ids);
+  });
+  const elapsed = performance.now() - start;
+  console.info("Dense run through commit (ms)", elapsed);
+  expect(changes.filter((c) => c.op === "delete")).toHaveLength(75);
+  expect(
+    (await s.log("thread.merged")).filter((event) =>
+      (event as { messageIds: string[] }).messageIds.some((m) => ids.includes(m)),
+    ),
+  ).toHaveLength(75);
+  for (const group of groups) {
+    const memberships = await Promise.all(group.map((m) => s.membership(m)));
+    expect(new Set(memberships).size).toBe(1);
+  }
+  expect(elapsed).toBeLessThan(300);
 }, 180000);
