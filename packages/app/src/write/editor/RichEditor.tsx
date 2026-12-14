@@ -5,7 +5,7 @@
  * holds while it is mounted.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { resolveFocusPosition, useEditor, type Editor } from "@tiptap/react";
+import { useEditor, type Editor } from "@tiptap/react";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
@@ -22,6 +22,7 @@ import { HistorySelection } from "./history-selection.js";
 import { HistoryEditorContent } from "./HistoryEditorContent.js";
 import { UnlinkedText } from "./unlinked-text.js";
 import { openEditorLink } from "./edit-link.js";
+import { focusMountedEditor } from "./focus-at-mount.js";
 import { revealWritingSelection } from "./scroll-selection.js";
 import { FormatExtensions } from "./formats.js";
 import { LINK_KEY } from "../format-help.js";
@@ -256,19 +257,7 @@ export function RichEditor({
   }, [editor, editable]);
 
   useEffect(() => {
-    if (!editor || !focusAtMount) return;
-    const { view, state } = editor;
-    // A recipient or subject may already have taken focus while the editor was loading.
-    const active = view.dom.ownerDocument.activeElement;
-    if (active !== view.dom && view.dom.closest(".oh-composer")?.contains(active)) return;
-    const history = historyIn(state.doc);
-    const selection = resolveFocusPosition(
-      state.doc,
-      history === undefined ? "end" : Math.max(1, history.pos - 1),
-    );
-    if (selection && !state.selection.eq(selection)) view.dispatch(state.tr.setSelection(selection));
-    // The focus command schedules another focus next frame, after a press can have opened To.
-    view.focus();
+    if (editor && focusAtMount) focusMountedEditor(editor);
   }, [editor, focusAtMount]);
 
   const handle = useEditorHandle(editor, asks);
