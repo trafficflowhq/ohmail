@@ -2344,8 +2344,68 @@ export function isDesignedLayout(root: Element, styleText: string | readonly str
     if (style && declaresResponsiveCanvas(style)) return true;
   }
   // A wide grid needs the sender's columns even when the message also has a text part.
-  // A short label/value table or a single signature cell can still use native prose.
-  return root.querySelector("table table, tr > :is(th,td):nth-child(4)") !== null;
+  if (root.querySelector("table table, tr > :is(th,td):nth-child(4)")) return true;
+  if (!root.querySelector("table")) return false;
+
+  // A notification is built from its tables and opens inside one. A letter opens with a greeting
+  // above its signature, and may only put that signature or a quote in a table.
+  let layoutText = 0;
+  let otherText = 0;
+  let opensInLayout: boolean | null = null;
+  const pending: { node: Node; layout: boolean }[] = [{ node: root, layout: false }];
+  while (pending.length) {
+    const { node, layout } = pending.pop()!;
+    if (node.nodeType === 3) {
+      const length = withoutFiller(node.nodeValue ?? "").replace(/\s/g, "").length;
+      if (layout) layoutText += length;
+      else otherText += length;
+      if (length > 0 && opensInLayout === null) opensInLayout = layout;
+      continue;
+    }
+    const element = node as Element;
+    const template =
+      element.localName === "table" &&
+      !element.closest("blockquote, .gmail_quote, .gmail_signature, .moz-signature, #Signature") &&
+      tableKind(element) === "layout";
+    // Last child first, so the walk meets the text in reading order.
+    for (let child = element.lastChild; child; child = child.previousSibling) {
+      if (child.nodeType === 3 || (child.nodeType === 1 && !unseen(child as Element))) {
+        pending.push({ node: child, layout: layout || template });
+      }
+    }
+  }
+  return opensInLayout === true && layoutText >= otherText;
+}
+
+/** A single cell often wraps a reply or disclaimer, even when it sets its own type. */
+function tableKind(table: Element): "layout" | "wrapper" | "data" {
+  const role = table.getAttribute("role")?.trim().toLowerCase();
+  if (role === "presentation" || role === "none") return "layout";
+  if (
+    role === "table" ||
+    role === "grid" ||
+    table.hasAttribute("data-ohmail-datatable") ||
+    table.querySelector("th, caption") ||
+    Number.parseInt(table.getAttribute("border") ?? "0", 10) > 0
+  )
+    return "data";
+  if (table.matches("[width][align], [width][bgcolor]")) return "layout";
+  if (table.querySelector("tr > td ~ td")) {
+    return table.querySelector("td div, td p, td img") ? "layout" : "data";
+  }
+  return table.querySelectorAll("tr").length > 1 ? "layout" : "wrapper";
+}
+
+/** A picture this wide runs past the reading column of a small phone; logos and beacons stay well below. */
+const WIDE_PICTURE_PX = 300;
+
+/** A picture as wide as a phone sets the width of the table around it; a logo or a beacon does not. */
+function hasWidePicture(root: Element): boolean {
+  for (const img of root.querySelectorAll("table img")) {
+    const width = widthAttrPx(img.getAttribute("width"));
+    if (width !== null && width >= WIDE_PICTURE_PX) return true;
+  }
+  return false;
 }
 
 /** A plain white wrapper still takes the reader's dark theme. Keep a table's own palette intact. */
@@ -2889,7 +2949,9 @@ function tableOf(el: Element, depth: number, b: RichBudget, out: BodyNode[], nes
       out.push(...blocksOf(child, depth, b, nest + 1));
     }
   }
-  if (rows.length > 0 && spend(b)) out.push({ kind: "table", rows });
+  if (rows.length === 1 && tableKind(el) === "wrapper") {
+    out.push(...rows[0]!.cells[0]!.children);
+  } else if (rows.length > 0 && spend(b)) out.push({ kind: "table", rows });
 }
 
 /**
@@ -3660,7 +3722,12 @@ export function sanitizeMailHtml(html: string, opts: SanitizeOptions = {}): Sani
   const rigid = isRigidLayout(sanitized, classSheets);
   const designed = rigid || isDesignedLayout(sanitized, classSheets);
   const designedTable = designed && sanitized.querySelector("table") !== null;
-  const tableCanvas = designedTable && (rigid || sanitized.querySelector("table table, tr > :is(th,td):nth-child(2)") !== null);
+  // A wide picture can set the minimum width of even a single-column layout; a logo or a beacon cannot.
+  const tableCanvas =
+    designedTable &&
+    (rigid ||
+      sanitized.querySelector("table table, tr > :is(th,td):nth-child(2)") !== null ||
+      hasWidePicture(sanitized));
   const tableColours = designedTable && hasTableColours(sanitized, sanitizedSheets);
   const whole = sanitized.innerHTML;
   // THE WALK RUNS ON THE SAME ELEMENT the line above serialized — the sanitized, post-passed

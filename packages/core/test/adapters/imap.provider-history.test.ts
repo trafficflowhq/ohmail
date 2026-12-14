@@ -11,6 +11,7 @@ function fixture(
   gmail = false,
   options: {
     host?: string;
+    refuseSelect?: (path: string) => void;
     size?: number;
     header?: Buffer;
     now?: number;
@@ -87,6 +88,7 @@ function fixture(
       return { messages: folderUids[path]!.length };
     },
     async getMailboxLock(path: string) {
+      options.refuseSelect?.(path);
       this.mailbox = selected(path);
       return { release() {} };
     },
@@ -1022,6 +1024,42 @@ describe("arrivals during a held history sweep", () => {
       expect(next.newCursor.folders.INBOX).toMatchObject({ uidValidity: "17", uidNext: 1202, scanNextUid: 1 });
       expect(next.hasBacklog).toBe(true);
     } finally { await f.adapter.close(); }
+  });
+
+  it("imports the newest trial mail before the organizer folders exist", async () => {
+    const f = fixture({ INBOX: [1], Sent: [2] }, false, {
+      sentFolder: "Sent",
+      refuseSelect(path) {
+        if (path.startsWith("ohmail/")) {
+          throw Object.assign(new Error("No such mailbox"), { responseStatus: "NO", mailboxMissing: true });
+        }
+      },
+    });
+    await f.adapter.connect();
+    try {
+      const batch = await f.adapter.changesSince({ folders: {} }, { ...asked, messages: 1, newestHistoryFirst: true });
+      expect(batch.creates.map(uid)).toEqual([2]);
+      expect(batch.deletes).toEqual([]);
+    } finally {
+      await f.adapter.close();
+    }
+  });
+
+  it.each(["INBOX", "ohmail/Screener"])("keeps a refused listed folder visible during trial import: %s", async (folder) => {
+    const f = fixture({ INBOX: [1], "ohmail/Screener": [2] }, false, {
+      refuseSelect(path) {
+        if (path === folder) {
+          throw Object.assign(new Error("Listed folder refused"), { responseStatus: "NO", mailboxMissing: true });
+        }
+      },
+    });
+    await f.adapter.connect();
+    try {
+      await expect(f.adapter.changesSince({ folders: {} }, { ...asked, newestHistoryFirst: true }))
+        .rejects.toThrow("Listed folder refused");
+    } finally {
+      await f.adapter.close();
+    }
   });
 
   it("opens a trial's Gmail history at the newest window and resumes below it", async () => {

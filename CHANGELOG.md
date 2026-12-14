@@ -21,6 +21,19 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.22] — 2026-12-14
+
+### Account emails keep their original layout
+
+Verification emails and other notices keep the sender’s headings and spacing without a border
+around each line. Letters that start with their own words keep the reader’s type and theme when a
+signature table follows. Invoices and timetables still show their rows and columns. On phones,
+newsletters with wide pictures fit the screen without cutting off the ends of lines.
+
+### A new trial can sync before you turn on organizing
+
+If your mail server said that the ohmail folders did not exist yet, the first import could stop before showing any mail. The inbox now starts filling while you decide whether ohmail should organize it.
+
 ## [2.1.21] — 2026-12-13
 
 ### Action shows its name and empty state on desktop and phone
@@ -23525,7 +23538,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.21...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.22...HEAD
+[2.1.22]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.22
 [2.1.21]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.21
 [2.1.19]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.19
 [2.1.18]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.18
