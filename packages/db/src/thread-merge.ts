@@ -26,6 +26,7 @@ type ThreadEvent =
 interface StructureLock {
   readonly accountId: string;
   readonly rules: boolean;
+  auditMerges(payloads: Extract<ThreadEvent, { action: "thread.merged" }>["payload"][]): Promise<void>;
   audit(event: ThreadEvent): Promise<void>;
 }
 
@@ -39,10 +40,10 @@ export async function lockThreadStructure(
   accountId: string,
   incoming?: string | null,
 ): Promise<void> {
+  const d = dialect(tx);
   if (!inTransactionHandle(tx)) throw new Error("Thread structure lock requires a transaction");
   if (held.get(tx)?.accountId === accountId) return;
   if (held.has(tx)) throw new Error("Cross-account structure lock");
-  const d = dialect(tx);
   await fenceErased(tx, d, { accountId });
   await d.advisoryLock(tx, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, accountId);
   const rules =
@@ -60,6 +61,15 @@ export async function lockThreadStructure(
     accountId,
     rules,
     // Bind the audit writer to the fenced account and the transaction that owns this lock.
+    async auditMerges(payloads) {
+      await tx.insert(auditLog).values(
+        payloads.map((payload) => ({
+          accountId,
+          action: auditAction("thread.merged"),
+          payload,
+        })),
+      );
+    },
     async audit({ action, payload }) {
       // The account structure lock serializes refusal checks across probes and heal walks.
       if (action !== "thread.merged") {
@@ -197,11 +207,7 @@ export async function mergeDirectReplies(
     }
     const survivor = locked.find((r) => r.id === target)!;
     survivor.participants = mergedParticipants(survivor, locked, [source], participantLimit);
-    audits.push({
-      accountId,
-      action: auditAction("thread.merged"),
-      payload: { threadId: target, sourceThreadIds: [source], messageIds: moved.map((m) => m.id) },
-    });
+    audits.push({ threadId: target, sourceThreadIds: [source], messageIds: moved.map((m) => m.id) });
     changes.push(
       { entityType: "thread", entityId: target, op: "update" },
       { entityType: "thread", entityId: source, op: "delete" },
@@ -241,11 +247,11 @@ export async function mergeDirectReplies(
       .set({
         participants: survivor.participants,
         updatedAt: now,
-        lastMessageAt: sql`greatest(coalesce(${threads.lastMessageAt},to_timestamp(0)),(${latest}))`,
+        lastMessageAt: d.greatest(sql`coalesce(${threads.lastMessageAt}, ${d.ts(new Date(0))})`, sql`(${latest})`),
       })
       .where(and(eq(threads.accountId, accountId), eq(threads.id, survivor.id)));
   }
-  await tx.insert(auditLog).values(audits);
+  await lock.auditMerges(audits);
   await tx.delete(threads).where(and(eq(threads.accountId, accountId), inArray(threads.id, sources)));
   return { changes, rows };
 }
