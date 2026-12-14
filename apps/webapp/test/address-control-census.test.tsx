@@ -45,7 +45,7 @@ async function mountSearch(items: ReturnType<typeof msg>["entity"][]): Promise<v
   await mountAt("#/ohbox");
   const hostFetch = globalThis.fetch;
   globalThis.fetch = (input, init) =>
-    /\/search\?/.test(String(input))
+    String(input).endsWith("/search") && init?.method === "POST"
       ? Promise.resolve(liveAccountResponse(Response.json({ items, total: items.length, totalExact: true, ms: 4 })))
       : hostFetch(input, init);
   await goTo("search");

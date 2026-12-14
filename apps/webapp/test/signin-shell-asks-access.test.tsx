@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * ═══ THE SHELL A SIGN-IN OPENS ASKS WHAT THE ACCOUNT IS, AND SETTINGS SHOWS WHAT IT ANSWERED ═══
  *
@@ -42,7 +43,7 @@ beforeEach(async () => {
     }
     if (url.includes("/auth/2fa/totp/verify")) {
       // What the answer's `Set-Cookie` leaves script-readable: a fresh double-submit token.
-      document.cookie = "tf_csrf=csrf-minted-by-the-sign-in; Path=/";
+      document.cookie = "__Host-tf_csrf=csrf-minted-by-the-sign-in; Path=/; Secure";
       return json({
         user: { userId: "usr_confirm_1", accountId: ACCOUNT, email: "confirm@example.invalid" },
         scope: "full",
@@ -53,7 +54,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  document.cookie = "tf_csrf=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
   await teardownConfirmEnv();
   resetSessionTruthForTests();
 });
@@ -89,7 +90,7 @@ describe("the first screen after a sign-in", () => {
 
   it("control: a reload's boot (no latch carried in) lists Subscription too", async () => {
     scriptSession(sessionFull);
-    document.cookie = `tf_owner=${ACCOUNT}; Path=/`;
+    document.cookie = `__Host-tf_owner=${ACCOUNT}; Path=/; Secure`;
     window.location.hash = "#/settings";
     const el = await mountCloudShell();
     await tick(3_000);
@@ -105,7 +106,7 @@ it("shows the signed-in profile of a full session with an unverified address", a
     ...session,
     user: { ...session.user, displayName: "Morgan Rivera", emailVerified: false },
   }));
-  document.cookie = `tf_owner=${ACCOUNT}; Path=/`;
+  document.cookie = `__Host-tf_owner=${ACCOUNT}; Path=/; Secure`;
   const fallback = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input).includes("/mailboxes")) {

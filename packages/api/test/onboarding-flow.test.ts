@@ -91,7 +91,7 @@ async function register(deps: ApiDeps, email: string, code: string): Promise<Reg
     deps,
   );
   const c = setCookieMap(res);
-  return { cookie: `tf_session=${c.tf_session}; tf_csrf=${c.tf_csrf}`, csrf: c.tf_csrf!, res };
+  return { cookie: `__Host-tf_session=${c.tf_session}; __Host-tf_csrf=${c.tf_csrf}`, csrf: c.tf_csrf!, res };
 }
 
 /**
@@ -121,7 +121,7 @@ async function enrollPasskey(deps: ApiDeps, e: Registered): Promise<{ cookie: st
   );
   if (verify.status !== 200) throw new Error(`passkey enrollment failed: ${verify.status}`);
   const full = setCookieMap(verify);
-  return { cookie: `tf_session=${full.tf_session}; tf_csrf=${full.tf_csrf}`, csrf: full.tf_csrf! };
+  return { cookie: `__Host-tf_session=${full.tf_session}; __Host-tf_csrf=${full.tf_csrf}`, csrf: full.tf_csrf! };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -216,7 +216,7 @@ describe("invite → account → passkey → recovery codes → mailbox → plan
     // The full session arrives in NEW cookies with the tokens stripped from the body.
     expect(enrolled.session.tokens).toBeUndefined();
     const full = setCookieMap(verify);
-    const fullCookie = `tf_session=${full.tf_session}; tf_csrf=${full.tf_csrf}`;
+    const fullCookie = `__Host-tf_session=${full.tf_session}; __Host-tf_csrf=${full.tf_csrf}`;
     const fullCsrf = full.tf_csrf!;
     expect(full.tf_session).not.toBe(setCookieMap(e.res).tf_session);
 

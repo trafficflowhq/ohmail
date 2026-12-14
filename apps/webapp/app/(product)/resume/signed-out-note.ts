@@ -7,6 +7,7 @@
  * in its address. A note that cannot be stored costs the sentence, never the navigation.
  */
 
+import { browserCookiePrefix } from "@ohmail/app-logic/storage/owner-cookie";
 import { durableSessionRemove, durableSessionSet, durableSet } from "@ohmail/app-logic/storage/durable";
 import { SIGNED_OUT_COOKIE } from "../../session-gate";
 
@@ -63,8 +64,9 @@ export const REVOKE_OWED_PREFIX = "ohmail.revoke.owed.";
 export function shareSignedOutNote(reason: SignedOutReason): void {
   durableSet(SHARED_NOTE_KEY, JSON.stringify({ reason, at: Date.now() }), "resume.note");
   // The edge's copy: a tab opened next is sent to /login, not the landing. Host-only, the reason's word only.
-  const secure = location.protocol === "https:" ? "; Secure" : "";
-  document.cookie = `${SIGNED_OUT_COOKIE}=${reason}; Path=/; Max-Age=${SHARED_NOTE_MS / 1000}; SameSite=Lax${secure}`;
+  const prefix = browserCookiePrefix();
+  const secure = prefix ? "; Secure" : "";
+  document.cookie = `${prefix}${SIGNED_OUT_COOKIE}=${reason}; Path=/; Max-Age=${SHARED_NOTE_MS / 1000}; SameSite=Lax${secure}`;
 }
 
 /** Another tab's reason while it is young, else `null`; unreadable storage costs only the sentence. */

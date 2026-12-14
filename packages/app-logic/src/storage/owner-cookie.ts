@@ -21,12 +21,22 @@
 
 import { cookieFromJar, HOST_PREFIX } from "./cookie-jar.js";
 
+/** Local http can be secure. Older clients without the context flag use the scheme. */
+export function secureCookieContext(): boolean {
+  return globalThis.isSecureContext ?? (typeof location === "undefined" || location.protocol === "https:");
+}
+
+export function browserCookiePrefix(): string {
+  return secureCookieContext() ? HOST_PREFIX : "";
+}
+
 /** The cookie the API sets beside the session. Kept identical to the API's own constant. */
 export const OWNER_COOKIE = "tf_owner";
 
 /** Read the same owner marker in the blocking appearance script. */
 export function ownerBeforePaint(expected: string | null): string {
-  const read = `(${cookieFromJar.toString()})(document.cookie,${JSON.stringify(OWNER_COOKIE)},${JSON.stringify(HOST_PREFIX)})`;
+  const prefix = `((${secureCookieContext.toString()})()?${JSON.stringify(HOST_PREFIX)}:"")`;
+  const read = `(${cookieFromJar.toString()})(document.cookie,${JSON.stringify(OWNER_COOKIE)},${prefix})`;
   const matches = expected === null ? "" : `&&id===${JSON.stringify(expected)}`;
   return `(function(id){return id!==null&&id!==${JSON.stringify(OWNER_SIGNED_OUT)}&&${OWNER_SHAPE}.test(id)${matches}?id:null})(${read})`;
 }
@@ -119,7 +129,7 @@ export function readOwnerCookie(jar?: string): string | null {
 /** The cookie's raw value, or `null` when it is not in the jar. Shared by the readers. */
 function rawOwnerCookie(jar?: string): string | null {
   const raw = jar ?? (typeof document === "undefined" ? "" : document.cookie);
-  return raw ? cookieFromJar(raw, OWNER_COOKIE) : null;
+  return raw ? cookieFromJar(raw, OWNER_COOKIE, browserCookiePrefix()) : null;
 }
 
 /**
@@ -132,9 +142,10 @@ function rawOwnerCookie(jar?: string): string | null {
  * nothing reporting a failure. `write` is injectable for the same reason `readOwner`'s jar is.
  */
 export function forgetOwner(write?: (cookie: string) => void): void {
-  const secure = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
+  const secure = secureCookieContext() ? "; Secure" : "";
   const expired = `${OWNER_COOKIE}=; Path=/; Max-Age=0; SameSite=Strict${secure}`;
   put(expired, write);
+  if (secure) put(HOST_PREFIX + expired, write);
 }
 
 /**
@@ -156,11 +167,11 @@ export function markSignedOutPending(write?: (cookie: string) => void): void {
 
 /** Every client write of a value into the marker: the pending word's attributes, ninety days. */
 function markerLine(value: string): string {
-  return ownerLine(value, typeof location !== "undefined" && location.protocol === "https:");
+  return ownerLine(value, secureCookieContext());
 }
 
 function ownerLine(value: string, secure: boolean): string {
-  return `${OWNER_COOKIE}=${value}; Path=/; Max-Age=${SIGNED_OUT_PENDING_MAX_AGE_S}; SameSite=Strict${secure ? "; Secure" : ""}`;
+  return `${secure ? HOST_PREFIX : ""}${OWNER_COOKIE}=${value}; Path=/; Max-Age=${SIGNED_OUT_PENDING_MAX_AGE_S}; SameSite=Strict${secure ? "; Secure" : ""}`;
 }
 
 /**
@@ -191,7 +202,8 @@ function put(cookie: string, write?: (cookie: string) => void): void {
 export function healOwner(accountId: string, write?: (cookie: string) => void): boolean {
   if (!isOwnerShaped(accountId) || readOwnerMarker().kind !== "absent") return false;
   put(markerLine(accountId), write);
-  return true;
+  if (write) return true;
+  return typeof document !== "undefined" && readOwner(document.cookie) === accountId;
 }
 
 /**

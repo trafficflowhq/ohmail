@@ -10,7 +10,8 @@ import {
 import { closePooledDbs, makePooledDb } from "@trafficflow/db/cloud";
 import { brandDialect } from "@trafficflow/db/dialect";
 import { ensureSearchExtensions, runMigrations } from "@trafficflow/db/admin";
-import { PG_TEST_URL, realPgAvailable, recordPgWire } from "@trafficflow/db/testing";
+import { startHealthDb } from "./_health-db.js";
+import { MIGRATED_DB_SETUP_BUDGET_MS, type LockGround, type PgWireReading, PG_TEST_URL, realPgAvailable, recordPgWire } from "@trafficflow/db/testing";
 import { upsertMessageSearch } from "@trafficflow/core/mail";
 import { generateToken, hashToken, type Db } from "@trafficflow/services";
 import { resetHostState } from "../src/config.js";
@@ -37,7 +38,8 @@ const KEK = "ab".repeat(32);
  * The statements each route issues today, begin, the binder and commit included: a ceiling, not a
  * target. Three more than before on six routes, and no burst more: the session's look-up is a
  * flight of its own, keyed by the token's digest (begin, the binder and commit beside its one
- * statement, written together), and so is health's probe, on the request's handle bound to nothing.
+ * statement, written together). Health adds a read-only transaction to inspect the runtime login
+ * and policies on the same pool. Its begin, two reads and commit each cost one round trip.
  */
 const STATEMENTS = { list: 12, body: 12, bodies: 9, search: 14, rules: 12, health: 4, syncHorizon: 8 } as const;
 /** The bursts each route waits on: the record before the binding, a ceiling that may only fall. */
@@ -48,13 +50,35 @@ const BURSTS = { list: 3, body: 3, bodies: 6, search: 3, rules: 3, health: 1, sy
  */
 const SEARCH_WAITS = 4;
 
-function install(): void {
+/** Count only the serving role check, on the connection that opened the read-only transaction. */
+function isolationCost(reading: PgWireReading) {
+  const transactions = reading.lines.flatMap((line) => line.flatMap(({ text }, index) => {
+    if (!/^begin read only$/i.test(text.trim())) return [];
+    const end = line.findIndex((statement, i) => i > index && /^commit$/i.test(statement.text.trim()));
+    return [line.slice(index, end + 1)];
+  }));
+  expect(transactions.length).toBe(1);
+  const transaction = transactions[0]!;
+  expect(transaction.length).toBe(4);
+  expect(transaction[1]!.text.trim()).toMatch(/^select pg_catalog\.set_config\(/i);
+  expect(transaction[2]!.text).toContain("pg_catalog.pg_roles");
+  expect(transaction[2]!.text).toContain("pg_catalog.pg_policy");
+  const bursts = new Set(transaction.map((statement) => statement.burst));
+  const shared = reading.lines.flat().some((statement) => bursts.has(statement.burst) && !transaction.includes(statement));
+  expect(shared).toBe(false);
+  expect(bursts.size).toBeLessThanOrEqual(4);
+  return { statements: transaction.length, bursts: bursts.size };
+}
+
+function install(database?: string): void {
   for (const k of ["TF_SSE_POLL_MS", "TF_SSE", "TF_COOKIE_HOSTS", "VERCEL_ENV", "ENTITLEMENTS_URL",
     "BILLING_PLANE_URL", "BILLING_PLANE_SECRET", "TF_APP_URL"]) delete process.env[k];
   Object.assign(process.env, {
+    TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
     DATABASE_URL_POOLED: PG_TEST_URL, [KEY_RING_V1]: KEK, TF_AUTH_ORIGINS: "https://ohmail.app",
     TF_RP_ID: "ohmail.app", TF_BUILD_VERSION: "test-sha",
   });
+  if (database) process.env.DATABASE_URL_POOLED = database;
   resetHostState();
   resetServices();
 }
@@ -76,6 +100,10 @@ describe.skipIf(!PG_UP)("the hot routes pay one round trip a statement (the depl
   let accountId = "";
   let horizon = "";
   const ids: string[] = [];
+  let locked: LockGround | undefined;
+  beforeAll(async () => {
+    locked = await startHealthDb();
+  }, MIGRATED_DB_SETUP_BUDGET_MS);
 
   beforeAll(async () => {
     await runMigrations(PG_TEST_URL);
@@ -137,11 +165,12 @@ describe.skipIf(!PG_UP)("the hot routes pay one round trip a statement (the depl
       await db.delete(accounts).where(eq(accounts.id, accountId));
     }
     await closePooledDbs();
+    await locked?.stop();
     resetHostState();
     resetServices();
   }, 60_000);
 
-  async function counted(path: string, bearer: boolean): Promise<{ status: number; statements: number; roundTrips: number; waits: number; bursts: number; shape: string }> {
+  async function counted(path: string, bearer: boolean) {
     const req = (): Request => new Request(`https://api.ohmail.app${path}`, {
       headers: bearer ? { authorization: `Bearer ${token}` } : {},
     });
@@ -154,7 +183,7 @@ describe.skipIf(!PG_UP)("the hot routes pay one round trip a statement (the depl
     const r = wire.read();
     // A flush the client waits after ends a round trip; statements written together share one.
     const waits = r.flushes.filter((k) => /[SHQ]/.test(k)).length;
-    return { status: res.status, statements: r.statements, roundTrips: r.roundTrips, waits, bursts: r.bursts, shape: r.burstShapes.join(" | ") };
+    return { ...r, status: res.status, waits, shape: r.burstShapes.join(" | ") };
   }
 
   const routes: Array<[keyof typeof STATEMENTS, () => string, boolean]> = [
@@ -169,14 +198,22 @@ describe.skipIf(!PG_UP)("the hot routes pay one round trip a statement (the depl
   ];
 
   for (const [name, path, bearer] of routes) {
-    it(`${name}: every statement one round trip, at most ${STATEMENTS[name]} statements`, async () => {
-      const r = await counted(path(), bearer);
+    const extra = name === "health" ? " plus the read-only isolation check" : "";
+    it(`${name}: every statement one round trip, at most ${STATEMENTS[name]} statements${extra}`, async () => {
+      if (name === "health") install(locked!.urlAs("service", "ohmail_api"));
+      const r = await counted(path(), bearer).finally(() => {
+        if (name === "health") install();
+      });
       console.log(`round-trips ${name}: status=${r.status} statements=${r.statements} round_trips=${r.roundTrips} waits=${r.waits} bursts=${r.bursts}`);
       expect(r.status, r.shape).toBeLessThan(400);
-      expect(r.statements, r.shape).toBeGreaterThan(0);
-      expect(r.statements, r.shape).toBeLessThanOrEqual(STATEMENTS[name]);
+      const isolation = name === "health" ? isolationCost(r) : { statements: 0, bursts: 0 };
+      const statements = r.statements - isolation.statements;
+      const bursts = r.bursts - isolation.bursts;
+      expect(statements, r.shape).toBeGreaterThan(0);
+      expect(bursts, r.shape).toBeGreaterThan(0);
+      expect(statements, r.shape).toBeLessThanOrEqual(STATEMENTS[name]);
       expect(r.roundTrips, r.shape).toBe(r.statements);
-      expect(r.bursts, r.shape).toBeLessThanOrEqual(BURSTS[name]);
+      expect(bursts, r.shape).toBeLessThanOrEqual(BURSTS[name]);
       if (name === "search") expect(r.waits, r.shape).toBeLessThanOrEqual(SEARCH_WAITS);
     }, 60_000);
   }

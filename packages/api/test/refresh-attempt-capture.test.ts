@@ -4,7 +4,7 @@ import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
 import { refreshTokens, sessions } from "@trafficflow/db";
 import { authEvents } from "@trafficflow/db/cloud";
 import { generateToken, hashToken, type Db } from "@trafficflow/services";
-import { makeDeps, seedSession, req, setCookieMap, cookieMaxAge, FIXED_NOW } from "./helpers.js";
+import { browserRefreshJar, makeDeps, seedSession, req, setCookieMap, cookieMaxAge, FIXED_NOW } from "./helpers.js";
 
 /**
  * A CAPTURED RENEWAL REQUEST DOES NOT TAKE OVER THE SESSION. A browser's renewal carries its attempt
@@ -32,7 +32,7 @@ async function jarFor(db: Db, now: Date): Promise<{ refresh: string; accountId: 
 }
 const refresh = (deps: ApiDeps, token: string, name?: string): Promise<Response> =>
   H(req("POST", "/auth/refresh", {
-    cookie: `tf_refresh=${token}`, ...(name === undefined ? {} : { body: JSON.stringify({ attemptId: name }) }),
+    cookie: browserRefreshJar(token), ...(name === undefined ? {} : { body: JSON.stringify({ attemptId: name }) }),
   }), deps);
 async function codeOf(res: Response): Promise<string> {
   try { return ((await res.clone().json()) as { error?: { code?: string } }).error?.code ?? "-"; } catch { return "-"; }

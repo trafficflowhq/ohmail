@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * The account strip shows when older copies of a sign-in ended. It keeps the organizing deadline
  * visible if the account page fails to open. For older sign-in copies, it offers the sentence
@@ -58,7 +59,7 @@ beforeEach(async () => {
   acks = [];
   manageCalls = 0;
   lifecycle = null;
-  document.cookie = "tf_owner=acct_A; Path=/";
+  document.cookie = "__Host-tf_owner=acct_A; Path=/; Secure";
   vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
     const u = String(url);
     if (u.includes("/account/access") && lifecycle !== null) {
@@ -86,7 +87,7 @@ afterEach(async () => {
   await unmountAll();
   bindApiOwner(null);
   vi.unstubAllGlobals();
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
 });
 
 describe("the sign-ins ohmail signed out, in the new shell's notice slot", () => {

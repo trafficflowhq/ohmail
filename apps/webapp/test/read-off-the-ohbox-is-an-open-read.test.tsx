@@ -579,7 +579,9 @@ describe("a hit opened from Search reads in a folder's column and in the sheet",
   async function search(found: unknown): Promise<HTMLInputElement> {
     const inner = globalThis.fetch;
     globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-      if (!/\/search\?/.test(String(input))) return (inner as (i: unknown, n?: unknown) => Promise<Response>)(input, init);
+      if (!String(input).endsWith("/search") || init?.method !== "POST") return (inner as (i: unknown, n?: unknown) => Promise<Response>)(input, init);
+      const params = new URLSearchParams(JSON.parse(String(init.body)).query);
+      if (params.get("q") !== "harbour") throw new Error("Expected the search terms in the request body");
       return liveAccountResponse(Response.json({ items: [found], total: 1, totalExact: true, ms: 4 }));
     }) as typeof globalThis.fetch;
     await goTo("search");

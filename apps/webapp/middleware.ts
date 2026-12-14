@@ -2,10 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import { resolveApiOrigin, resolveInternalApiOrigin } from "./app/api-origin";
 import { canonicalRedirect } from "./app/canonical-host";
 import { isDemoRequested } from "./app/demo-mode";
-import { API_BASE, HANDLER_PATHS, REFRESH_SCOPED_PATHS, routedPath, zoneCaseVariantOf, zonePathOf } from "./routes.mjs";
+import { forwardApi, isApiPath, WEB_CLIENT_IP } from "./app/api-forward";
+import { HANDLER_PATHS, REFRESH_SCOPED_PATHS, routedPath, zoneCaseVariantOf, zonePathOf } from "./routes.mjs";
 import { armedZone, resolveLandingZone, zoneRequestHeaders, zoneTarget } from "./landing-zone.mjs";
 import { newNonce, nonceCsp } from "./app/security-headers";
-import { cookieFromStore } from "@ohmail/app-logic/storage/cookie-jar";
+import { cookieFromJar, cookieFromStore } from "@ohmail/app-logic/storage/cookie-jar";
 import { OWNER_COOKIE, OWNER_SIGNED_OUT, pendingSignOutCookie } from "@ohmail/app-logic/storage/owner-cookie";
 import {
   APP_ROUTE, DOOR_ROUTE, RESUME_COOKIE, RESUME_ROUTE, SESSION_COOKIE, SIGNED_OUT_COOKIE, firstPageUnasked,
@@ -198,63 +199,6 @@ function clientKey(request: NextRequest): string {
   return request.headers.get("x-real-ip") ?? "unknown";
 }
 
-const WEB_CLIENT_IP = "x-ohmail-client-ip";
-let warnedUnsignedApi = false;
-const HOP_BY_HOP_HEADERS = [
-  "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection",
-  "te", "trailer", "transfer-encoding", "upgrade",
-];
-
-function isApiPath(pathname: string): boolean {
-  const lower = pathname.toLowerCase();
-  return lower === API_BASE || lower.startsWith(`${API_BASE}/`);
-}
-
-/** Send the proof and the external destination in the same middleware rewrite. */
-async function forwardApi(request: NextRequest, routed: string): Promise<NextResponse> {
-  if (SELF_HOST_BUILD || !VERCEL_BUILD) return nextWithScrubbedHeaders(request);
-
-  const secret = process.env.TF_WEB_CLIENT_IP_SECRET?.trim();
-  // Vercel sets x-real-ip at its edge to the connecting address; its own ipAddress() helper reads the same header.
-  const address = request.headers.get("x-real-ip");
-  const firstAddress = address?.split(",", 1)[0]?.trim();
-  const ip = firstAddress && /^[0-9a-fA-F:.]{1,45}$/.test(firstAddress) ? firstAddress : undefined;
-  if (!secret || !ip) {
-    if (!warnedUnsignedApi) {
-      warnedUnsignedApi = true;
-      const missing = [!secret && "secret", !ip && "address header"].filter(Boolean).join(", ");
-      console.warn(`Web client address proof missing input: ${missing}`);
-    }
-    return nextWithScrubbedHeaders(request);
-  }
-  if (!API_ORIGIN) return nextWithScrubbedHeaders(request);
-
-  const bytes = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", bytes.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const payload = `${ip};${Math.floor(Date.now() / 1000)}`;
-  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, bytes.encode(payload)));
-  const hex = Array.from(mac, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  const headers = new Headers(request.headers);
-  // Let the rewrite set the upstream Host and manage the new connection.
-  const connectionOptions = (headers.get("connection") ?? "").toLowerCase().split(",").map((name) => name.trim());
-  for (const name of request.headers.keys()) {
-    if (name !== "content-length" && connectionOptions.includes(name)) headers.delete(name);
-  }
-  for (const name of HOP_BY_HOP_HEADERS) headers.delete(name);
-  headers.delete("host");
-  headers.set(WEB_CLIENT_IP, `${payload};${hex}`);
-
-  const { pathname, search } = request.nextUrl;
-  const destination = new URL(API_ORIGIN);
-  // Keep the original escapes in an API path. When only the decoded path matched, encode
-  // its segments again before assigning it. Assigning pathname keeps the origin fixed.
-  destination.pathname = isApiPath(pathname)
-    ? pathname.slice(API_BASE.length)
-    : routed.slice(API_BASE.length).split("/").map(encodeURIComponent).join("/");
-  destination.search = search;
-  return NextResponse.rewrite(destination, { request: { headers } });
-}
-
 /**
  * NO PAGE TAKES A REQUEST BODY. Next decodes a POST to any App Router page as a Server Action
  * BEFORE it looks the action up, and that decoder is where the React Server Components
@@ -278,6 +222,20 @@ const methodNotAllowed = (): NextResponse =>
   });
 
 export async function middleware(request: NextRequest): Promise<NextResponse> {
+  const response = await routeRequest(request);
+  const { pathname, searchParams } = request.nextUrl;
+  // A provider return can take a redirect before a document renders, even on a first visit.
+  if (
+    (pathname === "/" || pathname === APP_ROUTE || pathname === RESUME_ROUTE) &&
+    searchParams.has("oauth")
+  ) {
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Referrer-Policy", "no-referrer");
+  }
+  return response;
+}
+
+async function routeRequest(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
 
   // 0. A body never reaches a page, on any host — see `refusesPageBody`.
@@ -298,14 +256,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   if (pathname === APP_ROUTE || pathname === RESUME_ROUTE) {
     const home = request.nextUrl.clone();
     home.pathname = "/";
-    const response = NextResponse.redirect(home, 308);
-    // The resume splash comes back to `/` this way after a cross-site arrival, and a provider's sign-in leaves a
-    // single-use code in that query: a redirect that names it is never stored, and names it to nothing it loads.
-    if (home.searchParams.has("oauth")) {
-      response.headers.set("Cache-Control", "private, no-store");
-      response.headers.set("Referrer-Policy", "no-referrer");
-    }
-    return response;
+    return NextResponse.redirect(home, 308);
   }
 
   // The landing zone answers its paths only with a listed zone AND a bypass, the bypass read per
@@ -331,7 +282,10 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     }
     // Decided on the path the router serves, so `/%6cogin` or `/x/../approve` meets the same three headers.
     const routed = routedPath(pathname) ?? pathname;
-    if ((isApiPath(pathname) || isApiPath(routed)) && routed.toLowerCase() !== "/api/waitlist") return forwardApi(request, routed);
+    if ((isApiPath(pathname) || isApiPath(routed)) && routed.toLowerCase() !== "/api/waitlist") {
+      if (SELF_HOST_BUILD || !VERCEL_BUILD) return nextWithScrubbedHeaders(request);
+      return (await forwardApi(request, routed, API_ORIGIN)) ?? nextWithScrubbedHeaders(request);
+    }
     if (
       routed === "/login" || routed === "/join" || routed === "/verify-email" ||
       routed === "/forgot-password" || routed === "/reset-password" ||
@@ -380,7 +334,9 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     return response;
   }
 
-  const token = cookieFromStore(request.cookies, SESSION_COOKIE);
+  // Next folds duplicate names when building its store. Check the original header before using a credential.
+  const rawJar = request.headers.get("cookie");
+  const token = rawJar === null ? cookieFromStore(request.cookies, SESSION_COOKIE) : cookieFromJar(rawJar, SESSION_COOKIE);
   // The resume marker is only read for presence and is never sent as a credential.
   const marker = cookieFromStore(request.cookies, RESUME_COOKIE) !== null;
   const signedOutJustNow = /^[a-z]{1,16}$/.test(cookieFromStore(request.cookies, SIGNED_OUT_COOKIE) ?? "");
@@ -471,9 +427,6 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   // when no session cookie came with it — that is the whole `SameSite=Strict` cross-site
   // case — so a CDN must not be allowed to serve one browser's resume splash to another.
   if (token !== null || marker) response.headers.set("Cache-Control", "private, no-store");
-  // A provider's sign-in returns here with a single-use code in the query. The script takes it out of the address
-  // before its first request, but the document's own requests come first: they carry no referrer.
-  if (request.nextUrl.searchParams.has("oauth")) response.headers.set("Referrer-Policy", "no-referrer");
   return response;
 }
 

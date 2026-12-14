@@ -1,3 +1,5 @@
+import { setSessionCookie } from "./session-cookie";
+
 /** A minimal Web Locks manager: exclusive, FIFO, and an abort of the WAIT honoured. */
 export function installSessionLocks(): void {
   const queues = new Map<string, Array<() => void>>();
@@ -30,14 +32,14 @@ export function installSessionLocks(): void {
 
 export function markPendingSignOut(account: string) {
   const family = "fixture-family";
-  document.cookie = `tf_family=${family}; Path=/`;
-  document.cookie = "tf_owner=signed_out_pending; Path=/";
+  setSessionCookie("tf_family", family);
+  setSessionCookie("tf_owner", "signed_out_pending");
   localStorage.setItem("ohmail.session.pendingSignOut", JSON.stringify({
     press: "fixture-press", account, family,
   }));
 }
 
 export function clearSignOutJar() {
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
-  document.cookie = "tf_family=; Path=/; Max-Age=0";
+  setSessionCookie("tf_owner", null);
+  setSessionCookie("tf_family", null);
 }

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { createApp, authRoutes, type ApiDeps, csrfTokenFor } from "@trafficflow/api";
 import { totpNow, ServiceError, type Db } from "@trafficflow/services";
 import {
+  browserRefreshJar,
   makeDeps, seedSessionFor, seedDevice, req, setCookieMap, cookieMaxAge,
   type TestClock,
 } from "./helpers.js";
@@ -34,7 +35,7 @@ async function register(deps: ApiDeps, email: string): Promise<{ userId: string;
 /** Seed an authenticated session + enroll & activate TOTP; return the shared secret. */
 async function enrollTotp(deps: ApiDeps, db: Db, clock: TestClock, id: { userId: string; accountId: string }): Promise<string> {
   const { token } = await seedSessionFor(db, { ...id, now: clock.now(), lastTwofaAt: clock.now() });
-  const cookie = `tf_session=${token}; tf_csrf=${CSRF(token)}`;
+  const cookie = `__Host-tf_session=${token}; __Host-tf_csrf=${CSRF(token)}`;
   const headers = { "x-csrf-token": CSRF(token) };
   const enroll = await H(req("POST", "/auth/2fa/totp/enroll", { cookie, headers }), deps);
   expect(enroll.status).toBe(200);
@@ -89,7 +90,7 @@ describe("auth — registration & enrollment", () => {
     const { db, deps, clock } = await makeDeps();
     const id = await register(deps, "gil@x.example");
     const { token } = await seedSessionFor(db, { ...id, now: clock.now(), lastTwofaAt: clock.now() });
-    const cookie = `tf_session=${token}; tf_csrf=${CSRF(token)}`;
+    const cookie = `__Host-tf_session=${token}; __Host-tf_csrf=${CSRF(token)}`;
     const enroll = await H(req("POST", "/auth/2fa/totp/enroll", { cookie, headers: { "x-csrf-token": CSRF(token) } }), deps);
     const body = await enroll.json();
     expect(body.secret).toBeTruthy();
@@ -128,7 +129,7 @@ describe("auth — session, logout, refresh", () => {
     const verify = await loginWithTotp(deps, clock, "gil@x.example", secret);
     const access = setCookieMap(verify).tf_session!;
 
-    const ok = await H(req("GET", "/auth/session", { cookie: `tf_session=${access}` }), deps);
+    const ok = await H(req("GET", "/auth/session", { cookie: `__Host-tf_session=${access}` }), deps);
     expect(ok.status).toBe(200);
     expect((await ok.json()).user.email).toBe("gil@x.example");
 
@@ -145,7 +146,7 @@ describe("auth — session, logout, refresh", () => {
     const c = setCookieMap(verify);
 
     const out = await H(
-      req("POST", "/auth/logout", { cookie: `tf_session=${c.tf_session}; tf_csrf=${c.tf_csrf}`, headers: { "x-csrf-token": c.tf_csrf! } }),
+      req("POST", "/auth/logout", { cookie: `__Host-tf_session=${c.tf_session}; __Host-tf_csrf=${c.tf_csrf}`, headers: { "x-csrf-token": c.tf_csrf! } }),
       deps,
     );
     expect(out.status).toBe(204);
@@ -173,7 +174,7 @@ describe("auth — session, logout, refresh", () => {
     const verify = await loginWithTotp(deps, clock, "gil@x.example", secret);
     const r1 = setCookieMap(verify).tf_refresh!;
 
-    const rotated = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${r1}` }), deps);
+    const rotated = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(r1) }), deps);
     expect(rotated.status).toBe(204);
     const rotatedCookies = setCookieMap(rotated);
     expect(rotatedCookies.tf_session).toBeTruthy();
@@ -184,17 +185,17 @@ describe("auth — session, logout, refresh", () => {
     // (a wholly-dormant tail), which `rotateRefresh` now recovers instead of revoking.
     clock.advance(1_000);
     const carriedOn = await H(
-      req("POST", "/auth/refresh", { cookie: `tf_refresh=${rotatedCookies.tf_refresh}` }), deps);
+      req("POST", "/auth/refresh", { cookie: browserRefreshJar(rotatedCookies.tf_refresh!) }), deps);
     expect(carriedOn.status).toBe(204);
     const tip = setCookieMap(carriedOn).tf_refresh!;
 
     // A token replayed AFTER the rotation grace window, with its chain in live use, is a token
     // that was KEPT. Step clear of the window, then present it → the whole family burns.
     clock.advance(deps.authConfig.refreshReuseGraceMs + 1_000);
-    const reuse = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${r1}` }), deps);
+    const reuse = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(r1) }), deps);
     expect(reuse.status).toBe(401);
     // The live tip (same family) is now dead too.
-    const dead = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${tip}` }), deps);
+    const dead = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(tip) }), deps);
     expect(dead.status).toBe(401);
   });
 
@@ -204,16 +205,16 @@ describe("auth — session, logout, refresh", () => {
     const secret = await enrollTotp(deps, db, clock, id);
     clock.advance(30_000);
     const first = setCookieMap(await loginWithTotp(deps, clock, "gil@x.example", secret));
-    const read = (access: string): Promise<Response> => H(req("GET", "/auth/session", { cookie: `tf_session=${access}` }), deps);
+    const read = (access: string): Promise<Response> => H(req("GET", "/auth/session", { cookie: `__Host-tf_session=${access}` }), deps);
     const before = await (await read(first.tf_session!)).json();
     expect(Object.keys(before).sort()).toEqual(["familyId", "scope", "user"]);
     expect(before.familyId).toEqual(first.tf_family);
 
-    const r2 = setCookieMap(await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${first.tf_refresh}` }), deps)).tf_refresh!;
+    const r2 = setCookieMap(await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(first.tf_refresh!) }), deps)).tf_refresh!;
     clock.advance(1_000);
-    await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${r2}` }), deps);
+    await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(r2) }), deps);
     clock.advance(deps.authConfig.refreshReuseGraceMs + 1_000);
-    expect((await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${first.tf_refresh}` }), deps)).status).toBe(401);
+    expect((await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(first.tf_refresh!) }), deps)).status).toBe(401);
 
     clock.advance(30_000);
     const access = setCookieMap(await loginWithTotp(deps, clock, "gil@x.example", secret)).tf_session!;
@@ -222,7 +223,7 @@ describe("auth — session, logout, refresh", () => {
     expect(Object.keys(told.reuseSweeps![0]!).sort(), "no evidence on the wire").toEqual(["at", "client", "id"]);
     expect(told.reuseSweeps![0]!.client).toBe("web");
 
-    const ack = (body: unknown, cookie = `tf_session=${access}; tf_csrf=${CSRF(access)}`): Promise<Response> =>
+    const ack = (body: unknown, cookie = `__Host-tf_session=${access}; __Host-tf_csrf=${CSRF(access)}`): Promise<Response> =>
       H(req("POST", "/auth/reuse-sweeps/ack", { cookie, headers: { "x-csrf-token": CSRF(access) }, body: JSON.stringify(body) }), deps);
     for (const bad of [{}, { ids: [] }, { ids: ["not-a-uuid"] }, { ids: "x" }]) {
       const res = await ack(bad);
@@ -246,11 +247,11 @@ describe("auth — session, logout, refresh", () => {
     const verify = await loginWithTotp(deps, clock, "gil@x.example", secret);
     const r1 = setCookieMap(verify).tf_refresh!;
 
-    const lost = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${r1}` }), deps);
+    const lost = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(r1) }), deps);
     expect(lost.status).toBe(204);   // committed server-side; the response "never arrived"
 
     clock.advance(30 * 60_000);      // far outside the grace window
-    const back = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${r1}` }), deps);
+    const back = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(r1) }), deps);
     expect(back.status).toBe(204);
     const cookies = setCookieMap(back);
     expect(cookies.tf_session).toBeTruthy();
@@ -259,7 +260,7 @@ describe("auth — session, logout, refresh", () => {
 
     // The recovered credential is a working one.
     clock.advance(61_000);
-    const onward = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${cookies.tf_refresh}` }), deps);
+    const onward = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(cookies.tf_refresh!) }), deps);
     expect(onward.status).toBe(204);
   });
 
@@ -274,14 +275,14 @@ describe("auth — session, logout, refresh", () => {
     const verify = await loginWithTotp(deps, clock, "gil@x.example", secret);
     const r1 = setCookieMap(verify).tf_refresh!;
 
-    const winner = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${r1}` }), deps);
+    const winner = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(r1) }), deps);
     expect(winner.status).toBe(204);
     const r2 = setCookieMap(winner).tf_refresh!;
 
     // The grace-loser still held r1 (the shared jar had not taken the winner's cookie yet). No
     // clock advance: it is well inside the window. It re-rotates instead of revoking, and hands
     // back a full set of session cookies so the browser recovers rather than being signed out.
-    const loser = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${r1}` }), deps);
+    const loser = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(r1) }), deps);
     expect(loser.status).toBe(204);
     const loserCookies = setCookieMap(loser);
     expect(loserCookies.tf_session).toBeTruthy();
@@ -290,9 +291,9 @@ describe("auth — session, logout, refresh", () => {
     expect(loserCookies.tf_refresh).not.toBe(r2);
 
     // The family is ALIVE: both the winner's token and the grace-loser's still rotate.
-    const w2 = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${r2}` }), deps);
+    const w2 = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(r2) }), deps);
     expect(w2.status).toBe(204);
-    const l2 = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${loserCookies.tf_refresh}` }), deps);
+    const l2 = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(loserCookies.tf_refresh!) }), deps);
     expect(l2.status).toBe(204);
   });
 
@@ -318,7 +319,7 @@ describe("auth — session, logout, refresh", () => {
     const r1 = setCookieMap(verify).tf_refresh!;
     const spy = vi.spyOn(deps.services!.auth!, "refresh").mockRejectedValue(err);
     try {
-      return await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${r1}` }), deps);
+      return await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(r1) }), deps);
     } finally {
       spy.mockRestore();
     }
@@ -439,7 +440,7 @@ describe("auth — session lifetimes on the wire", () => {
     // days again rather than the remainder. If this ever returns 30 * DAY_S, the cookie is
     // counting down from the original sign-in and "rolling" is a claim the product cannot make.
     clock.advance(60 * DAY_S * 1000);
-    const rotated = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${r1}` }), deps);
+    const rotated = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(r1) }), deps);
     expect(rotated.status).toBe(204);
     expect(cookieMaxAge(rotated, "tf_refresh")).toBe(90 * DAY_S);
     expect(cookieMaxAge(rotated, "tf_resume")).toBe(90 * DAY_S);
@@ -475,7 +476,7 @@ describe("auth — devices & audit", () => {
     const verify = await loginWithTotp(deps, clock, "gil@x.example", secret);
     const c = setCookieMap(verify);
 
-    const list = await H(req("GET", "/devices", { cookie: `tf_session=${c.tf_session}` }), deps);
+    const list = await H(req("GET", "/devices", { cookie: `__Host-tf_session=${c.tf_session}` }), deps);
     expect(list.status).toBe(200);
     const { items } = await list.json();
     expect(items.some((d: { current: boolean }) => d.current)).toBe(true);
@@ -487,7 +488,7 @@ describe("auth — devices & audit", () => {
     // WITHOUT fresh step-up (a stale caller session) → 403.
     const stale = await seedSessionFor(db, { ...id, now: clock.now(), lastTwofaAt: null });
     const denied = await H(
-      req("DELETE", `/devices/${otherDevice}`, { cookie: `tf_session=${stale.token}; tf_csrf=${CSRF(stale.token)}`, headers: { "x-csrf-token": CSRF(stale.token) } }),
+      req("DELETE", `/devices/${otherDevice}`, { cookie: `__Host-tf_session=${stale.token}; __Host-tf_csrf=${CSRF(stale.token)}`, headers: { "x-csrf-token": CSRF(stale.token) } }),
       deps,
     );
     expect(denied.status).toBe(403);
@@ -495,7 +496,7 @@ describe("auth — devices & audit", () => {
 
     // WITH fresh step-up (the freshly-verified session) → 204.
     const ok = await H(
-      req("DELETE", `/devices/${otherDevice}`, { cookie: `tf_session=${c.tf_session}; tf_csrf=${c.tf_csrf}`, headers: { "x-csrf-token": c.tf_csrf! } }),
+      req("DELETE", `/devices/${otherDevice}`, { cookie: `__Host-tf_session=${c.tf_session}; __Host-tf_csrf=${c.tf_csrf}`, headers: { "x-csrf-token": c.tf_csrf! } }),
       deps,
     );
     expect(ok.status).toBe(204);
@@ -509,7 +510,7 @@ describe("auth — devices & audit", () => {
     const verify = await loginWithTotp(deps, clock, "gil@x.example", secret);
     const access = setCookieMap(verify).tf_session!;
 
-    const audit = await H(req("GET", "/auth/audit?limit=10", { cookie: `tf_session=${access}` }), deps);
+    const audit = await H(req("GET", "/auth/audit?limit=10", { cookie: `__Host-tf_session=${access}` }), deps);
     expect(audit.status).toBe(200);
     const page = await audit.json();
     expect(Array.isArray(page.items)).toBe(true);

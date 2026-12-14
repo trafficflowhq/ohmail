@@ -66,7 +66,7 @@ const at = (path: string): string => `http://127.0.0.1:${port}${path}`;
 
 interface Jar { cookie: string; csrf: string; familyId?: string }
 
-/** Parse a response's Set-Cookie lines into a request jar (tf_* values only). */
+/** Parse a response's Set-Cookie lines into a request jar. */
 function jarOf(res: Response): Jar {
   const values: Record<string, string> = {};
   for (const line of res.headers.getSetCookie()) {
@@ -76,8 +76,8 @@ function jarOf(res: Response): Jar {
   }
   return {
     cookie: Object.entries(values).map(([k, v]) => `${k}=${v}`).join("; "),
-    csrf: values["tf_csrf"] ?? "",
-    familyId: values["tf_family"],
+    csrf: values["__Host-tf_csrf"] ?? "",
+    familyId: values["__Host-tf_family"],
   };
 }
 
@@ -252,17 +252,18 @@ describe.skipIf(!PG_UP)("the self-host server: boot → setup token → sign-in 
     // The lines the FIRST full sign-in's totp verify answered with, captured in signUpAndIn —
     // the authoritative Set-Cookie surface of this composition, over the real socket.
     const lines = firstVerifySetCookies;
-    expect(lines.length).toBeGreaterThanOrEqual(4);
+    expect(lines.length).toBeGreaterThanOrEqual(6);
     const byName = new Map(lines.map((line) => [line.split("=")[0]!, line]));
-    for (const name of ["tf_session", "tf_refresh", "tf_csrf", "tf_resume"]) {
+    for (const name of ["__Host-tf_session", "tf_refresh", "__Host-tf_csrf", "__Host-tf_resume", "__Host-tf_family", "__Host-tf_owner"]) {
       expect(byName.has(name), `${name} must be minted`).toBe(true);
     }
     for (const [name, line] of byName) {
       expect(line, `${name} must be Secure`).toContain("Secure");
       expect(line, `${name} must be host-only — Domain= is the widening the merge forbade`).not.toContain("Domain=");
-      if (name === "tf_resume") expect(line).toContain("SameSite=Lax");
+      if (name !== "tf_refresh") expect(line).toMatch(/; Path=\/(?:;|$)/);
+      if (name === "__Host-tf_resume") expect(line).toContain("SameSite=Lax");
       else expect(line).toContain("SameSite=Strict");
-      if (name === "tf_session" || name === "tf_refresh" || name === "tf_resume") {
+      if (name === "__Host-tf_session" || name === "tf_refresh" || name === "__Host-tf_resume") {
         expect(line, `${name} must be HttpOnly`).toContain("HttpOnly");
       }
     }
@@ -359,11 +360,11 @@ describe.skipIf(!PG_UP)("the self-host server: boot → setup token → sign-in 
   it("signed in again on the first browser after its access cookie lapsed: its marker retires that family", async () => {
     // Before the sign-out below. The browser sends its resume marker alone, with the
     // authenticator's next code; the first jar's family then answers as revoked.
-    const marker = /(?:^|; )tf_resume=([^;]+)/.exec(firstJar.cookie)![1]!;
+    const marker = /(?:^|; )__Host-tf_resume=([^;]+)/.exec(firstJar.cookie)![1]!;
     const login = await post("/auth/login", { email: "owner@family.example", password: PW });
     const { loginToken } = await login.json() as { loginToken: string };
     const again = await post("/auth/2fa/totp/verify", { loginToken, code: totpNow(ownerSecret, new Date(Date.now() + 30_000)) },
-      undefined, { cookie: `tf_resume=${marker}` });
+      undefined, { cookie: `__Host-tf_resume=${marker}` });
     expect(again.status).toBe(200);
     const late = await post("/auth/refresh", {}, firstJar);
     expect(late.status, "the first browser's earlier family still renews").toBe(401);
@@ -377,11 +378,15 @@ describe.skipIf(!PG_UP)("the self-host server: boot → setup token → sign-in 
     // Clear-Site-Data, cookie clears included, for a walk of its whole disk cache.
     const cleared = (res: Response): string[] =>
       res.headers.getSetCookie().filter((c) => /Max-Age=0/.test(c)).map((c) => c.split("=")[0]!).sort();
+    const allClears = [
+      "__Host-tf_csrf", "__Host-tf_family", "__Host-tf_owner", "__Host-tf_resume", "__Host-tf_session",
+      "tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session",
+    ];
     expect(firstJar.familyId).toBeTruthy();
     const family = { "x-ohmail-expected-family": firstJar.familyId! };
     const pending = {
       ...firstJar,
-      cookie: firstJar.cookie.replace(/(?:^|; )tf_owner=[^;]*/, "") + "; tf_owner=signed_out_pending",
+      cookie: firstJar.cookie.replace(/(?:^|; )__Host-tf_owner=[^;]*/, "") + "; __Host-tf_owner=signed_out_pending",
     };
     const revoked = await post("/auth/refresh/logout", {}, pending, family);
     expect(revoked.status).toBe(204);
@@ -389,12 +394,12 @@ describe.skipIf(!PG_UP)("the self-host server: boot → setup token → sign-in 
     expect(revoked.headers.get("clear-site-data")).toBeNull();
     const signedOut = await post("/auth/refresh/logout", {}, pending, { ...family, "x-ohmail-clear-logout": "1" });
     expect(signedOut.status).toBe(204);
-    expect(cleared(signedOut)).toEqual(["tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session"]);
+    expect(cleared(signedOut)).toEqual(allClears);
     expect(signedOut.headers.get("clear-site-data"), "the sign-out is held for a cache walk").toBeNull();
     const refused = await post("/auth/refresh", {}, firstJar);
     expect(refused.status).toBe(401);
     expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("refresh_revoked");
-    expect(cleared(refused)).toEqual(["tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session"]);
+    expect(cleared(refused)).toEqual(allClears);
     expect(refused.headers.get("clear-site-data"), "the refusal is held for a cache walk").toBeNull();
 
     const purge = await fetch(at("/auth/refresh"), { method: "POST", headers: { "x-ohmail-clear": "cache" } });

@@ -41,10 +41,12 @@ const emptyPage = (since: string): SyncResponse => ({
 /** Called when the account is asked for a search page, before it answers: the request is in flight. */
 let onPageAsked: (() => void) | null = null;
 
-const hostedFetch = (async (input: string | URL | Request): Promise<Response> => {
+const hostedFetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
   const send = (v: unknown): Response => new Response(JSON.stringify(v), { status: 200, headers: { "content-type": "application/json" } });
   if (url.pathname === "/search") {
+    if (url.search || init?.method !== "POST") throw new Error("Expected a search in the request body");
+    url.search = JSON.parse(String(init.body)).query;
     if (url.searchParams.get("parts") === "page") onPageAsked?.();
     await new Promise((r) => setTimeout(r, ACCOUNT_MS));
     return url.searchParams.get("parts") === "estimate"

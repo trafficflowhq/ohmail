@@ -155,7 +155,8 @@ describe("a host that says none for its consent wire, on a page whose own client
     expect(askedFor("/consent").length, "the walk cannot show a refusal: the row was never read").toBeGreaterThan(0);
 
     const frame = await openTheLetter();
-    expect(frame, "the walk cannot show a refusal: no picture was fetched through the proxy").toContain("/api/img?");
+    expect(frame, "the walk cannot show a refusal: no picture was prepared for the proxy").toContain(`/api/img#mid=${LETTER}&amp;u=${encodeURIComponent(PICTURE)}`);
+    expect(frame).not.toContain("/api/img?");
 
     await goHash("#/settings/general");
     expect(named("switch", messages.settings.images.title)).toHaveLength(1);
@@ -173,7 +174,7 @@ describe("a host that says none for its consent wire, on a page whose own client
     expect(askedFor("/consent"), "the row was read from the page's own session").toEqual([]);
 
     const frame = await openTheLetter();
-    expect(frame, "a picture was fetched by a row the host never offered").not.toContain("/api/img?");
+    expect(frame, "a picture was fetched by a row the host never offered").not.toContain("/api/img");
     expect(frame, "the reader's browser was pointed at the sender").not.toContain(`src="${PICTURE}"`);
     expect(askedFor("/img")).toEqual([]);
     expect(named("button", messages.mailBody.show), "the letter does not offer its press").toHaveLength(1);

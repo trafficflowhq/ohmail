@@ -152,6 +152,34 @@ describe.skipIf(!PG_UP)("auth races on real Postgres", () => {
     expect(statuses.filter((s) => s === 429).length).toBe(N - verifies);
   }, 60_000);
 
+  it("reserves at most thirty verifications across accounts on one network", async () => {
+    const base = makeTestAuthDeps();
+    let verifies = 0;
+    const svc = new AuthService({ ...base, passwordHasher: {
+      hash: (p) => base.passwordHasher.hash(p),
+      async verify() { verifies++; return false; },
+    } });
+    const network = ["2001", "db8", 0, Math.floor(Math.random() * 65535).toString(16), "", ""].join(":");
+    const email = (index: number) => index + "-" + domain;
+    const domain = `race-${randomUUID()}@${"example.invalid"}`;
+    const password = randomUUID();
+    await svc.register(ctx(), { email: email(0), password, displayName: "Gil", inviteCode: "INVITE-OK" });
+    const attempt = (i: number) => svc.login(ctx({ ip: network + i }), { email: email(i), password })
+      .then(() => 200, (err: ServiceError) => err.httpStatus);
+    const statuses = await Promise.all(Array.from({ length: 60 }, (_, i) => attempt(i)));
+    expect(verifies).toBe(30);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(30);
+    expect(statuses.filter((s) => s === 401)).toHaveLength(30);
+    const k = throttleKeysFor(base.keyProvider);
+    const client = k.client(network + "/64");
+    const count = async (key: string) => (await db.select({ failures: authThrottle.failures }).from(authThrottle)
+      .where(eq(authThrottle.key, key)))[0]?.failures;
+    expect(await count(`pwc:${client}`)).toBe(30);
+    expect(await attempt(61)).toBe(429);
+    expect(await count(`pw:${k.address(email(61))}:${client}`)).toBeUndefined();
+    expect(await count(`pwa:${k.address(email(61))}`)).toBeUndefined();
+  }, 60_000);
+
   /**
    * EXACTLY ONE SHEET SURVIVES TWO OVERLAPPING REGENERATIONS.
    *

@@ -8,12 +8,13 @@
  * both import it, and `api-client.ts` re-exports it so its public surface is unchanged.
  */
 
+import { browserCookiePrefix } from "@ohmail/app-logic/storage/owner-cookie";
 import { cookieFromJar } from "@ohmail/app-logic/storage/cookie-jar";
 
 export const CSRF_COOKIE = "tf_csrf";
 
 function csrfCookie(): string | null {
-  return typeof document === "undefined" ? null : cookieFromJar(document.cookie, CSRF_COOKIE);
+  return typeof document === "undefined" ? null : cookieFromJar(document.cookie, CSRF_COOKIE, browserCookiePrefix());
 }
 
 /** A browser session can leave this hint even before an account marker exists. */

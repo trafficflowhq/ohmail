@@ -267,7 +267,7 @@ describe("the gate tells a lapsed session from a stranger", () => {
     const hadDoc = Object.prototype.hasOwnProperty.call(g, "document");
     const priorDoc = hadDoc ? g.document : undefined;
     const priorFetch = g.fetch;
-    g.document = { cookie: "tf_csrf=abc" };
+    g.document = { cookie: "__Host-tf_csrf=abc" };
     vi.useFakeTimers();
     try {
       vi.resetModules();
@@ -448,14 +448,14 @@ describe("the refresh client", () => {
    * the ceremony was carried in went with it.
    */
   it("the resume refresh DOUBLE-SUBMITS `tf_csrf` — `public` is not CSRF-exempt", async () => {
-    const sent = await captureRefreshHeaders("tf_owner=abc; tf_csrf=THE-TOKEN; tf_other=z");
+    const sent = await captureRefreshHeaders("__Host-tf_owner=abc; __Host-tf_csrf=THE-TOKEN; tf_other=z");
     expect(sent?.["X-CSRF-Token"]).toBe("THE-TOKEN");
   });
 
   it("…and sends no such header when there is no cookie to echo", async () => {
     // The genuinely session-less case — an idle tab that lost both cookies. The guard does not
     // run, there is nothing to double-submit, and inventing a value would only ever be refused.
-    const sent = await captureRefreshHeaders("tf_owner=abc");
+    const sent = await captureRefreshHeaders("__Host-tf_owner=abc");
     expect(sent).not.toBeNull();
     expect(sent && "X-CSRF-Token" in sent).toBe(false);
   });
@@ -467,7 +467,7 @@ describe("the refresh client", () => {
    * finish the request and store the rotated cookies after the page is gone.
    */
   it("the refresh is sent keepalive, so the rotated cookies land after the page is gone", async () => {
-    const { init } = await captureRefresh("tf_owner=abc; tf_csrf=THE-TOKEN");
+    const { init } = await captureRefresh("__Host-tf_owner=abc; __Host-tf_csrf=THE-TOKEN");
     expect(init?.keepalive).toBe(true);
   });
 
@@ -550,7 +550,7 @@ describe("a refusal heard sends one cache purge, which nothing waits for", () =>
   function door(answer: Door): { presented: RequestInit[]; purges: Array<{ url: string; init: RequestInit }> } {
     const presented: RequestInit[] = [];
     const purges: Array<{ url: string; init: RequestInit }> = [];
-    vi.stubGlobal("document", { cookie: "tf_csrf=abc" });
+    vi.stubGlobal("document", { cookie: "__Host-tf_csrf=abc" });
     vi.stubGlobal("fetch", vi.fn((url: unknown, init: RequestInit = {}) => {
       if (new Headers(init.headers).has("x-ohmail-clear")) {
         purges.push({ url: String(url), init });
@@ -643,7 +643,7 @@ describe("a refusal heard sends one cache purge, which nothing waits for", () =>
       await expect(timedOut).resolves.toBe("unavailable");
       const superseded = resumeSession();
       await vi.advanceTimersByTimeAsync(0);
-      await withSessionCookieLock(async () => { (globalThis.document as { cookie: string }).cookie = "tf_csrf=minted"; });
+      await withSessionCookieLock(async () => { (globalThis.document as { cookie: string }).cookie = "__Host-tf_csrf=minted"; });
       await expect(superseded).resolves.toBe("refused");
       expect(wire.presented).toHaveLength(2);
       expect(wire.purges).toHaveLength(0);

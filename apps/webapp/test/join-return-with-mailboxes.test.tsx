@@ -187,7 +187,7 @@ describe("a signed-in account resuming setup", () => {
   }
 
   beforeEach(() => {
-    requestCookies = { tf_owner: "acct_A" };
+    requestCookies = { "__Host-tf_owner": "acct_A" };
     paidFromStart = true;
     mailboxItems = [];
   });

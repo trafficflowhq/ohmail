@@ -45,7 +45,7 @@ describe("the sync line and search agree about the first import", () => {
     stamped = false;
     const inner = globalThis.fetch;
     globalThis.fetch = vi.fn(async (input: unknown, init?: RequestInit) =>
-      (String(input).includes("/search?") ? liveAccountResponse(searchAnswer()) : inner(input as RequestInfo, init))) as unknown as typeof globalThis.fetch;
+      (String(input).endsWith("/search") && init?.method === "POST" ? liveAccountResponse(searchAnswer()) : inner(input as RequestInfo, init))) as unknown as typeof globalThis.fetch;
   });
   afterEach(teardownShellEnv);
 

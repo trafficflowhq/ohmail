@@ -41,14 +41,14 @@ describe("auth — OAuth2 authorization-code + PKCE (native)", () => {
     });
     // The GET opens the request and bounces to the confirmation page — it mints nothing
     // The code exists only once the POST behind the CSRF token says so.
-    const authorize = await H(req("GET", `/oauth/authorize?${q}`, { cookie: `tf_session=${token}` }), deps);
+    const authorize = await H(req("GET", `/oauth/authorize?${q}`, { cookie: `__Host-tf_session=${token}` }), deps);
     expect(authorize.status).toBe(302);
     const request = new URL(authorize.headers.get("location")!).searchParams.get("request")!;
     expect(request).toBeTruthy();
 
     const confirmed = await H(
       req("POST", "/oauth/authorize", {
-        cookie: `tf_session=${token}; tf_csrf=${CSRF(token)}`,
+        cookie: `__Host-tf_session=${token}; __Host-tf_csrf=${CSRF(token)}`,
         headers: { "x-csrf-token": CSRF(token) },
         body: JSON.stringify({ request }),
       }),
@@ -89,7 +89,7 @@ describe("auth — recovery codes (step-up gated)", () => {
 
     // Enroll TOTP so the account has a factor; seed a fresh step-up'd session.
     const { token } = await seedSessionFor(db, { ...id, now: clock.now(), lastTwofaAt: clock.now() });
-    const cookie = `tf_session=${token}; tf_csrf=${CSRF(token)}`;
+    const cookie = `__Host-tf_session=${token}; __Host-tf_csrf=${CSRF(token)}`;
     const headers = { "x-csrf-token": CSRF(token) };
     const enroll = await H(req("POST", "/auth/2fa/totp/enroll", { cookie, headers }), deps);
     const { secret } = await enroll.json();
@@ -122,7 +122,7 @@ describe("auth — WebAuthn option endpoints", () => {
     const { db, deps, clock } = await makeDeps();
     const id = await register(deps, "gil@x.example");
     const { token } = await seedSessionFor(db, { ...id, now: clock.now(), lastTwofaAt: clock.now() });
-    const cookie = `tf_session=${token}; tf_csrf=${CSRF(token)}`;
+    const cookie = `__Host-tf_session=${token}; __Host-tf_csrf=${CSRF(token)}`;
     const headers = { "x-csrf-token": CSRF(token) };
 
     const regOpts = await H(

@@ -6,7 +6,7 @@ import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
 import { accountSettings } from "@trafficflow/db";
 import { totpNow } from "@trafficflow/services";
 import { SoftwareAuthenticator } from "../../services/test/webauthn-authenticator.js";
-import { makeDeps, req, setCookieMap, cookieMaxAge, sweepPath } from "./helpers.js";
+import { browserRefreshJar, makeDeps, req, setCookieMap, cookieMaxAge, sweepPath } from "./helpers.js";
 
 /**
  * Stage-2 ONBOARDING OVER THE WIRE, with no seeded session.
@@ -51,7 +51,7 @@ async function register(deps: ApiDeps, email: string, locale?: string): Promise<
   const body = await res.clone().json();
   const c = setCookieMap(res);
   return {
-    token: body.enrollmentToken, cookie: `tf_session=${c.tf_session}; tf_csrf=${c.tf_csrf}`,
+    token: body.enrollmentToken, cookie: `__Host-tf_session=${c.tf_session}; __Host-tf_csrf=${c.tf_csrf}`,
     csrf: c.tf_csrf!, userId: body.user.userId, accountId: body.user.accountId, res,
   };
 }
@@ -163,16 +163,16 @@ describe("HTTP-only onboarding: register → enrollment session → passkey → 
     expect(full.tf_refresh).toBeTruthy();        // a full session CAN be refreshed
 
     // The enrollment credential is dead the moment it bought a full one.
-    const replay = await H(req("GET", "/auth/session", { cookie: `tf_session=${e.token}` }), deps);
+    const replay = await H(req("GET", "/auth/session", { cookie: `__Host-tf_session=${e.token}` }), deps);
     expect(replay.status).toBe(401);
 
     // 4 ── the full session reaches the product surface the enrollment one could not.
-    const sync = await H(req("GET", "/sync", { cookie: `tf_session=${full.tf_session}` }), deps);
+    const sync = await H(req("GET", "/sync", { cookie: `__Host-tf_session=${full.tf_session}` }), deps);
     expect(sync.status).toBe(200);
-    const fullIntro = await H(req("GET", "/auth/session", { cookie: `tf_session=${full.tf_session}` }), deps);
+    const fullIntro = await H(req("GET", "/auth/session", { cookie: `__Host-tf_session=${full.tf_session}` }), deps);
     expect((await fullIntro.json()).scope).toBe("full");
 
-    const fullCookie = `tf_session=${full.tf_session}; tf_csrf=${full.tf_csrf}`;
+    const fullCookie = `__Host-tf_session=${full.tf_session}; __Host-tf_csrf=${full.tf_csrf}`;
     const fullHeaders = { "x-csrf-token": full.tf_csrf! };
 
     // 5 ── the SECOND factor, on the exchanged full session. No further exchange
@@ -229,7 +229,7 @@ describe("HTTP-only onboarding: register → enrollment session → passkey → 
     expect(session.tokens).toBeUndefined();
     const reCookies = setCookieMap(relogin);
     expect(reCookies.tf_session).toBeTruthy();
-    const afterLogin = await H(req("GET", "/sync", { cookie: `tf_session=${reCookies.tf_session}` }), deps);
+    const afterLogin = await H(req("GET", "/sync", { cookie: `__Host-tf_session=${reCookies.tf_session}` }), deps);
     expect(afterLogin.status).toBe(200);
   });
 
@@ -267,7 +267,7 @@ describe("HTTP-only onboarding: register → enrollment session → passkey → 
     // Recovery codes right after, on the exchanged session (step-up is fresh).
     const codes = await H(
       req("POST", "/auth/2fa/recovery-codes", {
-        cookie: `tf_session=${full.tf_session}; tf_csrf=${full.tf_csrf}`,
+        cookie: `__Host-tf_session=${full.tf_session}; __Host-tf_csrf=${full.tf_csrf}`,
         headers: { "x-csrf-token": full.tf_csrf! },
       }),
       deps,
@@ -277,7 +277,7 @@ describe("HTTP-only onboarding: register → enrollment session → passkey → 
     // Logout, then log in properly with the code (past the consumed timestep).
     const out = await H(
       req("POST", "/auth/logout", {
-        cookie: `tf_session=${full.tf_session}; tf_csrf=${full.tf_csrf}`,
+        cookie: `__Host-tf_session=${full.tf_session}; __Host-tf_csrf=${full.tf_csrf}`,
         headers: { "x-csrf-token": full.tf_csrf! },
       }),
       deps,
@@ -476,7 +476,7 @@ describe("an enrollment session is fenced to the enrollment surface", () => {
     const after = await H(req("GET", "/auth/session", { bearer: e.token }), deps);
     expect(after.status).toBe(401);
     // …and it cannot be revived, by either transport: no refresh token was ever minted.
-    expect((await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${e.token}` }), deps)).status).toBe(401);
+    expect((await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(e.token) }), deps)).status).toBe(401);
     expect((await H(req("POST", "/auth/refresh", { body: JSON.stringify({ refreshToken: e.token }) }), deps)).status).toBe(401);
     // Nor can it still enroll.
     const enroll = await H(req("POST", "/auth/2fa/totp/enroll", { bearer: e.token }), deps);
@@ -506,13 +506,13 @@ describe("re-entry: a registered-but-unenrolled user resumes through login", () 
 
     // The resumed session finishes onboarding.
     const { res: verify } = await enrollPasskey(deps, {
-      cookie: `tf_session=${c.tf_session}; tf_csrf=${c.tf_csrf}`, headers: { "x-csrf-token": c.tf_csrf! },
+      cookie: `__Host-tf_session=${c.tf_session}; __Host-tf_csrf=${c.tf_csrf}`, headers: { "x-csrf-token": c.tf_csrf! },
     });
     expect(verify.status).toBe(200);
     const enrolled = await verify.json();
     expect(enrolled.twofaEnrolled.webauthn).toBe(true);
     expect(enrolled.session.status).toBe("authenticated");
-    const sync = await H(req("GET", "/sync", { cookie: `tf_session=${setCookieMap(verify).tf_session}` }), deps);
+    const sync = await H(req("GET", "/sync", { cookie: `__Host-tf_session=${setCookieMap(verify).tf_session}` }), deps);
     expect(sync.status).toBe(200);
   });
 
@@ -588,7 +588,7 @@ describe("a password-only session can never be replayed as a full credential", (
       }), deps);
       const fresh = setCookieMap(login);
       expect(fresh.tf_family).toBeTruthy();
-      const current = { cookie: `tf_session=${fresh.tf_session}; tf_csrf=${fresh.tf_csrf}`, csrf: fresh.tf_csrf! };
+      const current = { cookie: `__Host-tf_session=${fresh.tf_session}; __Host-tf_csrf=${fresh.tf_csrf}`, csrf: fresh.tf_csrf! };
       const activate = (jar: typeof current, account: string, family: string) =>
         H(req("POST", path, {
           cookie: jar.cookie,
@@ -620,7 +620,7 @@ describe("a password-only session can never be replayed as a full credential", (
 
     // The legitimate user finishes onboarding on the SECOND session.
     const { res: verify } = await enrollPasskey(deps, {
-      cookie: `tf_session=${c.tf_session}; tf_csrf=${c.tf_csrf}`, headers: { "x-csrf-token": c.tf_csrf! },
+      cookie: `__Host-tf_session=${c.tf_session}; __Host-tf_csrf=${c.tf_csrf}`, headers: { "x-csrf-token": c.tf_csrf! },
     });
     expect(verify.status).toBe(200);
     expect((await verify.json()).session.status).toBe("authenticated");
@@ -650,7 +650,7 @@ describe("a password-only session can never be replayed as a full credential", (
     expect(verify.status).toBe(200);
     // …and a full two-factor login by A likewise.
     const relogin = await loginWithPasskey(deps, "a@x.example", (await enrollPasskey(deps, {
-      cookie: `tf_session=${setCookieMap(verify).tf_session}; tf_csrf=${setCookieMap(verify).tf_csrf}`,
+      cookie: `__Host-tf_session=${setCookieMap(verify).tf_session}; __Host-tf_csrf=${setCookieMap(verify).tf_csrf}`,
       headers: { "x-csrf-token": setCookieMap(verify).tf_csrf! },
     })).authenticator);
     expect(relogin.status).toBe(200);
@@ -668,7 +668,7 @@ describe("adding a factor is no easier than removing one", () => {
     const e = await register(deps, "stale-full@x.example");
     const { res: verify } = await enrollPasskey(deps, { cookie: e.cookie, headers: { "x-csrf-token": e.csrf } });
     const full = setCookieMap(verify);
-    const cookie = `tf_session=${full.tf_session}; tf_csrf=${full.tf_csrf}`;
+    const cookie = `__Host-tf_session=${full.tf_session}; __Host-tf_csrf=${full.tf_csrf}`;
     const headers = { "x-csrf-token": full.tf_csrf! };
 
     // Fresh: enrolling a second factor is allowed.
@@ -763,7 +763,7 @@ describe("the cookie-minting public routes reject cross-site requests", () => {
     const full = setCookieMap(verify);
     const res = await H(
       req("POST", "/mailboxes", {
-        cookie: `tf_session=${full.tf_session}; tf_csrf=${full.tf_csrf}`,
+        cookie: `__Host-tf_session=${full.tf_session}; __Host-tf_csrf=${full.tf_csrf}`,
         headers: { "x-csrf-token": full.tf_csrf!, origin: "https://evil.example" },
         body: JSON.stringify({ provider: "imap", address: "x@y.z" }),
       }),

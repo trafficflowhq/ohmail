@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * A RELOADED RESUME SPLASH PRESENTS THE REFRESH TOKEN ONCE (triage-026-ux-boot). The splash's renewal
  * is a keepalive request: a reload while it is out leaves it running, the browser releases the dead
@@ -91,7 +92,7 @@ function serve(): Promise<Response> {
       if (loseAnswers) return;
       // The browser stores the answer's cookies whether or not its page is still there.
       refreshToken = next;
-      document.cookie = `tf_csrf=c-${next}; Path=/`;
+      document.cookie = `__Host-tf_csrf=c-${next}; Path=/; Secure`;
       if (from === page) resolve(new Response(null, { status: 204 }));
     }, answerMs);
   });
@@ -147,8 +148,8 @@ beforeEach(async () => {
   queue = [];
   localStorage.clear();
   sessionStorage.clear();
-  document.cookie = "tf_owner=acct_A; Path=/";
-  document.cookie = "tf_csrf=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=acct_A; Path=/; Secure";
+  document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
   Object.defineProperty(globalThis.navigator, "locks", { configurable: true, value: locks });
   Object.defineProperty(window, "location", {
     configurable: true,
@@ -168,8 +169,8 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const r of roots.splice(0)) await act(async () => { r.unmount(); });
   Reflect.deleteProperty(globalThis.navigator as unknown as Record<string, unknown>, "locks");
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
-  document.cookie = "tf_csrf=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
+  document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -197,8 +198,8 @@ describe("the resume splash, reloaded while its renewal is out", () => {
     await loadSplash();
     await tick(200);
     // A sign-in elsewhere as somebody else: the jar names acct_B and carries its own session.
-    document.cookie = "tf_owner=acct_B; Path=/";
-    document.cookie = "tf_csrf=c-b1; Path=/";
+    document.cookie = "__Host-tf_owner=acct_B; Path=/; Secure";
+    document.cookie = "__Host-tf_csrf=c-b1; Path=/; Secure";
     await tick(400);
     expect(presented, "the splash presented another account's jar").toHaveLength(1);
     expect(reloads, "the splash did not hand the page to the jar's own session").toBe(1);
@@ -216,8 +217,8 @@ describe("the resume splash, reloaded while its renewal is out", () => {
     const answer = refresh.resumeSession({ landing: true, mayProceed: () => true });
     await tick(200);
     // A sign-in elsewhere as somebody else moves the jar off the noted mark; the server then faults.
-    document.cookie = "tf_owner=acct_B; Path=/";
-    document.cookie = "tf_csrf=c-b1; Path=/";
+    document.cookie = "__Host-tf_owner=acct_B; Path=/; Secure";
+    document.cookie = "__Host-tf_csrf=c-b1; Path=/; Secure";
     refreshToken = "rB";
     faultNext = true;
     await tick(400);

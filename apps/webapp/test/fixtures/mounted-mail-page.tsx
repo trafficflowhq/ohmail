@@ -1,6 +1,7 @@
 import { act, cleanup, render } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { vi } from "vitest";
+import { setSessionCookie } from "./session-cookie";
 import { TextProvider } from "@ohmail/app/text";
 import { resetResumeLaneForTests } from "@ohmail/app-logic/session/resume-lane";
 import { resetSessionTruthForTests } from "@ohmail/app-logic/session/session-truth";
@@ -51,7 +52,7 @@ export async function prepareMailPage(routes: Parameters<typeof serve>[0] = {}) 
   resetStorageOwnerForTest();
   localStorage.clear();
   sessionStorage.clear();
-  document.cookie = `tf_owner=${ACCOUNT}; Path=/`;
+  setSessionCookie("tf_owner", ACCOUNT);
   history.replaceState(null, "", "#/ohbox");
   await (await import("@ohmail/app/mail")).prepareWriting();
   vi.useFakeTimers();
@@ -112,7 +113,7 @@ export async function mountMailPage(demo = false, locale: "en" | "de" = "en") {
 export function closeMailPage(): void {
   cleanup();
   server.restore();
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
+  setSessionCookie("tf_owner", null);
   delete document.documentElement.dataset.face;
   vi.unstubAllGlobals();
   vi.useRealTimers();
