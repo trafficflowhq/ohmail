@@ -9,20 +9,20 @@ import { FrameContext } from "../../frame/commands.js";
 import { useText } from "../../text/index.js";
 import type { EditorHandle } from "../ports.js";
 import { useReplyViewport } from "../reply-landing.js";
-import { useDock, useThreadAtEnd } from "./use-dock.js";
+import { useDock, useThreadLanding } from "./use-dock.js";
 
 /**
  * THE DOCK'S OWN STATE: whether its column makes it compact (measured), expanded for a long letter, and, compact,
- * put aside as one line by a press in the conversation. The conversation stays at its end while the dock grows, and
- * on a phone the dock stands on the keyboard.
+ * put aside as one line by a press in the conversation. On a phone the dock stands on the keyboard.
  */
 export function useReplyDock(
   sheet: RefObject<HTMLElement | null>,
   handle: EditorHandle | null,
   docked: boolean,
-  bringToEnd: boolean,
+  bringToLatest: boolean,
 ) {
-  const plan = useContext(FrameContext)?.api.plan;
+  const frame = useContext(FrameContext)?.api;
+  const plan = frame?.plan;
   const [expanded, setExpanded] = useState(false);
   const [aside, setAside] = useState(false);
   const none = useRef<HTMLElement | null>(null);
@@ -32,7 +32,7 @@ export function useReplyDock(
   /* Under a finger the marks wait behind "Aa"; a short window puts them there once it is measured. */
   const [marksShown] = useState(() => !docked || plan?.pointer !== "coarse");
   const writingAboveKeyboard = useReplyViewport(sheet);
-  useThreadAtEnd(docked ? sheet : none, bringToEnd);
+  useThreadLanding(docked ? sheet : none, bringToLatest, frame?.host.session.scope ?? null);
   const refocus = useRef(false);
   useEffect(() => {
     if (aside || !refocus.current) return;
