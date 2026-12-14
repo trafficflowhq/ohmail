@@ -288,6 +288,7 @@ export function FrameParts({
         {plan.rail === "dock" ? <div className="fr-noticebar">{slotNotice}</div> : null}
         <Columns
           plan={plan}
+          windowFacts={host.device.window}
           rail={
             plan.rail === "dock"
               ? null

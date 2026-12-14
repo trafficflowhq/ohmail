@@ -10,7 +10,8 @@
 import { Fragment, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { animate, cycleTab, useOverlayFocus } from "@ohmail/ui/base";
 import { ColumnHandle, Sheet } from "@ohmail/ui/mail";
-import type { ColumnsProps } from "./contract.js";
+import type { Signal } from "../host/signals.js";
+import type { ColumnsProps, WindowFacts } from "./contract.js";
 import { useColumnWidths } from "./column-widths.js";
 
 const focusReading = (reading: HTMLElement): HTMLElement => reading;
@@ -26,7 +27,8 @@ export function Columns({
   above,
   labels,
   passive,
-}: ColumnsProps & { passive?: boolean }) {
+  windowFacts,
+}: ColumnsProps & { passive?: boolean; windowFacts?: Signal<WindowFacts> }) {
   const drawn = useRef<HTMLDivElement>(null);
   const listColumn = useRef<HTMLElement>(null);
   const widths = useColumnWidths(drawn);
@@ -51,11 +53,12 @@ export function Columns({
   useOverlayFocus(over, readingBox, focusReading);
   useLayoutEffect(() => {
     const node = readingBox.current;
-    if (over && plan.device === "phone" && node) {
+    // On first mount the document does not yet carry the frame's motion preference.
+    if (over && plan.device === "phone" && node && !windowFacts?.read().reducedMotion) {
       const flight = animate(node, "slide", { ease: "--e-move" });
       return () => flight?.cancel();
     }
-  }, [over, plan.device]);
+  }, [over, plan.device, windowFacts]);
   const columns = (
     <>
       <section ref={listColumn} className="fr-list" aria-label={labels.list} inert={over || undefined}>
