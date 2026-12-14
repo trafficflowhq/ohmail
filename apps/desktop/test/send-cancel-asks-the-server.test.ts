@@ -293,7 +293,11 @@ describe("a send whose answer was lost: Cancel asks the server", () => {
     await until(() => rows(B).some((r) => r.key === res.key), "B reads A's row");
     srv.net.offline = false;
     const said = await B.engine.withdrawQueued(res.key);
-    await until(() => A.engine.pendingMutations().length === 0, "A ends its copy on the server's word");
+    // The row leaves the queue before the disk mark completes and the answer becomes available.
+    await until(
+      () => A.engine.pendingMutations().length === 0 && A.engine.hasLateResults(),
+      "A ends its copy on the server's word",
+    );
     const late = await A.engine.flushPending();
     expect({ said, asked: srv.withdraws.length, code: late.find((r) => r.key === res.key)?.error?.code, deliveries: srv.deliveries.length })
       .toEqual({ said: "withdrawn", asked: 1, code: OUTBOX_WITHDRAWN_CODE, deliveries: 0 });
