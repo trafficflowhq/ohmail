@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
+import { brandDialect } from "../src/dialect/index.js";
 import { readJournalOf } from "../src/baseline.js";
 import { describe, expect, it } from "vitest";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -18,7 +19,7 @@ import { MIGRATOR_ROLE, ownServersAvailable, startLockGround, type LockGround } 
 async function previous(ground: LockGround, before: string) {
   const client = ground.connectAs("mail");
   try {
-    const db = drizzle(client);
+    const db = brandDialect(drizzle(client), "pg");
     const runner = db as unknown as {
       dialect: { migrate(entries: MigrationMeta[], session: unknown, config: MigrationConfig): Promise<void> };
       session: unknown;

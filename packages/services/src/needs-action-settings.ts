@@ -163,12 +163,12 @@ export async function needsActionSettings(
       throw new IdempotencyRaceLost(ctx.accountId, claim.key);
     }
     const said = change === null ? {} : await applyEdit(db, ctx, change, options.compact === true);
-    const [account] = await db.select({ aiEnabled: accounts.aiEnabled }).from(accounts).where(eq(accounts.id, ctx.accountId));
+    const [account] = await tx.select({ aiEnabled: accounts.aiEnabled }).from(accounts).where(eq(accounts.id, ctx.accountId));
     const settings = await readNeedsActionSettings(db, ctx.accountId);
     // Suggestions are optional on a press and its replay. Isolate a failed statement from its transaction.
     const recent = change === null && !options.replay
       ? await recentNeedsActionDomains(db, ctx.accountId)
-      : await db.transaction((sp) => recentNeedsActionDomains(bridgeTx(sp), ctx.accountId)).catch(() => []);
+      : await tx.transaction((sp) => recentNeedsActionDomains(bridgeTx(sp), ctx.accountId)).catch(() => []);
     await claimOrLose(tx, ctx, claim, { status: 200, json: said });
     return {
       on: settings.since !== null, screened: settings.screenedSince !== null, aiEnabled: account?.aiEnabled === true,
