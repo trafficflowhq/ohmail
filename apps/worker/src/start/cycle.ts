@@ -1344,7 +1344,9 @@ export function cycleSection(scope: WorkerScope): void {
         // A mailbox still streaming its first sync has better uses for the queue, and the mail
         // arriving during it is threaded at ingest anyway — so waiting costs nothing but the
         // slices themselves, which are one-shot.
-        scope.kickThreadBackfill();
+        // The startup pass can finish while every connection is still opening. Keep the queue
+        // free for the first sync instead of starting a thread slice ahead of it.
+        if (succeeded > 0) scope.kickThreadBackfill();
       }
     }
     scope.cycle = cycle;
