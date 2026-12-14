@@ -7,7 +7,7 @@ import "./row.css";
 import { SelectionCircle, SelectionMark, type CircleSelection } from "./SelectionCircle.js";
 import { OwnRoom, RowVerbs } from "./RowVerbs.js";
 import { RowFirst, type RowNameAction } from "./row-first.js";
-import { RowSecond } from "./row-second.js";
+import { rowSecond } from "./row-second.js";
 import { RowPlaceFace, type RowPlace } from "./row-place.js";
 import { useKeysFollowStop } from "./row-stop.js";
 import { rowSwipe, SwipeActions, type RowSwipe } from "./row-swipe.js";
@@ -275,9 +275,9 @@ export function Row(props: RowProps) {
       onKeyDown={key}
       onContextMenu={slotted ? undefined : menu}
     >
-      <RowFace {...props} />
+      {rowFace(props)}
       <RowFirst {...props} contact={contact} />
-      {hasSecond ? <RowSecond {...props} id={section ? secondId : undefined} /> : null}
+      {hasSecond ? rowSecond(props, section ? secondId : undefined) : null}
       {own ? <OwnRoom own={own} /> : null}
       {tick ? <RowTickMark tick={tick} /> : null}
       {said ? <span id={said} hidden aria-label={listing?.spoken} /> : null}
@@ -320,10 +320,23 @@ function slotMarks({ open, cursor, picked, located, swipe, mark, leaving }: RowP
 }
 
 /** The circle or circles, the sign of a section, and the check a pick turns it into. */
-function RowFace({ people, peopleMore, peopleLabel, sign, entry, unread, tick, stream, picked }: RowProps) {
+function rowFace({ people, peopleMore, peopleLabel, sign, entry, unread, tick, stream, picked }: RowProps) {
   const [lead, second] = people;
-  const face = (
-    <>
+  if (picked)
+    return (
+      <span className="oh-row-face">
+        <SelectionMark />
+      </span>
+    );
+  const pair = second || peopleMore ? "" : undefined;
+  const art = (
+    <span
+      className="oh-row-face-art"
+      data-pair={pair}
+      role={peopleLabel ? "img" : undefined}
+      aria-label={peopleLabel}
+      title={peopleLabel}
+    >
       {lead ? (
         <Avatar name={lead.name} address={lead.address} unread={unread && !tick && !stream} />
       ) : sign ? (
@@ -336,21 +349,9 @@ function RowFace({ people, peopleMore, peopleLabel, sign, entry, unread, tick, s
       ) : second ? (
         <Avatar name={second.name} address={second.address} size="xs" />
       ) : null}
-    </>
-  );
-  const pair = second || peopleMore ? "" : undefined;
-  const art = (
-    <span
-      className="oh-row-face-art"
-      data-pair={pair}
-      role={peopleLabel ? "img" : undefined}
-      aria-label={peopleLabel}
-      title={peopleLabel}
-    >
-      {face}
     </span>
   );
-  return <span className="oh-row-face">{picked ? <SelectionMark /> : art}</span>;
+  return <span className="oh-row-face">{art}</span>;
 }
 
 /**

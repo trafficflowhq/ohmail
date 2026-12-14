@@ -3,19 +3,10 @@ import { RowPlaceFace } from "./row-place.js";
 import { breakable } from "./row-tick.js";
 
 /** A row's subject and preview, or the room held for its place. */
-export function RowSecond({
-  subject,
-  preview,
-  previewWrap,
-  squares,
-  squaresBelow,
-  entry,
-  tick,
-  place,
-  senderLayout,
-  ask,
-  id,
-}: RowProps & { id?: string }) {
+export function rowSecond(
+  { subject, preview, previewWrap, squares, squaresBelow, entry, tick, place, senderLayout, ask }: RowProps,
+  id?: string,
+) {
   const besidePreview = squaresBelow && squares;
   const snippet = ask ? (
     <span className="oh-row-preview oh-row-ask">
@@ -41,16 +32,14 @@ export function RowSecond({
       data-ask={ask ? "" : undefined}
     >
       {subject === "" ? null : <span className="oh-row-subject">{subject}</span>}
+      {!besidePreview && (preview || ask) && subject !== "" ? " " : null}
       {besidePreview ? (
         <span className="oh-row-thread-preview">
           {squares}
           {snippet}
         </span>
       ) : (
-        <>
-          {(preview || ask) && subject !== "" ? " " : null}
-          {snippet}
-        </>
+        snippet
       )}
       {place && !senderLayout ? <RowPlaceFace place={place} room /> : null}
     </span>

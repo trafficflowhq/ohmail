@@ -195,7 +195,7 @@ export function RowFirst(
       ) : props.senderLayout || grouped ? null : (
         (addressControl ?? placeByName)
       )}
-      <FirstLineMarks {...props} />
+      {firstLineMarks(props)}
       {props.amount ? <RowAmount figure={props.amount} said={props.amountSaid} /> : expanded ? null : time}
       {props.senderLayout && props.place ? <RowPlaceFace place={props.place} room={!props.twin} /> : null}
     </>
@@ -228,7 +228,7 @@ export function RowFirst(
 
 const rowRoom = <span className="oh-row-room" />;
 
-function FirstLineMarks(props: RowProps) {
+function firstLineMarks(props: RowProps) {
   const mailbox =
     typeof props.mailbox === "string" ? { label: props.mailbox, title: props.mailbox } : props.mailbox;
   return (
