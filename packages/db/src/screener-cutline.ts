@@ -224,7 +224,9 @@ export function activeSenderKeysSql(
   if (d.name === "pg" && candidates !== undefined) {
     // Read the representatives once. An array expanded in FROM lets parallel workers join the
     // same small set without scanning the representatives' materialized relation themselves.
-    const wanted = pgOnly(sql`and lower(mc.from_address) in (select wanted from unnest(array(${candidates})) wanted)`);
+    const wanted = pgOnly(sql`and exists (
+      select 1 from unnest(array(${candidates})) wanted where wanted = lower(mc.from_address)
+    )`);
     const matches = activeSenderFilter(d, accountId, set, gone, wanted);
     const source = messageRows ?? sql`messages`;
     // Activity is a yes or no per sender. Stop looking up folders at the first eligible
