@@ -364,6 +364,7 @@ let store: ReturnType<typeof seedStore> | undefined;
 async function seedStore() {
   const s = await split();
   const other = await split();
+  const groups: { accountId: string; filler: string }[] = [];
   const seed = async (a: typeof s, n: number) => {
     for (let offset = 0; offset < n; offset += 25000) {
       const filler = await a.thread(id());
@@ -371,16 +372,21 @@ async function seedStore() {
         .execute(sql`insert into messages (account_id, mailbox_id, thread_id, message_id_header, body_hash, dedup_key, date)
       select ${a.accountId}, ${a.mailboxId}, ${filler}, 'letter-' || g, md5(g::text), md5(g::text), now()
       from generate_series(${offset + 1}::int,${Math.min(offset + 25000, n)}::int) g`);
-      await a.db.execute(sql`insert into message_bodies (message_id,account_id,headers)
-      select id,account_id,jsonb_build_object('references',jsonb_build_array('<root-' || id || '>','<parent-' || id || '>'),
-      'in-reply-to',jsonb_build_array('<parent-' || id || '>'),
-      'received',(select string_agg(md5(id::text || k), '') from generate_series(1,60) k)) from messages
-      where account_id=${a.accountId} and thread_id=${filler}`);
+      groups.push({ accountId: a.accountId, filler });
     }
   };
   await seed(other, 200000);
   await seed(s, 100000);
   await s.db.execute(sql`analyze messages`);
+  // In this analyzed fixture, load bodies after the message population is
+  // complete so foreign key checks see the full distribution.
+  for (const { accountId, filler } of groups) {
+    await s.db.execute(sql`insert into message_bodies (message_id,account_id,headers)
+      select id,account_id,jsonb_build_object('references',jsonb_build_array('<root-' || id || '>','<parent-' || id || '>'),
+      'in-reply-to',jsonb_build_array('<parent-' || id || '>'),
+      'received',(select string_agg(md5(id::text || k), '') from generate_series(1,60) k)) from messages
+      where account_id=${accountId} and thread_id=${filler}`);
+  }
   await s.db.execute(sql`analyze message_bodies`);
   return s;
 }
