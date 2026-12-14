@@ -352,7 +352,12 @@ async function admit(
             senderCheck: null,
             senderCheckBrand: null,
           },
-          { to: addressListOf(letter.to), cc: addressListOf(letter.cc) },
+          {
+            // Include recipients for the person's rules. Only the thread evidence can establish identity.
+            canonical: { messageIdHeader: null, bodyHash: "" },
+            to: addressListOf(letter.to),
+            cc: addressListOf(letter.cc),
+          },
         ),
         rules: otherRules,
         knownSenders: known,
