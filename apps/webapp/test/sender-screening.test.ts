@@ -534,7 +534,7 @@ describe("the sentence follows what the server actually said", () => {
 
   it.each([
     ["en", en, "Moved 6 from Ada to Ohbox. Future mail too.", "Nothing moved. Mail from Ada still goes to Ohbox."],
-    ["de", de, "6 von Ada nach Ohbox verschoben. Neue folgen.", "Nichts verschoben. Post von Ada bleibt in Ohbox."],
+    ["de", de, "6 von Ada nach Ohbox verschoben. Neue folgen.", "Nichts verschoben. Mails von Ada bleiben in Ohbox."],
   ] as const)("counts only the move covered by Undo in %s", (locale, messages, moved, unchanged) => {
     const t = createTranslator({ locale, messages: messages as never, namespace: "screening" });
     const say = (count: number) => t(screeningToast(plan("already"), null, count), { sender: "Ada", place: "Ohbox", count });
