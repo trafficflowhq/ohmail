@@ -11,7 +11,7 @@ import { createPortal } from "react-dom";
 import { portalRenderer } from "@ohmail/ui/portal-renderer";
 import { DoorStage, type DoorDevice } from "@ohmail/app/doors/stage";
 import { NONE } from "@ohmail/app/host/contract";
-import { browserWindowFacts } from "@ohmail/app/host/browser";
+import { browserWindowFacts } from "@ohmail/app/host/browser/navigation";
 import { fillOver, TextProvider } from "@ohmail/app/text";
 import { systemAppearance } from "../frame-supplies";
 import { pagePort } from "../port";

@@ -280,6 +280,12 @@
       "node": "./dist/host/browser/index.js",
       "default": "./src/host/browser/index.ts"
     },
+    "./host/browser/navigation": {
+      "types": "./src/host/browser/navigation.ts",
+      "ohmail-source": "./src/host/browser/navigation.ts",
+      "node": "./dist/host/browser/navigation.js",
+      "default": "./src/host/browser/navigation.ts"
+    },
     "./text/fill": {
       "types": "./src/text/fill.ts",
       "ohmail-source": "./src/text/fill.ts",

@@ -7,7 +7,7 @@
 import { PLACE_IDS, STAGE_IDS, type FramePlaces, type FrameStages } from "@ohmail/app/frame/contract";
 import type { Appearance, FrameSupplies, HostAddress, HostContract, Signal } from "@ohmail/app/host";
 import { NONE } from "@ohmail/app/host/contract";
-import { browserWindowFacts, fragmentAddress } from "@ohmail/app/host/browser";
+import { browserWindowFacts, fragmentAddress } from "@ohmail/app/host/browser/navigation";
 import type { Bridge } from "./bridge";
 import type { DoorBridge } from "./door/bridge";
 
