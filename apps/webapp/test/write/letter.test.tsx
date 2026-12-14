@@ -7,6 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
+import { prepareWriting } from "../../../../packages/app/src/write/rich-entry.js";
 import { setFormatWords } from "@ohmail/app-logic/text";
 import { EMPTY_COMPOSE, readComposeDraft, resetComposerForTest, writeComposeDraft, writeComposeRow } from "@ohmail/app-logic/writing/compose";
 import { goCompose } from "@ohmail/app-logic/writing/compose-door";
@@ -21,6 +22,7 @@ import { mountWriting as mountWritingSurface, openSignature, rounds, unmountWrit
 const W = en.write;
 
 async function mountWriting(options: Parameters<typeof mountWritingSurface>[0]) {
+  await prepareWriting();
   const world = await mountWritingSurface(options);
   await within(world.el).findByRole("textbox", { name: W.text });
   return world;
