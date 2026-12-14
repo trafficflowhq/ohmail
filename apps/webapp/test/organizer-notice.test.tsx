@@ -2,7 +2,8 @@
 import type { EngineMessage, EngineMutation, Folder } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, within } from "@testing-library/react";
-import { confirmSyncOwner, createSyncGate, registerSyncGate } from "@ohmail/app-logic/session/sync-scheduler";
+import { rememberOwner } from "@ohmail/app-logic/storage/owner-cookie";
+import { confirmedSyncEngine, confirmSyncOwner, createSyncGate, registerSyncGate } from "@ohmail/app-logic/session/sync-scheduler";
 import { OhmailEngine, MemoryMirrorStore, type MirrorStore } from "@ohmail/client-engine";
 import en from "../messages/en.json";
 import type { OrganizerNotice as NoticeFact } from "@ohmail/app-logic/mail-state/mail-state";
@@ -412,6 +413,9 @@ async function mountQueue(engine: OhmailEngine, queued: PendingDecision[] = []) 
   reset = teardownShellEnv;
   vi.setSystemTime(NOW);
   window.location.hash = "#/screener";
+  // The shell opens a named mirror after it records the session. A later marker
+  // change would revoke the confirmation before the organizer replied.
+  rememberOwner(HELD.accountId);
   registerSyncGate(engine, createSyncGate(HELD.accountId));
   confirmSyncOwner(engine, HELD.accountId);
   await engine.start();
@@ -435,6 +439,7 @@ async function mountQueue(engine: OhmailEngine, queued: PendingDecision[] = []) 
     },
   });
   await shellTick(500);
+  expect(confirmedSyncEngine(engine)).toBe(engine);
   return within(el);
 }
 
