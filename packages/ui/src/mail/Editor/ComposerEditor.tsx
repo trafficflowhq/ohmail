@@ -47,9 +47,18 @@ export function ComposerEditor({
   signature,
 }: ComposerEditorProps) {
   const shortLetter = useShortLetter(Boolean(files));
-  const scrollDetails = scrollMeta || shortLetter;
+  // Hiding the keyboard can move the signature or history between containers just
+  // as it takes focus. Keep that control mounted through the press.
+  const [focusedPlacement, keepPlacement] = useState<boolean | null>(null);
+  const scrollDetails = focusedPlacement ?? (scrollMeta || shortLetter);
   const metadata = (
-    <div className="oh-composer-meta">
+    <div
+      className="oh-composer-meta"
+      onFocusCapture={() => keepPlacement(scrollDetails)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) keepPlacement(null);
+      }}
+    >
       {meta}
       <AfterComposerTextTarget />
     </div>

@@ -216,6 +216,32 @@ it.each([
   30_000,
 );
 
+it("keeps the signature button focused as the phone keyboard closes", async () => {
+  const page = await browser!.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  try {
+    await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
+    await page.goto(`${ORIGIN}/?state=draft&device=phone&inline=forward`);
+    await page.locator('html[data-ready="1"]').waitFor();
+    await page.locator(".oh-lettertext[contenteditable=true]").click();
+    const resize = (height: number) =>
+      page.evaluate((h) => {
+        Object.defineProperty(visualViewport!, "height", { configurable: true, get: () => h });
+        visualViewport!.dispatchEvent(new Event("resize"));
+      }, height);
+    await resize(190);
+    const button = page.getByRole("button", { name: en.write.signature.editName, exact: true });
+    await page.locator(".oh-composer-scroll .oh-composer-sigline").waitFor({ state: "attached" });
+    await button.focus();
+    await resize(844);
+    await page.waitForFunction(() => !document.querySelector("[data-writing-keyboard]"));
+    expect(await button.evaluate((el) => document.activeElement === el)).toBe(true);
+    await page.keyboard.press("Enter");
+    expect(await page.getByRole("textbox", { name: en.write.signature.label }).count()).toBe(1);
+  } finally {
+    await page.close();
+  }
+});
+
 for (const { width, height, zoom, face, modes } of [
   { width: 1440, height: 900, modes: ["reply", "reply-all", "forward", "new"] },
   { width: 390, height: 844, modes: ["reply", "reply-all", "forward", "new"] },
