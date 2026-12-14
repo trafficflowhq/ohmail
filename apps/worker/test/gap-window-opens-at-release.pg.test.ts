@@ -600,7 +600,8 @@ describe.skipIf(!AVAILABLE)("the gap window a hand-back opens", () => {
     ["a key dated past year 9999", { since: "+010000-01-01T00:00:00.000Z", at: "+010000-01-01T00:00:00.000Z" }],
     ["a copy dated past year 9999", { written: "+010000-01-01T00:00:00.000Z" }],
   ] as const)("%s opens nothing of its own: the look's write runs and opens the window at the look", async (_name, o) => {
-    const w = await readerRow();
+    // An established mailbox without a usable hand-back opens at this look.
+    const w = await readerRow({ organizerEventAt: RULE_MADE });
     const now = Date.now();
     const at = "at" in o ? o.at : new Date(now - 30_000).toISOString();
     const doc = makeProfileDoc({ screener: [], rules: [], notifyRules: [], awayResponder: null, tagNames: ["kept"], signature: null }, {
@@ -621,6 +622,14 @@ describe.skipIf(!AVAILABLE)("the gap window a hand-back opens", () => {
     expect(await look(w.mailboxId, travelled, left === null ? {} : { written: { by: left.by, at: left.at } })).toBe(true);
     expect((await rowOf(w.mailboxId)).since!.getTime()).toBeGreaterThanOrEqual(lookedAt.getTime() - 5);
     expect(travelled).toBeNull();
+    if ("written" in o) {
+      expect(left).toBeNull();
+      // A new mailbox keeps the deliveries between its creation and the first successful look.
+      const createdAt = new Date(lookedAt.getTime() - 60_000);
+      const fresh = await readerRow({ createdAt });
+      expect(await look(fresh.mailboxId, travelled)).toBe(true);
+      expect((await rowOf(fresh.mailboxId)).since!.getTime()).toBe(createdAt.getTime());
+    }
   }, 60_000);
 
   it("held: the travelled window waits by name, uncounted and kept", async () => {
