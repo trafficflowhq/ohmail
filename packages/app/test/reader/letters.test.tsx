@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
+import { inlineArtBody } from "../../src/reader/InlineArtBody.js";
 import { MailGround } from "../../src/mail/index.js";
 import { FOLDERS_ON } from "../places/list-seat.js";
-import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dayAtIn, readerZone, resurfaceHorizonsIn, type PictureSeam } from "@ohmail/app-logic/reader";
 import type { ReaderFile, ReaderFiles } from "../../src/reader/index.js";
@@ -1154,4 +1155,21 @@ describe("in German", () => {
     }
     expect(pane.textContent).not.toMatch(/\b(?:verb|reader|message|toast)\.[a-zA-Z]/);
   });
+});
+
+it("keeps the labelled illustration and caption between the two parts of a letter", () => {
+  const art = { ariaLabel: "Folded table", caption: "Wall mounted", svg: "<svg></svg>" };
+  const text = "Before [[img]] After";
+  const view = render(inlineArtBody(text, art)!);
+  const figure = view.getByRole("img", { name: art.ariaLabel });
+  expect(figure.previousSibling?.textContent).toBe("Before");
+  expect(figure.nextSibling?.textContent).toBe("After");
+  expect(figure.querySelector("figcaption")?.textContent).toBe(art.caption);
+  expect(figure.querySelector("img")?.getAttribute("src")).toBe(
+    `data:image/svg+xml,${encodeURIComponent(art.svg)}`,
+  );
+  expect(figure.querySelector("img")?.getAttribute("alt")).toBe("");
+  view.rerender(inlineArtBody(text, { ...art, caption: "" })!);
+  expect(view.container.querySelector("figcaption")).toBeNull();
+  expect(inlineArtBody("No illustration", art)).toBeNull();
 });

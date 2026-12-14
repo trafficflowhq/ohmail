@@ -1,5 +1,5 @@
 import type { EngineMessage } from "@ohmail/wire";
-import { StreamArt } from "@ohmail/ui/mail";
+import "./inline-art.css";
 
 /** Some fixture letters carry their own illustration and its position in the text. */
 export function inlineArtBody(text: string, art: EngineMessage["art"]) {
@@ -11,9 +11,10 @@ export function inlineArtBody(text: string, art: EngineMessage["art"]) {
     <div className="oh-message-body">
       {text.slice(0, position).trimEnd()}
       {art.svg ? (
-        <StreamArt ariaLabel={art.ariaLabel} caption={art.caption}>
+        <figure className="rd-inline-art" role="img" aria-label={art.ariaLabel}>
           <img alt="" src={`data:image/svg+xml,${encodeURIComponent(art.svg)}`} />
-        </StreamArt>
+          {art.caption ? <figcaption>{art.caption}</figcaption> : null}
+        </figure>
       ) : null}
       {text.slice(position + marker.length).trimStart()}
     </div>
