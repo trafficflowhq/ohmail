@@ -5,7 +5,7 @@ import { makeDb } from "@trafficflow/db/cloud";
 import { StaticKeyProvider, createLogger } from "@trafficflow/core";
 import { randomUUID } from "node:crypto";
 import { startWorker, type RunningWorker } from "../src/index.js";
-import type { WorkerConfig } from "../src/config.js";
+import { DEFAULT_CYCLE_LANES, type WorkerConfig } from "../src/config.js";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 import { FakeAdapterFleet } from "../../../packages/organizer/test/_fakeadapter.js";
 
@@ -90,13 +90,6 @@ function syncsAfterClose(fleet: FakeAdapterFleet, mailboxId: string): number {
   return fleet.indicesOf(mailboxId, "sync_start").filter((i) => i > closeAt).length;
 }
 
-/**
- * C (and D) SHARE B'S ACCOUNT in the cases below. The rotation runs three lanes, so on three
- * accounts A, B and C are admitted in one fill and C can still be before its `changesSince` when
- * B parks: "C has not had its turn" was then a race (FIX-026-A). One cycle per ACCOUNT keeps a
- * mailbox of B's account out of every lane while B is parked, so its turn comes after B's.
- */
-
 /** Production-shaped config: no account filter, fake adapters, timers scaled down. */
 function cfgFor(fleet: FakeAdapterFleet): WorkerConfig {
   return {
@@ -140,13 +133,30 @@ describe("the roster pass is not starved by the cycle it shares a queue with", (
     for (const c of closers.splice(0)) { try { await c(); } catch { /* ignore */ } }
   }, ISOLATED_DB_RESET_BUDGET_MS);
 
+  // Mailboxes sharing an account can sync together. Park every lane before identifying
+  // the pending mailboxes so even a different order of attachment leaves the same test.
+  async function parkedRotation(db: Db, fleet: FakeAdapterFleet, config: WorkerConfig, waiting: number) {
+    const count = DEFAULT_CYCLE_LANES + waiting;
+    const first = await seedMailbox(db);
+    const rows = [first, await seedMailbox(db)];
+    while (rows.length < count) rows.push(await seedMailbox(db, rows[1]!.accountId));
+    const gates = rows.map(({ mailboxId }) => ({ mailboxId, release: parkSync(fleet, mailboxId) }));
+    const release = () => { for (const gate of gates) gate.release(); };
+    releases.push(release);
+    const worker = await startWorker(config);
+    closers.push(() => worker.stop());
+    await waitFor(() => worker.stats().mailboxes === count, 8000, "all mailboxes served");
+    await waitFor(() => fleet.syncInFlight === DEFAULT_CYCLE_LANES, 8000, "all sync lanes parked");
+    const started = (row: { mailboxId: string }) => fleet.nth(row.mailboxId, "sync_start", 1) < Infinity;
+    const active = gates.filter(started);
+    const pending = gates.filter((row) => !started(row));
+    expect(active).toHaveLength(DEFAULT_CYCLE_LANES);
+    expect(pending).toHaveLength(waiting);
+    return { worker, count, a: active[0]!, b: active[1]!, c: pending[0]!, pending, release };
+  }
+
   /**
-   * THE REPRODUCTION.
-   *
-   * Three mailboxes are attached in roster order A, B, C — which is the rotation order, since
-   * `runtimes` is a Map and the roster is stable oldest-first. The cycle is parked inside B, a
-   * fourth mailbox D is connected while it is parked, several roster intervals go by, and then
-   * B is released.
+   * B is parked with every other lane occupied. C is still waiting when D connects.
    *
    * The claim is about what happens NEXT: D must join the rotation before the cycle goes on to
    * spend C's batch. Before the fix it could not — the queued roster pass ran only once the
@@ -156,18 +166,7 @@ describe("the roster pass is not starved by the cycle it shares a queue with", (
   it("attaches a mailbox connected mid-cycle BEFORE the rest of that cycle's rotation", async () => {
     const db = makeDb(DB);
     const fleet = new FakeAdapterFleet();
-    const a = await seedMailbox(db);
-    const b = await seedMailbox(db);
-    const c = await seedMailbox(db, b.accountId);
-
-    const worker: RunningWorker = await startWorker(cfgFor(fleet));
-    closers.push(() => worker.stop());
-    await waitFor(() => worker.stats().mailboxes === 3, 8000, "A, B and C served");
-
-    const release = parkSync(fleet, b.mailboxId);
-    await waitFor(() => fleet.syncInFlight === 1, 8000, "a cycle parked inside B's changesSince");
-    // Captured while the cycle is parked at B, so C has demonstrably not synced in it yet:
-    // the next entry at this index IS this cycle's visit to C.
+    const { worker, count, a, b, c, release } = await parkedRotation(db, fleet, cfgFor(fleet), 1);
     const cSyncsBefore = fleet.indicesOf(c.mailboxId, "sync_start").length;
 
     // The customer connects their mailbox now.
@@ -192,14 +191,15 @@ describe("the roster pass is not starved by the cycle it shares a queue with", (
     // customer pressing Connect is actually waiting for, and the claim below is the strong form
     // of the one this line used to make.
     await waitFor(
-      () => worker.stats().mailboxes === 4, 8000,
+      () => worker.stats().mailboxes === count + 1, 8000,
       "D adopted while B's batch is STILL parked — a customer's brand-new mailbox must not wait " +
       "out an unrelated mailbox's backfill before anything connects to it at all",
     );
     expect(
       fleet.syncInFlight,
       "B's batch had already returned, so D's adoption proves nothing about preemption",
-    ).toBe(1);
+    ).toBe(DEFAULT_CYCLE_LANES);
+    expect(fleet.nth(c.mailboxId, "sync_start", 1)).toBe(Infinity);
 
     release();
 
@@ -230,16 +230,7 @@ describe("the roster pass is not starved by the cycle it shares a queue with", (
   it("does not sync a mailbox the interleaved roster pass detached", async () => {
     const db = makeDb(DB);
     const fleet = new FakeAdapterFleet();
-    const a = await seedMailbox(db);
-    const b = await seedMailbox(db);
-    const c = await seedMailbox(db, b.accountId);
-
-    const worker = await startWorker(cfgFor(fleet));
-    closers.push(() => worker.stop());
-    await waitFor(() => worker.stats().mailboxes === 3, 8000, "A, B and C served");
-
-    const release = parkSync(fleet, b.mailboxId);
-    await waitFor(() => fleet.syncInFlight === 1, 8000, "a cycle parked inside B's changesSince");
+    const { worker, count, a, b, c, release } = await parkedRotation(db, fleet, cfgFor(fleet), 1);
     const cSyncsBefore = fleet.indicesOf(c.mailboxId, "sync_start").length;
 
     // C leaves the duty while the cycle that is about to visit it is parked.
@@ -251,11 +242,11 @@ describe("the roster pass is not starved by the cycle it shares a queue with", (
     // passed 5/5 serially). Waiting on the pass's own effect returns as soon as it happens and
     // fails only if it never does.
     await db.update(mailboxes).set({ status: "disabled" }).where(eq(mailboxes.id, c.mailboxId));
-    await waitFor(() => worker.stats().mailboxes === 2, 8000, "the roster pass that drops C to run while the cycle is parked");
+    await waitFor(() => worker.stats().mailboxes === count - 1, 8000, "the roster pass that drops C to run while the cycle is parked");
 
     release();
 
-    await waitFor(() => worker.stats().mailboxes === 2, 8000, "C detached");
+    await waitFor(() => worker.stats().mailboxes === count - 1, 8000, "C detached");
     expect(fleet.openFor(c.mailboxId), "C's connection must actually be closed").toBe(0);
     await twoCycles(worker);
     expect(syncsAfterClose(fleet, c.mailboxId), "a sync began on C after C was closed").toBe(0);
@@ -263,7 +254,7 @@ describe("the roster pass is not starved by the cycle it shares a queue with", (
       fleet.indicesOf(c.mailboxId, "sync_start").length,
       "the cycle must skip a runtime that left the rotation while it was parked",
     ).toBe(cSyncsBefore);
-    expect(worker.stats()).toMatchObject({ mailboxes: 2, expected: 2, quarantined: 0 });
+    expect(worker.stats()).toMatchObject({ mailboxes: count - 1, expected: count - 1, quarantined: 0 });
     expect(await statusOf(db, a.mailboxId)).toBe("connected");
     expect(await statusOf(db, b.mailboxId)).toBe("connected");
   }, 30000);
@@ -349,48 +340,36 @@ describe("the roster pass is not starved by the cycle it shares a queue with", (
    * produces on any normal afternoon. `runtimes.has(id)` is TRUE for that mailbox, and the `rt`
    * this cycle is holding is the OLD object with the CLOSED connection.
    *
-   * Four mailboxes, two parks, and D leaves and returns between them. The cycle must reach D's
+   * Two mailboxes waiting for a lane. D leaves and returns while C takes the next turn. The cycle must reach D's
    * turn holding a runtime that is no longer the mailbox's runtime, and must decline to use it.
    */
   it("skips a stale runtime whose mailbox left and rejoined while the cycle was parked", async () => {
     const db = makeDb(DB);
     const fleet = new FakeAdapterFleet();
     const useAfterClose: string[] = [];
-    await seedMailbox(db);                                   // A — syncs and gets out of the way
-    const b = await seedMailbox(db);
-    const c = await seedMailbox(db, b.accountId);
-    const d = await seedMailbox(db, b.accountId);
-    // TWO guards hold this shape, measured: the rejoined D is a first-syncer admitted ahead of the
-    // stale one, so `servedIds` skips the stale runtime before the identity check is asked. Either
-    // guard mutated alone stays green here; the pair turns it red.
-
-    const worker = await startWorker({
+    const { worker, count, b, c, pending, release } = await parkedRotation(db, fleet, {
       ...cfgFor(fleet), adapterFactory: recordingFactory(fleet, useAfterClose),
-    });
-    closers.push(() => worker.stop());
-    await waitFor(() => worker.stats().mailboxes === 4, 8000, "four mailboxes served");
-
-    const releaseB = parkSync(fleet, b.mailboxId);
-    await waitFor(() => fleet.syncInFlight === 1, 8000, "a cycle parked inside B");
+    }, 2);
+    const d = pending[1]!;
+    d.release();
 
     // D leaves the duty while the cycle is parked, and C is armed to park next. Same reason as
-    // above for waiting on the pass rather than on a literal: `releaseB()` is only the thing this
+    // above for waiting on the pass rather than on a literal: `b.release()` is only the thing this
     // case means once D is out of the rotation the cycle is holding.
     await db.update(mailboxes).set({ status: "disabled" }).where(eq(mailboxes.id, d.mailboxId));
-    await waitFor(() => worker.stats().mailboxes === 3, 8000, "the roster pass that drops D while the cycle is parked in B");
-    const releaseC = parkSync(fleet, c.mailboxId);
-    releaseB();
+    await waitFor(() => worker.stats().mailboxes === count - 1, 8000, "the roster pass that drops D while the cycle is parked in B");
+    b.release();
 
     // The pass at C's turn detaches D — the runtime this cycle is still holding in `rotation`.
-    await waitFor(() => worker.stats().mailboxes === 3, 8000, "D detached mid-cycle");
-    await waitFor(() => fleet.syncInFlight === 1, 8000, "a cycle parked inside C");
+    await waitFor(() => worker.stats().mailboxes === count - 1, 8000, "D detached mid-cycle");
+    await waitFor(() => fleet.syncInFlight === DEFAULT_CYCLE_LANES && fleet.nth(c.mailboxId, "sync_start", 1) < Infinity, 8000, "a cycle parked inside C");
     const dConnectsBefore = fleet.indicesOf(d.mailboxId, "connect").length;
 
     // …and D comes back before the cycle gets to it — which is the whole interleaving, so it is
     // waited for rather than budgeted for.
     await db.update(mailboxes).set({ status: "connected" }).where(eq(mailboxes.id, d.mailboxId));
-    await waitFor(() => worker.stats().mailboxes === 4, 8000, "the roster pass that takes D back before the cycle reaches it");
-    releaseC();
+    await waitFor(() => worker.stats().mailboxes === count, 8000, "the roster pass that takes D back before the cycle reaches it");
+    release();
 
     await waitFor(
       () => fleet.indicesOf(d.mailboxId, "connect").length > dConnectsBefore,
@@ -403,7 +382,7 @@ describe("the roster pass is not starved by the cycle it shares a queue with", (
     await waitFor(() => worker.stats().lastCycleAt !== cycleBefore, 8000, "a cycle to complete after D came back");
 
     expect(useAfterClose, "no adapter may be used after it was closed").toEqual([]);
-    expect(worker.stats()).toMatchObject({ mailboxes: 4, expected: 4, quarantined: 0 });
+    expect(worker.stats()).toMatchObject({ mailboxes: count, expected: count, quarantined: 0 });
     expect(fleet.openFor(d.mailboxId), "exactly one live connection for D").toBe(1);
     expect(await statusOf(db, d.mailboxId)).toBe("connected");
   }, 40000);
