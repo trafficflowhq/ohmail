@@ -6,13 +6,14 @@ import { silentLogger } from "@trafficflow/core/mail";
 // The reader refusal, from the package that throws it — see the envelope arm below for why it
 // cannot live beside `ServiceError`.
 import { bindRequest, doorDb } from "./context.js";
-import { jarCookie } from "./cookies.js";
+import { sessionRefused } from "./session-end.js";
+import { clearSessionCookies, jarCookie } from "./cookies.js";
 import { csrfTokenFor } from "./csrf.js";
 import { errorResponse } from "./responses.js";
 import { lookupIdempotent, replayOf } from "./idempotency.js";
 import type { ApiDeps, SessionVia } from "./deps.js";
 import { accessRefusedMayReach, accessRouteClassOf, unverifiedMayReach } from "./router.js";
-import { accessFor, parseCookies } from "./routes/shared.js";
+import { accessFor, browserCookies, parseCookies, json } from "./routes/shared.js";
 import type { Handler, ReplayDisposition, Route } from "./router.js";
 
 /**
@@ -37,7 +38,7 @@ export const EXPECTED_FAMILY_HEADER = "X-Ohmail-Expected-Family";
  * cookie authenticated, so `withCsrf` fires exactly when it should. `allowCookie === false` makes
  * the deployment bearer-only — the cookie is not consulted at all.
  */
-function readSessionToken(req: Request, allowCookie: boolean): { value: string; via: SessionVia } | null {
+function readSessionToken(req: Request, allowCookie: boolean): { value: string; via: SessionVia } | "ambiguous" | null {
   const auth = req.headers.get("authorization");
   if (auth && /^Bearer\s+/i.test(auth)) {
     const value = auth.replace(/^Bearer\s+/i, "").trim();
@@ -46,7 +47,9 @@ function readSessionToken(req: Request, allowCookie: boolean): { value: string; 
     if (value) return { value, via: "bearer" };
   }
   if (allowCookie) {
-    const cookie = jarCookie(parseCookies(req.headers.get("cookie")), "tf_session");
+    const jar = browserCookies(req.headers.get("cookie"));
+    if (!jar) return "ambiguous";
+    const cookie = jarCookie(jar, "tf_session");
     if (cookie) return { value: cookie, via: "cookie" };
   }
   return null;
@@ -399,7 +402,7 @@ export const withErrorEnvelope: Middleware = (next, route) => async (req, deps, 
         routeIsIdempotent: route.options?.idempotent === true,
         hasAccount: Boolean(deps.session?.accountId),
         routeRequiresSession: route.options?.public !== true,
-        routeIsReplaySafe: route.options?.replaySafe === true,
+        routeIsReplaySafe: route.options?.replaySafe === true || (route.method === "GET" && route.options?.queryBody === true),
         routeReplay: route.replay,
       }, err);
     }
@@ -495,7 +498,11 @@ export function calendarRestricted(req: Request, deps: ApiDeps): boolean {
 }
 
 export const withSession: Middleware = (next, route) => async (req, deps, params) => {
-  const token = readSessionToken(req, deps.allowCookieAuth !== false);
+  let token = readSessionToken(req, deps.allowCookieAuth !== false);
+  if (token === "ambiguous" && !route.options?.public) {
+    return sessionRefused(json({ error: { code: "unauthorized", message: "Sign in again." } }, 401, clearSessionCookies()));
+  }
+  if (token === "ambiguous") token = null;
   if (token) {
     const t0 = performance.now();
     // On the request's handle as its host minted it (`doorDb`): the look-up runs before any account is bound.

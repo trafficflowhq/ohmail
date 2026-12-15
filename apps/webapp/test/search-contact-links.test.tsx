@@ -30,7 +30,9 @@ async function results() {
   globalThis.fetch = liveAccountFetch((input, init) => {
     const url = new URL(String(input), "https://harness.invalid");
     if (url.pathname.endsWith("/search")) {
-      const items = url.searchParams.get("q") === "invoice" ? rows : [];
+      if (url.search || init?.method !== "POST") throw new Error("Expected a search in the request body");
+      const params = new URLSearchParams(JSON.parse(String(init.body)).query);
+      const items = params.get("q") === "invoice" ? rows : [];
       return Promise.resolve(Response.json({ items, total: items.length, totalExact: true, ms: 4 }, { headers: { "X-Ohmail-Account": "acct_live_1" } }));
     }
     return original(input, init);

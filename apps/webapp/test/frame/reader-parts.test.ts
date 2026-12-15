@@ -465,7 +465,7 @@ describe("pictures, by the account's word alone", () => {
     [...reader().querySelectorAll("*")].flatMap((el) =>
       [...el.attributes]
         .filter((a) => /^(src|srcset|background|poster|data-ohmail-(src|style|sheet|css-src))$/.test(a.name) || (a.name === "style" && /url\(/i.test(a.value)))
-        .filter((a) => /pictures\.example|\/img\?/.test(a.value))
+        .filter((a) => /pictures\.example|\/img[?#]/.test(a.value))
         .map((a) => `${el.tagName.toLowerCase()} ${a.name}`));
   async function open(id: string): Promise<void> {
     await act(async () => {
@@ -483,7 +483,7 @@ describe("pictures, by the account's word alone", () => {
       await waitFor(() => atTheReader() && reader().querySelector("iframe") !== null, "the letter drawn");
       await rounds(10);
       expect(screen.getAllByRole("region", { name: "Open message" }), "one reader on screen").toHaveLength(1);
-      expect(framesOfTheReader()).not.toContain("/api/img?");
+      expect(framesOfTheReader()).not.toMatch(/\/api\/img[?#]/);
       expect(framesOfTheReader(), "nothing is asked of the sender either").not.toMatch(/src="https:\/\/pictures/);
     }, 30_000);
   }
@@ -494,7 +494,7 @@ describe("pictures, by the account's word alone", () => {
       await seat({ ...BOTH, hash: "#/ohbox/m/p2", consent: NONE });
       await open("p2");
       expect(askedInThePage(), "a picture asked for in the page").toEqual([]);
-      expect(framesOfTheReader()).not.toContain("/api/img?");
+      expect(framesOfTheReader()).not.toMatch(/\/api\/img[?#]/);
     }, 30_000);
 
     for (const wire of ["no consent wire", "a consent wire before its answer"] as const) {
@@ -537,10 +537,11 @@ describe("pictures, by the account's word alone", () => {
     await seat({ letters: [msg("p1")], hash: "#/ohbox/m/p1", consent: live, html: { p1: HTML } });
     await waitFor(() => atTheReader() && reader().querySelector("iframe") !== null, "the letter drawn");
     await rounds(10);
-    expect(framesOfTheReader(), "before the answer").not.toContain("/api/img?");
+    expect(framesOfTheReader(), "before the answer").not.toMatch(/\/api\/img[?#]/);
     await act(async () => { answer({ ...(await consentTransport.state()), blockRemoteImagesAt: null }); });
-    await waitFor(() => framesOfTheReader().includes("/api/img?"), "the picture through the proxy");
+    await waitFor(() => framesOfTheReader().includes("/api/img#"), "the picture through the proxy");
     expect(framesOfTheReader(), "never from the sender").not.toMatch(/src="https:\/\/pictures/);
-    expect(framesOfTheReader()).toContain("/api/img?mid=p1");
+    expect(framesOfTheReader()).toContain(`/api/img#mid=p1&amp;u=${encodeURIComponent(PICTURE)}`);
+    expect(framesOfTheReader()).not.toContain("/api/img?");
   }, 30_000);
 });

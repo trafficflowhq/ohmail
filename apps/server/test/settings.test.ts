@@ -26,6 +26,19 @@ const refusal = (e: NodeJS.ProcessEnv, door: SettingsDoorInput = PROCESS_DOOR): 
 const shape = (s: Settings): unknown => ({ ...s, keyRing: { ...s.keyRing, provider: null }, installId: null });
 
 describe("the managed web client address secret", () => {
+  it("requires an independent staff client proof", () => {
+    const base = { TF_ADMIN_SECRET: crypto.randomUUID(), TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
+      TF_WEB_CLIENT_IP_SECRET_PREVIOUS: crypto.randomUUID(),
+      TF_ALERT_SECRET: crypto.randomUUID(), DATABASE_URL_ADMIN: dbUrl("ohmail_admin") };
+    const read = (value: string) => loadSettings(env(MANAGED_ENV, base, {
+      TF_STAFF_CLIENT_IP_SECRET: value,
+    }), PROCESS_DOOR).staff?.admin?.clientIpSecret;
+    expect(Boolean(read(crypto.randomUUID()))).toBe(true);
+    for (const value of [base.TF_ADMIN_SECRET, base.TF_ALERT_SECRET, base.TF_WEB_CLIENT_IP_SECRET, base.TF_WEB_CLIENT_IP_SECRET_PREVIOUS, "short"]) {
+      expect(read(value)).toBeUndefined();
+    }
+  });
+
   it.each([
     ["empty", ""], ["only whitespace", " ".repeat(32)], ["31 characters", "a".repeat(31)],
   ])("refuses a configured secret with %s", (_label, value) => {
@@ -33,8 +46,35 @@ describe("the managed web client address secret", () => {
       .toThrow("TF_WEB_CLIENT_IP_SECRET must be at least 32 characters");
   });
 
-  it("accepts an unset secret or one with 32 characters", () => {
-    expect(loadSettings(env(MANAGED_ENV), PROCESS_DOOR).network.webClientIpSecret).toBeNull();
+  it.each(["", "   "])("treats a blank previous signer as unset", (previous) => {
+    const settings = loadSettings(env(MANAGED_ENV, { TF_WEB_CLIENT_IP_SECRET_PREVIOUS: previous }), PROCESS_DOOR);
+    expect(settings.network.previousWebClientIpSecret).toBeNull();
+  });
+
+  it.each(["TF_ADMIN_SECRET", "TF_HEALTH_SECRET", "TF_ALERT_SECRET"])("keeps both signers independent of %s", (name) => {
+    for (const signer of ["TF_WEB_CLIENT_IP_SECRET_PREVIOUS", "TF_WEB_CLIENT_IP_SECRET"]) {
+      const shared = crypto.randomUUID();
+      expect(refusal(env(MANAGED_ENV, { [name]: shared, [signer]: ` ${shared} ` }))).toContain(signer);
+    }
+  });
+
+  it("requires the current signer on managed even during rotation", () => {
+    for (const door of [PROCESS_DOOR, functionDoor()]) {
+      const previous = crypto.randomUUID();
+      expect(() => loadSettings(env(MANAGED_ENV, {
+        TF_WEB_CLIENT_IP_SECRET: undefined, TF_WEB_CLIENT_IP_SECRET_PREVIOUS: previous,
+      }), door)).toThrow("TF_WEB_CLIENT_IP_SECRET");
+      const rotating = env(MANAGED_ENV, {
+        TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(), TF_WEB_CLIENT_IP_SECRET_PREVIOUS: previous,
+      });
+      expect(loadSettings(rotating, door).network.previousWebClientIpSecret === previous).toBe(true);
+      expect(() => loadSettings(env(rotating, { TF_WEB_CLIENT_IP_SECRET_PREVIOUS: "short" }), door))
+        .toThrow("TF_WEB_CLIENT_IP_SECRET_PREVIOUS");
+    }
+  });
+
+  it("accepts an unset secret on self-host and a managed signer with 32 characters", () => {
+    expect(loadSettings(env(PLAIN_ENV), PROCESS_DOOR).network.webClientIpSecret).toBeNull();
     const value = "a".repeat(32);
     expect(loadSettings(env(MANAGED_ENV, { TF_WEB_CLIENT_IP_SECRET: value }), PROCESS_DOOR)
       .network.webClientIpSecret === value).toBe(true);
@@ -428,4 +468,21 @@ describe("the clocks' setting is off by default and refuses where it cannot hold
     expect(refusal(env(PLAIN_ENV, { TF_API_CLOCKS: "1" }))).toContain("TF_ALERT_SECRET");
     expect(refusal(env(MANAGED_ENV, on), PROCESS_DOOR)).toContain("DATABASE_URL_SESSION");
   });
+});
+
+it("uses the alert credential until a dedicated health credential is set", () => {
+  const alert = crypto.randomUUID();
+  const dedicated = crypto.randomUUID();
+  const read = (health?: string) => loadSettings(env(MANAGED_ENV, {
+    TF_ALERT_SECRET: alert, TF_HEALTH_SECRET: health, TF_ADMIN_SECRET: crypto.randomUUID(),
+    DATABASE_URL_ADMIN: dbUrl("ohmail_admin"),
+  }), PROCESS_DOOR);
+  const settings = read();
+  expect(settings.healthDetailSecret === alert).toBe(true);
+  expect(read(dedicated).healthDetailSecret === dedicated).toBe(true);
+  expect(read("short").healthDetailSecret).toBeNull();
+  expect(Boolean(settings.staff?.admin)).toBe(true);
+  expect(settings.staff?.admin?.clientIpSecret).toBeUndefined();
+  expect(settings.staff?.admin?.recoverySecret).toBeUndefined();
+  expect(loadSettings(PLAIN_ENV, PROCESS_DOOR).healthDetailSecret).toBeNull();
 });

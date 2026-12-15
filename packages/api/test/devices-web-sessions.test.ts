@@ -50,7 +50,7 @@ async function signIn(deps: ApiDeps, db: Db, clock: TestClock, email: string): P
   expect(reg.status).toBe(201);
   const { user } = await reg.json();
   const seeded = await seedSessionFor(db, { accountId: user.accountId, userId: user.userId, now: clock.now(), lastTwofaAt: clock.now() });
-  const cookie = `tf_session=${seeded.token}; tf_csrf=${CSRF(seeded.token)}`;
+  const cookie = `__Host-tf_session=${seeded.token}; __Host-tf_csrf=${CSRF(seeded.token)}`;
   const headers = { "x-csrf-token": CSRF(seeded.token) };
   const enroll = await H(req("POST", "/auth/2fa/totp/enroll", { cookie, headers }), deps);
   expect(enroll.status).toBe(200);
@@ -73,7 +73,7 @@ async function signIn(deps: ApiDeps, db: Db, clock: TestClock, email: string): P
   const cookies = setCookieMap(verify);
   return {
     userId: user.userId, accountId: user.accountId, secret, cookies,
-    cookie: `tf_session=${cookies.tf_session}; tf_csrf=${cookies.tf_csrf}`,
+    cookie: `__Host-tf_session=${cookies.tf_session}; __Host-tf_csrf=${cookies.tf_csrf}`,
     csrf: cookies.tf_csrf!,
   };
 }
@@ -107,7 +107,7 @@ describe("GET /devices distinguishes named devices from plain sessions", () => {
     await seedSessionFor(db, { accountId: me.accountId, userId: me.userId, now, deviceId: paired });
     await seedSessionFor(db, { accountId: me.accountId, userId: me.userId, now }); // plain sibling
 
-    const list = await H(req("GET", "/devices", { cookie: `tf_session=${me.token}` }), deps);
+    const list = await H(req("GET", "/devices", { cookie: `__Host-tf_session=${me.token}` }), deps);
     expect(list.status).toBe(200);
     const { items } = await list.json();
     const namedRow = items.find((d: { label: string }) => d.label === "Mila's phone");
@@ -127,19 +127,19 @@ describe("DELETE /devices/:id on a device-less session's own id", () => {
     const sibling = await seedSessionFor(db, { accountId: me.accountId, userId: me.userId, now });
 
     // The sibling works before the revoke — the control that makes the 401 below meaningful.
-    const before = await H(req("GET", "/devices", { cookie: `tf_session=${sibling.token}` }), deps);
+    const before = await H(req("GET", "/devices", { cookie: `__Host-tf_session=${sibling.token}` }), deps);
     expect(before.status).toBe(200);
 
     const del = await H(
       req("DELETE", `/devices/${sibling.sessionId}`, {
-        cookie: `tf_session=${me.token}; tf_csrf=${CSRF(me.token)}`,
+        cookie: `__Host-tf_session=${me.token}; __Host-tf_csrf=${CSRF(me.token)}`,
         headers: { "x-csrf-token": CSRF(me.token) },
       }),
       deps,
     );
     expect(del.status).toBe(204);
 
-    const after = await H(req("GET", "/devices", { cookie: `tf_session=${sibling.token}` }), deps);
+    const after = await H(req("GET", "/devices", { cookie: `__Host-tf_session=${sibling.token}` }), deps);
     expect(after.status).toBe(401);
   });
 
@@ -151,14 +151,14 @@ describe("DELETE /devices/:id on a device-less session's own id", () => {
 
     const del = await H(
       req("DELETE", `/devices/${stranger.sessionId}`, {
-        cookie: `tf_session=${me.token}; tf_csrf=${CSRF(me.token)}`,
+        cookie: `__Host-tf_session=${me.token}; __Host-tf_csrf=${CSRF(me.token)}`,
         headers: { "x-csrf-token": CSRF(me.token) },
       }),
       deps,
     );
     // Nothing of the caller's matches: the stranger's session must survive untouched.
     expect([204, 404]).toContain(del.status);
-    const still = await H(req("GET", "/devices", { cookie: `tf_session=${stranger.token}` }), deps);
+    const still = await H(req("GET", "/devices", { cookie: `__Host-tf_session=${stranger.token}` }), deps);
     expect(still.status).toBe(200);
   });
 });
@@ -185,7 +185,7 @@ describe("POST /devices/revoke-web-sessions — the bulk take-back", () => {
 
     const res = await H(
       req("POST", "/devices/revoke-web-sessions", {
-        cookie: `tf_session=${me.token}; tf_csrf=${CSRF(me.token)}`,
+        cookie: `__Host-tf_session=${me.token}; __Host-tf_csrf=${CSRF(me.token)}`,
         headers: { "x-csrf-token": CSRF(me.token) },
         body: JSON.stringify({}),
       }),
@@ -195,14 +195,14 @@ describe("POST /devices/revoke-web-sessions — the bulk take-back", () => {
     expect((await res.json()).revoked).toBe(2);
 
     // Both plain siblings are dead on their next request…
-    expect((await H(req("GET", "/devices", { cookie: `tf_session=${web1.token}` }), deps)).status).toBe(401);
-    expect((await H(req("GET", "/devices", { cookie: `tf_session=${web2.token}` }), deps)).status).toBe(401);
+    expect((await H(req("GET", "/devices", { cookie: `__Host-tf_session=${web1.token}` }), deps)).status).toBe(401);
+    expect((await H(req("GET", "/devices", { cookie: `__Host-tf_session=${web2.token}` }), deps)).status).toBe(401);
     // …their refresh family with them…
     const fam = (await db.select().from(refreshTokens).where(eq(refreshTokens.familyId, web1Row.familyId)))[0]!;
     expect(fam.revokedAt).not.toBeNull();
     // …while the caller and the paired device survive.
-    expect((await H(req("GET", "/devices", { cookie: `tf_session=${me.token}` }), deps)).status).toBe(200);
-    expect((await H(req("GET", "/devices", { cookie: `tf_session=${pairedSession.token}` }), deps)).status).toBe(200);
+    expect((await H(req("GET", "/devices", { cookie: `__Host-tf_session=${me.token}` }), deps)).status).toBe(200);
+    expect((await H(req("GET", "/devices", { cookie: `__Host-tf_session=${pairedSession.token}` }), deps)).status).toBe(200);
     // The paired session row is untouched in the store, not merely still answering.
     const pairedRow = (await db.select().from(sessions).where(eq(sessions.id, pairedSession.sessionId)))[0]!;
     expect(pairedRow.revokedAt).toBeNull();
@@ -213,7 +213,7 @@ describe("POST /devices/revoke-web-sessions — the bulk take-back", () => {
     const me = await seedSession(db, { now: clock.now(), lastTwofaAt: null });
     const res = await H(
       req("POST", "/devices/revoke-web-sessions", {
-        cookie: `tf_session=${me.token}; tf_csrf=${CSRF(me.token)}`,
+        cookie: `__Host-tf_session=${me.token}; __Host-tf_csrf=${CSRF(me.token)}`,
         headers: { "x-csrf-token": CSRF(me.token) },
         body: JSON.stringify({}),
       }),
@@ -229,7 +229,7 @@ describe("POST /devices/revoke-web-sessions — the bulk take-back", () => {
     const me = await seedSession(db, { now: clock.now(), lastTwofaAt: clock.now() });
     const res = await H(
       req("POST", "/devices/revoke-web-sessions", {
-        cookie: `tf_session=${me.token}; tf_csrf=${CSRF(me.token)}`,
+        cookie: `__Host-tf_session=${me.token}; __Host-tf_csrf=${CSRF(me.token)}`,
         headers: { "x-csrf-token": CSRF(me.token) },
         body: JSON.stringify({}),
       }),
@@ -286,7 +286,7 @@ describe("POST /devices/revoke-web-sessions — the bulk take-back", () => {
 
       const res = await H(
         req("POST", "/devices/revoke-web-sessions", {
-          cookie: `tf_session=${me.token}; tf_csrf=${CSRF(me.token)}`,
+          cookie: `__Host-tf_session=${me.token}; __Host-tf_csrf=${CSRF(me.token)}`,
           headers: { "x-csrf-token": CSRF(me.token) },
           body: JSON.stringify({ olderThanDays: 7 }),
         }),
@@ -296,13 +296,13 @@ describe("POST /devices/revoke-web-sessions — the bulk take-back", () => {
       expect((await res.json()).revoked).toBe(2);
 
       // The two past the cutoff are dead on their next request…
-      expect((await H(req("GET", "/devices", { cookie: `tf_session=${old30.token}` }), deps)).status).toBe(401);
-      expect((await H(req("GET", "/devices", { cookie: `tf_session=${old8.token}` }), deps)).status).toBe(401);
+      expect((await H(req("GET", "/devices", { cookie: `__Host-tf_session=${old30.token}` }), deps)).status).toBe(401);
+      expect((await H(req("GET", "/devices", { cookie: `__Host-tf_session=${old8.token}` }), deps)).status).toBe(401);
       // …and the recent ones, the caller and the year-old NAMED device are all still live.
-      expect((await H(req("GET", "/devices", { cookie: `tf_session=${fresh2.token}` }), deps)).status).toBe(200);
-      expect((await H(req("GET", "/devices", { cookie: `tf_session=${today.token}` }), deps)).status).toBe(200);
-      expect((await H(req("GET", "/devices", { cookie: `tf_session=${me.token}` }), deps)).status).toBe(200);
-      expect((await H(req("GET", "/devices", { cookie: `tf_session=${pairedSession.token}` }), deps)).status).toBe(200);
+      expect((await H(req("GET", "/devices", { cookie: `__Host-tf_session=${fresh2.token}` }), deps)).status).toBe(200);
+      expect((await H(req("GET", "/devices", { cookie: `__Host-tf_session=${today.token}` }), deps)).status).toBe(200);
+      expect((await H(req("GET", "/devices", { cookie: `__Host-tf_session=${me.token}` }), deps)).status).toBe(200);
+      expect((await H(req("GET", "/devices", { cookie: `__Host-tf_session=${pairedSession.token}` }), deps)).status).toBe(200);
       // In the store, not merely still answering.
       const pairedRow = (await db.select().from(sessions).where(eq(sessions.id, pairedSession.sessionId)))[0]!;
       expect(pairedRow.revokedAt).toBeNull();
@@ -323,7 +323,7 @@ describe("POST /devices/revoke-web-sessions — the bulk take-back", () => {
 
       const res = await H(
         req("POST", "/devices/revoke-web-sessions", {
-          cookie: `tf_session=${me.token}; tf_csrf=${CSRF(me.token)}`,
+          cookie: `__Host-tf_session=${me.token}; __Host-tf_csrf=${CSRF(me.token)}`,
           headers: { "x-csrf-token": CSRF(me.token) },
           body: JSON.stringify({}),
         }),
@@ -347,7 +347,7 @@ describe("POST /devices/revoke-web-sessions — the bulk take-back", () => {
 
       const res = await H(
         req("POST", "/devices/revoke-web-sessions", {
-          cookie: `tf_session=${me.token}; tf_csrf=${CSRF(me.token)}`,
+          cookie: `__Host-tf_session=${me.token}; __Host-tf_csrf=${CSRF(me.token)}`,
           headers: { "x-csrf-token": CSRF(me.token) },
           body: JSON.stringify({ olderThanDays: 1 }),
         }),
@@ -355,7 +355,7 @@ describe("POST /devices/revoke-web-sessions — the bulk take-back", () => {
       );
       expect(res.status).toBe(200);
       expect((await res.json()).revoked).toBe(0);
-      expect((await H(req("GET", "/devices", { cookie: `tf_session=${me.token}` }), deps)).status).toBe(200);
+      expect((await H(req("GET", "/devices", { cookie: `__Host-tf_session=${me.token}` }), deps)).status).toBe(200);
     });
 
     it.each([
@@ -374,7 +374,7 @@ describe("POST /devices/revoke-web-sessions — the bulk take-back", () => {
 
       const res = await H(
         req("POST", "/devices/revoke-web-sessions", {
-          cookie: `tf_session=${me.token}; tf_csrf=${CSRF(me.token)}`,
+          cookie: `__Host-tf_session=${me.token}; __Host-tf_csrf=${CSRF(me.token)}`,
           headers: { "x-csrf-token": CSRF(me.token) },
           // `JSON.stringify` turns NaN into `null` on the wire, which is a refused value too —
           // the case that matters either way is that nothing is revoked.
@@ -386,7 +386,7 @@ describe("POST /devices/revoke-web-sessions — the bulk take-back", () => {
       expect((await res.json()).error.code).toBe("validation_failed");
       // A REFUSAL REVOKES NOTHING: the sibling past the cutoff is still live, so the route
       // cannot have run the verb and then failed to describe it.
-      expect((await H(req("GET", "/devices", { cookie: `tf_session=${victim.token}` }), deps)).status).toBe(200);
+      expect((await H(req("GET", "/devices", { cookie: `__Host-tf_session=${victim.token}` }), deps)).status).toBe(200);
     });
   });
 
@@ -395,7 +395,7 @@ describe("POST /devices/revoke-web-sessions — the bulk take-back", () => {
     const me = await seedSession(db, { now: clock.now(), lastTwofaAt: clock.now() });
     const res = await H(
       req("POST", "/devices/revoke-web-sessions", {
-        cookie: `tf_session=${me.token}; tf_csrf=${CSRF(me.token)}`,
+        cookie: `__Host-tf_session=${me.token}; __Host-tf_csrf=${CSRF(me.token)}`,
         headers: { "x-csrf-token": CSRF(me.token) },
         body: JSON.stringify({}),
       }),

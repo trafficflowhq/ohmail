@@ -22,6 +22,7 @@ import {
 } from "../../../packages/organizer/test/_workerenv.js";
 import { startWorker } from "../src/index.js";
 import { fakePlane, waitFor } from "./_account-fixture.js";
+import { workerDatabase } from "./_worker-db.js";
 import { prepareIsolatedDb, truncateAll, ISOLATED_DB_RESET_BUDGET_MS } from "./_isolateddb.js";
 
 
@@ -228,6 +229,7 @@ describe("provider Junk across worker modes", () => {
   const closers: Array<() => Promise<void>> = [];
   let dbURL = "";
 
+  const managed = workerDatabase("worker_junk");
   beforeAll(async () => { dbURL = await prepareIsolatedDb("trafficflow_worker_junk_e2e"); }, 60_000);
   beforeEach(async () => { await truncateAll(dbURL); }, ISOLATED_DB_RESET_BUDGET_MS);
   afterEach(async () => {
@@ -237,7 +239,7 @@ describe("provider Junk across worker modes", () => {
   }, ISOLATED_DB_RESET_BUDGET_MS);
 
   it.each(["Cloud", "self-hosted"])("keeps server Junk in Spam with folders off on a %s worker", async (door) => {
-    const db = makeDb(dbURL);
+    const db = makeDb(door === "Cloud" ? managed.seed : dbURL);
     const cfg = imapCfg();
     const server = await rawClient(cfg);
     closers.push(() => server.logout());
@@ -267,7 +269,7 @@ describe("provider Junk across worker modes", () => {
       closers.push(plane.close);
     }
     const worker = await startWorker({
-      databaseUrl: dbURL, keyProvider, pollIntervalMs: 500, sentDomain: "trafficflow.test",
+      databaseUrl: plane ? managed.worker : dbURL, keyProvider, pollIntervalMs: 500, sentDomain: "trafficflow.test",
       organizer: { installId: "spam-round-trip", displayName: door, staleAfterMs: 60_000 },
       entitlements: plane ? { url: plane.url(), secret: "x".repeat(24) } : null,
     });

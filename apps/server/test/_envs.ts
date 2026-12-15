@@ -33,6 +33,7 @@ export const PLAIN_ENV: Record<string, string> = {
 
 /** The canonical managed environment: the names the function door has always read. */
 export const MANAGED_ENV: Record<string, string> = {
+  TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
   DATABASE_URL_POOLED: dbUrl("ohmail_runtime"),
   [KEY_RING_V1]: "ab".repeat(32),
   ENTITLEMENTS_URL: "https://plane.example.com",

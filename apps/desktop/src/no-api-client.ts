@@ -46,6 +46,8 @@ const noCloudConfigured = () => false;
 export const API_BASE: string | null = noCloudBase;
 
 export const apiConfigured: () => boolean = noCloudConfigured;
+export const pictureSession = (): object | null => null;
+export const requestPicture: (path: string, init?: RequestInit) => Promise<Response> = refuse;
 
 /**
  * Facts about a response this build never receives — declared so the shared shell's types
@@ -1113,6 +1115,12 @@ export interface AuthorizeRequestDTO {
 }
 
 export interface DesktopApprovalDTO {
+    legacyApproval?: boolean;
+    browserCodeAvailable?: boolean;
+    bindingRequired?: boolean;
+    browserCodePending?: boolean;
+    browserCode?: string;
+    codeRequired?: boolean;
     label: string;
     platform: string;
     requestedAt: string;

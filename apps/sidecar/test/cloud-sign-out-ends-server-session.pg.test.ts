@@ -39,6 +39,7 @@ describe.skipIf(!PG_UP)("a Cloud desktop's sign-out at the server", () => {
     // One container a request, its handle minted as the host mints a request's: bound to nothing.
     return {
       db: bindDb(db, { account: null }), now: () => apiNow, requestId: `pg-${randomUUID()}`, session: null,
+      hello: { flavor: "managed", needsSetup: false },
       authConfig: authDeps.config, keyProvider: authDeps.keyProvider,
       services: { auth: makeAuthService(authDeps) },
     } as unknown as ApiDeps;

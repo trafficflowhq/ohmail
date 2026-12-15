@@ -5,12 +5,12 @@ import {
 } from "@trafficflow/db/cloud";
 import { carryBinding, type Tx } from "@trafficflow/db";
 import {
-  scryptHasher, generateToken, hashToken, throttleKeysFor,
+  scryptHasher, generateToken, hashToken, throttleKeysFor, addressUnitOf,
   newTotpSecret, totpUri, verifyTotp, isUuid, AUDIT_PATH_RE,
   STAFF_STEP_UP_WINDOW_SECONDS,
   type StaffAssertionAnswer, type StaffAuditAction, type StaffMember, type StaffRole,
 } from "@trafficflow/services";
-import { presentsSecret, secretRouteJson as json } from "../secret-auth.js";
+import { secretMatches, presentsSecret, secretRouteJson as json } from "../secret-auth.js";
 import {
   queryHmacOf, recordStaffEvents, adoptRequestId, rolesAdmit, staffDb, StaffAuditWriteError,
   type StaffActor, type StaffEventInput,
@@ -20,6 +20,7 @@ import {
   STAFF_ASSERTION_MAX_REQUESTS, STAFF_ASSERTION_READ_TTL_SECONDS, STAFF_ASSERTION_WRITE_TTL_SECONDS,
   type StaffAssertionClaims, type StaffAssertionTier,
 } from "../staff-assertion.js";
+import { verifiedClientIp } from "@trafficflow/core/adapters/http-host";
 import { clientIp } from "../context.js";
 import type { ApiDeps } from "../deps.js";
 import type { Handler, Route } from "../router.js";
@@ -70,6 +71,7 @@ const PENDING_ENROLLMENT_TTL_SECONDS = 15 * 60;
 
 /** Failures allowed inside the window before the key locks. */
 const THROTTLE_MAX_FAILURES = 5;
+const staffLimit = (key: string) => key.startsWith("staff:email:") ? 30 : THROTTLE_MAX_FAILURES;
 /** How long a locked key stays locked. */
 const THROTTLE_LOCK_SECONDS = 15 * 60;
 /** Failures older than this are forgotten — a typo last Tuesday is not evidence. */
@@ -102,7 +104,7 @@ async function decoy(): Promise<string> {
  * operations table is not a place to accumulate who signed in or where they were working from.
  */
 type ThrottleVerdict = { locked: true; retryAfterSeconds: number } | { locked: false; windowStartedAt: Date };
-type PasswordReservation = { key: string; windowStartedAt: Date };
+type StaffReservation = { key: string; windowStartedAt: Date };
 
 /**
  * Count one attempt and decide, in one statement — the admission gate, replacing a check-then-act
@@ -139,7 +141,7 @@ async function throttleReserve(
                                   when ${rolled} then ${nowIso}::timestamptz
                                   else ${authThrottle.windowStartedAt} end`,
         lockedUntil: sql`case when ${live} then ${authThrottle.lockedUntil}
-                              when (${next}) > ${THROTTLE_MAX_FAILURES} then ${lockIso}::timestamptz
+                              when (${next}) > ${staffLimit(key)} then ${lockIso}::timestamptz
                               when ${served} then null
                               when ${rolled} then null
                               else ${authThrottle.lockedUntil} end`,
@@ -156,7 +158,7 @@ async function throttleReserve(
   const remaining = row.lockedUntil ? (row.lockedUntil.getTime() - now.getTime()) / 1000 : 0;
   if (remaining > 0) return { locked: true, retryAfterSeconds: Math.ceil(remaining) };
   // The floor beneath the statement, for a lock window of zero.
-  if (row.failures > THROTTLE_MAX_FAILURES) {
+  if (row.failures > staffLimit(key)) {
     return { locked: true, retryAfterSeconds: THROTTLE_LOCK_SECONDS };
   }
   return { locked: false, windowStartedAt: row.windowStartedAt };
@@ -170,7 +172,7 @@ async function throttleReserve(
  * failures cannot disagree about whether the line was crossed, and a live lock is left as it is
  * rather than extended.
  */
-async function throttleFail(db: ApiDeps["db"], key: string, now: Date): Promise<void> {
+async function throttleFail(db: ApiDeps["db"], key: string, now: Date): Promise<boolean> {
   // ISO strings in the raw fragments, never `Date`s: postgres-js serializes a raw-template
   // parameter against the type Postgres describes for `$n` in `$n::timestamptz` — TEXT — and
   // hands a `Date` to `Buffer.byteLength`, which throws. Every failed sign-in then answered 503
@@ -180,16 +182,17 @@ async function throttleFail(db: ApiDeps["db"], key: string, now: Date): Promise<
   const nowIso = now.toISOString();
   const lockIso = new Date(now.getTime() + THROTTLE_LOCK_SECONDS * 1000).toISOString();
 
-  await db.update(authThrottle)
+  const [row] = await db.update(authThrottle)
     .set({
       lockedUntil: sql`case
         when ${authThrottle.lockedUntil} is not null and ${authThrottle.lockedUntil} > ${nowIso}::timestamptz
           then ${authThrottle.lockedUntil}
-        when ${authThrottle.failures} >= ${THROTTLE_MAX_FAILURES} then ${lockIso}::timestamptz
+        when ${authThrottle.failures} >= ${staffLimit(key)} then ${lockIso}::timestamptz
         else ${authThrottle.lockedUntil} end`,
       updatedAt: now,
     })
-    .where(eq(authThrottle.key, key));
+    .where(eq(authThrottle.key, key)).returning();
+  return !!row?.lockedUntil;
 }
 
 /** A clean sign-in forgets the failures. Otherwise yesterday's typos lock out today. */
@@ -207,13 +210,13 @@ async function throttleClear(db: ApiDeps["db"], key: string): Promise<void> {
  * {@link throttleClear}: clearing on a correct password would let somebody holding the password
  * but not the phone wipe the TOTP failures between guesses.
  */
-async function throttleRefund(db: ApiDeps["db"], reservation: PasswordReservation, now: Date, preserveLock = false): Promise<void> {
+async function throttleRefund(db: ApiDeps["db"], reservation: StaffReservation, now: Date, preserveLock = false): Promise<void> {
   const back = sql`greatest(${authThrottle.failures} - 1, 0)`;
   await db.update(authThrottle)
     .set({
       failures: back,
       ...(preserveLock ? {} : {
-        lockedUntil: sql`case when (${back}) >= ${THROTTLE_MAX_FAILURES} then ${authThrottle.lockedUntil} else null end`,
+        lockedUntil: sql`case when (${back}) >= ${staffLimit(reservation.key)} then ${authThrottle.lockedUntil} else null end`,
       }),
       updatedAt: now,
     })
@@ -226,19 +229,48 @@ async function throttleRefund(db: ApiDeps["db"], reservation: PasswordReservatio
  * on it minted a fresh bucket per request; `x-real-ip` is an ordinary header here.
  */
 function ipKey(req: Request, deps: ApiDeps): string {
-  return `staff:ip:${throttleKeysFor(deps.keyProvider).client(clientIp(req))}`;
+  const signed = verifiedClientIp(req.headers.get("x-ohmail-staff-client-ip"), deps.admin?.clientIpSecret, deps.now().getTime());
+  const ip = signed || clientIp(req);
+  return `staff:ip:${throttleKeysFor(deps.keyProvider).client(addressUnitOf(ip) || ip)}`;
 }
 
 /** The typed address, as a keyed hash — never stored as typed (`throttle-keys.ts`). */
 const emailKey = (email: string, deps: ApiDeps): string =>
   `staff:email:${throttleKeysFor(deps.keyProvider).address(email)}`;
 
-async function reserveStaffPassword(deps: ApiDeps, req: Request, email: string, now: Date): Promise<
-  { reservations: PasswordReservation[] } | { status: 429; body: Extract<StaffSignInResult, { status: "throttled" }> }
+const factorKeyFor = (id: string, deps: ApiDeps) => `staff:totp:${throttleKeysFor(deps.keyProvider).staffFactor(id)}`;
+
+function reserveStaffPassword(deps: ApiDeps, req: Request, email: string, now: Date) {
+  const client = ipKey(req, deps);
+  const address = emailKey(email, deps);
+  const pair = `staff:pw:${address.slice("staff:email:".length)}:${client.slice("staff:ip:".length)}`;
+  return reserveStaffKeys(deps, [client, pair, address], now);
+}
+
+function reserveStaffFactor(deps: ApiDeps, req: Request, who: StaffIdentity, now: Date) {
+  return reserveStaffKeys(deps, [factorKeyFor(who.staffId, deps), ipKey(req, deps)], now);
+}
+
+async function refundStaff(deps: ApiDeps, slots: StaffReservation[], now: Date) {
+  for (const slot of slots) await throttleRefund(staffDb(deps), slot, now);
+}
+
+async function failedFactor(deps: ApiDeps, who: StaffIdentity, reservations: StaffReservation[], now: Date) {
+  const door = staffDb(deps);
+  for (const { key } of reservations) {
+    if (await throttleFail(door, key, now) && key === factorKeyFor(who.staffId, deps)) {
+      await door.update(staffSessions).set({ revokedAt: now })
+        .where(and(eq(staffSessions.id, who.sessionId), eq(staffSessions.staffUserId, who.staffId), isNull(staffSessions.revokedAt)));
+    }
+  }
+}
+
+async function reserveStaffKeys(deps: ApiDeps, keys: string[], now: Date): Promise<
+  { reservations: StaffReservation[] } | { status: 429; body: Extract<StaffSignInResult, { status: "throttled" }> }
 > {
   const door = staffDb(deps);
-  const reservations: PasswordReservation[] = [];
-  for (const key of [emailKey(email, deps), ipKey(req, deps)]) {
+  const reservations: StaffReservation[] = [];
+  for (const key of keys) {
     const verdict = await throttleReserve(door, key, now);
     if (verdict.locked) {
       for (const reservation of reservations) await throttleRefund(door, reservation, now, true);
@@ -463,14 +495,17 @@ function freshStaffTotpStep(step: number, now: Date): boolean {
 
 async function verifyStaffTotp(
   deps: ApiDeps, user: StaffUser | undefined, code: string, now: Date,
-): Promise<StaffTotpProof | "invalid" | "no_enrollment"> {
+): Promise<StaffTotpProof | "invalid" | "used" | "no_enrollment"> {
   if (!user?.totpActivated || !user.totpSecretEnc || user.totpKeyVersion === null) return "no_enrollment";
+  if (!/^\d{6}$/.test(code)) return "invalid";
   const totpSecret = await deps.keyProvider.decrypt(user.totpSecretEnc, user.totpKeyVersion);
   const v = verifyTotp({
     secret: totpSecret, token: code, now, window: TOTP_WINDOW,
-    afterStep: user.totpLastConsumedStep === null ? null : Number(user.totpLastConsumedStep),
+    afterStep: null,
   });
-  return v.valid ? { user, step: BigInt(v.timeStep!) } : "invalid";
+  if (!v.valid) return "invalid";
+  const step = BigInt(v.timeStep!);
+  return user.totpLastConsumedStep !== null && user.totpLastConsumedStep >= step ? "used" : { user, step };
 }
 
 async function readStaffTotp(deps: ApiDeps, staffId: string, code: string, now: Date) {
@@ -643,6 +678,12 @@ async function signIn(
     return { status: 200, body: { ok: false, status: "totp_required" } };
   }
 
+  const factor = await reserveStaffKeys(deps, [factorKeyFor(user.id, deps)], now);
+  if ("status" in factor) {
+    for (const slot of reservations) await throttleRefund(staffDb(deps), slot, now, true);
+    return factor;
+  }
+  reservations.push(...factor.reservations);
   const proof = await verifyStaffTotp(deps, user, code, now);
   const door = staffDb(deps);
   const minted = typeof proof === "string" ? null : await (door as unknown as Tx).transaction(async (tx) => {
@@ -652,7 +693,9 @@ async function signIn(
     return mintAuditedSession(door, tx, current, at, requestId);
   });
   if (!minted) {
-    for (const { key } of reservations) await throttleFail(staffDb(deps), key, now);
+    // A verified code may lose the race to consume its step. Refuse it without charging a guess.
+    if (proof === "used" || typeof proof !== "string") await refundStaff(deps, reservations, now);
+    else for (const { key } of reservations) await throttleFail(staffDb(deps), key, now);
     await failed("totp");
     return { status: 401, body: { ok: false, status: "invalid" } };
   }
@@ -686,7 +729,7 @@ async function authorizeEnrollment(
 
   const door = staffDb(deps);
   const session = await resolveStaffSession(door, staffTokenOf(body), now);
-  if (!session) return enrollmentRefused;
+  if (!session || now.getTime() - session.lastTwofaAt.getTime() > STAFF_STEP_UP_WINDOW_SECONDS * 1000) return enrollmentRefused;
   const admission = await reserveStaffPassword(deps, req, session.email, now);
   if ("status" in admission) return admission;
 
@@ -712,7 +755,9 @@ async function lockEnrollmentAuthority(tx: Tx, authority: EnrollmentAuthority, c
   const user = await lockStaffUser(tx, authority.staffId);
   if (!user) return null;
   if ("session" in authority) {
-    return user.passwordHash === authority.passwordHash && await lockStaffSession(tx, authority.session, clock) ? user : null;
+    const live = await lockStaffSession(tx, authority.session, clock);
+    return user.passwordHash === authority.passwordHash && live &&
+      clock().getTime() - live.lastTwofaAt.getTime() <= STAFF_STEP_UP_WINDOW_SECONDS * 1000 ? user : null;
   }
   return admitsBootstrap(user, authority, clock()) ? user : null;
 }
@@ -818,7 +863,14 @@ async function totpConfirm(
       totpActivated: true, totpLastConsumedStep: BigInt(v.timeStep!),
       enrollmentGeneration: randomUUID(), lastLoginAt: at, updatedAt: at,
     }).where(eq(staffUsers.id, staffId));
-    if ("session" in authorized) return { status: 200, body: { ok: true, status: "reenrolled", email: current.email } };
+    if ("session" in authorized) {
+      await tx.update(staffSessions).set({ revokedAt: at })
+        .where(and(eq(staffSessions.staffUserId, staffId), isNull(staffSessions.revokedAt)));
+      await tx.insert(staffAuditLog).values({
+        staffUserId: staffId, action: "staff.totp.reenrolled", actor: staffId, note: "Authenticator replaced", createdAt: at,
+      });
+      return { status: 200, body: { ok: true, status: "reenrolled", email: current.email } };
+    }
     const { token, expiresAt } = await mintAuditedSession(door, tx, current, at, adoptRequestId(req, deps));
     return { status: 200, body: { ok: true, status: "signed_in", token, email: current.email, expiresAt: expiresAt.toISOString() } };
   });
@@ -829,6 +881,13 @@ async function totpConfirm(
   if (outcome.status === 200) {
     await throttleClear(door, factorKey);
     await throttleClear(door, emailKey(user.email, deps));
+    if ("session" in authorized) {
+      try {
+        await deps.admin?.notifyRecovery?.(user.email, deps.now());
+      } catch {
+        deps.logger?.error("staff_recovery_notice_unsent", {});
+      }
+    }
   } else {
     await throttleRefund(door, { key: factorKey, windowStartedAt: verdict.windowStartedAt }, deps.now(), true);
   }
@@ -885,19 +944,17 @@ async function stepUp(
   const session = await resolveStaffSession(staffDb(deps), token, now);
   if (!session) return { status: 401, body: { ok: false, status: "signed_out" } };
 
-  const ip = ipKey(req, deps);
-  const verdict = await throttleReserve(staffDb(deps), ip, now);
-  if (verdict.locked) {
-    return { status: 429, body: { ok: false, status: "throttled", retryAfterSeconds: verdict.retryAfterSeconds } };
-  }
+  const admission = await reserveStaffFactor(deps, req, session, now);
+  if ("status" in admission) return admission;
 
   const requestId = adoptRequestId(req, deps);
   const proof = await readStaffTotp(deps, session.staffId, code, now);
   if (proof === "no_enrollment") {
+    await refundStaff(deps, admission.reservations, now);
     return { status: 409, body: { error: { code: "no_enrollment" } } };
   }
   const door = staffDb(deps);
-  const outcome = proof === "invalid" ? "invalid" : await (door as unknown as Tx).transaction(async (tx) => {
+  const outcome = typeof proof === "string" ? "invalid" : await (door as unknown as Tx).transaction(async (tx) => {
     const user = await lockStaffUser(tx, session.staffId);
     const live = await lockStaffSession(tx, session, deps.now);
     if (!user || !live) return "signed_out" as const;
@@ -910,9 +967,13 @@ async function stepUp(
     }]);
     return { at, email: user.email };
   });
-  if (outcome === "signed_out") return { status: 401, body: { ok: false, status: "signed_out" } };
+  if (outcome === "signed_out") {
+    await refundStaff(deps, admission.reservations, now);
+    return { status: 401, body: { ok: false, status: "signed_out" } };
+  }
   if (outcome === "invalid") {
-    await throttleFail(staffDb(deps), ip, now);
+    if (proof !== "invalid") await refundStaff(deps, admission.reservations, now);
+    else await failedFactor(deps, session, admission.reservations, now);
     await recordStaffEvents(staffDb(deps), [{
       requestId, at: now, action: "staff.stepup_failed", outcome: "refused", refusalCode: "invalid",
       actor: actorOf(session),
@@ -920,7 +981,7 @@ async function stepUp(
     return { status: 401, body: { ok: false, status: "invalid" } };
   }
 
-  await throttleClear(staffDb(deps), ip);
+  for (const { key } of admission.reservations) await throttleClear(door, key);
 
   return {
     status: 200,
@@ -937,20 +998,21 @@ async function stepUp(
 /** A note or an operator name shorter than this is refused — the admin writes' own floor. */
 const MIN_RESET_FIELD = 8;
 
-/**
- * `POST /admin/staff/totp/reset` — THE RECOVERY, an operator command and deliberately not a
- * console button: a "disable 2FA" control would be a second door into the staff surface.
- *
- * Somebody whose authenticator is gone and whose session has expired cannot enrol a new one, and
- * the only way back used to be a database console. Its authority is the deployment's shared admin
- * secret and it grants no access: the account returns to "not enrolled", so signing in still
- * costs the password and then a fresh enrolment. Live sessions are revoked in the same breath and
- * every run leaves a `staff_audit_log` row. The deployment's staff TOTP reset script is the
- * command.
- */
+/** A configured offline credential supplements the authenticated staff gateway. */
 async function totpReset(
-  body: Record<string, unknown>, deps: ApiDeps,
+  body: Record<string, unknown>, deps: ApiDeps, req: Request,
 ): Promise<{ status: number; body: unknown }> {
+  const cfg = deps.admin!;
+  const recovery = cfg.recoverySecret;
+  const supplied = req.headers.get("x-ohmail-staff-recovery");
+  // Reject a command expecting dual authorization when the host cannot verify it.
+  if (recovery === undefined ? supplied !== null
+    : recovery.length < 32 || recovery === cfg.secret || recovery === cfg.clientIpSecret) {
+    return { status: 404, body: { error: { code: "not_found" } } };
+  }
+  if (recovery && !secretMatches(supplied ?? "", recovery)) {
+    return { status: 401, body: { error: { code: "unauthorized" } } };
+  }
   const email = normalizeEmail(body.email);
   const operator = str(body.operator).trim();
   const note = str(body.note).trim();
@@ -964,7 +1026,7 @@ async function totpReset(
   if (!email) return { status: 400, body: { error: { code: "email_required" } } };
 
   const door = staffDb(deps);
-  return (door as unknown as Tx).transaction(async (tx) => {
+  const result = await (door as unknown as Tx).transaction(async (tx) => {
     const [user] = await tx.select().from(staffUsers).where(eq(staffUsers.email, email)).limit(1).for("no key update");
     if (!user) return { status: 404, body: { error: { code: "staff_not_found" } } };
     const now = deps.now();
@@ -981,7 +1043,7 @@ async function totpReset(
     });
     await recordStaffEvents(carryBinding(door, tx), [{
       requestId: randomUUID(), at: now, action: "staff.totp_reset", outcome: "ok",
-      actor: { staffId: user.id, sessionId: null, email: operator.slice(0, 64), roles: await liveRolesOf(tx, user.id) },
+      actor: { staffId: user.id, sessionId: null, email: `Recovery operator: ${operator.slice(0, 64)}`, roles: [] },
       detail: { sessionsRevoked: revoked.length },
     }]);
     return {
@@ -989,6 +1051,14 @@ async function totpReset(
       body: { ok: true, action: "staff.totp.reset", email: user.email, sessionsRevoked: revoked.length, at: now.toISOString() },
     };
   });
+  if (result.body.ok) {
+    try {
+      await cfg.notifyRecovery?.(result.body.email, new Date(result.body.at));
+    } catch {
+      deps.logger?.error("staff_recovery_notice_unsent", {});
+    }
+  }
+  return result;
 }
 
 /** `POST /admin/staff/sign-out` — revoke now, not at expiry. Idempotent. */
@@ -1082,14 +1152,9 @@ async function mintAssertions(
   if (scope === "read" && requests.some((r) => r.method !== "GET")) return refuse(400, "scope_mismatch");
 
   const code = str(body.totp).replace(/\s+/g, "");
-  const ip = code ? ipKey(req, deps) : null;
-  if (ip) {
-    const verdict = await throttleReserve(staffDb(deps), ip, now);
-    if (verdict.locked) {
-      return { status: 429, body: { ok: false, status: "throttled", retryAfterSeconds: verdict.retryAfterSeconds } };
-    }
-  }
-  const proof = ip ? await readStaffTotp(deps, who.staffId, code, now) : null;
+  const admission = code ? await reserveStaffFactor(deps, req, who, now) : null;
+  if (admission && "status" in admission) return admission;
+  const proof = admission ? await readStaffTotp(deps, who.staffId, code, now) : null;
   const door = staffDb(deps);
   const outcome = await (door as unknown as Tx).transaction(async (tx) => {
     const user = await lockStaffUser(tx, who.staffId);
@@ -1129,11 +1194,14 @@ async function mintAssertions(
     return { answer };
   });
   if (outcome.answer) {
-    if (ip) await throttleClear(door, ip);
+    for (const slot of admission?.reservations ?? []) await throttleClear(door, slot.key);
     return { status: 200, body: outcome.answer };
   }
+  if (admission) {
+    if (outcome.code === "totp_invalid" && proof === "invalid") await failedFactor(deps, who, admission.reservations, now);
+    else await refundStaff(deps, admission.reservations, now);
+  }
   if (outcome.code === "staff_session_required") return { status: 401, body: { error: { code: outcome.code } } };
-  if (ip && outcome.code === "totp_invalid") await throttleFail(door, ip, now);
   return refuse(outcome.status, outcome.code);
 }
 
@@ -1168,14 +1236,12 @@ async function changeRole(
   if (!(STAFF_ROLES as readonly string[]).includes(role)) return refuse(400, "role_invalid");
   const code = str(body.totp).replace(/\s+/g, "");
   if (!code) return refuse(401, "totp_required");
-  const ip = ipKey(req, deps);
-  const verdict = await throttleReserve(staffDb(deps), ip, now);
-  if (verdict.locked) {
-    return { status: 429, body: { ok: false, status: "throttled", retryAfterSeconds: verdict.retryAfterSeconds } };
-  }
+  const admission = await reserveStaffFactor(deps, req, who, now);
+  if ("status" in admission) return admission;
   const proof = await readStaffTotp(deps, who.staffId, code, now);
   if (typeof proof === "string") {
-    await throttleFail(staffDb(deps), ip, now);
+    if (proof === "used") await refundStaff(deps, admission.reservations, now);
+    else await failedFactor(deps, who, admission.reservations, now);
     return refuse(401, "totp_invalid");
   }
 
@@ -1183,6 +1249,7 @@ async function changeRole(
   const [target] = email
     ? await staffDb(deps).select({ id: staffUsers.id }).from(staffUsers).where(eq(staffUsers.email, email)).limit(1)
     : [];
+  if (!target || target.id === who.staffId) await refundStaff(deps, admission.reservations, now);
   if (!target) return refuse(404, "staff_not_found");
   if (target.id === who.staffId) return refuse(409, "self_change_refused", target.id);
 
@@ -1225,13 +1292,13 @@ async function changeRole(
     await record("ok", null);
     return { status: "ok", changed: true, at } as const;
   });
+  if (outcome.status === "signed_out" || outcome.status === "role_required" || outcome.status === "totp_invalid") await refundStaff(deps, admission.reservations, now);
   if (outcome.status === "signed_out") return { status: 401, body: { error: { code: "staff_session_required" } } };
   if (outcome.status === "role_required") return { status: 403, body: { error: { code: "role_required" } } };
   if (outcome.status === "totp_invalid") {
-    await throttleFail(door, ip, now);
     return refuse(401, "totp_invalid");
   }
-  await throttleClear(door, ip);
+  for (const { key } of admission.reservations) await throttleClear(door, key);
   return { status: 200, body: { ok: true, op, role, changed: outcome.changed, at: outcome.at.toISOString() } };
 }
 

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { KeyProvider, KekEnvIdentity } from "@trafficflow/core";
-import { buildVersionOf, loadSettings, type Settings, type SettingsDoorInput } from "@ohmail/server/settings";
+import { buildVersionOf, healthDetailSecretOf, loadSettings, type Settings, type SettingsDoorInput } from "@ohmail/server/settings";
 
 /**
  * THE FUNCTION DOOR'S SETTINGS: what this platform knows, handed to the one settings module
@@ -100,7 +100,7 @@ export interface HostConfig {
 
 export type HostState =
   | { ok: true; cfg: HostConfig }
-  | { ok: false; error: string; version: string };
+  | { ok: false; error: string; version: string; healthDetailSecret: string | null };
 
 /** Build the host configuration from an environment, or throw naming the variable at fault. */
 export function loadHostConfig(env: NodeJS.ProcessEnv): HostConfig {
@@ -127,6 +127,7 @@ export function loadHostState(env: NodeJS.ProcessEnv): HostState {
     return {
       ok: false, error: err instanceof Error ? err.message : String(err),
       version: buildVersionOf(env, functionDoor(env)),
+      healthDetailSecret: healthDetailSecretOf(env),
     };
   }
 }

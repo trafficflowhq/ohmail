@@ -168,7 +168,7 @@ describe("a transient failure of the session read is retried, never rendered as 
   it("coded 401, refresh 204, then 200: the 204's cookies are in the jar and its retry opens the mailbox", async () => {
     scriptSession(coded401, sessionFull);
     scriptRefresh(refresh204);
-    const sent = /(?:^|\n)tf_csrf=([^;]*)/.exec(refresh204().headers.getSetCookie().join("\n"))?.[1] ?? "no tf_csrf in the 204";
+    const sent = /(?:^|\n)__Host-tf_csrf=([^;]*)/.exec(refresh204().headers.getSetCookie().join("\n"))?.[1] ?? "no tf_csrf in the 204";
     const el = await mountCloudShell();
     await tick(LADDER_MS);
     expect({

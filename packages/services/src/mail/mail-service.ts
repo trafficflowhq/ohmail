@@ -450,6 +450,9 @@ export class MailService {
     return this.guarded(ctx, input.to, "transactional", (to) => {
       const at = formatUtc(input.at, locale);
       const app = trimSlash(this.cfg.appUrl);
+      if (input.kind === "staff_factor_reset") {
+        return this.deps.mailer.send(to, "security_notice", { kind: input.kind, locale, at });
+      }
       if (input.kind === "password_changed") {
         return this.deps.mailer.send(to, "security_notice", {
           kind: input.kind, locale, at, resetUrl: `${app}/forgot-password`,

@@ -703,7 +703,9 @@ describe("HttpAdapter ⇄ real backend (PGlite, in-process)", () => {
     // DERIVED from the session token, which is what the server now recomputes and compares
     // against — a literal is nobody's CSRF token any more. See `cookies.ts#csrfTokenFor`.
     const csrf = csrfTokenFor(s.token);
-    const cookieFetch = bridgeFetch(deps, { cookies: { tf_session: s.token, tf_csrf: csrf } });
+    const cookieFetch = bridgeFetch(deps, {
+      cookies: { "__Host-tf_session": s.token, "__Host-tf_csrf": csrf },
+    });
     // Emit the message's change over the cookie'd wire (needs the CSRF header too).
     const patch = await cookieFetch(`http://localhost/messages/${m.id}`, {
       method: "PATCH",

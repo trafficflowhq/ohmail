@@ -93,20 +93,10 @@ const LINK_ASK_OPEN_COMMAND = "link_ask_open";
  */
 export const WEB_PLACES = [
   "account", "security", "billing",
-  // `mailboxes` is the hosted door's mailbox administration — connecting one, rotating its
-  // password, disconnecting it. It is here for a reason the shell can state precisely rather
-  // than as a shrug: those three routes on the hosted account are step-up gated (a second factor
-  // asserted within the last few minutes), and a desktop install's session is stamped with one
-  // exactly once, when the code was claimed. Nothing this app can do re-asserts a factor — it
-  // holds no password, no authenticator secret, and a passkey ceremony needs a real browser
-  // origin this window does not have. So the honest surface is a read-only list and a way out to
-  // the browser, and this key is the way out.
+  // Connecting, updating or disconnecting a hosted mailbox needs a recent factor.
+  // Managed desktop sign-in carries no factor time. The browser handles verification.
   "mailboxes", "calendar",
-  // `devices` is Settings → Devices on the hosted door: the sessions signed into the account, the
-  // pairing mint that puts its mail on a phone, and the take-back. Here for `mailboxes`' reason
-  // said about a different pair of routes — `POST /pair` and `DELETE /devices/:id` are step-up
-  // gated, and a desktop session is stamped with a factor exactly once, when its code was claimed.
-  // A form here would collect a password and be refused, so the window offers the way out instead.
+  // Pairing and revoking devices also need a recent factor in the browser.
   "devices",
   // `storage` is Settings → Storage: Change plan and Add storage mint their page only after a
   // recent second factor, which this window cannot assert, so the press opens the pane there.

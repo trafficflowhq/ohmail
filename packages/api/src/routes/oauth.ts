@@ -117,7 +117,7 @@ export const oauthRoutes: Route[] = [
     handler: async (req, deps) => {
       const body = await readBody<TokenBodyAuthCode | TokenBodyRefresh>(req);
       try {
-        const tokens = await auth(deps).token(serviceContext(deps, req), body);
+        const tokens = await auth(deps).token(serviceContext(deps, req), body, deps.hello?.flavor === "managed");
         return json(tokens, 200);
       } catch (err) {
         /**

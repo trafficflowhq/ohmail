@@ -39,6 +39,7 @@ const BOTH = { [keyRingVar(1)]: KEY_ONE, [keyRingVar(2)]: KEY_TWO };
 const RETIRED = { [keyRingVar(2)]: KEY_TWO, [KEY_RING_RETIRED]: "1" };
 
 let DB = "";
+const healthDetailSecret = randomUUID();
 
 /** What `loadConfig` reads from the ring's environment, beside the fields a supervised boot needs. */
 function cfgFrom(env: NodeJS.ProcessEnv): WorkerConfig {
@@ -48,12 +49,12 @@ function cfgFrom(env: NodeJS.ProcessEnv): WorkerConfig {
     kek: kekEnvIdentity(env),
     kekRetiredThrough: kekRetiredThroughFromEnv(env),
     pollIntervalMs: 1000, sentDomain: "trafficflow.test",
-    healthPort: 0, standbyRetryMs: 400,
+    healthPort: 0, standbyRetryMs: 400, healthDetailSecret,
   };
 }
 
 async function health(port: number): Promise<{ status: number; body: Record<string, unknown> }> {
-  const res = await fetch(`http://127.0.0.1:${port}/health`);
+  const res = await fetch(`http://127.0.0.1:${port}/health`, { headers: { authorization: `Bearer ${healthDetailSecret}` } });
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
@@ -180,7 +181,7 @@ describe("retiring a key version on the worker", () => {
     const said = String(h.body.error);
     expect(said).toContain(`${KEY_RING_RETIRED}=1`);
     expect(said).toContain(`put ${keyRingVar(1)} back`);
-    // The endpoint is public: it says what is wrong and how to fix it, never how many rows.
+    // The diagnostic names the remedy without a row count.
     expect(said).not.toMatch(/\b3\b/);
 
     // It never took the shard's lock, so the instance it was replacing kept it.
@@ -253,8 +254,8 @@ describe("retiring a key version on the worker", () => {
     const during: string[] = [];
     const sup = await runWorkerSupervised({ ...cfgFrom(RETIRED), healthPort: port }, {
       kekRetirementGate: async (_url, through) => {
-        const res = await fetch(`http://127.0.0.1:${port}/health`);
-        during.push(`answered ${res.status} ${String(((await res.json()) as { unhealthyReason?: unknown }).unhealthyReason)}`);
+        const { status, body } = await health(port);
+        during.push(`answered ${status} ${String(body.unhealthyReason)}`);
         return { retiredThrough: through, total: 1, versions: [1], sites: [] };
       },
     });

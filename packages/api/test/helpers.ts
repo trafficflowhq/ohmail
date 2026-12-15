@@ -688,6 +688,11 @@ export function sweepPath(route: { method: string; pattern: string }, id: string
   return path + (SWEEP_QUERY[`${route.method} ${route.pattern}`] ?? "");
 }
 
+/** Present a browser refresh with its matching resume marker. */
+export function browserRefreshJar(refresh: string): string {
+  return `tf_refresh=${refresh}; __Host-tf_resume=${hashToken(refresh)}`;
+}
+
 /** Parse a response's `Set-Cookie` list into a `{ name: value }` map (first token only). */
 export function setCookieMap(res: Response): Record<string, string> {
   const out: Record<string, string> = {};
@@ -695,7 +700,11 @@ export function setCookieMap(res: Response): Record<string, string> {
     const first = raw.split(";")[0]!;
     const eq = first.indexOf("=");
     if (eq < 0) continue;
-    out[first.slice(0, eq).trim()] = first.slice(eq + 1).trim();
+    const wire = first.slice(0, eq).trim();
+    const name = wire.replace(/^__Host-/, "");
+    const value = first.slice(eq + 1).trim();
+    if (value && /^tf_(session|owner|csrf|family|resume)$/.test(wire)) throw new Error("unprefixed root cookie");
+    out[name] = value;
   }
   return out;
 }
@@ -703,7 +712,7 @@ export function setCookieMap(res: Response): Record<string, string> {
 /** Parse the `Max-Age` attribute of a named Set-Cookie, or null. */
 export function cookieMaxAge(res: Response, name: string): number | null {
   for (const raw of res.headers.getSetCookie()) {
-    if (!raw.startsWith(`${name}=`)) continue;
+    if (!raw.startsWith(`${name}=`) && !raw.startsWith(`__Host-${name}=`)) continue;
     const m = /max-age=(\d+)/i.exec(raw);
     return m ? Number(m[1]) : null;
   }

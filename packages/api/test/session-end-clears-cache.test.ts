@@ -7,6 +7,7 @@ import { refreshTokens, sessions } from "@trafficflow/db";
 import { generateToken, hashToken } from "@trafficflow/services";
 import * as scan from "../../../scripts/lib/source-scan.mjs";
 import {
+  browserRefreshJar,
   makeDeps, seedSession, seedSessionFor, seedMessage, seedBody, req, setCookieMap, cookieMaxAge, FIXED_NOW,
 } from "./helpers.js";
 import { PNG_2X3 } from "../../core/test/fixtures/images.js";
@@ -32,7 +33,7 @@ const SESSION_COOKIES = ["tf_session", "tf_refresh", "tf_csrf", "tf_resume", "tf
 
 /** The cookie jar a signed-in browser presents, CSRF header included. */
 function browser(token: string): { cookie: string; headers: Record<string, string> } {
-  return { cookie: `tf_session=${token}; tf_csrf=${csrfTokenFor(token)}`, headers: { "x-csrf-token": csrfTokenFor(token) } };
+  return { cookie: `__Host-tf_session=${token}; __Host-tf_csrf=${csrfTokenFor(token)}`, headers: { "x-csrf-token": csrfTokenFor(token) } };
 }
 
 /** A refresh row in the session's own family, as a sign-in writes it: a family revoke reaches it. */
@@ -50,7 +51,7 @@ async function seedRefresh(
 }
 
 function clearLogout(familyId: string, jar?: ReturnType<typeof browser>): Request {
-  const markers = `tf_owner=signed_out_pending; tf_family=${familyId}`;
+  const markers = `__Host-tf_owner=signed_out_pending; __Host-tf_family=${familyId}`;
   return req("POST", "/auth/refresh/logout", {
     cookie: jar ? `${jar.cookie}; ${markers}` : markers,
     headers: { ...jar?.headers, "X-Ohmail-Clear-Logout": "1", "X-Ohmail-Expected-Family": familyId },
@@ -59,6 +60,10 @@ function clearLogout(familyId: string, jar?: ReturnType<typeof browser>): Reques
 
 /** The whole jar cleared, and nothing a browser would hold the answer for. */
 function expectSessionEnded(res: Response, what: string): void {
+  const expected = [...SESSION_COOKIES, ...SESSION_COOKIES.filter((name) => name !== "tf_refresh").map((name) => `__Host-${name}`)];
+  const lines = res.headers.getSetCookie();
+  expect(lines.map((line) => line.split("=")[0]).sort()).toEqual(expected.sort());
+  for (const line of lines) expect(line).toMatch(/=;.*Max-Age=0(?:;|$)/);
   for (const name of SESSION_COOKIES) expect(cookieMaxAge(res, name), `${what}: ${name} is cleared`).toBe(0);
   expect(res.headers.get(CLEARS), `${what}: a cache clear holds this answer in Chrome`).toBeNull();
 }
@@ -87,7 +92,7 @@ describe("every response that ends a browser session empties the jar, and none i
     const s = await seedSession(db, { now: FIXED_NOW });
     const { refresh, familyId } = await seedRefresh(db, s);
     const jar = browser(s.token);
-    jar.cookie += `; tf_refresh=${refresh}`;
+    jar.cookie += `; ${browserRefreshJar(refresh)}`;
     const ended = await H(req("POST", "/auth/refresh/logout", jar), deps);
     expect(ended.status).toBe(204);
     expect(ended.headers.getSetCookie()).toEqual([]);
@@ -136,11 +141,11 @@ describe("every response that ends a browser session empties the jar, and none i
     asked.headers.set("authorization", `Bearer ${elsewhere.token}`);
     expect((await H(asked, deps)).status).toBe(status);
 
-    const next = await H(req("GET", "/auth/session", { cookie: `tf_session=${here.token}` }), deps);
+    const next = await H(req("GET", "/auth/session", { cookie: `__Host-tf_session=${here.token}` }), deps);
     expect(next.status).toBe(401);
     expect(next.headers.get(CLEARS), "a 401 the client may still recover from keeps the cache").toBeNull();
 
-    const refused = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${refresh}`, body: "{}" }), deps);
+    const refused = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(refresh), body: "{}" }), deps);
     expect(refused.status).toBe(401);
     expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("refresh_revoked");
     expectSessionEnded(refused, "the refused refresh");
@@ -152,7 +157,7 @@ describe("every response that ends a browser session empties the jar, and none i
     const here = await seedSession(db, { now: FIXED_NOW });
     const { refresh } = await seedRefresh(db, here);
     clock.advance(2 * 60 * 60 * 1000 + 60_000);
-    const lapsed = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${refresh}`, body: "{}" }), deps);
+    const lapsed = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(refresh), body: "{}" }), deps);
     expect(lapsed.status).toBe(401);
     expect(((await lapsed.json()) as { error: { code: string } }).error.code).toBe("refresh_expired");
     expectSessionEnded(lapsed, "the lapsed refresh");
@@ -164,7 +169,7 @@ describe("every response that ends a browser session empties the jar, and none i
     const { refresh } = await seedRefresh(db, s);
     expect((await H(req("DELETE", "/account", { bearer: s.token }), deps)).status).toBe(200);
     const erased = await H(req("POST", "/auth/refresh", {
-      cookie: `tf_refresh=${refresh}`, headers: { [ERASED_ANSWER_HEADER]: "account_erased" }, body: "{}",
+      cookie: browserRefreshJar(refresh), headers: { [ERASED_ANSWER_HEADER]: "account_erased" }, body: "{}",
     }), deps);
     expect(erased.status).toBe(410);
     expect(((await erased.json()) as { error: { code: string } }).error.code).toBe("account_erased");
@@ -177,14 +182,14 @@ describe("every response that ends a browser session empties the jar, and none i
     const { refresh } = await seedRefresh(db, s);
     const jar = browser(s.token);
     await expectPurged(await H(req("POST", "/auth/refresh", {
-      cookie: `${jar.cookie}; tf_refresh=${refresh}`, headers: { ...jar.headers, ...PURGE },
+      cookie: `${jar.cookie}; ${browserRefreshJar(refresh)}`, headers: { ...jar.headers, ...PURGE },
     }), deps), "a purge with a live jar");
     const [row] = await db.select({ consumedAt: refreshTokens.consumedAt, revokedAt: refreshTokens.revokedAt })
       .from(refreshTokens).where(eq(refreshTokens.tokenHash, hashToken(refresh)));
     expect(row?.consumedAt, "the purge rotated the refresh token").toBeNull();
     expect(row?.revokedAt, "the purge ended the family").toBeNull();
     // The same jar still renews: nothing the purge did reached the session.
-    expect((await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${refresh}`, body: "{}" }), deps)).status).toBe(204);
+    expect((await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(refresh), body: "{}" }), deps)).status).toBe(204);
   });
 
   it("a bearer-only host has no browser cache to clear: the purge is the door's own refusal there", async () => {
@@ -200,12 +205,12 @@ describe("every response that ends a browser session empties the jar, and none i
     const { db, deps } = await makeDeps();
     const rotating = await seedSession(db, { now: FIXED_NOW });
     const { refresh } = await seedRefresh(db, rotating);
-    const rotated = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${refresh}`, body: "{}" }), deps);
+    const rotated = await H(req("POST", "/auth/refresh", { cookie: browserRefreshJar(refresh), body: "{}" }), deps);
     expect(rotated.status).toBe(204);
     expect(setCookieMap(rotated).tf_session, "the rotation sets a session").toBeTruthy();
     expect(rotated.headers.get(CLEARS)).toBeNull();
     const s = await seedSession(db, { now: FIXED_NOW });
-    const session = await H(req("GET", "/auth/session", { cookie: `tf_session=${s.token}` }), deps);
+    const session = await H(req("GET", "/auth/session", { cookie: `__Host-tf_session=${s.token}` }), deps);
     expect(session.status).toBe(200);
     expect(session.headers.get(CLEARS)).toBeNull();
     // A host that takes no cookies ends a bearer's session with nothing to clear.
@@ -309,15 +314,15 @@ function clearingCalls(files: Array<{ path: string; text: string }>): Array<{ at
 describe("census — every response that empties the jar goes through a helper", () => {
   const files = sources(SRC).map((path) => ({ path, text: readFileSync(path, "utf8") }));
 
-  it("the six jar-emptying calls: four end a session, the refresh door's two refuse one", () => {
+  it("the seven jar-emptying calls: four end a session, three refuse one", () => {
     const calls = clearingCalls(files);
     const by = (helper: Helper | null): string[] => calls.filter((c) => c.wrapped === helper).map((c) => c.at.replace(/:\d+$/, "")).sort();
     // Sign-out, the erase, and both serialized clears at the web's sign-out door.
     expect(by("sessionEnded")).toEqual([
       "routes/account.ts", "routes/session-lifecycle.ts", "routes/session-lifecycle.ts", "routes/session-lifecycle.ts",
     ]);
-    // The refused refresh and the erased account's refresh (its 410): the browser purges on its own too.
-    expect(by("sessionRefused")).toEqual(["routes/session-lifecycle.ts", "routes/session-lifecycle.ts"]);
+    // A conflicting session and both refresh refusals let the browser purge separately.
+    expect(by("sessionRefused")).toEqual(["middleware.ts", "routes/session-lifecycle.ts", "routes/session-lifecycle.ts"]);
     expect(by(null), "a response that empties the jar through neither helper").toEqual([]);
   });
 

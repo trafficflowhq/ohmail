@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * A RENEWAL THAT NEVER ANSWERS ENDS, AND SAYS SO — IT NEVER SIGNS ANYONE OUT.
  *
@@ -48,14 +49,14 @@ beforeEach(async () => {
   mode = "hang";
   window.localStorage.clear();
   sessionStorage.clear();
-  document.cookie = "tf_owner=acct_A; Path=/";
-  document.cookie = "tf_csrf=c0; Path=/";
+  document.cookie = "__Host-tf_owner=acct_A; Path=/; Secure";
+  document.cookie = "__Host-tf_csrf=c0; Path=/; Secure";
   priorFetch = globalThis.fetch;
   globalThis.fetch = vi.fn((input: unknown, init?: RequestInit) => {
     if (!String(input).includes("/auth/refresh")) return Promise.resolve(new Response("{}", { status: 200 }));
     sent.push(String((JSON.parse(String(init?.body ?? "{}")) as { attemptId?: unknown }).attemptId));
     if (mode === "mint") {
-      document.cookie = "tf_csrf=c1; Path=/";
+      document.cookie = "__Host-tf_csrf=c1; Path=/; Secure";
       return Promise.resolve(new Response(null, { status: 204 }));
     }
     return new Promise<Response>((_resolve, reject) => {
@@ -69,8 +70,8 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   Reflect.deleteProperty(globalThis.navigator, "locks");
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
-  document.cookie = "tf_csrf=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
+  document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
 });
 
 describe("the renewal's own deadline", () => {

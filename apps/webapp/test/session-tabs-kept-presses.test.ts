@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * A PRESS THAT MEETS ANOTHER TAB'S SESSION IS KEPT FOR ITS OWN ACCOUNT, and says why in its own words.
  *
@@ -37,11 +38,11 @@ const later = <T,>(ms: number, fn: () => T): Promise<T> => new Promise((r) => se
 function setJar(account: Acct | null, access: number): void {
   jar = { account, access };
   if (account === null) {
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
-    document.cookie = "tf_csrf=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
+    document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
   } else {
-    document.cookie = `tf_owner=acct_${account}; Path=/`;
-    document.cookie = `tf_csrf=${csrfOf(account, access)}; Path=/`;
+    document.cookie = `__Host-tf_owner=acct_${account}; Path=/; Secure`;
+    document.cookie = `__Host-tf_csrf=${csrfOf(account, access)}; Path=/; Secure`;
   }
 }
 
@@ -187,8 +188,8 @@ afterEach(async () => {
   setActiveCatalog("en", null);
   Reflect.deleteProperty(globalThis.navigator as unknown as Record<string, unknown>, "locks");
   Reflect.deleteProperty(document as unknown as Record<string, unknown>, "visibilityState");
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
-  document.cookie = "tf_csrf=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
+  document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
   vi.useRealTimers();
   vi.restoreAllMocks();
 });

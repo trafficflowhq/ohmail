@@ -20,7 +20,8 @@ const real = createApp(apiRoutes);
 const H = (r: Request, d: ApiDeps): Promise<Response> => real.handle(r, { ...d, session: null, idempotency: null });
 
 /** Every name a cleared jar is told to drop. */
-const CLEARED = ["tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session"];
+const CLEARED = ["__Host-tf_csrf", "__Host-tf_family", "__Host-tf_owner", "__Host-tf_resume", "__Host-tf_session",
+  "tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session"];
 
 interface Jar { access: string; refresh: string }
 
@@ -38,19 +39,19 @@ async function jarFor(db: Db, now: Date): Promise<Jar & { accountId: string; fam
 
 /** What a browser sends below `/auth/refresh`: every cookie, and the CSRF header `api()` adds. */
 const atRefreshPath = (j: Jar) => ({
-  cookie: `tf_session=${j.access}; tf_refresh=${j.refresh}; tf_csrf=${csrfTokenFor(j.access)}`,
+  cookie: `__Host-tf_session=${j.access}; tf_refresh=${j.refresh}; __Host-tf_resume=${hashToken(j.refresh!)}; __Host-tf_csrf=${csrfTokenFor(j.access)}`,
   headers: { "x-csrf-token": csrfTokenFor(j.access) },
 });
 /** …and anywhere else: `tf_refresh` is `Path=/auth/refresh`, so it is not sent. */
 const elsewhere = (j: Jar) => ({
-  cookie: `tf_session=${j.access}; tf_csrf=${csrfTokenFor(j.access)}`,
+  cookie: `__Host-tf_session=${j.access}; __Host-tf_csrf=${csrfTokenFor(j.access)}`,
   headers: { "x-csrf-token": csrfTokenFor(j.access) },
 });
 
 const clearFor = (jar: Jar, family: string) => {
   const wire = atRefreshPath(jar);
   return req("POST", "/auth/refresh/logout", {
-    cookie: `${wire.cookie}; tf_owner=signed_out_pending; tf_family=${family}`,
+    cookie: `${wire.cookie}; __Host-tf_owner=signed_out_pending; __Host-tf_family=${family}`,
     headers: { ...wire.headers, "X-Ohmail-Clear-Logout": "1", "X-Ohmail-Expected-Family": family },
   });
 };
@@ -105,11 +106,11 @@ describe("a sign-out after another tab lost its renewal answer", () => {
 
     // Inside the grace, where the resume splash used to converge the spent token into a mint.
     clock.advance(4_000);
-    const back = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${stale.refresh}` }), deps);
+    const back = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${stale.refresh}; __Host-tf_resume=${hashToken(stale.refresh!)}` }), deps);
     expect(back.status).toBe(401);
     expect(await codeOf(back)).toEqual({ code: "refresh_revoked", message: "invalid refresh token" });
     expect(setCookieMap(back).tf_session, "no session was minted").toBe("");
-    const tail = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${successor.refresh}` }), deps);
+    const tail = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${successor.refresh}; __Host-tf_resume=${hashToken(successor.refresh!)}` }), deps);
     expect(tail.status).toBe(401);
     expect((await codeOf(tail)).message).toBe("invalid refresh token");
     for (const access of [stale.access, successor.access]) {
@@ -128,7 +129,7 @@ describe("a sign-out after another tab lost its renewal answer", () => {
     expect(out.status, "the replaced access token is refused before the handler").toBe(401);
 
     clock.advance(4_000);
-    const back = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${stale.refresh}` }), deps);
+    const back = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${stale.refresh}; __Host-tf_resume=${hashToken(stale.refresh!)}` }), deps);
     expect(back.status, "the web's old door left the family live: the browser signs back in").toBe(204);
     expect(setCookieMap(back).tf_session).toBeTruthy();
   });
@@ -145,7 +146,7 @@ describe("the ordinary sign-out through the door", () => {
 
     expect((await H(req("GET", "/auth/session", { bearer: live.access }), deps)).status).toBe(401);
     // A saved copy of the jar is refused plainly: the revoked family never reaches the sweep.
-    const copy = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${live.refresh}` }), deps);
+    const copy = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${live.refresh}; __Host-tf_resume=${hashToken(live.refresh!)}` }), deps);
     expect(copy.status).toBe(401);
     expect((await codeOf(copy)).message).toBe("invalid refresh token");
     const events = await db.select({ event: authEvents.event, device: authEvents.device }).from(authEvents)
@@ -209,7 +210,7 @@ describe("the ordinary sign-out through the door", () => {
       "CONTROL: the enrollment session is live").toBe(200);
     // An enrollment jar holds no `tf_refresh`, so the resolved session is all the door can end.
     const out = await H(req("POST", "/auth/refresh/logout", {
-      cookie: `tf_session=${enrolling.token}; tf_csrf=${csrfTokenFor(enrolling.token)}`,
+      cookie: `__Host-tf_session=${enrolling.token}; __Host-tf_csrf=${csrfTokenFor(enrolling.token)}`,
       headers: { "x-csrf-token": csrfTokenFor(enrolling.token) },
     }), deps);
     expect(out.status, JSON.stringify(await codeOf(out))).toBe(204);
@@ -217,7 +218,7 @@ describe("the ordinary sign-out through the door", () => {
     const [row] = await db.select({ revokedAt: sessions.revokedAt, familyId: sessions.familyId }).from(sessions)
       .where(eq(sessions.id, enrolling.sessionId));
     const clear = await H(req("POST", "/auth/refresh/logout", {
-      cookie: `tf_session=${enrolling.token}; tf_owner=signed_out_pending; tf_family=${row!.familyId}`,
+      cookie: `__Host-tf_session=${enrolling.token}; __Host-tf_owner=signed_out_pending; __Host-tf_family=${row!.familyId}`,
       headers: { "X-Ohmail-Clear-Logout": "1", "X-Ohmail-Expected-Family": row!.familyId },
     }), deps);
     expect(clear.status).toBe(204);
@@ -247,7 +248,7 @@ describe("the ordinary sign-out through the door", () => {
       logged.mockRestore();
     }
     expect((await H(req("GET", "/auth/session", { bearer: live.access }), deps)).status).toBe(401);
-    const copy = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${live.refresh}` }), deps);
+    const copy = await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${live.refresh}; __Host-tf_resume=${hashToken(live.refresh!)}` }), deps);
     expect(copy.status, "the family survived a failed prune").toBe(401);
   });
 
@@ -271,7 +272,7 @@ describe("`/auth/logout` keeps its own arms", () => {
     expect(res.status).toBe(204);
     expect((await H(req("GET", "/auth/session", { bearer: mine.access }), deps)).status).toBe(401);
     // The other family was never this door's to end.
-    expect((await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${other.refresh}` }), deps)).status).toBe(204);
+    expect((await H(req("POST", "/auth/refresh", { cookie: `tf_refresh=${other.refresh}; __Host-tf_resume=${hashToken(other.refresh!)}` }), deps)).status).toBe(204);
   });
 });
 
@@ -281,7 +282,7 @@ it("a sign-out for a different family leaves the current browser session intact"
   const confirmed = await jarFor(db, FIXED_NOW);
   const current = await jarFor(db, FIXED_NOW);
   const out = await H(req("POST", "/auth/refresh/logout", {
-    cookie: `tf_refresh=${current.refresh}`,
+    cookie: `tf_refresh=${current.refresh}; __Host-tf_resume=${hashToken(current.refresh!)}`,
     headers: { "X-Ohmail-Expected-Family": confirmed.familyId },
   }), deps);
   expect(out.status).toBe(409);
@@ -307,7 +308,7 @@ it("the account a browser request expects must match before a write handler runs
 it("a renewal for another account leaves the presented family usable", async () => {
   const { db, deps } = await makeDeps();
   const current = await jarFor(db, FIXED_NOW);
-  const cookie = `tf_refresh=${current.refresh}`;
+  const cookie = `tf_refresh=${current.refresh}; __Host-tf_resume=${hashToken(current.refresh)}`;
   const refused = await H(req("POST", "/auth/refresh", {
     cookie,
     headers: { "X-Ohmail-Expected-Account": "other-account" },
@@ -328,7 +329,7 @@ it("a background sign-out only revokes the confirmed family", async () => {
   const { db, deps } = await makeDeps();
   const current = await jarFor(db, FIXED_NOW);
   const res = await H(req("POST", "/auth/refresh/logout", {
-    cookie: `tf_refresh=${current.refresh}`,
+    cookie: `tf_refresh=${current.refresh}; __Host-tf_resume=${hashToken(current.refresh!)}`,
     headers: {
       "X-Ohmail-Expected-Family": current.familyId,
     },

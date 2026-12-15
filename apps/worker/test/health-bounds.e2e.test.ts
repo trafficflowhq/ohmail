@@ -30,6 +30,7 @@ let DB = "";
 type Db = ReturnType<typeof makeDb>;
 
 interface Body {
+  pager?: string | null;
   ok: boolean; healthy: boolean; leader: boolean; standby: boolean; takingOver: boolean;
   mailboxes: number; expected: number; quarantined: number; awaitingSignIn: number; awaitingCredentials: number;
   unhealthyReason: string | null; waitingForLockSeconds: number | null;
@@ -484,12 +485,11 @@ describe("/health bounds", () => {
     expect(body.unserved.total).toBe(0);
   }, 60_000);
 
-  it("the pager verdict reaches the PUBLIC endpoint through the supervisor's snapshot", async () => {
+  it("the pager verdict reaches the authenticated endpoint through the supervisor's snapshot", async () => {
     const fleet = new FakeAdapterFleet();
     const unarmed = await runWorkerSupervised(cfgFor(fleet));
     closers.push(() => unarmed.stop());
-    const read = async (port: number) => (await (await fetch(`http://127.0.0.1:${port}/health`)).json()) as
-      { pager?: string | null; leader?: boolean };
+    const read = async (port: number) => (await health(port)).body;
     const deadline = Date.now() + 15_000;
     let body = await read(unarmed.healthPort);
     while (!body.leader && Date.now() < deadline) {
