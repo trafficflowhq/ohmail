@@ -3,7 +3,8 @@ import type { EngineDraft, EngineMutation } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { OhmailEngine, type EngineAdapter } from "@ohmail/client-engine";
+import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
+import { IndexedDbMirrorStore, type EngineLocks, MutationRejectedError, OhmailEngine, type EngineAdapter } from "@ohmail/client-engine";
 import { DRAFT_BODY_MAX_BYTES } from "@trafficflow/core/outbound-text";
 import {
   useComposeAutosave, worthSaving, reopenWouldOverwrite, draftNoteKey, AUTOSAVE_DELAY_MS,
@@ -64,7 +65,10 @@ function adapterWith(over: Partial<EngineAdapter> = {}): EngineAdapter {
       const n = ++seq;
       if (m.kind === "draft_save") {
         const id = m.draftId ?? `srv-${++minted}`;
-        const entity = { id, mailboxId: "mb-1", status: "draft" } as unknown as Record<string, unknown>;
+        const entity = {
+          id, mailboxId: "mb-1", status: "draft", to: m.to, cc: m.cc, bcc: m.bcc,
+          subject: m.subject, body: m.body, html: m.html,
+        };
         return {
           changes: [{
             type: "draft", op: m.draftId === null ? "create" : "update", id, seq: n,
@@ -183,6 +187,116 @@ afterEach(async () => {
   root = null;
   host = null;
   vi.useRealTimers();
+});
+
+it("only the writing tab retries a first save and later saves update its row", async () => {
+  vi.useRealTimers();
+  vi.stubGlobal("IDBKeyRange", IDBKeyRange);
+  const factory = new IDBFactory();
+  const held = new Set<string>();
+  const locks: EngineLocks = {
+    async request(name, _options, take) { held.add(name); return take({ name }); },
+    async query() { return { held: [...held].map((name) => ({ name })) }; },
+  };
+  const server = adapterWith();
+  let down = true;
+  const adapter = adapterWith({
+    sync: async () => ({
+      changes: { creates: [], updates: [], moves: [], deletes: [] },
+      cursor: String(seq), hasMore: false, serverTime: new Date().toISOString(),
+    }) as never,
+    mutate: async (mutation, options) => {
+      if (down) throw new MutationRejectedError("unavailable", { code: "network", retryable: true });
+      return server.mutate(mutation, options);
+    },
+  });
+  const tab = () => {
+    const store = new IndexedDbMirrorStore({ owner: "shared", factory, notices: () => null });
+    const engine = new OhmailEngine({ adapter, store, locks });
+    return { engine, close: () => { engine.dispose(); store.close(); } };
+  };
+  const first = tab();
+  const second = tab();
+  try {
+    await first.engine.start();
+    await mount(first.engine, typed());
+    await act(async () => { await seen.flush(); });
+    expect(first.engine.pendingMutations()).toHaveLength(1);
+    expect(first.engine.outboxOwner()).toBeTruthy();
+    down = false;
+    await second.engine.start();
+    expect(minted).toBe(0);
+    await act(async () => {
+      await Promise.all([first.engine.syncOnce(), second.engine.syncOnce()]);
+      await vi.waitFor(() => expect(minted).toBe(1));
+      await vi.waitFor(() => expect(seen.rowNow()).toBe("srv-1"));
+    });
+    expect(seen.draftId).toBe("srv-1");
+    down = true;
+    await rerender(first.engine, typed({ body: "Later" }));
+    await act(async () => { await seen.flush(); });
+    expect(first.engine.pendingMutations()).toHaveLength(1);
+    down = false;
+    await act(async () => { await first.engine.syncOnce(); });
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toMatchObject({ draftId: "srv-1", body: "Later" });
+    expect(minted).toBe(1);
+  } finally {
+    first.close();
+    second.close();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(["online", "sync", "closed"])("recovers one first save after %s", async (wake) => {
+  const attempts: string[] = [];
+  const server = adapterWith();
+  let down = true;
+  const engine = new OhmailEngine({
+    adapter: adapterWith({
+      sync: async () => ({
+        changes: { creates: [], updates: [], moves: [], deletes: [] },
+        cursor: "0", hasMore: false, serverTime: new Date().toISOString(),
+      }) as never,
+      mutate: async (mutation, options) => {
+        attempts.push(options.idempotencyKey);
+        if (down) {
+          throw new MutationRejectedError("unavailable", {
+            retryable: true,
+            ...(wake === "sync" ? { status: 503 } : { code: "network" }),
+          });
+        }
+        return server.mutate(mutation, options);
+      },
+    }),
+  });
+  const fields = typed({
+    attachments: [{ filename: "note.txt", contentType: "text/plain", contentBase64: "YQ==" }],
+  });
+  await mount(engine, fields);
+  await settle();
+  expect(engine.pendingMutations()).toHaveLength(1);
+  if (wake === "closed") await rerender(engine, fields, { active: false });
+  if (wake === "sync") {
+    await act(async () => { await engine.syncOnce(); });
+    expect(attempts).toHaveLength(1);
+  }
+  down = false;
+  await act(async () => {
+    if (wake === "sync") {
+      await vi.advanceTimersByTimeAsync(30_001);
+      await engine.syncOnce();
+    } else window.dispatchEvent(new Event("online"));
+  });
+  expect(seen.draftId).toBe("srv-1");
+  expect(attempts).toHaveLength(2);
+  expect(new Set(attempts).size).toBe(1);
+  expect(sent[0]).toMatchObject({ draftId: null, attachmentNames: ["note.txt"] });
+  await rerender(engine, { ...fields, body: "More words" });
+  await settle();
+  expect(sent[1]).toMatchObject({ draftId: "srv-1", body: "More words" });
+  expect(minted).toBe(1);
+  expect(engine.pendingMutations()).toHaveLength(0);
 });
 
 describe("what counts as a draft at all", () => {

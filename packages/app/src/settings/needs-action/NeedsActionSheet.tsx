@@ -44,8 +44,12 @@ export function NeedsActionSheet({ needsAction }: { readonly needsAction: Screen
   const { view, busy, failed, change } = useActionSettings(needsAction, scope);
   const [typed, setTyped] = useState("");
   /* Through the room's one undo door where a room is on (`z` takes it back), else the frame's report. */
-  const report = (said: string, undo?: () => void) => {
-    const options = undo ? { action: t("needsAction.undo"), onAction: undo, duration: UNDO_MS } : undefined;
+  const offReport = useRef<AbortController | null>(null);
+  const report = (said: string, undo?: () => void, signal?: AbortSignal) => {
+    const options =
+      undo || signal
+        ? { signal, ...(undo ? { action: t("needsAction.undo"), onAction: undo, duration: UNDO_MS } : {}) }
+        : undefined;
     if (press !== null) press.undoToast(said, options && { ...options, undo: true });
     else frame?.report(said, options);
   };
@@ -54,6 +58,7 @@ export function NeedsActionSheet({ needsAction }: { readonly needsAction: Screen
     settle,
     standing,
     report,
+    offReport,
     words: {
       off: (count, places) =>
         count === 0

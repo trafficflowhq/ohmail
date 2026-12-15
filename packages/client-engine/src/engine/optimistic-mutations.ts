@@ -3123,6 +3123,20 @@ export abstract class EngineOptimisticMutations extends EngineAttachments {
   }
 
   /**
+   * A live editor can take the receipt of this first save. Respect the queue's backoff
+   * and never end a hung write's hold on an automatic wake. Return the remaining delay
+   * if the connection recovered before the next attempt was due.
+   */
+  async retryDraftCreate(key: string): Promise<number | null> {
+    const p = this.queue.find((entry) => entry.key === key);
+    if (!p || p.restored || p.mutation.kind !== "draft_save" || p.mutation.draftId !== null) return null;
+    const wait = (p.nextAt ?? 0) - this.now().getTime();
+    if (wait > 0) return wait;
+    if (!this.outboxHold) await this.retryQueued(p.id);
+    return null;
+  }
+
+  /**
    * TRY AGAIN ON ONE QUEUED VERB — now, under its own key, through the gate like every other road.
    * Our own backoff yields to the press; a wait the SERVER named does not (`waitIsServerNamed`).
    * `null` = no longer queued (on the wire, settled or withdrawn), so there is nothing to press.
