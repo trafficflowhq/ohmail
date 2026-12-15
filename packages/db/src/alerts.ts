@@ -1225,21 +1225,21 @@ export async function evaluateAlertsWithScope(
   // with a wrong number in it, the number an operator sizes the incident from.
   const laggingAccounts = onDuty
     .filter((r) => Number(r.count) - Number(r.criticalCount) > 0).length;
-  const [dutyRow] = await db
-    .select({ n: sql<number>`count(distinct ${mailboxes.accountId})::int` })
-    .from(mailboxes)
-    .where(ne(mailboxes.status, "disabled"));
-  const dutyAccountsRaw = Number(dutyRow?.n ?? 0);
-  // The parked set is only known for the LAGGING accounts (that is what was asked about), so the
-  // denominator can only be corrected by the parked accounts we actually measured. That
-  // under-corrects — parked accounts that are not lagging stay in the denominator — which makes
-  // the computed share SMALLER than the truth and the promotion HARDER, never easier. The safe
-  // direction for a rule whose promotion wakes somebody.
-  const dutyAccounts = Math.max(1, dutyAccountsRaw - parked.size);
-  const lagShare = laggingAccounts / dutyAccounts;
-  const lagWide = laggingAccounts >= t.syncLagWideAccounts || lagShare >= t.syncLagWideFraction;
-
   if (warningCount > 0) {
+    const [dutyRow] = await db
+      .select({ n: sql<number>`count(distinct ${mailboxes.accountId})::int` })
+      .from(mailboxes)
+      .where(ne(mailboxes.status, "disabled"));
+    const dutyAccountsRaw = Number(dutyRow?.n ?? 0);
+    // The parked set is only known for the LAGGING accounts (that is what was asked about), so the
+    // denominator can only be corrected by the parked accounts we actually measured. That
+    // under-corrects — parked accounts that are not lagging stay in the denominator — which makes
+    // the computed share SMALLER than the truth and the promotion HARDER, never easier. The safe
+    // direction for a rule whose promotion wakes somebody.
+    const dutyAccounts = Math.max(1, dutyAccountsRaw - parked.size);
+    const lagShare = laggingAccounts / dutyAccounts;
+    const lagWide = laggingAccounts >= t.syncLagWideAccounts || lagShare >= t.syncLagWideFraction;
+
     const oldestSeconds = secondsBetween(now, minDate(
       onDuty.map((r) => (r.oldestWarning ? new Date(r.oldestWarning as unknown as string) : null)),
     ));
@@ -1532,15 +1532,13 @@ export async function evaluateAlertsWithScope(
         lt(sessions.lastSyncedAt, deviceStaleCut),
         gt(sessions.lastSeenAt, deviceStaleCut),
         or(isNull(sessions.deviceId), eq(devices.kind, "web")),
+        // Check every candidate in this statement, including accounts with several mailboxes.
+        exists(db.select({ one: sql`1` }).from(mailboxes).where(and(
+          eq(mailboxes.accountId, sessions.accountId), gt(mailboxes.lastSyncAt, sessions.lastSyncedAt),
+        ))),
       ));
     for (const s of staleSessions) {
       if (s.lastSyncedAt == null) continue; // isNotNull above; narrows the type
-      const movedOn = await db
-        .select({ id: mailboxes.id })
-        .from(mailboxes)
-        .where(and(eq(mailboxes.accountId, s.accountId), gt(mailboxes.lastSyncAt, s.lastSyncedAt)))
-        .limit(1);
-      if (movedOn.length === 0) continue;
       const staleSeconds = secondsBetween(now, s.lastSyncedAt);
       const shape = s.deviceKind === "web" ? "paired web device" : "deviceless install";
       alerts.push({

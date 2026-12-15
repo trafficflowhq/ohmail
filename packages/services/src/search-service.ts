@@ -542,8 +542,7 @@ interface StoreFacts {
 }
 
 /** One branch of an arm: an index-served predicate and the rank the arm orders by. */
-interface Branch {
-  readonly pred: SQL; readonly rank: SQL;
+interface Branch extends SearchArm {
   /** The predicate without its account: what a bounded read asks the index for by itself. */
   readonly raw?: SQL;
   /**
@@ -1046,9 +1045,17 @@ export class SearchService {
     const rankOf = (b: Branch): SQL => (arm.ranked ? b.rank : sql`0`);
     // Carry the exclusion answer from the same document read. Refused rows still count toward the cut.
     const keeps = (b: Branch): SQL => b.after ?? sql`true`;
-    const indexed = (b: Branch): SQL => sql`(select m.id as id, m.date as date, ${rankOf(b)} as rank, ${keeps(b)} as kept
-      ${this.from} where ${SearchService.docWhere(where, b)} and ${b.pred}
-      order by m.date desc nulls last, m.id desc limit ${cut})`;
+    const indexed = (b: Branch): SQL => {
+      if (b.newest) return b.newest(where, cut, folderParts.get(where)?.name);
+      const selection = sql`${this.from} where ${SearchService.docWhere(where, b)} and ${b.pred}
+        order by m.date desc nulls last, m.id desc limit ${cut}`;
+      // Count only the rows left after the cut. A window on the inner read would visit every hit.
+      if (arm.ranked && b.filteredRank && filteredWheres.has(where)) {
+        return sql`(select m.id, m.date, ${b.filteredRank} as rank, m.kept from
+          (select m.rowid as rowid, m.id, m.date, ${keeps(b)} as kept ${selection}) m)`;
+      }
+      return sql`(select m.id as id, m.date as date, ${rankOf(b)} as rank, ${keeps(b)} as kept ${selection})`;
+    };
     const indexedCandidates = (b: Branch): SQL => {
       if (filteredWheres.has(where) || b.raw === undefined || b.keyRead === undefined) return indexed(b);
       if (arm.name === "substring" && b.after !== undefined) return this.heldSubstringCandidates(where, b, cut, oldestRows);

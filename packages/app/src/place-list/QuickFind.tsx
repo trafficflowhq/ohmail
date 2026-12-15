@@ -227,7 +227,7 @@ export function QuickFind({
         onKeyDown={keys}
         enterKeyHint="search"
         keyShortcuts="/"
-        controls={listId}
+        controls={typed ? listId : undefined}
         onFocusChange={setFocused}
         clear={{
           label: t("clear"),

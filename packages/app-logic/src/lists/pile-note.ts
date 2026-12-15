@@ -1,4 +1,5 @@
 "use client";
+import { useDisplayChoice } from "../consent/consent-row.js";
 
 /**
  * THE NOTE ON NEWS AND RECEIPTS: how many letters in the pile came from senders nobody let in, and
@@ -81,7 +82,14 @@ export function usePileNote(
   door: PileNoteDoor, pile: UnscreenedPileWire, shown: boolean, say: (said: PileNoteSaid) => void, scope: StorageScope,
 ): PileNoteOffer | null {
   const dismissKey = scope === null ? null : pileNoteNotNowKey(pile, scope);
-  const [dismissedCount, setDismissedCount] = usePersistedChoice(dismissKey, isPileNoteCount, "0");
+  const [localCount, storeCount] = usePersistedChoice(dismissKey, isPileNoteCount, "0");
+  const [count, save] = useDisplayChoice(
+    pile === "news" ? "newsNote" : "receiptsNote",
+    Number(localCount),
+    (n) => storeCount(`${n}`),
+  );
+  const dismissedCount = `${count}` as const;
+  const setDismissedCount = (v: string) => save(Number(v));
   const [answer, setAnswer] = useState<{ total: number; atLeast: boolean } | null>(null);
   const [screening, setScreening] = useState(false);
   const alive = useRef(true);

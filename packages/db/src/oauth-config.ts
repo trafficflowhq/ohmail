@@ -182,6 +182,8 @@ export async function readOAuthProviderConfig(
 }
 
 export interface WriteOAuthProviderConfigInput {
+  /** Deployment identity for the first insert only. Never replace an existing registration. */
+  initialIdentity?: Pick<MsOAuthBootstrap, "clientId" | "tenant" | "redirectUri">;
   provider?: string;
   clientId?: string | null;
   /**
@@ -231,6 +233,11 @@ export async function writeOAuthProviderConfig(
   await tx.insert(oauthProviderConfig)
     .values({
       provider,
+      ...(input.initialIdentity ? {
+        clientId: input.initialIdentity.clientId,
+        tenant: input.initialIdentity.tenant || "common",
+        redirectUris: input.initialIdentity.redirectUri ? [input.initialIdentity.redirectUri] : [],
+      } : {}),
       ...(input.clientId !== undefined ? { clientId: input.clientId } : {}),
       ...(input.tenant !== undefined ? { tenant: input.tenant } : {}),
       ...(input.redirectUris !== undefined ? { redirectUris: [...input.redirectUris] } : {}),

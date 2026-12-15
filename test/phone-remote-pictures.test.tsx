@@ -6,6 +6,7 @@
  * engine there is no server whose gate could stand in front of a fetch, so the page has no picture door at all.
  */
 import { afterEach, describe, expect, it } from "vitest";
+import { loadLetterFrames } from "./support/letter-frame.js";
 import * as React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { COPY, MessageBody } from "../packages/letter-body/src/MessageBody";
@@ -93,6 +94,7 @@ describe("a held letter's pictures on the phone's page", () => {
       const wire = hostOn(setting, server.mailFetch).wires.images;
       if (wire === NONE) throw new Error("a paired phone has no picture door");
       const notices: (string | null)[] = [];
+      loadLetterFrames();
       const { container: mounted } = render(h(Pane, { wire, notices }));
       await rounds(3);
       expect(server.asked, "a held sender's picture was asked for on open").toEqual([]);
@@ -105,8 +107,7 @@ describe("a held letter's pictures on the phone's page", () => {
         `POST /messages/${HELD.id}/load-remote`,
         `GET /img?mid=${HELD.id}&u=${encodeURIComponent(PICTURE)}`,
       ]);
-      const drawn = [...new DOMParser().parseFromString(mounted.querySelector("iframe")?.getAttribute("srcdoc") ?? "", "text/html")
-        .querySelectorAll("img")].filter((i) => i.getAttribute("src") === PNG).length;
+      const drawn = [...mounted.querySelector("iframe")!.contentDocument!.images].filter((i) => i.getAttribute("src") === PNG).length;
       expect(drawn, "the picture never reached the frame").toBe(1);
     });
   }

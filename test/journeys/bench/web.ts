@@ -37,6 +37,7 @@ function signedIn(a: Account) {
   ];
 }
 
+export { sharedPreferences } from "./preferences.js";
 export { firstCachedOhboxPaint, holdSignOutCookieClear, resetOhboxPaint, sharedBrowserPaint, signInPaintWhileLeaving, signOutReachedFront } from "../../support/first-list-paint.js";
 export { journey, journeysOf, personWith, signedIn } from "./journey.js";
 export { HOST } from "./seam.js";
@@ -528,10 +529,13 @@ export async function startBench(
       api.faults.length = 0;
       for (const h of api.held) h.go();
     },
-    async account() {
+    async account(existing) {
       if (!api) throw new Error("the demo has no account");
-      const s = await seedSession(api.db, { now: api.now(), lastTwofaAt: api.now() });
-      if (features.calendar) await api.db.insert(calSettings).values({ accountId: s.accountId, enabledAt: api.now() });
+      const clock = { now: api.now(), lastTwofaAt: api.now() };
+      const s = existing
+        ? { ...existing, ...await seedSessionFor(api.db, { accountId: existing.accountId, userId: existing.userId, ...clock }) }
+        : await seedSession(api.db, clock);
+      if (!existing && features.calendar) await api.db.insert(calSettings).values({ accountId: s.accountId, enabledAt: api.now() });
       const [row] = await api.db.select({ familyId: sessions.familyId }).from(sessions).where(eq(sessions.id, s.sessionId));
       const refresh = generateToken();
       await api.db.insert(refreshTokens).values({

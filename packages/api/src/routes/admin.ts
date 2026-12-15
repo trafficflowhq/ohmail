@@ -184,11 +184,7 @@ async function overview(
   seatCap: number | undefined, keyProvider: GoogleMailSeatKeyProvider,
 ): Promise<OverviewSnapshot> {
   const now = ctx.now();
-  // Sequential on purpose — this was `Promise.all`, and it deadlocked every time: the blind pool
-  // is `max: 1`, and one of these reads opens a transaction; with a sibling query queued on the
-  // pool's only connection, an inner query inside the transaction queues behind the sibling,
-  // which waits for the transaction — a circular wait killed only by the platform's 60 s timeout.
-  // Each read alone is fine; the parallel pair hangs. Do not "optimise" this back.
+  // Keep each read sequential so it needs at most one connection, including inside transactions.
   // `ctx.apiHealth()` and not `ctx.db`: the health block reports the runtime connection on
   // purpose; everything else reads through the blind one.
   const api = await ctx.apiHealth();
@@ -208,10 +204,6 @@ async function overview(
     ? await adminAlertReading(ctx.db, now, { ...(parkedAccounts !== undefined ? { parkedAccounts } : {}) })
     : { alerts: [], unread: [] };
   const alerts = reading.alerts;
-  // SEQUENTIAL, on the deadlock note above — these are two more reads on the same `max: 1` blind
-  // pool and a `Promise.all` here would reintroduce exactly the circular wait that comment
-  // records. Both are bounded: two rows from `alert_pass_runs` by primary key, and one grouped
-  // aggregate over fifteen minutes of `platform_signals` on its own index.
   const alertDrivers = schemaReady ? await adminAlertDrivers(ctx.db, now) : [];
   const platformSignals = schemaReady ? await adminPlatformSignals(ctx.db, now) : [];
   // One more bounded read, sequential for the same reason: three columns of `mailboxes`, all granted.
@@ -257,24 +249,32 @@ function accountQueryOf(req: Request): AccountQuery {
 }
 
 /**
- * Per-instance serialization of admin reads. The blind handle is a module-cached `max: 1` pool,
- * and the Today dashboard fires three reads concurrently: two on the same warm instance contend
- * for the single connection, a read holds it across an `await` while the next queues, and the
- * circular wait rides to the platform limit as a 504 — each read alone is sub-second. Serializing
- * closes the across-handler case the client's fan-out opened. The chain advances only when the
- * previous read settles, a rejection is swallowed on the chain (the caller still sees it), and it
- * is keyed by the `staff` factory in a WeakMap — one warm instance, one chain.
+ * Reserve capacity for a whole read, including attestation and any transaction. A timeout
+ * only ends the response. The next reader must wait until the work actually releases its slot.
+ * Single-connection hosts that advertise no capacity still run one read at a time.
  */
-const adminReadChains = new WeakMap<object, Promise<unknown>>();
-function serializeAdminRead<T>(key: object, work: () => Promise<T>): Promise<T> {
-  const prev = adminReadChains.get(key) ?? Promise.resolve();
-  const run = prev.then(work, work);
-  adminReadChains.set(key, run.then(() => undefined, () => undefined));
-  return run;
+type StaffFactory = NonNullable<ApiDeps["adminDb"]>;
+const queues = new WeakMap<StaffFactory, { active: number; waiting: Array<() => void> }>();
+
+async function runAdminRead<T>(staff: StaffFactory, work: () => Promise<T>): Promise<T> {
+  let queue = queues.get(staff);
+  if (!queue) {
+    queue = { active: 0, waiting: [] };
+    queues.set(staff, queue);
+  }
+  if (queue.active < (staff.readConcurrency ?? 1)) queue.active++;
+  else await new Promise<void>((resume) => queue.waiting.push(resume));
+  try {
+    return await work();
+  } finally {
+    const next = queue.waiting.shift();
+    if (next) next();
+    else queue.active--;
+  }
 }
 
 /**
- * Bounds the RESPONSE, never the platform's 60 s. A read (or a wait for the serialization chain)
+ * Bounds the RESPONSE, never the platform's 60 s. A read (or a wait for a slot)
  * that exceeds this becomes a fast, readable 503 the console degrades gracefully, instead of a
  * gateway 504 the browser renders as a dead request. Comfortably above the sub-second reads and
  * well under Vercel's `maxDuration`, so a healthy console never sees it.
@@ -368,14 +368,8 @@ function adminRoute(name: string, action: StaffAuditAction, read: StaffRead, pol
     try {
       // INSIDE the try: a handle that refuses to construct is a 503 an operator can read, and
       // the reason is logged. It must never fall back to `deps.db`.
-      //
-      // SERIALIZED and TIME-BOUNDED. `staff()` (its one-per-instance attestation
-      // probe) and `read()` both touch the `max: 1` blind pool, so both run inside the chain — a
-      // sibling request cannot acquire the connection until this one has released it. The timeout
-      // wraps the WHOLE serialized promise, so a request queued behind a stuck predecessor still
-      // returns a bounded 503 rather than riding to a 60 s 504.
       const payload = await withAdminTimeout(
-        serializeAdminRead(staff, async () => {
+        runAdminRead(staff, async () => {
           const ctx: StaffContext = {
             db: await staff(),
             now: deps.now,
@@ -500,9 +494,9 @@ export const adminRoutes: Route[] = [
     relay: false,  /* the hosted console's own surface */
     cost: COST,
     options: OPTIONS,
-    handler: adminRoute("sync-roster", "read.sync_roster", (req, ctx) => {
+    handler: adminRoute("sync-roster", "read.sync_roster", (req, ctx, _params, reader) => {
       const q = syncRosterQueryOf(req);
-      return adminSyncRoster(ctx.db, ctx.now(), q.cursor, q.limit);
+      return adminSyncRoster(ctx.db, ctx.now(), q.cursor, q.limit, reader);
     }, { roles: "any", audit: (req) => ({ detail: { limit: syncRosterQueryOf(req).limit } }) }),
   },
   {

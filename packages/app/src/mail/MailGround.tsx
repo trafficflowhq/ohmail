@@ -68,10 +68,10 @@ export function MailGround({
   const today = said === NONE ? null : said;
   return (
     <HandedDay.Provider value={today}>
-      <TagsPreference key={host.session.scope} scope={host.session.scope}>
-        <ManagedMount>
-          <MailStateMount>
-            <ConsentMount>
+      <ManagedMount>
+        <MailStateMount>
+          <ConsentMount>
+            <TagsPreference key={host.session.scope} scope={host.session.scope}>
               <PresentedMount>
                 <DoorsMount>
                   <MailBoot>
@@ -99,10 +99,10 @@ export function MailGround({
                   </MailBoot>
                 </DoorsMount>
               </PresentedMount>
-            </ConsentMount>
-          </MailStateMount>
-        </ManagedMount>
-      </TagsPreference>
+            </TagsPreference>
+          </ConsentMount>
+        </MailStateMount>
+      </ManagedMount>
     </HandedDay.Provider>
   );
 }

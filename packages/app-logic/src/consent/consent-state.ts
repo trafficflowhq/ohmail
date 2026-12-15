@@ -21,6 +21,12 @@ import {
   DEFAULT_DORMANCY_DAYS, readScreeningByMailbox, type MailboxScreening, type ScreeningSource,
 } from "@ohmail/client-engine";
 import { isSuggestionConsentTimestamp } from "@trafficflow/core/suggestion-consent";
+import { usePreferences, type PreferenceView } from "./preferences.js";
+import type {
+  PreferenceEntry,
+  PreferenceOperation,
+  PreferenceProjection,
+} from "@trafficflow/core/ui-preferences";
 import type { ConsentStateWire } from "./consent-wire.js";
 import { readBootCache, writeBootCache } from "../session/boot-cache.js";
 import { normalizeLocale, type AppLocale } from "../text/locale.js";
@@ -48,6 +54,7 @@ export interface SignatureEcho {
 }
 
 export interface ConsentTransport {
+  changePreference?: (operation: PreferenceOperation, id: string) => Promise<PreferenceEntry>;
   /**
    * Can the server behind this wire STORE the folders flag — the transport's half of the answer.
    * `foldersRoutes` are mounted on the hosted table alone; `localRoutes` wraps the consent group in
@@ -61,7 +68,7 @@ export interface ConsentTransport {
   suggestionNeedsNetwork?: boolean;
   /** The host can reconnect without delivering an online event to this window. */
   retryColdRead?: boolean;
-  state: (relayGrant?: string | null) => Promise<ConsentStateWire & { relaySuggestionGrant?: string | null }>;
+  state: (relayGrant?: string | null) => Promise<ConsentStateWire & PreferenceProjection & { relaySuggestionGrant?: string | null }>;
   setAutoSuggest: (enabled: boolean) => Promise<{
     autoSuggestAt: string | null; autoActAt?: string | null; relaySuggestionGrant?: string | null;
   }>;
@@ -608,6 +615,8 @@ export function useConsentState(
    */
   windowOwners?: string | null,
 ): ConsentState & {
+  settingsStamp?: string | null;
+  preferences: PreferenceView | null;
   /**
    * "Apply for all devices" — store the account-wide face and keep the local answer in step
    * with the stored echo. NULL when the transport predates the knob (the desktop's hosted
@@ -718,6 +727,10 @@ export function useConsentState(
     const s = owner.current;
     return s === null || isDemoOwned(s) ? null : s;
   };
+  const { view: preferences, accept } = usePreferences(
+    active ? cacheOwner() : null,
+    transport === "none" ? undefined : transport.changePreference,
+  );
   const [state, setState] = useState<ConsentState>(RESTING);
   /**
    * The LAST CACHE ROW this hook wrote or adopted, so a same-tab settings write can update the
@@ -794,6 +807,7 @@ export function useConsentState(
         const wire = await wireOf(link).state(relayGrantAtRead);
         if (era.current !== eraAt) return;
         const windowKnown = typeof wire.dormancyDays === "number" && Number.isFinite(wire.dormancyDays);
+        if (windowKnown && mine > appliedSeq.current) accept?.(wire.uiPreferences);
         const automatic = isSuggestionConsentTimestamp(wire.autoSuggestAt);
         const known = windowKnown && suggestionReachable() && (wire.autoSuggestAt === null || automatic);
         const mayApply = writeEpoch.current === at && mine > appliedSeq.current;
@@ -968,7 +982,7 @@ export function useConsentState(
           if (era.current === eraAt && !liveWindow.current && bootCache.current === null) void readLive();
         }, delay);
       }
-  }, [forgetSuggestionConsent, suggestionReachable]);
+  }, [accept, forgetSuggestionConsent, suggestionReachable]);
 
   useEffect(() => {
     if (!active || !reachable) {
@@ -1053,12 +1067,27 @@ export function useConsentState(
    * re-ask safe against this tab's own writes and against overlapping reads.
    */
   const seenStamp = useRef<string | null>(null);
+  const readingStamp = useRef<number | null>(null);
   useEffect(() => {
     if (!active || !reachable) return;
     if (settingsStamp == null) return;
     if (seenStamp.current === settingsStamp) return;
     seenStamp.current = settingsStamp;
-    void fetchLive();
+    const at = era.current;
+    if (readingStamp.current === at) return;
+    readingStamp.current = at;
+    // A burst while the read is in flight needs just one more answer for the latest sequence.
+    void (async () => {
+      try {
+        let requested;
+        do {
+          requested = seenStamp.current;
+          await fetchLive();
+        } while (era.current === at && requested !== seenStamp.current);
+      } finally {
+        if (readingStamp.current === at) readingStamp.current = null;
+      }
+    })();
   }, [active, reachable, settingsStamp, fetchLive]);
 
   /* THE ROLES' RE-ASK — once per distinct owners key, and only while the answer in hand disagrees
@@ -1406,8 +1435,10 @@ export function useConsentState(
   const presented = active && !reachable ? RESTING : state;
   return {
     ...presented,
-    screenerAcknowledgements: presented.screenerAcknowledgements |
-      (pendingScreener?.era === era.current ? pendingScreener.bits : 0),
+    settingsStamp,
+    preferences,
+    screenerAcknowledgements:
+      presented.screenerAcknowledgements | (pendingScreener?.era === era.current ? pendingScreener.bits : 0),
     acknowledgeScreener,
     standalone: active && !reachable,
     /* The transport's declaration AND the server's own read: the browser's wire declares true

@@ -451,7 +451,7 @@ it("shows the learned card only with account AI and switches mailboxes through t
   );
   await settle();
   expect(screen.getByText("Keep shop receipts in Receipts.")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Mailbox" }));
+  fireEvent.click(screen.getByRole("button", { name: "Work · Mailbox" }));
   fireEvent.click(screen.getByRole("menuitemradio", { name: "Home" }));
   await settle();
   expect(read.mock.calls).toEqual([["work"], ["home"]]);

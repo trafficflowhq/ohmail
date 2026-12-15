@@ -11,7 +11,7 @@ import catalogue from "./catalogue";
 import mounted, { calendarBuild } from "./mounted";
 import { createRoot, type Root } from "react-dom/client";
 import { createPortal } from "react-dom";
-import { calendarPortOf } from "@ohmail/app-logic/calendar";
+import { phoneCalendarPort } from "./calendar-port";
 import { calendarSetupPortOf } from "@ohmail/app-logic/calendar/setup";
 import { isCalendarPlace, routeOf } from "@ohmail/app/frame";
 import { NONE } from "@ohmail/app/host";
@@ -149,16 +149,10 @@ async function start(bridge: Bridge, kept: KeptStorage, root: Root): Promise<voi
   const glassFrame = { ...frame, window: postureWindow(frame.window, signals.posture) };
   const transport = config.app === "ohcal" ? engine.calendarTransport() : null;
   const setup = transport && engine.calendarSetupTransport();
-  const calendar = transport ? calendarPortOf({
-    engine, transport, clock: { uuid: () => crypto.randomUUID(), now: Date.now },
-    mayRun: () => engine.calendarQueueReady(), settings: transport.calendarSettings,
-    setSuggestionDismissed: transport.setSuggestionDismissed,
-    setup: setup ? {
+  const calendar = transport ? phoneCalendarPort(engine, transport, setup ? {
       ...calendarSetupPortOf(setup, () => engine.syncOnce(), () => crypto.randomUUID()),
       factor: phoneSettingsFactor(bridge, config, "calendar", "calendar"),
-    } : undefined,
-    held: () => engine.calendarHeld(), load: (span) => engine.loadCalendar(span),
-  }) : undefined;
+    } : undefined) : undefined;
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const widgets = config.app === "ohcal" ? {
     send: sendCalendar,

@@ -358,6 +358,7 @@ it("schedules a mirrored calendar reminder from the native mail frame and withdr
     },
   ]));
   expect(within(hostEl).queryByRole("button", { name: /^(calendar|ohcal)$/i })).toBeNull();
+  expect(within(hostEl).queryByRole("button", { name: "ohcal · Calendar" })).toBeNull();
   await act(async () => { window.location.hash = "#/cal/week/2026-11-16/e/appointment"; });
   await waitFor(() => expect(window.location.hash).toBe("#/ohbox"));
   expect(within(hostEl).queryByRole("heading", { name: "appointment" })).toBeNull();
@@ -383,6 +384,7 @@ it("schedules a mirrored calendar reminder from the native mail frame and withdr
   expect(await within(hostEl).findByRole("heading", { name: "appointment" })).toBeTruthy();
   expect(within(hostEl).queryByRole("button", { name: /^(new event|edit event|edit)$/i })).toBeNull();
   expect(within(hostEl).queryByRole("button", { name: /^(calendar|ohcal)$/i })).toBeNull();
+  expect(within(hostEl).queryByRole("button", { name: "ohcal · Calendar" })).toBeNull();
   expect(calendarRequests).not.toHaveLength(0);
   expect(calendarRequests.every((session) => session === 2)).toBe(true);
   await click(within(hostEl).getByRole("button", { name: "Close" }));
@@ -438,7 +440,7 @@ it("connects an iCloud calendar from empty desktop settings before Calendar is c
     calendarWrites,
   });
   const desktop = within(hostEl);
-  await click(await desktop.findByRole("button", { name: "Calendar" }));
+  await click(await desktop.findByRole("button", { name: "ohcal · Calendar" }));
   const firstStep = within(await desktop.findByRole("region", { name: "Calendar" }));
   await click(firstStep.getByRole("button", { name: "Connect a calendar" }));
   expect(window.location.hash).toBe("#/cal/calendars/calaccounts");
@@ -469,7 +471,7 @@ it("offers configured calendar OAuth providers from the enabled account's first 
     browserPlaces,
   });
   const desktop = within(hostEl);
-  await click(await desktop.findByRole("button", { name: "Calendar" }));
+  await click(await desktop.findByRole("button", { name: "ohcal · Calendar" }));
   const firstStep = within(await desktop.findByRole("region", { name: "Calendar" }));
   await click(await firstStep.findByRole("button", { name: "Connect a calendar" }));
   await click(await desktop.findByRole("button", { name: "Add a calendar account" }));

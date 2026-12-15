@@ -196,6 +196,8 @@ function nameTheAccount(res: Response, deps: ApiDeps, route: Route | null): Resp
     : deps.session?.accountId);
   const account = ownerCookieValue(subject);
   if (!account) return res;
+  // History navigation can otherwise replay a previous account after a session switch.
+  if (!res.headers.has("Cache-Control")) res = withHeader(res, "Cache-Control", "private, no-store");
   /* Through {@link withHeader}, for its reason: this was the site that emptied every
      session-authenticated response on the phone's own door. */
   return withHeader(res, ACCOUNT_HEADER, account);

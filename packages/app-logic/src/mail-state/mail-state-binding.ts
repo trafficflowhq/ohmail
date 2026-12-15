@@ -49,7 +49,9 @@ import {
  * MUST REJECT on failure. Returning `[]` from a catch would be indistinguishable from an
  * account with no mailboxes — see the file header.
  */
-export type MailboxProbe = (opts?: MailboxListOptions) => Promise<(MailboxFacts & FirstReadProjection)[]>;
+export type MailboxProbe = (
+  opts?: MailboxListOptions & { poll?: boolean },
+) => Promise<(MailboxFacts & FirstReadProjection)[]>;
 
 /** The ladder's freshness input — the Freshness Contract's verdict. See `MailStateInputs`. */
 export type FreshnessFacts = MailStateInputs["freshness"];
@@ -423,7 +425,7 @@ export function useMailStateBinding({
     countsInputs.current = { facts, growth, bootstrapping: sync.bootstrapping };
   }, [facts, growth, sync.bootstrapping]);
 
-  const read = useCallback(async (): Promise<void> => {
+  const read = useCallback(async (poll = false): Promise<void> => {
     if (!now.probe) return;
     /**
      * The second ownership test, and it asks a different question. The one below compares REACT identities — right
@@ -442,6 +444,7 @@ export function useMailStateBinding({
     try {
       const ci = countsInputs.current;
       const got = await now.probe({
+        ...(poll ? { poll } : {}),
         counts: wantsImportCounts(ci.facts, ci.growth, ci.bootstrapping, Date.now()),
       });
       /* THE OWNERSHIP TEST. `now` is this callback's OWN identity, frozen when the callback was
@@ -543,7 +546,7 @@ export function useMailStateBinding({
     if (!now.probe) return;
     const id = setInterval(() => {
       if (documentHidden()) return;
-      void read();
+      void read(true);
     }, FACTS_POLL_MS);
     return () => clearInterval(id);
   }, [read]);

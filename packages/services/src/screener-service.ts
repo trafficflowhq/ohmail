@@ -4,6 +4,7 @@ import { and, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { ScreenerQuoteGrant } from "@ohmail/wire";
 import {
+  recordAiUse,
   messages,
   mailboxes,
   messageInstances,
@@ -2621,6 +2622,7 @@ export class ScreenerService extends ScreenerReadService {
           : capped.rationale === SCREENER_WEBINAR_REASON ? { ...capped, rationale: "" } : capped;
         const snapshot = screenerAdviceSnapshot(shown, signals, ohboxPolicy);
         const suggestionId = await this.store(ctx, r.messageId, shown, snapshot, personalized, result.topic, filing);
+        if (!gate) await recordAiUse(asTx(ctx), ctx.accountId, "screener");
         // DELIVERED, so the charge stands; the claim goes back at the door, after this write.
         chargedAttempt = null;
         answered[index] = {

@@ -119,6 +119,7 @@ export function CalendarsStep({
   port,
   close,
   again,
+  renewing,
   next,
   keepGoing,
   out,
@@ -128,6 +129,7 @@ export function CalendarsStep({
   /** The way out, at the top. */
   readonly close: ReactNode;
   readonly again: () => void;
+  readonly renewing?: string;
   readonly next: () => void;
   /** Past the wait: the person goes on and the reading goes on without them. */
   readonly keepGoing: () => void;
@@ -136,17 +138,19 @@ export function CalendarsStep({
 }) {
   const t = useText("calsetup");
   const record = mirror.connections.find((c) => c.id === connection) ?? null;
+  // The previous refusal can still be in the mirror when a replacement has been accepted.
+  const waiting = renewing !== undefined && record?.updatedAt === renewing && record.status === "reconnect";
   const own = ownOf(mirror, connection);
   // The connection's first listing has ended without a calendar: there is nothing more to wait for.
   const none = own.length === 0 && !record?.errorCode && record?.lastSyncedAt != null;
-  const finding = own.length === 0 && !record?.errorCode && !none;
+  const finding = waiting || (own.length === 0 && !record?.errorCode && !none);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!finding) return;
     const timer = setTimeout(() => setSlow(true), SLOW_AFTER_MS);
     return () => clearTimeout(timer);
   }, [finding]);
-  if (record?.errorCode) {
+  if (!waiting && record?.errorCode) {
     return (
       <Page
         aside={close}
@@ -180,7 +184,7 @@ export function CalendarsStep({
           </Button>
         ) : finding ? (
           slow ? (
-            <Button kind="two" size="l" onPress={keepGoing}>
+            <Button kind="two" size="l" onPress={waiting ? out : keepGoing}>
               {t("calendars.keepGoing")}
             </Button>
           ) : null
@@ -192,7 +196,7 @@ export function CalendarsStep({
       }
       material={
         <div className="cal-read-sheet">
-          {wayName === null ? null : (
+          {waiting || wayName === null ? null : (
             <div className="cal-read-acct">
               <b className="cal-read-acct-name">{wayName}</b>
               {record?.label ? <span className="cal-read-acct-label">{record.label}</span> : null}

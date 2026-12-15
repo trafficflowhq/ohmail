@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } fro
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
   mailboxes, mailboxCredentials, isOrganizerRole, organizerDisplayName, capabilitiesColumn, type Tx,
-  organizerKindColumn, closedSetValue, fenceErased, MailboxErasedError,
+  organizerKindColumn, closedSetValue, fenceErased, lockSettingsStamp, MailboxErasedError,
   type OrganizerRole, type OrganizerKind, type OrganizerState,
   rules, recordMailboxProfileChange, type LedgerTx, parkedResumeWhere, parkedResumeSet, mailboxRowsInIdOrder,
 } from "@trafficflow/db";
@@ -991,6 +991,7 @@ export function makeSyncWriteFence(
     },
     async transaction<T>(
       fn: (repo: DrizzleRepo) => Promise<T>,
+      folderAccountId?: string,
     ): Promise<FenceVerdict<T>> {
       if (lost()) return { fenced: true };
       // The other half of the sync loop's database surface. `SyncDeps.repo` is wrapped where the
@@ -1003,6 +1004,14 @@ export function makeSyncWriteFence(
       // wrapper and classifies to the message domain.
       return asDatabaseFault("fence.transaction", () => db.transaction(async (tx) => {
         const w = tx as unknown as WorkerDb;
+        if (folderAccountId !== undefined) {
+          await lockSettingsStamp(
+            carryDialect(db, tx) as unknown as LedgerTx,
+            folderAccountId,
+            new Date(),
+            "existing",
+          );
+        }
         // `status` rides the statement that was already taking this row — the whole of the third
         // outcome's cost. Under EvalPlanQual the value is the one the row carries AFTER any lock
         // wait this statement absorbed, which is why a removal that held the row first is read as

@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { autoUnsubscribeConfirms } from "@ohmail/client-engine";
-import { useConsent } from "@ohmail/app-logic/consent";
+import { useConsent, useSettingsStamp } from "@ohmail/app-logic/consent";
 import { useDemoMode } from "@ohmail/app-logic/engine";
 import { autoUnsubscribeDoor } from "@ohmail/app-logic/press/sender-screening";
 import { useFrame } from "@ohmail/app/frame";
@@ -98,6 +98,13 @@ export function DesktopScreening({
     );
   }, [door]);
   useWindowReturn(reread);
+  const stamp = useSettingsStamp();
+  const previous = useRef(stamp);
+  useEffect(() => {
+    if (previous.current === stamp) return;
+    previous.current = stamp;
+    reread();
+  }, [stamp, reread]);
 
   if (read === null || read.state === "not-served") return null;
 

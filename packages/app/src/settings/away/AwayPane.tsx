@@ -107,7 +107,7 @@ export function AwayPane({
       ) : null}
       <SettingNote id={pilesNoteId}>{t("pilesNote")}</SettingNote>
       <SettingLine label={t("untilLabel")} narrow="under">
-        <Slot label={t("untilPick")} onPress={(event) => model.pickEnd(event.currentTarget)}>
+        <Slot nameValue label={t("untilPick")} onPress={(event) => model.pickEnd(event.currentTarget)}>
           {model.endsSaid.draft ?? t("untilNone")}
         </Slot>
         {draft.endsAt === null ? null : (
@@ -191,7 +191,7 @@ function AwayRate({
   const at = useRef<HTMLButtonElement | null>(null);
   return (
     <SettingLine label={t("throttleLabel")} narrow="under">
-      <Slot ref={at} label={t("throttleLabel")} expanded={open} onPress={() => setOpen((o) => !o)}>
+      <Slot nameValue ref={at} label={t("throttleLabel")} expanded={open} onPress={() => setOpen((o) => !o)}>
         {t(throttle)}
       </Slot>
       <Menu open={open} onClose={() => setOpen(false)} anchor={at} label={t("throttleLabel")} right>

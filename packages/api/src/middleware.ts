@@ -744,10 +744,17 @@ export const withPressAge: Middleware = (next, route) => async (req, deps, param
  */
 export const withIdempotency: Middleware = (next, route) => async (req, deps, params) => {
   if (!route.options?.idempotent) return next(req, deps, params);
+  return keyedResponse(req, deps, route, () => next(req, deps, params));
+};
+
+/** Also used by individual operations on routes that otherwise accept unkeyed writes. */
+export async function keyedResponse(
+  req: Request, deps: ApiDeps, route: Pick<Route, "method" | "pattern">, apply: () => Promise<Response>,
+): Promise<Response> {
   const key = req.headers.get("idempotency-key");
-  if (!key) return next(req, deps, params);
+  if (!key) return apply();
   const accountId = deps.session?.accountId;
-  if (!accountId) return next(req, deps, params); // protected routes are already 401'd by withSession
+  if (!accountId) return apply(); // protected routes are already 401'd by withSession
 
   const url = new URL(req.url);
   let body = await req.clone().text();
@@ -774,7 +781,7 @@ export const withIdempotency: Middleware = (next, route) => async (req, deps, pa
 
   deps.idempotency = { key, requestHash };
   try {
-    return await next(req, deps, params);
+    return await apply();
   } catch (err) {
     if (!(err instanceof IdempotencyRaceLost)) throw err;
     // The winner committed while we were mid-flight; our own effect has rolled back.
@@ -784,4 +791,4 @@ export const withIdempotency: Middleware = (next, route) => async (req, deps, pa
     if (!winner) throw err;
     return replayOf(winner, requestHash);
   }
-};
+}

@@ -18,7 +18,7 @@ export function NoticeHost({
   feed,
 }: {
   store: NoticeStore;
-  place: "rail" | "bar";
+  place: "rail" | "bar" | "dock";
   feed?: string;
 }) {
   const t = useText("frame");
@@ -43,8 +43,8 @@ export function NoticeHost({
   const [front, setFront] = useState<string | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const standing = front !== undefined && notices.some((n) => n.id === front);
-  const visibleId = slotOrder(notices, standing ? front : undefined)[0]?.id;
-  const presented = notices.find((notice) => notice.id === visibleId)?.onPresented;
+  const visible = slotOrder(notices, standing ? front : undefined)[0];
+  const presented = notices.find((notice) => notice.id === visible?.id)?.onPresented;
   useEffect(() => {
     if (!presented) return;
     const frame = requestAnimationFrame(presented);
@@ -61,10 +61,10 @@ export function NoticeHost({
   const count = Math.max(0, notices.length - 1);
   /* The kit's notice is a status. Signed out is said at once, as today's stopped strip was: an alert. */
   const alert = notices.find((n) => n.id === "signedOut");
-  return (
+  const slot = (
     <>
       <NoticeSlot
-        place={place}
+        place={place === "dock" ? "bar" : place}
         notices={notices.map(({ onPresented, ...notice }) => {
           if (!notice.collapsible) return notice;
           const collapsed = staysFolded(folded.get(notice.id), notice.failedSendIds);
@@ -101,5 +101,11 @@ export function NoticeHost({
         </p>
       ) : null}
     </>
+  );
+  if (place !== "dock") return slot;
+  return (
+    <div className={visible?.id === "firstSync:calendar" ? "fr-noticebar fr-dock-progress" : "fr-noticebar"}>
+      {slot}
+    </div>
   );
 }

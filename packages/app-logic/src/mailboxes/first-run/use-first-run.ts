@@ -9,6 +9,7 @@ import type { OnboardingDoor, OnboardingFacts } from "../../doors/onboarding.js"
 import type { FirstRunSubjectState } from "../../doors/first-run-subject.js";
 import { subjectOf } from "../connect/subject.js";
 import type { MailboxId } from "../connect/types.js";
+import { screenerPressRefused } from "../../press/rules-posture.js";
 import { useStageActions, type StageActions } from "./actions.js";
 import { agreedHere } from "./decision-asked.js";
 import type { FirstRunAbout, FirstRunGround, FirstRunRow, FirstRunVerbs } from "./ground.js";
@@ -201,6 +202,7 @@ export function useFirstRun(input: FirstRunInput): FirstRun {
   const [confirm, setConfirm] = useState<"cancel" | "restart" | null>(null);
   const [forgetRefused, setForgetRefused] = useState(false);
   const wait = useHolderWait({
+    decisionBlocked: about.screenerRole !== undefined && screenerPressRefused(about.screenerRole),
     facts,
     step: cursor.step,
     mailboxId,

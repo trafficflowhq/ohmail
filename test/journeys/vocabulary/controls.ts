@@ -19,6 +19,7 @@ export interface Control {
   nameFrom?: "key" | "visible" | "none";
   /** Password inputs have a label but no implicit ARIA role. */
   byLabel?: true;
+  wordmark?: "ohcal" | "ohmail";
   nameSuffix?: CatalogueKey;
   /** Another whole name the app uses for the same act. */
   alternateKey?: CatalogueKey;
@@ -158,8 +159,8 @@ const entries: Array<[string, Control]> = [
   c("calendar-event-title", "textbox", "calendar.create.title", { within: "calendar-new-form" }),
   c("calendar-close-event", "button", "calendar.closeEvent", { within: "calendar-new-form" }),
   c("calendar-invite-from-letter", "button", "calmail.inviteGuest", { within: "calendar-new-form" }),
-  c("switch-calendar", "button", "frame.products.cal", { within: "products" }),
-  c("switch-mail", "button", "frame.products.mail", { within: "products" }),
+  c("switch-calendar", "button", "frame.products.cal", { within: "products", wordmark: "ohcal" }),
+  c("switch-mail", "button", "frame.products.mail", { within: "products", wordmark: "ohmail" }),
 
   c("calendar-month", "button", "calendar.view.month"),
   c("calendar-day-hours", "region", "day.hours"),

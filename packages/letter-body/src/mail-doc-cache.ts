@@ -35,7 +35,6 @@ export interface MailDocInputs {
   proxied: boolean;
   imgSource: string | null;
   cidImages: ReadonlyMap<string, string> | undefined;
-  resolvedRemoteImages: ReadonlyMap<string, string> | undefined;
   loadPixels: boolean;
   hasText: boolean;
   darkWanted: boolean;
@@ -114,7 +113,6 @@ function keyOf(i: CacheInputs): string {
     i.proxied ? "p" : "-",
     i.imgSource ?? "",
     serialOf(i.cidImages),
-    serialOf(i.resolvedRemoteImages),
     i.loadPixels ? "x" : "-",
     i.hasText ? "t" : "-",
     i.darkWanted ? "d" : "-",

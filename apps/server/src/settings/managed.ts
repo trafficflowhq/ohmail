@@ -137,6 +137,7 @@ export function loadSseListenUrl(env: NodeJS.ProcessEnv): string | null {
 export interface AdminHostConfig {
   /** `TF_ADMIN_SECRET`. A DIFFERENT value from `TF_ALERT_SECRET` — see {@link loadAdminConfig}. */
   secret: string;
+  resetSecret?: string;
   /**
    * `STAFF_ASSERTION_SIGNING_KEY` and `STAFF_ASSERTION_KID`, raw. Parsed by `deps.ts`; either
    * absent (or a key that is not Ed25519) leaves the assertion mint answering
@@ -424,7 +425,18 @@ export function loadStaffDbConfig(env: NodeJS.ProcessEnv): StaffDbLoad {
 export function loadAdminConfig(env: NodeJS.ProcessEnv): AdminLoad {
   const unarmed = (reason: string): AdminLoad => ({ admin: null, unarmed: reason });
 
+  const resetSecret = env.TF_STAFF_RESET_SECRET?.trim() || undefined;
+  if (resetSecret) {
+    if (resetSecret.length < 24) throw new Error("TF_STAFF_RESET_SECRET must be at least 24 characters");
+    // Also catch credentials added later, regardless of how their variable is named.
+    if (Object.keys(env).some((name) => name !== "TF_STAFF_RESET_SECRET" && env[name]?.trim() === resetSecret)) {
+      throw new Error("TF_STAFF_RESET_SECRET must be unique to staff recovery");
+    }
+  }
   const secret = env.TF_ADMIN_SECRET?.trim();
+  if (secret && secret === env.CRON_SECRET?.trim()) {
+    throw new Error("TF_ADMIN_SECRET and CRON_SECRET must differ");
+  }
   if (!secret) return unarmed("staff surface unarmed: TF_ADMIN_SECRET is not set");
   if (secret.length < 24) {
     return unarmed("staff surface unarmed: TF_ADMIN_SECRET is shorter than 24 characters");
@@ -444,7 +456,7 @@ export function loadAdminConfig(env: NodeJS.ProcessEnv): AdminLoad {
 
   return {
     admin: {
-      secret,
+      secret, resetSecret,
       assertionKey: env.STAFF_ASSERTION_SIGNING_KEY?.trim() || undefined,
       assertionKid: env.STAFF_ASSERTION_KID?.trim() || undefined,
     },

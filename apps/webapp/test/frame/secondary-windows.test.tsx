@@ -37,15 +37,15 @@ async function openMailbox() {
 it("opens a window from either side of the product switch and leaves plain click alone", async () => {
   await openMailbox();
   const products = within(screen.getByRole("group", { name: "Mail or Calendar" }));
-  fireEvent.contextMenu(products.getByRole("button", { name: "Mail" }));
+  fireEvent.contextMenu(products.getByRole("button", { name: "ohmail · Mail" }));
   fireEvent.click(screen.getByRole("menuitem", { name: command }));
-  fireEvent.click(products.getByRole("button", { name: "Calendar" }), { ctrlKey: true });
+  fireEvent.click(products.getByRole("button", { name: "ohcal · Calendar" }), { ctrlKey: true });
   fireEvent.click(screen.getByRole("menuitem", { name: command }));
   expect(requestWindow).toHaveBeenCalledTimes(2);
   expect(requestWindow.mock.calls.every(([, , features]) => features.includes("popup"))).toBe(true);
   expect(requestWindow.mock.results[1]?.value.location.replace).toHaveBeenCalledWith(expect.stringMatching(/#\/cal\/week$/));
   expect(location.hash).not.toMatch(/cal/);
-  fireEvent.click(products.getByRole("button", { name: "Calendar" }));
+  fireEvent.click(products.getByRole("button", { name: "ohcal · Calendar" }));
   await tick(0);
   expect(location.hash).toMatch(/cal/);
 });
@@ -71,7 +71,7 @@ it("clears the cloned Ohbox selection only in a newly opened Mail window", async
       for (const [key, value] of Object.entries(sessionStorage)) cloned.set(key, value);
       return popup;
     });
-    const mail = within(screen.getByRole("group", { name: "Mail or Calendar" })).getByRole("button", { name: "Mail" });
+    const mail = within(screen.getByRole("group", { name: "Mail or Calendar" })).getByRole("button", { name: "ohmail · Mail" });
     fireEvent.contextMenu(mail);
     fireEvent.click(screen.getByRole("menuitem", { name: command }));
 
@@ -97,7 +97,7 @@ it("opens Calendar again when the earlier Calendar window has switched to Mail",
   const popup = { closed: false, opener: window, location: { hash: "#/cal/week", replace: vi.fn() }, focus: vi.fn(), close: vi.fn() };
   requestWindow.mockReturnValueOnce(popup);
   await openMailbox();
-  const calendar = within(screen.getByRole("group", { name: "Mail or Calendar" })).getByRole("button", { name: "Calendar" });
+  const calendar = within(screen.getByRole("group", { name: "Mail or Calendar" })).getByRole("button", { name: "ohcal · Calendar" });
   const openCalendar = () => {
     fireEvent.contextMenu(calendar);
     fireEvent.click(screen.getByRole("menuitem", { name: command }));
@@ -113,7 +113,7 @@ it("answers the shortcut on the focused switch side and reports a blocked popup"
   requestWindow.mockReturnValue(null);
   await openMailbox();
   const products = within(screen.getByRole("group", { name: "Mail or Calendar" }));
-  const mail = products.getByRole("button", { name: "Mail" });
+  const mail = products.getByRole("button", { name: "ohmail · Mail" });
   mail.focus();
   fireEvent.keyDown(mail, { key: ">", code: "Period", ctrlKey: true, shiftKey: true });
   expect(requestWindow).toHaveBeenCalledOnce();

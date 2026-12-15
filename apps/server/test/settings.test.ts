@@ -90,6 +90,13 @@ describe("managed ingress budgets", () => {
 });
 
 describe("a configuration says which service it is by the name that leads it", () => {
+  it.each(["/folder/..", "?", "#", "/%2e"])("refuses a hidden origin suffix %s", (suffix) => {
+    const origin = PLAIN_ENV.OHMAIL_ORIGIN + suffix;
+    const message = refusal(env(PLAIN_ENV, { OHMAIL_ORIGIN: origin }));
+    expect(message).toContain("OHMAIL_ORIGIN");
+    expect(message).not.toContain(origin);
+  });
+
   it("OHMAIL_ORIGIN is a self-hosted server; DATABASE_URL_POOLED is the managed service", () => {
     expect(loadSettings(env(PLAIN_ENV), PROCESS_DOOR).managed).toBe(false);
     expect(loadSettings(env(MANAGED_ENV), functionDoor()).managed).toBe(true);
@@ -140,7 +147,7 @@ describe("a name of the managed service beside OHMAIL_ORIGIN refuses the start",
      the server's own lead: read as a self-hosted server it would migrate, meter nothing and ask no
      verified address, with the name ignored. */
   it.each([
-    "TF_AUTH_ORIGINS", "TF_RP_ID", "TF_COOKIE_HOSTS", "DATABASE_URL_ADMIN", "TF_ADMIN_SECRET", "CRON_SECRET",
+    "TF_AUTH_ORIGINS", "TF_RP_ID", "TF_COOKIE_HOSTS", "DATABASE_URL_ADMIN", "TF_ADMIN_SECRET", "CRON_SECRET", "TF_STAFF_RESET_SECRET",
     "TF_PUBLIC_SIGNUP", "TF_INVITE_CODES",
   ])("%s", (name) => {
     const m = refusal(env(PLAIN_ENV, { [name]: `value-of-${name}` }));
@@ -427,5 +434,21 @@ describe("the clocks' setting is off by default and refuses where it cannot hold
     expect(refusal(env(MANAGED_ENV, on), functionDoor())).toContain("runs per request");
     expect(refusal(env(PLAIN_ENV, { TF_API_CLOCKS: "1" }))).toContain("TF_ALERT_SECRET");
     expect(refusal(env(MANAGED_ENV, on), PROCESS_DOOR)).toContain("DATABASE_URL_SESSION");
+  });
+});
+
+describe("operator recovery has an independent credential", () => {
+  const reset = "r".repeat(32);
+  it.each(["TF_ADMIN_SECRET", "TF_ALERT_SECRET", "CRON_SECRET", "BILLING_PLANE_SECRET",
+    "TF_WEB_CLIENT_IP_SECRET", "TF_DB_ROTATION_SECRET", "STAFF_ASSERTION_SIGNING_KEY", "MS_OAUTH_CLIENT_SECRET",
+  ])("refuses reuse of %s before arming staff", (name) => {
+    const message = refusal(env(MANAGED_ENV, { TF_STAFF_RESET_SECRET: reset, [name]: ` ${reset} ` }));
+    expect(message).toContain("TF_STAFF_RESET_SECRET");
+    expect(message.includes(reset)).toBe(false);
+  });
+
+  it("refuses short recovery credentials and a shared scheduler credential", () => {
+    expect(refusal(env(MANAGED_ENV, { TF_STAFF_RESET_SECRET: reset.slice(1, 24) }))).toContain("TF_STAFF_RESET_SECRET");
+    expect(refusal(env(MANAGED_ENV, { TF_ADMIN_SECRET: reset, CRON_SECRET: reset }))).toContain("TF_ADMIN_SECRET");
   });
 });

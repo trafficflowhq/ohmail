@@ -1259,6 +1259,7 @@ packages/api/test/selfhost-external-tls-cookie-secure.test.ts	source-text	reads 
 packages/api/test/session-door-busy.test.ts	source-text	reads source as text (mjs, ts)	layer 1	services-proof	
 packages/api/test/session-end-clears-cache.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/session-jar-one-writer.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
+packages/api/test/staff-surface-boundary.test.ts	source-text	reads staff authority, dependencies and table access in API and database source (ts)	layer 1	services-proof	
 packages/api/test/staff-token-one-door-census.test.ts	source-text	reads source as text (js, ts)	layer 1	services-proof	
 packages/api/test/staleness-coverage.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	
 packages/api/test/step-up-doors-census.test.ts	source-text	reads source as text (ts)	layer 1	services-proof	

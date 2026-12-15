@@ -958,6 +958,8 @@ export const MAIL_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
   ["account_settings", "needs_action_off"],
   // mail 0252_send_recovery — install the new roster after migration and before starting services.
   ["outbound_sends", "rechecked_at"],
+  // mail 0253_account_preferences
+  ["account_settings", "ui_preferences"],
 ] as const;
 
 /**
@@ -1401,7 +1403,7 @@ export const MAIL_EXPECTED_MARKERS =
 // mail 0165_account_storage_recount (one recount of the accounts with an erased mailbox) adds no
 // object: no marker.
 // mail 0220_caldav_host_retry resets poll times without changing the schema.
-export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0252_send_recovery";
+export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0253_account_preferences";
 
 /** The whole mail tier, in one frozen record: what a mail-tier Postgres host is probed against. */
 export interface MailTier {
@@ -1459,7 +1461,7 @@ export async function probePostgres(
                  to_regprocedure('word_similarity(text,text)') is not null as pg_trgm,
                  (select count(*) from information_schema.columns
                    where table_schema = 'public'
-                     and (table_name, column_name) in (${sql.join(
+                     and (table_name, column_name) in (values ${sql.join(
                        columnMarkers.map(([t, c]) => sql`(${t}, ${c})`),
                        sql`, `,
                      )})) as schema_markers,

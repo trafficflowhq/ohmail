@@ -173,14 +173,14 @@ export const HANDLE_TABLE = {
       connection: WORKER_TIMEOUTS, waitMs: null,
     },
   },
-  // One connection: the console serializes every staff read per instance (`routes/admin.ts`).
+  // Staff reads share this limit with the request queue.
   staff: {
     session: {
-      max: 1, prepare: false, idleTimeoutS: POOLED_IDLE_TIMEOUT_S, connectTimeoutS: POOLED_CONNECT_TIMEOUT_S,
+      max: 3, prepare: false, idleTimeoutS: POOLED_IDLE_TIMEOUT_S, connectTimeoutS: POOLED_CONNECT_TIMEOUT_S,
       connection: POOLED_TIMEOUTS, waitMs: POOLED_ACQUIRE_TIMEOUT_MS,
     },
     pooler: {
-      max: 1, prepare: false, idleTimeoutS: POOLED_IDLE_TIMEOUT_S, connectTimeoutS: POOLED_CONNECT_TIMEOUT_S,
+      max: 3, prepare: false, idleTimeoutS: POOLED_IDLE_TIMEOUT_S, connectTimeoutS: POOLED_CONNECT_TIMEOUT_S,
       connection: POOLED_TIMEOUTS, waitMs: POOLED_ACQUIRE_TIMEOUT_MS,
     },
   },

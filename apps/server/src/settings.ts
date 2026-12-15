@@ -229,7 +229,7 @@ export const MANAGED_LEAD = "DATABASE_URL_POOLED";
  * self-hosted server it would migrate the database, meter nothing and ask no verified address.
  */
 export const MANAGED_ONLY_NAMES = [
-  "TF_AUTH_ORIGINS", "TF_RP_ID", "TF_COOKIE_HOSTS", "DATABASE_URL_ADMIN", "TF_ADMIN_SECRET", "CRON_SECRET",
+  "TF_AUTH_ORIGINS", "TF_RP_ID", "TF_COOKIE_HOSTS", "DATABASE_URL_ADMIN", "TF_ADMIN_SECRET", "CRON_SECRET", "TF_STAFF_RESET_SECRET",
   "TF_PUBLIC_SIGNUP", "TF_INVITE_CODES",
 ] as const;
 
@@ -547,6 +547,9 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput): S
   const ingress = stagedIngress ?? (door.door === "process" ? DEFAULT_INGRESS_POLICY : undefined);
   // Everything below that differs between the two services asks a line of the list, never the lead.
   const chosen = chosenFor(managed);
+  const staffed = chosen.staffDoor === "blind-role";
+  const staffDb = staffed ? loadStaffDbConfig(env) : null;
+  const admin = staffed ? loadAdminConfig(env) : null;
   const environment = environmentOf(env, door.environmentFallback);
 
   // How later accounts arrive (`signup`) is read with the listed origins: one origin has pairing
@@ -593,9 +596,6 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput): S
   const alerts = alertsEnv === null ? null : { ...alertsEnv, cronSecret };
 
   const allowances = loadAllowances(env);
-  const staffed = chosen.staffDoor === "blind-role";
-  const staffDb = staffed ? loadStaffDbConfig(env) : null;
-  const admin = staffed ? loadAdminConfig(env) : null;
   const dials = chosen.privateDials === "operator-switch";
   const build = { ...loadBuild(env, door, chosen.buildIdentity, environment), release: door.release?.trim() || null };
   const rotationSecret = managed && door.door === "process" ? trimmed(env, "TF_DB_ROTATION_SECRET") : "";

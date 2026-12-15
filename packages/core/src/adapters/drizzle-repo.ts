@@ -1,3 +1,4 @@
+import { isPreferenceDocument, readUiPreferences } from "../ui-preferences.js";
 import { MAX_SECTIONS } from "../mime-sections.js";
 import type { EmailAddress } from "@ohmail/wire";
 import { CAMPAIGN_TEXT_LIMIT } from "../campaign-mail.js";
@@ -5,7 +6,7 @@ import { classifierHeaderFacts } from "../classify-prompt.js";
 import { customMailDomain, type ScreeningEvidence } from "../sender-check.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn, PgInsertValue } from "drizzle-orm/pg-core";
-import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite, keepNeedsActionSignature } from "@trafficflow/db";
+import { lockSettingsStamp, readAccountSettings, accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite, keepNeedsActionSignature } from "@trafficflow/db";
 import type {
   RepoPort, RoutingPort, ExternalOverrideInput, ExternalOverrideOutcome,
   StoredMessage, MessageIdCandidate, InsertedMessage, InsertMessageInput, FolderStateRow, FlagStateRow,
@@ -534,7 +535,7 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
    * returns the tombstone. Shared, not exclusive, so ingests of one mailbox do not queue behind
    * each other; a removal excludes them all. `null` ⇔ no such row.
    */
-  mailboxStatusForWrite(mailboxId: string): Promise<string | null>;
+  mailboxStatusForWrite(mailboxId: string, folderAccountId?: string): Promise<string | null>;
   /** Record that the kickstart COMPLETED. Returns false when it had already run. */
   markKickstarted(mailboxId: string, at: Date): Promise<boolean>;
   /**
@@ -1088,10 +1089,10 @@ export const KNOWN_LOCATOR_PAGE_ROWS = 5_000;
  * so the next pass fetches that copy with its flags and the arm gives it the row. A row whose
  * desire has left Sent (our move in flight) keeps it known. `coalesce` so a row with no locator
  * reads as not-Sent rather than NULL, which `not` would turn into an exclusion. Sent is the
- * Sent-shaped names or the mailbox's recorded `sent_folder`, a bound value so the page keeps one
- * statement text and its plan; `coalesce` again, for an unrecorded one.
+ * Sent-shaped names or the mailbox's recorded `sent_folder`, read with the range or bound once
+ * for a paged scan; `coalesce` again, for an unrecorded one.
  */
-function inboxCopyOfSentRow(recordedSent: string | null): SQL {
+function inboxCopyOfSentRow(recordedSent: string | null | SQL): SQL {
   const sent = [...SENT_SHAPED_PATHS];
   const recorded = (folder: SQL) => sql`coalesce(${folder} = ${recordedSent}, false)`;
   return and(
@@ -1381,7 +1382,7 @@ async function recordedSentForLocators(db: Db, mailboxId: string): Promise<strin
 }
 
 async function knownLocatorPage(
-  db: Db, mailboxId: string, recordedSent: string | null, filters: SQL[], limit: number, bounded: boolean,
+  db: Db, mailboxId: string, recordedSent: string | null | SQL, filters: SQL[], limit: number, bounded: boolean,
 ): Promise<KnownLocator[]> {
   // Long IDs can still be compared by the indexed dedup path. The scan need not
   // retain the full header just to exclude an already-known UID from body fetches.
@@ -3419,7 +3420,10 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    * stamped row throws its class rather than being handed to a caller that admits `error` and
    * `disabled`. Both come out of the one locked read the removal fence already paid for.
    */
-  async mailboxStatusForWrite(mailboxId: string): Promise<string | null> {
+  async mailboxStatusForWrite(mailboxId: string, folderAccountId?: string): Promise<string | null> {
+    if (folderAccountId !== undefined) {
+      await lockSettingsStamp(this.db as LedgerTx, folderAccountId, new Date(), "existing");
+    }
     const rows = await this.d.forUpdate(
       this.db.select({ status: mailboxes.status, erasedAt: mailboxes.erasedAt }).from(mailboxes)
         .where(eq(mailboxes.id, mailboxId)).limit(1),
@@ -3770,7 +3774,11 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
         .where(and(eq(mailboxFolders.mailboxId, op.mailboxId), eq(mailboxFolders.folder, landed)))
         .limit(1);
       if (existing) {
+        const changed = await retireFolderPreferences(this.db as LedgerTx, op.accountId, new Set([op.folderId]), existing.id);
         await this.db.delete(mailboxFolders).where(eq(mailboxFolders.id, op.folderId));
+        if (changed) await this.recordChange({
+          accountId: op.accountId, entityType: "settings", entityId: op.accountId, op: "update", meta: null,
+        });
         await this.recordChange({
           accountId: op.accountId, entityType: "folder", entityId: op.folderId, op: "delete", meta: null,
         });
@@ -3808,6 +3816,9 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     //    goes, tombstoned, before the subtree swap would trip UNIQUE(mailbox_id, folder).
     const squatters = await this.db.select({ id: mailboxFolders.id }).from(mailboxFolders)
       .where(and(eq(mailboxFolders.mailboxId, mailboxId), inSubtree(mailboxFolders.folder, to)));
+    if (await retireFolderPreferences(this.db as LedgerTx, accountId, new Set(squatters.map(s => s.id)))) {
+      changes.push({ accountId, entityType: "settings", entityId: accountId, op: "update", meta: null });
+    }
     for (const s of squatters) {
       await this.db.delete(mailboxFolders).where(eq(mailboxFolders.id, s.id));
       changes.push({ accountId, entityType: "folder", entityId: s.id, op: "delete", meta: null });
@@ -4122,7 +4133,11 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     return victims.length + stragglerCount;
   }
   async removeFolderRow(accountId: string, folderId: string): Promise<void> {
+    const changed = await retireFolderPreferences(this.db as LedgerTx, accountId, new Set([folderId]));
     await this.db.delete(mailboxFolders).where(eq(mailboxFolders.id, folderId));
+    if (changed) await this.recordChange({
+      accountId, entityType: "settings", entityId: accountId, op: "update", meta: null,
+    });
     await this.recordChange({
       accountId, entityType: "folder", entityId: folderId, op: "delete", meta: null,
     });
@@ -4428,7 +4443,8 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     mailboxId: string, folder: string, epoch: string, from: number, through: number, limit: number,
   ): Promise<KnownLocator[]> {
     if (through < from) return [];
-    const sent = await recordedSentForLocators(this.db, mailboxId);
+    // An uncorrelated lookup shares the range's snapshot, including a newly recorded Sent folder.
+    const sent = sql`(select ${mailboxes.sentFolder} from ${mailboxes} where ${mailboxes.id} = ${mailboxId})`;
     return knownLocatorPage(this.db, mailboxId, sent, [
       eq(messageInstances.folder, folder),
       eq(messageInstances.uidvalidity, BigInt(epoch)),
@@ -5408,4 +5424,33 @@ async function removeTaughtContact(tx: Tx, accountId: string, address: string): 
           .returning({ id: contactsTbl.id })
       : [];
   return removed.length > 0;
+}
+
+/** The caller locks settings before any mailbox row and publishes the change with its folder changes. */
+export async function retireFolderPreferences(
+  tx: LedgerTx,
+  accountId: string,
+  removed: ReadonlySet<string>,
+  replacement?: string,
+) {
+  if (!removed.size) return false;
+  const now = new Date();
+  const raw = (await readAccountSettings(tx, accountId))?.uiPreferences;
+  if (!isPreferenceDocument(raw)) return false;
+  const known = readUiPreferences(raw).entries;
+  const entries = { ...raw.entries };
+  let changed = false;
+  for (const member of ["folderBranches", "folderPins"] as const) {
+    const entry = known[member];
+    if (!Array.isArray(entry?.value) || !entry.value.some((id) => removed.has(id))) continue;
+    const value = [...new Set(entry.value.flatMap((id) => (removed.has(id) ? (replacement ?? []) : id)))];
+    entries[member] = { value, stamp: Math.max(now.getTime(), entry.stamp + 1) };
+    changed = true;
+  }
+  if (changed)
+    await tx
+      .update(accountSettings)
+      .set({ uiPreferences: { ...raw, entries }, updatedAt: now })
+      .where(eq(accountSettings.accountId, accountId));
+  return changed;
 }

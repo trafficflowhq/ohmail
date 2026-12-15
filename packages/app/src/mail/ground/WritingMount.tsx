@@ -113,9 +113,13 @@ function WritingOver({
   /* The device's own network fact, read where it is said and asked at the press. */
   const online = useRef(true);
   online.current = useBrowserOnline();
+  const preferences = consent.preferences;
   const beside: WriteBeside = useMemo(
-    () => ({ ...writeBesideOf(engine, scope, ceiling, metered, fileSize, () => online.current), pickFile }),
-    [engine, scope, ceiling, metered, pickFile],
+    () => ({
+      ...writeBesideOf(engine, scope, ceiling, metered, fileSize, () => online.current, preferences),
+      pickFile,
+    }),
+    [engine, scope, ceiling, metered, pickFile, preferences],
   );
   return (
     <WriteAbove writing={writing} beside={beside}>

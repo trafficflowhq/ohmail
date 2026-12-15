@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useText } from "@ohmail/app/text";
-import { AiPane, type AiCredits } from "@ohmail/app/settings/ai";
+import { aiCreditsOf, AiPane, type AiCredits } from "@ohmail/app/settings/ai";
 import { useConsent } from "@ohmail/app-logic/consent";
 import { useFrame } from "@ohmail/app/frame";
 import { NONE } from "@ohmail/app/host";
@@ -28,7 +28,30 @@ export const ACCOUNT_AI_PATH = "/account/ai";
 
 const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
 
+export function useDesktopUsage() {
+  const scope = useFrame().host.session.scope;
+  const [read, setRead] = useState<{
+    scope: typeof scope;
+    usage?: import("@ohmail/wire").MonthlyAiUsage;
+    credits: AiCredits | null;
+  }>();
+  useEffect(() => {
+    let current = true;
+    void bridgeFetch("/account/access?aiUsage=1").then(async res => {
+      if (!res.ok) return;
+      const body = await res.json() as {
+        aiUsage?: import("@ohmail/wire").MonthlyAiUsage;
+        aiCredits?: unknown; lifecycle?: unknown;
+      };
+      if (current) setRead({ scope, usage: body.aiUsage, credits: aiCreditsOf(body.aiCredits, body.lifecycle) });
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [scope]);
+  return read?.scope === scope ? read : undefined;
+}
+
 export function DesktopAiAccount({ credits }: { credits?: AiCredits | null }) {
+  const read = useDesktopUsage();
   const { host, commands } = useFrame();
   const { draftReplies, setDraftReplies } = useConsent();
   const t = useText("settings");
@@ -119,7 +142,8 @@ export function DesktopAiAccount({ credits }: { credits?: AiCredits | null }) {
   return <AiPane
     model={{ enabled, problem, noModel: false, toggle }}
     noModelSaid=""
-    credits={credits}
+    usage={read?.usage}
+    credits={read ? read.credits : credits}
     cloudModel={host.capabilities.service === "managed" && enabled === true && problem === null}
     toPlans={host.features.subscription === NONE ? undefined : () => commands.go({ place: "settings", sub: "billing" })}
     draftReplies={draftReplies === null || !setDraftReplies ? undefined : {

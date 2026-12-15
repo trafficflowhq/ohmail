@@ -43,7 +43,8 @@ import { scryptHasher, totpNow, newTotpSecret, makeTestAuthDeps, throttleKeysFor
 const PG_UP = await realPgAvailable();
 
 const SECRET = "admin-console-internal-secret-fixture-token";
-const ADMIN: AdminConfig = { secret: SECRET, environment: "test" };
+const RECOVERY = crypto.randomUUID();
+const ADMIN: AdminConfig = { secret: SECRET, resetSecret: RECOVERY, environment: "test" };
 const PASSWORD = "staff-console-sign-in-password";
 const app = createApp(apiRoutes);
 
@@ -84,7 +85,7 @@ function post(path: string, body: unknown, ip: string): Request {
   return new Request(`http://localhost${path}`, {
     method: "POST",
     headers: {
-      authorization: `Bearer ${SECRET}`,
+      authorization: `Bearer ${path.endsWith("/totp/reset") ? RECOVERY : SECRET}`,
       "content-type": "application/json",
       "x-forwarded-for": ip,
     },

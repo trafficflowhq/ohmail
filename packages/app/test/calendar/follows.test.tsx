@@ -287,6 +287,141 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the calendar's body", () => {
+  it.each([
+    ["phone", "#/cal/agenda/2026-11-16", ".cal-ag-none"],
+    ["desktop", "#/cal/week/2026-11-16?panel=agenda", ".cal-ag-none"],
+    ["phone", "#/cal/month/2026-11-16", ".cal-mo-none"],
+    ["desktop", "#/cal/find?q=Kiln", ".cal-sr-list"],
+  ] as const)("waits for events before an empty answer on %s at %s", (room, at, selector) => {
+    const { engine, port, setReady } = mirror();
+    setReady(false);
+    mount(engine, port, at, room);
+    const answer = () => document.querySelector(selector)?.textContent;
+    expect(answer()).toContain("Loading events");
+    expect(answer()).not.toContain("Nothing");
+    act(() => setReady(true));
+    expect(answer()).toContain("Nothing");
+  });
+
+  it.each(["phone", "desktop"] as const)("announces the first read once on %s", (room) => {
+    const { engine, port, setReady } = mirror();
+    setReady(false);
+    mount(engine, port, "#/cal/week/2026-11-16", room);
+    const notices = () =>
+      screen.queryAllByRole("status").filter((node) => node.textContent?.includes("Loading events"));
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0]?.hasAttribute("data-progress")).toBe(true);
+    act(() => setReady(true));
+    expect(notices()).toHaveLength(0);
+  });
+
+  it("leaves the whole date available when no invitations are waiting", () => {
+    const { engine, port, setReady } = mirror();
+    setReady(false);
+    mount(engine, port, "#/cal/week/2026-11-16");
+    const head = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    expect(head.querySelector(".oh-doorbell")).toBeNull();
+    act(() => setReady(true));
+    expect(head.querySelector(".oh-doorbell")).toBeNull();
+  });
+
+  it("keeps the cached invitation bell in place until the read finishes", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 16, 9));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { engine, port, put, setReady } = mirror();
+    put("calendar_connection", connection.id, connection);
+    put("calendar", studio.id, studio);
+    put(
+      "calendar_event",
+      "invited",
+      event("invited", "Kiln check", "20261117", {
+        organizer: { address: "organizer@studio.test", name: "Organizer" },
+        myAnswer: "none",
+      }),
+    );
+    setReady(false);
+    mount(engine, port, "#/cal/week/2026-11-16");
+    const bell = screen.getByRole("button", { name: "1 to answer, Invitations" });
+    expect(bell.closest("[inert]")).toBeNull();
+    act(() => setReady(true));
+    expect(screen.getByRole("button", { name: "1 to answer, Invitations" })).toBe(bell);
+  });
+
+  it("places progress in the frame above the phone dock", () => {
+    const { engine, port, setReady } = mirror();
+    setReady(false);
+    mount(engine, port, "#/cal/day/2026-11-16", "phone");
+    const notice = screen.getAllByRole("status").find((node) => node.textContent?.includes("Loading events"));
+    expect(notice?.closest(".fr-dock-progress")).toBeTruthy();
+    act(() => setReady(true));
+    expect(document.querySelector(".fr-dock-progress")).toBeNull();
+  });
+
+  it("opens setup immediately for a known disabled calendar", () => {
+    const { engine, port, put, setReady } = mirror();
+    put("settings", "account", { calendarEnabledAt: null });
+    setReady(false);
+    mount(engine, { ...port, settings: () => new Promise(() => undefined) }, "#/cal/week");
+    expect(screen.queryByRole("button", { name: "Connect a calendar" })).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("withholds rows from an earlier calendar switch until the new read finishes", () => {
+    const { engine, port, put, setReady } = mirror();
+    put("settings", "account", { calendarEnabledAt: UPDATED });
+    put("calendar_connection", connection.id, connection);
+    put("calendar", studio.id, studio);
+    put("calendar_event", "kiln", event("kiln", "Kiln check", "20261116"));
+    setReady(false);
+    mount(engine, port, "#/cal/month/2026-11-16");
+    expect(screen.queryAllByText(/Kiln check/)).toHaveLength(0);
+    act(() => setReady(true));
+    expect(screen.getAllByText(/Kiln check/).length).toBeGreaterThan(0);
+  });
+
+  it("shows weekdays and dates before the first events arrive", () => {
+    const { engine, port, setReady } = mirror();
+    setReady(false);
+    mount(engine, port, "#/cal/week/2026-11-16");
+    const week = within(screen.getByRole("region", { name: "The week's hours" }));
+    expect(week.getByText("Mon")).toBeTruthy();
+    expect(week.getByText("16")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Loading calendar…" })).toBeTruthy();
+    act(() => setReady(true));
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("steps to the next week during the first calendar read", () => {
+    const { engine, port, setReady } = mirror();
+    setReady(false);
+    mount(engine, port, "#/cal/week/2026-11-16");
+    fireEvent.keyDown(document.body, { key: "]" });
+    const week = within(screen.getByRole("region", { name: "The week's hours" }));
+    expect(week.getByText("23")).toBeTruthy();
+    expect(week.queryByText("16")).toBeNull();
+  });
+
+  it("keeps cached events and the grid beside a connection failure during refresh", async () => {
+    const { engine, port, put, setReady } = mirror();
+    setReady(false);
+    put("calendar_connection", connection.id, connection);
+    put("calendar", studio.id, studio);
+    put("calendar_event", "kiln", event("kiln", "Kiln check", "20261116"));
+    mount(engine, port, "#/cal/month/2026-11-16");
+    const month = screen.getByRole("region", { name: "Month" });
+    expect(within(month).getAllByText(/Kiln check/).length).toBeGreaterThan(0);
+    act(() =>
+      put("calendar_connection", connection.id, { ...connection, provider: "caldav", status: "failing" }),
+    );
+    const action = await screen.findByRole("button", { name: "Open Calendars" });
+    expect(action.closest('[role="status"]')?.textContent).toContain("Studio: Calendars can’t connect");
+    expect(screen.getByRole("region", { name: "Month" })).toBe(month);
+    expect(within(month).getAllByText(/Kiln check/).length).toBeGreaterThan(0);
+  });
+
   it("shows loading in the footer and Month until the first calendar read completes", async () => {
     const { engine, port, put, setReady } = mirror();
     setReady(false);
@@ -365,9 +500,9 @@ describe("the calendar's body", () => {
     const { engine, port } = mirror();
     const made = mount(engine, port, "#/cal/month/2026-11-16");
     const address = made.host.device.address;
-    fireEvent.click(screen.getByRole("button", { name: "Mail" }));
+    fireEvent.click(screen.getByRole("button", { name: "ohmail · Mail" }));
     expect(address.read()).toBe("#/ohbox");
-    fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+    fireEvent.click(screen.getByRole("button", { name: "ohcal · Calendar" }));
     expect(address.read()).toBe("#/cal/month/2026-11-16");
   });
 
@@ -719,7 +854,7 @@ describe("the calendar frame", () => {
       mount(engine, { ...port, setup: { ...setup, saveSettings } }, "#/cal/calendars/calview");
       const weeks = await screen.findByRole("switch", { name: "Week numbers" });
       await act(async () => fireEvent.click(weeks));
-      fireEvent.click(screen.getByRole("button", { name: "From" }));
+      fireEvent.click(screen.getByRole("button", { name: "07:00 · From" }));
       await act(async () => fireEvent.click(screen.getByRole("menuitemradio", { name: "08:00" })));
       const pending = saveSettings.mock.calls.length;
       await act(async () => release());
@@ -756,9 +891,9 @@ describe("the calendar frame", () => {
       fireEvent.click(screen.getByRole("button", { name: label }));
       await act(async () => fireEvent.click(screen.getByRole("menuitemradio", { name: time })));
     };
-    await pick("From", "08:00");
-    await pick("To", "20:00");
-    await pick("From", "09:00");
+    await pick("07:00 · From", "08:00");
+    await pick("21:00 · To", "20:00");
+    await pick("07:00 · From", "09:00");
     expect(saveSettings).toHaveBeenCalledTimes(1);
     await act(async () => release());
     expect(await port.settings()).toMatchObject({ dayFromMinute: 540, dayToMinute: 1200 });
@@ -1399,8 +1534,8 @@ describe("the calendar frame", () => {
       animation.mockRestore();
     });
     mount(engine, port, "#/cal/month/2026-11-16");
-    fireEvent.click(screen.getByRole("button", { name: "Mail" }));
-    fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+    fireEvent.click(screen.getByRole("button", { name: "ohmail · Mail" }));
+    fireEvent.click(screen.getByRole("button", { name: "ohcal · Calendar" }));
     expect(
       animation.mock.calls.some(
         ([frames]) => Array.isArray(frames) && frames[0]?.transform === "translateX(-100%)",

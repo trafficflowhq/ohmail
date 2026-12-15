@@ -120,8 +120,8 @@ describe("the doors' stage", () => {
     expect(top?.querySelector(".oh-page-corner .way-language")).not.toBeNull();
     expect(top?.lastElementChild?.classList.contains("oh-page-corner")).toBe(true);
     expect(view.container.querySelector(".oh-page-body .way-language")).toBeNull();
-    expect(view.getByRole("button", { name: "English" })).toBeTruthy();
-    expect(view.getByRole("button", { name: "Deutsch" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "EN · English" })).toBeTruthy();
+    expect(view.getByRole("button", { name: "DE · Deutsch" })).toBeTruthy();
   });
 
   it("asks the shell for its device once, after its first markup (the web's server render is held by its route's test)", () => {

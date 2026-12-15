@@ -630,7 +630,7 @@ describe("View", () => {
       (screen.getByRole("switch", { name: "Week numbers" }) as HTMLElement).getAttribute("aria-checked"),
     ).toBe("true");
 
-    fireEvent.click(screen.getByRole("button", { name: "Second time zone" }));
+    fireEvent.click(screen.getByRole("button", { name: "None · Second time zone" }));
     fireEvent.change(screen.getByLabelText("Find a time zone"), { target: { value: "lisbon" } });
     await act(async () => fireEvent.click(screen.getByRole("menuitemradio", { name: "Europe/Lisbon" })));
     expect(saved).toEqual([{ weekNumbers: true }, { secondZone: "Europe/Lisbon" }]);

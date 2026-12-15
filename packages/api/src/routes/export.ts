@@ -1,6 +1,7 @@
 import { and, asc, eq, ne } from "drizzle-orm";
 import type { Tx } from "@trafficflow/db";
 import { accountSettings, mailboxes } from "@trafficflow/db";
+import { readUiPreferences } from "@trafficflow/core/ui-preferences";
 import { subjectHeadingOf } from "@trafficflow/core/adapters/organizer-profile";
 import { serializeOrganizerProfileCounted } from "@trafficflow/core/adapters/organizer-profile-store";
 import { calendarExport } from "@trafficflow/services/calendar";
@@ -55,6 +56,9 @@ export const exportRoutes: Route[] = [
         locale: s?.locale ?? null,
         themeFace: themeFaceOf(s?.themeFace),
         // The word as stated; the instant stays behind, as every consent's does.
+        uiPreferences: Object.fromEntries(
+          Object.entries(readUiPreferences(s?.uiPreferences).entries).map(([member, entry]) => [member, entry.value]),
+        ),
         subjectHeading: subjectHeadingOf(s?.subjectHeading, s?.subjectHeadingAt),
         resurfaceTime: s?.resurfaceTime ?? null,
         screenerAcknowledgements: s?.screenerAcknowledgements ?? 0,

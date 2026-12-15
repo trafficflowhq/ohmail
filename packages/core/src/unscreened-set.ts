@@ -476,7 +476,8 @@ async function selectCandidates(
     arrivedAt: messages.arrivedAt,
     // The address as the store orders it: the next page's key, never re-derived here.
     sender: sql<string>`lower(${messages.fromAddress})`,
-    threadId: messages.threadId,
+    // Only presence matters here. The reply check reads the actual thread in the database.
+    threaded: sql<number | null>`case when ${messages.threadId} is not null then 1 end`,
   }).from(folderState)
     .innerJoin(messages, eq(messages.id, folderState.messageId))
     .leftJoin(messageBodies, eq(messageBodies.messageId, messages.id))
@@ -489,7 +490,7 @@ async function selectCandidates(
   const rows = await (opts.lock ? d.forUpdate(q, { of: folderState }) : q);
 
   // A letter with no thread answers nobody, so only the threaded ones are asked; null: none was.
-  const threaded = opts.ownAddresses.length === 0 ? [] : rows.filter((r) => r.threadId !== null).map((r) => r.messageId);
+  const threaded = opts.ownAddresses.length === 0 ? [] : rows.filter((r) => r.threaded !== null).map((r) => r.messageId);
   const unanswered = threaded.length === 0 ? null : new Set((
     await t.select({ id: messages.id }).from(messages).where(and(
       inArray(messages.id, threaded),
@@ -504,7 +505,7 @@ async function selectCandidates(
 
   const tail = rows.length < BATCH ? undefined : rows[rows.length - 1];
   return {
-    rows: rows.filter((r) => unanswered === null || r.threadId === null || unanswered.has(r.messageId)).map((r) => ({
+    rows: rows.filter((r) => unanswered === null || r.threaded === null || unanswered.has(r.messageId)).map((r) => ({
       letter: {
         messageId: r.messageId,
         fromAddress: r.fromAddress,

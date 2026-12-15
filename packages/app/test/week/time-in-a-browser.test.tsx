@@ -287,7 +287,7 @@ it.each(["header", "all-day lane", "below the grid"])(
       const { day, x, y, editor } = await dayHours(page, "week");
       const hours = (await hoursViewport(day).boundingBox())!;
       const header = (await page
-        .getByRole("button", { name: "Tuesday, November 10, 2026", exact: true })
+        .getByRole("button", { name: "Tue 10 November 2026", exact: true })
         .boundingBox())!;
       const allDay = (await page.locator("[data-cal-all-day-lane]").boundingBox())!;
       const exits = {
@@ -445,7 +445,9 @@ describe("calendar arrival motion", () => {
         Promise.all(element.getAnimations().map((animation) => animation.finished)),
       );
       const start = (await chip.boundingBox())!;
-      const next = (await page.getByRole("button", { name: /Wednesday, November 11/ }).boundingBox())!;
+      const next = (await page
+        .getByRole("button", { name: "Wed 11 November 2026", exact: true })
+        .boundingBox())!;
       await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
       await page.mouse.down();
       await page.mouse.move(next.x + next.width / 2, start.y + start.height / 2, { steps: 8 });

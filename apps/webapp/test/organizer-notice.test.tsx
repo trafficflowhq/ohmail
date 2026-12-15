@@ -467,7 +467,7 @@ describe("a decision queued with the organizer does not revert on its own confir
 
   it("A DOMAIN-SCOPE decision excludes the domain, which is what the organizer will apply", async () => {
     const view = await mountQueue(queueingEngine(await freshStore()));
-    await shellAct(async () => { view.getByRole("button", { name: en.screener.barScopeAria }).click(); });
+    await shellAct(async () => { view.getByRole("button", { name: `${en.screener.barScopeSender} · ${en.screener.barScopeAria}` }).click(); });
     await shellAct(async () => { within(document.body).getByRole("menuitemradio", { name: /^Whole domain/i }).click(); });
     await shellAct(async () => {
       within(view.getByRole("toolbar", { name: en.screener.place.panel })).getByRole("button", { name: en.screener.pileOhbox }).click();

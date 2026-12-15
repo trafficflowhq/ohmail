@@ -492,13 +492,14 @@ describe("the selection is the person's, not the arrival's", () => {
   const anna = "anna@letters.example";
   const bert = "bert@letters.example";
   const extra = "extra@letters.example";
-  const scopeButton = () => within(host!).getByRole("button", { name: "Decision scope" });
+  const scopeButton = (scope: "this sender" | "whole domain") =>
+    within(host!).getByRole("button", { name: `${scope} · Decision scope` });
 
   async function chooseDomain() {
-    await act(async () => { scopeButton().click(); });
+    await act(async () => { scopeButton("this sender").click(); });
     const menu = within(within(document.body).getByRole("menu", { name: "Decision scope" }));
     await act(async () => { menu.getByRole("menuitemradio", { name: /^Whole domain/i }).click(); });
-    expect(scopeButton().textContent).toBe("whole domain");
+    expect(scopeButton("whole domain").textContent).toBe("whole domain");
   }
 
   async function mountDuplicateRows() {
@@ -534,7 +535,7 @@ describe("the selection is the person's, not the arrival's", () => {
     await chooseDomain();
     await pick("Anna@letters.example: Local spam representative");
     expect(selected()).toBe(duplicateId);
-    expect(scopeButton().textContent).toBe("this sender");
+    expect(scopeButton("this sender").textContent).toBe("this sender");
     expect(sent).toEqual([]);
     await key("o");
     expect(sent).toEqual([]);
@@ -555,7 +556,7 @@ describe("the selection is the person's, not the arrival's", () => {
     await remove("a1");
     expect(order()).toEqual(["b1", duplicateId]);
     expect.soft(selected()).toBe("b1");
-    expect(scopeButton().textContent).toBe("this sender");
+    expect(scopeButton("this sender").textContent).toBe("this sender");
     expect(sent).toEqual([]);
     await key("o");
     expect(sent).toEqual([]);
@@ -575,11 +576,11 @@ describe("the selection is the person's, not the arrival's", () => {
     await arrive(heldLetter("a2", "Anna@letters.example", 10));
     expect(order()).toEqual(["b1", "a2"]);
     expect(selected()).toBe("a2");
-    expect(scopeButton().textContent).toBe("whole domain");
+    expect(scopeButton("whole domain").textContent).toBe("whole domain");
     await pick(`${bert}: Subject b1`);
-    expect(scopeButton().textContent).toBe("this sender");
+    expect(scopeButton("this sender").textContent).toBe("this sender");
     await pick("Anna@letters.example: Subject a2");
-    expect(scopeButton().textContent).toBe("whole domain");
+    expect(scopeButton("whole domain").textContent).toBe("whole domain");
     expect(sent).toEqual([]);
     await key("o");
     expect(sent).toEqual([]);
@@ -618,10 +619,10 @@ describe("the selection is the person's, not the arrival's", () => {
     await remove("a1");
     expect(order()).toEqual(["b1"]);
     expect(selected()).toBe("b1");
-    expect(scopeButton().textContent).toBe("this sender");
+    expect(scopeButton("this sender").textContent).toBe("this sender");
     await arrive(heldLetter("a2", anna, 10));
     await pick(`${anna}: Subject a2`);
-    expect(scopeButton().textContent).toBe("this sender");
+    expect(scopeButton("this sender").textContent).toBe("this sender");
     await pick(`${bert}: Subject b1`);
     expect(sent).toEqual([]);
     await key("o");

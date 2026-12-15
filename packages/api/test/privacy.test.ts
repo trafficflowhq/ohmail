@@ -113,7 +113,7 @@ describe("GET /img is mounted, and answers only as a bounded image", () => {
 
     for (const [name, res, status] of [["ownership", refusedOwner, 404], ["type", refusedType, 415]] as const) {
       expect(res.status, name).toBe(status);
-      expect(res.headers.get("cache-control"), `the ${name} refusal carries a lifetime`).toBeNull();
+      expect(res.headers.get("cache-control"), `the ${name} refusal carries a lifetime`).toBe("private, no-store");
       expect(res.headers.get("vary"), `the ${name} refusal was keyed as if it were kept`).toBeNull();
     }
   });

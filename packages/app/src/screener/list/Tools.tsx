@@ -379,6 +379,7 @@ export function Tools({
           kind="two"
           size="s"
           keyHint="a"
+          shortcut="a"
           disabled={applying !== null}
           onPress={view.askApplySuggestions}
         >

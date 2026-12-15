@@ -133,7 +133,7 @@ describe("the AI pane's budget, read the way Subscription reads it", () => {
         credits={{ remaining: 18_885, total: 4_000, setup: { remaining: 12_000, expiresAt: until } }}
       />,
     );
-    expect(lineOf(said("en", "settingsAi", "budget")).textContent).toContain("4,000 of 4,000 this month");
+    expect(lineOf(said("en", "settingsAi", "budget")).textContent).toContain("4,000 of 4,000 left");
     expect(lineOf(said("en", "settingsAi", "creditsExtra")).textContent).toContain("14,885 left");
     expect(lineOf("Screening credits").textContent).toContain("12,000 left");
     expect(
@@ -165,7 +165,7 @@ describe("the AI pane's budget, read the way Subscription reads it", () => {
 
   it("a new account reads its whole allowance with no extra line, on the phone too", () => {
     drawn(<AiPane phone model={on} noModelSaid="" credits={{ remaining: 4_000, total: 4_000 }} />);
-    expect(lineOf(said("en", "settingsAi", "budget")).textContent).toContain("4,000 of 4,000 this month");
+    expect(lineOf(said("en", "settingsAi", "budget")).textContent).toContain("4,000 of 4,000 left");
     expect(screen.queryByRole("group", { name: said("en", "settingsAi", "creditsExtra") })).toBeNull();
     expect(screen.queryByRole("group", { name: said("en", "settingsAi", "setupCredits") })).toBeNull();
   });
@@ -185,7 +185,7 @@ describe("the AI pane's budget, read the way Subscription reads it", () => {
       />,
       "de",
     );
-    expect(seen("Noch 4.000 von 4.000 diesen Monat")).toBe(true);
+    expect(seen("Noch 4.000 von 4.000")).toBe(true);
     expect(lineOf(said("de", "settingsAi", "creditsExtra")).textContent).toContain("Noch 14.885");
     expect(lineOf("Screening-Credits").textContent).toContain("Noch 12.000");
     expect(
@@ -205,11 +205,11 @@ describe("the AI entry in the Settings list", () => {
 
   it("says the month's credits capped at the allowance, as the panes do", () => {
     drawn(<Row credits={{ remaining: 18_885, total: 4_000 }} />);
-    expect(seen("4,000 of 4,000 this month")).toBe(true);
+    expect(seen("4,000 of 4,000 left")).toBe(true);
     expect(seen("18,885")).toBe(false);
     cleanup();
     drawn(<Row credits={{ remaining: 0, total: 4_000 }} />);
-    expect(seen("0 of 4,000 this month (hot)")).toBe(true);
+    expect(seen("0 of 4,000 left (hot)")).toBe(true);
     cleanup();
     drawn(<Row credits={null} />);
     expect(seen("none")).toBe(true);
@@ -217,6 +217,6 @@ describe("the AI entry in the Settings list", () => {
 
   it("says it in German", () => {
     drawn(<Row credits={{ remaining: 18_885, total: 4_000 }} />, "de");
-    expect(seen("Noch 4.000 von 4.000 diesen Monat")).toBe(true);
+    expect(seen("Noch 4.000 von 4.000")).toBe(true);
   });
 });

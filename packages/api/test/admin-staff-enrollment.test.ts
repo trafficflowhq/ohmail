@@ -17,7 +17,8 @@ import { makeDeps } from "./helpers.js";
 
 const app = createApp(apiRoutes);
 const SECRET = "admin-enrollment-console-fixture-token";
-const ADMIN: AdminConfig = { secret: SECRET, environment: "test" };
+const RECOVERY = crypto.randomUUID();
+const ADMIN: AdminConfig = { secret: SECRET, resetSecret: RECOVERY, environment: "test" };
 const EMAIL = managedAddress("fixture.ops");
 const PASSWORD = "admin-staff-enrollment-fixture-password";
 const MINUTE = 60_000;
@@ -28,7 +29,7 @@ const H = (r: Request, d: ApiDeps): Promise<Response> =>
 function post(path: string, body: unknown): Request {
   return new Request(`https://api.test${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${SECRET}` },
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${path.endsWith("/totp/reset") ? RECOVERY : SECRET}` },
     body: JSON.stringify(body),
   });
 }
@@ -155,7 +156,7 @@ describe("a second enrolment never disturbs the authenticator in use", () => {
  * SQL on the hosted service. `POST /admin/staff/totp/reset` is the supported way back: it returns a named
  * staff member to "not enrolled", revokes their live sessions and leaves a `staff_audit_log` row.
  *
- * What it deliberately is NOT: access. Its authority is the deployment's shared secret — held by
+ * What it deliberately is NOT: access. Its authority is the deployment's recovery secret — held by
  * whoever operates the service — and after it runs, signing in still costs the PASSWORD and then
  * a fresh enrolment. An operator command drives it; the runbook has the
  * procedure.
@@ -167,6 +168,39 @@ const RESET = {
 } as const;
 
 describe("the second-factor recovery an operator runs", () => {
+  it("answers anonymous and invalid recovery requests alike across configurations", async () => {
+    const { deps } = await world();
+    for (const resetSecret of [RECOVERY, undefined, "short", SECRET]) {
+      for (const bearer of [undefined, SECRET, RECOVERY + "-invalid"]) {
+        const req = post("/admin/staff/totp/reset", {});
+        if (bearer) req.headers.set("Authorization", `Bearer ${bearer}`);
+        else req.headers.delete("Authorization");
+        const res = await H(req, { ...deps, admin: { secret: SECRET, ...(resetSecret && { resetSecret }) } });
+        expect(res.status).toBe(401);
+        expect(await res.json()).toEqual({ error: { code: "unauthorized" } });
+      }
+    }
+  });
+
+  it("refuses the console credential and stays closed without recovery configuration", async () => {
+    const { deps } = await world();
+    const request = () => post("/admin/staff/totp/reset", { ...RESET, email: EMAIL });
+    const consoleRequest = request();
+    consoleRequest.headers.set("Authorization", `Bearer ${SECRET}`);
+    expect((await H(consoleRequest, deps)).status).toBe(401);
+    const disabled = await H(request(), { ...deps, admin: { secret: SECRET } });
+    expect(disabled.status).toBe(401);
+    expect((await body(disabled)).error).toMatchObject({ code: "unauthorized" });
+  });
+
+  it("invalidates pending enrolments when the signing subkey rotates", async () => {
+    const { deps } = await world();
+    const grant = await enrollToken(deps);
+    const rotated = { ...deps, keyProvider: Object.assign(Object.create(deps.keyProvider), { deriveSubkey: () => Buffer.alloc(32) }) };
+    const res = await H(post("/admin/staff/totp/begin", { enrollToken: grant }), rotated);
+    expect(res.status).toBe(401);
+  });
+
   it("leaves the sign-in budget intact after a superseded enrollment is refused", async () => {
     const { deps, clock } = await world();
     const grant = await enrollToken(deps);
@@ -285,7 +319,7 @@ describe("the second-factor recovery an operator runs", () => {
     expect(await deps.db.select().from(staffAuditLog)).toHaveLength(0);
   });
 
-  it("is 401 without the shared secret and 404 on a host with no admin surface", async () => {
+  it("is 401 without the recovery secret and 404 on a host with no admin surface", async () => {
     const { deps } = await world();
     const noSecret = new Request("https://api.test/admin/staff/totp/reset", {
       method: "POST",

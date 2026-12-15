@@ -156,3 +156,15 @@ describe("X-Ohmail-Account — the account a response was issued for", () => {
     expect(enveloped.headers.get(ACCOUNT_HEADER)).toBe(s.accountId);
   });
 });
+
+it("keeps authenticated JSON out of browser history caches after switching accounts", async () => {
+  const { db, deps } = await makeDeps();
+  const app = createApp(apiRoutes);
+  for (const name of ["first", "second"]) {
+    const session = await seedSession(db, { now: FIXED_NOW, lastTwofaAt: FIXED_NOW });
+    const response = await app.handle(req("GET", "/mailboxes", { bearer: session.token }), { ...deps, session: null });
+    expect(response.status, name).toBe(200);
+    expect(response.headers.get(ACCOUNT_HEADER)).toBe(session.accountId);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  }
+});

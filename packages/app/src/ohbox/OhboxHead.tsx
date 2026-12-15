@@ -6,6 +6,7 @@
 import { useRef, useState } from "react";
 import type { OhboxListModel } from "@ohmail/app-logic/ohbox";
 import { sharedNotOrganizedWhy } from "@ohmail/app-logic/mail-state/mail-state";
+import { useAccountDisplay } from "../mail/account-display.js";
 import { organizingNoticeKey, usePersistedIdSet } from "@ohmail/app-logic/storage/persisted-ui";
 import { Button, guardRepeatPress, Menu, MenuItem } from "@ohmail/ui/base";
 import { ProductSwitch } from "../frame/ProductSwitch.js";
@@ -132,6 +133,8 @@ function NotOrganizingNotice({ beside }: { beside: OhboxBeside }): null {
   const t = useText("ohbox");
   const { host } = useFrame();
   const scope = host.session.scope;
+  const preferences = useAccountDisplay();
+  const ids = preferences?.values.organizingNotice;
   const dismissed = usePersistedIdSet(scope === null ? null : organizingNoticeKey(scope));
   const no = beside.notOrganizing;
   const first = no?.mailboxes[0];
@@ -141,8 +144,14 @@ function NotOrganizingNotice({ beside }: { beside: OhboxBeside }): null {
     const setup = why === "never_agreed";
     const address = beside.words.mailbox(first.address);
     const one = no.mailboxes.length === 1;
-    const id = JSON.stringify([why, no.every, no.mailboxes.map(({ id }) => id).sort()]);
-    if (!dismissed.has(id)) {
+    const id = JSON.stringify([
+      why,
+      no.every,
+      no.mailboxes.map(({ id, event }) => (event === undefined ? id : id + ":" + event)).sort(),
+    ]);
+    const legacy = JSON.stringify([why, no.every, no.mailboxes.map((box) => box.id).sort()]);
+    const hidden = (key: string) => dismissed.has(key) || (Array.isArray(ids) && ids.includes(key));
+    if (!hidden(id) && !hidden(legacy)) {
       const title =
         no.every && setup
           ? t("organizingNotice.notYet")
@@ -172,7 +181,10 @@ function NotOrganizingNotice({ beside }: { beside: OhboxBeside }): null {
             label: t(setup ? "organizingNotice.setup" : "organizingNotice.manage"),
             onPress: () => (setup ? beside.go.organize(first.id) : beside.go.mailboxes()),
           },
-          { label: t("organizingNotice.dismiss"), onPress: () => dismissed.set(id, true) },
+          {
+            label: t("organizingNotice.dismiss"),
+            onPress: () => dismissOrganizingNotice(preferences, id, dismissed),
+          },
         ],
       };
     }
@@ -196,4 +208,19 @@ function OhboxDoor({ model, beside }: { model: OhboxListModel; beside: OhboxBesi
       onPress={beside.go.screener}
     />
   );
+}
+
+export function dismissOrganizingNotice(
+  preferences: ReturnType<typeof useAccountDisplay>,
+  id: string,
+  dismissed: Pick<ReturnType<typeof usePersistedIdSet>, "set">,
+) {
+  return preferences
+    ? preferences.change({
+        member: "organizingNotice",
+        action: "add",
+        mode: "edit",
+        value: id,
+      })
+    : dismissed.set(id, true);
 }

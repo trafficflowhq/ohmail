@@ -18,6 +18,8 @@ import {
   blockChip,
   clockOf,
   dayHead,
+  monthName,
+  monthOfDay,
   hourLabels,
   otherHourLabels,
   isoOfDay,
@@ -105,6 +107,7 @@ export function WeekView(props: CalendarViewProps) {
   const slot = context.slot;
   const kitDays: KitDay[] = model.days.map((d) => ({
     ...dayHead(d.day, locale),
+    monthAndYear: monthName(monthOfDay(d.id), locale, null),
     id: d.id,
     today: d.today,
     weekend: weekdayOfDay(d.day) >= 5,

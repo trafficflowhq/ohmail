@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import {
+  recordAiUse,
   pruneIdempotencyKeys, noticeSinkFor, setNoticeSink, accounts, accountSettings, mailboxCredentials, mailboxes,
   messages, folderState, junkSweepCandidateWhere, closeStoodDownAppointments,
   RELEASED_ORGANIZER_SEND_SENTENCE, capabilitiesColumn, exportPendingMovesOnStandDown,
@@ -1239,6 +1240,13 @@ export async function startWorkerWithLock(
       : undefined;
     /** The ingest classifier, its calls attributed to `accountId`, where usage is recorded. */
     function attributedIngest(port: ClassifierPort | undefined, accountId: string): ClassifierPort | undefined {
+      if (port && !spend) return {
+        classify: async (input, call) => {
+          const result = await port.classify(input, call);
+          await recordAiUse(binding.forAccount(accountId).db as unknown as Tx, accountId, "classify_ingest");
+          return result;
+        },
+      };
       return port && usageRelay && usageBuffer
         ? attributedIngestClassifier(port, accountId, usageRelay.hook, usageBuffer)
         : port;

@@ -106,7 +106,13 @@ function Navigation({
         plan={rail.plan}
         notice={rail.notice}
         accountFoot={fed?.account ? fed : apart}
-        switcher={switcher}
+        switcher={
+          form === "words" && rail.plan.rail === "words" ? (
+            <div className="fr-calendar-switch">{switcher}</div>
+          ) : (
+            switcher
+          )
+        }
       />
     );
     return form === "dock" ? standing.length ? null : <DockBox>{body}</DockBox> : body;
@@ -285,7 +291,7 @@ export function FrameParts({
         data-letter={letterUp ? "" : undefined}
         inert={held || staged || sheet || undefined}
       >
-        {plan.rail === "dock" ? <div className="fr-noticebar">{slotNotice}</div> : null}
+        {plan.rail === "dock" && !staged ? <NoticeHost store={inner.notices} place="dock" /> : null}
         <Columns
           plan={plan}
           rail={

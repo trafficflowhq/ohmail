@@ -39,7 +39,7 @@ describe("the sentence", () => {
       modelOf(asked, { waiting: QUEUE, waitingCount: 2, senderConfirmed: (sender) => sender === LENA }),
     );
     const head = within(reading()).getByRole("heading", { name: /Lena Hart goes to/ });
-    const slot = within(head).getByRole("button", { name: "Choose where this sender's mail goes" });
+    const slot = within(head).getByRole("button", { name: "Ohbox · Choose where this sender's mail goes" });
     expect(slot.textContent).toBe("Ohbox");
     expect(slot.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(slot);
@@ -61,10 +61,10 @@ describe("the sentence", () => {
 
   it("the reach is the person's: whole domain is chosen in its menu and the decision carries it", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 2 }));
-    fireEvent.click(within(reading()).getByRole("button", { name: "Decision scope" }));
+    fireEvent.click(within(reading()).getByRole("button", { name: "this sender · Decision scope" }));
     expect(screen.getByText("Rule for", { exact: true })).toBeTruthy();
     fireEvent.click(screen.getByRole("menuitemradio", { name: /^Whole domain/i }));
-    expect(within(reading()).getByRole("button", { name: "Decision scope" }).textContent).toBe(
+    expect(within(reading()).getByRole("button", { name: "whole domain · Decision scope" }).textContent).toBe(
       "whole domain",
     );
     press("o");
@@ -88,7 +88,7 @@ describe("the panel says who decides", () => {
     expect(panel().textContent).toContain("Nothing organizes this mailbox");
     expect(reading().textContent).not.toContain("No install is filing it");
     expect(
-      within(reading()).queryByRole("button", { name: "Choose where this sender's mail goes" }),
+      within(reading()).queryByRole("button", { name: "Ohbox · Choose where this sender's mail goes" }),
     ).toBeNull();
     /* The key meets the model's own refusal, which says so; the sender stays open. */
     press("o");
@@ -162,7 +162,9 @@ describe("everyone decided", () => {
 describe("the place menu, the row's menu and the card", () => {
   it("the place word opens the five places, the suggestion checked with how sure; a press decides once", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 2 }));
-    fireEvent.click(within(reading()).getByRole("button", { name: "Choose where this sender's mail goes" }));
+    fireEvent.click(
+      within(reading()).getByRole("button", { name: "Ohbox · Choose where this sender's mail goes" }),
+    );
     const menu = screen.getByRole("menu", { name: "Choose where this sender's mail goes" });
     const ohbox = within(menu).getByRole("menuitemradio", { name: /Ohbox/ });
     expect(ohbox.getAttribute("aria-checked")).toBe("true");

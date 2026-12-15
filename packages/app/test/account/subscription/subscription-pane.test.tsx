@@ -124,7 +124,7 @@ describe("the AI credits: the month's allowance, and the screening credits as th
 
   it("says the month's credits against its allowance, and the screening credits apart: what they pay for and their last day", () => {
     drawn(withCredits({ remaining: 2_885, total: 4_000, setup: { remaining: 16_000, expiresAt: until } }));
-    expect(line(ai("budget")).textContent).toContain(ai("creditsMonth", { remaining: 2_885, total: 4_000 }));
+    expect(line(ai("budget")).textContent).toContain(ai("creditsLeft", { remaining: 2_885, total: 4_000 }));
     expect(line("Screening credits").textContent).toContain("16,000 left");
     expect(text()).toContain(
       `Spent on Screener suggestions before your plan’s budget. Usable until ${day("en")}.`,
@@ -134,14 +134,14 @@ describe("the AI credits: the month's allowance, and the screening credits as th
 
   it("a new account reads its whole allowance, the setup credits apart, and never more than its allowance for the month", () => {
     drawn(withCredits({ remaining: 4_000, total: 4_000, setup: { remaining: 12_000, expiresAt: null } }));
-    expect(line(ai("budget")).textContent).toContain("4,000 of 4,000 this month");
+    expect(line(ai("budget")).textContent).toContain("4,000 of 4,000 left");
     expect(line("Screening credits").textContent).toContain("12,000 left");
     expect(text()).toContain("Spent on Screener suggestions before your plan’s budget.");
     expect(text()).not.toContain("Usable until");
     expect(screen.queryByRole("group", { name: ai("creditsExtra") })).toBeNull();
     cleanup();
     drawn(withCredits({ remaining: 18_885, total: 4_000 }));
-    expect(line(ai("budget")).textContent).toContain("4,000 of 4,000 this month");
+    expect(line(ai("budget")).textContent).toContain("4,000 of 4,000 left");
     expect(line(ai("creditsExtra")).textContent).toContain(ai("creditsExtraLeft", { count: 14_885 }));
     expect(screen.queryByRole("group", { name: ai("setupCredits") })).toBeNull();
     expect(text()).not.toContain("18,885");
@@ -150,14 +150,14 @@ describe("the AI credits: the month's allowance, and the screening credits as th
   it("a trial's credits are its pot, not a month's", () => {
     drawn(withCredits({ remaining: 400, total: 500, trial: true }, { state: "trial", ends: "Nov 18, 2026" }));
     expect(line(ai("budget")).textContent).toContain(ai("creditsLeft", { remaining: 400, total: 500 }));
-    expect(line(ai("budget")).textContent).not.toContain(ai("creditsMonth", { remaining: 400, total: 500 }));
+    expect(line(ai("budget")).textContent).not.toContain("this month");
   });
 
   it("says it in German", () => {
     drawn(withCredits({ remaining: 2_885, total: 4_000, setup: { remaining: 16_000, expiresAt: until } }), {
       lang: "de",
     });
-    expect(text()).toContain(ai("creditsMonth", { remaining: 2_885, total: 4_000 }, "de"));
+    expect(text()).toContain(ai("creditsLeft", { remaining: 2_885, total: 4_000 }, "de"));
     expect(line("Screening-Credits").textContent).toContain("Noch 16.000");
     expect(text()).toContain(
       `Werden für Screener-Vorschläge vor dem Budget deines Tarifs verbraucht. Nutzbar bis ${day("de")}.`,

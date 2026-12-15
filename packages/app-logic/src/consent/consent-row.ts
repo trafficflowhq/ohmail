@@ -1,3 +1,4 @@
+import { useStableCallback } from "../press/stable-callback.js";
 /**
  * THE CONSENT ROW ABOVE THE PANES: the account's one consent answer for a mounted frame, with its writers. What
  * stands above every pane makes the row's one call and provides it here; a place reads it with `useConsent()` and
@@ -101,4 +102,23 @@ export function useScreenerAcknowledgements() {
       ((row?.screenerAcknowledgements ?? 0) & SCREENER_ACKNOWLEDGEMENTS[kind]) !== 0,
     remember: row?.acknowledgeScreener ?? null,
   };
+}
+
+/** A scoped account edit stays visible while its receipt travels. */
+export function useDisplayChoice<T extends string | number | boolean>(
+  member: import("@trafficflow/core/ui-preferences").PreferenceMember,
+  fallback: T,
+  local?: (value: T) => void,
+): [T, (value: T) => void] {
+  const prefs = useContext(ConsentContext)?.preferences;
+  const value = prefs?.values[member];
+  const set = useStableCallback((next: T) => {
+    if (prefs) prefs.change({ member, value: next, mode: "edit", action: "set" });
+    else local?.(next);
+  });
+  return [value === undefined ? fallback : (value as T), set];
+}
+
+export function useSettingsStamp() {
+  return useContext(ConsentContext)?.settingsStamp;
 }

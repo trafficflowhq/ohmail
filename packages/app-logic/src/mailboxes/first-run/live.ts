@@ -47,7 +47,7 @@ export interface FirstRunLiveOwn {
   /** The mailbox the address names, as it is written there: a claim until a row answers it. */
   readonly word: string | null;
   /** The frame's one Screener model: who waits, the count the rail draws, and the decision itself. */
-  readonly screener: Pick<ScreenerState, "waiting" | "waitingCount" | "decide">;
+  readonly screener: Pick<ScreenerState, "waiting" | "waitingCount" | "decide" | "role">;
   /** The Screener's own words for the card of the guided decision. */
   readonly words: {
     /** What stands beside a name that claims a company its address is not. */
@@ -285,7 +285,8 @@ export function useFirstRunLive(args: PlaceLiveArgs, own: FirstRunLiveOwn): Firs
   });
   const historyCount = useHistoryCount({ engine, consent, partition, subject, held, readFirstRead });
   const head = queue[0];
-  const { waitingCount, decide } = screener;
+  const { waitingCount, decide, role } = screener;
+  const queuedSenders = many ? queue.length : waitingCount;
   const sender = useMemo((): FirstRunSender | null => {
     if (head === undefined) return null;
     return {
@@ -302,14 +303,15 @@ export function useFirstRunLive(args: PlaceLiveArgs, own: FirstRunLiveOwn): Firs
   }, [head, waitingCount, many, decide, words]);
   const about = useMemo(
     (): FirstRunAbout => ({
-      queuedSenders: many ? queue.length : waitingCount,
+      screenerRole: role,
+      queuedSenders,
       pull: { ...counts, pulled, whole },
       historyCount,
       sender,
       queueSettling: settling,
       rereadQueue,
     }),
-    [many, queue.length, waitingCount, counts, pulled, whole, historyCount, sender, settling, rereadQueue],
+    [role, queuedSenders, counts, pulled, whole, historyCount, sender, settling, rereadQueue],
   );
   const account = useMemo(
     () => ({ onboardingCompletedAt: consent.onboardingCompletedAt }),

@@ -12,7 +12,7 @@ export function Decide({ run, say }: StepProps): ReactNode {
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<(typeof PLACES)[number]>(PLACES[0]);
   const other = place.to === "screened" ? PLACES[0] : PLACES[3];
-  if (sender === null) {
+  if (sender === null || run.wait.awaiting) {
     return (
       <StepForm run={run} submit={run.acts.away}>
         <Page
@@ -24,8 +24,13 @@ export function Decide({ run, say }: StepProps): ReactNode {
           }
         >
           <p className="mbx-run-status" role="status">
-            {say("onboarding.decideLoading")}
+            {say(run.wait.awaiting ? "onboarding.windowCheckingHolder" : "onboarding.decideLoading")}
           </p>
+          {run.wait.slow ? (
+            <Button kind="two" disabled={run.wait.retrying} onPress={run.wait.retry}>
+              {say("onboarding.resumeRetry")}
+            </Button>
+          ) : null}
         </Page>
       </StepForm>
     );

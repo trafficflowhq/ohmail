@@ -925,6 +925,10 @@ describe("the Rust side", () => {
     expect(call, "the hint must be set before the runtime is built").toBeLessThan(
       src.indexOf("tauri::generate_context!()"),
     );
+    // The pressure hint starts GTK. Select shared buffers before it unless explicitly overridden.
+    expect(src.slice(src.indexOf("fn main()"), call)).toMatch(
+      /#\[cfg\(target_os = "linux"\)\]\s*if std::env::var_os\("WEBKIT_DMABUF_RENDERER_FORCE_SHM"\)\.is_none\(\)\s*\{\s*std::env::set_var\("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1"\);\s*\}/,
+    );
     // And the kill threshold is never asked for: a mail window that vanishes to save memory is
     // a worse outcome than the memory it saved.
     expect(read("src-tauri/src/webview_budget.rs")).not.toMatch(/set_kill_threshold/);

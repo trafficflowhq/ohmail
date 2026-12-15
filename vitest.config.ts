@@ -130,6 +130,7 @@ export default defineConfig({
       { find: "@trafficflow/core/attachment-limits", replacement: r("./packages/core/src/attachment-limits.ts") },
       { find: "@trafficflow/core/outbound-text", replacement: r("./packages/core/src/outbound-text.ts") },
       { find: "@trafficflow/core/model-name", replacement: r("./packages/core/src/model-name.ts") },
+      { find: "@trafficflow/core/ui-preferences", replacement: r("./packages/core/src/ui-preferences.ts") },
       { find: "@trafficflow/core/screener-acknowledgements", replacement: r("./packages/core/src/screener-acknowledgements.ts") },
       { find: "@trafficflow/core/seed-filters", replacement: r("./packages/core/src/seed-filters.ts") },
       { find: "@trafficflow/core/suggestion-consent", replacement: r("./packages/core/src/suggestion-consent.ts") },

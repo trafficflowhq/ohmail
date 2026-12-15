@@ -1247,6 +1247,7 @@ export function depsFor(req: Request, rt: Runtime): ApiDeps {
     admin: staff?.admin
       ? {
         secret: staff.admin.secret,
+        resetSecret: staff.admin.resetSecret,
         environment: cfg.environment,
         assertion: staffSigningKeyOf(staff.admin.assertionKey, staff.admin.assertionKid),
         // The alert route's own parked reader, so the board's sync_lag reads duty as the pager

@@ -115,7 +115,7 @@ export const AUDIT_LOG_ACTIONS: readonly string[] = [
   "inline_cid_backfill", "inline_cid_backfill_row",
   "hey_migrate", "undo_hey_migration",
   // ── account settings and the organizer profile import (`packages/db`) ────────────────────
-  "account.ai_enabled", "organizer_profile_found", "organizer_profile_import_resolved", "organizer_profile_written",
+  "ai_use", "account.ai_enabled", "organizer_profile_found", "organizer_profile_import_resolved", "organizer_profile_written",
   "organizer_profile_import_ask_signature",
   "organizer_profile_copy",
   // ── the AI workflow runner's per-step inverse row ────────────────────────────────────────

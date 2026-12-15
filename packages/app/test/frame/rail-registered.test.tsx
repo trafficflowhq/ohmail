@@ -416,11 +416,12 @@ it.each([false, true])(
     const buttons = rail.getAllByRole("button");
     expect(buttons.slice(0, 2)).toEqual([
       rail.getByRole("button", { name: "Write" }),
-      rail.getByRole("button", { name: "Calendar" }),
+      rail.getByRole("button", { name: "ohcal · Calendar" }),
     ]);
     const destination = buttons[1]!;
     expect(Boolean(destination.querySelector("[data-product=cal]"))).toBe(wants);
     expect(Boolean(destination.getAttribute("aria-describedby"))).toBe(wants);
     expect(rail.queryByRole("button", { name: "Mail", exact: true })).toBeNull();
+    expect(rail.queryByRole("button", { name: "ohmail · Mail", exact: true })).toBeNull();
   },
 );

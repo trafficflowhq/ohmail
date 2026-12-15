@@ -130,11 +130,7 @@ export function ManualSignIn({
           {join("manualPorts")} <Icon name="down" size={16} className="mbx-manual-arrow" />
         </summary>
         <FieldStack>
-          <ServerFields
-            form={form}
-            labels={{ imap: say(words.imapHost), smtp: say(words.smtpHost) }}
-            ports={{ imap: say(EDIT_WORDS.imapPort), smtp: say(EDIT_WORDS.smtpPort), keep: undefined }}
-          />
+          <NewServers d={d} />
           <Username d={d} />
         </FieldStack>
       </details>
@@ -263,17 +259,21 @@ function EditFields({ d, nameOnly = false }: { d: Drawn; nameOnly?: boolean }): 
   );
 }
 
+function NewServers({ d: { form, words, say } }: { d: Drawn }): ReactNode {
+  return (
+    <ServerFields
+      form={form}
+      labels={{ imap: say(words.imapHost), smtp: say(words.smtpHost) }}
+      ports={{ imap: say(EDIT_WORDS.imapPort), smtp: say(EDIT_WORDS.smtpPort), keep: undefined }}
+    />
+  );
+}
+
 function NewFields({ d }: { d: Drawn }): ReactNode {
   const { form, words, say } = d;
   return (
     <>
-      {form.preset?.manual ? (
-        <ServerFields
-          form={form}
-          labels={{ imap: say(words.imapHost), smtp: say(words.smtpHost) }}
-          ports={null}
-        />
-      ) : null}
+      {form.preset?.manual ? <NewServers d={d} /> : null}
       <Username d={d} />
       <PasswordField
         label={say(words.password)}

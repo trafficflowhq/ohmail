@@ -1,4 +1,5 @@
 import type { AwayResponderBody, AwayResponderDTO } from "@ohmail/wire";
+import { lockSettingsStamp, moveSettingsStamp, recordChanges } from "@trafficflow/db";
 import { eq } from "drizzle-orm";
 import { awayResponders } from "@trafficflow/db";
 import {
@@ -205,6 +206,7 @@ export class AwayResponderService {
         return { responder: current ? toDTO(current) : DEFAULT_SHAPE, pending: true, travel };
       }
 
+      await lockSettingsStamp(tx, ctx.accountId, now);
       const [prev] = await tx.select({ enabledAt: awayResponders.enabledAt })
         .from(awayResponders).where(eq(awayResponders.accountId, ctx.accountId)).limit(1);
       const enabledAt = nextEnabledAt(prev?.enabledAt ?? null, enabled, now);
@@ -223,11 +225,15 @@ export class AwayResponderService {
         },
       }).returning();
 
-      const responder = toDTO(row!);
-      if (!profileTravelled(plan)) return { responder };
-      // The mixed account — written here AND asked of every install holding one of the others.
-      const travel = await fanOutProfileEdit(bridgeTx(tx), ctx, plan, travelling);
-      return { responder, travel };
+      await moveSettingsStamp(tx, ctx.accountId, now);
+      // A mixed account needs mailbox locks for its requests before the change-log counter.
+      const travel = profileTravelled(plan)
+        ? await fanOutProfileEdit(bridgeTx(tx), ctx, plan, travelling)
+        : undefined;
+      await recordChanges(tx, [
+        { accountId: ctx.accountId, entityType: "settings", entityId: ctx.accountId, op: "update" },
+      ]);
+      return { responder: toDTO(row!), ...(travel ? { travel } : {}) };
     });
   }
 

@@ -187,7 +187,7 @@ describe("why a waiting sender has no suggestion", () => {
     expect(automaticSetting()).toHaveProperty("disabled", true);
     expect(why()).toBe("pending");
     expect(text()).not.toContain("No suggestion yet for this sender");
-    expect(within(host!).getByRole("button", { name: "Choose where this sender's mail goes" }).textContent).toBe("a place");
+    expect(within(host!).getByRole("button", { name: "a place · Choose where this sender's mail goes" }).textContent).toBe("a place");
 
     await press("Turn on automatic AI suggestions");
     expect(save).not.toHaveBeenCalled();
@@ -537,7 +537,7 @@ describe("the whole-domain card names the other senders before the press", () =>
     await mountView([checked(msg("da", "a@letters.example", 22)), checked(msg("db", "b@letters.example", 21))]);
     const reach = "Also files 1 letter from others at this domain: b@letters.example (1).";
     expect(text()).not.toContain(reach);
-    await press("Decision scope");
+    await press("this sender · Decision scope");
     const menu = within(document.body).getByRole("menu", { name: "Decision scope" });
     await act(async () => { within(menu).getByRole("menuitemradio", { name: /^Whole domain/i }).click(); });
     expect(text()).not.toContain(reach);
@@ -545,6 +545,6 @@ describe("the whole-domain card names the other senders before the press", () =>
     expect(model.model.reachOf(sender, "domain").others).toEqual([
       expect.objectContaining({ count: 1 }),
     ]);
-    expect(within(host!).getByRole("button", { name: "Decision scope" }).textContent).toBe("whole domain");
+    expect(within(host!).getByRole("button", { name: "whole domain · Decision scope" }).textContent).toBe("whole domain");
   });
 });

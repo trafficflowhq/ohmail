@@ -29,7 +29,7 @@ export const DEFAULT_AFTER_VERB: AfterVerbChoice = "advance";
  */
 export const AFTER_VERB_STORAGE_KEY = "ohmail.ui.reader.afterVerb";
 
-function afterVerbKeyFor(scope: StorageScope): string {
+export function afterVerbKeyFor(scope: StorageScope): string {
   scopeSuffix(scope);
   return scope === null ? AFTER_VERB_STORAGE_KEY : `${AFTER_VERB_STORAGE_KEY}:${scope}`;
 }

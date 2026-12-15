@@ -1,9 +1,10 @@
+import { retireFolderPreferences } from "@trafficflow/core/adapters/drizzle-repo";
 import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 // `@trafficflow/core/mail`, NOT the default barrel — `folders.ts`'s rule, same reason: this
 // module is imported beside it and must never pull the classifier/drafter graph anywhere.
 import { folderNameError } from "@trafficflow/core/mail";
-import { assertOrganizerRole, carryBinding, claimIdempotencyKey, readIdempotencyKey, folderOps, folderState, lockAccountRuleKeys, mailboxFolders, mailboxes, messages, recordChange, type LedgerTx, type Tx } from "@trafficflow/db";
+import { assertOrganizerRole, carryBinding, claimIdempotencyKey, readIdempotencyKey, folderOps, folderState, lockAccountRuleKeys, lockSettingsStamp, mailboxFolders, mailboxes, messages, recordChange, type LedgerTx, type Tx } from "@trafficflow/db";
 import { bridgeTx, withAccountTx, type ServiceContext } from "./context.js";
 import { lockAccountRow } from "./account-lock.js";
 import { ServiceError, IdempotencyRaceLost } from "./errors.js";
@@ -233,9 +234,14 @@ export class FolderOpsService {
     return withAccountTx(ctx, async (tx) => {
       await recheckIdempotency(tx, ctx, opts.idempotency);
       if (wasCreate) {
+        await lockSettingsStamp(tx, ctx.accountId, ctx.now());
+        const changed = await retireFolderPreferences(tx, ctx.accountId, new Set([id]));
         // CASCADE takes the op row with the inventory row.
         // scoped-by: id was proved this account's by requireSubject(ctx, id) above
         await tx.delete(mailboxFolders).where(eq(mailboxFolders.id, id));
+        if (changed) await recordChange(tx, {
+          accountId: ctx.accountId, entityType: "settings", entityId: ctx.accountId, op: "update", meta: null,
+        });
         const s = await recordChange(tx, {
           accountId: ctx.accountId, entityType: "folder", entityId: id, op: "delete", meta: null,
         });
