@@ -148,6 +148,7 @@ describe("runThreadBackfill", () => {
     // The child alone, exactly as `commitChange` would resolve it mid-deploy: the parent row
     // exists and has no thread.
     await w.repo.transaction(async (tx) => {
+      await tx.lockAccountThreadStructure(w.accountId);
       const r = await resolveThread(tx, {
         accountId: w.accountId, messageId: child, messageIdHeader: "b@x",
         headers: { "in-reply-to": ["<a@x>"], references: ["<a@x>"] }, subject: "Re: Roof detail",

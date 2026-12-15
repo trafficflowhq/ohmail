@@ -1,3 +1,5 @@
+export { threadAnchorResolver } from "./thread-anchors.js";
+export { type ThreadMove, assertThreadStructure, lockThreadStructure, mergeLockedThreads } from "./thread-merge.js";
 export const DB_VERSION = "0.0.0";
 
 /**

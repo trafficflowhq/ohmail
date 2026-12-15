@@ -1,5 +1,5 @@
 import { ImapConnectionClosedError, WriteDeclinedError, type MailboxAdapter } from "@trafficflow/core/adapters/imap";
-import { agreeSweepRun, makeDrizzleRepo, type AgreeSweepCursor } from "@trafficflow/core/adapters/drizzle-repo";
+import { repairThreadAnchors, agreeSweepRun, makeDrizzleRepo, type AgreeSweepCursor } from "@trafficflow/core/adapters/drizzle-repo";
 import type { Tx, LedgerTx } from "@trafficflow/db";
 import { runSyncCycle, type CycleCensus, type SyncCycleOutcome } from "@ohmail/organizer/sync";
 /* The memo the cycle's `knownSet` takes, from its OWN subpath and not through the loop's module:
@@ -508,6 +508,7 @@ export function drainSection(scope: EngineScope, box: MailboxScope, config: Side
              the same checkpoint. A failure is CONTAINED like every pass above: threads stay
              split, mail keeps arriving, the next gated drain asks again. */
           tail.phase("thread-join-heal");
+          await upkeep(() => repairThreadAnchors(scope.db as unknown as Tx, scope.world.accountId));
           if (scope.passDue(scope.lastJoinHealAt, LOCAL_JOIN_HEAL_EVERY_MS)) {
             scope.lastJoinHealAt = stampNow(scope.cadenceClocks);
             try {

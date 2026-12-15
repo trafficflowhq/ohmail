@@ -2209,6 +2209,7 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
     );
   }
 
+  await repo.lockAccountThreadStructure?.(accountId);
   // ── THE VERIFIED LEGACY KEY IS REWRITTEN FIRST, IN THIS TRANSACTION ────────────────────────
   //
   // Before anything else, so that whatever this commit does next it does to a row that is already
@@ -2389,6 +2390,16 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
       plan.new = p;
     }
 
+    if (p.ruleAdmission && repo.admissionThreadForRule) {
+      const current = await repo.admissionThreadForRule(accountId, p.ruleAdmission.ruleId);
+      if (current) p = { ...p, ruleAdmission: { ...p.ruleAdmission, threadId: current } };
+      else {
+        const { ruleAdmission: _dropped, ...rest } = p;
+        void _dropped;
+        p = { ...rest, desired: SCREENER_HOLD };
+      }
+      plan.new = p;
+    }
     await repo.upsertFolderState(stored.id, await newFolderStateOf(p, deps));
 
     /* THE CORRESPONDENT THIS REPORT PROVED UNREACHABLE — the stamp, written once, here.
@@ -2600,6 +2611,8 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
     }
   }
 
+  const restoredChanges = resurrected ? await repo.probeThreadAnchors?.(accountId, e.messageId, true) : undefined;
+
   /** A route this commit's override demoted — its switch-off runs after the commit. */
   let owedDemotion: string | null = null;
   switch (e.action.type) {
@@ -2669,6 +2682,7 @@ export async function commitChange(plan: ChangePlan, deps: CommitDeps): Promise<
     }
   }
 
+  if (restoredChanges?.length) await repo.recordChanges(restoredChanges.map(c => ({ accountId, ...c, meta: null })));
   // The resurrection delta for the arms whose switch emits no change of their own: a client
   // holding the tombstone needs one newer-seq entity write to live again ("a LATER create
   // resurrects" — the sync service re-materializes the row for an `update`).
