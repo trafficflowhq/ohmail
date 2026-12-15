@@ -268,3 +268,46 @@ describe("calendar connection notices", () => {
     );
   });
 });
+
+it.each(["caldav", "icloud"] as const)("offers one way to renew an expired %s sign-in", async (way) => {
+  const w = mirror();
+  const port = setupPort(async () => [way]);
+  const expired = connectionRecord({
+    serverHost: way === "icloud" ? "caldav.icloud.com" : "dav.studio.test",
+    status: "reconnect",
+    errorCode: "sign_in_refused",
+    lastSyncedAt: stamp(-60),
+    updatedAt: stamp(-1),
+  });
+  w.put("calendar_connection", expired.id, expired);
+  w.put("calendar", "cal-1", calendarRecord());
+  mountFrame("#/cal/week", w, port, { words: settingsEn });
+  fireEvent.click(await screen.findByRole("button", { name: "Open Calendars" }));
+  const renew = await screen.findByRole("button", { name: "Sign in again" });
+  await screen.findByRole("button", { name: /Studio account/, expanded: true });
+  expect(screen.queryByText("Since")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
+  fireEvent.click(renew);
+  const user = await screen.findByLabelText(way === "icloud" ? "Apple Account email address" : "User name");
+  expect(screen.queryByLabelText("The server’s address")).toBeNull();
+  if (way === "caldav") expect(screen.getByRole("heading", { name: /dav\.studio\.test/ })).toBeTruthy();
+  fireEvent.change(user, { target: { value: "artist" } });
+  const field = screen.getByLabelText<HTMLInputElement>(/password/i);
+  fireEvent.change(field, { target: { value: "replacement" } });
+  fireEvent.click(screen.getByRole("button", { name: /Connect/ }));
+  await screen.findByRole("heading", { name: "Reading your calendars" });
+  expect(field.value).toBe("");
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(port.signInAgain).toHaveBeenCalledTimes(1);
+  expect(port.signInAgain).toHaveBeenCalledWith(expect.objectContaining({ connectionId: expired.id, way }));
+  expect(port.connect).not.toHaveBeenCalled();
+  act(() => w.put("calendar_connection", expired.id, { ...expired, updatedAt: stamp(1) }));
+  fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+  expect((await screen.findByLabelText<HTMLInputElement>(/password/i)).value).toBe("");
+  fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "renewed" } });
+  fireEvent.click(screen.getByRole("button", { name: /Connect/ }));
+  await screen.findByRole("heading", { name: "Reading your calendars" });
+  act(() => w.put("calendar_connection", expired.id, connectionRecord({ updatedAt: stamp(2) })));
+  expect(await screen.findByRole("heading", { name: "My calendars" })).toBeTruthy();
+  expect(port.signInAgain).toHaveBeenCalledTimes(2);
+});

@@ -155,6 +155,7 @@ describe.skipIf(!AVAILABLE)("thread find-or-create under concurrency", () => {
     const held = new Promise<void>((resolve) => { release = resolve; });
     const resolveOne = (messageId: string, header: string, hold: boolean) =>
       repo.transaction(async (tx) => {
+        await tx.lockAccountThreadStructure(w.accountId);
         const out = await resolveThread(tx, {
           accountId: w.accountId, messageId, messageIdHeader: header,
           headers: { references: [`<${root}>`] }, subject: "Roof detail",

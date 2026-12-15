@@ -87,7 +87,9 @@ describe.skipIf(!pgUp)("sign-in doors under forced row security", () => {
         "x-forwarded-for": ip,
         ...(cookies?.tf_csrf ? { "x-csrf-token": cookies.tf_csrf } : {}),
       },
-      cookie: cookies && Object.entries(cookies).map(([name, value]) => `${name}=${value}`).join("; "),
+      cookie: cookies && Object.entries(cookies)
+        .filter(([name]) => name !== "tf_refresh" || path.startsWith("/auth/refresh"))
+        .map(([name, value]) => `${name === "tf_refresh" ? name : `__Host-${name}`}=${value}`).join("; "),
     }), deps);
   }
 

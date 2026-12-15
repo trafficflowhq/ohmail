@@ -415,7 +415,7 @@ describe("SET-P — the two surfaces offer the same panes", () => {
   it("the Screener pane on the desktop carries the three controls it used to be short of", async () => {
     await mountHostedOptIn();
     const pane = within(within(el).getByRole("region", { name: messages.settings.screener }));
-    expect(await pane.findByRole("switch", { name: messages.desktopScreener.postureLabel })).toBeTruthy();
+    expect(await pane.findByRole("switch", { name: messages.settings.screening.postureTitle })).toBeTruthy();
     expect(pane.getByRole("group", { name: messages.settings.dormancy.ariaLabel })).toBeTruthy();
     expect(pane.getByRole("switch", { name: messages.screener.suggest.autoTitle })).toBeTruthy();
     expect(pane.getByRole("switch", { name: messages.settings.autoUnsub.title })).toBeTruthy();

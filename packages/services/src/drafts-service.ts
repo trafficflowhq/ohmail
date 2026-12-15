@@ -1,3 +1,4 @@
+import { requireActiveThread } from "./active-thread.js";
 import { hasEditedQuotedHistory } from "@trafficflow/core/outbound-text";
 import { SEND_MAX_ATTACHMENT_PARTS } from "@trafficflow/core/attachment-limits";
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
@@ -268,6 +269,7 @@ export class DraftsService {
           .where(and(eq(threads.id, v.threadId), eq(threads.accountId, ctx.accountId))),
         { mode: "key share" });
       if (t.length === 0) throw new ServiceError("not_found", 404, "thread not found");
+      await requireActiveThread(tx, ctx.accountId, v.threadId);
     }
     await this.requireOwnedReplyTarget(tx, ctx, v.inReplyToMessageId);
     await this.requireOwnedReplyTarget(tx, ctx, v.forwardOfMessageId, "forwarded message not found");
@@ -435,6 +437,7 @@ export class DraftsService {
             .where(and(eq(threads.id, patch.threadId), eq(threads.accountId, ctx.accountId))),
           { mode: "key share" });
         if (t.length === 0) throw new ServiceError("not_found", 404, "thread not found");
+        await requireActiveThread(tx, ctx.accountId, patch.threadId);
       }
       await this.requireOwnedReplyTarget(tx, ctx, patch.inReplyToMessageId ?? null);
       await this.requireOwnedReplyTarget(tx, ctx, patch.forwardOfMessageId ?? null, "forwarded message not found");

@@ -9,6 +9,7 @@ import { buildDeps, resetServices } from "../src/deps.js";
  */
 const cfgWith = (extra: Record<string, string>): HostConfig => loadHostConfig({
   // Never dialed.
+  TF_WEB_CLIENT_IP_SECRET: crypto.randomUUID(),
   DATABASE_URL_POOLED: "postgres://ohmail_runtime@localhost:5432/x",
   [KEY_RING_V1]: "ab".repeat(32),
   TF_ALERT_SECRET: "s".repeat(32),

@@ -39,13 +39,14 @@ function readerFields(d: Date): ReturnType<typeof zonedFields> {
  * toast. Keys are view ids, never folders. It reads the `place` namespace through `liveCopy` rather
  * than a hook because this is a function library: `screener-state.ts` reads it inside a reducer and
  * `AppShell` inside a toast callback, neither of which can call `useTranslations`. The English
- * strings below are the fallback and the parity oracle. Which of the six translate is a product
+ * strings below are the fallback and the parity oracle. Which names translate is a product
  * decision: `Ohbox`, `Screener`, `Spam` and `News` keep their names in every language (the first
  * two are what the product IS; `News` is the pile's user-facing name on every surface — the IMAP
- * folder behind it stays `ohmail/Reads`); `Receipts`/`Screened out` translate. `test/locale-catalog.test.ts` enforces.
+ * folder behind it stays `ohmail/Reads`); `Action`, `Receipts` and `Screened out` translate. `test/locale-catalog.test.ts` enforces.
  */
 const PLACE_EN = {
   ohbox: "Ohbox",
+  action: "Action",
   reads: "News",
   receipts: "Receipts",
   screener: "Screener",
@@ -83,7 +84,12 @@ export function placeLabel(folder: string): string {
  */
 /** The `body.*` key a withheld body's sentence is rendered through. */
 export type WithheldCopyKey =
-  | "withheld" | "withheldRemoved" | "withheldJunk" | "withheldJunkLoading" | "withheldExpunged" | "withheldTooLarge";
+  | "withheld"
+  | "withheldRemoved"
+  | "withheldJunk"
+  | "withheldJunkLoading"
+  | "withheldExpunged"
+  | "withheldTooLarge";
 
 export function withheldCopyKey(
   marker: WithheldMarker | null | undefined,
@@ -93,7 +99,8 @@ export function withheldCopyKey(
   switch (marker) {
     case "junk_filed":
       return isJunkHuskLeaving({ state: "withheld", withheld: marker }, folder)
-        ? "withheldJunkLoading" : "withheldJunk";
+        ? "withheldJunkLoading"
+        : "withheldJunk";
     case "expunged":
       return "withheldExpunged";
     case "too_large":
@@ -116,7 +123,6 @@ export function withheldCopyKey(
  * move's own completion; past this the organizer did not reach the server.
  */
 export { JUNK_REFILL_BOUND_MS };
-
 
 function pad(n: number): string {
   return String(n).padStart(2, "0");
@@ -224,7 +230,11 @@ export interface ResurfaceHorizon {
  * below is this function; none of them mints an instant of its own.
  */
 function clockOn(
-  zone: string, year: number, month: number, day: number, at: string | null | undefined,
+  zone: string,
+  year: number,
+  month: number,
+  day: number,
+  at: string | null | undefined,
 ): ResurfaceHorizon {
   const { hour, minute } = resurfaceClock(at);
   const booked = composeZonedWallClock({ year, month, day, hour, minute }, zone);
@@ -259,7 +269,11 @@ export function nextFridayNine(base: Date): string {
  * A {@link ResurfaceHorizon}, not a bare instant: the caller labels the button from the same
  * value it dispatches. In the small hours it is the coming morning (`morningDayOffset`).
  */
-export function tomorrowAt(base: Date, at: string | null | undefined, zone = activeFormatZone()): ResurfaceHorizon {
+export function tomorrowAt(
+  base: Date,
+  at: string | null | undefined,
+  zone = activeFormatZone(),
+): ResurfaceHorizon {
   const f = zonedFields(base, zone);
   return clockOn(zone, f.year, f.month, f.day + morningDayOffset(base, zone, resurfaceClock(at)), at);
 }
@@ -290,7 +304,8 @@ export function nextWeekNine(base: Date): string {
 
 /** Resurface's Tomorrow and Next week; `nextWeek` is null when it is the same instant (a Sunday). */
 export function resurfaceHorizons(
-  base: Date, at: string | null | undefined,
+  base: Date,
+  at: string | null | undefined,
 ): { tomorrow: ResurfaceHorizon; nextWeek: ResurfaceHorizon | null } {
   const tomorrow = tomorrowAt(base, at);
   const nextWeek = nextWeekAt(base, at);
@@ -365,8 +380,11 @@ export function composedLocalInput(value: string, notBefore?: Date): ZonedCompos
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
   if (!m) return null;
   const wall = {
-    year: Number(m[1]), month: Number(m[2]), day: Number(m[3]),
-    hour: Number(m[4]), minute: Number(m[5]),
+    year: Number(m[1]),
+    month: Number(m[2]),
+    day: Number(m[3]),
+    hour: Number(m[4]),
+    minute: Number(m[5]),
   };
   const zone = activeFormatZone();
   const first = composeZonedWallClock(wall, zone);
@@ -413,7 +431,8 @@ export function dayEnd(day: string, zone = activeFormatZone()): string {
     ? { year: Number(picked[1]), month: Number(picked[2]), day: Number(picked[3]) }
     : zonedFields(new Date(day), zone);
   return zonedInstant(
-    { year: f.year, month: f.month, day: f.day, hour: 23, minute: 59, second: 59 }, zone,
+    { year: f.year, month: f.month, day: f.day, hour: 23, minute: 59, second: 59 },
+    zone,
   ).toISOString();
 }
 
@@ -774,7 +793,11 @@ export function agoStamp(iso: string, now: number): { rel: string; abs: string }
  * key — two copies would be two dates for one fact. An absent or unparseable instant renders an em
  * dash rather than "Invalid Date": a sentence with a dash is still readable.
  */
-export function dayStamp(iso: string | null | undefined, locale = activeFormatLocale(), zone = activeFormatZone()): string {
+export function dayStamp(
+  iso: string | null | undefined,
+  locale = activeFormatLocale(),
+  zone = activeFormatZone(),
+): string {
   if (!iso) return "—";
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return "—";

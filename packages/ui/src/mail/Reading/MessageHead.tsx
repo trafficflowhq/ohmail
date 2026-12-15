@@ -319,6 +319,7 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
     details?.onToggle?.();
   }
 
+  const purpose = combined ? details?.allRecipientsName : details?.name;
   return (
     <p
       ref={line}
@@ -365,7 +366,9 @@ function Recipients({ groups, details }: { groups: readonly HeadGroup[]; details
             type="button"
             className="oh-control oh-messagehead-person"
             data-details=""
-            aria-label={combined ? details.allRecipientsName : details.name}
+            aria-label={
+              purpose && !purpose.includes(details.label) ? `${details.label} · ${purpose}` : purpose
+            }
             aria-expanded={open}
             onClick={disclosure}
           >

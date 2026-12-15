@@ -39,9 +39,13 @@ describe("worker /health — public liveness, counts behind the credential", () 
     for (const key of [...COUNTS, "degraded", "degradedReason", "lastCycleAt", "lagSeconds", "databaseFaultSeconds"]) {
       expect(key in body, `${key} is public`).toBe(false);
     }
+    expect(body).toEqual({ ok: true });
+  });
+
+  it("shows service identity and pager state to the monitor", async () => {
+    const body = await read({ authorization: `Bearer ${SECRET}` });
     expect(body).toMatchObject({ ok: true, healthy: true, version: "sha", leader: true, parkedReader: "composed", dbTls: true });
     expect(body.kek).toEqual(snap.kek);
-    // The pager's own verdict is public: with every arm down it is the one signal left.
     expect(body.pager).toBe("dead");
   });
 
@@ -57,14 +61,14 @@ describe("worker /health — public liveness, counts behind the credential", () 
     expect("accounts" in (await read({ authorization: `Bearer ${SECRET}` }, null))).toBe(false);
   });
 
-  it("an instance waiting for its database says so, and since when, to anyone", async () => {
+  it("an instance waiting for its database says so, and since when, to the monitor", async () => {
     // What an outside watchdog reads: the word tells it a restart cannot help.
     const waiting: HealthSnapshot = {
       ...snap, leader: false, healthy: false, unhealthyReason: "waiting_for_database",
       waitingForDatabaseSeconds: 93_600, waitingForDatabaseCode: "08006",
     };
     server = await startHealthServer({ port: 0, snapshot: () => waiting, detailSecret: SECRET });
-    const res = await fetch(`http://127.0.0.1:${server.port}/health`);
+    const res = await fetch(`http://127.0.0.1:${server.port}/health`, { headers: { authorization: `Bearer ${SECRET}` } });
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({
       ok: false, healthy: false, leader: false, unhealthyReason: "waiting_for_database",

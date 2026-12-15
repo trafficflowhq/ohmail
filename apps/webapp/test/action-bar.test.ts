@@ -106,7 +106,7 @@ async function openStoreLetter(holdBody = false) {
     id: "mb_1", lastSyncAt: ISO, organizerRole: "organizer", organizeConsentedAt: ISO,
   })]);
   await goTo("history");
-  const row = within(host).getByRole("option", { name: /A letter from the archive/ });
+  const row = within(host).getByRole("button", { name: /A letter from the archive/ }).parentElement!;
   await shellAct(async () => { row.click(); });
   await tick(100);
   expect(within(host).getByRole("heading", { name: message.subject })).toBeTruthy();

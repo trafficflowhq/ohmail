@@ -35,7 +35,7 @@ const ORDER = ["p1", "p2", "p3", "p4"];
 const P2_LANDS = 119;
 const KIND: Record<string, string> = { unseen: "unread", seen: "read", own: "mine" };
 
-const options = (host: ParentNode): HTMLElement[] => [...host.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
+const options = (host: ParentNode): HTMLElement[] => [...host.querySelectorAll<HTMLElement>('[role=list] .oh-row[data-listing]')];
 const rowHolding = (host: ParentNode, id: string): HTMLElement | null =>
   options(host).find((r) => r.dataset.id === id || (r.dataset.ids ?? "").split(" ").includes(id)) ?? null;
 /** A row's squares: the conversation's group in the row. */
@@ -57,7 +57,7 @@ const stripKinds = (host: ParentNode): string[] => slots(strip(host)).map((s) =>
 /** The column of squares beside the letters, by its name ("4 messages, 4 unread"): a group no row holds. */
 const squaresColumn = (): HTMLElement | null =>
   [...(readingColumn(document)?.querySelectorAll<HTMLElement>('[role="group"]') ?? [])]
-    .find((g) => /^\d+ messages, /.test(g.getAttribute("aria-label") ?? "") && g.closest('[role="option"]') === null) ?? null;
+    .find((g) => /^\d+ messages, /.test(g.getAttribute("aria-label") ?? "") && g.closest('.oh-row[data-listing]') === null) ?? null;
 /** The letter the reader's ring stands on: the square the reader is on, by its place in the conversation. */
 const ring = (): string | undefined => {
   const at = squaresColumn()?.querySelector<HTMLElement>("[data-square][data-here]")?.dataset.square;
@@ -104,7 +104,7 @@ describe("a conversation's squares in its row", () => {
     const row = theRow(host)!;
     expect(slots(squaresOf(row)).map((s) => KIND[s.dataset.kind ?? ""])).toEqual(["unread", "read", "unread"]);
     expect(row.textContent, "the squares say the length").not.toMatch(/⤷/);
-    expect(row.getAttribute("aria-description")).toContain("3 messages, oldest first: 2 unread");
+    expect(row.querySelector(".oh-row-open")?.getAttribute("aria-description")).toContain("3 messages, oldest first: 2 unread");
   }, 30_000);
 
   it("the row speaks for the unread letter's sender while it opens on a newer read one", async () => {
@@ -112,7 +112,7 @@ describe("a conversation's squares in its row", () => {
     const host = await mountThread([msg("l1", 0), msg("l2", 10, { from: { name: "Bob", address: "lena@example.invalid" }, unread: false })]);
     const row = rowHolding(host, "l1")!;
     expect(row.dataset.id, "the row opens on its newest letter").toBe("l2");
-    expect(row.getAttribute("aria-label"), "the row's voice is the unread sender's").toBe("Lena: Q3 plan");
+    expect(row.querySelector(".oh-row-open")?.getAttribute("aria-label"), "the row's voice is the unread sender's").toBe(["Lena: Q", "3 plan"].join(""));
   }, 30_000);
 });
 
@@ -188,7 +188,7 @@ describe("the walked row's squares follow the reader's ring", () => {
     expect(stripKinds(host).length, "the reply never arrived: the case is not exercised").toBe(5);
     expect(stripKinds(host)[4]).toBe("unread");
     const unread = stripKinds(host).filter((k) => k === "unread").length;
-    expect(strip(host)?.closest('[role="option"]')?.getAttribute("aria-description"), "the squares draw the conversation as the row says it")
+    expect(strip(host)?.closest('.oh-row[data-listing]')?.querySelector(".oh-row-open")?.getAttribute("aria-description"), "the squares draw the conversation as the row says it")
       .toContain(`5 messages, oldest first: ${unread} unread`);
   }, 60_000);
 
@@ -207,7 +207,7 @@ describe("the walked row's squares follow the reader's ring", () => {
     await key("u");
     const unread = stripKinds(host).filter((k) => k === "unread").length;
     expect(unread, "u never reached the squares").toBeGreaterThan(0);
-    expect(strip(host)?.closest('[role="option"]')?.getAttribute("aria-description")).toContain(`4 messages, oldest first: ${unread} unread`);
+    expect(strip(host)?.closest('.oh-row[data-listing]')?.querySelector(".oh-row-open")?.getAttribute("aria-description")).toContain(`4 messages, oldest first: ${unread} unread`);
   }, 30_000);
 
   it("selecting another conversation takes the walk off the row", async () => {
@@ -215,7 +215,7 @@ describe("the walked row's squares follow the reader's ring", () => {
     await click(rowHolding(host, "p4"), "the conversation's row");
     expect(strip(host)).not.toBeNull();
     await click(rowHolding(host, "s1"), "another conversation");
-    expect(strip(host)?.closest('[role="option"]') ?? null, "the walk left with the conversation").not.toBe(rowHolding(host, "p4"));
+    expect(strip(host)?.closest('.oh-row[data-listing]') ?? null, "the walk left with the conversation").not.toBe(rowHolding(host, "p4"));
   }, 30_000);
 
   /** Every row's groups of squares, as drawn: its own ("own") or the walked one ("strip"). */
@@ -297,8 +297,8 @@ describe("at phone width, Back from a letter keeps the cursor on its row", () =>
       await dwell();
       await click(sheetBack(), "the sheet's Back");
       expect(cursor(), `after Back from ${id}`).toEqual([row]);
-      expect(rowHolding(host, id)?.getAttribute("aria-selected"), `${id} is the selected option`).toBe("true");
-      expect(document.activeElement, `focus on ${id}'s row`).toBe(rowHolding(host, id));
+      expect(rowHolding(host, id)?.querySelector(".oh-row-open")?.getAttribute("aria-current"), `${id} is the selected option`).toBe("true");
+      expect(document.activeElement, `focus on ${id}'s row`).toBe(rowHolding(host, id)?.querySelector(".oh-row-open"));
     }
     expect(order(), "w1 and u1 read and filed under Earlier, the last read first; T still has unread").toEqual(["p4 p3 p2 p1", "u1", "w1", "l1"]);
     expect(squaresOf(rowHolding(host, "p4"))?.hasAttribute("data-press"), "the conversation's walk left with the cursor").toBe(false);

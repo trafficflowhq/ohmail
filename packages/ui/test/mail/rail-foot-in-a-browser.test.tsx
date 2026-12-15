@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { launch } from "../../../../test/compare/render.mjs";
 import { ActivityLine } from "../../src/base/Feedback/ActivityLine.js";
-import { Rail, RailFoot } from "../../src/mail/index.js";
+import { Rail, RailFoot, SyncTrigger } from "../../src/mail/index.js";
 import { entryCss, fontsCss } from "../compare/harness.js";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
@@ -67,6 +67,42 @@ describe("the rail account and its tools", () => {
         await page.close();
       }
     });
+  }
+});
+
+it("keeps the German loading label and percentage above the rail progress bar", async () => {
+  const page = await browser.newPage();
+  try {
+    const button = renderToStaticMarkup(
+      <SyncTrigger
+        trigger={{ current: null }}
+        phone={false}
+        label="Mails werden geladen"
+        title="Synchronisierung"
+        loading
+        busy={false}
+        syncing
+        issue={false}
+        percent={60}
+        open={false}
+        toggle={() => {}}
+      />,
+    );
+    await page.setContent(
+      `<!doctype html><html lang="de" data-face="paper" data-scheme="light" data-device="desktop" data-touch="0"><head><style>${await fontsCss()}</style><style>${await entryCss("mail")}</style></head><body><div class="oh-root"><div style="width:232px">${button}</div></div></body></html>`,
+    );
+    await page.evaluate(() => document.fonts.ready);
+    const label = await page.getByText("Mails werden geladen").boundingBox();
+    const number = await page.getByText("60%").boundingBox();
+    const bar = await page.locator(".oh-sync-meter").boundingBox();
+    expect(label!.y + label!.height).toBeLessThan(bar!.y);
+    expect(number!.y + number!.height).toBeLessThan(bar!.y);
+    expect(label!.x + label!.width).toBeLessThan(number!.x);
+    expect(await page.locator(".oh-railentry-name").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true,
+    );
+  } finally {
+    await page.close();
   }
 });
 

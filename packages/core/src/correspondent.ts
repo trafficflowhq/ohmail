@@ -1,15 +1,15 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
-  accountSettings, autoReplyByUsWhere, folderState, hasScreenerReason, heldSortKey, mailboxFolders, mailboxes, messageBodies,
+  accountSettings, autoReplyByUsWhere, folderState, hasAdvisoryHoldReason, heldSortKey, mailboxFolders, mailboxes, messageBodies,
   messageInstances, messages, notFailedAuthSql, readListAddresses, readOwnAddresses, ruleMatchKeySql,
-  rules as rulesTbl, type Tx,
+  rules as rulesTbl, threads, type Tx,
 } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import {
   autoReplySuppression, DEFAULT_OHBOX_POLICY, evaluateRules, isDeliveryReportShape, isListOrBulkMail, type Rule,
 } from "./rules.js";
 import { ruleMatchKey } from "./rule-order.js";
-import { BILLING_ADVISORY_REASON, billingFilingPolicy } from "./sender-check.js";
+import { billingFilingPolicy } from "./sender-check.js";
 import type { NormalizedMessage } from "./types.js";
 import { boundedReferenceIds, MAX_THREAD_CANDIDATES, parseMessageIds } from "./threading.js";
 import { SENT_SHAPED_PATHS } from "./types.js";
@@ -336,6 +336,53 @@ export async function ownWritingAmong(db: Tx, accountId: string, messageIds: rea
  */
 export function inSentFolderSql(folder: SQLWrapper, sentFolder: SQLWrapper): SQL {
   return or(inArray(sql`lower(${folder})`, [...SENT_SHAPED_PATHS]), eq(folder, sentFolder))!;
+}
+
+/**
+ * A sent reply imported before its parent may have anchored a separate thread on
+ * that parent's id. Only the opening letter of each candidate thread is supplied.
+ * Require the Sent locator, a direct citation of the anchor and a unique live
+ * parent whose author the person actually addressed.
+ */
+export async function sentReplyParents(
+  db: Tx, accountId: string, openings: readonly string[],
+): Promise<Map<string, string>> {
+  const links = new Map<string, string>();
+  if (!openings.length) return links;
+  const d = dialect(db);
+  const sent = await db.select({
+    thread: threads.id, anchor: threads.rootMessageIdHeader, own: messages.messageIdHeader,
+    to: messages.toAddresses, cc: messages.ccAddresses,
+    inReplyTo: d.jsonGet(messageBodies.headers, "in-reply-to"),
+  }).from(messages)
+    .innerJoin(threads, and(eq(threads.id, messages.threadId), eq(threads.accountId, accountId)))
+    .innerJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, accountId)))
+    .innerJoin(messageBodies, eq(messageBodies.messageId, messages.id))
+    .where(and(
+      eq(messages.accountId, accountId), inArray(messages.id, [...openings]), isNull(messages.deletedAt),
+      isNull(mailboxes.erasedAt), sql`upper(${messages.nativeLocator}->>'folder') <> 'INBOX'`,
+      inSentFolderSql(sql`${messages.nativeLocator}->>'folder'`, mailboxes.sentFolder),
+    ));
+  const replies = new Map<string, { thread: string; recipients: string[] }>();
+  for (const r of sent) {
+    if (!r.anchor || r.own === r.anchor || parseMessageIds(headerLines(r.inReplyTo))[0] !== r.anchor) continue;
+    replies.set(r.anchor, { thread: r.thread, recipients: [...addressesOf(r.to), ...addressesOf(r.cc)] });
+  }
+  if (!replies.size) return links;
+  const parents = await db.select({
+    header: messages.messageIdHeader, thread: messages.threadId, from: messages.fromAddress,
+    trusted: notFailedAuthSql(messages),
+  }).from(messages).where(and(
+    eq(messages.accountId, accountId), inArray(messages.messageIdHeader, [...replies.keys()]), isNull(messages.deletedAt),
+  )).limit(replies.size + 1);
+  if (parents.length > replies.size) return links;
+  for (const p of parents) {
+    const reply = p.header && replies.get(p.header);
+    if (!reply || !p.thread || p.thread === reply.thread || !p.trusted) continue;
+    if (parents.some((other) => other !== p && other.header === p.header)) continue;
+    if (reply.recipients.includes(p.from.trim().toLowerCase())) links.set(reply.thread, p.thread);
+  }
+  return links;
 }
 
 interface OwnWritingScope { ownWriting: SQL[]; arrival: SQL }
@@ -720,7 +767,7 @@ export async function heldRepliesWhere(db: Tx, accountId: string, where: SQL, li
       isNull(messages.deletedAt),
       eq(messages.authVerdict, "pass"),
       notAClaimSql(messages),
-      sql`not ${hasScreenerReason(BILLING_ADVISORY_REASON)}`,
+      sql`not ${hasAdvisoryHoldReason()}`,
       where,
     ))
     .orderBy(desc(messages.createdAt))

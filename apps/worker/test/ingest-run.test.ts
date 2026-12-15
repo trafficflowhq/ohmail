@@ -529,3 +529,27 @@ describe("the rules a run is planned with", () => {
     ]);
   }, 60_000);
 });
+
+it("stores newest-first conversations in runs without splitting replies", async () => {
+  day = 0;
+  const s = await store();
+  const header = (i: number) => "part-" + i + "@" + "x.example";
+  const deliver = Array.from({ length: 1000 }, (_, i) =>
+    letter(header(i), "peer" + "@" + "x.example", i % 4 ? ["In-Reply-To: <" + header(i - 1) + ">"] : []),
+  ).reverse();
+  s.fleet.behave(s.mailboxId, { deliver });
+  await s.cycle(true, UNMETERED_STORAGE_CAP);
+  // Body rows retain the insert transaction even when a later merge moves the message.
+  const [counts] = await rowsOf(
+    s.db,
+    sql`select count(*)::int as letters,
+    (select count(distinct xmin::text)::int from message_bodies) as runs, count(distinct thread_id)::int as conversations
+    from messages where account_id = ${ACCOUNT}::uuid`,
+  );
+  const mean = Number(counts!.letters) / Number(counts!.runs);
+  console.info("Newest-first import", counts, { mean });
+  expect(counts!.letters).toBe(deliver.length);
+  expect(counts!.conversations).toBe(250);
+  expect(s.log.events).not.toContain("sync_ingest_run_fell_back");
+  expect(mean).toBeGreaterThanOrEqual(20);
+}, 180_000);

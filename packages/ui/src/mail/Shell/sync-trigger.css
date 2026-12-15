@@ -1,0 +1,76 @@
+@layer oh {
+  .oh-sync-rail[data-loading] .oh-railentry,
+  .oh-sync-rail .oh-railentry[aria-expanded="true"] {
+    overflow: hidden;
+    background: var(--sheet);
+    color: var(--ink);
+  }
+  .oh-sync-rail .oh-sync-meter {
+    position: absolute;
+    inset: auto var(--s4) var(--s1);
+  }
+  .oh-sync-rail[data-loading] .oh-railentry {
+    padding-bottom: var(--s1);
+  }
+  .oh-sync-rail[data-loading] .oh-railentry:has(.oh-sync-meter) {
+    height: auto;
+    min-height: var(--h-m);
+    padding-block: var(--s1) var(--s2);
+  }
+  .oh-sync-rail[data-loading]:lang(de) .oh-railentry:has(.oh-sync-meter) {
+    gap: var(--s2);
+    font-size: var(--t-meta);
+    font-weight: var(--w-mid);
+  }
+  .oh-sync-meter {
+    display: block;
+    flex: 1;
+    height: 3px;
+    overflow: hidden;
+    border-radius: var(--r-pill);
+    background: var(--soft-sheet);
+  }
+  .oh-sync-meter > .oh-sync-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--ink);
+    transition: width var(--d-pop) var(--e-std);
+  }
+  .oh-sync-meter[data-overall] {
+    flex: none;
+  }
+  .oh-sync-meter[data-overall] > .oh-sync-fill {
+    background: var(--hot);
+  }
+  .oh-sync-phone {
+    display: flex;
+    position: relative;
+  }
+  .oh-sync-problem {
+    width: 7px;
+    height: 7px;
+    border-radius: var(--r-pill);
+    background: var(--hot);
+    pointer-events: none;
+  }
+  .oh-sync-phone .oh-sync-problem {
+    position: absolute;
+    top: var(--s2);
+    right: var(--s2);
+  }
+  .oh-sync-phone[data-moving] .oh-icon {
+    animation: oh-railentry-turn var(--d-activity-line) var(--e-activity-line) infinite;
+  }
+  [data-rm="1"] .oh-sync-phone[data-moving] .oh-icon {
+    animation-name: oh-railentry-pulse;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .oh-sync-phone[data-moving] .oh-icon {
+      animation-name: oh-railentry-pulse;
+    }
+    .oh-sync-meter > .oh-sync-fill {
+      transition: none;
+    }
+  }
+}

@@ -339,7 +339,7 @@ async function shell(): Promise<HTMLElement> {
 }
 
 const rows = (c: HTMLElement): HTMLElement[] =>
-  [...c.querySelectorAll<HTMLElement>('section[aria-label="Messages"] [role=option][data-id]')];
+  [...c.querySelectorAll<HTMLElement>('section[aria-label="Messages"] .oh-row[data-id]')];
 
 /* Write's letter, by role and name (today's `.view-compose`, `#compose-to`, `#compose-subject`, `.compose-editor`). */
 const letter = (c: HTMLElement): HTMLElement | null =>
@@ -516,8 +516,8 @@ describe("where the caret lands is the first empty field, decided once", () => {
     const container = await shell();
     const reopen = async (subject: string): Promise<void> => {
       await act(async () => { window.location.hash = "#/drafts"; });
-      const list = await within(container).findByRole("listbox", { name: messages.drafts.title });
-      const saved = await within(list).findByRole("option", { name: `sam@example.com: ${subject}` });
+      const list = await within(container).findByRole("list", { name: messages.drafts.title });
+      const saved = (await within(list).findByRole("button", { name: `sam@example.com: ${subject}` })).parentElement!;
       await act(async () => saved.click());
       await waitFor(() => composing(container), "the saved draft did not reopen");
     };

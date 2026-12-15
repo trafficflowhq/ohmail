@@ -1,5 +1,6 @@
 import type { Text } from "../text/index.js";
 import {
+  clockTime,
   eventTimeOf,
   parseRRule,
   draftRepeatShape,
@@ -68,12 +69,7 @@ export function repeatRefusal(
 export function reminderLine(minutes: number, allDay: boolean, locale: string, t: Text): string {
   if (allDay) {
     const days = Math.ceil(minutes / 1440);
-    const time = new Intl.DateTimeFormat(locale, {
-      timeZone: "UTC",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).format((days * 1440 - minutes) * 60_000);
+    const time = clockTime(days * 1440 - minutes, locale);
     return t("edit.alertDayTime", { days, time });
   }
   if (!minutes) return t("edit.alertStart");

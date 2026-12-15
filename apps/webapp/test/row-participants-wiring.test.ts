@@ -110,8 +110,8 @@ describe("thread circles are wired into every mail list", () => {
       expect(source).toContain(bind);
       expect(sliceOfDeclaration(source, declaration)).toContain(people);
     }
-    expect(app("ohbox/OhboxGroup.tsx")).toContain("model.groupPeople(row)");
-    expect(app("ohbox/OhboxGroup.tsx")).toContain("people={people}");
+    expect(app("ohbox/OhboxRowItem.tsx")).toContain("model.groupPeople(row)");
+    expect(app("ohbox/OhboxRowItem.tsx")).toContain("people={people}");
     expect(app("place-list/people.ts")).toContain("useOtherThreadPeople()");
     const presented = readFileSync(repo("packages/app-logic/src/reading/presented-mirror.ts"), "utf8");
     expect(sliceOfDeclaration(presented, "readThreadIndex")).toContain("threadParticipantsIndex(presented)");

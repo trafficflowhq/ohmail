@@ -240,6 +240,7 @@ function mailboxFactsOf(m: MailboxWire): MailboxFacts & FirstReadProjection {
   return {
     id: m.id,
     address: m.address,
+    ...(typeof m.provider === "string" ? { provider: m.provider } : {}),
     ...(m.service !== undefined ? { service: m.service } : {}),
     ...("displayName" in m ? { displayName: m.displayName } : {}),
     status: m.status,

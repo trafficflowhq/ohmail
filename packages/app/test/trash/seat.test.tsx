@@ -298,14 +298,20 @@ const press = (key: string, more: KeyboardEventInit = {}): void => {
 };
 /** A row, found by the letter it carries. */
 const option = (id: string): HTMLElement | undefined =>
-  screen.queryAllByRole("option").find((o) => o.dataset.id === id);
+  screen
+    .queryAllByRole("button")
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((button) => button.parentElement!)
+    .find((o) => o.dataset.id === id);
 /** The deleted letters Trash lists, in order. */
 const listed = (): string[] => {
-  const list = screen.queryByRole("listbox", { name: T.title });
+  const list = screen.queryByRole("list", { name: T.title });
   return list === null
     ? []
     : within(list)
-        .queryAllByRole("option")
+        .queryAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))
+        .map((button) => button.parentElement!)
         .map((o) => o.dataset.id ?? "");
 };
 const reading = (): HTMLElement =>
@@ -497,7 +503,7 @@ describe("the transient rail entry and the two chords", () => {
     fireEvent.click(row);
     await settled();
     expect(bin.address.read()).toBe("#/trash");
-    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
     expect(bin.pageRequests).toEqual([{ limit: 50 }]);
     act(() => bin.address.visit("#/ohbox"));
     await settled();
@@ -701,7 +707,7 @@ describe("the transient rail entry and the two chords", () => {
 
 describe("the Trash view", () => {
   const bodyText = () => document.body.textContent;
-  const trashRow = () => within(screen.getByRole("listbox", { name: T.title })).getByRole("option");
+  const trashRow = () => within(screen.getByRole("list", { name: T.title })).getByRole("listitem");
   const stamp = () => trashRow().querySelector("time");
   const busy = () =>
     screen.queryAllByRole("status").some((node) => node.getAttribute("aria-busy") === "true");
@@ -806,7 +812,7 @@ describe("Trash's own seat, over the mail ground", () => {
     seat();
     await settled();
     expect(listed()).toEqual(["t1", "t2"]);
-    const list = screen.getByRole("listbox", { name: T.title });
+    const list = screen.getByRole("list", { name: T.title });
     expect(list.textContent).toContain("← Ohbox");
     expect(list.textContent).toContain("← Clients");
     expect(list.textContent).toContain(T.deletedAt.replace(" {when}", ""));
@@ -854,7 +860,11 @@ describe("Trash's list: its first deleted letter on arrival, and its walk by key
 
   /** The row the list marks as its cursor's, by the letter it carries. */
   const cursorRow = (): string | null =>
-    screen.queryAllByRole("option", { selected: true }).map((r) => r.dataset.id ?? null)[0] ?? null;
+    screen
+      .queryAllByRole("button", { current: true })
+      .filter((button) => button.matches(".oh-row-open"))
+      .map((button) => button.parentElement!)
+      .map((r) => r.dataset.id ?? null)[0] ?? null;
 
   it("where two columns stand the first deleted letter stands open on arrival, so ⇧⌫ restores it at once; no other takes its place", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
@@ -878,7 +888,7 @@ describe("Trash's list: its first deleted letter on arrival, and its walk by key
       answered: new Promise((done) => (answer = () => done(undefined))),
     });
     await settled();
-    expect(screen.getByRole("listbox", { name: T.liveHead }).textContent).toContain("Gone elsewhere");
+    expect(screen.getByRole("list", { name: T.liveHead }).textContent).toContain("Gone elsewhere");
     expect(late.address.read(), "a letter stood open before ohmail's own page answered").toBe("#/trash");
     answer();
     await settled();
@@ -891,7 +901,7 @@ describe("Trash's list: its first deleted letter on arrival, and its walk by key
       folders: true,
     });
     await settled();
-    expect(screen.getByRole("listbox", { name: T.liveHead }).textContent).toContain("Gone elsewhere");
+    expect(screen.getByRole("list", { name: T.liveHead }).textContent).toContain("Gone elsewhere");
     expect(none.address.read(), "a letter of the server's Trash stood open on arrival").toBe("#/trash");
   });
 
@@ -991,7 +1001,7 @@ describe("the held restore", () => {
     const response = deferredRestore();
     const bin = seat({ answer: () => response.promise });
     await settled();
-    expect(screen.getByRole("listbox", { name: T.title }).textContent).toContain("← Ohbox");
+    expect(screen.getByRole("list", { name: T.title }).textContent).toContain("← Ohbox");
     await restoreShown();
     const entries = journal();
     expect(entries.map((intent) => [intent.kind, intent.messageIds])).toEqual([["restore", ["t1"]]]);
@@ -1300,7 +1310,7 @@ describe("a step key's landing rested on reads, off the Ohbox", () => {
       fireEvent.click(first);
       await settled();
       expect(bin.address.read()).toBe("#/trash/m/x1");
-      first.focus();
+      first.querySelector<HTMLElement>(".oh-row-open")!.focus();
       press("ArrowDown");
       await settled();
       expect(bin.address.read()).toBe("#/trash/m/x2");
@@ -1312,7 +1322,7 @@ describe("a step key's landing rested on reads, off the Ohbox", () => {
       await settle(5000);
       await settled();
       expect(bin.address.read()).toBe("#/trash/m/x2");
-      expect(option("x2")?.getAttribute("aria-selected")).toBe("true");
+      expect(option("x2")?.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("true");
       expectPassiveTrash(bin);
     });
   });
@@ -1338,7 +1348,7 @@ describe("the mail server's own Trash, through the seat", () => {
     const asked: string[] = [];
     seat({ rows: [], wire: serverTrash([serverRow(41, "Gone elsewhere")], asked), folders: true });
     await settled();
-    const server = screen.getByRole("listbox", { name: T.liveHead });
+    const server = screen.getByRole("list", { name: T.liveHead });
     expect(server.textContent).toContain("Gone elsewhere");
     expect(screen.queryByText(T.liveFailed), "the server's Trash was said unread").toBeNull();
     fireEvent.click(option("mb:7:41")!);
@@ -1375,7 +1385,7 @@ describe("the mail server's own Trash, through the seat", () => {
     cleanup();
     seat({ foldersOn: true, wire: serverTrash([serverRow(41, "Gone elsewhere")], asked) });
     await settled();
-    expect(screen.getByRole("listbox", { name: T.liveHead }).textContent).toContain("Gone elsewhere");
+    expect(screen.getByRole("list", { name: T.liveHead }).textContent).toContain("Gone elsewhere");
     expect(asked).toEqual(["list"]);
   });
 
@@ -1527,7 +1537,9 @@ describe("Trash keeps every letter until it is restored", () => {
       /* Where the walk stands, and how it stands there again when a press moved it (a restore of the open letter, a
          letter closed, another place). */
       const trashOptions = () =>
-        within(screen.getByRole("listbox", { name: T.title })).getAllByRole("option", { name: /\S/ });
+        within(screen.getByRole("list", { name: T.title }))
+          .getAllByRole("button", { name: /\S/ })
+          .filter((button) => button.matches(".oh-row-open"));
       const standsOnClosedRow = (): boolean =>
         bin.address.read() === "#/trash" && trashOptions().some((row) => row === document.activeElement);
       const positions: { where: string; holds: () => boolean; stand: () => void | Promise<void> }[] = [
@@ -1628,17 +1640,19 @@ describe("Trash keeps every letter until it is restored", () => {
         await finishBin();
         bin = await mountBin();
       }
-      /* Every button of the columns, Restore last, and every row of every menu they open: first over a selection of
-         several (⇧, Ctrl and Cmd with a press), then over each letter in turn. */
+      /* Try the actions and their menus before opening another letter, which can take Restore away.
+         Walk a selection first, then open each letter in turn with its own button. */
       const columns = (): HTMLElement[] => [
         ...["Messages", "Reading"].flatMap((name) => screen.queryAllByRole("region", { name })),
         ...screen.queryAllByRole("dialog", { name: "Reading" }),
       ];
+      const order = (button: HTMLElement) =>
+        button.matches(".oh-row-open") ? 2 : named(button).includes(T.restore) ? 1 : 0;
       const pressAll = async (over: string): Promise<void> => {
         const names = columns()
           .flatMap((c) => within(c).queryAllByRole("button"))
-          .map(named)
-          .sort((a, b) => Number(a.includes(T.restore)) - Number(b.includes(T.restore)));
+          .sort((a, b) => order(a) - order(b))
+          .map(named);
         for (const name of names) {
           const button = columns()
             .flatMap((c) => within(c).queryAllByRole("button"))
@@ -1679,7 +1693,7 @@ describe("Trash keeps every letter until it is restored", () => {
       await finishBin();
       for (const id of ROWS) {
         bin = await mountBin();
-        fireEvent.click(option(id)!);
+        fireEvent.click(option(id)!.querySelector<HTMLElement>(".oh-row-open")!);
         await settled();
         await pressAll(id);
         await finishBin();
@@ -1732,7 +1746,9 @@ const providerSection = () => screen.getByRole("region", { name: T.liveHead });
 const providerHeading = () => within(providerSection()).getByRole("heading");
 const providerRowIds = () =>
   within(providerSection())
-    .queryAllByRole("option")
+    .queryAllByRole("button")
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((button) => button.parentElement!)
     .map((row) => row.dataset.id);
 
 function firstPageSeat(list: TrashLiveWire["list"], rows: readonly TrashRowWire[] = []) {
@@ -1878,9 +1894,7 @@ describe("the window's first page", () => {
     press("t");
     await settled();
     expect(bin.address.read()).toBe("#/trash");
-    expect(screen.getByRole("listbox", { name: T.liveHead }).textContent).toContain(
-      "Current provider letter",
-    );
+    expect(screen.getByRole("list", { name: T.liveHead }).textContent).toContain("Current provider letter");
     expect(list.mock.calls).toEqual([[]]);
     expect(sent(bin)).toEqual([]);
     expect(bin.restores).toEqual([]);
@@ -1902,7 +1916,7 @@ describe("the window's first page", () => {
     expect(providerRowIds()).toEqual(["mb:7:1", "mb:7:3"]);
     expect(within(providerSection()).queryByText("About t1")).toBeNull();
     expect(listed()).toEqual(["t1"]);
-    expect(within(screen.getByRole("listbox", { name: T.title })).getByText("About t1")).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: T.title })).getByText("About t1")).toBeTruthy();
     page.expectReadOnly();
   });
 
@@ -1938,12 +1952,12 @@ describe("the window's first page", () => {
     const list = vi.fn<TrashLiveWire["list"]>().mockResolvedValueOnce(first).mockReturnValueOnce(freshPage);
     const bin = seat({ rows: [], folders: true, wire: { ...provider, list } });
     await settled();
-    expect(screen.getByRole("listbox", { name: T.liveHead }).textContent).toContain("Old provider letter");
+    expect(screen.getByRole("list", { name: T.liveHead }).textContent).toContain("Old provider letter");
     expect(screen.getByRole("button", { name: T.liveOlder })).toBeTruthy();
 
     go(/^Ohbox/);
     await settled();
-    expect(screen.queryByRole("listbox", { name: T.liveHead })).toBeNull();
+    expect(screen.queryByRole("list", { name: T.liveHead })).toBeNull();
     expect(list.mock.calls).toEqual([[]]);
 
     press("g");
@@ -1955,7 +1969,7 @@ describe("the window's first page", () => {
     await act(async () => {
       finish({ ...first, items: [serverRow(42, "Fresh provider letter")], nextCursor: null });
     });
-    expect(screen.getByRole("listbox", { name: T.liveHead }).textContent).toContain("Fresh provider letter");
+    expect(screen.getByRole("list", { name: T.liveHead }).textContent).toContain("Fresh provider letter");
     expect(screen.queryByText("Old provider letter")).toBeNull();
     expect(sent(bin)).toEqual([]);
     expect(bin.restores).toEqual([]);
@@ -1970,8 +1984,10 @@ describe("show older", () => {
     const bin = seat({ rows: [], folders: true, wire: { ...provider, list } });
     await settled();
     const rows = () =>
-      within(screen.getByRole("listbox", { name: T.liveHead }))
-        .getAllByRole("option")
+      within(screen.getByRole("list", { name: T.liveHead }))
+        .getAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))
+        .map((button) => button.parentElement!)
         .map((row) => row.dataset.id);
     return { bin, first, list, rows };
   }
@@ -2296,10 +2312,12 @@ describe("the host wire — the desktop's door", () => {
     const asked: string[] = [];
     const bin = seat({ rows: [], folders: true, wire: serverTrash(rows, asked) });
     await settled();
-    const section = screen.getByRole("listbox", { name: T.liveHead });
+    const section = screen.getByRole("list", { name: T.liveHead });
     expect(
       within(section)
-        .getAllByRole("option")
+        .getAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))
+        .map((button) => button.parentElement!)
         .map((row) => row.dataset.id),
     ).toEqual(["mb:7:2", "mb:7:1"]);
     expect(asked).toEqual(["list"]);
@@ -2321,7 +2339,7 @@ describe("the host wire — the desktop's door", () => {
     expect(section.textContent).toContain(T.liveUnavailable.replace(/\.$/u, ""));
     expect(section.textContent).not.toContain(T.liveFailed);
     expect(section.textContent).not.toContain(T.liveEmpty);
-    expect(within(section).queryByRole("option")).toBeNull();
+    expect(within(section).queryByRole("listitem")).toBeNull();
     expect(list.mock.calls).toEqual([[]]);
     expect(body).not.toHaveBeenCalled();
     expect(sent(bin)).toEqual([]);
@@ -2338,7 +2356,7 @@ describe("the host wire — the desktop's door", () => {
     expect(section.getByRole("button", { name: T.liveRetry })).toBeTruthy();
     expect(section.queryByText(T.liveUnavailable)).toBeNull();
     expect(section.queryByText(T.liveEmpty)).toBeNull();
-    expect(section.queryByRole("option")).toBeNull();
+    expect(section.queryByRole("listitem")).toBeNull();
     expect(list.mock.calls).toEqual([[]]);
     expect(body).not.toHaveBeenCalled();
     expect(sent(bin)).toEqual([]);

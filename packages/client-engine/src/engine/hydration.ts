@@ -27,7 +27,7 @@ import {
   STORE_POLICY_GENERATION_META, WINDOW_REFILL_OWED_META,
 } from "./options.js";
 import { EnginePastEnd } from "./past-end.js";
-import { messageTime, olderFirst } from "./server-wire.js";
+import { newestBodies } from "./newest-bodies.js";
 
 export abstract class EngineHydration extends EnginePastEnd {
   protected calendarUnavailable = false;
@@ -134,7 +134,7 @@ export abstract class EngineHydration extends EnginePastEnd {
    */
   protected async runEagerBodies(gen: number): Promise<void> {
     /* AND ONLY WHEN THE MIRROR HAS MOVED SINCE THE LAST PASS. The ranking below reads every
-       message in the mirror and SORTS it, and the shell kicks the pass after every settled drain —
+       message in the mirror, and the shell kicks the pass after every settled drain —
        so a client nobody is writing to ranked its whole mailbox once per poll to pick the same
        window, offer the same ids and have every one of them refused by the admission as already
        held. {@link StoreReader.version} moves for any record write, bodies included, which is
@@ -143,12 +143,7 @@ export abstract class EngineHydration extends EnginePastEnd {
        list unfinished, and latching there would drop the rest for the life of the engine. */
     const rankedAt = this.store.version();
     if (rankedAt === this.eagerRankedAt) return;
-    const ranked = this.read()
-      .entries<EngineMessage>("message")
-      .map((e) => ({ id: e.id, t: messageTime(e.entity) }));
-    // The SAME order {@link trimBodyCache} evicts by, read backwards — see {@link olderFirst}.
-    ranked.sort((a, b) => olderFirst(b, a));
-    const newest = ranked.slice(0, EAGER_BODIES_MAX);
+    const newest = newestBodies(this.read().entries<EngineMessage>("message"));
     /**
      * ASK FOR WHAT THE CACHE CAN ACTUALLY HOLD. The trim never evicts a body the reader has open,
      * so every pinned message OLDER than this window is holding one of the {@link BODY_CACHE_MAX}

@@ -1020,10 +1020,10 @@ it.each(["no-preference", "reduce"] as const)(
       await page.getByRole("heading", { name: "Q3 plan" }).waitFor();
       expect(await arrivals()).toEqual(boot);
 
-      await page.getByRole("button", { name: "Calendar", exact: true }).click();
+      await page.getByRole("button", { name: "ohcal · Calendar", exact: true }).click();
       await page.getByRole("heading", { name: "Calendar week" }).waitFor();
       await expect.poll(async () => (await arrivals()).length).toBe(boot.length + 1);
-      await page.getByRole("button", { name: "Mail", exact: true }).click();
+      await page.getByRole("button", { name: "ohmail · Mail", exact: true }).click();
       await page.getByRole("heading", { name: "Q3 plan" }).waitFor();
       await expect.poll(async () => (await arrivals()).length).toBe(boot.length + 3);
 

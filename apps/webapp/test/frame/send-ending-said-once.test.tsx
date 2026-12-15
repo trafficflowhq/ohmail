@@ -43,7 +43,7 @@ const frameSays = (): string =>
     .map((n) => n.textContent ?? "")
     .join(" | ");
 const row = (el: HTMLElement, id: string): HTMLElement | null =>
-  el.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id='${id}']`);
+  el.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id='${id}']`);
 const rounds = async (n: number): Promise<void> => {
   for (let i = 0; i < n; i++) await act(async () => { await new Promise((r) => setTimeout(r, 25)); });
 };

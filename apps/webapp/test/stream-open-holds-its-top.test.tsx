@@ -183,6 +183,19 @@ describe("a card opened while it straddles the port's top edge", () => {
     await s.change("c2", 1400, "scast viewer open", STREAM_HOLD_QUIET_MS * 2);
     expect(s.top("c2"), "the late body grew the card below its top").toBe(-100);
     expect(s.scrollTos).toEqual([]);
+
+    // A list selection also holds while both the preceding preview and its own body fill in.
+    const focused = await mountStream(0, { c1: 800, c2: 130, c3: 160, c4: 900 });
+    focused.scrollControl().scrollTo("c3", undefined, "center");
+    await drainFrames(8);
+    expect(focused.top("c3")).toBe(220);
+    await focused.change("c2", 530, "scast", 120);
+    expect(focused.top("c3")).toBe(220);
+    await focused.change("c3", 850, "scast", 120);
+    expect(focused.top("c3")).toBe(200);
+    await focused.scroll(740);
+    await focused.change("c3", 900, "scast", 120);
+    expect(focused.top("c3")).toBe(590);
   });
 
   it("a card opened fully inside the port changes nothing above it either", async () => {

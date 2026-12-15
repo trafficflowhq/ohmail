@@ -105,13 +105,13 @@ const inAddress = (): string | null => /^#\/ohbox\/m\/([^/?]+)/.exec(address())?
 
 /** The data-ids of the rows in the group with this aria-label ("New", "Earlier"). */
 function idsInGroup(label: string): string[] {
-  const box = host!.querySelector(`[role="listbox"][aria-label="${label}"]`);
+  const box = host!.querySelector(`[role=list][aria-label="${label}"]`);
   if (!box) return [];
-  return [...box.querySelectorAll("[role=option][data-id]")].map((r) => (r as HTMLElement).dataset.id!);
+  return [...box.querySelectorAll(".oh-row[data-id]")].map((r) => (r as HTMLElement).dataset.id!);
 }
 
 const rowEl = (id: string): HTMLElement =>
-  host!.querySelector<HTMLElement>(`[role=option][data-id="${id}"]`)!;
+  host!.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`)!;
 
 const click = async (id: string): Promise<void> => {
   await act(async () => {
@@ -154,7 +154,9 @@ it.each([
   const seated = mountSeat(mail.engine, { first: "#/ohbox/m/original", own: [reply.from.address] });
   host = seated.container;
   const reader = await screen.findByRole("region", { name: "Open message" });
-  fireEvent.click(within(reader).getByRole("button", { name: label }));
+  fireEvent.click(within(reader).getByRole("button", { name: "Later, Park, Resurface" }));
+  const filing = await screen.findByRole("menu", { name: "Later" });
+  fireEvent.click(within(filing).getByRole("menuitemradio", { name: label }));
   await waitFor(() => {
     expect(mail.mutations.flatMap((m) => m.kind === "triage_set" ? [[m.messageId, m.state]] : []).sort())
       .toEqual([["original", state], ["sent", state]]);

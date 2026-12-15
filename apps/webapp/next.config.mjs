@@ -1,4 +1,5 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -171,24 +172,29 @@ export function appVersion() {
 }
 
 /**
- * Which build is this? The short commit sha, or `"dev"`.
- *
- * The same pair `apps/api-vercel/src/config.ts` reads for `/health`, in the same order, so
- * the sha the (i) panel shows and the sha `/api/health` reports are the same fact from the
- * same source rather than two variables that can drift. Vercel sets
- * `VERCEL_GIT_COMMIT_SHA` on a git deploy; `TF_BUILD_VERSION` covers a CLI deploy from a
- * worktree, which carries no git metadata.
- *
- * Seven characters: this answers "are we looking at the same build?", and a full 40-char
- * sha in a UI panel is noise around the seven that get compared.
- *
+ * A stable identifier for comparing releases without publishing the commit.
  * @param {Record<string, string | undefined>} env
  */
-export function buildIdentity(env) {
-  const sha = (env.VERCEL_GIT_COMMIT_SHA ?? "").trim() || (env.TF_BUILD_VERSION ?? "").trim();
-  return sha === "" ? "dev" : sha.slice(0, 7);
+export const PLATFORM_COMMIT_VAR = "VERCEL_GIT_COMMIT_SHA";
+export const RELEASE_DIGEST_VAR = "NEXT_PUBLIC_RELEASE_DIGEST";
+
+function revision(env) {
+  return (env[PLATFORM_COMMIT_VAR] ?? "").trim() || (env.TF_BUILD_VERSION ?? "").trim();
 }
 
+export function buildIdentity(env) {
+  const sha = revision(env);
+  return sha === "" ? "dev" : createHash("sha256").update(sha).digest("hex").slice(0, 12);
+}
+
+
+// Next loads this config before the TypeScript packages are built. Keep parity with buildToken.
+export function releaseDigest(env) {
+  const text = `${appVersion()}\u0000${revision(env).slice(0, 7) || "dev"}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
 
 /**
  * The only hosts this app is allowed to proxy live cookies to.
@@ -727,8 +733,8 @@ const nextConfig = {
   // The build identity, for the (i) panel. DERIVED like the API base and for the same
   // reason: `TF_BUILD_VERSION` and `VERCEL_GIT_COMMIT_SHA` already exist and already mean
   // this (`apps/api-vercel/src/config.ts` reads the same pair for `/health`), so a
-  // hand-set third variable could only ever disagree with them. Short sha, because the
-  // question it answers is "are we looking at the same build?" and 7 characters answer it.
+  // hand-set third variable could only ever disagree with them. The update check uses
+  // the release digest independently of the label shown in About.
   // Absent in development, where "dev" is the true answer.
   //
   // The RELEASE VERSION is derived too, and from the strongest source of the three: the
@@ -752,6 +758,7 @@ const nextConfig = {
     // it at runtime: a dashboard edit without a rebuild cannot widen the policy middleware sends.
     [STAGING_ORIGIN_VAR]: stagingOrigin ?? "",
     [BUILD_VAR]: buildIdentity(process.env),
+    [RELEASE_DIGEST_VAR]: releaseDigest(process.env),
     [VERSION_VAR]: appVersion(),
   },
 

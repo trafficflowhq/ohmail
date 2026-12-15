@@ -229,7 +229,7 @@ async function mountShell() {
     async openScreener() {
       window.location.hash = "#/screener";
       await tick(1000);
-      expect(within(host).getByRole("listbox", { name: messages.rail.screener })).toBeTruthy();
+      expect(within(host).getByRole("list", { name: messages.rail.screener })).toBeTruthy();
     },
     async openSettings() {
       window.location.hash = "#/settings/screener";

@@ -109,7 +109,7 @@ const answeredWorld = (): Response =>
   ]);
 
 const rowIds = (c: HTMLElement): string[] =>
-  [...c.querySelectorAll('[role="option"][data-id]')].map((n) => n.getAttribute("data-id") ?? "");
+  [...c.querySelectorAll('.oh-row[data-id]')].map((n) => n.getAttribute("data-id") ?? "");
 
 describe("History", () => {
   beforeEach(() => {
@@ -138,7 +138,7 @@ describe("History", () => {
 
     const list = seatedList(c)!;
     expect(within(list).getByRole("heading", { name: "History" })).toBeTruthy();
-    expect(within(list).getByRole("listbox", { name: "History" })).toBeTruthy();
+    expect(within(list).getByRole("list", { name: "History" })).toBeTruthy();
     expect(textOf(list)).not.toContain("Every message you own, newest first");
     expect(textOf(list)).not.toContain("still where your mail server keeps it");
   });
@@ -149,7 +149,7 @@ describe("History", () => {
     await goTo("history");
 
     // The place badge translates the physical INBOX to the name used in the app.
-    const row = c.querySelector('[role="option"][data-id="hist1"]');
+    const row = c.querySelector('.oh-row[data-id="hist1"]');
     expect(row?.querySelector(".oh-where")?.textContent).toBe("Ohbox");
   });
 
@@ -179,7 +179,7 @@ describe("History", () => {
     expect(rowIds(c), "an uncorroborated join reached the consented pile").not.toContain("thr-stranger");
 
     // The consented half's row IS there, and opening it renders the whole conversation.
-    const row = c.querySelector('[role="option"][data-id="thr-friend"]') as HTMLElement | null;
+    const row = c.querySelector('.oh-row[data-id="thr-friend"]') as HTMLElement | null;
     expect(row, "the consented half of the thread is not in the Ohbox").toBeTruthy();
     await act(async () => {
       row!.click();
@@ -193,7 +193,7 @@ describe("History", () => {
 
     await goTo("history");
     await tick(0);
-    const held = c.querySelector('[role="option"][data-id="thr-stranger"]') as HTMLElement | null;
+    const held = c.querySelector('.oh-row[data-id="thr-stranger"]') as HTMLElement | null;
     expect(held, "the stranger's row is not in History").toBeTruthy();
     await act(async () => { held!.click(); await Promise.resolve(); });
     await tick(0);
@@ -242,7 +242,7 @@ describe("History", () => {
     const oldest = rail && within(rail).queryAllByRole("button").at(-1);
     if (oldest) await act(async () => { oldest.click(); await Promise.resolve(); });
     await tick(0);
-    const row = c.querySelector('[role="option"][data-id="first-ever"]') as HTMLElement | null;
+    const row = c.querySelector('.oh-row[data-id="first-ever"]') as HTMLElement | null;
     expect(row, "the first message is not in History").toBeTruthy();
     await act(async () => { row!.click(); await Promise.resolve(); });
     await tick(0);
@@ -258,7 +258,7 @@ describe("History", () => {
     await tick(0);
     await goTo("history");
 
-    const row = c.querySelector('[role="option"][data-id="hist1"]') as HTMLElement | null;
+    const row = c.querySelector('.oh-row[data-id="hist1"]') as HTMLElement | null;
     expect(row).toBeTruthy();
     await act(async () => {
       row!.click();
@@ -302,7 +302,7 @@ describe("History", () => {
     await tick(0);
     await goTo("history");
 
-    const row = c.querySelector('[role="option"][data-id="hist2"]') as HTMLElement | null;
+    const row = c.querySelector('.oh-row[data-id="hist2"]') as HTMLElement | null;
     await act(async () => {
       row!.click();
       await Promise.resolve();

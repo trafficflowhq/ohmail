@@ -21,13 +21,19 @@ import type { Handler, Route } from "../router.js";
  * write, the read included. Both run on `deps.db`. The secret is write-only: the read projects
  * `secretSet: boolean`, absent means "leave it alone", `clientSecret: null` is the only clear; a
  * suite asserts the plaintext appears in neither serialized response.
+ *
+ * WHICH APPLICATION A CONSENT GOES TO IS NOT THE CONSOLE'S TO CHOOSE. The client id, tenant,
+ * redirect URIs and scopes decide where a person's Microsoft consent and every later token refresh
+ * are sent; a staff identity able to change them could name an application it controls and collect
+ * the grant of everyone who connects or reconnects Outlook. The save refuses any of them that
+ * differs from what the product uses now ({@link identityLocked}); they are set by the deployment
+ * (`MS_OAUTH_*`, or the row written outside this route). Staff rotate or clear the secret, flip the
+ * switch and leave a note: at worst a denial of service, never a grant sent elsewhere.
  */
 
 /** A note shorter than this is refused, the same floor `admin-actions.ts` enforces. */
 const MIN_NOTE_LENGTH = 8;
 
-/** How many redirect URIs / scopes a save may carry. A form, not a bulk import. */
-const MAX_LIST = 12;
 const MAX_FIELD = 512;
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -38,9 +44,82 @@ const list = (v: unknown): string[] | undefined => {
   return v
     .filter((x): x is string => typeof x === "string")
     .map((x) => x.trim())
-    .filter((x) => x.length > 0 && x.length <= MAX_FIELD)
-    .slice(0, MAX_LIST);
+    .filter((x) => x.length > 0);
 };
+
+/** A one-line field as the save reads it: absent stays absent, anything else trimmed and capped. */
+const field = (v: unknown): string | undefined => (v === undefined ? undefined : str(v).trim().slice(0, MAX_FIELD));
+
+/** A refusal decided before anything is written, recorded on the audit row with its code. */
+interface Refusal { status: number; code: string; currentUpdatedAt?: string | null }
+
+/**
+ * THE APPLICATION'S IDENTITY AS THE BODY NAMES IT, against the one the product uses now. Each of
+ * the four fields the body carries must equal its current value, in order for the lists; an absent
+ * field is "leave it alone" and is not compared. The current value is the resolver's own answer
+ * (row, else environment), read without decrypting the secret, which this check never needs. True
+ * when anything differs.
+ */
+async function identityLocked(body: Record<string, unknown>, deps: ApiDeps): Promise<boolean> {
+  const asked = {
+    clientId: field(body.clientId),
+    tenant: field(body.tenant),
+    redirectUris: list(body.redirectUris),
+    scopes: list(body.scopes),
+  };
+  if (Object.values(asked).every((v) => v === undefined)) return false;
+  const now = await resolveOAuthProviderConfig({
+    tx: deps.db,
+    decrypt: async () => "",
+    bootstrap: deps.msOAuth,
+    provider: MICROSOFT_PROVIDER,
+  });
+  const sameList = (a: readonly string[] | undefined, b: readonly string[]): boolean =>
+    a === undefined || (a.length === b.length && a.every((x, i) => x === b[i]));
+  return (asked.clientId !== undefined && asked.clientId !== now.clientId)
+    || (asked.tenant !== undefined && asked.tenant !== now.tenant)
+    || !sameList(asked.redirectUris, now.redirectUris)
+    || !sameList(asked.scopes, now.scopes);
+}
+
+/**
+ * THE SAVE'S REFUSALS, all decided before the audit row so the row records the refusal by name:
+ * the note, the shapes, and then the identity. The shapes come first, so a malformed tenant is
+ * still told it is malformed rather than only that it is not the console's to change.
+ */
+async function checkSave(body: Record<string, unknown>, deps: ApiDeps): Promise<Refusal | null> {
+  if (str(body.note).trim().length < MIN_NOTE_LENGTH) return { status: 400, code: "note_required" };
+  // VALIDATED BEFORE IT IS STORED, not when it is first interpolated into a URL. The derivation in
+  // `packages/core` still refuses a bad tenant too, because this is not the only writer a row could
+  // ever have.
+  const tenant = field(body.tenant);
+  if (tenant !== undefined && tenant.length > 0 && !MS_TENANT_RE.test(tenant)) return { status: 400, code: "tenant_invalid" };
+  // A redirect URI is a URL the browser will be sent to and, at the exchange, a value replayed to
+  // Microsoft. `https://` is required for the web ceremony; `http://localhost` is admitted because
+  // that is the desktop flow's loopback and the operator's list is a record of what Azure holds.
+  for (const uri of list(body.redirectUris) ?? []) {
+    const okHttps = uri.startsWith("https://");
+    const okLoopback = uri.startsWith("http://localhost") || uri.startsWith("http://127.0.0.1");
+    if (!okHttps && !okLoopback) return { status: 400, code: "redirect_uri_invalid" };
+  }
+  /**
+   * THE REVISION THE FORM WAS RENDERED FROM. Absent means the caller is not participating (a
+   * script, an older console); a value must match what is stored, and `null` asserts there was
+   * no row. Two operators with the panel open otherwise overwrite each other's registration while
+   * each keeps their own secret — and neither is told.
+   */
+  if (body.expectedUpdatedAt !== undefined) {
+    const current = await readOAuthProviderConfig(deps.db, MICROSOFT_PROVIDER);
+    const stored = current ? current.updatedAt.toISOString() : null;
+    const expected = body.expectedUpdatedAt === null ? null : str(body.expectedUpdatedAt);
+    if (stored !== expected) {
+      return { status: 409, code: "stale_revision", currentUpdatedAt: stored };
+    }
+  }
+
+  if (await identityLocked(body, deps)) return { status: 403, code: "registration_locked" };
+  return null;
+}
 
 type StaffRun = (
   body: Record<string, unknown>,
@@ -61,7 +140,10 @@ type StaffRun = (
 /** The application registration is infrastructure: `ops` and `owner` read and change it. */
 const OAUTH_CONFIG_ROLES: readonly StaffRole[] = ["ops", "owner"];
 
-function staffConfigRoute(name: string, action: StaffAuditAction, run: StaffRun): Handler {
+function staffConfigRoute(
+  name: string, action: StaffAuditAction, run: StaffRun,
+  check?: (body: Record<string, unknown>, deps: ApiDeps) => Promise<Refusal | null>,
+): Handler {
   return async (req, deps) => {
     const cfg = deps.admin;
     const log = (deps.logger ?? silentLogger).child({ route: `/admin/oauth/${name}` });
@@ -85,18 +167,30 @@ function staffConfigRoute(name: string, action: StaffAuditAction, run: StaffRun)
       return json(401, { error: { code: "staff_session_required" } });
     }
 
-    // Recorded BEFORE the read or the write runs; no record, no answer.
+    // Recorded BEFORE the read or the write runs; no record, no answer. A refusal the route decides
+    // before writing (the role, then the save's own check) is recorded as a refusal, by its code.
     const event = { requestId: adoptRequestId(req, deps), at: deps.now(), actor: actorOf(staff), action };
-    const refused = !rolesAdmit(staff.roles, OAUTH_CONFIG_ROLES);
+    let refused: Refusal | null = rolesAdmit(staff.roles, OAUTH_CONFIG_ROLES) ? null : { status: 403, code: "role_required" };
+    if (refused === null && check) {
+      try {
+        refused = await check(body, deps);
+      } catch (err) {
+        log.error("admin_oauth_failed", { err });
+        return json(503, { error: { code: "admin_oauth_failed" } });
+      }
+    }
     try {
       await recordStaffEvents(staffDb(deps), [refused
-        ? { ...event, outcome: "refused", refusalCode: "role_required" }
+        ? { ...event, outcome: "refused", refusalCode: refused.code }
         : { ...event, outcome: "ok" }]);
     } catch (err) {
       log.error("admin_audit_failed", { err });
       return json(503, { error: { code: "audit_failed" } });
     }
-    if (refused) return json(403, { error: { code: "role_required" } });
+    if (refused) return json(refused.status, {
+      error: { code: refused.code },
+      ...(refused.currentUpdatedAt !== undefined ? { currentUpdatedAt: refused.currentUpdatedAt } : {}),
+    });
 
     try {
       const out = await run(body, staff, deps);
@@ -170,37 +264,15 @@ async function readConfig(
   };
 }
 
+/**
+ * Runs only behind {@link checkSave}: the note is present, the shapes are valid, and any identity
+ * field the body carries equals the current one. Writing that echo is what turns a registration the
+ * environment names into a row on the first save, so it is written, never dropped.
+ */
 async function saveConfig(
   body: Record<string, unknown>, staff: StaffIdentity, deps: ApiDeps,
 ): Promise<{ status: number; body: unknown }> {
   const note = str(body.note).trim();
-  if (note.length < MIN_NOTE_LENGTH) return { status: 400, body: { error: { code: "note_required" } } };
-
-  const clientId = body.clientId === undefined ? undefined : str(body.clientId).trim().slice(0, MAX_FIELD);
-  const tenant = body.tenant === undefined ? undefined : str(body.tenant).trim().slice(0, MAX_FIELD);
-  // VALIDATED BEFORE IT IS STORED, not when it is first interpolated into a URL. A tenant that fails
-  // `MS_TENANT_RE` is refused here so the operator finds out at the form rather than discovering it
-  // as a 503 on somebody else's connect — the derivation in `packages/core` still refuses it too,
-  // and that check stays because this one is not the only writer a row could ever have.
-  if (tenant !== undefined && tenant.length > 0 && !MS_TENANT_RE.test(tenant)) {
-    return { status: 400, body: { error: { code: "tenant_invalid" } } };
-  }
-
-  const redirectUris = list(body.redirectUris);
-  if (redirectUris) {
-    // A redirect URI is a URL the browser will be sent to and, at the exchange, a value replayed to
-    // Microsoft. `https://` is required for the web ceremony; `http://localhost` is admitted because
-    // that is the desktop flow's loopback and the operator's list is a record of what Azure holds.
-    // Anything else — another scheme, a plain-http remote host — is refused rather than stored to be
-    // silently skipped by `webRedirectUri`.
-    for (const uri of redirectUris) {
-      const okHttps = uri.startsWith("https://");
-      const okLoopback = uri.startsWith("http://localhost") || uri.startsWith("http://127.0.0.1");
-      if (!okHttps && !okLoopback) {
-        return { status: 400, body: { error: { code: "redirect_uri_invalid" } } };
-      }
-    }
-  }
 
   /**
    * THE SECRET. Encrypted here and never held anywhere else.
@@ -220,27 +292,9 @@ async function saveConfig(
     clientSecret = { ciphertext: enc.ciphertext, keyVersion: enc.keyVersion };
   }
 
-  /**
-   * THE REVISION THE FORM WAS RENDERED FROM. Absent means the caller is not participating (a
-   * script, an older console); a value must match what is stored, and `null` asserts there was
-   * no row. Two operators with the panel open otherwise overwrite each other's registration while
-   * each keeps their own secret — and neither is told.
-   */
-  if (body.expectedUpdatedAt !== undefined) {
-    const current = await readOAuthProviderConfig(deps.db, MICROSOFT_PROVIDER);
-    const stored = current ? current.updatedAt.toISOString() : null;
-    const expected = body.expectedUpdatedAt === null ? null : str(body.expectedUpdatedAt);
-    if (stored !== expected) {
-      return { status: 409, body: { error: { code: "stale_revision" }, currentUpdatedAt: stored } };
-    }
-  }
-
   await writeOAuthProviderConfig(deps.db, {
     provider: MICROSOFT_PROVIDER,
-    ...(clientId !== undefined ? { clientId } : {}),
-    ...(tenant !== undefined ? { tenant } : {}),
-    ...(redirectUris !== undefined ? { redirectUris } : {}),
-    ...(list(body.scopes) !== undefined ? { scopes: list(body.scopes)! } : {}),
+    initialIdentity: deps.msOAuth,
     ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
     ...(clientSecret !== undefined ? { clientSecret } : {}),
     updatedBy: staff.staffId,
@@ -304,5 +358,5 @@ const COST = "unauthenticated" as const;
  * install's relay. Declared per route because the field has no default. */
 export const adminOAuthRoutes: Route[] = [
   { method: "POST", pattern: "/admin/oauth/microsoft", relay: false, cost: COST, options: OPTIONS, handler: staffConfigRoute("microsoft", "read.oauth_provider", readConfig) },
-  { method: "POST", pattern: "/admin/oauth/microsoft/save", relay: false, cost: COST, options: WRITE_OPTIONS, handler: staffConfigRoute("microsoft/save", "write.oauth_provider", saveConfig) },
+  { method: "POST", pattern: "/admin/oauth/microsoft/save", relay: false, cost: COST, options: WRITE_OPTIONS, handler: staffConfigRoute("microsoft/save", "write.oauth_provider", saveConfig, checkSave) },
 ];

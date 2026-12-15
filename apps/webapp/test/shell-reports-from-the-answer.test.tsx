@@ -153,7 +153,7 @@ async function shell(): Promise<HTMLElement> {
     }));
   });
   host = container;
-  await waitFor(() => seatedList(container)?.querySelector('[role="option"][data-id]') != null, "the Ohbox lists mail");
+  await waitFor(() => seatedList(container)?.querySelector('.oh-row[data-id]') != null, "the Ohbox lists mail");
   return container;
 }
 
@@ -203,7 +203,7 @@ async function openResurface(): Promise<void> {
   }
 }
 const pileRow = (id: string): HTMLElement | null =>
-  seatedList(host!)?.querySelector<HTMLElement>(`[role="option"][data-id="${id}"]`) ?? null;
+  seatedList(host!)?.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`) ?? null;
 const pileDone = (id: string): HTMLButtonElement | undefined =>
   [...(pileRow(id)?.parentElement?.querySelectorAll("button") ?? [])]
     .find((button) => button.getAttribute("aria-label") === "Done" || button.textContent?.trim() === "Done");

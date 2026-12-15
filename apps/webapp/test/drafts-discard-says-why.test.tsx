@@ -96,13 +96,13 @@ async function makeADraft(): Promise<string> {
   await act(async () => { await new Promise((r) => setTimeout(r, AUTOSAVE_DELAY_MS + 400)); });
   await settle(10);
   await goto("#/drafts");
-  const row = Array.from(host!.querySelectorAll<HTMLElement>('[role="option"][data-id]'))
-    .find((candidate) => candidate.getAttribute("aria-label")?.includes("Bis Montag"));
+  const row = Array.from(host!.querySelectorAll<HTMLElement>('.oh-row[data-id]'))
+    .find((candidate) => candidate.querySelector(".oh-row-open")?.getAttribute("aria-label")?.includes("Bis Montag"));
   expect(row, "the saved letter must appear in Drafts").toBeDefined();
   return row!.dataset.id!;
 }
 
-const rowOf = (id: string): HTMLElement | null => q<HTMLElement>(`[role="option"][data-id="${id}"]`);
+const rowOf = (id: string): HTMLElement | null => q<HTMLElement>(`.oh-row[data-id="${id}"]`);
 const toastText = toasts;
 
 function rowDiscard(root: HTMLElement, id: string): HTMLElement | null {
@@ -331,7 +331,7 @@ describe("Discard of a draft whose send waits cancels that send first", () => {
   const discards = (s: shell.DraftShell) => s.sent.filter((m) => m.kind === "draft_discard").length;
   const said = toasts;
   const drafts = messages.drafts as Record<string, string>;
-  const rowState = (s: shell.DraftShell, id: string) => s.el.querySelector(`[role=option][data-id="${id}"]`)?.getAttribute("aria-description") ?? null;
+  const rowState = (s: shell.DraftShell, id: string) => s.el.querySelector(`.oh-row[data-id="${id}"]`)?.querySelector(".oh-row-open")?.getAttribute("aria-description") ?? null;
   const toDrafts = async (): Promise<void> => {
     await shell.act(async () => { window.location.hash = "#/drafts"; window.dispatchEvent(new HashChangeEvent("hashchange")); });
   };
@@ -374,7 +374,7 @@ describe("Discard of a draft whose send waits cancels that send first", () => {
     const s = await shell.mountShell("#/drafts", [shell.message("m1")], [letter as never]);
     await waiting(s);
     await discard(s);
-    expect({ discards: discards(s), listed: s.el.querySelector(`[role=option][data-id="${D}"]`) != null, why: s.el.querySelector(`.dr-row[data-id="${D}"] [role=alert]`)?.textContent })
+    expect({ discards: discards(s), listed: s.el.querySelector(`.oh-row[data-id="${D}"]`) != null, why: s.el.querySelector(`.dr-row[data-id="${D}"] [role=alert]`)?.textContent })
       .toEqual({ discards: 0, listed: true, why: drafts.discardCancelUnknown });
   }, 60_000);
 
@@ -419,10 +419,10 @@ describe("Discard of a draft whose send waits cancels that send first", () => {
     const paint = s.engine.waitingSends()[0]!.paintId;
     await toDrafts();
     await shell.waitFor(
-      () => s.el.querySelector(`[role="option"][data-id="${D}"]`) !== null,
+      () => s.el.querySelector(`.oh-row[data-id="${D}"]`) !== null,
       "Drafts shows the saved control letter",
     );
-    expect({ rowless: s.engine.waitingSends()[0]!.draftId, listed: [...s.el.querySelectorAll("[role=option][data-id]")].map((r) => r.getAttribute("data-id")).includes(paint) })
+    expect({ rowless: s.engine.waitingSends()[0]!.draftId, listed: [...s.el.querySelectorAll(".oh-row[data-id]")].map((r) => r.getAttribute("data-id")).includes(paint) })
       .toEqual({ rowless: null, listed: false });
   }, 60_000);
 });

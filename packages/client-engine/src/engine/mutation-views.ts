@@ -136,6 +136,8 @@ export interface MutationResult {
    * before which no road sends it ({@link PendingMutation.undoUntil}). It is on disk and has not left.
    */
   undoUntil?: number;
+  /** Session only. Keep the full hold until the queued control has had a chance to paint. */
+  undoBeforePaintMs?: number;
   /**
    * Beside {@link undoUntil}: how long the window still runs, in ms, by the engine's clock. What shows the
    * send counts this down on its own clock, so a host whose engine keeps another clock still ends the
@@ -356,6 +358,8 @@ interface PendingMutation {
    * {@link asks}.
    */
   undoUntil?: number;
+  /** Session only. Keep the full hold until the queued control has had a chance to paint. */
+  undoBeforePaintMs?: number;
   /**
    * THE SEND WAITS FOR THE PERSON'S WORD: it never left its undo window's hold and its press is older
    * than {@link SEND_ASKS_AFTER_MS} (the session ended inside the window, or the device slept through

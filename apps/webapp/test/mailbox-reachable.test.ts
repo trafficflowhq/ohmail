@@ -238,18 +238,19 @@ describe("a signed-in account can connect a mailbox without leaving the shell", 
     // reconnected address folds into one row first, so the render maps the folded list; a removed
     // mailbox's tombstone leaves the local door's list and stays on the hosted one.
     expect(desktop).toMatch(/const listed = cloud \? facts : facts\.filter\(\(m\) => !isRemovedMailbox\(m\)\);/);
-    expect(desktop).toMatch(/foldByAddress\(listed\)\.map\(/);
+    expect(desktop).toContain("const roster = listed.flatMap");
+    expect(read("../../../packages/app/src/mailboxes/pane/MailboxesPane.tsx")).toContain("groupByAddress(rows)");
     // The hand-off is gated on the hosted door, so a standalone install (which configures its
     // mailbox on this machine and needs no factor) is not sent anywhere.
     expect(desktop).toMatch(/const cloud = door === "cloud"/);
-    expect(desktop).toMatch(/cloud \? \(/);
+    expect(desktop).toContain("managedWeb ? {");
     // The note and the affordance, from the catalogue.
     expect(desktop).toMatch(/t\("desktopManageOnWeb"\)/);
     expect(desktop).toMatch(/t\("desktopManageOnWebWhy"\)/);
     expect(messages.mailboxes!.desktopManageOnWeb).toMatch(/managed in ohmail on the web/);
     // The way out is the app's OWN named-place mechanism. A URL in this file would be a host
     // name in a bundle that is asserted to carry none, and an address the page could shape.
-    expect(desktop).toMatch(/openWeb\("mailboxes"\)/);
+    expect(read("../../desktop/src/DesktopFrame.tsx")).toMatch(/openWeb\("mailboxes"\)/);
     expect(desktop).not.toMatch(/https?:\/\//);
 
     // And the place resolves: the window's closed set names it, and the shell's table gives it
@@ -288,7 +289,7 @@ describe("a signed-in account can connect a mailbox without leaving the shell", 
 
     const desktop = read("../../desktop/src/DesktopMailboxes.tsx");
     // The one it may make.
-    expect(desktop).toMatch(/\/resync`, \{\s*\n?\s*method: "POST",/);
+    expect(read("../../desktop/src/local-mailboxes-wire.ts")).toMatch(/\/resync`, \{\s*\n?\s*method: "POST"\s*}/);
 
     /* ── AND THE FOUR IT MAY NOT — ASSERTED ON THE ROUTE, NOT ON THE VERB ──────────────────
      *

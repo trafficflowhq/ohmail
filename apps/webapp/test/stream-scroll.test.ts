@@ -80,7 +80,7 @@ describe("one scroll owner per reading stream (the source census)", () => {
 
   it("a collapsed stream card's preview box is at most the clamp, and its body is asked for a viewport ahead", () => {
     const css = read("packages/ui/src/mail/Reading/message.css");
-    expect(css).toMatch(/\.oh-message-clip \{\s*--oh-message-clip-lines: 6;/);
+    expect(css).toMatch(/\.oh-message-clip \{\s*--oh-message-clip-lines: 15;/);
     expect(css).toMatch(/\.oh-message-clip\[data-shut\]\s*\{\s*max-height: calc\(var\(--oh-message-clip-lines\) \* var\(--lh-read\) \* var\(--t-read\)\);/);
     expect(css).toMatch(/\.oh-message-clip\[data-shut\]\[data-pending\][\s\S]*?min-block-size:\s*min\(\s*var\(--stream-preview-reserve\)/);
     expect(read("packages/app/src/stream/use-stream-column.ts")).toContain('{ root: scroller, rootMargin: "100% 0px" }');

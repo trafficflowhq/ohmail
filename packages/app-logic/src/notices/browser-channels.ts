@@ -34,9 +34,11 @@ function preferenceKey(base: string, scope: string | null): string | null {
  * defaulted field by field: a newer build's catalogue must not make an
  * older one throw, and a boolean that is not a boolean is not a preference.
  */
-export function readChannels(scope: string | null): NotificationChannels {
+export function readChannels(scope: string | null, phone = false): NotificationChannels {
   const key = preferenceKey(NOTIFICATION_CHANNELS_KEY, scope);
-  const raw = key === null ? null : preferences.get(key);
+  const scoped = key === null ? null : preferences.get(key);
+  // The phone still uses its install-wide switches until the first scoped write.
+  const raw = scoped ?? (phone && key !== null ? preferences.get(NOTIFICATION_CHANNELS_KEY) : null);
   if (raw === null) return { ...DEFAULT_CHANNELS };
   let parsed: unknown;
   try {
@@ -50,7 +52,7 @@ export function readChannels(scope: string | null): NotificationChannels {
   for (const k of Object.keys(DEFAULT_CHANNELS) as (keyof NotificationChannels)[]) {
     if (typeof src[k] === "boolean") out[k] = src[k] as boolean;
   }
-  if (src.showMailDetails === true) out.showMailDetails = true;
+  if (scoped !== null && src.showMailDetails === true) out.showMailDetails = true;
   return out;
 }
 
@@ -262,4 +264,40 @@ export const storedNoticeChoices = (scope: string | null): NoticeChoices =>
  */
 export function subscriptionWanted(channels: NotificationChannels, permission: NoticePermission): boolean {
   return permission === "granted" && channels.master && channels.ohbox;
+}
+
+/** Adopt only delivery choices. Permission, wake registration and disclosure belong to the host. */
+export function adoptNoticeChoices(
+  scope: string | null,
+  values: import("../consent/preferences.js").PreferenceView["values"],
+  phone = false,
+  mailOnly = false,
+  reconcile?: () => void,
+) {
+  const channels = readChannels(scope, phone);
+  const previous = channels.ohbox;
+  let changed = false;
+  for (const name of ["ohbox", "screener", "scheduled", "pairing"] as const) {
+    const value = values[name];
+    if (typeof value === "boolean" && channels[name] !== value) {
+      channels[name] = value;
+      changed = true;
+    }
+  }
+  if (changed && writeChannels(channels, scope) !== "lost" && previous !== channels.ohbox) reconcile?.();
+  if (mailOnly) return;
+  const current = storedCalendarChoices(scope, phone);
+  for (const name of [
+    "cal_alert",
+    "cal_invitation",
+    "cal_change",
+    "cal_answer",
+    "cal_found",
+    "cal_summary",
+  ] as const) {
+    const value = values[name];
+    if (typeof value === "boolean" && current[name] !== value) writeCalendarNotice(name, value, scope);
+  }
+  if (typeof values.summaryMinute === "number" && current.summaryAt !== values.summaryMinute)
+    writeCalendarNotice("summaryAt", values.summaryMinute, scope);
 }

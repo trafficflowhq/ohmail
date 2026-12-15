@@ -5,6 +5,7 @@ import {
   fingerprintDedupKey, messageFingerprint, normalizeMessageId, normalizeMime, runtimeDedupKey,
   prepareHtmlForStorage, reindexMessageSearch, silentLogger,
   type Logger, type NativeLocator, type NormalizedMessage,
+  snippetOfText,
 } from "@trafficflow/core";
 import type { MailboxAdapter } from "@trafficflow/core/adapters/imap";
 
@@ -304,9 +305,8 @@ function isSameMessage(row: CandidateRow, fresh: NormalizedMessage): boolean {
   return stored !== null && got !== null && stored === got;
 }
 
-/** The same three operations `pipeline.ts#bodySnippet` performs — the full text, never redacted. */
 function snippetOf(normalized: NormalizedMessage): string {
-  return normalized.textBody.replace(/\s+/g, " ").trim().slice(0, 200);
+  return snippetOfText(normalized.textBody, normalized.htmlBody);
 }
 
 export const __snippetOf = snippetOf;

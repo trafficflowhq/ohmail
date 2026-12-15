@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { LOADING_GRACE_MS } from "@ohmail/app-logic/session/loading-grace";
 import type { MailboxFacts } from "@ohmail/app-logic/mail-state/mail-state";
 import { ISO, installShellEnv, mailbox, mountShell, page, teardownShellEnv, tick } from "./fixtures/live-walk-shell";
@@ -14,6 +15,7 @@ import { ISO, installShellEnv, mailbox, mountShell, page, teardownShellEnv, tick
  * you were here") kept stating the mirror's numbers, which the catch-up was still changing.
  */
 
+beforeEach(fullRailWindow);
 beforeEach(installShellEnv);
 afterEach(teardownShellEnv);
 

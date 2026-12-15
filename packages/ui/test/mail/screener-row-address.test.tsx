@@ -41,7 +41,8 @@ for (const width of [260, 400]) {
         <head><style>${await entryCss("mail")}</style></head>
         <body><div style="width:${width}px">${row}</div></body></html>`);
       const visible = await page
-        .getByRole("option", { name: "Statement" })
+        .getByRole("button", { name: "Statement" })
+        .locator("..")
         .evaluate((element, domainText) => {
           const walk = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
           for (let text = walk.nextNode(); text; text = walk.nextNode()) {

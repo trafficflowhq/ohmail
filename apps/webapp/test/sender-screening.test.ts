@@ -1181,7 +1181,7 @@ describe("autoUnsubscribeDoor — what this build says, and what it lets you cha
       return withoutComments(readFileSync(at, "utf8"));
     };
     const screener = read("packages/app-logic/src/screener/live.ts");
-    const pane = read("apps/webapp/app/(product)/mailbox/WebScreenerPane.tsx");
+    const pane = read("apps/webapp/app/screening/hosted-screener.tsx");
     const settings = read("packages/app/src/settings/browser/ScreenerSettings.tsx");
     expect(screener).toContain("const { discloses } = autoUnsubscribeDoor({");
     expect(screener).toContain("confirms: autoUnsubscribeConfirms(facts),");

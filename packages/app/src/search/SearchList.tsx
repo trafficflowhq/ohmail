@@ -162,12 +162,12 @@ function useSearchResultFocus(
     const rowOf = (id: string) =>
       Array.from(scroller.querySelectorAll<HTMLElement>("[data-hit]"))
         .find((hit) => hit.dataset.hit === id)
-        ?.querySelector<HTMLElement>(".oh-row");
+        ?.querySelector<HTMLElement>(":is(.oh-row-open, .oh-row[tabindex])");
     const focused = scroller.ownerDocument.activeElement;
     if (openId === null && before !== null && focused !== boxRef.current) {
       (
         rowOf(before) ??
-        scroller.querySelector<HTMLElement>(".sr-hit[aria-current] .oh-row") ??
+        scroller.querySelector<HTMLElement>(".sr-hit[aria-current] :is(.oh-row-open, .oh-row[tabindex])") ??
         boxRef.current
       )?.focus({ preventScroll: true });
     } else if (openId !== null && beside) {

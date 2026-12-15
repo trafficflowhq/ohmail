@@ -1,10 +1,11 @@
+import { safeAnchorGroup } from "@trafficflow/core/adapters/drizzle-repo";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { drafts, mailboxes, messages, recordChanges, threadNotes, threads, type LedgerTx, type Tx } from "@trafficflow/db";
+import { lockThreadStructure, mergeLockedThreads, mailboxes, messages, recordChanges, threads, type LedgerTx, type Tx } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import {
   asAuthVerdict, conversationJoinVerdict, counterpartyEvidence, isSentFolderOf,
   MAX_THREAD_PARTICIPANTS, mergeCounterpartyEvidence,
-  silentLogger,
+  sentReplyParents, silentLogger,
   type ConversationJoinFacts, type CounterpartyEvidence, type FoldThread, type Logger, type ParsedAddressHeaders,
 } from "@trafficflow/core/mail";
 
@@ -15,7 +16,7 @@ import {
  * completes only when the counterparty appears on BOTH chains — an evidence-complete MERGE
  * (`conversationJoinVerdict` in packages/core), performed exactly as `ThreadService.merge` performs the
  * user's own: rows reassigned onto the survivor, the emptied thread deleted, the change log told. The
- * SURVIVOR is the OLDEST thread (stable across runs). Deleting the absorbed `root_message_id_header` can
+ * SURVIVOR is the cited parent’s thread for a sent reply, otherwise the oldest thread. Deleting the absorbed `root_message_id_header` can
  * let a rare later out-of-order arrival re-split, re-merged next run. Keyset over account and subject;
  * data locks first, the `recordChanges` seq lock LAST (`ThreadResolution.changes`' deadlock-free order). */
 
@@ -119,6 +120,7 @@ export interface ThreadJoinHealResult {
 }
 
 interface ThreadFacts extends ConversationJoinFacts {
+  opening: string;
   id: string;
 }
 
@@ -296,13 +298,25 @@ export async function threadJoinHealPass(deps: ThreadJoinHealDeps): Promise<Thre
       if (facts.length < 2) continue;
       facts.sort((a, b) => a.firstMessageAt!.getTime() - b.firstMessageAt!.getTime());
 
-      // The survivor is the oldest thread; every later sibling is judged against the RUNNING
+      // An explicit sent reply belongs to the thread containing its parent, even
+      // when an unrelated, older conversation shares this subject and correspondent.
+      const openings = facts.map((f) => f.opening);
+      const parents = await sentReplyParents(db, group.account_id, openings);
+      const targets = new Set(parents.values());
+      const direct = facts.find((f) => targets.has(f.id));
+
+      // Without a direct link the oldest thread survives. Judge siblings against the running
       // union of what has (or would have) merged so far, because after B joins A, C's overlap
       // with the conversation includes what B brought.
-      const target = facts[0]!;
+      const target = direct ?? facts[0]!;
       const running: ThreadFacts = { ...target, correspondents: new Map(target.correspondents) };
       const absorb: ThreadFacts[] = [];
-      for (const candidate of facts.slice(1)) {
+      for (const candidate of facts) {
+        if (candidate === target) continue;
+        if (direct) {
+          if (parents.get(candidate.id) === direct.id) absorb.push(candidate);
+          continue;
+        }
         const verdict = conversationJoinVerdict(running, candidate, self);
         // `verdict` is "join" or the refusing guard's name; the counterparty overlap (mail
         // addresses) deliberately stays out of the log — the ids point at the evidence.
@@ -331,141 +345,36 @@ export async function threadJoinHealPass(deps: ThreadJoinHealDeps): Promise<Thre
       }
 
       const mergeOnce = (): Promise<number | null> => db.transaction(async (tx) => {
-          // ── THE SURVIVOR'S NEW STATE COMES FROM ROWS LOCKED IN THIS TRANSACTION, ──────────
-          // never from the facts the verdict was taken on. Between the facts read and this
-          // write — and especially between a first attempt and its retry — an ingest can land
-          // a fresh message on an absorbed thread and fold its sender into that thread's row;
-          // a union taken from the stale facts would move the message and drop its sender and
-          // timestamp from the surviving conversation. Locking the thread rows FIRST also
-          // puts this transaction on the one lock order every writer of a thread shares —
-          // thread rows, then message rows, then the seq lock: ingest's mergeThreadMessage
-          // and the user's own thread merge (whose ownership gate locks its thread rows)
-          // both take it, so concurrent writers queue instead of deadlocking.
-          const lockedRows = await dialect(db).forUpdate(tx.select({
-            id: threads.id, participants: threads.participants, lastMessageAt: threads.lastMessageAt,
-            // THE PREMISE, re-read under the lock. The group was formed by grouping on `subject`
-            // before this transaction, and `subject` is mutable by two writers — a person
-            // renaming a thread and `thread-subject-heal` rewriting one — so a rename committed
-            // in the window leaves this merging two conversations on a fact that no longer holds,
-            // and the absorbed thread is DELETED. Read here rather than compared from `rows`,
-            // which is the pre-transaction read this exists to distrust.
-            subject: threads.subject,
+          await lockThreadStructure(tx as Tx, group.account_id);
+          // Recheck the subject before accepting a verdict made outside the transaction.
+          // Keep these locks through the move so a concurrent rename cannot invalidate it.
+          const lockedRows: Pick<FoldThread, "id" | "subject">[] = await dialect(db).forUpdate(tx.select({
+            id: threads.id, subject: threads.subject,
           }).from(threads)
             .where(and(
               inArray(threads.id, [target.id, ...absorb.map((s) => s.id)]),
               eq(threads.accountId, group.account_id),
-            ))
-            // ORDER BY id: every taker of multi-row thread locks acquires them in one stable
-            // order, or two overlapping merges deadlock thread-to-thread. The order still holds
-            // on the store that takes no lock — one serialized writer means there is nothing to
-            // deadlock against, and the ordering is then simply the read's.
-            .orderBy(asc(threads.id)));
-          const lockedById = new Map(lockedRows.map((r) => [r.id, r]));
-          const lockedTarget = lockedById.get(target.id);
-          if (!lockedTarget) throw new Error("survivor thread vanished before the merge locked it");
-          // `null` rather than a throw: a rename is not a failure and must not spend the retry or
-          // land in `failed`. Nothing is written, the group is left exactly as it was, and the
-          // forward cursor brings it back around — re-grouped against whatever the subjects then
-          // are.
+            )).orderBy(asc(threads.id)));
+          if (lockedRows.length !== absorb.length + 1) return null;
+          if (!await safeAnchorGroup(tx as Tx, group.account_id, lockedRows.map(row => row.id))) return null;
           if (lockedRows.some((r) => r.subject !== group.subject)) return null;
+
+          if (direct) {
+            const current = await sentReplyParents(tx as Tx, group.account_id, openings);
+            if (absorb.some((source) => current.get(source.id) !== target.id)) return null;
+          }
 
           // EVERY message row moves — the FK demands the absorbed thread be empty before its
           // DELETE — but only LIVING rows are announced. A soft-deleted row's tombstone already
           // reached every mirror as an `op: "delete"`, and `getChanges` materializes an update
           // without consulting `deleted_at`, so announcing the move would resurrect deleted
           // mail on every client. The row moves silently; it stays deleted either way.
-          const movedLive: string[] = [];
-          let movedTotal = 0;
-          for (const source of absorb) {
-            const m = await tx.update(messages)
-              .set({ threadId: target.id, updatedAt: now() })
-              .where(and(eq(messages.threadId, source.id), eq(messages.accountId, group.account_id)))
-              .returning({ id: messages.id, deletedAt: messages.deletedAt });
-            movedTotal += m.length;
-            for (const r of m) if (r.deletedAt === null) movedLive.push(r.id);
-          }
-
-          // The OTHER two tables that FK a thread: the first production apply failed on 23503
-          // precisely here — an absorbed thread carried a note, so its DELETE was refused and
-          // that account's whole group rolled back. Notes are fetch-on-demand (no change_log
-          // entity), so the repoint is silent; drafts ARE mirrored, so each repointed draft is
-          // announced below.
-          const repointedDrafts: string[] = [];
-          for (const source of absorb) {
-            await tx.update(threadNotes)
-              .set({ threadId: target.id, updatedAt: now() })
-              .where(and(eq(threadNotes.threadId, source.id), eq(threadNotes.accountId, group.account_id)));
-            const d = await tx.update(drafts)
-              .set({ threadId: target.id, updatedAt: now() })
-              .where(and(eq(drafts.threadId, source.id), eq(drafts.accountId, group.account_id)))
-              .returning({ id: drafts.id });
-            for (const r of d) repointedDrafts.push(r.id);
-          }
-
-          // Fold the absorbed threads' participants into the survivor — from the LOCKED rows,
-          // the same union-by-lowercased-address, to the same bound, `mergeThreadMessage`
-          // performs at ingest (ingest maintains a thread row's participants under this very row
-          // lock, so the locked rows are current even against the race the retry exists for).
-          const byAddress = new Map(
-            ((lockedTarget.participants as FoldThread["participants"] | null) ?? []).map((p) => [p.address.toLowerCase(), p]),
-          );
-          for (const source of absorb) {
-            const locked = lockedById.get(source.id);
-            if (!locked) continue; // vanished (a user merge won); its move predicate matches nothing
-            for (const p of (locked.participants as FoldThread["participants"] | null) ?? []) {
-              const key = p.address.toLowerCase();
-              if (key && !byAddress.has(key) && byAddress.size < MAX_THREAD_PARTICIPANTS) byAddress.set(key, p);
-            }
-          }
-
-          // The conversation's newest moment comes from the MESSAGES now on the survivor —
-          // an aggregate inside this transaction, after the moves — not from any thread row:
-          // a row can trail its own messages (`mergeThreadMessage` only ever advances it),
-          // and the ordered lists must sort the merged conversation by what it actually holds.
-          const newestRow = await tx.select({ last: sql<Date | null>`max(${messages.date})` })
-            .from(messages)
-            .where(and(
-              eq(messages.threadId, target.id), eq(messages.accountId, group.account_id),
-              sql`${messages.deletedAt} is null`,
-            ));
-          const newest = newestRow[0]?.last ? new Date(newestRow[0].last) : lockedTarget.lastMessageAt;
-
-          await tx.update(threads).set({
-            participants: [...byAddress.values()],
-            // GREATEST as a second guard: a merge must never move a conversation backwards in
-            // the ordered lists. ISO text with an explicit cast, because a raw Date in an
-            // untyped sql-fragment param reaches postgres-js's Bind as-is, which wants
-            // string/Buffer (ERR_INVALID_ARG_TYPE) — the column encoder only runs for plain
-            // column values.
-            // Through the seam on both counts: the server and the device store give this
-            // comparison different NAMES, and they keep an instant as different literals. The
-            // epoch floor is a date rather than a literal for the same reason.
-            lastMessageAt: dialect(db).greatest(
-              sql`coalesce(${threads.lastMessageAt}, ${dialect(db).ts(new Date(0))})`,
-              dialect(db).ts(newest ?? new Date(0)),
-            ),
-            updatedAt: now(),
-          }).where(and(eq(threads.id, target.id), eq(threads.accountId, group.account_id)));
-
-          for (const source of absorb) {
-            await tx.delete(threads)
-              .where(and(eq(threads.id, source.id), eq(threads.accountId, group.account_id)));
-          }
-
-          // All data locks are held; only now the account's seq lock — the documented order.
-          await recordChanges(tx as LedgerTx, [
-            ...movedLive.map((id) => ({
-              accountId: group.account_id, entityType: "message" as const, entityId: id, op: "update" as const, meta: null,
-            })),
-            ...repointedDrafts.map((id) => ({
-              accountId: group.account_id, entityType: "draft" as const, entityId: id, op: "update" as const, meta: null,
-            })),
-            { accountId: group.account_id, entityType: "thread" as const, entityId: target.id, op: "update" as const, meta: null },
-            ...absorb.map((source) => ({
-              accountId: group.account_id, entityType: "thread" as const, entityId: source.id, op: "delete" as const, meta: null,
-            })),
-          ]);
-          return movedTotal;
+          const result = await mergeLockedThreads(tx as Tx, group.account_id, target.id, absorb.map(s => s.id), {
+            automatic: true, now: now(), participantLimit: MAX_THREAD_PARTICIPANTS,
+          });
+          if (!result) throw new Error("A repair merge cannot be deferred");
+          await recordChanges(tx as LedgerTx, result.changes.map(c => ({ ...c, accountId: group.account_id, meta: null })));
+          return result.moved;
         });
 
       // ONE in-run retry before a group is declared failed. The usual failure is another
@@ -503,7 +412,7 @@ export async function threadJoinHealPass(deps: ThreadJoinHealDeps): Promise<Thre
         result.skipped += 1;
         log.info("thread_join_heal_subject_changed", {
           accountId: group.account_id, threadId: target.id,
-          reason: "the subject that grouped these threads changed while the merge was being " +
+          reason: "the evidence for joining these threads changed while the merge was being " +
             "taken, so nothing was merged; the next walk re-groups them as they now are",
         });
       } else if (moved >= 0) {
@@ -548,11 +457,11 @@ export async function threadJoinHealPass(deps: ThreadJoinHealDeps): Promise<Thre
  * backwards). Only the CORRESPONDENT set is sampled ({@link THREAD_JOIN_HEAL_MAX_MESSAGES_PER_THREAD}
  * oldest living rows): it is evidence, a miss only starves a join, and participants appear long before the cap.
  */
-async function threadFactsOf(db: Tx, accountId: string, threadId: string): Promise<ConversationJoinFacts | null> {
+async function threadFactsOf(db: Tx, accountId: string, threadId: string): Promise<Omit<ThreadFacts, "id"> | null> {
   // The account first: the only index holding `thread_id` leads with it (no skip scan).
   const living = and(eq(messages.accountId, accountId), eq(messages.threadId, threadId), sql`${messages.deletedAt} is null`);
 
-  const first = await db.select({ subject: messages.subject, date: messages.date })
+  const first = await db.select({ id: messages.id, subject: messages.subject, date: messages.date })
     .from(messages)
     .where(living)
     // NULLS LAST so an undated straggler can never masquerade as the thread's first message.
@@ -590,6 +499,7 @@ async function threadFactsOf(db: Tx, accountId: string, threadId: string): Promi
   })));
 
   return {
+    opening: first[0]!.id,
     firstMessageAt: first[0]!.date,
     lastMessageAt,
     firstMessageSubject: first[0]!.subject,

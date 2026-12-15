@@ -143,7 +143,7 @@ async function screenedLetter(url: string): Promise<HTMLElement> {
       children: h(ThemeProvider, { children: h(ToastHost, { children: h(DesktopFrame, desktop) }) }),
     }),
   }));
-  const row = within(mounted).getByRole("option", { name: /Weekly list/ });
+  const row = within(mounted).getByRole("button", { name: (name, node) => node.matches(".oh-row-open") && /Weekly list/.test(name) });
   await act(async () => { row.click(); });
   await tick(50);
   return within(mounted).getByRole("region", { name: "Reading" });

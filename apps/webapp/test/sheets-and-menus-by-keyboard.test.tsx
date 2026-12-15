@@ -102,11 +102,11 @@ async function settle(): Promise<void> {
    cursor mark (else the open row) here. */
 const LIST_SECTION = 'section[aria-label="Messages"]';
 const rows = (): HTMLElement[] =>
-  [...document.querySelectorAll<HTMLElement>(`.view :is(.row, [role=option])[data-id], ${LIST_SECTION} [role=option][data-id]`)];
-const CURSOR = `.view :is(.row.sel, [role=option][data-open])[data-id], ${LIST_SECTION} [role=option][data-cursor][data-id]`;
+  [...document.querySelectorAll<HTMLElement>(`.view :is(.row, .oh-row[data-listing])[data-id], ${LIST_SECTION} .oh-row[data-id]`)];
+const CURSOR = `.view :is(.row.sel, .oh-row[data-listing][data-open])[data-id], ${LIST_SECTION} .oh-row[data-listing][data-cursor][data-id]`;
 /** The cursor's row: the list's cursor mark, else the open row (`ohbox/_finders.ts` `cursorRow`). */
 const cursorEl = (): HTMLElement | null =>
-  document.querySelector<HTMLElement>(CURSOR) ?? document.querySelector<HTMLElement>(`${LIST_SECTION} [role=option][data-open][data-id]`);
+  document.querySelector<HTMLElement>(CURSOR) ?? document.querySelector<HTMLElement>(`${LIST_SECTION} .oh-row[data-listing][data-open][data-id]`);
 /** The open letter's verb by its name, on its toolbar "Actions"; its own menu ("Message") by its button's name. */
 const letterVerb = (name: string): HTMLElement | null =>
   [...document.querySelectorAll<HTMLElement>('[role="region"][aria-label="Open message"] button[aria-label]')]
@@ -162,13 +162,13 @@ async function standOn(index: number): Promise<string> {
   expect(row?.dataset.id).toBe(id);
   // The cursor walk opens the reader. Walk through the list to the rail, then back to the same row.
   await key("ArrowLeft");
-  expect(focused()).toBe(cursorEl());
+  expect(focused()).toBe(cursorEl()?.querySelector(".oh-row-open"));
   await key("ArrowLeft");
   const rail = screen.getByRole("navigation", { name: "Places" });
   expect(focused()).toBe(within(rail).getByRole("button", { name: /^Ohbox/, current: "page" }));
   await key("ArrowRight");
-  expect(focused()).toBe(cursorEl());
-  expect(focused()?.dataset.id).toBe(id);
+  expect(focused()).toBe(cursorEl()?.querySelector(".oh-row-open"));
+  expect(focused()?.parentElement?.dataset.id).toBe(id);
   return id;
 }
 
@@ -179,7 +179,7 @@ describe("the shortcut sheet's list (R21-03)", () => {
     const rowState = () => rows().map((row) => ({
       id: row.dataset.id,
       cursor: row.hasAttribute("data-cursor"),
-      selected: row.getAttribute("aria-selected"),
+      selected: row.querySelector(".oh-row-open")?.getAttribute("aria-current"),
     }));
     const before = rowState();
     await key("?");
@@ -283,7 +283,7 @@ describe("the phone's letter sheet (R21-06)", () => {
     phone = true;
     vi.stubGlobal("innerWidth", 390);
     await shell("#/triage", 1);
-    const options = screen.getAllByRole("option");
+    const options = screen.getAllByRole("button").filter((node) => node.matches(".oh-row-open"));
     await key("j");
     const row = await tabTo((el) => options.includes(el), "a message row");
     await enter();
@@ -397,8 +397,8 @@ describe("the composer, closed, gives the keyboard back to the list it left (R18
     await shell("#/ohbox");
     const id = await standOn(1);
     await compose();
-    expect(focused()?.dataset.id, `after the composer closed focus is on ${where()}`).toBe(id);
-    expect(focused() === cursorEl()).toBe(true);
+    expect(focused()?.parentElement?.dataset.id, `after the composer closed focus is on ${where()}`).toBe(id);
+    expect(focused() === cursorEl()?.querySelector(".oh-row-open")).toBe(true);
   });
 
   it("opened from a control of the head with a letter open: on the cursor's row", async () => {
@@ -408,18 +408,18 @@ describe("the composer, closed, gives the keyboard back to the list it left (R18
     await act(async () => { head.focus(); });
     expect(focused(), "the premise: a control of the head holds the keyboard").toBe(head);
     await compose();
-    expect(focused()?.dataset.id, `after the composer closed focus is on ${where()}`).toBe(id);
+    expect(focused()?.parentElement?.dataset.id, `after the composer closed focus is on ${where()}`).toBe(id);
   });
 
   it("opened from a row that holds the keyboard with no letter open: back on that row", async () => {
     await shell("#/ohbox");
     expect(cursorEl(), "the premise: no cursor").toBeNull();
-    const row = rows()[2]!;
-    const id = row.dataset.id;
+    const row = rows()[2]!.querySelector<HTMLElement>(".oh-row-open")!;
+    const id = row.parentElement!.dataset.id;
     await act(async () => { row.focus(); });
     expect(focused(), "the premise: the row holds the keyboard").toBe(row);
     await compose();
-    expect(focused()?.dataset.id, `after the composer closed focus is on ${where()}`).toBe(id);
+    expect(focused()?.parentElement?.dataset.id, `after the composer closed focus is on ${where()}`).toBe(id);
   });
 
   it("opened with no cursor in the list: on the list's own stop", async () => {
@@ -451,7 +451,7 @@ describe("the shell's focus rule over the Ohbox's own rows, mounted alone (focus
           })),
         })));
     await act(async () => { root.render(draw(["a", "b", "c"])); });
-    const b = [...host.querySelectorAll<HTMLElement>("[role=option]")].find((o) => o.getAttribute("aria-label") === "b")!;
+    const b = [...host.querySelectorAll<HTMLElement>(".oh-row-open")].find((o) => o.getAttribute("aria-label") === "b")!;
     await act(async () => { b.focus(); });
     expect(document.activeElement, "the premise: the row holds the keyboard").toBe(b);
     await act(async () => { root.render(draw(["a", "c"])); });

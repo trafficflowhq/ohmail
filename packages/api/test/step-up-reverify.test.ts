@@ -56,14 +56,14 @@ async function register(deps: ApiDeps, email: string): Promise<{
   const c = setCookieMap(res);
   return {
     userId: user.userId, accountId: user.accountId,
-    cookie: `tf_session=${c.tf_session}; tf_csrf=${c.tf_csrf}`, csrf: c.tf_csrf!,
+    cookie: `__Host-tf_session=${c.tf_session}; __Host-tf_csrf=${c.tf_csrf}`, csrf: c.tf_csrf!,
   };
 }
 
 /** Enroll + activate TOTP off a seeded fresh session; returns the shared secret. */
 async function enrollTotp(deps: ApiDeps, db: Db, clock: TestClock, id: { userId: string; accountId: string }): Promise<string> {
   const { token } = await seedSessionFor(db, { ...id, now: clock.now(), lastTwofaAt: clock.now() });
-  const cookie = `tf_session=${token}; tf_csrf=${CSRF(token)}`;
+  const cookie = `__Host-tf_session=${token}; __Host-tf_csrf=${CSRF(token)}`;
   const headers = { "x-csrf-token": CSRF(token) };
   const enroll = await H(req("POST", "/auth/2fa/totp/enroll", { cookie, headers }), deps);
   expect(enroll.status).toBe(200);
@@ -89,7 +89,7 @@ async function loginWithTotp(deps: ApiDeps, clock: TestClock, email: string, sec
   );
   expect(verify.status).toBe(200);
   const c = setCookieMap(verify);
-  return { cookie: `tf_session=${c.tf_session}; tf_csrf=${c.tf_csrf}`, csrf: c.tf_csrf!, session: c.tf_session! };
+  return { cookie: `__Host-tf_session=${c.tf_session}; __Host-tf_csrf=${c.tf_csrf}`, csrf: c.tf_csrf!, session: c.tf_session! };
 }
 
 const mint = (deps: ApiDeps, s: { cookie: string; csrf: string }): Promise<Response> =>
@@ -330,7 +330,7 @@ describe("the dead end, repaired — WebAuthn", () => {
     const c = setCookieMap(verify);
     // The first factor exchanged the enrollment session for a full one — fresh cookies.
     expect(c.tf_session).toBeTruthy();
-    return { authenticator, cookie: `tf_session=${c.tf_session}; tf_csrf=${c.tf_csrf}`, csrf: c.tf_csrf! };
+    return { authenticator, cookie: `__Host-tf_session=${c.tf_session}; __Host-tf_csrf=${c.tf_csrf}`, csrf: c.tf_csrf! };
   }
 
   it("stale window → options → assertion → verify → the gated verb succeeds; zero Set-Cookie", async () => {

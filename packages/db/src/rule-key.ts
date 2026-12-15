@@ -99,6 +99,15 @@ export async function lockAccountRuleKeys(tx: Tx, accountId: string): Promise<vo
   await dialect(tx).advisoryLock(tx, ACCOUNT_RULE_KEY_LOCK_CLASS, accountId);
 }
 
+/** Move consent provenance without changing the edit stamp that Undo checks. */
+export async function repointThreadAdmissions(tx: Tx, accountId: string, ids: string[], target: string) {
+  await lockAccountRuleKeys(tx, accountId);
+  const admitted = await tx.update(rulesTbl).set({ admittedThreadId: target })
+    .where(and(eq(rulesTbl.accountId, accountId), inArray(rulesTbl.admittedThreadId, ids)))
+    .returning({ id: rulesTbl.id });
+  return admitted.map(row => ruleDelta(accountId, row.id, "update"));
+}
+
 /**
  * RULES REMOVED BY ID, for a writer that already chose the rows (the retirement of what the act on
  * suggestions let in): the rule-key lock, then the rows still there, one `delete` delta each.

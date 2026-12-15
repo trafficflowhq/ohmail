@@ -130,6 +130,12 @@ describe("journeys · the desktop's doors · jsdom over a real engine, status pl
     it(`${door}: Settings lists this door's sections, and the window asks only its engine`, async () => {
       const el = await open(door);
       const menu = listed(el, say("settings.navAria"));
+      const settings = within(el).getByRole("navigation", { name: say("settings.navAria") });
+      const action = within(settings).getByRole("button", { name: say("settings.needsAction") });
+      await act(async () => { action.click(); });
+      await settle();
+      const toggle = within(el).getByRole("switch", { name: say("settingsScreener.needsAction.switch") });
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
       const record = process.env.TF_JOURNEYS_RECORD;
       if (record) {
         // For the table per setting: each section's controls by name, and what Trash says.
@@ -146,7 +152,7 @@ describe("journeys · the desktop's doors · jsdom over a real engine, status pl
         window.location.hash = "#/trash";
         await act(async () => { window.dispatchEvent(new HashChangeEvent("hashchange")); });
         await settle(30);
-        const trash = [...el.querySelectorAll('[role="listbox"]')].map((l) => (l.textContent ?? "").trim().slice(0, 160));
+        const trash = [...el.querySelectorAll('[role=list]')].map((l) => (l.textContent ?? "").trim().slice(0, 160));
         mkdirSync(join(record, door), { recursive: true });
         writeFileSync(join(record, door, "settings.json"), JSON.stringify({
           how: "jsdom · real engine · status planted", menu, rail, panes, trash,
@@ -155,7 +161,7 @@ describe("journeys · the desktop's doors · jsdom over a real engine, status pl
         writeFileSync(join(record, door, "settings.calls.json"), JSON.stringify([...new Set(pipe!.asked)].sort(), null, 1));
       }
       // Which sections, never where each stands in the menu.
-      expect([...menu].sort()).toEqual(SEEN[door].map(say).sort());
+      expect([...menu].sort()).toEqual([...SEEN[door].map(say), say("settings.needsAction")].sort());
       // The window has no network: everything it asked went down the pipe, to paths of its own engine.
       expect(pipe!.asked.filter((a) => !/^[A-Z]+ \//.test(a))).toEqual([]);
     });

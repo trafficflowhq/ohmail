@@ -18,9 +18,9 @@ import { stubThreadLayout, type ThreadLayout } from "./fixtures/thread-layout.js
 
 const openReads = () => patches.filter((p) => (p as { openRead?: boolean }).openRead === true);
 const ids = (label: string): string[] =>
-  [...document.querySelectorAll(`[role="listbox"][aria-label="${label}"] :is(.row, [role=option])[data-id]`)]
+  [...document.querySelectorAll(`[role=list][aria-label="${label}"] :is(.row, .oh-row[data-listing])[data-id]`)]
     .map((e) => (e as HTMLElement).dataset.id!);
-const rowOf = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`:is(.row, [role=option])[data-id="${id}"]`);
+const rowOf = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`:is(.row, .oh-row[data-listing])[data-id="${id}"]`);
 const selected = (): string | null => cursorRow(document)?.getAttribute("data-id") ?? null;
 const naming = (id: string) => patches.filter((p) => p.ids.includes(id));
 /** "first" (08:20) and "old" (08:00) unread over "newer" read (08:30): New ["first", "old"], Earlier ["newer"]. */
@@ -260,7 +260,7 @@ describe("CONTROLS: a command or a press ends the rest", () => {
   it("a held press on the bar's Later reads nothing", async () => {
     await mountThread(four());
     await key("j");
-    await press(barVerb(document, "Later"));
+    await press(barVerb(document, "Later, Park, Resurface"));
     await tick(5000);
     expect(patches).toEqual([]);
   }, 30_000);
@@ -268,7 +268,7 @@ describe("CONTROLS: a command or a press ends the rest", () => {
   it("a press on the list reads nothing", async () => {
     await mountThread(four());
     await key("j");
-    await press(document.querySelector('[role="listbox"]'));
+    await press(document.querySelector('[role=list]'));
     await tick(5000);
     expect(patches).toEqual([]);
   }, 30_000);

@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { within } from "@testing-library/react";
 import type { EngineMutation } from "@ohmail/wire";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -170,9 +171,12 @@ const settle = async (): Promise<void> => {
   await act(async () => { vi.advanceTimersByTime(600); });
 };
 
-beforeEach(() => {
+beforeEach(fullRailWindow);
+beforeEach(async () => {
+  window.sessionStorage.clear();
   vi.useFakeTimers();
   setViewport(false);
+  await import("./_mail-shell.js");
   window.location.hash = "#/ohbox";
   heardHash = "";
   sent = [];
@@ -201,7 +205,8 @@ describe("drag-to-file — the drop is the pill's own dispatch", () => {
 
     // ── the pill's own Move on the cursor row, as the reference dispatch ──────────────────
     const pillRowId = rows()[0]!.dataset.id!;
-    await click(barVerb(host!, "Move"));
+    await click(barVerb(host!, "More"));
+    await click(menuItem("Move"));
     await click(menuItem(messages.place.reads) ?? undefined);
     const pillMove = kinds("move");
     expect(pillMove).toHaveLength(1);
@@ -332,8 +337,9 @@ describe("drag-to-file — the drop is the pill's own dispatch", () => {
 
     // ── the picker's own apply on the same row, as the reference dispatch ────────────────
     await click(row);
-    await click(within(host!).getByRole("button", { name: "Tag" }));
-    const picker = within(host!).getByRole("menu", { name: "Tag" });
+    await click(barVerb(host!, "More"));
+    await click(menuItem("Tag"));
+    const picker = within(document.body).getByRole("menu", { name: "Tag" });
     const free = within(picker).getAllByRole("menuitemcheckbox")
       .find((item) => item.getAttribute("aria-checked") === "false");
     expect(free, "no unassigned tag in the picker").toBeTruthy();

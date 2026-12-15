@@ -115,7 +115,15 @@ export function readerLayoutCases() {
                 const avatar = letter.querySelector(".oh-messagehead .oh-avatar")!.getBoundingClientRect();
                 const files = letter.querySelector(".oh-files")!.getBoundingClientRect();
                 const frame = letter.querySelector("iframe")!;
-                const text = frame.contentDocument!.querySelector("p")!.getBoundingClientRect();
+                const paper = frame.contentDocument!.body;
+                const text = paper.querySelector("p")!.getBoundingClientRect();
+                // The designed letter fits the entire picture and both paper margins into the frame.
+                // Compare the text with the avatar in layout pixels, before that uniform scaling.
+                const style = getComputedStyle(paper);
+                const inset = parseFloat(style.paddingLeft);
+                const width = paper.querySelector("img")!.width + 2 * inset;
+                const scale = Math.min(1, frame.clientWidth / width);
+                const painted = style.transform === "none" ? 1 : new DOMMatrix(style.transform).a;
                 const plain = letter.previousElementSibling!;
                 const plainText = plain.querySelector(".msg-p")!.getBoundingClientRect();
                 const plainAvatar = plain
@@ -125,7 +133,9 @@ export function readerLayoutCases() {
                   gap: gaps[0]!,
                   avatar: avatar.left,
                   files: files.left,
-                  text: frame.getBoundingClientRect().left + text.left,
+                  text: frame.getBoundingClientRect().left + text.left / scale,
+                  scale,
+                  painted,
                   plain: plainText.left - plainAvatar.left,
                 };
               }, resting);
@@ -186,6 +196,7 @@ export function readerLayoutCases() {
               if (process.env.OHMAIL_READER_CAPTURES) {
                 console.info("reader drift", browserName, width, picture, movement);
               }
+              expect.soft(start.painted, "picture and margins fit the frame").toBeCloseTo(start.scale, 3);
               expect.soft(Math.abs(start.text - start.avatar), "HTML body and avatar").toBeLessThanOrEqual(1);
               expect.soft(Math.abs(start.plain), "plain body and avatar").toBeLessThanOrEqual(1);
               expect

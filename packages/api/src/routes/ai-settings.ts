@@ -1,4 +1,5 @@
-import { type Tx } from "@trafficflow/db";
+import { withAccountTx } from "@trafficflow/services";
+import { moveSettingsStamp, recordChanges, type Tx } from "@trafficflow/db";
 import { getAiAnswer, setAiEnabled } from "@trafficflow/db/cloud";
 import { serviceContext } from "../context.js";
 import { jsonResponse } from "../responses.js";
@@ -50,9 +51,21 @@ export const aiSettingsRoutes: Route[] = [
           { status: 400 },
         );
       }
-      const result = await setAiEnabled(
-        ctx.db as unknown as Tx, ctx.accountId, body.aiEnabled,
-        { userId: ctx.userId, requestId: ctx.requestId },
+      const enabled = body.aiEnabled;
+      const result = await withAccountTx(
+        ctx,
+        async (tx) => {
+          const changed = await setAiEnabled(tx as unknown as Tx, ctx.accountId, enabled, {
+            userId: ctx.userId,
+            requestId: ctx.requestId,
+          });
+          await moveSettingsStamp(tx, ctx.accountId, ctx.now());
+          await recordChanges(tx, [
+            { accountId: ctx.accountId, entityType: "settings", entityId: ctx.accountId, op: "update" },
+          ]);
+          return changed;
+        },
+        { lock: "update" },
       );
       /* `aiAnswered: true` UNCONDITIONALLY, and it is a fact rather than an optimism: reaching
          this line means the stamp was written, whether or not the switch moved (`setAiEnabled`

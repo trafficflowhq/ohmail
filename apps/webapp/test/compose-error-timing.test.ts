@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { gatedInvalid } from "@ohmail/app-logic/writing/recipient-lines";
 import { composePlan } from "@ohmail/app-logic/writing/compose";
 import { canSend } from "@ohmail/app-logic/writing/mail-send";
 
@@ -64,8 +65,10 @@ describe("the display gate withholds exactly one entry, and only while focused",
   it("suppresses only the LAST entry, and only while the field has focus", () => {
     // Not "hide errors while typing" — that would hide a committed entry's error too. The
     // predicate names the last segment and requires focus.
-    expect(gate).toContain("focused && !/[,;]\\s*$/.test(raw)");
-    expect(gate).toContain("raw.split(/[,;]/).pop()");
+    expect(gate).toContain("focused ? recipientParts(raw).at(-1)!.text.trim() : null");
+    expect(gatedInvalid("bad; nope", true, ["bad", "nope"])).toEqual(["bad"]);
+    expect(gatedInvalid("bad; nope", false, ["bad", "nope"])).toEqual(["bad", "nope"]);
+    expect(gatedInvalid("nope, ", true, ["nope"])).toEqual(["nope"]);
     expect(gate).toMatch(/invalid\.filter\(\(entry\) => entry !== stillTyping\)/);
   });
 

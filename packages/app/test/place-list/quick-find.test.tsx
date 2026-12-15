@@ -22,7 +22,11 @@ const rows = () => ({
     msg({ id: "c", from: "Nadja Lehner", subject: "Glaze evening", unread: false, date: at(8) }),
   ],
 });
-const names = () => screen.queryAllByRole("option").map((o) => o.getAttribute("aria-label"));
+const names = () =>
+  screen
+    .queryAllByRole("button")
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((o) => o.getAttribute("aria-label"));
 const field = () => screen.getByRole("textbox", { name: "Search the Ohbox" });
 const type = (words: string) => fireEvent.change(field(), { target: { value: words } });
 
@@ -187,6 +191,7 @@ describe("a list's own field", () => {
     expect(field().getAttribute("placeholder")).toBe("Search the Ohbox");
     expect(field().getAttribute("aria-keyshortcuts")).toBe("/");
     expect(field().getAttribute("enterkeyhint")).toBe("search");
+    expect(field().hasAttribute("aria-controls")).toBe(false);
     expect(document.activeElement).not.toBe(field());
   });
 
@@ -215,6 +220,7 @@ describe("a list's own field", () => {
     type("glaze");
     const line = screen.getByRole("button", { name: /Search all mail for “glaze”/ });
     expect(line.getAttribute("aria-keyshortcuts")).toBe("Enter");
+    expect(field().getAttribute("aria-controls")).toBe(line.id);
     expect(line.querySelector("kbd")?.textContent).toBe("↵");
   });
 
@@ -302,14 +308,26 @@ it("filtering a recently acted-on row is not a removal by that action", () => {
   expect(names()).toHaveLength(2);
   expect(moves).toEqual([]);
   type("");
-  expect(screen.getByRole("option", { name: /Petra/, selected: true })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Petra/, current: true })).toBeTruthy();
 });
 
 it("filters a list on a phone without keeping its last cursor in the results", () => {
   ohbox({ ...rows(), selectedId: "b" }, { plan: PHONE });
   type("glaze");
   expect(names()).toHaveLength(2);
-  expect(screen.queryByRole("option", { name: /Petra/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Petra/ })).toBeNull();
   fireEvent.keyDown(field(), { key: "Escape" });
-  expect(screen.getByRole("option", { name: /Petra/, selected: true })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Petra/, current: true })).toBeTruthy();
+});
+
+it("points to the wider search only while that button exists", () => {
+  ohbox(rows());
+  expect(field().hasAttribute("aria-controls")).toBe(false);
+  type("glaze");
+  expect(document.getElementById(field().getAttribute("aria-controls")!)).toBe(
+    document.querySelector("button.pl-quick-on"),
+  );
+  expect(document.querySelector("button.pl-quick-on")).not.toBeNull();
+  type("");
+  expect(field().hasAttribute("aria-controls")).toBe(false);
 });

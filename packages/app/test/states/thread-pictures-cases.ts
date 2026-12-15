@@ -307,20 +307,51 @@ export function threadPictureCases() {
           async ({ width, height, device }) => {
             const page = await open(browser, { width, height }, `device=${device}`);
             try {
-              await page.waitForTimeout(2_500);
+              // Measure the gesture after the open letter has its own picture. Its placeholder can
+              // still be growing when the earlier letters start to arrive on a busy browser.
+              const picture = page
+                .locator(`[data-conv-id="${NEWEST}"]`)
+                .frameLocator("iframe")
+                .locator('img[width="507"]');
+              await browserExpect(picture).toHaveJSProperty("naturalWidth", 507, { timeout: 8_000 });
+              await picture.evaluate((img: HTMLImageElement) => img.decode());
+              // Start the gesture during a real batch, after the opening scroll has settled.
+              await expect
+                .poll(
+                  async () =>
+                    (await arrivals(page)).some((e) => e.startsWith("cid ") && e !== `cid ${NEWEST}`),
+                  {
+                    timeout: 8_000,
+                  },
+                )
+                .toBe(true);
+              const decoded = (await painted(page)).at(-1)?.t ?? -1;
+              await expect
+                .poll(async () => {
+                  const frame = (await painted(page)).at(-1);
+                  return frame && frame.t > decoded && frame.ready;
+                })
+                .toBe(true);
+              // The squares forward the wheel. Wait for them to settle under the pointer.
+              if (device === "desktop") {
+                await page.locator(".oh-sheet-gutter .oh-readsquares").hover();
+              } else {
+                const box = (await page.locator("[data-reading-scroll]").boundingBox())!;
+                await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+              }
+              const delivered = await arrivals(page);
+              expect(delivered).toContain(`cid ${NEWEST}`);
               const before = (await painted(page)).at(-1)!.gap;
-              // The desktop squares sit beside the framed letters and forward the wheel to the reader.
-              const surface = page.locator(
-                device === "desktop" ? ".oh-sheet-gutter .oh-readsquares" : "[data-reading-scroll]",
-              );
-              const box = (await surface.boundingBox())!;
-              await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
               await page.mouse.wheel(0, -300);
               // A browser may deliver the gesture a few frames late: read from the frame it took effect.
               const last = async () => (await painted(page)).at(-1)!;
               await expect.poll(async () => (await last()).gap).toBeGreaterThan(before + 150);
               const movedAt = (await last()).t;
               await page.waitForTimeout(7_000);
+              expect(
+                (await arrivals(page)).length,
+                "more batches arrived during the gesture",
+              ).toBeGreaterThan(delivered.length);
               const after = (await painted(page)).filter((p) => p.t > movedAt + 300);
               expect(after.length).toBeGreaterThan(10);
               expect(

@@ -51,7 +51,7 @@ export const CONSENT_SETTINGS_PATH = "/consent/settings";
  * the STATUS, which the shared hook reports when a consent read fails (never the body).
  */
 async function refusal(res: Response): Promise<Error & { status: number; code?: string; details?: unknown }> {
-  let env: { message?: string; code?: string; details?: unknown } | undefined;
+  let env: { retryable?: boolean; message?: string; code?: string; details?: unknown } | undefined;
   try {
     env = ((await res.json()) as { error?: typeof env }).error;
   } catch {
@@ -60,6 +60,7 @@ async function refusal(res: Response): Promise<Error & { status: number; code?: 
   // `code` and `details` as the web's `ApiError` carries them: the pane reads why from them.
   return Object.assign(new Error(env?.message ?? `the mail engine answered ${res.status}`), {
     status: res.status,
+    ...(env?.retryable === true ? { retryable: true } : {}),
     ...(typeof env?.code === "string" ? { code: env.code } : {}),
     ...(env?.details !== undefined ? { details: env.details } : {}),
   });
@@ -108,7 +109,19 @@ export function consentVia(
     );
   return {
     retryColdRead: true,
-    state: async () => answer<ConsentStateWire>(await fetchImpl(CONSENT_PATH), true),
+    changePreference: async (preference, id) =>
+      jsonOf(
+        await fetchImpl(CONSENT_SETTINGS_PATH, {
+          method: "PATCH",
+          headers: { "content-type": "application/json", "Idempotency-Key": id },
+          body: JSON.stringify({ preference }),
+        }),
+      ),
+    state: async () =>
+      answer<ConsentStateWire & import("@trafficflow/core/ui-preferences").PreferenceProjection>(
+        await fetchImpl(CONSENT_PATH),
+        true,
+      ),
     setAutoSuggest: (enabled) =>
       patch<{ autoSuggestAt: string | null; autoActAt?: string | null }>({ autoSuggest: enabled }, true),
     // The act on suggestions: the same route on both doors, one axis per PATCH.

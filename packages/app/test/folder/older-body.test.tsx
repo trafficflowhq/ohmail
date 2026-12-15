@@ -31,7 +31,7 @@ async function openOlder(olderBody: HostWires["olderBody"]) {
       <Frame host={{ ...host, wires: { ...host.wires, olderBody } }} />
     </TextProvider>,
   );
-  fireEvent.click(await screen.findByRole("option", { name: /An older project/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /An older project/ }));
 }
 
 it("loads the off-mirror body only on open and retries one failed read", async () => {

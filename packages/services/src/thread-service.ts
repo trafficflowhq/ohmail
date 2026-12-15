@@ -1,8 +1,9 @@
+import { requireActiveThread } from "./active-thread.js";
 import type { ThreadDTO } from "@ohmail/wire";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, notExists, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
-  drafts, messages, threadNotes, threads, claimIdempotencyKey, recordChange, type Tx,
+  lockThreadStructure, mergeLockedThreads, onPass, passProgress, threads, claimIdempotencyKey, recordChange, type Tx,
 } from "@trafficflow/db";
 import { bridgeDb, bridgeTx, withAccountTx, type Db, type ServiceContext } from "./context.js";
 import { ServiceError, IdempotencyRaceLost } from "./errors.js";
@@ -52,6 +53,7 @@ export interface ThreadMergeBody {
  */
 export class ThreadService {
   async get(ctx: ServiceContext, id: string): Promise<ThreadDTO> {
+    await requireActiveThread(asTx(ctx), ctx.accountId, id);
     const dto = await materializeThread(ctx.db, ctx.accountId, id);
     if (!dto) throw new ServiceError("not_found", 404, "thread not found");
     return dto;
@@ -68,6 +70,7 @@ export class ThreadService {
         .where(and(eq(threads.id, id), eq(threads.accountId, ctx.accountId)))
         .returning({ id: threads.id });
       if (updated.length === 0) throw new ServiceError("not_found", 404, "thread not found");
+      await requireActiveThread(tx, ctx.accountId, id);
       await recordChange(tx, { accountId: ctx.accountId, entityType: "thread", entityId: id, op: "update", meta: null });
     });
     return this.reload(ctx, id);
@@ -82,6 +85,7 @@ export class ThreadService {
         .where(and(eq(threads.id, id), eq(threads.accountId, ctx.accountId)))
         .returning({ id: threads.id });
       if (updated.length === 0) throw new ServiceError("not_found", 404, "thread not found");
+      await requireActiveThread(tx, ctx.accountId, id);
       await recordChange(tx, { accountId: ctx.accountId, entityType: "thread", entityId: id, op: "update", meta: null });
     });
     return this.reload(ctx, id);
@@ -120,6 +124,7 @@ export class ThreadService {
 
     // The account row FOR SHARE first, before the thread rows: the key's claim reads it at the end.
     const merged = await withAccountTx(ctx, async (tx) => {
+      await lockThreadStructure(bridgeTx(tx), ctx.accountId);
       // Ownership gate: EVERY id must belong to the caller's account, else 404 — and the
       // gate LOCKS what it reads. Taking the thread rows first puts this transaction on the
       // one lock order every writer of a thread shares (thread rows, then message rows, then
@@ -131,7 +136,8 @@ export class ThreadService {
       // ORDER BY id under the row lock: two merges overlapping in two threads would otherwise
       // lock them in whatever order their plans scan, and deadlock each other thread-to-thread.
       const owned = await dialect(ctx.db).forUpdate(tx.select({ id: threads.id }).from(threads)
-        .where(and(eq(threads.accountId, ctx.accountId), inArray(threads.id, threadIds)))
+        .where(and(eq(threads.accountId, ctx.accountId), inArray(threads.id, threadIds),
+          notExists(tx.select({ one: sql`1` }).from(passProgress).where(onPass("thread_cleanup", ctx.accountId, threads.id)))))
         .orderBy(asc(threads.id)));
       if (owned.length !== new Set(threadIds).size) {
         throw new ServiceError("not_found", 404, "thread not found");
@@ -140,57 +146,20 @@ export class ThreadService {
       const target = threadIds[0]!;
       const others = threadIds.slice(1).filter((t) => t !== target);
 
-      // ── ALL DATA LOCKS FIRST, THE SEQ LOCK LAST — the order `ThreadResolution.changes`
-      // documents (packages/core). `recordChange` → `allocateSeq` takes the account's
-      // `account_sync_state` row lock and holds it to COMMIT, while `DraftsService` locks a
-      // draft row FIRST and then allocates. A merge that allocated between its data writes and
-      // then reached for a draft row would face a concurrent autosave the other way round —
-      // a genuine cycle Postgres resolves with 40P01. So the changes are collected and
-      // appended at the very end, in the same order they were owed.
-      const changes: Array<{ entityType: "message" | "thread" | "draft"; entityId: string; op: "update" | "delete" }> = [];
-
-      for (const other of others) {
-        // Reassign the merged thread's messages onto the target BEFORE deleting it
-        // (messages.thread_id FKs threads.id → the source must be empty to drop). A
-        // soft-deleted row moves too — the FK does not care — but is NOT announced: its
-        // tombstone already reached every mirror, and `getChanges` materializes an update
-        // without consulting `deleted_at`, so announcing it would resurrect deleted mail.
-        const moved = await tx.update(messages).set({ threadId: target, updatedAt: ctx.now() })
-          .where(and(eq(messages.threadId, other), eq(messages.accountId, ctx.accountId)))
-          .returning({ id: messages.id, deletedAt: messages.deletedAt });
-        for (const m of moved) {
-          if (m.deletedAt !== null) continue;
-          changes.push({ entityType: "message", entityId: m.id, op: "update" });
+      const result = await mergeLockedThreads(bridgeTx(tx), ctx.accountId, target, others, {
+        automatic: false, now: ctx.now(), subject: body.subject,
+      });
+      if (!result) throw new Error("Explicit merge cannot be deferred");
+      // The mirror needs both halves of a moved draft's reference in this transaction.
+      for (const c of result.changes) {
+        const change = { accountId: ctx.accountId, entityId: c.entityId, meta: null };
+        if (c.entityType === "message") {
+          await recordChange(tx, { ...change, entityType: "message", op: "update" });
+        } else if (c.entityType === "draft") {
+          await recordChange(tx, { ...change, entityType: "draft", op: "update" });
+        } else {
+          await recordChange(tx, { ...change, entityType: c.entityType, op: c.op });
         }
-        // The OTHER two tables that FK a thread, or the DELETE below is refused with 23503 and
-        // the whole merge 500s (measured in production by the worker's thread-join heal, which
-        // shares this transaction shape). Notes are fetch-on-demand — no change_log entity, so
-        // the repoint is silent; drafts are mirrored, so each repointed draft is announced.
-        await tx.update(threadNotes).set({ threadId: target, updatedAt: ctx.now() })
-          .where(and(eq(threadNotes.threadId, other), eq(threadNotes.accountId, ctx.accountId)));
-        const repointed = await tx.update(drafts).set({ threadId: target, updatedAt: ctx.now() })
-          .where(and(eq(drafts.threadId, other), eq(drafts.accountId, ctx.accountId)))
-          .returning({ id: drafts.id });
-        for (const d of repointed) {
-          changes.push({ entityType: "draft", entityId: d.id, op: "update" });
-        }
-      }
-
-      // Optionally retitle the target, then delete-tombstone the rest — still data writes.
-      const targetSet: Record<string, unknown> = { updatedAt: ctx.now() };
-      if (body.subject !== undefined) targetSet.subject = body.subject;
-      await tx.update(threads).set(targetSet)
-        .where(and(eq(threads.id, target), eq(threads.accountId, ctx.accountId)));
-      changes.push({ entityType: "thread", entityId: target, op: "update" });
-
-      for (const other of others) {
-        await tx.delete(threads).where(and(eq(threads.id, other), eq(threads.accountId, ctx.accountId)));
-        changes.push({ entityType: "thread", entityId: other, op: "delete" });
-      }
-
-      // Every data lock is held; only now the account's seq lock, once, to commit.
-      for (const c of changes) {
-        await recordChange(tx, { accountId: ctx.accountId, ...c, meta: null });
       }
 
       /* THE ANSWER IS MATERIALIZED IN HERE, reading this transaction's own uncommitted writes, so

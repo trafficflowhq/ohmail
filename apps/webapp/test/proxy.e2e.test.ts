@@ -523,7 +523,7 @@ describe.skipIf(!ENABLED)("the /api rewrite, over a real socket", () => {
    * exposed it is the point.
    */
   const TOKEN = "proxy-session-cookie-fixture-token";
-  const withSession = { headers: { cookie: `tf_session=${TOKEN}` } };
+  const withSession = { headers: { cookie: `__Host-tf_session=${TOKEN}` } };
 
   /* This repository carries the app and not the website: an anonymous `/` with no landing zone armed
      is Next's 404 (the zone, when armed, sends it to the website's deployment). Whatever answers, it is
@@ -613,7 +613,7 @@ describe.skipIf(!ENABLED)("the /api rewrite, over a real socket", () => {
     expect(worker.headers.get("x-content-type-options")).toBe("nosniff");
     expect(worker.headers.get("set-cookie")).toBeNull();
     const bytes = Buffer.from(await worker.arrayBuffer());
-    const jarred = Buffer.from(await (await fetch(app(PDF_WORKER_SRC), { headers: { cookie: "tf_session=x" } })).arrayBuffer());
+    const jarred = Buffer.from(await (await fetch(app(PDF_WORKER_SRC), { headers: { cookie: "__Host-tf_session=x" } })).arrayBuffer());
     expect(jarred.equals(bytes)).toBe(true);
     const wrong = PDF_WORKER_SRC.replace(/\.([0-9a-f]{16})\./, ".0000000000000000.");
     for (const path of ["/pdf.worker.min.mjs", wrong, "/sw.js", "/"]) {
@@ -672,7 +672,7 @@ describe.skipIf(!ENABLED)("the /api rewrite, over a real socket", () => {
     sessionUpstream(200, FULL);
     for (const junk of ["x", "../../etc/passwd", "<script>", "a".repeat(400)]) {
       seen = [];
-      const html = await fetch(app("/"), { headers: { cookie: `tf_session=${junk}` } }).then((r) => r.text());
+      const html = await fetch(app("/"), { headers: { cookie: `__Host-tf_session=${junk}` } }).then((r) => r.text());
       expect(html, junk.slice(0, 16)).not.toContain("app-body");
       expect(seen, `a malformed cookie reached the API: ${junk.slice(0, 16)}`).toHaveLength(0);
     }
@@ -696,7 +696,7 @@ describe.skipIf(!ENABLED)("the /api rewrite, over a real socket", () => {
       expect(res.location, host).toBe(`https://ohmail.app${path}`);
     }
     // …and the check costs nothing: it runs before the cookie is read.
-    const res = await withHost("/", "www.ohmail.app", { cookie: `tf_session=${TOKEN}` });
+    const res = await withHost("/", "www.ohmail.app", { cookie: `__Host-tf_session=${TOKEN}` });
     expect(res.status).toBe(308);
     expect(seen, "the host redirect asked the API something").toHaveLength(0);
   });
@@ -708,6 +708,20 @@ describe.skipIf(!ENABLED)("the /api rewrite, over a real socket", () => {
     for (const host of ["ohmail.app", "ohmail-landing-abc.vercel" + ".app", `127.0.0.1:${appPort}`]) {
       const res = await withHost("/login", host);
       expect(res.status, host).toBe(200);
+    }
+  });
+
+  it("keeps sign-in returns private with or without a session", async () => {
+    sessionUpstream(200, FULL);
+    for (const [init, status] of [
+      [{}, 404], // No website in this build.
+      [withSession, 200],
+    ] as const) {
+      const response = await fetch(app("/?oauth=pending"), { ...init, redirect: "manual" });
+      expect(response.status).toBe(status);
+      expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      await response.text();
     }
   });
 
@@ -837,7 +851,7 @@ describe.skipIf(!ENABLED)("the /api rewrite, over a real socket", () => {
     let unasked: ChildProcess | null = null;
     let unaskedPort = 0;
     const at = (path: string): string => `http://127.0.0.1:${unaskedPort}${path}`;
-    const jar = (session: string) => ({ cookie: `tf_session=${session}; tf_resume=${"m".repeat(43)}` });
+    const jar = (session: string) => ({ cookie: `__Host-tf_session=${session}; __Host-tf_resume=${"m".repeat(43)}` });
     const wordIn = (html: string): string | null => /drawMail\\?":\\?"(now|wait)/.exec(html)?.[1] ?? null;
     const nonceOf = (res: Response): string | null => /'nonce-([^']+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1] ?? null;
 
@@ -895,7 +909,7 @@ describe.skipIf(!ENABLED)("the /api rewrite, over a real socket", () => {
     it("on: a token without the marker is still probed", async () => {
       sessionUpstream(200, FULL);
       seen = [];
-      await fetch(at("/"), { headers: { cookie: `tf_session=${TOKEN}` } });
+      await fetch(at("/"), { headers: { cookie: `__Host-tf_session=${TOKEN}` } });
       expect(seen.map((r) => r.path)).toEqual(["/auth/session"]);
     });
   });

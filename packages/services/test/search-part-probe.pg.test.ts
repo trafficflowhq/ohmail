@@ -228,11 +228,13 @@ describe("a recency arm reads its account's words off the keyed index (real Post
     await ensureHotPathIndexes(base, { concurrently: false });
     await ensureWordIndex(base, { concurrently: false });
     await base.execute(sql`set statement_timeout = '600s'`);
+    // Preparing both mailboxes can exceed five minutes on a busy database.
+    // Let fixture setup use the statement budget before timing the reads separately.
     await seedWords(W, WN);
     await seedWords(NB, 2 * WN);
     for (const t of ["messages", "message_search", "folder_state"]) await base.execute(sql.raw(`vacuum (parallel 0, analyze) ${t}`));
     await base.execute(sql`reset statement_timeout`);
-  }, 300_000);
+  }, 600_000);
 
   afterAll(async () => {
     await base.execute(sql`set statement_timeout = '600s'`);

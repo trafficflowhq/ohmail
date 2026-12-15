@@ -1,6 +1,7 @@
+import { meteredPort } from "./_staff-metered.js";
 import { describe, it, expect } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { accounts, accountSettings, users, type AccessVerdict, type EntitlementsPort } from "@trafficflow/db";
+import { accounts, accountSettings, users } from "@trafficflow/db";
 import { accountLifecycleNotices, staffSessions } from "@trafficflow/db/cloud";
 import type { StaffRole } from "@trafficflow/services";
 import type { ApiDeps } from "@trafficflow/api";
@@ -15,20 +16,6 @@ import { ADMIN, H, post, seedStaff, auditRowsFor } from "./_staff-fixtures.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const OWNER = "owner@acme.example";
-
-function meteredPort(): EntitlementsPort {
-  const verdict: AccessVerdict = {
-    ok: true, limits: { mailboxes: 5, storageBytes: null, canAddMailbox: true, aiEnabled: true },
-  };
-  const access = async (): Promise<AccessVerdict> => verdict;
-  return {
-    access, accessOrFault: access,
-    spend: async (_a, _b, key) => ({ verdict: "ok", charged: true, attempt: key }),
-    release: async () => "settled" as const,
-    manageLink: async () => ({ url: "https://plane.ohmail.app/manage?token=t" }),
-    releaseAccount: async () => "none",
-  };
-}
 
 interface WorldOpts { roles?: StaffRole[]; locale?: "en" | "de"; mailer?: boolean; billingPage?: boolean; users?: boolean }
 
@@ -67,11 +54,19 @@ const outcomes = async (deps: ApiDeps, staffId: string): Promise<string[]> =>
   (await auditRowsFor(deps, staffId)).map((r) => `${r.outcome} ${r.refusalCode ?? "-"}`).sort();
 
 describe("the billing link reaches the oldest login, once, and says so", () => {
+  it("ignores a recipient supplied by staff", async () => {
+    const w = await world();
+    expect((await w.send({ to: `other-${OWNER}` })).status).toBe(200);
+    expect(w.mails().map((mail) => mail.to === OWNER)).toEqual([true]);
+  });
+
   it("support sends one mail to the oldest login, in the account's language, and the answer names its row", async () => {
     const w = await world({ locale: "de" });
     const res = await w.send({ ticketRef: "T-1042" });
     expect(res.status).toBe(200);
     const body = await res.json() as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(["accountId", "action", "actor", "at", "audit", "limit", "ok", "sendsToday", "sent"]);
+    expect(Object.keys(body.audit as object).sort()).toEqual(["at", "id"]);
     expect(body).toMatchObject({
       ok: true, action: "write.billing_link", accountId: w.accountId, sent: true,
       sendsToday: 1, limit: 3, actor: w.staff.email, at: FIXED_NOW.toISOString(),

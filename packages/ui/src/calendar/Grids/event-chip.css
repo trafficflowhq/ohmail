@@ -68,6 +68,20 @@
     overflow: hidden;
     touch-action: pan-y;
   }
+  /* Keep the extra touch area behind the painted events in this column. */
+  :root:is([data-device="phone"], [data-device="fold"]) .oh-tg-in {
+    isolation: isolate;
+  }
+  :root:is([data-device="phone"], [data-device="fold"]) .oh-ev[data-short]:not([data-lap], [data-drag]) {
+    overflow: visible;
+  }
+  :root:is([data-device="phone"], [data-device="fold"])
+    .oh-ev[data-short]:not([data-lap], [data-drag])::after {
+    content: "";
+    position: absolute;
+    z-index: var(--oh-layer-recessed);
+    inset: min(0px, 100% - 40px) 0;
+  }
   .oh-ev-t {
     display: flex;
     align-items: baseline;

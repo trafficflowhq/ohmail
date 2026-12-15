@@ -49,7 +49,9 @@ import {
  * MUST REJECT on failure. Returning `[]` from a catch would be indistinguishable from an
  * account with no mailboxes — see the file header.
  */
-export type MailboxProbe = (opts?: MailboxListOptions) => Promise<(MailboxFacts & FirstReadProjection)[]>;
+export type MailboxProbe = (
+  opts?: MailboxListOptions & { poll?: boolean },
+) => Promise<(MailboxFacts & FirstReadProjection)[]>;
 
 /** The ladder's freshness input — the Freshness Contract's verdict. See `MailStateInputs`. */
 export type FreshnessFacts = MailStateInputs["freshness"];
@@ -423,50 +425,57 @@ export function useMailStateBinding({
     countsInputs.current = { facts, growth, bootstrapping: sync.bootstrapping };
   }, [facts, growth, sync.bootstrapping]);
 
-  const read = useCallback(async (): Promise<void> => {
-    if (!now.probe) return;
-    /**
-     * The second ownership test, and it asks a different question. The one below compares REACT identities — right
-     * for an engine switch. It cannot see the case that costs mail: another tab signs in as somebody else, the jar is
-     * rewritten, and NOTHING in this tree changes — the poll then asks `GET /mailboxes` under the new session and
-     * publishes the other account's mailboxes automatically. The identity that matters is the SESSION's, held by the
-     * mirror's sync gate (`syncIdentityOf`), asked before AND after the await (a request that left while the jar
-     * agreed can answer after it stopped). {@link syncMayRead}, not a comparison written out here: the adapter's own
-     * read rule, exported so the doors cannot drift — both still tested `contradicted` alone after the gate grew
-     * `revoked`. An UNCONFIRMED gate still reads: the ordinary warm open.
-     */
-    if (!syncMayRead(probeEngine)) return;
-    const readNumber = ++rosterReads.current.started;
-    const canPublish = () => alive.current && answering.current === now
-      && readNumber > rosterReads.current.answered && syncMayRead(probeEngine);
-    try {
-      const ci = countsInputs.current;
-      const got = await now.probe({
-        counts: wantsImportCounts(ci.facts, ci.growth, ci.bootstrapping, Date.now()),
-      });
-      /* THE OWNERSHIP TEST. `now` is this callback's OWN identity, frozen when the callback was
+  const read = useCallback(
+    async (poll = false): Promise<void> => {
+      if (!now.probe) return;
+      /**
+       * The second ownership test, and it asks a different question. The one below compares REACT identities — right
+       * for an engine switch. It cannot see the case that costs mail: another tab signs in as somebody else, the jar is
+       * rewritten, and NOTHING in this tree changes — the poll then asks `GET /mailboxes` under the new session and
+       * publishes the other account's mailboxes automatically. The identity that matters is the SESSION's, held by the
+       * mirror's sync gate (`syncIdentityOf`), asked before AND after the await (a request that left while the jar
+       * agreed can answer after it stopped). {@link syncMayRead}, not a comparison written out here: the adapter's own
+       * read rule, exported so the doors cannot drift — both still tested `contradicted` alone after the gate grew
+       * `revoked`. An UNCONFIRMED gate still reads: the ordinary warm open.
+       */
+      if (!syncMayRead(probeEngine)) return;
+      const readNumber = ++rosterReads.current.started;
+      const canPublish = () =>
+        alive.current &&
+        answering.current === now &&
+        readNumber > rosterReads.current.answered &&
+        syncMayRead(probeEngine);
+      try {
+        const ci = countsInputs.current;
+        const got = await now.probe({
+          ...(poll ? { poll } : {}),
+          counts: wantsImportCounts(ci.facts, ci.growth, ci.bootstrapping, Date.now()),
+        });
+        /* THE OWNERSHIP TEST. `now` is this callback's OWN identity, frozen when the callback was
          made; `answering.current` is what is on screen when the answer lands. A request issued for
          the previous account resolves whenever the network says so — `alive.current` only asks
          whether the component is still mounted — and publishing it would put the old account's
          rows straight back over the clear, indistinguishable from an ordinary poll and caught by
          no timeout. */
-      if (canPublish()) {
-        rosterReads.current.answered = readNumber;
-        factsReadAtRef.current = Date.now();
-        setFacts((prev) => (sameWire(prev, got) ? prev : got));
-        setRosterFailed(false);
+        if (canPublish()) {
+          rosterReads.current.answered = readNumber;
+          factsReadAtRef.current = Date.now();
+          setFacts((prev) => (sameWire(prev, got) ? prev : got));
+          setRosterFailed(false);
+        }
+      } catch {
+        // NOT `setFacts([])`. A refusal or a dead network is "we still cannot see", which is what
+        // `facts` already says — and if we DID see mailboxes a moment ago, the last thing we knew
+        // is a better answer than a fabricated empty account. A signed-out tab is the shell's own
+        // `SessionScreen`'s business, not this strip's.
+        if (canPublish()) {
+          rosterReads.current.answered = readNumber;
+          setRosterFailed(true);
+        }
       }
-    } catch {
-      // NOT `setFacts([])`. A refusal or a dead network is "we still cannot see", which is what
-      // `facts` already says — and if we DID see mailboxes a moment ago, the last thing we knew
-      // is a better answer than a fabricated empty account. A signed-out tab is the shell's own
-      // `SessionScreen`'s business, not this strip's.
-      if (canPublish()) {
-        rosterReads.current.answered = readNumber;
-        setRosterFailed(true);
-      }
-    }
-  }, [now, probeEngine]);
+    },
+    [now, probeEngine],
+  );
 
   const readFirstRead = useCallback(
     async (mailboxId: string, window: FirstReadWindow): Promise<FirstReadCounts | null> => {
@@ -543,7 +552,7 @@ export function useMailStateBinding({
     if (!now.probe) return;
     const id = setInterval(() => {
       if (documentHidden()) return;
-      void read();
+      void read(true);
     }, FACTS_POLL_MS);
     return () => clearInterval(id);
   }, [read]);

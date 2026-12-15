@@ -33,10 +33,10 @@ describe("the Tag and Triage lists are windows", () => {
       first: "#/tag/t1", letters, more: { "tag:t1": tag },
     });
     view(all);
-    expect(screen.getAllByRole("option")).toHaveLength(ROWS_AT_TOP);
+    expect(screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(ROWS_AT_TOP);
     cleanup();
     view(all.slice(0, 30));
-    expect(screen.getAllByRole("option")).toHaveLength(30);
+    expect(screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(30);
   });
 
 
@@ -51,9 +51,9 @@ describe("the Tag and Triage lists are windows", () => {
       ])),
     });
     view(all);
-    expect(screen.getAllByRole("option")).toHaveLength(ROWS_AT_TOP);
+    expect(screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(ROWS_AT_TOP);
     cleanup();
     view(all.slice(0, 30));
-    expect(screen.getAllByRole("option")).toHaveLength(30);
+    expect(screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(30);
   });
 });

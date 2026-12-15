@@ -93,7 +93,7 @@ function useSaid(out: OutgoingSend): { state: SendStateChipState; words: string;
     const timer = setTimeout(() => redraw((n) => n + 1), Math.max(0, until - Date.now()) + 20);
     return () => clearTimeout(timer);
   }, [until]);
-  const left = until === undefined ? 0 : until - Date.now();
+  const left = send.undoBeforePaintMs ?? (until === undefined ? 0 : until - Date.now());
   if (send.phase === "sent") {
     /* The time as every stamp of the thread prints it. */
     const at = new Date(out.sentAt ?? Date.now());
@@ -152,6 +152,10 @@ function OutgoingMessage(props: {
     } else if (messageId !== null) w.undoReplySend(messageId);
   };
   const waits = said.undoLeft !== null;
+  const { undoMounted } = send;
+  useLayoutEffect(() => {
+    if (waits && card.current) undoMounted?.(card.current.ownerDocument);
+  }, [waits, undoMounted]);
   useUndoWindow(card, waits, undo, () => w.sendOutgoingNow(lane));
   /* Send again, with the words as they stand in the editor behind it; with no editor open, back to the words. */
   const retry = (): void => {

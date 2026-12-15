@@ -68,3 +68,36 @@ export function rowContextMenu(onMenu: RowProps["onMenu"]) {
   };
   return { menu, openKeyMenu };
 }
+
+export function rowEvents(props: RowProps, press: RowProps["onOpen"]) {
+  const { onContact, onMenu } = props;
+  const { menu, openKeyMenu } = rowContextMenu(onMenu);
+  const key = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (props.swipe?.tray?.open && ["Escape", "Enter", " "].includes(event.key)) {
+      event.preventDefault();
+      props.swipe.tray.close();
+      return;
+    }
+    if (onMenu && isContextMenuKey(event)) {
+      openKeyMenu(event);
+      return;
+    }
+    if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    if (press) (props.onKeyboardOpen ?? press)();
+  };
+  const contact =
+    onContact || props.contactHref
+      ? (event: MouseEvent<HTMLElement>) => {
+          event.stopPropagation();
+          if (!onContact) return;
+          if (props.contactHref) {
+            if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
+              return;
+            event.preventDefault();
+          }
+          onContact(event.currentTarget);
+        }
+      : undefined;
+  return { menu, key, contact, openKeyMenu };
+}

@@ -70,7 +70,7 @@ declare module "./deps.js" {
      * that cannot reach its database is broken. Deliberately no fallback to
      * {@link ApiDeps.db} — that handle can read every account's mail. A rejected promise ⇒ 503.
      */
-    adminDb?: () => Promise<AdminDb>;
+    adminDb?: (() => Promise<AdminDb>) & { readonly readConcurrency?: number };
     /**
      * The env bootstrap for the Microsoft application registration, resolved by the host and
      * passed in. Absent ⇒ no env fallback: the `oauth_provider_config` row is the only source
@@ -154,6 +154,10 @@ export interface AdminConfig {
    * account's metadata — the host loader refuses anything shorter than 24 characters.
    */
   secret: string;
+  /** Independent operator credential, unavailable on the console. Omit to disable second-factor resets. */
+  recoverySecret?: string;
+  notifyRecovery?: (to: string, at: Date) => Promise<void>;
+  clientIpSecret?: string;
   /** `production` / `preview` — echoed as `OverviewSnapshot.environment`. */
   environment?: string;
   /**

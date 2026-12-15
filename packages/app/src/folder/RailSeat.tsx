@@ -53,7 +53,7 @@ export function FolderRailSeat() {
   const rail = useText("rail");
   /* A letter dragged from a list: each folder that would take it says so, the one under the pointer most. */
   const dragging = useSignal(useDragFeed());
-  const [pinned, setPinned] = useState<readonly string[]>([]);
+  const [localPins, setPinned] = useState<readonly string[]>([]);
   const [recent, setRecent] = useState<readonly string[]>([]);
   const summary = host.wires.folderSummary;
   const writable = live?.ready === true && consent.foldersStorable && press !== null && summary !== NONE;
@@ -86,6 +86,14 @@ export function FolderRailSeat() {
   });
   if (live === null) return null;
   if (live.ready && live.folders.length === 0 && !(writable && available.length > 0)) return null;
+  const preferences = consent.preferences;
+  const ids = preferences?.values.folderPins;
+  const byId = new Map(live.folders.map((folder) => [folder.id, shelfKeyOf(folder)]));
+  const pinned = Array.isArray(ids) ? ids.flatMap((id) => byId.get(id) ?? []) : localPins;
+  const pin = (key: string, action: "pin" | "unpin") => {
+    const folder = live.folders.find((f) => shelfKeyOf(f) === key);
+    changeFolderPin(preferences, folder, key, action, setPinned);
+  };
   const visitId = route.place === "folder" ? route.sub : null;
   const opened = visitId === null ? undefined : live.folders.find((f) => f.id === visitId);
   const go = (folder: FolderEntity): void => {
@@ -114,11 +122,11 @@ export function FolderRailSeat() {
         recent,
         /* Pinning takes the folder out of the ones used last; taking a pin off puts it first of them. */
         pin: (key) => {
-          setPinned((was) => (was.includes(key) ? was : [...was, key]));
+          pin(key, "pin");
           setRecent((was) => was.filter((k) => k !== key));
         },
         unpin: (key) => {
-          setPinned((was) => was.filter((k) => k !== key));
+          pin(key, "unpin");
           setRecent((was) => [key, ...was.filter((k) => k !== key)].slice(0, RECENT_SIZE));
         },
       }}
@@ -149,4 +157,17 @@ export function FolderRailSeat() {
       ) : null}
     </FolderRail>
   );
+}
+
+export function changeFolderPin(
+  preferences: ReturnType<typeof useConsent>["preferences"],
+  folder: Pick<FolderEntity, "id"> | undefined,
+  key: string,
+  action: "pin" | "unpin",
+  setPinned: (update: (was: readonly string[]) => readonly string[]) => void,
+) {
+  if (preferences && folder) {
+    preferences.change({ member: "folderPins", action, mode: "edit", value: folder.id });
+  } else if (action === "pin") setPinned((was) => (was.includes(key) ? was : [...was, key]));
+  else setPinned((was) => was.filter((k) => k !== key));
 }

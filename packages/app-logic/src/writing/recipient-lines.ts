@@ -4,6 +4,7 @@
  * with a recipient row reads these (the old chip field, the new letter's lines), and none of them draws anything.
  */
 
+import { recipientParts } from "@trafficflow/core/mailto";
 import { parseRecipients } from "./compose.js";
 
 export function recipientAddressKey(entry: string): string | undefined {
@@ -42,22 +43,34 @@ export interface RecipientMove {
  * separator therefore has an empty tail — which is exactly the state committing leaves behind.
  */
 export function splitRecipients(value: string): { chips: string[]; tail: string } {
-  const parts = value.split(/[,;]/);
-  const tail = (parts.pop() ?? "").replace(/^\s+/, "");
-  return { chips: uniqueChips(parts.map((p) => p.trim()).filter(Boolean)), tail };
+  const parts = recipientParts(value);
+  const tail = (parts.pop()?.text ?? "").replace(/^\s+/, "");
+  return { chips: uniqueChips(parts.map((p) => p.text.trim()).filter(Boolean)), tail };
+}
+
+/** Settle pasted people, leaving a partial address editable at the cursor. */
+export function pastedRecipients(value: string): { chips: string[]; tail: string } {
+  const parts = recipientParts(value, true);
+  const chips = parts.map((part) => part.text.trim()).filter(Boolean);
+  const last = chips.at(-1);
+  const tail = last && !parts.at(-1)?.open && parseRecipients(last).invalid.length ? chips.pop()! : "";
+  return { chips, tail };
 }
 
 /**
  * The inverse: chips and tail → the one wire string.
  *
- * With chips and an empty tail the string ends in `", "` — the trailing separator is what
+ * With complete chips and an empty tail the string ends in `", "` — the trailing separator is what
  * keeps the last chip a CHIP through the next {@link splitRecipients}; without it the final
  * entry would fall back into the input. `parseRecipients` ignores the empty segment.
  */
 export function joinRecipients(chips: readonly string[], tail: string): string {
-  const head = uniqueChips(chips).join(", ");
-  if (head === "") return tail;
-  return tail === "" ? `${head}, ` : `${head}, ${tail}`;
+  // A comma inside an unfinished quote or bracket would become part of that chip.
+  return (
+    uniqueChips(chips)
+      .map((entry) => entry + (recipientParts(entry).at(-1)?.open ? "\n" : ", "))
+      .join("") + tail
+  );
 }
 
 /**
@@ -110,7 +123,7 @@ export function moveRecipient(
  * own literal copy for the To field, where the bug was reported.
  */
 export function gatedInvalid(raw: string, focused: boolean, invalid: string[]): string[] {
-  const stillTyping = focused && !/[,;]\s*$/.test(raw) ? (raw.split(/[,;]/).pop() ?? "").trim() : null;
+  const stillTyping = focused ? recipientParts(raw).at(-1)!.text.trim() : null;
   return stillTyping === null || stillTyping === ""
     ? invalid
     : invalid.filter((entry) => entry !== stillTyping);

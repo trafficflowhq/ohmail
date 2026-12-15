@@ -661,7 +661,11 @@ export function EngineProvider({
       .then((hello) => hello?.features?.sse === false ? null : wake);
     let openWake = wake;
     const stop = startSyncScheduler(engine, {
-      onStatus: onSyncStatus,
+      onStatus: (next) => {
+        // A disarmed warm loop has no answer yet. Keep the list pending until its first drain.
+        if (sameSyncStatus(next, SYNC_SETTLED) && syncIdentityOf(engine) === "unconfirmed") return;
+        onSyncStatus(next);
+      },
       // The strip's moving marks, and nothing else, read this — see `drain-mark.ts` for why it
       // is a store rather than a field on the status this component holds.
       onDraining: markDrain,

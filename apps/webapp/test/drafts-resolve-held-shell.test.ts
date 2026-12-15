@@ -147,7 +147,10 @@ describe("the shell asks about the hold BEFORE it opens a reply", () => {
     expect(
       release,
       "the answer must release the captured key and fingerprint only",
-    ).toMatch(/for \(const \{ key, fp \} of records\) releaseSendLock\(COMPOSE_SEND_KEY, fp, owed, scope, key\)/);
+    ).toMatch(/for \(const \{ key, fp, lane \} of records\) \{\s*const released = releaseSendLock\(lane, fp, owed, scope, key\)/);
+    expect(release).toContain("const lanes = parent ? [COMPOSE_SEND_KEY, parent] : [COMPOSE_SEND_KEY]");
+    expect(release).toContain("sendRecordsNaming(lane, draftId, lane === COMPOSE_SEND_KEY ? session : null, scope)");
+    expect(release).toContain("if (released && lane === parent) mailSend.answeredReply(lane, key)");
     expect(
       body.slice(answered),
       "the resolution must leave the durable record on a refusal or superseded answer",

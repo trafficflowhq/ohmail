@@ -29,7 +29,7 @@ describe("no visit yet in this browser: a read letter filed on top", () => {
       const head = within(pile.getByRole("banner"));
       expect(head.getByText("Nothing new since you were here")).toBeTruthy();
       expect(head.queryByRole("button", { name: "Mark all read" })).toBeNull();
-      expect(pile.getAllByRole("option")).toHaveLength(letters.length);
+      expect(pile.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(letters.length);
       cleanup();
     }
   });

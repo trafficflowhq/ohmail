@@ -87,8 +87,8 @@ it.each(["screened", "spam"] as const)(
     } else {
       expect(reading().getByRole("heading", { name: /Held correspondence.*goes to Spam/ })).toBeTruthy();
       // Studio puts the Spam total on the sender's shelf row.
-      const sender = screen.getByRole("option", { name: /^Held correspondence/ });
-      expect(within(sender).getByText("12 held")).toBeTruthy();
+      const sender = screen.getByRole("button", { name: /^Held correspondence:/ });
+      expect(within(sender.parentElement!).getByText("12 held")).toBeTruthy();
     }
   },
 );
@@ -165,7 +165,7 @@ function phone(letterHeight: number) {
     room: "phone",
     engine,
   });
-  const open = () => fireEvent.click(screen.getByRole("option", { name: /^Held correspondence/ }));
+  const open = () => fireEvent.click(screen.getByRole("button", { name: /^Held correspondence:/ }));
   const feed = () => screen.getByRole("feed", { name: "Held correspondence" });
   const articles = () => within(feed()).getAllByRole("article");
   const close = () =>
@@ -272,7 +272,7 @@ it.each(["Screened out", "Spam"])(
     });
     const button = screen.getByRole("button", { name: new RegExp(`^${section}`) });
     fireEvent.click(button);
-    expect(screen.getByRole("option", { name: /^Held correspondence/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Held correspondence:/ })).toBeTruthy();
     const feed = reading().getByRole("feed");
     expect(within(feed).getAllByRole("heading")).toHaveLength(3);
     expect(renderBody).not.toHaveBeenCalled();

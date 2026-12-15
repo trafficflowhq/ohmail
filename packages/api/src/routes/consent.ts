@@ -1,5 +1,5 @@
 import {
-  buildSeedReview, confirmSeed, consentSettings, cutlineCounts, mailboxFoldersOff,
+  writeUiPreference, buildSeedReview, confirmSeed, consentSettings, cutlineCounts, mailboxFoldersOff,
   effectiveMailboxSignatures, effectiveScreeningWindows,
   resetScreeningState, setAutoAct, setAutoSuggest, setBlockAutoUnsubscribe, setBlockRemoteImages,
   setBlockTrackingPixels,
@@ -17,6 +17,8 @@ import { carryBinding, lockAccountRuleKeys, type LedgerTx, type Tx } from "@traf
 import { serviceContext } from "../context.js";
 import { jsonResponse } from "../responses.js";
 import type { Route } from "../router.js";
+import { keyedResponse } from "../middleware.js";
+import { PREFERENCE_BYTES } from "@trafficflow/core/ui-preferences";
 import { readBody } from "./shared.js";
 
 /** The payload members each pane's change travels in (`profile-request.ts`). */
@@ -868,6 +870,7 @@ export const consentRoutes: Route[] = [
         // WHERE A CONVERSATION'S SUBJECT STANDS — `'head'` or `'each'`, or `null` for "nothing stated"
         // (mail 0210). Sent as `null` rather than omitted for `locale`'s reason; the client shows the
         // subject once at the head for both a null and a server too old to carry the field.
+        uiPreferences: settings.uiPreferences,
         subjectHeading: settings.subjectHeading,
         // WHEN THE FIRST-RUN FLOW WAS LAST LEFT, or `null` for "never" (mail 0083). It rides THIS
         // response rather than a route of its own for `dormancyDays`'s reason: the flow's step is
@@ -898,7 +901,7 @@ export const consentRoutes: Route[] = [
      * suggestions without a per-batch click — future paid AI actions; the other knobs spend
      * nothing. The dial must not travel through a tidy-arming writer: `setScreeningPreference`
      * writes the tidy's request mark, arming a pass that moves mail, so the dial stays here.
-     * Not idempotent-keyed: set-to-a-value writes replay to the same state.
+     * Ordinary writes set a value. Preference operations additionally require keyed replay.
      */
     method: "PATCH",
     pattern: "/consent/settings",
@@ -907,7 +910,18 @@ export const consentRoutes: Route[] = [
     replay: "state",
     handler: async (req, deps) => {
       const ctx = serviceContext(deps, req);
-      const body = await readBody<ConsentSettingsBody>(req);
+      const body = await readBody<ConsentSettingsBody & { preference?: unknown }>(req.clone());
+      if (body && typeof body === "object" && Object.hasOwn(body, "preference")) {
+        const key = req.headers.get("idempotency-key");
+        if (!key || key.length > 128 || Object.keys(body).length !== 1) {
+          throw new ServiceError("validation_failed", 400, "Expected one keyed preference");
+        }
+        if ((await req.clone().arrayBuffer()).byteLength > PREFERENCE_BYTES) {
+          throw new ServiceError("validation_failed", 413, "Preference request too large");
+        }
+        return keyedResponse(req, deps, { method: "PATCH", pattern: "/consent/settings" }, async () =>
+          jsonResponse(await writeUiPreference(ctx, body.preference, deps.idempotency!)));
+      }
       return jsonResponse(await applyConsentSettings(ctx, body));
     },
   },

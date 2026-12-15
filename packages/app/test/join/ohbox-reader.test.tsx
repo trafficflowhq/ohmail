@@ -170,7 +170,7 @@ const reads = (mutations: readonly EngineMutation[]) =>
 const reading = () => screen.getByRole("region", { name: "Reading" });
 const pane = () => within(reading()).getByRole("region", { name: "Open message" });
 const rowOf = (subject: string) =>
-  within(screen.getByRole("listbox", { name: "New" })).getByRole("option", { name: new RegExp(subject) });
+  within(screen.getByRole("list", { name: "New" })).getByRole("button", { name: new RegExp(subject) });
 
 const LETTERS = [
   letter("a", { subject: "Kiln schedule", date: "2026-11-10T10:00:00.000Z" }),
@@ -253,7 +253,11 @@ describe("the Ohbox and the reader, joined through the frame", () => {
     join({ letters: LETTERS });
     fireEvent.click(rowOf("Kiln schedule"));
     expect(screen.getAllByRole("region", { name: "Open message" })).toHaveLength(1);
-    expect(within(pane()).queryAllByRole("option")).toEqual([]);
+    expect(
+      within(pane())
+        .queryAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open")),
+    ).toEqual([]);
     expect(live.seams).toBe(1);
   });
 });

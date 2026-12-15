@@ -81,8 +81,7 @@ const CLASSES = {
   "frame-report": "what a press reports after it: the frame's report, drawn by the frame, not by this place",
   "first-open":
     "the queue with nobody open: 1.0.11 opens the first sender, so the place stands so only after a decision leaves none",
-  "kit-rows":
-    "the kit's rows are options of a named listbox (the shipped rows' names, what a screen reader is told), where the reference draws a list of buttons",
+  "kit-rows": "the kit names each list and gives each letter its own open button",
   "shipped-name":
     "a control keeps the name 1.0.11 gives it (what the journeys and a screen reader find), where the reference names it anew",
   "kit-ask": "a part the kit lacks, drawn with a stand-in until the kit's ask lands (named in the reason)",
@@ -233,8 +232,6 @@ function columnsOf(s: Scene): { list: Box; reading: Box | null } {
   return { list: [left, 0, handle.box[0] - left, height], reading: [x, 0, width - x, height] };
 }
 
-const LISTS = new Set(["list", "listbox"]);
-
 /** Every part of one side, in its order on the page. */
 function partsOf(s: Scene): Map<PartName, Part[]> {
   const parts = new Map<PartName, Part[]>(PARTS.map((p) => [p, []]));
@@ -248,7 +245,7 @@ function partsOf(s: Scene): Map<PartName, Part[]> {
     parts.get("notice")!.push(only(s, st.box as Box));
   const search = inList.find((n) => n.role === "searchbox");
   if (search) parts.get("search")!.push(only(s, search.box as Box));
-  for (const l of inList.filter((n) => LISTS.has(n.role))) parts.get("rows")!.push(only(s, l.box as Box));
+  for (const l of inList.filter((n) => n.role === "list")) parts.get("rows")!.push(only(s, l.box as Box));
   for (const o of s.nodes.filter((n) => n.role === "dialog" || n.role === "menu"))
     parts.get("over")!.push(only(s, o.box as Box));
   if (reading === null) return parts;

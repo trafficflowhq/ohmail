@@ -649,6 +649,7 @@ describe("FolderFold", () => {
     const onBranch = vi.fn();
     render(<FolderFold label="All folders" groups={groups} onBranch={onBranch} />);
     const open = screen.getByRole("button", { name: "Open Archive" });
+    expect(open.tabIndex).toBe(0);
     expect(open.getAttribute("aria-expanded")).toBe("false");
     expect(screen.getByRole("button", { name: "Shut Kunden" }).getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(open);

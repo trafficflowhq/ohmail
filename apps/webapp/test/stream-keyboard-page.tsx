@@ -15,12 +15,14 @@ document.documentElement.dataset.face = face;
 const receipts = query.get("place") === "receipts";
 const folder = receipts ? "ohmail/Receipts" : "ohmail/News";
 const { engine, mutations } = fakeMail([
-  letter("short", { folder, subject: "Short letter", body: "One line of mail.", threadId: "thread" }),
+  ...(query.has("first-long") ? [] : [
+    letter("short", { folder, subject: "Short letter", body: "One line of mail.", threadId: "thread" }),
+  ]),
   letter("long", { folder, subject: "Long letter", body: "Another line of mail.\n".repeat(30), date: "2026-11-09T09:00:00.000Z" }),
   ...Array.from({ length: query.has("older") ? 22 : 0 }, (_, i) => letter(`older-${i}`, {
     folder,
     subject: `Older letter ${i}`,
-    body: "A visible line of an older letter.\n".repeat(30),
+    body: "A visible line of an older letter.\n".repeat(query.has("tall") ? 150 : 30),
     date: new Date(Date.UTC(2026, 9, 25 - i, 9)).toISOString(),
   })),
 ]);

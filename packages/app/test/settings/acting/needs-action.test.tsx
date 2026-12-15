@@ -238,16 +238,46 @@ describe("Settings › Needs action", () => {
     expect(edits).toEqual([]);
   });
 
+  it("keeps an invalid sender for correction and excludes the corrected domain once", async () => {
+    for (const lang of ["en", "de"] as const) {
+      const { needsAction, edits } = server({ on: true });
+      drawn(<NeedsActionSheet needsAction={needsAction} />, lang);
+      await settle();
+      const field = screen.getByLabelText(words(lang, "add")) as HTMLInputElement;
+      fireEvent.change(field, { target: { value: "not a sender" } });
+      fireEvent.click(screen.getByRole("button", { name: words(lang, "addAction") }));
+      await settle();
+      expect(edits).toEqual([]);
+      expect(field.value).toBe("not a sender");
+      expect(field.getAttribute("aria-invalid")).toBe("true");
+      expect(screen.getByRole("alert").textContent).toContain(words(lang, "invalidSender"));
+      expect(seen(words(lang, "failed"))).toBe(false);
+
+      fireEvent.change(field, { target: { value: "hostwerk.example" } });
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(field.hasAttribute("aria-invalid")).toBe(false);
+      fireEvent.keyDown(field, { key: "Enter" });
+      await settle();
+      expect(edits).toEqual([{ kind: "exclude", value: "hostwerk.example" }]);
+      expect(screen.getAllByText("hostwerk.example")).toHaveLength(1);
+      expect(field.value).toBe("");
+      expect(seen(words(lang, "invalidSender"))).toBe(false);
+      expect(seen(words(lang, "failed"))).toBe(false);
+      cleanup();
+    }
+  });
+
   it("says so when the server refuses, and keeps what was typed", async () => {
     const { needsAction } = server({ on: true });
     const refused = { ...needsAction, change: vi.fn(async () => Promise.reject(new Error("refused"))) };
     drawn(<NeedsActionSheet needsAction={refused} />);
     await settle();
-    fireEvent.change(screen.getByLabelText(words("en", "add")), { target: { value: "not a sender" } });
+    fireEvent.change(screen.getByLabelText(words("en", "add")), { target: { value: "hostwerk.example" } });
     fireEvent.click(screen.getByRole("button", { name: words("en", "addAction") }));
     await settle();
+    expect(refused.change).toHaveBeenCalledOnce();
     expect(seen(words("en", "failed"))).toBe(true);
-    expect((screen.getByLabelText(words("en", "add")) as HTMLInputElement).value).toBe("not a sender");
+    expect((screen.getByLabelText(words("en", "add")) as HTMLInputElement).value).toBe("hostwerk.example");
   });
 
   it("has every sentence in English and German", () => {

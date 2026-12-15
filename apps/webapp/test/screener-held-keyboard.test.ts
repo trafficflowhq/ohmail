@@ -17,14 +17,14 @@ it.each([390, 1100])("at %ipx keeps the newest letter below the stationary sende
   try {
     await page.route(`${origin}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
     await page.goto(origin);
-    const first = page.getByRole("option", { name: /Sender 0: Newest letter 0/ });
+    const first = page.getByRole("button", { name: /Sender 0: Newest letter 0/ }).locator("xpath=parent::*[@data-listing]");
     const sections = page.getByRole("group", { name: "Screener sections" });
     const rect = async (locator: typeof first) => {
       const box = await locator.boundingBox({ timeout: 3000 });
       if (!box) throw new Error("Expected the control to be visible");
       return box;
     };
-    await first.click();
+    await first.locator(".oh-row-subject").click();
     const reading = page.getByRole("region", { name: "Sender 0", exact: true });
     const head = reading.getByRole("heading", { name: /Sender 0 goes to/ });
     const letter = page.getByRole("heading", { name: "Newest letter 0", exact: true });
@@ -57,15 +57,15 @@ it.each([390, 1100])("at %ipx keeps the newest letter below the stationary sende
     expect(covered).toBe(true);
 
     if (width >= 700) {
-      await first.focus();
+      await first.locator(".oh-row-open").focus();
       for (let i = 0; i < 23; i++) await page.keyboard.press("j");
-      await page.getByRole("option", { name: /Sender 23: Newest letter 23/, selected: true }).waitFor();
+      await page.getByRole("button", { name: /Sender 23: Newest letter 23/ }).and(page.locator('.oh-row-open[aria-current="true"]')).locator("xpath=parent::*[@data-listing]").waitFor();
       expect((await rect(first)).y).toBeLessThan((await rect(sections)).y);
       for (let i = 0; i < 23; i++) await page.keyboard.press("k");
-      await page.getByRole("option", { name: /Sender 0: Newest letter 0/, selected: true }).waitFor();
+      await page.getByRole("button", { name: /Sender 0: Newest letter 0/ }).and(page.locator('.oh-row-open[aria-current="true"]')).locator("xpath=parent::*[@data-listing]").waitFor();
       const listHead = await rect(sections);
       const row = await rect(first);
-      const listPort = await rect(page.getByRole("listbox", { name: "Screener", exact: true }).locator("xpath=ancestor::*[@class='sc-scroll']"));
+      const listPort = await rect(page.getByRole("list", { name: "Screener", exact: true }).locator("xpath=ancestor::*[@class='sc-scroll']"));
       expect(row.y).toBeGreaterThanOrEqual(listHead.y + listHead.height - 0.5);
       expect(row.y).toBeGreaterThanOrEqual(listPort.y - 0.5);
       await expect.poll(async () => {

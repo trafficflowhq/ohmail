@@ -5,7 +5,10 @@ import type { EngineMessage } from "@ohmail/wire";
 import en from "../messages/en.json";
 import { message, mountMailFrame, unmountAll, waitFor } from "./_registered-mail-frame.js";
 
-afterEach(unmountAll);
+afterEach(() => {
+  unmountAll();
+  window.sessionStorage.clear();
+});
 
 const folderCases = [
   ["Ohbox", "#/ohbox", "INBOX", false],
@@ -59,7 +62,9 @@ it.each(folderCases)("%s enters and leaves selection with a single circle", asyn
   const circles = () => view.queryAllByRole("button", { name: en.ohbox.keyPick });
   const bar = () => view.queryByRole("toolbar", { name: en.ohbox.bar.label });
   await waitFor(() => circles().length === 2, "both selection circles are available");
-  const [circle, other] = circles();
+  // The phone can mount a new card when the selection toolbar takes the reader's place.
+  const circle = () => circles()[0]!;
+  const other = () => circles()[1]!;
   const otherAvatars = view.getAllByText("B", { exact: true });
   const before = address.read();
   const readerActions = () => view.queryAllByRole("toolbar").filter((toolbar) => toolbar !== bar());
@@ -67,53 +72,54 @@ it.each(folderCases)("%s enters and leaves selection with a single circle", asyn
   expect(bar()).toBeNull();
 
   if (phone) {
-    fireEvent.pointerDown(circle!, { pointerType: "touch" });
-    fireEvent.pointerUp(circle!, { pointerType: "touch" });
+    fireEvent.pointerDown(circle(), { pointerType: "touch" });
+    fireEvent.pointerUp(circle(), { pointerType: "touch" });
   }
-  fireEvent.click(circle!);
+  fireEvent.click(circle());
   const selection = bar();
   expect(selection).not.toBeNull();
   expect(within(selection!).getByRole("button", { name: /^1 selected\b/ })).toBeTruthy();
-  expect(circle!.getAttribute("aria-pressed")).toBe("true");
-  expect(other!.getAttribute("aria-pressed")).toBe("false");
+  expect(circle().getAttribute("aria-pressed")).toBe("true");
+  expect(other().getAttribute("aria-pressed")).toBe("false");
   expect(view.queryAllByText("B", { exact: true })).toEqual(otherAvatars);
   expect(address.read()).toBe(before);
   const phoneStream = phone && (name === "News on a phone" || name === "Receipts on a phone");
   expect(readerActions()).toEqual(phoneStream ? [] : beforeActions);
 
-  fireEvent.click(circle!);
+  fireEvent.click(circle());
   expect(bar()).toBeNull();
-  expect(circle!.tabIndex).toBe(0);
+  expect(circle().tabIndex).toBe(0);
   if (phoneStream) expect(readerActions()).toEqual(beforeActions);
-  circle!.focus();
+  circle().focus();
   // A native button's Enter key dispatches a click in the browser.
-  expect(fireEvent.keyDown(circle!, { key: "Enter" })).toBe(true);
+  expect(fireEvent.keyDown(circle(), { key: "Enter" })).toBe(true);
   expect(bar()).toBeNull();
-  fireEvent.click(circle!);
+  fireEvent.click(circle());
   expect(bar()).not.toBeNull();
-  fireEvent.keyDown(circle!, { key: "Escape" });
+  fireEvent.keyDown(circle(), { key: "Escape" });
   expect(bar()).toBeNull();
-  expect(circle!.getAttribute("aria-pressed")).toBe("false");
+  expect(circle().getAttribute("aria-pressed")).toBe("false");
   expect(address.read()).toBe(before);
   expect(circles()).toHaveLength(2);
 
-  fireEvent.click(circle!);
-  fireEvent.click(other!, { shiftKey: true });
+  fireEvent.click(circle());
+  fireEvent.click(other(), { shiftKey: true });
   expect(within(bar()!).getByRole("button", { name: /^2 selected\b/ })).toBeTruthy();
 });
 
 it("a focused Ohbox row opens on Enter while a pointer press picks it", async () => {
   const { el } = await mountMailFrame("#/ohbox", [message("first"), message("second")]);
   const view = within(el);
-  const row = view.getByRole("option", { name: /Subject second/ });
-  const first = view.getByRole("option", { name: /Subject first/ });
+  const row = view.getByRole("button", { name: /Subject second/ }).parentElement!;
+  const first = view.getByRole("button", { name: /Subject first/ }).parentElement!;
   fireEvent.click(within(first.parentElement!).getByRole("button", { name: en.ohbox.keyPick }));
   fireEvent.click(view.getByText("Subject second"));
   expect(view.getByRole("button", { name: /^2 selected\b/ })).toBeTruthy();
   expect(view.queryByRole("toolbar", { name: en.message.actions })).toBeNull();
 
-  row.focus();
-  fireEvent.keyDown(row, { key: "Enter" });
+  const primary = row.querySelector<HTMLElement>(".oh-row-open")!;
+  primary.focus();
+  fireEvent.keyDown(primary, { key: "Enter" });
   expect(view.getByRole("button", { name: /^2 selected\b/ })).toBeTruthy();
   expect(row.hasAttribute("data-open")).toBe(true);
 });
@@ -133,7 +139,7 @@ it("exposes a separate selection button and announces the first count in an exis
   const circle = view.getByRole("button", { name: en.ohbox.keyPick });
   const liveSelector = '[aria-live="polite"][aria-atomic="true"]';
   const announcement = el.querySelector(liveSelector);
-  expect.soft(circle.parentElement?.closest('[role="option"], [role="button"], button')).toBeNull();
+  expect.soft(circle.parentElement?.closest('.oh-row[data-listing], [role="button"], button')).toBeNull();
   expect.soft(announcement?.textContent).toBe("");
 
   fireEvent.click(circle);

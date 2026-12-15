@@ -22,7 +22,7 @@ describe("Receipts: a scroll nobody made must not write \\Seen", () => {
     );
     const positions = new Map(receipts.map((letter, index) => [letter.id, index]));
     vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element) {
-      const option = this.closest('[role="option"]');
+      const option = this.closest('.oh-row[data-listing]');
       const scroll = option?.closest<HTMLElement>(".pl-scroll");
       // jsdom does not scroll the list when a row is brought into view.
       const position = positions.get(option?.getAttribute("data-id") ?? "");
@@ -30,7 +30,7 @@ describe("Receipts: a scroll nobody made must not write \\Seen", () => {
     });
 
     const { mail } = mountStreamFrame({ at: "#/receipts", letters: receipts });
-    const list = within(screen.getByRole("region", { name: "Receipts" })).getByRole("listbox");
+    const list = within(screen.getByRole("region", { name: "Receipts" })).getByRole("list");
     const scroll = list.closest<HTMLElement>(".pl-scroll")!;
     act(() => vi.advanceTimersByTime(2_500));
 

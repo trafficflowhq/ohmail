@@ -1,4 +1,5 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
+import { AUTH_EVENTS_RETENTION_MS } from "./retention.js";
+import { and, asc, eq, gt, lte, inArray, isNotNull, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import { dialect } from "./dialect/index.js";
@@ -58,7 +59,7 @@ import {
   sessions,
   snippets,
   tags,
-  messageTags,
+  messageThreadCitations, messageTags,
   threadNotes,
   threads,
   ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS,
@@ -78,6 +79,7 @@ import {
   storageMailSent,
   attachmentStaging,
   authEvents,
+  accountClosures,
   connectAttempts,
   creditRefundObligations,
   authThrottle,
@@ -290,7 +292,7 @@ async function checkErasureWarning(tx: LedgerTx, accountId: string, warnedFor?: 
 
 /** Claim the billing side independently of the database slice so the provider call holds no row lock. */
 export async function releaseAcceptedErasure(
-  ctx: ErasureContext, release?: (accountId: string) => Promise<ReleaseOutcome>,
+  ctx: ErasureContext, release?: (accountId: string, options?: { requestedErasure: boolean }) => Promise<ReleaseOutcome>,
 ): Promise<ReleaseOutcome> {
   if (!release) return "none";
   const db = ctx.db;
@@ -307,12 +309,12 @@ export async function releaseAcceptedErasure(
     if ((state.billingLease && Date.parse(state.billingLease) > now.getTime())
       || (state.billingRetryAt && Date.parse(state.billingRetryAt) > now.getTime())) return "cancel_failed";
     await tx.update(accounts).set({ erasureProgress: { ...state, billingLease: lease } }).where(eq(accounts.id, ctx.accountId));
-    return "claimed";
+    return { requestedErasure: state.warnedFor === null };
   });
-  if (billing !== "claimed") return billing;
+  if (typeof billing === "string") return billing;
   let outcome: ReleaseOutcome;
   try {
-    outcome = await release(ctx.accountId);
+    outcome = await release(ctx.accountId, billing.requestedErasure ? billing : undefined);
   } catch {
     // Record the failure below so the next billing pass can retry after the backoff.
     outcome = "cancel_failed";
@@ -429,10 +431,97 @@ export async function deleteAccount(ctx: ErasureContext, opts: ErasureOptions = 
   });
 }
 
+/** Only for a fresh, empty billing answer. Serialize confirmation and erasure on the same user row. */
+export async function expireUnconfirmedSignup(
+  ctx: ErasureContext,
+  write: boolean,
+  throttleKeys?: ThrottleKeys,
+): Promise<boolean> {
+  const { accountId } = ctx;
+  const now = ctx.now();
+  const day = 86_400_000;
+  const cutoff = new Date(now.getTime() - 30 * day);
+  // Leave a day before pruning can remove the only evidence of a bootstrap invite.
+  const horizon = new Date(now.getTime() - AUTH_EVENTS_RETENTION_MS + day);
+  return ctx.db.transaction(async (raw) => {
+    const tx = raw as unknown as LedgerTx;
+    await tx.execute(ERASURE_LOCK_TIMEOUT);
+    const account = tx
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(
+        and(
+          eq(accounts.id, accountId),
+          isNull(accounts.erasedAt),
+          isNull(accounts.erasureProgress),
+          gt(accounts.createdAt, horizon),
+          lte(accounts.createdAt, cutoff),
+        ),
+      );
+    if (!(await (write ? account.for("update") : account)).length) return false;
+    const [closure] = await tx
+      .select({ id: accountClosures.accountId })
+      .from(accountClosures)
+      .where(eq(accountClosures.accountId, accountId));
+    if (closure) return false;
+    const members = tx
+      .select({ id: users.id, email: users.email, verified: users.emailVerifiedAt })
+      .from(users)
+      .where(eq(users.accountId, accountId))
+      .limit(2);
+    const [member, other] = await (write ? members.for("update") : members);
+    if (!member || other || member.verified !== null) return false;
+    if (
+      (
+        await tx
+          .select({ id: mailboxes.id })
+          .from(mailboxes)
+          .where(eq(mailboxes.accountId, accountId))
+          .limit(1)
+      ).length
+    )
+      return false;
+    if (
+      (
+        await tx
+          .select({ id: invites.id })
+          .from(invites)
+          .where(or(eq(invites.consumedByUserId, member.id), eq(invites.email, member.email)))
+          .limit(1)
+      ).length
+    )
+      return false;
+    // Bootstrap invites have no invite row. They start enrollment during registration.
+    if (
+      (
+        await tx
+          .select({ id: authEvents.id })
+          .from(authEvents)
+          .where(
+            and(
+              eq(authEvents.accountId, accountId),
+              inArray(authEvents.event, ["enrollment_started", "email_verified"]),
+            ),
+          )
+          .limit(1)
+      ).length
+    )
+      return false;
+    if (write) {
+      await tx.update(accounts).set({ erasedAt: now }).where(eq(accounts.id, accountId));
+      await sweepAccount(ctx, tx, { throttleKeys, drainsRefunds: true });
+    }
+    return true;
+  });
+}
+
 async function sweepAccount(
   ctx: ErasureContext, tx: LedgerTx, opts: ErasureOptions, checkpoint?: Progress,
 ): Promise<DeleteAccountResult> {
     const accountId = ctx.accountId;
+    // The account row is already exclusive. Take the same lock for every resumed slice.
+    // scoped-by: this advisory lock is keyed by the account id.
+    await tx.execute(sql`select pg_advisory_xact_lock(${ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS}, hashtext(${accountId}))`);
     const deleted = checkpoint?.deleted ?? {};
     const redacted = checkpoint?.redacted ?? {};
     const finished = new Set(checkpoint?.finished ?? []);
@@ -491,13 +580,6 @@ async function sweepAccount(
     const ownUserIds = tx.select({ id: users.id }).from(users).where(eq(users.accountId, accountId));
     const ownMailboxIds = tx.select({ id: mailboxes.id })
       .from(mailboxes).where(eq(mailboxes.accountId, accountId));
-
-    // A direct erasure and thread backfill take the same structural lock before touching mail.
-    // The accepted, sliced erasure has already fenced the account and disabled its mailboxes.
-    if (!checkpoint) {
-      // scoped-by: this advisory lock is keyed by the account id.
-      await tx.execute(sql`select pg_advisory_xact_lock(${ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS}, hashtext(${accountId}))`);
-    }
 
     // The deletion page can only shrink as other steps spend its budget. Lock that page
     // before taking any of its child rows, in the same order used by mailbox writers.
@@ -561,6 +643,8 @@ async function sweepAccount(
     // Child before parent: the marks reference the record by foreign key.
     await drop("unsubscribe_examined", tx.delete(unsubscribeExamined).where(page(unsubscribeExamined, eq(unsubscribeExamined.accountId, accountId))));
     await drop("unsubscribe_records", tx.delete(unsubscribeRecords).where(page(unsubscribeRecords, eq(unsubscribeRecords.accountId, accountId))));
+    await drop("message_thread_citations", tx.delete(messageThreadCitations)
+      .where(page(messageThreadCitations, eq(messageThreadCitations.accountId, accountId))));
     await drop("message_tags", tx.delete(messageTags).where(page(messageTags, eq(messageTags.accountId, accountId))));
     await drop("tags", tx.delete(tags).where(page(tags, eq(tags.accountId, accountId))));
     await drop("attachments", tx.delete(attachments).where(page(attachments, eq(attachments.accountId, accountId))));

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * The frame honours the existing shortcuts into the mail rail and gives a narrow Settings section a way back.
  */
@@ -28,7 +29,7 @@ describe("today's keys and the frame's rail", () => {
       window.location.hash = "#/ohbox";
       const shell = await mountShell([mailbox({ lastSyncAt: ISO, id: "mb_1" })]);
       await tick(1_000);
-      const row = getByRole(shell, "option", { name: /subject of m1/i });
+      const row = getByRole(shell, "button", { name: /subject of m1/i });
       const rail = getByRole(shell, "navigation", { name: "Places" });
       await act(async () => { row.focus(); });
       expect(rail.contains(document.activeElement)).toBe(false);

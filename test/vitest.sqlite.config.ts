@@ -308,6 +308,8 @@ export default defineConfig({
       // window's `IN ()` over a page's epochs. The standalone phone serves the screener routes
       // through its own local door, so the press and the pass that drains it both run here.
       "packages/api/test/junk-rescue-dialect.test.ts",
+      "packages/api/test/ui-preferences.test.ts",
+      "packages/api/test/display-preferences.test.ts",
       // The mailbox self-check's store read: a grouped count and a 64-bit epoch, which the local
       // door on the phone serves from this store.
       "packages/api/test/mailbox-self-check-dialect.test.ts",
@@ -344,6 +346,7 @@ export default defineConfig({
       "packages/organizer/test/list-address-backfill.test.ts",
       // Older html-only letters get their words (mail 0172), on this store too: the phone runs the pass.
       "apps/worker/test/html-words-backfill.test.ts",
+      "apps/worker/test/snippet-read.test.ts",
       // A crafted sender is read in bounded time at this store's ingest too.
       "packages/organizer/test/crafted-identity-inputs.test.ts",
       // The account's own mail claiming a company keeps its place through this store's visit too.

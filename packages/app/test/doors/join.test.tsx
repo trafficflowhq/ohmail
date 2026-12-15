@@ -304,6 +304,12 @@ describe("the invite code and the account", () => {
     ({ locale, words, terms, privacy }) => {
       draw({ at: "account" }, {}, words, locale);
       const submit = button(words.join.continue);
+      const notice = screen.getByText(
+        locale === "en"
+          ? "We may send you occasional product news. You can unsubscribe at any time."
+          : "Wir können dir gelegentlich Neuigkeiten zum Produkt senden. Du kannst dich jederzeit abmelden.",
+      );
+      expect(submit.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       for (const [name, path] of [
         [terms, "/terms"],
         [privacy, "/privacy"],
@@ -322,6 +328,7 @@ describe("the invite code and the account", () => {
     draw({ at: "account" }, { note: "selfhost" });
     expect(screen.queryByRole("link", { name: "Terms of Service" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Privacy Policy" })).toBeNull();
+    expect(screen.queryByText(/occasional product news/)).toBeNull();
   });
 
   it("account: Continue counts the same password characters as the hint", () => {

@@ -726,8 +726,8 @@ describe("what a bought suggestion does to the surface", () => {
     expect(reading.queryByText(messages.screener.place.nowhere, { exact: true })).toBeNull();
     // The LIST: the chip on the row carries the destination it would file to. `s00` was
     // answered `yes` and `s01` `no`, so both labels are on screen at once.
-    const rows = within(host!).getByRole("listbox", { name: messages.screener.title });
-    const chips = within(rows).getAllByRole("option").map((r) => r.textContent ?? "");
+    const rows = within(host!).getByRole("list", { name: messages.screener.title });
+    const chips = within(rows).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((r) => r.textContent ?? "");
     expect(chips.some((c) => c.includes("Ohbox"))).toBe(true);
     expect(chips.some((c) => c.includes("Screen out"))).toBe(true);
   });
@@ -1029,7 +1029,7 @@ describe("APPLY-ALL FINISHES THE QUEUE — spam included", () => {
       // The three the server took are gone from the queue; the one it refused is still there, and
       // still carries its suggestion, so the next press can try it again.
       expect(screenerRowIds(host!), "a refused row took the others with it").toEqual(["m03"]);
-      expect(within(host!).getByRole("option", { name: /junk@ex\.example/ })).toBeTruthy();
+      expect(within(host!).getByRole("button", { name: /junk@ex\.example/ }).parentElement!).toBeTruthy();
       expect(mounted.suggestedCount()).toBe(1);
     } finally {
       vi.useRealTimers();

@@ -137,9 +137,23 @@ describe("formatRecipientLine — the prefill round-trips through the parser", (
   });
 
   it("drops a name the blind comma-split would shred — the address is the envelope", () => {
-    // "Doe, John" would come back as two broken entries; the bare address survives instead.
-    const line = formatRecipientLine([addr("doe@example.test", "Doe, John")]);
-    expect(line).toBe("doe@example.test");
+    // Regression for the historical loss above, including the reply-all Cc line.
+    const from = addr("tavi@lume.example", "Lume, Tavi");
+    const copy = addr("neri@lume.example", "Miro, Neri");
+    const reader = addr("sela@lume.example");
+    const parent = { from, to: [reader], cc: [copy] };
+    const line = formatRecipientLine([from]);
+    expect(line).toBe(`"Lume, Tavi" <${from.address}>`);
+    for (const all of [false, true]) {
+      const seeded = replyEnvelopePlan(parent, [reader.address], all, null);
+      const edited = replyEnvelopePlan(parent, [reader.address], all, {
+        to: formatRecipientLine(seeded.to ?? [from]),
+        cc: formatRecipientLine(seeded.cc ?? []),
+        bcc: "",
+      });
+      expect(edited.to).toEqual([from]);
+      expect(edited.cc).toEqual(all ? [copy] : null);
+    }
     expect(parseRecipients(line).invalid).toEqual([]);
   });
 });
@@ -210,7 +224,7 @@ async function mountShell(): Promise<void> {
 }
 
 const firstRow = (): HTMLElement | null =>
-  host!.querySelector<HTMLElement>('section[aria-label="Messages"] [role=option][data-id]');
+  host!.querySelector<HTMLElement>('section[aria-label="Messages"] .oh-row[data-id]');
 
 /** A key where the keys are: the focused row or field. */
 const key = async (k: string, init: KeyboardEventInit = {}): Promise<void> => {
@@ -536,7 +550,7 @@ describe("the reply head opens into editable recipients", () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     expect(rowInput("To"), "the rows did not open").not.toBeNull();
     expect(document.activeElement).toBe(rowInput("To"));
-    expect(document.activeElement?.closest("[role=option][data-id]")).toBeNull();
+    expect(document.activeElement?.closest(".oh-row[data-id]")).toBeNull();
   });
 
   it("an edited envelope reaches the adapter: recipients added, Bcc typed, all on the mutation", async () => {

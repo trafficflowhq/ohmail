@@ -46,7 +46,7 @@ export const subjects: Subject[] = KEYS.map((key) => ({
     // The archived reference uses the previous name for the Mono face.
     await p.goto(`${ORIGIN}/?${key.replace("face=ohmarchy&", "face=mono&")}`);
     /* The reference's Done stands on Petra's row under the pointer. */
-    if (key.includes("show=rowdone")) await p.hover('[role="option"][data-id="petra-talk"]');
+    if (key.includes("show=rowdone")) await p.hover('.oh-row[data-listing][data-id="petra-talk"]');
     /* A touch state is a finger held down on the phone's list. */
     await holdTouchState(p, key);
   },

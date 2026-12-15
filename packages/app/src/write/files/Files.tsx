@@ -45,6 +45,16 @@ interface UseFilesOptions {
   focusEditor?: () => void;
 }
 
+// Different files can share a name. Keep each tile with its attachment as the list shrinks.
+function attachmentIdentity() {
+  const ids = new WeakMap<ComposeAttachment, number>();
+  let next = 0;
+  return (file: ComposeAttachment) => {
+    if (!ids.has(file)) ids.set(file, next++);
+    return ids.get(file)!;
+  };
+}
+
 export function useFiles({
   list,
   onList,
@@ -66,6 +76,7 @@ export function useFiles({
   const said = fileNotes(model, (bytes) => beside.size(bytes), t);
   const hasPending = Boolean(messageSelection?.pending.length);
   const pickingLocked = locked || hasPending;
+  const [identity] = useState(attachmentIdentity);
   const removalFocus = useRemovalFocus(list, focusEditor);
   const pick = (files: readonly File[]): void => {
     if (!pickingLocked && active === null) void model.add(files);
@@ -89,7 +100,7 @@ export function useFiles({
             {messageSelection ? <PendingOriginals selection={messageSelection} locked={locked} /> : null}
             {list.map((file, at) => (
               <DraftTile
-                key={`${at}:${file.filename}`}
+                key={identity(file)}
                 file={file}
                 size={beside.size(base64Bytes(file.contentBase64))}
                 buttonRef={(button) => removalFocus.track(at, button)}
@@ -98,9 +109,11 @@ export function useFiles({
                     ? undefined
                     : {
                         label: t("files.remove", { filename: file.filename }),
-                        onPress: () => {
-                          removalFocus.remember(at);
+                        onPress: (from) => {
+                          const direct = from === "tile" && focusEditor;
+                          if (!direct) removalFocus.remember(at);
                           model.remove(at);
+                          if (direct) direct();
                         },
                       }
                 }
@@ -246,7 +259,7 @@ function DraftTile({
 }: {
   file: ComposeAttachment;
   size: string;
-  off?: { label: string; onPress: () => void };
+  off?: { label: string; onPress: (from: "tile" | "menu") => void };
   open: (anchor: HTMLElement) => void;
   buttonRef: Ref<HTMLButtonElement>;
 }) {
@@ -278,7 +291,7 @@ function DraftTile({
               event.preventDefault();
           },
         }}
-        off={off}
+        off={off && { label: off.label, onPress: () => off.onPress("tile") }}
         onMenu={(at, anchor) => setMenu({ at, anchor })}
       />
       {menu ? (
@@ -296,7 +309,7 @@ function DraftTile({
                 open(menu.anchor);
               },
             },
-            ...(off ? [{ ...off, icon: "x" as const }] : []),
+            ...(off ? [{ label: off.label, onPress: () => off.onPress("menu"), icon: "x" as const }] : []),
           ]}
         />
       ) : null}

@@ -81,7 +81,7 @@ async function render(rows: Record<string, unknown>[]): Promise<void> {
 }
 
 const stampOf = (id: string): HTMLElement =>
-  host!.querySelector<HTMLElement>(`[role=option][data-id="${id}"] time`)!;
+  host!.querySelector<HTMLElement>(`.oh-row[data-id="${id}"] time`)!;
 
 /* The seat reads the wall's clock (today's harness was handed `now`): the wall stands at the fixture's NOW. */
 beforeEach(() => {
@@ -142,10 +142,10 @@ describe("pressing one date flips every date in the list", () => {
     // THE GUARD. Let the press fall through to the row's own handler (drop the `data-stamp` hit
     // test) and reading the exact date silently opens whatever row it was read on.
     expect(selected(), "pressing the date opened the message").toEqual([]);
-    expect(host!.querySelector("[role=option][data-open]"), "pressing the date selected a row").toBeNull();
+    expect(host!.querySelector(".oh-row[data-listing][data-open]"), "pressing the date selected a row").toBeNull();
 
     // The rest of the row is untouched: a press anywhere else still opens it.
-    await act(async () => { host!.querySelector<HTMLElement>(`[role=option][data-id="b"] .oh-row-subject`)!.click(); });
+    await act(async () => { host!.querySelector<HTMLElement>(`.oh-row[data-id="b"] .oh-row-subject`)!.click(); });
     expect(selected()).toEqual(["b"]);
   });
 });
@@ -178,6 +178,6 @@ describe("rowStamp — the two forms, and when there is only one", () => {
 
   it("an undated row renders no stamp element at all, flip wired or not", async () => {
     await render([msg("c", null)]);
-    expect(host!.querySelector(`[role=option][data-id="c"] time`), "an undated row rendered an empty stamp").toBeNull();
+    expect(host!.querySelector(`.oh-row[data-id="c"] time`), "an undated row rendered an empty stamp").toBeNull();
   });
 });

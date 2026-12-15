@@ -45,7 +45,7 @@ for (const [name, route, make] of views) {
       const list = within(screen.getByRole("region", { name }));
       const stream = within(screen.getByRole("region", { name: `${name} stream` }));
       expect(list.getByRole("heading", { name })).toBeTruthy();
-      expect(list.getAllByRole("option").length).toBeGreaterThan(0);
+      expect(list.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).length).toBeGreaterThan(0);
       expect(stream.queryAllByRole("article")).toEqual([]);
       expect(stream.queryByRole("heading", { name })).toBeNull();
       expect(stream.getAllByRole("toolbar", { name: "Actions" })).toHaveLength(1);

@@ -176,7 +176,7 @@ async function blocked(
       fireEvent.keyDown(document, { key: "o" });
     });
     await tick(COMMIT_MS + 50);
-    expect(screenerRow(shell, heldId)?.getAttribute("aria-selected")).toBe("true");
+    expect(screenerRow(shell, heldId)?.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("true");
     expect(writes).toEqual([]);
     journalUntouched();
   });
@@ -229,7 +229,9 @@ describe("screenerMode — what the Screener may do on this install", () => {
     await blocked(facts, copy.readerBarNoneTitle, { nobody: true });
   });
 
-  it("a reader whose holder ACCEPTS DECISIONS is pending, not blocked", async () => {
+  it("a reader whose holder ACCEPTS DECISIONS is pending, not blocked", async ({ onTestFinished }) => {
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    vi.stubGlobal("innerWidth", 1440);
     const facts = [reader({ organizerAcceptsRequests: true })];
     expect(screenerMode(facts)).toEqual({ mode: "pending", name: holder, reason: null, oauthOnly: false });
     await withRoster(facts, async (shell, writes) => {
@@ -254,13 +256,13 @@ describe("screenerMode — what the Screener may do on this install", () => {
           body: { decision: "yes", dest: "INBOX", scope: "sender", applyRetro: false },
         },
       ]);
-      const list = within(shell).getByRole("listbox", { name: copy.title });
+      const list = within(shell).getByRole("list", { name: copy.title });
       const pendingHeading = copy.pendingHeading.replace("{name}", holder);
       expect(within(list).getByRole("heading", { name: `${pendingHeading} 1 sender` })).toBeTruthy();
-      const queued = within(list).getByRole("group", { name: pendingHeading });
-      expect(within(queued).getByRole("option").getAttribute("data-id")).toBe(heldId);
-      expect(within(list).getAllByRole("option").filter((row) => row.getAttribute("data-id") === heldId))
-        .toEqual([within(queued).getByRole("option")]);
+      const queued = within(list).getByRole("button", { name: (_, node) => node.getAttribute("aria-description")?.split(" · ").includes(pendingHeading) === true });
+      expect(queued.parentElement!.getAttribute("data-id")).toBe(heldId);
+      expect(within(list).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).filter((row) => row.getAttribute("data-id") === heldId))
+        .toEqual([queued.parentElement!]);
       journalUntouched();
     });
   });
@@ -359,7 +361,7 @@ describe("the Screener state refuses every write on a mailbox this install does 
       journalUntouched();
       expect(model().isExiting(heldId)).toBe(false);
       expect(model().waitingCount).toBe(1);
-      expect(screenerRow(shell, heldId)?.getAttribute("aria-selected")).toBe("true");
+      expect(screenerRow(shell, heldId)?.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("true");
       await tick(COMMIT_MS + 50);
       expect(writes).toEqual([]);
       journalUntouched();

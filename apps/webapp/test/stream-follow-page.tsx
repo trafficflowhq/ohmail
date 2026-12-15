@@ -10,10 +10,11 @@ import { fakeHost } from "../../../packages/app/test/support/fake-host.js";
 import { fakeAddress, fakeAppearance, fakeWindow } from "../../../packages/app/test/support/fake-window.js";
 
 /* A News pile long enough to read through: every letter folded, each with its own subject. */
+const receipts = new URLSearchParams(location.search).has("receipts");
 const words = "The kiln ran through the night and the second batch came out cleaner than the first. ".repeat(14);
 const letters = Array.from({ length: 24 }, (_, i) =>
   letter(`news-${i}`, {
-    folder: "ohmail/News",
+    folder: receipts ? "ohmail/Receipts" : "ohmail/News",
     subject: `Issue ${i}`,
     snippet: words,
     unread: false,
@@ -25,7 +26,7 @@ const { host } = fakeHost({
   engine,
   service: "self",
   scope: "acct-1",
-  address: fakeAddress("#/reads"),
+  address: fakeAddress(receipts ? "#/receipts" : "#/reads"),
   window: fakeWindow("desktop"),
   appearance: fakeAppearance({ face: "paper", scheme: "dark" }),
   above: MailGround,

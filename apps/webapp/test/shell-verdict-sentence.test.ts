@@ -33,7 +33,7 @@ const lettersAtTheGate = () => {
   ];
 };
 async function fileTheSender(): Promise<void> {
-  const row = await screen.findByRole("option", { name: /Fixture sender/ });
+  const row = (await screen.findByRole("button", { name: (name, node) => node.matches(".oh-row-open") && /Fixture sender/.test(name) })).parentElement!;
   fireEvent.contextMenu(row);
   const menu = screen.getByRole("menu");
   fireEvent.click(within(menu).getByText("Ohbox"));
@@ -113,8 +113,8 @@ describe("the shell's verdict sentence names the one staying place", () => {
         confirmSyncOwner(engine, owner);
       },
     });
-    await screen.findByRole("option", { name: /Fixture sender/ });
-    await screen.findByRole("option", { name: /Second sender/ });
+    (await screen.findByRole("button", { name: (name, node) => node.matches(".oh-row-open") && /Fixture sender/.test(name) })).parentElement!;
+    (await screen.findByRole("button", { name: (name, node) => node.matches(".oh-row-open") && /Second sender/.test(name) })).parentElement!;
     fireEvent.click(screen.getByRole("button", { name: "List" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark all spam" }));
     vi.useFakeTimers();
@@ -155,7 +155,7 @@ describe("the shell's verdict sentence names the one staying place", () => {
         };
       },
     });
-    fireEvent.click(await screen.findByRole("option", { name: /Fixture sender/ }));
+    fireEvent.click((await screen.findByRole("button", { name: (name, node) => node.matches(".oh-row-open") && /Fixture sender/.test(name) })).parentElement!);
     fireEvent.keyDown(document.body, { key: "s" });
     const card = await screen.findByRole("dialog", { name: "Change this sender's screening" });
     fireEvent.click(within(card).getByRole("radio", { name: /Everyone at/ }));

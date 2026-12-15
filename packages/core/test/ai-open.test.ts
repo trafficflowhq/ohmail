@@ -82,12 +82,12 @@ describe("the screening question — the Ohbox bar raised in a report", () => {
   });
 
   it("treats unavailable auth and a display-name/domain mismatch as neutral", () => {
-    expect(SCREENING_PREFIX).toMatch(/unavailable or unknown authentication result is neutral/i);
-    expect(SCREENING_PREFIX).toMatch(/display name that differs from the sending domain is normal/i);
+    expect(SCREENING_PREFIX).toMatch(/Missing or unknown authentication is neutral/i);
+    expect(SCREENING_PREFIX).toMatch(/Display names may differ from the sending domain\. People, resellers and relays can mention brands/i);
     expect(SCREENING_PREFIX).toMatch(/checked brand claim[\s\S]*billing or account urgency[\s\S]*ohmail\/Quarantine/i);
     expect(SCREENING_PREFIX).toMatch(/authentication of an unrelated domain does not verify the claimed brand/i);
     expect(SCREENING_PREFIX).toMatch(/unsubscribe or bulk headers do not verify identity/i);
-    expect(SCREENING_PREFIX).toMatch(/known brand or this person's own[\s\S]*contact or domain[\s\S]*failed authentication\s+is strong evidence of spoofing/i);
+    expect(SCREENING_PREFIX).toMatch(/Failed authentication is strong spoofing evidence when a brand, known contact or this person's domain is impersonated/i);
   });
 
   it("names Reads as where automated notifications go, including the urgent-sounding ones", () => {

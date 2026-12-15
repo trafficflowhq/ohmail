@@ -13,6 +13,8 @@ import { consentPartition, presentationReader, threadOf, winningStates, type Ent
  * absence of a folder filter.
  */
 
+const now = new Date(Date.UTC(2026, 7, 1, 9));
+
 const msg = (
   id: string,
   over: Partial<EngineMessage> = {},
@@ -26,7 +28,7 @@ const msg = (
   from: { name: null, address: `${id}@x.invalid` },
   to: [],
   cc: [],
-  date: "2026-08-01T09:00:00.000Z",
+  date: now.toISOString(),
   folder: "INBOX" as Folder,
   snippet: id,
   unread: false,
@@ -36,7 +38,7 @@ const msg = (
   triage: null,
   labels: [],
   remoteContent: "none",
-  updatedAt: "2026-08-01T09:00:00.000Z",
+  updatedAt: now.toISOString(),
   ...over,
 });
 
@@ -282,7 +284,7 @@ describe("threadOf", () => {
 });
 
 describe("conversation reads across a list", () => {
-  it("counts message walks for visible threads in each mirror version", () => {
+  it("walks messages once for visible threads in each mirror version", () => {
     const opens = Array.from({ length: 12 }, (_, i) => msg(`open-${i}`, { threadId: `thread-${i}` }));
     const messages = opens.flatMap((open) => [open, msg(`reply-${open.id}`, { threadId: open.threadId })]);
     const direct = readerOf(messages);
@@ -303,9 +305,16 @@ describe("conversation reads across a list", () => {
       for (const open of order) {
         expect(threadOf(reader, open.id)).toEqual(threadOf(direct, open.id));
       }
-      // Target one candidate walk per version once Read and Undo both hold up with a letter open.
-      expect(walks).toBe(opens.length);
+      expect(walks).toBe(1);
     }
+  });
+
+  it("scans again when the reader cannot supply a reliable version", () => {
+    const rows = [msg("open", { threadId: "thread" })];
+    const reader = { ...readerOf(rows), version: () => Number.NaN };
+    expect(threadOf(reader, "open")).toEqual([]);
+    rows.push(msg("reply", { threadId: "thread" }));
+    expect(threadOf(reader, "open").map((row) => row.id)).toEqual(["open", "reply"]);
   });
 
   it("keeps the opened twin, folder and account specific to each reader", () => {
@@ -322,7 +331,7 @@ describe("conversation reads across a list", () => {
     ];
     const raw = readerOf(messages);
     const projected = presentationReader(raw, {
-      ...consentPartition(raw),
+      ...consentPartition(raw, { now }),
       placeOf: new Map([["held", "INBOX" as Folder]]),
     });
     const other = readerOf(messages.map((m) => ({ ...m, accountId: "other" })));

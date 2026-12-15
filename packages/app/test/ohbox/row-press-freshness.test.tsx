@@ -23,7 +23,11 @@ for (const phone of [false, true]) {
       },
       phone ? { plan: PHONE } : {},
     );
-    const target = screen.getAllByRole("option").find((row) => row.dataset.id === "two")!;
+    const target = screen
+      .getAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open"))
+      .map((button) => button.parentElement!)
+      .find((row) => row.dataset.id === "two")!;
     world.again({ onSelect: currentSelect, onEnterReader: currentEnter });
     fireEvent.click(target);
     expect([earlierSelect.mock.calls.length, currentSelect.mock.calls.length]).toEqual([0, 1]);

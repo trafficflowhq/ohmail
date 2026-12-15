@@ -160,6 +160,12 @@ export async function freshDataDir(
   return dir;
 }
 
+/** One disposable store for a lifecycle test that reopens the directory across launches. */
+export async function temporaryStore(tag: string) {
+  const dataDir = await freshDataDir(tag);
+  return { dataDir, dispose: () => rmSync(dataDir, { recursive: true, force: true }) };
+}
+
 /**
  * {@link freshDataDir} for a Cloud launch at `cloudUrl`, with the `mirror-owner` record a first
  * launch at that server writes. Without it a launch at any server but the managed one reads the

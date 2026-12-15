@@ -86,6 +86,10 @@
   align-items: center;
   gap: var(--s1);
 }
+/* Leave room for the touch targets above and below the line break. */
+:root[data-touch="1"] .sc-sentence-tools:has(> [aria-expanded]) {
+  padding-block-start: var(--s2);
+}
 .sc-suggest-menu {
   display: contents;
   --oh-menu-sheet-offset: var(--oh-dock-room, 0px);

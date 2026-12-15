@@ -91,8 +91,8 @@ const draftNote = (el: HTMLElement): string | null => {
 
 /** Open the letter m1 at the Ohbox and its reply, where a person writes one. */
 async function openReply(shell: Awaited<ReturnType<typeof mountShell>>) {
-  await waitFor(() => shell.el.querySelector("section[aria-label=\"Messages\"] [role=option][data-id='m1']") !== null, "the message row");
-  await press(shell.el.querySelector("section[aria-label=\"Messages\"] [role=option][data-id='m1']"), "the message row");
+  await waitFor(() => shell.el.querySelector("section[aria-label=\"Messages\"] .oh-row[data-id='m1']") !== null, "the message row");
+  await press(shell.el.querySelector("section[aria-label=\"Messages\"] .oh-row[data-id='m1']"), "the message row");
   await waitFor(() => shell.el.querySelector(`${OPEN} h2`) !== null, "the open letter");
   await act(async () => {
     (document.activeElement ?? document).dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true, cancelable: true }));

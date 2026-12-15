@@ -1,4 +1,4 @@
-import { perRequest } from "./helpers.js";
+import { browserRefreshJar, perRequest } from "./helpers.js";
 import { describe, it, expect, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -92,11 +92,11 @@ async function family(): Promise<Family> {
 }
 
 const renewal = (refresh: string, deps: ApiDeps): Promise<Response> => app.handle(new Request("http://localhost/auth/refresh", {
-  method: "POST", headers: { cookie: `tf_refresh=${refresh}`, "content-type": "application/json" },
+  method: "POST", headers: { cookie: browserRefreshJar(refresh), "content-type": "application/json" },
   body: JSON.stringify({ attemptId: `race-${randomUUID()}` }),
 }), deps);
 const signOut = (refresh: string, deps: ApiDeps): Promise<Response> => app.handle(new Request("http://localhost/auth/refresh/logout", {
-  method: "POST", headers: { cookie: `tf_refresh=${refresh}` },
+  method: "POST", headers: { cookie: browserRefreshJar(refresh) },
 }), deps);
 
 /** A browser's jar after it stored `answers` in that order: name → value, cleared names gone. */
@@ -118,12 +118,13 @@ function jarAfter(answers: Response[]): Map<string, string> {
 /** Does anything in this jar still sign a browser in? The access token, then the refresh token. */
 async function usable(jar: Map<string, string>): Promise<string[]> {
   const live: string[] = [];
-  const access = jar.get("tf_session");
-  if (access) {
+  for (const name of ["__Host-tf_session", "tf_session"]) {
+    const access = jar.get(name);
+    if (!access) continue;
     const res = await app.handle(new Request("http://localhost/auth/session", {
       headers: { authorization: `Bearer ${access}` },
     }), routeDeps(db()));
-    if (res.status === 200) live.push("tf_session");
+    if (res.status === 200) live.push(name);
   }
   const refresh = jar.get("tf_refresh");
   if (refresh) {

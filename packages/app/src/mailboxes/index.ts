@@ -4,7 +4,13 @@
  * host alone hands it (`MailboxesParts`) and the ground's own mail state; no shell registers it.
  */
 export { MailboxesPane, type MailboxesPaneProps } from "./pane/MailboxesPane.js";
-export { mailboxesPane, type MailboxesParts, type MailboxesSlots, type PaneMailState } from "./pane/pane.js";
+export {
+  mailboxesPane,
+  type MailboxOperations,
+  type MailboxesParts,
+  type MailboxesSlots,
+  type PaneMailState,
+} from "./pane/pane.js";
 export { mailboxesNotices } from "./pane/notices.js";
 export { PANE_NAMESPACES } from "./pane/say.js";
 export { mailboxesStates, type MailboxesPaneState } from "./pane/states.js";

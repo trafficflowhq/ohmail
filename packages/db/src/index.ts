@@ -1,3 +1,6 @@
+export { recordAiUse, monthlyAiUses } from "./monthly-ai.js";
+export { threadAnchorResolver } from "./thread-anchors.js";
+export { type ThreadMove, assertThreadStructure, lockThreadStructure, mergeLockedThreads } from "./thread-merge.js";
 export const DB_VERSION = "0.0.0";
 
 /**
@@ -501,7 +504,7 @@ export {
   SCREENER_SUGGESTION_PROVENANCE, SCREENER_SUGGESTION_STATUS, SCREENER_SUGGESTION_FAILED,
   SCREENER_LEARNED_SUGGESTION_STATUS,
   SCREENER_REVIEW_STATUS, hasScreenerReview,
-  hasScreenerReason, readScreenerAdvice, type ScreenerAdviceSnapshot,
+  ADVISORY_HOLD_REASONS, hasAdvisoryHoldReason, hasScreenerReason, readScreenerAdvice, type ScreenerAdviceSnapshot,
   type ScreenerSuggestionRow, type StoredSenderSuggestion,
 } from "./screener-suggestion.js";
 

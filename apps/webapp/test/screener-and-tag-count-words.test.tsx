@@ -50,13 +50,13 @@ it("the first open uses the Waiting queue already prepared over the Ohbox", asyn
   const { el } = await mountMailFrame("#/ohbox", [held]);
   const view = within(el);
   await waitFor(() => view.queryByRole("button", { name: /^Screener.*1/ }) !== null, "the Waiting count before opening");
-  expect(view.queryByRole("listbox", { name: "Screener" })).toBeNull();
+  expect(view.queryByRole("list", { name: "Screener" })).toBeNull();
   expect(prepare).toHaveBeenCalledTimes(1);
 
   const firstRows: string[] = [];
   const commits = new MutationObserver(() => {
-    const queue = view.queryByRole("listbox", { name: "Screener" });
-    if (queue && firstRows.length === 0) firstRows.push(...within(queue).getAllByRole("option").map((row) => row.textContent ?? ""));
+    const queue = view.queryByRole("list", { name: "Screener" });
+    if (queue && firstRows.length === 0) firstRows.push(...within(queue).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((row) => row.textContent ?? ""));
   });
   commits.observe(el, { childList: true, subtree: true });
   try {
@@ -64,8 +64,8 @@ it("the first open uses the Waiting queue already prepared over the Ohbox", asyn
       fireEvent.click(view.getByRole("button", { name: /^Screener.*1/ }));
     });
     expect(firstRows).toEqual([expect.stringContaining("Ben Kiln")]);
-    const queue = view.getByRole("listbox", { name: "Screener" });
-    expect(within(queue).getAllByRole("option")).toHaveLength(1);
+    const queue = view.getByRole("list", { name: "Screener" });
+    expect(within(queue).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(1);
     expect(prepare).toHaveBeenCalledTimes(1);
   } finally {
     commits.disconnect();

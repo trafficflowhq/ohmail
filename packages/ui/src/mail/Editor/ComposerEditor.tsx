@@ -5,6 +5,7 @@ import "./composer.css";
 
 interface ComposerEditorProps {
   marks?: ComposerMarksProps;
+  onBlankPress?: () => void;
   tabs?: ReactNode;
   children: ReactNode;
   afterText?: ReactNode;
@@ -35,6 +36,7 @@ function useShortLetter(withFiles: boolean) {
 /** The formatting strip and actions frame the scrolling text, in a letter or in signature settings. */
 export function ComposerEditor({
   marks,
+  onBlankPress,
   tabs,
   children,
   afterText,
@@ -63,7 +65,14 @@ export function ComposerEditor({
       <AfterComposerTextSlot>
         {marks && <ComposerMarks {...marks} />}
         {tabs}
-        <div className="oh-composer-scroll">
+        <div
+          className="oh-composer-scroll"
+          onMouseDown={(event) => {
+            if (!onBlankPress || event.button !== 0 || event.target !== event.currentTarget) return;
+            event.preventDefault();
+            onBlankPress();
+          }}
+        >
           <div className="oh-composer-text" data-preview={preview === undefined ? undefined : ""}>
             {preview !== undefined && <div className="oh-composer-preview">{preview}</div>}
             {placeholder && (

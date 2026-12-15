@@ -1,4 +1,4 @@
 export {
-  acceptAccountErasure, accountErasureNeedsBackground, deleteAccount, erasureOutcome,
+  expireUnconfirmedSignup, acceptAccountErasure, accountErasureNeedsBackground, deleteAccount, erasureOutcome,
   releaseAcceptedErasure, resumeAccountErasure, ErasureUnwarnedError, type DeleteAccountResult,
 } from "@trafficflow/db/account-erasure";

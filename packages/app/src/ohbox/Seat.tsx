@@ -149,7 +149,7 @@ function useOwn(
     avatarSelector: ".oh-row-face",
     anchors,
     readColRef,
-    at: { reading: SEATED.reading, openRow: `${SEATED.list} .oh-row[data-open]` },
+    at: { reading: SEATED.reading, openRow: `${SEATED.list} .oh-row[data-open] .oh-row-open` },
     doorbell: {
       initials: waiting.map((w) => w.initial),
       hues: waiting.map((w) => avatarHue(w.from.address)),

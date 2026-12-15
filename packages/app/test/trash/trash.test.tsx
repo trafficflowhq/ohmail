@@ -140,7 +140,7 @@ describe("Trash lists what ohmail deleted, each row saying when and where Restor
   it("draws the deleted letters with their deletion time and their place", async () => {
     mount({ rows: [row("t1", "INBOX"), row("t2", "Clients")] });
     await flush();
-    const list = screen.getByRole("listbox", { name: "Trash" });
+    const list = screen.getByRole("list", { name: "Trash" });
     expect(list.textContent).toContain(`Deleted ${stamp(at(3))}`);
     expect(list.textContent).toContain("← Ohbox");
     expect(list.textContent).toContain("← Clients");
@@ -149,7 +149,7 @@ describe("Trash lists what ohmail deleted, each row saying when and where Restor
   it("Restore goes through the seam for that row alone: where it goes is the row's record, not the client's", async () => {
     const m = mount({ rows: [row("t1", "INBOX"), row("t2", "Clients")], open: "t2" });
     await flush();
-    const open = screen.getByRole("listbox", { name: "Trash" }).querySelector('[data-id="t2"]');
+    const open = screen.getByRole("list", { name: "Trash" }).querySelector('[data-id="t2"]');
     expect(open?.textContent).toContain("Clients");
     const panel = screen.getByRole("toolbar");
     fireEvent.click(within(panel).getByRole("button", { name: /Restore/ }));
@@ -279,9 +279,7 @@ describe("the mail server's own Trash", () => {
     );
     const m = mount({ rows: [], wire, open: "mb:7:41" });
     await flush();
-    expect(screen.getByRole("listbox", { name: "On your mail server" }).textContent).toContain(
-      "Gone elsewhere",
-    );
+    expect(screen.getByRole("list", { name: "On your mail server" }).textContent).toContain("Gone elsewhere");
     expect(asked).toEqual(["list", "body:41"]);
     expect(document.body.textContent).toContain("the text from the server");
     const panel = screen.getByRole("toolbar");

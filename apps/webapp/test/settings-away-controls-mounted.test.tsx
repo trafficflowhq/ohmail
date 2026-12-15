@@ -92,7 +92,7 @@ async function mount({
     nav: () => within(ui.getByRole("navigation", { name: words.settings.navAria })),
     toggle: () => pane().getByRole("switch", { name: words.away.title }),
     field: () => pane().getByRole<HTMLTextAreaElement>("textbox", { name: words.away.bodyLabel }),
-    date: () => pane().getByRole("button", { name: words.away.untilPick }),
+    date: (value: string) => pane().getByRole("button", { name: `${value} · ${words.away.untilPick}` }),
     clear: () => pane().queryByRole("button", { name: words.away.untilClear }),
     save: () => press(pane().getAllByRole("button", { name: words.away.save }).at(-1)!),
     goOhbox: () => press(within(ui.getByRole("navigation", { name: "Places" })).getByRole("button", { name: /^Ohbox/ })),
@@ -158,14 +158,14 @@ it.each([true, false])("only lists the Away pane when the host supplies it (%s)"
 
 it("rests on No end date without a clear action or an end-date sentence", async () => {
   const s = await mount({ row: { enabled: true } });
-  expect(s.date().textContent).toBe(A.untilNone);
+  expect(s.date(A.untilNone).textContent).toBe(A.untilNone);
   expect(s.clear()).toBeNull();
   expect(s.text()).not.toContain("On until");
 });
 
 it("names a stored end date and says when the responder stops", async () => {
   const s = await mount({ row: { enabled: true, endsAt: FUTURE } });
-  expect(s.date().textContent).toBe("Sep 14, 2036");
+  expect(s.date("Sep 14, 2036").textContent).toBe("Sep 14, 2036");
   expect(s.text()).toContain("On until Sep 14, 2036.");
 });
 
@@ -186,24 +186,24 @@ it.each([true, false])("handles an expired date with the responder enabled=%s", 
 it("clears the chosen end date and stores null", async () => {
   const s = await mount({ row: { enabled: true, endsAt: FUTURE } });
   await press(s.clear()!);
-  expect(s.date().textContent).toBe(A.untilNone);
+  expect(s.date(A.untilNone).textContent).toBe(A.untilNone);
   await s.save();
   expect(s.writes.map((w) => w.endsAt)).toEqual([null]);
 });
 
 it("chooses a day from the calendar, writes its last second, and reads back the same date", async () => {
   const s = await mount({ row: { enabled: true } });
-  await press(s.date());
+  await press(s.date(A.untilNone));
   const picker = within(screen.getByRole("dialog", { name: A.untilPick }));
   const today = picker.getByRole("gridcell", { name: /September 4, 2026/ });
   expect(today.getAttribute("aria-disabled")).toBe("true");
   const tomorrow = picker.getByRole("gridcell", { name: /September 5, 2026/ });
   expect(tomorrow.getAttribute("aria-disabled")).toBeNull();
   await press(tomorrow);
-  expect(s.date().textContent).toBe("Sep 5, 2026");
+  expect(s.date("Sep 5, 2026").textContent).toBe("Sep 5, 2026");
   await s.save();
   expect(s.writes.map((w) => w.endsAt)).toEqual(["2026-09-05T23:59:59.000Z"]);
-  expect(s.date().textContent).toBe("Sep 5, 2026");
+  expect(s.date("Sep 5, 2026").textContent).toBe("Sep 5, 2026");
 });
 
 it("uses the German nav, date field and saved end-date sentence", async () => {
@@ -316,13 +316,13 @@ it("uses the frame's non-UTC day for the picker, stored instant and saved date",
   const s = await mount({
     zone: "America/Los_Angeles", row: { enabled: true, endsAt: "2036-09-15T04:00:00.000Z" },
   });
-  expect(s.date().textContent).toBe("Sep 14, 2036");
+  expect(s.date("Sep 14, 2036").textContent).toBe("Sep 14, 2036");
   expect(s.text()).toContain("On until Sep 14, 2036.");
-  await press(s.date());
+  await press(s.date("Sep 14, 2036"));
   const picker = within(screen.getByRole("dialog", { name: A.untilPick }));
   await press(picker.getByRole("gridcell", { name: /September 15, 2036/ }));
   await s.save();
   expect(s.writes.map((w) => w.endsAt)).toEqual(["2036-09-16T06:59:59.000Z"]);
-  expect(s.date().textContent).toBe("Sep 15, 2036");
+  expect(s.date("Sep 15, 2036").textContent).toBe("Sep 15, 2036");
   expect(s.text()).toContain("On until Sep 15, 2036.");
 });

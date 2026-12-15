@@ -136,8 +136,8 @@ it.each(["button", "shortcut"])("Undo via %s restores a half-typed recipient aft
   });
   await waitFor(() => shell.store.list<EngineDraft>("draft").some((d) => d.body === NOTE), "the restored first forward saved");
   await navigate("#/drafts");
-  const list = await screen.findByRole("listbox", { name: "Drafts" });
-  await press(within(list).getByRole("option", { name: /Fwd:/ }), "open the restored first forward");
+  const list = await screen.findByRole("list", { name: "Drafts" });
+  await press(within(list).getByRole("button", { name: /Fwd:/ }).parentElement!, "open the restored first forward");
   const composer = within(await screen.findByRole("region", { name: "New message" }));
   expect(composer.getByRole("button", { name: "Remove picked-plan.txt" }), "the picked file is still attached").toBeTruthy();
   expect((composer.getByRole("combobox", { name: "To" }) as HTMLInputElement).value).toBe(partial);
@@ -215,7 +215,7 @@ it.each([false, true])(
     await waitFor(() => server.rows.size === 1, "replayed draft", 250);
     const [row] = server.rows.values();
     expect(row?.body).toContain(note);
-    const selector = `[role=option][data-id="${row!.id}"]`;
+    const selector = `.oh-row[data-id="${row!.id}"]`;
     const liveDrafts = mountedDrafts;
     if (liveDrafts) await waitFor(() => liveDrafts.querySelector(selector) !== null, "replayed row in mounted Drafts");
     await unmountAll();
@@ -288,7 +288,7 @@ it.each([false, true])(
         },
       });
       expect(asked).toHaveBeenCalledTimes(1);
-      const row = s.el.querySelector<HTMLElement>('[role="option"][data-id="other-row"]');
+      const row = s.el.querySelector<HTMLElement>('.oh-row[data-id="other-row"]');
       expect(row).not.toBeNull();
       await press(row, "open unrelated draft that is already on the device");
       const editor = () =>
@@ -341,7 +341,7 @@ it("an older replay waits for its own receipt before opening with the unfinished
         engine.draftUndoCreateFor = checked;
       },
     });
-    await press(s.el.querySelector('[role="option"][data-id="legacy-row"]'), "open the forward's own row");
+    await press(s.el.querySelector('.oh-row[data-id="legacy-row"]'), "open the forward's own row");
     expect(asked).toHaveBeenCalledTimes(1);
     expect(asked).toHaveBeenCalledWith(key);
     expect(checked).toHaveBeenCalledWith(row.id, [key]);

@@ -111,46 +111,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -162,46 +162,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -213,46 +213,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -264,46 +264,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -315,46 +315,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -366,46 +366,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -417,46 +417,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -468,46 +468,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -519,46 +519,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -570,46 +570,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -621,46 +621,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -672,46 +672,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -723,40 +723,40 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -768,22 +768,22 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "P fashion-deals.example 8 held 12 Oct Mid-season sale: up to 70% off",
         "as": "fashion-deals.example: Mid-season sale: up to 70% off",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "N old-forum.example 2 held 3 Sep 3 new replies in “Router configuration”",
         "as": "old-forum.example: 3 new replies in “Router configuration”",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -795,16 +795,16 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "C win-invest.example Auto-detected Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -816,16 +816,16 @@
         "role": "list",
         "name": "",
         "as": "Junk",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -837,64 +837,64 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "S Sandro Keller sandro@schlosserei-keller.example 08:58 Brackets for the kiln shelf I can weld the four brackets by Friday. Raw steel or powder-coated? Ohbox Ch…",
         "as": "Sandro Keller: Brackets for the kiln shelf",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "E Elif Aydin elif@schulhaus-lindenhof.example 08:21 A class visit in January? I teach art to two classes of sixteen. Could they visit the studio and throw one b…",
         "as": "Elif Aydin: A class visit in January?",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "H Henrik Voss henrik@nordlicht-galerie.example 08:05 Group show in May Six makers, four weeks, 35% commission. Applications are open until January. Choose",
         "as": "Henrik Voss: Group show in May",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "N Noemi Graf noemi@graf-floristik.example 07:49 Vases for the shop window Ohbox Choose a place",
         "as": "Noemi Graf: Vases for the shop window",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "D Dealwelle offers@dealwelle.example 07:31 Black week starts now: 60% off Screen out Choose a place",
         "as": "Dealwelle: Black week starts now: 60% off",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Tonwerk Supply orders@tonwerk-supply.example 07:15 Order 88213: 40 kg stoneware Receipts Choose a place",
         "as": "Tonwerk Supply: Order 88213: 40 kg stoneware",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "B Bergwetter morgen@bergwetter.example 2 held 07:00 Föhn on Tuesday Warm and dry until Wednesday evening, then rain from the west. News Choose a place",
         "as": "Bergwetter: Föhn on Tuesday",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -906,64 +906,64 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "B Bergwetter morgen@bergwetter.example 2 held 07:00 Föhn on Tuesday Warm and dry until Wednesday evening, then rain from the west. News Choose a place",
         "as": "Bergwetter: Föhn on Tuesday",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Tonpost wochenbrief@tonpost.example 3 held 06:40 Issue 212: ash glazes from the garden News Choose a place",
         "as": "Tonpost: Issue 212: ash glazes from the garden",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "W Werkbank Weekly hello@werkbankweekly.example 06:02 Five jigs worth building A centring jig, a handle jig and three you have not thought of. News Choose a plac…",
         "as": "Werkbank Weekly: Five jigs worth building",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "S Studio Ledger notes@studioledger.example 05:30 Pricing handmade work in 2027 News Choose a place",
         "as": "Studio Ledger: Pricing handmade work in 2027",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "F Formfrage brief@formfrage.example yesterday Why handles fail Three joints under a microscope, and the one that held. News Choose a place",
         "as": "Formfrage: Why handles fail",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "K Kiln Notes letters@kilnnotes.example yesterday Cone 6 in an old kiln A reader fired forty loads in a kiln from 1994. Her schedule is inside. News Choose a pla…",
         "as": "Kiln Notes: Cone 6 in an old kiln",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marktblatt redaktion@marktblatt.example yesterday Advent markets: the full list News Choose a place",
         "as": "Marktblatt: Advent markets: the full list",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "S Slow Type letters@slowtype.example yesterday A typeface cut in linoleum Twenty-six letters, one blade, four weekends. News Choose a place",
         "as": "Slow Type: A typeface cut in linoleum",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -975,46 +975,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Your address was selected: 3 free spins and a 200% bonus are waiting. Valid…",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Electricity for the studio, 1 to 31 October: CHF 118.40, due 30 November. The bil…",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1026,46 +1026,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1077,46 +1077,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo 06:58 You have won 3 free spins Your address was selected: 3 free spins and a 200% bonus are waiting. Valid for 24 hours only. Screen out",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Electricity for the studio, 1 to 31 October: CHF 118.40, due 30 November. The bil…",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Your Cinderlock account was temporarily restricted. To lift the restriction, con…",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 We saw your work in the Makersfest programme and woul…",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1128,40 +1128,40 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. News",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo 06:58 You have won 3 free spins Your address was selected: 3 free spins and a 200% bonus are waiting. Valid for 24 hours only. Screen out",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie 06:15 Your October bill is ready Electricity for the studio, 1 to 31 October: CHF 118.40, due 30 November. The bill is attached as a PDF. Receipt…",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security yesterday Your account has been restricted Your Cinderlock account was temporarily restricted. To lift the restriction, confirm your detai…",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1173,34 +1173,34 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo 06:58 You have won 3 free spins Your address was selected: 3 free spins and a 200% bonus are waiting. Valid for 24 hours only. Screen out",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie 06:15 Your October bill is ready Electricity for the studio, 1 to 31 October: CHF 118.40, due 30 November. The bill is attached as a PDF. Receipt…",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1212,46 +1212,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo 06:58 You have won 3 free spins Your address was selected: 3 free spins and a 200% bonus are waiting. Valid for 24 hours only. Screen out C…",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Electricity for the studio, 1 to 31 October: CHF 118.40, due 30 November. The bil…",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Your Cinderlock account was temporarily restricted. To lift the restriction, con…",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 We saw your work in the Makersfest programme and would like to invite Lichtgrat to…",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1263,46 +1263,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1314,46 +1314,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo 06:58 You have won 3 free spins Your address was selected: 3 free spins and a 200% bonus are waiting. Valid for 24 hours only. Screen out C…",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Electricity for the studio, 1 to 31 October: CHF 118.40, due 30 November. The bil…",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Your Cinderlock account was temporarily restricted. To lift the restriction, con…",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 We saw your work in the Makersfest programme and would like to invite Lichtgrat to…",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1365,46 +1365,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1416,46 +1416,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1467,46 +1467,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1518,40 +1518,40 @@
         "role": "list",
         "name": "",
         "as": "Junk",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "S konto-check.example Mail server yesterday Confirm your account within 24 hours",
         "as": "service@konto-check.example: Confirm your account within 24 hours",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "D megarabatt.example Mail server Sun Designer watches, 90% off today",
         "as": "deals@megarabatt.example: Designer watches, 90% off today",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "H speicher-voll.example Mail server Thu Your mailbox is 99% full",
         "as": "hinweis@speicher-voll.example: Your mailbox is 99% full",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1563,40 +1563,40 @@
         "role": "list",
         "name": "",
         "as": "Junk",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "S konto-check.example Mail server yesterday Confirm your account within 24 hours",
         "as": "service@konto-check.example: Confirm your account within 24 hours",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "D megarabatt.example Mail server Sun Designer watches, 90% off today",
         "as": "deals@megarabatt.example: Designer watches, 90% off today",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "H speicher-voll.example Mail server Thu Your mailbox is 99% full",
         "as": "hinweis@speicher-voll.example: Your mailbox is 99% full",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1608,40 +1608,40 @@
         "role": "list",
         "name": "",
         "as": "Junk",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "S konto-check.example Mail server yesterday Confirm your account within 24 hours",
         "as": "service@konto-check.example: Confirm your account within 24 hours",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "D megarabatt.example Mail server Sun Designer watches, 90% off today",
         "as": "deals@megarabatt.example: Designer watches, 90% off today",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "H speicher-voll.example Mail server Thu Your mailbox is 99% full",
         "as": "hinweis@speicher-voll.example: Your mailbox is 99% full",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1653,16 +1653,16 @@
         "role": "list",
         "name": "",
         "as": "Junk",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1674,28 +1674,28 @@
         "role": "list",
         "name": "",
         "as": "Junk",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P sommer-los.example Mail server 18 Sep Claim your prize before Friday",
         "as": "prize@sommer-los.example: Claim your prize before Friday",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "I reise-gewinn.example Mail server 2 Aug Prize draw: you were selected",
         "as": "info@reise-gewinn.example: Prize draw: you were selected",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1707,28 +1707,28 @@
         "role": "list",
         "name": "",
         "as": "Junk",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P sommer-los.example Mail server 18 Sep Claim your prize before Friday",
         "as": "prize@sommer-los.example: Claim your prize before Friday",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "I reise-gewinn.example Mail server 2 Aug Prize draw: you were selected",
         "as": "info@reise-gewinn.example: Prize draw: you were selected",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1740,28 +1740,28 @@
         "role": "list",
         "name": "",
         "as": "Junk",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P sommer-los.example Mail server 18 Sep Claim your prize before Friday",
         "as": "prize@sommer-los.example: Claim your prize before Friday",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "I reise-gewinn.example Mail server 2 Aug Prize draw: you were selected",
         "as": "info@reise-gewinn.example: Prize draw: you were selected",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1773,40 +1773,40 @@
         "role": "list",
         "name": "",
         "as": "Junk",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "S konto-check.example Mail server yesterday Confirm your account within 24 hours",
         "as": "service@konto-check.example: Confirm your account within 24 hours",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "D megarabatt.example Mail server Sun Designer watches, 90% off today",
         "as": "deals@megarabatt.example: Designer watches, 90% off today",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "H speicher-voll.example Mail server Thu Your mailbox is 99% full",
         "as": "hinweis@speicher-voll.example: Your mailbox is 99% full",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1818,40 +1818,40 @@
         "role": "list",
         "name": "",
         "as": "Junk",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "S konto-check.example Mail server yesterday Confirm your account within 24 hours",
         "as": "service@konto-check.example: Confirm your account within 24 hours",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "D megarabatt.example Mail server Sun Designer watches, 90% off today",
         "as": "deals@megarabatt.example: Designer watches, 90% off today",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "H speicher-voll.example Mail server Thu Your mailbox is 99% full",
         "as": "hinweis@speicher-voll.example: Your mailbox is 99% full",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1863,40 +1863,40 @@
         "role": "list",
         "name": "",
         "as": "Junk",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "S konto-check.example Mail server yesterday Confirm your account within 24 hours",
         "as": "service@konto-check.example: Confirm your account within 24 hours",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "D megarabatt.example Mail server Sun Designer watches, 90% off today",
         "as": "deals@megarabatt.example: Designer watches, 90% off today",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "H speicher-voll.example Mail server Thu Your mailbox is 99% full",
         "as": "hinweis@speicher-voll.example: Your mailbox is 99% full",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1908,40 +1908,40 @@
         "role": "list",
         "name": "",
         "as": "Junk",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "S konto-check.example To your inbox yesterday Confirm your account within 24 hours",
         "as": "service@konto-check.example: Confirm your account within 24 hours",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "D megarabatt.example Mail server Sun Designer watches, 90% off today",
         "as": "deals@megarabatt.example: Designer watches, 90% off today",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "H speicher-voll.example Mail server Thu Your mailbox is 99% full",
         "as": "hinweis@speicher-voll.example: Your mailbox is 99% full",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1953,40 +1953,40 @@
         "role": "list",
         "name": "",
         "as": "Junk",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "S konto-check.example Not moved yesterday Confirm your account within 24 hours",
         "as": "service@konto-check.example: Confirm your account within 24 hours",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "D megarabatt.example Mail server Sun Designer watches, 90% off today",
         "as": "deals@megarabatt.example: Designer watches, 90% off today",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P lotto-gewinn.example Your verdict Fri You are our winner of the week",
         "as": "post@lotto-gewinn.example: You are our winner of the week",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "H speicher-voll.example Mail server Thu Your mailbox is 99% full",
         "as": "hinweis@speicher-voll.example: Your mailbox is 99% full",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C win-invest.example Your verdict Tue 3 Nov Your Bitcoin prize is waiting",
         "as": "crypto-bonus@win-invest.example: Your Bitcoin prize is waiting",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -1998,70 +1998,70 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "B Bahnbillett tickets@bahnbillett.example Fri Your ticket: Winterthur to Bern, 19 November Receipts Choose a place",
         "as": "Bahnbillett: Your ticket: Winterthur to Bern, 19 November",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "U Umfragepanel panel@umfragepanel.example Fri Vouchers for your opinion Screen out Choose a place",
         "as": "Umfragepanel: Vouchers for your opinion",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Tom Aebi tom@lehmbau-aebi.example Fri Leftover clay, free to collect We have 300 kg of red clay from a building site. Yours if you fetch it. Choose",
         "as": "Tom Aebi: Leftover clay, free to collect",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "L Lesekreis post@lesekreis.example Fri The January book is chosen News Choose a place",
         "as": "Lesekreis: The January book is chosen",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "H Hefe & Zeit brot@hefeundzeit.example Thu Sourdough in a cold kitchen News Choose a place",
         "as": "Hefe & Zeit: Sourdough in a cold kitchen",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "O Ofenbau Marti buero@ofenbau-marti.example Thu Kiln element: invoice 2026-311 Receipts Choose a place",
         "as": "Ofenbau Marti: Kiln element: invoice 2026-311",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "R Reiseschnapper deals@reiseschnapper.example Thu Mallorca from CHF 199 Screen out Choose a place",
         "as": "Reiseschnapper: Mallorca from CHF 199",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "F Farbkreis studio@farbkreis.example Thu Sage, moss, lichen: three greens News Choose a place",
         "as": "Farbkreis: Sage, moss, lichen: three greens",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Markthalle Lind stand@markthalle-lind.example 5 Nov Stand fee for the Advent market Receipts Choose a place",
         "as": "Markthalle Lind: Stand fee for the Advent market",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Machergilde news@machergilde.example 5 Nov Members’ evening, 3 December News Choose a place",
         "as": "Machergilde: Members’ evening, 3 December",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -2073,70 +2073,70 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "B Bahnbillett tickets@bahnbillett.example Fri Your ticket: Winterthur to Bern, 19 November Receipts Choose a place",
         "as": "Bahnbillett: Your ticket: Winterthur to Bern, 19 November",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "U Umfragepanel panel@umfragepanel.example Fri Vouchers for your opinion Screen out Choose a place",
         "as": "Umfragepanel: Vouchers for your opinion",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Tom Aebi tom@lehmbau-aebi.example Fri Leftover clay, free to collect We have 300 kg of red clay from a building site. Yours if you fetch it. Choose",
         "as": "Tom Aebi: Leftover clay, free to collect",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "L Lesekreis post@lesekreis.example Fri The January book is chosen News Choose a place",
         "as": "Lesekreis: The January book is chosen",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "H Hefe & Zeit brot@hefeundzeit.example Thu Sourdough in a cold kitchen News Choose a place",
         "as": "Hefe & Zeit: Sourdough in a cold kitchen",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "O Ofenbau Marti buero@ofenbau-marti.example Thu Kiln element: invoice 2026-311 Receipts Choose a place",
         "as": "Ofenbau Marti: Kiln element: invoice 2026-311",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "R Reiseschnapper deals@reiseschnapper.example Thu Mallorca from CHF 199 Screen out Choose a place",
         "as": "Reiseschnapper: Mallorca from CHF 199",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "F Farbkreis studio@farbkreis.example Thu Sage, moss, lichen: three greens News Choose a place",
         "as": "Farbkreis: Sage, moss, lichen: three greens",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Markthalle Lind stand@markthalle-lind.example 5 Nov Stand fee for the Advent market Receipts Choose a place",
         "as": "Markthalle Lind: Stand fee for the Advent market",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Machergilde news@machergilde.example 5 Nov Members’ evening, 3 December News Choose a place",
         "as": "Machergilde: Members’ evening, 3 December",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -2148,70 +2148,70 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "B Bahnbillett tickets@bahnbillett.example Fri Your ticket: Winterthur to Bern, 19 November Receipts Choose a place",
         "as": "Bahnbillett: Your ticket: Winterthur to Bern, 19 November",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "U Umfragepanel panel@umfragepanel.example Fri Vouchers for your opinion Screen out Choose a place",
         "as": "Umfragepanel: Vouchers for your opinion",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Tom Aebi tom@lehmbau-aebi.example Fri Leftover clay, free to collect We have 300 kg of red clay from a building site. Yours if you fetch it. Choose",
         "as": "Tom Aebi: Leftover clay, free to collect",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "L Lesekreis post@lesekreis.example Fri The January book is chosen News Choose a place",
         "as": "Lesekreis: The January book is chosen",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "H Hefe & Zeit brot@hefeundzeit.example Thu Sourdough in a cold kitchen News Choose a place",
         "as": "Hefe & Zeit: Sourdough in a cold kitchen",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "O Ofenbau Marti buero@ofenbau-marti.example Thu Kiln element: invoice 2026-311 Receipts Choose a place",
         "as": "Ofenbau Marti: Kiln element: invoice 2026-311",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "R Reiseschnapper deals@reiseschnapper.example Thu Mallorca from CHF 199 Screen out Choose a place",
         "as": "Reiseschnapper: Mallorca from CHF 199",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "F Farbkreis studio@farbkreis.example Thu Sage, moss, lichen: three greens News Choose a place",
         "as": "Farbkreis: Sage, moss, lichen: three greens",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Markthalle Lind stand@markthalle-lind.example 5 Nov Stand fee for the Advent market Receipts Choose a place",
         "as": "Markthalle Lind: Stand fee for the Advent market",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Machergilde news@machergilde.example 5 Nov Members’ evening, 3 December News Choose a place",
         "as": "Machergilde: Members’ evening, 3 December",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -2223,46 +2223,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Your address was selected: 3 free spins and a 200% bonus are waiting. Valid…",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Electricity for the studio, 1 to 31 October: CHF 118.40, due 30 November. The bil…",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -2274,58 +2274,58 @@
         "role": "list",
         "name": "",
         "as": "Messages that failed the sender check",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "M Mila Brunner Check failed 08:12 Payment advice: transfer of CHF 1,480 Please find the payment advice attached and confirm the transfer today.",
         "as": "Mila Brunner: Payment advice: transfer of CHF 1,480",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "G Giulia Ferrari Check failed yesterday New bank details for invoice 2291 Our bank has changed. Please use the account below for the open invoice.",
         "as": "Giulia Ferrari: New bank details for invoice 2291",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -2337,58 +2337,58 @@
         "role": "list",
         "name": "",
         "as": "Messages that failed the sender check",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "M Mila Brunner Check failed 08:12 Payment advice: transfer of CHF 1,480 Please find the payment advice attached and confirm the transfer today.",
         "as": "Mila Brunner: Payment advice: transfer of CHF 1,480",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "G Giulia Ferrari Check failed yesterday New bank details for invoice 2291 Our bank has changed. Please use the account below for the open invoice.",
         "as": "Giulia Ferrari: New bank details for invoice 2291",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -2400,58 +2400,58 @@
         "role": "list",
         "name": "",
         "as": "Messages that failed the sender check",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "M Mila Brunner Check failed 08:12 Payment advice: transfer of CHF 1,480 Please find the payment advice attached and confirm the transfer today.",
         "as": "Mila Brunner: Payment advice: transfer of CHF 1,480",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "G Giulia Ferrari Check failed yesterday New bank details for invoice 2291 Our bank has changed. Please use the account below for the open invoice.",
         "as": "Giulia Ferrari: New bank details for invoice 2291",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -2463,46 +2463,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -2514,46 +2514,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -2565,46 +2565,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -2616,46 +2616,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -2667,46 +2667,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },
@@ -2718,46 +2718,46 @@
         "role": "list",
         "name": "",
         "as": "Screener",
-        "asRole": "listbox"
+        "asRole": "list"
       },
       {
         "role": "button",
         "name": "L Lena Kaufmann 2 held 08:40 One more thing If next week does not work, the Friday after would. And bring a few bowls if you like, I already have a tray in mind…",
         "as": "Lena Kaufmann: One more thing",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "P Paperbird team@mail.paperbird.example 07:26 Welcome to Paperbird Your notebook is ready. Here are the three things most new members do in their first week. Ne…",
         "as": "Paperbird: Welcome to Paperbird",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "J JackpotJodel Promo win@jackpotjodel-alerts.example 06:58 You have won 3 free spins Screen out Choose a place",
         "as": "JackpotJodel Promo: You have won 3 free spins",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "T Töss Energie rechnung@toess-energie.example 06:15 Your October bill is ready Receipts Choose a place",
         "as": "Töss Energie: Your October bill is ready",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "C Cinderlock Security Not Cinderlock yesterday Your account has been restricted Spam Choose a place",
         "as": "Cinderlock Security: Your account has been restricted",
-        "asRole": "option"
+        "asRole": "button"
       },
       {
         "role": "button",
         "name": "M Marco Bianchi marco@fiera-ceramica.example yesterday Exhibit at Fiera della Ceramica, Faenza, March 2027 Choose",
         "as": "Marco Bianchi: Exhibit at Fiera della Ceramica, Faenza, March 2027",
-        "asRole": "option"
+        "asRole": "button"
       }
     ],
-    "reason": "A row is an option of a named listbox, named \"Sender: Subject\" and walked by the keys (what the shipped rows tell a screen reader; the kit's Row in a listbox), where the reference draws a list of buttons; the Ohbox's rows stand declared the same.",
+    "reason": "Each list item has a button named by the sender and subject. The list has its own name and the arrow keys move between senders.",
     "since": "2026-11-17",
     "removedBy": "never: the shipped rows' names"
   },

@@ -88,7 +88,7 @@ describe("the Ohbox withholds its emptiness and its count while the import is in
     const el = await mountShell([importing()]);
     await tick(LOADING_GRACE_MS * 4);
 
-    expect(el.querySelectorAll(":is(.row, [role=option])[data-id]").length, "the premise: rows landed")
+    expect(el.querySelectorAll(":is(.row, .oh-row[data-listing])[data-id]").length, "the premise: rows landed")
       .toBeGreaterThan(0);
     expect(textOf(el), "a partial count was stated as the mailbox's own")
       .not.toMatch(UNREAD_META);
@@ -172,7 +172,7 @@ describe("the Ohbox withholds its emptiness and its count while the import is in
     const el = await mountShell([importing()], { mailboxesNotices: true });
     await tick(LOADING_GRACE_MS * 4);
 
-    expect(el.querySelectorAll(":is(.row, [role=option])[data-id]").length, "the premise: no OHBOX rows").toBe(0);
+    expect(el.querySelectorAll(":is(.row, .oh-row[data-listing])[data-id]").length, "the premise: no OHBOX rows").toBe(0);
 
     expect(textOf(el), "the pane called a mid-import mailbox empty")
       .not.toContain(OHBOX.emptyPlain);
@@ -296,7 +296,7 @@ describe("a warm reopen mid-catch-up never asserts emptiness", () => {
     const el = await mountShell([mailbox({ lastSyncAt: ISO } as Partial<MailboxFacts>)], { engine });
     await tick(LOADING_GRACE_MS * 4);
 
-    expect(el.querySelectorAll(":is(.row, [role=option])[data-id]").length, "the premise: filed mail, no OHBOX rows").toBe(0);
+    expect(el.querySelectorAll(":is(.row, .oh-row[data-listing])[data-id]").length, "the premise: filed mail, no OHBOX rows").toBe(0);
     expect(textOf(el), "the pane asserted emptiness mid-catch-up (INCIDENT-021)")
       .not.toContain(OHBOX.emptyPlain);
     expect(textOf(el), "the filed arm asserted emptiness mid-catch-up")

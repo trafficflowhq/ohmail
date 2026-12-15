@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { vi, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { act } from "react";
 import { fireEvent, within } from "@testing-library/react";
 import type { RuleEntity, SyncResponse } from "@ohmail/wire";
@@ -30,11 +30,13 @@ const json = (body: unknown): Response =>
 beforeAll(warmCloudShell);
 beforeEach(() => {
   installConfirmEnv();
+  vi.stubGlobal("innerWidth", 1440);
+  vi.stubGlobal("innerHeight", 900);
   rememberOwner();
   scriptRefresh(refresh204);
   scriptSession(sessionFull);
 });
-afterEach(teardownConfirmEnv);
+afterEach(async () => { await teardownConfirmEnv(); vi.unstubAllGlobals(); });
 
 function rule(id: string, domain: string, destination: RuleEntity["destination"] = "INBOX"): RuleEntity {
   return {

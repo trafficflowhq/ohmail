@@ -21,7 +21,7 @@ export { isStorableMessageId, MAX_MESSAGE_ID_BYTES };
 
 /**
  * Every message-id (RFC 5322) in a header's raw values, normalized the way
- * `messages.message_id_header` is stored: bracket-free, lowercased, in order, deduped, capped at
+ * `messages.message_id_header` is stored: bracket-free, case preserved, in order, deduped, capped at
  * {@link MAX_MESSAGE_ID_BYTES}. Angle-bracketed tokens are extracted FIRST when present — the
  * only form that survives a value containing whitespace, and `References` is a
  * whitespace-separated list that may be folded across lines (hence `string[]`: `normalizeMime`
@@ -74,10 +74,9 @@ export interface ThreadKey {
 }
 
 /**
- * The most message ids one message's thread lookup or correspondent check names. A sender writes
- * In-Reply-To and References, and each id is one bind parameter, so the count is ours to set: 100
- * is past the ancestry any client keeps (RFC 5322 lets a long References keep only its first and
- * newest ids), and every statement built from these lists stays small on every store.
+ * The most ids one SQL probe or correspondent check names. A sender writes
+ * In-Reply-To and References, and each id is one bind parameter, so the count is ours to set: long
+ * chains are probed in pages without increasing the evidence used for screening.
  */
 export const MAX_THREAD_CANDIDATES = 100;
 
@@ -90,10 +89,9 @@ export const MAX_THREAD_PARTICIPANTS = 100;
 
 /**
  * The ids a message names, nearest first — In-Reply-To, then References newest first — without
- * `own` or a repeat, at most {@link MAX_THREAD_CANDIDATES}. Past the bound the root (the first
- * References id) is kept in the last place, because it is the conversation's anchor.
+ * `own` or a repeat. The position is the priority stored against the citing letter.
  */
-export function boundedReferenceIds(
+export function orderedReferenceIds(
   own: string | null, inReplyTo: readonly string[], references: readonly string[],
 ): string[] {
   const seen = new Set<string>();
@@ -103,6 +101,14 @@ export function boundedReferenceIds(
     seen.add(id);
     all.push(id);
   }
+  return all;
+}
+
+/** Screening keeps its bounded probe, including the root in the last place. */
+export function boundedReferenceIds(
+  own: string | null, inReplyTo: readonly string[], references: readonly string[],
+): string[] {
+  const all = orderedReferenceIds(own, inReplyTo, references);
   if (all.length <= MAX_THREAD_CANDIDATES) return all;
   const kept = all.slice(0, MAX_THREAD_CANDIDATES - 1);
   const root = references[0];
@@ -121,11 +127,12 @@ export function boundedReferenceIds(
 export function threadKeyOf(
   messageIdHeader: string | null,
   headers: Record<string, string[]> | null | undefined,
+  scope: "probe" | "thread" = "probe",
 ): ThreadKey {
   const h = headers ?? {};
   const inReplyTo = parseMessageIds(h["in-reply-to"]);
   const references = parseMessageIds(h["references"]);
-  const candidates = boundedReferenceIds(messageIdHeader, inReplyTo, references);
+  const candidates = (scope === "thread" ? orderedReferenceIds : boundedReferenceIds)(messageIdHeader, inReplyTo, references);
 
   // `parseMessageIds` has already dropped over-long tokens, so falling through to the next
   // fallback is automatic. The message's OWN id is capped here for the same reason — an ingest
@@ -186,9 +193,9 @@ export interface ThreadResolution {
 
 /** One delta row owed by a resolution. Mirrors `RepoChangeInput` minus the account. */
 export interface ThreadChange {
-  entityType: "thread" | "message";
+  entityType: "thread" | "message" | "draft" | "rule";
   entityId: string;
-  op: "create" | "update";
+  op: "create" | "update" | "delete";
 }
 
 /**
@@ -206,11 +213,17 @@ export async function resolveThread(
   input: ThreadResolutionInput,
 ): Promise<ThreadResolution> {
   const { accountId, messageId } = input;
-  const key = threadKeyOf(input.messageIdHeader, input.headers);
-
-  const parent = key.candidates.length > 0
-    ? await repo.findThreadParent(accountId, key.candidates)
-    : null;
+  if (repo.probeThreadAnchors && !repo.assertThreadStructure) throw new Error("Missing thread structure lock assertion");
+  repo.assertThreadStructure?.(accountId);
+  const key = threadKeyOf(input.messageIdHeader, input.headers, "thread");
+  let parent = null;
+  for (let i = 0; i < key.candidates.length && !parent; i += MAX_THREAD_CANDIDATES) {
+    parent = await repo.findThreadParent(accountId, key.candidates.slice(i, i + MAX_THREAD_CANDIDATES));
+  }
+  if (!parent && input.messageIdHeader && repo.probeThreadAnchors) {
+    parent = await repo.findThreadParent(accountId, [input.messageIdHeader], messageId);
+  }
+  if (parent?.disputed) key.rootMessageIdHeader = null;
 
   const participants = input.participants.filter((p) => p.address);
   const changes: ThreadChange[] = [];
@@ -246,7 +259,10 @@ export async function resolveThread(
     changes.push({ entityType: "message", entityId: messageId, op: "update" });
   }
 
-  return { threadId, created, parentFound: parent !== null, changes };
+  if (attached) {
+    changes.push(...await repo.probeThreadAnchors?.(accountId, messageId) ?? []);
+  }
+  return { threadId, created, parentFound: parent !== null && !parent.disputed, changes };
 }
 
 /** One stored thread as a batched ingest holds it while folding letters in. */
@@ -304,7 +320,7 @@ export function foldThreads(input: {
   const changesOf: ThreadChange[][] = [];
 
   for (const letter of input.letters) {
-    const key = threadKeyOf(letter.messageIdHeader, letter.headers);
+    const key = threadKeyOf(letter.messageIdHeader, letter.headers, "thread");
     const participants = letter.participants.filter((p) => p.address);
     const changes: ThreadChange[] = [];
     let parentThread: string | null = null;

@@ -39,7 +39,7 @@ describe("the Agenda", () => {
     expect(headings(container)).toEqual(["Today"]);
     expect(screen.getByText("Nothing today")).toBeTruthy();
   });
-  it("puts the presented Answer Later letters under today and opens a letter in its pile", async () => {
+  it("puts the presented Later letters under today and opens a letter in its pile", async () => {
     const letters = ["Reply to the kiln", "Confirm the firing"].map((subject, index) => {
       const id = `message-${index}`;
       return letter(id, {
@@ -69,7 +69,7 @@ describe("the Agenda", () => {
       </TextProvider>,
     );
     const today = screen.getByRole("heading", { name: "Today", exact: true }).closest("section")!;
-    const group = within(today).getByRole("region", { name: "Answer Later" });
+    const group = within(today).getByRole("region", { name: "Later" });
     expect(within(group).getAllByRole("button")).toHaveLength(2);
     fireEvent.click(within(group).getByRole("button", { name: /Reply to the kiln/ }));
     await act(async () => {});

@@ -29,6 +29,7 @@ export interface ApproveCeremony {
   loading: boolean;
   remaining: number;
   phase: Phase;
+  browserCode: string | null;
   busy: boolean;
   error: string | null;
   note: string | null;
@@ -37,7 +38,7 @@ export interface ApproveCeremony {
   /** A busy server's wait: when the next ask goes out, and the seconds to it. */
   retryAt: number | null;
   retryIn: number;
-  confirm(): void;
+  confirm(code?: string): void;
   deny(): void;
   settleAgain(): void;
   /** The step-up's three answers: the confirm retried, the prompt closed, a late factor thrown away. */
@@ -64,6 +65,7 @@ export function useApproveDoor(request: string, entry: ApprovalEntry): ApproveCe
   const [asked, setAsked] = useState<DesktopApprovalDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [remaining, setRemaining] = useState(0);
+  const [browserCode, setBrowserCode] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +77,7 @@ export function useApproveDoor(request: string, entry: ApprovalEntry): ApproveCe
   const named = settled.kind === "owner" && account?.accountId === settled.accountId ? account.email : null;
   /* Settling again drops the request it read — a read that then fails must not leave it, Confirm and
      all — and a confirm parked behind the step-up prompt, which was pressed for the page before. */
-  const settleAgain = (): void => { setPhase("idle"); setAsked(null); resettle(); };
+  const settleAgain = (): void => { setPhase("idle"); setBrowserCode(null); setAsked(null); resettle(); };
 
   const alive = useRef(true);
   const gone = useRef(new AbortController());
@@ -112,6 +114,8 @@ export function useApproveDoor(request: string, entry: ApprovalEntry): ApproveCe
   const sentenceFor = (err: unknown): string => {
     if (err instanceof ApiError) {
       if (err.code === "approval_expired") return t(expiryKey(asked?.platform, entry.phone));
+      if (err.code === "approval_code") return t("checkDeviceCode");
+      if (err.code === "approval_network") return t("sameNetworkRequired");
       if (err.code === "approval_used") return t("used");
       if (err.code === "approval_denied") return t("denied");
       if (err.status === 404) return t("notFound");
@@ -153,10 +157,17 @@ export function useApproveDoor(request: string, entry: ApprovalEntry): ApproveCe
         const dto = await retryBusy(() => auth.desktopApproval(request, { signal: ctl.signal }), {
           signal: ctl.signal, sleep: sleepOrPress, onWait,
         });
-        if (!alive.current) return;
-        setAsked(dto);
+        const recovered = dto.browserCodePending ? await auth.recoverDesktopApproval(request, ctl.signal) : null;
+        if (!alive.current || ctl.signal.aborted) return;
+        if (recovered && !/^\d{6}$/.test(recovered.browserCode ?? "")) { setError(t("used")); return; }
+        // The released service sent a network verdict before it advertised any proof fields.
+        const released = dto.network === "different" && !dto.approved &&
+          !("legacyApproval" in dto) && !("codeRequired" in dto) && !("bindingRequired" in dto) &&
+          !("browserCodeAvailable" in dto) && !("browserCodePending" in dto) && !("browserCode" in dto);
+        setAsked(released ? { ...dto, legacyApproval: true } : dto);
         setRemaining(dto.expiresIn);
-        if (dto.approved) setPhase("done");
+        if (recovered?.browserCode) setBrowserCode(recovered.browserCode);
+        else if (dto.approved) setPhase("done");
       } catch (err) {
         if (!alive.current || ctl.signal.aborted) return;
         if (isOwnerAbsent(err)) { settleAgain(); return; }
@@ -185,25 +196,68 @@ export function useApproveDoor(request: string, entry: ApprovalEntry): ApproveCe
     const tick = (): void => {
       const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000));
       setRemaining(left);
-      if (left === 0) { setAsked(null); setError(t(expiryKey(asked.platform, entry.phone))); }
+      if (left === 0) { setBrowserCode(null); setAsked(null); setError(t(expiryKey(asked.platform, entry.phone))); }
     };
     tick();
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, [asked, phase, t, entry.phone]);
 
-  const confirm = (): void => {
+  // While the person enters the code, a spent approval means the device signed in.
+  useEffect(() => {
+    if (!browserCode || phase !== "idle" || settled.kind !== "owner") return;
+    const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const dto = await auth.desktopApproval(request, { signal: ctl.signal });
+        if (ctl.signal.aborted) return;
+        if ((asked?.bindingRequired || asked?.browserCodePending) && !dto.browserCodePending) {
+          setBrowserCode(null);
+          setAsked(null);
+          setError(t("used"));
+          return;
+        }
+      } catch (err) {
+        if (ctl.signal.aborted) return;
+        if (isOwnerAbsent(err)) { settleAgain(); return; }
+        if (err instanceof ApiError && [401, 404, 410].includes(err.status)) {
+          setBrowserCode(null);
+          if (err.code === "approval_used") setPhase("done");
+          else { setAsked(null); setError(sentenceFor(err)); }
+          return;
+        }
+      }
+      timer = setTimeout(poll, 2000);
+    };
+    timer = setTimeout(poll, 2000);
+    return () => { ctl.abort(); clearTimeout(timer); };
+  }, [request, browserCode, phase, settled, asked]);
+
+  const pendingCode = useRef<string | undefined>(undefined);
+  const confirm = (code?: string): void => {
+    if (!asked) return;
+    const reverse = asked.network === "different" && !asked.legacyApproval;
+    if (reverse && (!asked.browserCodeAvailable || (asked.bindingRequired && !code))) return;
+    if (!reverse && asked.codeRequired && (!code || asked.network !== "same")) return;
+    pendingCode.current = code;
     if (wake.current) { wake.current(); return; }
     setBusy(true);
     setError(null);
     setNote(null);
     void (async () => {
       try {
-        // A second confirm of one request is the same answer, so a busy retry is harmless.
-        await retryBusy(() => auth.confirmDesktopApproval(request), {
+        // Only the first press issues a code. A committed retry can recover it in this session.
+        const result = await retryBusy(() => auth.confirmDesktopApproval(request, code, reverse), {
           replaySafe: true, signal: gone.current.signal, sleep: sleepOrPress, onWait,
         });
-        if (alive.current) setPhase("done");
+        if (!alive.current) return;
+        if (reverse) {
+          const shown = result.browserCode ?? (await auth.recoverDesktopApproval(request, gone.current.signal)).browserCode;
+          if (!alive.current) return;
+          if (shown && /^\d{6}$/.test(shown)) setBrowserCode(shown);
+          else { setAsked(null); setError(t(expiryKey(asked.platform, entry.phone))); }
+        } else setPhase("done");
       } catch (err) {
         if (!alive.current) return;
         if (err instanceof ApiError && err.status === 403 && err.code === "step_up_required") {
@@ -243,8 +297,8 @@ export function useApproveDoor(request: string, entry: ApprovalEntry): ApproveCe
   };
 
   return {
-    settled, asked, loading, remaining, phase, busy, error, note, named, retryAt, retryIn, confirm, deny, settleAgain,
-    stepUpVerified: () => { setPhase("idle"); confirm(); },
+    settled, asked, loading, remaining, phase, browserCode, busy, error, note, named, retryAt, retryIn, confirm, deny, settleAgain,
+    stepUpVerified: () => { setPhase("idle"); confirm(pendingCode.current); },
     stepUpCancelled: () => setPhase("idle"),
     stepUpDiscarded: () => { setPhase("idle"); setNote(t("stepUpDiscarded")); },
   };

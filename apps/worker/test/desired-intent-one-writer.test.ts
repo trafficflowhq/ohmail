@@ -24,7 +24,7 @@ const SRC = join(HERE, "../src");
 /** The organizer's package holds the passes that moved out of the worker (ruling:organizer-cut). */
 const ORG_SRC = join(HERE, "../../../packages/organizer/src");
 
-const FILES = [SRC, ORG_SRC].flatMap((dir) => readdirSync(dir)
+const FILES = [SRC, ORG_SRC, join(HERE, "../../../packages/core/src/adapters")].flatMap((dir) => readdirSync(dir)
   .filter((f) => f.endsWith(".ts"))
   .map((f) => ({ name: f, code: withoutCommentsAndLiterals(readSource(join(dir, f))) })));
 
@@ -34,7 +34,7 @@ const DERIVATION = /reconcileStatus\s*=\s*destination\s*===\s*row\.observedFolde
 describe("the filing intent has one writer", () => {
   it("the derivation is written in exactly one file", () => {
     const holders = FILES.filter((f) => (f.code.match(DERIVATION) ?? []).length > 0).map((f) => f.name);
-    expect(holders, `written in: ${holders.join(", ") || "(nowhere)"}`).toHaveLength(1);
+    expect(holders, `written in: ${holders.join(", ") || "(nowhere)"}`).toEqual(["drizzle-repo.ts"]);
   });
 
   it("every pass that files an intent calls the one writer", () => {
@@ -75,6 +75,6 @@ describe("the rules projection has one home in the worker", () => {
   it("every pass that projects a row calls it, and names the body it passes", () => {
     const callers = FILES.filter((f) => /\bruleInputOf\s*\(/.test(f.code) && f.name !== "rule-pass.ts");
     expect(callers.map((f) => f.name).sort())
-      .toEqual(["gap-catchup.ts", "ohbox-tidy.ts", "rule-retro.ts"]);
+      .toEqual(["gap-catchup.ts", "ohbox-tidy.ts", "rule-retro.ts", "screener-thread-admission.ts"]);
   });
 });

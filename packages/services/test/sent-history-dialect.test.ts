@@ -6,11 +6,12 @@ import {
   messageInstances,
   messages,
   ruleRemovals,
+  upsertDesiredSeen,
   rules,
 } from "@trafficflow/db";
 import { makeTestDb } from "@trafficflow/db/testing";
 import { eq } from "drizzle-orm";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { makeDrizzleRepo } from "@trafficflow/core/adapters/drizzle-repo";
 
 const ownAddress = "reader@own.invalid";
@@ -168,4 +169,33 @@ it("reads an inclusive Sent locator range in the exact server epoch", async () =
     { folder: "Sent", uidValidity: String(epoch), uid: 5, messageId: null, seen: true },
     { folder: "Sent", uidValidity: String(epoch), uid: 7, messageId: null, seen: true },
   ]);
+});
+
+it("reads the current Sent exemption and observed flags in the same range statement", async () => {
+  const { db, accountId, mailboxId, repo } = await fixture();
+  const [other] = await db.insert(mailboxes).values({ accountId, provider: "imap", address: "second" }).returning({ id: mailboxes.id });
+  const folder = "Posted";
+  const [message] = await db.insert(messages).values({
+    accountId, mailboxId, dedupKey: "posted", bodyHash: "posted", unread: true,
+    nativeLocator: { folder, ref: "1:3" }, messageIdHeader: "x".repeat(1025),
+  }).returning({ id: messages.id });
+  const messageId = message!.id;
+  await db.insert(messageInstances).values({
+    accountId, mailboxId, messageId, folder: "INBOX", uidvalidity: 1n, uid: 5, isPrimary: false,
+  });
+  await upsertDesiredSeen(db, messageId, true, false, connectedAt);
+  const read = (id: string) => repo.listKnownLocatorRange(id, "INBOX", "1", 1, 9, 9);
+  const visible = [{ folder: "INBOX", uid: 5, uidValidity: "1", messageId: null, seen: true }];
+  expect(await read(other!.id)).toEqual([]);
+  expect(await read(mailboxId)).toEqual(visible);
+  await db.update(mailboxes).set({ sentFolder: folder }).where(eq(mailboxes.id, mailboxId));
+  const selects = vi.spyOn(db, "select");
+  try {
+    expect(await read(mailboxId)).toEqual([]);
+    expect(selects).toHaveBeenCalledTimes(1);
+  } finally {
+    selects.mockRestore();
+  }
+  await db.update(mailboxes).set({ sentFolder: null }).where(eq(mailboxes.id, mailboxId));
+  expect(await read(mailboxId)).toEqual(visible);
 });

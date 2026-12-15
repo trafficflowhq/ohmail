@@ -139,7 +139,7 @@ describe("the Trash view", () => {
     if (root) await act(() => root!.unmount());
     root = null; host?.remove(); host = null;
     const full = await mount(page({ items: [row("m1")] as never }));
-    expect(getAllByRole(full, "option")).toHaveLength(1);
+    expect(getAllByRole(full, "listitem")).toHaveLength(1);
     expect(full.textContent).not.toContain("Mail you deleted in ohmail — the only deleted mail ohmail can put back. Mail trashed in other apps stays in your mail server's Trash, and your mail server decides how long Trash keeps it.");
   });
 
@@ -147,7 +147,7 @@ describe("the Trash view", () => {
     const el = await mount(page({
       items: [row("m1", { restoreTo: "Archive/2026/Q1" }), row("m2", { restoreTo: undefined })] as never,
     }));
-    const glosses = getAllByRole(el, "option")
+    const glosses = getAllByRole(el, "listitem")
       .map((row) => within(row).queryByText(/^← /)?.textContent);
     expect(glosses).toEqual(["← Q1", "← Ohbox"]);
   });

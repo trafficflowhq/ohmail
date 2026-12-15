@@ -187,7 +187,11 @@ describe.skipIf(!PG_UP)("cloud 0049 on real Postgres: the role's gap writes, ref
     // The shipped script — it creates the role when absent — without the stanzas of tables newer
     // than this database (cloud 0051's `alert_drills`, 0054's `connect_attempts`, 0057's `mailbox_storage_stats`, 0055's `account_storage_holds`, and what 2.0 added),
     // then the stanza 0048 added to it taken back: the role as production holds it, hardened before 0048 and not since.
-    await ownerClient.unsafe(hardenScriptWithout("alert_drills", "connect_attempts", "mailbox_storage_stats", "account_storage_holds", ...SINCE_2_0)).simple();
+    const current = hardenScriptWithout("alert_drills", "connect_attempts", "mailbox_storage_stats", "account_storage_holds", ...SINCE_2_0);
+    // The heartbeat column was added after this journal position.
+    const historic = current.replace(", stopping_at,", ",");
+    expect(historic).not.toBe(current);
+    await ownerClient.unsafe(historic).simple();
     await ownerClient.unsafe(`revoke all on public.${TABLE} from ${STAFF_ROLE}`);
 
     roleClient = postgres(urlFor(DB_NAME), { max: 1, onnotice: () => {} });

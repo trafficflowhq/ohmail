@@ -57,8 +57,8 @@ it("opens the calendar's first step before a signed-in account sets up Calendar"
   await mountMailPage();
 
   await vi.waitFor(() => expect(server.on("GET /api/calendar/settings").length).toBeGreaterThan(0));
-  expect(products().getByRole("button", { name: "Mail" }).getAttribute("aria-current")).toBe("true");
-  fireEvent.click(products().getByRole("button", { name: "Calendar" }));
+  expect(products().getByRole("button", { name: "ohmail · Mail" }).getAttribute("aria-current")).toBe("true");
+  fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
   await tick(0);
   expect(location.hash).toBe("#/cal/week");
   expect(document.documentElement.dataset.product).toBe("cal");
@@ -67,10 +67,10 @@ it("opens the calendar's first step before a signed-in account sets up Calendar"
   expect(calendar.getByRole("button", { name: "Connect a calendar" })).toBeTruthy();
   expect(server.on("PATCH /api/calendar/settings")).toHaveLength(0);
 
-  fireEvent.click(products().getByRole("button", { name: "Mail" }));
+  fireEvent.click(products().getByRole("button", { name: "ohmail · Mail" }));
   await tick(0);
   expect(location.hash).toBe("#/ohbox");
-  fireEvent.click(products().getByRole("button", { name: "Calendar" }));
+  fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
   await tick(0);
   expect(location.hash).toBe("#/cal/week");
 
@@ -88,9 +88,9 @@ it("opens the calendar's first step before a signed-in account sets up Calendar"
   expect(useCalendar.getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("button", { name: "Add a calendar account" })).toBeTruthy();
 
-  fireEvent.click(products().getByRole("button", { name: "Mail" }));
+  fireEvent.click(products().getByRole("button", { name: "ohmail · Mail" }));
   await tick(0);
-  fireEvent.click(products().getByRole("button", { name: "Calendar" }));
+  fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
   await tick(0);
   expect(location.hash).toBe("#/cal/week");
   const firstStep = within(screen.getByRole("region", { name: "Calendar" }));
@@ -151,11 +151,11 @@ it("opens the week and returns to the same dated Month for an account with a cal
   });
   await mountMailPage();
 
-  fireEvent.click(products().getByRole("button", { name: "Calendar" }));
+  fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
   await tick(0);
   expect(location.hash).toBe("#/cal/week");
   expect(screen.getByRole("region", { name: "The week's hours" })).toBeTruthy();
-  expect(products().getByRole("button", { name: "Calendar" }).getAttribute("aria-current")).toBe("true");
+  expect(products().getByRole("button", { name: "ohcal · Calendar" }).getAttribute("aria-current")).toBe("true");
   fireEvent.keyDown(document.body, { key: "3" });
   await tick(0);
   fireEvent.keyDown(document.body, { key: "]" });
@@ -164,10 +164,10 @@ it("opens the week and returns to the same dated Month for an account with a cal
   expect(month).toMatch(/^#\/cal\/month\/2026-\d{2}-\d{2}$/);
   expect(screen.getByRole("region", { name: "Month" })).toBeTruthy();
 
-  fireEvent.click(products().getByRole("button", { name: "Mail" }));
+  fireEvent.click(products().getByRole("button", { name: "ohmail · Mail" }));
   await tick(0);
-  expect(products().getByRole("button", { name: "Mail" }).getAttribute("aria-current")).toBe("true");
-  fireEvent.click(products().getByRole("button", { name: "Calendar" }));
+  expect(products().getByRole("button", { name: "ohmail · Mail" }).getAttribute("aria-current")).toBe("true");
+  fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
   await tick(0);
   expect(location.hash).toBe(month);
   expect(screen.getByRole("region", { name: "Month" })).toBeTruthy();
@@ -207,7 +207,7 @@ it("creates on the signed-in calendar when the preferences request fails", async
     "POST /api/calendar/writes": () => scopedSyncResponse({ write: null, events: [] }),
   });
   await mountMailPage();
-  fireEvent.click(products().getByRole("button", { name: "Calendar" }));
+  fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
   await tick(0);
   const create = screen.getByRole("button", { name: "New event" });
   fireEvent.click(create);
@@ -246,10 +246,10 @@ it("keeps the results at the same scroll offset when returning from Calendar", a
   expect(reading().getByRole("heading", { name: subject })).toBeTruthy();
   fireEvent.scroll(resultsScroller(), { target: { scrollTop: 280 } });
 
-  fireEvent.click(products().getByRole("button", { name: "Calendar" }));
+  fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
   await tick(0);
   expect(screen.queryByRole("list", { name: "Search" })).toBeNull();
-  fireEvent.click(products().getByRole("button", { name: "Mail" }));
+  fireEvent.click(products().getByRole("button", { name: "ohmail · Mail" }));
   await tick(1000);
 
   expect(location.hash).toBe(searchAddress);
@@ -257,15 +257,15 @@ it("keeps the results at the same scroll offset when returning from Calendar", a
   expect(reading().getByRole("heading", { name: subject })).toBeTruthy();
   expect(resultsScroller().scrollTop).toBe(280);
 
-  fireEvent.click(products().getByRole("button", { name: "Calendar" }));
+  fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
   await tick(0);
-  fireEvent.click(products().getByRole("button", { name: "Mail" }));
+  fireEvent.click(products().getByRole("button", { name: "ohmail · Mail" }));
   await tick(0);
   expect(location.hash).toBe(searchAddress);
   expect(screen.getByText("Searching your whole mailbox…")).toBeTruthy();
-  fireEvent.click(products().getByRole("button", { name: "Calendar" }));
+  fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
   await tick(0);
-  fireEvent.click(products().getByRole("button", { name: "Mail" }));
+  fireEvent.click(products().getByRole("button", { name: "ohmail · Mail" }));
   await tick(1000);
 
   expect(location.hash).toBe(searchAddress);
@@ -285,6 +285,8 @@ it("keeps the phone results' place and the highlighted result through Calendar a
     "GET /api/sync": () => scopedSyncResponse(mirror),
   });
   await mountMailPage();
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  await tick(50);
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
   fireEvent.change(screen.getByRole<HTMLInputElement>("textbox", { name: "Search" }), {
     target: { value: "Subject" },
@@ -308,7 +310,7 @@ it("keeps the phone results' place and the highlighted result through Calendar a
   fireEvent.scroll(resultsScroller(), { target: { scrollTop: 240 } });
 
   fireEvent.click(screen.getByRole("button", { name: /^More/ }));
-  fireEvent.click(within(screen.getByRole("dialog", { name: "More" })).getByRole("button", { name: "Calendar" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "More" })).getByRole("button", { name: "ohcal · Calendar" }));
   await tick(0);
   expect(screen.queryByRole("list", { name: "Search" })).toBeNull();
   /* As in a browser, the list can be scrolled only as far as its drawn rows reach, and they are drawn after it mounts. */
@@ -352,6 +354,8 @@ it("never stands the cursor of an earlier question on a new one after a trip thr
     "GET /api/sync": () => scopedSyncResponse(mirror),
   });
   await mountMailPage();
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  await tick(50);
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
   const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Search" });
   fireEvent.change(field(), { target: { value: "Subject" } });
@@ -367,7 +371,7 @@ it("never stands the cursor of an earlier question on a new one after a trip thr
   expect(current()?.textContent).toContain(third);
   const toCalendarAndBack = async () => {
     fireEvent.click(screen.getByRole("button", { name: /^More/ }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "More" })).getByRole("button", { name: "Calendar" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "More" })).getByRole("button", { name: "ohcal · Calendar" }));
     await tick(0);
     history.back();
     await tick(1000);
@@ -460,7 +464,7 @@ it("explains unavailable From mail detection on a self-hosted server with dated 
   const hits = within(screen.getByRole("list", { name: "Search" }));
   expect(hits.getAllByRole("button", { name: /Glass workshop/ })).toHaveLength(2);
 
-  fireEvent.click(products().getByRole("button", { name: "Calendar" }));
+  fireEvent.click(products().getByRole("button", { name: "ohcal · Calendar" }));
   await tick(0);
   fireEvent.click(screen.getByRole("button", { name: "From mail" }));
   await tick(0);
@@ -497,7 +501,7 @@ it.each([false, true])("returns to the same Ohbox scroll position from Calendar 
   scroller().scrollTop = 250;
   fireEvent.scroll(scroller());
   fireEvent.click(screen.getByRole("button", { name: /^More/ }));
-  fireEvent.click(within(screen.getByRole("dialog", { name: "More" })).getByRole("button", { name: "Calendar" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "More" })).getByRole("button", { name: "ohcal · Calendar" }));
   await tick(0);
   expect(scroller()).toBeNull();
   if (reload) {
@@ -532,7 +536,7 @@ it("returns to Mail directly from the calendar's first step on a phone", async (
 it("returns to Mail from the calendar's More drawer on a phone", async () => {
   await openEmptyCalendarOnPhone();
   fireEvent.click(screen.getByRole("button", { name: /^More$/ }));
-  fireEvent.click(within(screen.getByRole("dialog", { name: "More" })).getByRole("button", { name: "Mail" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "More" })).getByRole("button", { name: "ohmail · Mail" }));
   await tick(0);
   expect(location.hash).toBe("#/ohbox");
 });

@@ -139,7 +139,7 @@ const runOpen = (el: HTMLElement) =>
 async function withSelection(): Promise<HTMLElement> {
   const container = await shell();
   expect(
-    container.querySelectorAll(":is(.row, [role=option])[data-id]").length,
+    container.querySelectorAll(":is(.row, .oh-row[data-listing])[data-id]").length,
     "no rows to select — nothing below would prove anything",
   ).toBeGreaterThan(0);
   // A fresh Ohbox has no cursor. Step past the first fixture row, which restores a reply draft

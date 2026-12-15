@@ -345,12 +345,12 @@ describe("a held letter its provider failed, in the Screener header", () => {
       } as never,
     });
   }
-  const failedList = () => within(host!).queryByRole("listbox", { name: "Messages that failed the sender check" });
+  const failedList = () => within(host!).queryByRole("list", { name: "Messages that failed the sender check" });
   const block = () => within(host!).queryByRole("toolbar", { name: "Messages that failed the sender check" });
   const verb = (name: string) => within(block()!).getByRole("button", { name });
 
   async function openFailed(): Promise<void> {
-    await act(async () => { fireEvent.click(within(failedList()!).getByRole("option")); });
+    await act(async () => { fireEvent.click(within(failedList()!).getByRole("listitem").querySelector<HTMLElement>(".oh-row-open")!); });
     await flush();
   }
 

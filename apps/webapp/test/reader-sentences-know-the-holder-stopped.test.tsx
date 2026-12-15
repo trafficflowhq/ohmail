@@ -237,10 +237,10 @@ async function mountReader(
 
 async function pressWaitingDecision(row: typeof LIVE_ROW | typeof STOPPED_ROW, refusal: string) {
   const shell = await mountReader(HELD, row, "en", "#/screener");
-  const sender = shell.getByRole("option", { name: /Terrace Review/ });
+  const sender = shell.getByRole("button", { name: /^Terrace Review:/ });
   await act(async () => { sender.click(); });
   await tick(0);
-  expect(shell.getByRole("option", { name: /Terrace Review/, selected: true })).toBe(sender);
+  expect(shell.getByRole("button", { name: /^Terrace Review:/, current: true })).toBe(sender);
   await act(async () => { fireEvent.keyDown(sender, { key: "o", code: "KeyO" }); });
   await tick(0);
   expect(within(document.body).queryAllByRole("status").map((status) => status.textContent?.trim())).toContain(refusal.replace(/\.$/u, ""));
@@ -254,7 +254,7 @@ async function previewNote(
 ) {
   const folder = segment === "screened" ? "ohmail/Screened" : "ohmail/Quarantine";
   const shell = await mountReader({ ...HELD, folder }, row, locale, `#/screener/${segment}`);
-  const sender = shell.getByRole("option", { name: /Terrace Review/ });
+  const sender = shell.getByRole("button", { name: /^Terrace Review:/ });
   await act(async () => { sender.click(); });
   await tick(0);
   const copy = (locale === "de" ? de : en).screener;
@@ -290,7 +290,7 @@ describe("the sender sheet's organizer line", () => {
   async function senderSheet(row: typeof LIVE_ROW | typeof STOPPED_ROW, locale: "en" | "de" = "en") {
     const letter = { ...HELD, folder: "INBOX" as const, unread: false };
     const shell = await mountReader(letter, row, locale, "#/ohbox");
-    const option = shell.getByRole("option", { name: /Subject h1/ });
+    const option = shell.getByRole("button", { name: /Subject h1/ }).parentElement!;
     await act(async () => { option.click(); });
     await tick(50);
     const copy = (locale === "de" ? de : en).screening;

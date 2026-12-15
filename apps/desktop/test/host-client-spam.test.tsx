@@ -107,7 +107,7 @@ function setup(answerSnapshot: (scope: string | null) => Response | Promise<Resp
 async function pressSpam(container: HTMLElement, prefix: string) {
   const ui = within(container);
   await advance(300);
-  const row = ui.getByRole("option", { name: new RegExp(`${prefix} held`) });
+  const row = ui.getByRole("button", { name: new RegExp(`${prefix} held`) }).parentElement!;
   await act(async () => { row.click(); });
   await advance(50);
   const reading = within(ui.getByRole("region", { name: "Reading" }));

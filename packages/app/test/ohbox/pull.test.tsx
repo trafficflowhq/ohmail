@@ -18,6 +18,7 @@ import tagsEn from "../../messages/tags.en.json" with { type: "json" };
 import { bodyDouble, fakeMail, letter, WORDS } from "../reader/support/mail.js";
 import { fakeHost } from "../support/fake-host.js";
 import { fakeAddress, fakeWindow } from "../support/fake-window.js";
+import { chromium, pageOf } from "../support/browser-page.js";
 
 const READER = mailReader({ body: bodyDouble().body, look: NONE });
 const MESSAGES = { ...WORDS.en, ...tagsEn, cursor: frameEn.cursor, sync: frameEn.sync } as Messages;
@@ -26,7 +27,7 @@ const O = ohboxEn.ohbox.list;
 let rings = 0;
 /** An answer to the pull the test holds open: one flight at a time. */
 let answer: (() => void) | null = null;
-function seat(canPull: boolean) {
+function seat(canPull: boolean, window = fakeWindow("phone")) {
   const mail = fakeMail([letter("a")]);
   Object.assign(mail.engine, {
     pullAvailable: () => canPull,
@@ -45,7 +46,7 @@ function seat(canPull: boolean) {
     places: mailPlaces(),
     above: MailGround,
     reader: READER,
-    window: fakeWindow("phone"),
+    window,
     address: fakeAddress("#/ohbox"),
   });
   render(
@@ -90,4 +91,55 @@ describe("Pull new mail at the Ohbox, over the ground's one binding", () => {
     openMenu();
     expect(pullItem()).toBeNull();
   });
+});
+
+it("the phone arrow opens a sheet and leaves the pull to its action", async () => {
+  seat(true);
+  const button = screen.getByRole("button", { name: "Sync activity" });
+  fireEvent.click(button);
+  const dialog = screen.getByRole("dialog", { name: "Sync activity" });
+  expect(dialog.hasAttribute("data-sheet")).toBe(true);
+  expect(rings).toBe(0);
+  fireEvent.click(pullItem()!);
+  expect(rings).toBe(1);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await act(async () => answer?.());
+});
+
+it("anchors the header card and shows p at a laptop width with a fine pointer", () => {
+  const laptop = fakeWindow("desktop");
+  laptop.resize(1024);
+  seat(true, laptop);
+  const trigger = screen.getByRole("button", { name: "Sync activity" });
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole("dialog", { name: "Sync activity" });
+  expect(dialog.hasAttribute("data-sheet")).toBe(false);
+  expect(pullItem()?.querySelector(".oh-key")?.textContent).toBe("p");
+  fireEvent.keyDown(pullItem()!, { key: "Escape" });
+  expect(document.activeElement).toBe(trigger);
+});
+
+it.each([390, 360])("gives search a full field and a gap above the list at %i", async (width) => {
+  seat(true);
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width, height: 844 } });
+    await page.setContent(
+      pageOf(
+        { root: 'data-device="phone" data-touch="1"', html: document.querySelector(".ob-list")!.outerHTML },
+        "",
+        ["packages/app/src/place-list/quick-find.css", "packages/app/src/ohbox/ohbox.css"],
+      ),
+    );
+    const field = await page.locator(".oh-findfield").boundingBox();
+    const card = await page.locator(".ob-scroll .oh-sheet").first().boundingBox();
+    const full = await page.evaluate(() =>
+      parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--h-l")),
+    );
+    expect(field!.height).toBeGreaterThanOrEqual(full);
+    expect(field!.width).toBeGreaterThanOrEqual(width - 48);
+    expect(card!.y - field!.y - field!.height).toBeGreaterThanOrEqual(12);
+  } finally {
+    await browser.close();
+  }
 });

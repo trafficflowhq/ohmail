@@ -39,7 +39,7 @@ describe("the sentence", () => {
       modelOf(asked, { waiting: QUEUE, waitingCount: 2, senderConfirmed: (sender) => sender === LENA }),
     );
     const head = within(reading()).getByRole("heading", { name: /Lena Hart goes to/ });
-    const slot = within(head).getByRole("button", { name: "Choose where this sender's mail goes" });
+    const slot = within(head).getByRole("button", { name: "Ohbox · Choose where this sender's mail goes" });
     expect(slot.textContent).toBe("Ohbox");
     expect(slot.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(slot);
@@ -61,10 +61,10 @@ describe("the sentence", () => {
 
   it("the reach is the person's: whole domain is chosen in its menu and the decision carries it", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 2 }));
-    fireEvent.click(within(reading()).getByRole("button", { name: "Decision scope" }));
+    fireEvent.click(within(reading()).getByRole("button", { name: "this sender · Decision scope" }));
     expect(screen.getByText("Rule for", { exact: true })).toBeTruthy();
     fireEvent.click(screen.getByRole("menuitemradio", { name: /^Whole domain/i }));
-    expect(within(reading()).getByRole("button", { name: "Decision scope" }).textContent).toBe(
+    expect(within(reading()).getByRole("button", { name: "whole domain · Decision scope" }).textContent).toBe(
       "whole domain",
     );
     press("o");
@@ -88,7 +88,7 @@ describe("the panel says who decides", () => {
     expect(panel().textContent).toContain("Nothing organizes this mailbox");
     expect(reading().textContent).not.toContain("No install is filing it");
     expect(
-      within(reading()).queryByRole("button", { name: "Choose where this sender's mail goes" }),
+      within(reading()).queryByRole("button", { name: "Ohbox · Choose where this sender's mail goes" }),
     ).toBeNull();
     /* The key meets the model's own refusal, which says so; the sender stays open. */
     press("o");
@@ -162,7 +162,9 @@ describe("everyone decided", () => {
 describe("the place menu, the row's menu and the card", () => {
   it("the place word opens the five places, the suggestion checked with how sure; a press decides once", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 2 }));
-    fireEvent.click(within(reading()).getByRole("button", { name: "Choose where this sender's mail goes" }));
+    fireEvent.click(
+      within(reading()).getByRole("button", { name: "Ohbox · Choose where this sender's mail goes" }),
+    );
     const menu = screen.getByRole("menu", { name: "Choose where this sender's mail goes" });
     const ohbox = within(menu).getByRole("menuitemradio", { name: /Ohbox/ });
     expect(ohbox.getAttribute("aria-checked")).toBe("true");
@@ -174,8 +176,8 @@ describe("the place menu, the row's menu and the card", () => {
 
   it("a right click opens that sender with its menu; a press decides that sender", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 2 }));
-    const list = screen.getByRole("listbox", { name: "Screener" });
-    fireEvent.contextMenu(within(list).getByRole("option", { name: /Marco Pine/ }), {
+    const list = screen.getByRole("list", { name: "Screener" });
+    fireEvent.contextMenu(within(list).getByRole("button", { name: /Marco Pine:/ }), {
       clientX: 40,
       clientY: 80,
     });
@@ -212,8 +214,8 @@ describe("the unsubscribe question", () => {
     ];
     try {
       mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 2, ...sends }), { room: "phone" });
-      const list = within(screen.getByRole("listbox", { name: "Screener" }));
-      fireEvent.click(list.getByRole("option", { name: /Lena Hart/ }));
+      const list = within(screen.getByRole("list", { name: "Screener" }));
+      fireEvent.click(list.getByRole("button", { name: /Lena Hart:/ }));
       const actions = within(screen.getByRole("toolbar", { name: "Actions" }));
       expect(actions.queryByRole("button", { name: /^Screen out/ })).toBeNull();
       fireEvent.click(actions.getByRole("button", { name: "More" }));
@@ -416,7 +418,11 @@ describe("the queue's tools", () => {
       }),
     );
     fireEvent.click(screen.getByRole("menuitemradio", { name: /News/ }));
-    expect(within(screen.getByRole("listbox", { name: "Screener" })).getAllByRole("option")).toHaveLength(1);
+    expect(
+      within(screen.getByRole("list", { name: "Screener" }))
+        .getAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open")),
+    ).toHaveLength(1);
   });
 
   it("Suggest shows the price before anything is bought, and buys on the confirm alone", () => {
@@ -592,11 +598,15 @@ describe("the queue's tools", () => {
         applyAll: (() => (applied += 1)) as never,
       }),
     );
-    const list = within(screen.getByRole("listbox", { name: "Screener" }));
-    const lena = list.getByRole("option", { name: /Lena Hart/ });
-    const paper = list.getByRole("option", { name: /Paperbird/ });
-    expect(within(lena.parentElement!).getByRole("button", { name: "Ohbox" })).toBeTruthy();
-    expect(within(paper.parentElement!).getByRole("button", { name: "News" })).toBeTruthy();
+    const list = within(screen.getByRole("list", { name: "Screener" }));
+    const lena = list.getByRole("button", { name: /Lena Hart:/ });
+    const paper = list.getByRole("button", { name: /Paperbird:/ });
+    expect(
+      within(lena.closest<HTMLElement>("[role=listitem]")!).getByRole("button", { name: "Ohbox" }),
+    ).toBeTruthy();
+    expect(
+      within(paper.closest<HTMLElement>("[role=listitem]")!).getByRole("button", { name: "News" }),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Apply 2" }));
     expect(applied).toBe(1);
   });
@@ -636,7 +646,7 @@ describe("the senders kept out", () => {
       { at: "#/screener/spam" },
     );
     expect(panel().textContent).toContain("Not spam");
-    expect(within(screen.getByRole("listbox", { name: "Screener" })).getByText("Auto-detected")).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "Screener" })).getByText("Auto-detected")).toBeTruthy();
     fireEvent.click(within(panel()).getByRole("button", { name: "Screener" }));
     fireEvent.click(within(panel()).getByRole("button", { name: "Ohbox" }));
     fireEvent.click(within(panel()).getByRole("button", { name: "News" }));

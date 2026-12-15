@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import { within } from "@testing-library/react";
 import messages from "../messages/en.json";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { settleFirstPaint } from "./_first-paint.js";
 
 /**
@@ -25,6 +26,7 @@ vi.setConfig({ testTimeout: 30_000 });
 
 let roots: Root[] = [];
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   window.location.hash = "";
   try { window.localStorage.clear(); } catch { /* storage blocked */ }
@@ -83,7 +85,10 @@ function nameWithoutCap(control: HTMLElement): string {
   copy.removeAttribute("aria-label");
   copy.removeAttribute("title");
 
-  return nameOf(copy);
+  const word = nameOf(copy);
+  if (control.dataset.id === "later") return `${word}, Park, Resurface`;
+  if (control.dataset.id === "place") return `${control.title} goes to ${word}`;
+  return word;
 }
 
 /** Every control that draws a keycap, with the name a reader hears and the keys it states. */
@@ -101,17 +106,33 @@ function keyedControls(root: ParentNode): Array<{ name: string; expectedName: st
 describe("a control's name is its words (R21-08)", () => {
   it("an open letter's controls: no keycap in any name, and the key stated beside it", async () => {
     const root = await shell("#/ohbox");
-    const row = root.querySelectorAll<HTMLElement>("[role=option][data-id]")[1]!;
+    const row = root.querySelectorAll<HTMLElement>(".oh-row[data-id]")[1]!;
     await act(async () => { row.click(); });
     for (let i = 0; i < 4; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     const controls = keyedControls(root);
+    const filing = root.querySelector<HTMLButtonElement>('button[data-id="later"]')!;
+    const place = root.querySelector<HTMLButtonElement>('button[data-id="place"]')!;
+    expect(nameOf(filing)).toBe("Later, Park, Resurface");
+    expect(place.title.length).toBeGreaterThan(0);
+    expect(nameOf(place)).toBe(`${place.title} goes to Ohbox`);
+    await act(async () => { filing.click(); });
+    const menu = within(document.body).getByRole("menu");
+    controls.push(...keyedControls(menu));
+    await act(async () => { filing.click(); });
+    await act(async () => { place.click(); });
+    const places = within(document.body).getByRole("menu");
+    controls.push(...keyedControls(places));
+    expect(within(places).getByRole("menuitem", { name: `Screening for ${place.title}` })).toBeTruthy();
     const names = new Set(controls.map((c) => c.name));
-    for (const want of ["Reply", "Later", "Park", "Screening"]) expect(names, `no control named "${want}"`).toContain(want);
+    for (const want of ["Reply", "Later", "Park", "Resurface", "Later, Park, Resurface", nameOf(place)]) expect(names, `no control named "${want}"`).toContain(want);
     for (const { name, expectedName, caps } of controls) {
       expect(name, `name for ${expectedName}`).toBe(expectedName);
       for (const cap of caps) expect(cap.getAttribute("aria-hidden"), `${name}: ${cap.textContent}`).toBe("true");
     }
     const byName = Object.fromEntries(controls.map((c) => [c.name, c.keys]));
+    expect(byName.Later).toBe("a");
+    expect(byName.Park).toBe("e");
+    expect(byName.Resurface).toBe("b");
     expect(byName.Reply).toBe("r");
     expect(byName.Forward).toBe("Shift+F");
     /* The rail's Compose (the studio's Write) and Search print no keycap at rest, and state their keys all the same, as 1.0's did. */
@@ -143,7 +164,7 @@ describe("one heading level per view (R21-09)", () => {
 
   it("an open letter's subject is a level-2 heading under the view's h1", async () => {
     const root = await shell("#/ohbox");
-    const row = root.querySelectorAll<HTMLElement>("[role=option][data-id]")[1]!;
+    const row = root.querySelectorAll<HTMLElement>(".oh-row[data-id]")[1]!;
     await act(async () => { row.click(); });
     for (let i = 0; i < 4; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     /* The open letter's subject: the heading of the frame's reading column; the view: the place's main landmark. */
@@ -161,8 +182,8 @@ describe("one heading level per view (R21-09)", () => {
   it("the Screener's held mail is level 2 under its h1, not 3", async () => {
     const root = await shell("#/screener/screened");
     const page = within(root);
-    const row = page.getAllByRole("option")[0]!;
-    const rowName = row.getAttribute("aria-label") ?? "";
+    const row = page.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)[0]!;
+    const rowName = row.querySelector(".oh-row-open")?.getAttribute("aria-label") ?? "";
     const separator = rowName.indexOf(": ");
     expect(separator).toBeGreaterThan(0);
     const subject = rowName.slice(separator + 2);

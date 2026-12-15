@@ -75,7 +75,7 @@ afterEach(async () => {
 });
 
 const count = (): number => Number(/(\d+) unread/.exec(host!.textContent ?? "")?.[1] ?? NaN);
-const rowOf = (id: string): HTMLElement => host!.querySelector<HTMLElement>(`[role=option][data-id="${id}"]`)!;
+const rowOf = (id: string): HTMLElement => host!.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`)!;
 
 /** The window as `DesktopGate` mounts it: the web client's shell over an engine the window built. */
 async function mountWindow(store: LaterTaskDisk): Promise<void> {
@@ -102,7 +102,7 @@ describe("the desktop window's Ohbox", () => {
     const store = new LaterTaskDisk();
     await mountWindow(store);
 
-    const first = host!.querySelector<HTMLElement>('[role=option][data-unseen="1"][data-id]');
+    const first = host!.querySelector<HTMLElement>('.oh-row[data-listing][data-unseen="1"][data-id]');
     expect(first, "the fixture Ohbox shows no unread row").not.toBeNull();
     // A preview: the first row on screen, resting well past the rest, the window in front. Rested on,
     // it reads (owner 2026-10-28: "no it stays like that and does not fade, that's the issue").
@@ -113,7 +113,7 @@ describe("the desktop window's Ohbox", () => {
     // The open, of the next unread row: what it writes alone.
     wire = [];
     store.disk.length = 0;
-    const row = host!.querySelector<HTMLElement>('[role=option][data-unseen="1"][data-id]');
+    const row = host!.querySelector<HTMLElement>('.oh-row[data-listing][data-unseen="1"][data-id]');
     expect(row, "the fixture Ohbox shows no second unread row").not.toBeNull();
     const id = row!.dataset.id!;
     const before = count();
@@ -131,7 +131,7 @@ describe("the desktop window's Ohbox", () => {
 
   it("a preview passed within the rest writes nothing, however long after", async () => {
     await mountWindow(new LaterTaskDisk());
-    const passed = host!.querySelector<HTMLElement>("[role=option][data-id]")!.dataset.id!;
+    const passed = host!.querySelector<HTMLElement>(".oh-row[data-id]")!.dataset.id!;
     expect(rowOf(passed).dataset.unseen, "the first row is not unread").toBe("1");
     const j = () => act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true, cancelable: true })); });
     await j();
@@ -144,7 +144,7 @@ describe("the desktop window's Ohbox", () => {
 
   it("a row marked unread stays unread after j away, k back and a long rest; ↵ then reads it (found on 0.30.12)", async () => {
     await mountWindow(new LaterTaskDisk());
-    const id = host!.querySelector<HTMLElement>('[role=option][data-unseen="1"][data-id]')!.dataset.id!;
+    const id = host!.querySelector<HTMLElement>('.oh-row[data-listing][data-unseen="1"][data-id]')!.dataset.id!;
     const key = (k: string) => act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })); });
     const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
     const marks = () => wire.filter((w) => w.kind === "mark_seen" && w.ids.includes(id)).map((w) => w.unread);
@@ -196,16 +196,16 @@ describe("the desktop window's Ohbox", () => {
     });
     await mountWindow(new LaterTaskDisk());
     layout.heights[newest] = layout.viewport;
-    const group = [...host!.querySelectorAll<HTMLElement>('[role=option][data-unseen="1"][data-ids]')]
+    const group = [...host!.querySelectorAll<HTMLElement>('.oh-row[data-listing][data-unseen="1"][data-ids]')]
       .find((r) => (r.dataset.ids ?? "").split(" ").length >= 2);
     expect(group, "the fixture Ohbox shows no unread conversation").toBeTruthy();
     expect(group!.dataset.id, "the row stands for its newest").toBe(newest);
-    const holding = (): HTMLElement => host!.querySelector<HTMLElement>(`[role=option][data-ids~="${newest}"]`)!;
+    const holding = (): HTMLElement => host!.querySelector<HTMLElement>(`.oh-row[data-ids~="${newest}"]`)!;
     const reads = () => wire.filter((w) => w.kind === "mark_seen").flatMap((w) => w.ids);
     /* The letter the reader is on: the ring in the conversation's squares beside the letters, by its place. */
     const focused = (): string | undefined => {
       const conversation = [...(readingColumn(host!)?.querySelectorAll<HTMLElement>('[role="group"]') ?? [])]
-        .find((g) => /^\d+ messages, /.test(g.getAttribute("aria-label") ?? "") && g.closest('[role="option"]') === null);
+        .find((g) => /^\d+ messages, /.test(g.getAttribute("aria-label") ?? "") && g.closest('.oh-row[data-listing]') === null);
       const at = conversation?.querySelector<HTMLElement>("[data-square][data-here]")?.dataset.square;
       return at === undefined ? undefined : lettersShown(host!)[Number(at)];
     };
@@ -215,7 +215,7 @@ describe("the desktop window's Ohbox", () => {
     await layout.passDwell();
     expect(focused(), "the first open lands on the latest member").toBe(newest);
     expect(reads(), "the first open reads only that member").toEqual([newest]);
-    const other = [...host!.querySelectorAll<HTMLElement>("[role=option][data-id]")].find((r) => !(r.dataset.ids ?? r.dataset.id!).split(" ").includes(newest));
+    const other = [...host!.querySelectorAll<HTMLElement>(".oh-row[data-id]")].find((r) => !(r.dataset.ids ?? r.dataset.id!).split(" ").includes(newest));
     expect(other, "the fixture Ohbox shows one row only").toBeTruthy();
     await act(async () => { other!.click(); });
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });

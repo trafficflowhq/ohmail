@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createApp, apiRoutes, ERASED_ANSWER_HEADER, type ApiDeps } from "@trafficflow/api";
 import { totpNow, type AuthConfig, type OAuthTokens } from "@trafficflow/services";
 import { clearSessionCookies, enrollmentCookies, sessionCookies } from "../src/cookies.js";
-import { makeDeps, req, setCookieMap } from "./helpers.js";
+import { browserRefreshJar, makeDeps, req, setCookieMap } from "./helpers.js";
 
 /**
  * `Secure` is a property of the cookie, not of the front door that delivered it.
@@ -43,12 +43,12 @@ const MINTS: ReadonlyArray<{ name: string; lines: string[]; expect: number }> = 
      owner), and it returns a SHORTER set — so it is measured separately rather than assumed to
      be the same lines. */
   { name: "sessionCookies, owner absent", lines: sessionCookies(TOKENS, "csrf-1", CFG, null), expect: 4 },
-  /* Two set and two expired: the jar's earlier refresh cookie and resume marker go with it. */
-  { name: "enrollmentCookies", lines: enrollmentCookies("enroll-ghi", "csrf-2", CFG), expect: 5 },
+  /* Enrollment expires both spellings of the resume marker. */
+  { name: "enrollmentCookies", lines: enrollmentCookies("enroll-ghi", "csrf-2", CFG), expect: 6 },
   /* The CLEAR is in scope and it is not pedantry: a browser only replaces a cookie when the
      replacement matches on the attributes that scope it, so a clear that dropped `Secure` would
      leave the live cookie in the jar on the one door where it matters. */
-  { name: "clearSessionCookies", lines: clearSessionCookies(), expect: 6 },
+  { name: "clearSessionCookies", lines: clearSessionCookies(), expect: 11 },
 ];
 
 describe("condition 1 — every cookie the API mints is Secure, on every path", () => {
@@ -106,7 +106,7 @@ describe("condition 2 — the mint cannot see the request, so no door can talk i
     /* The templates are the `name=...; attrs` string literals. Each one that names a cookie must
        spell Secure inline — not compose it, not interpolate it. Counted, so a template deleted
        from the module cannot make this pass by leaving nothing to check. */
-    const templates = code.match(/`(?:tf_|\$\{(?:RESUME_COOKIE|OWNER_COOKIE)\})[^`]*`/g) ?? [];
+    const templates = code.match(/`(?:__Host-)?(?:tf_|\$\{(?:RESUME_COOKIE|OWNER_COOKIE|FAMILY_COOKIE)\})[^`]*`/g) ?? [];
     expect(templates.length, "no cookie templates found — the census has lost its subject")
       .toBeGreaterThanOrEqual(9);
     for (const t of templates) {
@@ -158,15 +158,15 @@ describe("condition 2 at the doors — a request that says it arrived over plain
       body: JSON.stringify({ email: EMAIL, password: PW, displayName: "T", inviteCode: "INVITE-OK" }),
     });
     expect(reg.status).toBe(201);
-    allSecure(reg, "POST /auth/register", 5);
+    allSecure(reg, "POST /auth/register", 6);
 
     // No factor yet: the password alone re-enters enrollment.
     const reentry = await H(deps, "POST", "/auth/login", { body: JSON.stringify({ email: EMAIL, password: PW }) });
     expect(reentry.status).toBe(200);
     expect((await reentry.clone().json()).status).toBe("enrollment");
-    const enrolling = allSecure(reentry, "POST /auth/login (enrollment)", 5);
+    const enrolling = allSecure(reentry, "POST /auth/login (enrollment)", 6);
 
-    const enrollJar = { cookie: `tf_session=${enrolling.tf_session}; tf_csrf=${enrolling.tf_csrf}`, headers: { "x-csrf-token": enrolling.tf_csrf! } };
+    const enrollJar = { cookie: `__Host-tf_session=${enrolling.tf_session}; __Host-tf_csrf=${enrolling.tf_csrf}`, headers: { "x-csrf-token": enrolling.tf_csrf! } };
     const enroll = await H(deps, "POST", "/auth/2fa/totp/enroll", enrollJar);
     expect(enroll.status).toBe(200);
     const { secret } = await enroll.json();
@@ -176,34 +176,34 @@ describe("condition 2 at the doors — a request that says it arrived over plain
     expect(activate.status).toBe(200);
     const full = allSecure(activate, "POST /auth/2fa/totp/activate (the exchange)", 6);
 
-    const fullJar = { cookie: `tf_session=${full.tf_session}; tf_csrf=${full.tf_csrf}`, headers: { "x-csrf-token": full.tf_csrf! } };
+    const fullJar = { cookie: `__Host-tf_session=${full.tf_session}; __Host-tf_csrf=${full.tf_csrf}`, headers: { "x-csrf-token": full.tf_csrf! } };
     const codes = await H(deps, "POST", "/auth/2fa/recovery-codes", fullJar);
     expect(codes.status).toBe(200);
     const [code] = (await codes.json()).codes as string[];
 
-    const renewed = await H(deps, "POST", "/auth/refresh", { cookie: `tf_refresh=${full.tf_refresh}` });
+    const renewed = await H(deps, "POST", "/auth/refresh", { cookie: browserRefreshJar(full.tf_refresh!) });
     expect(renewed.status).toBe(204);
     const renewal = allSecure(renewed, "POST /auth/refresh", 5);
     expect(renewal.tf_family).toBe(full.tf_family);
     expect(renewal.tf_family).not.toBe(enrolling.tf_family);
 
-    const markerOnly = await H(deps, "POST", "/auth/refresh", { cookie: `tf_resume=${renewal.tf_resume}` });
+    const markerOnly = await H(deps, "POST", "/auth/refresh", { cookie: `__Host-tf_resume=${renewal.tf_resume}` });
     expect(markerOnly.status).toBe(401);
-    allSecure(markerOnly, "POST /auth/refresh (the marker alone)", 1);
+    allSecure(markerOnly, "POST /auth/refresh (the marker alone)", 2);
 
     const refused = await H(deps, "POST", "/auth/refresh", { cookie: "tf_refresh=never-minted" });
     expect(refused.status).toBe(401);
-    allSecure(refused, "POST /auth/refresh (refused)", 6);
+    allSecure(refused, "POST /auth/refresh (refused)", 11);
 
-    const signOut = await H(deps, "POST", "/auth/refresh/logout", { cookie: `tf_refresh=${renewal.tf_refresh}` });
+    const signOut = await H(deps, "POST", "/auth/refresh/logout", { cookie: browserRefreshJar(renewal.tf_refresh!) });
     expect(signOut.status).toBe(204);
     allSecure(signOut, "POST /auth/refresh/logout (revoke)", 0);
     const cleared = await H(deps, "POST", "/auth/refresh/logout", {
-      cookie: `tf_refresh=${renewal.tf_refresh}; tf_owner=signed_out_pending; tf_family=${renewal.tf_family}`,
+      cookie: `${browserRefreshJar(renewal.tf_refresh!)}; __Host-tf_owner=signed_out_pending; __Host-tf_family=${renewal.tf_family}`,
       headers: { "X-Ohmail-Clear-Logout": "1", "X-Ohmail-Expected-Family": renewal.tf_family! },
     });
     expect(cleared.status).toBe(204);
-    allSecure(cleared, "POST /auth/refresh/logout (clear)", 6);
+    allSecure(cleared, "POST /auth/refresh/logout (clear)", 11);
 
     clock.advance(30_000); // past the step the activation spent
     const viaTotp = await H(deps, "POST", "/auth/2fa/totp/verify", {
@@ -213,10 +213,10 @@ describe("condition 2 at the doors — a request that says it arrived over plain
     const signedIn = allSecure(viaTotp, "POST /auth/2fa/totp/verify", 6);
 
     const out = await H(deps, "POST", "/auth/logout", {
-      cookie: `tf_session=${signedIn.tf_session}; tf_csrf=${signedIn.tf_csrf}`, headers: { "x-csrf-token": signedIn.tf_csrf! },
+      cookie: `__Host-tf_session=${signedIn.tf_session}; __Host-tf_csrf=${signedIn.tf_csrf}`, headers: { "x-csrf-token": signedIn.tf_csrf! },
     });
     expect(out.status).toBe(204);
-    allSecure(out, "POST /auth/logout", 6);
+    allSecure(out, "POST /auth/logout", 11);
 
     const viaCode = await H(deps, "POST", "/auth/2fa/recovery-codes/verify", {
       body: JSON.stringify({ loginToken: await login(), code }),
@@ -229,15 +229,15 @@ describe("condition 2 at the doors — a request that says it arrived over plain
     allSecure(unknown, "POST /auth/refresh/logout (refused)", 0);
 
     const erase = await H(deps, "DELETE", "/account", {
-      cookie: `tf_session=${last.tf_session}; tf_csrf=${last.tf_csrf}`, headers: { "x-csrf-token": last.tf_csrf! },
+      cookie: `__Host-tf_session=${last.tf_session}; __Host-tf_csrf=${last.tf_csrf}`, headers: { "x-csrf-token": last.tf_csrf! },
     });
     expect(erase.status).toBe(200);
-    allSecure(erase, "DELETE /account", 6);
+    allSecure(erase, "DELETE /account", 11);
 
     const erased = await H(deps, "POST", "/auth/refresh", {
-      cookie: `tf_refresh=${last.tf_refresh}`, headers: { [ERASED_ANSWER_HEADER]: "account_erased" },
+      cookie: browserRefreshJar(last.tf_refresh!), headers: { [ERASED_ANSWER_HEADER]: "account_erased" },
     });
     expect(erased.status).toBe(410);
-    allSecure(erased, "POST /auth/refresh (an erased account)", 6);
+    allSecure(erased, "POST /auth/refresh (an erased account)", 11);
   });
 });

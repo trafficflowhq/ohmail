@@ -170,7 +170,17 @@ export function inspectScreen({ screen = "", language, surface, emptyPath } = {}
         '.oh-tagline-hue,.oh-selection-circle,[role="switch"],.cal-ag-grab,.oh-ev-hd,.cal-rail-swatches',
       ) ||
         [...el.querySelectorAll("svg, img, [role=img]")].some(visible));
-    if (!words.test(text) && !namedIcon && !field) fail("blank", el);
+    // A row's open control lies under the row's own lines and is named by them.
+    const rowOpen =
+      el.matches(".oh-row-open") &&
+      words.test(
+        el.ariaLabel ||
+          (el.getAttribute("aria-labelledby") ?? "")
+            .split(/\s+/)
+            .map((id) => document.getElementById(id)?.innerText ?? "")
+            .join(" "),
+      );
+    if (!words.test(text) && !namedIcon && !field && !rowOpen) fail("blank", el);
     copy(el, text);
   }
   for (const el of all("input,textarea,select").filter(visible)) {
@@ -195,7 +205,11 @@ export function inspectScreen({ screen = "", language, surface, emptyPath } = {}
   // A sheet can lose its right edge while every current line of copy still fits.
   for (const el of all(".oh-sheet-scroll").filter(visible)) {
     const r = box(el);
-    if (r.left < -slack || r.right > innerWidth + slack || el.scrollWidth > el.clientWidth + slack)
+    // A scroll box may reach into the margin to leave its card's shadow room; its padding stays empty.
+    const style = getComputedStyle(el);
+    const left = r.left + parseFloat(style.paddingLeft);
+    const right = r.right - parseFloat(style.paddingRight);
+    if (left < -slack || right > innerWidth + slack || el.scrollWidth > el.clientWidth + slack)
       fail("clipped", el, "sheet width");
   }
   // Placeholder text lives in the browser's internal tree, outside a DOM Range.
@@ -287,10 +301,15 @@ export function inspectScreen({ screen = "", language, surface, emptyPath } = {}
     }
   });
   for (const el of all(toast).filter(visible)) {
+    // At the list's foot beside the reading column a long report takes a second line by design; its verbs are
+    // not the words it says.
+    const listFoot = !!el.closest('.fr-report[data-anchor="list"]');
     const rects = [];
-    walk(el, (n) => rects.push(...rectangles(n)));
+    walk(el, (n) => {
+      if (!listFoot || !n.parentElement.closest("button")) rects.push(...rectangles(n));
+    });
     const count = lines(rects);
-    if (count > (innerWidth >= 1024 ? 1 : 2)) fail("toast", el, String(count));
+    if (count > (innerWidth >= 1024 && !listFoot ? 1 : 2)) fail("toast", el, String(count));
   }
   for (const el of all(primary).filter(visible)) {
     const edge = outside(box(el), el, true);
@@ -321,6 +340,14 @@ export function inspectScreen({ screen = "", language, surface, emptyPath } = {}
         slot &&
         slot === other.closest(".oh-row-slot") &&
         (el.matches(".oh-row") || other.matches(".oh-row"))
+      )
+        return true;
+      // The row's open control lies under everything else its slot or row draws.
+      const host = (node) => node.closest(".oh-row-slot") ?? node.closest(".oh-row");
+      if (
+        host(el) &&
+        host(el) === host(other) &&
+        (el.matches(".oh-row-open") || other.matches(".oh-row-open"))
       )
         return true;
       return el.contains(other) || other.contains(el) || other.closest("label")?.control === el;

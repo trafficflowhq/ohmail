@@ -97,6 +97,27 @@ it("off at a bookmarked Action route hides the rail item", async () => {
   expect(rail().queryByRole("button", { name: "Action" })).toBeNull();
 });
 
+it("the first Not action shortcut opens the first row and only the next changes it", async () => {
+  const edits: string[] = [];
+  await mountMailFrame("#/action", [plain, lifted], {
+    wires: { screening: {
+      readNeedsAction: async () => settings(true),
+      changeNeedsAction: async (edit: { kind: string; outcome?: string }) => {
+        edits.push(edit.outcome ?? edit.kind);
+        return { ...settings(true), resolved: true, settledAt: lifted.updatedAt };
+      },
+    } } as never,
+  });
+  await screen.findByRole("heading", { name: "Action" });
+  expect(document.querySelector(".rd-action-what")).toBeNull();
+  fireEvent.keyDown(document.body, { key: "n" });
+  await screen.findByText(/^Update the card/, { selector: ".rd-action-what" });
+  expect(edits).toEqual([]);
+  fireEvent.keyDown(document.body, { key: "n" });
+  expect(edits).toEqual(["not_action"]);
+  await act(async () => {});
+});
+
 it("Action letter shortcuts run their own verbs and g o stays navigation", async () => {
   const edits: string[] = [];
   const { address } = await mountMailFrame("#/action", [plain, lifted], {

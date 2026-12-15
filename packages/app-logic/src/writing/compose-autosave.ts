@@ -13,6 +13,7 @@
 
 import type { DraftForwardSource, DraftReplyAlternate, EmailAddress, EngineDraft } from "@ohmail/wire";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { subscribeBrowserNetwork } from "../session/browser-online.js";
 import { usePinnedScope, type StorageScope } from "../storage/scope.js";
 import { localStorageDoor } from "../storage/durable.js";
 import { draftOverCeiling } from "@trafficflow/core/outbound-text";
@@ -783,9 +784,55 @@ export function useComposeAutosave(opts: {
   const createsOff = useRef<(() => void) | null>(null);
   const watchCreates = useCallback(() => {
     const waits = claims.current.size > 0 || storedKeys.current.size > 0;
-    if (createsOff.current === null && waits)
-      createsOff.current = engine.subscribe(() => resolveRef.current());
-    else if (createsOff.current !== null && !waits) {
+    if (createsOff.current === null && waits) {
+      // Only a recovered connection wakes the editor. Ordinary mutation notifications
+      // (including the retry itself) still settle claims without driving another write.
+      let drains = engine.drainsCompleted?.();
+      const retrying = new Set<string>();
+      const timers = new Map<string, ReturnType<typeof setTimeout>>();
+      let live = true;
+      const attempt = async (key: string) => {
+        const claim = claims.current.get(key);
+        if (!live || !claim || claim.held || ended.current.has(claim.binding) || key === inAirKey.current)
+          return;
+        if (retrying.has(key) || timers.has(key)) return;
+        retrying.add(key);
+        try {
+          const wait = await engine.retryDraftCreate(key);
+          if (live && wait !== null) {
+            timers.set(
+              key,
+              setTimeout(() => {
+                timers.delete(key);
+                void attempt(key);
+              }, wait),
+            );
+          }
+        } catch {
+          // A failed drain leaves the durable write for the next wake.
+        } finally {
+          retrying.delete(key);
+        }
+      };
+      const retry = () => {
+        for (const key of claims.current.keys()) void attempt(key);
+      };
+      const off = engine.subscribe(() => {
+        resolveRef.current();
+        const now = engine.drainsCompleted?.();
+        if (live && now !== drains) {
+          drains = now;
+          retry();
+        }
+      });
+      const stopNetwork = subscribeBrowserNetwork(retry, () => {});
+      createsOff.current = () => {
+        live = false;
+        off();
+        for (const timer of timers.values()) clearTimeout(timer);
+        stopNetwork();
+      };
+    } else if (createsOff.current !== null && !waits) {
       createsOff.current();
       createsOff.current = null;
     }

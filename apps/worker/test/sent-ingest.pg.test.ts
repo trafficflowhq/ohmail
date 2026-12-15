@@ -2,12 +2,13 @@ import { UNMETERED_STORAGE_CAP } from "@trafficflow/core/mail";
 import { describe, it, expect, beforeAll, afterEach } from "vitest";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { changeLog, drafts, folderState, mailboxFolders, messages, outboundSends } from "@trafficflow/db";
+import { changeLog, drafts, folderState, mailboxFolders, messages, outboundSends, type Tx } from "@trafficflow/db";
 import { runMigrations } from "@trafficflow/db/admin";
 import { realPgAvailable } from "@trafficflow/db/testing";
 import { WATCHED_FOLDERS } from "@trafficflow/core/adapters/imap";
-import { dbFor, SendService, type ServiceContext } from "@trafficflow/services";
+import { dbFor, SendService, threadService, type ServiceContext } from "@trafficflow/services";
 import type { OpenSendAdapter, OutboundMessage } from "@trafficflow/core";
+import { threadJoinHealPass } from "@ohmail/organizer/thread-join-heal";
 import { buildCursor, runSyncCycle } from "@ohmail/organizer/sync";
 import { makeHarness, rawClient, DB_URL } from "../../../packages/organizer/test/_workerenv.js";
 import { FIXTURE_LEASE } from "../../../packages/organizer/test/_door.js";
@@ -255,6 +256,57 @@ describe.skipIf(!AVAILABLE)("Sent ingest (GreenMail + real Postgres)", () => {
     expect(mine!.threadId).toBe(theirs!.threadId);
     expect(CANONICAL.has((await stateFor(h, mine!.id)).desiredFolder)).toBe(false);
     await c.logout();
+  }, 40000);
+
+  it.each(["", "WG: ", "Re: "])("rejoins a sent reply imported before its parent (%s)", async (prefix) => {
+    const h = await makeHarness();
+    closers.push(() => h.adapter.close());
+    const c = await rawClient(h.cfg);
+    closers.push(() => c.logout());
+    await c.mailboxCreate("Sent Messages");
+    const sync = () => runSyncCycle({
+      repo: h.repo, adapter: h.adapter, accountId: h.accountId, mailboxId: h.mailboxId,
+      storageCap: UNMETERED_STORAGE_CAP, writeAuthority: FIXTURE_LEASE,
+    });
+    const repair = () => threadJoinHealPass({ db: h.db as unknown as Tx, accountId: h.accountId, apply: true });
+    const id = () => randomUUID() + "@" + h.cfg.sentDomain;
+    const me = h.cfg.auth.user;
+    const peer = id();
+    const root = id();
+    const parent = id();
+    const reply = id();
+    const other = id();
+    const letter = (mid: string, minute: number, cites?: string) => [
+      `Message-Id: <${mid}>`,
+      `Date: ${new Date(Date.UTC(2026, 11, 10, 12, minute)).toUTCString()}`,
+      `From: ${mid === reply ? me : peer}`,
+      `To: ${mid === reply ? peer : me}`,
+      `Subject: ${mid === reply ? prefix : ""}Bergtour`,
+      ...(cites ? [`In-Reply-To: <${cites}>`, `References: <${cites}>`] : []),
+      "Content-Type: text/plain; charset=utf-8; format=flowed",
+      "Content-Transfer-Encoding: quoted-printable",
+      "",
+      "Guten=20Tag",
+    ].join("\r\n");
+
+    // The only id the sent copy names belongs to a reply, itself still missing.
+    await c.append("Sent Messages", letter(reply, 3, parent));
+    await sync();
+    await c.append("INBOX", letter(other, 0));
+    await c.append("INBOX", letter(root, 1));
+    await c.append("INBOX", letter(parent, 2, root));
+    await sync();
+    const [original] = await rowFor(h, root);
+    const [answer] = await rowFor(h, reply);
+    const [middle] = await rowFor(h, parent);
+    expect(answer!.unread).toBe(false);
+    expect(middle!.threadId).toBe(original!.threadId);
+    await repair();
+    const thread = await threadService.get(ctxFor(h), original!.threadId!);
+    expect(thread.messageIds).toEqual([original!.id, middle!.id, answer!.id]);
+    expect((await rowFor(h, reply))[0]!.threadId).toBe(original!.threadId);
+    expect((await rowFor(h, other))[0]!.threadId).not.toBe(original!.threadId);
+    expect(await repair()).toMatchObject({ merged: 0, messagesMoved: 0, failed: 0 });
   }, 40000);
 
   it("a self-CC'd message stays in the Imbox — the Sent twin writes nothing", async () => {

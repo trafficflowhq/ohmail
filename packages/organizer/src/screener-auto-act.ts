@@ -71,7 +71,7 @@ import {
 } from "@trafficflow/core/adapters/drizzle-repo";
 import { SENDER_CHECK_BACKFILL_BATCH, writeSenderChecks } from "./sender-check-backfill.js";
 import {
-  BILLING_ADVISORY_REASON,
+  isAdvisoryHoldReason,
   CAMPAIGN_APPEAL_REASON,
   billingFilingPolicy,
   canonicalDestination,
@@ -296,7 +296,7 @@ export function plannedDecision(
   letInList: boolean,
   ownDomains?: ReadonlySet<string>,
 ): ActPlan | null {
-  if (!advice || advice.senderReason === BILLING_ADVISORY_REASON) return null;
+  if (!advice || isAdvisoryHoldReason(advice.senderReason)) return null;
   if (isAuthenticatedOwnDomain(address, advice.mailboxAddress, advice.authVerdict)) return null;
   const billing = billingFilingPolicy({
     fromAddress: address,

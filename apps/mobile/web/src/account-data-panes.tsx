@@ -19,6 +19,7 @@ type Request = ReturnType<typeof accountFetch>;
 type AccountData = {
   metered: boolean;
   access?: "open" | "refused";
+  aiUsage?: import("@ohmail/wire").MonthlyAiUsage;
   aiCredits?: unknown;
   trialProgress?: { day: number; total: number };
   lifecycle?: { state: keyof typeof STATE; trialEndsAt?: string | null };
@@ -84,6 +85,7 @@ function PhoneAi({ request, readAccess, managed }: {
     ? aiCreditsOf(access.aiCredits, access.lifecycle) : null;
   return <AiPane
     phone
+    usage={access && access !== "failed" ? access.aiUsage : undefined}
     model={model}
     noModelSaid={aiRefusal("noModel")}
     cloudModel={managed && model.enabled === true && model.problem === null}
@@ -213,14 +215,19 @@ function OrganizerNote({ bridge }: { bridge: Bridge }) {
 
 export function accountDataPanes(
   bridge: Bridge, { scope, setting }: Pick<ShellConfig, "scope" | "setting">,
-): Pick<MailPaneParts, "ai" | "away" | "billing" | "storage"> {
+): Pick<MailPaneParts, "useAiUsage" | "ai" | "away" | "billing" | "storage"> {
   const request = accountFetch(bridge, scope);
   const hosted = hasHostedAccount(setting);
   const read = (signal: AbortSignal) => request<AccountData>("/account/access", "GET", undefined, signal);
+  const usage = (signal: AbortSignal) => request<AccountData>("/account/access?aiUsage=1", "GET", undefined, signal);
   const roster = async (signal: AbortSignal) =>
     (await request<{ items: StorageMailbox[] }>("/mailboxes", "GET", undefined, signal)).items;
   return {
-    ai: hosted ? () => <PhoneAi request={request} readAccess={read} managed={setting === "managed"} /> : NONE,
+    useAiUsage: function usePhoneUsage() {
+      const access = useRead(hosted ? usage : undefined);
+      return access && access !== "failed" ? access.aiUsage : undefined;
+    },
+    ai: hosted ? () => <PhoneAi request={request} readAccess={usage} managed={setting === "managed"} /> : NONE,
     away: () => <><PhoneAwaySettings />{setting === "standalone" ? <OrganizerNote bridge={bridge} /> : null}</>,
     billing: hosted ? () => <AccountUsage read={read} /> : NONE,
     storage: hosted ? () => <AccountUsage read={read} readRoster={roster} manageOnWeb={setting === "managed"} /> : NONE,

@@ -1413,8 +1413,8 @@ it.each([
   });
   const { address, mail, list, ids, unread } = listReadVisit(place);
   const row = list.querySelector<HTMLElement>('[data-id="r1"]')!;
-  act(() => row.focus());
-  expect(document.activeElement).toBe(row);
+  act(() => row.querySelector<HTMLElement>(".oh-row-open")!.focus());
+  expect(document.activeElement).toBe(row!.querySelector(".oh-row-open"));
   const elapsed = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
   const open = () => {
     fireEvent.click(row);
@@ -1778,8 +1778,8 @@ describe("the read rule over every card on screen, after the reader's own scroll
         const subject = within(screen.getByRole("region", { name: place })).getByText(letters[0]!.subject);
         const row = subject.closest<HTMLElement>('[data-id="r0"]');
         expect(row).not.toBeNull();
-        act(() => row!.focus());
-        expect(document.activeElement).toBe(row);
+        act(() => row!.querySelector<HTMLElement>(".oh-row-open")!.focus());
+        expect(document.activeElement).toBe(row!.querySelector(".oh-row-open"));
       },
     };
   }
@@ -1893,7 +1893,7 @@ describe("the read rule over every card on screen, after the reader's own scroll
     );
     // The wheel chose the card without addressing it. Open that same row to reach its actions.
     const news = screen.getByRole("region", { name: "News" });
-    fireEvent.click(news.querySelector('[role="option"][data-id="r3"]')!);
+    fireEvent.click(news.querySelector('.oh-row[data-listing][data-id="r3"]')!);
     const actions = within(screen.getByRole("toolbar", { name: "Actions" }));
     fireEvent.click(actions.getByRole("button", { name: "Mark unread" }));
     expect(sent(mail)).toContain("mark_seen r3 unread");
@@ -1924,7 +1924,7 @@ describe("the read rule over every card on screen, after the reader's own scroll
     expect(card().getBoundingClientRect().top).toBe(14);
     // The wheel chose the card without addressing it. Open that same row to reach its actions.
     const news = screen.getByRole("region", { name: "News" });
-    fireEvent.click(news.querySelector('[role="option"][data-id="r3"]')!);
+    fireEvent.click(news.querySelector('.oh-row[data-listing][data-id="r3"]')!);
     const actions = within(screen.getByRole("toolbar", { name: "Actions" }));
     fireEvent.click(actions.getByRole("button", { name: "Mark unread" }));
     expect(sent(mail)).toContain("mark_seen r3 unread");
@@ -2360,8 +2360,12 @@ it("screens eligible Ohbox letters from the selected sender and leaves other sen
     ],
   });
   await settle();
-  const chosen = screen.getByRole("option", { name: /Issue 13/ });
-  fireEvent.click(within(chosen.parentElement!).getByRole("button", { name: "Select the message" }));
+  const chosen = screen.getByRole("button", { name: /Issue 13/ });
+  fireEvent.click(
+    within(chosen.closest<HTMLElement>("[role=listitem]")!).getByRole("button", {
+      name: "Select the message",
+    }),
+  );
   fireEvent.click(
     within(screen.getByRole("toolbar", { name: "Selection" })).getByRole("button", { name: "Screening" }),
   );
@@ -2380,5 +2384,5 @@ it("screens eligible Ohbox letters from the selected sender and leaves other sen
     ["chosen", "ohmail/News"],
     ["same-sender", "ohmail/News"],
   ]);
-  expect(screen.getByRole("option", { name: /Order 11/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Order 11/ })).toBeTruthy();
 });

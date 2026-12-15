@@ -7,15 +7,18 @@
  * decision is the GATE's. THE ADDRESS IS MINTED BY THE PRESS: it used to be minted by the MOUNT, so
  * every launch asked for a link nobody had asked to follow. The offer is read without minting; the
  * address is asked for on the press, and drawn as a link the person's own click opens. What is stored
- * and what the mail needs is Settings → Storage's, below (`DesktopStorage`), from the same access read.
+ * and what the mail needs is Settings → Storage's, below (`useDesktopStorageDoor`), from the same access read.
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { useTranslations } from "next-intl";
 import { aiCreditsOf, type AiCredits } from "@ohmail/app/settings/ai";
 import { Button } from "@ohmail/ui/base";
 import { SettingLine, SettingsSheet } from "@ohmail/ui/mail";
-import { StoragePane } from "../../webapp/app/shell/StoragePane";
+import type { StorageDoor } from "@ohmail/app/account";
+import { useMailboxFacts } from "@ohmail/app-logic/mail-state/mail-state-binding";
+import { useLocale } from "@ohmail/app/text";
+export type { StorageFacts };
 import type { StorageChange } from "../../webapp/app/shell/StorageNotice";
 import { openWeb } from "./native.js";
 
@@ -23,7 +26,7 @@ import { ACCESS_REFUSED_STATUS, ACCOUNT_ACCESS_PATH, bridgeFetch } from "./bridg
 import { readSessionWithRetry } from "@ohmail/app-logic/session/read-session";
 import { QUIET_RETURN_MS, RETURN_DEBOUNCE_MS, useAccessSchedule } from "@ohmail/app-logic/doors/wall-lift";
 import { linkHref, useRenderedLinks } from "@ohmail/letter-body/links";
-import { storageFactsOf, type StorageFacts } from "../../webapp/app/shell/storage-state";
+import { storageFactsOf, storageFiguresOf, formatStoragePrice, type StorageFacts } from "../../webapp/app/shell/storage-state";
 import { reuseSweepLinesOf, type ReuseSweepLine } from "../../webapp/app/shell/reuse-sweeps";
 
 /**
@@ -365,38 +368,41 @@ export function useDesktopStorageChange(openServer?: () => Promise<void>): Stora
   return { press, busy: false, note };
 }
 
-/**
- * SETTINGS → STORAGE ON THE CLOUD DOOR — the browser's pane over the same access read, its writes
- * over the bridge. A build that may not link out (the Mac App Store) gets the numbers and the plans
- * with no amount, no purchase button and no link.
- */
-export function DesktopStorage({ facts, linksOut, reread, openServer }: {
-  facts: StorageFacts;
+/** The access block already belongs to this window. Billing changes open the account's protected browser page. */
+export interface DesktopStorageInput {
+  facts: StorageFacts | null;
   linksOut: boolean;
   reread: () => void;
-  openServer?: () => Promise<void>;
-}): ReactElement {
-  const change = useDesktopStorageChange(openServer);
-  const [mail, setMail] = useState<{ on: boolean; busy: boolean; failed: boolean } | null>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => { alive.current = false; };
-  }, []);
-  const toggle = useCallback((on: boolean) => {
-    setMail({ on, busy: true, failed: false });
-    void writeStorageChoice({ mail: on }).then((ok) => {
-      if (!alive.current) return;
-      setMail(ok ? { on, busy: false, failed: false } : { on: !on, busy: false, failed: true });
-      if (ok) reread();
+  openServer?: (() => Promise<void>) | undefined;
+}
+
+export function useDesktopStorageDoor({ facts, linksOut, reread, openServer }: DesktopStorageInput): StorageDoor {
+  const roster = useMailboxFacts();
+  const locale = useLocale();
+  const t = useTranslations("settings");
+  return useMemo(() => {
+    const figures = facts && storageFiguresOf(facts, {
+      locale, roster,
+      price: (amount, offer) => t(offer.interval === "year" ? "storagePriceYear" : "storagePriceMonth", {
+        price: formatStoragePrice(amount, offer.currency, locale),
+      }),
     });
-  }, [reread]);
-  return (
-    <StoragePane
-      facts={facts}
-      linksOut={linksOut}
-      change={linksOut ? change : null}
-      mail={{ on: mail?.on ?? facts.mail, busy: mail?.busy ?? false, failed: mail?.failed ?? false, onChange: toggle }}
-    />
-  );
+    return {
+      figures: { read: () => figures, subscribe: () => () => undefined },
+      async setMail(on) {
+        const ok = await writeStorageChoice({ mail: on });
+        if (ok) reread();
+        return ok;
+      },
+      async change() {
+        if (!linksOut) return { ok: false, word: "failed" };
+        try {
+          await (openServer ? openServer() : openWeb("storage"));
+          return { ok: true, value: "left" };
+        } catch {
+          return { ok: false, word: "said", said: t(openServer ? "webNoBrowserServer" : "webNoBrowser") };
+        }
+      },
+    } satisfies StorageDoor;
+  }, [facts, locale, roster, t, linksOut, openServer, reread]);
 }

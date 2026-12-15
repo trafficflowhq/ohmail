@@ -107,6 +107,14 @@ function fitInHeading(styles: CSSStyleDeclaration, width: number): Fit {
   };
 }
 
+// A single letter opens at full width. Keep new replies in the heading during
+// this visit so adding a gutter cannot move the letter under the reader.
+export function useSquaresPlace(phone: boolean, narrow: boolean, threaded: boolean | undefined) {
+  const [openedAlone, setOpenedAlone] = useState<boolean>();
+  if (openedAlone === undefined && threaded !== undefined) setOpenedAlone(!threaded);
+  return phone ? "top" : narrow || openedAlone ? "heading" : "column";
+}
+
 export function Squares({
   messages,
   walk,

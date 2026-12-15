@@ -1602,7 +1602,7 @@
    ]
   },
   {
-   "role": "listbox",
+   "role": "list",
    "name": "Resurfaced",
    "box": [
     256,
@@ -1627,8 +1627,8 @@
    }
   },
   {
-   "role": "option",
-   "name": "Hostwerk: Domain renewal: lichtgrat.example expires 30 Nov",
+   "role": "listitem",
+   "name": "",
    "box": [
     264,
     140,
@@ -1712,6 +1712,31 @@
    ]
   },
   {
+   "role": "button",
+   "name": "Hostwerk: Domain renewal: lichtgrat.example expires 30 Nov",
+   "box": [
+    264,
+    140,
+    404,
+    72
+   ],
+   "drawn": {
+    "color": "rgb(18, 16, 14)",
+    "backgroundColor": "rgba(0, 0, 0, 0)",
+    "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "lineHeight": "22.4px",
+    "letterSpacing": "normal",
+    "borderRadius": "0px",
+    "paddingTop": "0px",
+    "paddingRight": "0px",
+    "paddingBottom": "0px",
+    "paddingLeft": "0px",
+    "borderColor": "rgb(18, 16, 14)"
+   }
+  },
+  {
    "role": "heading",
    "name": "New 3",
    "box": [
@@ -1759,7 +1784,7 @@
    ]
   },
   {
-   "role": "listbox",
+   "role": "list",
    "name": "New",
    "box": [
     256,
@@ -1784,8 +1809,8 @@
    }
   },
   {
-   "role": "option",
-   "name": "Giulia Rossi, Ben Arnold: Re: Glaze order #2291",
+   "role": "listitem",
+   "name": "",
    "box": [
     264,
     260,
@@ -1825,6 +1850,31 @@
      "type": 20
     }
    ]
+  },
+  {
+   "role": "button",
+   "name": "Giulia Rossi, Ben Arnold: Re: Glaze order #2291",
+   "box": [
+    264,
+    260,
+    404,
+    72
+   ],
+   "drawn": {
+    "color": "rgb(18, 16, 14)",
+    "backgroundColor": "rgba(0, 0, 0, 0)",
+    "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "lineHeight": "22.4px",
+    "letterSpacing": "normal",
+    "borderRadius": "0px",
+    "paddingTop": "0px",
+    "paddingRight": "0px",
+    "paddingBottom": "0px",
+    "paddingLeft": "0px",
+    "borderColor": "rgb(18, 16, 14)"
+   }
   },
   {
    "role": "img",
@@ -1999,8 +2049,8 @@
    ]
   },
   {
-   "role": "option",
-   "name": "Petra Wyss: Your talk is on the programme",
+   "role": "listitem",
+   "name": "",
    "box": [
     264,
     332,
@@ -2070,6 +2120,31 @@
    ]
   },
   {
+   "role": "button",
+   "name": "Petra Wyss: Your talk is on the programme",
+   "box": [
+    264,
+    332,
+    404,
+    72
+   ],
+   "drawn": {
+    "color": "rgb(18, 16, 14)",
+    "backgroundColor": "rgba(0, 0, 0, 0)",
+    "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "lineHeight": "22.4px",
+    "letterSpacing": "normal",
+    "borderRadius": "0px",
+    "paddingTop": "0px",
+    "paddingRight": "0px",
+    "paddingBottom": "0px",
+    "paddingLeft": "0px",
+    "borderColor": "rgb(18, 16, 14)"
+   }
+  },
+  {
    "role": "img",
    "name": "Has an attachment",
    "box": [
@@ -2106,8 +2181,8 @@
    ]
   },
   {
-   "role": "option",
-   "name": "Ben Arnold, Jonas Halter: Kiln is fixed, and Friday pizza",
+   "role": "listitem",
+   "name": "",
    "box": [
     264,
     404,
@@ -2147,6 +2222,31 @@
      "type": 20
     }
    ]
+  },
+  {
+   "role": "button",
+   "name": "Ben Arnold, Jonas Halter: Kiln is fixed, and Friday pizza",
+   "box": [
+    264,
+    404,
+    404,
+    72
+   ],
+   "drawn": {
+    "color": "rgb(18, 16, 14)",
+    "backgroundColor": "rgba(0, 0, 0, 0)",
+    "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "lineHeight": "22.4px",
+    "letterSpacing": "normal",
+    "borderRadius": "0px",
+    "paddingTop": "0px",
+    "paddingRight": "0px",
+    "paddingBottom": "0px",
+    "paddingLeft": "0px",
+    "borderColor": "rgb(18, 16, 14)"
+   }
   },
   {
    "role": "img",
@@ -2377,7 +2477,7 @@
    ]
   },
   {
-   "role": "listbox",
+   "role": "list",
    "name": "Earlier",
    "box": [
     256,
@@ -2402,8 +2502,8 @@
    }
   },
   {
-   "role": "option",
-   "name": "Petra Wyss: Invitation: Tech check, main hall",
+   "role": "listitem",
+   "name": "",
    "box": [
     264,
     524,
@@ -2464,8 +2564,33 @@
    ]
   },
   {
-   "role": "option",
-   "name": "Nadja Lehner: New time proposed: glaze evening planning call",
+   "role": "button",
+   "name": "Petra Wyss: Invitation: Tech check, main hall",
+   "box": [
+    264,
+    524,
+    404,
+    72
+   ],
+   "drawn": {
+    "color": "rgb(18, 16, 14)",
+    "backgroundColor": "rgba(0, 0, 0, 0)",
+    "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "lineHeight": "22.4px",
+    "letterSpacing": "normal",
+    "borderRadius": "0px",
+    "paddingTop": "0px",
+    "paddingRight": "0px",
+    "paddingBottom": "0px",
+    "paddingLeft": "0px",
+    "borderColor": "rgb(18, 16, 14)"
+   }
+  },
+  {
+   "role": "listitem",
+   "name": "",
    "box": [
     264,
     596,
@@ -2522,8 +2647,33 @@
    ]
   },
   {
-   "role": "option",
-   "name": "Cinderlock: Your verification code",
+   "role": "button",
+   "name": "Nadja Lehner: New time proposed: glaze evening planning call",
+   "box": [
+    264,
+    596,
+    404,
+    72
+   ],
+   "drawn": {
+    "color": "rgb(18, 16, 14)",
+    "backgroundColor": "rgba(0, 0, 0, 0)",
+    "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "lineHeight": "22.4px",
+    "letterSpacing": "normal",
+    "borderRadius": "0px",
+    "paddingTop": "0px",
+    "paddingRight": "0px",
+    "paddingBottom": "0px",
+    "paddingLeft": "0px",
+    "borderColor": "rgb(18, 16, 14)"
+   }
+  },
+  {
+   "role": "listitem",
+   "name": "",
    "box": [
     264,
     668,
@@ -2584,8 +2734,33 @@
    ]
   },
   {
-   "role": "option",
-   "name": "Anna Odermatt: Re: The new menu cards",
+   "role": "button",
+   "name": "Cinderlock: Your verification code",
+   "box": [
+    264,
+    668,
+    404,
+    72
+   ],
+   "drawn": {
+    "color": "rgb(18, 16, 14)",
+    "backgroundColor": "rgba(0, 0, 0, 0)",
+    "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "lineHeight": "22.4px",
+    "letterSpacing": "normal",
+    "borderRadius": "0px",
+    "paddingTop": "0px",
+    "paddingRight": "0px",
+    "paddingBottom": "0px",
+    "paddingLeft": "0px",
+    "borderColor": "rgb(18, 16, 14)"
+   }
+  },
+  {
+   "role": "listitem",
+   "name": "",
    "box": [
     264,
     740,
@@ -2625,6 +2800,31 @@
      "type": 25
     }
    ]
+  },
+  {
+   "role": "button",
+   "name": "Anna Odermatt: Re: The new menu cards",
+   "box": [
+    264,
+    740,
+    404,
+    72
+   ],
+   "drawn": {
+    "color": "rgb(18, 16, 14)",
+    "backgroundColor": "rgba(0, 0, 0, 0)",
+    "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "lineHeight": "22.4px",
+    "letterSpacing": "normal",
+    "borderRadius": "0px",
+    "paddingTop": "0px",
+    "paddingRight": "0px",
+    "paddingBottom": "0px",
+    "paddingLeft": "0px",
+    "borderColor": "rgb(18, 16, 14)"
+   }
   },
   {
    "role": "img",
@@ -2736,8 +2936,8 @@
    ]
   },
   {
-   "role": "option",
-   "name": "Reto Frei: Photos from the ridge",
+   "role": "listitem",
+   "name": "",
    "box": [
     264,
     812,
@@ -2801,6 +3001,31 @@
      "paint": 37
     }
    ]
+  },
+  {
+   "role": "button",
+   "name": "Reto Frei: Photos from the ridge",
+   "box": [
+    264,
+    812,
+    404,
+    72
+   ],
+   "drawn": {
+    "color": "rgb(18, 16, 14)",
+    "backgroundColor": "rgba(0, 0, 0, 0)",
+    "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "lineHeight": "22.4px",
+    "letterSpacing": "normal",
+    "borderRadius": "0px",
+    "paddingTop": "0px",
+    "paddingRight": "0px",
+    "paddingBottom": "0px",
+    "paddingLeft": "0px",
+    "borderColor": "rgb(18, 16, 14)"
+   }
   },
   {
    "role": "img",
@@ -2957,8 +3182,8 @@
    ]
   },
   {
-   "role": "option",
-   "name": "Flurina Caduff: Pottery project: next steps",
+   "role": "listitem",
+   "name": "",
    "box": [
     264,
     884,
@@ -2978,6 +3203,31 @@
     "paddingRight": "12px",
     "paddingBottom": "0px",
     "paddingLeft": "4px",
+    "borderColor": "rgb(18, 16, 14)"
+   }
+  },
+  {
+   "role": "button",
+   "name": "Flurina Caduff: Pottery project: next steps",
+   "box": [
+    264,
+    884,
+    404,
+    72
+   ],
+   "drawn": {
+    "color": "rgb(18, 16, 14)",
+    "backgroundColor": "rgba(0, 0, 0, 0)",
+    "fontFamily": "\"Hanken Grotesk\", \"Helvetica Neue\", Arial, sans-serif",
+    "fontSize": "16px",
+    "fontWeight": "400",
+    "lineHeight": "22.4px",
+    "letterSpacing": "normal",
+    "borderRadius": "0px",
+    "paddingTop": "0px",
+    "paddingRight": "0px",
+    "paddingBottom": "0px",
+    "paddingLeft": "0px",
     "borderColor": "rgb(18, 16, 14)"
    }
   },

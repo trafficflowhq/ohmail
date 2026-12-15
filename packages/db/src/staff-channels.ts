@@ -115,7 +115,7 @@ export const AUDIT_LOG_ACTIONS: readonly string[] = [
   "inline_cid_backfill", "inline_cid_backfill_row",
   "hey_migrate", "undo_hey_migration",
   // ── account settings and the organizer profile import (`packages/db`) ────────────────────
-  "account.ai_enabled", "organizer_profile_found", "organizer_profile_import_resolved", "organizer_profile_written",
+  "ai_use", "account.ai_enabled", "organizer_profile_found", "organizer_profile_import_resolved", "organizer_profile_written",
   "organizer_profile_import_ask_signature",
   "organizer_profile_copy",
   // ── the AI workflow runner's per-step inverse row ────────────────────────────────────────
@@ -138,6 +138,7 @@ export const AUDIT_LOG_ACTIONS: readonly string[] = [
   "screener.thread_admitted", "screener.thread_admission_undone",
   // A later letter filed by the automatic rule has placement provenance but supplies no consent evidence.
   "screener.thread_rule_routed",
+  "thread.merged", "thread.hub", "thread.ambiguous",
   // ── Settings → Mailboxes' two presses on waiting filings (`packages/services/src/mailbox-filings.ts`) ─
   "filing.retry", "filing.leave",
 ];

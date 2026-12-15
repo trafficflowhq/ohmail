@@ -89,14 +89,15 @@ export function useThreadWalk(input: ThreadWalkInput): ThreadWalk {
   const landingTop = useRef<number | null>(null);
   const releaseOpening = useOpeningRelease(scroller, keepLanding, anchored, landingTop);
   const manual = keepLanding && ids.length > 1;
-  const position = useThreadPosition(scroller, keepLanding, releaseOpening, pin);
-  const { layout, readingAnchor, anchorPending, rememberReadingAnchor } = position;
+  const position = useThreadPosition(scroller, keepLanding, releaseOpening, pin, list);
+  const { layout, walk, readingAnchor, anchorPending, rememberReadingAnchor, beforeLayout } = position;
 
   const geography = { scroller, newestFirst, channel, openedId };
-  const { walk, here, latestFar, look } = useWalkLook(geography, list, pin, layout);
+  const { here, latestFar, look } = useWalkLook(geography, list, pin, layout, walk);
   const measure = useCallback(
     (bodyChanged = false): void => {
       if (!scroller || !scope) return;
+      if (manual && !anchored.current) beforeLayout();
       const geometry = (layout.current = threadLayout(scroller, scope, latest.current));
       const { line, at, view } = geometry;
       const standsDown = latest.current.standsDown?.() === true;
@@ -145,6 +146,7 @@ export function useThreadWalk(input: ThreadWalkInput): ThreadWalk {
       anchorPending,
       releaseOpening,
       rememberReadingAnchor,
+      beforeLayout,
       resume,
       walk,
     ],
@@ -202,8 +204,8 @@ function useWalkLook(
   list: RefObject<string[]>,
   pin: RefObject<string | null>,
   layout: RefObject<ReturnType<typeof threadLayout> | null>,
+  walk: RefObject<Walk | null>,
 ) {
-  const walk = useRef<Walk | null>(null);
   const drawn = useRef({ id: null as string | null, far: false });
   const [here, setHere] = useState(() => {
     const last = channel?.get();
@@ -224,8 +226,8 @@ function useWalkLook(
     if (id !== drawn.current.id) setHere(id);
     if (far !== drawn.current.far) setLatestFar(far);
     drawn.current = { id, far };
-  }, [scroller, newestFirst, layout, list, pin]);
-  return { walk, here, latestFar, look };
+  }, [scroller, newestFirst, layout, list, pin, walk]);
+  return { here, latestFar, look };
 }
 
 function useOpeningRelease(

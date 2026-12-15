@@ -12,7 +12,8 @@ import { WebScreenerSubjectRule } from "../app/(product)/mailbox/WebScreenerSubj
 import { BROWSER_READER } from "../app/shell/browser-mail";
 import { letter } from "../../../packages/app/test/reader/support/mail.js";
 import { fakeHost } from "../../../packages/app/test/support/fake-host.js";
-import { fakeAddress, fakeWindow } from "../../../packages/app/test/support/fake-window.js";
+import { fakeAddress, fakeAppearance, fakeWindow } from "../../../packages/app/test/support/fake-window.js";
+import de from "../messages/de.json";
 import en from "../messages/en.json";
 
 const scope = "screener-fixture";
@@ -21,14 +22,21 @@ const at = now.toISOString();
 const local = "casey-with-a-deliberately-long-mailbox-label";
 const full = `${local}@example.invalid`;
 const screened = location.pathname === "/screened";
+const params = new URLSearchParams(location.search);
+const locale = params.has("de") ? "de" : "en";
+const messages = locale === "de" ? de : en;
 const person = letter("held", {
   accountId: scope,
   mailboxId: "personal",
   folder: screened ? "ohmail/Screened" : "ohmail/Screener",
   subject: "The Screener's test letter",
-  from: { name: "Casey Sender", address: screened
+  from: { name: params.has("visitor") ? "Visitor" : "Casey Sender", address: screened
     ? "letters@receipts-by-mail-for-different-company-departments.example"
     : "sender@example.invalid" },
+  ...(params.has("visitor") && {
+    subject: "Your question about the oak shelf",
+    snippet: "Here are the measurements you requested. ".repeat(30),
+  }),
   date: at,
   updatedAt: at,
 });
@@ -71,6 +79,9 @@ await engine.start();
 
 const noWrite = async () => { throw new Error("This fixture does not write consent"); };
 const coarse = matchMedia("(pointer: coarse)").matches;
+const look = { face: location.hash === "#mono" ? "mono" : "paper", scheme: "light" } as const;
+document.documentElement.dataset.face = look.face;
+document.documentElement.dataset.theme = look.scheme;
 const { host } = fakeHost({
   engine,
   service: "self",
@@ -80,6 +91,7 @@ const { host } = fakeHost({
   reader: BROWSER_READER,
   above: ({ children }) => <MailGround subjectRule={WebScreenerSubjectRule}>{children}</MailGround>,
   address: fakeAddress(screened ? "#/screener/screened" : "#/screener/waiting"),
+  appearance: fakeAppearance(look),
   window: fakeWindow({ pointer: coarse ? "coarse" : "fine", width: innerWidth, height: innerHeight, posture: "flat", reducedMotion: true }),
   mailboxes: async () => mailboxes,
   wires: {
@@ -92,8 +104,8 @@ const { host } = fakeHost({
   },
 });
 createRoot(document.getElementById("root")!).render(
-  <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-    <TextProvider locale="en" messages={en} timeZone="UTC">
+  <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
+    <TextProvider locale={locale} messages={messages} timeZone="UTC">
       <Frame host={host} />
     </TextProvider>
   </NextIntlClientProvider>,

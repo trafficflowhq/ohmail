@@ -420,9 +420,12 @@ describe("the page's storage", () => {
   });
 
   it("refuses the mount when a cookie names another owner, or the scope is not id-shaped", () => {
-    vi.stubGlobal("document", { cookie: "tf_owner=acct-other" });
-    expect(() => ownStorage(scope)).toThrow(StorageNotOwned);
-    vi.unstubAllGlobals();
+    for (const secure of [false, true]) {
+      vi.stubGlobal("isSecureContext", secure);
+      vi.stubGlobal("document", { cookie: `${secure ? "__Host-" : ""}tf_owner=acct-other` });
+      expect(() => ownStorage(scope)).toThrow(StorageNotOwned);
+      vi.unstubAllGlobals();
+    }
     expect(() => ownStorage("p:not/shaped")).toThrow(StorageNotOwned);
   });
 });

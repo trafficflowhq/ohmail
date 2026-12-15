@@ -1,5 +1,6 @@
 {
   "calendar": {
+    "loadingEvents": "Loading events",
     "loading": "Loading calendar…",
     "connect": "Connect a calendar",
     "repeat": {

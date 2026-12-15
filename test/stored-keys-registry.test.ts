@@ -1,3 +1,5 @@
+/** @vitest-environment jsdom */
+import "./display-census.js";
 /**
  * EVERY NAME SOMETHING IS KEPT UNDER HAS A ROW, AND EVERY ROW IS A NAME THE TREE STILL SPELLS.
  *

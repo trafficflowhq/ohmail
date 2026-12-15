@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { IntlProvider } from "use-intl";
+import { DesktopTestLocale } from "./_test-locale.js";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
 
 import messages from "../../webapp/messages/en.json";
@@ -202,13 +202,15 @@ let mountPoint: HTMLElement | null = null;
  *  the pane sees a poll land. */
 async function paneNode(door: string | null): Promise<React.ReactElement> {
   const { DesktopMailboxes } = await import("../src/DesktopMailboxes.js");
+  const { mailboxOperations } = await import("./_mailbox-operations.js");
+
   return h(
-    IntlProvider,
+    DesktopTestLocale,
     { locale: "en", messages: messages as never, timeZone: "UTC" },
     h(
       ThemeProvider,
       { storageKey: "ohmail.theme" },
-      h(ToastHost, null, h(DesktopMailboxes, { door, scope: "mbx-1" })),
+      h(ToastHost, null, h(DesktopMailboxes, { ...mailboxOperations(door), door, scope: "mbx-1" })),
     ),
   ) as React.ReactElement;
 }
@@ -219,6 +221,9 @@ async function render(door: string | null): Promise<HTMLElement> {
   document.body.appendChild(mountPoint);
   root = createRoot(mountPoint);
   await act(async () => { root!.render(node); });
+  await act(async () => {
+    for (const row of mountPoint!.querySelectorAll<HTMLButtonElement>(".mbx-pane .oh-accountrow-row")) row.click();
+  });
   return mountPoint;
 }
 

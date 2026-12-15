@@ -82,10 +82,11 @@ export async function recordSentMessage(
   // either arm changes; `false` keeps one answer: the Sent projection is the same program whoever
   // organizes.
   const plan = await planChange(change, { repo, accountId, mailboxId, readerMode: false });
-  return deps.withTx((txRepo) =>
-    commitChange(plan, {
+  return deps.withTx(async (txRepo) => {
+    await txRepo.lockAccountThreadStructure?.(accountId);
+    return commitChange(plan, {
       repo: txRepo, routing: txRepo, accountId, mailboxId, storageCap: deps.storageCap,
       preserveStoredBodies: deps.preserveStoredBodies, ...(deps.log !== undefined ? { log: deps.log } : {}),
-    }),
-  );
+    });
+  });
 }

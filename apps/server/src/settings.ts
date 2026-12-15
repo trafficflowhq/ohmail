@@ -168,6 +168,7 @@ export interface Settings {
   network: {
     port: number; trustedProxies: readonly string[]; externalDoor: ExternalDoor;
     webClientIpSecret: string | null;
+    previousWebClientIpSecret: string | null;
     clientIpHeader: "x-real-ip" | null;
     ingress?: IngressPolicy;
     probeAllowPrivate: boolean; pushAllowPrivate: boolean;
@@ -175,6 +176,7 @@ export interface Settings {
   push: { vapidPublicKey: string | null };
   lifecycle: { connectReminder: "log" | "send"; connectReminderSince: string | null; connectAttempts: "off" | "record" };
   /** `TF_API_CLOCKS=1`: the passes a scheduler pokes run on this program's own clock. Off by default. */
+  healthDetailSecret?: string | null;
   clocks: { inProcess: boolean };
   /**
    * `OHMAIL_CALENDAR=1`: this program keeps a calendar. It hands the calendar's port to the feed,
@@ -229,7 +231,7 @@ export const MANAGED_LEAD = "DATABASE_URL_POOLED";
  * self-hosted server it would migrate the database, meter nothing and ask no verified address.
  */
 export const MANAGED_ONLY_NAMES = [
-  "TF_AUTH_ORIGINS", "TF_RP_ID", "TF_COOKIE_HOSTS", "DATABASE_URL_ADMIN", "TF_ADMIN_SECRET", "CRON_SECRET",
+  "TF_AUTH_ORIGINS", "TF_RP_ID", "TF_COOKIE_HOSTS", "DATABASE_URL_ADMIN", "TF_ADMIN_SECRET", "CRON_SECRET", "TF_STAFF_RECOVERY_SECRET",
   "TF_PUBLIC_SIGNUP", "TF_INVITE_CODES",
 ] as const;
 
@@ -490,6 +492,14 @@ const atLeast24 = (env: NodeJS.ProcessEnv, key: string): string | null => {
   return raw.length >= 24 ? raw : null;
 };
 
+/** Use the same credential on a serving host and on a failed configuration probe. */
+export function healthDetailSecretOf(env: NodeJS.ProcessEnv): string | null {
+  for (const name of ["TF_HEALTH_SECRET", "TF_ALERT_SECRET", "CRON_SECRET"]) {
+    if (present(env, name)) return atLeast24(env, name);
+  }
+  return null;
+}
+
 /** A bearer that can stand in one header line: printable, no space, bounded. */
 const HEADER_TOKEN = /^[\x21-\x7e]{1,4096}$/;
 
@@ -529,11 +539,21 @@ function loadClocks(
   return { inProcess: true };
 }
 
-export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput): Settings {
+export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput, purpose: "serve" | "migrate" = "serve"): Settings {
   const managed = managedBy(env);
   const webClientIpSecret = managed ? env.TF_WEB_CLIENT_IP_SECRET?.trim() ?? null : null;
-  if (webClientIpSecret !== null && webClientIpSecret.length < 32) {
-    throw new Error("TF_WEB_CLIENT_IP_SECRET must be at least 32 characters");
+  const previousWebClientIpSecret = managed ? env.TF_WEB_CLIENT_IP_SECRET_PREVIOUS?.trim() || null : null;
+  if (managed && purpose === "serve" && webClientIpSecret === null) {
+    throw new Error("TF_WEB_CLIENT_IP_SECRET is required on the managed API");
+  }
+  const separate = [env.TF_ADMIN_SECRET, env.TF_HEALTH_SECRET, env.TF_ALERT_SECRET].map(value => value?.trim());
+  for (const [name, signer] of [
+    ["TF_WEB_CLIENT_IP_SECRET", webClientIpSecret],
+    ["TF_WEB_CLIENT_IP_SECRET_PREVIOUS", previousWebClientIpSecret],
+  ] as const) {
+    if (signer === null) continue;
+    if (signer.length < 32) throw new Error(`${name} must be at least 32 characters`);
+    if (separate.includes(signer)) throw new Error(`${name} must be independent of admin, health and alert secrets`);
   }
   const clientIpHeader = managed ? env.TF_CLIENT_IP_HEADER : undefined;
   if (clientIpHeader !== undefined && clientIpHeader !== "x-real-ip") {
@@ -547,6 +567,9 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput): S
   const ingress = stagedIngress ?? (door.door === "process" ? DEFAULT_INGRESS_POLICY : undefined);
   // Everything below that differs between the two services asks a line of the list, never the lead.
   const chosen = chosenFor(managed);
+  const staffed = chosen.staffDoor === "blind-role";
+  const staffDb = staffed ? loadStaffDbConfig(env) : null;
+  const admin = staffed ? loadAdminConfig(env) : null;
   const environment = environmentOf(env, door.environmentFallback);
 
   // How later accounts arrive (`signup`) is read with the listed origins: one origin has pairing
@@ -593,9 +616,6 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput): S
   const alerts = alertsEnv === null ? null : { ...alertsEnv, cronSecret };
 
   const allowances = loadAllowances(env);
-  const staffed = chosen.staffDoor === "blind-role";
-  const staffDb = staffed ? loadStaffDbConfig(env) : null;
-  const admin = staffed ? loadAdminConfig(env) : null;
   const dials = chosen.privateDials === "operator-switch";
   const build = { ...loadBuild(env, door, chosen.buildIdentity, environment), release: door.release?.trim() || null };
   const rotationSecret = managed && door.door === "process" ? trimmed(env, "TF_DB_ROTATION_SECRET") : "";
@@ -634,6 +654,7 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput): S
       trustedProxies,
       ...(ingress ? { ingress } : {}),
       webClientIpSecret,
+      previousWebClientIpSecret,
       clientIpHeader: clientIpHeader ?? null,
       externalDoor: loadTlsTerminator(env),
       // A self-hosted server's two switches. The managed service never dials a private address,
@@ -649,6 +670,7 @@ export function loadSettings(env: NodeJS.ProcessEnv, door: SettingsDoorInput): S
       // Records only on the exact word, as the reminder sends only on its own.
       connectAttempts: chosen.funnel && trimmed(env, "TF_CONNECT_ATTEMPTS") === "record" ? "record" : "off",
     },
+    healthDetailSecret: healthDetailSecretOf(env),
     clocks: loadClocks(env, door, alerts, database),
     calendar: loadCalendar(env, dials),
     places: loadPlaces(env),

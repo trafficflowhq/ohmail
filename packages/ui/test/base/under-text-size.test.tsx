@@ -352,7 +352,7 @@ describe.each(ZOOMS)("at a text size of %s", (zoom) => {
         page.evaluate(() =>
           JSON.parse(document.querySelector("[data-pressed]")!.getAttribute("data-pressed")!),
         );
-      await page.mouse.move(...(await middleOf(page, "[role='option']")));
+      await page.mouse.move(...(await middleOf(page, ".oh-row[data-listing]")));
       const fade = await rectOf(page, ".oh-row-quick");
       const verb = await rectOf(page, ".oh-row-quick > button");
       expect(verb.left - fade.left, "the fade has room beside the verb").toBeGreaterThan(16 * zoom);

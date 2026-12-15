@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { buildToken } from "@ohmail/app-logic/doors/app-update";
+import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -50,6 +51,35 @@ describe("the About pane's release number", () => {
     } finally {
       if (before === undefined) delete process.env[VERSION_VAR];
       else process.env[VERSION_VAR] = before;
+    }
+  });
+
+  it("inlines a build identifier without the deployment commit", async () => {
+    const { buildIdentity, PLATFORM_COMMIT_VAR } = await import("../next.config.mjs");
+    const commit = "abcdef0".repeat(5) + "a".repeat(5);
+    const id = buildIdentity({ [PLATFORM_COMMIT_VAR]: commit });
+    expect(id).not.toContain(commit.slice(0, 7));
+    expect(id).toBe(buildIdentity({ TF_BUILD_VERSION: commit }));
+    expect(id).not.toBe(buildIdentity({ TF_BUILD_VERSION: commit.slice(0, -1) + "b" }));
+  });
+
+  it("compares web releases using the same short revision as the deployment check", async () => {
+    const config = await import("../next.config.mjs");
+    const commit = "abcdef0".repeat(5) + "a".repeat(5);
+    const expected = buildToken(rootVersion(), commit.slice(0, 7));
+    vi.stubEnv("NEXT_PUBLIC_APP_VERSION", rootVersion());
+    vi.stubEnv("NEXT_PUBLIC_BUILD", config.buildIdentity({ TF_BUILD_VERSION: commit }));
+    try {
+      const digest = config.releaseDigest({ TF_BUILD_VERSION: commit });
+      vi.stubEnv("NEXT_PUBLIC_RELEASE_DIGEST", digest);
+      const { GET } = await import("../app/version/route");
+      expect((await GET().json()).build === expected).toBe(true);
+      expect(config.releaseDigest({ [config.PLATFORM_COMMIT_VAR]: commit }) === expected).toBe(true);
+      expect(config.releaseDigest({}) === buildToken(rootVersion(), "dev")).toBe(true);
+      expect(read("../next.config.mjs")).toContain("[RELEASE_DIGEST_VAR]: releaseDigest(process.env)");
+      expect(read("../app/(product)/mailbox/CloudShell.tsx")).toContain("process.env.NEXT_PUBLIC_RELEASE_DIGEST");
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

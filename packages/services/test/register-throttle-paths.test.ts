@@ -113,3 +113,14 @@ describe("reserveIpSlot — the one door compares before it counts", () => {
     expect((await row(db)).failures).toBe(1);
   });
 });
+
+it("counts temporary client addresses on one network together", async () => {
+  const db = await makeTestDb();
+  const reserve = (prefix: number, host: number) => reserveIpSlot(asTx(db), KEYS, {
+    namespace: "verify:ip", ip: ["2001", "db8", 0, prefix, "", host].join(":"),
+    now: NOW, max: 1, windowMs: 60_000,
+  });
+  expect(await reserve(1, 1)).toBe(true);
+  expect(await reserve(1, 2)).toBe(false);
+  expect(await reserve(2, 2)).toBe(true);
+});

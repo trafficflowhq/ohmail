@@ -542,8 +542,7 @@ interface StoreFacts {
 }
 
 /** One branch of an arm: an index-served predicate and the rank the arm orders by. */
-interface Branch {
-  readonly pred: SQL; readonly rank: SQL;
+interface Branch extends SearchArm {
   /** The predicate without its account: what a bounded read asks the index for by itself. */
   readonly raw?: SQL;
   /**
@@ -614,6 +613,11 @@ interface FolderStream {
   readonly cut: SQL;
   readonly past: SQL;
   readonly sparse?: { readonly rows: SQL; readonly complete: SQL; readonly eligible: SQL };
+}
+
+interface ExclusionWalk {
+  readonly recent: SQL;
+  readonly deeper?: SQL;
 }
 
 interface OrderedRows {
@@ -1041,14 +1045,22 @@ export class SearchService {
    * ranked arm (then ordered by rank), at K otherwise — so no branch reads more than its cut off
    * an index; the branches are merged and the arm numbered by its own order.
    */
-  private armSql(where: SQL, arm: Arm, k: number, window: number, walk?: SQL, spare?: SQL, stream?: FolderStream, heldWalk?: SQL, oldestRows?: OrderedRows): SQL {
+  private armSql(where: SQL, arm: Arm, k: number, window: number, walk?: SQL, spare?: SQL, stream?: FolderStream, heldWalk?: ExclusionWalk, oldestRows?: OrderedRows): SQL {
     const cut = arm.ranked ? window : k;
     const rankOf = (b: Branch): SQL => (arm.ranked ? b.rank : sql`0`);
     // Carry the exclusion answer from the same document read. Refused rows still count toward the cut.
     const keeps = (b: Branch): SQL => b.after ?? sql`true`;
-    const indexed = (b: Branch): SQL => sql`(select m.id as id, m.date as date, ${rankOf(b)} as rank, ${keeps(b)} as kept
-      ${this.from} where ${SearchService.docWhere(where, b)} and ${b.pred}
-      order by m.date desc nulls last, m.id desc limit ${cut})`;
+    const indexed = (b: Branch): SQL => {
+      if (b.newest) return b.newest(where, cut, folderParts.get(where)?.name);
+      const selection = sql`${this.from} where ${SearchService.docWhere(where, b)} and ${b.pred}
+        order by m.date desc nulls last, m.id desc limit ${cut}`;
+      // Count only the rows left after the cut. A window on the inner read would visit every hit.
+      if (arm.ranked && b.filteredRank && filteredWheres.has(where)) {
+        return sql`(select m.id, m.date, ${b.filteredRank} as rank, m.kept from
+          (select m.rowid as rowid, m.id, m.date, ${keeps(b)} as kept ${selection}) m)`;
+      }
+      return sql`(select m.id as id, m.date as date, ${rankOf(b)} as rank, ${keeps(b)} as kept ${selection})`;
+    };
     const indexedCandidates = (b: Branch): SQL => {
       if (filteredWheres.has(where) || b.raw === undefined || b.keyRead === undefined) return indexed(b);
       if (arm.name === "substring" && b.after !== undefined) return this.heldSubstringCandidates(where, b, cut, oldestRows);
@@ -1227,7 +1239,7 @@ export class SearchService {
    * branch's matches are read instead, under a sort key no index serves (`date is null` first is
    * `nulls last`), so off its GIN. Exactly one of the two answers.
    */
-  private boundedRead(where: SQL, branches: readonly Branch[], k: number, key?: SQL, spare?: SQL, letters?: number, stream?: FolderStream, heldWalk?: SQL, oldestRows?: OrderedRows): SQL {
+  private boundedRead(where: SQL, branches: readonly Branch[], k: number, key?: SQL, spare?: SQL, letters?: number, stream?: FolderStream, heldWalk?: ExclusionWalk, oldestRows?: OrderedRows): SQL {
     // Under a folder every walk reads the tier's walk of the folder ({@link folderStream}), in its order: sorted
     // again, a walk would read its whole bound before its first row.
     const skipped = (skip: number): SQL => (skip > 0 ? sql` offset ${skip}` : sql``);
@@ -1393,13 +1405,13 @@ export class SearchService {
     // Thin, the bound reads as not full: no deeper walk and no cut, the reads above the arm.
     return sql`(with ${gate}pw as (${heldWalk === undefined
         ? sql`select w.id as id, w.date as date from (${newestOf(bound)}) w where ${open}${kept}${inOrder} limit ${k}`
-        : sql`select w.id, w.date from (${heldWalk}) w where ${open}w.kept limit ${k}`}),
+        : sql`select w.id, w.date from (${heldWalk.recent}) w where ${open}w.kept limit ${k}`}),
       pf as (select ${open}${past(sql`${count(bound)} >= ${bound}`)} as v),${first === null ? sql`` : sql`
       pn as materialized (select count(*) as h from ${crowd}),`}
       pb as (select ${crowding} >= ${Math.ceil(k / SEARCH_PART_PROBE_SHARE)} as v),
       pv as (select ${spare === undefined ? going : sql`not ${spare} and (${going})`} as v),
-      pd as (select w.id as id, w.date as date from (${newestOf(far - bound, bound)}) w
-        where ${short} and ${full} and ${walkOn} and ${kept}${inOrder}
+      pd as (select w.id as id, w.date as date from (${heldWalk?.deeper ?? newestOf(far - bound, bound)}) w
+        where ${short} and ${full} and ${walkOn} and ${heldWalk?.deeper ? sql`w.kept` : sql`${kept}${inOrder}`}
         limit (case when ${page} - (select count(*) from pw) > 0 then ${page} - (select count(*) from pw) else 0 end))${sql.join([...sizes, ...deep], sql``)}
       select id, date, 0 as rank, 0 as x from pw where (select count(*) from pw) >= ${k}
       union all
@@ -1842,38 +1854,57 @@ export class SearchService {
     };
   }
 
-  private static exclusionWalkPredicates(branches: readonly Branch[], docOf: (b: Branch) => SQL): SQL[] {
+  private static exclusionWalkPredicates(branches: readonly Branch[], docOf: (b: Branch) => SQL, checked?: SQL): SQL[] {
     // A group's indexed branch is inside its held branch, which the walk already asks.
     const inside = (b: Branch): boolean => b.after === undefined && b.pos !== undefined
       && branches.some((other) => other.after !== undefined && other.pos === b.pos);
-    return branches.filter((b) => !inside(b)).map((b) => b.after === undefined ? docOf(b) : sql`(${docOf(b)} and ${b.after})`);
+    return branches.filter((b) => !inside(b)).map((b) => b.after === undefined || b.after === checked ? docOf(b) : sql`(${docOf(b)} and ${b.after})`);
   }
 
   /** Exact and part words ask the same recent documents when both arms have an exclusion. */
-  private sharedExclusionWalk(where: SQL, arms: readonly Arm[], k: number, pre: string): { named: SQL; rows: Map<Arm, SQL>; oldest: OrderedRows } | null {
+  private sharedExclusionWalk(where: SQL, arms: readonly Arm[], k: number, pre: string): { named: SQL; rows: Map<Arm, ExclusionWalk>; oldest: OrderedRows } | null {
     if (filteredWheres.has(where)) return null;
     const text = arms.find((a) => a.name === "text");
-    if (text?.branches.length !== 1 || text.branches[0]?.after !== undefined) return null;
+    if (!text || text.branches[0]?.after !== undefined) return null;
+    // A group of several words has both an indexed branch and the same group across the
+    // letter. Its exact and prefix reads may both continue past the first recent rows.
+    const [whole, letter] = text.branches;
+    const paired = text.branches.length === 2 && whole?.pos !== undefined
+      && whole.pos === letter?.pos && letter.after !== undefined;
+    if (text.branches.length !== 1 && !paired) return null;
     const held = arms.filter((a) => a.bounded && a.key !== undefined &&
       a.branches.some((b) => b.after !== undefined || b.pos !== undefined) && a.branches.every((b) => b.raw !== undefined));
     if (held.length < 2) return null;
     const name = sql.raw(pre + "ew");
+    // Apply the common exclusion before asking either positive question. Otherwise a
+    // frequent excluded word makes us fetch the same body vector for every operand.
+    const checked = paired && held.every((a) => a.branches.every((b) =>
+      b.after === letter.after || b === whole)) ? letter.after : undefined;
     const flags = held.map((a, i) => ({
       arm: a,
       column: sql.raw("f" + String(i)),
-      pred: sql`(${sql.join(SearchService.exclusionWalkPredicates(a.branches, (b) => b.raw!), sql` or `)})`,
+      pred: sql`(${sql.join(SearchService.exclusionWalkPredicates(a.branches, (b) => b.raw!, checked), sql` or `)})`,
     }));
     const select = sql.join(flags.map(({ column, pred }) => sql`${pred} as ${column}`), sql`, `);
     // Exclusion arms can date candidates at the same end of History. Share their
     // ordered prefix so a second arm can reuse the rows the first one has already read.
     const oldest = { rows: sql.raw(pre + "exclusion_oldest"), limit: SEARCH_EXCLUSION_WALK_FACTOR * k };
+    const recent = SEARCH_PART_WALK_FACTOR * k;
+    const extent = paired ? SEARCH_EXCLUSION_WALK_FACTOR * k : recent;
     const named = sql`${name} as materialized (select w.id, w.date, h.* from (
       select m.id, m.date from ${this.letters} m where ${where} order by m.date desc nulls last, m.id desc
-      limit ${SEARCH_PART_WALK_FACTOR * k}) w cross join lateral (
-      select ${select} from message_search s where s.message_id = w.id offset 0) h),
+      limit ${extent}) w left join lateral (
+      select ${select} from message_search s where s.message_id = w.id${checked ? sql` and ${checked}` : sql``} offset 0) h on true),
       ${oldest.rows} as materialized (select m.id, m.date from ${this.letters} m where ${where}
         order by m.date asc nulls first, m.id asc limit ${oldest.limit})`;
-    const rows = new Map(flags.map(({ arm, column }) => [arm, sql`select id, date, ${column} as kept from ${name}`]));
+    // Slice before filtering. Even a missing document occupies one place in the walk.
+    const rows = new Map<Arm, ExclusionWalk>();
+    for (const { arm, column } of flags) {
+      const scan = sql`select id, date, ${column} as kept from ${name}`;
+      rows.set(arm, paired
+        ? { recent: sql`${scan} limit ${recent}`, deeper: sql`${scan} offset ${recent}` }
+        : { recent: scan });
+    }
     return { named, rows, oldest };
   }
 

@@ -11,6 +11,7 @@ import {
   clockTime,
   dayAndMonth,
   dayLong,
+  dayShort,
   monthOfDay,
   monthWeeks,
   shiftMonth,
@@ -268,7 +269,7 @@ function GridMonth({
     days: w.days.map((d, i) => ({
       id: d.id,
       number: d.day === 1 ? dayAndMonth(d.id, locale) : String(d.day),
-      label: dayLong(d.id, locale, thisYear),
+      label: (d.day === 1 ? dayShort : dayLong)(d.id, locale, thisYear),
       today: d.today,
       picked: d.picked,
       outside: d.outside,

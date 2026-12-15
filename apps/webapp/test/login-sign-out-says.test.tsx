@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * A PENDING SIGN-OUT WHOSE WIPE DOES NOT LAND SAYS SO ON THE SIGN-IN PAGE, in the account pane's words
  * and order (`signOutTrouble`), with Sign out to ask again: a mirror another tab holds open, a browser

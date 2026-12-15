@@ -207,6 +207,7 @@ export type AccessVerdict =
     trialStorage?: TrialStorageCarry; storageOffer?: StorageOffer | null; storageTold?: StorageTold;
     /** Current permission to use already admitted AI work, independent of remaining balance. */
     dispatchAiEnabled?: boolean;
+    aiUsage?: import("@ohmail/wire").MonthlyAiUsage;
     aiCredits?: AiCreditsRead;
   }
   | {
@@ -214,6 +215,8 @@ export type AccessVerdict =
       reason: AccessRefusal;
       /** No subscription to resume. Kept separate from the public refusal code. */
       needsPlan?: true;
+      /** Explicitly free of checkout, subscription, payment and hold history. */
+      signupUncommitted?: true;
       manageUrl?: string;
       lifecycle?: AccessLifecycle;
       trial?: AccessTrial;
@@ -498,9 +501,9 @@ export type ReturnConfirmOutcome = "confirmed" | "pending" | "not_found" | "faul
  * `onFault` reports when this read fell back after a billing fault, including a joined call.
  */
 export type AccessReadOpts =
-  | { fresh?: boolean; storageNeed?: StorageNeed; onFault?: () => void; staleAllow?: never; askedAfter?: never }
-  | { staleAllow: true; fresh?: never; askedAfter?: never; storageNeed?: never; onFault?: never }
-  | { askedAfter: number; fresh?: never; staleAllow?: never; storageNeed?: never; onFault?: never };
+  | { fresh?: boolean; aiUsage?: boolean; storageNeed?: StorageNeed; onFault?: () => void; staleAllow?: never; askedAfter?: never }
+  | { staleAllow: true; aiUsage?: never; fresh?: never; askedAfter?: never; storageNeed?: never; onFault?: never }
+  | { askedAfter: number; aiUsage?: never; fresh?: never; staleAllow?: never; storageNeed?: never; onFault?: never };
 
 /**
  * THE PROGRAM'S OWN FAILURES, as `POST /v1/ops` states them (wire contract v1, 2026-10-19): facts,
@@ -632,7 +635,7 @@ export interface EntitlementsPort {
   ): Promise<{ url: string } | null>;
   /** The person is being erased: stop the money. Bounded and never throwing, because Article 17
    *  may not be withheld because a payment processor is unreachable. */
-  releaseAccount(accountId: string): Promise<ReleaseOutcome>;
+  releaseAccount(accountId: string, options?: { requestedErasure: boolean }): Promise<ReleaseOutcome>;
   /**
    * Ask the program to apply a Checkout the person has just returned from, instead of waiting for
    * its webhook. `sessionId` is relayed as the return URL carried it; the program checks it names

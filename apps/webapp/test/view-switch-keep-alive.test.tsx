@@ -129,7 +129,7 @@ const listOf = (pile: Pile) =>
   screen.getByRole("region", { name: nameOf(pile) }).querySelector<HTMLElement>(".pl-scroll")!;
 const cursor = (pile: Pile) =>
   screen.queryByRole("region", { name: nameOf(pile) })
-    ?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')?.dataset.id;
+    ?.querySelector<HTMLElement>('.oh-row-open[aria-current="true"]')?.parentElement?.dataset.id;
 
 let frame: ReturnType<typeof mountStreamFrame>;
 let previous: Row[];
@@ -365,7 +365,7 @@ for (const pile of ["reads", "receipts"] as const) {
         const id = cursor(pile);
         if (id && id !== curMoves.at(-1)) curMoves.push(id);
       });
-      watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-selected"], attributeOldValue: true });
+      watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-current"], attributeOldValue: true });
       try {
         await visit(pile, later, true);
       } finally {

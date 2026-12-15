@@ -63,7 +63,7 @@ async function mountScreener(html: string, imageWire?: ImageDoor): Promise<HTMLE
     wrap: imageWire ? (shell) => cloneElement(shell as ReactElement<MailShellProps>, { imageWire }) : undefined,
   });
   await tick(50);
-  await act(async () => { within(host).getByRole("option", { name: /^Acme Store:/ }).click(); });
+  await act(async () => { within(host).getByRole("button", { name: /^Acme Store:/ }).click(); });
   await tick(50);
   return within(host).getByRole("region", { name: "Reading" });
 }

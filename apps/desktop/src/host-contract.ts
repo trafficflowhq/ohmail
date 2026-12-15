@@ -57,13 +57,13 @@ export interface DesktopSupplies {
   readonly reads: { readonly mailboxes: Supplied<HostReads["mailboxes"]>; readonly copyAge: Supplied<HostReads["copyAge"]>; readonly access: HostReads["access"] };
   /**
    * The wires the pipe carries. Two for consent: the account's, and the one an install on its
-   * own answers, which stores no choice of folders. Nothing is behind the review of who you
-   * write to or a folder's count on any door.
+   * own answers, which stores no choice of folders. The account review requires a confirmed session.
    */
   readonly wires: Transports<
     | "organizerNotice" | "gapLetters" | "liveBody" | "away" | "images" | "olderBody" | "junk" | "trash"
     | "suggest" | "draftReply"
   > & MayBeNone<"connect" | "firstRun" | "screening" | "autoFiled" | "ownModelAutoSuggest" | "mailboxes" | "profileImport"> & {
+    readonly seedReview?: Transports["seedReview"];
     readonly folderSummary?: Transports["folderSummary"];
     readonly calendar?: HostContract["wires"]["calendar"];
     readonly consent: { readonly account: Transports["consent"]; readonly standalone: Transports["consent"] };
@@ -140,7 +140,7 @@ export function desktopHost(engine: Engine, facts: DesktopFacts, has: DesktopSup
       firstRun: firstRun ? has.wires.firstRun : NONE,
       screening: has.wires.screening,
       autoFiled: has.wires.autoFiled,
-      seedReview: NONE,
+      seedReview: confirmed ? has.wires.seedReview ?? NONE : NONE,
       folderSummary: consent !== null ? has.wires.folderSummary ?? NONE : NONE,
       ownModelAutoSuggest: suggest === "local" ? has.wires.ownModelAutoSuggest : NONE,
       connect: firstRun ? has.wires.connect : NONE,

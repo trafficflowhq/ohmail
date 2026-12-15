@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import {
   ISO, answerSyncWith, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
 } from "./fixtures/live-walk-shell";
@@ -103,6 +104,7 @@ function ohboxUnread(): number {
 }
 
 describe("the paired desktop's Ohbox while its consent read fails", () => {
+  beforeEach(fullRailWindow);
   beforeEach(() => {
     installShellEnv();
     // No remembered account: the desktop window has no owner cookie, so no boot cache.

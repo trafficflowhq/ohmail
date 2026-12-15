@@ -89,8 +89,8 @@ function parkAttempt(scope: string, draftId: string, key: string): void {
 /** The letters under one of the Ohbox's groups, by their ids. */
 const group = (name: string): string[] =>
   screen
-    .queryAllByRole("listbox", { name })
-    .flatMap((box) => within(box).queryAllByRole("option").map((row) => /Subject (m\d)/.exec(row.getAttribute("aria-label") ?? "")?.[1] ?? "?"));
+    .queryAllByRole("list", { name })
+    .flatMap((box) => within(box).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((row) => /Subject (m\d)/.exec(row.getAttribute("aria-label") ?? "")?.[1] ?? "?"));
 
 beforeEach(() => {
   localStorage.clear();
@@ -115,11 +115,11 @@ describe("the place that writes, registered for every host", () => {
   it("opens a saved letter from Drafts in Write, with the same drafts alongside it", async () => {
     const row = { ...replyDraft("kept", "other", "Words from yesterday"), inReplyToMessageId: null, subject: "Weekend plans" };
     const { sent } = await stand("#/drafts", [row]);
-    const item = await screen.findByRole("option", { name: /Weekend plans/ });
+    const item = (await screen.findByRole("button", { name: /Weekend plans/ })).parentElement!;
     fireEvent.click(item);
     await waitFor(() => theComposer().compose.subject === row.subject, "the saved subject opens");
     expect((await screen.findByRole("textbox", { name: en.compose.subject }) as HTMLInputElement).value).toBe(row.subject);
-    expect(screen.getByRole("option", { name: /Weekend plans/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Weekend plans/ }).parentElement!).toBeTruthy();
     expect(sent.filter((mutation) => mutation.kind === "mail_send")).toHaveLength(0);
   });
 
@@ -132,14 +132,14 @@ describe("the place that writes, registered for every host", () => {
     expect(within(drafts()).getByText("1")).toBeTruthy();
     fireEvent.click(drafts());
     await waitFor(() => engine.store.list<EngineDraft>("draft").some(row => row.subject === "Trip notes"), "the new letter is saved");
-    const saved = await screen.findByRole("option", { name: /Trip notes/ });
+    const saved = (await screen.findByRole("button", { name: /Trip notes/ })).parentElement!;
     expect(within(drafts()).getByText("1")).toBeTruthy();
     fireEvent.click(saved);
     const reopened = await screen.findByRole("textbox", { name: en.compose.subject });
     fireEvent.change(reopened, { target: { value: "Edited trip notes" } });
     fireEvent.click(drafts());
-    expect(await screen.findByRole("option", { name: /Edited trip notes/ })).toBeTruthy();
-    expect(screen.getAllByRole("option", { name: /trip notes/i })).toHaveLength(1);
+    expect((await screen.findByRole("button", { name: /Edited trip notes/ })).parentElement!).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /trip notes/i }).filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(1);
     expect(sent.filter(m => m.kind === "draft_save" && !m.draftId)).toHaveLength(1);
     expect(sent.filter(m => m.kind === "mail_send")).toHaveLength(0);
   });
@@ -160,7 +160,7 @@ describe("the place that writes, registered for every host", () => {
       stubDom();
       stubAnimate();
       const reloaded = await mountShell("#/drafts", [], [], { server });
-      fireEvent.click(await within(reloaded.el).findByRole("option", { name: /reader/ }));
+      fireEvent.click((await within(reloaded.el).findByRole("button", { name: /reader/ })).parentElement!);
       const editor = await within(reloaded.el).findByRole("textbox", { name: en.write.text });
       expect(await within(editor).findByRole("separator")).toBeTruthy();
       fireEvent.click(within(reloaded.el).getByRole("button", { name: en.write.send }));
@@ -199,8 +199,8 @@ describe("the place that writes, registered for every host", () => {
       subject: "Later letter", status: "scheduled", sendAt: "2031-12-12T12:00:00.000Z",
     };
     const { sent } = await stand("#/drafts", [row]);
-    const scheduled = await screen.findByRole("listbox", { name: en.drafts.scheduledTitle });
-    fireEvent.click(within(scheduled).getByRole("option", { name: /Later letter/ }));
+    const scheduled = await screen.findByRole("list", { name: en.drafts.scheduledTitle });
+    fireEvent.click(within(scheduled).getByRole("button", { name: /Later letter/ }).parentElement!);
     await waitFor(() => theComposer().compose.subject === row.subject, "cancelled and reopened");
     expect(sent.filter(m => m.kind === "draft_schedule_cancel")).toEqual([{ kind: "draft_schedule_cancel", draftId: row.id }]);
     expect(sent.filter(m => m.kind === "mail_send")).toHaveLength(0);
@@ -209,7 +209,7 @@ describe("the place that writes, registered for every host", () => {
   it("opens an uncertain send at its two recovery actions without resending it", async () => {
     const row: EngineDraft = { ...replyDraft("held", "m1", "Only copy"), status: "unverified", subject: "Uncertain letter" };
     const { sent, address } = await stand("#/drafts", [row]);
-    fireEvent.click(await screen.findByRole("option", { name: /Uncertain letter/ }));
+    fireEvent.click((await screen.findByRole("button", { name: /Uncertain letter/ })).parentElement!);
     expect(await screen.findByRole("button", { name: en.drafts.sendAgain })).toBeTruthy();
     expect(screen.getByRole("button", { name: en.drafts.heldItWasSent })).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: en.compose.subject })).toBeNull();
@@ -228,7 +228,7 @@ describe("the place that writes, registered for every host", () => {
     fireEvent.click(await screen.findByRole("button", { name: label }));
     await waitFor(() => engine.store.get<EngineDraft>("draft", row.id)?.status === (outcome === "arrived" ? "sent" : "draft"), "the account confirmed the selected answer");
     if (outcome === "arrived") {
-      expect(screen.queryByRole("option", { name: /Held letter/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Held letter/ })).toBeNull();
       expect(screen.queryByRole("textbox", { name: en.compose.subject })).toBeNull();
     } else {
       await waitFor(() => theComposer().compose.subject === row.subject, "the confirmed draft opened in Write");
@@ -446,11 +446,11 @@ describe("the place that writes, registered for every host", () => {
   it("restores a discarded draft with Undo before any delete reaches the transport", async () => {
     const row = { ...replyDraft("kept", "elsewhere", "Keep these words"), inReplyToMessageId: null, subject: "Can undo" };
     const { sent } = await stand("#/drafts", [row]);
-    await screen.findByRole("option", { name: /Can undo/ });
+    (await screen.findByRole("button", { name: /Can undo/ })).parentElement!;
     fireEvent.click(screen.getByRole("button", { name: en.drafts.discard }));
-    await waitFor(() => screen.queryByRole("option", { name: /Can undo/ }) === null, "removed during Undo");
+    await waitFor(() => screen.queryByRole("button", { name: /Can undo/ }) === null, "removed during Undo");
     fireEvent.click(await screen.findByRole("button", { name: en.drafts.reportUndo }));
-    fireEvent.click(await screen.findByRole("option", { name: /Can undo/ }));
+    fireEvent.click((await screen.findByRole("button", { name: /Can undo/ })).parentElement!);
     await waitFor(() => theComposer().compose.subject === row.subject, "recovered the same draft");
     expect(sent.filter(m => m.kind === "draft_discard" || m.kind === "mail_send")).toHaveLength(0);
   });
@@ -497,13 +497,13 @@ describe("the place that writes, registered for every host", () => {
   it("keeps another account's letter separate after opening a draft", async () => {
     const row = { ...replyDraft("same-id", "elsewhere", "First account's words"), inReplyToMessageId: null, subject: "First letter" };
     await stand("#/drafts", [row]);
-    fireEvent.click(await screen.findByRole("option", { name: /First letter/ }));
+    fireEvent.click((await screen.findByRole("button", { name: /First letter/ })).parentElement!);
     await waitFor(() => theComposer().compose.subject === row.subject, "first letter opened");
     cleanup();
     const second = { ...row, body: "Second account's words", subject: "Second letter" };
     const { sent } = await stand("#/drafts", [second], "acc-b");
     expect(screen.queryByText(row.subject)).toBeNull();
-    fireEvent.click(await screen.findByRole("option", { name: /Second letter/ }));
+    fireEvent.click((await screen.findByRole("button", { name: /Second letter/ })).parentElement!);
     await waitFor(() => theComposer().compose.subject === second.subject, "second account's letter");
     expect(sent.filter(m => m.kind === "draft_save" && m.subject === row.subject)).toHaveLength(0);
   });

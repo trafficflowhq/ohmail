@@ -73,7 +73,7 @@ export function Letter({
 }: LetterViewProps) {
   const [t, messageText] = [useText("reader"), useText("message")];
   const content = useLetterContent(
-    { message, pendingSend, offMirrorBody, previewBody, opened, look, unread, reading, presented },
+    { message, pendingSend, offMirrorBody, previewBody, opened, look, unread, reading, presented, clip },
     t,
   );
   const { parts, body, views, history, invitation, Body, loaded, loadedRemote, copy } = content;
@@ -216,6 +216,7 @@ function useLetterContent(
     pendingSend,
     offMirrorBody,
     previewBody,
+    clip,
     opened,
     look,
     unread,
@@ -227,6 +228,7 @@ function useLetterContent(
     | "pendingSend"
     | "offMirrorBody"
     | "previewBody"
+    | "clip"
     | "opened"
     | "look"
     | "unread"
@@ -236,13 +238,16 @@ function useLetterContent(
   t: ReturnType<typeof useText>,
 ) {
   const parts = useParts();
-  const textDrawn = useTextAfterHead(message.id);
+  const afterHead = useTextAfterHead(message.id);
   const { host } = useFrame();
   const scheme = useSignal(host.device.appearance).scheme;
   const mirrorBody = useLetterBody(message);
   const fetched = offMirrorBody ?? mirrorBody;
   const body =
     previewBody && (fetched.state === "snippet" || fetched.state === "loading") ? previewBody : fetched;
+  // Keep already visible text in the first layout so opening a preview does not collapse the stream.
+  const textDrawn =
+    afterHead || !!pendingSend || !!previewBody || (!!clip?.open && !body.html && body.state === "full");
   const refillExpired = useJunkRefill(message, body);
   /* THE OPEN'S MEASURE ENDS HERE, in the commit that put the opened letter's text in the document: never on a text
      still owed (its snippet, its loading), which would report the wait as over. Held as on screen until it leaves. */

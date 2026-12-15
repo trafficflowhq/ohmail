@@ -34,7 +34,11 @@ const LETTERS = [
   at(13, { id: "d", subject: "Unrelated", from: { name: "Ada", address: "ada@else.example" }, to: [ME] }),
 ];
 
-const rows = (): HTMLElement[] => screen.queryAllByRole("option");
+const rows = (): HTMLElement[] =>
+  screen
+    .queryAllByRole("button")
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((button) => button.parentElement!);
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 
 beforeEach(() => {
@@ -132,11 +136,14 @@ describe("an address's own seat, over the mail ground", () => {
 
   it("a row opens its letter beside the list, and its panel's verbs leave through the frame's one seam", async () => {
     const { address, mail } = listSeat({ letters: LETTERS, first: "#/address/ben%40kiln.example" });
-    fireEvent.click(screen.getByRole("option", { name: "Ben Kiln: Kiln schedule" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ben Kiln: Kiln schedule" }));
     await settle();
     expect(address.read()).toBe("#/address/ben%40kiln.example/m/a");
+    fireEvent.click(screen.getByRole("button", { name: "Later, Park, Resurface" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Later" }));
+      fireEvent.click(
+        within(screen.getByRole("menu", { name: "Later" })).getByRole("menuitemradio", { name: /^Later/ }),
+      );
     });
     expect(sent(mail)).toContain("triage_set a reply_later");
   });
@@ -150,7 +157,7 @@ describe("an address's own seat, over the mail ground", () => {
 describe("the address view — header, toggle, count line, rows (today's cases, over the seat)", () => {
   it("names the person, states the address beside them, and counts each direction on the toggle", () => {
     listSeat({ letters: LETTERS, first: "#/address/ben%40kiln.example" });
-    const list = screen.getByRole("listbox", { name: "All" }).closest("section")!;
+    const list = screen.getByRole("list", { name: "All" }).closest("section")!;
     expect(screen.getByRole("heading", { name: "Ben Kiln" })).toBeTruthy();
     expect(list.querySelector(".oh-listhead")!.textContent).toContain("ben@kiln.example");
     const toggle = screen.getByRole("group", { name: "Direction" });

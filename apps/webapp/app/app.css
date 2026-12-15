@@ -3028,99 +3028,6 @@ input.set-tag-input {
 .join-card {
   container: join-card / inline-size;
 }
-/* ── THE DOOR CHOOSER'S THREE TILES ───────────────────────────────────────────
-   A STACK and not a grid, unlike the provider picker's tiles beside it, and the
-   difference is what the tile carries. A provider tile holds a name and a host —
-   two short strings that read at any width. A door tile holds a name and a
-   SENTENCE saying what that door does with somebody's mail, and a sentence in a
-   160px column is four words a line. So: full width, one under another, in the
-   order the chooser argues for (nearest machine first).
-
-   Blanc as everywhere: shadow-sculpted, no borders, no gradients. */
-.door-grid {
-  display: grid;
-  gap: 8px;
-  margin-top: 4px;
-}
-.door-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  width: 100%;
-  min-width: 0;
-  text-align: left;
-  padding: 13px 15px 12px;
-  border-radius: var(--r-card);
-  background: var(--float);
-  box-shadow: var(--lift-0);
-  cursor: pointer;
-  transition: box-shadow 0.18s ease, transform 0.18s ease;
-}
-.door-tile:hover {
-  box-shadow: var(--lift-1);
-  transform: translateY(-1px);
-}
-.door-tile:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.door-name {
-  font-size:calc(13px + var(--type-up));
-  font-weight: 600;
-  color: var(--ink);
-  line-height: 1.3;
-}
-.door-say {
-  font-size:calc(11.5px + var(--type-up));
-  color: var(--ink3);
-  line-height: 1.5;
-}
-/* The self-hosted tile's "Self-hosted ohmail Cloud." — the one phrase on this
-   screen that names a product rather than describing an action. */
-.door-say em {
-  font-style: normal;
-  font-weight: 600;
-  color: var(--ink2);
-}
-/* A DOOR THAT SAYS IT CANNOT BE WALKED YET. Marked, not removed: the tile keeps its place and
-   its description, and the mark is the line that changes. The lift and the pointer go with the
-   press — a tile that rises under the cursor and then does nothing is a worse answer than a
-   flat one. */
-.door-tile:disabled {
-  cursor: default;
-}
-.door-tile:disabled:hover {
-  box-shadow: var(--lift-0);
-  transform: none;
-}
-.door-tile:disabled .door-name,
-.door-tile:disabled .door-say {
-  color: var(--ink3);
-}
-.door-unavailable {
-  font-size:calc(11.5px + var(--type-up));
-  font-weight: 600;
-  color: var(--ink2);
-  line-height: 1.5;
-}
-/* The travel sentence. It is beneath ALL THREE tiles because it is true of all
-   three, so it sits outside the grid and is spaced away from it — a hint tucked
-   under the last tile would read as being about that tile. */
-/* ONE CLASS LOSES TO ONE CLASS PLUS AN ELEMENT, and this rule lost for its whole life.
-   `.gate-card p` above (13px, `--ink2`, `margin: 0 0 20px`) is the more specific selector, so the
-   travel sentence rendered a size and a weight louder than the tiles' own say lines and carried
-   20px of dead space below it — measured on both faces. The declarations here were never wrong;
-   they were never applied. `.gate-card p.door-travel` is the same specificity plus this class, so
-   the intended treatment wins wherever the sentence actually renders. The bare `.door-travel` stays
-   for any future placement outside a gate card. */
-.door-travel,
-.gate-card p.door-travel {
-  font-size:calc(11.5px + var(--type-up));
-  color: var(--ink3);
-  line-height: 1.55;
-  margin: 16px 0 0;
-}
 /* ── THE TAKEOVER CARD'S SUBHEAD AND ITS LIST ─────────────────────────────────
    A heading inside a setup card, quieter than the card's own `h1` and louder
    than a hint — the register the settings subhead uses, since it is doing the
@@ -3164,15 +3071,6 @@ input.set-tag-input {
   border-radius: calc(var(--r-ctl) * 6 / 8);
   background: var(--tint);
   color: var(--ink);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .door-tile {
-    transition: none;
-  }
-  .door-tile:hover {
-    transform: none;
-  }
 }
 
 .join-label {

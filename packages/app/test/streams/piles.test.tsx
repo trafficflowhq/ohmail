@@ -11,6 +11,7 @@ const LATER = [letter("l1", { subject: "Quote for the kiln" }), letter("l2", { s
 describe("the piles", () => {
   it("starts the Reply Run on the first letter of Answer Later, with its reply open, and sends nothing itself", () => {
     const { address, said } = mountPiles({ piles: pilesOf({ replyLater: LATER }), letters: LATER });
+    expect(screen.getByRole("button", { name: "Reply Run" }).getAttribute("aria-keyshortcuts")).toBe("f");
     fireEvent.click(screen.getByRole("button", { name: /Reply Run/ }));
     expect(said.opened).toEqual(["l1"]);
     expect(said.written).toEqual(["l1"]);

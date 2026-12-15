@@ -64,7 +64,7 @@ async function mountScreener() {
   window.location.hash = "#/screener";
   const host = await mountCloudShell();
   await tick(3000);
-  const row = within(host).getByRole("option", { name: /Held subject/ });
+  const row = within(host).getByRole("button", { name: /Held subject/ }).parentElement!;
   await act(async () => { row.click(); });
   await tick(100);
   return host;
@@ -85,7 +85,7 @@ describe("a Screener decision pressed in the shell is journalled under the scope
   it("holds the decision in this account's journal through its Undo window, and in no other journal", async () => {
     const host = await mountScreener();
     expect(storageOwner(), "the mount is this account's").toBe(ACCOUNT);
-    expect(within(host).getByRole("option", { name: /Held subject/ })).toBeTruthy();
+    expect(within(host).getByRole("button", { name: /Held subject/ }).parentElement!).toBeTruthy();
     expect(journals(), "a journal before any press").toEqual({});
 
     const actions = within(host).getByRole("toolbar", { name: "Actions" });

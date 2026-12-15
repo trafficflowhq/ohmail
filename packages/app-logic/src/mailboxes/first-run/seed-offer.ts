@@ -3,6 +3,7 @@
  * the scope a required argument: the "Not now" is kept for the account the mount's scope names, on this device. One
  * instance a frame: whoever computes it provides it ({@link SeedOfferContext}) and the stage reads that one.
  */
+import { ConsentContext } from "../../consent/consent-row.js";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { localStorageDoor } from "../../storage/durable.js";
 import { scopeSuffix, type StorageScope } from "../../storage/scope.js";
@@ -107,7 +108,9 @@ export function useSeedOffer(input: {
   const through = input.historyThrough ?? null;
   const [held, setHeld] = useState<{ key: string; said: string } | null>(null);
   /* Put off in this mount: it does not come back while the mount lives, whatever arrives. */
-  const [putOff, setPutOff] = useState(false);
+  const preferences = useContext(ConsentContext)?.preferences;
+  const shared = preferences?.values.seedReview;
+  const [putOff, setPutOff] = useState<string | null>(null);
   /* Answered or found empty in this mount, with the sent mail as it stood: a later import asks again. */
   const [settled, setSettled] = useState<{ through: string | null } | null>(null);
   const [reopened, setReopened] = useState(false);
@@ -124,11 +127,13 @@ export function useSeedOffer(input: {
   }, [key, through]);
   /* One kept without an instant bars the offer whatever arrived; with one, until a later import finishes. */
   const notNow =
-    putOff ||
-    (key !== null &&
-      held !== null &&
-      held.key === key &&
-      (held.said === KEPT_BARE || !isLater(through, held.said)));
+    putOff !== null ||
+    (typeof shared === "string"
+      ? !!shared && (shared === KEPT_BARE || !isLater(through, shared))
+      : key !== null &&
+        held !== null &&
+        held.key === key &&
+        (held.said === KEPT_BARE || !isLater(through, held.said)));
   const handedBack = settled !== null && !isLater(through, settled.through);
   const first = input.seedConfirmedAt === null;
   const again = !first && isLater(through, input.seedConfirmedAt);
@@ -144,13 +149,14 @@ export function useSeedOffer(input: {
     if (key === null) return;
     const said = through ?? KEPT_BARE;
     setHeld({ key, said });
-    kept.set(key, said);
-  }, [key, through]);
+    if (preferences) preferences.change({ member: "seedReview", mode: "edit", action: "set", value: said });
+    else kept.set(key, said);
+  }, [key, through, preferences]);
   const later = useCallback(() => {
     keep();
-    setPutOff(true);
+    setPutOff(through ?? KEPT_BARE);
     setReopened(false);
-  }, [keep]);
+  }, [keep, through]);
   const settle = useCallback(() => {
     setSettled({ through });
     setReopened(false);

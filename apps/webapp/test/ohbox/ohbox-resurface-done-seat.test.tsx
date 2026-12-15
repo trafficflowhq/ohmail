@@ -82,7 +82,7 @@ afterEach(() => {
 
 /** The Done control standing beside the row that carries `id`, or null. */
 function doneBeside(id: string): HTMLButtonElement | null {
-  const rowEl = host!.querySelector<HTMLElement>(`:is(.row, [role=option])[data-id="${id}"]`);
+  const rowEl = host!.querySelector<HTMLElement>(`:is(.row, .oh-row[data-listing])[data-id="${id}"]`);
   if (!rowEl) return null;
   // Today's piles stand it beside the row; the Ohbox's row stands its own verb beside it too, in the row's slot.
   const slot = rowEl.parentElement;

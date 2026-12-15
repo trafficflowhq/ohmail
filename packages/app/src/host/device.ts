@@ -140,6 +140,8 @@ export interface HostAddress {
   read(): string;
   /** Whether the reader was explicitly closed in this history entry. */
   readerClosed?(): boolean;
+  /** An explicit reopen starts at the letter again, even in the same history entry. */
+  forgetReaderPosition?(fragment: string): void;
   readReaderPosition?(scope: string, fragment: string): ReaderEntryPosition | null;
   keepReaderPosition?(scope: string, fragment: string, position: ReaderEntryPosition): void;
   /** The viewport of the list in the current history entry, if the host keeps browser entries. */

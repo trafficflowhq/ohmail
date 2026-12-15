@@ -156,8 +156,8 @@ async function mount(opts: {
 const screen = () => within(host!);
 const page = () => within(document.body);
 function rowOf(address: string): HTMLElement {
-  const list = within(screen().getByRole("listbox", { name: copy.title }));
-  const row = list.queryByRole("option", { name: (name) => name.startsWith(`${address}:`) });
+  const list = within(screen().getByRole("list", { name: copy.title }));
+  const row = (list.queryByRole("button", { name: (name) => name.startsWith(`${address}:`) })?.parentElement ?? null);
   expect(row, "the sender is waiting in the Screener").toBeTruthy();
   return row!;
 }

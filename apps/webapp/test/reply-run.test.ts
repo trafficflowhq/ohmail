@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { EngineMutation } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -73,6 +73,10 @@ let dispatched: EngineMutation[] = [];
 let sendFails = false;
 
 const REAL_MUTATE = OhmailEngine.prototype.mutate;
+
+beforeAll(async () => {
+  await import("../app/(product)/demo/DemoShell");
+});
 
 beforeEach(() => {
   window.location.hash = "#/triage";
@@ -211,8 +215,8 @@ const progress = (): string => reading().getAllByRole("status").find(
 const done = () => within(run()!).getByRole("button", { name: "Done → next" });
 const failureText = () => reading().getAllByRole("status").map((status) => status.textContent).join(" ");
 const answerLater = (): string[] =>
-  within(screen.getByRole("listbox", { name: "Later" })).getAllByRole("option")
-    .map((row) => row.getAttribute("aria-label") ?? "");
+  within(screen.getByRole("list", { name: "Later" })).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)
+    .map((row) => row.querySelector(".oh-row-open")?.getAttribute("aria-label") ?? "");
 const hasFirstItem = (): boolean => answerLater().some((name) => name.includes(FIRST_TITLE));
 
 const kindsOf = (kind: string): EngineMutation[] => dispatched.filter((m) => m.kind === kind);

@@ -260,7 +260,7 @@ const settle = async (): Promise<void> => {
 };
 
 const rowIds = (el: HTMLElement): string[] =>
-  [...el.querySelectorAll(":is(.row, [role=option])[data-id]")].map((r) => r.getAttribute("data-id") ?? "");
+  [...el.querySelectorAll(":is(.row, .oh-row[data-listing])[data-id]")].map((r) => r.getAttribute("data-id") ?? "");
 const shortcutSheet = () => screen.queryByRole("dialog", { name: messages.shortcuts.title });
 const sheetRow = (label: string): HTMLElement | null =>
   within(screen.getByRole("dialog", { name: messages.shortcuts.title })).queryByText(label)?.closest("p") ?? null;

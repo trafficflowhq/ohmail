@@ -1,4 +1,5 @@
-import { resolveThread, silentLogger, type Logger } from "@trafficflow/core";
+import { AccountErasedError } from "@trafficflow/db";
+import { resolveThread, silentLogger, type ThreadChange, type Logger } from "@trafficflow/core";
 import type { ThreadBacklogRow, WorkerRepo } from "@trafficflow/core/adapters/drizzle-repo";
 
 /* THE THREAD BACKFILL — and where it was re-placed. It runs behind the sync cycle, one bounded slice per
@@ -139,7 +140,7 @@ export async function runThreadBackfill(deps: ThreadBackfillDeps): Promise<Threa
       // holds — and that ingest waits on the seq lock. Draining the buffer after the loop puts
       // every `threads` lock before the first `recordChange`, which is the order ingest already
       // uses. See `ThreadResolution.changes`.
-      const owed: Array<{ entityType: "thread" | "message"; entityId: string; op: "create" | "update" }> = [];
+      const owed: ThreadChange[] = [];
       for (const row of rows) {
         const r = await resolveThread(tx, {
           accountId,
@@ -166,6 +167,9 @@ export async function runThreadBackfill(deps: ThreadBackfillDeps): Promise<Threa
         await tx.recordChange({ accountId, entityType: c.entityType, entityId: c.entityId, op: c.op, meta: null });
       }
       return { rows, created };
+    }).catch((error: unknown) => {
+      if (error instanceof AccountErasedError) return { rows: [], created: 0 };
+      throw error;
     });
 
     resolved += batch.rows.length;

@@ -10,7 +10,7 @@ import type { PaneBodyProps, PaneSummary, SettingsPane } from "../../settings/co
 import { useLocale, useText } from "../../text/index.js";
 import type { CalendarHalfSlot, FactorSlot } from "../connect/contract.js";
 import { MailConnectionDetails } from "../connection.js";
-import { MailboxesPane } from "./MailboxesPane.js";
+import { MailboxesPane, type MailboxesPaneProps } from "./MailboxesPane.js";
 
 /**
  * The ground's mail state, as the pane reads it where it is mounted: its sentence's key, its re-read and the facts it
@@ -32,6 +32,16 @@ export interface PaneMailState {
     | null;
 }
 
+/** A host that already watches the mailbox list supplies the snapshot and local operations.
+ * The registration always renders the same pane, with the current frame's wire and capabilities. */
+export interface MailboxOperations {
+  goToSetup(how: "add" | "again", mailbox?: string): void;
+  render(
+    controls: NonNullable<MailboxesPaneProps["controls"]>,
+    roster: NonNullable<MailboxesPaneProps["ground"]["roster"]>,
+  ): ReactNode;
+}
+
 /** What a shell fills the pane's registration with: each a function, or `none` where it has none. */
 export interface MailboxesSlots {
   /** The doors' second-factor dialog. */
@@ -44,12 +54,7 @@ export interface MailboxesSlots {
   readonly head?: ComponentType;
   readonly holdEdit?: boolean;
   readonly useLimit?: () => number | null;
-  /** A native roster with device-only operations. It occupies the same registered Settings section. */
-  readonly device?: ComponentType<
-    PaneBodyProps & {
-      goToSetup(how: "add" | "again", mailbox?: string): void;
-    }
-  >;
+  readonly operations?: ComponentType<MailboxOperations>;
   readonly mailState: () => PaneMailState;
 }
 
@@ -64,7 +69,8 @@ export type MailboxesParts = Omit<MailboxesSlots, "mailState">;
 export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" | "useSummary"> {
   const SavedSettings = slots.savedSettings;
   const Head = slots.head;
-  function Body(_props: PaneBodyProps): ReactNode {
+  const Operations = slots.operations;
+  function Rows(): ReactNode {
     const { host, route, commands } = useFrame();
     const engine = useEngine();
     const setup = useSetupPort();
@@ -85,13 +91,15 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
       [engine, importing, refresh],
     );
     const here = route.place === "settings" && route.sub === "mailboxes";
-    return (
+    const draw = (
+      controls?: MailboxesPaneProps["controls"],
+      roster?: MailboxesPaneProps["ground"]["roster"],
+    ) => (
       <>
-        {Head ? <Head /> : null}
-        <MailConnectionDetails />
         <MailboxesPane
+          {...(controls ? { controls } : {})}
           wire={host.wires.mailboxes}
-          connect={host.wires.connect}
+          connect={controls ? NONE : host.wires.connect}
           deviceReady={confirmedAccountForScope(host) !== null}
           capability={host.capabilities.mailboxes}
           service={host.capabilities.service}
@@ -102,15 +110,29 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
           calendar={slots.calendar}
           calendarReuse={calendarReuse}
           opened={here ? (route.words.mailbox ?? null) : null}
-          stage={host.features.stages.firstRun !== NONE}
+          stage={!controls && host.features.stages.firstRun !== NONE}
           subscriptionPane={panesOf(host).billing}
           openPlans={() => commands.go({ place: "settings", sub: "billing" })}
           go={(how) => commands.go({ place: route.place, stage: { id: "firstRun", words: { how } } })}
-          ground={ground}
+          ground={roster ? { ...ground, roster } : ground}
           hidden={documentHidden}
         />
         {SavedSettings ? <SavedSettings /> : null}
       </>
+    );
+    return Operations ? (
+      <Operations
+        render={draw}
+        goToSetup={(how, mailbox) =>
+          commands.go({
+            place: route.place,
+            sub: route.sub,
+            stage: { id: "firstRun", words: mailbox === undefined ? { how } : { how, mailbox } },
+          })
+        }
+      />
+    ) : (
+      draw()
     );
   }
   function useSummary(): PaneSummary | null {
@@ -147,23 +169,14 @@ export function mailboxesPane(slots: MailboxesSlots): Pick<SettingsPane, "Body" 
       hot: full,
     };
   }
-  const Device = slots.device;
-  function DeviceBody(props: PaneBodyProps): ReactNode {
-    const { commands, route } = useFrame();
+  function Body(_props: PaneBodyProps): ReactNode {
     return (
-      Device && (
-        <Device
-          {...props}
-          goToSetup={(how, mailbox) =>
-            commands.go({
-              place: route.place,
-              sub: route.sub,
-              stage: { id: "firstRun", words: mailbox === undefined ? { how } : { how, mailbox } },
-            })
-          }
-        />
-      )
+      <>
+        {Head ? <Head /> : null}
+        <MailConnectionDetails />
+        <Rows />
+      </>
     );
   }
-  return { Body: Device ? DeviceBody : Body, useSummary };
+  return { Body, useSummary };
 }

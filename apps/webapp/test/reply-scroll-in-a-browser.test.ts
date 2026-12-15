@@ -18,6 +18,8 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import frameEn from "../../../packages/app/messages/frame.en.json" with { type: "json" };
+import writeEn from "../../../packages/app/messages/write.en.json" with { type: "json" };
 import readerEn from "../../../packages/app/messages/reader.en.json" with { type: "json" };
 
 const ROOT = process.cwd();
@@ -77,7 +79,7 @@ async function writing(browser: Browser, width: number, height: number, touch = 
   const page = await context.newPage();
   await page.goto(`${base}?lang=en#/ohbox`);
   await page.waitForFunction(() => (window as unknown as { __sf?: { ready?: boolean } }).__sf?.ready === true);
-  await page.getByRole("option", { name: SUBJECT }).first().click();
+  await page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first().click();
   await page.getByRole("button", { name: readerEn.reader.verb.reply, exact: true }).first().click();
   const editor = page.locator('.oh-sheet-dock .oh-composer [contenteditable="true"][role="textbox"]');
   await editor.click();
@@ -268,4 +270,454 @@ describe.runIf(existsSync(pw.chromium.executablePath()))("chromium: a finger on 
       await page.context().close();
     }
   }, 90_000);
+});
+
+const dock = ".oh-sheet-dock .oh-composer";
+const body = '.oh-sheet-dock [contenteditable="true"][role="textbox"]';
+const newest = '.rd-column [data-conv-id="g3"]';
+
+async function checkPosition(page: Page, order: "top" | "bottom", latest = "g3") {
+  const position = await page.locator(dock).evaluate((editor, id) => {
+    const sheet = editor.closest(".oh-sheet")!;
+    const port = sheet.querySelector("[data-reading-scroll]")!;
+    const message = port.querySelector(`[data-conv-id="${id}"]`)!;
+    const letter = message.getBoundingClientRect();
+    const view = port.getBoundingClientRect();
+    const box = editor.getBoundingClientRect();
+    return {
+      first: port.querySelector("[data-conv-id]") === message,
+      visible: letter.bottom > view.top && letter.top < box.top,
+      room: port.scrollHeight - port.clientHeight,
+      scroll: port.scrollTop,
+      above: box.top - view.top,
+      below: sheet.getBoundingClientRect().bottom - box.bottom,
+    };
+  }, latest);
+  expect(position.first).toBe(order === "top");
+  expect(position.room).toBeGreaterThan(100);
+  expect(position.above).toBeGreaterThan(100);
+  expect(position.below).toBeGreaterThanOrEqual(-1);
+  expect(position.below).toBeLessThan(110);
+  expect.soft(position.scroll).toBeCloseTo(order === "top" ? 0 : position.room, 0);
+  expect(position.visible).toBe(true);
+}
+
+for (const [name, engine] of ENGINES) {
+  describe.runIf(existsSync(engine.executablePath()))(`${name}: writing beside the newest message`, () => {
+    let browser: Browser;
+    beforeAll(async () => {
+      browser = await engine.launch();
+    });
+    afterAll(async () => {
+      await browser?.close();
+    });
+
+    async function open(width: number, order: "top" | "bottom", action: string, extra = "") {
+      const page = await browser.newPage({
+        viewport: { width, height: 844 },
+        hasTouch: width < 600,
+        isMobile: width < 600,
+        reducedMotion: width < 600 ? "reduce" : "no-preference",
+      });
+      page.setDefaultTimeout(10000);
+      const group = action === readerEn.reader.verb.replyAll ? "&group" : "";
+      await page.goto(`${base}?order=${order}${group}${extra}#/ohbox`);
+      await page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first().click();
+      await page.locator(newest + "[data-body-ready]").waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      if (action === readerEn.reader.verb.replyToLatest) {
+        await page.locator('.rd-column [data-message-id="g1"][data-square]').click();
+        await page.waitForFunction(() => document.querySelector(".rd-column [data-reading-scroll]")!.scrollTop > 0);
+      }
+      const before = (await page.locator(newest).boundingBox())!.y;
+      if (action === readerEn.reader.verb.draftReply) {
+        await page.getByRole("button", { name: readerEn.reader.verb.more, exact: true }).last().click();
+        await page.getByRole("menuitem", { name: action }).click();
+      } else {
+        await page.getByRole("button", { name: action, exact: true }).first().click();
+      }
+      await page.locator(dock).waitFor();
+      await settled(page);
+      return { page, before };
+    }
+
+    for (const width of [1440, 390]) {
+      it(`keeps Reply docked in either order at ${width} px`, async () => {
+        for (const order of ["bottom", "top"] as const) {
+          const { page, before } = await open(width, order, readerEn.reader.verb.reply);
+          try {
+            await checkPosition(page, order);
+            if (order === "bottom") continue;
+            const top = async () => (await page.locator(newest).boundingBox())!.y;
+            expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+            await page.locator(body).press("Escape");
+            await page.locator(dock).waitFor({ state: "hidden" });
+            expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+          } finally {
+            await page.close();
+          }
+        }
+      }, 30_000);
+    }
+
+    for (const order of ["bottom", "top"] as const) {
+      it(`keeps a short latest body clear through reflow and reopening in ${order} order`, async () => {
+        const reply = readerEn.reader.verb.reply;
+        const { page } = await open(1440, order, reply, "&short");
+        try {
+          const words = page.locator(newest).getByText("The brushes are ready.", { exact: true }).first();
+          for (const reopen of [false, true]) {
+            if (reopen) {
+              await page.locator(body).press("Escape");
+              await page.locator(dock).waitFor({ state: "hidden" });
+              await page.getByRole("button", { name: reply, exact: true }).first().click();
+              await page.locator(dock).waitFor();
+            }
+            await page.locator('[data-conv-id="g1"]').evaluate(
+              (el, pixels) => {
+                el.style.paddingBottom = `${pixels}px`;
+              },
+              reopen ? 240 : 120,
+            );
+            await settled(page);
+            const text = (await words.boundingBox())!;
+            expect(text.y).toBeGreaterThanOrEqual(
+              (await page.locator(".rd-column [data-reading-scroll]").boundingBox())!.y,
+            );
+            expect(text.y + text.height).toBeLessThanOrEqual((await page.locator(dock).boundingBox())!.y);
+            await checkPosition(page, order);
+          }
+          if (order === "bottom") {
+            await wheelOver(page, ".rd-column [data-reading-scroll]", -40);
+            await page.locator(body).fill("A longer reply. ".repeat(220));
+            await settled(page);
+            const { letters, lettersRoom } = await scrolls(page);
+            expect(lettersRoom - letters).toBeGreaterThanOrEqual(39);
+          }
+        } finally {
+          await page.close();
+        }
+      }, 30_000);
+    }
+
+    it("returns from an older letter once and lets the reader scroll while writing", async () => {
+      const { page } = await open(1440, "top", readerEn.reader.verb.replyToLatest);
+      try {
+        await checkPosition(page, "top");
+        const before = (await page.locator(dock).boundingBox())!;
+        await wheelOver(page, ".rd-column [data-reading-scroll]", 180);
+        expect((await scrolls(page)).letters).toBe(180);
+        expect((await page.locator(dock).boundingBox())!.y).toBeCloseTo(before.y, 0);
+        await page.locator(body).fill("The pieces are ready. ".repeat(60));
+        await page.waitForFunction(() => window.__sf.draftSaved);
+        await settled(page);
+        expect((await scrolls(page)).letters).toBe(180);
+      } finally {
+        await page.close();
+      }
+    }, 30_000);
+
+    it("keeps the start of a single long message above the reply", async () => {
+      const { page } = await open(390, "top", readerEn.reader.verb.reply, "&single");
+      try {
+        expect(await page.locator(".rd-column [data-conv-id]").count()).toBe(1);
+        await checkPosition(page, "top");
+      } finally {
+        await page.close();
+      }
+    }, 30_000);
+
+    it("shows an arriving letter without moving the reply", async () => {
+      const { page } = await open(1440, "top", readerEn.reader.verb.reply);
+      try {
+        const words = "Please include both.";
+        await page.locator(body).fill(words);
+        await page.waitForFunction(() => window.__sf.draftSaved);
+        await settled(page);
+        const before = (await page.locator(dock).boundingBox())!;
+        await page.evaluate(() => window.__sf.receiveReply());
+        await page.locator('.rd-column [data-conv-id="arrival"]').waitFor();
+        await settled(page);
+        await checkPosition(page, "top", "arrival");
+        expect(await page.locator(body).innerText()).toContain(words);
+        expect((await page.locator(dock).boundingBox())!.y).toBeCloseTo(before.y, 0);
+      } finally {
+        await page.close();
+      }
+    }, 30_000);
+
+    for (const action of [
+      readerEn.reader.verb.replyAll,
+      readerEn.reader.key.forward,
+      readerEn.reader.verb.draftReply,
+    ]) {
+      it(`opens ${action} below the conversation with the latest message visible`, async () => {
+        const { page } = await open(1440, "top", action);
+        try {
+          await checkPosition(page, "top");
+        } finally {
+          await page.close();
+        }
+      }, 30_000);
+    }
+
+    it("shows the latest message above a saved reply when opened from Drafts", async () => {
+      const { page } = await open(1440, "top", readerEn.reader.verb.reply);
+      try {
+        const editor = page.locator(body);
+        const words = "Thursday before noon works for us.";
+        await editor.fill(words);
+        await page.waitForFunction(() => window.__sf.draftSaved);
+        await page.evaluate(() => window.__sf.go("#/drafts"));
+        await page.locator(".dr-row .oh-row[data-listing]").first().click();
+        await editor.getByText(words).waitFor();
+        await settled(page);
+        await checkPosition(page, "top");
+      } finally {
+        await page.close();
+      }
+    }, 30_000);
+
+    it("keeps the latest message in view as a reply grows and saves", async () => {
+      const { page } = await open(390, "top", readerEn.reader.verb.reply);
+      try {
+        const composer = page.locator(".oh-sheet-dock .oh-composer");
+        await composer
+          .locator('[contenteditable="true"][role="textbox"]')
+          .fill("Please include the brushes. ".repeat(12));
+        await page.waitForFunction(() => window.__sf.draftSaved);
+        await settled(page);
+        await checkPosition(page, "top");
+        await composer.locator('input[type="file"]').setInputFiles({
+          name: "delivery.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from("Delivery on Thursday"),
+        });
+        await composer.getByText("delivery.txt").first().waitFor();
+        await settled(page);
+        await checkPosition(page, "top");
+      } finally {
+        await page.close();
+      }
+    }, 30_000);
+
+    it("returns to the top when editing a reply after a failed send", async () => {
+      const { page } = await open(1440, "top", readerEn.reader.verb.reply);
+      try {
+        await page.evaluate(() => {
+          window.__sf.outcome = "failed";
+        });
+        const editor = page.locator(body);
+        await editor.fill("Please include the brushes.");
+        await page.getByRole("button", { name: writeEn.write.send, exact: true }).first().click();
+        const failed = page.locator('[data-outgoing="failed"]');
+        await failed.waitFor({ timeout: 15000 });
+        expect(await failed.evaluate((node) => node.closest("[data-reading-scroll]")!.scrollTop)).toBe(0);
+        await failed.getByRole("button", { name: writeEn.write.status.edit }).click();
+        await editor.waitFor();
+        await settled(page);
+        await checkPosition(page, "top");
+      } finally {
+        await page.close();
+      }
+    }, 30_000);
+  });
+}
+
+describe.each(ENGINES)("%s: touch layouts", (_, engine) => {
+  let browser: Browser;
+  beforeAll(async () => {
+    browser = await engine.launch();
+  });
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  async function touchPage(width: number) {
+    const page = await browser.newPage({
+      viewport: { width, height: 882 },
+      hasTouch: true,
+      isMobile: true,
+      reducedMotion: "reduce",
+    });
+    page.setDefaultTimeout(6000);
+    await page.goto(`${base}?inbox#/ohbox`);
+    await page.locator(".ob-scroll .oh-row[data-listing]").first().waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    return page;
+  }
+
+  async function inbox(width: number) {
+    const touch = width < 1000;
+    const page = await browser.newPage({
+      viewport: { width, height: width === 884 ? 1104 : 844 },
+      hasTouch: touch,
+      isMobile: touch,
+      reducedMotion: "reduce",
+    });
+    page.setDefaultTimeout(6000);
+    await page.goto(`${base}?group#/ohbox`);
+    await page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first().waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    return page;
+  }
+
+  it.each([884, 390])("keeps contact presses separate at %i px", async (width) => {
+    const page = await inbox(width);
+    try {
+      const row = page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first();
+      async function check(selector: string) {
+        const hits = await page.locator(selector).evaluateAll((elements) =>
+          elements.flatMap((element) => {
+            const box = element.getBoundingClientRect();
+            const button = element.closest("button")!;
+            const x = box.left + box.width / 2;
+            const y = box.top + box.height / 2;
+            if (!box.width || y < 20 || y > innerHeight - 20) return [];
+            const hit = (offset: number) => button.contains(document.elementFromPoint(x, y + offset));
+            // Sample actual hits, including the edges where a neighbouring button could intercept the press.
+            const separate = [-1, 1].every((side) => {
+              const edge = x + side * (box.width / 2 - 1);
+              return button.contains(document.elementFromPoint(edge, y));
+            });
+            let height = 0;
+            for (let offset = -20; offset < 20; offset++) {
+              if (hit(offset + 0.5)) height++;
+            }
+            return [{ height, separate }];
+          }),
+        );
+        expect.soft(hits.length, selector).toBeGreaterThan(0);
+        for (const target of hits) expect.soft(target, selector).toEqual({ height: 40, separate: true });
+      }
+      await check(".ob-scroll .oh-row-contact-name");
+      await check(".ob-scroll button.oh-row-address .oh-row-address-words");
+      await row.click();
+      await page.locator(newest + "[data-body-ready]").waitFor();
+      await check(".rd-column .oh-messagehead-to[data-folded] button.oh-messagehead-person");
+    } finally {
+      await page.close();
+    }
+  });
+
+  it.each([884, 390, 1440])("places the caret at the end on a blank reply press at %i px", async (width) => {
+    const page = await inbox(width);
+    try {
+      await page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first().click();
+      await page.getByRole("button", { name: readerEn.reader.verb.reply, exact: true }).first().click();
+      const editor = page.locator('.oh-sheet-dock [contenteditable="true"][role="textbox"]');
+      await editor.click();
+      await page.keyboard.type("Hello");
+      await page.keyboard.press("ArrowLeft");
+      await settled(page);
+      const box = (await page.locator(".oh-sheet-dock .oh-composer-scroll").boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height - 20;
+      if (width === 1440) await page.mouse.click(x, y);
+      else await page.touchscreen.tap(x, y);
+      expect(await editor.evaluate((el) => el === document.activeElement)).toBe(true);
+      await page.keyboard.type("!");
+      expect(await editor.textContent()).toBe("Hello!");
+    } finally {
+      await page.close();
+    }
+  });
+
+  it.each([false, true])(
+    "keeps the inbox scroller when unfolding and folding with reader open %s",
+    async (reading) => {
+      const page = await touchPage(344);
+      try {
+        const list = page.locator(".fr-list .ob-scroll");
+        await list.evaluate((el) => {
+          el.scrollTop = 650;
+        });
+        if (reading) {
+          await list
+            .locator('.oh-row[data-listing]')
+            .filter({ hasText: "A letter about" })
+            .evaluateAll((rows) => {
+              const row = rows.find(
+                (el) => el.getBoundingClientRect().top > 150 && el.getBoundingClientRect().top < 600,
+              );
+              (row as HTMLElement).click();
+            });
+          await page.locator(".fr-reading [data-reading-scroll]").waitFor();
+        }
+        const original = await list.elementHandle();
+        for (const width of [884, 344]) {
+          expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(400);
+          await page.setViewportSize({ width, height: width === 884 ? 1104 : 882 });
+          await page.waitForFunction(
+            (phone) => (document.documentElement.dataset.device === "phone") === phone,
+            width === 344,
+          );
+          await page.evaluate(
+            () =>
+              new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+          );
+          expect.soft(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(400);
+          expect.soft(await list.evaluate((el, previous) => el === previous, original)).toBe(true);
+          if (reading) expect(await page.locator(".fr-reading [data-reading-scroll]").isVisible()).toBe(true);
+        }
+      } finally {
+        await page.close();
+      }
+    },
+    20000,
+  );
+
+  it.each([390, 360])(
+    "reserves separate touch targets for recipients and signature at %i px",
+    async (width) => {
+      const page = await touchPage(width);
+      try {
+        await page.getByRole("button", { name: frameEn.frame.dock.write }).first().click();
+        const to = page.getByRole("group", { name: writeEn.write.to, exact: true }).locator("input").first();
+        for (const name of ["ben", "mila", "nadja"]) {
+          await to.fill(name + (await page.evaluate(() => window.__sf.recipient)));
+          await to.press("Enter");
+        }
+        await page.getByRole("textbox", { name: writeEn.write.subject, exact: true }).click();
+        await page.getByRole("button", { name: writeEn.write.signature.editName, exact: true }).waitFor();
+        const targets = page.locator(
+          ".oh-recipients-off button, .oh-recipients-more button, .oh-composer-sigline button",
+        );
+        expect(await targets.count()).toBe(5);
+        const separate = await targets.evaluateAll((buttons) => {
+          const boxes = buttons.map((button) => button.getBoundingClientRect());
+          return boxes.every((a, i) =>
+            boxes
+              .slice(i + 1)
+              .every((b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top),
+          );
+        });
+        expect(separate).toBe(true);
+        for (const target of await targets.all()) {
+          await target.scrollIntoViewIfNeeded();
+          const size = await target.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const chip = el.closest(".oh-recipients-person");
+            const hit = (x: number, y: number) => el.contains(document.elementFromPoint(x, y));
+            return {
+              width: box.width,
+              height: box.height,
+              round: !chip || getComputedStyle(el).borderRadius === getComputedStyle(chip).borderRadius,
+              clear: [-20, 20].every((offset) =>
+                hit(box.x + box.width / 2 + offset, box.y + box.height / 2) &&
+                hit(box.x + box.width / 2, box.y + box.height / 2 + offset),
+              ),
+            };
+          });
+          expect.soft(size.width).toBeGreaterThanOrEqual(40);
+          expect.soft(size.height).toBeGreaterThanOrEqual(40);
+          expect.soft(size.round).toBe(true);
+          expect.soft(size.clear).toBe(true);
+        }
+      } finally {
+        await page.close();
+      }
+    },
+    20000,
+  );
 });

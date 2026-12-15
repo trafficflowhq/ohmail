@@ -90,7 +90,7 @@ it.each([
   });
   try {
     await page.goto(`${base}/?lang=${language}#/ohbox`);
-    await page.getByRole("option", { name: /Glaze delivery for the December evening/ }).first().click();
+    await page.getByRole("button", { name: /Glaze delivery for the December evening/ }).locator("xpath=parent::*[@data-listing]").first().click();
     await page.getByRole("button", { name: words[language].reply, exact: true }).first().click();
 
     const composer = page.locator(".oh-sheet-dock .oh-composer");
@@ -211,7 +211,7 @@ it.each([
   try {
     const t = language === "en" ? en : de;
     await page.goto(`${base}/?lang=${language}#/ohbox`);
-    const letter = page.getByRole("option", { name: /Glaze delivery/ }).first();
+    const letter = page.getByRole("button", { name: /Glaze delivery/ }).locator("xpath=parent::*[@data-listing]").first();
     await letter.waitFor();
     if (mode === "write") {
       await page.getByRole("button", { name: t.frame.dock.write }).first().click();

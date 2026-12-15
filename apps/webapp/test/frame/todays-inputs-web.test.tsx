@@ -46,7 +46,7 @@ vi.mock("../../app/hello", async () => {
 
 const named = <T,>(name: string) => ({ named: name }) as unknown as T;
 const frame = {
-  places: named("places"), stages: named("stages"), overs: named("overs"), address: named("address"), window: named("window"),
+  places: named("places"), stages: named("stages"), overs: named("overs"), address: { read: () => "#/ohbox" }, window: named("window"),
   appearance: named("appearance"), recover: NONE,
 } as FrameSupplies;
 const engine = named<HostContract["engine"]>("engine");

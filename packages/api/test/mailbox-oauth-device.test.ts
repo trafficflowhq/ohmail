@@ -719,7 +719,7 @@ describe("device sign-in belongs to the session that started it", () => {
       tokenHash: hashToken(refresh), expiresAt: new Date(FIXED_NOW.getTime() + 60_000), createdAt: FIXED_NOW,
     });
     const csrf = csrfTokenFor(w.token);
-    const cookies = `tf_session=${w.token}; tf_refresh=${refresh}; tf_csrf=${csrf}; tf_family=${family}`;
+    const cookies = `__Host-tf_session=${w.token}; tf_refresh=${refresh}; __Host-tf_csrf=${csrf}; __Host-tf_family=${family}`;
     const headers = { "X-CSRF-Token": csrf, "X-Ohmail-Expected-Family": family };
     const path = "/auth/refresh/logout";
     const request = carrier === "browser" ? { cookie: cookies, headers } : { body: JSON.stringify({ refreshToken: refresh }) };
@@ -728,7 +728,7 @@ describe("device sign-in belongs to the session that started it", () => {
     expect(await grantRemains(w, state)).toBe(false);
     if (carrier === "browser") {
       const cleared = await w.H(req("POST", path, {
-        cookie: `${cookies}; tf_owner=signed_out_pending`,
+        cookie: `${cookies}; __Host-tf_owner=signed_out_pending`,
         headers: { ...headers, "X-Ohmail-Clear-Logout": "1" },
       }));
       expect(cleared.status).toBe(204);

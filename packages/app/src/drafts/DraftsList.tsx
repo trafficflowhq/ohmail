@@ -43,7 +43,7 @@ function useDraftWalk(scroller: React.RefObject<HTMLDivElement | null>, filterin
             ? -1
             : 0;
       if (!by) return;
-      const rows = Array.from(list.querySelectorAll<HTMLElement>("[role=option]"));
+      const rows = Array.from(list.querySelectorAll<HTMLElement>(".oh-row-open"));
       const at = rows.findIndex((row) => row === event.target);
       if (at < 0) return;
       event.preventDefault();

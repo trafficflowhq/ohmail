@@ -51,7 +51,7 @@ async function pileStore(withReceipt = false, stale = false): Promise<MemoryMirr
   return store;
 }
 
-async function mountNews(locale: Locale, withReceipt = false, sent?: EngineMutation[]): Promise<HTMLElement> {
+async function mountNews(locale: Locale, withReceipt = false, sent?: EngineMutation[]) {
   const store = await pileStore(withReceipt, sent !== undefined);
   const engine = new OhmailEngine({
     store,
@@ -70,11 +70,13 @@ async function mountNews(locale: Locale, withReceipt = false, sent?: EngineMutat
     },
   });
   await engine.start();
-  return (await mountCheckedStream(engine, "#/reads", locale)).el;
+  const mutate = vi.spyOn(engine, "mutate");
+  const el = (await mountCheckedStream(engine, "#/reads", locale)).el;
+  return { el, store, mutate };
 }
 
 it("the rail's two stream badges read the tooltip that says the same thing", async () => {
-  const el = await mountNews("en", true);
+  const { el } = await mountNews("en", true);
   for (const [name, count] of [["News", 12], ["Receipts", 1]] as const) {
     const badge = within(el).getByRole("button", { name: new RegExp(`^${name} ${count}$`) });
     const sentence = `${count} new since you were here`;
@@ -111,7 +113,7 @@ describe("the two numbers on one screen have distinct names", () => {
   for (const locale of ["en", "de"] as const) {
     it(`${locale}: the header says which count it is, and the control says the other`, async () => {
       const want = EXPECT[locale];
-      const el = await mountNews(locale);
+      const { el } = await mountNews(locale);
       const { header, markAll } = menuIn(el, locale);
       expect(header.getByText(want.head)).toBeTruthy();
       expect.soft(markAll.getAttribute("aria-label")).toBe(want.unread);
@@ -130,14 +132,16 @@ describe("the two numbers on one screen have distinct names", () => {
 
 it("the menu names the arrivals it clears when the pile has no unread mail", async () => {
   const sent: EngineMutation[] = [];
-  const el = await mountNews("en", false, sent);
+  const { el, store, mutate } = await mountNews("en", false, sent);
   const { header, markAll } = menuIn(el, "en");
   expect(header.getByText("Nothing new since you were here")).toBeTruthy();
   expect.soft(markAll.getAttribute("aria-label")).toBe(
     "Mark all 2 messages new since you were here as read",
   );
   fireEvent.click(markAll);
-  await vi.waitFor(() =>
-    expect(sent).toEqual([{ kind: "feed_mark_seen", view: "reads", upToId: "r0", messageIds: [] }]),
-  );
+  await vi.waitFor(() => expect(store.get("view_meta", waterlineIdOf("reads"))).toMatchObject({ newestSeenId: "r0" }));
+  expect(mutate.mock.calls.map(([change]) => change)).toEqual([
+    { kind: "feed_mark_seen", view: "reads", upToId: "r0", messageIds: [] },
+  ]);
+  expect(sent).toEqual([]);
 });

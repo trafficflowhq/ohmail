@@ -9,7 +9,7 @@ import { refreshTokens } from "@trafficflow/db";
 import { generateToken, hashToken } from "@trafficflow/services";
 // ONE scanner, left to right over strings, templates and both comment forms.
 import * as scan from "../../../scripts/lib/source-scan.mjs";
-import { makeDeps, req, seedSession, FIXED_NOW } from "./helpers.js";
+import { browserRefreshJar, makeDeps, req, seedSession, FIXED_NOW } from "./helpers.js";
 
 /* @reads: packages/api/src/
    Walks the package's source by a path built at runtime, so no landing pass selects this file when
@@ -61,7 +61,7 @@ describe("the session doors under a busy pool", () => {
     const refresh = await seedRefresh(db, s);
     let asked = 0;
     const busy = await app.handle(
-      req("POST", "/auth/refresh/logout", { cookie: `tf_refresh=${refresh}` }),
+      req("POST", "/auth/refresh/logout", { cookie: browserRefreshJar(refresh) }),
       { ...deps, sessionDb: () => { asked++; return busyHandle(); } },
     );
     expect(asked, "the sign-out door must ask the host for its session handle").toBe(1);
@@ -73,7 +73,7 @@ describe("the session doors under a busy pool", () => {
       .where(eq(refreshTokens.tokenHash, hashToken(refresh)));
     expect(row?.revokedAt, "a refused door ended the family anyway").toBeNull();
     // The pool frees: the same jar's next ask revokes the family.
-    const done = await app.handle(req("POST", "/auth/refresh/logout", { cookie: `tf_refresh=${refresh}` }), deps);
+    const done = await app.handle(req("POST", "/auth/refresh/logout", { cookie: browserRefreshJar(refresh) }), deps);
     expect(done.status).toBe(204);
     expect(done.headers.getSetCookie()).toEqual([]);
     const [ended] = await db.select({ revokedAt: refreshTokens.revokedAt }).from(refreshTokens)
@@ -102,7 +102,7 @@ describe("the session doors under a busy pool", () => {
     const s = await seedSession(db, { now: FIXED_NOW });
     const refresh = await seedRefresh(db, s);
     const res = await app.handle(
-      req("POST", "/auth/refresh", { cookie: `tf_refresh=${refresh}`, body: "{}" }),
+      req("POST", "/auth/refresh", { cookie: browserRefreshJar(refresh), body: "{}" }),
       { ...deps, sessionDb: busyHandle },
     );
     expect(res.status).toBe(503);
@@ -111,7 +111,7 @@ describe("the session doors under a busy pool", () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("db_busy");
     // The token the server still honours rotates on the next attempt, once the pool frees.
     const retry = await app.handle(
-      req("POST", "/auth/refresh", { cookie: `tf_refresh=${refresh}`, body: "{}" }), deps,
+      req("POST", "/auth/refresh", { cookie: browserRefreshJar(refresh), body: "{}" }), deps,
     );
     expect(retry.status).toBe(204);
   });
@@ -164,7 +164,7 @@ function sources(dir: string): string[] {
 /** The text of `export const <name>` up to the next top-level `export`, comments blanked. */
 function exportedBody(src: string, name: string): string {
   const text = scan.withoutComments(src);
-  const at = text.indexOf(`export const ${name}`);
+  const at = text.search(new RegExp(`export const ${name}\\b`));
   if (at === -1) return "";
   const next = text.indexOf("\nexport ", at + 1);
   return text.slice(at, next === -1 ? text.length : next);
@@ -206,6 +206,14 @@ describe("census — a fault never reaches a session-clearing path", () => {
 
   it("the jar is cleared in these places only, none of them a fault", () => {
     const calls = clearingCalls(files);
+    // Only conflicting credentials on a private route let middleware clear the session.
+    const refusal = calls.filter((c) => c.at.startsWith("middleware.ts:"));
+    expect(refusal.map((c) => c.line)).toEqual([
+      'return sessionRefused(json({ error: { code: "unauthorized", message: "Sign in again." } }, 401, clearSessionCookies()));',
+    ]);
+    expect(exportedBody(middleware, "withSession")).toContain(
+      'if (token === "ambiguous" && !route.options?.public) {',
+    );
     // Logout and the account erase clear after the service call returned; a throw skips them.
     // The refresh door clears only on the coded 401 its classifier names `session_refused` — and
     // on the erased account's 410, which is that same refusal told apart (the case below) — and
@@ -214,7 +222,7 @@ describe("census — a fault never reaches a session-clearing path", () => {
     // (driven in `sign-out-door.test.ts`). `cookies.ts` is the composition: the whole clear, and
     // the enrollment mint's expiry of an earlier family, which only a minted session answers with.
     expect(calls.map((c) => c.at.replace(/:\d+$/, "")).sort()).toEqual([
-      "cookies.ts", "cookies.ts", "routes/account.ts", "routes/session-lifecycle.ts",
+      "cookies.ts", "cookies.ts", "middleware.ts", "routes/account.ts", "routes/session-lifecycle.ts",
       "routes/session-lifecycle.ts", "routes/session-lifecycle.ts", "routes/session-lifecycle.ts",
       "routes/session-lifecycle.ts", "routes/session-lifecycle.ts",
     ]);

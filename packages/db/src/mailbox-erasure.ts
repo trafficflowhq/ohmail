@@ -4,7 +4,7 @@ import {
   ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS,
   approvals, attachments, auditLog, awayReplies, drafts, flagState, folderOps,
   folderState, junkRescues, mailboxCredentials, mailboxFolders, mailboxProfileMirror, mailboxes,
-  messageBodies, messageFailures, messageInstances, messageInvitations, messageSearch, messageStates, messageTags,
+  messageBodies, messageFailures, messageInstances, messageInvitations, messageSearch, messageStates, messageThreadCitations, messageTags,
   messages, needsActionLetters,
   organizerRequests, outboundSendFingerprints, outboundSentCopies, outboundSends, passProgress, routingDecisions,
   scheduledSendFiles, screenerLearning,
@@ -372,6 +372,8 @@ async function eraseMessages(
   await drop("message_tags", tx.delete(messageTags).where(inArray(messageTags.messageId, ids)));
   // scoped-by: ids — a page of this mailbox's messages read by the step
   await drop("message_states", tx.delete(messageStates).where(inArray(messageStates.messageId, ids)));
+  await drop("message_thread_citations", tx.delete(messageThreadCitations).where(and(
+    eq(messageThreadCitations.accountId, accountId), inArray(messageThreadCitations.messageId, ids))));
   // The invitation's identity a letter carried (mail 0204): an organizer's address and an event's id.
   await drop("message_invitations", tx.delete(messageInvitations).where(and(
     eq(messageInvitations.accountId, accountId), inArray(messageInvitations.messageId, ids))));

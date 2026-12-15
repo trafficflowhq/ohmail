@@ -123,9 +123,9 @@ async function mountTrash({
 
 const reading = () => within(screen.getByRole("region", { name: "Reading" }));
 const said = () => screen.queryAllByRole("status").map((status) => status.textContent).join(" ");
-const listed = () => gateList().queryAllByRole("option").map((option) => option.getAttribute("data-id"));
-const cursor = () => gateList().queryByRole("option", { selected: true })?.getAttribute("data-id");
-const gateList = () => within(screen.getByRole("listbox", { name: en.trash.title }));
+const listed = () => gateList().queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((option) => option.getAttribute("data-id"));
+const cursor = () => (gateList().queryByRole("button", { name: (_, node) => node.matches(".oh-row-open"), current: true })?.parentElement ?? null)?.getAttribute("data-id");
+const gateList = () => within(screen.getByRole("list", { name: en.trash.title }));
 const press = async (key: string, more: KeyboardEventInit = {}) => {
   await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key, ...more }); });
 };
@@ -246,7 +246,7 @@ describe("the Trash view", () => {
     expect(bin.restored).toEqual([]);
     await wait(UNDO_MS);
     expect(bin.restored.map(({ id }) => id)).toEqual(["m1"]);
-    await click(gateList().getByRole("option", { name: /Subject m2/ }));
+    await click(gateList().getByRole("button", { name: /Subject m2/ }).parentElement!);
     expect(reading().getByRole("heading", { name: "Subject m2" })).toBeTruthy();
     await click(reading().getByRole("button", { name: en.trash.restore }));
     await wait(UNDO_MS);
@@ -326,8 +326,8 @@ it.each([
   ["phone", "only", ["m1"], "m1", undefined],
 ] as const)("%s Restore leaves the expected selection for a %s row", async (room, _position, ids, target, adjacent) => {
   const bin = await mountTrash({ rows: ids.map(row), room });
-  const option = (id: string) => gateList().getByRole("option", { name: new RegExp("Subject " + id) });
-  const selection = () => screen.queryByRole("option", { selected: true })?.getAttribute("data-id");
+  const option = (id: string) => gateList().getByRole("button", { name: new RegExp("Subject " + id) }).parentElement!;
+  const selection = () => (screen.queryByRole("button", { name: (_, node) => node.matches(".oh-row-open"), current: true })?.parentElement ?? null)?.getAttribute("data-id");
   await click(option(target));
   const column = within(screen.getByRole(room === "phone" ? "dialog" : "region", { name: "Reading" }));
   await click(column.getByRole("button", { name: en.trash.restore }));
@@ -352,7 +352,7 @@ it.each([
 
 it("keeps the current Trash row when widening after a compact Restore", async () => {
   const bin = await mountTrash({ rows: [row("m1"), row("m2"), row("m3")], room: "phone" });
-  await click(gateList().getByRole("option", { name: /Subject m2/ }));
+  await click(gateList().getByRole("button", { name: /Subject m2/ }).parentElement!);
   const dialog = within(screen.getByRole("dialog", { name: "Reading" }));
   await click(dialog.getByRole("button", { name: en.trash.restore }));
   expect(cursor()).toBe("m3");

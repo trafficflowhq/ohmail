@@ -71,7 +71,7 @@ async function mountScreener(shape: InviteShape): Promise<HTMLElement> {
     id: "mb_1", organizerRole: "organizer", organizeConsentedAt: ISO, lastSyncAt: ISO,
   })], { engine: engineServing(shape, store), suggestWire: "none", junkWire: "none" });
   await tick(50);
-  await act(async () => { within(host).getByRole("option", { name: /Ada Organizer:/ }).click(); });
+  await act(async () => { within(host).getByRole("button", { name: /Ada Organizer:/ }).click(); });
   await settleCards();
   return within(within(host).getByRole("region", { name: "Reading" })).getByRole("article");
 }

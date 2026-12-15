@@ -263,7 +263,7 @@ describe("the ask stands beside the mail, in the stage's card slot, not over it"
     expect({ slot: ask?.parentElement?.matches(".fr-railnotice *, .fr-noticebar *"), fixed: ask?.style.position ?? null })
       .toEqual({ slot: true, fixed: "" });
     /* A row of the Ohbox is an option of its listbox; the open one is the cursor's. */
-    const row = (id: string) => el.querySelector<HTMLElement>(`:is(.row, [role=option])[data-id="${id}"]`);
+    const row = (id: string) => el.querySelector<HTMLElement>(`:is(.row, .oh-row[data-listing])[data-id="${id}"]`);
     const press = async (key: string) => {
       await act(async () => {
         (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -273,7 +273,7 @@ describe("the ask stands beside the mail, in the stage's card slot, not over it"
 
     for (const [id, key] of [["m3", "Backspace"], ["m2", "Delete"]] as const) {
       await click(row(id)!);
-      expect(el.querySelector(":is(.row.sel, [role=option][data-open])")?.getAttribute("data-id"), "the row is not the open one").toBe(id);
+      expect(el.querySelector(":is(.row.sel, .oh-row[data-listing][data-open])")?.getAttribute("data-id"), "the row is not the open one").toBe(id);
       await press(key);
       expect(row(id), `${key} left the row in the Ohbox`).toBeNull();
       expect(el.querySelector(".oh-report-said")?.textContent).toBe("Moving to Trash");

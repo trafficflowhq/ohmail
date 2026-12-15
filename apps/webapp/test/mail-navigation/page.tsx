@@ -14,6 +14,7 @@ import { TextProvider, type Messages } from "@ohmail/app/text";
 import { letterBody } from "@ohmail/app/reader/body";
 import words from "../../messages/en.json";
 import { letter } from "../../../../packages/app/test/reader/support/fake-mail.js";
+import { writeMailboxChip } from "../../../../packages/app/src/ohbox/mailbox-chip.js";
 import { fakeHost } from "../../../../packages/app/test/support/fake-host.js";
 import { fakeWindow } from "../../../../packages/app/test/support/fake-window.js";
 
@@ -170,6 +171,7 @@ const roster = [
     createdAt: date,
     organizedBy: null,
   }));
+writeMailboxChip("acct-1", true);
 const { host } = fakeHost({
   engine,
   service: "self",

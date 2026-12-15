@@ -220,7 +220,7 @@ it("the paired Away pane names its host and its complete save updates the notice
     fireEvent.click(pane.getByRole("button", { name: en.away.everyone }));
     fireEvent.click(pane.getByRole("button", { name: en.away.pileReceipts }));
   });
-  await act(async () => { fireEvent.click(pane.getByRole("button", { name: en.away.throttleLabel })); });
+  await act(async () => { fireEvent.click(pane.getByRole("button", { name: `${en.away.per_day} · ${en.away.throttleLabel}` })); });
   await act(async () => { fireEvent.click(screen.getByRole("menuitemradio", { name: en.away.per_week })); });
   await act(async () => { fireEvent.click(pane.getAllByRole("button", { name: en.away.save })[0]!); });
   await tick(0);

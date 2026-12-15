@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Button, Dialog } from "@ohmail/ui/base";
-import { ActionPanel, SettingNote } from "@ohmail/ui/mail";
+import { ActionPanel, SettingLine, SettingNote } from "@ohmail/ui/mail";
 import { filerKey } from "@ohmail/app-logic/mail-state/mail-state";
 import { subjectOf } from "@ohmail/app-logic/mailboxes/connect/subject";
 import { FILER_OF_SERVICE, webFilerOf } from "@ohmail/app-logic/mailboxes/pane/organizer";
@@ -18,11 +18,18 @@ import type { CalendarHalfSlot, ConnectAsk, FactorSlot } from "../connect/contra
 import { PaneLines } from "./Lines.js";
 import { OutlookConnect } from "./OutlookConnect.js";
 import { Removal } from "./Removal.js";
-import { Row } from "./Row.js";
+import { Row, type MailboxActions } from "./Row.js";
 import { useSay } from "./say.js";
 import "./placement.css";
 
 export interface MailboxesPaneProps {
+  /** The host supplies actions and facts. The pane owns the rows and their layout. */
+  readonly controls?: {
+    readonly invalid: readonly string[];
+    readonly add?: (() => void) | undefined;
+    readonly handoff?: { label: string; description: string; action: string; failed: () => void } | undefined;
+    row(m: import("@ohmail/app-logic/mailboxes/pane/types").MailboxRow): MailboxActions;
+  };
   /** The pane's own calls: the shell's `wires.mailboxes`. */
   readonly wire: MailboxesWire | None;
   /** The connect form's calls, for an edit or a reconnect in a row: the shell's `wires.connect`. */
@@ -83,6 +90,7 @@ function Listed(
   const say = useSay();
   const filer = FILER_OF_SERVICE[props.service];
   const signIn = connect === NONE ? NONE : connect.signIn;
+  const { controls } = props;
   const model = usePane({
     wire,
     factor: factor !== NONE,
@@ -118,11 +126,15 @@ function Listed(
 
   return (
     <div className="mbx-pane" role="group" aria-label={say({ key: filerKey("heading", filer) })}>
-      <PaneLines model={model} microsoftApproval={signIn === NONE ? undefined : signIn.microsoftApproval} />
+      {(!controls || model.lines.error || model.lines.notice) && (
+        <PaneLines model={model} microsoftApproval={signIn === NONE ? undefined : signIn.microsoftApproval} />
+      )}
+      {controls ? <MailboxSetup controls={controls} /> : null}
       {groups.map(({ shown, superseded }) => (
         <Row
           key={shown.id}
           m={shown}
+          actions={controls?.row(shown)}
           superseded={superseded}
           model={model}
           verbs={verbs}
@@ -156,11 +168,25 @@ function Listed(
         />
       ) : null}
       {verbs.out && wire.out !== NONE ? (
-        <div className="mbx-pane-acts">
-          <Button kind="two" icon="go" onPress={wire.out}>
-            {say({ key: "desktopOpenSetup" })}
-          </Button>
-        </div>
+        controls?.handoff ? (
+          <SettingLine label={controls.handoff.label} description={controls.handoff.description}>
+            <Button
+              kind="two"
+              icon="go"
+              onPress={() => {
+                if (wire.out !== NONE) void Promise.resolve(wire.out()).catch(controls.handoff!.failed);
+              }}
+            >
+              {controls.handoff.action}
+            </Button>
+          </SettingLine>
+        ) : (
+          <div className="mbx-pane-acts">
+            <Button kind="two" icon="go" onPress={wire.out}>
+              {say({ key: "desktopOpenSetup" })}
+            </Button>
+          </div>
+        )
       ) : null}
       {verbs.setupAgain &&
       rows !== null &&
@@ -175,6 +201,28 @@ function Listed(
         ? factor({ ...model.gated.asking, line: say({ key: FACTOR_LINE[model.gated.state.act.verb] }) })
         : null}
     </div>
+  );
+}
+
+function MailboxSetup({ controls }: { controls: NonNullable<MailboxesPaneProps["controls"]> }) {
+  const say = useSay();
+  return (
+    <>
+      {controls.add ? (
+        <SettingLine label={say({ key: "desktopAdd" })} description={say({ key: "desktopAddWhy" })}>
+          <Button kind="ink" onPress={controls.add}>
+            {say({ key: "desktopAddAction" })}
+          </Button>
+        </SettingLine>
+      ) : null}
+      {controls.invalid.map((address, index) => (
+        <div key={index} role="alert">
+          <SettingNote warn>
+            {address} · {say({ key: "probe_unknown" })}
+          </SettingNote>
+        </div>
+      ))}
+    </>
   );
 }
 

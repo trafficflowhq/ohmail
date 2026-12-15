@@ -402,7 +402,7 @@ async function goTo(view: string): Promise<void> {
 }
 
 const text = (el: HTMLElement): string => el.textContent ?? "";
-const rowCount = (el: HTMLElement): number => el.querySelectorAll(":is(.row, [role=option])[data-id]").length;
+const rowCount = (el: HTMLElement): number => el.querySelectorAll(":is(.row, .oh-row[data-listing])[data-id]").length;
 /*
  * The strip now stands in the frame's one notice slot. A connection notice is one that says a connection state: the
  * frame's own sentence for it, or today's sentence the shell hands it (its reason). The strip's sentences for the same

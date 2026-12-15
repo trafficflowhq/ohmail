@@ -184,3 +184,80 @@ describe("the native table keeps its values whole and scrolls instead", () => {
     expect(decl(ruleOf(MSG_CSS, ".msg-table-wrap"), "max-width")).toBe("100%");
   });
 });
+
+describe("layout tables in letters with a text alternative", () => {
+  it("reads an unstyled quote wrapper as prose without boxing it in a grid", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const out = sanitizeMailHtml(
+      '<p>Hello</p><table width="100%" border="0"><tr><td><p>Earlier reply</p></td></tr></table>',
+    );
+    expect(out.prose).toBe(true);
+    expect(out.rich).toEqual(sanitizeMailHtml("<p>Hello</p><p>Earlier reply</p>").rich);
+  });
+
+  it("keeps the sender's layout when the table explicitly has no semantic role", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const out = sanitizeMailHtml('<table role="none"><tr><td>News</td><td>Read more</td></tr></table>');
+    expect(out.prose).toBe(false);
+  });
+
+  it("keeps the two columns of a footer in the sender's layout", async () => {
+    const { sanitizeMailHtml } = await mod();
+    expect(sanitizeMailHtml(TWO_COL_LAYOUT).prose).toBe(false);
+  });
+
+  it("keeps a value grid even when the table has a width and background", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const out = sanitizeMailHtml(PLAIN_GRID.replace("<table>", '<table width="100%" bgcolor="white">'));
+    expect(out.rich?.map((node) => node.kind)).toEqual(["table"]);
+  });
+
+  it("keeps a bordered list of values as a table even in one column", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const out = sanitizeMailHtml('<table border="1"><tr><td>Tea</td></tr><tr><td>Coffee</td></tr></table>');
+    expect(out.rich?.map((node) => node.kind)).toEqual(["table"]);
+  });
+
+  it("counts only visible words across the tables that make up a notice", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const notice = `<style>td {color: navy}</style><div style="display:none">Your daily update</div>
+      <table role="presentation"><tr><td>Open</td></tr></table>
+      <table role="presentation"><tr><td>today</td></tr></table>`;
+    expect(sanitizeMailHtml(notice + "<p>Shop hours</p>").prose).toBe(false);
+    expect(sanitizeMailHtml(notice + "<p>Shop hours?</p>").prose).toBe(true);
+  });
+
+  it("keeps a short reply in prose even when a quoted table is longer", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const quote =
+      "<blockquote><table><tr><td>Team</td></tr><tr><td>Weekly update</td></tr></table></blockquote>";
+    expect(sanitizeMailHtml("<p>Thanks!</p>" + quote).prose).toBe(true);
+  });
+});
+
+describe("a notice opens inside its tables, a letter above its signature", () => {
+  const signature = `<table border="0"><tr><td><img src="cid:logo" width="72" height="72" alt="Logo"></td>
+    <td><p>Jonas Sample</p><p>Project lead, Example Works</p><p>example.invalid</p></td></tr></table>`;
+
+  it("keeps a short note above a longer logo signature in prose", async () => {
+    const { sanitizeMailHtml } = await mod();
+    expect(sanitizeMailHtml(`<p>Thanks, received.</p>${signature}`).prose).toBe(true);
+    expect(sanitizeMailHtml(`${signature}<p>Thanks, received.</p>`).prose).toBe(false);
+  });
+
+  it("fits a whole notice to the column only for a picture wider than a phone", async () => {
+    const { sanitizeMailHtml } = await mod();
+    const notice = (picture: string) =>
+      `<table role="presentation" width="100%" style="max-width:600px"><tr><td>${picture}</td></tr>
+      <tr><td>Your parcel left our warehouse this morning.</td></tr></table>`;
+    expect(
+      sanitizeMailHtml(notice('<img src="cid:logo" width="140" height="32" alt="Shop">')).tableCanvas,
+    ).toBe(false);
+    expect(sanitizeMailHtml(notice('<img src="cid:open" width="1" height="1" alt="">')).tableCanvas).toBe(
+      false,
+    );
+    expect(
+      sanitizeMailHtml(notice('<img src="cid:bread" width="480" height="200" alt="Bread">')).tableCanvas,
+    ).toBe(true);
+  });
+});

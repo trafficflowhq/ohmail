@@ -100,7 +100,7 @@
     margin-inline: var(--oh-sheet-side);
   }
 
-  .oh-sheet[data-gutter] > .oh-sheet-body {
+  .oh-sheet[data-gutter]:where(:has(> .oh-sheet-body > .oh-sheet-gutter:not(:empty))) > .oh-sheet-body {
     grid-template-columns: var(--sq-gutter) minmax(0, 1fr);
   }
 
@@ -141,6 +141,20 @@
   }
 
   :root[data-face="paper"][data-device="desktop"] .oh-sheet[data-extend-top] .oh-sheet-scroll {
+    padding-block-start: var(--oh-sheet-scroll-top);
+  }
+
+  /* The writing card casts --lift beyond its ring. Move the scroll clip out by the same
+     amount as the padding so the card and the editor's available space stay put. */
+  :root[data-face="paper"] .oh-sheet-scroll:has(> .oh-sheet-run > .oh-composer[data-fill]) {
+    --oh-sheet-room: var(--s5);
+    --oh-sheet-room-out: calc(-1 * var(--oh-sheet-room));
+    --oh-sheet-scroll-top: var(--s3);
+    --oh-sheet-extension: calc(-1 * var(--oh-sheet-scroll-top));
+
+    margin-inline: var(--oh-sheet-room-out);
+    margin-block-start: var(--oh-sheet-extension);
+    padding-inline: var(--oh-sheet-room);
     padding-block-start: var(--oh-sheet-scroll-top);
   }
 
@@ -235,10 +249,12 @@
       calc(var(--oh-sheet-edge) - var(--oh-stream-scrollbar-gutter, 0px))
     );
     --oh-sheet-corner: var(--r-sheet);
+    --oh-stream-pad-top: max(var(--oh-sheet-scroll-top), var(--s5));
     --oh-sheet-dim-mask: linear-gradient(var(--ink), var(--ink));
 
     margin-inline: var(--oh-sheet-room-out);
     padding-inline: var(--oh-sheet-edge) var(--oh-sheet-edge-end);
+    padding-block-start: var(--oh-stream-pad-top);
   }
 
   :root:not([data-device="phone"])
@@ -295,6 +311,18 @@
     }
   }
 
+  /* The scrollbar takes its own space alongside the raised receipt. */
+  :root[data-face="paper"]:not([data-device="phone"])
+    .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-receipts])
+    > .oh-sheet-body
+    > .oh-sheet-scroll {
+    --oh-sheet-edge: var(--s4);
+    --oh-sheet-edge-end: var(--oh-sheet-edge);
+    --oh-receipt-edge-out: calc(-1 * var(--oh-sheet-edge));
+
+    margin-inline-start: var(--oh-receipt-edge-out);
+  }
+
   /* Keep full-size News paper centred and take the gutter from the available space beside it. */
   :root[data-face="paper"][data-device="desktop"]
     .oh-sheet[data-kind="reading"]
@@ -313,11 +341,9 @@
     > .oh-sheet-scroll {
     --oh-news-shadow-room: var(--s5);
     --oh-news-pad-start: calc(var(--sq-gutter) + var(--oh-news-shadow-room));
-    --oh-news-pad-top: max(var(--oh-sheet-scroll-top), var(--s5));
 
     border-radius: 0;
     padding-inline: var(--oh-news-pad-start) var(--oh-news-shadow-room);
-    padding-block-start: var(--oh-news-pad-top);
     mask-image: linear-gradient(
       to bottom,
       transparent,
@@ -332,6 +358,18 @@
     > .oh-sheet-body
     > .oh-sheet-scroll {
     --oh-news-shadow-room: var(--oh-sheet-edge);
+
+    /* Reserve only the space the scrollbar has not already taken from the paper. */
+    padding-inline-end: var(--oh-sheet-edge-end);
+  }
+
+  /* Keep the Mono mark centred between both rings in the narrower two-column frame too. */
+  :root[data-face="mono"][data-device="fold"]
+    .oh-sheet[data-kind="reading"]:has(> .oh-sheet-body [data-stream-window="news"])
+    > .oh-sheet-body
+    > .oh-sheet-scroll {
+    --sq-gutter: 42px;
+    --oh-news-pad-start: calc(var(--sq-gutter) + var(--oh-news-shadow-room) + var(--ringw));
   }
 
   @keyframes oh-sheet-pull {
@@ -500,7 +538,7 @@
     [data-reader-actions]
     > .oh-sheet[data-flush-foot]
     > .oh-sheet-foot {
-    margin-inline-start: 0;
+    margin-inline: var(--s2);
   }
 
   /* The foot keeps its room at the screen's edge; the way back keeps the column's corner. */
@@ -581,6 +619,19 @@
     transform: none;
   }
 
+  /* Content visibility clips descendants in WebKit. Paint the rim and lift on the
+     containing box itself, leaving the message to paint its paper. */
+  .oh-sheet-run [data-folded] > [data-stream-item] {
+    border-radius: var(--r-sheet);
+    box-shadow: 0 0 0 var(--ringw) var(--ring);
+    transition: box-shadow var(--d-pop) var(--e-std);
+  }
+
+  .oh-sheet-run [data-folded] > [data-stream-item] > .oh-message {
+    box-shadow: none;
+  }
+
+  .oh-sheet-run [data-folded] > [data-stream-item][data-marked],
   .oh-sheet-run [data-marked] .oh-message {
     box-shadow: var(--oh-sheet-mark-lift);
   }
@@ -636,7 +687,7 @@
     display: none;
   }
 
-  .oh-sheet[data-gutter] > .oh-sheet-dock {
+  .oh-sheet[data-gutter]:where(:has(> .oh-sheet-body > .oh-sheet-gutter:not(:empty))) > .oh-sheet-dock {
     margin-inline-start: var(--oh-sheet-dock-lead);
   }
 
@@ -794,7 +845,7 @@
 [data-stream-window-item][data-folded] > [data-stream-item]:not(:has(.oh-over)) {
   contain-intrinsic-block-size: inherit;
   content-visibility: auto;
-  /* Its shadow, where it stands off the ground, is drawn whole. */
+  /* Allow controls to paint past the paper where the engine supports it. */
   overflow-clip-margin: var(--s5);
 }
 

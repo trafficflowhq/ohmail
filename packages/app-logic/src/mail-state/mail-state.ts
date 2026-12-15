@@ -234,7 +234,7 @@ export function claimLeftBehind(m: {
  */
 export interface NotOrganizingYet {
   /** `why` absent is never agreed, the only reason {@link notOrganizingYetOf} names. */
-  mailboxes: { id: string; address: string; why?: NothingOrganizesWhy }[];
+  mailboxes: { id: string; address: string; why?: NothingOrganizesWhy; event?: number }[];
   every: boolean;
 }
 
@@ -261,7 +261,11 @@ export function sharedNotOrganizedWhy(n: NotOrganizingYet): NothingOrganizesWhy 
   return whys.size === 1 ? [...whys][0]! : "stopped";
 }
 
-type NothingOrganizesRow = Parameters<typeof nothingOrganizesWhy>[0] & { id: string; address: string };
+type NothingOrganizesRow = Parameters<typeof nothingOrganizesWhy>[0] & {
+  id: string;
+  address: string;
+  organizerEventAt?: string | null;
+};
 const nothingOrganizesSeen = new WeakMap<readonly NothingOrganizesRow[], NotOrganizingYet | null>();
 
 /**
@@ -275,7 +279,10 @@ export function nothingOrganizesOf(facts: readonly NothingOrganizesRow[] | null)
   const live = facts.filter((m) => m.status !== "disabled");
   const not = live.flatMap((m) => {
     const why = nothingOrganizesWhy(m);
-    return why === null ? [] : [{ id: m.id, address: m.address, why }];
+    const event = m.organizerEventAt ? Date.parse(m.organizerEventAt) : NaN;
+    return why === null
+      ? []
+      : [{ id: m.id, address: m.address, why, ...(Number.isFinite(event) ? { event } : {}) }];
   });
   const out = not.length === 0 ? null : { mailboxes: not, every: not.length === live.length };
   nothingOrganizesSeen.set(facts, out);

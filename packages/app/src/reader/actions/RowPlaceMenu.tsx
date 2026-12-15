@@ -21,7 +21,8 @@ export function RowPlaceMenu({
   const place = usePlaceMenu(letter, contact.screen(letter), plan.device === "phone", true);
   const text = useText("screening");
   useOptionalKeyBindings(
-    place && (inList || route.open === null)
+    // An open Ohbox letter already supplies this shortcut in the reader.
+    place && (inList || route.open === null) && !(route.place === "ohbox" && route.open === letter.id)
       ? [
           {
             chord: "s",

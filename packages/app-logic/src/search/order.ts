@@ -4,6 +4,7 @@
  * client cannot compute — a message carries `mailboxId`, never the address — so over the device's
  * rows it degrades to date order, the store's answer being the one that orders by address.
  */
+import { useDisplayChoice } from "../consent/consent-row.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { useMemo } from "react";
 import { SERVER_SEARCH_SORTS, type SearchHit, type ServerSearchSort } from "@ohmail/client-engine";
@@ -61,9 +62,7 @@ export function orderHits(
 }
 
 /**
- * The order, remembered per scope and per device, under the scope the host hands in (none: for the mount only).
- * Deliberately NOT a server setting: chrome, legitimately per-machine, and the alternative costs a column, a migration
- * and a request per dropdown change.
+ * Share the choice without changing the fallback for a search with no words.
  */
 export function useSearchSort(
   scope: StorageScope | false,
@@ -72,7 +71,8 @@ export function useSearchSort(
 ): [ServerSearchSort, (sort: ServerSearchSort) => void] {
   /* No scope names no key: the order is read and written nowhere (`local` is never spelled for want of one). */
   const key = useMemo(() => (scope === false ? null : searchSortKey(scope)), [scope]);
-  const [kept, setSort] = usePersistedChoice<ServerSearchSort>(key, SERVER_SEARCH_SORTS, "relevance");
+  const [local, store] = usePersistedChoice<ServerSearchSort>(key, SERVER_SEARCH_SORTS, "relevance");
+  const [kept, setSort] = useDisplayChoice("searchSort", local, store);
   /* Any other kept order asks best match with no words, and stays kept. */
   return [wordless && kept !== "date_desc" ? "relevance" : kept, setSort];
 }

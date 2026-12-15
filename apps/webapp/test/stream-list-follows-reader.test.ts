@@ -16,12 +16,12 @@ beforeAll(async () => {
   html = await readerStatesPage("apps/webapp/test/stream-follow-page.tsx");
 }, 120_000);
 
-async function open(browser: Browser): Promise<Page> {
+async function open(browser: Browser, receipts = false): Promise<Page> {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
-  await page.goto(`${ORIGIN}/`);
+  await page.goto(receipts ? `${ORIGIN}/?receipts` : `${ORIGIN}/`);
   try {
     await page.locator("[data-stream-item]").first().waitFor({ timeout: 10_000 });
   } catch {
@@ -32,9 +32,9 @@ async function open(browser: Browser): Promise<Page> {
 }
 
 /** The letter at the reading line, the highlighted row, and the folded letters drawn with no height. */
-function look(page: Page) {
-  return page.evaluate(() => {
-    const region = document.querySelector('[role="region"][aria-label="News stream"]')!;
+function look(page: Page, receipts = false) {
+  return page.evaluate((label) => {
+    const region = document.querySelector(`[role="region"][aria-label="${label} stream"]`)!;
     const port = (region.matches("[data-reading-scroll]") ? region : region.querySelector("[data-reading-scroll]"))!;
     const top = port.getBoundingClientRect().top;
     let reading: string | null = null;
@@ -44,9 +44,9 @@ function look(page: Page) {
       if (box.height < 1) flat.push(card.dataset.streamWindowItem!);
       if (box.top - top <= 90) reading = card.dataset.streamWindowItem!;
     }
-    const row = document.querySelector('[role="listbox"] [role="option"][aria-selected="true"]');
+    const row = document.querySelector('[role=list] .oh-row-open[aria-current="true"]');
     return { reading, highlighted: row?.getAttribute("aria-label") ?? null, flat, scrollTop: port.scrollTop };
-  });
+  }, receipts ? "Receipts" : "News");
 }
 
 const issue = (id: string | null): number => (id === null ? -1 : Number(id.replace(/^news-/, "")));
@@ -89,14 +89,37 @@ for (const [name, engine] of ENGINES) {
       }
     }, 90_000);
 
-    it("a press on a row brings its letter to the top of the reader", async () => {
+    it("centres the pressed News letter and keeps its highlight", async () => {
       const page = await open(browser!);
       try {
-        await page.getByRole("option", { name: /Issue 9$/ }).click();
-        await page.waitForTimeout(1200);
+        await page.getByRole("button", { name: /Issue 9$/ }).locator("xpath=parent::*[@data-listing]").click();
+        const offset = () => page.locator('[data-stream-window-item="news-9"]').evaluate((node) => {
+          const port = node.closest("[data-reading-scroll]")!;
+          const box = node.getBoundingClientRect();
+          return box.top + box.height / 2 - port.getBoundingClientRect().top - port.clientHeight / 2;
+        });
+        await expect.poll(async () => Math.abs(await offset())).toBeLessThanOrEqual(1);
         const state = await look(page);
         expect(state.flat).toEqual([]);
-        expect(state.reading).toBe("news-9");
+        expect(issueOf(state.highlighted)).toBe(9);
+      } finally {
+        await page.close();
+      }
+    }, 90_000);
+
+    // Round 3362 lands a pressed letter in the middle of the reader in Receipts as in News, not at its top.
+    it("centres the pressed Receipts letter and keeps its highlight", async () => {
+      const page = await open(browser!, true);
+      try {
+        await page.getByRole("button", { name: /Issue 9$/ }).locator("xpath=parent::*[@data-listing]").click();
+        const offset = () => page.locator('[data-stream-window-item="news-9"]').evaluate((node) => {
+          const port = node.closest("[data-reading-scroll]")!;
+          const box = node.getBoundingClientRect();
+          return box.top + box.height / 2 - port.getBoundingClientRect().top - port.clientHeight / 2;
+        });
+        await expect.poll(async () => Math.abs(await offset())).toBeLessThanOrEqual(1);
+        const state = await look(page, true);
+        expect(state.flat).toEqual([]);
         expect(issueOf(state.highlighted)).toBe(9);
       } finally {
         await page.close();

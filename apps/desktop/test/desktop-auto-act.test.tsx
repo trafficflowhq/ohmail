@@ -170,7 +170,7 @@ async function mountPane(
     }));
   });
   await within(hostEl).findByRole("region", { name: en.settings[section] });
-  const label = section === "ai" ? en.settings.aiLabel : en.desktopScreener.postureLabel;
+  const label = section === "ai" ? en.settings.aiLabel : door === "cloud" ? en.settings.screening.postureTitle : en.desktopScreener.postureLabel;
   await waitFor(() => expect(switchNamed(label)?.disabled).toBe(false));
   await settle();
 }
@@ -291,7 +291,7 @@ describe("the hosted door: the shared shell's row over the bridge", () => {
 });
 
 describe("an open pane follows a change made on another device", () => {
-  const POSTURE = en.desktopScreener.postureLabel;
+  const POSTURE = en.settings.screening.postureTitle;
   const AI = en.settings.aiLabel;
   const checked = (label: string): string | null | undefined => switchNamed(label)?.getAttribute("aria-checked");
 

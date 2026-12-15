@@ -7,10 +7,21 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EngineMessage } from "@ohmail/wire";
+import { EngineContext } from "@ohmail/app-logic/engine";
+import { SYNC_BOOTSTRAPPING } from "@ohmail/app-logic/session/sync-scheduler";
+import { Frame } from "../../src/frame/Frame.js";
 import { TagPicker } from "../../src/tags/TagPicker.js";
 import { TextProvider } from "../../src/text/index.js";
 import { letter } from "../reader/support/mail.js";
-import { dwell, layOutLetter, listSeat, readerTime, sent } from "../places/list-seat.js";
+import {
+  dwell,
+  layOutLetter,
+  LIST_WORDS,
+  listFrame,
+  listSeat,
+  readerTime,
+  sent,
+} from "../places/list-seat.js";
 
 /** A letter of a day of November; a folder by any name the mail server may give one. */
 const at = (
@@ -39,10 +50,18 @@ const LETTERS = [
   at(13, { id: "d", subject: "Untagged", labels: [] }),
 ];
 
-const rows = (): HTMLElement[] => screen.queryAllByRole("option");
+const rows = (): HTMLElement[] =>
+  screen
+    .queryAllByRole("button")
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((button) => button.parentElement!);
 /** The row the list marks as its cursor's, by the letter it carries. */
 const cursorRow = (): string | null =>
-  screen.queryAllByRole("option", { selected: true }).map((r) => r.dataset.id ?? null)[0] ?? null;
+  screen
+    .queryAllByRole("button", { current: true })
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((button) => button.parentElement!)
+    .map((r) => r.dataset.id ?? null)[0] ?? null;
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 /** The sentence the frame's one report slot says now. */
 const said = (): string => screen.getByRole("status").querySelector("span")?.textContent ?? "";
@@ -265,6 +284,61 @@ describe("Tags' own seat, over the mail ground", () => {
   });
 });
 
+describe.each(["desktop", "phone"] as const)("tag sync on %s", (room) => {
+  function syncingSeat(first: string, letters: EngineMessage[]) {
+    const { host, address, mail } = listFrame({ letters, more: MORE, first, room });
+    const binding = { engine: host.engine, demo: false, serverDemo: false, sync: SYNC_BOOTSTRAPPING };
+    render(
+      <EngineContext.Provider value={binding}>
+        <TextProvider locale="en" messages={LIST_WORDS} timeZone="Europe/Zurich">
+          <Frame host={host} />
+        </TextProvider>
+      </EngineContext.Provider>,
+    );
+    return { address, mail };
+  }
+
+  it.each([false, true])("replaces a tag deleted elsewhere with Ohbox (letter open: %s)", async (open) => {
+    const letters = [LETTERS[0]!];
+    const first = "#/tag/t1";
+    const other = listSeat({ letters, more: MORE, first });
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    const confirm = within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" });
+
+    const route = open ? `${first}/m/a` : first;
+    const { address, mail } = syncingSeat(route, letters);
+    if (address.read() !== route) act(() => address.visit(route));
+    expect(address.read()).toBe(route);
+    await act(async () => {
+      fireEvent.click(confirm);
+    });
+    expect(sent(other.mail)).toEqual(["tag_delete t1"]);
+    expect(address.read()).toBe(route);
+    act(() => {
+      mail.patch("a", { labels: [] });
+      mail.syncTag("t1", null);
+    });
+    await settle();
+    expect(address.writes).toContainEqual({ next: "#/ohbox", how: "replace" });
+    expect(address.read()).toMatch(/^#\/ohbox(?:\/|$)/);
+    expect(document.body.textContent).not.toContain("Loading your tags");
+  });
+
+  it("waits for a first visit to resolve, then leaves when that tag disappears", async () => {
+    const { address, mail } = syncingSeat("#/tag/t1", []);
+    act(() => address.visit("#/tag/travel"));
+    await settle();
+    expect(document.body.textContent).toContain("Loading your tags");
+    expect(address.read()).toBe("#/tag/travel");
+    act(() => mail.syncTag("travel", TAG("travel", "Travel")));
+    expect(screen.getByRole("heading", { name: "Travel" })).toBeTruthy();
+    act(() => mail.syncTag("travel", null));
+    await settle();
+    expect(address.writes).toContainEqual({ next: "#/ohbox", how: "replace" });
+  });
+});
+
 describe("a tag's list, on arrival", () => {
   it("on arrival the first letter stands open beside the list, a preview that reads nothing until it is entered; closed, it stays closed", async () => {
     readerTime();
@@ -317,7 +391,7 @@ it("a row's context menu opens the picker and returns focus to the row on Escape
     more: { ...MORE, ...ADMITTED },
     first: "#/ohbox",
   });
-  const row = await screen.findByRole("option", { name: /Kiln firing/ });
+  const row = await screen.findByRole("button", { name: /Kiln firing/ });
   fireEvent.contextMenu(row, { clientX: 40, clientY: 140 });
   fireEvent.click(screen.getByRole("menuitem", { name: "Tag" }));
   const menu = within(screen.getByRole("menu", { name: "Tag" }));
@@ -344,9 +418,9 @@ it("a selection applies an existing tag to the whole set", async () => {
     fireEvent.contextMenu(row);
     fireEvent.click(screen.getByRole("menuitem", { name: "Select" }));
   };
-  const order = await screen.findByRole("option", { name: /Clay order/ });
+  const order = await screen.findByRole("button", { name: /Clay order/ });
   pick(order);
-  pick(screen.getByRole("option", { name: /Open studio/ }));
+  pick(screen.getByRole("button", { name: /Open studio/ }));
   const selection = within(screen.getByRole("toolbar", { name: "Selection" }));
   fireEvent.click(selection.getByRole("button", { name: "Tag" }));
   const menu = within(screen.getByRole("menu", { name: "Tag" }));
@@ -423,9 +497,19 @@ it("the undivided Tags address keeps account order and leaves the reader neutral
   expect(rail.getByRole("button", { name: "Tags" }).hasAttribute("data-current-mark")).toBe(true);
   const fold = within(invoices).getByRole("button", { name: /Invoices/ });
   fireEvent.click(fold);
-  expect(within(invoices).queryAllByRole("option")).toHaveLength(0);
+  expect(
+    within(invoices)
+      .queryAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open"))
+      .map((button) => button.parentElement!),
+  ).toHaveLength(0);
   fireEvent.click(fold);
-  expect(within(invoices).getAllByRole("option")).toHaveLength(2);
+  expect(
+    within(invoices)
+      .getAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open"))
+      .map((button) => button.parentElement!),
+  ).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "List" }));
   expect(screen.getByRole("menuitem", { name: "New tag" })).toBeTruthy();
 });

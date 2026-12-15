@@ -285,9 +285,7 @@ const PATH_PARAMS_ONLY: ReadonlyArray<string> = [
   "POST /auth/2fa/recovery-codes",
   "GET /devices",
   "DELETE /devices/:id",
-  // The approval page's three doors read their request id from the path, shape-checked as a uuid.
-  "GET /auth/desktop-approval/:id",
-  "POST /auth/desktop-approval/:id/confirm",
+  // Deny reads only the request id. Read and confirm also take caller input.
   "POST /auth/desktop-approval/:id/deny",
   "POST /auth/step-up/webauthn/options",
   "DELETE /pair/:id",
@@ -380,9 +378,6 @@ const PATH_PARAMS_ONLY: ReadonlyArray<string> = [
   "GET /workflows/proposals",
   "POST /workflows/proposals/:id/dismiss",
   "DELETE /account",
-  /* No body, no parameter, nothing a caller chooses: the account is the SESSION's, and what
-     comes back are the limits it may act within. */
-  "GET /account/access",
   // The wall's export door: reads nothing from the request — no body, no query, no path
   // parameter; the account is the SESSION's. What comes back is bounded by the account's own
   // row counts (its mailboxes' profiles and one settings row), never by anything a caller picks.
@@ -572,6 +567,9 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   // The desktop approval: `label` is cut to 64 characters in the service and stored on one row;
   // the claim's id is shape-checked (uuid) before any query, the verifier capped at 512 before a hash.
   "POST /auth/desktop-approval": { door: "`label` is capped at 64 characters and stored on one login_tokens row" },
+  // Recovery is an exact flag. Confirmation compares a six-digit proof and a boolean.
+  "GET /auth/desktop-approval/:id": { scalarsOnly: true },
+  "POST /auth/desktop-approval/:id/confirm": { scalarsOnly: true },
   "POST /auth/desktop-approval/claim": { scalarsOnly: true },
   "POST /auth/2fa/totp/activate": { scalarsOnly: true },
   "POST /auth/2fa/totp/verify": { scalarsOnly: true },
@@ -948,6 +946,9 @@ const CENSUS: Readonly<Record<string, Disposition>> = {
   "POST /account/checkout/confirm": { bounds: [RETURN_SESSION_ID_MAX_CHARS] },
   // A single optional mailbox UUID, validated in the service before the account-scoped lookup.
   "GET /account/screening": { scalarsOnly: true },
+  /* The account is the SESSION's, and what comes back are the limits it may act within. One query
+     flag, `aiUsage`, compared with "1" and otherwise ignored, adds the month's AI use. */
+  "GET /account/access": { scalarsOnly: true },
   "PATCH /account/screening": { bounds: [OHBOX_BAR_MAX_BYTES] },
   "PATCH /consent/settings": { bounds: [SETTINGS_MAX_MAILBOX_ENTRIES, MAILBOX_SIGNATURE_MAX_CHARS] },
   // `SEED_MAX_ADDRESSES`, not `SEED_SCAN_LIMIT`: the latter counts MESSAGES scanned by the
@@ -1317,6 +1318,9 @@ const QUERY_PARAM_READS: Readonly<Record<string, number>> = {
 };
 
 const QUERY_PARAMS: Readonly<Record<string, ParamBound>> = {
+  "routes/desktop-approval.ts#recover": "closed-set",
+  // Access adds the month's AI use only for the exact word "1".
+  "routes/account.ts#aiUsage": "closed-set",
   // Forward as attachment adds EML and a caller-selected byte limit checked before reading.
   "routes/attachments.ts#format": "closed-set",
   "routes/attachments.ts#maxBytes": "clamped",
@@ -1620,6 +1624,10 @@ describe("SECTION 2 — every query parameter this API reads has a stated bound"
     expect(drift, "the number of reads moved without the census moving").toEqual([]);
     expect(total).toBeGreaterThan(55);
 
+    const approval = readFileSync(resolve(API_SRC, "routes/desktop-approval.ts"), "utf8");
+    expect(approval).toContain('searchParams.get("recover") === "1"');
+    expect(approval).toContain("body?.requestBrowserCode === true");
+
     // These reads share the session route. Pin the actual guard, including its placement before
     // the key provider, so a census entry alone cannot pass over an unbounded reader.
     const handoff = readFileSync(resolve(API_SRC, "routes/settings-handoff.ts"), "utf8");
@@ -1826,8 +1834,8 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
     // for the drafts that FORWARD a deleted message, unanchored beside the replies; 22 → 21 for
     // `away_responder_sent`, which mail 0202 dropped; 21 → 22 for `message_invitations` (mail
     // 0204), deleted with the letters of the same page; 23 → 24 for `needs_action_letters` (mail
-    // 0249), likewise.
-    count: 24,
+    // 0249), likewise. Mail 0254 adds the same page's message_thread_citations.
+    count: 25,
   },
   // The response cache at a mailbox erasure: the account's live keys (a 24-hour window) and the
   // ids their stored answers name, both walked in slices of `ID_CHUNK` (500).
@@ -1876,6 +1884,8 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
   },
   // The throttle keys an address as a keyed hash the database cannot compute (the subkey is the
   // server's), so they are built here from the erased account's own users: seven per user.
+  // The expiry of an unconfirmed signup asks whether either of two named events happened.
+  "account-deletion-service.ts :: [\"enrollment_started\", \"email_verified\"]": { origin: "constant", count: 1 },
   "account-deletion-service.ts :: exact": {
     origin: { bounded: "up to nine keys per user and one account key, read in the fenced account erasure" },
     count: 1,
@@ -2018,6 +2028,11 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
   // catches a runaway without pretending to be a product limit, and each element here costs a
   // stored credential and a mail server that answered.
   // The mailbox list's facts read for all rows at once: `factsFor` slices the ids the list read.
+  // A preference that names mailboxes checks them under the account: at most 300 Calendar ids, or the
+  // ids inside at most 100 notices of at most 4 096 characters, or a Junk sweep's list, all inside
+  // the 64 KiB PREFERENCE_BYTES body the route reads first; deduplicated before the read.
+  "ui-preferences.ts :: boxes": { origin: { caller: "a preference's mailbox ids, inside the PREFERENCE_BYTES (64 KiB) body ceiling and the member's own list limits (300 ids, 100 notices of 4 096 characters)" }, count: 1 },
+  "mailbox-service.ts :: erasingMailboxIds": { origin: { bounded: "the erased mailbox and its earlier connections of the same address, which `lockRetainedMailboxCopies` reads under the account predicate with the ACCOUNT_MAILBOXES_MAX_READ probe and refuses by name past it" }, count: 1 },
   "mailbox-service.ts :: part": { origin: { bounded: "a slice of at most ACCOUNT_MAILBOXES_MAX_READ ids of the caller's own mailboxes — the rows `list` read under the account predicate, or the one row of a single-row door — and every statement also binds the account through `mailboxes_id_account_uq`" }, count: 1 },
   "mailbox-service.ts :: mine.map((m) => m.id)": { origin: { bounded: "at most ACCOUNT_MAILBOXES_MAX_READ connected mailboxes — the `for update` read takes the ceiling plus a probe row and refuses by name when the probe arrives, so the parameter list is bounded while the locking semantic is kept; a declared sanity ceiling whose reading is owed (MANUAL-STEPS 33)" }, count: 1 },
   "message-service.ts :: ids": {
@@ -2175,6 +2190,10 @@ const IN_SINKS: Readonly<Record<string, { origin: ArrayOrigin; count: number }>>
     origin: { caller: "MAX_SUGGEST_SENDERS, refused in parseSenderSet before the query" },
     count: 1,
   },
+  "send-reconcile-pass.ts :: ids": {
+    origin: { bounded: "one account's subset of roster(window * 8), where window is the internal batch times SEND_RECONCILE_SCAN_FACTOR" },
+    count: 1,
+  },
   "inline-cid-backfill.ts :: ids": { origin: { bounded: "one page's message ids, at most ATTACHMENT_FLAG_BATCH" }, count: 2 },
   "inline-cid-backfill.ts :: accountIds": { origin: { bounded: "the distinct accounts of one page, at most ATTACHMENT_FLAG_BATCH" }, count: 1 },
   "inline-cid-backfill.ts :: flip.slice(i, i + chunk)": { origin: { bounded: "one `FLIP_CHUNK` (500) slice of one message's referenced parts" }, count: 1 },
@@ -2273,6 +2292,15 @@ describe("SECTION 3 — every SQL `IN` predicate says where its array came from"
     }
     return out;
   };
+
+  it("counts the mailbox erasure page independently of new SQL predicates elsewhere", () => {
+    const files = [...MOVED_FROM_SERVICES, resolve(SERVICES_SRC, "mailbox-erasure.ts")].filter(
+      (file) => rel(file) === "mailbox-erasure.ts",
+    );
+    const calls = files.flatMap((file) => inArrayValues(parse(file, readFileSync(file, "utf8"))))
+      .filter((values) => values === "ids");
+    expect(calls).toHaveLength(IN_SINKS["mailbox-erasure.ts :: ids"]!.count);
+  });
 
   it("finds no `inArray` the census does not name, and counts every call site", () => {
     const found = new Map<string, number>();

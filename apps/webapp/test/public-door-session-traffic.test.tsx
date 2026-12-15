@@ -78,7 +78,7 @@ it.each(Object.entries(pages))("opens a fresh %s page without asking for a sessi
 });
 
 it.each(Object.entries(pages))("checks for a resumable session on %s", async (_name, render) => {
-  expect((await traffic(render, "tf_resume=1")).authPaths).toContain("/api/auth/session");
+  expect((await traffic(render, "__Host-tf_resume=1")).authPaths).toContain("/api/auth/session");
 });
 
 it("checks for a sign-in made after the document opened", async () => {

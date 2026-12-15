@@ -1,3 +1,4 @@
+import { CalendarDisplay } from "../calsettings/CalendarDisplay.js";
 import { type ReactNode } from "react";
 import { useSetupPort } from "../calsetup/index.js";
 import { CalendarSettingsScope, useSharedCalendarSettings } from "../calsettings/settings-read.js";
@@ -21,14 +22,16 @@ export function CalendarAbove({ children }: { children: ReactNode }) {
   if (port === NONE) return children;
   return (
     <CalendarSettingsScope port={port} setup={setup}>
-      <CalendarFirstStepScope port={port}>
-        <CalendarAddressScope>
-          <CalendarCheckScope>
-            <CalendarBindings />
-            <MonthRunScope>{children}</MonthRunScope>
-          </CalendarCheckScope>
-        </CalendarAddressScope>
-      </CalendarFirstStepScope>
+      <CalendarDisplay setup={setup}>
+        <CalendarFirstStepScope port={port}>
+          <CalendarAddressScope>
+            <CalendarCheckScope>
+              <CalendarBindings />
+              <MonthRunScope>{children}</MonthRunScope>
+            </CalendarCheckScope>
+          </CalendarAddressScope>
+        </CalendarFirstStepScope>
+      </CalendarDisplay>
     </CalendarSettingsScope>
   );
 }

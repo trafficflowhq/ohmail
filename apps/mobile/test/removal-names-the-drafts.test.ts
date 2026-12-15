@@ -74,8 +74,8 @@ describe("§3 the sentences", () => {
     expect(DE.serversStopHereSettingsAnswer).toContain("Beantworte sie zuerst");
     expect(DE.serversStopHereSettingsNewer).toContain("Aktualisiere ohmail zuerst");
     expect(DE.serversStopHereSettingsUnknown).toContain("vielleicht Einstellungen");
-    expect(EN.serversStopHereSettingsUnsaved).toContain("could not be saved to the mailbox, so nothing was removed");
-    expect(DE.serversStopHereSettingsUnsaved).toContain("darum wurde nichts entfernt");
+    expect(EN.serversStopHereSettingsUnsaved).toBe("Nothing removed. Removing now deletes settings stored only on this phone.");
+    expect(DE.serversStopHereSettingsUnsaved).toBe("Nichts entfernt. Beim Entfernen gehen nur hier gespeicherte Einstellungen verloren.");
     expect({ en: EN.serversStopHereAnyway, de: DE.serversStopHereAnyway }).toEqual({ en: "Remove anyway", de: "Trotzdem entfernen" });
   });
 });

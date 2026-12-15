@@ -21,7 +21,8 @@ import messages from "../../messages/en.json";
  */
 import { stubThreadLayout, type ThreadLayout } from "../fixtures/thread-layout.js";
 import { mountThread, msg as served, patches } from "../fixtures/thread-read-shell.js";
-import { blankSays, headCount, ohboxRows, openLetter, pickedCount, readingColumn } from "./_finders.js";
+import { headCount } from "./_list-actions.js";
+import { blankSays, ohboxRows, openLetter, pickedCount, readingColumn } from "./_finders.js";
 
 /**
  * RE-POINTED (share ohbox-1, the switch's older tests): every case is moved from today's Ohbox view (`./_today.js`,
@@ -307,7 +308,7 @@ const key = async (k: string, init: KeyboardEventInit = {}): Promise<void> => {
 };
 
 const rowEl = (id: string): HTMLElement =>
-  host!.querySelector<HTMLElement>(`[role=option][data-id="${id}"]`)!;
+  host!.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`)!;
 
 const click = async (id: string, init: MouseEventInit = {}): Promise<void> => {
   await act(async () => {
@@ -332,7 +333,7 @@ const pickCount = (): string | null =>
 
 /** Is this message's row in the group with this label ("New", "Earlier")? */
 const inGroup = (label: string, id: string): boolean =>
-  host!.querySelector(`[role="listbox"][aria-label="${label}"] [role=option][data-id="${id}"]`) != null;
+  host!.querySelector(`[role=list][aria-label="${label}"] .oh-row[data-id="${id}"]`) != null;
 
 /* ── the four departures, as a test can perform them ─────────────────────────────────────────
    #1 (the cursor moves) is `key("j")` / `click(other)` and needs no helper. */
@@ -349,8 +350,10 @@ const pagehide = async (): Promise<void> => {
 };
 
 let layout: ThreadLayout;
-beforeEach(() => {
+beforeEach(async () => {
   installShellEnv();
+  // Each case starts in a fresh tab. Selections persist across views within the same tab.
+  window.sessionStorage.clear();
   window.location.hash = "#/ohbox";
   seated = false;
   layout = stubThreadLayout({ columnHidden });
@@ -359,6 +362,8 @@ beforeEach(() => {
   readerFor = null;
   registry = [];
   setViewport(false);
+  // Load the web shell with its providers installed before timing a press.
+  await import("../_mail-shell.js");
 });
 
 afterEach(async () => {
@@ -1100,13 +1105,32 @@ describe("multi-select", () => {
   });
 
   it("the selection does not survive the view unmounting — it is not a document", async () => {
-    await mountSeated([{ id: "a", subject: "A", unread: true }], { first: true });
+    const rows = [{ id: "a", subject: "A", unread: true }];
+    await mountSeated(rows, { first: true });
     await key("x");
     expect(pickCount()).toBe("1");
     await unmount();
 
-    await mountSeated([{ id: "a", subject: "A", unread: true }], { first: true });
+    // No selection lives on the document. Without access to this tab's store
+    // the remounted list starts empty, and selecting a row still works.
+    const blockStorage = () => vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
+      throw new DOMException("Storage blocked", "SecurityError");
+    });
+    blockStorage();
+    await mountSeated(rows, { first: true });
     expect(pickCount()).toBeNull();
+    await key("x");
+    expect(pickCount()).toBe("1");
+    await unmount();
+    // Each unmount restores the browser spies.
+    blockStorage();
+    await mountSeated(rows, { first: true });
+    expect(pickCount()).toBeNull();
+    await unmount();
+
+    await mountSeated(rows, { first: true });
+    expect(pickCount()).toBe("1");
+    expect(rowEl("a").querySelector(".oh-row-open")?.getAttribute("aria-pressed")).toBe("true");
   });
 
   it("a picked row is aria-selected, inside a multi-selectable listbox", async () => {
@@ -1124,21 +1148,20 @@ describe("multi-select", () => {
        an empty pick set is not a selection, so `OhboxView.pickState` hands the row back to the
        cursor and a screen reader is told which row it is on. What must never come back is the
        original defect — a PICK that publishes nothing — and that is the run below. */
-    expect([...host!.querySelectorAll<HTMLElement>('[aria-selected="true"]')].map((e) => e.dataset.id))
+    expect([...host!.querySelectorAll<HTMLElement>('.oh-row-open[aria-current="true"]')].map((e) => e.parentElement!.dataset.id))
       .toEqual(["a"]);
 
     await key("x");
     await key("j");
     await key("x");
 
-    expect([...host!.querySelectorAll<HTMLElement>('[aria-selected="true"]')].map((e) => e.dataset.id))
+    expect([...host!.querySelectorAll<HTMLElement>('.oh-row-open[aria-pressed="true"]')].map((e) => e.parentElement!.dataset.id))
       .toEqual(["a", "b"]);
-    expect(rowEl("c").getAttribute("aria-selected")).toBe("false");
-    // An option outside a listbox announces nothing, so the container has to say so too.
-    expect(rowEl("a").getAttribute("role")).toBe("option");
-    const box = rowEl("a").closest('[role="listbox"]')!;
+    expect(rowEl("c").querySelector(".oh-row-open")?.getAttribute("aria-pressed")).toBe("false");
+    expect(rowEl("a").closest("[role=listitem]")).toBeTruthy();
+    const box = rowEl("a").closest('[role=list]')!;
     expect(box).toBeTruthy();
-    expect(box.getAttribute("aria-multiselectable")).toBe("true");
+    expect(box.querySelectorAll('.oh-row-open[role=button][aria-pressed="true"]')).toHaveLength(2);
     expect(box.getAttribute("aria-label")).toBeTruthy();
   });
 

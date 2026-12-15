@@ -1,6 +1,6 @@
 import { DESTINATIONS, isConsentingDestination, type Destination } from "./types.js";
 import { BRANDS, UMBRELLA_DOMAINS, type Brand } from "./brands.js";
-import { campaignMail } from "./campaign-mail.js";
+import { campaignMail, salesPitchText, transactionalText } from "./campaign-mail.js";
 import { foldForMatch, INVISIBLE, SOFT_HYPHEN } from "./text-fold.js";
 import { isSharedProviderDomain } from "./rule-order.js";
 import type { SenderReasonCode } from "@ohmail/wire";
@@ -22,6 +22,18 @@ export const CAMPAIGN_APPEAL_REASON = "campaign_appeal";
 
 /** Stored separately from the displayed reason so automatic action can refuse advisory decisions. */
 export const BILLING_ADVISORY_REASON = "billing_advisory";
+/**
+ * The sender check's own hold of the model's Spam answer ({@link guardScreenerSuggestion}): stored
+ * apart from the billing and brand holds so a later read knows the answer behind it was Spam. It is
+ * as advisory as {@link BILLING_ADVISORY_REASON}: every check that refuses that reason refuses this.
+ * Rows stored before it carry {@link BILLING_ADVISORY_REASON}.
+ */
+export const SPAM_HOLD_REASON = "spam_hold";
+/** The stored reasons no automatic action may act on (`@trafficflow/db` holds the same pair). */
+export const ADVISORY_HOLD_REASONS: readonly string[] = [BILLING_ADVISORY_REASON, SPAM_HOLD_REASON];
+export function isAdvisoryHoldReason(reason: string | null | undefined): boolean {
+  return reason === BILLING_ADVISORY_REASON || reason === SPAM_HOLD_REASON;
+}
 export const BILLING_ADVISORY_CONFIDENCE = 0.7;
 
 /**
@@ -55,6 +67,8 @@ export interface ScreeningEvidence {
   providerSpam: boolean;
   headers: ClassifierHeaderFacts;
   previouslyRead?: boolean;
+  /** A read letter from another address at the sender's custom domain (never a shared mail provider's). */
+  readFromDomain?: boolean;
   campaignText?: string;
 }
 
@@ -114,6 +128,23 @@ export interface SenderSignals {
   ownDomainDestination?: "INBOX" | "ohmail/News" | "ohmail/Receipts";
   writtenToDomain?: true;
   campaignMail?: "appeal" | "engaged" | "receipt" | "service";
+  /**
+   * Sent as the sender's own mailing (an unsubscribe header or a bulk precedence, no mailing-list
+   * marker) by a sender whose other mail this mailbox never read (nor mail from their custom domain)
+   * and whose domain it never wrote to, and not a receipt or service notice by its subject and
+   * preview. Lets the model's own Spam answer stand as ADVICE: capped at {@link SOFT_CEILING}, below
+   * every automatic filing bar, because a sign-up the model cannot see (a first newsletter issue, a
+   * shop's welcome) looks the same.
+   */
+  unsolicitedMailing?: true;
+  /**
+   * The letter's words make a sales pitch ({@link salesPitchText}: the writer offers their own
+   * service to businesses and proposes a sales step aimed at the reader's own business), from a
+   * sender as unknown as for {@link unsolicitedMailing}. Sent one to one or through a mailing tool
+   * alike. Lets the model's own Spam answer stand as ADVICE, like {@link unsolicitedMailing}, and
+   * never makes a Spam answer on its own.
+   */
+  salesPitch?: true;
   providerSpam?: true;
   /**
    * This account WROTE to the sender, or their mail answers a message it sent — a fact the
@@ -982,6 +1013,10 @@ export function senderCheckAll(inputs: readonly SenderCheckInput[]): SenderSigna
       });
       if (campaign) out.campaignMail = campaign === "appeal" &&
         (evidence.previouslyRead || evidence.writtenToDomain) ? "engaged" : campaign;
+      const stranger = !evidence.previouslyRead && !evidence.readFromDomain && !evidence.writtenToDomain;
+      if (stranger && senderMailing(evidence.headers) &&
+        !transactionalText(`${input.subject} ${input.snippet}`)) out.unsolicitedMailing = true;
+      if (stranger && salesPitchText(`${input.subject} ${evidence.campaignText || input.snippet}`)) out.salesPitch = true;
     }
 
     const text = fold(`${input.subject} ${input.snippet.slice(0, 300)}`);
@@ -1046,6 +1081,14 @@ function ownDomainCategory(subject: string, evidence: ScreeningEvidence): "INBOX
   return "INBOX";
 }
 
+/**
+ * A sender's own mailing: an unsubscribe header or a bulk precedence, and no mailing-list marker
+ * (List-Id, Precedence list). A post to a list the person may have joined is not a sender's mailing.
+ */
+function senderMailing(h: ClassifierHeaderFacts): boolean {
+  return (h.listUnsubscribe || h.bulk) && !h.listId && !h.listPrecedence;
+}
+
 /** The check for ONE message — {@link senderCheckAll} of a set of one, so `campaign` cannot fire. */
 export function senderCheck(input: SenderCheckInput): SenderSignals {
   return senderCheckAll([input])[0] as SenderSignals;
@@ -1080,10 +1123,15 @@ export interface CheckedSuggestion {
   reasonCode?: SenderReasonCode;
   /** This recommendation requires a person's decision, regardless of its confidence. */
   advisory?: true;
+  /** The sender check held the model's Spam answer for too little evidence ({@link SPAM_HOLD_REASON}). */
+  spamHold?: true;
   campaignAppeal?: true;
 }
 
-export function storedSuggestionReason(suggestion: Pick<CheckedSuggestion, "reasonCode" | "advisory" | "campaignAppeal">): string {
+export function storedSuggestionReason(
+  suggestion: Pick<CheckedSuggestion, "reasonCode" | "advisory" | "spamHold" | "campaignAppeal">,
+): string {
+  if (suggestion.spamHold) return SPAM_HOLD_REASON;
   if (suggestion.advisory) return BILLING_ADVISORY_REASON;
   return suggestion.campaignAppeal ? CAMPAIGN_APPEAL_REASON : suggestion.reasonCode ?? "none";
 }
@@ -1124,7 +1172,12 @@ export function guardScreenerSuggestion(
     return { destination, confidence: CAP_CONFIDENCE, rationale: "", spam: false };
   }
   if (!proposedSpam) return model;
-  return { destination: "ohmail/Screener", confidence: 0, rationale: "", spam: false, advisory: true };
+  // A stranger's mailing or sales pitch the model judged junk: shown as Spam advice, never confident
+  // enough to file automatically or to stand as a sender rule — a sign-up the model cannot see looks the same.
+  if ((s.unsolicitedMailing || s.salesPitch) && !s.correspondent && !s.conversation && !s.impersonation && !s.billingImpersonation) {
+    return model.confidence <= SOFT_CEILING ? model : { ...model, confidence: SOFT_CEILING };
+  }
+  return { destination: "ohmail/Screener", confidence: 0, rationale: "", spam: false, advisory: true, spamHold: true };
 }
 
 /** Bound the proposed destination, confidence and rationale with the checked sender facts. */
@@ -1149,7 +1202,8 @@ export function capSuggestion(
     // The fact's confidence, never the model's: its 1.0 was about spam, not about the Ohbox.
     return { destination: "INBOX", confidence: CAP_CONFIDENCE, rationale: "", spam: false, reasonCode: reason };
   }
-  const wasImpersonation = storedReason === "impersonation" || storedReason === BILLING_ADVISORY_REASON;
+  // A spam hold was stored as a billing advisory until it had its own reason, and is read as one.
+  const wasImpersonation = storedReason === "impersonation" || isAdvisoryHoldReason(storedReason);
   const proposedSpam = model.spam || model.destination === "ohmail/Quarantine";
   if (s.billingImpersonation === "spoofing") {
     return {

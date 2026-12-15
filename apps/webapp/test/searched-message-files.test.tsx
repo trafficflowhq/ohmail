@@ -93,7 +93,7 @@ beforeEach(() => {
   searchDate = "2026-07-09T08:00:00.000Z";
   const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   const inner = globalThis.fetch;
-  globalThis.fetch = vi.fn(liveAccountFetch(async (input: unknown, init?: unknown) => {
+  globalThis.fetch = vi.fn(liveAccountFetch(async (input: unknown, init?: RequestInit) => {
     const url = String(input);
     const list = /\/messages\/([^/?]+)\/attachments(?:$|\?)/.exec(url);
     if (list) {
@@ -112,7 +112,7 @@ beforeEach(() => {
       return json({ text: "Anbei die Rechnung.", html: null, loadedRemoteContent: false, unsubscribe: "no_header", unsubscribeUrl: null });
     }
     const metadata = /\/messages\/([^/?]+)(?:$|\?)/.exec(url);
-    if (metadata && decodeURIComponent(metadata[1]!) === INV && (init as RequestInit | undefined)?.method !== "PATCH") {
+    if (metadata && decodeURIComponent(metadata[1]!) === INV && init?.method !== "PATCH") {
       return json(invoice(searchDate));
     }
     const bytes = /\/attachments\/([^/?]+)$/.exec(url);
@@ -120,8 +120,8 @@ beforeEach(() => {
       fetched.push(decodeURIComponent(bytes[1]!));
       return new Response(new Blob(["%PDF-1.4"]), { status: 200, headers: { "content-type": "application/pdf" } });
     }
-    if (/\/search\?/.test(url)) {
-      const q = new URL(url, "https://harness.invalid").searchParams.get("q") ?? "";
+    if (url.endsWith("/search") && init?.method === "POST") {
+      const q = new URLSearchParams(JSON.parse(String(init.body)).query).get("q") ?? "";
       const items = /rechnung/i.test(q) ? [invoice(searchDate)] : [];
       return json({ items, total: items.length, totalExact: true, ms: 4 });
     }
@@ -245,7 +245,7 @@ describe("a sent invoice found by Search or History lists its PDF", () => {
     await mount([inbox("o1", 1), rule(2)]);
     const openRow = async (): Promise<HTMLElement> => {
       await goHash("#/history", 1_000);
-      const row = screen.getByRole("option", { name: /Rechnung September/ });
+      const row = screen.getByRole("button", { name: /Rechnung September/ }).parentElement!;
       expect(row, "History does not list the invoice").not.toBeNull();
       await act(async () => { row!.click(); });
       await tick(1_000);

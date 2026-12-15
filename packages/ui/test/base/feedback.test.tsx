@@ -289,6 +289,7 @@ describe("Report", () => {
     const undo = vi.fn();
     render(<Report undo={{ label: "Undo", keyHint: "z", onPress: undo }}>Parked</Report>);
     expect(screen.getByRole("status").textContent).toBe("ParkedUndoz");
+    expect(screen.getByRole("button", { name: "Undo" }).getAttribute("aria-keyshortcuts")).toBe("z");
     fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
     expect(undo).toHaveBeenCalledTimes(1);
   });

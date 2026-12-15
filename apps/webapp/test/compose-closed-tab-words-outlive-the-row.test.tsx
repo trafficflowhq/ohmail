@@ -73,8 +73,8 @@ it("opens a cached draft when the undo receipt service is unavailable", async ()
     },
   });
   const view = within(shell.el);
-  const list = await view.findByRole("listbox", { name: messages.drafts.title });
-  await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+  const list = await view.findByRole("list", { name: messages.drafts.title });
+  await press(within(list).getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!, "open the saved draft");
   expect(fetchReceipt).toHaveBeenCalledTimes(1);
   expect(fetchReceipt).toHaveBeenCalledWith(
     `/api/drafts/${D}?undoCreate=${key}`,
@@ -146,10 +146,10 @@ describe("a closed tab's newer words, when this tab ends the saved draft", () =>
     const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
     tab("tab-b");
     let shell = await mountShell("#/drafts", [], [], { server });
-    const list = await screen.findByRole("listbox", { name: messages.drafts.title });
+    const list = await screen.findByRole("list", { name: messages.drafts.title });
     anotherTabClosesWithNewerWords(server, alternate);
 
-    await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+    await press(within(list).getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!, "open the saved draft");
     await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the editor");
     expect(await bodyText(), "the row opens with what it holds, not another tab's unsent words").toBe(WORDS);
 
@@ -173,7 +173,7 @@ describe("a closed tab's newer words, when this tab ends the saved draft", () =>
     ) || Object.entries(window.localStorage).some(([key, data]) =>
       key.startsWith(COMPOSE_DRAFT_PREFIX) && data.includes(CORRECTION));
     expect(alternateKept() || [...server.rows.values()].some(row => row.body === CORRECTION || JSON.stringify(row.replyAlternate)?.includes(CORRECTION)), "the correction remains available").toBe(true);
-    const restore = await screen.findByRole("option", { name: new RegExp(SUBJECT) }, { timeout: 5_000 });
+    const restore = (await screen.findByRole("button", { name: new RegExp(SUBJECT) }, { timeout: 5_000 })).parentElement!;
     await press(restore, "Restore draft");
     await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the restored editor");
     if (alternate) {
@@ -246,7 +246,7 @@ describe("a closed tab's copy of a version the row has moved past", () => {
     await mountShell(reload ? "#/compose" : "#/drafts", [], [], { server, store });
     await pause(300);
     if (reload) expect(await bodyText()).toBe(WORDS);
-    else expect(screen.getAllByRole("option", { name: new RegExp(SUBJECT) })).toHaveLength(1);
+    else expect(screen.getAllByRole("button", { name: new RegExp(SUBJECT) }).filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(1);
     expect(localStorage.getItem(slot)).toBeNull();
     expect(toasts()).toBe("");
   }, 30_000);
@@ -259,11 +259,11 @@ describe("a closed tab's copy of a version the row has moved past", () => {
       saveNewer(server);
       tab("tab-c");
       await mountShell("#/drafts", [], [], { server });
-      const list = await screen.findByRole("listbox", { name: messages.drafts.title });
+      const list = await screen.findByRole("list", { name: messages.drafts.title });
       await pause(2_300);
       expect(screen.queryByRole("button", { name: messages.compose.restoreDraft }), "Restore over a newer saved version").toBeNull();
       expect([...server.rows.values()].map((row) => row.body), "nothing written over the newer version").toEqual([NEWER]);
-      await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the letter from Drafts");
+      await press(within(list).getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!, "open the letter from Drafts");
       await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the editor");
       expect(await bodyText()).toBe(NEWER);
     }, 30_000);
@@ -278,7 +278,7 @@ describe("a closed tab's copy of a version the row has moved past", () => {
       prepareEngine: (engine) => { engine.readDraftBody = async () => null; },
     });
     const restore = await screen.findByText(messages.drafts.localOnly, { exact: false });
-    await press(restore.closest(".dr-row")!.querySelector<HTMLElement>('[role="option"]'), "Restore the copy");
+    await press(restore.closest(".dr-row")!.querySelector<HTMLElement>('.oh-row[data-listing]'), "Restore the copy");
     await waitFor(() => screen.queryByRole("region", { name: messages.write.letter }) !== null, "the recovered editor");
     expect(await bodyText()).toBe(WORDS);
     expect(shell.engine.confirmedDraft(D)?.body).toBe(NEWER);
@@ -320,8 +320,8 @@ describe("an open draft follows a newer saved row", () => {
     const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
     tab("second-browser");
     let shell = await mountShell("#/drafts", [], [], { server });
-    const list = await screen.findByRole("listbox", { name: messages.drafts.title });
-    await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+    const list = await screen.findByRole("list", { name: messages.drafts.title });
+    await press(within(list).getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!, "open the saved draft");
     await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the editor");
     expect(await bodyText()).toBe(WORDS);
     await unmountAll();
@@ -344,8 +344,8 @@ describe("an open draft follows a newer saved row", () => {
     const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
     tab("fetching-browser");
     let shell = await mountShell("#/drafts", [], [], { server });
-    const list = await screen.findByRole("listbox", { name: messages.drafts.title });
-    await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+    const list = await screen.findByRole("list", { name: messages.drafts.title });
+    await press(within(list).getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!, "open the saved draft");
     await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the editor");
     await unmountAll();
     shell = await mountShell("#/compose", [], [], { server });
@@ -372,8 +372,8 @@ describe("an open draft follows a newer saved row", () => {
     const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
     tab("edited-browser");
     const shell = await mountShell("#/drafts", [], [], { server });
-    const list = await screen.findByRole("listbox", { name: messages.drafts.title });
-    await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+    const list = await screen.findByRole("list", { name: messages.drafts.title });
+    await press(within(list).getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!, "open the saved draft");
     await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the editor");
     typeInto((await form()).getByRole("textbox", { name: messages.write.text }), `${WORDS} My local note.`);
     await pause(20);
@@ -388,7 +388,7 @@ describe("an open draft follows a newer saved row", () => {
     const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
     tab("offline-copy");
     const shell = await mountShell("#/drafts", [], [], { server });
-    await press(screen.getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+    await press(screen.getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!, "open the saved draft");
     const editor = (await form()).getByRole("textbox", { name: messages.write.text });
     shell.offline.on = true;
     await act(async () => { typeInto(editor, CORRECTION); });
@@ -411,8 +411,8 @@ describe("an open draft follows a newer saved row", () => {
     const server = new DraftServer([letter(D, SUBJECT, WORDS, RECIPIENT)]);
     tab("own-save-browser");
     let shell = await mountShell("#/drafts", [], [], { server });
-    const list = await screen.findByRole("listbox", { name: messages.drafts.title });
-    await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+    const list = await screen.findByRole("list", { name: messages.drafts.title });
+    await press(within(list).getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!, "open the saved draft");
     await waitFor(() => document.querySelector('[role="region"][aria-label="New message"]') !== null, "the editor");
     await unmountAll();
     shell = await mountShell("#/compose", [], [], { server });
@@ -448,7 +448,7 @@ describe("an open draft follows a newer saved row", () => {
     tab("fresh-browser");
     const shell = await mountShell("#/drafts", [], [], { server });
     await waitFor(() => server.rows.get(D)?.body === CORRECTION, "the correction saved");
-    await press(await screen.findByRole("option", { name: new RegExp(SUBJECT) }), "open the recovered copy");
+    await press((await screen.findByRole("button", { name: new RegExp(SUBJECT) })).parentElement!, "open the recovered copy");
     await waitFor(() => bodyNow()?.includes(CORRECTION) === true, "the recovered editor");
     await press((await form()).getByRole("button", { name: messages.write.discard }), "Discard");
     await pause(UNDO_MS);
@@ -464,7 +464,7 @@ describe("an open draft follows a newer saved row", () => {
     const later = [...server.rows.keys()][0]!;
     await waitFor(() => shell.engine.confirmedDraft(later)?.subject === "Seed order", "the later letter mirrored", 200);
     await act(async () => { window.location.hash = "#/drafts"; });
-    await screen.findByRole("listbox", { name: messages.drafts.title });
+    await screen.findByRole("list", { name: messages.drafts.title });
     await act(async () => { window.location.hash = "#/compose"; });
     await waitFor(() => (screen.queryByRole("textbox", { name: messages.write.subject }) as HTMLTextAreaElement | null)?.value === "Seed order",
       "the later letter resumed");
@@ -484,9 +484,9 @@ it.each(["unverified", "sending"] as const)("keeps closed edits behind the origi
   tab("reader");
   anotherTabClosesWithNewerWords(server);
   const shell = await mountShell("#/drafts", [], [], { server });
-  const list = await screen.findByRole("listbox", { name: messages.drafts.title });
+  const list = await screen.findByRole("list", { name: messages.drafts.title });
   await pause(150);
-  const rows = within(list).getAllByRole("option", { name: new RegExp(SUBJECT) });
+  const rows = within(list).getAllByRole("button", { name: new RegExp(SUBJECT) }).filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
   expect(rows.map(row => row.closest(".dr-row")?.getAttribute("data-id"))).toEqual([D]);
   expect(localStorage.getItem(`${COMPOSE_DRAFT_PREFIX}${OWNER}:handoff:tab-a`)).toContain(CORRECTION);
   await press(rows[0]!, "open the held letter");
@@ -511,9 +511,9 @@ it("no Restore when a closed tab only holds the current saved words", async () =
   handOffComposer();
   tab("tab-c");
   await mountShell("#/drafts", [], [], { server });
-  await screen.findByRole("listbox", { name: messages.drafts.title });
+  await screen.findByRole("list", { name: messages.drafts.title });
   await pause(100);
-  expect(screen.getAllByRole("option", { name: new RegExp(SUBJECT) })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: new RegExp(SUBJECT) }).filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(1);
   expect(screen.queryByText(messages.drafts.localOnly, { exact: false })).toBeNull();
   expect(localStorage.getItem(`${COMPOSE_DRAFT_PREFIX}${OWNER}:handoff:tab-a`)).toBeNull();
   expect(screen.queryByRole("button", { name: messages.compose.restoreDraft })).toBeNull();
@@ -571,7 +571,7 @@ it.each(["identical", "saved alternate", "withheld alternate", "changed alternat
     } else {
       await mountShell("#/drafts", [], [], { server });
     }
-    await screen.findByRole("listbox", { name: messages.drafts.title });
+    await screen.findByRole("list", { name: messages.drafts.title });
     await pause(100);
     const restore = screen.queryByText(messages.drafts.localOnly, { exact: false });
     if (detail === "identical" || matchingAlternate) {
@@ -602,7 +602,7 @@ it("withdraws an adopted closed copy when a newer saved version reaches an initi
   });
   tab("tab-c");
   const shell = await mountShell("#/drafts", [], [], { server, store: new MemoryMirrorStore(), syncHeld: { on: true } });
-  const pending = await screen.findByRole("option", { name: new RegExp(SUBJECT) });
+  const pending = (await screen.findByRole("button", { name: new RegExp(SUBJECT) })).parentElement!;
   await press(pending, "check the local letter before sync");
   await pause(50);
   expect(screen.queryByRole("region", { name: messages.write.letter })).toBeNull();
@@ -610,8 +610,8 @@ it("withdraws an adopted closed copy when a newer saved version reaches an initi
   await act(async () => { await shell.engine.syncOnce(); });
   expect(shell.engine.confirmedDraft(D)?.body).toBe(newer);
   expect(screen.queryByRole("button", { name: messages.compose.restoreDraft })).toBeNull();
-  const list = await screen.findByRole("listbox", { name: messages.drafts.title });
-  await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the letter from Drafts");
+  const list = await screen.findByRole("list", { name: messages.drafts.title });
+  await press(within(list).getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!, "open the letter from Drafts");
   expect(await bodyText()).toBe(newer);
   expect([...server.rows.values()].map((row) => row.body)).toEqual([newer]);
 }, 30_000);
@@ -644,10 +644,10 @@ it.each(["same", "edited", "unavailable", "crashed"] as const)("Restore with a w
   tab("tab-c");
   const shell = await mountShell(kind === "crashed" ? "#/compose" : "#/drafts", [], [], { server, store, syncHeld: { on: true } });
   if (kind !== "edited") expect(shell.engine.confirmedDraft(D)?.body).toBeNull();
-  const restore = () => screen.queryByText(messages.drafts.localOnly, { exact: false })?.closest(".dr-row")?.querySelector<HTMLElement>('[role="option"]') ?? null;
+  const restore = () => screen.queryByText(messages.drafts.localOnly, { exact: false })?.closest(".dr-row")?.querySelector<HTMLElement>('.oh-row[data-listing]') ?? null;
   if (kind === "edited") {
     await waitFor(() => server.rows.get(D)?.body === CORRECTION, "the correction saved");
-    await press(await screen.findByRole("option", {name:new RegExp(SUBJECT)}), "Open the correction");
+    await press((await screen.findByRole("button", {name:new RegExp(SUBJECT)})).parentElement!, "Open the correction");
     expect(await bodyText()).toBe(CORRECTION);
   } else {
     await pause(300);
@@ -687,7 +687,7 @@ it("offers the closed tab's correction after the draft body becomes available", 
       };
     },
   });
-  const restore = () => screen.queryByText(messages.drafts.localOnly, { exact: false })?.closest(".dr-row")?.querySelector<HTMLElement>('[role="option"]') ?? null;
+  const restore = () => screen.queryByText(messages.drafts.localOnly, { exact: false })?.closest(".dr-row")?.querySelector<HTMLElement>('.oh-row[data-listing]') ?? null;
   await waitFor(() => refusedReads > 0, "the initial body read was refused");
   expect(restore()).toBeTruthy();
   expect(server.rows.get(D)?.body).toBe(WORDS);
@@ -699,7 +699,7 @@ it("offers the closed tab's correction after the draft body becomes available", 
   });
   await waitFor(() => server.rows.get(D)?.body === CORRECTION, "the correction saved once the body arrived");
   expect(restore()).toBeNull();
-  await press(await screen.findByRole("option", {name:new RegExp(SUBJECT)}), "Open the recovered draft");
+  await press((await screen.findByRole("button", {name:new RegExp(SUBJECT)})).parentElement!, "Open the recovered draft");
   expect(await bodyText()).toBe(CORRECTION);
 }, 30_000);
 
@@ -709,7 +709,7 @@ const subject = "Workshop instructions";
 const opening = "The workshop begins with the same long introduction about collecting materials, checking the equipment and opening the side door for everyone. ";
 const seed = () => letter("saved", subject, opening, { name: "Colleague", address: "fixture@example.invalid" });
 const body = () => screen.getByRole("textbox", { name: messages.write.text });
-const options = () => within(screen.getByRole("listbox", { name: messages.drafts.title }));
+const options = () => within(screen.getByRole("list", { name: messages.drafts.title }));
 const unmount = async () => {
   await unmountAll();
   stubDom();
@@ -732,10 +732,10 @@ it("the recovered row opens in the live language", async () => {
   resetComposerForTest();
   window.sessionStorage.setItem(COMPOSER_KEY, "reader");
   const shell = await mountShell("#/drafts", []);
-  await screen.findByRole("option", { name: new RegExp(subject) });
+  (await screen.findByRole("button", { name: new RegExp(subject) })).parentElement!;
   await shell.setLocale("de");
   expect(toasts()).not.toContain(de.compose.recoveredFromClosedTab.replace(/\.$/, ""));
-  await press(screen.getByRole("option", { name: new RegExp(subject) }), "Open recovered draft");
+  await press(screen.getByRole("button", { name: new RegExp(subject) }).parentElement!, "Open recovered draft");
   expect(screen.getByRole("textbox", { name: de.write.subject })).toHaveProperty("value", subject);
 }, 30_000);
 
@@ -747,15 +747,15 @@ it("changing language keeps a separate draft's discard Undo in the active slot",
   resetComposerForTest();
   window.sessionStorage.setItem(COMPOSER_KEY, "reader");
   const shell = await mountShell("#/drafts", [], [], { server: new DraftServer([seed()]) });
-  await screen.findByRole("option", { name: /Recover these words/ });
-  const row = options().getByRole("option", { name: new RegExp(subject) });
+  (await screen.findByRole("button", { name: /Recover these words/ })).parentElement!;
+  const row = options().getByRole("button", { name: new RegExp(subject) }).parentElement!;
   await press(within(row.parentElement!).getByRole("button", { name: messages.drafts.discard }), "Discard the separate draft");
   const undo = await screen.findByRole("button", { name: messages.ohbox.undo });
   await shell.setLocale("de");
   expect(screen.queryByRole("button", { name: de.compose.restoreDraft })).toBeNull();
   expect(undo.isConnected).toBe(true);
   await press(undo, "Undo the separate discard");
-  expect(within(screen.getByRole("listbox", { name: de.drafts.title })).getByRole("option", { name: new RegExp(subject) })).toBeTruthy();
+  expect(within(screen.getByRole("list", { name: de.drafts.title })).getByRole("button", { name: new RegExp(subject) }).parentElement!).toBeTruthy();
   await shell.setLocale("en");
   expect(screen.queryByRole("button", { name: messages.compose.restoreDraft })).toBeNull();
 }, 30_000);
@@ -781,14 +781,14 @@ it("two saved versions show their different words in Drafts", async () => {
   await unmount();
   window.localStorage.clear();
   await mountShell("#/drafts", [], [], { server });
-  const stone = options().getByRole("option", { name: /stone bridge/ });
-  const wood = options().getByRole("option", { name: /wooden footpath/ });
+  const stone = options().getByRole("button", { name: /stone bridge/ }).parentElement!;
+  const wood = options().getByRole("button", { name: /wooden footpath/ }).parentElement!;
   expect(stone.textContent).toContain("stone bridge");
   expect(wood.textContent).toContain("wooden footpath");
   await press(stone, "open the stone bridge version");
   expect(body().textContent).toBe(first);
   await navigate("#/drafts");
-  await press(options().getByRole("option", { name: /wooden footpath/ }), "open the wooden footpath version");
+  await press(options().getByRole("button", { name: /wooden footpath/ }).parentElement!, "open the wooden footpath version");
   expect(body().textContent).toBe(second);
 }, 30_000);
 
@@ -799,18 +799,18 @@ it("saved drafts with identical text show their different files in Drafts", asyn
   const shell = await mountShell("#/drafts", [], [], { server: new DraftServer([bridge, footpath, empty]) });
   expect(shell.engine.confirmedDraft(bridge.id)?.attachmentNames).toEqual(bridge.attachmentNames);
   expect(shell.engine.confirmedDraft(footpath.id)?.attachmentNames).toEqual(footpath.attachmentNames);
-  const rows = options().getAllByRole("option", { name: new RegExp(subject) });
+  const rows = options().getAllByRole("button", { name: new RegExp(subject) }).filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
   expect(rows).toHaveLength(3);
-  expect(new Set(rows.map((row) => row.getAttribute("aria-label"))).size).toBe(3);
-  const bridgeRow = options().getByRole("option", { name: /Bridge map\.pdf/ });
-  const footpathRow = options().getByRole("option", { name: /Footpath map\.pdf/ });
+  expect(new Set(rows.map((row) => row.querySelector(".oh-row-open")?.getAttribute("aria-label"))).size).toBe(3);
+  const bridgeRow = options().getByRole("button", { name: /Bridge map\.pdf/ }).parentElement!;
+  const footpathRow = options().getByRole("button", { name: /Footpath map\.pdf/ }).parentElement!;
   expect(bridgeRow.textContent).toContain("Bridge map.pdf");
   expect(footpathRow.textContent).toContain("Footpath map.pdf");
   await press(bridgeRow, "open the bridge draft");
-  expect(shell.el.querySelector('[data-id="bridge"] [role="option"]')?.getAttribute("aria-selected")).toBe("true");
+  expect(shell.el.querySelector('[data-id="bridge"] .oh-row[data-listing]')?.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("true");
   await navigate("#/drafts");
-  await press(options().getByRole("option", { name: /Footpath map\.pdf/ }), "open the footpath draft");
-  expect(shell.el.querySelector('[data-id="footpath"] [role="option"]')?.getAttribute("aria-selected")).toBe("true");
+  await press(options().getByRole("button", { name: /Footpath map\.pdf/ }).parentElement!, "open the footpath draft");
+  expect(shell.el.querySelector('[data-id="footpath"] .oh-row[data-listing]')?.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("true");
 }, 30_000);
 
 it("Undo takes an offline composer discard out of pending work", async () => {
@@ -863,7 +863,7 @@ it("Undo takes an offline composer discard out of pending work", async () => {
   await act(async () => { await shell.engine.flushPending(); await shell.engine.syncOnce(); });
   await unmount();
   await mountShell("#/drafts", [], [], { server });
-  expect(options().getByRole("option", { name: new RegExp(subject) })).toBeTruthy();
+  expect(options().getByRole("button", { name: new RegExp(subject) }).parentElement!).toBeTruthy();
   expect([...server.rows.values()].filter((row) => row.status === "draft")).toHaveLength(1);
   expect([...server.rows.values()].filter((row) => row.status === "sent")).toHaveLength(0);
 }, 30_000);
@@ -872,7 +872,7 @@ it("Send and Done restores filing Undo after a reload", async () => {
   const source = message("source", { unread: true });
   const server = new DraftServer();
   const shell = await mountShell("#/ohbox", [source], [], { server });
-  await press(screen.getByRole("option", { name: /Subject source/ }), "open the source");
+  await press(screen.getByRole("button", { name: /Subject source/ }).parentElement!, "open the source");
   await key("r");
   const reply = await screen.findByRole("textbox", { name: messages.write.reply.text });
   await act(async () => {
@@ -904,7 +904,7 @@ it("a stale held discard says it is awaiting confirmation", async () => {
   });
   expect(delivery.status).toBe("confirmed");
   const shell = await mountShell("#/drafts", [], [], { server });
-  const row = options().getByRole("option", { name: new RegExp(subject) });
+  const row = options().getByRole("button", { name: new RegExp(subject) }).parentElement!;
   await press(row, "open the unconfirmed letter");
   shell.offline.on = true;
   shell.syncHeld.on = true;
@@ -925,13 +925,13 @@ it("a stale held discard says it is awaiting confirmation", async () => {
   shell.offline.on = false;
   shell.syncHeld.on = false;
   await act(async () => { await shell.engine.flushPending(); await shell.engine.syncOnce(); });
-  expect(screen.queryByRole("option", { name: new RegExp(subject) })).toBeNull();
+  expect(screen.queryByRole("button", { name: new RegExp(subject) })).toBeNull();
   await waitFor(() => /already settled/i.test(toasts()), "the settlement notice");
   expect(deliveries.mock.calls.filter(([mutation]) => mutation.kind === "mail_send")).toHaveLength(1);
   expect(server.rows.get(draft.id)?.status).toBe("sent");
   await unmount();
   await mountShell("#/drafts", [], [], { server });
-  expect(screen.queryByRole("option", { name: new RegExp(subject) })).toBeNull();
+  expect(screen.queryByRole("button", { name: new RegExp(subject) })).toBeNull();
 }, 30_000);
 
 });

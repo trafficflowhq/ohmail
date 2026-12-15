@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -188,5 +189,79 @@ describe("the proxy's route to the store", () => {
   it("is what routes.caddy dials for the bucket's door, with the same address as its default", () => {
     const door = /@staging path [^\n]*\nhandle @staging \{\n([\s\S]*?)\n\}/.exec(routes)?.[1] ?? "";
     expect(door.trim()).toBe(`reverse_proxy {$OHMAIL_STAGING_STORE:${store}:9000}`);
+  });
+});
+
+describe("server maintenance", () => {
+  it("takes an installer to the server stack and checks space before an update", () => {
+    expect(rd("docs/install.md")).toContain("self-host/VPS.md");
+    expect(rd("docs/self-host/VPS.md")).toContain("docker compose up -d --wait");
+    expect(rd("docs/self-host/VPS.md")).not.toContain("it carries no health check");
+    const update = rd("docs/self-host/VPS.md").split("## 10. Updates")[1]!;
+    expect(update).toMatch(/bash check-space\.sh[\s\S]*docker compose pull/);
+  });
+
+  it("tests the archive first and rolls back on any SQL error", () => {
+    const restore = rd("docs/self-host/BACKUP.md").split("## Restoring")[1]!.split("## Test")[0]!;
+    expect(restore).toMatch(/gzip -t .*&&[\s\S]*gunzip -c .*psql .*--single-transaction .*ON_ERROR_STOP=1/);
+  });
+
+  function space(db: string, store: string, mount = "/var/lib/postgresql/data") {
+    const script = at("deploy/selfhost/check-space.sh");
+    return spawnSync(
+      "bash",
+      [
+        "-c",
+        `docker() {
+          case "$*" in
+            "compose ps -q db") echo database; return ;;
+            "compose ps -q rustfs") echo storage; return ;;
+            "inspect --format "*' database') echo "$MOUNT"; return ;;
+            "inspect --format "*' storage') echo /data; return ;;
+            "compose exec -T db df -Pk $MOUNT") row=$DB ;;
+            "compose exec -T rustfs df -Pk /data") row=$STORE ;;
+            *) return 2 ;;
+          esac
+          [ "$row" != down ] || return 1
+          printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\nvolume %s /data\\n' "$row"
+        }
+        source "$1"`,
+        "check",
+        script,
+      ],
+      { encoding: "utf8", env: { DB: db, STORE: store, MOUNT: mount } },
+    );
+  }
+
+  const enough = "52428800 47185920 5242880 90%";
+
+  it("allows a nearly full large disk and follows a moved database volume", () => {
+    const large = "4194304000 3858759680 335544320 92%";
+    const result = space(large, enough);
+    expect(result.status).toBe(0);
+    expect(result.stderr).toContain("Warning: rustfs is 90% full");
+    expect(result.stderr).not.toContain("Warning: db");
+    expect(space(large, enough, "/var/lib/postgresql").status).toBe(0);
+  });
+
+  it("only clears an update when both volumes have room", () => {
+    expect(space("52428800 46661632 5767168 89%", "10485760 524288 9961472 5%").status).toBe(0);
+    const full = space("10485760 9437184 1048576 90%", "10485760 10485760 0 100%");
+    expect(full.status).toBe(1);
+    expect(full.stderr).toContain("db is 90% full");
+    expect(full.stderr).toContain("1.00 GiB free");
+    expect(full.stderr).toContain("5 GiB needed");
+    expect(full.stderr).toContain("rustfs is 100% full");
+    expect(space(enough, "8388608 4194304 4194304 50%").status).toBe(1);
+  });
+
+  it("reports a stopped service and unreadable usage", () => {
+    const result = space("down", "100 30 - 70%");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Cannot check db");
+    expect(result.stderr).toContain("Cannot check rustfs");
+    expect(result.stderr).toContain("docker compose pull");
+    expect(space(enough, enough, "/first\n/second").stderr).toContain("Cannot check db");
+    expect(space(enough, enough, "").stderr).toContain("Cannot check db");
   });
 });

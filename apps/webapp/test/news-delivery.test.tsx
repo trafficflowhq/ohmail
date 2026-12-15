@@ -24,7 +24,7 @@ async function show(
   })]);
   await mountCheckedStream(engine, "#/reads", locale, roster ? async () => roster : undefined);
   return {
-    row: within(screen.getByRole("option", { name: /Issue 12/ })),
+    row: within(screen.getByRole("button", { name: /Issue 12/ }).parentElement!),
     card: within(screen.getByRole("region", { name: locale === "de" ? "News-Strom" : "News stream" })),
   };
 }
@@ -43,7 +43,7 @@ it.each([
   expect(chip.textContent).toBe(label);
   const hint = (locale === "de" ? de : en).news.item.keyboardOpen;
   const unread = (locale === "de" ? readerDe : readerEn).message.rowUnread;
-  expect(screen.getByRole("option", { name: /Issue 12/ }).getAttribute("aria-description"))
+  expect(screen.getByRole("button", { name: /Issue 12/ }).getAttribute("aria-description"))
     .toBe(`${hint}. ${unread}`);
   expect(card.queryByText("list@example.invalid")).toBeNull();
 });
@@ -57,6 +57,6 @@ it.each([
   const { row, card } = await show(roster ? [...roster] : null, id);
   expect(row.queryByTitle(/^Delivered to/)).toBeNull();
   expect(card.queryByTitle(/^Delivered to/)).toBeNull();
-  expect(screen.getByRole("option", { name: /Issue 12/ }).getAttribute("aria-description"))
+  expect(screen.getByRole("button", { name: /Issue 12/ }).getAttribute("aria-description"))
     .toBe(`${en.news.item.keyboardOpen}. ${readerEn.message.rowUnread}`);
 });

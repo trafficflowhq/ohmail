@@ -25,7 +25,7 @@ const PER_KIND = 4;
 /** The reader as a narrow window shows it: today's sheet, or the seated reading column, over the list; Escape closes it. */
 const SHEET = '.reader[role="dialog"], section.fr-reading[data-over]';
 /** A row of the Ohbox, today's or the seated list's; `id` names one. */
-const ROW = (id) => inOhbox(`:is(button.row, [role=option])[data-id${id === undefined ? "" : `="${id}"`}]`);
+const ROW = (id) => inOhbox(`:is(button.row, .oh-row[data-listing])[data-id${id === undefined ? "" : `="${id}"`}]`);
 /** The Ohbox's scroller, today's or the seated list's. */
 const SCROLLER = inOhbox(":is(.scroller, .ob-scroll)");
 

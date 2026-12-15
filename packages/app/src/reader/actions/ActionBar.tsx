@@ -74,6 +74,15 @@ function useAnswerHint(card: ActionBarProps["card"], active: boolean): boolean {
   );
 }
 
+function menuState(verb: Placed, menu: string | null, screening: boolean, close: string | undefined): Placed {
+  if (!verb.opens) return verb;
+  return {
+    ...verb,
+    expanded: menu === verb.id || (verb.id === "place" && screening),
+    closeLabel: menu === verb.id ? close : undefined,
+  };
+}
+
 function useActionBar({
   verbs,
   room = "desktop",
@@ -130,11 +139,7 @@ function useActionBar({
     onScreen
       ? { label: screening("action"), dialog: screeningDialog, onPress: onScreen, place: place?.trigger }
       : undefined,
-  ).map((verb) =>
-    verb.opens
-      ? { ...verb, expanded: menu === verb.id, closeLabel: menu === verb.id ? touchClose : undefined }
-      : verb,
-  );
+  ).map((verb) => menuState(verb, menu, screeningDialog?.open === true, touchClose));
   const groups = usePillGroups(
     Boolean(place && showPanel && !reply && !run),
     room === "phone",

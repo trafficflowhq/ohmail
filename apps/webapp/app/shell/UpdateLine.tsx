@@ -10,7 +10,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
-import { Icon } from "@ohmail/ui";
+import { Icon } from "@ohmail/ui/base";
 
 import {
   currentUpdateOffer,
@@ -132,7 +132,7 @@ export function UpdateLine() {
             </button>
           ) : null}
           <button type="button" className="ul-x" aria-label={t("lineLater")} title={t("lineLater")} onClick={putUpdateAway}>
-            <Icon name="x" />
+            <Icon name="x" size={16} />
           </button>
         </span>
       )}

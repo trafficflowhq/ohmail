@@ -8,6 +8,9 @@
  * every signed-in device re-reads its settings record, which carries `calendarEnabledAt`. A
  * request that changes nothing writes nothing and answers no `X-Sync-Seq`, but for an account's first answer.
  */
+import { dialectOf } from "@trafficflow/db/dialect";
+import { readCalendarPreferences } from "@trafficflow/core/ui-preferences";
+import { accountSettings } from "@trafficflow/db";
 import { and, eq, inArray } from "drizzle-orm";
 import { calCalendars, calSettings } from "@trafficflow/db/mail";
 import { carryBinding, lockSettingsStamp, moveSettingsStamp, recordChanges } from "@trafficflow/db";
@@ -110,8 +113,16 @@ async function storedOf(db: ServiceContext["db"], accountId: string): Promise<St
 }
 
 /** `GET /calendar/settings`: the account's row, or the defaults where it has none. */
-export async function calendarSettings(ctx: ServiceContext): Promise<CalendarSettingsWire> {
-  return wireOf(await storedOf(ctx.db, ctx.accountId));
+export async function calendarSettings(ctx: ServiceContext, restricted = true): Promise<CalendarSettingsWire> {
+ const [row] = await ctx.db
+   .select({ choices: accountSettings.uiPreferences })
+   .from(accountSettings)
+   .where(eq(accountSettings.accountId, ctx.accountId))
+   .limit(1);
+ const uiPreferences = readCalendarPreferences(row?.choices, restricted);
+ // Device stores carry display choices but have no provider calendar tables.
+ const stored = dialectOf(ctx.db) === "sqlite" ? undefined : await storedOf(ctx.db, ctx.accountId);
+ return { ...wireOf(stored), uiPreferences };
 }
 
 /**

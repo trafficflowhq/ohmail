@@ -105,7 +105,7 @@ it("a body fetched on approach stays invisible until the person opens the News c
   await engine.start();
   const { el, address } = await mountCheckedStream(engine, "#/reads");
   const stream = screen.getByRole("region", { name: "News stream" });
-  const row = screen.getByRole("option", { name: /Issue 20/ });
+  const row = screen.getByRole("button", { name: /Issue 20/ }).parentElement!;
   expect(within(stream).getByText("The original preview")).toBeTruthy();
   expect(approach).toBeDefined();
   await act(async () => approach?.());

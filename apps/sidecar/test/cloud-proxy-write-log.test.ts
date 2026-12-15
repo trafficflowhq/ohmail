@@ -25,8 +25,10 @@ interface Answer { status: number; body: unknown }
 function door(answer: (path: string) => Answer) {
   const lines: string[] = [];
   const sent: string[] = [];
+  const options: RequestInit[] = [];
   const auth = {
-    authedFetch: async (path: string) => {
+    authedFetch: async (path: string, init: RequestInit) => {
+      options.push(init);
       sent.push(path);
       const a = answer(path);
       return new Response(JSON.stringify(a.body), { status: a.status, headers: { "content-type": "application/json" } });
@@ -45,10 +47,22 @@ function door(answer: (path: string) => Answer) {
     headers: { "content-type": "application/json", ...(key === null ? {} : { "idempotency-key": key }) },
   }));
   const events = (name: string) => lines.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l.event === name);
-  return { proxy, post, lines, sent, events };
+  return { proxy, post, lines, sent, events, options };
 }
 
 describe("a forwarded write leaves one line in the engine log", () => {
+  it("sends private reads in the body and keeps them out of write tracking", async () => {
+    for (const path of ["/search", "/trash/window/search", "/screener/junk/search", "/img"]) {
+      const d = door(() => ({ status: 200, body: {} }));
+      const query = "q=two%20words&address=sender&u=picture";
+      await d.proxy.forward(new Request(`http://engine${path}?${query}`));
+      expect(d.sent).toEqual([path]);
+      expect(d.options[0]?.method).toBe("POST");
+      expect(JSON.parse(String(d.options[0]?.body))).toEqual({ query });
+      expect(d.events("cloud_write_refused")).toHaveLength(0);
+    }
+  });
+
   it("a Screener decision and a saved draft each log their route, status and time", async () => {
     const d = door(() => ({ status: 200, body: { ok: true } }));
     expect((await d.post("/screener/11111111-1111-4111-8111-111111111111", { sender: ADDRESS, decision: "in" })).status).toBe(200);

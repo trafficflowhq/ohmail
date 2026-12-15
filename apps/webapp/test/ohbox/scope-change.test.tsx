@@ -102,7 +102,7 @@ describe("a change of scope", () => {
     expect(ids()).toEqual(["b1", "a1"]);
     expect(pickedCount(document.body), "a pick of A stands under B").toBeNull();
     expect(b.openRowHeld(), "B's engine holds a row nobody opened").toBeNull();
-    expect(document.querySelector("[role=option][data-open]"), "a row stands open under B").toBeNull();
+    expect(document.querySelector(".oh-row[data-listing][data-open]"), "a row stands open under B").toBeNull();
   });
 
   it("with the same engine handed on, the frame's scope alone ends the pick", async () => {

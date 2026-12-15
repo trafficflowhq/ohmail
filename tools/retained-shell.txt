@@ -12,7 +12,6 @@ apps/webapp/app/shell/ProviderPicker.tsx
 apps/webapp/app/shell/QrCode.tsx
 apps/webapp/app/shell/ReuseSweepNotice.tsx
 apps/webapp/app/shell/StorageNotice.tsx
-apps/webapp/app/shell/StoragePane.tsx
 apps/webapp/app/shell/UpdateLine.tsx
 apps/webapp/app/shell/address-first.tsx
 apps/webapp/app/shell/attachments.ts

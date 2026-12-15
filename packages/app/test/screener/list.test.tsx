@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 const QUEUE = [sender("lena", "Lena Hart"), sender("ben", "Ben Kiln"), sender("ada", "Ada Pine")];
-const list = () => screen.getByRole("listbox", { name: "Screener" });
+const list = () => screen.getByRole("list", { name: "Screener" });
 const column = () =>
   within(screen.getByRole("heading", { name: "Screener" }).closest<HTMLElement>(".sc-list")!);
 const reading = () => screen.getByRole("region", { name: "Reading" });
@@ -37,9 +37,11 @@ const pressMarkAllSpam = () => {
 describe("the queue", () => {
   it("draws one option per sender, the first open, and the sender open in the reading column", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3 }));
-    const options = within(list()).getAllByRole("option");
+    const options = within(list())
+      .getAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open"));
     expect(options).toHaveLength(3);
-    expect(options[0]!.getAttribute("aria-selected")).toBe("true");
+    expect(options[0]!.getAttribute("aria-current")).toBe("true");
     expect(within(reading()).getByRole("heading", { name: /Lena Hart goes to/ })).toBeTruthy();
     expect(asked.rereads).toBe(1);
   });
@@ -47,14 +49,20 @@ describe("the queue", () => {
   it("shows the kit loader over the list while decisions are being applied", () => {
     const waiting = { waiting: QUEUE, waitingCount: 3 };
     const world = mountPlace(modelOf(asked, waiting));
-    const first = within(list()).getAllByRole("option")[0];
+    const first = within(list())
+      .getAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open"))[0];
 
     world.again(modelOf(asked, { ...waiting, applying: { done: 1, total: 3 } }));
     const status = column().getByRole("status");
     expect(status.textContent).toMatch(/1.*3/);
     expect(status.querySelector(".oh-spin")).toBeTruthy();
     expect(status.closest(".sc-tools")).toBeNull();
-    expect(within(list()).getAllByRole("option")[0]).toBe(first);
+    expect(
+      within(list())
+        .getAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))[0],
+    ).toBe(first);
 
     world.again(modelOf(asked, waiting));
     expect(column().queryByRole("status")).toBeNull();
@@ -114,9 +122,10 @@ describe("the queue", () => {
     expect(find.getAttribute("placeholder")).toBe("Search Screened out");
     expect(column().queryByText("Search your screened-out mail"), "the search draws a label").toBeNull();
     const rows = () =>
-      within(column().getByRole("listbox"))
-        .getAllByRole("option")
-        .map((o) => o.textContent);
+      within(column().getByRole("list"))
+        .getAllByRole("button")
+        .filter((button) => button.matches(".oh-row-open"))
+        .map((o) => o.parentElement!.textContent);
     expect(rows()).toHaveLength(3);
     fireEvent.change(find, { target: { value: "kiln" } });
     expect(rows()).toHaveLength(1);
@@ -141,9 +150,13 @@ describe("the queue", () => {
     const sections = screen.getByRole("group", { name: "Screener sections" });
     fireEvent.click(within(sections).getByRole("button", { name: /^Spam/ }));
     const shelf = within(list());
-    expect(shelf.getByRole("option", { name: /^Detected/ }).textContent).toContain("Auto-detected");
-    expect(shelf.getByRole("option", { name: /^Unknown/ }).textContent).not.toContain("Auto-detected");
-    expect(shelf.getByRole("option", { name: /^Marked/ }).textContent).toContain("By you");
+    expect(shelf.getByRole("button", { name: /^Detected:/ }).parentElement!.textContent).toContain(
+      "Auto-detected",
+    );
+    expect(shelf.getByRole("button", { name: /^Unknown:/ }).parentElement!.textContent).not.toContain(
+      "Auto-detected",
+    );
+    expect(shelf.getByRole("button", { name: /^Marked:/ }).parentElement!.textContent).toContain("By you");
   });
 
   it("shows the finished count and the Ohbox action for this session", () => {
@@ -155,7 +168,7 @@ describe("the queue", () => {
 
   it("opening a row asks the model for nothing", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3 }));
-    fireEvent.click(within(list()).getByRole("option", { name: /Ben Kiln/ }));
+    fireEvent.click(within(list()).getByRole("button", { name: /Ben Kiln:/ }));
     expect(within(reading()).getByRole("heading", { name: /Ben Kiln goes to/ })).toBeTruthy();
     expect(asked.decided).toBeUndefined();
     expect(asked.filedFailed).toBeUndefined();
@@ -197,11 +210,13 @@ describe("a waiting row", () => {
       checked: { reason: "impersonation", brand: "Paybank", domainShared: false, domain: "paula.example" },
     });
     mountPlace(modelOf(asked, { waiting: [paula, ...QUEUE], waitingCount: 4 }));
-    const row = within(list()).getByRole("option", { name: "Paula Pay: The newest one" });
-    expect(row.textContent).toContain("3 held");
-    expect(row.textContent).toContain("This sender is not Paybank.");
+    const row = within(list()).getByRole("button", { name: "Paula Pay: The newest one" });
+    expect(row.parentElement!.textContent).toContain("3 held");
+    expect(row.parentElement!.textContent).toContain("This sender is not Paybank.");
     expect(within(list()).getByRole("img", { name: "Lookalike" })).toBeTruthy();
-    expect(within(list()).getByRole("option", { name: /Ben Kiln/ }).textContent).not.toContain("held");
+    expect(
+      within(list()).getByRole("button", { name: /Ben Kiln:/ }).parentElement!.textContent,
+    ).not.toContain("held");
   });
 
   it("accepts its suggestion in one press, and the open sender stays open", () => {
@@ -281,7 +296,7 @@ describe("a decision", () => {
 
   it("from the panel leaves once and opens the next sender below", () => {
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3 }));
-    fireEvent.click(within(list()).getByRole("option", { name: /Ben Kiln/ }));
+    fireEvent.click(within(list()).getByRole("button", { name: /Ben Kiln:/ }));
     const panel = within(reading()).getByRole("toolbar", { name: "Actions" });
     const verbs = within(panel)
       .getAllByRole("button")
@@ -363,9 +378,9 @@ describe("a decision", () => {
       pressRefusal: { kind: "nobody" },
     };
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, role: role as never }));
-    expect(within(reading()).queryByRole("button", { name: "Decision scope" })).toBeNull();
+    expect(within(reading()).queryByRole("button", { name: "this sender · Decision scope" })).toBeNull();
     expect(
-      within(reading()).queryByRole("button", { name: "Choose where this sender's mail goes" }),
+      within(reading()).queryByRole("button", { name: "Ohbox · Choose where this sender's mail goes" }),
     ).toBeNull();
     fireEvent.click(within(reading()).getByRole("button", { name: "lena@lena.example" }));
     const card = screen.getByRole("dialog", { name: "Change this sender's screening" });
@@ -405,7 +420,7 @@ describe("what the panel says before the press", () => {
     expect(panel().textContent).toContain("Not applied");
     expect(within(panel()).getAllByRole("button").length).toBeGreaterThan(0);
     fireEvent.click(
-      within(screen.getByRole("listbox", { name: "Screener" })).getByRole("option", { name: /^Zed Oak/ }),
+      within(screen.getByRole("list", { name: "Screener" })).getByRole("button", { name: /^Zed Oak/ }),
     );
     expect(panel().textContent).toContain("Sent to Mac, waiting for it to apply.");
     expect(within(panel()).queryAllByRole("button")).toEqual([]);
@@ -609,9 +624,7 @@ describe("the parts beside the queue", () => {
     ];
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, failedAtGate: failed as never }));
     const failedRow = () =>
-      within(screen.getByRole("listbox", { name: "Messages that failed the sender check" })).getByRole(
-        "option",
-      );
+      within(screen.getByRole("list", { name: "Messages that failed the sender check" })).getByRole("button");
     fireEvent.click(failedRow());
     fireEvent.click(within(reading()).getByRole("button", { name: "Not from them" }));
     fireEvent.click(failedRow());
@@ -636,9 +649,7 @@ describe("the parts beside the queue", () => {
     const role = { mode: "pending", name: "Mac", reason: null, oauthOnly: false } as never;
     mountPlace(modelOf(asked, { waiting: QUEUE, waitingCount: 3, failedAtGate: failed as never, role }));
     fireEvent.click(
-      within(screen.getByRole("listbox", { name: "Messages that failed the sender check" })).getByRole(
-        "option",
-      ),
+      within(screen.getByRole("list", { name: "Messages that failed the sender check" })).getByRole("button"),
     );
     const answers = within(reading()).getByRole("toolbar", { name: "Messages that failed the sender check" });
     expect(
@@ -803,11 +814,11 @@ describe("on a phone", () => {
     (at) => {
       const held = { waiting: QUEUE, waitingCount: 3, screenedOut: QUEUE, spam: QUEUE };
       mountPlace(modelOf(asked, held), { at, room: "phone" });
-      const options = screen.getAllByRole("option");
+      const options = screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open"));
       expect(options.length).toBeGreaterThan(0);
       for (const option of options) {
         expect(option.closest(".oh-sheet"), "a row stands on the bare ground").not.toBeNull();
-        expect(option.hasAttribute("data-open"), "a row is drawn open on a phone").toBe(false);
+        expect(option.parentElement!.hasAttribute("data-open"), "a row is drawn open on a phone").toBe(false);
       }
     },
   );
@@ -819,7 +830,11 @@ it("leaves the reader quiet while the search hides the open sender", () => {
   fireEvent.change(field, { target: { value: "Hart" } });
   expect(reading().textContent).toContain("Lena Hart");
   fireEvent.change(field, { target: { value: "Kiln" } });
-  expect(within(list()).getAllByRole("option")).toHaveLength(1);
+  expect(
+    within(list())
+      .getAllByRole("button")
+      .filter((button) => button.matches(".oh-row-open")),
+  ).toHaveLength(1);
   expect(reading().textContent).not.toMatch(/Lena Hart|Ben Kiln/);
   fireEvent.keyDown(field, { key: "Escape" });
   expect(reading().textContent).toContain("Lena Hart");

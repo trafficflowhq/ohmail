@@ -37,7 +37,7 @@ async function onPage(touch: boolean, run: (page: import("@playwright/test").Pag
   page.setDefaultTimeout(3000);
   try {
     const output = renderToStaticMarkup(createElement("div", { className: "oh-root" },
-      createElement("div", { style: { width: touch ? 390 : 330 }, role: "listbox", "aria-label": "Screener" },
+      createElement("div", { style: { width: touch ? 390 : 330 }, role: "list", "aria-label": "Screener" },
         createElement(Row, { ...common, place, listing: { name: "Sender with actions", selected: false } }),
         createElement(Row, { ...common, listing: { name: "Sender without actions", selected: false } }),
         createElement(Row, {
@@ -59,7 +59,7 @@ async function onPage(touch: boolean, run: (page: import("@playwright/test").Pag
 describe("space for the Screener row's actions", () => {
   it("keeps clipped sender text outside the destination controls", async () => {
     await onPage(false, async (page) => {
-      const row = page.getByRole("option", { name: "Sender with actions" });
+      const row = page.getByRole("button", { name: "Sender with actions" }).locator("xpath=parent::*[@data-listing]");
       const headline = row.getByText(subject, { exact: true });
       const text = await headline.evaluate((el) => ({
         right: el.getBoundingClientRect().right,
@@ -79,7 +79,7 @@ describe("space for the Screener row's actions", () => {
   it("gives the whole subject line to a row without actions", async () => {
     await onPage(false, async (page) => {
       const lineWidth = async (name: string) =>
-        (await page.getByRole("option", { name }).getByText(subject, { exact: true }).boundingBox())!.width;
+        (await page.getByRole("button", { name }).locator("..").getByText(subject, { exact: true }).boundingBox())!.width;
       expect(await lineWidth("Sender without actions")).toBeGreaterThan(await lineWidth("Sender with actions"));
     });
   });
@@ -95,9 +95,9 @@ describe("row actions by keyboard and touch", () => {
       expect(await accept.evaluate((el) => document.activeElement === el)).toBe(true);
       await page.keyboard.press("Tab");
       expect(await more.evaluate((el) => document.activeElement === el)).toBe(true);
-      const resurfaced = page.getByRole("option", { name: "Resurfaced sender" });
+      const resurfaced = page.getByRole("button", { name: "Resurfaced sender" }).locator("xpath=parent::*[@data-listing]");
       const done = page.getByRole("button", { name: "Done" });
-      await resurfaced.focus();
+      await resurfaced.locator(".oh-row-open").focus();
       await done.click({ trial: true });
     });
   });
@@ -110,7 +110,7 @@ describe("row actions by keyboard and touch", () => {
         return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
       });
       expect(await under()).toBe(false);
-      await page.getByRole("option", { name: "Resurfaced sender" }).focus();
+      await page.getByRole("button", { name: "Resurfaced sender" }).focus();
       expect(await under()).toBe(true);
     });
   });
@@ -119,7 +119,7 @@ describe("row actions by keyboard and touch", () => {
     await onPage(true, async (page) => {
       const accept = page.getByRole("button", { name: "News" });
       expect(await page.getByRole("button", { name: choose }).count()).toBe(0);
-      const row = page.getByRole("option", { name: "Sender with actions" });
+      const row = page.getByRole("button", { name: "Sender with actions" }).locator("xpath=parent::*[@data-listing]");
       const preview = (await row.getByText(common.preview!, { exact: true }).boundingBox())!;
       const target = (await accept.boundingBox())!;
       expect(preview.x + preview.width).toBeLessThanOrEqual(target.x + 0.5);

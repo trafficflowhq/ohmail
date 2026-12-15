@@ -126,9 +126,9 @@ async function press(key: string): Promise<void> {
 
 /** The data-ids of the rows in the group with this aria-label ("New", "Earlier"). */
 function idsInGroup(label: string): string[] {
-  const box = host!.querySelector(`[role="listbox"][aria-label="${label}"]`);
+  const box = host!.querySelector(`[role=list][aria-label="${label}"]`);
   if (!box) return [];
-  return [...box.querySelectorAll("[role=option][data-id]")].map((r) => (r as HTMLElement).dataset.id!);
+  return [...box.querySelectorAll(".oh-row[data-id]")].map((r) => (r as HTMLElement).dataset.id!);
 }
 
 afterEach(() => {

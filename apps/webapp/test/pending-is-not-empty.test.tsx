@@ -69,7 +69,7 @@ const OHBOX = {
   olderAction: (messages.ohbox as unknown as Record<string, string>).olderAction,
 };
 /** A row of the Ohbox's list: an option of its listbox, standing for its letters. */
-const ROWS = ":is(.row, [role=option])[data-id]";
+const ROWS = ":is(.row, .oh-row[data-listing])[data-id]";
 /** The `=0` arms — the two claims that are made in smaller type than the empty pane's. */
 const ALL_CLEAR = "All clear";
 /* The Ohbox header's zero form. It read "0 new" until this line's count took its noun — the

@@ -48,6 +48,7 @@ export function OhboxSheet({ ohbox }: { readonly ohbox: ScreenerOhbox }) {
       {ohbox.impersonation !== null ? (
         <SettingLine
           label={t("screening.impersonationTitle")}
+          description={t(ohbox.impersonation ? "screening.impersonationOn" : "screening.impersonationOff")}
           toggle={{ on: ohbox.impersonation, onChange: (next) => apply({ impersonation: next }) }}
           off={pending}
         />

@@ -15,7 +15,7 @@ beforeEach(setup);
 afterEach(teardown);
 
 const GONE = readerEn.reader.goneShort;
-const row = (el: HTMLElement, id: string): HTMLElement | null => el.querySelector<HTMLElement>(`[role="option"][data-id="${id}"]`);
+const row = (el: HTMLElement, id: string): HTMLElement | null => el.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`);
 const column = (el: HTMLElement): string => el.querySelector('section[aria-label="Reading"]')?.textContent ?? "";
 const settle = async (ms: number): Promise<void> => {
   await act(async () => { await new Promise((r) => setTimeout(r, ms)); });

@@ -48,7 +48,11 @@ const PAIR = [
   at(11, { id: "x2", threadId: "t1", subject: "Re: Kiln" }),
 ];
 
-const rows = (): HTMLElement[] => screen.getAllByRole("option");
+const rows = (): HTMLElement[] =>
+  screen
+    .getAllByRole("button")
+    .filter((button) => button.matches(".oh-row-open"))
+    .map((button) => button.parentElement!);
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 
 beforeEach(() => {
@@ -62,7 +66,7 @@ describe("History's own seat, over the mail ground", () => {
   it("lists every letter newest first, each with the place it is in, whoever sent it", () => {
     listSeat({ letters: THREE, first: "#/history" });
     expect(rows().map((r) => r.dataset.id)).toEqual(["c", "b", "a"]);
-    const list = screen.getByRole("listbox", { name: "History" });
+    const list = screen.getByRole("list", { name: "History" });
     expect(within(list).getByText("Clay")).toBeTruthy();
     expect(within(list).getByText("News")).toBeTruthy();
     expect(within(list).getByText("Ohbox")).toBeTruthy();
@@ -150,7 +154,10 @@ describe("History is the store's timeline (today's cases, over the seat)", () =>
     screen.queryByRole("region", { name: "Reading" })?.querySelector(".oh-readinghead-subject")
       ?.textContent ?? "";
   const cursorRow = (): string | undefined =>
-    screen.queryAllByRole("option", { selected: true })[0]?.dataset.id;
+    screen
+      .queryAllByRole("button", { current: true })
+      .filter((button) => button.matches(".oh-row-open"))
+      .map((button) => button.parentElement!)[0]?.dataset.id;
   const arrive = (mail: { add: (m: EngineMessage) => void }, m: EngineMessage) => act(() => mail.add(m));
 
   it("a store that does not answer says so, keeps the mirror's rows, and states no count", async () => {
@@ -168,14 +175,14 @@ describe("History is the store's timeline (today's cases, over the seat)", () =>
     });
     await waitFor(() => expect(screen.getByText(/did not answer/)).toBeTruthy());
     expect(rows().map((r) => r.dataset.id)).toEqual(["c", "b", "a"]);
-    const head = screen.getByRole("listbox", { name: "History" }).closest("section")!;
+    const head = screen.getByRole("list", { name: "History" }).closest("section")!;
     expect(head.querySelector(".oh-listhead-count")?.textContent ?? null, "no count is stated").toBeNull();
   });
 
   it("the demo, with no store doors, lists the mirror it is and counts it", () => {
     listSeat({ letters: THREE, first: "#/history" });
     expect(rows().map((r) => r.dataset.id)).toEqual(["c", "b", "a"]);
-    const head = screen.getByRole("listbox", { name: "History" }).closest("section")!;
+    const head = screen.getByRole("list", { name: "History" }).closest("section")!;
     expect(head.querySelector(".oh-listhead-count")?.textContent).toBe("3 messages");
   });
 

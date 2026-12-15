@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { within } from "@testing-library/react";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // The fixture first: it pins the API base before any shell module reads it.
 import {
@@ -45,7 +46,7 @@ describe("the sync line and search agree about the first import", () => {
     stamped = false;
     const inner = globalThis.fetch;
     globalThis.fetch = vi.fn(async (input: unknown, init?: RequestInit) =>
-      (String(input).includes("/search?") ? liveAccountResponse(searchAnswer()) : inner(input as RequestInfo, init))) as unknown as typeof globalThis.fetch;
+      (String(input).endsWith("/search") && init?.method === "POST" ? liveAccountResponse(searchAnswer()) : inner(input as RequestInfo, init))) as unknown as typeof globalThis.fetch;
   });
   afterEach(teardownShellEnv);
 
@@ -92,6 +93,7 @@ describe("the sync line and search agree about the first import", () => {
 });
 
 describe("the desktop copy’s catch-up", () => {
+  beforeEach(fullRailWindow);
   beforeEach(installShellEnv);
   afterEach(teardownShellEnv);
 

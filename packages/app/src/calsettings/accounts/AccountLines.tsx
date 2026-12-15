@@ -64,6 +64,27 @@ function BehindNote({ since }: { since: string }) {
   return <SettingNote warn>{t("accounts.behindSince", { when: since })}</SettingNote>;
 }
 
+function AccountFault({ account, renew }: { account: CalendarAccount; renew: boolean }) {
+  const t = useText("calsettings");
+  const faults = useText("calsetup");
+  const when = useWhen();
+  const { connection, fault } = account;
+  if (!fault)
+    return connection.status === "failing" ? (
+      <BehindNote since={when(connection.updatedAt) ?? t("accounts.never")} />
+    ) : null;
+  return (
+    <>
+      <SettingNote warn>
+        {faults(fault === "sign_in_refused" ? setupFaultKeyOf(fault, account.way) : connectFaultKeyOf(fault))}
+      </SettingNote>
+      {!renew && (
+        <SettingLine label={t("accounts.errorSince")} value={when(connection.updatedAt) ?? undefined} />
+      )}
+    </>
+  );
+}
+
 export function AccountLines({
   account,
   tones,
@@ -74,7 +95,6 @@ export function AccountLines({
   saveNewEvents,
 }: AccountLinesProps) {
   const t = useText("calsettings");
-  const faults = useText("calsetup");
   const report = useReport();
   const when = useWhen();
   const [open, setOpen] = useState<Open>(null);
@@ -82,6 +102,7 @@ export function AccountLines({
   const anchor = useRef<HTMLButtonElement | null>(null);
   const removeAnchor = useRef<HTMLButtonElement>(null);
   const { connection } = account;
+  const renew = account.state === "signedOut" && connection.provider === "caldav";
   const overdue = calendarCheckDeadline(connection) <= Date.now();
   const { setCalendar, check, remove } = port;
   const said = (done: Promise<unknown>, failed: string) => done.catch(() => report(t(failed)));
@@ -89,21 +110,7 @@ export function AccountLines({
 
   return (
     <>
-      {account.fault ? (
-        <>
-          <SettingNote warn>
-            {faults(
-              account.fault === "sign_in_refused"
-                ? setupFaultKeyOf(account.fault, account.way)
-                : connectFaultKeyOf(account.fault),
-            )}
-          </SettingNote>
-          <SettingLine label={t("accounts.errorSince")} value={when(connection.updatedAt) ?? undefined} />
-        </>
-      ) : null}
-      {connection.status === "failing" && account.fault === null ? (
-        <BehindNote since={when(connection.updatedAt) ?? t("accounts.never")} />
-      ) : null}
+      <AccountFault account={account} renew={renew} />
       {overdue ? (
         <>
           <SettingNote warn>{t("accounts.overdueDetail")}</SettingNote>
@@ -139,9 +146,14 @@ export function AccountLines({
           />
         ))}
       </div>
-      <SettingLine label={t("accounts.checked")} value={when(connection.lastSyncedAt) ?? t("accounts.never")}>
-        {check === "none" ? null : <AccountCheck check={() => check(connection.id)} />}
-      </SettingLine>
+      {!renew && (
+        <SettingLine
+          label={t("accounts.checked")}
+          value={when(connection.lastSyncedAt) ?? t("accounts.never")}
+        >
+          {check === "none" ? null : <AccountCheck check={() => check(connection.id)} />}
+        </SettingLine>
+      )}
       <SettingLine label={t("accounts.connectedWith")} value={wayWord}>
         {remove === "none" ? null : (
           <Button

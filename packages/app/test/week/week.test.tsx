@@ -29,15 +29,17 @@ const style = (el: HTMLElement) => ({ top: el.style.top, height: el.style.height
 describe("the week", () => {
   it("draws the seven days of the anchor's week, Monday first, with today marked", () => {
     mountView(WeekView, { anchor: date(2026, 11, 18) });
-    const heads = screen.getAllByRole("button", { name: /November \d+, 2026$/ });
+    const heads = screen.getAllByRole("button", {
+      name: /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ November 2026$/,
+    });
     expect(heads.map((h) => h.getAttribute("aria-label"))).toEqual([
-      "Monday, November 16, 2026",
-      "Tuesday, November 17, 2026",
-      "Wednesday, November 18, 2026",
-      "Thursday, November 19, 2026",
-      "Friday, November 20, 2026",
-      "Saturday, November 21, 2026",
-      "Sunday, November 22, 2026",
+      "Mon 16 November 2026",
+      "Tue 17 November 2026",
+      "Wed 18 November 2026",
+      "Thu 19 November 2026",
+      "Fri 20 November 2026",
+      "Sat 21 November 2026",
+      "Sun 22 November 2026",
     ]);
     expect(heads.map((h) => h.getAttribute("aria-current"))).toEqual([
       null,
@@ -57,14 +59,14 @@ describe("the week", () => {
     });
     expect(
       screen
-        .getAllByRole("button", { name: /November \d+, 2026$/ })
+        .getAllByRole("button", { name: /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d+ November 2026$/ })
         .map((head) => head.getAttribute("aria-label")),
     ).toEqual([
-      "Monday, November 16, 2026",
-      "Tuesday, November 17, 2026",
-      "Wednesday, November 18, 2026",
-      "Thursday, November 19, 2026",
-      "Friday, November 20, 2026",
+      "Mon 16 November 2026",
+      "Tue 17 November 2026",
+      "Wed 18 November 2026",
+      "Thu 19 November 2026",
+      "Fri 20 November 2026",
     ]);
   });
 
@@ -100,7 +102,7 @@ describe("the week", () => {
 
   it("a press on a day's head goes to that day", () => {
     const m = mountView(WeekView, { anchor: date(2026, 11, 18) });
-    fireEvent.click(screen.getByRole("button", { name: "Friday, November 20, 2026" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fri 20 November 2026" }));
     expect(m.days).toEqual([date(2026, 11, 20)]);
   });
 
@@ -202,7 +204,7 @@ describe("the week", () => {
     expect(screen.queryByText("ganztags")).toBeNull();
     expect(screen.getByRole("group", { name: "ganztags" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Zahnarzt, 09:00 bis 10:00" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Donnerstag, 19. November 2026" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Do 19 November 2026" })).toBeTruthy();
   });
 
   it("before its script runs, the server's markup holds no form that can send a typed value", () => {

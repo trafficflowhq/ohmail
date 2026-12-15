@@ -52,6 +52,16 @@ it("draws no summary when a section has no data", () => {
 /** Every section of the contract stands in the menu; the device's answer comes from the mounted model alone. */
 const MENU: readonly SettingsPane[] = PANE_IDS.map((id) => paneOf(id, { Body: () => null }));
 
+it("groups the settings buttons under their visible headings", () => {
+  render(
+    <TextProvider locale="en" messages={WORDS}>
+      <SettingsMenu menu={MENU} current="general" go={() => {}} />
+    </TextProvider>,
+  );
+  const mail = screen.getByRole("group", { name: "Mail" });
+  expect(within(mail).getByRole("button", { name: "General" })).toBeTruthy();
+});
+
 it("reveals the selected section after layout without reading geometry during the switch", () => {
   const deliver = vi.fn<() => void>();
   class Observer {

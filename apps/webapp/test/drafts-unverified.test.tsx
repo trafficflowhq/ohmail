@@ -55,7 +55,7 @@ beforeEach(stubDom);
 afterEach(unmountAll);
 
 const row = async (subject: string): Promise<HTMLElement> =>
-  screen.findByRole("option", { name: new RegExp(subject) });
+  screen.findByRole("button", { name: new RegExp(subject) }).then((button) => button.parentElement!);
 
 describe("the row says what is and is not known", () => {
   /**
@@ -73,7 +73,7 @@ describe("the row says what is and is not known", () => {
 
     const held = await row("Invoice awaiting confirmation");
     const ordinary = await row("Ordinary invoice draft");
-    expect(screen.getAllByRole("option")).toHaveLength(2);
+    expect(screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(2);
     const state = within(held.parentElement!.parentElement!).queryByRole("status");
     expect(
       state,
@@ -91,7 +91,7 @@ describe("the row says what is and is not known", () => {
   it("a stranded `sending` row carries the interrupted line instead", async () => {
     await mountShell("#/drafts", [], [draft({ id: "s1", status: "sending" })]);
     const held = await row("Invoice for the paper order");
-    const description = held.getAttribute("aria-description");
+    const description = held.querySelector(".oh-row-open")?.getAttribute("aria-description");
     expect(description, "a stranded send carries no announced state").not.toBeNull();
     expect(description).toMatch(/interrupted/i);
   });

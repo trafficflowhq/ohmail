@@ -64,6 +64,7 @@ import {
   messageInstances,
   messageStates,
   messageTags,
+  messageThreadCitations,
   messages,
   needsActionExclusions,
   needsActionLetters,
@@ -395,6 +396,7 @@ export async function seedFullAccount(db: Db, name = "Mila Brunner"): Promise<Se
   await db.insert(needsActionExclusions).values({ accountId, value: senderDomain });
 
   await db.insert(messageBodies).values({ messageId, accountId, text: "the whole letter" });
+  await db.insert(messageThreadCitations).values({ messageId, accountId, citedId: "previous", priority: 0 });
   // The message's search document (mail 0125) — its words again, so an erasure must take it.
   await upsertMessageSearch(db as never, messageId, {
     accountId, subject: "ciao", from: null, to: [], cc: [], attachmentNames: [],

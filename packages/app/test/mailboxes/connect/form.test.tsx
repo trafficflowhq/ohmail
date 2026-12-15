@@ -1110,3 +1110,44 @@ it("places the plaintext warning between the two kinds of consent", async () => 
     trust.compareDocumentPosition(view.getByText("trustCertificateNote")) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy();
 });
+
+it("uses separate ports on both the test and the additional connection", async () => {
+  const { door, of } = fakeDoor({
+    probe: [{ ok: true, value: { host: A, user: ADDRESS, folders: 2 } }],
+    connect: [CONNECTED],
+  });
+  draw(door, { purpose: { kind: "add" } });
+  type(O.address, ADDRESS);
+  press(P.otherLabel);
+  type(O.imapHost, A);
+  type(O.smtpHost, B);
+  type(O.password, MARKER);
+  type(M.imapPortLabel, "3143");
+  type(M.smtpPortLabel, "99999");
+  press(O.test);
+  await settle();
+  expect(of("probe")).toHaveLength(0);
+  type(M.smtpPortLabel, "3025");
+  press(O.test);
+  await settle();
+  press(O.connect);
+  await settle();
+  const input = body(leg(A, { port: 3143 }), leg(B, { port: 3025 }));
+  expect(of("probe").map((call) => call.sent)).toEqual([input]);
+  expect(of("connect").map((call) => call.sent)).toEqual([{ input, mode: "add" }]);
+});
+
+it.each(["join", "add"] as const)("keeps the provider ports for %s", async (kind) => {
+  const { door, of } = fakeDoor({ connect: [CONNECTED] });
+  draw(door, { purpose: { kind } });
+  type(kind === "join" ? J.mailboxAddress : O.address, ADDRESS);
+  press("Gmail");
+  expect(screen.queryByLabelText(M.imapPortLabel)).toBeNull();
+  expect(screen.queryByLabelText(M.smtpPortLabel)).toBeNull();
+  type(kind === "join" ? J.appPasswordLabel : O.password, MARKER);
+  press(kind === "join" ? J.connectMailbox : O.connect);
+  await settle();
+  expect(of("connect")[0]?.sent).toMatchObject({
+    input: { imap: { port: 993, secure: true }, smtp: { port: 465, secure: true } },
+  });
+});

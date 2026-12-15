@@ -12,7 +12,7 @@ type ListPaint = { rows: boolean; waiting: boolean };
 type ObservedWindow = Window & { firstListPaint?: ListPaint; mirrorAnswerHeld?: boolean; letMirrorOpen?: () => void };
 
 async function watchListPaint(page: Page, listName: string, actionName: string, subject: string) {
-  const option = `[role="option"][aria-label*=${JSON.stringify(subject)}]`;
+  const option = `.oh-row-open[aria-label*=${JSON.stringify(subject)}]`;
   const actions = `button[aria-label=${JSON.stringify(actionName)}]`;
   await page.addInitScript(({ option, actions, listName }) => {
     // Hold the database notification while the shell paints so a premature list has a frame to show itself.
@@ -62,7 +62,7 @@ export async function firstCachedOhboxPaint(person: Person, subject: string): Pr
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     (window as ObservedWindow).letMirrorOpen!();
   });
-  await page.getByRole("option", { name: subject }).waitFor();
+  await page.locator(".oh-row-open").and(page.getByRole("button", { name: subject })).waitFor();
   await page.waitForFunction(() => (window as ObservedWindow).firstListPaint !== undefined);
   return page.evaluate(() => (window as ObservedWindow).firstListPaint);
 }
@@ -86,7 +86,7 @@ async function recordPrivatePaint(page: Page, subject: string) {
       if (document.body) {
         paints.push({
           face: document.documentElement.dataset.face === "mono",
-          rows: [...document.querySelectorAll('[role="option"]')].some((row) =>
+          rows: [...document.querySelectorAll('.oh-row-open')].some((row) =>
             row.getAttribute("aria-label")?.includes(subject) && row.getClientRects().length > 0),
         });
       }
@@ -235,8 +235,8 @@ export async function signInPaintWhileLeaving(bench: Bench, person: Person, owne
 
 export async function resetOhboxPaint(person: Person, survivor: string, deleted: { subject: string; messageIds: string[] }) {
   const { page } = person as PlaywrightPerson;
-  const row = page.getByRole("option", { name: survivor });
-  const removed = page.getByRole("option", { name: deleted.subject });
+  const row = page.locator(".oh-row-open").and(page.getByRole("button", { name: survivor }));
+  const removed = page.locator(".oh-row-open").and(page.getByRole("button", { name: deleted.subject }));
   let release!: () => void;
   const held = new Promise<void>((done) => { release = done; });
   let replacing = false;
@@ -255,7 +255,7 @@ export async function resetOhboxPaint(person: Person, survivor: string, deleted:
       function frame() {
         const list = document.querySelector(`[aria-label="${listName}"]`);
         trace.frames += 1;
-        trace.missed ||= ![...list?.querySelectorAll('[role="option"]') ?? []].some((node) =>
+        trace.missed ||= ![...list?.querySelectorAll('.oh-row-open') ?? []].some((node) =>
           node.getAttribute("aria-label")?.includes(survivor) && node.getClientRects().length > 0);
         requestAnimationFrame(frame);
       }

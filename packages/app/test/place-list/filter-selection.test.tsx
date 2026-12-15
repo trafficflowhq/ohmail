@@ -24,7 +24,7 @@ afterEach(() => {
 const field = () => screen.getByRole("textbox", { name: /^Search / });
 const type = (value: string) => fireEvent.change(field(), { target: { value } });
 const key = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
-const options = () => screen.queryAllByRole("option");
+const options = () => screen.queryAllByRole("button").filter((button) => button.matches(".oh-row-open"));
 const reading = () => screen.getByRole("region", { name: "Reading" }).textContent;
 
 function visit(path: string, state?: "reply_later" | "set_aside" | "bubbled_up") {
@@ -96,13 +96,13 @@ it.each([
     expect(reading()).toContain("Market date");
     type("market");
     expect(options()).toHaveLength(1);
-    expect(options()[0]?.getAttribute("aria-selected")).toBe("true");
+    expect(options()[0]?.getAttribute("aria-current")).toBe("true");
     expect(reading()).toContain("Market date");
     type("glaze");
     expect(options()).toHaveLength(2);
     expect(reading()).not.toContain("Market date");
     expect(reading()).not.toContain("Glaze");
-    expect(options().some((row) => row.getAttribute("aria-selected") === "true")).toBe(false);
+    expect(options().some((row) => row.getAttribute("aria-current") === "true")).toBe(false);
     type("absent");
     expect(options()).toHaveLength(0);
     expect(reading()).not.toContain("Market date");

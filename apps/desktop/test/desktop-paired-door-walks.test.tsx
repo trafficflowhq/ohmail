@@ -267,6 +267,15 @@ describe("the door is on the screen and can be pressed", () => {
     expect(el.querySelector("#host-link")).toBeTruthy();
   });
 
+  it("keeps the link location and expiry visible when the link is missing", async () => {
+    const el = await render();
+    await act(async () => { hostTile(el).click(); });
+    await act(async () => { el.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect(el.textContent).toContain(DOOR_COPY.hostLinkMissing);
+    expect(el.textContent).toContain(DOOR_COPY.hostAskLead);
+    expect(el.textContent).toContain(DOOR_COPY.hostLinkHint);
+  });
+
   it("the deciding line is one line, and this is the file that says it is true", () => {
     expect(PAIRED_DOOR_AVAILABLE).toBe(true);
   });

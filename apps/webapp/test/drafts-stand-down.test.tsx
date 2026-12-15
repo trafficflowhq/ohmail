@@ -94,7 +94,7 @@ describe("a scheduled send a handover ended", () => {
     // sentence in `sendError`. The shared `draftsList` selector puts such a row in Drafts and the
     // `scheduled` list is empty, which is what removes the promise from the screen.
     const shell = await mountShell("#/drafts", [], [draft({ sendError: SENTENCE })]);
-    await screen.findByRole("option", { name: /Invoice for the paper order/ });
+    (await screen.findByRole("button", { name: /Invoice for the paper order/ })).parentElement!;
     const text = shell.el.textContent ?? "";
 
     // The promise is GONE — no heading, no "Sends", no time.
@@ -131,7 +131,7 @@ describe("a scheduled send a handover ended", () => {
     ]);
     await shell.setLocale("de");
     for (const [key, subject] of handovers) {
-      const row = await screen.findByRole("option", { name: new RegExp(subject) });
+      const row = (await screen.findByRole("button", { name: new RegExp(subject) })).parentElement!;
       expect(row.textContent, subject).toContain(de.drafts[key]);
       expect(row.textContent, subject).not.toContain(en.drafts[key]);
     }

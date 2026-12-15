@@ -135,6 +135,56 @@ function listenForDrag(
   };
 }
 
+/**
+ * A tap just after the drawer snaps open can have a touch end without a click.
+ * Consume that tap before taking the scrim away, so no click reaches the row under it.
+ */
+function listenForScrimTap(scrim: HTMLElement, close: () => void): () => void {
+  let first: Touch | undefined;
+  const start = (event: TouchEvent) => {
+    first = event.target === scrim && event.touches.length === 1 ? event.touches[0] : undefined;
+  };
+  const move = (event: TouchEvent) => {
+    const point = event.changedTouches[0];
+    if (
+      !first ||
+      !point ||
+      point.identifier !== first.identifier ||
+      Math.hypot(point.clientX - first.clientX, point.clientY - first.clientY) >= INTENT
+    ) {
+      first = undefined;
+    }
+  };
+  const finish = (event: TouchEvent) => {
+    move(event);
+    if (!first || event.target !== scrim || event.touches.length || !event.cancelable) return;
+    first = undefined;
+    event.preventDefault();
+    close();
+  };
+  scrim.addEventListener("touchstart", start, { passive: true });
+  scrim.addEventListener("touchmove", move, { passive: true });
+  scrim.addEventListener("touchend", finish, { passive: false });
+  return () => {
+    scrim.removeEventListener("touchstart", start);
+    scrim.removeEventListener("touchmove", move);
+    scrim.removeEventListener("touchend", finish);
+  };
+}
+
+function useScrimTap(
+  panel: RefObject<HTMLDivElement | null>,
+  open: boolean,
+  setOpen: (open: boolean) => void,
+) {
+  useLayoutEffect(() => {
+    const scrim = panel.current?.parentElement;
+    if (open && scrim?.hasAttribute("data-scrim")) {
+      return listenForScrimTap(scrim, () => setOpen(false));
+    }
+  }, [open, panel, setOpen]);
+}
+
 /** Read a finger from unused ground in the compact frame or from the open drawer. */
 export function useRailGesture(
   frame: RefObject<HTMLDivElement | null>,
@@ -147,6 +197,7 @@ export function useRailGesture(
   const current = useRef({ open, setOpen });
   current.current = { open, setOpen };
 
+  useScrimTap(panel, open, setOpen);
   const cancelSnap = useRef<() => void>(() => {});
   const wasOpen = useRef(open);
   useLayoutEffect(() => {

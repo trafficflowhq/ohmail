@@ -99,13 +99,13 @@ afterEach(() => {
 
 /** Every rendered occurrence of the message, wherever it sits. */
 function occurrences(id: string): HTMLElement[] {
-  return [...host!.querySelectorAll<HTMLElement>(`[role=option][data-id="${id}"]`)];
+  return [...host!.querySelectorAll<HTMLElement>(`.oh-row[data-id="${id}"]`)];
 }
 
 function idsInGroup(label: string): string[] {
-  const box = host!.querySelector(`[role="listbox"][aria-label="${label}"]`);
+  const box = host!.querySelector(`[role=list][aria-label="${label}"]`);
   if (!box) return [];
-  return [...box.querySelectorAll("[role=option][data-id]")].map((r) => (r as HTMLElement).dataset.id!);
+  return [...box.querySelectorAll(".oh-row[data-id]")].map((r) => (r as HTMLElement).dataset.id!);
 }
 
 describe("resurface-now draws the message exactly once, immediately", () => {

@@ -147,7 +147,9 @@ describe("the schema split matches the journal split", () => {
     // 61 → 71 for mail 0205's ten calendar tables, MAIL.
     // The mailbox learning note and log live in every organizer’s store.
     // 72 → 74 for mail 0249's `needs_action_letters` and `needs_action_exclusions`, MAIL.
-    expect(declaredTables("schema-mail.ts").size).toBe(74);
+    // 74 → 75 for mail 0254's `message_thread_citations` — the ids a letter cites, which every
+    // install that stores the letter threads by, MAIL.
+    expect(declaredTables("schema-mail.ts").size).toBe(75);
     // 25 since cloud 0009 put `mailbox_oauth_ceremonies` and `oauth_provider_config` on the
     // private half — the OAuth ceremony store and the one Entra registration this deployment
     // signs with. Both are Cloud-only by construction: the ceremony is a ninety-second row in

@@ -6,6 +6,8 @@ import "./sheet.css";
 interface PaperProps {
   /** `plain`: a sheet. `list`: a column that is one sheet and cuts what scrolls in it. `wide`: a pane over two columns. */
   kind: "plain" | "list" | "wide";
+  /** Keep the list mounted when the phone layout draws its own sheet. */
+  bare?: boolean;
   /** This sheet owns scrolling and keeps room for the dock. */
   scroll?: boolean;
   /** Room at the head of a phone list, with extra clearance where the dock stands over its foot. */
@@ -92,6 +94,9 @@ export function readingScroller(root: ParentNode | null | undefined): HTMLElemen
 export function Sheet(props: SheetProps) {
   const region = props.label ? ({ role: "region", "aria-label": props.label } as const) : {};
   const focused = props.focused ? "" : undefined;
+  if (props.kind === "list" && props.bare) {
+    return <div style={{ display: "contents" }}>{props.children}</div>;
+  }
   if (props.kind !== "reading") {
     return (
       <div

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
@@ -89,7 +89,7 @@ async function mountShell({ newReply = false } = {}): Promise<void> {
       }),
     );
   });
-  const selector = 'section[aria-label="Messages"] [role=option][data-id]';
+  const selector = 'section[aria-label="Messages"] .oh-row[data-id]';
   if (newReply) {
     // The first letter already has a saved reply. Open another one to exercise the Reply press.
     const row = () => host!.querySelector<HTMLElement>(`${selector}:not([data-id="giulia"])`);
@@ -174,6 +174,10 @@ const scrolled: Element[] = [];
 /** The options each `scrollIntoView` call was given, in step with `scrolled`. */
 const scrolledArgs: (ScrollIntoViewOptions | undefined)[] = [];
 let hadScrollIntoView: unknown;
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 beforeEach(() => {
   setViewport(false);
@@ -544,7 +548,7 @@ describe("sending the reply", () => {
     //
     // ANSWERED FROM THE PILE, not from the Ohbox. A mail is in exactly one pile: a parked
     // message is in no Ohbox group (`selectors.ts#parkedMessageIds`), so there is no
-    // `:is(.row, [role=option])[data-id="nadja"]` there to click — which is what this test used to do, against
+    // `:is(.row, .oh-row[data-listing])[data-id="nadja"]` there to click — which is what this test used to do, against
     // `giulia`, back when the demo parked that instead.
     const first = triage.replyLater[0]!;
     const second = triage.replyLater[1]!;

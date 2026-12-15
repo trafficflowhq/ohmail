@@ -33,7 +33,7 @@ export function Choice({ label, value, items, onPick, find }: ChoiceProps) {
     : items;
   return (
     <SettingLine label={label}>
-      <Slot ref={anchor} label={label} expanded={open} onPress={() => setOpen(true)}>
+      <Slot nameValue ref={anchor} label={label} expanded={open} onPress={() => setOpen(true)}>
         {value.label}
       </Slot>
       <Menu

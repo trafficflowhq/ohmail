@@ -48,7 +48,7 @@ const openRow = async (p, view, id) => {
 async function liveTrash(w) {
   const p = await page(w, "?view=trash-live", "");
   await p.getByRole("region", { name: TRASH.liveHead })
-    .getByRole("option", { name: /A receipt the mail server kept/ }).click({ position: { x: 20, y: 10 }, timeout: 5000 });
+    .getByRole("button", { name: /A receipt the mail server kept/ }).locator("xpath=parent::*[@data-listing]").click({ position: { x: 20, y: 10 }, timeout: 5000 });
   const sheet = p.getByRole("dialog", { name: "Reading", exact: true });
   const reading = w <= 699 ? sheet : p.getByRole("region", { name: "Reading", exact: true });
   const article = reading.getByRole("article");

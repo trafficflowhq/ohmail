@@ -980,6 +980,11 @@ describe("checkout/confirm — the return from a Checkout, in four words", () =>
 });
 
 describe("account/release — the erasure outcome, one-to-one", () => {
+  it("distinguishes a requested erasure from automatic closure", async () => {
+    const c = client([{ status: 200, body: { outcome: "none" } }]);
+    await c.port.releaseAccount(ACC, { requestedErasure: true });
+    expect(JSON.parse(c.bodies[0]!)).toEqual({ accountId: ACC, requestedErasure: true });
+  });
   it("each of the three words comes back as itself", async () => {
     for (const o of ["none", "cancelled", "cancel_failed"] as const) {
       const c = client([{ status: 200, body: wire(`account-release-200-${o}`) }]);

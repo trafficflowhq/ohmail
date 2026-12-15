@@ -85,6 +85,10 @@ export function useTagsList(input: TagsInput): TagsModel {
   const [shut, setShut] = useState<ReadonlySet<string>>(() => new Set());
   const ordered = useMemo(() => [...tags].sort(compareTagOrder), [tags]);
   const tag = tagId === null ? null : (tags.find((x) => x.id === tagId) ?? null);
+  // A tag that disappears during this visit is gone even while mail is catching up.
+  const [seenId, setSeenId] = useState(tag?.id ?? null);
+  if (tag !== null && seenId !== tag.id) setSeenId(tag.id);
+  if (tag === null && seenId !== null && seenId !== tagId) setSeenId(null);
   const carrying = useMemo(() => {
     const of = new Map<string, EngineMessage[]>();
     for (const m of [...messages].sort(newestFirst)) {
@@ -126,14 +130,15 @@ export function useTagsList(input: TagsInput): TagsModel {
   const judge = useStableCallback((id: string, draft: string) => judgeTagName(tags, id, draft));
   const facts = { settled, count: tagId === null ? tags.length : rows.length, pending: owed };
   const surface = listSurface(facts);
+  const gone = tagId !== null && tag === null && (seenId === tagId || saysEmpty(surface));
   return {
     list,
     tag,
-    gone: tagId !== null && tag === null && saysEmpty(surface),
+    gone,
     groups,
     toggle,
     count: countWhen(facts, facts.count),
-    loading: surface === "skeleton" || surface === "pending",
+    loading: !gone && (surface === "skeleton" || surface === "pending"),
     empty: saysEmpty(surface),
     stamp: input.stamp,
     tagsOf,

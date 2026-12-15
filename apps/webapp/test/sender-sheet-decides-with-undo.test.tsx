@@ -22,7 +22,7 @@ const STRANGER = { address: "stranger@newcomer.example", name: "A newcomer" };
 const held = message("h1", { from: STRANGER, folder: "ohmail/Screener", unread: true });
 
 const row = (root: HTMLElement) =>
-  within(root).queryByRole("option", { name: /^A newcomer:/ });
+  (within(root).queryByRole("button", { name: /^A newcomer:/ })?.parentElement ?? null);
 const undo = () => within(document.body).queryByRole("button", { name: "Undo" });
 
 async function openCard() {

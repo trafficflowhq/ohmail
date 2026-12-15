@@ -51,7 +51,7 @@ import {
  *  draws the closing dot itself). */
 const OHBOX = { loading: messages.ohbox.empty.loading, emptyPlain: messages.ohbox.empty.nothing };
 /** A row of the Ohbox's list: an option of its listbox, standing for its letters. */
-const ROWS = ":is(.row, [role=option])[data-id]";
+const ROWS = ":is(.row, .oh-row[data-listing])[data-id]";
 
 /** A `/sync` that never answers — the cold mirror, held open for as long as the test wants. */
 function holdSync(): void {

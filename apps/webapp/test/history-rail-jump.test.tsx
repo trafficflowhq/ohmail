@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import type { EngineMessage } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { within } from "@testing-library/react";
@@ -20,11 +21,11 @@ const UNEVEN = (i: number): number => 64 + ((i * 7) % 4) * 12;
 let rowPx = UNEVEN;
 
 const slotOf = (row: Element | null | undefined): number | undefined => {
-  const id = row?.getAttribute("data-id");
+  const id = row?.closest(".oh-row")?.getAttribute("data-id");
   return id ? 0xffffffff - parseInt(id.slice(-12), 16) : undefined;
 };
 const SCROLLER = ".pl-scroll";
-const ROW = '[role="option"]';
+const ROW = '.oh-row[data-listing]';
 
 function heightOf(el: Element): number {
   if (!(el instanceof HTMLElement)) return 0;
@@ -128,7 +129,7 @@ const years = (host: HTMLElement) => rail(host).getAllByRole("button", { name: /
 const openMonths = (host: HTMLElement) => rail(host).getAllByRole("button")
   .filter((button) => !/^\d{4}$/.test(button.textContent ?? "")).map((button) => button.textContent);
 const current = (host: HTMLElement) => rail(host).queryByRole("button", { current: true })?.textContent ?? null;
-const selected = (host: HTMLElement) => within(host).queryByRole("option", { selected: true });
+const selected = (host: HTMLElement) => (within(host).queryByRole("button", { name: (_, node) => node.matches(".oh-row-open"), current: true })?.parentElement ?? null);
 
 /** The slot whose box holds the scroller's top edge, and where that box starts against it. */
 function topRow(host: HTMLElement): { slot: number; at: number; real: boolean } | null {
@@ -158,6 +159,7 @@ async function landOn(host: HTMLElement, slot: number): Promise<void> {
 }
 
 describe("a rail press lands on the period pressed and opens that year", () => {
+  beforeEach(fullRailWindow);
   beforeEach(() => {
     installShellEnv();
     rowPx = UNEVEN;
@@ -222,7 +224,7 @@ describe("a rail press lands on the period pressed and opens that year", () => {
     for (let i = 0; i < 40 && slotOf(selected(host)) !== slot; i++) await settle(1);
     const sel = selected(host);
     expect(slotOf(sel), "the month's first row holds the cursor").toBe(slot);
-    expect(document.activeElement, "and the focus").toBe(sel);
+    expect(document.activeElement, "and the focus").toBe(sel?.querySelector(".oh-row-open"));
     await act(async () => {
       document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true, cancelable: true }));
     });
