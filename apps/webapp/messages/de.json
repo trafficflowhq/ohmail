@@ -246,6 +246,7 @@
     "passwordLength": "Passwortlänge: {filled} von {minimum}",
     "whereCloud": "ohmail Cloud",
     "whereServer": "Dein eigener Server",
+    "productNews": "Wir können dir gelegentlich Neuigkeiten zum Produkt senden. Du kannst dich jederzeit abmelden.",
     "termsOfService": "Nutzungsbedingungen",
     "privacyPolicy": "Datenschutzerklärung",
     "myInvite": "Meine Einladung lautet <blank></blank>.",

@@ -230,6 +230,7 @@
     "passwordLength": "Password length: {filled} of {minimum}",
     "whereCloud": "ohmail Cloud",
     "whereServer": "Your own server",
+    "productNews": "We may send you occasional product news. You can unsubscribe at any time.",
     "termsOfService": "Terms of Service",
     "privacyPolicy": "Privacy Policy",
     "myInvite": "My invite is <blank></blank>.",

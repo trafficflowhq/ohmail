@@ -988,8 +988,8 @@ export function makeEntitlementsClient(cfg: EntitlementsClientConfig): Entitleme
       return null;
     },
 
-    async releaseAccount(accountId: string): Promise<ReleaseOutcome> {
-      const res = await post("/v1/account/release", { accountId });
+    async releaseAccount(accountId: string, options?: { requestedErasure: boolean }): Promise<ReleaseOutcome> {
+      const res = await post("/v1/account/release", { accountId, ...(options?.requestedErasure ? { requestedErasure: true } : {}) });
       // No answer means nothing was reversed, and saying "nothing to cancel" for that is the
       // sentence that leaves a deleted customer being charged.
       if (!res || res.status !== 200 || !res.bodyIsJson) return "cancel_failed";

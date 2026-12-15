@@ -940,7 +940,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             await accountErasurePass(scope.roster as unknown as Tx, scope.log, {
               now: () => new Date(), forAccount: maintenanceAccount, shardKey: maintenanceShardKey,
               shard: accountShardFilter(scope.selection, accounts.id),
-              release: port ? (id) => port.releaseAccount(id) : undefined,
+              release: port ? (id, options) => port.releaseAccount(id, options) : undefined,
               throttleKeys: throttleKeysFor(scope.keyProvider),
               noteFault: scope.tailFaultNote("cycle.accountErasure"),
             });

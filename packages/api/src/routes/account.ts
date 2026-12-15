@@ -131,7 +131,7 @@ export const accountRoutes: Route[] = [
           outcome = status;
         }
         try {
-          subscription = await releaseAcceptedErasure(ctx, port ? (id) => port.releaseAccount(id) : undefined);
+          subscription = await releaseAcceptedErasure(ctx, port ? (id) => port.releaseAccount(id, { requestedErasure: true }) : undefined);
         } catch (err) {
           if (port) subscription = "cancel_failed";
           deps.logger?.warn("account_erasure_release_record_failed", { err });
@@ -141,7 +141,7 @@ export const accountRoutes: Route[] = [
 
       if (port) {
         try {
-          subscription = await port.releaseAccount(ctx.accountId);
+          subscription = await port.releaseAccount(ctx.accountId, { requestedErasure: true });
         } catch {
           // Deliberate: the plane failing to cancel must not block erasure — the caller is told.
           subscription = "cancel_failed";

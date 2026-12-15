@@ -12,7 +12,7 @@ export async function accountErasurePass(db: Tx, log: Logger, opts: {
   forAccount: (id: string) => Tx;
   shard?: SQL | undefined;
   shardKey: string;
-  release?: ((accountId: string) => Promise<ReleaseOutcome>) | undefined;
+  release?: ((accountId: string, options?: { requestedErasure: boolean }) => Promise<ReleaseOutcome>) | undefined;
   throttleKeys?: ThrottleKeys | undefined;
   /** The runner's hook: a failed account is skipped for this tick, and the runner still hears of it. */
   noteFault?: ((err: unknown) => void) | undefined;

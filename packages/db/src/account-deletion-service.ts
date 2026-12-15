@@ -290,7 +290,7 @@ async function checkErasureWarning(tx: LedgerTx, accountId: string, warnedFor?: 
 
 /** Claim the billing side independently of the database slice so the provider call holds no row lock. */
 export async function releaseAcceptedErasure(
-  ctx: ErasureContext, release?: (accountId: string) => Promise<ReleaseOutcome>,
+  ctx: ErasureContext, release?: (accountId: string, options?: { requestedErasure: boolean }) => Promise<ReleaseOutcome>,
 ): Promise<ReleaseOutcome> {
   if (!release) return "none";
   const db = ctx.db;
@@ -307,12 +307,12 @@ export async function releaseAcceptedErasure(
     if ((state.billingLease && Date.parse(state.billingLease) > now.getTime())
       || (state.billingRetryAt && Date.parse(state.billingRetryAt) > now.getTime())) return "cancel_failed";
     await tx.update(accounts).set({ erasureProgress: { ...state, billingLease: lease } }).where(eq(accounts.id, ctx.accountId));
-    return "claimed";
+    return { requestedErasure: state.warnedFor === null };
   });
-  if (billing !== "claimed") return billing;
+  if (typeof billing === "string") return billing;
   let outcome: ReleaseOutcome;
   try {
-    outcome = await release(ctx.accountId);
+    outcome = await release(ctx.accountId, billing.requestedErasure ? billing : undefined);
   } catch {
     // Record the failure below so the next billing pass can retry after the backoff.
     outcome = "cancel_failed";

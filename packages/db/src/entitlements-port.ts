@@ -632,7 +632,7 @@ export interface EntitlementsPort {
   ): Promise<{ url: string } | null>;
   /** The person is being erased: stop the money. Bounded and never throwing, because Article 17
    *  may not be withheld because a payment processor is unreachable. */
-  releaseAccount(accountId: string): Promise<ReleaseOutcome>;
+  releaseAccount(accountId: string, options?: { requestedErasure: boolean }): Promise<ReleaseOutcome>;
   /**
    * Ask the program to apply a Checkout the person has just returned from, instead of waiting for
    * its webhook. `sessionId` is relayed as the return URL carried it; the program checks it names
