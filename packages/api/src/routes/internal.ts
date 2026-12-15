@@ -1184,8 +1184,15 @@ export const internalRoutes: Route[] = [
           connectReminderSince: deps.connectReminderSince ?? null,
         });
         const { erasureDue, next, ...counts } = result;
-        const acted = erasureDue.length + result.faults + result.connectReminder.owed
-          + result.sent.trial_two_days + result.sent.closed + result.sent.erasure_week;
+        const acted =
+          erasureDue.length +
+          result.faults +
+          result.connectReminder.owed +
+          result.signupsExpired +
+          result.signupsWouldExpire +
+          result.sent.trial_two_days +
+          result.sent.closed +
+          result.sent.erasure_week;
         if (acted > 0) log.info("account_lifecycle_pass", { ...counts, due: erasureDue.length, capped: next !== null });
         return json(200, { now: deps.now().toISOString(), ...result });
       } catch (err) {
