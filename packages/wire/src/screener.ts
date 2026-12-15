@@ -75,6 +75,7 @@ export interface ScreenerItem {
     reasonBrand?: string;
     /** How many unrelated senders carried this subject, for `campaign`. Absent otherwise. */
     reasonCount?: number;
+    modelSpam?: boolean;
   } | null; // null while unclassified / when AI is unavailable
   updatedAt: ISODateTime;
 }
@@ -107,6 +108,7 @@ export interface ScreenerSuggestionDTO {
   reasonCode?: SenderReasonCode;
   reasonBrand?: string;
   reasonCount?: number;
+  modelSpam?: boolean;
   /** When the suggestion was bought (the stored row's creation). */
   boughtAt: ISODateTime;
   updatedAt: ISODateTime;
@@ -145,6 +147,7 @@ export interface ScreenerSuggestionEntity {
   reasonCode?: string;
   reasonBrand?: string;
   reasonCount?: number;
+  modelSpam?: boolean;
   boughtAt: ISODateTime;
   updatedAt: ISODateTime;
   /**
@@ -325,6 +328,7 @@ export interface ScreenerSenderDTO {
     reasonBrand?: string;
     /** How many unrelated senders carried this subject, for `campaign`. */
     reasonCount?: number;
+    modelSpam?: boolean;
     /** The act on suggestions tried to file this sender and was refused. */
     actRefused?: true;
   } | null;

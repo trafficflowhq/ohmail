@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import {
-  accountSettings, autoReplyByUsWhere, folderState, hasScreenerReason, heldSortKey, mailboxFolders, mailboxes, messageBodies,
+  accountSettings, autoReplyByUsWhere, folderState, hasAdvisoryHoldReason, heldSortKey, mailboxFolders, mailboxes, messageBodies,
   messageInstances, messages, notFailedAuthSql, readListAddresses, readOwnAddresses, ruleMatchKeySql,
   rules as rulesTbl, type Tx,
 } from "@trafficflow/db";
@@ -9,7 +9,7 @@ import {
   autoReplySuppression, DEFAULT_OHBOX_POLICY, evaluateRules, isDeliveryReportShape, isListOrBulkMail, type Rule,
 } from "./rules.js";
 import { ruleMatchKey } from "./rule-order.js";
-import { BILLING_ADVISORY_REASON, billingFilingPolicy } from "./sender-check.js";
+import { billingFilingPolicy } from "./sender-check.js";
 import type { NormalizedMessage } from "./types.js";
 import { boundedReferenceIds, MAX_THREAD_CANDIDATES, parseMessageIds } from "./threading.js";
 import { SENT_SHAPED_PATHS } from "./types.js";
@@ -720,7 +720,7 @@ export async function heldRepliesWhere(db: Tx, accountId: string, where: SQL, li
       isNull(messages.deletedAt),
       eq(messages.authVerdict, "pass"),
       notAClaimSql(messages),
-      sql`not ${hasScreenerReason(BILLING_ADVISORY_REASON)}`,
+      sql`not ${hasAdvisoryHoldReason()}`,
       where,
     ))
     .orderBy(desc(messages.createdAt))

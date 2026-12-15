@@ -71,8 +71,10 @@ import {
 } from "@trafficflow/core/adapters/drizzle-repo";
 import { SENDER_CHECK_BACKFILL_BATCH, writeSenderChecks } from "./sender-check-backfill.js";
 import {
-  BILLING_ADVISORY_REASON,
+  isAdvisoryHoldReason,
   CAMPAIGN_APPEAL_REASON,
+  MODEL_IMPERSONATION_REASON,
+  claimedIdentity,
   billingFilingPolicy,
   canonicalDestination,
   customMailDomain,
@@ -263,6 +265,7 @@ interface ActPlan {
    */
   standing: boolean;
   campaignAppeal?: true;
+  claimedBrand?: string;
 }
 
 /**
@@ -296,16 +299,20 @@ export function plannedDecision(
   letInList: boolean,
   ownDomains?: ReadonlySet<string>,
 ): ActPlan | null {
-  if (!advice || advice.senderReason === BILLING_ADVISORY_REASON) return null;
+  if (!advice || isAdvisoryHoldReason(advice.senderReason)) return null;
   if (isAuthenticatedOwnDomain(address, advice.mailboxAddress, advice.authVerdict)) return null;
-  const billing = billingFilingPolicy({
+  const identity = {
     fromAddress: address,
     fromName: advice.fromName ?? null,
     subject: advice.subject ?? "",
     legacyImpersonation: advice.senderReason === "impersonation",
-  });
-  if (billing === "advisory") return null;
+  };
   const folder = canonicalDestination(advice.destination);
+  const modelClaim = advice.senderReason === MODEL_IMPERSONATION_REASON;
+  const claimedBrand = modelClaim ? claimedIdentity(identity)?.brand : undefined;
+  if (modelClaim && (!claimedBrand || folder !== "ohmail/Quarantine")) return null;
+  const billing = billingFilingPolicy(identity);
+  if (billing === "advisory" && !claimedBrand) return null;
   if (!DECIDABLE_FOLDERS.has(folder)) return null;
   const admits = effectForDestination(folder as Destination) === "allow";
   if (admits) return null;
@@ -327,7 +334,10 @@ export function plannedDecision(
     return null;
   }
   const positivePattern =
-    advice.senderReason === "impersonation" || advice.senderReason === "campaign" || campaignAppeal;
+    advice.senderReason === "impersonation" ||
+    advice.senderReason === "campaign" ||
+    campaignAppeal ||
+    modelClaim;
   if (authUnavailable && !positivePattern) return null;
   const confirmed = advice.authVerdict === "pass";
   /* Learned context is allowed to guide a sender-specific review, but it cannot turn one
@@ -350,6 +360,7 @@ export function plannedDecision(
     refused: advice.actRefusal != null,
     confirmed,
     ...(campaignAppeal ? { campaignAppeal: true as const } : {}),
+    ...(claimedBrand ? { claimedBrand } : {}),
     // An account-wide rule would also reach authenticated colleagues in another mailbox.
     standing:
       !campaignAppeal &&
@@ -963,7 +974,11 @@ async function fileOneAdvisedLetter(
     address: plan.address,
     appliedFolder: plan.appliedFolder,
     now,
-    billingPolicy: billingFilingPolicy,
+    // Re-read the same identity under the filing lock. A stale claim keeps the letter held.
+    billingPolicy: plan.claimedBrand
+      ? (letter: Parameters<typeof billingFilingPolicy>[0]) =>
+          claimedIdentity(letter)?.brand === plan.claimedBrand ? undefined : ("advisory" as const)
+      : billingFilingPolicy,
     ...(admissionRuleId === undefined ? {} : { admissionRuleId }),
   };
   if (plan.campaignAppeal) {

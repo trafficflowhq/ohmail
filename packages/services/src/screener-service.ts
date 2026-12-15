@@ -45,7 +45,7 @@ import {
   applyReconcileAction, askScreeningQuestion, prepareScreeningQuestion, sendScreeningQuestion, screenerLearnedReason, canonicalDestination, capSuggestion, createLogger,
   DESTINATIONS, effectForDestination, isDecidedDestination, ModelDeclinedError,
   resolveOhboxPolicy, senderCheckAll, senderDomainOf, senderFacts, storedSuggestionReason, SCREENING_AUTH_VERDICTS,
-  asAuthVerdict, ownedSenderName, recheckScreenerSnapshot, screenerAdviceSnapshot, suggestionAdvice, type ScreeningEvidence,
+  asAuthVerdict, ownedSenderName, isHeldSpamAnswer, recheckScreenerSnapshot, screenerAdviceSnapshot, displayedScreenerAdvice, suggestionAdvice, type ScreeningEvidence,
 } from "@trafficflow/core/mail";
 /* The verdict derivation moved to its own leaf when `materializeScreenerSuggestion` became its
    third reader — one reading for the page, the purchase and the `/sync` entity. */
@@ -949,7 +949,8 @@ export class ScreenerReadService {
       const advice = stored.get(row.fromAddress.toLowerCase());
       return advice && !advice.failed ? [advice.letter?.messageId ?? row.messageId] : [];
     });
-    const evidence = await readScreeningEvidence(asTx(ctx), ctx.accountId, advisedIds);
+    // The same Sent history the purchase read, so stored advice is rechecked on the inputs it was bought on.
+    const evidence = await readScreeningEvidence(asTx(ctx), ctx.accountId, advisedIds, { includeWriting: true });
     const checked = senderSignalsByMessage(evidenceRows, await conversationsOf(asTx(ctx), ctx.accountId, evidenceRows), evidence);
     const lists = await markCorrespondents(asTx(ctx), ctx.accountId, evidenceRows, checked);
     const alone = await claimsAloneAmong(ctx, pageRows, checked, lists);
@@ -2260,7 +2261,11 @@ export class ScreenerService extends ScreenerReadService {
     // the defect standing on the path a person pays for.
     const representativeRows = [...rep.values()];
     const evidence = await readScreeningEvidence(asTx(ctx), ctx.accountId, representativeRows.map((row) => row.messageId), {
-      includeWriting: representativeRows.some((row) => !stored.has(row.messageId)),
+      // A stored hold of the model's Spam answer is rechecked on the purchase's evidence too.
+      includeWriting: representativeRows.some((row) => {
+        const advice = stored.get(row.messageId);
+        return !advice || advice.spam || (advice.snapshot !== undefined && isHeldSpamAnswer(advice.snapshot, advice.senderReason));
+      }),
     });
     const checked = senderSignalsByMessage(representativeRows, await conversationsOf(asTx(ctx), ctx.accountId, representativeRows), evidence);
     await markCorrespondents(asTx(ctx), ctx.accountId, representativeRows, checked);
@@ -2367,6 +2372,7 @@ export class ScreenerService extends ScreenerReadService {
       }
     }
 
+    const autoFile = purchases.length > 0 && !!(await readAccountSettings(asTx(ctx), ctx.accountId))?.screenerAutoActAt;
     const grant = automatic
       ? (purchases.length > 0 ? await readSuggestionGrant(asTx(ctx), ctx.accountId) : null)
       : undefined;
@@ -2584,10 +2590,10 @@ export class ScreenerService extends ScreenerReadService {
               || (err instanceof ModelDeclinedError && err.stopReason === "refusal")) throw err;
             result = await ask();
           }
-          if (personalized && (await readAccountSettings(asTx(ctx), ctx.accountId))?.screenerAutoActAt) {
+          if (personalized && autoFile) {
             try {
               const base = await askScreeningQuestion(classifier, letter, { ...usage.call, beforeDispatch: consent.beforeDispatch });
-              filing = capSuggestion(base, checked.get(r.messageId) ?? { senderDomain: "", urgency: false });
+              filing = capSuggestion(base, checked.get(r.messageId) ?? { senderDomain: "", urgency: false }, undefined, true);
             } catch {
               // The personalized answer is already bought. Automatic filing can wait for ordinary advice.
             }
@@ -2613,20 +2619,20 @@ export class ScreenerService extends ScreenerReadService {
 
         // Choose the verdict and its presentation together before persisting the purchase.
         const signals = checked.get(r.messageId) ?? { senderDomain: "", urgency: false };
-        const capped = capSuggestion(result, signals);
+        const capped = capSuggestion(result, signals, undefined, !personalized && autoFile);
         // Persisted NOW, in its own transaction, before this lane takes another sender.
         const reason = personalized && !capped.reasonCode
           ? screenerLearnedReason(input.learnedWords ?? "", result.topic ?? screenerTopic(r.subject), capped.destination) : undefined;
         const shown = reason ? { ...capped, rationale: SCREENER_WEBINAR_REASON }
           : capped.rationale === SCREENER_WEBINAR_REASON ? { ...capped, rationale: "" } : capped;
-        const snapshot = screenerAdviceSnapshot(shown, signals, ohboxPolicy);
+        const snapshot = screenerAdviceSnapshot(shown, signals, ohboxPolicy, result);
         const suggestionId = await this.store(ctx, r.messageId, shown, snapshot, personalized, result.topic, filing);
         // DELIVERED, so the charge stands; the claim goes back at the door, after this write.
         chargedAttempt = null;
         answered[index] = {
           sender,
           messageId: r.messageId,
-          ...snapshot,
+          ...displayedScreenerAdvice(snapshot),
           rationale: reason ? "" : shown.rationale,
           id: suggestionId,
           ...(reason ? { learnedReason: reason } : {}),

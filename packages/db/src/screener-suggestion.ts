@@ -55,7 +55,10 @@ export const SCREENER_SUGGESTION_FAILED = "suggestion_failed";
 
 /** The exact presentation chosen when advice was bought. The verdict fields stay in their columns. */
 export type ScreenerAdviceSnapshot = Pick<ScreenerSuggestionDTO,
-  "decision" | "destination" | "spam" | "confidence" | "reasonCode" | "reasonBrand" | "reasonCount">;
+  "decision" | "destination" | "spam" | "confidence" | "reasonCode" | "reasonBrand" | "reasonCount" | "modelSpam"> & {
+    modelDestination?: ScreenerSuggestionDTO["destination"];
+    modelConfidence?: number;
+  };
 
 const SNAPSHOT_SEPARATOR = "\n";
 
@@ -83,12 +86,13 @@ function reasonMatches(column: SQL, reason: string): SQL {
   return sql`(${column} = ${reason} or substr(${column}, 1, ${prefix.length}) = ${prefix})`;
 }
 
-/** A corroborated campaign supplies evidence only for the letter on which it was bought. */
+/** A corroborated campaign or forged brand supplies evidence only for the letter on which it was bought. */
 export function hasQuarantinePattern(): SQL {
   return sql`coalesce((
     select rd.destination = 'ohmail/Quarantine' and (
         ${reasonMatches(sql`rd.sender_reason`, "campaign")}
         or ${reasonMatches(sql`rd.sender_reason`, "campaign_appeal")}
+        or ${reasonMatches(sql`rd.sender_reason`, "model_impersonation")}
       )
       from ${routingDecisions} rd
      where rd.account_id = ${messages.accountId} and rd.message_id = ${messages.id}
@@ -106,6 +110,18 @@ export function hasScreenerReason(reason: string): SQL<boolean> {
        and rd.input_provenance in (${SCREENER_SUGGESTION_PROVENANCE}, ${SCREENER_FILING_PROVENANCE})
        and ${reasonMatches(sql`rd.sender_reason`, reason)}
   )`;
+}
+
+/**
+ * The stored reasons no automatic action may act on — core's `ADVISORY_HOLD_REASONS`: a billing or
+ * brand advisory, and the sender check's own hold of a Spam answer, which was stored as a billing
+ * advisory before it had its own reason and keeps every refusal that reason had.
+ */
+export const ADVISORY_HOLD_REASONS = ["billing_advisory", "spam_hold"] as const;
+
+/** {@link hasScreenerReason} for any of {@link ADVISORY_HOLD_REASONS}. */
+export function hasAdvisoryHoldReason(): SQL<boolean> {
+  return sql<boolean>`(${sql.join(ADVISORY_HOLD_REASONS.map((r) => hasScreenerReason(r)), sql` or `)})`;
 }
 
 const SCREENER_RETRY = "screener_suggestion_retry";

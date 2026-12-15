@@ -1157,6 +1157,7 @@
     "noSuggestionRefused": "KI-Vorschläge sind gerade nicht verfügbar: Der Server hat die Anfrage abgelehnt.",
     "aiSuggests": "KI schlägt vor",
     "aiActRefused": "Dieser Absender wartet noch. Wähle {accept}, um die Mails einzusortieren.",
+    "aiSpamChip": "Die KI sagt Spam. Bitte bestätige das.",
     "aiHoldChip": "Braucht dich",
     "aiReviewLine": "Die KI hat diesen Brief zur Prüfung offen gelassen. Wähle, wohin er gehen soll.",
     "conversationPeople": "{count} Personen warten in diesem Gespräch.",

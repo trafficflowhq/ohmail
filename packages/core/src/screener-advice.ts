@@ -2,7 +2,10 @@ import type { SenderReasonCode } from "@ohmail/wire";
 import { canonicalDestination, type Destination } from "./types.js";
 import { CLASSIFY_DESTINATIONS, rationaleHoldsAtGate } from "./classify-prompt.js";
 import type { OhboxPolicy } from "./rules.js";
-import { guardScreenerSuggestion, type CheckedSuggestion, type SenderSignals } from "./sender-check.js";
+import {
+  BILLING_ADVISORY_REASON, capSuggestion, guardScreenerSuggestion, SOFT_CEILING, SPAM_HOLD_REASON, type CheckedSuggestion,
+  type SenderSignals,
+} from "./sender-check.js";
 
 /** Choose the Screener disposition from the classifier's verdict and the account's posture. */
 /** The bulk-actionable reading of one verdict. See {@link SCREEN_DISPOSITION} for `hold`. */
@@ -89,16 +92,46 @@ export function reasonDetail(signals: SenderSignals, reason = signals.reasonCode
 }
 
 /** Choose the purchase's presentation once, alongside the verdict and its filing reason. */
-export function screenerAdviceSnapshot(verdict: CheckedSuggestion, signals: SenderSignals, policy: OhboxPolicy): {
+export function screenerAdviceSnapshot(verdict: CheckedSuggestion, signals: SenderSignals, policy: OhboxPolicy, model?: CheckedSuggestion): {
   decision: ScreenDecision; destination: Destination; spam: boolean; confidence: number;
+  modelTopic?: CheckedSuggestion["topic"]; modelSpam?: boolean; modelConfidence?: number; modelDestination?: Destination;
   reasonCode?: SenderReasonCode; reasonBrand?: string; reasonCount?: number;
 } {
   return {
     ...suggestionAdvice(verdict.destination, verdict.spam, verdict.rationale,
       signals.ownDomainDestination ? "people_and_replied" : policy),
     confidence: verdict.confidence,
+    ...(model?.topic ? { modelTopic: model.topic } : {}),
+    ...(model ? { modelDestination: model.destination, modelConfidence: model.confidence, modelSpam: model.spam } : {}),
     ...(verdict.reasonCode ? { reasonCode: verdict.reasonCode, ...reasonDetail(signals, verdict.reasonCode) } : {}),
   };
+}
+
+/** Keep the original score and destination in storage. Only a held Spam answer needs extra copy. */
+export function displayedScreenerAdvice(snapshot: ReturnType<typeof screenerAdviceSnapshot>) {
+  const { modelTopic: _topic, modelConfidence: _confidence, modelDestination: _destination, modelSpam, ...display } = snapshot;
+  return { ...display, ...(modelSpam && snapshot.decision === "hold" ? { modelSpam: true } : {}) };
+}
+
+/**
+ * A STORED HOLD THE SENDER CHECK MADE OF THE MODEL'S OWN SPAM ANSWER, whose answer is not kept:
+ * `ohmail/Screener` at confidence 0 under {@link SPAM_HOLD_REASON}, or under
+ * {@link BILLING_ADVISORY_REASON} for rows stored before that reason existed (letters held today
+ * carry it). That older reason is shared with the billing and brand holds and with a malformed
+ * answer from a sender with such a claim, so {@link recheckScreenerSnapshot} reads it only where the
+ * letter makes no brand or billing claim at all.
+ */
+export function isHeldSpamAnswer(
+  snapshot: Pick<ReturnType<typeof screenerAdviceSnapshot>, "decision" | "destination" | "spam" | "confidence">,
+  storedReason: string | null | undefined,
+): boolean {
+  return (storedReason === SPAM_HOLD_REASON || storedReason === BILLING_ADVISORY_REASON) && snapshot.decision === "hold" &&
+    snapshot.destination === "ohmail/Screener" && !snapshot.spam && snapshot.confidence === 0;
+}
+
+/** Any brand or billing claim the check found: what a hold stored under the older shared reason may rest on. */
+function claimsIdentity(s: SenderSignals): boolean {
+  return Boolean(s.impersonation || s.urgentBrandImpersonation || s.billingImpersonation || s.brandMention || s.brandMismatch);
 }
 
 /** Retain a purchase's presentation unless the current safety boundary changes the advice. */
@@ -106,8 +139,20 @@ export function recheckScreenerSnapshot(
   snapshot: ReturnType<typeof screenerAdviceSnapshot>, rationale: string, signals: SenderSignals,
   storedReason: string | null,
 ): ReturnType<typeof screenerAdviceSnapshot> & { rationale: string } {
-  const proposal = { ...snapshot, rationale };
-  const checked = guardScreenerSuggestion(proposal, signals, storedReason);
-  if (checked === proposal && !(signals.ownDomainDestination && snapshot.decision !== "yes")) return proposal;
-  return { ...screenerAdviceSnapshot(checked, signals, "people_and_replied"), rationale: checked.rationale };
+  if (isHeldSpamAnswer(snapshot, storedReason) && snapshot.modelSpam !== false &&
+      (signals.unsolicitedMailing || signals.salesPitch || signals.coldOutreach ||
+        (storedReason === SPAM_HOLD_REASON && snapshot.modelSpam && (signals.bulkMailing || signals.newCompanyDomain || signals.strangerReply))) &&
+      (storedReason === SPAM_HOLD_REASON || !claimsIdentity(signals))) {
+    // The Spam answer behind the hold, re-checked on today's evidence: shown as Spam advice only where a
+    // fresh purchase would show it, at the ceiling. The stored row keeps its 0, so nothing files on it.
+    const spam: CheckedSuggestion = { topic: snapshot.modelTopic, destination: "ohmail/Quarantine", confidence: SOFT_CEILING, rationale: "", spam: true };
+    if (capSuggestion(spam, signals, "none") === spam) return { ...screenerAdviceSnapshot(spam, signals, "people_and_replied"), rationale: "" };
+  }
+  const proposal = { ...displayedScreenerAdvice(snapshot), rationale };
+  const keepScore = snapshot.modelSpam === true && snapshot.modelConfidence === snapshot.confidence;
+  const input = { ...proposal, topic: snapshot.modelTopic };
+  const checked = guardScreenerSuggestion(input, signals, storedReason, keepScore);
+  if (checked === input && !(signals.ownDomainDestination && snapshot.decision !== "yes")) return proposal;
+  return { ...screenerAdviceSnapshot(checked, signals, "people_and_replied"),
+    ...(snapshot.modelSpam && checked.spamHold ? { modelSpam: true } : {}), rationale: checked.rationale };
 }
