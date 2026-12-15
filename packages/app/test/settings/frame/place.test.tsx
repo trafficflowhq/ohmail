@@ -95,6 +95,7 @@ function mount(
   panes: SettingsPanes = ALL,
   germanMenu = false,
   engine = NO_ENGINE,
+  awayBody = () => "Back Monday",
 ) {
   const address = fakeAddress(at);
   const shell = shellBeside(address);
@@ -119,7 +120,9 @@ function mount(
       throttle: "per_day",
       updatedAt: null,
     } as const;
-    Object.assign(made.host.wires, { away: { state: async () => row, save: async () => row } });
+    Object.assign(made.host.wires, {
+      away: { state: async () => ({ ...row, body: awayBody() }), save: async () => row },
+    });
   }
   render(
     <TextProvider
@@ -161,6 +164,50 @@ describe("walking Settings with the keyboard", () => {
     const sheet = within(await screen.findByRole("dialog", { name: /Keyboard shortcuts/ }));
     expect(sheet.getByText("Wechsle zum Einstellungsbereich")).toBeTruthy();
     expect(sheet.getByText("Scrolle im Einstellungsbereich")).toBeTruthy();
+  });
+
+  it("refreshes Away on a completed account sync while the pane stays open", async () => {
+    const mail = fakeMail([]);
+    let drains = 0;
+    mail.engine.drainsCompleted = () => drains;
+    let body = "Back Monday";
+    mount(
+      "#/settings/away",
+      "phone",
+      "W-m",
+      { ...ALL, away: paneOf("away", { Body: AwaySettings }) },
+      false,
+      mail.engine,
+      () => body,
+    );
+    const input = await screen.findByDisplayValue(body);
+    body = "Back Wednesday";
+    await act(async () => {
+      drains++;
+      mail.putBody("other", {});
+    });
+    expect(screen.getByDisplayValue(body)).toBe(input);
+  });
+
+  it.each([false, true])("refreshes Away on focus and protects local edits (edited %s)", async (edited) => {
+    let body = "Back Monday";
+    mount(
+      "#/settings/away",
+      "phone",
+      "W-m",
+      { ...ALL, away: paneOf("away", { Body: AwaySettings }) },
+      false,
+      NO_ENGINE,
+      () => body,
+    );
+    const input = await screen.findByDisplayValue(body);
+    if (edited) fireEvent.change(input, { target: { value: "My reply" } });
+    body = "Back Friday";
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(screen.getByDisplayValue(edited ? "My reply" : body)).toBe(input);
+    if (edited) expect(screen.getByText(settingsEn.away.changedElsewhere)).toBeTruthy();
   });
 
   it("offers one Save and Discard area for edits in a narrow web window", async () => {

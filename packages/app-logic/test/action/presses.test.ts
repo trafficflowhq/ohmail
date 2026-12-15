@@ -114,6 +114,7 @@ function settingsParts(answer: (edit: ActionEdit) => ActionSettings, standing: r
   const edits: ActionEdit[] = [];
   const settled: [readonly string[], boolean][] = [];
   const reports: { said: string; undo?: () => void }[] = [];
+  const signals: (AbortSignal | undefined)[] = [];
   const presses = actionSettingsPresses({
     change: (edit, after) => {
       edits.push(edit);
@@ -121,17 +122,33 @@ function settingsParts(answer: (edit: ActionEdit) => ActionSettings, standing: r
     },
     settle: (ids, s) => settled.push([ids, s]),
     standing: () => standing,
-    report: (said, undo) => reports.push({ said, undo }),
+    report: (said, undo, signal) => {
+      reports.push({ said, undo });
+      signals.push(signal);
+    },
     words: {
       off: (count, places) => `${count} · back to ${places.join(" and ")}`,
       excluded: "The exclusion applies.",
       removed: "You removed the entry.",
     },
   });
-  return { presses, edits, settled, reports };
+  return { presses, edits, settled, reports, signals };
 }
 
 describe("Settings › Action", () => {
+  it("retires the Off report and its Undo when Action is switched back on", () => {
+    const off = { settledAt: "later", since: "before", screenedSince: null, returned: 1, places: ["News"] };
+    const { presses, edits, reports, signals } = settingsParts((edit) =>
+      edit.kind === "enable" && !edit.enabled ? view({ on: false, off }) : view(),
+    );
+    presses.turn(false);
+    expect(reports[0]?.undo).toBeDefined();
+    presses.turn(true);
+    reports[0]!.undo!();
+    expect(edits.map((edit) => edit.kind)).toEqual(["enable", "enable"]);
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
   it("Off sends every letter in Action back at once, says how many and where, and Undo turns it on with them", () => {
     const off = {
       settledAt: "s",

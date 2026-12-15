@@ -1,3 +1,4 @@
+import { useAwayRefresh } from "./use-away-refresh.js";
 import { refusalOf, watchAwayApplied, type AwayResponderWire } from "./watch-applied.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DatePicker } from "../../calendar/DatePicker.js";
@@ -135,6 +136,7 @@ function useAwayControls(
     setState(next);
     return next;
   };
+  useAwayRefresh(wire === NONE ? null : wire, held, rowOf, step);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const alive = useRef(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

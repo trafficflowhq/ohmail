@@ -1,3 +1,4 @@
+import { useAwayRefresh } from "../away/use-away-refresh.js";
 import { refusalOf, watchAwayApplied, type AwayResponderWire } from "../away/watch-applied.js";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
 import { useEffect, useRef, useState } from "react";
@@ -117,6 +118,7 @@ function useAwayControls(
     setState(next);
     return next;
   };
+  useAwayRefresh(owner === null ? null : wire, held, (answer) => rowOf(answer, rules), step);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const alive = useRef(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
