@@ -1,4 +1,5 @@
-import { and, asc, eq, gt, inArray, isNotNull, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
+import { AUTH_EVENTS_RETENTION_MS } from "./retention.js";
+import { and, asc, eq, gt, lte, inArray, isNotNull, isNull, like, ne, or, sql, type SQL } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import { dialect } from "./dialect/index.js";
@@ -78,6 +79,7 @@ import {
   storageMailSent,
   attachmentStaging,
   authEvents,
+  accountClosures,
   connectAttempts,
   creditRefundObligations,
   authThrottle,
@@ -426,6 +428,90 @@ export async function deleteAccount(ctx: ErasureContext, opts: ErasureOptions = 
         .where(eq(accounts.id, ctx.accountId));
     }
     return result;
+  });
+}
+
+/** Only for a fresh, empty billing answer. Serialize confirmation and erasure on the same user row. */
+export async function expireUnconfirmedSignup(
+  ctx: ErasureContext,
+  write: boolean,
+  throttleKeys?: ThrottleKeys,
+): Promise<boolean> {
+  const { accountId } = ctx;
+  const now = ctx.now();
+  const day = 86_400_000;
+  const cutoff = new Date(now.getTime() - 30 * day);
+  // Leave a day before pruning can remove the only evidence of a bootstrap invite.
+  const horizon = new Date(now.getTime() - AUTH_EVENTS_RETENTION_MS + day);
+  return ctx.db.transaction(async (raw) => {
+    const tx = raw as unknown as LedgerTx;
+    await tx.execute(ERASURE_LOCK_TIMEOUT);
+    const account = tx
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(
+        and(
+          eq(accounts.id, accountId),
+          isNull(accounts.erasedAt),
+          isNull(accounts.erasureProgress),
+          gt(accounts.createdAt, horizon),
+          lte(accounts.createdAt, cutoff),
+        ),
+      );
+    if (!(await (write ? account.for("update") : account)).length) return false;
+    const [closure] = await tx
+      .select({ id: accountClosures.accountId })
+      .from(accountClosures)
+      .where(eq(accountClosures.accountId, accountId));
+    if (closure) return false;
+    const members = tx
+      .select({ id: users.id, email: users.email, verified: users.emailVerifiedAt })
+      .from(users)
+      .where(eq(users.accountId, accountId))
+      .limit(2);
+    const [member, other] = await (write ? members.for("update") : members);
+    if (!member || other || member.verified !== null) return false;
+    if (
+      (
+        await tx
+          .select({ id: mailboxes.id })
+          .from(mailboxes)
+          .where(eq(mailboxes.accountId, accountId))
+          .limit(1)
+      ).length
+    )
+      return false;
+    if (
+      (
+        await tx
+          .select({ id: invites.id })
+          .from(invites)
+          .where(or(eq(invites.consumedByUserId, member.id), eq(invites.email, member.email)))
+          .limit(1)
+      ).length
+    )
+      return false;
+    // Bootstrap invites have no invite row. They start enrollment during registration.
+    if (
+      (
+        await tx
+          .select({ id: authEvents.id })
+          .from(authEvents)
+          .where(
+            and(
+              eq(authEvents.accountId, accountId),
+              inArray(authEvents.event, ["enrollment_started", "email_verified"]),
+            ),
+          )
+          .limit(1)
+      ).length
+    )
+      return false;
+    if (write) {
+      await tx.update(accounts).set({ erasedAt: now }).where(eq(accounts.id, accountId));
+      await sweepAccount(ctx, tx, { throttleKeys, drainsRefunds: true });
+    }
+    return true;
   });
 }
 

@@ -214,6 +214,8 @@ export type AccessVerdict =
       reason: AccessRefusal;
       /** No subscription to resume. Kept separate from the public refusal code. */
       needsPlan?: true;
+      /** Explicitly free of checkout, subscription, payment and hold history. */
+      signupUncommitted?: true;
       manageUrl?: string;
       lifecycle?: AccessLifecycle;
       trial?: AccessTrial;

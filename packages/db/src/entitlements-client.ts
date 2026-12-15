@@ -329,6 +329,9 @@ function verdictOf(body: unknown): AccessVerdict | { bad: string } {
     return {
       ok: false, reason: refusalOf(e.reason),
       ...(needsPlan ? { needsPlan: true as const } : {}),
+      ...(needsPlan && b.signupUncommitted === true && lifecycle && !trial
+        && lifecycle.trialEndsAt === null && lifecycle.graceUntil === null && lifecycle.erasureAt === null
+        ? { signupUncommitted: true as const } : {}),
       ...(url ? { manageUrl: url } : {}),
       ...(lifecycle ? { lifecycle } : {}),
       ...(trial ? { trial } : {}),
