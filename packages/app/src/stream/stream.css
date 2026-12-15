@@ -39,7 +39,7 @@
 
   .rd-stream-squares > [data-axis="column"] {
     position: sticky;
-    inset-block-start: var(--s3);
+    inset-block-start: calc(var(--s3) - var(--oh-news-pad-top, 0px));
     pointer-events: auto;
   }
 }

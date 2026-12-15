@@ -436,6 +436,18 @@ it("keeps the same paper edges when a threaded letter opens beside the squares",
     expect(rail.y).toBeGreaterThanOrEqual(Math.max(port.y, paper.y) - 1);
     expect(rail.y).toBeLessThanOrEqual(Math.max(port.y, paper.y) + 18);
 
+    // Put the first letter across the top edge so the squares have to stick.
+    const sticky = await squares.evaluate((rail) => {
+      const scroller = rail.closest<HTMLElement>("[data-reading-scroll]")!;
+      const article = rail.closest("[data-stream-item]")!.querySelector("article")!;
+      const top = scroller.getBoundingClientRect().top;
+      scroller.scrollTo({ top: scroller.scrollTop + article.getBoundingClientRect().top - top + 40, behavior: "instant" });
+      return { paper: article.getBoundingClientRect().top - top, rail: rail.getBoundingClientRect().top - top };
+    });
+    expect(sticky.paper).toBeLessThan(0);
+    expect(sticky.rail).toBeGreaterThanOrEqual(0);
+    expect(sticky.rail).toBeLessThanOrEqual(18);
+
     const neighbour = card(3).getByRole("article");
     await card(3).evaluate((node) => {
       const scroller = node.closest<HTMLElement>("[data-reading-scroll]")!;
