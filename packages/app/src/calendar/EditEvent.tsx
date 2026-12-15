@@ -94,7 +94,6 @@ export function EditEvent({
     saveMove,
     move.blocked,
     patch !== null && Object.keys(patch).length > 0,
-    edit.onLeave,
   );
   const change = (edit: Partial<EventDraft>) => {
     setDraft((previous) => ({ ...previous, ...edit }));
@@ -151,7 +150,6 @@ export function EditEvent({
               saving,
               invitation,
               save,
-              allowed,
               ordinaryOnly,
             }}
             zone={draftZone}
@@ -173,9 +171,8 @@ function editFooter(
   saveMove: (() => void) | null | undefined,
   moveBlocked: boolean,
   hasPatch: boolean,
-  onLeave: () => void,
 ) {
-  const { busy, conflict, discard, question, scopeAsked, submit } = saving;
+  const { busy, conflict, leave, question, scopeAsked, submit } = saving;
   const inlineQuestion = !!question?.invited.length;
   const blocked = busy || scopeAsked || (question !== null && !inlineQuestion) || moveBlocked;
   return {
@@ -186,10 +183,7 @@ function editFooter(
     cancelEdit: () => {
       if (blocked) return;
       if (inlineQuestion) saving.cancel();
-      else {
-        onLeave();
-        discard();
-      }
+      else leave();
     },
   };
 }
@@ -224,7 +218,6 @@ function EditorContents({
   invitation,
   save,
   shown,
-  allowed,
   ordinaryOnly,
   zone,
   timeEditable,
@@ -241,7 +234,6 @@ function EditorContents({
   invitation: ReturnType<typeof useEditLeave>["invitation"];
   save: () => void;
   shown: CalendarEventRecord;
-  allowed: Props["allowed"];
   ordinaryOnly: boolean;
   zone: string;
   timeEditable: boolean;
@@ -251,8 +243,7 @@ function EditorContents({
   const provider = connection?.provider;
   const { failure, conflict, busy, mine, discard } = saving;
   const { host } = useFrame();
-  const locale = useLocale();
-  const current = conflict ? allowed() : null;
+  const current = saving.displayed;
   const latest = current?.exception ?? current?.record;
   return (
     <>
@@ -301,19 +292,7 @@ function EditorContents({
       {failure && (
         <div className="cal-edit-failure">
           <RefusalLine start>{failure}</RefusalLine>
-          {latest &&
-            (latest.updatedAt !== shown.updatedAt || current?.record.updatedAt !== original.updatedAt) && (
-              <dl className="cal-edit-conflict">
-                <dt>{t("edit.mine")}</dt>
-                <dd className="cal-edit-conflict-copy">
-                  {draft.title} · {draftWhen(draft, locale)}
-                </dd>
-                <dt>{t("edit.theirs")}</dt>
-                <dd className="cal-edit-conflict-copy">
-                  {latest.title} · {eventWhen(latest, zone, readerZones(), locale) ?? when}
-                </dd>
-              </dl>
-            )}
+          {latest && <ConflictCopies {...{ draft, latest, zone, when }} />}
           {conflict && !saving.question?.invited.length && (
             <Button kind="two" size="s" onPress={mine} disabled={busy}>
               {t("edit.keepMine")}
@@ -325,6 +304,37 @@ function EditorContents({
         </div>
       )}
     </>
+  );
+}
+
+function ConflictCopies({
+  draft,
+  latest,
+  zone,
+  when,
+}: {
+  draft: EventDraft;
+  latest: CalendarEventRecord;
+  zone: string;
+  when: string;
+}) {
+  const t = useText("calendar");
+  const locale = useLocale();
+  return (
+    <dl className="cal-edit-conflict">
+      <dt>{t("edit.mine")}</dt>
+      <dd className="cal-edit-conflict-copy">
+        {draft.title} · {draftWhen(draft, locale)}
+        {draft.place !== latest.place && draft.place && ` · ${draft.place}`}
+        {draft.notes !== latest.notes && draft.notes && ` · ${draft.notes}`}
+      </dd>
+      <dt>{t("edit.theirs")}</dt>
+      <dd className="cal-edit-conflict-copy">
+        {latest.title} · {eventWhen(latest, zone, readerZones(), locale) ?? when}
+        {draft.place !== latest.place && latest.place && ` · ${latest.place}`}
+        {draft.notes !== latest.notes && latest.notes && ` · ${latest.notes}`}
+      </dd>
+    </dl>
   );
 }
 

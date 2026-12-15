@@ -169,7 +169,7 @@ function PileColumn({ plan, model }: { plan: PaneProps["plan"]; model: PilesMode
           aside={
             <>
               {runs ? (
-                <Button kind="two" size="s" icon="spark" keyHint="f" onPress={model.run.start}>
+                <Button kind="two" size="s" icon="spark" shortcut="f" keyHint="f" onPress={model.run.start}>
                   {tl("run.start")}
                 </Button>
               ) : null}

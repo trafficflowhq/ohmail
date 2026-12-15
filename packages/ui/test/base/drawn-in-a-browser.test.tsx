@@ -1170,7 +1170,7 @@ describe("the open row's pressable time", () => {
           { entry: "mail", scheme, hover: q },
         );
       const onTime = await at(".oh-row-when");
-      const onAddress = await at(".oh-row-address");
+      const onAddress = await at(".oh-row-address-words");
       expect(onAddress.address).toBe(onAddress.ink);
       expect(onTime.time).toBe(onTime.ink);
     },
@@ -1850,7 +1850,7 @@ describe("a row's verbs, beside its option", () => {
       const r = document.querySelector(q)?.getBoundingClientRect();
       return r ? { left: r.left, right: r.right, middle: r.top + r.height / 2 } : null;
     };
-    const row = document.querySelector("[role='option']")!;
+    const row = document.querySelector(".oh-row[data-listing]")!;
     const quick = document.querySelector(".oh-row-quick");
     const fade = quick?.querySelector(".oh-row-quick-fade");
     return {
@@ -1907,7 +1907,7 @@ describe("a row's verbs, beside its option", () => {
         const verb = document.querySelector(".oh-row-quick > button")!.getBoundingClientRect();
         const at = (x: number, y: number) => {
           const el = document.elementFromPoint(x, y);
-          return el?.closest("[role='option']") ? "row" : el?.closest("button") ? "verb" : "neither";
+          return el?.closest(".oh-row[data-listing]") ? "row" : el?.closest("button") ? "verb" : "neither";
         };
         const y = fade.top + fade.height / 2;
         return {
@@ -3962,7 +3962,7 @@ describe("words that are pressed, under a finger at Text size 1.5", () => {
           range.selectNodeContents(chip.firstChild!);
           const words = [...range.getClientRects()].filter((r) => r.width > 0);
           const slot = document.querySelector(".oh-row-slot")!.getBoundingClientRect();
-          const list = document.querySelector("[role='listbox']")!;
+          const list = document.querySelector("[role='list']")!;
           return {
             wordsInside: words.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5),
             oneLine: new Set(words.map((r) => Math.round(r.top))).size === 1,

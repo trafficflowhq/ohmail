@@ -18,6 +18,7 @@ const PACKAGES = join(__dirname, "../../../packages");
 const read = (path: string): string => readFileSync(join(PACKAGES, path), "utf8");
 
 const models = {
+  action: "app-logic/src/action/live.ts",
   ohbox: "app-logic/src/ohbox/groups.ts",
   screener: "app-logic/src/screener/empty.ts",
   history: "app-logic/src/history/model.ts",
@@ -33,6 +34,7 @@ const models = {
 };
 
 const columns: Partial<Record<keyof typeof models, string>> = {
+  action: "app/src/action/ActionList.tsx",
   history: "app/src/history/HistoryList.tsx",
   drafts: "app/src/drafts/DraftsList.tsx",
   tags: "app/src/tags/TagsList.tsx",

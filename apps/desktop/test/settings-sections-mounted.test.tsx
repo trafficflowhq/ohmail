@@ -126,7 +126,12 @@ describe("journeys · the desktop's doors · jsdom over a real engine, status pl
       const entries = within(nav).getAllByRole("button");
       const menu = entries.map((entry) => entry.getAttribute("aria-label"));
       // Which sections, never where each stands in the menu.
-      expect([...menu].sort()).toEqual(SEEN[door].map(say).sort());
+      expect([...menu].sort()).toEqual([...SEEN[door].map(say), say("settings.needsAction")].sort());
+      const action = within(nav).getByRole("button", { name: say("settings.needsAction") });
+      await act(async () => { action.click(); });
+      await settle();
+      const toggle = within(el).getByRole("switch", { name: say("settingsScreener.needsAction.switch") });
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
       // The window has no network: everything it asked went down the pipe, to paths of its own engine.
       expect(pipe!.asked.filter((a) => !/^[A-Z]+ \//.test(a))).toEqual([]);
     });

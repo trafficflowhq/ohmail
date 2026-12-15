@@ -26,7 +26,7 @@ import { Reader } from "./Reader.js";
 import { Squares } from "./Squares.js";
 import { useFrame } from "../frame/commands.js";
 import { useSignal } from "../frame/feeds.js";
-import { readThreadOrder } from "./thread-order.js";
+import { useThreadOrder } from "./thread-order.js";
 import { useOwnGone } from "../frame/own-gone.js";
 import { READER_DOM } from "./read-dom.js";
 
@@ -136,7 +136,7 @@ export function readerEntryFrom(useParts: () => ReaderParts): ReaderEntry {
     );
     const thread = conversation ?? (shown.messages.length > 1 ? shown : undefined);
     const { host } = useFrame();
-    const newestFirst = readThreadOrder(host.session.scope) === "top";
+    const newestFirst = useThreadOrder(host.session.scope)[0] === "top";
     const chronological = thread?.messages ?? [message];
     const members = newestFirst ? [...chronological].reverse() : chronological;
     useConversationBodies(thread?.messages.at(-1)?.id ?? null, thread?.messages ?? NO_LETTERS);

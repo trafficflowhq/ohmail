@@ -1,11 +1,12 @@
+import { useDisplayChoice } from "@ohmail/app-logic/consent";
 import { useWritingIfMounted } from "../write/above.js";
 import { useLandingRowKey } from "@ohmail/app-logic/writing/writing-of";
 /**
- * ONE GROUP OF THE OHBOX: its heading and its rows, as options of one listbox. Each row is the kit's row; what it
+ * ONE GROUP OF THE OHBOX: its heading and its rows, as items in one list. Each row is the kit's row; what it
  * says comes from the model (who waits, whether it is open, Done) and from the shell's words (names, times, tags).
  */
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { readThreadOrder } from "../reader/thread-order.js";
+import { useThreadOrder } from "../reader/thread-order.js";
 import { readMailboxChip } from "./mailbox-chip.js";
 import { Contact } from "../reader/contact/Screening.js";
 import type { EngineMessage } from "@ohmail/wire";
@@ -27,7 +28,7 @@ export interface OhboxGroupProps {
   model: OhboxListModel;
   beside: OhboxBeside;
   displayOnly?: boolean;
-  /** The group's name, said by its heading and its listbox. */
+  /** The group's name, said by its heading and its list. */
   name: string;
   counts?: boolean;
   /** Every row of the group, for its count and its dot. */
@@ -64,8 +65,8 @@ export function OhboxGroup({
   const frame = useContext(FrameContext)?.api;
   const host = frame?.host;
   const reader = host?.features.reader;
-  const newestFirst = readThreadOrder(host?.session.scope ?? null) === "top";
-  const mailboxChip = readMailboxChip(host?.session.scope ?? null);
+  const newestFirst = useThreadOrder(host?.session.scope ?? null)[0] === "top";
+  const mailboxChip = useDisplayChoice("mailboxChip", readMailboxChip(host?.session.scope ?? null))[0];
   const canScreen = Boolean(
     (reader && reader !== NONE && reader.Screening) || (host && host.features.places.screener !== NONE),
   );
@@ -147,7 +148,7 @@ export function OhboxGroup({
           model={model}
           row={menu.row}
           at={menu.at}
-          anchor={menu.anchor.querySelector<HTMLElement>('[role="option"]') ?? menu.anchor}
+          anchor={menu.anchor.querySelector<HTMLElement>(".oh-row-open") ?? menu.anchor}
           onClose={() => setMenu(null)}
           onScreen={
             canScreen && model.picked.size === 0 && !beside.words.sentTo(menu.row.openTarget)

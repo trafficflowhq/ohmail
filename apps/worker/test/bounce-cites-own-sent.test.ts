@@ -98,7 +98,8 @@ async function world(o: {
   };
   /** The admissions on record under one action — the payload is JSON text on the device store. */
   const audits = (action: string) => async () => (await db.select({ payload: auditLog.payload }).from(auditLog)
-    .where(and(eq(auditLog.accountId, accountId), eq(auditLog.action, action))))
+    .where(and(eq(auditLog.accountId, accountId), eq(auditLog.action, action)))
+    .orderBy(auditLog.createdAt))
     .map((r) => (typeof r.payload === "string" ? JSON.parse(r.payload) : r.payload) as Record<string, unknown>);
   const contactOf = async (address: string) => (await db.select({ a: contacts.address }).from(contacts)
     .where(and(eq(contacts.accountId, accountId), eq(contacts.address, address))))[0]?.a ?? null;
@@ -170,6 +171,7 @@ describe("a delivery report at the Screener, through a sync cycle", () => {
   it("on a Microsoft mailbox, Microsoft's own reports of the person's mail reach the Ohbox, recorded", async () => {
     const w = await world({ trusted: MICROSOFT });
     const tenant = await w.deliver("ndr-1@own.invalid", dsn({ id: "ndr-1@own.invalid", inReplyTo: OURS, from: EXCHANGE }));
+    expect(await w.admissions()).toEqual([{ messageId: tenant.id, header: OURS }]);
     const consumer = await w.deliver("ndr-2@outlook.invalid", dsn({
       id: "ndr-2@outlook.invalid", inReplyTo: OURS, from: `"Microsoft Outlook" <postmaster@${OUTLOOK}>`,
     }));

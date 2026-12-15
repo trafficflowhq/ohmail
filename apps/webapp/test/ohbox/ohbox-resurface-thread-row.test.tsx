@@ -69,7 +69,7 @@ afterEach(() => {
 
 /** The rows inside the Resurfaced listbox, as the other Ohbox guards read them. */
 const resurfacedRowEls = (): HTMLElement[] =>
-  [...host!.querySelectorAll<HTMLElement>('[role="listbox"][aria-label="Resurfaced"] [role=option][data-id]')];
+  [...host!.querySelectorAll<HTMLElement>('[role=list][aria-label="Resurfaced"] .oh-row[data-id]')];
 
 describe("a resurfaced conversation is one row in the DOM", () => {
   /**

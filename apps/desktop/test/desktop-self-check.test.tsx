@@ -34,7 +34,7 @@ function engine(status: number, body: unknown): void {
 }
 
 async function openMailboxes(locale: "en" | "de", options: { filing?: unknown; onFilings?: Reply } = {}): Promise<HTMLElement> {
-  return mountInstallPane({
+  const pane = await mountInstallPane({
     status: {
       state: "serving", mode: "local", localDoorVersion: 1, credentialState: "ready",
       mailboxId: FACTS[0]!.id, address: FACTS[0]!.address,
@@ -60,20 +60,23 @@ async function openMailboxes(locale: "en" | "de", options: { filing?: unknown; o
       return undefined;
     },
   });
+  const row = await waitFor(() => within(pane).getByRole("button", { name: (name) => name.includes(FACTS[0]!.address) }));
+  if (row.getAttribute("aria-expanded") === "false") fireEvent.click(row);
+  return pane;
 }
 
 async function render(locale: "en" | "de"): Promise<HTMLElement> {
   const pane = await openMailboxes(locale);
   return waitFor(() => {
-    const title = (locale === "de" ? de : en).mailboxes.selfCheckTitle;
-    const node = within(pane).getByRole("heading", { name: title }).closest<HTMLElement>(".oh-settingssheet");
+    const title = (locale === "de" ? de : en).mailboxes.checkServer;
+    const node = within(pane).getByRole("button", { name: title }).closest<HTMLElement>(".mbx-row-lines");
     if (!node) throw new Error("the local Mailboxes screen did not render Self Check");
     return node;
   });
 }
 
 async function press(node: HTMLElement, locale: "en" | "de" = "en"): Promise<void> {
-  const label = (locale === "de" ? de : en).mailboxes.selfCheckAction;
+  const label = (locale === "de" ? de : en).mailboxes.checkServer;
   fireEvent.click(within(node).getByRole("button", { name: label }));
   await waitFor(() => expect(within(node).getByRole("button", { name: label })).toHaveProperty("disabled", false));
 }
@@ -87,10 +90,11 @@ describe("Check this mailbox — the desktop's local door", () => {
       { folder: "Archive", k: "server_more", server: 3, mirror: 2 },
     ]));
     const node = await render("en");
-    expect(node.querySelectorAll("button")).toHaveLength(1);
-    expect(node.textContent).toContain("ann@example.test");
-    expect(node.textContent).not.toContain("old@example.test");
-    expect(node.textContent).toContain("Check this mailbox");
+    expect(within(node).getAllByRole("button", { name: en.mailboxes.checkServer })).toHaveLength(1);
+    const account = node.closest(".oh-accountrow")!;
+    expect(account.textContent).toContain(FACTS[0]!.address);
+    expect(account.textContent).not.toContain(FACTS[1]!.address);
+    expect(node.textContent).toContain(en.mailboxes.checkServer);
     await press(node);
     expect(asked).toEqual([{ method: "GET", url: "/mailboxes/m1/self-check" }]);
     expect(node.textContent).toContain("1 folder differs from your mail server: Archive (1 more message on the server).");
@@ -100,7 +104,8 @@ describe("Check this mailbox — the desktop's local door", () => {
     engine(200, reading([{ folder: "INBOX", k: "in_step", server: 4, mirror: 4 }]));
     const node = await render("de");
     await press(node, "de");
-    expect(node.textContent).toContain("Stimmt mit deinem Mailserver überein.");
+    expect(node.textContent).toContain(de.mailboxes.lastServerCheck);
+    expect(node.textContent).toContain(de.mailboxes.checkInStep + " · ");
   });
 
   it("an engine that refuses the request says the check could not run, and claims nothing about the mail", async () => {
@@ -207,7 +212,7 @@ describe("the filings that wait — the desktop's block over the bridge", () => 
     const pane = await openMailboxes("en", { filing: waiting, onFilings });
     return waitFor(() => {
       const heading = within(pane).getByRole("heading", { name: /^Waiting to be filed/ });
-      const node = heading.closest<HTMLElement>(".oh-settingssheet");
+      const node = heading.closest<HTMLElement>(".mbx-row-lines");
       if (!node) throw new Error("the local Mailboxes screen did not render pending filings");
       within(node).getByRole("button", { name: en.mailboxFilings.retry });
       return node;
@@ -223,8 +228,7 @@ describe("the filings that wait — the desktop's block over the bridge", () => 
     }));
     expect(asked[0]).toEqual({ method: "GET", url: "/mailboxes/m1/filings" });
     const group = within(node).getByRole("group", { name: en.mailboxFilings.waiting });
-    expect(within(group).getByRole("status").textContent).toBe("2 for Screened out");
-    expect(node.textContent).toMatch(/Waiting since [^—.]+/);
+    expect(group.textContent).toMatch(/2 messages wait to be filed into Screened out since [^—.]+/);
     expect(node.textContent).toContain("Why: the folder is not there");
     expect(node.textContent).toContain("They are in Ohbox on your mail server.");
     fireEvent.click(within(node).getByRole("button", { name: "Try again now" }));
@@ -241,10 +245,11 @@ describe("the filings that wait — the desktop's block over the bridge", () => 
     const node = await renderFilings(engineBy((method) => [200, filings]));
     const row = node.closest("[data-mailbox]");
     const heading = within(node).getByRole("heading", { name: /^Waiting to be filed/ });
-    expect(heading.closest(".oh-settingssheet")).toBe(node);
-    expect(within(node).queryByText("ann@example.test")).toBeTruthy();
-    const said = node.textContent ?? "";
-    expect(said.indexOf("ann@example.test")).toBeLessThan(said.indexOf("Waiting to be filed"));
+    expect(heading.closest(".mbx-row-lines")).toBe(node);
+    const account = node.closest<HTMLElement>(".oh-accountrow")!;
+    expect(within(account).getByText(FACTS[0]!.address)).toBeTruthy();
+    const said = account.textContent ?? "";
+    expect(said.indexOf(FACTS[0]!.address)).toBeLessThan(said.indexOf("Waiting to be filed"));
     expect(row?.contains(heading)).toBe(true);
     expect(row?.contains(within(node).getByRole("button", { name: en.mailboxFilings.retry }))).toBe(true);
   });
@@ -262,7 +267,7 @@ describe("the filings that wait — the desktop's block over the bridge", () => 
 
   it("nothing waits: no block and no request", async () => {
     const pane = await openMailboxes("en", { onFilings: engineBy(() => [200, filings]) });
-    await waitFor(() => within(pane).getByRole("button", { name: en.mailboxes.selfCheckAction }));
+    await waitFor(() => within(pane).getByRole("button", { name: en.mailboxes.checkServer }));
     expect(within(pane).queryByRole("heading", { name: /^Waiting to be filed/ })).toBeNull();
     expect(asked).toEqual([]);
   });

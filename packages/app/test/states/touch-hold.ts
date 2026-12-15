@@ -9,9 +9,9 @@ type Point = { x: number; y: number };
 
 /** The touch states, by the reference's `show=`: what is pressed, and how far the finger goes. */
 const HELD: Readonly<Record<string, { on: string; by: Point }>> = {
-  "swipe-read": { on: '[role="option"][data-id="petra-talk"]', by: { x: 96, y: 0 } },
-  "swipe-later": { on: '[role="option"][data-id="petra-talk"]', by: { x: -96, y: 0 } },
-  pulldown: { on: '[role="option"]', by: { x: 0, y: 150 } },
+  "swipe-read": { on: '.oh-row[data-listing][data-id="petra-talk"]', by: { x: 96, y: 0 } },
+  "swipe-later": { on: '.oh-row[data-listing][data-id="petra-talk"]', by: { x: -96, y: 0 } },
+  pulldown: { on: ".oh-row[data-listing]", by: { x: 0, y: 150 } },
 };
 
 /** A finger's path on the page, down at `from`, through `steps` moves to `from + by`, still down at the end. */

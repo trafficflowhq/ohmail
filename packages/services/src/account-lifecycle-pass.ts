@@ -4,9 +4,15 @@ import { and, asc, eq, exists, gt, isNotNull, isNull, lt, sql } from "drizzle-or
 import { accounts, users, accountSettings, mailboxes } from "@trafficflow/db";
 import { accountLifecycleNotices } from "@trafficflow/db/cloud";
 import type { AccessLifecycle, AccessTrial, AccessVerdict, ReleaseOutcome } from "@trafficflow/db";
-import { bridgeTx, assertPassWalk, passContext, type Db, type PassContext, type PassRoster, type UnboundDb } from "./context.js";
+import { bridgeDb, bridgeTx, assertPassWalk, passContext, type Db, type PassContext, type PassRoster, type UnboundDb } from "./context.js";
 import { silentLogger, type Logger } from "@trafficflow/core";
-import { acceptAccountErasure, accountErasureNeedsBackground, releaseAcceptedErasure, deleteAccount } from "./account-deletion-service.js";
+import {
+  expireUnconfirmedSignup,
+  acceptAccountErasure,
+  accountErasureNeedsBackground,
+  releaseAcceptedErasure,
+  deleteAccount,
+} from "./account-deletion-service.js";
 import type { MailContext } from "./mail/index.js";
 
 /**
@@ -19,8 +25,9 @@ import type { MailContext } from "./mail/index.js";
  * (`erasureDue`) and each is erased in its own call by {@link eraseOneDueAccount}, which with
  * `DELETE /account` is the only caller of `deleteAccount`, and only after the erasure-week warning
  * for that date was delivered. The sweep stops at its budget with `next`. Behind its own switch it
- * also owes one connect reminder per trial that has connected no mailbox and began at or after the
- * switch-on (cloud 0053).
+ * also owes one connect reminder per account with no mailbox and a trial begun at or after the
+ * switch-on (cloud 0053). The same switch controls expiry of empty unconfirmed signups.
+ * Only a valid send configuration writes. Its trial cutoff applies to reminders alone.
  */
 
 /** How far ahead the trial reminder looks — "two days left", the flow's own words. */
@@ -146,6 +153,8 @@ export interface AccountLifecyclePassResult {
   accounts: number;
   /** Verdicts that carried a lifecycle block. Old plane ⇒ 0, and nothing else happens. */
   withLifecycle: number;
+  signupsExpired: number;
+  signupsWouldExpire: number;
   /** Notices newly claimed AND delivered, by kind. */
   sent: { trial_two_days: number; closed: number; erasure_week: number; connect_reminder: number };
   /**
@@ -292,15 +301,22 @@ export async function runAccountLifecyclePass(
   const budgetMs = deps.budgetMs ?? ACCOUNT_LIFECYCLE_BUDGET_MS;
   const reminderSwitch = readConnectReminderSwitch(deps.connectReminder, deps.connectReminderSince);
   const result: AccountLifecyclePassResult = {
-    accounts: 0, withLifecycle: 0,
+    accounts: 0,
+    withLifecycle: 0,
+    signupsExpired: 0,
+    signupsWouldExpire: 0,
     sent: { trial_two_days: 0, closed: 0, erasure_week: 0, connect_reminder: 0 },
     connectReminder: {
       mode: reminderSwitch.mode,
-      since: reminderSwitch.mode === "refused" ? null : reminderSwitch.since?.toISOString() ?? null,
+      since: reminderSwitch.mode === "refused" ? null : (reminderSwitch.since?.toISOString() ?? null),
       owed: 0,
       owedSince: reminderSwitch.mode === "log" && reminderSwitch.since !== null ? 0 : null,
     },
-    skipped: 0, unmailable: 0, erasureDue: [], faults: 0, next: null,
+    skipped: 0,
+    unmailable: 0,
+    erasureDue: [],
+    faults: 0,
+    next: null,
   };
   if (reminderSwitch.mode === "refused") {
     log.error("account_connect_reminder_refused", {
@@ -370,6 +386,21 @@ export async function runAccountLifecyclePass(
           const lc = verdict.lifecycle;
           if (!lc) return; // an old plane, or no block — today's behaviour, nothing owed
           result.withLifecycle += 1;
+
+          if (!verdict.ok && verdict.signupUncommitted && reminderSwitch.mode !== "refused") {
+            const write = reminderSwitch.mode === "send";
+            try {
+              if (await expireUnconfirmedSignup(ofAccount, write, deps.throttleKeys)) {
+                if (write) result.signupsExpired += 1;
+                else result.signupsWouldExpire += 1;
+                log.info(write ? "signup_expired" : "signup_would_expire", {});
+              }
+            } catch {
+              result.faults += 1;
+              log.error("signup_expiry_failed", {});
+            }
+            return;
+          }
 
           for (const due of noticesDue(lc, now())) {
             await claimAndSend(ofAccount.db, deps, id, due, result, log);
@@ -633,8 +664,7 @@ async function claimAndSend(
 }
 
 /**
- * THE CONNECT REMINDER for unfinished setup with no mailbox row, once per trial: keyed (account,
- * `connect_reminder`, the trial's start). Log-only unless the switch says `send`, and `send` reminds
+ * Remind once per account with unfinished setup and no mailbox. Send mode reminds
  * only a trial begun at or after its cutoff: one begun before the switch-on is never claimed.
  */
 async function remindToConnect(
@@ -665,8 +695,31 @@ async function remindToConnect(
     result.unmailable += 1;
     return;
   }
-  if (!(await claimNotice(db, accountId, "connect_reminder", anchor, deps.now()))) return;
+  // Serialize different reported starts for the same account. Retry stale claims on their original anchor.
+  const first = await bridgeTx(db).transaction(async (tx) => {
+    const [account] = await tx
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.id, accountId), isNull(accounts.erasedAt)))
+      .for("update");
+    if (!account) return null;
+    const [prior] = await tx
+      .select({ anchor: accountLifecycleNotices.anchor })
+      .from(accountLifecycleNotices)
+      .where(
+        and(
+          eq(accountLifecycleNotices.accountId, accountId),
+          eq(accountLifecycleNotices.kind, "connect_reminder"),
+        ),
+      )
+      .orderBy(asc(accountLifecycleNotices.sentAt))
+      .limit(1);
+    const start = prior?.anchor ?? anchor;
+    return (await claimNotice(bridgeDb(tx), accountId, "connect_reminder", start, deps.now())) ? start : null;
+  });
+  if (!first) return;
   result.connectReminder.owed += 1;
-  await sendClaimed(db, deps, accountId, "connect_reminder", anchor, result, log, (to, locale) =>
-    sendReminder({ db, now: deps.now }, { to, locale, anchor }));
+  await sendClaimed(db, deps, accountId, "connect_reminder", first, result, log, (to, locale) =>
+    sendReminder({ db, now: deps.now }, { to, locale, anchor: first }),
+  );
 }

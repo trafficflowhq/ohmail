@@ -18,7 +18,6 @@
     --oh-row-in: 0 var(--oh-row-end) 0 var(--s1);
     --oh-row-verb-h: 26px;
     --oh-row-verb-ring: inset 0 0 0 1px var(--btn-ring), var(--lift);
-    --oh-row-reach: -5px -4px;
     --oh-row-layer: 1;
     --oh-row-layer-up: 2;
     --oh-row-between: 2px;
@@ -57,7 +56,17 @@
     transition: background-color var(--d-key-focus) var(--e-std);
   }
 
-  .oh-row:focus {
+  .oh-row-open {
+    position: absolute;
+    inset: 0;
+  }
+
+  .oh-row-open ~ :is(.oh-row-first, .oh-row-second, .oh-row-when) {
+    position: relative;
+  }
+
+  .oh-row:focus,
+  .oh-row-open:focus {
     outline: none;
   }
 
@@ -97,11 +106,13 @@
 
   /* A slotted row the keys are on paints itself and the verbs beside it, where nothing paints its slot: a :has()
      on the row's focus made every step of the keys restyle the whole frame. */
-  .oh-row-slot:not([data-open], [data-located]) > .oh-row:focus-visible {
+  .oh-row-slot:not([data-open], [data-located])
+    > .oh-row:is(:focus-visible, :has(> .oh-row-open:focus-visible)) {
     --oh-row-paint: var(--hover);
   }
 
-  .oh-row-slot:not([data-open], [data-located]) > .oh-row:focus-visible ~ .oh-row-quick {
+  .oh-row-slot:not([data-open], [data-located]) > .oh-row:focus-visible ~ .oh-row-quick,
+  .oh-row-slot:not([data-open], [data-located]) > .oh-row:has(> .oh-row-open:focus-visible) ~ .oh-row-quick {
     --oh-under: var(--hover);
   }
 
@@ -117,7 +128,7 @@
     color: var(--on-row-open);
   }
 
-  .oh-row:is([data-cursor], :focus-visible):not([data-open]) {
+  .oh-row:is([data-cursor], :focus-visible, :has(> .oh-row-open:focus-visible)):not([data-open]) {
     --oh-row-cursor: var(--row-focus-ring);
   }
 
@@ -327,6 +338,40 @@
     white-space: inherit;
   }
 
+  /* Keep the line and its clipping at the same width. Extend only the words into the air above and below. */
+  :root[data-touch="1"] .oh-row-first {
+    /* Above the line only as far as the row's own air reaches, so a press never lands in the row above. */
+    --oh-contact-pad-top: var(--s2);
+    --oh-contact-pad: 12px;
+    --oh-contact-reach: 40px;
+    --oh-contact-pull-top: calc(-1 * var(--oh-contact-pad-top));
+    --oh-contact-pull: calc(-1 * var(--oh-contact-pad));
+
+    /* Above the second line, which is positioned beside the row's open control. */
+    > .oh-row-who:has(> .oh-row-contact-name),
+    > .oh-row-who > .oh-row-contact-name {
+      position: relative;
+      z-index: var(--oh-row-layer);
+      padding-block: var(--oh-contact-pad-top) var(--oh-contact-pad);
+      margin-block: var(--oh-contact-pull-top) var(--oh-contact-pull);
+    }
+
+    > .oh-row-address[data-press]:not([data-domain]) {
+      position: relative;
+      z-index: var(--oh-row-layer);
+      height: max(calc(1lh + var(--oh-contact-pad-top) + var(--oh-contact-pad)), var(--oh-contact-reach));
+      margin-block: var(--oh-contact-pull-top) var(--oh-contact-pull);
+
+      &::before {
+        height: 100%;
+      }
+
+      > .oh-row-address-words {
+        padding-block: var(--oh-contact-pad-top) var(--oh-contact-pad);
+      }
+    }
+  }
+
   .oh-row-contact {
     color: inherit;
     text-decoration: none;
@@ -437,6 +482,11 @@
     :is(.oh-row[data-located]:not(.oh-row-slot > .oh-row), .oh-row-slot:has(> .oh-row[data-located])) {
       --oh-row-paint: var(--wash);
     }
+  }
+
+  /* Leave room for both the place and the sender when text is enlarged. */
+  .oh-row-first:has(> .oh-where) {
+    column-gap: var(--s1);
   }
 
   .oh-row .oh-where {
@@ -886,14 +936,17 @@
   .oh-row-slot:hover > .oh-row-quick,
   .oh-row[data-cursor] ~ .oh-row-quick,
   .oh-row:focus-visible ~ .oh-row-quick,
+  .oh-row:has(> .oh-row-open:focus-visible) ~ .oh-row-quick,
   .oh-row-quick:focus-within {
     opacity: 1;
+    transition: none;
   }
 
   /* The fade lies over the row beside it and stays the row's to press: only the verb itself takes the pointer. */
   .oh-row-slot:hover > .oh-row-quick > .oh-row-verb,
   .oh-row[data-cursor] ~ .oh-row-quick > .oh-row-verb,
   .oh-row:focus-visible ~ .oh-row-quick > .oh-row-verb,
+  .oh-row:has(> .oh-row-open:focus-visible) ~ .oh-row-quick > .oh-row-verb,
   .oh-row-quick:focus-within > .oh-row-verb {
     pointer-events: auto;
   }
@@ -945,12 +998,6 @@
     transform: var(--x-press);
   }
 
-  .oh-row-verb::after {
-    content: "";
-    position: absolute;
-    inset: var(--oh-row-reach);
-  }
-
   .oh-row-quick > .oh-row-verb:hover {
     background: var(--solid);
     color: var(--on-solid);
@@ -996,12 +1043,22 @@
     :is(.oh-row-who, .oh-row-labels) {
     flex-shrink: 0;
   }
+  :root[data-touch="0"] .oh-row[data-own]:has(> .oh-row-first[data-fold-verb]) {
+    height: auto;
+    min-height: var(--row);
+
+    > .oh-row-first {
+      flex-wrap: wrap;
+      gap: 0 var(--s1);
+    }
+  }
+
   :root[data-touch="0"] .oh-row-slot:has(.oh-row-first[data-fold-verb]) .oh-row-verb[data-own] {
     width: min-content;
     height: fit-content;
     min-height: var(--h-s);
     margin-left: var(--s2);
-    padding-block: var(--s1);
+    padding: var(--s1) var(--s2);
     white-space: normal;
   }
 
@@ -1016,6 +1073,7 @@
 
   /* Keep the hover actions beside the standing button, even when its translated label is wide. */
   :root[data-touch="0"] .oh-row-slot:has(> .oh-row-quick):has(> .oh-row-verb[data-own]) {
+    container: standing-row / inline-size;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
 
@@ -1035,6 +1093,17 @@
       grid-column: 2;
       grid-row: 1 / -1;
       margin-inline: var(--s3) var(--oh-row-end);
+    }
+  }
+
+  /* The grid already reserves the standing button. On narrow lists the row menu holds the moves. */
+  :root[data-touch="0"] .oh-row-quick > [data-room] {
+    display: none;
+  }
+
+  @container standing-row (width < 540px) {
+    .oh-row-quick:has(> [data-place-verb]) {
+      display: none;
     }
   }
 
@@ -1103,8 +1172,6 @@
   }
 
   :root[data-touch="1"] .oh-row-verb[data-own] {
-    --oh-row-reach: -8px -4px;
-
     position: absolute;
     top: auto;
     right: var(--s3);

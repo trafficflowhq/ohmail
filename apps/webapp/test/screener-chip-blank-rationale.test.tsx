@@ -67,14 +67,14 @@ async function openSender(rationale: string) {
   unmount();
 
   const { view } = mountPlace(model, { engine });
-  fireEvent.click(view.getByRole("option", { name: new RegExp(address) }));
+  fireEvent.click(view.getByRole("button", { name: (name, node) => node.matches(".oh-row-open") && new RegExp(address).test(name) }).parentElement!);
   return within(view.getByRole("region", { name: "Reading" }));
 }
 
 describe("a synced chip with no rationale", () => {
   it("renders the verdict and no empty quotation", async () => {
     const sender = await openSender("");
-    const destination = sender.getByRole("button", { name: words.screener.rowMoreAria });
+    const destination = sender.getByRole("button", { name: `${words.screener.pileOhbox} · ${words.screener.rowMoreAria}` });
     expect(destination.textContent).toBe(words.screener.pileOhbox);
     expect(sender.getByTitle(words.screener.place.confidence).textContent).toBe("90%");
     expect(sender.queryAllByText(/^“.*”$/)).toHaveLength(0);

@@ -31,7 +31,7 @@ afterEach(unmountAll);
 it.each([false, true])("reassures about an ordinary draft while offline is %s", async (offline) => {
   const shell = await mountShell("#/drafts", [], [draft]);
   const page = within(shell.el);
-  const row = () => page.queryByRole("option", { name: /Plans for Friday/ });
+  const row = () => (page.queryByRole("button", { name: /Plans for Friday/ })?.parentElement ?? null);
   await waitFor(() => row() !== null, "the letter in Drafts");
   await press(row(), "open the letter");
   const subject = () => page.queryByRole<HTMLInputElement>("textbox", { name: en.write.subject });

@@ -312,7 +312,8 @@ export function loadOrigin(env: NodeJS.ProcessEnv): { origin: string; rpID: stri
     throw new Error("OHMAIL_ORIGIN must be an absolute http(s) origin, e.g. https://mail.example.com");
   }
   if (url.username || url.password) throw new Error("OHMAIL_ORIGIN must not embed credentials");
-  if (url.search || url.hash || (url.pathname !== "/" && url.pathname !== "")) {
+  // URL drops dot segments and empty query or fragment markers. The proxy reads the original text.
+  if (!/^https?:\/\/[^/?#\\\s]+\/?$/i.test(raw)) {
     throw new Error("OHMAIL_ORIGIN must be a bare origin — no path, query or fragment");
   }
   const rpID = url.hostname.toLowerCase();

@@ -29,6 +29,7 @@ export function cloudConsent(expectedOwner?: string): ConsentTransport {
     setThemeFace: (themeFace) =>
       consentApi.setThemeFace(themeFace, expectedOwner).then((stored) => ({ themeFace: stored })),
     acknowledgeScreener: (kind) => consentApi.acknowledgeScreener(kind, expectedOwner),
+    changePreference: (operation, id) => consentApi.changePreference(operation, id, expectedOwner),
     setDraftReplies: (next) => consentApi.setDraftReplies(next, expectedOwner),
     setResurfaceTime: (resurfaceTime) =>
       consentApi.setResurfaceTime(resurfaceTime, expectedOwner).then((stored) => ({ resurfaceTime: stored })),

@@ -79,6 +79,7 @@
       "remove": "Remove {value} from the exclusion list.",
       "add": "Exclude a sender",
       "addPlaceholder": "Email or domain",
+      "invalidSender": "Enter a valid email address or domain.",
       "addAction": "Exclude",
       "recent": "Recent senders",
       "pick": "Exclude {value}",

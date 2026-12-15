@@ -65,11 +65,20 @@ export function MailboxStep(props: StepProps): ReactNode {
       );
   if (run.lagging)
     return (
-      <StepForm run={run} submit={run.wait.retry}>
+      <StepForm
+        run={run}
+        submit={() => {
+          if (!props.refreshing) run.wait.retry();
+        }}
+      >
         <Page
           line={leadOf(say("onboarding.resumeChecking"))}
           {...stepTop(run, say)}
-          acts={<Next label={say("onboarding.resumeRetry")} disabled={run.wait.retrying} />}
+          acts={
+            props.refreshing ? null : (
+              <Next label={say("onboarding.resumeRetry")} disabled={run.wait.retrying} />
+            )
+          }
         >
           <Sentence size="xl" level={1} end="hot">
             {say("onboarding.resumeCheckingTitle")}

@@ -234,7 +234,7 @@ export function hostFromTodaysInputs(
       service: props.managedService === false ? "self" : "managed",
       sendCeiling: ceiling === undefined ? "strict" : ceiling === null ? "mailbox" : ceiling,
       rulesMarked: props.actRulesUnmarked !== true,
-      awayRunsOn: props.awayIsLocal === true ? "thisComputer" : props.awayOnHost ? { host: props.awayOnHost } : CANNOT.awayRunsOn,
+      awayRunsOn: props.awayIsLocal === true ? "thisComputer" : props.awayOnHost ? { host: props.awayOnHost } : props.awayTransport ? "service" : CANNOT.awayRunsOn,
       unsubscribeFrom: props.imagesFromComputer === true ? "computer" : "service",
       foldersStorable: consent === NONE ? CANNOT.foldersStorable : consent.foldersStorable,
       firstRunDoor: props.firstRun?.door ?? CANNOT.firstRunDoor,
@@ -336,6 +336,7 @@ function MailFrame(props: MailShellProps) {
       },
       paneParts: {
         ...NO_PANE_PARTS,
+        away: props.awayTransport ? WEB_PANE_PARTS.away : NONE,
         general: props.general ?? NONE,
         billing: props.billingSection === undefined ? NONE : WEB_PANE_PARTS.billing,
         folders: props.folders ?? NONE,

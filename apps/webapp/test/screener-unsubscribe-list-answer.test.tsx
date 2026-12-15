@@ -70,7 +70,7 @@ async function mount(answers: Answer[]): Promise<{ calls: () => number }> {
     id: "mb_1", lastSyncAt: ISO, organizerRole: "organizer", organizeConsentedAt: ISO,
   })], { engine, suggestWire: "none", junkWire: "none" });
   await tick(50);
-  const row = within(host).getByRole("option", { name: /Weekly list/ });
+  const row = within(host).getByRole("button", { name: /Weekly list/ }).parentElement!;
   await act(async () => { row.click(); });
   await tick(50);
   held = within(host).getByRole("region", { name: "Reading" });

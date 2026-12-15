@@ -208,7 +208,7 @@ describe("the mail ground's composition over the web's real entry", () => {
     armDeleteIntent({ id: "earlier-press", messageIds: [prior], at: Date.now() }, ACCOUNT);
     const replay = vi.spyOn(OhmailEngine.prototype, "replayDelete");
     const send = vi.spyOn(OhmailEngine.prototype, "mutate");
-    const row = () => screen.queryByRole("option", { name: new RegExp(subject) });
+    const row = () => (screen.queryByRole("button", { name: new RegExp(subject) })?.parentElement ?? null);
     const heldDeletes = () => send.mock.calls.filter(([change]) =>
       change.kind === "message_delete" && change.messageId === held,
     );
@@ -216,7 +216,7 @@ describe("the mail ground's composition over the web's real entry", () => {
     await mountCloudShell();
     await tick(2500);
     expect(replay.mock.calls.map(([id]) => id)).toEqual([prior]);
-    const selected = screen.getByRole("option", { name: new RegExp(subject) });
+    const selected = screen.getByRole("button", { name: new RegExp(subject) }).parentElement!;
     await act(async () => { selected.click(); });
     await tick(250);
     const reader = within(screen.getByRole("region", { name: "Open message" }));

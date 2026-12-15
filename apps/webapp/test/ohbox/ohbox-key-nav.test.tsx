@@ -96,11 +96,11 @@ const key = async (k: string): Promise<void> => {
 
 /** Every row on screen, top to bottom — the order j/k are supposed to walk. */
 const rows = (): string[] =>
-  [...host!.querySelectorAll<HTMLElement>("[role=option][data-id]")].map((r) => r.dataset.id!);
+  [...host!.querySelectorAll<HTMLElement>(".oh-row[data-id]")].map((r) => r.dataset.id!);
 
 /** The row the cursor is standing on, or `null` for a list nobody has entered. */
 const cursor = (): string | null =>
-  host!.querySelector<HTMLElement>("[role=option][data-id][data-open]")?.dataset.id ?? null;
+  host!.querySelector<HTMLElement>(".oh-row[data-id][data-open]")?.dataset.id ?? null;
 
 afterEach(() => {
   unmountSeat();

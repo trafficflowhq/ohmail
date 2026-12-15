@@ -120,6 +120,7 @@ export function Report(props: ReportProps) {
           kind="quiet"
           size="s"
           keyHint={props.kind === "why" ? undefined : props.undo?.keyHint}
+          shortcut={props.kind === "why" ? undefined : props.undo?.keyHint}
           onPress={press.onPress}
         >
           {press.label}

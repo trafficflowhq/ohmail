@@ -110,8 +110,8 @@ async function mount({
 }
 
 const liveSection = (title = en.trash.liveHead) => screen.getByRole("region", { name: title });
-const listRows = () => within(liveSection()).queryAllByRole("option");
-const liveNames = () => listRows().map((row) => row.getAttribute("aria-label")?.match(/Live \d+/)?.[0]);
+const listRows = () => within(liveSection()).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
+const liveNames = () => listRows().map((row) => row.querySelector(".oh-row-open")?.getAttribute("aria-label")?.match(/Live \d+/)?.[0]);
 const liveSheet = () => screen.queryByRole("dialog", { name: "Reading" });
 
 describe("the live section's states", () => {
@@ -171,7 +171,7 @@ describe("a failing live read", () => {
       rows: [mirrored("m1"), mirrored("m2")],
       live: async () => { throw new Error("mail server unavailable"); },
     });
-    const rows = within(screen.getByRole("listbox", { name: en.trash.title })).getAllByRole("option");
+    const rows = within(screen.getByRole("list", { name: en.trash.title })).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Mirrored m1"),
       expect.stringContaining("Mirrored m2"),
@@ -221,7 +221,7 @@ describe("a live row at phone width opens in Trash's own sheet", () => {
   it("the press opens the sheet with the live read, and Escape closes it", async () => {
     await mount({ live: async () => page({ items: [liveRow(1)] }), viewport: "phone" });
     expect(liveSheet()).toBeNull();
-    fireEvent.click(within(liveSection()).getByRole("option", { name: /Live 1/ }));
+    fireEvent.click(within(liveSection()).getByRole("button", { name: /Live 1/ }).parentElement!);
     await settle();
     expect(liveSheet()?.textContent).toContain(body.text);
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
@@ -231,7 +231,7 @@ describe("a live row at phone width opens in Trash's own sheet", () => {
 
   it("control: at a desktop width the column reads it and no sheet opens", async () => {
     await mount({ live: async () => page({ items: [liveRow(1)] }) });
-    fireEvent.click(within(liveSection()).getByRole("option", { name: /Live 1/ }));
+    fireEvent.click(within(liveSection()).getByRole("button", { name: /Live 1/ }).parentElement!);
     await settle();
     expect(liveSheet()).toBeNull();
     expect(screen.getByRole("region", { name: "Reading" }).textContent).toContain(body.text);

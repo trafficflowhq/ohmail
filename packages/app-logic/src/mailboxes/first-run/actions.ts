@@ -319,6 +319,7 @@ export function useStageActions(a: StageActionsInput): StageActions {
       void writes.run(() => setAi(on), keep);
     },
     decide: (to, markRead) => {
+      if (wait.awaiting) return;
       decide.decide(to, markRead);
       /* FORWARD, NOT RE-DERIVED: the guided step is one decision; the rest of the queue is the Screener's. */
       goTo("summary");

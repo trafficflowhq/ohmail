@@ -48,7 +48,7 @@ async function stand(wrap?: (page: React.ReactElement) => React.ReactElement, en
   await goTo("folder/f1");
   await tick(300);
   const view = within(shell);
-  expect(view.queryAllByRole("option")).toHaveLength(entries.length);
+  expect(view.queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(entries.length);
   return view;
 }
 

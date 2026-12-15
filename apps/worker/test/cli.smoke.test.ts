@@ -76,7 +76,9 @@ describe("the DEPLOYABLE CLI entry point", () => {
       // Unauthenticated, as a platform's check and an outside watchdog read it.
       const res = await fetch(`http://127.0.0.1:${port}/health`);
       expect(res.status).toBe(503);
-      expect(await res.json()).toMatchObject({
+      expect(await res.json()).toEqual({ ok: false });
+      const detail = { headers: { authorization: `Bearer ${"d".repeat(32)}` } };
+      expect(await (await fetch(res.url, detail)).json()).toMatchObject({
         ok: false, healthy: false, leader: false, standby: false,
         unhealthyReason: "waiting_for_database", waitingForDatabaseCode: "ECONNREFUSED",
       });
@@ -90,7 +92,10 @@ describe("the DEPLOYABLE CLI entry point", () => {
       await cli.line("leader_acquired", 45_000);
       const led = await fetch(`http://127.0.0.1:${port}/health`);
       expect(led.status).toBe(200);
-      expect(await led.json()).toMatchObject({ healthy: true, leader: true, waitingForDatabaseSeconds: null });
+      expect(await led.json()).toEqual({ ok: true });
+      expect(await (await fetch(led.url, detail)).json()).toMatchObject({
+        healthy: true, leader: true, waitingForDatabaseSeconds: null,
+      });
       expect(cli.proc.exitCode).toBeNull();
 
       cli.proc.kill("SIGTERM");
@@ -303,9 +308,9 @@ describe("the DEPLOYABLE CLI entry point", () => {
     );
     expect(body.kekActiveVersion).toBe(1);
     expect(body.kekVersionCount).toBe(1);
-    // The public read, the platform's: the verdict and identities, no count.
+    // The platform reads availability alone.
     const open = (await (await fetch(`http://127.0.0.1:${port}/health`)).json()) as Record<string, unknown>;
-    expect(open).toMatchObject({ ok: true, healthy: true, leader: true, kekActiveVersion: 1 });
+    expect(open).toEqual({ ok: true });
     expect("mailboxes" in open || "accounts" in open, "a count on the public read").toBe(false);
 
     // A graceful platform stop: SIGTERM ⇒ clean shutdown, exit 0, lock released.

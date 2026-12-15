@@ -2,7 +2,8 @@
 
 /* The pane's parts, and an opened row's lines, one under the other. */
 .mbx-pane,
-.mbx-row-lines {
+.mbx-row-lines,
+.mbx-filing-group {
   display: grid;
   gap: var(--s3);
   min-width: 0;

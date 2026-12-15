@@ -10,12 +10,15 @@
  * hold on the outbox row, the same Undo), and the five seconds are a number (`UNDO_SEND_MS`).
  */
 import type { EngineMutation } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SEND_ASKS_AFTER_MS } from "@ohmail/client-engine";
 import { restartHold } from "@ohmail/app-logic/doors/app-update";
-import { setUndoSendWindowForTest } from "@ohmail/app-logic/writing/mail-send";
+import { setUndoSendWindowForTest, UNDO_SEND_MS } from "@ohmail/app-logic/writing/mail-send";
 import { typeInto } from "./fixtures/rich-editor-driver";
 import { settleEditor } from "./_first-paint.js";
+import { fireEvent, within } from "@testing-library/react";
+import { key, letter, letterTo, letterText, letterSubject } from "./_writing-shell.js";
+import { navigate } from "./_handoff-steps.js";
 import en from "../messages/en.json";
 import {
   act,
@@ -136,6 +139,52 @@ describe("undo send in the thread", () => {
     await pause(WINDOW_MS / 2);
     expect(sends(s)).toEqual([]);
   });
+
+  it("keeps the full window after a slow first paint, even across a reconnect", async () => {
+    stubDom({ narrow: true });
+    const s = await mountShell("#/ohbox", [message("m1")]);
+    setUndoSendWindowForTest(null);
+    const initial = NOW.getTime();
+    const frame = window.requestAnimationFrame.bind(window);
+    const waiting: FrameRequestCallback[] = [];
+    // Hold the first paint of the button while the device and engine clocks advance.
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) =>
+      undo() ? -waiting.push(callback) : frame(callback),
+    );
+    try {
+      await replyPressed(s);
+      await waitFor(() => undo() !== null, "Undo ready for paint");
+      await pause(UNDO_SEND_MS + 100);
+      NOW.setTime(initial + UNDO_SEND_MS + 100);
+      await act(async () => {
+        window.dispatchEvent(new Event("online"));
+      });
+      expect(sends(s)).toEqual([]);
+      // Drive the last millisecond exactly, independent of scheduling on the test host.
+      vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+      await act(async () => {
+        for (const paint of waiting.splice(0)) paint(performance.now());
+        frames.mockRestore();
+        for (const paint of waiting) paint(performance.now());
+      });
+      await act(async () => {
+        NOW.setTime(NOW.getTime() + UNDO_SEND_MS - 1);
+        await vi.advanceTimersByTimeAsync(UNDO_SEND_MS - 1);
+        expect(undo()).not.toBeNull();
+        undo()!.click();
+      });
+      vi.useRealTimers();
+      await waitFor(() => replyText() !== null, "the restored reply");
+      expect(replyText()!.textContent).toBe(WORDS);
+      await pause(WINDOW_MS);
+      expect(sends(s)).toEqual([]);
+      expect(s.engine.pendingMutations().filter((p) => p.mutation.kind === "mail_send")).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      frames.mockRestore();
+      NOW.setTime(initial);
+    }
+  }, 90_000);
 
   it("left alone it goes once, says Sent with its time, and Undo is gone", async () => {
     const s = await mountShell("#/ohbox", [message("m1")]);
@@ -271,3 +320,34 @@ describe("undo send in the thread", () => {
     }
   }, 30_000);
 });
+
+it.each(["button", "keyboard"])(
+  "returns directly to Write after Undo by %s and still announces a later resume",
+  async (how) => {
+    setUndoSendWindowForTest(10000);
+    const s = await mountShell("#/ohbox", [message("letter")]);
+    await key("c");
+    await waitFor(() => !!letterText(s.el), "Write");
+    const to = letterTo(s.el)!;
+    await act(async () => {
+      fireEvent.change(to, { target: { value: ["friend", "example.invalid"].join("@") } });
+      fireEvent.keyDown(to, { key: "Enter" });
+      fireEvent.change(letterSubject(s.el)!, { target: { value: "Friday" } });
+      typeInto(letterText(s.el)!, "Around noon?");
+    });
+    await press(within(letter(s.el)!).getByRole("button", { name: "Send" }), "Send");
+    const undo = () => s.el.querySelector("[data-outgoing]")?.querySelectorAll("button");
+    const button = () => Array.from(undo() ?? []).find((b) => b.textContent === en.write.undo.word);
+    await waitFor(() => !!button(), "Undo on the outgoing letter");
+    if (how === "button") await press(button()!, "Undo");
+    else await key("z");
+    await waitFor(() => !!letterText(s.el), "returned to Write");
+    expect(letterText(s.el)!.textContent).toContain("Around noon?");
+    expect(letter(s.el)!.textContent).not.toContain(en.compose.resumedNote);
+    await navigate("#/ohbox");
+    await waitFor(() => !letter(s.el), "left Write");
+    await navigate("#/compose");
+    await waitFor(() => !!letter(s.el)?.textContent?.includes(en.compose.resumedNote), "resume notice");
+  },
+  45000,
+);

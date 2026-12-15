@@ -192,15 +192,19 @@ export function useListWalk(input: ListWalkInput): ListWalk {
     return true;
   });
 
-  const resting = cursor === null ? ({ disabled: true, disabledReason: "no_cursor" } as const) : {};
-  const keys = listWalkKeys(labels, down, up, {
-    ...resting,
-    disabled: cursor === null || (cursor === openId && enter === undefined),
-    when: notOnAButton,
-    run: () => {
-      if (cursor !== null) enterRow(cursor);
+  const keys = listWalkKeys(
+    labels,
+    down,
+    up,
+    {
+      disabled: cursor !== null && cursor === openId && enter === undefined,
+      when: notOnAButton,
+      run: () => {
+        if (cursor !== null) enterRow(cursor);
+      },
     },
-  });
+    cursor !== null,
+  );
   return {
     cursor,
     press: enterRow,
@@ -236,22 +240,30 @@ export interface ListZones {
   readonly at: { readonly reading: string; readonly openRow: string };
 }
 
+/** A row verb without a target asks the list to place its cursor before it can run. */
+export function listMessageKey(hasTarget: boolean, binding: Omit<KeyBinding, "group">): KeyBinding {
+  const resting =
+    !hasTarget && !binding.disabled ? ({ disabled: true, disabledReason: "no_cursor" } as const) : {};
+  return { ...binding, group: "message", ...resting };
+}
+
 function listWalkKeys(
   labels: ListWalkInput["labels"],
   down: Pick<KeyBinding, "run" | "disabled">,
   up: Pick<KeyBinding, "run" | "disabled">,
-  open: Pick<KeyBinding, "run" | "disabled" | "disabledReason" | "when">,
+  open: Pick<KeyBinding, "run" | "disabled" | "when">,
+  hasTarget: boolean,
 ): KeyBinding[] {
   return [
     { chord: "j", group: "navigate", place: "lists", label: labels.next, ...down },
     { chord: "k", group: "navigate", place: "lists", label: labels.prev, ...up },
-    { chord: "Enter", group: "message", place: "lists", label: labels.open, ...open },
+    listMessageKey(hasTarget, { chord: "Enter", place: "lists", label: labels.open, ...open }),
   ];
 }
 
 export function listWalkHelp(labels: ListWalkInput["labels"]): KeyBinding[] {
   const step = { run: () => undefined };
-  return listWalkKeys(labels, step, step, step).map((binding) => ({ ...binding, helpOnly: true }));
+  return listWalkKeys(labels, step, step, step, true).map((binding) => ({ ...binding, helpOnly: true }));
 }
 
 /**

@@ -1,11 +1,5 @@
 /** @vitest-environment jsdom */
-/**
- * EVERY WEB READER OF A SESSION COOKIE TAKES BOTH SPELLINGS. The server still writes the bare names;
- * a later release writes `__Host-` names, which the browser accepts only from this host without
- * `Domain=`, so no sibling host can plant them. Readers learn both first, the prefixed one winning.
- * One reader (`shell/cookie-jar.ts`), a real route through it, and a census for the rest.
- */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,34 +13,109 @@ const B = "7c1d9e40-3b6a-4f2e-8d15-9e0a4b7c2d33";
 function stubCookie(value: string): void {
   Object.defineProperty(document, "cookie", { configurable: true, get: () => value, set: () => {} });
 }
-afterEach(() => { Reflect.deleteProperty(document, "cookie"); });
+afterEach(() => {
+  Reflect.deleteProperty(document, "cookie");
+  vi.unstubAllGlobals();
+});
+
+it("enrolls and signs out in a secure context over local http", async () => {
+  expect(location.protocol).toBe("http:");
+  vi.stubGlobal("isSecureContext", true);
+  const { captureEnrollment, bindApiOwner } = await import("../app/api-client");
+  const { forgetOwner, markSignedOutPending, readOwnerMarker, ownerBeforePaint } =
+    await import("@ohmail/app-logic/storage/owner-cookie");
+  const jar = new Map([["__Host-tf_family", "fixture"], ["tf_owner", B]]);
+  Object.defineProperty(document, "cookie", {
+    configurable: true,
+    get: () => Array.from(jar, ([name, value]) => `${name}=${value}`).join("; "),
+    set(line: string) {
+      const [pair = "", ...attributes] = line.split("; ");
+      const [name = "", value = ""] = pair.split("=");
+      if (name.startsWith("__Host-")) {
+        expect(attributes).toContain("Secure");
+        expect(attributes).toContain("Path=/");
+      }
+      if (attributes.includes("Max-Age=0")) jar.delete(name);
+      else jar.set(name, value);
+    },
+  });
+  try {
+    expect(captureEnrollment(A, "fixture").mayProceed()).toBe(true);
+    expect(readOwnerMarker()).toEqual({ kind: "account", id: A });
+    expect(Function(`return ${ownerBeforePaint(A)}`)()).toBe(A);
+    markSignedOutPending();
+    expect(readOwnerMarker().kind).toBe("signed-out");
+    forgetOwner();
+    expect(readOwnerMarker().kind).toBe("absent");
+  } finally {
+    bindApiOwner(null);
+  }
+});
+
+it("reads only the local marker in a nonsecure context", async () => {
+  vi.stubGlobal("isSecureContext", false);
+  const { readOwner, ownerBeforePaint } = await import("@ohmail/app-logic/storage/owner-cookie");
+  stubCookie(`tf_owner=${A}; __Host-tf_owner=${B}`);
+  expect(readOwner()).toBe(A);
+  expect(Function(`return ${ownerBeforePaint(null)}`)()).toBe(A);
+});
+
+it("does not report a discarded account repair as successful", async () => {
+  const { healOwner } = await import("@ohmail/app-logic/storage/owner-cookie");
+  stubCookie("");
+  expect(healOwner(A)).toBe(false);
+});
+
+it("reports a discarded fixture write", async () => {
+  const { markPendingSignOut } = await import("./fixtures/sign-out-jar");
+  stubCookie("");
+  expect(() => markPendingSignOut(A)).toThrow("session cookie");
+});
 
 describe("the one reader", () => {
-  it("keeps the account language fallback for either spelling of a session cookie", async () => {
+  it("trusts one current value despite repeated retired names and never resumes on the old names", async () => {
+    const { cookieFromJar } = await import("@ohmail/app-logic/storage/cookie-jar");
+    const { claimsSession } = await import("../app/session-gate");
+    expect(cookieFromJar("tf_session=a; __Host-tf_session=b; tf_session=c", "tf_session")).toBe("b");
+    expect(claimsSession("tf_session=a; tf_resume=b")).toBe(false);
+  });
+
+  it("refuses repeated credentials in either spelling regardless of order", async () => {
+    const { cookieFromJar } = await import("@ohmail/app-logic/storage/cookie-jar");
+    for (const name of ["tf_session", "tf_csrf", "tf_owner", "tf_resume", "tf_family", "tf_refresh"]) {
+      for (const field of [name, `__Host-${name}`]) {
+        expect(cookieFromJar(`${field}=first; ${field}=last`, name)).toBeNull();
+        expect(cookieFromJar(`${field}=last; ${field}=first`, name)).toBeNull();
+      }
+    }
+  });
+
+  it("keeps the account language fallback for host-bound sessions", async () => {
     const { claimsSession } = await import("../app/session-gate");
     expect(claimsSession("other=1; __Host-tf_session=present")).toBe(true);
     expect(claimsSession("__Host-tf_resume=1")).toBe(true);
     expect(claimsSession("other=__Host-tf_resume; __Host-tf_resumed=1")).toBe(false);
   });
 
-  it("prefers __Host-, falls back to the bare name, and answers null for neither", async () => {
+  it("prefers __Host-, ignores the bare name, and answers null for neither", async () => {
     const { cookieFromJar, cookieFromStore } = await import("@ohmail/app-logic/storage/cookie-jar");
     expect(cookieFromJar(`tf_session=old; __Host-tf_session=new`, "tf_session")).toBe("new");
     expect(cookieFromJar(`__Host-tf_session=new; tf_session=old`, "tf_session")).toBe("new");
-    expect(cookieFromJar(`x=1; tf_session=old`, "tf_session")).toBe("old");
+    expect(cookieFromJar(`x=1; tf_session=old`, "tf_session")).toBeNull();
     expect(cookieFromJar(`tf_sessionx=no`, "tf_session")).toBeNull();
     const store = new Map([["tf_owner", { value: "bare" }], ["__Host-tf_owner", { value: "hosted" }]]);
     expect(cookieFromStore(store, "tf_owner")).toBe("hosted");
-    expect(cookieFromStore(new Map([["tf_owner", { value: "bare" }]]), "tf_owner")).toBe("bare");
+    expect(cookieFromStore(new Map([["tf_owner", { value: "bare" }]]), "tf_owner")).toBeNull();
   });
 
   it("the CSRF echo and the storage-owner marker read the __Host- spelling", async () => {
+    vi.stubGlobal("isSecureContext", true);
     stubCookie(`tf_csrf=bare; __Host-tf_csrf=hosted`);
     const { csrfToken } = await import("../app/csrf.js");
     expect(csrfToken()).toBe("hosted");
     const { readOwner } = await import("@ohmail/app-logic/storage/owner-cookie");
     expect(readOwner(`tf_owner=${B}; __Host-tf_owner=${A}`)).toBe(A);
-    expect(readOwner(`tf_owner=${B}`), "control: the bare marker still reads").toBe(B);
+    expect(readOwner(`tf_owner=${B}`), "the retired marker carries no authority").toBeNull();
   });
 
   it("the account-page door sees a __Host- session: a prefetch answers 204, not the sign-in redirect", async () => {

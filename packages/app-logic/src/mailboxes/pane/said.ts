@@ -78,7 +78,8 @@ export function notCheckedOf(m: MailboxRow, ctx: Pick<RowContext, "now" | "stamp
 function errorTitle(m: MailboxRow, ctx: RowContext): string | undefined {
   const parts: string[] = [];
   const since = m.failedAt ?? m.unreachableSince ?? m.syncBlockedSince;
-  if (since) parts.push(ctx.say({ key: "errSince", values: { when: ctx.stamps.ago(since, ctx.now).abs } }));
+  if (since)
+    parts.push(ctx.say({ key: "errSince", values: { when: ctx.stamps.when(since, ctx.now) || "—" } }));
   if (m.retryCount && m.retryCount > 1)
     parts.push(ctx.say({ key: "errAttempts", values: { count: m.retryCount } }));
   return parts.length > 0 ? parts.join(" · ") : undefined;

@@ -3,7 +3,7 @@ import {
   createApp, apiRoutes, csrfTokenFor, ACCOUNT_HEADER, ERASED_ANSWER_HEADER, type ApiDeps,
 } from "@trafficflow/api";
 import { totpNow, type Db } from "@trafficflow/services";
-import { makeDeps, req, seedSessionFor, seedMailbox, setCookieMap, type TestClock } from "./helpers.js";
+import { browserRefreshJar, makeDeps, req, seedSessionFor, seedMailbox, setCookieMap, type TestClock } from "./helpers.js";
 
 /**
  * AN ERASED ACCOUNT'S 410 NAMES THE ACCOUNT, AND A BROWSER CAN HEAR IT AT THE REFRESH DOOR.
@@ -19,7 +19,10 @@ const app = createApp(apiRoutes);
 const H = (r: Request, d: ApiDeps): Promise<Response> => app.handle(r, { ...d, session: null, idempotency: null });
 const PW = "pw-correct-horse";
 const DECLARED = { [ERASED_ANSWER_HEADER]: "account_erased" };
-const CLEARED = ["tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session"];
+const CLEARED = [
+  "__Host-tf_csrf", "__Host-tf_family", "__Host-tf_owner", "__Host-tf_resume", "__Host-tf_session",
+  "tf_csrf", "tf_family", "tf_owner", "tf_refresh", "tf_resume", "tf_session",
+];
 
 /** A real browser session: register, enrol TOTP, sign in — the jar the web client holds. */
 async function browser(deps: ApiDeps, db: Db, clock: TestClock, email: string) {
@@ -29,7 +32,7 @@ async function browser(deps: ApiDeps, db: Db, clock: TestClock, email: string) {
   expect(reg.status).toBe(201);
   const { user } = await reg.json() as { user: { accountId: string; userId: string } };
   const seeded = await seedSessionFor(db, { accountId: user.accountId, userId: user.userId, now: clock.now(), lastTwofaAt: clock.now() });
-  const cookie = `tf_session=${seeded.token}; tf_csrf=${csrfTokenFor(seeded.token)}`;
+  const cookie = `__Host-tf_session=${seeded.token}; __Host-tf_csrf=${csrfTokenFor(seeded.token)}`;
   const headers = { "x-csrf-token": csrfTokenFor(seeded.token) };
   const { secret } = await (await H(req("POST", "/auth/2fa/totp/enroll", { cookie, headers }), deps)).json() as { secret: string };
   await H(req("POST", "/auth/2fa/totp/activate", { cookie, headers, body: JSON.stringify({ code: totpNow(secret, clock.now()) }) }), deps);
@@ -42,8 +45,8 @@ async function browser(deps: ApiDeps, db: Db, clock: TestClock, email: string) {
   const jar = setCookieMap(verify);
   return {
     accountId: user.accountId, userId: user.userId, minter: seeded.token,
-    all: `tf_session=${jar.tf_session}; tf_csrf=${jar.tf_csrf}; tf_refresh=${jar.tf_refresh}; tf_owner=${jar.tf_owner}`,
-    refreshOnly: `tf_refresh=${jar.tf_refresh}; tf_csrf=${jar.tf_csrf}`,
+    all: `__Host-tf_session=${jar.tf_session}; __Host-tf_csrf=${jar.tf_csrf}; ${browserRefreshJar(jar.tf_refresh!)}; __Host-tf_owner=${jar.tf_owner}`,
+    refreshOnly: `${browserRefreshJar(jar.tf_refresh!)}; __Host-tf_csrf=${jar.tf_csrf}`,
     csrf: { "x-csrf-token": jar.tf_csrf! },
   };
 }

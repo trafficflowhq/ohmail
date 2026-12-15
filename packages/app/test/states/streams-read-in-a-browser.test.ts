@@ -366,15 +366,16 @@ it.each(["pointer", MENU_KEY_CHORD, "ContextMenu"])(
     const page = await openMenuFixture();
     try {
       const row = page.locator('.oh-row[data-id="n1"]');
+      const primary = row.locator(".oh-row-open");
       if (trigger === "pointer") await row.click({ button: "right" });
-      else await row.press(trigger);
+      else await primary.press(trigger);
       await page
         .getByRole("menu")
         .getByRole("menuitem", { name: "Open", exact: true })
         .waitFor({ timeout: 3000 });
       await page.keyboard.press("Escape");
       expect(await page.getByRole("menu").count()).toBe(0);
-      expect(await row.evaluate((node) => node === document.activeElement)).toBe(true);
+      expect(await primary.evaluate((node) => node === document.activeElement)).toBe(true);
     } finally {
       await page.close();
     }

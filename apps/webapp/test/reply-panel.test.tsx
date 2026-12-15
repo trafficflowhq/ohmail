@@ -134,7 +134,7 @@ async function mountShell(facts?: MailboxFacts[]): Promise<void> {
     );
   });
   for (let i = 0; i < 10; i++) await act(async () => { await Promise.resolve(); });
-  await waitFor(() => host!.querySelector('section[aria-label="Messages"] [role=option][data-id]') !== null, "the Ohbox grew no rows");
+  await waitFor(() => host!.querySelector('section[aria-label="Messages"] .oh-row[data-id]') !== null, "the Ohbox grew no rows");
   await act(async () => {
     (document.activeElement ?? document).dispatchEvent(new KeyboardEvent("keydown", { key: "j", bubbles: true, cancelable: true }));
   });

@@ -1,7 +1,7 @@
 import { accountOfMessage } from "@trafficflow/db";
 import { describe, it, expect, beforeAll } from "vitest";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -269,4 +269,149 @@ describe.skipIf(!AVAILABLE)("the erasure/backfill lock cycle", () => {
       void rootMsg;
     }
   }, 30_000);
+});
+
+const source = (path: string) => readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+it("keeps every thread writer under the account lock before rule keys and mailbox rows", () => {
+  const paths = ["packages", "apps"].flatMap((root) =>
+    readdirSync(root, { recursive: true, encoding: "utf8" })
+      .filter((p) => /^[^/]+\/src\/.*\.ts$/.test(p) && !p.includes("node_modules/"))
+      .map((p) => root + "/" + p),
+  );
+  const callers = paths.filter((path) =>
+    /\b(?:mergeLockedThreads|resolveThread|probeThreadAnchors|commitChange|recordSentMessage)\s*\(/.test(
+      source(path),
+    ),
+  );
+  expect(callers.sort()).toEqual([
+    "apps/worker/src/ingest-run.ts",
+    "apps/worker/src/thread-backfill.ts",
+    "packages/core/src/adapters/drizzle-repo.ts",
+    "packages/core/src/pipeline.ts",
+    "packages/core/src/sent-record.ts",
+    "packages/core/src/threading.ts",
+    "packages/db/src/thread-anchors.ts",
+    "packages/db/src/thread-merge.ts",
+    "packages/organizer/src/sync.ts",
+    "packages/organizer/src/thread-join-heal.ts",
+    "packages/services/src/send-service.ts",
+    "packages/services/src/thread-service.ts",
+  ]);
+  const ordered = (path: string, ...words: string[]) => {
+    const text = source(path);
+    let pos = -1;
+    for (const word of words) {
+      pos = text.indexOf(word, pos + 1);
+      expect(pos, path + " needs " + word).toBeGreaterThanOrEqual(0);
+    }
+  };
+  ordered(
+    "packages/db/src/thread-merge.ts",
+    "ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS,",
+    "await lockAccountRuleKeys",
+    "function mergeLockedThreads",
+    "assertThreadStructure",
+  );
+  ordered(
+    "packages/core/src/adapters/drizzle-repo.ts",
+    "lockAccountThreadStructure(accountId: string, incoming?: string | null): Promise<void> {",
+    "await lockThreadStructure(",
+    "assertThreadStructure(",
+    "probeThreadAnchors(",
+  );
+  ordered(
+    "packages/core/src/adapters/drizzle-repo.ts",
+    "async mailboxStatusForWrite",
+    "lockAccountThreadStructure(",
+    "forUpdate(",
+  );
+  ordered(
+    "packages/organizer/src/sync.ts",
+    "function commitFenced",
+    "assertMailboxStillHere(txRepo, mailboxId, deps.accountId)",
+    "commitChange(",
+  );
+  ordered(
+    "packages/core/src/threading.ts",
+    "function resolveThread",
+    "assertThreadStructure",
+    "setMessageThread(",
+    "probeThreadAnchors",
+  );
+  ordered(
+    "packages/db/src/thread-anchors.ts",
+    "function probeThreadAnchors",
+    "assertThreadStructure",
+    "mergeLockedThreads(",
+  );
+  ordered(
+    "packages/db/src/thread-anchors.ts",
+    "function repairThreadAnchors",
+    "lockThreadStructure(",
+    "probeThreadAnchors(",
+  );
+  ordered(
+    "packages/core/src/pipeline.ts",
+    "function commitChange",
+    "lockAccountThreadStructure",
+    "resolveThread(",
+  );
+  ordered(
+    "packages/organizer/src/sync.ts",
+    "function fencedIngest",
+    "lockAccountThreadStructure",
+    "underFence(",
+  );
+  ordered(
+    "apps/worker/src/mailboxes.ts",
+    "function makeSyncWriteFence",
+    "lockThreadStructure(",
+    "from(mailboxes)",
+  );
+  ordered(
+    "apps/worker/src/ingest-run.ts",
+    "function persistNewRun",
+    "assertThreadStructure",
+    "insertMessageRows(",
+    "probeThreadAnchors(",
+  );
+  ordered(
+    "apps/worker/src/thread-backfill.ts",
+    "lockAccountThreadStructure(",
+    "listThreadBacklog(",
+    "resolveThread(",
+  );
+  ordered("packages/services/src/send-service.ts", "recordSentMessage(", "withTx:", "carryDialect(");
+  ordered("packages/core/src/sent-record.ts", "deps.withTx(", "lockAccountThreadStructure", "commitChange(");
+  for (const path of [
+    "packages/services/src/thread-service.ts",
+    "packages/organizer/src/thread-join-heal.ts",
+  ]) {
+    ordered(path, "lockThreadStructure(", "forUpdate(", "mergeLockedThreads(");
+  }
+  ordered(
+    "packages/db/src/mailbox-erasure.ts",
+    "ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, args.accountId",
+    "forUpdate(",
+  );
+  ordered(
+    "packages/db/src/account-deletion-service.ts",
+    "pg_advisory_xact_lock(",
+    "ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS",
+    "ownMailboxes",
+  );
+  ordered(
+    "packages/services/src/mailbox-service.ts",
+    "ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, ctx.accountId",
+    "lockAccountRuleKeys",
+    "lockMailboxRow(",
+  );
+  for (const path of [
+    "packages/db/src/screener-apply.ts",
+    "packages/services/src/consent-reset.ts",
+    "packages/services/src/consent-seed.ts",
+  ]) {
+    ordered(path, "await lockAccountRuleKeys");
+    expect(source(path)).not.toMatch(/lockThreadStructure\(|lockAccountThreadStructure\(/);
+  }
 });

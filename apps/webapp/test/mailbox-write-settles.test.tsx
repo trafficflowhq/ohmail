@@ -127,3 +127,18 @@ describe("the add flow waits for the mailbox list to include the newly connected
     expectFreshList(stage.el, paints);
   });
 });
+
+it("offers no retry while the confirmed mailbox is still being read", async () => {
+  let release!: (rows: typeof fresh) => void;
+  const { stage, paints, refresh } = await add(() => new Promise((resolve) => { release = resolve; }));
+  for (const ms of [1, SETTLE_MS, 5000]) {
+    await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    expectChecking(stage.el);
+    expect(within(stage.el).queryByText(O.resumeRetry)).toBeNull();
+    expect(within(stage.el).queryByText(O.connect)).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(rig.create).toHaveBeenCalledTimes(1);
+  }
+  await act(async () => { release(fresh); });
+  expectFreshList(stage.el, paints);
+});

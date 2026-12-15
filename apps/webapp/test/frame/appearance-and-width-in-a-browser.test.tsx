@@ -9,7 +9,7 @@ import { CloudShell } from "../../app/(product)/mailbox/CloudShell";
 import { ResumeRoute } from "../../app/(product)/resume/ResumeRoute";
 import en from "../../messages/en.json";
 
-const request = vi.hoisted(() => ({ firstPage: null as "now" | "wait" | "resume" | null, cookie: "tf_owner=reader" }));
+const request = vi.hoisted(() => ({ firstPage: null as "now" | "wait" | "resume" | null, cookie: "__Host-tf_owner=reader" }));
 
 vi.mock("next/headers", () => ({
   headers: () => new Headers({
@@ -182,7 +182,7 @@ describe("the web document's first paint", () => {
       if (signedIn) {
         request.firstPage = "firstPage" in look ? look.firstPage : "now";
         if (opening) {
-          request.cookie = "tf_resume=present" + ("requestOwner" in look ? `; tf_owner=${look.requestOwner}` : "");
+          request.cookie = "__Host-tf_resume=present" + ("requestOwner" in look ? `; __Host-tf_owner=${look.requestOwner}` : "");
         }
         try {
           const children = opening
@@ -191,7 +191,7 @@ describe("the web document's first paint", () => {
           rendered = "<!doctype html>" + renderToString(await RootLayout({ children }));
         } finally {
           request.firstPage = null;
-          request.cookie = "tf_owner=reader";
+          request.cookie = "__Host-tf_owner=reader";
         }
       }
       const html = withHead(`<style>${css}</style>`, rendered);
@@ -219,7 +219,7 @@ describe("the web document's first paint", () => {
           if (saved.key) localStorage.setItem(saved.key, saved.face);
           if (saved.theme) localStorage.setItem("ohmail.theme", saved.theme);
           if ("owner" in saved) {
-            document.cookie = "tf_owner=reader; Path=/";
+            document.cookie = "__Host-tf_owner=reader; Path=/; Secure";
             localStorage.setItem("ohmail.face.account.owner", saved.owner);
             localStorage.setItem("ohmail.face.account", saved.key ? saved.face : "mono");
             if (saved.deviceFace) localStorage.setItem("ohmail.face", saved.deviceFace);

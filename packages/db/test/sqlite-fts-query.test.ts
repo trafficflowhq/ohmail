@@ -146,14 +146,23 @@ describe("the device store's full-text query builder", () => {
 
 describe("the device store's people and file names' words (mail 0173)", () => {
   /** The plan of one arm's read, joined as the search service joins it. */
-  async function planOf(pred: SQL): Promise<Array<{ id: number; parent: number; detail: string }>> {
+  async function planOf(pred: SQL, rank: SQL = sql`0`): Promise<Array<{ id: number; parent: number; detail: string }>> {
     const db = new DatabaseSync(":memory:");
     await migrateSqlite({ run: async (s: string) => { db.exec(s); }, all: async <T,>(s: string) => db.prepare(s).all() as T[] }, SQLITE_JOURNAL);
-    const q = new SQLiteSyncDialect().sqlToQuery(sql`select m.id from messages m
+    const q = new SQLiteSyncDialect().sqlToQuery(sql`select m.id, ${rank} from messages m
       left join message_search s on s.message_id = m.id left join message_bodies b on b.message_id = m.id
       where m.account_id = ${"a"} and ${pred} order by m.date desc limit 40`);
     return db.prepare(`EXPLAIN QUERY PLAN ${q.sql}`).all(...q.params) as Array<{ id: number; parent: number; detail: string }>;
   }
+
+  it("scores matching headers without reopening the word index for each letter", async () => {
+    const { pred, rank } = sqliteDialect().search.words("quarterly").head;
+    const plan = (await planOf(pred, rank)).map((row) => row.detail);
+    const reads = plan.filter((step) => step.startsWith("SCAN messages_fts "));
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.filter((step) => step.includes(":="))).toEqual([]);
+    expect(plan.some((step) => /SEARCH .* USING AUTOMATIC .*INDEX .*id=/.test(step))).toBe(true);
+  });
 
   it("are each read once as a list of letters, people with the head and file names with the text, never the document", async () => {
     const d = sqliteDialect();

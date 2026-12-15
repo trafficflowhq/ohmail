@@ -49,8 +49,15 @@ export async function runSearches({ dist, engine, viewport, messages, bodyMs = 0
       };
       searches.push({ rep: r, phase, q, rows, ...read });
     };
-    await page.keyboard.press("/");
+    // The slash shortcut now searches the current list. Open the mailbox search
+    // from the rail, or focus its field when the page already displays it.
+    if (!(await page.locator(BOX).first().isVisible())) {
+      const search = page.getByRole("button", { name: "Search", exact: true });
+      if (!(await search.isVisible())) await page.getByRole("button", { name: "More", exact: true }).click();
+      await search.click();
+    }
     await page.waitForSelector(BOX, { state: "visible", timeout: 10000 });
+    await page.locator(BOX).first().focus();
     await ask("first", words.common);
     for (const q of [words.rare, words.sender, words.two, words.common]) {
       await page.waitForTimeout(400);

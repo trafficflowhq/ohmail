@@ -49,7 +49,7 @@ export function narrowSurfaceCases(browser: () => Browser) {
       const { address, el } = await mountMailFrame("#/ohbox", [message("kiln", { subject })], {
         window: view,
       });
-      const row = await screen.findByRole("option", { name: new RegExp(subject) });
+      const row = await screen.findByRole("button", { name: new RegExp(subject) });
       fireEvent.click(row);
       expect(address.read()).toContain("kiln");
       const root = [...document.documentElement.attributes]

@@ -71,8 +71,14 @@ export function SearchRefine({ model }: { model: SearchListModel }) {
   const t = useText("search");
   const locale = useLocale();
   const window = dateWindowOf(model.date?.from ?? null, model.date?.to ?? null, today);
-  const from = model.date?.from ? shortCivilDateStamp(model.date.from, locale) : null;
-  const to = model.date?.to ? shortCivilDateStamp(model.date.to, locale) : null;
+  const { from: start, to: end } = model.date ?? {};
+  const showYears = start && end && start.slice(0, 4) !== end.slice(0, 4);
+  const stamp = (day: string) => {
+    const short = shortCivilDateStamp(day, locale);
+    return showYears ? `${short} ${day.slice(0, 4)}` : short;
+  };
+  const from = start ? stamp(start) : null;
+  const to = end ? stamp(end) : null;
   const span =
     from && to
       ? t("dateRange", { from, to })
@@ -268,6 +274,21 @@ function DateMenu({
         kind="card"
         portal
         anchored
+        onKey={(e) => {
+          if (
+            e.key !== "Enter" ||
+            e.nativeEvent.isComposing ||
+            e.nativeEvent.keyCode === 229 ||
+            !(e.target instanceof HTMLInputElement) ||
+            !e.target.validity.valid ||
+            (!from && !to)
+          )
+            return false;
+          // Focus returns to the range button, where the default click would clear it.
+          e.preventDefault();
+          apply();
+          return true;
+        }}
         fit="beside"
       >
         {DATE_WINDOWS.map(([w]) => (
@@ -282,8 +303,8 @@ function DateMenu({
           </MenuItem>
         ))}
         <MenuRule />
-        <Field type="date" label={t("since")} value={from} onChange={setFrom} onEnter={apply} />
-        <Field type="date" label={t("until")} value={to} onChange={setTo} onEnter={apply} />
+        <Field type="date" label={t("since")} value={from} onChange={setFrom} />
+        <Field type="date" label={t("until")} value={to} onChange={setTo} />
         <MenuItem disabled={!from && !to} onPress={apply} keyHint="Enter">
           {t("apply")}
         </MenuItem>

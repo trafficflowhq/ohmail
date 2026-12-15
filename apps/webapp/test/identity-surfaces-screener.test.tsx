@@ -120,7 +120,7 @@ describe("the identity fact on the web", () => {
     await tick(50);
     const preview = () => within(within(host).getByRole("region", { name: "Reading" }));
     async function choose(id: string) {
-      const row = within(host).getAllByRole("option").find((option) => option.dataset.id === id);
+      const row = within(host).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).find((option) => option.dataset.id === id);
       expect(row, "the selected letter or sender is listed").toBeTruthy();
       await act(async () => { row!.click(); });
       await tick(0);

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 import { afterEach, describe, expect, it } from "vitest";
 import { fireEvent, getByRole, screen, within } from "@testing-library/react";
 import { resetSessionTruthForTests } from "@ohmail/app-logic/session/session-truth";

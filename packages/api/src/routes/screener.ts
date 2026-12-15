@@ -406,6 +406,7 @@ export const screenerRoutes: Route[] = [
     // filter over the loaded window came up empty, so the first paint never waits on this.
     method: "GET",
     pattern: "/screener/junk/search",
+    options: { queryBody: true },
     relay: true,
     cost: "connection",
     handler: junkPageHandler(true),

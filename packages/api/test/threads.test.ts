@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
-import { drafts, messages, threadNotes, threads } from "@trafficflow/db";
+import { cleanupThreadSources } from "@trafficflow/db/testing";
+import { drafts, messages, threadNotes, threads, type Tx } from "@trafficflow/db";
 import { and, eq } from "drizzle-orm";
 import { makeDeps, seedSession, seedMailbox, seedMessage, seedThread, req, FIXED_NOW } from "./helpers.js";
 
@@ -74,6 +75,7 @@ describe("threads", () => {
     // The formerly-`other` message now points at the target.
     const [moved] = await db.select().from(messages).where(eq(messages.id, mo.id));
     expect(moved.threadId).toBe(target);
+    await cleanupThreadSources(db as unknown as Tx, s.accountId);
     // The merged-away thread is gone.
     const gone = await db.select().from(threads).where(and(eq(threads.id, other), eq(threads.accountId, s.accountId)));
     expect(gone).toHaveLength(0);
@@ -153,6 +155,7 @@ describe("threads", () => {
     // message moved once and the absorbed thread is gone exactly once.
     const [moved] = await db.select().from(messages).where(eq(messages.id, mo.id));
     expect(moved.threadId).toBe(target);
+    await cleanupThreadSources(db as unknown as Tx, s.accountId);
     expect(await db.select().from(threads).where(eq(threads.accountId, s.accountId))).toHaveLength(1);
   });
 
@@ -172,6 +175,7 @@ describe("threads", () => {
 
     expect((await merge([a, b])).status).toBe(200);
     expect((await merge([c, d])).status).toBe(409);
+    await cleanupThreadSources(db as unknown as Tx, s.accountId);
     // The second pair is untouched: four threads minus the one the first merge absorbed.
     expect(await db.select().from(threads).where(eq(threads.accountId, s.accountId))).toHaveLength(3);
   });

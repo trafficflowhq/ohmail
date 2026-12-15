@@ -25,7 +25,7 @@ export interface PlaceListOwn extends PlaceListLiveOwn {
  */
 export const AT = {
   reading: "section.fr-reading .oh-sheet-scroll",
-  openRow: "section.fr-list [role=option][data-open]",
+  openRow: "section.fr-list .oh-row[data-open] .oh-row-open",
 } as const;
 
 /** No picker of tags is drawn over a list place yet: the press rests until the part stands. */
@@ -79,6 +79,6 @@ export function usePlaceListOwn(): PlaceListOwn {
     keys,
     shortcuts: useText("shortcuts"),
     at: AT,
-    rowsSelector: "section.fr-list [role=option][data-id]",
+    rowsSelector: "section.fr-list .oh-row[data-id]",
   };
 }

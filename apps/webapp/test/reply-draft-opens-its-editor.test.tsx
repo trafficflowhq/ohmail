@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import type { EngineDraft, EngineMutation } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SyncChange } from "@ohmail/client-engine";
@@ -26,6 +27,7 @@ const OWNER = "acc-reply-draft";
  * Mutation: the transition's pending reply not honoured → red on the missing editor.
  */
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   try { window.localStorage.clear(); } catch { /* storage blocked */ }
   setStorageOwner(OWNER);
@@ -39,7 +41,7 @@ const DRAFT_TEXT = "Thursday works, I will bring the samples";
 const atPlace = (s: DraftShell, id: string): boolean =>
   s.el.querySelector(`[data-rail-id="${id}"] [aria-current="page"]`) !== null;
 async function openListedDraft(s: DraftShell, id: string): Promise<void> {
-  const row = () => s.el.querySelector<HTMLElement>(`[role="option"][data-id="${id}"]`);
+  const row = () => s.el.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`);
   await waitFor(() => atPlace(s, "drafts") && row() !== null, "the row in Drafts");
   await press(row(), "open the row in Drafts");
 }
@@ -50,7 +52,7 @@ describe("a reply draft opens where it can be finished", () => {
     await openListedDraft(s, "d1");
 
     await waitFor(() => {
-      const route = s.el.querySelector<HTMLElement>('[role="option"][data-id="d1"]');
+      const route = s.el.querySelector<HTMLElement>('.oh-row[data-id="d1"]');
       return atPlace(s, "drafts") && route?.getAttribute("aria-selected") === "true";
     }, "the selected draft in its reading column");
     await waitFor(() => replySurface(s.el) != null, "the reply editor, open on the conversation");

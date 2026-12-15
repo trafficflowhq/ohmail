@@ -497,7 +497,9 @@ describe("the structural rules that do not render", () => {
     // number. On a RE-RUN the seed is what the account actually holds — the behaviour of
     // `initialWindow` is driven directly in its own describe above; this pins that the control
     // reads it rather than hard-coding a rung.
-    expect(model("use-agree.ts")).toMatch(/useState<WindowChoice>\(\(\) => initialWindow\(input\.screening\)\)/);
+    expect(model("use-agree.ts")).toMatch(
+      /useState<WindowChoice>\(\(\) => \{\s*const saved = readDraft\(input\.scope\);\s*return WINDOWS\.find\(\(choice\) => saved === draftValue\(choice\)\) \?\? initialWindow\(input\.screening\);/,
+    );
   });
 
   it("the pull screen shows a remainder only when the SERVER has counted something", () => {
@@ -1010,9 +1012,13 @@ describe("a verdict may not arrive after the form it describes has moved", () =>
        form's own gate (`model.test.ts`, "the second factor, asked once"). The fourth is Finish: a refused completion
        stays on the summary with its sentence and its press again, where a cleared cursor would leave the person on a
        screen that never says the account was not finished. */
-    const staying = model("actions.ts").match(/stayOnFailure: true/g) ?? [];
+    const actions = model("actions.ts");
+    const staying = actions.match(/stayOnFailure: true|complete\(next, true\)/g) ?? [];
     expect(staying, "only the step-up writes and Finish stay on a refusal").toHaveLength(4);
-    expect(model("actions.ts")).toContain(".run(() => verbs.complete(), undefined, { stayOnFailure: true })");
+    expect(actions).toContain("finish: (next) => complete(next, true)");
+    expect(actions).toContain("close: () => complete(input.leave, false)");
+    expect(actions).toContain(".run(() => verbs.complete(), undefined, { stayOnFailure })");
+    expect(actions).toContain("if (!ok && stayOnFailure) return;");
   });
 
   it("the pane retires a failed create's sentence on EVERY field edit, not only a host change", () => {

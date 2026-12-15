@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { base32Seed, managedAddress, personalAt } from "../../../test/support/fixture-credentials.js";
+import { base32Seed, fixturePassword, managedAddress, personalAt } from "../../../test/support/fixture-credentials.js";
 import en from "../messages/en.json";
 
 type Answer = { status: number; body: unknown };
@@ -286,6 +286,28 @@ describe("a typo in the address has a way back", () => {
       await ui.type("join-email", a);
       expect(suggestion(ui.host), a).toBeNull();
     }
+  });
+
+  it("offers a new link again after correcting the signup address", async () => {
+    answers["/auth/register"] = { status: 202, body: { status: "ok" } };
+    const ui = await render("join");
+    const resend = "/auth/verify-email/resend-public";
+    const register = async (name: string) => {
+      await ui.type("join-email", managedAddress(name));
+      await ui.type("join-name", "Pat");
+      await ui.type("join-pw", fixturePassword("correct-signup-address"));
+      await ui.press(en.join.continue);
+    };
+    await register("fixture.first");
+    await ui.press(en.join.verifyResend);
+    expect(ui.host.textContent).toContain(en.join.sentResent);
+    await ui.press(en.join.changeAddress);
+    await register("fixture.corrected");
+    expect(ui.host.textContent).not.toContain(en.join.sentResent);
+    await ui.press(en.join.verifyResend);
+    const requests = sent.filter(({ path }) => path === resend);
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.body).toMatchObject({ email: managedAddress("fixture.corrected") });
   });
 
   it("Check your email: Wrong address? goes back to the form with the address kept", async () => {

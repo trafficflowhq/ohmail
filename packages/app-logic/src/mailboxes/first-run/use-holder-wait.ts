@@ -16,6 +16,7 @@ export interface HolderWaitInput {
   readonly step: OnboardingStep | null;
   readonly mailboxId: MailboxId | null;
   readonly claimAnswered: boolean;
+  readonly decisionBlocked: boolean;
   refresh(): Promise<void>;
 }
 
@@ -35,17 +36,18 @@ export function useHolderWait({
   step,
   mailboxId,
   claimAnswered,
+  decisionBlocked,
   refresh,
 }: HolderWaitInput): HolderWait {
   const [heldPressFor, setHeldPressFor] = useState<MailboxId | null>(null);
   const [slowFor, setSlowFor] = useState<MailboxId | null>(null);
   const [retrying, setRetrying] = useState(false);
-  const awaiting =
-    mailboxId !== null &&
+  const checkingConsent =
     (step === "consent" || step === "window") &&
     !claimAnswered &&
     (!holderAnswered(facts.mailbox) ||
       (heldPressFor === mailboxId && holderVerdict(facts.mailbox) !== "somebody"));
+  const awaiting = mailboxId !== null && (checkingConsent || (step === "decide" && decisionBlocked));
   /* A ref: the ground hands a fresh closure each render, and the wait reads on a timer. */
   const read = useRef(refresh);
   read.current = refresh;

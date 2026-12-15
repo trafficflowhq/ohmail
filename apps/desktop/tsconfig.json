@@ -107,6 +107,7 @@
       "@ohmail/letter-body/words": ["../../packages/letter-body/src/words.ts"],
       "@ohmail/letter-body": ["../../packages/letter-body/src/index.ts"],
       "@ohmail/app/calendar": ["../../packages/app/src/calendar/index.ts"],
+      "@ohmail/app/account": ["../../packages/app/src/account/index.ts"],
       "@ohmail/app/account/way-out": ["../../packages/app/src/account/way-out/index.ts"],
       "@ohmail/app/doors/signed-out": ["../../packages/app/src/doors/signed-out/index.ts"],
       "@ohmail/app/doors/stage": ["../../packages/app/src/doors/stage/index.ts"],
@@ -114,7 +115,6 @@
       "@ohmail/app/host": ["../../packages/app/src/host/index.ts"],
       "@ohmail/app/keys/sheet": ["../../packages/app/src/keys/sheet/index.ts"],
       "@ohmail/app/mail-state": ["../../packages/app/src/mail-state/index.ts"],
-      "@ohmail/app/settings/browser": ["../../packages/app/src/settings/browser/index.ts"],
       "@ohmail/app/mail": ["../../packages/app/src/mail/index.ts"],
       "@ohmail/app/mailboxes/connect": ["../../packages/app/src/mailboxes/connect/index.ts"],
       "@ohmail/app/mailboxes": ["../../packages/app/src/mailboxes/index.ts"],
@@ -140,6 +140,9 @@
       "@ohmail/app/settings/signatures": ["../../packages/app/src/settings/signatures/index.ts"],
       "@ohmail/app/settings/tags": ["../../packages/app/src/settings/tags/index.ts"],
       "@ohmail/app/screener": ["../../packages/app/src/screener/index.ts"],
+      "@ohmail/app/settings/contract": ["../../packages/app/src/settings/contract.ts"],
+      "@ohmail/app/settings/face": ["../../packages/app/src/settings/browser/face-settings.ts"],
+      "@ohmail/app/settings/about": ["../../packages/app/src/settings/about/index.ts"],
       "@ohmail/app/settings": ["../../packages/app/src/settings/index.ts"],
       "@ohmail/app/search": ["../../packages/app/src/search/index.ts"],
       "@ohmail/app/palette": ["../../packages/app/src/palette/index.ts"],
@@ -168,6 +171,7 @@
       "@trafficflow/core/image-dimensions": ["../../packages/core/src/image-dimensions.ts"],
       "@trafficflow/core/away-scope": ["../../packages/core/src/away-scope.ts"],
       "@trafficflow/core/calendar-privacy": ["../../packages/core/src/calendar-privacy.ts"],
+      "@trafficflow/core/ui-preferences": ["../../packages/core/src/ui-preferences.ts"],
       "@trafficflow/core/screener-acknowledgements": ["../../packages/core/src/screener-acknowledgements.ts"],
       /* The organized six and the retro-move question, reached through `@ohmail/client-engine`'s
          re-export — the bundler's twin, and the pair must agree. */

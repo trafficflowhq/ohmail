@@ -74,6 +74,7 @@ pg=$(openssl rand -hex 16)
 store=$(openssl rand -hex 16)
 kek=$(openssl rand -hex 32)
 alert=$(openssl rand -hex 24)
+health_secret=$(openssl rand -hex 24)
 install=$(openssl rand -hex 6)
 # The key ring's version-1 variable (the template's), its name built as test/support/key-ring-env.ts builds it.
 ring_v1="$(printf '%s_%s' TF KEK)_V1"
@@ -88,6 +89,7 @@ umask 077
   echo "POSTGRES_PASSWORD=$pg"
   echo "RUSTFS_ROOT_PASSWORD=$store"
   echo "$ring_v1=$kek"
+  echo "TF_HEALTH_SECRET=$health_secret"
   echo "TF_ALERT_SECRET=$alert"
   echo "TF_ORGANIZER_INSTALL_ID=ohmail-selfhost:smoke-$install"
   echo "OHMAIL_IMAGE_TAG=$tag"
@@ -187,7 +189,7 @@ waits=$("${C[@]}" logs --no-color api | awk '/boot_database_waiting/ { n++ } END
 [ "$waits" = 0 ] || die "the api waited for the database $waits time(s): the db read healthy before its final listener took connections"
 
 # The api's own account of its build: the commit baked into the image, from the build's file.
-health=$("$CURL" -fsS "$ORIGIN/health" | jq -r '"\(.version) \(.buildSource)"')
+health=$(printf 'Authorization: Bearer %s\n' "$health_secret" | "$CURL" -fsS -H @- "$ORIGIN/health" | jq -r '"\(.version) \(.buildSource)"')
 [ "$health" = "$commit file" ] || die "/health names '$health', not '$commit file'"
 echo "identity: /health names $commit, read from the build's file"
 

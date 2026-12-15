@@ -73,8 +73,8 @@ async function mount({ width = 414, coarse = true, letters = [letter] } = {}) {
   expect(host.querySelector("[data-columns]")?.getAttribute("data-columns")).toBe(width < 700 ? "1" : "2");
   expect(document.documentElement.getAttribute("data-touch")).toBe(coarse ? "1" : "0");
   const shell = within(host);
-  const row = within(shell.getByRole("listbox", { name: "Screener" }))
-    .getByRole("option", { name: `${name}: ${subject}` });
+  const row = within(shell.getByRole("list", { name: "Screener" }))
+    .getByRole("button", { name: `${name}: ${subject}` }).parentElement!;
   return { shell, row };
 }
 
@@ -85,7 +85,7 @@ async function tap(target: Element) {
 }
 
 function expectFullLetter(shell: ReturnType<typeof within>) {
-  expect(shell.queryByRole("listbox", { name: "Screener" })).toBeNull();
+  expect(shell.queryByRole("list", { name: "Screener" })).toBeNull();
   expect(shell.getByRole("heading", { name: subject })).toBeTruthy();
   expect(shell.queryByRole("dialog", { name: cardName })).toBeNull();
 }
@@ -96,7 +96,7 @@ it("a touch on the sender address opens the full held letter", async () => {
   const printed = row.querySelector(".oh-row-address");
   expect(printed?.textContent).toBe(address);
   await tap(printed!);
-  expect(shell.getByRole("listbox", { name: "Screener" })).toBeTruthy();
+  expect(shell.getByRole("list", { name: "Screener" })).toBeTruthy();
   expect(within(document.body).getByRole("dialog", { name: `Options for ${name}` }).textContent).toContain(address);
 });
 
@@ -104,8 +104,8 @@ it("a touch on the sender avatar selects the held letter", async () => {
   const { shell, row } = await mount();
   const avatar = within(row.closest(".oh-row-slot") as HTMLElement).getByRole("button", { name: "Select the message" });
   await tap(avatar);
-  expect(shell.getByRole("listbox", { name: "Screener" })).toBeTruthy();
-  expect(row.getAttribute("aria-selected")).toBe("true");
+  expect(shell.getByRole("list", { name: "Screener" })).toBeTruthy();
+  expect(row.querySelector(".oh-row-open")?.getAttribute("aria-pressed")).toBe("true");
   expect(shell.getByRole("button", { name: /^1 selected/ })).toBeTruthy();
   expect(within(document.body).queryByRole("dialog", { name: `Options for ${name}` })).toBeNull();
 });
@@ -127,11 +127,11 @@ it("wide, clicking an address selects its row and s opens that sender's screenin
   await tap(printed!);
   const contact = within(document.body).getByRole("dialog", { name: `Options for ${name}` });
   expect(contact.textContent).toContain(address);
-  expect(row.getAttribute("aria-selected")).toBe("false");
+  expect(row.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("false");
   await act(() => { fireEvent.keyDown(contact, { key: "Escape" }); });
   await tap(within(row).getByText(subject));
-  expect(row.getAttribute("aria-selected")).toBe("true");
-  expect(shell.getByRole("listbox", { name: "Screener" })).toBeTruthy();
+  expect(row.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("true");
+  expect(shell.getByRole("list", { name: "Screener" })).toBeTruthy();
   await act(() => { fireEvent.keyDown(row, { key: "s" }); });
   const card = within(document.body).getByRole("dialog", { name: cardName });
   expect(card.textContent).toContain(address);
@@ -145,11 +145,11 @@ it("narrow with a fine pointer, s opens the selected sender's card over the full
   await act(() => { fireEvent.keyDown(document.body, { key: "s" }); });
   const card = within(document.body).getByRole("dialog", { name: cardName });
   expect(card.textContent).toContain(address);
-  expect(shell.queryByRole("listbox", { name: "Screener" })).toBeNull();
+  expect(shell.queryByRole("list", { name: "Screener" })).toBeNull();
   await act(() => { fireEvent.keyDown(card, { key: "Escape" }); });
   await act(async () => { window.history.back(); });
   await tick(250);
-  expect(shell.getByRole("listbox", { name: "Screener" })).toBeTruthy();
+  expect(shell.getByRole("list", { name: "Screener" })).toBeTruthy();
   expect(shell.queryByRole("heading", { name: subject })).toBeNull();
 });
 

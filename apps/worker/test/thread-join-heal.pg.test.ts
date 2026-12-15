@@ -4,10 +4,10 @@ import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { brandDialect } from "@trafficflow/db/dialect";
-import { asc, eq, sql as dsql } from "drizzle-orm";
+import { and, asc, eq, sql as dsql } from "drizzle-orm";
 import { ensureMaintenanceIndexes, runMigrations } from "@trafficflow/db/admin";
-import { PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
-import { accounts, changeLog, drafts, mailboxes, messages, threadNotes, threads, type Tx } from "@trafficflow/db";
+import { cleanupThreadSources, PG_TEST_URL, realPgAvailable } from "@trafficflow/db/testing";
+import { accounts, changeLog, drafts, mailboxes, messages, passProgress, threadNotes, threads, type Tx } from "@trafficflow/db";
 import { schema } from "@trafficflow/db/cloud";
 import { MAX_THREAD_PARTICIPANTS } from "@trafficflow/core/mail";
 import { makeDrizzleRepo, recordAppearedSentFolder } from "@trafficflow/core/adapters/drizzle-repo";
@@ -19,11 +19,9 @@ import { makeThreadJoinHealWalk } from "../src/thread-join-heal-walk.js";
 /**
  * THE THREAD-JOIN HEAL, AGAINST REAL POSTGRES.
  *
- * Real Postgres rather than PGlite because the merge is a transaction whose whole point is its
- * shape: message moves, the surviving thread's update, the absorbed thread's DELETE (an FK
- * target — the moves must precede it or the delete is refused) and the change-log appends
- * commit together or not at all, under the seq allocation's account row lock. PGlite green says
- * nothing about any of that.
+ * PostgreSQL commits the message moves, survivor update, source tombstones
+ * and cleanup requests together. The next sync physically removes the empty
+ * threads outside the account lock. Check both transactions on the server.
  *
  * The first fixture is the SHAPE PRODUCTION HAD on 2026-08-26, addresses anonymized: the
  * user's outbound message threaded alone, because the correspondent's reply landed at the
@@ -58,6 +56,18 @@ describe.skipIf(!AVAILABLE)("thread-join heal", () => {
       accountId, provider: "imap", address: OWNER, sentFolder,
     }).returning({ id: mailboxes.id });
     return { accountId, mailboxId: mb!.id };
+  }
+
+  // Model the next sync of an account whose historical walks are complete.
+  // Only the source ids queued by the subject merge may be removed here.
+  async function finishCleanup({ accountId }: Seeded, count = 1) {
+    const requests = () => db.select({ id: passProgress.subjectId }).from(passProgress)
+      .where(and(eq(passProgress.accountId, accountId), eq(passProgress.job, "thread_cleanup")));
+    expect((await requests()).length).toBe(count);
+    for (let i = 0; i < count; i++) {
+      if (!await cleanupThreadSources(db as unknown as Tx, accountId)) break;
+    }
+    expect((await requests()).length).toBe(0);
   }
 
   async function seedThread(s: Seeded, subject: string, lastMessageAt: Date): Promise<string> {
@@ -101,6 +111,54 @@ describe.skipIf(!AVAILABLE)("thread-join heal", () => {
     }).returning({ id: messages.id });
     return m!.id;
   }
+
+  it("never rejoins a refused notification hub on the later subject pass", async () => {
+    const { messageBodies } = await import("@trafficflow/db");
+    const s = await seedAccount();
+    const title = "Ticket replies";
+    const parentId = randomUUID() + "@" + "example.invalid";
+    const first = await seedThread(s, title, new Date(t0));
+    const second = await seedThread(s, title, new Date(t0 + DAY));
+    const parent = await seedMessage(s, first, { subject:title, date:new Date(t0), from:COUNTERPART, to:[OWNER] });
+    await db.update(messages).set({messageIdHeader:parentId}).where(eq(messages.id,parent));
+    await db.update(threads).set({rootMessageIdHeader:parentId}).where(eq(threads.id,second));
+    for (let n=0;n<=20;n++) {
+      const threadId = n ? await seedThread(s, title + n,new Date(t0)) : second;
+      const messageId = await seedMessage(s, threadId, { subject:"Re: " + title,date:new Date(t0+DAY),from:OWNER,to:[COUNTERPART] });
+      await db.insert(messageBodies).values({accountId:s.accountId, messageId, headers:{"in-reply-to":["<"+parentId+">"]}});
+    }
+    const result = await threadJoinHealPass({db:db as unknown as Tx,accountId:s.accountId,apply:true});
+    expect(result.failed).toBe(0);
+    expect(result.merged).toBe(0);
+    expect(await db.select().from(threads).where(eq(threads.id,second))).toHaveLength(1);
+  });
+
+  it("uses corroborated subject evidence when the anchor alone is ambiguous", async () => {
+    const s = await seedAccount();
+    const title = "Travel plans";
+    const first = await seedThread(s, title, new Date(t0));
+    const second = await seedThread(s, title, new Date(t0 + DAY));
+    const parent = await seedMessage(s, first, {
+      subject: title,
+      date: new Date(t0),
+      from: COUNTERPART,
+      to: [OWNER],
+    });
+    const parentId = randomUUID() + "@" + "example.invalid";
+    await db.update(messages).set({ messageIdHeader: parentId }).where(eq(messages.id, parent));
+    await db.update(threads).set({ rootMessageIdHeader: parentId }).where(eq(threads.id, second));
+    await seedMessage(s, second, {
+      subject: "Re: " + title,
+      date: new Date(t0 + DAY),
+      from: OWNER,
+      to: [COUNTERPART],
+    });
+    const result = await threadJoinHealPass({ db: db as unknown as Tx, accountId: s.accountId, apply: true });
+    expect(result.failed).toBe(0);
+    expect(result.merged).toBe(1);
+    await finishCleanup(s);
+    expect(await db.select().from(threads).where(eq(threads.id, second))).toHaveLength(0);
+  });
 
   /** The production shape. `reverseSeedOrder` seeds the forward chain FIRST — arrival order
    * must not decide the survivor, the messages' own dates must. */
@@ -150,6 +208,7 @@ describe.skipIf(!AVAILABLE)("thread-join heal", () => {
     expect(rows).toHaveLength(4);
     for (const row of rows) expect(row.threadId).toBe(original.thread);
 
+    await finishCleanup(s);
     // The forward chain's thread is gone; the survivor learned the union of what both knew.
     const remaining = await db.select({
       id: threads.id, lastMessageAt: threads.lastMessageAt, participants: threads.participants,
@@ -181,6 +240,7 @@ describe.skipIf(!AVAILABLE)("thread-join heal", () => {
     const r = await threadJoinHealPass({ db: db as unknown as Tx, apply: true, accountId: s.accountId });
     expect(r.merged).toBe(1);
 
+    await finishCleanup(s);
     const remaining = await db.select({ id: threads.id }).from(threads)
       .where(eq(threads.accountId, s.accountId));
     expect(remaining.map((t) => t.id)).toEqual([original.thread]);
@@ -239,6 +299,7 @@ describe.skipIf(!AVAILABLE)("thread-join heal", () => {
     });
     expect(second.merged).toBe(1);       // resumed PAST the refusal group, straight to the split
 
+    await finishCleanup(s);
     const remaining = await db.select({ id: threads.id }).from(threads).where(eq(threads.accountId, s.accountId));
     expect(new Set(remaining.map((t) => t.id))).toEqual(new Set([a1, a2, b1]));
   });
@@ -609,6 +670,7 @@ describe.skipIf(!AVAILABLE)("thread-join heal", () => {
     expect(r.merged).toBe(1);
     expect(r.failed).toBe(0);
 
+    await finishCleanup(s);
     const remaining = await db.select({ id: threads.id }).from(threads).where(eq(threads.accountId, s.accountId));
     expect(remaining.map((t) => t.id)).toEqual([a]);
   });
@@ -664,6 +726,7 @@ describe.skipIf(!AVAILABLE)("thread-join heal", () => {
 
     expect(r.merged).toBe(1);
     expect(r.skipped).toBe(0);
+    await finishCleanup(s);
     const alive = await db.select({ id: threads.id }).from(threads)
       .where(eq(threads.accountId, s.accountId));
     expect(alive.map((t) => t.id)).toEqual([a]);
@@ -765,6 +828,8 @@ describe.skipIf(!AVAILABLE)("thread-join heal", () => {
     await seedThreeGroups(twin);
     const whole = await threadJoinHealPass({ db: db as unknown as Tx, apply: true, accountId: twin.accountId });
     expect(whole).toMatchObject({ groupsScanned: 3, merged: 2, cut: false });
+    await finishCleanup(s, 2);
+    await finishCleanup(twin, 2);
     expect(await endState(s)).toEqual(await endState(twin));
   });
 
@@ -790,6 +855,7 @@ describe.skipIf(!AVAILABLE)("thread-join heal", () => {
 
     const r = await threadJoinHealPass({ db: db as unknown as Tx, apply: true, accountId: s.accountId });
     expect(r).toMatchObject({ groupsScanned: 2, skipped: 1, merged: 1 });
+    await finishCleanup(s);
     const left = await db.select({ subject: threads.subject }).from(threads).where(eq(threads.accountId, s.accountId));
     expect(left.filter((t) => t.subject === "Many")).toHaveLength(13);
     expect(left.filter((t) => t.subject === "Zulu split")).toHaveLength(1);

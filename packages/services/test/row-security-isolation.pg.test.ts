@@ -287,9 +287,9 @@ for (const major of PG_MAJORS) {
       String((await mig.unsafe(`select md5(coalesce(string_agg(t::text, '|' order by t::text), '')) as d from ${q(table)} t where "${col}" = $1`, [account]))[0]!.d);
 
     it("every table that names an account holds rows of both accounts, before anything is read", async () => {
-      expect(owned).toHaveLength(97);
+      expect(owned).toHaveLength(98);
       expect(owned.map(({ table }) => table)).toEqual(
-        expect.arrayContaining(["needs_action_letters", "needs_action_exclusions"]),
+        expect.arrayContaining(["needs_action_letters", "needs_action_exclusions", "message_thread_citations"]),
       );
       const empty: string[] = [];
       for (const { table, col } of owned) {
@@ -301,26 +301,30 @@ for (const major of PG_MAJORS) {
     }, CASE_MS);
 
     it("bound to A through the real binder, every table answers exactly A's rows", async () => {
-      const a = bindDb(api.db, { account: A.accountId }) as unknown as Exec;
-      const wrong: string[] = [];
-      for (const { table, col } of owned) {
-        const seen = await countOn(a, table);
-        const mine = await ownCount(table, col, A.accountId);
-        if (seen !== mine) wrong.push(`${table}: ${seen} rows, A holds ${mine}`);
+      for (const pool of [api, worker]) {
+        const a = bindDb(pool.db, { account: A.accountId }) as unknown as Exec;
+        const wrong: string[] = [];
+        for (const { table, col } of owned) {
+          const seen = await countOn(a, table);
+          const mine = await ownCount(table, col, A.accountId);
+          if (seen !== mine) wrong.push(`${table}: ${seen} rows, A holds ${mine}`);
+        }
+        expect(wrong).toEqual([]);
       }
-      expect(wrong).toEqual([]);
     }, CASE_MS);
 
     it("bound to A, an update or a delete of B's rows changes nothing", async () => {
-      const a = bindDb(api.db, { account: A.accountId }) as unknown as Exec;
-      const changed: string[] = [];
-      for (const { table, col } of owned) {
-        const before = await digest(table, col, B.accountId);
-        const del = await a.execute(sql.raw(`delete from ${q(table)} where "${col}" = '${B.accountId}'`)) as { count?: number };
-        const upd = await a.execute(sql.raw(`update ${q(table)} set "${col}" = "${col}" where "${col}" = '${B.accountId}'`)) as { count?: number };
-        if ((del.count ?? 0) !== 0 || (upd.count ?? 0) !== 0 || before !== await digest(table, col, B.accountId)) changed.push(table);
+      for (const pool of [api, worker]) {
+        const a = bindDb(pool.db, { account: A.accountId }) as unknown as Exec;
+        const changed: string[] = [];
+        for (const { table, col } of owned) {
+          const before = await digest(table, col, B.accountId);
+          const del = await a.execute(sql.raw(`delete from ${q(table)} where "${col}" = '${B.accountId}'`)) as { count?: number };
+          const upd = await a.execute(sql.raw(`update ${q(table)} set "${col}" = "${col}" where "${col}" = '${B.accountId}'`)) as { count?: number };
+          if ((del.count ?? 0) !== 0 || (upd.count ?? 0) !== 0 || before !== await digest(table, col, B.accountId)) changed.push(table);
+        }
+        expect(changed).toEqual([]);
       }
-      expect(changed).toEqual([]);
     }, CASE_MS);
 
     it("bound to A, a row under B's id is refused, and so is moving A's own row to B", async () => {

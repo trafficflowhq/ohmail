@@ -79,8 +79,8 @@ async function mount(engine: OhmailEngine): Promise<void> {
     id: "mb", organizerRole: "organizer", organizeConsentedAt: ISO, lastSyncAt: ISO,
   })], { engine, suggestWire: "none", junkWire: "none" });
   await tick(50);
-  const list = within(host).getByRole("listbox", { name: "Screener" });
-  await act(async () => { within(list).getByRole("option").click(); });
+  const list = within(host).getByRole("list", { name: "Screener" });
+  await act(async () => { within(list).getByRole("listitem").querySelector<HTMLElement>(".oh-row")!.click(); });
   await tick(0);
 }
 

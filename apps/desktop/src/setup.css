@@ -1,0 +1,120 @@
+/* The stage fills the window. A session prompt can also sit inside the gate's dialog. */
+.way-stage > .desktop-setup {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.desktop-setup .setup-fields:not(:has(.oh-fieldstack:empty)) {
+  margin-top: var(--s5);
+}
+
+.desktop-setup .setup-details {
+  color: var(--ink2);
+  font-size: var(--t-meta);
+}
+
+/* Keep the four native Tab stops in a single sheet. Let the kit's menu rows own focus and hover. */
+.desktop-setup .door-grid {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: var(--s2);
+  background: var(--sheet);
+  border-radius: var(--r-sheet);
+}
+
+.desktop-setup .door-grid .door-tile {
+  --oh-menu-item-pad: var(--s3) var(--s4);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--s1) var(--s3);
+  white-space: normal;
+  text-align: start;
+}
+
+.desktop-setup .door-tile:enabled:hover {
+  background: var(--soft-sheet);
+}
+
+.desktop-setup .door-tile > .oh-icon {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  color: var(--ink2);
+}
+
+.desktop-setup .door-name {
+  font-size: var(--t-ui);
+  font-weight: var(--w-bold);
+}
+
+.desktop-setup .door-say,
+.desktop-setup .door-unavailable,
+.desktop-setup .door-travel,
+.desktop-setup .join-hint,
+.desktop-setup .pvp-note p {
+  margin: 0;
+  color: var(--ink2);
+  font-size: var(--t-meta);
+  line-height: var(--oh-lh);
+  font-weight: var(--w-text);
+  overflow-wrap: anywhere;
+}
+
+.desktop-setup .join-error,
+.desktop-setup .join-note {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--t-ui);
+  font-weight: var(--w-bold);
+  overflow-wrap: anywhere;
+}
+
+.desktop-setup .setup-fields > .oh-choicetiles {
+  margin-block: var(--s3);
+}
+
+/* Leave space for the full provider names in both languages, up to four per row. */
+.desktop-setup .oh-choicetiles-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(12em, 23%)), 1fr));
+}
+
+.desktop-setup .pvp-note {
+  background: var(--soft);
+  border-radius: var(--r-row);
+  padding: var(--s4);
+}
+
+/* If mail is already open, keep it visible behind the sign-in dialog. */
+.session-end .way-stage {
+  position: static;
+  width: min(100%, 40em);
+  margin: auto;
+  background: transparent;
+}
+
+.session-end .desktop-setup {
+  height: auto;
+  border-radius: var(--r-sheet);
+  overflow: hidden;
+  box-shadow: var(--float);
+}
+
+.session-end .desktop-setup .oh-page {
+  --oh-page-pad: var(--sheet-pad);
+  --oh-page-lead: 0px;
+  height: auto;
+}
+
+.desktop-setup .join-error {
+  padding: 0;
+  background: transparent;
+}
+
+.desktop-setup .join-error-note {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+  margin: 0;
+}

@@ -1,3 +1,5 @@
+import { setSessionCookie } from "./session-cookie";
+
 export const SYNC_FIXTURE_OWNER = "acct_live_1";
 
 /** The test server names the account whose mirror answers the walk. */
@@ -14,9 +16,9 @@ export function serveSignedInSync(
 }
 
 export function writeSignedInSync(): void {
-  document.cookie = `tf_owner=${SYNC_FIXTURE_OWNER}; Path=/`;
+  setSessionCookie("tf_owner", SYNC_FIXTURE_OWNER);
 }
 
 export function clearSignedInSync(): void {
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
+  setSessionCookie("tf_owner", null);
 }

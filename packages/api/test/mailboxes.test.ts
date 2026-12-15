@@ -1,8 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { dbFor } from "@trafficflow/services";
+import { describe, it, expect, vi } from "vitest";
 import { createApp, apiRoutes, type ApiDeps } from "@trafficflow/api";
 import { mailboxFolders, mailboxes } from "@trafficflow/db";
 import { eq } from "drizzle-orm";
-import { makeDeps, seedSession, seedMailbox, req, FIXED_NOW } from "./helpers.js";
+import { makeDeps, seedSession, seedSessionFor, seedMailbox, req, FIXED_NOW } from "./helpers.js";
 
 const app = createApp(apiRoutes);
 const H = (r: Request, d: ApiDeps): Promise<Response> => app.handle(r, { ...d, session: null, idempotency: null });
@@ -138,4 +139,62 @@ describe("mailboxes (read + resync)", () => {
     // is null — and the dismissal must not have invented one.
     expect(dto.inboundQuietSince).toBeNull();
   });
+});
+
+it("shares a pending poll only for tabs with the same confirmed session", async () => {
+  const { db, deps } = await makeDeps();
+  const first = await seedSession(db, { now: FIXED_NOW });
+  const next = await seedSessionFor(db, { accountId: first.accountId, userId: first.userId, now: FIXED_NOW });
+  const other = await seedSession(db, { now: FIXED_NOW });
+  const id = await seedMailbox(db, { accountId: first.accountId });
+  const service = deps.services!.mailbox!;
+  const list = service.list.bind(service);
+  let release!: () => void;
+  const hold = new Promise<void>((done) => { release = done; });
+  const lists = vi.spyOn(service, "list").mockImplementationOnce(async (...args) => {
+    const rows = await list(...args);
+    await hold;
+    return rows;
+  });
+  const checks = vi.spyOn(service, "serviceStatus");
+  const poll = (bearer: string, path = "/mailboxes") =>
+    H(req("GET", path, { bearer, headers: { "X-Ohmail-Roster-Poll": "1" } }), deps);
+  const a = poll(first.token);
+  await vi.waitFor(() => expect(lists).toHaveBeenCalledOnce());
+  const b = poll(first.token);
+  try {
+    await vi.waitFor(() => expect(checks).toHaveBeenCalledTimes(2));
+    expect((await (await poll(other.token)).json()).items).toEqual([]);
+    expect((await (await poll(next.token)).json()).items[0].id).toBe(id);
+    expect((await (await poll(first.token, "/mailboxes?counts=1")).json()).items[0].messageCount).toBe(0);
+    const manual = await H(req("GET", "/mailboxes", { bearer: first.token }), deps);
+    expect((await manual.json()).items[0].id).toBe(id);
+  } finally {
+    release();
+  }
+  const answers = await Promise.all([a, b].map(async (answer) => (await answer).json()));
+  expect(answers[0].items[0].id).toBe(id);
+  expect(answers[1]).toEqual(answers[0]);
+  expect(lists).toHaveBeenCalledTimes(5);
+  expect((await poll(first.token)).status).toBe(200);
+  expect(lists).toHaveBeenCalledTimes(6);
+});
+
+it.each(["manual refresh", "next tick"])("a slow roster read cannot be reused after a %s", async (boundary) => {
+  const { db, deps } = await makeDeps();
+  const { accountId, userId, sessionId } = await seedSession(db, { now: FIXED_NOW });
+  const id = await seedMailbox(db, { accountId });
+  const service = deps.services!.mailbox!;
+  let now = FIXED_NOW;
+  const ctx = { db: dbFor(db, accountId), accountId, userId, sessionId, now: () => now, requestId: "poll" };
+  let release!: () => void;
+  const hold = new Promise<void>((done) => { release = done; });
+  vi.spyOn(service, "list").mockImplementationOnce(async () => { await hold; return []; });
+  const old = service.poll(ctx);
+  if (boundary === "manual refresh") expect((await service.list(ctx))[0]?.id).toBe(id);
+  else now = new Date(now.getTime() + 30_000);
+  const fresh = service.poll(ctx);
+  release();
+  expect(await old).toEqual([]);
+  expect((await fresh)[0]?.id).toBe(id);
 });

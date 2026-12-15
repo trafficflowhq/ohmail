@@ -15,6 +15,7 @@ it("every view the shell renders is named in the readiness table, or is pinned a
   const rendered = [...seated.matchAll(/^  (\w+):/gm)].map((match) => match[1]!);
   const ownContent = new Set(["address", "search", "write"]); // Settings is registered by its host.
   const owners: Record<string, string> = {
+    action: "action/Seat.tsx",
     drafts: "drafts/Seat.tsx",
     folder: "folder/Seat.tsx",
     history: "history/Seat.tsx",

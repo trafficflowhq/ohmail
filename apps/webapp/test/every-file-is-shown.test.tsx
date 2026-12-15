@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 import { getByRole, queryByRole } from "@testing-library/dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -193,7 +194,7 @@ describe("a file is listed on the open message, whatever the body's type", () =>
   it("a view's own column lists it: Tag, on its own cursor", async () => {
     await open();
     await goHash("#/tag/tg1");
-    await act(async () => getByRole(document.body, "option", { name: /subject of t1/ }).click());
+    await act(async () => getByRole(document.body, "button", { name: /subject of t1/ }).click());
     await tick(500);
     const view = scopeOf(READING);
     expect(tilesIn(view), "the Tag column shows no file").toEqual(["notes.txt"]);
@@ -202,7 +203,7 @@ describe("a file is listed on the open message, whatever the body's type", () =>
   it("a view's own column lists it: Folder, on its own cursor", async () => {
     await open();
     await goHash("#/folder/fd1");
-    await act(async () => getByRole(document.body, "option", { name: /subject of f1/ }).click());
+    await act(async () => getByRole(document.body, "button", { name: /subject of f1/ }).click());
     await tick(500);
     const view = scopeOf(READING);
     expect(tilesIn(view), "the Folder column shows no file").toEqual(["report.txt"]);

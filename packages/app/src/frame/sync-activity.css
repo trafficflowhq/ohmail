@@ -1,0 +1,42 @@
+.sync-details,
+.sync-entry,
+.sync-total {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+.sync-details {
+  gap: var(--s4);
+  padding: var(--s2) var(--s2) var(--s3);
+  font-size: var(--t-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink2);
+}
+.sync-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+.sync-total .sync-line {
+  flex-wrap: wrap;
+  row-gap: var(--s1);
+}
+.sync-name,
+.sync-heading {
+  color: var(--ink);
+  font-size: var(--t-ui);
+  font-weight: var(--w-mid);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sync-heading {
+  font-weight: var(--w-bold);
+}
+.sync-kind {
+  flex: none;
+}
+.sync-issue {
+  color: var(--hot-ink);
+}

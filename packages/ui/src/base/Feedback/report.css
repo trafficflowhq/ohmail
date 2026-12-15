@@ -30,6 +30,18 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* What holds a report to a narrow measure (`data-report-wrap`) lets a long one take a second line there, whole,
+     rather than run past that measure or lose its end. */
+  [data-report-wrap] .oh-report:not([data-multiline], [data-kind]) {
+    --oh-report-pad: var(--s1) var(--s2) var(--s1) var(--s5);
+  }
+  [data-report-wrap] .oh-report:not([data-multiline]) .oh-report-said {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   :root[data-device="phone"] .oh-report:not([data-multiline]) {
     --oh-report-pad: var(--s1) var(--s2) var(--s1) var(--s3);
     gap: var(--s1);

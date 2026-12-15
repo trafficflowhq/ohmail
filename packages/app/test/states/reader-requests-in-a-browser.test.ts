@@ -156,6 +156,8 @@ it("pages the phone reader from its chrome and leaves an inline editor alone", a
     const port = page.locator("[data-reading-scroll]");
     const top = () => port.evaluate((el) => el.scrollTop);
     await port.waitFor();
+    // The scrollport can mount before the search hit's deferred body.
+    await expect.poll(() => port.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(250);
     await page.keyboard.press("PageDown");
     await expect.poll(top).toBeGreaterThan(250);
     await page.keyboard.press("PageUp");

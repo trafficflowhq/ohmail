@@ -25,6 +25,7 @@ export {
   wallInstants,
   weekOf,
 } from "@ohmail/cal-core";
+export { withCalendarFields } from "@ohmail/client-engine/calendar-acts";
 export { hueOf, viewOnlyOf } from "./offers.js";
 export { calendarInviteeSuggestions } from "./invitee-suggestions.js";
 export { invitedByOthers } from "./invitations/index.js";

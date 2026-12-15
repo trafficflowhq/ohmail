@@ -25,7 +25,7 @@
       "scheme=dark&screen=news",
       "face=mono&scheme=dark&screen=news"
     ],
-    "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
+    "reason": "CLASS row-contract. Each list item has an open button named by the sender and subject. Its description gives the read state. The reference names each button by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
     "unnamed": [
       {
@@ -303,7 +303,7 @@
       "scheme=dark&screen=receipts",
       "face=mono&scheme=dark&screen=receipts"
     ],
-    "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
+    "reason": "CLASS row-contract. Each list item has an open button named by the sender and subject. Its description gives the read state. The reference names each button by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
     "unnamed": [
       {
@@ -538,7 +538,7 @@
       "scheme=dark&screen=later",
       "face=mono&scheme=dark&screen=later"
     ],
-    "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
+    "reason": "CLASS row-contract. Each list item has an open button named by the sender and subject. Its description gives the read state. The reference names each button by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
     "unnamed": [
       {
@@ -629,7 +629,7 @@
       "scheme=dark&screen=parked",
       "face=mono&scheme=dark&screen=parked"
     ],
-    "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
+    "reason": "CLASS row-contract. Each list item has an open button named by the sender and subject. Its description gives the read state. The reference names each button by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
     "unnamed": [
       {
@@ -695,7 +695,7 @@
       "scheme=dark&screen=resurface",
       "face=mono&scheme=dark&screen=resurface"
     ],
-    "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
+    "reason": "CLASS row-contract. Each list item has an open button named by the sender and subject. Its description gives the read state. The reference names each button by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
     "unnamed": [
       {
@@ -763,7 +763,7 @@
       "scheme=dark&screen=history",
       "face=mono&scheme=dark&screen=history"
     ],
-    "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
+    "reason": "CLASS row-contract. Each list item has an open button named by the sender and subject. Its description gives the read state. The reference names each button by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
     "unnamed": [
       {
@@ -819,55 +819,55 @@
         "name": "G Gratbrief post@gratbrief.example News 04:58 This week's walk: the Chäserrugg ridge in first snow Done"
       },
       {
-        "role": "listbox",
+        "role": "list",
         "name": "History"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Giulia Ferrari: Re: Glaze order #2291"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Petra Wyss: Your talk is on the programme"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Petra Wyss: Invitation: Tech check, main hall"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Nadja Lehner: New time proposed: glaze evening planning call"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Cinderlock: Your verification code"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Brandung Records: Your tickets: Winternacht, 21 November"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Ben Arnold: Kiln is fixed, and Friday pizza"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Kino Seeblick: Your tickets: film night, Thursday 20:15"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Skylark Notes: #131: the joy of small tools"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Blattgang: Why paper keeps winning"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "The Maker's Dozen: #47: twelve things makers liked this month"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Gratbrief: This week's walk: the Chäserrugg ridge in first snow"
       },
       {
@@ -1017,7 +1017,7 @@
       "scheme=dark&screen=tags",
       "face=mono&scheme=dark&screen=tags"
     ],
-    "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
+    "reason": "CLASS row-contract. Each list item has an open button named by the sender and subject. Its description gives the read state. The reference names each button by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
     "unnamed": [
       {
@@ -1041,23 +1041,23 @@
         "name": "N Nadja Lehner nadja@erdton-atelier.example Ohbox Fri Would you teach the December glaze evening?"
       },
       {
-        "role": "listbox",
+        "role": "list",
         "name": "Pottery Project"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Giulia Ferrari: Re: Glaze order #2291"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Ben Arnold: Kiln is fixed, and Friday pizza"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Flurina Caduff: Saturday's workshop is full"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Nadja Lehner: Would you teach the December glaze evening?"
       },
       {
@@ -1073,19 +1073,19 @@
         "name": "A Atelier Erdton billing@erdton-atelier.example Receipts Fri Invoice #091: Glaze & Fire workshop Workshop «Glaze & Fire», 2 places, 24 October. Payable within 3…"
       },
       {
-        "role": "listbox",
+        "role": "list",
         "name": "Paperwork"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Atelier Erdton: Invoice #091: Glaze & Fire workshop"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Rahel Beck: Invoice template, final"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Hostwerk: Domain renewal: lichtgrat.example expires 30 November"
       },
       {
@@ -1101,15 +1101,15 @@
         "name": "Adventures"
       },
       {
-        "role": "listbox",
+        "role": "list",
         "name": "Adventures"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Reto Frei: Photos from the ridge"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Tim Berger: Got us tickets for the 21st"
       },
       {
@@ -1214,7 +1214,7 @@
       "f=Workshops&folders=1&open=fld-flurina-dates&scheme=dark&screen=folder",
       "f=Workshops&face=mono&folders=1&open=fld-flurina-dates&scheme=dark&screen=folder"
     ],
-    "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
+    "reason": "CLASS row-contract. Each list item has an open button named by the sender and subject. Its description gives the read state. The reference names each button by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
     "unnamed": [
       {
@@ -1234,15 +1234,15 @@
         "name": "Earlier"
       },
       {
-        "role": "listbox",
+        "role": "list",
         "name": "Earlier"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Anna Odermatt: Sunday brunch cards"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Anna Odermatt: The rose, a little smaller"
       },
       {
@@ -1254,11 +1254,11 @@
         "name": "N Nadja Lehner nadja@erdton-atelier.example Tue 20 Oct Glaze evening: what to bring Aprons and two bisque pieces each. I bring the test tiles."
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Flurina Caduff: Workshop dates until March"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Nadja Lehner: Glaze evening: what to bring"
       },
       {
@@ -1318,7 +1318,7 @@
       "address=petra%40makersfest.example&dir=from&scheme=dark&screen=address",
       "address=petra%40makersfest.example&dir=from&face=mono&scheme=dark&screen=address"
     ],
-    "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
+    "reason": "CLASS row-contract. Each list item has an open button named by the sender and subject. Its description gives the read state. The reference names each button by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
     "unnamed": [
       {
@@ -1334,15 +1334,15 @@
         "name": "P Petra Wyss petra@makersfest.example Ohbox 08:39 Invitation: Tech check, main hall Petra Wyss invited you: Friday 20 November, 16:00, main hall. Fifteen minute…"
       },
       {
-        "role": "listbox",
+        "role": "list",
         "name": "From them"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Petra Wyss: Your talk is on the programme"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Petra Wyss: Invitation: Tech check, main hall"
       },
       {
@@ -1380,7 +1380,7 @@
       "open=draft-nadja&scheme=dark&screen=drafts",
       "face=mono&open=draft-nadja&scheme=dark&screen=drafts"
     ],
-    "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
+    "reason": "CLASS row-contract. Each list item has an open button named by the sender and subject. Its description gives the read state. The reference names each button by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
     "unnamed": [
       {
@@ -1396,11 +1396,11 @@
         "name": "Scheduled"
       },
       {
-        "role": "listbox",
+        "role": "list",
         "name": "Scheduled"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Nadja Lehner: Re: Would you teach the December glaze evening?"
       },
       {
@@ -1478,7 +1478,7 @@
       "scheme=dark&screen=trash&state=one",
       "face=mono&scheme=dark&screen=trash&state=one"
     ],
-    "reason": "CLASS row-contract. A list is a named listbox and a row an option named 'Sender: Subject' that says its state in its description, each group a named region: what the shipped list says to a screen reader, as the Ohbox's rows are declared; the reference draws a list of buttons named by every word on the row. The rows' boxes, paint and pictures stay compared.",
+    "reason": "CLASS row-contract. Each list item has an open button named by the sender and subject. Its description gives the read state. The reference names each button by every word on the row. The rows' boxes, paint and pictures stay compared.",
     "removedBy": "never: the shipped list's contract",
     "unnamed": [
       {
@@ -1490,11 +1490,11 @@
         "name": "C Cinderlock ← Ohbox Deleted 09:24 Your verification code Verification code · kept out of AI"
       },
       {
-        "role": "listbox",
+        "role": "list",
         "name": "Trash"
       },
       {
-        "role": "option",
+        "role": "button",
         "name": "Cinderlock: Your verification code"
       }
     ]

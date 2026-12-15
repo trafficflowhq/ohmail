@@ -17,7 +17,7 @@ export function useKeysFollowStop(at: boolean | undefined): RefObject<HTMLDivEle
     const held = el?.ownerDocument.activeElement;
     if (!el || at !== true || !held || held === el || held === el.ownerDocument.body) return;
     /* A row of the list that is no longer its stop: a row, never another part's option (a palette's command). */
-    const leftBehind = held.classList.contains("oh-row") && held.getAttribute("tabindex") === "-1";
+    const leftBehind = held.matches(".oh-row, .oh-row-open") && held.getAttribute("tabindex") === "-1";
     if (leftBehind || (moved && held.contains(el))) el.focus({ preventScroll: true });
   }, [at]);
   return row;

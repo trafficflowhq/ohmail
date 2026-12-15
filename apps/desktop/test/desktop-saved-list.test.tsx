@@ -61,7 +61,7 @@ async function poll() {
 
 it("shows kept rows without sending a row press to an engine that is still opening", async () => {
   await show();
-  const row = view.querySelector<HTMLElement>("[data-saved-row] [role=option]");
+  const row = view.querySelector<HTMLElement>("[data-saved-row] .oh-row[data-listing]");
   expect(row?.textContent).toContain("Meeting notes");
   const before = invoke.mock.calls.length;
   await act(async () => row?.click());
@@ -178,7 +178,7 @@ it("keeps the saved viewport and its pending press while the anchor's page is lo
   localStorage.setItem(key, JSON.stringify({ ...preview, groups: [{ label: "New", rows: [row] }],
     anchor: { id: wire.id, offset: -18 } }));
   await show();
-  const option = view.querySelector<HTMLElement>("[data-saved-row] [role=option]");
+  const option = view.querySelector<HTMLElement>("[data-saved-row] .oh-row[data-listing]");
   expect(option?.textContent).toContain("Meeting notes");
   await act(async () => option?.click());
   await wire.serving();
@@ -226,7 +226,7 @@ it("opens the live conversation when a new reply replaces the kept row target", 
     groups: [{ label: "New", rows: [kept] }], atTop: true,
     anchor: { id: kept.id, offset: 0 } }));
   await show();
-  const row = view.querySelector<HTMLElement>("[data-saved-row] [role=option]");
+  const row = view.querySelector<HTMLElement>("[data-saved-row] .oh-row[data-listing]");
   expect(row?.textContent).toContain("Meeting notes");
   await act(async () => row?.click());
   expect(window.location.hash).toBe("");

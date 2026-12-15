@@ -93,7 +93,7 @@ describe("closing the blank letter opened from empty Drafts", () => {
 
     expect(window.location.hash, "the blank letter left the place it started on").toBe("#/drafts");
     await waitFor(() => writeAct(shell.el) !== null, "the Drafts screen the person started on");
-    expect(shell.el.querySelector('[role="option"]'), "the untouched editor wrote a draft row").toBeNull();
+    expect(shell.el.querySelector('.oh-row[data-listing]'), "the untouched editor wrote a draft row").toBeNull();
   }, 30000);
 });
 

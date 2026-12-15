@@ -12,14 +12,20 @@ import { useText } from "../text/index.js";
 
 const EmptyCalendar = createContext(false);
 
-export function useCalendarLoading(): boolean {
-  const port = useFrame().host.wires.calendar;
-  const enabledAt = useSharedCalendarSettings()?.said?.enabledAt;
-  const snapshot = () => port !== NONE && port.ready?.(enabledAt) === false;
-  return useSyncExternalStore(port === NONE ? still : port.subscribe, snapshot, snapshot);
+const CalendarRead = createContext<"ready" | "loading" | "switched">("ready");
+
+export function useCalendarLoading() {
+  return useContext(CalendarRead) !== "ready";
 }
 
-const still = () => () => undefined;
+export function useCalendarSwitched() {
+  return useContext(CalendarRead) === "switched";
+}
+
+export function usePendingEvents() {
+  const t = useText("calendar");
+  return useCalendarLoading() ? t("loadingEvents") : null;
+}
 
 export function CalendarFirstStepScope({ port, children }: { port: CalendarPort; children: ReactNode }) {
   const { host } = useFrame();
@@ -32,7 +38,18 @@ export function CalendarFirstStepScope({ port, children }: { port: CalendarPort;
       host.engine.store.entries("calendar").length > 0,
     () => false,
   );
+  const mirroredSwitch = useSyncExternalStore(
+    port.subscribe,
+    () =>
+      host.engine.store.entries<{ calendarEnabledAt?: string | null }>("settings")[0]?.entity
+        ?.calendarEnabledAt,
+    () => undefined,
+  );
   const enabledAt = said?.enabledAt;
+  const pending = () => port.ready?.(enabledAt) === false;
+  const loading = useSyncExternalStore(port.subscribe, pending, pending);
+  // Once the mirror knows the switch, an outstanding read invalidates its previous rows.
+  const read = !loading ? "ready" : mirroredSwitch === undefined ? "loading" : "switched";
   const check =
     typeof enabledAt === "string" && !heldConnection && setup !== NONE ? setup.hasConnections : undefined;
   const [empty, setEmpty] = useState<{ check: NonNullable<typeof check> } | null>(null);
@@ -51,8 +68,15 @@ export function CalendarFirstStepScope({ port, children }: { port: CalendarPort;
     };
   }, [check]);
   const unconnected =
-    !heldConnection && (said?.unconfigured === true || (check !== undefined && check === empty?.check));
-  return <EmptyCalendar.Provider value={unconnected}>{children}</EmptyCalendar.Provider>;
+    !heldConnection &&
+    ((!said && mirroredSwitch === null) ||
+      said?.unconfigured === true ||
+      (check !== undefined && check === empty?.check));
+  return (
+    <CalendarRead.Provider value={unconnected || enabledAt === null ? "ready" : read}>
+      <EmptyCalendar.Provider value={unconnected}>{children}</EmptyCalendar.Provider>
+    </CalendarRead.Provider>
+  );
 }
 
 export function useCalendarFirstStep(): boolean {

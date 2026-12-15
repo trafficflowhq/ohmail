@@ -33,7 +33,7 @@ import { addressSuggestion } from "./address-hint";
 import { SELF_HOST_BUILD } from "../../hello";
 import { confirmAccountReturn } from "../../account-return";
 import { forgetPlanHint, recalledPlanHint, rememberPlanHint, type PlanHint } from "../../plan-hint";
-import { readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
+import { readOwner, readOwnerMarker } from "@ohmail/app-logic/storage/owner-cookie";
 import { usePublicSessionClaim } from "../public-session";
 import { bootCacheKey, readBootCache, writeBootCache } from "@ohmail/app-logic/session/boot-cache";
 import { durableRemove } from "@ohmail/app-logic/storage/durable";
@@ -475,22 +475,24 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
    * nullable would have made "still minting" and "this deployment has no such page" the same
    * screen, which is the one distinction a person on this step needs.
    */
-  const [manageUrl, setManageUrl] = useState<string | null>(null);
+  const [manageLink, setManageLink] = useState<{ lang: string; url: string } | null>(null);
+  const manageUrl = manageLink?.lang === lang ? manageLink.url : null;
   const [planLinkFailed, setPlanLinkFailed] = useState(false);
   useEffect(() => {
     if (step !== "plan") return;
     let cancelled = false;
+    setPlanLinkFailed(false);
     // The account page opens in this screen's language with the site's choice preselected.
     void account.manageLink({ lang, ...hint })
       .then((link) => {
         if (cancelled) return;
         const u = link?.url;
-        if (typeof u === "string" && u.length > 0) setManageUrl(u);
+        if (typeof u === "string" && u.length > 0) setManageLink({ lang, url: u });
         else setPlanLinkFailed(true);
       })
       .catch(() => { if (!cancelled) setPlanLinkFailed(true); });
     return () => { cancelled = true; };
-  }, [step]);
+  }, [step, lang]);
 
   /** `sentenceOf` puts a step's own words on a refusal it knows; null leaves the server's sentence. */
   const run = async (fn: () => Promise<void>, sentenceOf?: (err: unknown) => string | null): Promise<void> => {
@@ -606,7 +608,11 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
       // also re-open the oracle in the UI, since the wizard would be asserting something the response deliberately
       // does not say. The INVITE path still returns an enrollment session and still goes straight to the passkey
       // step, unchanged from the first build of this wizard.
-      if (out.status === "ok") { setStep("sent"); return; }
+      if (out.status === "ok") {
+        setResent(false);
+        setStep("sent");
+        return;
+      }
       /*
        * THE ACCOUNT THIS WIZARD IS FOR, on the path that actually creates one.
        *
@@ -704,6 +710,8 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
     setError(t("accountChanged", { email: now.user.email }));
     return null;
   };
+  const holdsSession = useCallback((accountId: string) =>
+    wizardOwner.current === accountId && !sessionIsDead() && readOwner() === accountId, []);
   const sameAccount = async (): Promise<boolean> => (await sessionIfSame()) !== null;
 
   /**
@@ -825,7 +833,7 @@ export function useJoinDoor({ initialCode, billingReturn, publicSignup = false, 
     submitAccount, email, setEmail, suggestedAddress, displayName, setDisplayName, password, setPassword,
     continuing, resendVerification, resent, enrollPasskey, startTotp, totp, setTotp, activateTotp,
     secretCopied, copySecret, totpCode, setTotpCode, codesElsewhere, recovery, copyCodes,
-    codesCopied, codesSaved, setCodesSaved, codesDone, fetchCodes, mailboxForm, run, sameAccount, wizardOwner,
+    codesCopied, codesSaved, setCodesSaved, codesDone, fetchCodes, mailboxForm, run, sameAccount, holdsSession, wizardOwner,
     trialOffer, hint, waiting, manageUrl, planLinkFailed,
   };
 }

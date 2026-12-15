@@ -1,5 +1,7 @@
 import { createServer } from "node:http";
 import { describe, expect, it, vi } from "vitest";
+import { EN } from "../src/copy.en";
+import { DE } from "../src/copy.de";
 import { BearerRegistry } from "../src/net/bearer-registry";
 import { drainPendingSignOuts, MANAGED_ORIGIN, pairApproved, probePairing, revokeBrowserPair, signOutProfile, type PairingEnv } from "../src/net/pairing";
 import { ServerProfileStore } from "../src/state/servers";
@@ -19,18 +21,56 @@ function attemptAt(target: string, ...responses: (Response | Error)[]) {
   });
   const open = vi.fn<BrowserApprovalDeps["open"]>(async () => true);
   const close = vi.fn();
+  const showCode = vi.fn(async (_code: string) => {});
+  const enterCode = vi.fn(async (_incorrect: boolean) => "6".repeat(6));
   const run = (calendarOnly = false) => awaitBrowserApproval({
-    fetchImpl, open, close, kind: "mobile-android", label: "Android",
+    fetchImpl, showCode, enterCode, open, close, kind: "mobile-android", label: "Android",
     calendarOnly,
     pkce: async () => ({ verifier: "fake-verifier", challenge: "fake-challenge" }),
     sleep: async () => { if (responses.length === 0) throw new Error("no more replies"); }, now: () => 0, previousSession: null,
   }, { origin: target }, new AbortController().signal);
-  return { fetchImpl, open, close, run };
+  return { fetchImpl, showCode, enterCode, open, close, run };
 }
 
 const attempt = (...responses: (Response | Error)[]) => attemptAt(MANAGED_ORIGIN, ...responses);
 
 describe("phone browser sign-in", () => {
+  it("asks for the browser code on return and retries a mistyped code only after entry", async () => {
+    const prompt = () => Response.json({ status: "pending", browserCodeRequired: true }, { status: 202 });
+    const phone = attempt(start(), prompt(), prompt(), Response.json({ tokens }));
+    phone.open.mockImplementation(async (_page, _signal, closed) => { closed("cancelled"); return true; });
+    phone.enterCode.mockResolvedValueOnce("5".repeat(6));
+    expect((await phone.run()).ok).toBe(true);
+    expect(phone.enterCode.mock.calls.map(([wrong]) => wrong)).toEqual([false, true]);
+    const sent = phone.fetchImpl.mock.calls.map(([, init]) => JSON.parse((init as { body: string }).body).browserCode);
+    expect(sent[0] === undefined && sent[1] === undefined).toBe(true);
+    expect(sent[2] === "5".repeat(6) && sent[3] === "6".repeat(6)).toBe(true);
+  });
+
+  it("makes the first instruction conditional on the browser request in both languages", () => {
+    expect(EN.signInDeviceCode).toContain("If your browser asks");
+    expect(DE.signInDeviceCode).toContain("wenn dein Browser danach fragt");
+  });
+
+  it("shows a conditional binding code before launching a private browser", async () => {
+    const bindingCode = "4".repeat(6);
+    const launch = [String(Date.now()), "a".repeat(32)].join(".");
+    const phone = attemptAt(origin, Response.json({ approvalId: id, expiresIn: 120, bindingCode, launch }),
+      new Response(null), Response.json({ tokens }));
+    expect((await phone.run()).ok).toBe(true);
+    expect(phone.showCode.mock.calls[0]?.[0] === bindingCode).toBe(true);
+    expect(JSON.stringify(phone.open.mock.calls).includes(bindingCode)).toBe(false);
+  });
+
+  it("shows the comparison code locally before opening the browser", async () => {
+    const deviceCode = "012345";
+    const phone = attempt(Response.json({ approvalId: id, expiresIn: 120, deviceCode }), Response.json({ tokens }));
+    expect((await phone.run()).ok).toBe(true);
+    expect(phone.showCode).toHaveBeenCalledWith(deviceCode);
+    expect(phone.showCode.mock.invocationCallOrder[0]).toBeLessThan(phone.open.mock.invocationCallOrder[0]!);
+    expect(JSON.stringify(phone.open.mock.calls)).not.toContain(deviceCode);
+  });
+
   it("starts, waits and claims a native pair while only the approval id enters the hosted browser", async () => {
     const pending = Response.json({ retryAfterMs: 500 }, { status: 202 });
     const phone = attempt(start(), pending, Response.json({ tokens }));
@@ -40,7 +80,7 @@ describe("phone browser sign-in", () => {
       `${MANAGED_ORIGIN}/auth/desktop-approval`, `${MANAGED_ORIGIN}/auth/desktop-approval/claim`, `${MANAGED_ORIGIN}/auth/desktop-approval/claim`,
     ]);
     expect(JSON.parse(String((phone.fetchImpl.mock.calls[0]![1] as RequestInit).body))).toEqual({
-      challenge: "fake-challenge", kind: "mobile-android", label: "Android",
+      challenge: "fake-challenge", kind: "mobile-android", label: "Android", approvalCodes: true,
     });
     expect(JSON.parse(String((phone.fetchImpl.mock.calls[2]![1] as RequestInit).body))).toEqual({
       approvalId: id, verifier: "fake-verifier", kind: "mobile-android",

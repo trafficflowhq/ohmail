@@ -32,7 +32,7 @@ function Queue({
   return (
     <div ref={list} data-rm={reduced ? "1" : undefined}>
       {ids.map((id) => (
-        <div key={id} role="option" aria-selected={false} data-id={id} style={tokens} />
+        <div key={id} className="oh-row" data-id={id} style={tokens} />
       ))}
     </div>
   );

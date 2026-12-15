@@ -75,8 +75,8 @@ function layOut(): void {
     value(this: Element) {
       if (isList(this)) return rect(LIST_TOP, LIST_H);
       const list = this.closest(LIST_SCROLLER);
-      if (list && this.matches("[role=option][data-id]")) {
-        const at = [...list.querySelectorAll("[role=option][data-id]")].indexOf(this);
+      if (list && this.matches(".oh-row[data-id]")) {
+        const at = [...list.querySelectorAll(".oh-row[data-id]")].indexOf(this);
         return rect(LIST_TOP + at * ROW_H - list.scrollTop, ROW_H);
       }
       return rect(0, 0);

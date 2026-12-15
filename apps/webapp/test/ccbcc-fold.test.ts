@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { within } from "@testing-library/react";
 import { formatRecipientChips } from "@ohmail/app-logic/writing/compose-from";
 import { resetComposerForTest } from "@ohmail/app-logic/writing/compose";
-import { mountWriting, rounds, unmountWritings, type WritingWorld } from "./_write-1-writing.js";
+import { preloadLetter } from "../../../packages/app/src/write/entry.js";
+import { mountWriting, unmountWritings, type WritingWorld } from "./_write-1-writing.js";
 import { act } from "./_draft-shell.js";
 
 /**
@@ -31,6 +32,8 @@ import { act } from "./_draft-shell.js";
  * and name (the combobox "Cc", "Bcc"), the toggle pressed by its name ("Cc Bcc"), the lines handed as the composition
  * holds them (`_write-1-writing.tsx`).
  */
+// A loading placeholder has no copy fields either. Mount the letter before testing the fold.
+beforeAll(preloadLetter);
 afterEach(async () => {
   await unmountWritings();
   resetComposerForTest();
@@ -41,14 +44,16 @@ async function ccBccOpen(cc: string, bcc: string, press: boolean): Promise<boole
   resetComposerForTest();
   const w: WritingWorld = await mountWriting({ view: true });
   await act(async () => w.now().onComposeFields({ ...w.now().compose, cc, bcc }));
-  await rounds(2);
+  const form = within(w.el);
+  expect(form.getByRole("combobox", { name: "To" })).toBeTruthy();
   if (press) {
-    const toggle = within(w.el).getByRole("button", { name: "Cc Bcc" });
+    const toggle = form.getByRole("button", { name: "Cc Bcc" });
     await act(async () => toggle.click());
-    await rounds(2);
   }
-  const row = (name: string): boolean => within(w.el).queryByRole("combobox", { name }) !== null;
-  return row("Cc") && row("Bcc");
+  const row = (name: string): boolean => form.queryByRole("combobox", { name }) !== null;
+  const ccVisible = row("Cc");
+  expect(row("Bcc")).toBe(ccVisible);
+  return ccVisible;
 }
 
 describe("the one derivation", () => {

@@ -39,6 +39,7 @@
  * (`compose.attach*`) taking the rendered size as a parameter — they were inline literals holding a
  * hard-coded "3 MB", the exact drift this removes in the one place a user reads a promise.
  */
+import { useDisplayChoice } from "@ohmail/app-logic/consent";
 import type { ComposeAttachment } from "@ohmail/wire";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
@@ -338,12 +339,17 @@ export function ComposeAttach({
   /* Whose preference the dial edits: the scope of the shell it is drawn in. Drawn in none, the dial shows the default
      and stores nothing. */
   const scope = useScopeHere();
+ const [quality, changeQuality] = useDisplayChoice(
+   "imageQuality",
+   scope === null ? DEFAULT_IMAGE_QUALITY_LEVEL : readImageQualityLevel(scope),
+   (v) => writeImageQualityLevel(v, scope),
+ );
   useEffect(() => {
     if (scope === null) return;
-    const stored = readImageQualityLevel(scope);
+    const stored = quality;
     setLevel(stored);
     levelRef.current = stored;
-  }, [scope]);
+  }, [scope, quality]);
   /**
    * WHAT THE COMPRESSION SAVED on the most recent pick — `null` when nothing was re-encoded, which
    * is every pick containing no picture and every pick at quality Original. Held as the two totals
@@ -894,7 +900,7 @@ export function ComposeAttach({
               if (!isImageQualityLevel(next) || next === level) return;
               // Storage first, then the control — the Settings row's own pairing, so the next
               // pick (which reads the ref) and the next mount (which reads the store) agree.
-              if (scope !== null) writeImageQualityLevel(next, scope);
+              if (scope !== null) changeQuality(next);
               levelRef.current = next;
               setLevel(next);
               if (attachments.length > 0) {

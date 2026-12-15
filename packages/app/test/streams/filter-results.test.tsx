@@ -71,16 +71,19 @@ for (const place of ["News", "Receipts"] as const) {
       letters: [make("first", 20, { subject: "Ceramics" }), make("second", 19, { subject: "Woodwork" })],
     });
     const select = (name: RegExp) =>
-      within(screen.getByRole("option", { name }).parentElement!).getByRole("button", {
-        name: "Select the message",
-      });
+      within(screen.getByRole("button", { name }).closest<HTMLElement>("[role=listitem]")!).getByRole(
+        "button",
+        {
+          name: "Select the message",
+        },
+      );
     fireEvent.click(select(/Ceramics/));
     expect(select(/Ceramics/).getAttribute("aria-pressed")).toBe("true");
     filter("woodwork");
-    expect(screen.queryByRole("option", { name: /Ceramics/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ceramics/ })).toBeNull();
     fireEvent.click(select(/Woodwork/));
     filter("");
-    await screen.findByRole("option", { name: /Ceramics/ });
+    await screen.findByRole("button", { name: /Ceramics/ });
     expect(select(/Ceramics/).getAttribute("aria-pressed")).toBe("false");
     expect(select(/Woodwork/).getAttribute("aria-pressed")).toBe("true");
   });

@@ -44,7 +44,7 @@ describe("Deleting a draft this browser holds a send record for", () => {
     await waitFor(() => [...server.rows.values()].some((row) => row.subject === SUBJECT), "the new letter reaches the server");
     const { id, contentRevision, updatedAt } = [...server.rows.values()].find((row) => row.subject === SUBJECT)!;
     const draft = { name: /Bis Montag/ };
-    expect(await screen.findByRole("option", draft)).toBeTruthy();
+    expect((await screen.findByRole("button", draft)).parentElement!).toBeTruthy();
     const records = () => sendRecordsNaming(COMPOSE_SEND_KEY, id, null, OWNER).map((record) => record.key);
     claimSendLock({
       v: SEND_LOCK_FORMAT, lane: COMPOSE_SEND_KEY, key: ATTEMPT, fp: ATTEMPT, at: Date.now(),
@@ -53,11 +53,11 @@ describe("Deleting a draft this browser holds a send record for", () => {
 
     fireEvent.click(rail.getByRole("button", { name: /^Ohbox/ }));
     fireEvent.click(drafts());
-    fireEvent.click(await screen.findByRole("option", draft));
+    fireEvent.click((await screen.findByRole("button", draft)).parentElement!);
     expect(await screen.findByRole("button", { name: messages.drafts.sendAgain })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^It was sent/ })).toBeTruthy();
     fireEvent.click(drafts());
-    const discard = () => within(screen.getByRole("listbox", { name: messages.drafts.title }))
+    const discard = () => within(screen.getByRole("list", { name: messages.drafts.title }))
       .getByRole("button", { name: messages.drafts.discard });
     const mutations = () => sent.filter((mutation) => mutation.kind === "draft_discard" || mutation.kind === "mail_send");
     const advance = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
@@ -65,18 +65,18 @@ describe("Deleting a draft this browser holds a send record for", () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     fireEvent.click(discard());
     await advance(0);
-    expect(screen.queryByRole("option", draft)).toBeNull();
+    expect(screen.queryByRole("button", draft)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: messages.drafts.reportUndo }));
     await advance(UNDO_MS);
-    expect(screen.getByRole("option", draft)).toBeTruthy();
+    expect(screen.getByRole("button", draft).parentElement!).toBeTruthy();
     expect(mutations()).toEqual([]);
     expect(records()).toEqual([ATTEMPT]);
 
     fireEvent.click(discard());
     await advance(0);
-    expect(screen.queryByRole("option", draft)).toBeNull();
+    expect(screen.queryByRole("button", draft)).toBeNull();
     await advance(UNDO_MS - 1);
-    expect(screen.queryByRole("option", draft)).toBeNull();
+    expect(screen.queryByRole("button", draft)).toBeNull();
     expect(mutations()).toEqual([]);
     expect(server.rows.has(id)).toBe(true);
     expect(records()).toEqual([ATTEMPT]);
@@ -87,7 +87,7 @@ describe("Deleting a draft this browser holds a send record for", () => {
     expect(mutations()).toEqual([{ kind: "draft_discard", draftId: id, ifContentRevision: contentRevision, ifUpdatedAt: updatedAt }]);
     expect(server.rows.has(id)).toBe(false);
     expect(store.get<EngineDraft>("draft", id)).toBeUndefined();
-    expect(screen.queryByRole("option", draft)).toBeNull();
+    expect(screen.queryByRole("button", draft)).toBeNull();
     expect(screen.queryByText(/Not discarded/)).toBeNull();
   }, 30_000);
 

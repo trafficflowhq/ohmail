@@ -52,10 +52,10 @@ describe("Receipts is a flat list", () => {
   it("draws no day headings and no day rules — every receipt is one row in one list", async () => {
     const { el } = await mountShell("#/receipts", letters("Receipts"));
     const scroll = within(scroller(el, "Receipts"));
-    const list = scroll.getByRole("listbox");
+    const list = scroll.getByRole("list");
     expect(scroll.queryAllByRole("heading")).toEqual([]);
     expect(scroll.queryAllByRole("separator")).toEqual([]);
-    expect(within(list).getAllByRole("option").map((row) => row.dataset.id)).toEqual(ids);
+    expect(within(list).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((row) => row.dataset.id)).toEqual(ids);
   });
 });
 
@@ -69,8 +69,8 @@ describe("Receipts: a scroll nobody made must not write \\Seen", () => {
     await settle();
 
     const list = listRegion(el, "Receipts");
-    const target = within(list).getByRole("option", { name: "The colleague: Subject r15" });
-    expect(target.getAttribute("aria-selected")).toBe("true");
+    const target = within(list).getByRole("button", { name: "The colleague: Subject r15" }).parentElement!;
+    expect(target.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("true");
     expect(scroller(el, "Receipts").scrollTop).toBe(16 * rowHeight - listHeight);
     expect(sent).toEqual([]);
     expect(ids.filter((id) => engine.read().get<EngineMessage>("message", id)?.unread)).toEqual(ids);

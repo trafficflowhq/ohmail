@@ -84,7 +84,7 @@ export function Message({
   const cutId = useId();
   const shut = clip ? !clip.open : false;
   const waits = Boolean(lead || after || files || clip?.incomplete || clip?.pending);
-  const [cut, fits] = useFits(shut);
+  const [cut, fits] = useFits(shut, clip?.goes);
   const showClip = clip && !(shut && fits && !waits);
   return (
     <article
@@ -147,18 +147,32 @@ export function Message({
 }
 
 /** Whether a cut text is whole in its box after all: measured when it is drawn and when its box changes. */
-function useFits(shut: boolean) {
+function useFits(shut: boolean, phone = false) {
   const cut = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(false);
   useLayoutEffect(() => {
     const el = cut.current;
     if (!el || !shut) return;
-    const measure = () => setFits(el.clientHeight > 0 && el.scrollHeight <= el.clientHeight + 2);
+    const port = phone ? el.closest<HTMLElement>("[data-reading-scroll]") : null;
+    const paper = el.parentElement;
+    const measure = () => {
+      if (port && paper && port.clientHeight) {
+        // Allow another heading like this one below the preview and its controls.
+        const heading = el.offsetTop - (el.offsetParent === paper ? 0 : paper.offsetTop);
+        const outside = paper.offsetHeight - el.offsetHeight;
+        el.style.setProperty("--oh-message-preview-room", `${port.clientHeight - outside - heading}px`);
+      }
+      setFits(el.clientHeight > 0 && el.scrollHeight <= el.clientHeight + 2);
+    };
     measure();
     if (typeof ResizeObserver !== "function") return;
     const watch = new ResizeObserver(measure);
     watch.observe(el);
+    if (port && paper) {
+      watch.observe(port);
+      watch.observe(paper);
+    }
     return () => watch.disconnect();
-  }, [shut]);
+  }, [shut, phone]);
   return [cut, shut && fits] as const;
 }

@@ -1,5 +1,7 @@
+import { useAwayRefresh } from "../away/use-away-refresh.js";
 import { refusalOf, watchAwayApplied, type AwayResponderWire } from "../away/watch-applied.js";
 import { useStableCallback } from "@ohmail/app-logic/press/stable-callback";
+import { useSettingsStamp } from "@ohmail/app-logic/consent";
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useText } from "../../text/index.js";
 import { DatePicker } from "../../calendar/DatePicker.js";
@@ -110,13 +112,34 @@ function useAwayControls(
   address: Parameters<typeof useAwayLeave>[0],
 ) {
   const [state, setState] = useState<AwayState>(AWAY_START);
-  const held = useRef(state);
-  const step = (event: AwayEvent): AwayState => {
+  const stamp = useSettingsStamp();
+  const step = useStableCallback((event: AwayEvent): AwayState => {
     const next = awayStep(held.current, event, rules);
     held.current = next;
     setState(next);
     return next;
-  };
+  });
+  const prevStamp = useRef(stamp);
+  const held = useRef(state);
+  useEffect(() => {
+    if (prevStamp.current === stamp) return;
+    prevStamp.current = stamp;
+    if (typeof wire === "string" || !held.current.saved) return;
+    let live = true;
+    const before = held.current.saved;
+    void wire.state().then(
+      (loaded) => {
+        const row = rowOf(loaded, rules);
+        if (live && held.current.saved === before && JSON.stringify(before) !== JSON.stringify(row))
+          step({ kind: "heard", row, refused: refusalOf(loaded) });
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [stamp, wire, rules, step]);
+  useAwayRefresh(owner === null ? null : wire, held, (answer) => rowOf(answer, rules), step);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const alive = useRef(true);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);

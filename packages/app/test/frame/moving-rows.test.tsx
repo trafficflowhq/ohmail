@@ -10,7 +10,7 @@ function List({ ids }: { ids: string[] }) {
   return (
     <div ref={scroller}>
       {ids.map((id) => (
-        <div role="option" data-id={id} key={id}>
+        <div className="oh-row" data-id={id} key={id}>
           {id}
         </div>
       ))}
@@ -25,7 +25,7 @@ afterEach(() => {
 
 it("moves a neighboring row to its new place after a removal and after Undo", () => {
   const style = document.createElement("style");
-  style.textContent = '[role="option"] { --d-move: 260ms; --e-move: linear; }';
+  style.textContent = ".oh-row { --d-move: 260ms; --e-move: linear; }";
   document.head.append(style);
   const original = Element.prototype.animate;
   const frames: Keyframe[][] = [];

@@ -13,7 +13,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(async () => { await browser?.close(); });
 
-async function visit(width: number, coarse: boolean, check: (page: Page) => Promise<void>) {
+async function visit(width: number, coarse: boolean, check: (page: Page) => Promise<void>, mono = false) {
   const page = await browser.newPage({ viewport: { width, height: width === 375 ? 812 : 900 }, hasTouch: coarse });
   try {
     await page.route("**/*", (route) => (
@@ -22,7 +22,7 @@ async function visit(width: number, coarse: boolean, check: (page: Page) => Prom
         : route.abort()
     ));
     await page.addInitScript("window.process = { env: {} };");
-    await page.goto(origin);
+    await page.goto(mono ? `${origin}/#mono` : origin);
     await row(page).waitFor({ timeout: 5000 });
     expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(coarse);
     await check(page);
@@ -31,10 +31,10 @@ async function visit(width: number, coarse: boolean, check: (page: Page) => Prom
   }
 }
 
-const row = (page: Page) => page.getByRole("option", { name: "Casey Sender: The Screener's test letter" });
+const row = (page: Page) => page.getByRole("button", { name: "Casey Sender: The Screener's test letter" }).locator("xpath=parent::*[@data-listing]");
 
 async function senderCard(page: Page) {
-  await row(page).click();
+  await row(page).locator(".oh-row-subject").click();
   const sender = page.getByRole("region", { name: "Casey Sender", exact: true });
   const change = sender.getByRole("button", { name: "sender@example.invalid", exact: true });
   await change.click({ timeout: 5000 });
@@ -93,7 +93,7 @@ describe("R13-07 — at phone width the subject gets the row, and the chip says 
         const styles = getComputedStyle(tag);
         return {
           width: node.getBoundingClientRect().width,
-          row: node.closest('[role="option"]')!.getBoundingClientRect().width,
+          row: node.closest('.oh-row[data-listing]')!.getBoundingClientRect().width,
           clipped: tag.scrollWidth > tag.clientWidth,
           style: [styles.overflow, styles.textOverflow, styles.whiteSpace],
         };
@@ -101,7 +101,7 @@ describe("R13-07 — at phone width the subject gets the row, and the chip says 
       expect(geometry.width).toBeLessThanOrEqual(geometry.row / 3 + 0.5);
       expect(geometry.clipped).toBe(true);
       expect(geometry.style).toEqual(["hidden", "ellipsis", "nowrap"]);
-      await row(page).click();
+      await row(page).locator(".oh-row-subject").click();
       const detailChip = page.getByRole("note", { name: "Delivered to casey-with-a-deliberately-long-mailbox-label@example.invalid" });
       await detailChip.waitFor();
       expect(await detailChip.evaluate((node) => {
@@ -121,7 +121,7 @@ describe("R13-07 — at phone width the subject gets the row, and the chip says 
 
   it("control: wide, the chip keeps the full label", async () => {
     await visit(1440, false, async (page) => {
-      await row(page).click();
+      await row(page).locator(".oh-row-subject").click();
       const detailChip = page.getByRole("note", { name: "Delivered to casey-with-a-deliberately-long-mailbox-label@example.invalid" });
       await detailChip.waitFor();
       expect(await detailChip.textContent()).toBe("Delivered to casey-with-a-deliberately-long-mailbox-label@example.invalid");
@@ -130,18 +130,24 @@ describe("R13-07 — at phone width the subject gets the row, and the chip says 
 
 });
 
-async function keycaps(page: Page, coarse: boolean) {
+async function keycaps(page: Page, coarse: boolean, mono: boolean) {
   const dock = page.getByRole("navigation", { name: "Places" });
   const write = dock.getByRole("button", { name: "Write", exact: true }).locator("kbd");
-  const search = dock.getByRole("button", { name: "Search", exact: true }).locator("kbd");
   expect(await write.allTextContents()).toEqual(["c"]);
+  expect(await write.isVisible()).toBe(!coarse);
+  await dock.getByRole("button", { name: "More", exact: true }).click();
+  const search = page.locator(".oh-rail[data-drawer]").getByRole("button", { name: "Search", exact: true }).locator("kbd");
+  await search.waitFor({ state: "attached" });
   expect(await search.allTextContents()).toEqual(["/"]);
+  // Search now stands in More. Mono prints the rail hints at rest with a fine pointer.
+  expect(await search.isVisible()).toBe(mono && !coarse);
+  await page.keyboard.press("Escape");
   await row(page).click({ button: "right" });
   const menu = page.getByRole("menu").filter({ has: page.getByRole("menuitem", { name: /Ohbox/ }) });
   await menu.waitFor({ timeout: 5000 });
   const caps = menu.locator("kbd");
   expect(await caps.allTextContents()).toEqual(expect.arrayContaining(["o", "x"]));
-  for (const cap of [write, search, ...await caps.all()]) expect(await cap.isVisible()).toBe(!coarse);
+  for (const cap of await caps.all()) expect(await cap.isVisible()).toBe(!coarse);
 
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden", timeout: 5000 });
@@ -153,10 +159,10 @@ async function keycaps(page: Page, coarse: boolean) {
 
 describe("R13-06 — with a coarse pointer the Screener's and the drawer's keycaps are not drawn", () => {
   it("the row menu's letters, Compose's c, Search's / and the dock's chord are hidden", async () => {
-    await visit(375, true, (page) => keycaps(page, true));
+    for (const mono of [true, false]) await visit(375, true, (page) => keycaps(page, true, mono), mono);
   }, 30_000);
 
   it("control: with a fine pointer every one of them is drawn", async () => {
-    await visit(375, false, (page) => keycaps(page, false));
+    for (const mono of [true, false]) await visit(375, false, (page) => keycaps(page, false, mono), mono);
   }, 30_000);
 });

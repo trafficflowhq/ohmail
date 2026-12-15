@@ -40,6 +40,15 @@ function useWays(port: ReturnType<typeof useSetupPort>): readonly CalendarWay[] 
   return port === NONE ? [] : said?.port === port ? said.ways : null;
 }
 
+function retryStep(
+  way: CalendarWay | null,
+  connection: string,
+  canRenew: boolean,
+): Readonly<Record<string, string>> {
+  if (!way) return { step: "way" };
+  return { step: "signin", way, ...(canRenew ? { again: connection } : {}) };
+}
+
 export function CalSetupStage({ route }: PaneProps) {
   const { commands, host } = useFrame();
   const device = useCalendarDevice();
@@ -50,6 +59,7 @@ export function CalSetupStage({ route }: PaneProps) {
   const said = useWays(port);
   // The server and user name of the last sign-in taken, so a Try again asks only for the password. Never stored.
   const kept = useRef<KeptSignIn | null>(null);
+  const renewing = useRef<{ id: string; version: string } | null>(null);
   const words = route.stage?.words ?? {};
   const fromSettings = words.from === "settings";
   const offered = port === NONE || said === null ? (port === NONE ? [] : null) : offeredWays(said, port);
@@ -92,15 +102,21 @@ export function CalSetupStage({ route }: PaneProps) {
     );
   }
   if (at.step === "signin") {
+    const previous = mirror?.connections.find((c) => c.id === at.again);
     return (
       <SignInStep
         key={`${host.session.scope}:${at.way}:${at.again ?? ""}`}
         way={at.way}
         again={at.again}
+        server={at.way === "caldav" && previous?.lastSyncedAt ? previous.serverHost : null}
         port={port}
         back={back({ step: "way" })}
         trail={t(`way.${at.way}`)}
-        taken={(connection) => go({ step: "calendars", way: at.way, connection })}
+        taken={(connection) => {
+          renewing.current =
+            previous?.status === "reconnect" ? { id: connection, version: previous.updatedAt } : null;
+          go({ step: "calendars", way: at.way, connection });
+        }}
         kept={kept}
       />
     );
@@ -125,23 +141,14 @@ export function CalSetupStage({ route }: PaneProps) {
     return (
       <CalendarsStep
         way={at.way}
+        renewing={renewing.current?.id === at.connection ? renewing.current.version : undefined}
         mirror={mirror}
         connection={at.connection}
         port={port}
         close={close}
         keepGoing={keepGoing}
         out={out}
-        again={() =>
-          go(
-            at.way
-              ? {
-                  step: "signin",
-                  way: at.way,
-                  ...(port.signInAgain === "none" ? {} : { again: at.connection }),
-                }
-              : { step: "way" },
-          )
-        }
+        again={() => go(retryStep(at.way, at.connection, port.signInAgain !== "none"))}
         next={() => go({ ...step, step: asksDefault ? "default" : "wait" })}
       />
     );

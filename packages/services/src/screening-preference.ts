@@ -1,6 +1,13 @@
 import { eq } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
-import { accountPass, accountSettings, requestPass, type Tx } from "@trafficflow/db";
+import {
+  recordChanges,
+  type LedgerTx,
+  accountPass,
+  accountSettings,
+  requestPass,
+  type Tx,
+} from "@trafficflow/db";
 import { resolveOhboxPolicy, type OhboxPolicy } from "@trafficflow/core/mail";
 import { bridgeTx, type ServiceContext } from "./context.js";
 import { ServiceError } from "./errors.js";
@@ -268,6 +275,10 @@ export async function setScreeningPreference(
     // With the posture, in its transaction: the tidy is owed exactly when the flip is stored.
     if (armTidy) await requestPass(tx, accountPass("ohbox_tidy", ctx.accountId), ctx.now());
     if (named && profileTravelled(plan)) travel = await fanOutProfileEdit(tx, ctx, plan, travelling);
+    if (named)
+      await recordChanges(tx as LedgerTx, [
+        { accountId: ctx.accountId, entityType: "settings", entityId: ctx.accountId, op: "update" },
+      ]);
   });
 
   const current = await getScreeningPreference(ctx);

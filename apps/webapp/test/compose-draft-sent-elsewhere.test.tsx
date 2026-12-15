@@ -57,8 +57,8 @@ const button = (name: string): HTMLButtonElement | null => {
 };
 const status = (name: string) => within(shell.el).queryByRole("status", { name });
 const optionIn = (list: string, name: string) => {
-  const rows = within(shell.el).queryByRole("listbox", { name: list });
-  return rows && within(rows).queryByRole("option", { name });
+  const rows = within(shell.el).queryByRole("list", { name: list });
+  return rows && (within(rows).queryByRole("button", { name })?.parentElement ?? null);
 };
 const saves = (): EngineMutation[] => shell.sent.filter((m) => m.kind === "draft_save");
 const sends = (): EngineMutation[] => shell.sent.filter((m) => m.kind === "mail_send");

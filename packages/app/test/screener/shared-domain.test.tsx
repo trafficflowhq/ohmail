@@ -22,7 +22,7 @@ it("a sender at a shared provider's domain is decided alone: no whole-domain rea
   });
   mountPlace(modelOf(asked, { waiting: [free], waitingCount: 1 }));
   const reading = screen.getByRole("region", { name: "Reading" });
-  expect(within(reading).queryByRole("button", { name: "Decision scope" })).toBeNull();
+  expect(within(reading).queryByRole("button", { name: "this sender · Decision scope" })).toBeNull();
   act(() => {
     fireEvent.keyDown(document.body, { key: "s" });
   });

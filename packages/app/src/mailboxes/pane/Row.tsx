@@ -12,7 +12,22 @@ import type { CalendarHalfSlot, ConnectAsk, FactorSlot } from "../connect/contra
 import { RowLines } from "./RowLines.js";
 import { useFigure, useSay, useStamps } from "./say.js";
 
+/** Host operations that need a local confirmation or a server-specific form. */
+export interface MailboxActions {
+  readonly onComputer: boolean;
+  readonly signIn?: () => void;
+  readonly setup?: () => void;
+  readonly remove?: (button: HTMLButtonElement) => void;
+  readonly sender?: { edit(): void; readonly form: ReactNode } | null;
+  readonly organize?: { readonly label: string; readonly hint?: string | undefined; press(): void } | null;
+  readonly organizer?: ReactNode;
+  readonly confirmation?: ReactNode;
+  readonly delivery?: ReactNode;
+  readonly reach?: { readonly said: string; readonly when: string | null };
+}
+
 export interface RowProps {
+  readonly actions?: MailboxActions | undefined;
   readonly m: MailboxRow;
   /** Disabled entries of the same address it stands in front of. */
   readonly superseded: number;
@@ -54,9 +69,11 @@ export function Row(props: RowProps): ReactNode {
   const standing = standingOf(m);
   const counted = typeof m.messageCount === "number" && !m.erasure;
   const facts = [
-    ...(state.kind === "none" ? [] : [state.text]),
+    ...(state.kind === "none" || (props.open && (props.actions?.reach || state.kind === "calm"))
+      ? []
+      : [state.text]),
     ...(counted ? [say({ key: "messageCount", values: { count: m.messageCount! } })] : []),
-    ...(standing.organizerBlock && !standing.stranded
+    ...(!props.actions?.organizer && standing.organizerBlock && !standing.stranded
       ? [say({ key: props.filer === "cloud" ? "organizerNameCloud" : "organizerNameServer" })]
       : []),
   ];

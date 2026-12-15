@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act, answerSyncWith, installShellEnv, ISO, mailbox, mountShell, teardownShellEnv, textOf, tick,

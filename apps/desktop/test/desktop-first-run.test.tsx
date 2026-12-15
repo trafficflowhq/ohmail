@@ -545,6 +545,9 @@ describe("the shared stage, mounted on the local host", () => {
 describe("the guided flow's way back in, on the desktop", () => {
   const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "../src");
   const pane = fs.readFileSync(path.join(src, "DesktopMailboxes.tsx"), "utf8");
+  const shared = path.join(src, "../../../packages/app/src/mailboxes/pane");
+  const lines = fs.readFileSync(path.join(shared, "RowLines.tsx"), "utf8");
+  const list = fs.readFileSync(path.join(shared, "MailboxesPane.tsx"), "utf8");
   const frame = fs.readFileSync(path.join(src, "DesktopFrame.tsx"), "utf8");
   const gate = fs.readFileSync(path.join(src, "DesktopGate.tsx"), "utf8");
 
@@ -564,20 +567,17 @@ describe("the guided flow's way back in, on the desktop", () => {
     expect(pane).toMatch(/goToSetup\?\.\("again", shown\.id\)/);
     // The bare hash would open, find the completion stamp, and close on the same render.
     expect(pane).not.toMatch(/goToSetup\?\.\(\)/);
-    expect(pane).toContain('t("setupAgainAction")');
+    expect(lines).toContain('"setupAgainAction"');
   });
 
   it("gates BOTH flow entry points on the door that HAS a stage", () => {
     /* Two entry points now — the row's re-run and the pane's "Add mailbox" — and each would be a
        button navigating somewhere blank on the hosted door, where this window gives the stage no
        host at all. Counted rather than matched once, so a third one added without the gate reds. */
-    const localControls = [...pane.matchAll(/firstRunDoorFor\(statusOf\(door\)\) === "local" \? \(([\s\S]*?)\) : null\}/g)]
-      .map((match) => match[1]);
-    expect(localControls.length, "a first-run entry point is ungated on the hosted door").toBeGreaterThanOrEqual(2);
-    expect(localControls).toEqual(expect.arrayContaining([
-      expect.stringContaining('goToSetup?.("add")'),
-      expect.stringContaining('goToSetup?.("again", shown.id)'),
-    ]));
+    expect(pane).toContain('const setup = local && firstRunDoorFor(statusOf(door)) === "local"');
+    expect(pane.match(/goToSetup\?\.\(/g)).toHaveLength(2);
+    expect(pane).toContain('add: setup ? () => goToSetup?.("add")');
+    expect(pane).toContain('setup ? { setup: () => goToSetup?.("again", shown.id) }');
   });
 
   it("offers ADD MAILBOX at the add route, which is the only intent that opens the form", () => {
@@ -586,7 +586,7 @@ describe("the guided flow's way back in, on the desktop", () => {
        only the add intent opens on the connect form. */
     expect(pane).toMatch(/goToSetup\?\.\("add"\)/);
     for (const key of ["desktopAdd", "desktopAddWhy", "desktopAddAction"]) {
-      expect(pane, key).toContain(`t("${key}")`);
+      expect(list, key).toContain(JSON.stringify(key));
     }
   });
 

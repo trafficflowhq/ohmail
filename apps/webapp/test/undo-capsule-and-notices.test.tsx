@@ -155,13 +155,24 @@ const onBody = (): boolean => document.activeElement === null || document.active
 
 /** A row's delete through the keyboard, then Tab to the capsule's Undo. */
 async function deleteAndReachUndo(): Promise<HTMLElement> {
+  window.sessionStorage.clear();
   await shell("#/ohbox");
-  await vi.waitFor(() => expect(within(host!).getAllByRole("option").length).toBeGreaterThan(0));
+  await vi.waitFor(() => expect(within(host!).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).length).toBeGreaterThan(0));
   await key("j");
+  // Leave the first demo letter's saved reply to move between the reader and the list.
+  const resumed = () => host!.querySelector('section[aria-label^="Reply to "]');
+  await vi.waitFor(() => expect(resumed()).not.toBeNull());
+  await key("Escape");
+  await vi.waitFor(() => expect(resumed()).toBeNull());
   await key("ArrowLeft");
+  const row = document.activeElement;
+  expect(row?.closest('.oh-row[data-listing][data-id]')?.querySelector(".oh-row-open")).toBe(row);
   await key("ArrowRight");
+  expect(document.activeElement).not.toBe(row);
+  await key("ArrowLeft");
+  expect(document.activeElement).toBe(row);
   /* A row of the Ohbox's list: an option of its listbox, standing for its letters. */
-  expect((document.activeElement as HTMLElement | null)?.matches(":is(.row, [role=option])[data-id]"), "not on a row").toBe(true);
+  expect((document.activeElement as HTMLElement | null)?.closest(":is(.row, .oh-row[data-listing])[data-id]") != null, "not on a row").toBe(true);
   await key("Backspace");
   const undo = shellUndo;
   expect(undo(), "no Undo capsule after Backspace").not.toBeNull();

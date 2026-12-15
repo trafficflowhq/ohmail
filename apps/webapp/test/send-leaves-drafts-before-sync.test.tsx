@@ -27,10 +27,10 @@ const form = async () => within(await screen.findByRole("region", { name: messag
 /** Drafts as a person reads it: the list, or its empty state. */
 const listedInDrafts = async (): Promise<boolean> => {
   await navigate("#/drafts");
-  await waitFor(() => screen.queryByRole("listbox", { name: messages.drafts.title }) !== null
+  await waitFor(() => screen.queryByRole("list", { name: messages.drafts.title }) !== null
     || document.querySelector(".drafts-empty") !== null, "Drafts");
-  const list = screen.queryByRole("listbox", { name: messages.drafts.title });
-  return list !== null && within(list).queryByRole("option", { name: new RegExp(SUBJECT) }) !== null;
+  const list = screen.queryByRole("list", { name: messages.drafts.title });
+  return list !== null && within(list).queryByRole("button", { name: new RegExp(SUBJECT) }) !== null;
 };
 const pause = async (ms: number): Promise<void> => {
   await act(async () => { await new Promise((r) => setTimeout(r, ms)); });
@@ -71,8 +71,8 @@ describe("a sent letter leaves Drafts on the send's answer, with sync held", () 
     await store.applyChanges(server.log);
     const shell = await mountShell("#/drafts", [], [], { server, store, syncHeld: { on: true } });
     expect(await listedInDrafts(), "the saved letter in Drafts").toBe(true);
-    const list = await screen.findByRole("listbox", { name: messages.drafts.title });
-    await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+    const list = await screen.findByRole("list", { name: messages.drafts.title });
+    await press(within(list).getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!, "open the saved draft");
     shell.syncHeld.on = true;
     await press((await form()).getByRole("button", { name: messages.write.send }), "Send");
     await waitFor(() => server.rows.get("saved-row")?.status === "sent", "the row sent on the server");
@@ -134,8 +134,8 @@ it("retires a local delivery receipt when sync confirms the sent draft", async (
   await store.load();
   await store.applyChanges(server.log);
   const shell = await mountShell("#/drafts", [], [], { server, store, syncHeld: { on: true } });
-  const list = await screen.findByRole("listbox", { name: messages.drafts.title });
-  await press(within(list).getByRole("option", { name: new RegExp(SUBJECT) }), "open the saved draft");
+  const list = await screen.findByRole("list", { name: messages.drafts.title });
+  await press(within(list).getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!, "open the saved draft");
   await press((await form()).getByRole("button", { name: messages.write.send }), "Send");
   await waitFor(() => server.rows.get("saved-row")?.status === "sent", "the row sent on the server");
   expect(await listedInDrafts()).toBe(false);

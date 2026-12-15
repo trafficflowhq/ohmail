@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { within } from "@testing-library/react";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
@@ -120,6 +121,7 @@ const folderHeadings = (tree: HTMLElement): (string | null)[] =>
   [...tree.querySelectorAll(".oh-folderfold-mailbox")].map((word) => word.textContent);
 const nestedFolder = folder("fd-a-child", A.id, A.address, 902, "Projects/Backups");
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   setup();
   resetDecisionAskedForTests();

@@ -34,7 +34,7 @@ async function mountHistory(engine: OhmailEngine): Promise<Mounted> {
   const scroller = seatedList(host)!.querySelector<HTMLElement>(".pl-scroll")!;
   return {
     host, scroller,
-    indices: () => [...scroller.querySelectorAll<HTMLElement>('[role="option"][data-id]')]
+    indices: () => [...scroller.querySelectorAll<HTMLElement>('.oh-row[data-id]')]
       .map((row) => slotOf(row.dataset.id!)),
   };
 }
@@ -65,8 +65,8 @@ describe("History is the store's timeline, rendered as a window", () => {
     expect(idx[0]).toBe(0);
     expect.soft(metaOf(m)).toBe(`${N.toLocaleString("en-US")} messages`);
     // The top spacer is always there (where slot 0 starts) and reserves nothing at the top.
-    expect.soft(m.host.querySelector<HTMLElement>('[role="listbox"] > [data-window-top]')?.style.height).toBe("0px");
-    const spacers = [...m.host.querySelectorAll('[role="listbox"] > div[aria-hidden]:not([data-window-top])')] as HTMLElement[];
+    expect.soft(m.host.querySelector<HTMLElement>('[role=list] > [data-window-top]')?.style.height).toBe("0px");
+    const spacers = [...m.host.querySelectorAll('[role=list] > div[aria-hidden]:not([data-window-top])')] as HTMLElement[];
     expect.soft(spacers.length).toBe(1);
     expect(spacers[0]?.style.height).toBe(`${(N - ROWS_AT_TOP) * ESTIMATED_ROW_PX}px`);
   });
@@ -80,8 +80,8 @@ describe("History is the store's timeline, rendered as a window", () => {
     expect(idx).toContain(300);
     expect(idx).not.toContain(0);
     expect(idx.length).toBe(ROWS_MOUNTED);
-    const nodes = [...m.host.querySelectorAll('[role="listbox"] > *')];
-    expect(nodes.filter((n) => n.getAttribute("role") === "option" || n.querySelector(':scope > [role="option"]') !== null).length).toBe(ROWS_MOUNTED);
+    const nodes = [...m.host.querySelectorAll('[role=list] > *')];
+    expect(nodes.filter((n) => n.getAttribute("role") === "listitem" || n.querySelector(':scope > .oh-row[data-listing]') !== null).length).toBe(ROWS_MOUNTED);
     // The page cache is the one bound on page rows, whatever was walked to get here.
     expect(engine.storePageCacheRows()).toBeLessThanOrEqual(150);
   });
@@ -92,7 +92,7 @@ describe("History is the store's timeline, rendered as a window", () => {
     const m = await mountHistory(engine);
     await settle();
     await scrollUntil(m, 300 * ESTIMATED_ROW_PX, 300);
-    const row = within(m.host).getByRole("option", { name: /subject of 300/i });
+    const row = within(m.host).getByRole("button", { name: /subject of 300/i }).parentElement!;
     await act(async () => { row.click(); await Promise.resolve(); });
     await settle();
     expect(readingColumn(m.host)!.textContent ?? "").toContain("subject of 300");
@@ -119,7 +119,7 @@ describe("History is the store's timeline, rendered as a window", () => {
     expect(after[0]).toBe(0);
     expect(after.slice(0, 10)).toEqual(before.slice(0, 10));
     expect.soft(after).toEqual(Array.from({ length: ROWS_AT_TOP }, (_, i) => i));
-    const spacers = [...m.host.querySelectorAll('[role="listbox"] > div[aria-hidden]')] as HTMLElement[];
+    const spacers = [...m.host.querySelectorAll('[role=list] > div[aria-hidden]')] as HTMLElement[];
     expect.soft(spacers.map((n) => n.style.height)).toEqual(["0px", `${(200 - ROWS_AT_TOP) * ESTIMATED_ROW_PX}px`]);
     expect(metaOf(m)).toBe("200" + " messages");
   });
@@ -142,7 +142,7 @@ describe("History is the store's timeline, rendered as a window", () => {
     expect(m.indices()).toContain(200);
     // The jump asked the store for that month at its own anchor — one request, not a walk.
     expect(fx.pages.some((p) => p?.date === "2011-06-01T08:00:00.000Z")).toBe(true);
-    const first = within(m.host).getByRole("option", { name: /the very first message/i });
+    const first = within(m.host).getByRole("button", { name: /the very first message/i }).parentElement!;
     await act(async () => { first.click(); await Promise.resolve(); });
     await settle();
     expect(hydrate.mock.calls.map(([id]) => id)).toContain(idOf(200));
@@ -184,7 +184,7 @@ describe("History is the store's timeline, rendered as a window", () => {
     try {
       const { engine } = await storeFixture(storeRows(5));
       const m = await mountHistory(engine);
-      expect(m.scroller.contains(within(m.host).getByRole("listbox", { name: "History" }))).toBe(true);
+      expect(m.scroller.contains(within(m.host).getByRole("list", { name: "History" }))).toBe(true);
       expect(getComputedStyle(m.scroller).overflowAnchor).toBe("none");
 
       await goTo("address/" + encodeURIComponent("contact@example.invalid"));

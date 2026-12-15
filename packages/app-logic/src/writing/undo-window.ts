@@ -38,3 +38,34 @@ export const undoSendWindow = (): number => held;
 export function setUndoSendWindowForTest(ms: number | null): void {
   held = ms ?? UNDO_SEND_MS;
 }
+
+/** Allow a slow render and two frames even when the first takes nine seconds. */
+export const UNDO_PAINT_LIMIT_MS = 9_100;
+
+/**
+ * Called after the queued render commits. The first frame still precedes paint.
+ * A hidden document may stop frames entirely, so fall back to the ordinary clock there.
+ */
+export function afterUndoPaint(doc: Document | undefined, start: () => void): () => void {
+  const win = doc?.defaultView;
+  if (!doc || !win?.requestAnimationFrame || doc.hidden) {
+    start();
+    return () => {};
+  }
+  let active = true;
+  let frame = win.requestAnimationFrame(() => {
+    if (active) frame = win.requestAnimationFrame(finish);
+  });
+  function cancel(): void {
+    active = false;
+    win?.cancelAnimationFrame(frame);
+    doc?.removeEventListener("visibilitychange", finish);
+  }
+  function finish(): void {
+    if (!active) return;
+    cancel();
+    start();
+  }
+  doc.addEventListener("visibilitychange", finish);
+  return cancel;
+}

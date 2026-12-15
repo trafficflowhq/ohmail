@@ -316,8 +316,12 @@ describe.skipIf(!pgUp)("worker maintenance under the runtime account policies", 
     const apiCtx = erasureCtx(a.accountId, bindDb(api.db, { account: a.accountId }), now);
     const ctx = erasureCtx(a.accountId, forAccount(a.accountId), now);
     await acceptAccountErasure(apiCtx, { drainsRefunds: true });
+    const retried: unknown[] = [];
     let attempts = 0;
-    const release = async () => ++attempts === 1 ? "cancel_failed" as const : "cancelled" as const;
+    const release = async (_id: string, options?: { requestedErasure: boolean }) => {
+      retried.push(options);
+      return ++attempts === 1 ? "cancel_failed" as const : "cancelled" as const;
+    };
     await expect(releaseAcceptedErasure(ctx, release)).resolves.toBe("cancel_failed");
     await expect(resumeAccountErasure(ctx)).resolves.toMatchObject({ accountId: a.accountId });
     await expect(releaseAcceptedErasure(ctx, release)).resolves.toBe("cancel_failed");
@@ -326,6 +330,7 @@ describe.skipIf(!pgUp)("worker maintenance under the runtime account policies", 
     await expect(releaseAcceptedErasure(ctx, release)).resolves.toBe("cancelled");
     await expect(releaseAcceptedErasure(ctx, release)).resolves.toBe("cancelled");
     expect(attempts).toBe(2);
+    expect(retried).toEqual([{ requestedErasure: true }, { requestedErasure: true }]);
   });
 
   it("sets a lock deadline before reading the account for erasure", async () => {
@@ -362,9 +367,11 @@ describe.skipIf(!pgUp)("worker maintenance under the runtime account policies", 
     let available = false;
     const attempted: string[] = [];
     const releases = new Set<string>();
+    const retries: unknown[] = [];
     const pass = () => accountErasurePass(bindWorker(worker.db).roster as unknown as Tx, silentLogger, {
       now: () => now, forAccount, shard: inArray(accounts.id, ids), shardKey,
-      release: async (id) => {
+      release: async (id, options) => {
+        if (available) retries.push(options);
         attempted.push(id);
         if (!available && id !== ids[10]) return "cancel_failed";
         releases.add(id);
@@ -384,6 +391,7 @@ describe.skipIf(!pgUp)("worker maintenance under the runtime account policies", 
     await pass();
     expect(attempted).toEqual([...ids, ...ids.slice(0, 10)]);
     expect(releases).toEqual(new Set(ids));
+    expect(retries).toEqual(ids.slice(0, 10).map(() => ({ requestedErasure: true })));
   });
 
   it("resumes a stamped mailbox under the worker policies and repairs earlier erasures in its shard", async () => {

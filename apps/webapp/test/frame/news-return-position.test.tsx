@@ -36,7 +36,7 @@ async function rounds(n: number): Promise<void> {
 }
 /** Today's Ohbox view, by the one name its section had; the seated place draws none. */
 const todaysOhbox = (): Element | null => document.querySelector(".view-ohbox");
-const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
+const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[role=list] .oh-row[data-listing]')];
 const newsFeed = (): HTMLElement | null => document.querySelector(`[aria-label="${messages.reads.streamAria}"] [data-reading-scroll]`);
 
 beforeEach(() => {

@@ -24,7 +24,7 @@ function open(letters: readonly EngineMessage[], bodies?: Readonly<Record<string
     mail,
     address,
     stream,
-    openLetter: () => fireEvent.click(list.getByRole("option", { name: new RegExp(letters[0]!.subject!) })),
+    openLetter: () => fireEvent.click(list.getByRole("button", { name: new RegExp(letters[0]!.subject!) }).parentElement!),
     reply: () => fireEvent.click(
       within(screen.getByRole("toolbar", { name: "Actions" })).getByRole("button", { name: "Reply" }),
     ),

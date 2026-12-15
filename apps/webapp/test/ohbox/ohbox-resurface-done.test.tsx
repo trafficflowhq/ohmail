@@ -34,23 +34,23 @@ describe("the Resurface pile's rows carry the same verb, read for a scheduled ro
     });
     await act(async () => undefined);
 
-    const list = within(screen.getByRole("listbox", { name: messages.resurface.title }));
-    const row = list.getByRole("option", { name: /Remember the market/ });
-    expect(list.getByRole("option", { name: /Remember the meeting/ }).getAttribute("aria-selected")).toBe("true");
+    const list = within(screen.getByRole("list", { name: messages.resurface.title }));
+    const row = list.getByRole("button", { name: /Remember the market/ }).parentElement!;
+    expect(list.getByRole("button", { name: /Remember the meeting/ }).getAttribute("aria-current")).toBe("true");
     const done = within(row.parentElement!).getByRole("button", { name: messages.later.row.done });
     fireEvent.click(done);
     await act(async () => undefined);
 
     expect(sent(mail)).toEqual(["triage_set booked none", "mark_seen booked read"]);
-    expect(list.getByRole("option", { name: /Remember the meeting/ })).toBeTruthy();
+    expect(list.getByRole("button", { name: /Remember the meeting/ }).parentElement!).toBeTruthy();
   });
 
   it("the other piles' rows do NOT carry it — done is a claim about a resurface", async () => {
     listSeat({ first: "#/triage", letters: [filed("queued", "Answer the invitation", "reply_later")] });
     await act(async () => undefined);
 
-    const list = within(screen.getByRole("listbox", { name: messages.later.title }));
-    expect(list.getByRole("option", { name: /Answer the invitation/ })).toBeTruthy();
+    const list = within(screen.getByRole("list", { name: messages.later.title }));
+    expect(list.getByRole("button", { name: /Answer the invitation/ }).parentElement!).toBeTruthy();
     expect(list.queryByRole("button", { name: messages.later.row.done })).toBeNull();
   });
 });

@@ -204,7 +204,7 @@ export async function mountSettled(
 export const listed = (el: HTMLElement): string[] =>
   [...el.querySelectorAll<HTMLElement>(".view-ohbox .row[data-id]")].map((r) => r.dataset.id!);
 export const olderRows = (el: HTMLElement): string[] =>
-  [...el.querySelectorAll<HTMLElement>('[role="listbox"][aria-label="Older"] .row[data-id]')]
+  [...el.querySelectorAll<HTMLElement>('[role=list][aria-label="Older"] .row[data-id]')]
     .map((r) => r.dataset.id!);
 
 export async function pressLoadOlder(el: HTMLElement): Promise<void> {

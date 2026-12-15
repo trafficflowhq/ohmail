@@ -2,6 +2,7 @@
  * Land an active card while its neighbours measure in. The spy stands down during the move, and a far landing
  * starts a new leave range at the destination.
  */
+import { stampLive } from "../session/programmatic-scroll.js";
 import { cssRect } from "../geometry/index.js";
 import { ANCHOR_TOLERANCE_PX, type StreamScrollCore } from "./stream-scroll-core.js";
 
@@ -14,7 +15,15 @@ function streamLandingOf(el: HTMLElement, card: HTMLElement, align: StreamAlignm
   const box = cssRect(card);
   const offset = box.top - cssRect(el).top;
   const view = el.clientHeight;
-  const lead = align === "center" ? (view - box.height) / 2 : LANDING_LEAD_PX;
+  // Centre a short card. For a long letter keep the header in view as its body arrives.
+  const focus = box.height > view / 2 ? view / 3 : (view - box.height) / 2;
+  let lead = align === "center" ? focus : LANDING_LEAD_PX;
+  if (align === "center" && card.parentElement?.hasAttribute("data-folded")) {
+    // The column already reserves the action bar's space in its bottom padding.
+    const foot = Number.parseFloat(getComputedStyle(el).paddingBottom) || 0;
+    const room = view - box.height - foot;
+    if (room >= LANDING_LEAD_PX) lead = Math.min(lead, room);
+  }
   const raw = el.scrollTop + offset - lead;
   const top = Math.min(Math.max(raw, 0), Math.max(0, el.scrollHeight - view));
   return { offset, height: box.height, raw, top };
@@ -122,10 +131,19 @@ function settler(core: StreamScrollCore, el: HTMLElement, f: Flight): () => void
     if (!near) rest();
     flown();
   };
-  const done = (): void => {
+  const done = (offset: number): void => {
     if (!near) {
       rest();
       f.onLanded?.();
+    }
+    // Keep the destination itself as the anchor when nearby previews finish loading.
+    if (align === "center") {
+      core.holdAt = {
+        sid: id,
+        scrollTop: el.scrollTop,
+        offset,
+        center: (card) => streamLandingOf(el, card, align).top,
+      };
     }
     core.inputs.seam?.settled?.();
     flown();
@@ -137,9 +155,15 @@ function settler(core: StreamScrollCore, el: HTMLElement, f: Flight): () => void
     const { offset, height, raw, top: aim } = streamLandingOf(el, c, align);
     const atLine = Math.abs(raw - el.scrollTop) <= ANCHOR_TOLERANCE_PX;
     const onScreen = offset < el.clientHeight - 1 && offset + height > 1;
+    // An expanded conversation has already put its latest reply on the reading line.
+    // Moving the whole card again would hide that reply behind the earlier letters.
+    if (near && f.onLanded && onScreen && el.scrollTop !== last && stampLive(el)) {
+      core.toggledFn(id, true);
+      return done(offset);
+    }
     const parked = Math.abs(aim - el.scrollTop) <= ANCHOR_TOLERANCE_PX && onScreen;
     if (atLine || parked) {
-      if (++held >= ANCHOR_STABLE_FRAMES) return done();
+      if (++held >= ANCHOR_STABLE_FRAMES) return done(offset);
     } else if (smooth) {
       held = 0;
       // Moved away from the flight's end: somebody else scrolled (a scrollbar), and it is theirs.
@@ -159,7 +183,7 @@ function settler(core: StreamScrollCore, el: HTMLElement, f: Flight): () => void
     }
     last = el.scrollTop;
     gap = Math.abs(f.flying - last);
-    if (++frames > ANCHOR_FRAMES) return done();
+    if (++frames > ANCHOR_FRAMES) return done(offset);
     f.protect();
     core.anchor = requestAnimationFrame(settle);
   };

@@ -168,6 +168,7 @@ function Block(p: EventBlockProps) {
       {...shared(p, layout.style)}
       data-small={layout.small ? "" : undefined}
       data-one={layout.one ? "" : undefined}
+      data-short={layout.height < 40 ? "" : undefined}
       data-tight={layout.tight ? "" : undefined}
       data-tiny={p.tiny ? "" : undefined}
       data-overlap={(p.place.columns ?? 1) > 1 && !p.place.lap ? "" : undefined}

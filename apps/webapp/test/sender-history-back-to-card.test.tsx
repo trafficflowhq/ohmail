@@ -87,7 +87,7 @@ async function screeningShell(): Promise<HTMLElement> {
 
 async function openCard(): Promise<HTMLElement> {
   const host = await screeningShell();
-  await click(within(host).getByRole("option", { name: /Lunch on Friday/ }));
+  await click(within(host).getByRole("button", { name: /Lunch on Friday/ }).parentElement!);
   await click(within(host).getAllByRole("button", { name: en.screening.openFor.replace("{sender}", FRIEND) })[0]);
   return screen.getByRole("dialog", { name: /^Screening/ });
 }

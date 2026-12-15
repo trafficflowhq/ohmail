@@ -151,7 +151,7 @@ describe("POST /auth/register with NO invite code", () => {
     const invited = await post(deps, "inv@example.com", code);
     expect(invited.status).toBe(201);
     const cookies = setCookieMap(invited);
-    const cookie = `tf_session=${cookies.tf_session}; tf_csrf=${cookies.tf_csrf}`;
+    const cookie = `__Host-tf_session=${cookies.tf_session}; __Host-tf_csrf=${cookies.tf_csrf}`;
 
     const mailboxes = await H(req("GET", "/mailboxes", { cookie }), deps);
     expect(mailboxes.status).toBe(403);

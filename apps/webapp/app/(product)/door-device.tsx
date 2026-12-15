@@ -26,7 +26,7 @@ function documentRoot(): DoorRoot {
   };
 }
 
-function useWebDoorDevice(): () => DoorDevice {
+export function useWebDoorDevice(): () => DoorDevice {
   const theme = useOptionalTheme();
   const look: Appearance = { face: theme?.face ?? "paper", scheme: theme?.resolved ?? "light" };
   const made = useRef<{ device: DoorDevice; appearance: Feed<Appearance> } | null>(null);

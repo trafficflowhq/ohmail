@@ -134,7 +134,7 @@ const world = (): Response =>
   );
 
 const rowIds = (c: HTMLElement): string[] =>
-  within(c).queryAllByRole("option").map((row) => row.getAttribute("data-id") ?? "");
+  within(c).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((row) => row.getAttribute("data-id") ?? "");
 
 describe("the Screener queue is partitioned by consent, not by folder", () => {
   beforeEach(() => {

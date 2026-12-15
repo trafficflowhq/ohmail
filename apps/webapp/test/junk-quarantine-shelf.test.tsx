@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 import type { EngineMessage, SyncResponse } from "@ohmail/wire";
 import { fireEvent, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -135,16 +136,16 @@ async function mount(folders: boolean, providerItems = junkLetters) {
 describe("the Quarantine shelf under the Junk window", () => {
   it("folders off is the Spam segment over the whole pile, no shelf heading", async () => {
     const s = await mount(false);
-    expect(s.screen.getAllByRole("option").map((row) => row.getAttribute("aria-label"))).toEqual(
+    expect(s.screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((row) => row.getAttribute("aria-label"))).toEqual(
       expect.arrayContaining([expect.stringContaining(address), expect.stringContaining(another)]),
     );
-    expect(s.screen.getAllByRole("option")).toHaveLength(2);
+    expect(s.screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(2);
     expect(s.host.textContent).not.toContain(copy.quarantineShelf);
 
     await unmount();
     const emptyProvider = await mount(true, []);
     expect(emptyProvider.screen.getByRole("button", { name: "Spam 2", pressed: true })).toBeTruthy();
-    expect(emptyProvider.screen.getByRole("listbox", { name: "Spam" })).toBeTruthy();
+    expect(emptyProvider.screen.getByRole("list", { name: "Spam" })).toBeTruthy();
     expect(emptyProvider.screen.queryByRole("searchbox", { name: copy.junkSearchLabel })).toBeNull();
     expect(emptyProvider.host.textContent).not.toContain("Junk is empty");
     await emptyProvider.click(emptyProvider.screen.getByRole("button", { name: copy.place.listMenu }));
@@ -159,8 +160,8 @@ describe("the Quarantine shelf under the Junk window", () => {
   // Junk lists individual provider letters. With folders off the Spam row belongs to the sender.
   it("Not spam → Ohbox moves the held letter and not the sender's letter filed to Junk; folders off moves both", async () => {
     const junk = await mount(true);
-    const first = junk.screen.getByRole("option", { name: /The open provider letter/ });
-    expect(junk.screen.getByRole("option", { name: /Another letter from that sender/ })).toBeTruthy();
+    const first = junk.screen.getByRole("button", { name: /The open provider letter/ }).parentElement!;
+    expect(junk.screen.getByRole("button", { name: /Another letter from that sender/ }).parentElement!).toBeTruthy();
     await junk.click(first);
     await junk.press("Not junk");
     // The press is sent once its Undo is gone.
@@ -169,7 +170,7 @@ describe("the Quarantine shelf under the Junk window", () => {
 
     await unmount();
     const spam = await mount(false);
-    await spam.click(spam.screen.getByRole("option", { name: /^q1@spammer\.invalid:/ }));
+    await spam.click(spam.screen.getByRole("button", { name: /^q1@spammer\.invalid:/ }).parentElement!);
     await spam.press(copy.pileOhbox);
     expect(spam.writes.sort((a, b) => a.path.localeCompare(b.path))).toEqual([
       { path: "/api/messages/p1/move", body: { folder: "INBOX" } },

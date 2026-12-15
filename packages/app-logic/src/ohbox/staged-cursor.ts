@@ -162,9 +162,9 @@ export function useStagedRowReveal(
     pending.current = null;
     revealInScroller(list, row);
     const focused = list.ownerDocument.activeElement;
-    if (focused === row) return;
-    if (focused === list || (focused?.matches("[role=option][data-id]") && list.contains(focused)))
-      row.focus({ preventScroll: true });
+    if (focused?.parentElement === row) return;
+    if (focused === list || (focused?.matches(".oh-row-open") && list.contains(focused)))
+      row.querySelector<HTMLElement>(".oh-row-open")?.focus({ preventScroll: true });
   };
   const latest = useRef(reveal);
   useLayoutEffect(() => {

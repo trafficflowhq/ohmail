@@ -575,7 +575,7 @@ describe("the away responder's pile control — which mail gets a reply", () => 
   it("reads WHO, then WHICH MAIL, then HOW OFTEN — the banner sentence's order", async () => {
     await mount({ active: true, withRow: true });
     const audience = pane().getByRole("button", { name: messages.away.screenedIn });
-    const rate = pane().getByRole("button", { name: messages.away.throttleLabel });
+    const rate = pane().getByRole("button", { name: `${messages.away.per_day} · ${messages.away.throttleLabel}` });
     expect(audience.compareDocumentPosition(group()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(group().compareDocumentPosition(rate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

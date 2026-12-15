@@ -124,7 +124,7 @@ async function shell(): Promise<HTMLElement> {
     );
   });
   for (let i = 0; i < 10; i++) await act(async () => { await Promise.resolve(); });
-  await waitFor(() => container.querySelector(`section[aria-label="Messages"] [role=option][data-id]`) !== null, "the Ohbox's rows");
+  await waitFor(() => container.querySelector(`section[aria-label="Messages"] .oh-row[data-id]`) !== null, "the Ohbox's rows");
   /**
    * …AND THEN OPEN A MESSAGE.
    *

@@ -193,9 +193,11 @@ describe("nothing in the packaged directory names the machine that built it", ()
  * Raising this number is not a fix. It is a decision about what the app costs somebody on a phone,
  * and it belongs in a diff that says so.
  */
-// The ceiling since the check for a name claiming a company runs in the phone's own ingest: the size
-// measured at that tip plus a fixed headroom, rounded up; it stood lower before that check.
-const SIZE_CEILING = 6_533_000;
+// The ceiling since the phone's own store joins replies by their cited messages (mail 0254): the
+// engine runs the anchor probe on every ingest and the bounded repair walk in its drain on SQLite, so
+// thread-anchors, thread-citations and thread-merge ride in it (about 50 kB). The size measured at that
+// tip, 6 594 479 bytes, plus a fixed headroom, rounded up; it stood at 6 533 000 before that change.
+const SIZE_CEILING = 6_620_000;
 
 /** The whole reading, so the control below runs it over a file rather than over arithmetic. */
 const withinCeiling = (path: string): boolean => statSync(path).size <= SIZE_CEILING;

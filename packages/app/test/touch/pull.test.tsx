@@ -15,7 +15,7 @@ beforeEach(wideWindow);
 afterEach(cleanup);
 
 const letters = () => ({ newForYou: [msg({ id: "a", subject: "Kiln", date: at(10) })] });
-const row = () => screen.getByRole("option", { name: "a: Kiln" });
+const row = () => screen.getByRole("button", { name: "a: Kiln" });
 
 describe("a pull at the Ohbox's top", () => {
   it("pulls once, from 150 down", () => {

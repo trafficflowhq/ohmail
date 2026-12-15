@@ -59,13 +59,9 @@ export function Columns({
   const columns = (
     <>
       <section ref={listColumn} className="fr-list" aria-label={labels.list} inert={over || undefined}>
-        {plan.device === "phone" ? (
-          list
-        ) : (
-          <Sheet kind="list" focused={listKeys}>
-            {list}
-          </Sheet>
-        )}
+        <Sheet kind="list" focused={listKeys} bare={plan.device === "phone"}>
+          {list}
+        </Sheet>
       </section>
       {handle("list")}
       {plan.columns === 2 || over ? (

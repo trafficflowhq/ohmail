@@ -112,7 +112,7 @@ const shot = (page, name, cell) => page.screenshot({ path: resolve(out, `${name}
 
 /** Open the glaze conversation and its reply, by the app's own controls. */
 async function openReply(page, t) {
-  await page.getByRole("option", { name: /Glaze delivery/ }).first().click();
+  await page.getByRole("button", { name: /Glaze delivery/ }).locator("xpath=parent::*[@data-listing]").first().click();
   await page.waitForTimeout(500);
   await page.getByRole("button", { name: t.reader.verb.reply, exact: true }).first().click();
   await page.waitForTimeout(500);
@@ -135,7 +135,7 @@ async function type(page, text) {
 const SCENES = {
   /** The reader at its top: the first sheet clear of the head, no fade. */
   "reader-top": async ({ page }) => {
-    await page.getByRole("option", { name: /Glaze delivery/ }).first().click();
+    await page.getByRole("button", { name: /Glaze delivery/ }).locator("xpath=parent::*[@data-listing]").first().click();
     await page.waitForTimeout(600);
     await page.evaluate(() => document.querySelector("[data-reading-scroll]")?.scrollTo(0, 0));
     await page.waitForTimeout(300);
@@ -287,7 +287,7 @@ Object.assign(SCENES, {
   },
   /** "Loading the full message…": what is kept of the text, quieter, over one calm line. */
   "reader-loading": async ({ page, t }) => {
-    await page.getByRole("option", { name: /Glaze delivery/ }).first().click();
+    await page.getByRole("button", { name: /Glaze delivery/ }).locator("xpath=parent::*[@data-listing]").first().click();
     await page.waitForTimeout(900);
     return (await page.locator(".oh-notkept-fine[data-loading]").count()) >= 1;
   },

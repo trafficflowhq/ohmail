@@ -24,7 +24,7 @@ it("leaves a question unread if the previous result survives clearing the search
   try {
     writeFileSync(join(dist, "index.html"), `
       <section class="fr-list">
-        <div class="ob-list"><div role="option" data-id="letter">Letter</div></div>
+        <div class="ob-list"><div class="oh-row" data-listing role="listitem" data-id="letter">Letter</div></div>
         <input aria-label="Search">
         <div id="results"></div>
       </section>

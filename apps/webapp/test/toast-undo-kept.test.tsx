@@ -131,10 +131,10 @@ const go = async (where: "Ohbox" | "Screener") => {
   const item = rail().getByRole("button", { name: (label) => label === where || label.startsWith(`${where} `) });
   await act(() => { fireEvent.click(item); });
 };
-const waiting = () => screen().queryByRole("listbox", { name: "Screener" });
+const waiting = () => screen().queryByRole("list", { name: "Screener" });
 const waitingRows = () => {
   const list = waiting();
-  return list ? within(list).queryAllByRole("option") : [];
+  return list ? within(list).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!) : [];
 };
 const press = async (key: string) => {
   const panel = screen().getByRole("toolbar", { name: "Actions" });

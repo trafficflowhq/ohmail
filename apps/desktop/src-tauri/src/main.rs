@@ -201,6 +201,12 @@ mod variant;
 mod window_csp_tests;
 
 fn main() {
+    // Shared buffers avoid blank letters while scrolling on affected WebKitGTK graphics drivers.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DMABUF_RENDERER_FORCE_SHM").is_none() {
+        std::env::set_var("WEBKIT_DMABUF_RENDERER_FORCE_SHM", "1");
+    }
+
     // WHEN WEBKIT SHOULD GIVE MEMORY BACK. Process-global and read when the FIRST web context is
     // created, which wry does while the runtime is built — so it is set here, beside the arena
     // cap, and there is no window to apply it to yet. `webview_budget.rs` has the thresholds and

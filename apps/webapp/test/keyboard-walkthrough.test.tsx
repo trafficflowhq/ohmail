@@ -146,9 +146,9 @@ async function waitFor(predicate: () => boolean, what: string, timeout = 4000): 
 
 /* A place's rows are its list's options, each carrying its letter's id; the cursor row is the one the list marks (or,
    where it marks none, the open one), as `ohbox/_finders.ts` finds them. */
-const listRows = (c: HTMLElement): HTMLElement[] => [...c.querySelectorAll<HTMLElement>('[role="option"][data-id]')];
+const listRows = (c: HTMLElement): HTMLElement[] => [...c.querySelectorAll<HTMLElement>('.oh-row[data-id]')];
 const selRow = (c: HTMLElement): HTMLElement | null =>
-  c.querySelector<HTMLElement>('[role="option"][data-cursor][data-id]') ?? c.querySelector<HTMLElement>('[role="option"][data-open][data-id]');
+  c.querySelector<HTMLElement>('.oh-row[data-listing][data-cursor][data-id]') ?? c.querySelector<HTMLElement>('.oh-row[data-listing][data-open][data-id]');
 /** The place the frame shows, by its rail entry's (or dock's) current mark and name. */
 const placeShown = (name: string): boolean =>
   [...document.querySelectorAll<HTMLElement>('[aria-current="page"]')]
@@ -238,7 +238,7 @@ async function walkthrough(container: HTMLElement, narrow: boolean): Promise<voi
   // 10 · The Spam panel's Ohbox answer (Tab/Enter lands on the named control).
   const spamPanel = () => parts(container).queryByRole("toolbar", { name: "Actions" });
   if (narrow) {
-    const selected = selRow(container);
+    const selected = selRow(container)?.querySelector<HTMLElement>(".oh-row-open");
     expect(selected?.tabIndex, "step 10: the selected spam row must be a tab stop").toBe(0);
     // Supply Tab's landing. The focused row handles the real Enter event.
     await act(async () => selected!.focus());

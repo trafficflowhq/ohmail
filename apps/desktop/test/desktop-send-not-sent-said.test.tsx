@@ -48,7 +48,7 @@ const unreachableReport = en.reply.statusUnreachable.replace(/\.$/, "");
 const held = (): HTMLElement | null =>
   frameNotices().find((n) => (n.textContent ?? "").includes(unreachableReport)) ?? null;
 const row = (el: HTMLElement, id: string): HTMLElement | null =>
-  el.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id='${id}']`);
+  el.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id='${id}']`);
 const online = async (): Promise<void> => { await act(async () => { window.dispatchEvent(new Event("online")); }); };
 const rounds = async (n: number): Promise<void> => {
   for (let i = 0; i < n; i++) await act(async () => { await new Promise((r) => setTimeout(r, 25)); });

@@ -190,7 +190,7 @@ describe("a message with an attachment sends without text", () => {
     await mountShell();
     // The product's own keys: land on a message, open its reply editor.
     const list = page().getByRole("region", { name: messages.frame.landmark.list });
-    const [row] = within(list).getAllByRole("option");
+    const [row] = within(list).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
     await act(async () => { fireEvent.click(row!); });
     await drain();
     await pressKey("r");

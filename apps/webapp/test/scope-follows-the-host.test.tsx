@@ -18,7 +18,7 @@ import {
 
 /* THE PLACE OF ANOTHER BODY IS THE SEATED OHBOX, as every host hands it: leaving the composer for it takes today's
    view off the stage and coming back draws it again, under the same frame and the same composition. */
-const seatedList = (): Element | null => document.querySelector('section[aria-label="Messages"] [role="listbox"], section[aria-label="Messages"] h1');
+const seatedList = (): Element | null => document.querySelector('section[aria-label="Messages"] [role=list], section[aria-label="Messages"] h1');
 
 const h = React.createElement;
 let root: Root | null = null;

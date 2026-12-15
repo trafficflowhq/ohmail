@@ -150,7 +150,7 @@ const pickedRows = (): HTMLElement[] => rows().filter((r) => r.hasAttribute("dat
 const addressOf = (row: Element): HTMLElement | null => row.querySelector<HTMLElement>(":is(.addr, .oh-row-address)");
 /** The sender as a row names them: its name before the subject ("Sender: Subject", the list's option name). The
  *  address is not drawn on every row, so it cannot tell two rows' senders apart. */
-const senderOf = (row: Element): string => (row.getAttribute("aria-label") ?? "").split(": ")[0] ?? "";
+const senderOf = (row: Element): string => (row.querySelector(".oh-row-open")?.getAttribute("aria-label") ?? "").split(": ")[0] ?? "";
 /** The places the Move question offers: the items of its menu. The design lists them by the place's name (studio
  *  `core.js` `moveMenu`), where the old bar wrote each as "→ News". */
 const destinations = (): string[] =>
@@ -204,6 +204,7 @@ beforeAll(async () => { await shellModule(); }, WARM_BUDGET_MS);
 beforeEach(() => {
   vi.useFakeTimers();
   setViewport(false);
+  window.sessionStorage.clear();
   window.location.hash = "#/ohbox";
   sent = [];
   // The demo adapter IS the transport here, so spying on it counts what would have been a
@@ -349,8 +350,8 @@ describe("a sender's screening, from a list row", () => {
   // Keep the retained case's title. Its contact-card press now comes from Bea's name.
   it("clicking the circle opens screening INSTEAD of moving the cursor", async () => {
     await withScreeningWeb("ohbox", async (shell, _, writes) => {
-      const opened = within(shell).getByRole("option", { name: /Ada: A note from Ada/, selected: true });
-      const unopened = within(shell).getByRole("option", { name: /Bea: An earlier note/, selected: false });
+      const opened = within(shell).getByRole("button", { name: /Ada: A note from Ada/, current: true }).parentElement!;
+      const unopened = within(shell).getByRole("button", { name: /Bea: An earlier note/, current: false }).parentElement!;
       const cursor = cursorRow(shell);
       const letter = openRow(shell);
       await click(within(unopened).getByRole("button", { name: "Screening for Bea" }));
@@ -360,7 +361,7 @@ describe("a sender's screening, from a list row", () => {
       expect(cursorRow(shell)).toBe(cursor);
       expect(openRow(shell)).toBe(letter);
       expect(opened).toBe(letter);
-      expect(unopened.getAttribute("aria-selected")).toBe("false");
+      expect(unopened.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("false");
       expect(window.location.hash).toBe("#/ohbox/m/opened-letter");
       expect(writes.filter((path) => /\/rules|\/move$|\/screener/.test(path))).toEqual([]);
     }, "other-sender");
@@ -368,15 +369,15 @@ describe("a sender's screening, from a list row", () => {
 
   it("clicking the ADDRESS does the same — the literal request", async () => {
     await withScreeningWeb("ohbox", async (shell, _, writes) => {
-      const opened = within(shell).getByRole("option", { name: /Ada: A note from Ada/, selected: true });
-      const unopened = within(shell).getByRole("option", { name: /Bea: An earlier note/, selected: false });
+      const opened = within(shell).getByRole("button", { name: /Ada: A note from Ada/, current: true }).parentElement!;
+      const unopened = within(shell).getByRole("button", { name: /Bea: An earlier note/, current: false }).parentElement!;
       const address = personalAt("fixture.bea", "other.example");
       await click(within(unopened).getByRole("button", { name: address }));
       expect(within(document.body).getByRole("dialog", {
         name: messages.screening.aria.replace("{sender}", address),
       })).toBeTruthy();
-      expect(opened.getAttribute("aria-selected")).toBe("true");
-      expect(unopened.getAttribute("aria-selected")).toBe("false");
+      expect(opened.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("true");
+      expect(unopened.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("false");
       expect(window.location.hash).toBe("#/ohbox/m/opened-letter");
       expect(writes.filter((path) => /\/rules|\/move$|\/screener/.test(path))).toEqual([]);
     }, "other-sender");
@@ -384,7 +385,7 @@ describe("a sender's screening, from a list row", () => {
 
   it("SHIFT-click is left alone — that gesture belongs to range selection", async () => {
     await withScreeningWeb("ohbox", async (shell) => {
-      const unopened = within(shell).getByRole("option", { name: /Bea: An earlier note/, selected: false });
+      const unopened = within(shell).getByRole("button", { name: /Bea: An earlier note/, current: false }).parentElement!;
       const target = within(unopened).getByRole("button", { name: personalAt("fixture.bea", "other.example") });
       await click(target, { shiftKey: true });
       expect(within(shell).getByRole("button", { name: /1 selected/ })).toBeTruthy();
@@ -411,7 +412,7 @@ describe("a sender's screening, from a list row", () => {
   /** The letter pressed on files now. The organizer owns the remaining backlog after the rule stands. */
   it("choosing a destination rules on that sender and asks the pass for their mail, by default", async () => {
     await withScreeningWeb("ohbox", async (shell, sheetName, writes, ruleWrites) => {
-      const row = within(shell).getByRole("option", { name: /Ada: A note from Ada/ });
+      const row = within(shell).getByRole("button", { name: /Ada: A note from Ada/ }).parentElement!;
       await click(within(row).getByRole("button", { name: "Screening for Ada" }));
       const sheet = within(within(document.body).getByRole("dialog", { name: sheetName }));
       await click(sheet.getByRole("radio", { name: /^News/ }));
@@ -443,7 +444,7 @@ describe("a sender's screening, from a list row", () => {
    */
   it("turning the rule off restores the old behaviour, sentence and all", async () => {
     await withScreeningWeb("ohbox", async (shell, sheetName, writes) => {
-      const row = within(shell).getByRole("option", { name: /Ada: A note from Ada/ });
+      const row = within(shell).getByRole("button", { name: /Ada: A note from Ada/ }).parentElement!;
       await click(within(row).getByRole("button", { name: "Screening for Ada" }));
       const sheet = within(within(document.body).getByRole("dialog", { name: sheetName }));
       await click(sheet.getByRole("switch", { name: messages.screening.ruleToggleAria }));
@@ -493,7 +494,7 @@ describe("a sender's screening, from a list row", () => {
   it("clicking the same destination twice makes ONE rule, not one per click", async () => {
     await withScreeningWeb("ohbox", async (shell, sheetName, writes, ruleWrites, finishBacklog) => {
       const pressOhbox = async () => {
-        const row = within(shell).getByRole("option", { name: /Ada: A note from Ada/ });
+        const row = within(shell).getByRole("button", { name: /Ada: A note from Ada/ }).parentElement!;
         await click(within(row).getByRole("button", { name: "Screening for Ada" }));
         const sheet = within(within(document.body).getByRole("dialog", { name: sheetName }));
         await click(sheet.getByRole("radio", { name: /^Ohbox/ }));
@@ -541,11 +542,11 @@ describe("a sender's screening, from a list row", () => {
   it("the from-line address is a real control, not a span with a handler", async () => {
     window.location.hash = "#/history";
     await mountShell();
-    const list = within(host!).getByRole("listbox", { name: "History" });
-    const row = within(list).getAllByRole("option")[0]!;
+    const list = within(host!).getByRole("list", { name: "History" });
+    const row = within(list).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)[0]!;
     await click(row);
     const reader = within(within(host!).getByRole("region", { name: "Reading" }));
-    const sender = reader.getByRole("button", { name: (name) => name.startsWith(senderOf(row)) });
+    const sender = reader.getByRole("button", { name: (name, node) => node.matches("button") && name.startsWith(senderOf(row)) });
     expect(sender?.tagName).toBe("BUTTON");
     await click(sender);
     const card = within(document.body).getByRole("dialog", { name: /^Options for / });
@@ -554,9 +555,12 @@ describe("a sender's screening, from a list row", () => {
 
   it("s opens it for the message at the cursor", async () => {
     await withScreeningWeb("ohbox", async (shell, sheetName) => {
-      const row = within(shell).getByRole("option", { name: /Ada: A note from Ada/ });
-      expect(row.getAttribute("aria-selected")).toBe("true");
+      const row = within(shell).getByRole("button", { name: /Ada: A note from Ada/ }).parentElement!;
+      expect(row.querySelector(".oh-row-open")?.getAttribute("aria-current")).toBe("true");
       await key("s");
+      const menu = within(document.body).getByRole("menu", { name: / goes to$/ });
+      expect(within(menu).getByRole("menuitem", { name: /^Screening for / })).toBeTruthy();
+      await act(async () => { menu.dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true, cancelable: true })); });
       expect(within(document.body).getByRole("dialog", { name: sheetName })).toBeTruthy();
     });
   });

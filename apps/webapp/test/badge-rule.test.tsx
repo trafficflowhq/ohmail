@@ -13,6 +13,7 @@
  */
 import { within } from "@testing-library/react";
 import type { EngineMessage, EngineMutation } from "@ohmail/wire";
+import { headCount } from "./ohbox/_list-actions.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -172,7 +173,7 @@ async function shell(
       }),
     }));
   });
-  await waitFor(() => within(container).queryAllByRole("option").length > 0, "rows in the Ohbox");
+  await waitFor(() => within(container).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).length > 0, "rows in the Ohbox");
   return container;
 }
 
@@ -183,6 +184,9 @@ async function waitFor(predicate: () => boolean, what: string, timeout = 3000): 
 }
 
 describe("the badge rule", () => {
+  beforeEach(async () => {
+    await import("../app/(product)/mailbox/CloudShell.js");
+  });
 
   it("the sentence is on the notifications pane, stating the rule", async () => {
     installConfirmEnv();
@@ -217,13 +221,12 @@ describe("the badge rule", () => {
       const rail = [...container.querySelectorAll("[data-rail-id] button")].find((b) => (b.textContent ?? "").includes("Ohbox"));
       return {
         rail: rail?.querySelector(".oh-railentry-count")?.textContent,
-        /* The head's Mark all read, named with the count it marks. */
-        markAll: within(container).queryByRole("button", { name: /^Mark all \d+ unread messages read$/ })?.getAttribute("aria-label"),
+        markAll: headCount(container),
         sink: calls[calls.length - 1],
       };
     };
-    const want = { rail: "2", markAll: "Mark all 2 unread messages read", sink: 2 };
-    await waitFor(() => within(container).queryByRole("option", { name: /Subject m1/ }) !== null, "the resurfaced row listed");
+    const want = { rail: "2", markAll: "2", sink: 2 };
+    await waitFor(() => within(container).queryByRole("button", { name: /Subject m1/ }) !== null, "the resurfaced row listed");
     expect(counts()).toEqual(want);
     // A reload: a fresh engine and shell over the same mirror.
     await act(async () => { roots.pop()!.unmount(); });

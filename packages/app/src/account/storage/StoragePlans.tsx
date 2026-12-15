@@ -48,7 +48,7 @@ export function useStorageChangeFeedback(model?: Pick<StorageModel, "refusal" | 
   const nothingRan = model?.nothingRan ? devices("stepUpCancelledNothingRan") : null;
   const said = refused ?? nothingRan;
   return {
-    wants: said === null ? undefined : { word: own("notOpened"), line: said },
+    wants: said === null ? undefined : { word: own("notOpened"), line: said, alert: refused !== null },
     note: refused !== null && nothingRan !== null ? <SettingNote warn>{nothingRan}</SettingNote> : null,
   };
 }

@@ -97,8 +97,8 @@ function option(name: string): HTMLElement {
   return hits[0]!;
 }
 
-const rows = (): HTMLElement[] => [...(seatedList(host!)?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
-const chosen = (): HTMLElement[] => rows().filter((r) => r.getAttribute("aria-selected") === "true");
+const rows = (): HTMLElement[] => [...(seatedList(host!)?.querySelectorAll<HTMLElement>('.oh-row-open') ?? [])];
+const chosen = (): HTMLElement[] => rows().filter((r) => r.getAttribute("aria-current") === "true");
 /** What the reading column is showing — the effect a real selection has and nothing else does. */
 const readerText = (): string => readingColumn(host!)?.textContent ?? "";
 
@@ -109,7 +109,7 @@ describe("every Ohbox row is an option in a named listbox", () => {
   it("puts every row in a labelled listbox and none of them outside one", () => {
     expect(rows().length).toBeGreaterThan(3);
     for (const r of rows()) {
-      const box = r.closest('[role="listbox"]');
+      const box = r.closest('[role=list]');
       expect(box, `${r.getAttribute("data-id")} stands outside a listbox`).toBeTruthy();
       expect((box as HTMLElement).getAttribute("aria-label")).toBeTruthy();
     }

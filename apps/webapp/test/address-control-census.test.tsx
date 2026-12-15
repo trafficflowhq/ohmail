@@ -45,7 +45,7 @@ async function mountSearch(items: ReturnType<typeof msg>["entity"][]): Promise<v
   await mountAt("#/ohbox");
   const hostFetch = globalThis.fetch;
   globalThis.fetch = (input, init) =>
-    /\/search\?/.test(String(input))
+    String(input).endsWith("/search") && init?.method === "POST"
       ? Promise.resolve(liveAccountResponse(Response.json({ items, total: items.length, totalExact: true, ms: 4 })))
       : hostFetch(input, init);
   await goTo("search");
@@ -59,7 +59,7 @@ async function mountSearch(items: ReturnType<typeof msg>["entity"][]): Promise<v
 describe("each surface's address, classified by the hit test it is actually under", () => {
   it("list row — the address is the sender handle; the way in is the popover's row", async () => {
     await mountAt("#/ohbox", {}, true);
-    const row = screen.getByRole("option", { name: new RegExp(SUBJECT) });
+    const row = screen.getByRole("button", { name: new RegExp(SUBJECT) }).parentElement!;
     expect(within(row).queryByRole("link", { name: LENA.address })).toBeNull();
 
     await click(row, SUBJECT);
@@ -111,7 +111,7 @@ describe("the search result row — the address is printed, and it is the contro
 
   it("prints the name on line one and the address on line two, linked to the address view", async () => {
     await results();
-    const result = within(screen.getByRole("button", { name: new RegExp(namedSubject) }));
+    const result = within(screen.getByRole("button", { name: new RegExp(namedSubject) }).parentElement!);
     const name = result.getByText(RECIPIENT.name);
     const link = result.getByRole("link", { name: RECIPIENT.address });
     const who = name.closest(".oh-row-who");
@@ -121,7 +121,7 @@ describe("the search result row — the address is printed, and it is the contro
 
   it("with no name, the address takes line one — and is still the link", async () => {
     await results();
-    const hit = screen.getByRole("button", { name: new RegExp(unnamedSubject) });
+    const hit = screen.getByRole("button", { name: new RegExp(unnamedSubject) }).parentElement!;
     const result = within(hit);
     expect(result.getAllByText(unnamed, { exact: true })).toHaveLength(1);
     const link = result.getByRole("link", { name: unnamed });
@@ -131,7 +131,7 @@ describe("the search result row — the address is printed, and it is the contro
 
   it("pressing the address navigates to `#/address/<addr>` and does NOT open the message", async () => {
     await results();
-    const result = within(screen.getByRole("button", { name: new RegExp(namedSubject) }));
+    const result = within(screen.getByRole("button", { name: new RegExp(namedSubject) }).parentElement!);
     const link = result.getByRole("link", { name: RECIPIENT.address });
     expect(link.getAttribute("href")).toBe(addressRoute(RECIPIENT.address));
     await click(link, RECIPIENT.address);

@@ -69,7 +69,7 @@ export async function measureResourceDetail({
           location.hash = "/ohbox";
         });
         await page
-          .locator('.ob-scroll [role="option"][data-id]:not([aria-disabled="true"])')
+          .locator('.ob-scroll .oh-row[data-listing][data-id]:not([aria-disabled="true"])')
           .first()
           .waitFor({ timeout: 5000 });
         await page.waitForTimeout(500);

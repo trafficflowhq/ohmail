@@ -82,7 +82,7 @@ async function mount() {
   window.location.hash = "#/screener/spam";
   host = await mountCloudShell();
   await tick(3000);
-  await act(async () => { page().getByRole("option", { name: /Invoice/ }).click(); });
+  await act(async () => { page().getByRole("button", { name: /Invoice/ }).click(); });
   await tick(200);
 }
 
@@ -103,7 +103,7 @@ describe("a refused Not junk", () => {
     expect(page().queryAllByText(copy.junkRescueRefused)).toEqual([]);
     expect(page().queryAllByRole("button", { name: copy.junkRescueDismiss })).toHaveLength(0);
     // The message is still in Junk: the row stays, saying who filed it.
-    expect(page().getByRole("option", { name: /Invoice/ })).toBeTruthy();
+    expect(page().getByRole("button", { name: /Invoice/ }).parentElement!).toBeTruthy();
   });
 
   it("a refusal of the clear says so and keeps the row as it was", async () => {

@@ -27,7 +27,7 @@ const noChange = () => undefined;
 
 async function sendReply(subject: string): Promise<void> {
   await tick(2500);
-  await act(async () => void fireEvent.click(screen.getByRole("option", { name: new RegExp(subject) })));
+  await act(async () => void fireEvent.click(screen.getByRole("button", { name: new RegExp(subject) }).parentElement!));
   await tick(250);
   const reader = within(screen.getByRole("region", { name: "Open message" }));
   await act(async () => void fireEvent.click(reader.getByRole("button", { name: "Reply" })));

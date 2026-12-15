@@ -16,7 +16,9 @@ import {
   type SyncChange,
 } from "@ohmail/client-engine";
 import { ThemeProvider, ToastHost } from "@ohmail/ui";
-import { AppShell } from "../_todays-shell.js";
+import { threadOrderKey } from "@ohmail/app-logic/storage/persisted-ui";
+import { AppShell, HARNESS_SCOPE } from "../_todays-shell.js";
+import { WEB_PANE_PARTS } from "../../app/(product)/mailbox/pane-parts";
 import en from "../../messages/en.json";
 import de from "../../messages/de.json";
 import "../../app/app.css";
@@ -27,6 +29,7 @@ const ME = "mila@lichtgrat.example";
 let seq = 0;
 
 const q = new URLSearchParams(location.search);
+if (q.get("order") === "top") localStorage.setItem(threadOrderKey(HARNESS_SCOPE), "top");
 const lang = q.get("lang") === "de" ? "de" : "en";
 const scheme = q.get("scheme") === "dark" ? "dark" : "light";
 document.documentElement.dataset.theme = scheme;
@@ -120,11 +123,32 @@ const rows: EngineMessage[] = [
   receipt("r2", "Postverlag", "Your order has shipped", 2, "Order 77120 left the warehouse today.\n\nTotal CHF 42.00"),
   receipt("r3", "Stadtwerk", "Electricity, November", 3, "Your November statement is ready.\n\nTotal CHF 96.20"),
 ];
+if (q.has("short")) {
+  BODIES.g1 = BODIES.g1!.repeat(4);
+  BODIES.g3 = "The brushes are ready.";
+}
+if (q.has("inbox")) {
+  for (let index = 0; index < 34; index++) {
+    const id = `letter-${index}`;
+    BODIES[id] = "The kiln is ready.";
+    rows.push(msg(id, { date: new Date(Date.UTC(2026, 10, 1, 10, index)).toISOString() }));
+  }
+}
+if (q.has("single")) {
+  rows.splice(0, 2);
+  BODIES.g3 = BODIES.g3!.repeat(4);
+}
+if (q.has("group")) {
+  const latest = rows.findIndex((message) => message.id === "g3");
+  rows[latest] = { ...rows[latest]!, cc: [rows.find((message) => message.id === "s1")!.from] };
+}
 BODIES.s1 = "The new element has held through four firings now. Nothing to do on your side.\n\nBen";
 
 type Outcome = "sent" | "failed" | "offline" | "held";
 interface Rig {
   ready: boolean;
+  draftSaved: boolean;
+  receiveReply: () => Promise<void>;
   /** How the next send ends at the server. */
   outcome: Outcome;
   /** Sends the server took, by key. */
@@ -142,6 +166,21 @@ declare global {
 }
 const rig: Rig = {
   ready: false,
+  draftSaved: false,
+  receiveReply: async () => {
+    BODIES.arrival = "The brushes are packed.";
+    incoming.push(
+      create(
+        msg("arrival", {
+          threadId: "t-glaze",
+          subject: GLAZE,
+          date: new Date(Date.UTC(2026, 11, 3)).toISOString(),
+          snippet: BODIES.arrival,
+        }),
+      ),
+    );
+    await engine.syncOnce();
+  },
   outcome: (q.get("out") as Outcome | null) ?? "sent",
   delivered: [],
   recipient: GIULIA.address,
@@ -224,6 +263,7 @@ const engine = new OhmailEngine({
         ...(e.move ? { move: e.move } : {}),
       })) as SyncChange[];
       await store.applyChanges(changes);
+      if (m.kind === "draft_save") rig.draftSaved = true;
       return { changes, seq: changes[changes.length - 1]?.seq ?? null };
     },
     fetchBody: async (id: string) => {
@@ -325,10 +365,18 @@ async function boot(): Promise<void> {
         children: h(ToastHost, {
           children: h(AppShell as never, {
             demo: false,
+            ...(q.has("settings") ? { accountDoors: WEB_PANE_PARTS.account, general: WEB_PANE_PARTS.general } : {}),
             engine,
             consentTransport,
             mailboxFacts: roster,
             draftReplyWire,
+            awayTransport: {
+              state: async () => ({
+                enabled: false, body: null, startsAt: null, endsAt: null,
+                audience: "screened_in", throttle: "per_day", piles: ["INBOX"], updatedAt: null,
+              }),
+              save: async () => { throw new Error("The layout fixture does not send changes."); },
+            },
           } as never),
         }),
       }),

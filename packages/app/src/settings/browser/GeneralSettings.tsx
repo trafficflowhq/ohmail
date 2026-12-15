@@ -1,5 +1,6 @@
 "use client";
 
+import { useDisplayChoice } from "@ohmail/app-logic/consent";
 import { mirrorOwnerOf } from "@ohmail/app-logic/session/sync-scheduler";
 import { useResolvedDemoMode } from "@ohmail/app-logic/engine";
 import { Button } from "@ohmail/ui/base";
@@ -11,7 +12,7 @@ import { NONE } from "../../host/index.js";
 import { useAccountLook } from "../general/boot-face.js";
 import { readSubjectDisplay, writeSubjectDisplay } from "../../reader/subject-display.js";
 import { readMailboxChip, writeMailboxChip } from "../../ohbox/mailbox-chip.js";
-import { readThreadOrder, writeThreadOrder } from "../../reader/thread-order.js";
+import { useThreadOrder } from "../../reader/thread-order.js";
 import type { PaneBodyProps } from "../index.js";
 import { GeneralPane, type GeneralModel } from "../general/index.js";
 import { useConsent } from "@ohmail/app-logic/consent";
@@ -71,15 +72,7 @@ export function BrowserGeneralPane({ language, textSize, captureOwner, showMessa
     report,
   );
   const [size, showSize] = useState(textSize.read);
-  const [quality, showQuality] = useState(() =>
-    scope === null ? DEFAULT_IMAGE_QUALITY_LEVEL : readImageQualityLevel(scope),
-  );
-  const [afterVerb, showAfterVerb] = useState(() =>
-    scope === null ? DEFAULT_AFTER_VERB : readAfterVerb(scope),
-  );
-  const [subject, showSubject] = useState(() => readSubjectDisplay(scope));
-  const [threadOrder, showThreadOrder] = useState(() => readThreadOrder(scope));
-  const [mailboxChip, showMailboxChip] = useState(() => readMailboxChip(scope));
+  const reading = useReadingChoices(scope);
   const canFetchImages = host.wires.images !== NONE;
   const fromComputer = host.capabilities.imagesFrom === "computer";
 
@@ -96,46 +89,7 @@ export function BrowserGeneralPane({ language, textSize, captureOwner, showMessa
         showSize(next);
       },
     },
-    imageQuality: {
-      value: quality,
-      choices: IMAGE_QUALITY_LEVELS,
-      set(next) {
-        if (!isImageQualityLevel(next) || quality === next) return;
-        if (scope !== null) writeImageQualityLevel(next, scope);
-        showQuality(next);
-      },
-    },
-    afterVerb: {
-      value: afterVerb,
-      choices: AFTER_VERB_CHOICES,
-      set(next) {
-        const choice = AFTER_VERB_CHOICES.find((offered) => offered === next);
-        if (!choice || choice === afterVerb) return;
-        if (scope !== null) writeAfterVerb(choice, scope);
-        showAfterVerb(choice);
-      },
-    },
-    subject: {
-      value: subject,
-      set(next) {
-        writeSubjectDisplay(scope, next);
-        showSubject(next);
-      },
-    },
-    threadOrder: {
-      value: threadOrder,
-      set(next) {
-        writeThreadOrder(scope, next);
-        showThreadOrder(next);
-      },
-    },
-    mailboxChip: {
-      value: mailboxChip,
-      set(next) {
-        writeMailboxChip(scope, next);
-        showMailboxChip(next);
-      },
-    },
+    ...reading,
     images:
       canFetchImages && consent.remoteImagesKnown
         ? { blocked: consent.blockRemoteImages, fromComputer, set: consent.setBlockRemoteImages }
@@ -160,4 +114,66 @@ export function BrowserGeneralPane({ language, textSize, captureOwner, showMessa
       ) : null}
     </>
   );
+}
+
+export function useReadingChoices(
+  scope: string | null,
+): Pick<GeneralModel, "imageQuality" | "afterVerb" | "subject" | "threadOrder" | "mailboxChip"> {
+  const consent = useConsent();
+  const [localQuality, showQuality] = useState(() =>
+    scope === null ? DEFAULT_IMAGE_QUALITY_LEVEL : readImageQualityLevel(scope),
+  );
+  const [localAfterVerb, showAfterVerb] = useState(() =>
+    scope === null ? DEFAULT_AFTER_VERB : readAfterVerb(scope),
+  );
+  const [localSubject, showSubject] = useState(() => readSubjectDisplay(scope));
+  const [threadOrder, showThreadOrder] = useThreadOrder(scope);
+  const [localMailboxChip, showMailboxChip] = useState(() => readMailboxChip(scope));
+  const [quality, shareQuality] = useDisplayChoice("imageQuality", localQuality);
+  const [afterVerb, shareAfterVerb] = useDisplayChoice("afterVerb", localAfterVerb);
+  const [subject, shareSubject] = useDisplayChoice("subjectHeading", localSubject);
+  const [mailboxChip, shareMailboxChip] = useDisplayChoice("mailboxChip", localMailboxChip);
+  return {
+    imageQuality: {
+      value: quality,
+      choices: IMAGE_QUALITY_LEVELS,
+      set(next) {
+        if (!isImageQualityLevel(next) || quality === next) return;
+        if (consent.preferences) shareQuality(next);
+        else if (scope !== null) writeImageQualityLevel(next, scope);
+        showQuality(next);
+      },
+    },
+    afterVerb: {
+      value: afterVerb,
+      choices: AFTER_VERB_CHOICES,
+      set(next) {
+        const choice = AFTER_VERB_CHOICES.find((offered) => offered === next);
+        if (!choice || choice === afterVerb) return;
+        if (consent.preferences) shareAfterVerb(choice);
+        else if (scope !== null) writeAfterVerb(choice, scope);
+        showAfterVerb(choice);
+      },
+    },
+    subject: {
+      value: subject,
+      set(next) {
+        if (consent.preferences) shareSubject(next);
+        else writeSubjectDisplay(scope, next);
+        showSubject(next);
+      },
+    },
+    threadOrder: {
+      value: threadOrder,
+      set: showThreadOrder,
+    },
+    mailboxChip: {
+      value: mailboxChip,
+      set(next) {
+        if (consent.preferences) shareMailboxChip(next);
+        else writeMailboxChip(scope, next);
+        showMailboxChip(next);
+      },
+    },
+  };
 }

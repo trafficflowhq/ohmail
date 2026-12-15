@@ -26,7 +26,7 @@ it.each(["plain", "HTML"])("Enter on a fitting %s News row opens and focuses its
   reading.querySelector<HTMLElement>(".oh-sheet-scroll")!.scrollTo = vi.fn();
   expect(within(reading).queryByRole("button", { name: "Expand" })).toBeNull();
   const list = within(screen.getByRole("region", { name: "News" }));
-  const row = list.getByRole("option", { name: /Issue 12/ });
+  const row = list.getByRole("button", { name: /Issue 12/ });
   act(() => row.focus());
   fireEvent.keyDown(row, { key: "Enter" });
   expect(address.read()).toBe("#/reads/m/first");

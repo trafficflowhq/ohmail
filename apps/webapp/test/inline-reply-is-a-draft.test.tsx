@@ -73,7 +73,7 @@ async function leaveDock(root: ParentNode = document): Promise<void> {
   await settleEditor();
 }
 const messageRow = (root: ParentNode, id: string): HTMLElement | null =>
-  root.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id='${id}']`);
+  root.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id='${id}']`);
 
 /** A key, where the keys are: the field or row that has the focus (the reply's text while it is written). */
 async function key(k: string): Promise<void> {
@@ -135,8 +135,8 @@ async function route(hash: string): Promise<void> {
 }
 
 function draftRow(s: DraftShell, id: string): HTMLElement | null {
-  const list = within(s.el).queryByRole("listbox", { name: en.drafts.title });
-  return list ? within(list).queryAllByRole("option").find((row) => row.dataset.id === id) ?? null : null;
+  const list = within(s.el).queryByRole("list", { name: en.drafts.title });
+  return list ? within(list).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).find((row) => row.dataset.id === id) ?? null : null;
 }
 
 const composerBody = (s: DraftShell): HTMLElement | null =>

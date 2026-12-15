@@ -1,6 +1,7 @@
 import type { WorkflowPattern, WorkflowStep, WorkflowTrigger } from "@ohmail/wire";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import {
+  recordAiUse,
   rules, learningSignals, workflowProposals, fencedAccountWrite, type Tx,
 } from "@trafficflow/db";
 import { canonicalDestination, DESTINATIONS } from "../../types.js";
@@ -139,6 +140,7 @@ export async function generateProposals(
   const proposals = patterns.length === 0 ? [] : deps.beforeDispatch
     ? await deps.port.propose(patterns, { beforeDispatch: deps.beforeDispatch })
     : await deps.port.propose(patterns);
+  if (patterns.length > 0 && !deps.authorize) await recordAiUse(db, accountId, "propose");
 
   // BEFORE the write below: an answer that cannot be stored must never cost the open set.
   const { proposals: valid, dropped } = deriveProposals(proposals, patterns);

@@ -5,11 +5,15 @@ import { drafts, outboundSends } from "@trafficflow/db";
 import { eq } from "drizzle-orm";
 import { FIXED_NOW, makeDeps, seedMailbox, seedSession } from "../../../../packages/api/test/helpers.js";
 import { fireEvent, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import en from "../../messages/en.json";
 import { withNodeBlobs } from "../fixtures/node-blobs.js";
 import { settleEditor } from "../_first-paint.js";
 import { act, DraftServer, message, mountShell, press, replyDraft, stubDom, unmountAll, waitFor } from "../_draft-shell.js";
+
+beforeAll(async () => {
+  await import("../_mail-shell.js");
+});
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -32,12 +36,12 @@ async function open(surface: Surface, server?: DraftServer) {
   const shell = await mountShell(surface === "Reply" ? "#/ohbox" : "#/drafts", [parent], [row], { server });
   const ui = within(shell.el);
   if (surface === "Reply") {
-    await press(await ui.findByRole("option", { name: /Subject parent/ }), "open the parent letter");
+    await press((await ui.findByRole("button", { name: /Subject parent/ })).parentElement!, "open the parent letter");
     await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: "r" }); });
     await settleEditor();
     await ui.findByRole("textbox", { name: "Reply body" });
   } else {
-    await press(await ui.findByRole("option", { name: /A letter in doubt/ }), "open the draft");
+    await press((await ui.findByRole("button", { name: /A letter in doubt/ })).parentElement!, "open the draft");
   }
   if (surface === "Write") {
     await ui.findByRole("textbox", { name: en.compose.subject });
@@ -175,7 +179,7 @@ it("offers Mailboxes when the sending mailbox is not signed in", async () => {
   };
   const shell = await mountShell("#/drafts", [parent], [row]);
   const ui = within(shell.el);
-  await press(await ui.findByRole("option", { name: /A letter to send/ }), "open the draft");
+  await press((await ui.findByRole("button", { name: /A letter to send/ })).parentElement!, "open the draft");
   await ui.findByRole("textbox", { name: en.compose.subject });
   Object.assign(shell.refuseSend, { on: true, code: "mailbox_not_signed_in" });
   await press(within(ui.getByRole("toolbar", { name: "Send or discard" })).getByRole("button", { name: "Send" }), "attempt delivery");

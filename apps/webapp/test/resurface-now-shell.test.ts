@@ -95,14 +95,25 @@ const click = async (el: Element | null | undefined): Promise<void> => {
   await act(async () => {
     el!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   });
+  await act(async () => { vi.advanceTimersByTime(1); });
 };
 
-/**
- * A control of the open letter's action panel by its name (today's `.abar` button by its label's start); "Now" is the
- * Resurface menu's answer, drawn over the page.
- */
-const barButton = (label: string): HTMLElement | undefined =>
-  (label === "Now" ? menuItem(label) : barVerb(host!, label)) ?? undefined;
+/** Open the filing menu before choosing when to bring the letter back. */
+async function openResurface(): Promise<void> {
+  const filing = "Later, Park, Resurface";
+  const button = barVerb(host!, filing);
+  if (button && !button.hidden) {
+    await click(button);
+  } else {
+    await click(barVerb(host!, "More"));
+    const group = menuItem("Later");
+    expect(group?.getAttribute("aria-label")).toBe(filing);
+    await click(group);
+  }
+  const resurface = menuItem("Resurface");
+  expect(resurface, "the reader has no Resurface control").toBeTruthy();
+  await click(resurface ?? undefined);
+}
 
 const kinds = (kind: string) => sent.filter((m) => m.kind === kind);
 
@@ -138,12 +149,9 @@ describe("the resurface chooser's fourth answer, through the shell", () => {
     await mountShell();
     // The message under the cursor shows its action bar in the column. A preview: it reads
     // nothing, so the demo mailbox the next cases mount still holds it unread.
-    const resurface = barButton("Resurface");
-    expect(resurface, "the reader has no Resurface control").toBeTruthy();
-
     sent = [];
-    await click(resurface);
-    await click(barButton("Now"));
+    await openResurface();
+    await click(menuItem("Now") ?? undefined);
 
     const sets = kinds("triage_set");
     expect(sets, "the press reached the adapter as nothing at all").toHaveLength(1);
@@ -174,8 +182,8 @@ describe("a resurfaced row survives being looked at, through the shell", () => {
 
   it("opening a pinned row sends the read AS A GLANCE — the label on the wire", async () => {
     await mountShell();                     // the cursor is on the first row, a preview
-    await click(barButton("Resurface"));
-    await click(barButton("Now"));
+    await openResurface();
+    await click(menuItem("Now") ?? undefined);
 
     sent = [];
     // Open it: the read rule saves the read once its top was on screen for the dwell.

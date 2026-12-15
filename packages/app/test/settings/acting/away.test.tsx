@@ -236,10 +236,16 @@ describe("the Away pane", () => {
     const pickEnd = vi.fn();
     drawn(<AwayPane model={{ ...STATES.past.model, edit, pickEnd }} rules={RULES} />);
     expect(seen(away("untilPast").replace("{date}", "Fri 20 Nov 2026"))).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: away("untilPick") }));
+    fireEvent.click(
+      screen.getByRole("button", { name: `${STATES.past.model.endsSaid.draft} · ${away("untilPick")}` }),
+    );
     expect(pickEnd).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: away("untilClear") }));
-    fireEvent.click(screen.getByRole("button", { name: away("throttleLabel") }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `${away(STATES.past.model.state.draft!.throttle)} · ${away("throttleLabel")}`,
+      }),
+    );
     fireEvent.click(screen.getByRole("menuitemradio", { name: away("per_week") }));
     expect(edit.mock.calls).toEqual([[{ endsAt: null }], [{ throttle: "per_week" }]]);
   });

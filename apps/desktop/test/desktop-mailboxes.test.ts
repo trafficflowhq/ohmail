@@ -149,6 +149,10 @@ const pressed = (): { url: string; method: string }[] =>
   bridged.filter((c) => !(c.method === "GET"
     && (c.url === "/local/mailboxes/connections" || c.url === "/local/search-index")));
 
+// The frame reads Action visibility once on mount. Include that read in the exact
+// request sequence so a second read or any additional write still fails the check.
+const actionRead = { url: "/account/screening?needsAction=1", method: "GET" };
+
 /** Shell commands the pane sent, in order. Today that is the sign-out and nothing else. */
 let shellCommands: string[] = [];
 /**
@@ -202,6 +206,7 @@ vi.mock("../src/bridge-fetch.js", async () => {
       if (nativeBridge) return real.bridgeFetch(url, init as Parameters<typeof real.bridgeFetch>[1]);
       const method = init?.method ?? "GET";
       // The mounted frame reads these independently of the pane and its presses.
+      if (method === "GET" && url === "/account/screening?needsAction=1") return Response.json({ needsActionOn: false, needsActionExcluded: [] });
       if (method === "GET" && url === "/consent") return Response.json({ dormancyDays: 60 });
       if (method === "GET" && url === "/away-responder") return Response.json({ enabled: false });
       if (method === "GET" && url === "/mirror/freshness") return Response.json({ state: "current" });
@@ -300,9 +305,7 @@ let mountPoint: HTMLElement | null = null;
 
 /** The main roster's rows, apart from the per-mailbox check section beneath them. */
 function addressRows(el: HTMLElement): HTMLElement[] {
-  return [...el.querySelectorAll("[data-mailbox] > .oh-sheet > .oh-settingssheet > .oh-settingline")].filter(
-    (r) => (r.querySelector(".oh-settingline-label")?.textContent ?? "").includes("@"),
-  ) as HTMLElement[];
+  return [...el.querySelectorAll<HTMLElement>(".mbx-pane .oh-accountrow")];
 }
 
 interface DoorFact {
@@ -353,7 +356,9 @@ async function paint(door: string | null, extra: DoorFact = {}): Promise<void> {
   if (door === null || extra.withoutStatusSink) {
     // These compatibility cases supply facts the window's gate does not hand to the frame.
     const { DesktopMailboxes } = await import("../src/DesktopMailboxes.js");
-    pane = h(DesktopMailboxes, { door, scope: PANE_SCOPE, ...extra,
+  const { mailboxOperations } = await import("./_mailbox-operations.js");
+
+    pane = h(DesktopMailboxes, { ...mailboxOperations(door), door, scope: PANE_SCOPE, ...extra,
       ...(extra.withoutStatusSink ? { removalDoor: { active: true, version: 1 } } : {}),
     });
   } else {
@@ -384,7 +389,7 @@ async function unmountPane(): Promise<void> {
   engine = null;
 }
 
-async function render(door: string | null, extra: DoorFact = {}, at = "#/settings/mailboxes"): Promise<HTMLElement> {
+async function render(door: string | null, extra: DoorFact = {}, at = "#/settings/mailboxes", expand = true): Promise<HTMLElement> {
   // A replacement frame must retire the previous frame's route and key listeners.
   await unmountPane();
   if (door !== null && !extra.withoutStatusSink) {
@@ -402,6 +407,14 @@ async function render(door: string | null, extra: DoorFact = {}, at = "#/setting
   document.body.appendChild(mountPoint);
   root = createRoot(mountPoint);
   await paint(door, extra);
+  if (engine && at === "#/settings/mailboxes") {
+    await within(mountPoint).findByRole("region", { name: (extra.locale === "de" ? messagesDe : messages).settings.mailboxes });
+  }
+  if (expand) {
+    await act(async () => {
+      for (const row of mountPoint!.querySelectorAll<HTMLButtonElement>('.mbx-pane .oh-accountrow-row[aria-expanded="false"]')) row.click();
+    });
+  }
   if (engine === null) return mountPoint;
   const catalogue = extra.locale === "de" ? messagesDe : messages;
   if (at === "#/search") {
@@ -443,7 +456,7 @@ const openButton = (el: HTMLElement) => buttonSaying(el, "Open ohmail.app");
  */
 function rowRemove(el: HTMLElement, address: string): HTMLButtonElement {
   const row = addressRows(el)
-    .find((r) => (r.querySelector(".oh-settingline-label")?.textContent ?? "").includes(address));
+    .find((r) => (r.querySelector(".oh-accountrow-name")?.textContent ?? "").includes(address));
   if (!row) throw new Error(`no row for ${address}`);
   const verb = [...row.querySelectorAll("button")]
     .find((b) => (b.textContent ?? "").trim() === "Remove");
@@ -591,7 +604,7 @@ describe("the desktop mailbox pane and a mail server it cannot reach", () => {
 
       // ── A PRESS IS NOT A REASON TO RE-READ ─────────────────────────────────────────────
       await act(async () => { buttonSaying(el, "Sync now")!.click(); });
-      expect(pressed()).toEqual([{ url: "/mailboxes/mbx-1/resync", method: "POST" }]);
+      expect(pressed()).toEqual([actionRead, { url: "/mailboxes/mbx-1/resync", method: "POST" }]);
       expect(reads(), "a press dragged the poll along with it").toBe(1);
 
       // ── THE CADENCE ────────────────────────────────────────────────────────────────────
@@ -784,6 +797,60 @@ describe("the local search index's progress", () => {
 });
 
 describe("the mailbox roster opened through desktop Settings", () => {
+  it("shows a single status and groups the local actions under the details", async () => {
+    FACTS = [MAILBOX];
+    const pane = await render("local");
+    const row = addressRows(pane)[0]!;
+    expect(row.querySelectorAll(".mbx-status")).toHaveLength(1);
+    expect(row.querySelectorAll(".mbx-row-lines")).toHaveLength(1);
+    expect(row.textContent).not.toContain(messages.mailboxes.desktopLastChecked.split("{when}")[0]!);
+    for (const label of [messages.mailboxes.signInAgainAction, messages.mailboxes.setupAgainAction, messages.mailboxes.remove]) {
+      expect(buttonSaying(row, label!)?.closest(".mbx-acts")).toBeTruthy();
+    }
+  });
+
+  it("keeps valid rows and reports a malformed id without offering a write for it", async () => {
+    FACTS = [MAILBOX, { ...MAILBOX, id: "../broken", address: "broken@post.example" }];
+    const pane = await render("local");
+    expect(addressRows(pane)).toHaveLength(1);
+    expect(addressRows(pane)[0]?.textContent).toContain(MAILBOX.address);
+    const error = pane.querySelector(".mbx-pane [role=alert]");
+    expect(error?.textContent).toContain("broken@post.example");
+    expect(error?.querySelector("button")).toBeNull();
+  });
+
+  it("dates a refused password with the shared time words and no raw code", async () => {
+    const stamp = new Date().toISOString();
+    FACTS = [{ ...MAILBOX, status: "error", errorCode: "auth", failedAt: stamp }];
+    const pane = await render("cloud", { flavor: "managed", account: PANE_SCOPE });
+    const row = addressRows(pane)[0]!;
+    expect(row.querySelectorAll(".mbx-status")).toHaveLength(1);
+    expect(row.querySelector(".mbx-status-when")?.textContent).not.toContain(String(new Date().getFullYear()));
+    expect(row.textContent).not.toContain("(auth)");
+  });
+
+  it("opens the shared Cloud account row and shows one filing notice inside it", async () => {
+    const stamp = new Date().toISOString();
+    FACTS = [{
+      ...MAILBOX, lastSyncAt: stamp, hostedLastSyncAt: stamp,
+      filing: { stuck: 1, due: 1, deferred: 0, oldestPendingAt: stamp, nextAttemptAt: null,
+        attempts: 3, lastRefusalClass: null },
+    }];
+    bridgeReply = () => Response.json({ mailboxId: MAILBOX.id, groups: [{
+      folder: "Archive", count: 1, through: stamp, since: stamp, reasons: [{ reason: null, count: 1 }],
+    }] });
+    const pane = await render("cloud", { flavor: "managed", account: PANE_SCOPE }, "#/settings/mailboxes", false);
+    const row = pane.querySelector<HTMLButtonElement>(".mbx-pane .oh-accountrow-row");
+    expect(row?.getAttribute("aria-expanded")).toBe("false");
+    expect(row?.textContent).toContain(messages.mailboxes.status_connected);
+    expect(row?.textContent).not.toContain(new Date(stamp).toLocaleString());
+    await act(async () => row!.click());
+    expect(pane.querySelectorAll(".mbx-status button")).toHaveLength(1);
+    expect(pane.querySelectorAll(".mbx-filings-title")).toHaveLength(1);
+    expect(buttonSaying(pane, messages.mailboxFilings.retry!)).not.toBeNull();
+    expect(buttonSaying(pane, messages.mailboxFilings.leave!)).not.toBeNull();
+  });
+
   it.each([
     { name: "this computer's mailbox service", door: "local", details: {} },
     { name: "the managed service", door: "cloud", details: {} },
@@ -797,6 +864,11 @@ describe("the mailbox roster opened through desktop Settings", () => {
     const pane = await render(door, details);
     expect(pane.textContent).toContain(MAILBOX.address);
     expect(pane.textContent).toContain(second.address);
+    expect(addressRows(pane)).toHaveLength(2);
+    for (const row of addressRows(pane)) {
+      expect(row.querySelectorAll(".mbx-status")).toHaveLength(1);
+      expect(row.querySelectorAll(".mbx-row-lines")).toHaveLength(1);
+    }
     expect(bridged.some(({ url, method }) => url.startsWith("/mailboxes") && method === "GET")).toBe(true);
   });
   it.each([
@@ -900,7 +972,7 @@ describe("the desktop mailbox pane on the hosted door", () => {
     const el = await render("cloud");
     await act(async () => { buttonSaying(el, "Sync now")!.click(); });
 
-    expect(pressed()).toEqual([{ url: "/mailboxes/mbx-1/resync", method: "POST" }]);
+    expect(pressed()).toEqual([actionRead, { url: "/mailboxes/mbx-1/resync", method: "POST" }]);
     // The strip at the foot of the rail reads the same route on a slower clock; the pane pushes it.
     expect(refreshed).toBe(1);
     /* And the row is pressable again. This asserted the opposite; the pending it named never
@@ -929,6 +1001,7 @@ describe("the desktop mailbox pane on the hosted door", () => {
       pressed(),
       "the second press never reached the engine — the button was still marked from the first",
     ).toEqual([
+      actionRead,
       { url: "/mailboxes/mbx-1/resync", method: "POST" },
       { url: "/mailboxes/mbx-1/resync", method: "POST" },
     ]);
@@ -1129,7 +1202,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
   it("keeps the resync, which the local engine serves out of its own route table", async () => {
     const el = await render("local");
     await act(async () => { buttonSaying(el, "Sync now")!.click(); });
-    expect(pressed()).toEqual([{ url: "/mailboxes/mbx-1/resync", method: "POST" }]);
+    expect(pressed()).toEqual([actionRead, { url: "/mailboxes/mbx-1/resync", method: "POST" }]);
     expect(invoked).toEqual([]);
   });
 
@@ -1182,6 +1255,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
   });
 
   it("RUN SETUP AGAIN is a row control and it names its own mailbox", async () => {
+    vi.stubGlobal("innerWidth", 1440);
     /* It was one row at the foot of the pane. The flow writes a consent stamp and a screening
        window for a NAMED mailbox, so a control at the foot of a list of two named neither — it
        re-ran setup for whichever row `facts[0]` happened to be. */
@@ -1189,7 +1263,9 @@ describe("the desktop mailbox pane on the standalone door", () => {
       { ...MAILBOX, id: "mbx-1", address: "first@example.test" },
       { ...MAILBOX, id: "mbx-2", address: "second@example.test" },
     ];
-    const el = await render("local");
+    vi.stubGlobal("innerWidth", 1440);
+    vi.stubGlobal("innerHeight", 900);
+    const el = await render("local", {}, "#/settings/mailboxes", false);
     const rows = addressRows(el);
     expect(rows.length).toBe(2);
     const rail = mountPoint!.querySelector<HTMLElement>('nav[aria-label="Places"]')!;
@@ -1197,14 +1273,18 @@ describe("the desktop mailbox pane on the standalone door", () => {
     const settings = within(rail).getByRole("button", { name: messages.settings.title });
     const mailboxes = within(menu).getByRole("button", { name: messages.settings.mailboxes });
     const key = (key: string) => act(async () => {
-      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
     });
-    settings.focus();
+    await act(async () => settings.focus());
+    expect(document.activeElement).toBe(settings);
     await key("ArrowRight");
     expect.soft(document.activeElement).toBe(mailboxes);
     await key("ArrowRight");
     expect.soft(document.activeElement).toBe(el);
 
+    await act(async () => {
+      for (const row of rows) row.querySelector<HTMLButtonElement>(".oh-accountrow-row")!.click();
+    });
     const first = buttonExactly(rows[0]!, "Run setup");
     const second = buttonExactly(rows[1]!, "Run setup");
     expect(first, "the first mailbox has no way to re-run its own setup").not.toBeNull();
@@ -1245,7 +1325,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
     // consequences IS the ceremony.
     verb!.focus();
     await act(async () => { verb!.click(); });
-    expect(pressed(), "the row's verb removed the mailbox with nothing confirmed").toEqual([]);
+    expect(pressed(), "the row's verb removed the mailbox with nothing confirmed").toEqual([actionRead]);
 
     const panel = el.querySelector('[role="alertdialog"]');
     expect(panel, "the confirmation is not an alertdialog").not.toBeNull();
@@ -1427,7 +1507,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
        true`, and on this door the launch session's second-factor stamp is written once at boot —
        so it answers 403 from five minutes after launch for the life of the process, which is
        every machine that has been open longer than a coffee. */
-    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
+    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
     expect(el.querySelector('[role="alertdialog"]'), "the panel stayed open on success").toBeNull();
     /* THE RE-READ IS NOT THIS CASE'S ANY MORE, and that is a correction rather than a weakening.
        This fixture is ONE mailbox and it is the one the engine serves, which is now the state in
@@ -1479,7 +1559,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
 
     /* THE REMOVAL FIRST, AND ON THE LOCAL ROUTE — unchanged. Then the shell command that clears
        `config.json`, which is the half the removal cannot reach. */
-    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
+    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
     expect(loggedOutCount(), "the door configuration was left naming a mailbox nobody has").toBe(1);
     /* AND THE GATE IS HANDED THE NEW STATE. Without this the window keeps a mail client mounted
        over an engine that is `NotConfigured`; with it, the gate re-keys and routes to the door
@@ -1514,7 +1594,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
       buttonExactly(el, "Remove mailbox")!.click();
       for (let i = 0; i < 12; i++) await Promise.resolve();
     });
-    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
+    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
     expect(loggedOutCount(), "the install was signed out of a mailbox the person still has").toBe(0);
     expect(refreshed, "the pane did not re-read after removing one of two").toBeGreaterThan(0);
   });
@@ -1548,7 +1628,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
       buttonExactly(el, "Remove mailbox")!.click();
       for (let i = 0; i < 12; i++) await Promise.resolve();
     });
-    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
+    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
     expect(loggedOutCount()).toBe(1);
     expect(el.textContent ?? "").toContain("The engine refused to clear the stored login");
     expect(published, "a failed logout was reported to the gate as a new engine state")
@@ -1663,7 +1743,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
     await act(async () => { buttonExactly(el, "Remove")!.click(); });
     await act(async () => { buttonExactly(el, "Keep it")!.click(); });
     expect(el.querySelector('[role="alertdialog"]')).toBeNull();
-    expect(pressed()).toEqual([]);
+    expect(pressed()).toEqual([actionRead]);
   });
 
   it("EVERY LIVE ROW OFFERS REMOVE, and the route wipes the row it names", async () => {
@@ -1706,7 +1786,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
       buttonExactly(el, "Remove mailbox")!.click();
       for (let i = 0; i < 12; i++) await Promise.resolve();
     });
-    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-2", method: "DELETE" }]);
+    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-2", method: "DELETE" }]);
     /* AND NO SIGN-OUT. A mailbox remains, so the install is still correctly configured for it;
        signing the door out here would take away a mailbox nobody asked to remove. */
     expect(shellCommands, "removing one of two signed the whole install out").toEqual([]);
@@ -1730,7 +1810,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
       buttonExactly(el, "Remove mailbox")!.click();
       for (let i = 0; i < 12; i++) await Promise.resolve();
     });
-    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
+    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-1", method: "DELETE" }]);
     expect(shellCommands, "the install stayed configured for a mailbox it no longer has")
       .toEqual(["engine_logout"]);
     /* AND THE GATE IS TOLD. Without this the window would go on rendering the app over an install
@@ -1868,7 +1948,7 @@ describe("the desktop mailbox pane on the standalone door", () => {
   it("a REMOVED mailbox leaves the pane — its tombstone is listed, its block is not drawn", async () => {
     FACTS = [MAILBOX, GONE];
     const el = await render("local");
-    expect(addressRows(el).map((r) => r.querySelector(".oh-settingline-label")?.textContent),
+    expect(addressRows(el).map((r) => r.querySelector(".oh-accountrow-name")?.textContent),
       "the removed mailbox's block is still on screen").toEqual([MAILBOX.address]);
     expect(el.textContent ?? "").not.toContain(GONE.address);
   });
@@ -2220,7 +2300,7 @@ describe("a standing stop request is on the row, and the pane's notes end when t
     await act(async () => { btn!.click(); });
     await act(async () => { buttonExactly(el, "Organize here")!.click(); });
     expect(pressed(), "the countermand pressed something other than the takeover door")
-      .toEqual([{ url: "/local/organizer/takeover", method: "POST" }]);
+      .toEqual([actionRead, { url: "/local/organizer/takeover", method: "POST" }]);
   });
 
   it("an ordinary organizer still reads as organized here — the positive control", async () => {
@@ -2438,7 +2518,7 @@ describe("a standing stop request is on the row, and the pane's notes end when t
 
     // (1) Press one: the well opens, its sentence and Cancel are on screen, and NOTHING was sent.
     await act(async () => { firstPrefixed()!.click(); });
-    expect(pressed(), "the first press dispatched a request the ceremony reserves for the confirm").toEqual([]);
+    expect(pressed(), "the first press dispatched a request the ceremony reserves for the confirm").toEqual([actionRead]);
     expect(el.textContent ?? "", "the confirm well did not open on the first press")
       .toContain(mailboxCopy.organizeHereWhatNobody!);
     expect(buttonExactly(el, "Cancel"), "the well offers no way out").not.toBeNull();
@@ -2452,7 +2532,7 @@ describe("a standing stop request is on the row, and the pane's notes end when t
     expect(second!.textContent!.trim()).toBe(mailboxCopy.organizeHereConfirm!);
     await act(async () => { second!.click(); });
     expect(pressed(), "the confirm did not reach the takeover door")
-      .toEqual([{ url: "/local/organizer/takeover", method: "POST" }]);
+      .toEqual([actionRead, { url: "/local/organizer/takeover", method: "POST" }]);
   });
 });
 
@@ -3865,7 +3945,7 @@ describe("the pane says it cannot check, rather than that the mailbox is up to d
       copy.desktopStateLastAnswered!.replace("{when}", when);
     const minutesAgo = (n: number): string =>
       new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(-n, "minute");
-    const lastCheckedClause = copy.desktopLastChecked!.split("{when}")[0]!;
+    const lastCheckedClause = copy.syncedAgo!.split("{when}")[0]!;
 
     FACTS = [FILED];
     let answer: () => Response | Promise<Response> =
@@ -3883,7 +3963,7 @@ describe("the pane says it cannot check, rather than that the mailbox is up to d
          while the cell beside it went on reading "Up to date". The cell is the half under test. */
       expect(said(), "a healthy roster did not produce the healthy sentence")
         .toContain(copy.desktopStateUpToDate!);
-      expect(said(), "the row lost its own last-checked clause").toContain(lastCheckedClause);
+      expect(said(), "the row lost its sync time").toContain(lastCheckedClause);
       expect(said()).not.toContain(copy.desktopStateUnknown!);
       expect(said()).not.toContain(copy.desktopStateUnreachable!);
 
@@ -4020,7 +4100,7 @@ describe("the compact card — the role chip, its description, the quiet verb an
 
   /** The row's state cell — the live region inside the value slot. */
   const cell = (el: HTMLElement): HTMLElement | null =>
-    el.querySelector<HTMLElement>('[data-mailbox] .oh-settingline-value [role="status"]');
+    el.querySelector<HTMLElement>('[data-mailbox] .mbx-status-said [role="status"]');
 
   const repaint = paint;
 
@@ -4070,7 +4150,7 @@ describe("the compact card — the role chip, its description, the quiet verb an
        unreachable from the product. The claim is narrowed to what it was really about (the STOP
        verb is not re-offered) and the new consumer is named: the takeover, which is the door that
        arm reads. */
-    const verb = el.querySelector("[data-organizer] .oh-settingline-value > .oh-settingacts");
+    const verb = el.querySelector(".mbx-acts-do > .oh-settingacts");
     expect(verb, "the countermand's slot is empty again").not.toBeNull();
     expect(verb!.textContent ?? "").toContain(mailboxCopy.organizeHere!);
   });
@@ -4118,7 +4198,7 @@ describe("the compact card — the role chip, its description, the quiet verb an
     expect(buttonExactly(el, mailboxCopy.organizeHereInstead!)).not.toBeNull();
     expect(buttonExactly(el, mailboxCopy.stopOrganizingHandBack!),
       "a reader row grew a stop verb over somebody else's organizing").toBeNull();
-    expect(el.querySelector("[data-organizer] .oh-settingline-value > .oh-settingacts")).toBeNull();
+    expect(el.querySelector(".mbx-acts-do .oh-settingacts .gloss-t")).toBeNull();
   });
 
   it("a released row's chip says nothing organizes it, dated; the verb is the primary remedy", async () => {
@@ -4158,7 +4238,7 @@ describe("the compact card — the role chip, its description, the quiet verb an
     await act(async () => { verb!.click(); });
     expect((el.querySelector("[data-organizer-confirmation]")?.textContent ?? "").trim())
       .toBe(mailboxCopy.stopOrganizingWhat!);
-    expect(el.querySelector("[data-organizer] .oh-settingline-value > .oh-settingacts")).toBeNull();
+    expect(el.querySelector(".mbx-acts-do .oh-settingacts .gloss-t")).toBeNull();
     expect(buttonExactly(el, mailboxCopy.stopOrganizingHandBack!)).toBeNull();
   });
 
@@ -4191,11 +4271,11 @@ describe("the compact card — the role chip, its description, the quiet verb an
     expect(c).not.toBeNull();
     // The VERDICT is the live node's whole text; the duration stands beside it in the cell.
     expect((c!.textContent ?? "").trim()).toBe(mailboxCopy.desktopStateUnreachable!);
-    const wholeCell = el.querySelector("[data-mailbox] .oh-settingline-value")?.textContent ?? "";
+    const wholeCell = el.querySelector("[data-mailbox] .mbx-status-said")?.textContent ?? "";
     expect(wholeCell).toContain("Can't reach the mail server");
     expect(wholeCell).toContain("20 minutes ago");
     // One live region per row's state, and the chip's description is not one of them.
-    expect(el.querySelectorAll('[data-mailbox] .oh-settingline-value [role="status"]').length).toBe(1);
+    expect(el.querySelectorAll('[data-mailbox] .mbx-status-said [role="status"]').length).toBe(1);
   });
 
   /**
@@ -4220,17 +4300,17 @@ describe("the compact card — the role chip, its description, the quiet verb an
     const el = await render("local");
     const first = (cell(el)!.textContent ?? "").trim();
     expect(first).toBe(mailboxCopy.desktopStateUnreachable!);
-    expect(el.querySelector("[data-mailbox] .oh-settingline-value")?.textContent ?? "").toContain("20 minutes ago");
+    expect(el.querySelector("[data-mailbox] .mbx-status-said")?.textContent ?? "").toContain("20 minutes ago");
 
     // A minute later the pane paints again (any poll, any state change elsewhere does this).
     vi.spyOn(Date, "now").mockReturnValue(t0 + 60_000);
     await repaint("local");
-    expect(el.querySelector("[data-mailbox] .oh-settingline-value")?.textContent ?? "", "the duration stopped counting")
+    expect(el.querySelector("[data-mailbox] .mbx-status-said")?.textContent ?? "", "the duration stopped counting")
       .toContain("21 minutes ago");
     expect((cell(el)!.textContent ?? "").trim(), "the live node re-announced the minute")
       .toBe(first);
     // And the duration is in the tree, not a bare span: a reader who reaches the cell hears it.
-    expect(el.querySelector('[data-mailbox] .oh-settingline-value [role="note"]')?.textContent ?? "")
+    expect(el.querySelector('[data-mailbox] .mbx-status-said [role="note"]')?.textContent ?? "")
       .toContain("21 minutes ago");
   });
 
@@ -4771,7 +4851,7 @@ describe("the row takes a new password without the mailbox being removed", () =>
 
     /* THE ROW THE PRESS WAS ON, not the first one in the pane — the whole reason the form lives
        under its row. And one request: the seal, and no second door. */
-    expect(pressed()).toEqual([{ url: "/local/mailboxes/mbx-2", method: "PATCH" }]);
+    expect(pressed()).toEqual([actionRead, { url: "/local/mailboxes/mbx-2", method: "PATCH" }]);
     expect(sentBodies).toEqual([
       { url: "/local/mailboxes/mbx-2", body: JSON.stringify({ imap: { pass: "the-new-one" } }) },
     ]);
@@ -5122,7 +5202,7 @@ describe("a store that cannot keep up is disclosed, with the retry beside it", (
     const el = await render("cloud");
     const row = addressRows(el)[0]!;
     expect(row.textContent, "the wedge stayed invisible — the released 0.20.0 shape")
-      .toContain("Not connecting (storage)");
+      .toContain(messages.mailboxes.err_storage);
     expect(row.textContent).not.toContain("This computer cannot store mail");
   });
 
@@ -5141,14 +5221,14 @@ describe("a store that cannot keep up is disclosed, with the retry beside it", (
     FACTS = [{ ...MAILBOX, status: "error", errorCode: "storage" }];
     bridgeReply = reachUp;
     const el = await render("local");
-    expect(el.querySelector("[data-reach]")?.textContent).toBe("Not connecting (storage)");
+    expect(el.querySelector(".mbx-status-line")?.textContent).toBe(messages.mailboxes.err_storage);
   });
 
   it("a PAIRED row carrying the host's store refusal keeps the code: 'this computer' is not the host", async () => {
     FACTS = [{ ...MAILBOX, status: "error", errorCode: "storage", errorDetail: "MAILBOX_STORE_REFUSED" }];
     const el = await render("cloud", { host: "host.local:7878" });
     const row = addressRows(el)[0]!;
-    expect(row.textContent).toContain("Not connecting (storage)");
+    expect(row.textContent).toContain(messages.mailboxes.err_storage);
     expect(row.textContent).not.toContain("This computer cannot store mail");
   });
 
@@ -5175,7 +5255,7 @@ describe("a store that cannot keep up is disclosed, with the retry beside it", (
     const syncNow = buttonExactly(el, "Sync now");
     expect(syncNow, "a failed row without its retry is a disclosure nobody can act on").not.toBeNull();
     await act(async () => { syncNow!.click(); });
-    expect(pressed()).toEqual([{ url: "/mailboxes/mbx-1/resync", method: "POST" }]);
+    expect(pressed()).toEqual([actionRead, { url: "/mailboxes/mbx-1/resync", method: "POST" }]);
   });
 });
 
@@ -5261,7 +5341,7 @@ describe("a door-derived error and the row's own reach read", () => {
     bridgeReply = () => new Response(null, { status: 404 });
     const text = (await render("local")).textContent ?? "";
     expect(text, "an error the poll knows nothing about lost its sentence")
-      .toContain("Not connecting (connect)");
+      .toContain(messages.mailboxes.err_connect);
   });
 });
 

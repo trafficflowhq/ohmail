@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * SIGN OUT ALWAYS ENDS. Two waits on the press had no end: the sign-out door queued behind a
  * renewal holding the refresh lock and then gave up without asking the server (measured on
@@ -24,8 +25,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   installSessionLocks();
   asked = [];
-  document.cookie = "tf_owner=acct_A; Path=/";
-  document.cookie = "tf_csrf=csrf-a; Path=/";
+  document.cookie = "__Host-tf_owner=acct_A; Path=/; Secure";
+  document.cookie = "__Host-tf_csrf=csrf-a; Path=/; Secure";
   priorFetch = globalThis.fetch;
 });
 
@@ -34,7 +35,7 @@ afterEach(() => {
   vi.useRealTimers();
   Reflect.deleteProperty(globalThis.navigator as unknown as Record<string, unknown>, "locks");
   clearSignOutJar();
-  document.cookie = "tf_csrf=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
   localStorage.removeItem("ohmail.session.pendingSignOut");
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith("ohmail.session.scopeCleanup.")) localStorage.removeItem(key);
@@ -56,7 +57,7 @@ describe("the pending marker lives until the next visit finishes the sign-out", 
     const { markSignedOutPending } = await import("@ohmail/app-logic/storage/owner-cookie");
     let written = "";
     markSignedOutPending((c) => { written = c; });
-    expect(written).toMatch(/^tf_owner=signed_out_pending; /);
+    expect(written).toMatch(/^__Host-tf_owner=signed_out_pending; /);
     expect(written, "the marker dies with the browser session").toMatch(/; Max-Age=7776000;/);
     expect(written).toMatch(/; Path=\//);
   });
@@ -98,6 +99,6 @@ describe("sign out ends, and asks the server even behind a renewal", () => {
     expect(asked).toContain("/auth/refresh/logout");
     expect(out.done, "Signing out… for ever: the request had no deadline").toBe(true);
     expect(out.value?.serverRefused, "an unanswered sign-out was reported as confirmed").not.toBeNull();
-    expect(document.cookie, "the local half did not run").toContain("tf_owner=signed_out_pending");
+    expect(document.cookie, "the local half did not run").toContain("__Host-tf_owner=signed_out_pending");
   });
 });

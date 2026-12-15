@@ -133,7 +133,7 @@ describe("a letter answered in place", () => {
     }));
     const { mail } = mountStreamFrame({ at: "#/reads", letters, withReply: true, readerBody: letterBody });
     const list = within(screen.getByRole("region", { name: "News" }));
-    await act(async () => { fireEvent.click(list.getByRole("option", { name: /subject of one/ })); });
+    await act(async () => { fireEvent.click(list.getByRole("button", { name: /subject of one/ }).parentElement!); });
     const actions = within(stream()).getByRole("toolbar", { name: "Actions" });
     await act(async () => { fireEvent.click(within(actions).getByRole("button", { name: "Reply" })); });
     const editor = await within(card("one").parentElement!).findByRole("textbox", { name: "Reply body" });
@@ -151,7 +151,7 @@ describe("a letter answered in place", () => {
     const reply = placed.querySelector("[data-conv-id='sent-1']")!;
     expect([...reply.querySelectorAll("p")].map((p) => p.textContent?.trim()), "the paragraph break")
       .toEqual(expect.arrayContaining(["Thank you, lovely issue.", "Mila"]));
-    const row = list.getByRole("option", { name: /subject of one/ });
+    const row = list.getByRole("button", { name: /subject of one/ }).parentElement!;
     expect(row.querySelector(".oh-row-who")?.textContent).toBe("Me → Sender one");
     /* "Me → name" says the one it went to by address too, as a sender's row does. */
     expect(row.querySelector(".oh-row-address")?.textContent).toBe("one@example.invalid");
@@ -161,7 +161,7 @@ describe("a letter answered in place", () => {
   it("the in-place bar dispatches for the letter", async () => {
     const { mail } = mountRegisteredReads();
     const list = within(screen.getByRole("region", { name: "News" }));
-    await act(async () => { fireEvent.click(list.getByRole("option", { name: /Issue 20/ })); });
+    await act(async () => { fireEvent.click(list.getByRole("button", { name: /Issue 20/ }).parentElement!); });
     const actions = () => within(stream()).getByRole("toolbar", { name: "Actions" });
     await act(async () => { fireEvent.click(within(actions()).getByRole("button", { name: "Reply" })); });
     expect(await within(card("one").parentElement!).findByRole("textbox", { name: "Reply body" })).toBeTruthy();
@@ -201,7 +201,7 @@ describe("a sender's address is the handle on the sender, on cards as on rows", 
     try {
       window.location.hash = "#/ohbox";
       await mountThread([threadMessage("m2", 0, { subject: "The second issue" })], { webContactScreening: true });
-      const row = screen.getByRole("option", { name: /The second issue/ });
+      const row = screen.getByRole("button", { name: /The second issue/ }).parentElement!;
       for (const name of [messages.screening.openFor.replace("{sender}", LENA.name), LENA.address]) {
         const handle = within(row).getByRole("button", { name });
         await click(handle, name);

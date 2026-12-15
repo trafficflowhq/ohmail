@@ -31,6 +31,7 @@ interface Shelf {
  * The reader's own context, not the web framework's: the desktop aliases that package to its own copy, and two copies
  * of a package are two contexts. Nothing here reads either.
  */
+export const DisplayZone = createContext<string | null>(null);
 const TextContext = createContext<Shelf | null>(null);
 
 /** The catalogue is filled over English already (`fillOver`), so a key it lacks is missing in English too. */
@@ -143,5 +144,7 @@ export function useLocale(): Locale {
 
 /** The zone the reader's times are said in: what is "today" is asked there. */
 export function useTimeZone(): string {
-  return useShelf("useTimeZone()").timeZone;
+  const zone = useContext(DisplayZone);
+  const shelf = useShelf("useTimeZone()");
+  return zone ?? shelf.timeZone;
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { accounts, mailboxes, messages, folderState, accountSettings } from "@trafficflow/db";
+import { accounts, mailboxes, messages, folderState, accountSettings, routingDecisions, readScreenerAdvice } from "@trafficflow/db";
 import { makeOwnedDb } from "@trafficflow/db/cloud";
 import { runMigrations } from "@trafficflow/db/admin";
 import type { ClassifierPort } from "@trafficflow/core";
@@ -23,8 +23,8 @@ import { pgTestUrl } from "@trafficflow/db/testing";
  *     `undefined` and flips the verdict — the guard goes red on exactly the regression.
  *  2. **Posture tightens "yes".** Under `people_only` a sender the model files into an automated
  *     pile (Reads/Receipts) reads "no"; under the lenient default (a NULL preference) it reads
- *     "yes", byte-identical to before the posture existed. The read path re-derives from the stored
- *     row, so flipping the posture flips the verdict with NO re-purchase.
+ *     "yes", byte-identical to before the posture existed. Legacy rows with only a filing reason follow the
+ *     current posture. New purchases also save their presentation and keep it across a change.
  */
 const URL = pgTestUrl(import.meta.url);
 
@@ -143,7 +143,7 @@ describe("SUGGEST-POSTURE — suggest honours the stored Ohbox bar + posture", (
     expect(lenientRes.suggestions[0]!.decision).toBe("yes");
   });
 
-  it("the STORED verdict re-derives under the current posture — flip it, no re-purchase, it flips", async () => {
+  it("legacy stored verdicts follow posture while a saved presentation survives the flip", async () => {
     // Buy once under the lenient default: the model's Reads answer is stored and reads "yes".
     const accountId = await seedAccount("digest@list.example");
     const svc = new ScreenerService({ classifier: alwaysReads });
@@ -158,9 +158,26 @@ describe("SUGGEST-POSTURE — suggest honours the stored Ohbox bar + posture", (
       .values({ accountId, ohboxPolicy: "people_only" })
       .onConflictDoUpdate({ target: accountSettings.accountId, set: { ohboxPolicy: "people_only" } });
 
+    const savedPage = await svc.list(ctxFor(accountId), {});
+    expect(savedPage.items[0]!.aiSuggestion).toEqual(lenientPage.items[0]!.aiSuggestion);
+    expect(savedPage.suggestable.senders).toEqual([]);
+
+    // Recreate the older persisted representation of this very purchase, with its filing reason alone.
+    const records = await db.select().from(routingDecisions).where(eq(routingDecisions.accountId, accountId));
+    const saved = records.filter((row) => readScreenerAdvice(row.senderReason).snapshot !== undefined);
+    expect(saved).toHaveLength(1);
+    const row = saved[0]!;
+    const { snapshot, senderReason } = readScreenerAdvice(row.senderReason);
+    expect(snapshot?.decision).toBe("yes");
+    await db.update(routingDecisions).set({ senderReason }).where(eq(routingDecisions.id, row.id));
+
     const strictPage = await svc.list(ctxFor(accountId), {});
     expect(strictPage.items[0]!.aiSuggestion!.decision).toBe("no");
     // …and nothing was re-sold: the sender is no longer offered because a verdict is on record.
     expect(strictPage.suggestable.senders).toEqual([]);
+    await db.update(accountSettings).set({ ohboxPolicy: null }).where(eq(accountSettings.accountId, accountId));
+    const reverted = await svc.list(ctxFor(accountId), {});
+    expect(reverted.items[0]!.aiSuggestion!.decision).toBe("yes");
+    expect(reverted.suggestable.senders).toEqual([]);
   });
 });

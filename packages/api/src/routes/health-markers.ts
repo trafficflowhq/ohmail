@@ -958,6 +958,10 @@ export const MAIL_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
   ["account_settings", "needs_action_off"],
   // mail 0252_send_recovery — install the new roster after migration and before starting services.
   ["outbound_sends", "rechecked_at"],
+  // mail 0253_account_preferences
+  ["account_settings", "ui_preferences"],
+  // mail 0254_message_thread_citations
+  ["message_thread_citations", "priority"],
 ] as const;
 
 /**
@@ -978,6 +982,8 @@ export const MAIL_SCHEMA_MARKERS: ReadonlyArray<SchemaMarker> = [
  * not gain a key. Probed by DEFINITION (see {@link IndexMarker}), never by name alone.
  */
 export const SCHEMA_INDEX_MARKERS: ReadonlyArray<IndexMarker> = [
+  ["message_thread_citations_pk", "ON public.message_thread_citations USING btree (account_id, cited_id, message_id)"],
+  ["message_thread_citations_order_uq", "ON public.message_thread_citations USING btree (message_id, priority)"],
   ["folder_state_search_folder_idx", "ON public.folder_state USING btree (account_id, desired_folder, message_id)"],
   ["messages_search_native_folder_idx", "ON public.messages USING btree (account_id, ((native_locator ->> 'folder'::text)), id)"],
   // mail 0021_mailbox_address_unique
@@ -1281,6 +1287,7 @@ export const SCHEMA_FK_MARKERS: ReadonlyArray<ForeignKeyMarker> = [
   ["routing_decisions_matched_rule_id_account_fk", "ON DELETE SET NULL (matched_rule_id)"],
   // Mail 0201_account_on_borrowers — a letter's body and its filing hang off the letter's own
   // account. Without the keys a row under another account's letter is accepted.
+  ["message_thread_citations_message_fk", "FOREIGN KEY (message_id, account_id) REFERENCES messages(id, account_id) ON DELETE CASCADE"],
   ["message_bodies_message_id_account_fk", "FOREIGN KEY (message_id, account_id) REFERENCES messages(id, account_id)"],
   ["folder_state_message_id_account_fk", "FOREIGN KEY (message_id, account_id) REFERENCES messages(id, account_id)"],
 ] as const;
@@ -1401,7 +1408,7 @@ export const MAIL_EXPECTED_MARKERS =
 // mail 0165_account_storage_recount (one recount of the accounts with an erased mailbox) adds no
 // object: no marker.
 // mail 0220_caldav_host_retry resets poll times without changing the schema.
-export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0252_send_recovery";
+export const MAIL_SCHEMA_MARKER_JOURNAL_TAG = "0254_message_thread_citations";
 
 /** The whole mail tier, in one frozen record: what a mail-tier Postgres host is probed against. */
 export interface MailTier {
@@ -1459,7 +1466,7 @@ export async function probePostgres(
                  to_regprocedure('word_similarity(text,text)') is not null as pg_trgm,
                  (select count(*) from information_schema.columns
                    where table_schema = 'public'
-                     and (table_name, column_name) in (${sql.join(
+                     and (table_name, column_name) in (values ${sql.join(
                        columnMarkers.map(([t, c]) => sql`(${t}, ${c})`),
                        sql`, `,
                      )})) as schema_markers,
@@ -1650,14 +1657,13 @@ export async function hostHealthDetails(injected: ApiDeps["health"]) {
       staffDbFault = null;
     }
   }
-  // THE LOCK'S LINE, beside the staff faults and on the same terms: published where the host
-  // injects a reader, never a reason for 503, and a reading that throws publishes nothing.
+  // A managed instance must establish its database role and account isolation.
   let lock: LockHealthLine | null = null;
   if (injected?.lock) {
     try {
       lock = await injected.lock();
     } catch {
-      // A reading that fails is no reading: the line is left out, and /health is not darkened by it.
+      // Omit diagnostic details when the catalog cannot be read.
       lock = null;
     }
   }
@@ -1666,6 +1672,7 @@ export async function hostHealthDetails(injected: ApiDeps["health"]) {
     ...(alertsError ? { alertsFault: alertsError } : {}),
     ...(staffDbFault ? { staffDbFault } : {}),
     ...(lock ? { lock } : {}),
+    ...(injected?.lock && lock?.verdict !== "locked" ? { lockFault: true } : {}),
   };
   // THE ENTITLEMENTS COMPOSITION MARKER, on dbProvider's exact pattern: a fixed string,
   // injected by the host, never a fault. It is the tripwire for a configuration change whose
@@ -1739,7 +1746,7 @@ export async function postgresHealthResponse(input: {
   const expected = fullCensus?.expected ?? mailTierMarkers().expected;
   const fault = input.healthFault({
     schemaOk: probe.schemaOk, markersFound: probe.markersFound, kekError, kekRetiredFault, buildError, expected, through,
-  });
+  }) ?? (host.lockFault ? { error: "database_isolation_unavailable" } : null);
   return {
     status: fault ? 503 : 200,
     body: {

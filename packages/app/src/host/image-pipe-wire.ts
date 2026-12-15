@@ -10,7 +10,17 @@ import type { ImagePipeWire } from "./wires.js";
 type Request = (path: string, init?: RequestInit) => Promise<Response>;
 
 /** What `GET /img` is willing to have been. Anything else is a refusal, not a picture. */
-const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml"]);
+const IMAGE_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+  "image/bmp",
+  "image/x-icon",
+  "image/vnd.microsoft.icon",
+  "image/apng",
+]);
 
 /**
  * Bytes → a `data:` URI, in chunks.

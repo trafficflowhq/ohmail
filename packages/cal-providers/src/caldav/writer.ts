@@ -19,6 +19,7 @@ import {
   momentOrUtc,
   sameTime,
   readCalendar,
+  parseRRule,
   sameDeleteAudience,
   type EventTime,
   type PartStat,
@@ -73,6 +74,7 @@ import {
   heldEvent,
   inviteesOf,
   newObjectText,
+  remindersOnly,
   sameReviewedSeries,
   seriesEndedText,
   seriesEndsBefore,
@@ -95,9 +97,6 @@ type Continuation = {
   readonly text: string;
 };
 
-/** Does a change name nothing but the account's own reminders, which no invitee is ever told of? */
-const remindersOnly = (change: EventChange): boolean =>
-  Object.keys(change).length > 0 && Object.keys(change).every((k) => k === "alarms");
 const refused = (reason: ProviderRefusal | WriteRefusal, wait: number | null = null): Refusal => ({
   ok: false,
   reason,
@@ -133,7 +132,11 @@ function sameSchedule(wanted: string, found: string): boolean {
     const dates = read.calendar.events.map((event) =>
       event.component.properties
         .filter((p) => schedule.some((name) => spelledAs(p, name)))
-        .map((p) => JSON.stringify([p.name.toUpperCase(), p.params, p.value]))
+        .map((p) => {
+          // iCloud can return the same rule with its month before its month day.
+          const value = spelledAs(p, "RRULE") && parseRRule(p.value) ? p.value.split(";").sort() : p.value;
+          return JSON.stringify([p.name.toUpperCase(), p.params, value]);
+        })
         .sort(),
     );
     return JSON.stringify(dates.map((parts) => JSON.stringify(parts)).sort());
@@ -386,6 +389,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
    * series; or the word that refuses it. Nothing is asked of the server.
    */
   function continuation(
+    c: Connection,
     cal: CalendarRef,
     text: string,
     was: EventTime,
@@ -408,6 +412,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       then.change,
       then.createdAtMs ?? deps.clock.now(),
       deps.zones,
+      c,
     );
     if (!made.ok) return refused(made.reason === "not_found" ? "event_gone" : made.reason);
     return { collection, member, uid, text: made.text };
@@ -618,7 +623,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
         const sends = await sendsInvitations(s, collection);
         if (sends !== true) return sends === false ? refused("invitees_unsupported") : sends;
       }
-      const text = newObjectText(req.event, uid, deps.clock.now(), deps.zones);
+      const text = newObjectText(req.event, uid, deps.clock.now(), deps.zones, c);
       if (!text.ok)
         return refused(
           text.reason === "left_out" ? "unreadable" : text.reason === "not_found" ? "unknown" : text.reason,
@@ -686,10 +691,18 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
           return refused("version_stale");
       }
       const was = target.occurrence;
+      const schedule = remindersOnly(change) ? undefined : c;
       // One day of a series is written in that day's own component; the series and its other days stay as they were.
       const text =
         was === null
-          ? changedObjectText(stood.text, change, deps.clock.now(), deps.zones, target.exception?.occurrence)
+          ? changedObjectText(
+              stood.text,
+              change,
+              deps.clock.now(),
+              deps.zones,
+              target.exception?.occurrence,
+              schedule,
+            )
           : dayChangedText(
               stood.text,
               was,
@@ -697,13 +710,25 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
               deps.clock.now(),
               deps.zones,
               target.exception !== undefined,
+              schedule,
             );
       if (!text.ok) return refused(text.reason === "not_found" ? "event_gone" : text.reason);
       const wanted = target.personalSeries || target.recurringSeries ? text.text : undefined;
-      const checkStale = (now?: Fetched) =>
-        was === null
-          ? afterStale(s, place.collection, place.member, change, wanted, now, target.exception !== undefined)
+      const checkStale = (now?: Fetched) => {
+        // Compare a requested rule as it was sent, including any explicit start date.
+        const rule = change.rule && was === null ? heldEvent(text.text)?.rules[0]?.rule : null;
+        return was === null
+          ? afterStale(
+              s,
+              place.collection,
+              place.member,
+              rule ? { ...change, rule } : change,
+              wanted,
+              now,
+              target.exception !== undefined,
+            )
           : afterStaleDay(s, place.collection, place.member, was, change, wanted, false, now);
+      };
       if (live !== null && live.tag !== stood.tag) return checkStale(live);
       // Other changes are sent by the server to the event's invitees. The account's own reminders are private.
       if (change.attendees === undefined && !remindersOnly(change)) {
@@ -735,7 +760,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
         if ("ok" in stood) return stood;
         const hear = await inviteesHear(s, place.collection, stood.text);
         if (hear !== true) return hear;
-        const text = dayCancelledText(stood.text, was, deps.zones);
+        const text = dayCancelledText(stood.text, was, deps.zones, c);
         if (!text.ok) return refused(text.reason === "not_found" ? "event_gone" : text.reason);
         // No day of the series at `was`: done as it stands where the series excludes that day (past its end too) or its rule
         // does not name it; a day past the series' end that it does not exclude is another copy than the one the write was made
@@ -820,15 +845,22 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       const createFirst =
         req.then !== null && (target.recurringSeries === true || req.then.requireExisting === true);
       const endedText = (text: string) =>
-        seriesEndedText(text, was, deps.clock.now(), deps.zones, {
-          keepCancelled,
-          rejectFutureOverrides: keepCancelled && target.recurringSeries === true,
-          replaceReviewedOverride: target.exception !== undefined,
-        });
+        seriesEndedText(
+          text,
+          was,
+          deps.clock.now(),
+          deps.zones,
+          {
+            keepCancelled,
+            rejectFutureOverrides: keepCancelled && target.recurringSeries === true,
+            replaceReviewedOverride: target.exception !== undefined,
+          },
+          c,
+        );
       const recoveredEnd = async (now: Exclude<Fetched, "gone">): Promise<WriteAnswer> => {
         // The same cutoff can be another client's edit. New queue rows require proof of their own first write.
         if (req.then?.requireExisting) {
-          const made = continuation(cal, now.text, was, req.then);
+          const made = continuation(c, cal, now.text, was, req.then);
           if ("ok" in made) return made;
           const proof = await ensureContinuation(s, made, req.then.change, {
             compare: true,
@@ -869,7 +901,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
       // The press's own copy ends before that day already: there are no days from it on to let go, and none to make a series of.
       if (seriesEndsBefore(stood.text, was, deps.zones))
         return req.then === null ? answered([]) : refused("event_gone");
-      const made = req.then === null ? null : continuation(cal, stood.text, was, req.then);
+      const made = req.then === null ? null : continuation(c, cal, stood.text, was, req.then);
       if (made !== null && "ok" in made) return made;
       // The ended series' invitees hear of the days it gives up from the server alone, where it sends invitations itself; the
       // series those days become asks the same invitees (the series' own, its organizer's own line kept).
@@ -965,7 +997,7 @@ export function makeWriter(deps: AdapterDeps): CalendarWriter {
         if (!seriesAudienceHolds(from, { ...req.from, audience: { organizer, guests } }, "master"))
           return refused("version_stale");
       }
-      const made = continuation(cal, from, was, req);
+      const made = continuation(c, cal, from, was, req);
       if ("ok" in made) return made;
       const result = await ensureContinuation(s, made, req.change, {
         compare: !!(req.from.personalSeries || req.from.recurringSeries || req.requireExisting),

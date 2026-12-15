@@ -61,15 +61,15 @@ export function filterScenarios(browser: () => Browser) {
       const { page, field } = await open(place, 1280);
       try {
         await field.fill("Glaze");
-        const rows = page.locator(".fr-list [role=option]");
+        const rows = page.locator(".fr-list .oh-row-open");
         await expect.poll(() => rows.count()).toBe(2);
         await page.waitForTimeout(500);
         await field.press("ArrowDown");
         expect(await rows.first().evaluate((el) => el === document.activeElement)).toBe(true);
         await page.keyboard.press("j");
-        await expect.poll(() => rows.last().getAttribute("aria-selected")).toBe("true");
+        await expect.poll(() => rows.last().getAttribute("aria-current")).toBe("true");
         await page.keyboard.press("ArrowUp");
-        await expect.poll(() => rows.first().getAttribute("aria-selected")).toBe("true");
+        await expect.poll(() => rows.first().getAttribute("aria-current")).toBe("true");
       } finally {
         await page.close();
       }

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { fullRailWindow } from "./fixtures/full-rail-window.js";
 import { setSendsInThreadForTest } from "@ohmail/app-logic/writing/mail-send";
 import type { EngineDraft } from "@ohmail/wire";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,6 +33,7 @@ const OWNER = "acc-handoff-other";
  * previous message is still on its way while the lane's one lock holds.
  */
 
+beforeEach(fullRailWindow);
 beforeEach(() => {
   // This suite pins the flow sends had before they were drawn in their thread (a healthy send leaves its editor and
   // the sidebar's foot finishes it). That flow stays whole behind one switch, off here; the suite leaves with it.
@@ -49,7 +51,7 @@ const B = letter("d-b", "Budget review", "The numbers for the fourth quarter.", 
 const draftListOpen = (el: HTMLElement): boolean =>
   el.querySelector('[data-rail-id="drafts"] [aria-current="page"]') !== null;
 const rowMark = (el: HTMLElement, id: string): string => {
-  const row = draftListOpen(el) ? el.querySelector(`[role="option"][data-id="${id}"]`) : null;
+  const row = draftListOpen(el) ? el.querySelector(`.oh-row[data-id="${id}"]`) : null;
   return row?.getAttribute("aria-description") ?? "";
 };
 const sendButtonText = (el: HTMLElement): string => {
@@ -149,7 +151,7 @@ describe("a compose send handed off, then another message opened in the composer
     await waitFor(() => draftListOpen(s.el), "Drafts");
     await rounds(4);
     expect(rowMark(s.el, "d-a"), "A's Drafts row says it was not sent").toContain(en.compose.statusUnreachable);
-    expect(s.el.querySelector('[role="option"][data-id="d-b"]'), "B is still listed").not.toBeNull();
+    expect(s.el.querySelector('.oh-row[data-id="d-b"]'), "B is still listed").not.toBeNull();
     expect(rowMark(s.el, "d-b"), "B's row carries A's ending").toBe("");
   }, 60_000);
 

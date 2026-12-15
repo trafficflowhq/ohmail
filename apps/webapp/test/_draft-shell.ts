@@ -93,7 +93,8 @@ export interface DraftShell {
   /** While on, a `mail_send` is delivered and its answer lost; a later press under that key is answered from the reservation. */
   loseSendAnswer: { on: boolean };
   /** Rows whose saves the server refuses for good (400 `validation_failed`), as it refuses an edit it cannot take. */
-  refuseSave: Set<string>;
+  // A null entry also refuses a new draft made to preserve the edits.
+  refuseSave: Set<string | null>;
   /** The host's mail-link seam: `open` hands the shell a parsed `mailto:`; `seeded` counts the shell's takes. */
   mailto: { open: (d: ComposePrefill) => Promise<void>; seeded: number };
   /** While on, `/sync` answers an empty page at the same cursor: this window's mirror learns nothing new. */
@@ -335,7 +336,7 @@ export function engineOver(
   loseSendAnswer: DraftShell["loseSendAnswer"] = { on: false },
   replayDeadlineMs?: number,
   server?: DraftServer,
-  refuseSave: Set<string> = new Set(),
+  refuseSave: Set<string | null> = new Set(),
   parts: boolean | typeof FORWARD_PARTS = false,
   locks: EngineLocks | null = null,
   syncHeld: DraftShell["syncHeld"] = { on: false },
@@ -407,7 +408,7 @@ export function engineOver(
         if (named !== null && serverGone.has(named)) {
           throw new MutationRejectedError("draft not found", { status: 404, code: "not_found", retryable: false });
         }
-        if (m.kind === "draft_save" && named !== null && refuseSave.has(named)) {
+        if (m.kind === "draft_save" && refuseSave.has(named)) {
           throw new MutationRejectedError("this draft cannot take that edit", { status: 400, code: "validation_failed", retryable: false });
         }
         if (m.kind === "draft_discard" && refuseDiscard.on) {
@@ -616,7 +617,7 @@ export async function pressRestart<T>(s: DraftShell, seen: () => T): Promise<() 
   await act(async () => announceUpdate({ kind: "ready", version: "0.30.9", act: () => { at = { v: seen() }; }, key: "ready:0.30.9" }));
   /* The update line is the frame's update notice: its Restart, pressed. */
   const restart = [...s.el.querySelectorAll<HTMLButtonElement>("[role='status'][data-place] button")]
-    .find((b) => (b.textContent ?? "").trim() === messages.update.lineRestart) ?? null;
+    .find((b) => (b.textContent ?? "").trim() === messages.update.lineRestartToUpdate) ?? null;
   await act(async () => { restart!.click(); });
   return async () => {
     await waitFor(() => at !== null, "the restart", 200);
@@ -694,7 +695,7 @@ export async function mountShell(
   const spendSentRow: DraftShell["spendSentRow"] = { on: false };
   const withdrawAnswer: DraftShell["withdrawAnswer"] = { outcome: null };
   const loseSendAnswer: DraftShell["loseSendAnswer"] = { on: false };
-  const refuseSave = new Set<string>();
+  const refuseSave = new Set<string | null>();
   const sentCopy: DraftShell["sentCopy"] = {};
   const engine = engineOver(
     store, sent, refuseSend, saveGate, remote, offline, sendGate, serverGone, resync, refuseDiscard, spendSentRow, withdrawAnswer,
@@ -829,7 +830,7 @@ export const actionIn = (root: ParentNode, name: string): HTMLButtonElement | nu
 export const letterVerb = (root: ParentNode, name: string): HTMLButtonElement | null =>
   [...(openRegion(root)?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => b.getAttribute("aria-label") === name) ?? null;
 export const messageRow = (root: ParentNode, id: string): HTMLElement | null =>
-  root.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id='${id}']`);
+  root.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id='${id}']`);
 
 /** Open message `id` (unless one is open) and press its Forward. */
 export async function openForward(s: DraftShell, id = "m1"): Promise<void> {

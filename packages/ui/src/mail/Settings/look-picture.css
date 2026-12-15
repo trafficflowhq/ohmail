@@ -14,7 +14,7 @@
     display: block;
     overflow: hidden;
     height: var(--oh-lookpic-h);
-    padding: var(--s3) var(--s3) 0;
+    padding: var(--s3) var(--s3) var(--ringw);
     border-radius: var(--r-row);
     background: var(--ground);
     color: var(--ink);

@@ -1,10 +1,10 @@
-import { and, gt, isNull } from "drizzle-orm";
-import { type Tx, accounts, pruneIdempotencyKeys, outboundSendFingerprints } from "@trafficflow/db";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { type Tx, accounts, auditLog, pruneIdempotencyKeys, outboundSendFingerprints } from "@trafficflow/db";
 import {
   owedSuggestAccounts, clearScreenerSuggestOwed, pruneErasedBearers, pruneErasedNotices, pruneAuthThrottle,
   sweepExpiredStagingFor, reconcileStagingOrphansFor, StagingListingUnsupportedError, accountRows,
 } from "@trafficflow/db/cloud";
-import { mailboxProviderAuthservIds } from "@trafficflow/core/adapters/drizzle-repo";
+import { repairThreadAnchors, mailboxProviderAuthservIds } from "@trafficflow/core/adapters/drizzle-repo";
 import { resolveTailTurn, TAIL_SLICE_BUDGET_MS } from "../config.js";
 import { type TailSectionName, TAIL_SECTION_PLAN } from "../cycle-tail-plan.js";
 import { isSharedDatabaseFault } from "@ohmail/organizer/dead-letter";
@@ -115,6 +115,11 @@ export function cycleTailSection(scope: WorkerScope): void {
 
     /** The identity backfill's per-account retirement, for this process's life. */
     const forAccount = (accountId: string): Tx => scope.forAccount(accountId).db as unknown as Tx;
+    // Share the serial account turns of the roster across shards. A busy slot
+    // costs no wait or extra connection, and the next cycle retries the same page.
+    const anchorsReady = Date.now() + Math.random() * 1000;
+    let subjectWalk = false;
+    const countedAt = new Map<string, number>();
     const senderCheckTail = senderCheckRetirement({ forAccount });
     // New routing uses Screener review, so accounts with no legacy work can leave the walk.
     let approvalCursor: string | undefined;
@@ -521,8 +526,28 @@ export function cycleTailSection(scope: WorkerScope): void {
         // is waiting on it: it repairs presentation and its own budget bounds a walk. Each slice runs
         // under the slice clock, so a wake never waits behind a whole account's heal; a cut account
         // is resumed by the next tail walks (`thread-join-heal-walk.ts`). Its OWN runner call and loop.
-        gate: () => scope.joinHealWalk.due(Date.now()),
+        gate: () => {
+          subjectWalk = scope.joinHealWalk.due(Date.now());
+          return true;
+        },
         run: async (accountId, walk) => {
+          await scope.runTailStage("cycle.threadJoinHealPass", "database", async () => {
+            const db = forAccount(accountId);
+            if (Date.now() >= anchorsReady) {
+              await stepCitations(accountId);
+            }
+            const now = Date.now();
+            if (now - (countedAt.get(accountId) ?? 0) >= 60_000) {
+              const [row] = await db.select({ merged: sql<number>`count(*)`.mapWith(Number) }).from(auditLog)
+                .where(and(eq(auditLog.accountId, accountId), eq(auditLog.action, "thread.merged"),
+                  gt(auditLog.createdAt, new Date(now - 60_000))));
+              countedAt.set(accountId, now);
+              const merged = row?.merged ?? 0;
+              if (merged > 20) scope.log.warn("thread_merge_spike", { accountId, merged });
+              else if (merged) scope.log.info("thread_merge_count", { accountId, merged });
+            }
+          }, err => scope.log.error("thread_anchor_repair_failed", { accountId, err }));
+          if (!subjectWalk) return;
           const slice = scope.joinHealWalk.slice(accountId, walk.accounts);
           if (slice === null) return;
           await scope.runTailStage("cycle.threadJoinHealPass", "database", async () => {
@@ -940,7 +965,7 @@ export function cycleTailSection(scope: WorkerScope): void {
             await accountErasurePass(scope.roster as unknown as Tx, scope.log, {
               now: () => new Date(), forAccount: maintenanceAccount, shardKey: maintenanceShardKey,
               shard: accountShardFilter(scope.selection, accounts.id),
-              release: port ? (id) => port.releaseAccount(id) : undefined,
+              release: port ? (id, options) => port.releaseAccount(id, options) : undefined,
               throttleKeys: throttleKeysFor(scope.keyProvider),
               noteFault: scope.tailFaultNote("cycle.accountErasure"),
             });
@@ -1225,6 +1250,31 @@ export function cycleTailSection(scope: WorkerScope): void {
       const w = scope.tailWalk;
       if (w === null || w.section >= TAIL_SECTIONS.length) return null;
       return { section: TAIL_SECTIONS[w.section]!.name, account: w.index, of: (w.list ?? w.accounts).length };
+    }
+
+    // One outstanding turn per account, at the back of the same queue as live cycles.
+    // A lost slot, an error or a completed page with no successor ends the chain.
+    const continuing = new Set<string>();
+    async function stepCitations(accountId: string): Promise<void> {
+      if (scope.stopped || continuing.has(accountId)) return;
+      const more = await repairThreadAnchors(forAccount(accountId), accountId, async tx => {
+        for (let slot = 0; slot < 2; slot++) {
+          const [row] = await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext('thread_anchors'), ${slot}) as taken`);
+          if (row?.taken) return true;
+        }
+        return false;
+      });
+      if (!more || scope.stopped) return;
+      continuing.add(accountId);
+      void scope.serialize(async () => {
+        continuing.delete(accountId);
+        if (!scope.dutyAccounts.includes(accountId)) return;
+        await scope.runTailStage("cycle.threadJoinHealPass", "database", () => stepCitations(accountId),
+          err => scope.log.error("thread_anchor_repair_failed", { accountId, err }));
+      }).catch((err: unknown) => {
+        continuing.delete(accountId);
+        scope.log.error("thread_anchor_repair_failed", { accountId, err });
+      });
     }
 
     // The thread backfill, behind the cycle and bounded. What the first version got wrong was

@@ -119,6 +119,7 @@ export function SenderRow({
   const pick = selection?.rowProps(sender.id);
   return (
     <MailRow
+      focusOnOpen
       {...routing}
       messageId={newest?.id}
       {...pick}
@@ -160,7 +161,7 @@ export function SenderRow({
   );
 }
 
-/** Waiting and pending share one option set. The heading takes a measured slot but has no option position. */
+/** Waiting and pending share one list. A pending row also says its heading when it scrolls out of view. */
 const NO_DECISIONS: ScreenerView["decided"] = [];
 
 function SenderRowsWindow({
@@ -199,7 +200,7 @@ function SenderRowsWindow({
     if (el === null || openId === revealed.current) return;
     revealed.current = openId;
     if (openId === null) return;
-    const mounted = Array.from(el.querySelectorAll<HTMLElement>('[role="option"][data-id]')).find(
+    const mounted = Array.from(el.querySelectorAll<HTMLElement>(".oh-row[data-id]")).find(
       (row) => row.dataset.id === openId,
     );
     if (mounted) {
@@ -216,7 +217,7 @@ function SenderRowsWindow({
   }, [scroller, openId, rows, decided, pendingStart, win]);
 
   return (
-    <div role="listbox" aria-label={label}>
+    <div role="list" aria-label={label}>
       <div aria-hidden data-window-top="" style={{ height: win.padTop }} />
       {waitingRows.length > 0 ? (
         <KitRows group>
@@ -227,12 +228,12 @@ function SenderRowsWindow({
         </KitRows>
       ) : null}
       {showHeading ? (
-        <div data-index={rows.length}>
+        <div role="group" aria-label={pendingHeading} data-index={rows.length}>
           <GroupHeading count={t("pendingCount", { count: decided.length })}>{pendingHeading}</GroupHeading>
         </div>
       ) : null}
       {pendingRows.length > 0 ? (
-        <KitRows group label={pendingHeading}>
+        <KitRows group>
           {pendingRows.map(({ sender }, i) => {
             const index = pendingStart + pendingFrom + i;
             return (
@@ -242,6 +243,7 @@ function SenderRowsWindow({
                 open={openId === sender.id}
                 stop={openId === sender.id}
                 slot={{ index, at: index, of: size }}
+                spoken={pendingHeading}
                 where={t("rowWaiting")}
                 onOpen={() => view.select(sender.id)}
               />
@@ -332,6 +334,7 @@ export function Rows({
               const mailbox = f.mailboxId ? mailboxWord(f.mailboxId, "short") : null;
               return (
                 <MailRow
+                  focusOnOpen
                   key={f.id}
                   messageId={f.id}
                   who={who}

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { openTargetFor, type OpenTarget } from "@ohmail/app-logic/search/open-target";
 import { screen, within } from "@testing-library/react";
 import { rowOf } from "../../../packages/app/src/ohbox/keyboard.js";
-import { act, goTo, installShellEnv, teardownShellEnv, tick } from "./fixtures/live-walk-shell.js";
+import { act, goTo, installShellEnv, liveAccountResponse, teardownShellEnv, tick } from "./fixtures/live-walk-shell.js";
 import { click, mountThread, msg as threadMessage, settle } from "./fixtures/thread-read-shell.js";
 
 const read = (rel: string): string =>
@@ -194,17 +194,22 @@ describe("the arrival: the shell locates the row it navigated to", () => {
 
   it("the Ohbox reveals the arrived row through its own row marks", () => {
     const source = read("../../../packages/app-logic/src/ohbox/window.ts");
-    expect(source).toMatch(/querySelectorAll<HTMLElement>\(input\.rowSelector\)/);
-    expect(source).toMatch(/dataset\.id === selectedId/);
+    expect(source).toContain("const mounted = findRow(scroller, current.input.rowSelector, selectedId)");
+    expect(source).toContain("scroller.querySelectorAll<HTMLElement>(selector)");
+    expect(source).toContain("rows.find((r) => r.dataset.id === id)");
+    expect(source).toContain('rows.find((r) => (r.dataset.ids ?? "").split(" ").includes(id))');
     expect(source).toMatch(/revealInScroller\(scroller, mounted\)/);
-    expect(read("../../../packages/app/src/ohbox/OhboxGroup.tsx"))
+    expect(read("../../../packages/app/src/ohbox/OhboxRowItem.tsx"))
       .toMatch(/located=\{beside\.located != null && row\.members\.some/);
   });
 
   it("gives up rather than looping forever", () => {
     const source = read("../../../packages/app-logic/src/ohbox/window.ts");
     const reveal = source.slice(source.indexOf("export function useRevealSelection("));
-    expect(reveal).toMatch(/if \(idx < 0 \|\| rowIdx < 0\) return/);
+    expect(reveal).toContain("const row = rowIndexOf(id) - groupedResurfaced.length");
+    expect(reveal).toContain("if (row < 0) return null");
+    expect(reveal).toContain("return index < win.start || index >= win.end ? index : null");
+    expect(reveal).toContain("const index = revealIndex(current, selectedId)");
     expect(reveal).toMatch(/\}, \[selectedId, listScrollerRef\]\);/);
     expect(reveal).not.toMatch(/requestAnimationFrame|setTimeout|setInterval/);
   });
@@ -221,6 +226,7 @@ describe("the arrival: the shell locates the row it navigated to", () => {
 
 describe("the Search arrival wash in the mounted Ohbox", () => {
   beforeEach(installShellEnv);
+  beforeEach(async () => { await import("./_mail-shell.js"); });
   afterEach(teardownShellEnv);
 
   it("unmarks on unmount, so leaving mid-flash cannot leave a row marked", async () => {
@@ -228,10 +234,15 @@ describe("the Search arrival wash in the mounted Ohbox", () => {
     const second = threadMessage("b", 0, { threadId: "b", subject: "Invoice b" });
     await mountThread([first, second]);
     const fetchMail = globalThis.fetch;
-    globalThis.fetch = (input, init) =>
-      /\/search$/.test(String(input)) && init?.method === "POST" && String(init.body).includes("invoice")
-        ? Promise.resolve(Response.json({ items: [first.entity, second.entity], total: 2, totalExact: true, ms: 4 }))
-        : fetchMail(input, init);
+    let asked = false;
+    globalThis.fetch = (input, init) => {
+      const url = new URL(String(input), window.location.href);
+      if (url.pathname.endsWith("/search") && (init?.method ?? "GET") === "GET" && url.searchParams.get("q") === "invoice") {
+        asked = true;
+        return Promise.resolve(liveAccountResponse(Response.json({ items: [first.entity, second.entity], total: 2, totalExact: true, ms: 4 })));
+      }
+      return fetchMail(input, init);
+    };
 
     await goTo("search");
     const box = screen.getByRole<HTMLInputElement>("textbox", { name: "Search" });
@@ -242,7 +253,10 @@ describe("the Search arrival wash in the mounted Ohbox", () => {
     });
     await tick(1_000);
     await settle();
-    const hit = screen.getAllByRole("listitem").find((item) => item.dataset.hit === "b")!;
+    expect(asked).toBe(true);
+    const hits = screen.getAllByRole("listitem").filter((item) => item.dataset.hit);
+    expect(hits.map((item) => item.dataset.hit).sort()).toEqual(["a", "b"]);
+    const hit = hits.find((item) => item.dataset.hit === "b")!;
     await click(within(hit).getByRole("button", { name: /Invoice b/ }), "the second hit");
     expect(window.location.hash).toBe("#/search/m/b?q=invoice");
     expect(document.querySelector('[data-hit="b"] .oh-row[data-open]')).not.toBeNull();

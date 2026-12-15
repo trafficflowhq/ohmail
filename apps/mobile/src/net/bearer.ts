@@ -17,6 +17,9 @@ import type { SessionRenewalDoor } from "@ohmail/client-engine";
 import type { RefreshWrite } from "../state/servers";
 import { sameOrigin } from "./request-base";
 
+/** The hosted service — the managed picker card negotiates against this and nothing else. */
+export const MANAGED_ORIGIN = "https://api.ohmail.app";
+
 /** The wire pair the redeem and the refresh both answer — the desktop manager's exact shape. */
 export interface BearerTokens {
   accessToken: string;
@@ -203,6 +206,8 @@ export class BearerManagerRN implements SessionRenewalDoor {
   private refresh: string | null;
   /** Requests are ABSOLUTE on this platform — there is no served origin to be relative to. */
   private readonly origin: string;
+  // This manager belongs to one server. Recheck support on the next app launch.
+  private legacyReads = false;
   /** The account this pairing is for (`ServerProfile.accountId`) — what an erased answer must name. */
   private readonly accountId: string | null;
   private readonly vault: RefreshVault;
@@ -501,6 +506,20 @@ export class BearerManagerRN implements SessionRenewalDoor {
        never renewed, so the bearer cannot leave the server that minted it. */
     if (!this.ownOrigin(url)) return this.fetchImpl(url, init);
     const { [CREDENTIAL_CHECK]: check, [CREDENTIAL_PROBE]: probe, ...options } = (init ?? {}) as LooseInit;
+    const originalUrl = url;
+    let request = options;
+    if (!this.legacyReads && (options.method ?? "GET").toUpperCase() === "GET" && url.includes("?")) {
+      const read = new URL(url);
+      if (/^\/(?:api\/)?(?:search|screener\/junk\/search|trash\/window\/search|img)\/?$/.test(read.pathname)) {
+        request = {
+          ...options, method: "POST",
+          headers: { ...options.headers, "content-type": "application/json" },
+          body: JSON.stringify({ query: read.search.slice(1) }),
+        };
+        read.search = "";
+        url = read.href;
+      }
+    }
     const signal = options.signal;
     const checkAbort = () => {
       if (signal?.aborted) throw signal.reason ?? Object.assign(new Error("aborted"), { name: "AbortError" });
@@ -511,15 +530,23 @@ export class BearerManagerRN implements SessionRenewalDoor {
       await this.rotating;
     }
     const rotationSignal = probe ? signal : undefined;
-    const stamped = (): LooseInit => ({
-      ...options,
-      headers: { ...(options.headers ?? {}), ...this.headers() },
-    });
-    const send = (): Promise<Response> => {
+    const attempt = (): Promise<Response> => {
       if (probe) checkAbort();
       return check && !check(this.credentialGeneration())
         ? Promise.resolve(new Response(null, { status: 503 }))
-        : this.fetchImpl(url, stamped());
+        : this.fetchImpl(url, { ...request, headers: { ...request.headers, ...this.headers() } });
+    };
+    const send = async (): Promise<Response> => {
+      const response = await attempt();
+      // Only an older host's explicit method refusal permits a query in the URL.
+      if (response.status !== 405 || request === options || sameOrigin(url, MANAGED_ORIGIN)) return response;
+      const error = await response.clone().json().catch(() => null);
+      if (error?.error?.code !== "method_not_allowed") return response;
+      checkAbort();
+      this.legacyReads = true;
+      url = originalUrl;
+      request = options;
+      return attempt();
     };
     // A press whose 401 is never renewed leaves on a live token: a lapsed window rotates FIRST,
     // then the press is sent once, so a correct code is not refused for a session that only

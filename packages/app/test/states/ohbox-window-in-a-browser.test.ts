@@ -13,7 +13,7 @@ import { readerStatesPage } from "./reader-states.mjs";
 import { screenerStatesPage } from "./screener-states.mjs";
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
-const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
+const { chromium, webkit } = require_("@playwright/test") as typeof import("@playwright/test");
 
 const ORIGIN = "http://ohbox.states.invalid";
 let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
@@ -39,7 +39,7 @@ async function atRest(query: string) {
     route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
   );
   await page.goto(`${ORIGIN}/?${query}`);
-  await page.waitForSelector("[role=option][data-id]", { timeout: 15_000 }).catch(() => undefined);
+  await page.waitForSelector(".oh-row[data-listing][data-id]", { timeout: 15_000 }).catch(() => undefined);
   await page.waitForTimeout(1_000);
   const read = await page.evaluate(async () => {
     const scroller = document.querySelector(".ob-scroll");
@@ -52,7 +52,7 @@ async function atRest(query: string) {
     await new Promise((r) => setTimeout(r, 1_000));
     watch.disconnect();
     return {
-      rows: scroller.querySelectorAll("[role=option][data-id]").length,
+      rows: scroller.querySelectorAll(".oh-row[data-listing][data-id]").length,
       squares: scroller.querySelectorAll(".oh-readsquares").length,
       mutations,
     };
@@ -236,7 +236,7 @@ it.each([
         width,
       );
       const list = page.locator(".ob-scroll");
-      await page.locator(".ob-scroll [role=option][data-id]").first().waitFor({ state: "attached" });
+      await page.locator(".ob-scroll .oh-row[data-listing][data-id]").first().waitFor({ state: "attached" });
       await list.evaluate((node) => {
         node.scrollTop = 1600;
       });
@@ -368,10 +368,10 @@ describe("a long conversation's row in a real browser", () => {
       route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
     );
     await page.goto(`${ORIGIN}/?open=none&screen=ohbox&long=40`);
-    await page.waitForSelector('[role=option][data-id="long-newest"]', { timeout: 15_000 });
+    await page.waitForSelector('.oh-row[data-listing][data-id="long-newest"]', { timeout: 15_000 });
     await page.waitForTimeout(500);
     const read = await page.evaluate(() => {
-      const row = document.querySelector<HTMLElement>('[role=option][data-id="long-newest"]')!;
+      const row = document.querySelector<HTMLElement>('.oh-row[data-listing][data-id="long-newest"]')!;
       const box = row.getBoundingClientRect();
       const squares = row.querySelector<HTMLElement>('[role="group"]')!.getBoundingClientRect();
       const when = row.querySelector("time");
@@ -399,7 +399,7 @@ it("keeps an older date on one line beside a conversation's squares", async () =
   try {
     await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
     await page.goto(`${ORIGIN}/?open=none&screen=ohbox&device=fold&long=40&dated=1`);
-    const row = page.getByRole("option", { name: /The studio roof, again/ });
+    const row = page.getByRole("button", { name: /The studio roof, again/ }).locator("..");
     const date = row.getByText("15 Sept", { exact: false }).or(row.getByText("15 Sep", { exact: true }));
     await date.waitFor();
     const box = (await row.boundingBox())!;
@@ -426,7 +426,7 @@ it("keeps desktop sender and date sizing at the default and minimum list widths"
   try {
     await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
     await page.goto(`${ORIGIN}/?screen=ohbox&open=none&long=40&dated=1`);
-    const row = page.getByRole("option", { name: /The studio roof, again/ });
+    const row = page.getByRole("button", { name: /The studio roof, again/ }).locator("..");
     await row.waitFor();
     for (const width of [400, 320]) {
       await page.evaluate((px) => {
@@ -457,7 +457,7 @@ describe("the Ohbox's states page draws both columns", () => {
       route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }),
     );
     await page.goto(`${ORIGIN}/?${query}`);
-    await page.waitForSelector("[role=option][data-id]", { timeout: 15_000 });
+    await page.waitForSelector(".oh-row[data-listing][data-id]", { timeout: 15_000 });
     await page.waitForTimeout(500);
     const reading = page.getByRole("region", { name: "Reading" });
     const read = {
@@ -538,7 +538,13 @@ it.each([
       const listRight = listBox.x + listBox.width;
       expect(readerBox.x - listRight).toBeCloseTo(tokens.gap - tokens.ring);
       expect(letterBox.x - listRight).toBeCloseTo(tokens.gap + side + (thread && !fold ? tokens.gutter : 0));
-      expect(width - (letterBox.x + letterBox.width)).toBeCloseTo(tokens.edge + side);
+      // The stable scrollbar sits between the paper and its outer inset, even on a short letter.
+      const gutter = await reader.locator("[data-reading-scroll]").evaluate((el) => {
+        if (getComputedStyle(el).scrollbarGutter !== "stable")
+          throw new Error("Missing stable reader gutter");
+        return (el as HTMLElement).offsetWidth - el.clientWidth;
+      });
+      expect(width - (letterBox.x + letterBox.width) - gutter).toBeCloseTo(tokens.edge + side);
       if (thread && fold) {
         const heading = reader.getByRole("heading", { level: 2 }).first();
         const head = heading.locator("..");
@@ -593,7 +599,10 @@ describe("the way back to the top of the Ohbox on a phone", () => {
     });
     await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
     await page.goto(`${ORIGIN}/?screen=ohbox&device=phone&many=400&${query}`);
-    await page.waitForSelector(".ob-scroll [role=option][data-id]", { state: "attached", timeout: 15_000 });
+    await page.waitForSelector(".ob-scroll .oh-row[data-listing][data-id]", {
+      state: "attached",
+      timeout: 15_000,
+    });
     await page.evaluate(async () => {
       const list = document.querySelector<HTMLElement>(".ob-scroll")!;
       list.scrollTop = 2_000;
@@ -660,9 +669,9 @@ it("a conversation's row carries its sender's address after the name, as a singl
   try {
     await page.route(`${ORIGIN}/**`, (route) => route.fulfill({ contentType: "text/html", body: html }));
     await page.goto(`${ORIGIN}/?open=none&screen=ohbox`);
-    await page.waitForSelector("[role=option][data-id] .oh-readsquares", { timeout: 15_000 });
+    await page.waitForSelector(".oh-row[data-listing][data-id] .oh-readsquares", { timeout: 15_000 });
     const rows = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>("[role=option][data-id]")].map((row) => {
+      [...document.querySelectorAll<HTMLElement>(".oh-row[data-listing][data-id]")].map((row) => {
         const address = row.querySelector<HTMLElement>(".oh-row-address");
         return {
           /* A conversation of one voice: a name, not "Giulia, Ben". */
@@ -696,7 +705,7 @@ it.each([1440, 1024, 840, 600, 390, 360])(
     const page = await browser!.newPage({ reducedMotion: "reduce", viewport: { width, height: 880 } });
     try {
       await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: html }));
-      const device = width < 700 ? "phone" : width <= 840 ? "fold" : "desktop";
+      const device = width < 700 ? "phone" : width <= 1024 ? "fold" : "desktop";
       await page.goto(`${routeOrigin}/?routeSender&routeAll&open=flurina-workshop&device=${device}`);
       const bar = page.locator(".rd-stop [role=toolbar]");
       await bar.waitFor();
@@ -704,7 +713,7 @@ it.each([1440, 1024, 840, 600, 390, 360])(
       await page.waitForFunction(
         () =>
           document.documentElement.dataset.device ===
-          (innerWidth < 700 ? "phone" : innerWidth <= 840 ? "fold" : "desktop"),
+          (innerWidth < 700 ? "phone" : innerWidth <= 1024 ? "fold" : "desktop"),
       );
       await bar.evaluate((el) =>
         Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => {}))),
@@ -905,3 +914,33 @@ it.each(["later", "place"])(
   },
   20000,
 );
+
+for (const engine of [chromium, webkit]) {
+  it(`paints a phone screen of letters before mounting the rest in ${engine.name()}`, async () => {
+    const browser = await engine.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+      await page.addInitScript(() => {
+        function sample() {
+          const rows = document.querySelectorAll(".oh-row");
+          if (!rows.length) return requestAnimationFrame(sample);
+          document.body.dataset.firstRows = String(rows.length);
+          document.body.dataset.covered = String(
+            rows[rows.length - 1]!.getBoundingClientRect().bottom >= innerHeight,
+          );
+        }
+        requestAnimationFrame(sample);
+      });
+      await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body: html }));
+      await page.goto(`${ORIGIN}/?open=none&device=phone`);
+      await page.locator("body[data-first-rows]").waitFor();
+      const initial = Number(await page.locator("body").getAttribute("data-first-rows"));
+      expect(await page.locator("body").getAttribute("data-covered")).toBe("true");
+      await page.locator(".oh-row").nth(initial).waitFor({ state: "attached", timeout: 3000 });
+      await page.getByRole("button", { name: "Ohbox actions" }).tap();
+      await page.getByRole("menuitem", { name: "Pull new mail" }).waitFor();
+    } finally {
+      await browser.close();
+    }
+  }, 30000);
+}

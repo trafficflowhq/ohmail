@@ -253,7 +253,7 @@ describe("admin_oauth_failed and admin_oauth_reread_failed — routes/admin-oaut
   it("the re-read after a COMMITTED write: an Error keeps its class and code, not its message", async () => {
     const { deps, token, lines } = await seeded(THROWN_ERROR());
     const res = await handle(post("/admin/oauth/microsoft/save", {
-      sessionToken: token, note: "rotated the Entra secret", clientId: "26dd5904-19d1-495d-bc3c-67aa2da6f5e3",
+      sessionToken: token, note: "rotated the Entra secret", clientSecret: "rotated-entra-secret-fixture-value",
     }), deps);
     /* 200 with `reread: false` — the write committed and only the read after it failed, which is
        the whole reason this catch exists. A 503 here would mean the proxy fired too early. */
@@ -265,7 +265,7 @@ describe("admin_oauth_failed and admin_oauth_reread_failed — routes/admin-oaut
   it("the re-read after a COMMITTED write: a thrown string keeps its text", async () => {
     const { deps, token, lines } = await seeded(THROWN_STRING);
     await handle(post("/admin/oauth/microsoft/save", {
-      sessionToken: token, note: "rotated the Entra secret", clientId: "26dd5904-19d1-495d-bc3c-67aa2da6f5e3",
+      sessionToken: token, note: "rotated the Entra secret", clientSecret: "rotated-entra-secret-fixture-value",
     }), deps);
     assertStringArm(lineFor(lines, "admin_oauth_reread_failed"));
   });

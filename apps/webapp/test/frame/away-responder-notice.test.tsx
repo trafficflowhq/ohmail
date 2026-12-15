@@ -156,7 +156,7 @@ it.each(noticeCases)("the mounted Away notice follows the host and saved scope (
 it("the shell's ONE away read is gated on the RESOLVED demo answer, not the hydration one", async () => {
   const { screen, reads, writes } = await mount(true, "#/ohbox", { demo: true });
   expect(screen.getByRole("heading", { name: "Ohbox" })).toBeTruthy();
-  expect(screen.getByText("Invented mail. Nothing leaves this tab.", { exact: false })).toBeTruthy();
+  expect(screen.getByText(en.ribbon.label.split("</b>")[1]!.trim(), { exact: false })).toBeTruthy();
   await bringAwayToFront(screen);
   expect(screen.queryByRole("button", { name: en.away.noticeSettings })).toBeNull();
   expect(reads).toHaveLength(0);

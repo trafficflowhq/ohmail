@@ -333,7 +333,7 @@ async function typeTo(value: string): Promise<void> {
 }
 const OPEN = '[role="region"][aria-label="Open message"]';
 const ohboxRow = (id: string): HTMLElement | null =>
-  container.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id="${id}"]`);
+  container.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id="${id}"]`);
 const replySurface = (): HTMLElement | null =>
   container.querySelector<HTMLElement>(`${OPEN} [role="textbox"][aria-label="Reply body"]`);
 const replySend = (): HTMLButtonElement | null =>

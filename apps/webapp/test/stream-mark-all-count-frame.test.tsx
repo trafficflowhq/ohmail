@@ -55,7 +55,7 @@ async function pileStore(stale = false, one = false, empty = false): Promise<Mem
 async function mountNews(
   locale: Locale,
   { sent, one, empty }: { sent?: EngineMutation[]; one?: boolean; empty?: boolean } = {},
-): Promise<HTMLElement> {
+) {
   live.installShellEnv();
   onTestFinished(live.teardownShellEnv);
   localStorage.clear();
@@ -79,7 +79,9 @@ async function mountNews(
     },
   });
   await engine.start();
-  return live.mountShell([live.mailbox({ lastSyncAt: live.ISO })], { engine, locale });
+  const mutate = vi.spyOn(engine, "mutate");
+  const el = await live.mountShell([live.mailbox({ lastSyncAt: live.ISO })], { engine, locale });
+  return { el, store, mutate };
 }
 
 function menuIn(el: HTMLElement, locale: Locale) {
@@ -110,7 +112,7 @@ describe("the two numbers on one screen have distinct names", () => {
   for (const locale of ["en", "de"] as const) {
     it(`${locale}: the header says which count it is, and the control says the other`, async () => {
       const want = EXPECT[locale];
-      const el = await mountNews(locale);
+      const { el } = await mountNews(locale);
       const { header, markAll } = menuIn(el, locale);
       expect(header.getByText(want.head)).toBeTruthy();
       expect.soft(markAll.getAttribute("aria-label")).toBe(want.unread);
@@ -129,30 +131,32 @@ describe("the two numbers on one screen have distinct names", () => {
 
 it("the menu names the arrivals it clears when the pile has no unread mail", async () => {
   const sent: EngineMutation[] = [];
-  const el = await mountNews("en", { sent });
+  const { el, store, mutate } = await mountNews("en", { sent });
   const { header, markAll } = menuIn(el, "en");
   expect(header.getByText("Nothing new since you were here")).toBeTruthy();
   expect.soft(markAll.getAttribute("aria-label")).toBe(
     "Mark all 2 messages new since you were here as read",
   );
   fireEvent.click(markAll);
-  await vi.waitFor(() =>
-    expect(sent).toEqual([{ kind: "feed_mark_seen", view: "reads", upToId: "r0", messageIds: [] }]),
-  );
+  await vi.waitFor(() => expect(store.get("view_meta", waterlineIdOf("reads"))).toMatchObject({ newestSeenId: "r0" }));
+  expect(mutate.mock.calls.map(([change]) => change)).toEqual([
+    { kind: "feed_mark_seen", view: "reads", upToId: "r0", messageIds: [] },
+  ]);
+  expect(sent).toEqual([]);
 });
 
 it.each([
   ["en", "Mark the 1 unread message read"],
   ["de", "Die 1 ungelesene Nachricht als gelesen markieren"],
 ] as const)("%s: the menu names one unread message in the singular", async (locale, name) => {
-  const el = await mountNews(locale, { one: true });
+  const { el } = await mountNews(locale, { one: true });
   const header = within(within(el).getByRole("region", { name: "News" })).getByRole("banner");
   fireEvent.click(within(header).getByRole("button", { name: locale === "en" ? "List" : "Liste" }));
   expect(screen.getByRole("menuitem", { name })).toBeTruthy();
 });
 
 it("keeps Mark all read disabled in the empty stream's list menu", async () => {
-  const el = await mountNews("en", { empty: true });
+  const { el } = await mountNews("en", { empty: true });
   const header = within(within(el).getByRole("region", { name: "News" })).getByRole("banner");
   expect(within(header).getByText("Nothing new since you were here")).toBeTruthy();
   fireEvent.click(within(header).getByRole("button", { name: "List" }));

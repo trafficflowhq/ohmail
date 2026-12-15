@@ -99,7 +99,7 @@ async function chooseJunk(el: HTMLElement): Promise<void> {
   expect(button.getAttribute("aria-pressed")).toBe("true");
 }
 
-const junkRows = (el: HTMLElement) => within(el).getByRole("listbox", { name: messages.screener.segJunk });
+const junkRows = (el: HTMLElement) => within(el).getByRole("list", { name: messages.screener.segJunk });
 
 describe("the Screener reads the Junk window before the Spam click", () => {
   it("opening the Screener asks the page and the preview; the click paints the cached page", async () => {
@@ -148,7 +148,7 @@ describe("the Screener reads the Junk window before the Spam click", () => {
     }, "#/screener");
     await waitFor(() => junkButton(off) !== null, "the Screener's Spam segment");
     await chooseJunk(off);
-    expect(within(off).getByRole("option", { name: /Provider junk: A provider-filed offer/ })).toBeDefined();
+    expect(within(off).getByRole("button", { name: /Provider junk: A provider-filed offer/ }).parentElement!).toBeDefined();
     expect(listOff).not.toHaveBeenCalled();
     expect(previewOff).not.toHaveBeenCalled();
   });

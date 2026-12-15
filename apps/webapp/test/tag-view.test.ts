@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { screen, within } from "@testing-library/react";
 import {
@@ -73,8 +74,8 @@ const world = (): Response =>
     { status: 200, headers: { "content-type": "application/json" } },
   );
 
-const list = () => screen.getByRole("listbox", { name: "Invoices" });
-const row = (id: string) => within(list()).getByRole("option", { name: `Sender ${id}: subject of ${id}` });
+const list = () => screen.getByRole("list", { name: "Invoices" });
+const row = (id: string) => within(list()).getByRole("button", { name: `Sender ${id}: subject of ${id}` }).parentElement!;
 const column = (name: string) => within(screen.getByRole("region", { name }));
 const messages = () => column("Messages");
 
@@ -106,14 +107,14 @@ describe("Tag view", () => {
     expect(messages().getByRole("heading", { name: "Invoices" })).toBeTruthy();
     expect(row("tg-a")).toBeTruthy();
     expect(row("tg-b")).toBeTruthy();
-    expect(within(list()).queryByRole("option", { name: /subject of plain/ })).toBeNull();
+    expect((within(list()).queryByRole("button", { name: /subject of plain/ })?.parentElement ?? null)).toBeNull();
   });
 
   it("states when nothing carries the tag", async () => {
     await openTag("tg2");
     expect(messages().getByRole("heading", { name: "Travel" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Messages" }).textContent).toContain("Nothing tagged");
-    expect(messages().queryByRole("option")).toBeNull();
+    expect(messages().queryByRole("listitem")).toBeNull();
   });
 
   it("reads a row IN PLACE — the route stays on the tag, it does not jump to the Ohbox", async () => {
@@ -128,7 +129,7 @@ describe("Tag view", () => {
 
   it("is the two-pane layout on arrival, with no mode to pick, and a row reads in the column", async () => {
     await openTag();
-    expect(messages().getByRole("listbox", { name: "Invoices" })).toBeTruthy();
+    expect(messages().getByRole("list", { name: "Invoices" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Reading" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Split" })).toBeNull();
     expect(screen.getByRole("button", { name: "List" }).getAttribute("aria-haspopup")).toBe("menu");

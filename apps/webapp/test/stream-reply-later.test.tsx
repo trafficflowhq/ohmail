@@ -32,7 +32,7 @@ function seat(letters: EngineMessage[] = [one, two]) {
 
 async function openReply() {
   const list = within(screen.getByRole("region", { name: "News" }));
-  await act(async () => { fireEvent.click(list.getByRole("option", { name: /Issue 20/ })); });
+  await act(async () => { fireEvent.click(list.getByRole("button", { name: /Issue 20/ }).parentElement!); });
   await act(async () => { fireEvent.click(within(panel()!).getByRole("button", { name: "Reply" })); });
   return within(card(20).parentElement!).getByRole("textbox", { name: "Reply body" });
 }
@@ -40,7 +40,9 @@ async function openReply() {
 it("Later while answering files only the letter being answered", async () => {
   const { mail } = seat();
   await openReply();
-  await act(async () => { fireEvent.click(within(panel()!).getByRole("button", { name: "Later" })); });
+  fireEvent.click(within(panel()!).getByRole("button", { name: "Later, Park, Resurface" }));
+  const later = within(screen.getByRole("menu", { name: "Later" })).getByRole("menuitemradio", { name: "Later" });
+  await act(async () => { fireEvent.click(later); });
   expect(mail.mutations.filter((m) => m.kind === "triage_set")).toEqual([
     expect.objectContaining({ kind: "triage_set", messageId: "one", state: "reply_later" }),
   ]);

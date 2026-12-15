@@ -60,7 +60,7 @@ const replySend = (_el?: HTMLElement): HTMLButtonElement | undefined =>
   [...(openRegion()?.querySelectorAll<HTMLButtonElement>('[role="toolbar"][aria-label="Actions"] button') ?? [])]
     .find((b) => b.getAttribute("aria-label") === "Send");
 const row = (el: HTMLElement, id: string): HTMLElement | null =>
-  el.querySelector<HTMLElement>(`section[aria-label="Messages"] [role=option][data-id='${id}']`);
+  el.querySelector<HTMLElement>(`section[aria-label="Messages"] .oh-row[data-id='${id}']`);
 /** Select a row in the Ohbox, open its reply with `r`, and type `words`. */
 async function replyOn(s: DraftShell, id: string, words: string): Promise<void> {
   await waitFor(() => row(s.el, id) != null, `the row ${id}`);
@@ -211,8 +211,8 @@ describe("one compose lane, two messages", () => {
   const A = letter("d-a", "Plans for Friday", "Shall we meet at noon?");
   const B = letter("d-b", "Budget review", "The numbers for the fourth quarter.", { name: "Noah", address: "noah@example.invalid" });
   const draftRow = (el: HTMLElement, id: string): HTMLElement | null =>
-    el.querySelector<HTMLElement>(`[role="option"][data-id="${id}"]`);
-  const rowMark = (el: HTMLElement, id: string): string => draftRow(el, id)?.getAttribute("aria-description") ?? "";
+    el.querySelector<HTMLElement>(`.oh-row[data-id="${id}"]`);
+  const rowMark = (el: HTMLElement, id: string): string => draftRow(el, id)?.querySelector(".oh-row-open")?.getAttribute("aria-description") ?? "";
   /** A, with a file, handed off and refused while the composer still holds it; then B opened in the composer. */
   async function aRefusedThenB(s: DraftShell): Promise<void> {
     await composerOn(s, "d-a", "Plans for Friday");

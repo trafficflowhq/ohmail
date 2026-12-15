@@ -128,7 +128,7 @@ it("dismissing Drafts More consumes the whole tap over Discard", async () => {
   expect(seen.said).toEqual([]);
   expect(seen.opened).toEqual([]);
   expect(more.getAttribute("aria-expanded")).toBe("false");
-  expect(screen.getByRole("option", { name: /Keep this draft/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Keep this draft/ })).toBeTruthy();
 });
 
 const flush = () =>
@@ -170,7 +170,7 @@ describe("Drafts lists the sends set for later first, then the drafts", () => {
         ]}
       />,
     );
-    const scheduled = screen.getByRole("listbox", { name: "Scheduled" });
+    const scheduled = screen.getByRole("list", { name: "Scheduled" });
     const rows = scheduled.querySelectorAll("[data-id]");
     expect([...rows].map((r) => r.getAttribute("data-id"))).toEqual(["s-soon", "s-late"]);
     // When it sends is an appointment, printed as one (the shipped list's own form for a time to come).
@@ -204,7 +204,7 @@ describe("Drafts lists the sends set for later first, then the drafts", () => {
     const seen = fresh();
     draw(<Drafts seen={seen} drafts={[draft({ id: "d1", to: [] })]} />);
     expect(screen.getByText("Who is it for?")).toBeTruthy();
-    fireEvent.click(screen.getByRole("option", { name: /Who is it for\?/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Who is it for\?/ }));
     expect(seen.opened).toEqual(["d1"]);
   });
 
@@ -281,9 +281,9 @@ describe("Discard is one press, with Undo", () => {
         door={{ decide: () => ({ kind: "refuse", why: "still-sending" }) }}
       />,
     );
-    const first = screen.getByRole("option", { name: /First held letter/ }).closest<HTMLElement>(".dr-row")!;
+    const first = screen.getByRole("button", { name: /First held letter/ }).closest<HTMLElement>(".dr-row")!;
     const second = screen
-      .getByRole("option", { name: /Second held letter/ })
+      .getByRole("button", { name: /Second held letter/ })
       .closest<HTMLElement>(".dr-row")!;
     const discard = within(second).getByRole("button", { name: "Discard" });
     discard.focus();
@@ -316,7 +316,7 @@ describe("Discard is one press, with Undo", () => {
     await act(async () => {
       refuse("unknown");
     });
-    const first = screen.getByRole("option", { name: /First letter/ }).closest<HTMLElement>(".dr-row")!;
+    const first = screen.getByRole("button", { name: /First letter/ }).closest<HTMLElement>(".dr-row")!;
     expect(within(first).getByRole("alert").textContent).toBe(words.drafts.discardCancelUnknown);
     expect(document.activeElement).toBe(next);
     expect(seen.discarded).toEqual([]);
@@ -334,7 +334,7 @@ describe("Discard is one press, with Undo", () => {
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     await flush();
     expect(screen.getByRole("alert").textContent).toBe(words.drafts.discardUnknownJar);
-    expect(screen.getByRole("option", { name: /My letter/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /My letter/ })).toBeTruthy();
     expect(seen.discarded).toEqual([]);
   });
 });
@@ -412,11 +412,11 @@ describe("a send nobody could confirm", () => {
       <Drafts seen={seen} open={open} drafts={[held, ordinary]} door={{ heldHere: new Set(["h1"]) }} />
     );
     const view = draw(show("h1"));
-    expect(screen.getByRole("option", { name: /Sent or not/ }).getAttribute("aria-description")).toBe(
+    expect(screen.getByRole("button", { name: /Sent or not/ }).getAttribute("aria-description")).toBe(
       `Unconfirmed, ${words.drafts.heldChecking}`,
     );
     expect(
-      screen.getByRole("option", { name: /Another letter/ }).getAttribute("aria-description"),
+      screen.getByRole("button", { name: /Another letter/ }).getAttribute("aria-description"),
     ).toBeNull();
     answers(words.drafts.heldChecking);
     view.rerender(inWords(show("h2")));
@@ -431,10 +431,10 @@ describe("a send nobody could confirm", () => {
     ];
     const show = (open: string) => <Drafts seen={seen} drafts={drafts} open={open} />;
     const view = draw(show("recent"));
-    expect(screen.getByRole("option", { name: /Recent/ }).getAttribute("aria-description")).toBe(
+    expect(screen.getByRole("button", { name: /Recent/ }).getAttribute("aria-description")).toBe(
       `Unconfirmed, ${words.drafts.heldChecking}`,
     );
-    expect(screen.getByRole("option", { name: /Earlier/ }).getAttribute("aria-description")).toBe(
+    expect(screen.getByRole("button", { name: /Earlier/ }).getAttribute("aria-description")).toBe(
       `Unconfirmed, ${words.drafts.heldNotInSent}`,
     );
     answers(words.drafts.heldChecking);
@@ -452,7 +452,7 @@ describe("a send nobody could confirm", () => {
     ];
     const show = (open: string) => <Drafts seen={seen} open={open} drafts={drafts} />;
     const view = draw(show("h1"));
-    expect(screen.getByRole("option", { name: /Held letter/ }).getAttribute("aria-description")).toBe(
+    expect(screen.getByRole("button", { name: /Held letter/ }).getAttribute("aria-description")).toBe(
       `Unconfirmed, ${sentence}`,
     );
     expect(screen.getByRole("article").textContent).toContain("The held letter body");
@@ -511,8 +511,8 @@ it("a touch hold opens only the selected draft actions", async () => {
       phone
     />,
   );
-  const first = screen.getByRole("option", { name: /First letter/ });
-  const second = screen.getByRole("option", { name: /Second letter/ });
+  const first = screen.getByRole("button", { name: /First letter/ });
+  const second = screen.getByRole("button", { name: /Second letter/ });
   const touch = (el: HTMLElement, type: string) => {
     const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 90, clientY: 120 });
     Object.assign(event, { pointerType: "touch", pointerId: 1, isPrimary: true });
@@ -550,13 +550,13 @@ it("filters a held draft out of both panes until the field clears", () => {
   );
   const field = screen.getByRole("textbox", { name: "Search Drafts" });
   fireEvent.change(field, { target: { value: "market" } });
-  expect(screen.getAllByRole("option")).toHaveLength(1);
+  expect(screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open"))).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Send again" })).toBeTruthy();
   fireEvent.change(field, { target: { value: "glaze" } });
   expect(screen.queryByText("Market date")).toBeNull();
   expect(screen.queryByRole("button", { name: "Send again" })).toBeNull();
   fireEvent.keyDown(field, { key: "Escape" });
-  expect(screen.getAllByRole("option")).toHaveLength(2);
+  expect(screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open"))).toHaveLength(2);
   expect(screen.getByRole("button", { name: "Send again" })).toBeTruthy();
   expect(seen.opened).toEqual([]);
 });
@@ -577,15 +577,15 @@ it("walks filtered draft rows without entering an editor", () => {
   fireEvent.change(field, { target: { value: "glaze" } });
   fireEvent.keyDown(field, { key: "ArrowDown" });
   const key = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
-  expect(document.activeElement).toBe(screen.getByRole("option", { name: /Glaze order/ }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: /Glaze order/ }));
   for (const [next, prev] of [
     ["j", "k"],
     ["ArrowDown", "ArrowUp"],
   ] as const) {
     key(next);
-    expect(document.activeElement).toBe(screen.getByRole("option", { name: /Glaze plans/ }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Glaze plans/ }));
     key(prev);
-    expect(document.activeElement).toBe(screen.getByRole("option", { name: /Glaze order/ }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /Glaze order/ }));
   }
   expect(seen.opened).toEqual([]);
 });

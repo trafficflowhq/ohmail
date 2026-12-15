@@ -1,19 +1,17 @@
 /** @vitest-environment jsdom */
 import { cleanup, render, within } from "@testing-library/react";
-import { ThemeProvider } from "@ohmail/ui";
 import { createTranslator } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FactorSlot, StorageFigures } from "@ohmail/app/account";
 import { StoragePane } from "../../../../packages/app/src/account/storage/StoragePane.js";
 import { useStorage } from "../../../../packages/app/src/account/storage/use-storage.js";
-import { formatStoragePrice, storageFactsOf } from "../../app/shell/storage-state";
+import { formatStorageBytes, formatStoragePrice, storageFactsOf } from "../../app/shell/storage-state";
 import { de, en, published, serve, Words, type Server } from "./storage-harness";
 import { BLOCKS, open, ROSTER } from "./storage-fixtures";
 
 /**
  * The visible Storage sentences must match the catalogue and the fixture-derived figures
- * in English and German, with and without plan links. The shipped pane supplies the table
- * comparison. The usage line and plan figures are also checked in their own controls.
+ * in English and German, with and without plan links. The expected table comes from the raw access answer. The usage line and plan figures are also checked in their own controls.
  */
 
 let roster: unknown[] | null = ROSTER;
@@ -30,7 +28,6 @@ afterEach(() => {
   server.restore();
 });
 
-const still = () => {};
 const NO_FACTOR: FactorSlot = () => null;
 /** The words of what is drawn, figures and all; what separates them (emphasis, a line break) moves no word. */
 const wordsOf = (nodes: readonly string[]) =>
@@ -61,42 +58,32 @@ const tableOf = (container: HTMLElement) => {
   };
 };
 
-/** The shipped shared pane over the block, as the browser (links out) or a store's build (may not) drew it. */
-async function shipped(raw: Record<string, unknown>, linksOut: boolean, lang: "en" | "de") {
-  const { StoragePane: Shipped } = await import("../../app/shell/StoragePane");
+/** Calculate the table directly from the service answer, independently of the pane projection. */
+function expectedTable(raw: Record<string, unknown>, lang: "en" | "de") {
   const facts = storageFactsOf(raw)!;
-  const { container } = render(
-    <Words lang={lang}>
-      <ThemeProvider>
-        <Shipped
-          facts={facts}
-          linksOut={linksOut}
-          change={linksOut ? { press: still, busy: false, note: null } : null}
-          mail={{ on: facts.mail, busy: false, failed: false, onChange: still }}
-        />
-      </ThemeProvider>
-    </Words>,
-  );
-  const decorative = (el: Element) => el.matches('[aria-hidden="true"], .oh-scalebar');
-  const title = container.querySelector("h2");
-  const { table, heads, rows } = tableOf(container);
-  const said = {
-    outside: wordsOf(textNodes(container, (el) => decorative(el) || el === title || el === table)),
-    heads,
-    rows,
-  };
-  cleanup();
-  return said;
+  const t = storageText(lang);
+  const size = (bytes: number) => formatStorageBytes(bytes, lang, true);
+  const num = new Intl.NumberFormat(lang);
+  const heads = facts.mailboxes.length ? [t("storageColMailbox"), t("storageColLetters"), t("storageColKept"), t("storageColExpected")] : [];
+  const rows = facts.mailboxes.map((m) => [
+    ROSTER.find((entry) => entry.id === m.id)?.address ?? m.id,
+    num.format(m.expectedLetters), size(m.usedBytes), size(m.expectedBytes),
+  ]);
+  if (rows.length && facts.estimate) rows.push([
+    t("storageTotal"), num.format(facts.estimate.expectedLetters), size(facts.usedBytes), size(facts.estimate.expectedBytes),
+  ]);
+  return { heads, rows };
 }
 
 it("plots account-wide expected storage independently of the mailbox total", async () => {
-  const { StoragePane: SharedPane } = await import("../../app/shell/StoragePane");
+  const { useStorageDoor } = await import("../../app/(product)/mailbox/storage-door");
   const facts = storageFactsOf(BLOCKS.keptSome)!;
-  const { container } = render(
-    <Words lang="en">
-      <SharedPane facts={facts} linksOut change={null} mail={null} />
-    </Words>,
-  );
+  access = open(BLOCKS.keptSome!);
+  await published();
+  function Body() {
+    return <StoragePane model={useStorage(useStorageDoor(null))} body="pane" factor={NO_FACTOR} />;
+  }
+  const { container } = render(<Words lang="en"><Body /></Words>);
   const part = container.querySelector<HTMLElement>('.oh-scalebar-part[data-kind="rest"]')!;
   const start = Number.parseFloat(part.style.getPropertyValue("--oh-scalebar-from"));
   const share = Number.parseFloat(part.style.getPropertyValue("--oh-scalebar-share"));
@@ -233,7 +220,7 @@ async function anew(raw: Record<string, unknown>, body: "pane" | "facts", lang: 
   expectProseFigures(container, prose, figures, t);
   expect(prose, "visible prose outside the table").toBe(expectedProse(t, figures, body === "pane"));
   cleanup();
-  return { heads, rows };
+  return { heads, rows, outside: wordsOf([prose]) };
 }
 
 describe("the Storage pane checks figures and pins the rendered wording", () => {
@@ -241,7 +228,7 @@ describe("the Storage pane checks figures and pins the rendered wording", () => 
     for (const lang of ["en", "de"] as const) {
       for (const linksOut of [true, false]) {
         it(`${name}, ${lang}, ${linksOut ? "where the build links out" : "where it may not"}`, async () => {
-          const old = await shipped(raw, linksOut, lang);
+          const old = expectedTable(raw, lang);
           const now = await anew(raw, linksOut ? "pane" : "facts", lang);
           expect(now.heads).toEqual(old.heads);
           expect(now.rows).toEqual(old.rows);
@@ -251,7 +238,7 @@ describe("the Storage pane checks figures and pins the rendered wording", () => 
   }
 
   it("holds the comparison to something: the fixtures draw a table, the plans and the change", async () => {
-    const old = await shipped(BLOCKS.near!, true, "en");
+    const old = await anew(BLOCKS.near!, "pane", "en");
     expect(old.rows.length).toBe(3);
     expect(old.outside.length).toBeGreaterThan(100);
   });

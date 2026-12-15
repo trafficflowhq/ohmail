@@ -137,7 +137,7 @@ describe("search says what it did not search", () => {
     await mountSearch({ named: "Junk" });
     // Inside the empty state, beside the scope line — which is the sentence's whole point:
     // "Nothing here" is otherwise a claim about a corpus that excludes that folder.
-    expect(within(host).queryAllByRole("option")).toHaveLength(0);
+    expect(within(host).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(0);
     expect(searchNote("Junk")?.textContent).toBe(namedJunk("Junk"));
   });
 

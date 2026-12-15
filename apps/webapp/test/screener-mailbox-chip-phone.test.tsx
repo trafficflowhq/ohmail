@@ -1,4 +1,4 @@
-import { chromium, type Browser, type Page } from "@playwright/test";
+import { chromium, webkit, type Browser, type Page } from "@playwright/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readerStatesPage } from "../../../packages/app/test/states/reader-states.mjs";
 import { readAddress, whole } from "./screener-address-measure";
@@ -18,7 +18,7 @@ afterAll(async () => {
   await browser?.close();
 });
 
-const row = (page: Page) => page.getByRole("option", { name: "Casey Sender: The Screener's test letter" });
+const row = (page: Page) => page.getByRole("button", { name: "Casey Sender: The Screener's test letter" }).locator("xpath=parent::*[@data-listing]");
 const badge = (page: Page) => row(page).locator(".sc-mailbox-badge");
 
 async function visit(width: number, check: (page: Page) => Promise<void>, screened = false) {
@@ -130,7 +130,7 @@ describe("the mailbox chip on a Screener row on a phone", () => {
 
 /** What of the sender's name a person sees on line one, two characters' width in its type, and the local part's. */
 const readName = (): { seen: number; twoCh: number; local: number } => {
-  const line = document.querySelector<HTMLElement>("[role=option] .oh-row-first")!;
+  const line = document.querySelector<HTMLElement>(".oh-row[data-listing] .oh-row-first")!;
   const who = line.querySelector<HTMLElement>(".oh-row-who")!;
   const words = who.querySelector(".oh-row-who-words") ?? who;
   const probe = document.createElement("span");
@@ -183,7 +183,7 @@ describe("a named sender on a Screener row on a phone", () => {
               },
               [name, local, domain] as const,
             );
-            const address = await page.evaluate(readAddress, "[role=option] .oh-row-first .oh-row-address");
+            const address = await page.evaluate(readAddress, ".oh-row[data-listing] .oh-row-first .oh-row-address");
             whole(address, `${width} wide`);
             const read = await page.evaluate(readName);
             if (address.domainLines > 1)
@@ -224,12 +224,12 @@ it.each([300, 412])("at %i wide the whole sender domain stays visible when Tab f
     await option.locator("..").locator(".oh-address-domain").evaluateAll((domains, width) => {
       for (const domain of domains) domain.textContent = "@" + "w".repeat(width < 400 ? 28 : 38) + ".invalid";
     }, width);
-    const address = "[role=option] .oh-row-address";
+    const address = ".oh-row[data-listing] .oh-row-address";
     const before = await page.evaluate(readAddress, address);
     expect(before.domainLines, "the fixture must wrap its domain").toBe(2);
     whole(before, "before Tab");
 
-    await option.focus();
+    await option.locator(".oh-row-open").focus();
     await page.keyboard.press("Tab");
     const name = option.getByRole("button", { name: "Options for Casey Sender" });
     expect(await name.evaluate((button) => button.matches(":focus-visible"))).toBe(true);
@@ -295,7 +295,7 @@ describe("the room left for the sender's address on a phone", () => {
           }
           return { available: end - start, indent: node.getBoundingClientRect().left - lineBox.left, nameOnLine };
         }, length);
-        const read = await page.evaluate(readAddress, "[role=option] .oh-row-address");
+        const read = await page.evaluate(readAddress, ".oh-row[data-listing] .oh-row-address");
         whole(read, `${width} wide`);
         if (read.domainW <= room.available + 0.5)
           expect.soft(read.domainLines, "the domain wraps despite room on the first line").toBe(1);
@@ -305,3 +305,80 @@ describe("the room left for the sender's address on a phone", () => {
     });
   }, 30_000);
 });
+
+for (const engine of [chromium, webkit]) {
+  describe(engine.name(), () => {
+    let touchBrowser: Browser;
+    beforeAll(async () => {
+      touchBrowser = engine === chromium ? browser : await engine.launch();
+    });
+    afterAll(async () => {
+      if (engine === webkit) await touchBrowser?.close();
+    });
+
+    for (const width of [390, 360]) {
+      for (const lang of ["en", "de"]) {
+        it(`keeps the subject readable and both sender controls tappable at ${width} in ${lang}`, async () => {
+          const page = await touchBrowser.newPage({
+            viewport: { width, height: 844 },
+            hasTouch: true,
+            isMobile: true,
+            colorScheme: "dark",
+          });
+          try {
+            const url = `https://screener.invalid/?visitor&${lang}`;
+            await page.route("**/*", (route) =>
+              route.request().url() === url
+                ? route.fulfill({ contentType: "text/html", body: html })
+                : route.abort(),
+            );
+            await page.addInitScript("window.process = { env: {} };");
+            await page.goto(url);
+            const row = page.locator(".oh-row[data-listing]").filter({ hasText: "Visitor" });
+            await row.waitFor();
+            await page.evaluate(() => document.fonts.ready);
+            const subject = row.locator(".oh-row-subject");
+            const preview = row.locator(".oh-row-preview");
+            const size = await subject.evaluate((el) => el.clientWidth);
+            expect
+              .soft(await preview.evaluate((el) => el.scrollWidth > el.clientWidth && el.clientWidth > 0))
+              .toBe(true);
+            expect.soft(await subject.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(size + 1);
+            await preview.evaluate((el) => {
+              el.textContent = "Hi";
+            });
+            expect.soft(await subject.evaluate((el) => el.clientWidth)).toBe(size);
+            await subject.click();
+            const scope = page.locator(".sc-sentence-tools .oh-slot");
+            await scope.waitFor({ timeout: 5000 });
+            const destination = page.locator("h2 .oh-slot");
+            for (const control of [destination, scope]) {
+              const height = await control.evaluate((el) => {
+                const box = el.getBoundingClientRect();
+                const center = box.y + box.height / 2;
+                return Math.min(
+                  ...[0.1, 0.3, 0.5, 0.7, 0.9].map((part) => {
+                    const x = box.x + box.width * part;
+                    let hits = 0;
+                    for (let y = center - 21.5; y < center + 22; y++) {
+                      if (el.contains(document.elementFromPoint(x, y))) hits++;
+                    }
+                    return hits;
+                  }),
+                );
+              });
+              expect.soft(height).toBe(44);
+            }
+            const box = (await destination.boundingBox())!;
+            await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height + 3);
+            await expect
+              .poll(() => destination.getAttribute("aria-expanded"), { timeout: 1500 })
+              .toBe("true");
+          } finally {
+            await page.close();
+          }
+        }, 30000);
+      }
+    }
+  });
+}

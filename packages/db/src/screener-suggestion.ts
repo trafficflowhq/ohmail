@@ -108,6 +108,18 @@ export function hasScreenerReason(reason: string): SQL<boolean> {
   )`;
 }
 
+/**
+ * The stored reasons no automatic action may act on — core's `ADVISORY_HOLD_REASONS`: a billing or
+ * brand advisory, and the sender check's own hold of a Spam answer, which was stored as a billing
+ * advisory before it had its own reason and keeps every refusal that reason had.
+ */
+export const ADVISORY_HOLD_REASONS = ["billing_advisory", "spam_hold"] as const;
+
+/** {@link hasScreenerReason} for any of {@link ADVISORY_HOLD_REASONS}. */
+export function hasAdvisoryHoldReason(): SQL<boolean> {
+  return sql<boolean>`(${sql.join(ADVISORY_HOLD_REASONS.map((r) => hasScreenerReason(r)), sql` or `)})`;
+}
+
 const SCREENER_RETRY = "screener_suggestion_retry";
 const RETRY_STATES = ["retry_due", "retry_once", "retry_twice"] as const;
 
@@ -469,7 +481,11 @@ async function readScreenerSuggestions(
     senderReason: ranked.senderReason,
     status: ranked.status,
   }).from(ranked).where(eq(ranked.rank, 1));
-  const rows = await (admitted === undefined ? latest : latest.orderBy(asc(ranked.messageId)).limit(admitted.limit));
+  // A sender page has at most one result per requested sender. Pending filing ranks by
+  // letter instead, so a single sender can have many pending results.
+  const rows = await (admitted !== undefined
+    ? latest.orderBy(asc(ranked.messageId)).limit(admitted.limit)
+    : senders !== undefined && !pendingLetters ? latest.limit(senders.length) : latest);
 
   return rows.map((r) => [r.sender, {
       id: r.id,

@@ -40,7 +40,7 @@ it("THE FIRST MESSAGE: a row only the store holds opens, and its body is read an
   const oldest = rail && within(rail).queryAllByRole("button").at(-1);
   if (oldest) await act(async () => { oldest.click(); await Promise.resolve(); });
   await tick(0);
-  const row = c.querySelector('[role="option"][data-id="first-ever"]') as HTMLElement | null;
+  const row = c.querySelector('.oh-row[data-id="first-ever"]') as HTMLElement | null;
   expect(row, "the first message is not in History").toBeTruthy();
   await act(async () => { row!.click(); await Promise.resolve(); });
   await tick(0);

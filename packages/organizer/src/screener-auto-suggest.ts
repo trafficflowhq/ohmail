@@ -3,6 +3,7 @@ import { drainScreenerLearning } from "./screener-learning.js";
 import { and, asc, desc, eq, isNull, notInArray, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
+  recordAiUse,
   folderState,
   messageInstances,
   messages,
@@ -726,6 +727,7 @@ export async function screenerAutoSuggestPass(
       });
       refundOnRelease = null;
       result.bought++;
+      if (!gate) await recordAiUse(db, accountId, "screener");
     } finally {
       // ONE DOOR, AND AFTER THE STORE. Every exit from this candidate leaves through here — the
       // `continue`s, the two `break`s, a throw from the entitlement re-check or the store,

@@ -25,12 +25,13 @@ export function useSentLetter(
   scope: string,
   inThread: boolean,
   composeLane: SendState,
+  markComposeReturn: () => void,
 ): Writing {
   const { route, commands } = useFrame();
   const detached = useWindowHost()?.current?.kind === "compose";
   const [letter, setLetter] = useState<Letter | null>(null);
   const requested = useRef<{ id: string; previous: number | undefined; press: number } | null>(null);
-  const restoring = useRef(false);
+  const restoring = useRef<"undo" | "edit" | null>(null);
   const out = writing.outgoing(COMPOSE_SEND_KEY);
   const phase = writing.composeSend.phase;
   const { editOutgoing } = writing;
@@ -51,29 +52,17 @@ export function useSentLetter(
     commands.go({ place: "ohbox", open: pending.id });
   }, [arriving, request, out, scope, writing.composeFrom.address, writing.compose.attachments, commands]);
   const header = receipt.press === letter?.press ? receipt.header : null;
-  const version = header ? reader.version() : null;
-  const landing = useMemo(() => {
-    if (!letter) return null;
-    const found = landingFor(
-      { pending: letter.pending, header, filed: letter.filed },
-      version !== null ? reader.list<EngineMessage>("message") : [],
-    );
-    return found ? { ...found, body: outgoingBody(letter.out) } : null;
-  }, [reader, letter, version, header]);
-  const stored = landing && !landing.message.local ? landing.message.id : null;
-  useLayoutEffect(() => {
-    if (!letter || !stored || letter.filed) return;
-    setLetter({ ...letter, filed: true });
-  }, [letter, stored]);
+  const landing = useLanding(reader, letter, header, setLetter);
   const rejected = composeLane.phase === "failed" && composeLane.code === "draft_changed";
   const selectedPending =
     letter !== null && route.place === "ohbox" && route.open === letter.pending.id && !letter.filed;
+  const failedInWrite = route.place === "write" && phase === "failed";
   const returnAfterConflict = rejected && selectedPending && !header && (!out || out.send.phase === "failed");
   useLayoutEffect(() => {
     // Returning to Write after a refusal hands this draft back to its editor.
     // A later retry must never send another draft from the old reader card.
-    if (letter && (returnAfterConflict || (route.place === "write" && phase === "failed"))) {
-      restoring.current = false;
+    if (letter && (returnAfterConflict || failedInWrite)) {
+      restoring.current = null;
       editOutgoing(COMPOSE_SEND_KEY);
       setLetter(null);
       if (returnAfterConflict) commands.go({ place: "write" });
@@ -81,14 +70,28 @@ export function useSentLetter(
     }
     if (!restoring.current) return;
     if (phase === "sent" || phase === "sending") {
-      restoring.current = false;
+      restoring.current = null;
       return;
     }
     if (out || (phase !== "idle" && phase !== "failed")) return;
-    restoring.current = false;
+    const undo = restoring.current === "undo";
+    restoring.current = null;
     setLetter(null);
-    if (route.open === letter?.pending.id) commands.go({ place: "write" });
-  }, [out, phase, route.open, route.place, letter, commands, editOutgoing, returnAfterConflict]);
+    if (selectedPending) {
+      if (undo && phase === "idle") markComposeReturn();
+      commands.go({ place: "write" });
+    }
+  }, [
+    out,
+    phase,
+    failedInWrite,
+    letter,
+    commands,
+    editOutgoing,
+    returnAfterConflict,
+    selectedPending,
+    markComposeReturn,
+  ]);
   // Keep the delivery stamp if the machine's Sent beat ends before the provider files the copy.
   const sent = out?.send.phase === "sent" ? out : null;
   useLayoutEffect(() => {
@@ -112,11 +115,11 @@ export function useSentLetter(
         writing.sendCompose(at);
       },
       undoComposeSend() {
-        restoring.current = true;
+        restoring.current = "undo";
         writing.undoComposeSend();
       },
       editOutgoing(lane) {
-        if (lane === COMPOSE_SEND_KEY) restoring.current = true;
+        if (lane === COMPOSE_SEND_KEY) restoring.current = "edit";
         writing.editOutgoing(lane);
       },
       outgoing(lane) {
@@ -133,4 +136,27 @@ export function useSentLetter(
     },
     [writing, engine, inThread, detached, route.open, landing, letter, header, out, arriving],
   );
+}
+
+function useLanding(
+  reader: EntityReader,
+  letter: Letter | null,
+  header: string | null,
+  setLetter: (letter: Letter) => void,
+) {
+  const version = header ? reader.version() : null;
+  const landing = useMemo(() => {
+    if (!letter) return null;
+    const found = landingFor(
+      { pending: letter.pending, header, filed: letter.filed },
+      version !== null ? reader.list<EngineMessage>("message") : [],
+    );
+    return found ? { ...found, body: outgoingBody(letter.out) } : null;
+  }, [reader, letter, version, header]);
+  const stored = landing && !landing.message.local ? landing.message.id : null;
+  useLayoutEffect(() => {
+    if (!letter || !stored || letter.filed) return;
+    setLetter({ ...letter, filed: true });
+  }, [letter, stored, setLetter]);
+  return landing;
 }

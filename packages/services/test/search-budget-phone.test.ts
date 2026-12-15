@@ -1,12 +1,13 @@
+import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { availableParallelism, loadavg } from "node:os";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { attachments, folderState, messageBodies, messages } from "@trafficflow/db";
 import { dialect } from "@trafficflow/db/dialect";
 import { searchIndexBackfillPass } from "@trafficflow/core/mail";
 import { SearchService } from "../src/index.js";
-import { makeCtx } from "./helpers.js";
+import { makeCtx, otherAccount, seedMessage, seedSearchDocuments } from "./helpers.js";
 import { LOADED_CEILING, QUIET_RATIO, clockOf, isQuiet, verdicts, windowOf, type Round, type Verdict } from "./_budget-clock.js";
 
 /**
@@ -61,6 +62,61 @@ const OWNER = { name: "Mila Hartmann", address: "mila.hartmann@lichtgrat.example
 const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 
 describe.runIf(process.env.OHMAIL_TEST_DIALECT === "sqlite")(`the phone's search is milliseconds (SQLite, ${N} letters)`, () => {
+  it("scores only the newest candidates after applying the folder filter", async () => {
+    const { db, ctx, accountId, mailboxId } = await makeCtx();
+    const subject = "quarterly";
+    const folder = "Receipts";
+    const hit = await seedMessage(db, accountId, mailboxId, { subject, folder });
+    for (let i = 0; i < 40; i++) await seedMessage(db, accountId, mailboxId, { subject, folder: "INBOX" });
+
+    // Count actual score evaluations while keeping the store's own scores and query plan.
+    type Connection = { prepare(query: string): unknown; function(name: string, fn: (score: number) => number): void };
+    const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as { DatabaseSync: { prototype: Connection } };
+    const { prepare } = DatabaseSync.prototype;
+    let scores = 0;
+    DatabaseSync.prototype.prepare = function (query) {
+      if (/bm25\(messages_fts\)/i.test(query)) {
+        this.function("count_score", (score) => { scores++; return score; });
+        query = query.replace(/bm25\(messages_fts\)/gi, "count_score($&)");
+      }
+      return prepare.call(this, query);
+    };
+    try {
+      const service = new SearchService({ indexFills: false });
+      const page = await service.search(ctx, { q: subject, filters: { folder }, parts: "page" });
+      expect(page.items.map((item) => item.id)).toEqual([hit]);
+      expect(scores).toBe(1);
+
+      scores = 0;
+      const first = await service.search(ctx, { q: '"quarterly"', limit: 1, parts: "page" });
+      expect(first.items).toHaveLength(1);
+      expect(scores).toBe(40);
+    } finally {
+      DatabaseSync.prototype.prepare = prepare;
+    }
+  });
+
+  it("keeps recipient hits behind ranked subjects across page boundaries and date ties", async () => {
+    const { db, ctx, accountId, mailboxId } = await makeCtx();
+    const other = await otherAccount(db);
+    await seedMessage(db, other.accountId, other.mailboxId, { subject: "quarterly quarterly" });
+    const recipient = await seedMessage(db, accountId, mailboxId, { subject: "schedule" });
+    const hits = [];
+    for (let i = 0; i < 2; i++) hits.push(await seedMessage(db, accountId, mailboxId, { subject: "quarterly" }));
+    await db.update(messages).set({ toAddresses: [{ name: "Quarterly", address: ["team", "example.invalid"].join("@") }] })
+      .where(eq(messages.id, recipient));
+    await seedSearchDocuments(db, accountId);
+    const service = new SearchService({ indexFills: false });
+    const q = '"quarterly"';
+    const first = await service.search(ctx, { q, limit: 2 });
+    expect(first.items.map((item) => item.id)).toEqual(hits.sort().reverse());
+    expect(first.nextCursor).toBeTruthy();
+    const last = await service.search(ctx, { q, limit: 2, cursor: first.nextCursor! });
+    expect(last.items.map((item) => item.id)).toEqual([recipient]);
+    expect(last.facets).toEqual(first.facets);
+    expect(last.total).toEqual(first.total);
+  });
+
   it(`the queries a file name's words reach answer the first page inside ${BUDGET_MS} ms`, async () => {
     const { db, ctx, accountId, mailboxId } = await makeCtx(new Date("2026-07-28T12:00:00Z"));
     expect(dialect(db).name).toBe("sqlite");
@@ -173,5 +229,15 @@ describe.runIf(process.env.OHMAIL_TEST_DIALECT === "sqlite")(`the phone's search
       const how = v.kind === "within" ? "the best of the rounds" : v.round ? "on a quiet round: search over budget" : `past ${LOADED_CEILING * BUDGET_MS} ms with no quiet round: search over budget`;
       expect(v.ms, `${q} page median, ${how}`).toBeLessThanOrEqual(BUDGET_MS);
     }
+
+    // A common subject in a small folder. Desired moves win, and a missing state uses the native folder.
+    const subject = "quarterly";
+    const folder = "Receipts";
+    const native = await seedMessage(db, accountId, mailboxId, { subject, folder });
+    await db.delete(folderState).where(eq(folderState.messageId, native));
+    const moved = await seedMessage(db, accountId, mailboxId, { subject, folder: "INBOX", desired: folder });
+    await seedMessage(db, accountId, mailboxId, { subject, folder, desired: "INBOX" });
+    const matches = await svc.search(ctx, { q: '"quarterly"', filters: { folder }, parts: "page" });
+    expect(matches.items.map((item) => item.id)).toEqual([native, moved].sort().reverse());
   }, 900_000);
 });

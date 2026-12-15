@@ -17,6 +17,7 @@ import {
   messageStates,
   messages,
   needsActionLetters,
+  monthlyAiUses,
   reopenNeedsAction,
   resolveNeedsAction,
   setNeedsAction,
@@ -325,6 +326,7 @@ describe.skipIf(!AVAILABLE)("NEEDS ACTION — the pass", () => {
     expect(await rowOf(w, screened)).toBeUndefined();
     expect((await rowOf(w, news))!.verdict).toBe("yes");
     expect(charged(w).map((s) => s.attemptKey)).toEqual([`needs-action:${news}`]);
+    expect(charged(w)[0]?.meta).toMatchObject({ actionCategory: "streams" });
   });
 
   it("with Also check Screened out on, only Screened out letters that arrived after it are asked", async () => {
@@ -338,6 +340,7 @@ describe.skipIf(!AVAILABLE)("NEEDS ACTION — the pass", () => {
     expect(await rowOf(w, before)).toBeUndefined();
     expect(await rowOf(w, after)).toMatchObject({ verdict: "yes", place: "ohmail/Screened" });
     expect(charged(w).map((s) => s.attemptKey)).toEqual([`needs-action:${after}`]);
+    expect(charged(w)[0]?.meta).toMatchObject({ actionCategory: "screened" });
     // Off again: a new Screened out letter is left alone.
     await setNeedsActionScreened(db, w.accountId, false, w.now);
     const later = await letter(w, { folder: "ohmail/Screened", hoursAgo: 0.1 });
@@ -1074,6 +1077,33 @@ describe.skipIf(!AVAILABLE)("NEEDS ACTION — the pass", () => {
     const m = model();
     expect(await run(w, m.port)).toMatchObject({ asked: NEEDS_ACTION_BATCH });
     expect(await run(w, m.port)).toMatchObject({ asked: 2 });
+  });
+
+  it("counts one completed check after folder contention", async () => {
+    const w = await world();
+    const messageId = await letter(w);
+    const m = model();
+    const pass = () =>
+      needsActionPass(db, {
+        accountId: w.accountId,
+        classifier: m.port,
+        now: () => w.now,
+        unmetered: true,
+      });
+    await db.transaction(async (tx) => {
+      await tx.select().from(folderState).where(eq(folderState.messageId, messageId)).for("update");
+      expect(await pass()).toMatchObject({ asked: 1, lifted: 0 });
+      const [row] = await tx
+        .select()
+        .from(needsActionLetters)
+        .where(eq(needsActionLetters.messageId, messageId));
+      expect(row?.verdict).toBe("pending");
+    });
+    expect(await pass()).toMatchObject({ asked: 1, lifted: 1 });
+    expect(m.asked).toHaveLength(2);
+    const counts = await monthlyAiUses(db, w.accountId, w.now);
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(1);
+    expect(counts).toEqual({ actionStreams: 1 });
   });
 
   it("a self-hosted server with a model and no ledger runs it, unmetered", async () => {

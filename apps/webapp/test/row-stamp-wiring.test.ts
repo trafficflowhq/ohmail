@@ -117,13 +117,13 @@ describe("the row stamp is wired into every mail list", () => {
   }
 
   async function stamp(page: ReturnType<typeof within>, word: string, name = /A dated letter$/) {
-    const option = () => page.queryByRole("option", { name });
+    const option = () => (page.queryByRole("button", { name })?.parentElement ?? null);
     await waitFor(() => option() !== null, "the dated letter in " + window.location.hash);
     return within(option()!).getByText(word, { selector: "time", exact: true });
   }
 
   async function openReader(page: ReturnType<typeof within>, name = "Open message") {
-    await press(page.getByRole("option", { name: /A dated letter$/ }));
+    await press(page.getByRole("button", { name: /A dated letter$/ }).parentElement!);
     if (name !== "Open message") {
       const region = () => page.queryByRole("region", { name });
       await waitFor(() => region() !== null, name);

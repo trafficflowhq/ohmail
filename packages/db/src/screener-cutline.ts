@@ -1,5 +1,5 @@
 import { sql, type AnyColumn, type SQL } from "drizzle-orm";
-import type { Dialect } from "./dialect/index.js";
+import { pgOnly, type Dialect } from "./dialect/index.js";
 import {
   CUTLINE_ACTIVITY_FOLDERS, CUTLINE_ALLOW_DESTINATIONS, CUTLINE_DECIDED_DESTINATIONS, CUTLINE_GATE_FOLDER,
 } from "./screener-apply.js";
@@ -221,8 +221,20 @@ export function heldSenderKeysSql(d: Dialect, accountId: string, gone: readonly 
 export function activeSenderKeysSql(
   d: Dialect, accountId: string, set: CutlineSet, gone: readonly string[], candidates?: SQL, messageRows?: SQL,
 ): SQL {
-  // Build the activity set independently of the held representatives. PostgreSQL can run the
-  // account scan in parallel when it does not depend on the materialized representatives.
+  if (d.name === "pg" && candidates !== undefined) {
+    // Read the representatives once. An array expanded in FROM lets parallel workers join the
+    // same small set without scanning the representatives' materialized relation themselves.
+    const wanted = pgOnly(sql`and lower(mc.from_address) in (select wanted from unnest(array(${candidates})) wanted)`);
+    const matches = activeSenderFilter(d, accountId, set, gone, wanted);
+    const source = messageRows ?? sql`messages`;
+    // Look up folders only for matching messages, keeping both halves scoped to the account.
+    return sql`with matching as materialized (
+        select mc.id, lower(mc.from_address) as sender from ${source} mc ${matches}
+      )
+      select distinct m.sender from matching m
+      join folder_state f on f.message_id = m.id and f.account_id = ${d.castUuid(accountId)}
+      where f.desired_folder in ${activityFolders()}`;
+  }
   const all = sql`select distinct lower(mc.from_address) as sender
     ${activeSenderRowsSql(d, accountId, set, gone, sql``, messageRows)}`;
   return candidates === undefined ? all : sql`with activity as materialized (${all})
@@ -242,11 +254,13 @@ export function activeSenderMessageSql(
   return "one" in split ? activeAt(split.one) : perMailboxSql(d, split.arms, row.mailboxId, activeAt);
 }
 
-function activeSenderRowsSql(
-  d: Dialect, accountId: string, set: CutlineSet, gone: readonly string[], sender: SQL, messageRows: SQL = sql`messages`,
+function activityFolders(): SQL {
+  return sql`(${sql.join(CUTLINE_ACTIVITY_FOLDERS.map((f) => sql`${f}`), sql`, `)})`;
+}
+
+function activeSenderFilter(
+  d: Dialect, accountId: string, set: CutlineSet, gone: readonly string[], sender: SQL,
 ): SQL {
-  const account = d.castUuid(accountId);
-  const folders = sql`(${sql.join(CUTLINE_ACTIVITY_FOLDERS.map((f) => sql`${f}`), sql`, `)})`;
   const at = cutlineInstant({ date: sql`mc.date`, arrivedAt: sql`mc.created_at` });
   const active = activeSenderMessageSql(d, set, { at, unread: sql`mc.unread`, mailboxId: sql`mc.mailbox_id` });
   const split = cutlineArms(set);
@@ -254,13 +268,20 @@ function activeSenderRowsSql(
   // 0157's index under a generic plan and on the device store, where the planner never merges it.
   const window = "one" in split && split.one.baselined && !split.one.allTime
     ? sql` and ${at} >= ${d.ts(split.one.cutoff)}` : sql``;
+  return sql`where mc.account_id = ${d.castUuid(accountId)}
+      ${sender}${window}${andNotGone(d, sql`mc.mailbox_id`, gone)}
+      and ${active}`;
+}
+
+function activeSenderRowsSql(
+  d: Dialect, accountId: string, set: CutlineSet, gone: readonly string[], sender: SQL, messageRows: SQL = sql`messages`,
+): SQL {
+  const account = d.castUuid(accountId);
   const folderAccount = d.name === "pg" ? sql`and fsc.account_id = ${account}` : sql``;
   return sql`from ${messageRows} mc
       join folder_state fsc on fsc.message_id = mc.id ${folderAccount}
-     where mc.account_id = ${account}
-       ${sender}${window}${andNotGone(d, sql`mc.mailbox_id`, gone)}
-       and ${active}
-       and fsc.desired_folder in ${folders}`;
+      ${activeSenderFilter(d, accountId, set, gone, sender)}
+       and fsc.desired_folder in ${activityFolders()}`;
 }
 
 /** {@link CUTLINE_DECIDED_DESTINATIONS} as a predicate — the same question off the wire. */
@@ -605,6 +626,12 @@ export function mailboxCountsAsOwn(m: { status: string; disabledReason: string |
  */
 export function senderIsOwnSql(d: Dialect, accountId: string, senderExpr: SQL): SQL {
   const own = mailboxCountsAsOwnSql({ status: sql`mo.status`, disabledReason: sql`mo.disabled_reason`, erasureDoneAt: sql`mo.erasure_done_at` });
+  // Read the account's own addresses once for the queue, instead of once per sender.
+  // A null address cannot match, just as in the correlated comparison.
+  if (d.name === "pg") return sql`coalesce(${senderExpr} in (
+    select lower(mo.address) from mailboxes mo
+     where mo.account_id = ${d.castUuid(accountId)} and ${own}
+  ), false)`;
   return sql`exists (
     select 1 from mailboxes mo
      where mo.account_id = ${d.castUuid(accountId)}

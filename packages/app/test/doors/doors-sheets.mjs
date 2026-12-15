@@ -17,11 +17,11 @@ const entries = () =>
     .filter((e) => e.isDirectory())
     .map((e) => `./packages/app/src/doors/${e.name}/index.ts`);
 
-export async function doorsSheets() {
+export async function doorsSheets(withFrame = false) {
   const out = await build({
     absWorkingDir: ROOT,
     stdin: {
-      contents: entries()
+      contents: (withFrame ? [...entries(), "./packages/app/src/frame/FrameRoot.tsx"] : entries())
         .map((entry) => `import ${JSON.stringify(entry)};`)
         .join("\n"),
       resolveDir: ROOT,
@@ -42,4 +42,5 @@ export async function doorsSheets() {
     .join("\n");
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) process.stdout.write(await doorsSheets());
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  process.stdout.write(await doorsSheets(process.argv.includes("--with-frame")));

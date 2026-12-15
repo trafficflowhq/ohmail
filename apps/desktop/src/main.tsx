@@ -38,6 +38,7 @@ import { bridgeAvailable, bridgeFetch, connectLocalEngine, engineStatus } from "
 import { startNetworkReturnRelay } from "./network-return.js";
 import { startWindowAttentionRelay } from "./window-attention.js";
 import { omarchyFollowSource, omarchySchemeSource, startOmarchyFeed } from "./omarchy.js";
+import { BUILD_PLATFORM } from "./platform.js";
 import { configureSchemeTransitions } from "./scheme-platform.js";
 import { startLeaveSave, startUpdateCadence } from "./update-cadence.js";
 import { DOOR_COPY } from "./door-copy.js";
@@ -200,6 +201,8 @@ stampColumns();
 installTextSizeApplier((size) => void applyDesktopTextSize(size));
 /* Before the provider mounts and arms the crossfade: Linux fades by class (issue #9). */
 configureSchemeTransitions();
+/* WebKitGTK can advertise a different platform in the user agent. */
+if (BUILD_PLATFORM === "linux") document.documentElement.setAttribute("data-webkit-gtk", "");
 
 /**
  * THE THEME'S WRITE DOOR — one per window, at module scope so it is not rebuilt per frame.

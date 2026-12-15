@@ -67,12 +67,12 @@ function mountDrafts(drafts: EngineDraft[], overrides: Partial<DraftsDoor> = {})
 }
 
 const words = messages.drafts;
-const list = () => within(screen.getByRole("listbox", { name: words.title }));
-const row = (name = /Invoice for the paper order/) => list().getByRole("option", { name });
+const list = () => within(screen.getByRole("list", { name: words.title }));
+const row = (name = /Invoice for the paper order/) => list().getByRole("button", { name }).parentElement!;
 const heldActions = () => screen.getByRole("toolbar", { name: words.heldActs });
 const answerNames = () => within(heldActions()).getAllByRole("button").slice(0, 2).map((b) => b.textContent);
 const answers = [words.sendAgain, words.heldItWasSent];
-const stateOf = (item = row()) => item.getAttribute("aria-description");
+const stateOf = (item = row()) => item.querySelector(".oh-row-open")?.getAttribute("aria-description");
 
 afterEach(cleanup);
 

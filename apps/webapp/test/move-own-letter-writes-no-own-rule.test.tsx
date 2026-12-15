@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ISO, act, answerSyncWith, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
 } from "./fixtures/live-walk-shell.js";
-import { barVerb, letterShown, lettersShown, menuItem, reportSays } from "./ohbox/_finders.js";
+import { barVerb, letterShown, lettersShown, menuItem, reportPress, reportSays } from "./ohbox/_finders.js";
 
 /**
  * A MOVE ON OUR OWN LETTER WRITES NO RULE ABOUT OUR OWN ADDRESS, through the shipped
@@ -12,7 +12,7 @@ import { barVerb, letterShown, lettersShown, menuItem, reportSays } from "./ohbo
  * whose newest letter was ours it took our Sent copy out of Sent and left the reply where it was.
  * Now a conversation's press moves its received letters under their sender's rule and leaves our
  * Sent copies in Sent; a sent letter moved on its own moves with no rule and the plain sentence.
- * A friend's letter is the control: it still teaches its rule and says so.
+ * The control checks the friend's rule on the wire and the count and destination on screen.
  */
 const ME = "walker@example.invalid";
 const FRIEND = "friend@example.invalid";
@@ -69,13 +69,18 @@ const click = async (el: Element): Promise<void> => {
 };
 /** The row holding `id`: its own, or the folded conversation it is a member of. */
 const row = (host: HTMLElement, id: string): HTMLElement => {
-  const r = host.querySelector<HTMLElement>(`:is(.row, [role=option])[data-id="${id}"]`)
-    ?? [...host.querySelectorAll<HTMLElement>(":is(.row, [role=option])[data-ids]")].find((x) => (x.dataset.ids ?? "").split(" ").includes(id));
+  const r = host.querySelector<HTMLElement>(`:is(.row, .oh-row[data-listing])[data-id="${id}"]`)
+    ?? [...host.querySelectorAll<HTMLElement>(":is(.row, .oh-row[data-listing])[data-ids]")].find((x) => (x.dataset.ids ?? "").split(" ").includes(id));
   if (!r) throw new Error(`no row ${id}`);
   return r;
 };
 /** What the press answered: the frame's report at a seated place (today's shell said it in its toast). */
 const toasts = (): string[] => [reportSays()].filter(Boolean);
+function expectNewsMove(said: string): void {
+  const undo = reportPress();
+  expect(undo?.textContent).toContain("Undo");
+  expect(said).toBe("1 message is now in News" + undo!.textContent);
+}
 
 /** Every write the shell sent, as `METHOD path body`. */
 function writes(): string[] {
@@ -93,7 +98,11 @@ function writes(): string[] {
 
 /** Press Move on the focused action panel and pick a destination. */
 async function pressMove(host: HTMLElement, place: string): Promise<void> {
-  const move = barVerb(host, "Move");
+  let move: HTMLElement | null = barVerb(host, "Move");
+  if (!move) {
+    await click(barVerb(host, "More")!);
+    move = menuItem("Move");
+  }
   if (!move) throw new Error("no Move action on the reader bar");
   await click(move);
   const target = menuItem(place);
@@ -136,6 +145,7 @@ describe("Move on our own letter", () => {
     await settle();
     await moveTo(host, "c_fwd", "News");
     const said = toasts().join(" | ");
+    expectNewsMove(said);
     await windowCloses();
     const w = writes();
     expect.soft(named(w, "rule_me"), "a rule about our own address was written").toEqual([]);
@@ -143,7 +153,6 @@ describe("Move on our own letter", () => {
     expect.soft(named(w, "/messages/c_reply/move"), "the reply did not move").toEqual([`POST /api/messages/c_reply/move {"folder":"ohmail/News","pressRule":true}`]);
     expect.soft(named(w, "rule_friend"), "the correspondent's rule").toEqual([`PATCH /api/rules/rule_friend {"destination":"ohmail/News","applyRetro":false}`]);
     expect.soft(said).not.toContain(ME);
-    expect(said).toContain(FRIEND);
   });
 
   it("a conversation two people answered moves both replies, each under its sender's rule", async () => {
@@ -277,12 +286,12 @@ describe("Move on our own letter", () => {
     await settle();
     await moveTo(host, "fr", "News");
     const said = toasts().join(" | ");
+    expectNewsMove(said);
     await windowCloses();
     const w = writes();
     expect.soft(w).toEqual([
       `POST /api/messages/fr/move {"folder":"ohmail/News","pressRule":true}`,
       `PATCH /api/rules/rule_friend {"destination":"ohmail/News","applyRetro":false}`,
     ]);
-    expect(said).toContain("Future mail goes to News too");
   });
 });

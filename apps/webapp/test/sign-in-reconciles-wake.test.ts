@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -139,8 +140,8 @@ const ALL_ON = JSON.stringify({
 
 describe("reconcileWakeRegistration", () => {
   beforeEach(() => {
-    document.cookie = "tf_family=family-old; Path=/";
-    document.cookie = "tf_owner=account-current; Path=/";
+    document.cookie = "__Host-tf_family=family-old; Path=/; Secure";
+    document.cookie = "__Host-tf_owner=account-current; Path=/; Secure";
     cachePuts.length = 0;
     subscribed.length = 0;
     unsubscribed.length = 0;
@@ -155,8 +156,8 @@ describe("reconcileWakeRegistration", () => {
     });
   });
   afterEach(() => {
-    document.cookie = "tf_family=; Path=/; Max-Age=0";
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_family=; Path=/; Secure; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     Reflect.deleteProperty(navigator, "locks");
     vi.resetModules();
   });
@@ -190,7 +191,7 @@ describe("reconcileWakeRegistration", () => {
     await expect(wakeProofHolds(proof, "account-current", "family-old")).resolves.toBe(true);
     await expect(wakeProofHolds("another-proof", "account-current", "family-old")).resolves.toBe(false);
     await expect(wakeProofHolds(proof, "account-current", undefined)).resolves.toBe(false);
-    document.cookie = "tf_family=family-replaced; Path=/";
+    document.cookie = "__Host-tf_family=family-replaced; Path=/; Secure";
     await expect(wakeProofHolds(proof, "account-current", "family-replaced")).resolves.toBe(false);
   });
 

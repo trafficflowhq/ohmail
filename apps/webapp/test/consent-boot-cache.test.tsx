@@ -110,7 +110,7 @@ const world = (): Response =>
   );
 
 const rowIds = (c: HTMLElement): string[] =>
-  within(c).queryAllByRole("option").map((row) => row.dataset.id ?? "");
+  within(c).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((row) => row.dataset.id ?? "");
 
 /** A valid cached answer, as the previous session's successful fetch would have written it. */
 const seedConsentCache = (owner: string, over: Record<string, unknown> = {}): void => {

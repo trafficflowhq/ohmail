@@ -1,11 +1,15 @@
 /** @vitest-environment jsdom */
 import { within } from "@testing-library/react";
 import type { EngineMessage, Folder } from "@ohmail/wire";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { OhmailEngine, MemoryMirrorStore, mutationEffects, type SyncChange } from "@ohmail/client-engine";
 import {
   ISO, act, installShellEnv, mailbox, mountShell, teardownShellEnv, tick,
 } from "./fixtures/live-walk-shell.js";
+
+beforeAll(async () => {
+  await import("./_mail-shell.js");
+});
 
 /**
  * The mounted Screener opens its newest letter while bodies are snippets, then keeps the reader's
@@ -168,8 +172,8 @@ async function mount(engine: OhmailEngine): Promise<void> {
     id: "mb", organizerRole: "organizer", organizeConsentedAt: ISO, lastSyncAt: ISO,
   })], { engine, suggestWire: "none", junkWire: "none" });
   await tick(50);
-  const list = within(host).getByRole("listbox", { name: "Screener" });
-  await act(async () => { within(list).getByRole("option").click(); });
+  const list = within(host).getByRole("list", { name: "Screener" });
+  await act(async () => { within(list).getByRole("listitem").querySelector<HTMLElement>(".oh-row")!.click(); });
   await tick(0);
   await landed();
 }

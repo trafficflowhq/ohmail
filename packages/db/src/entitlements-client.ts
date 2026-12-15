@@ -1,3 +1,4 @@
+import { readAiSpend } from "./monthly-ai.js";
 import {
   AI_USAGE_LINES_PER_POST, AI_USAGE_LINES_PER_RELEASE, PLAN_HINT_PLANS, UNMETERED_ACCESS,
   type AccessLifecycle, type AccessLifecycleState, type AccessClosedReason, type AccessTrial, type ActionPrices,
@@ -329,6 +330,9 @@ function verdictOf(body: unknown): AccessVerdict | { bad: string } {
     return {
       ok: false, reason: refusalOf(e.reason),
       ...(needsPlan ? { needsPlan: true as const } : {}),
+      ...(needsPlan && b.signupUncommitted === true && lifecycle && !trial
+        && lifecycle.trialEndsAt === null && lifecycle.graceUntil === null && lifecycle.erasureAt === null
+        ? { signupUncommitted: true as const } : {}),
       ...(url ? { manageUrl: url } : {}),
       ...(lifecycle ? { lifecycle } : {}),
       ...(trial ? { trial } : {}),
@@ -725,10 +729,10 @@ export function makeEntitlementsClient(cfg: EntitlementsClientConfig): Entitleme
   let accessFaultCount = 0;
   /** One read of the program. Only ordinary reads update the access cache and fault hold. */
   const ask = async (
-    accountId: string, flight: Flight, need?: StorageNeed, forDispatch = false,
+    accountId: string, flight: Flight, need?: StorageNeed, forDispatch = false, usage = false,
   ): Promise<AccessVerdict | null> => {
     const at = clock();
-    const res = await post("/v1/access", need ? { accountId, storageNeed: need } : { accountId }, flight);
+    const res = await post("/v1/access", { accountId, ...(need ? { storageNeed: need } : {}), ...(usage ? { aiUsage: true } : {}) }, flight);
     // A 200 is the only answer. 400/401/503 are not verdicts about this account (the contract's
     // own status table), so they take the fault path without being reported as drift.
     if (res && res.status === 200) {
@@ -754,6 +758,7 @@ export function makeEntitlementsClient(cfg: EntitlementsClientConfig): Entitleme
         }
       } else {
         const body = obj(res.body);
+        const aiUsage = usage ? readAiSpend(body?.aiUsage) : undefined;
         const remaining = body?.balance;
         const total = body?.creditAllowance;
         const setup = setupPoolOf(body?.setupCredits);
@@ -773,7 +778,7 @@ export function makeEntitlementsClient(cfg: EntitlementsClientConfig): Entitleme
         if (told !== null && "bad" in told) named("/v1/access", res.status, told.bad);
         const verdict: AccessVerdict = read.ok
           ? {
-            ...read, ...(aiCredits ? { aiCredits } : {}), ...(priced ? { prices: card } : {}), ...(carried ? { trialStorage: carry } : {}),
+            ...read, ...(aiUsage ? { aiUsage } : {}), ...(aiCredits ? { aiCredits } : {}), ...(priced ? { prices: card } : {}), ...(carried ? { trialStorage: carry } : {}),
             ...(offer !== null ? { storageOffer: "bad" in offer ? null : offer } : {}),
             ...(told !== null && !("bad" in told) ? { storageTold: told } : {}),
           }
@@ -830,9 +835,9 @@ export function makeEntitlementsClient(cfg: EntitlementsClientConfig): Entitleme
       // A READ THAT ASKS FOR THE STORAGE OFFER is its own call: one shared with a read that did not
       // ask would answer without the offer. Its answer is cached like any other; a fault answers as
       // `fresh` does, the last verdict known, else allow.
-      if (opts?.storageNeed) {
+      if (opts?.storageNeed || opts?.aiUsage) {
         const entry: Flight = { call: null as unknown as Promise<AccessVerdict | null>, startedAt: at, waited: true };
-        entry.call = ask(accountId, entry, opts.storageNeed);
+        entry.call = ask(accountId, entry, opts.storageNeed, false, opts.aiUsage);
         return (await entry.call) ?? fallbackAccess(held?.verdict, opts.onFault);
       }
       // ONLY AN ANSWER BEGUN SINCE `askedAfter`: a verdict or a call from before it says nothing
@@ -988,8 +993,8 @@ export function makeEntitlementsClient(cfg: EntitlementsClientConfig): Entitleme
       return null;
     },
 
-    async releaseAccount(accountId: string): Promise<ReleaseOutcome> {
-      const res = await post("/v1/account/release", { accountId });
+    async releaseAccount(accountId: string, options?: { requestedErasure: boolean }): Promise<ReleaseOutcome> {
+      const res = await post("/v1/account/release", { accountId, ...(options?.requestedErasure ? { requestedErasure: true } : {}) });
       // No answer means nothing was reversed, and saying "nothing to cancel" for that is the
       // sentence that leaves a deleted customer being charged.
       if (!res || res.status !== 200 || !res.bodyIsJson) return "cancel_failed";

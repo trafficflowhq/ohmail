@@ -1,3 +1,4 @@
+import { isPreferenceDocument, readUiPreferences } from "../ui-preferences.js";
 import { MAX_SECTIONS } from "../mime-sections.js";
 import type { EmailAddress } from "@ohmail/wire";
 import { CAMPAIGN_TEXT_LIMIT } from "../campaign-mail.js";
@@ -5,7 +6,7 @@ import { classifierHeaderFacts } from "../classify-prompt.js";
 import { customMailDomain, type ScreeningEvidence } from "../sender-check.js";
 import { and, asc, desc, eq, exists, getTableColumns, gt, gte, inArray, isNotNull, isNull, lte, ne, notExists, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn, PgInsertValue } from "drizzle-orm/pg-core";
-import { accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite, keepNeedsActionSignature } from "@trafficflow/db";
+import { lockSettingsStamp, readAccountSettings, accountPass, passProgress, writePassProgress, accountOfMessage, accountOfMailbox, mailboxPass, markPassDone, passMark, readPassProgress, accounts, accountSettings, accountStorage, changeLog, fenceErasedMailbox, MailboxErasedError, messages, messageInstances, messageFailures, folderOps, junkRescues, folderState, flagState, mailboxes, mailboxCredentials, mailboxFolders, threads, rules as rulesTbl, knownOrDecidedCorrespondents, contacts as contactsTbl, auditLog, messageBodies, messageSearch, attachments as attachmentsTbl, routingDecisions, trackerEvents, recordRouteOverride, routeIsLearned, demoteRoute, routeOverrideActionId, senderPatternFromAddress, awayReplies, awaySenderState, recordChange as recordChangeTx, recordChanges as recordChangesTx, type MailboxMustBeLive, bodyBytesOf, reserveBodyBytes, reserveBodyBytesEvicting, releaseBodyBytes, recordWithheldForSpace, recomputeAccountStorage, type AccountRecount, type ChangeInput, type LedgerTx, type Tx, type EntityType, auditAction, contactNotes, fencedAccountWrite, deleteUntouchedThreadAdmissionRule, lockAccountRuleKeys, ruleMatchKeySql, SCREENER_FOLDER, threadAnchorResolver, lockThreadStructure, assertThreadStructure, dueNow as sharedDueNow, folderQueueOf, flagQueueOf, type FilingRefusalClass, type SearchSource, readOwnAddresses, readHistoricalOwnAddresses, messageInResolvedSentSql, releaseOwnMailAtGate, ruleNamesSenderSql, rulesTheActWrote, upsertPersonContacts, listAddresses as listAddressesTbl, LIST_ADDRESS_CHUNK, LIST_ADDRESSES_PER_ACCOUNT_MAX, listBrandsOf, readListAddresses, senderHasPersonConsentSql, reduceGoneHeaders, restoreLetterHeaders, sameHeaderBlock, writeInvitation as writeInvitationDoor, invitationBackfillPage, settleInvitationBackfill, type InvitationBackfillPage, type InvitationWrite, keepNeedsActionSignature } from "@trafficflow/db";
 import type {
   RepoPort, RoutingPort, ExternalOverrideInput, ExternalOverrideOutcome,
   StoredMessage, MessageIdCandidate, InsertedMessage, InsertMessageInput, FolderStateRow, FlagStateRow,
@@ -35,7 +36,7 @@ import type { BlankMessageRow } from "../blank-repair.js";
 import type { NewPlan, RuleAdmission, StorageCap } from "../pipeline.js";
 import { listBlankMessageRows } from "./blank-rows.js";
 import { foldMessageIdDomain } from "../identity.js";
-import { MAX_THREAD_PARTICIPANTS, THREAD_ADMITTED_AUDIT } from "../threading.js";
+import { type ThreadChange, resolveThread, MAX_THREAD_CANDIDATES, orderedReferenceIds, parseMessageIds, MAX_THREAD_PARTICIPANTS, THREAD_ADMITTED_AUDIT } from "../threading.js";
 import { MAX_STORED_ADDRESS_CHARS, storedAddress, storedMessageId, storedSubject } from "../stored-values.js";
 import { ADDRESS_SHAPE } from "../list-address.js";
 // THE ONE DOOR for a UIDVALIDITY comparison — `epoch.ts`. A bare `===` between two generations
@@ -60,7 +61,7 @@ import type { ImapHistoryState, ImapHistoryStore } from "./imap-history.js";
 import type { BudgetStop, FolderBudgetStop, ImapConfig, LetterAsk, MailboxAdapter } from "./imap-types.js";
 import { outgoingHostOf } from "./imap-auth.js";
 import { providerAuthservIds } from "../authserv-ids.js";
-import { correspondentsAmong, inSentFolderSql, ownSentCopies, recipientsOfOwnWriting, type CorrespondentEvidence } from "../correspondent.js";
+import { addressesOf, headerLines, correspondentsAmong, inSentFolderSql, ownSentCopies, recipientsOfOwnWriting, type CorrespondentEvidence } from "../correspondent.js";
 import {
   acceptedConversationOf, conversationStillAccepts, hasWrittenTo, THREAD_ADMISSION_LETTERS,
   type ThreadAdmissionEvidence, type ThreadReplyQuestion,
@@ -534,7 +535,7 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
    * returns the tombstone. Shared, not exclusive, so ingests of one mailbox do not queue behind
    * each other; a removal excludes them all. `null` ⇔ no such row.
    */
-  mailboxStatusForWrite(mailboxId: string): Promise<string | null>;
+  mailboxStatusForWrite(mailboxId: string, ingestAccount?: string, folderAccountId?: string): Promise<string | null>;
   /** Record that the kickstart COMPLETED. Returns false when it had already run. */
   markKickstarted(mailboxId: string, at: Date): Promise<boolean>;
   /**
@@ -569,7 +570,7 @@ export interface WorkerRepo extends RepoPort, RoutingPort {
    * in the OPPOSITE order (see the constant's own doc). Nothing else needs it: every other
    * writer of a thread touches only the few rows one message or merge group involves.
    */
-  lockAccountThreadStructure(accountId: string): Promise<void>;
+  lockAccountThreadStructure(accountId: string, incoming?: string | null): Promise<void>;
   getMailboxFolders(mailboxId: string): Promise<Array<{ folder: string } & PersistedFolderCursor>>;
   upsertMailboxFolder(mailboxId: string, folder: string, cursor: PersistedFolderCursor): Promise<void>;
   /** {@link upsertMailboxFolder} for several folders of one mailbox: one fence, one statement. */
@@ -1088,10 +1089,10 @@ export const KNOWN_LOCATOR_PAGE_ROWS = 5_000;
  * so the next pass fetches that copy with its flags and the arm gives it the row. A row whose
  * desire has left Sent (our move in flight) keeps it known. `coalesce` so a row with no locator
  * reads as not-Sent rather than NULL, which `not` would turn into an exclusion. Sent is the
- * Sent-shaped names or the mailbox's recorded `sent_folder`, a bound value so the page keeps one
- * statement text and its plan; `coalesce` again, for an unrecorded one.
+ * Sent-shaped names or the mailbox's recorded `sent_folder`, read with the range or bound once
+ * for a paged scan; `coalesce` again, for an unrecorded one.
  */
-function inboxCopyOfSentRow(recordedSent: string | null): SQL {
+function inboxCopyOfSentRow(recordedSent: string | null | SQL): SQL {
   const sent = [...SENT_SHAPED_PATHS];
   const recorded = (folder: SQL) => sql`coalesce(${folder} = ${recordedSent}, false)`;
   return and(
@@ -1269,7 +1270,22 @@ export async function insertMessageRows(
       return messageRowOf(input);
     });
     const insert = db.insert(messages).values(rows).onConflictDoNothing({ target: [messages.mailboxId, messages.dedupKey] });
-    if (inStoreOrder) {
+    // Only a single arrival has its full chain here. Runs and long chains
+    // keep the indexer's byte budget and resumable cursor.
+    const ids = inputs.length === 1 ? inputs[0]!.threadCitations : undefined;
+    if (ids && ids.length <= MAX_THREAD_CANDIDATES) {
+      const lock = assertThreadStructure(db, inputs[0]!.accountId);
+      const [row] = d.name === "pg" && ids.length
+        ? await lock.insertCitedMessage(insert.returning().getSQL(), ids)
+        : await insert.returning();
+      if (row) {
+        if (d.name !== "pg" && ids.length) {
+          await lock.insertCitations(ids.map((citedId, priority) => ({ messageId: row.id, citedId, priority })));
+        }
+        lock.indexedMessage = row.id;
+        out.push(row);
+      }
+    } else if (inStoreOrder) {
       // And each row's place in the storage window, to the microsecond.
       out.push(...await insert.returning({
         ...getTableColumns(messages),
@@ -1381,7 +1397,7 @@ async function recordedSentForLocators(db: Db, mailboxId: string): Promise<strin
 }
 
 async function knownLocatorPage(
-  db: Db, mailboxId: string, recordedSent: string | null, filters: SQL[], limit: number, bounded: boolean,
+  db: Db, mailboxId: string, recordedSent: string | null | SQL, filters: SQL[], limit: number, bounded: boolean,
 ): Promise<KnownLocator[]> {
   // Long IDs can still be compared by the indexed dedup path. The scan need not
   // retain the full header just to exclude an already-known UID from body fetches.
@@ -1528,7 +1544,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
       // `listKnownLocators`, its body re-fetched every cycle for ever. Only on a genuine insert:
       // `onConflictDoNothing` returning nothing means the row already existed, and re-asserting
       // its primary instance would drag it back to an arrival locator that may no longer exist.
-      await this.setPrimaryInstance(inserted[0].id, input.nativeLocator);
+      await this.setPrimaryInstance(inserted[0].id, input.nativeLocator, "new");
       // Needs action's pending row, born with its letter: the signature for that pass's own key lookup.
       if (input.needsActionSignature !== undefined) {
         await keepNeedsActionSignature(this.db as unknown as Tx, {
@@ -1557,7 +1573,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
   // every read here is by message.
 
   /**
-   * Point the message's primary instance at `locator`, creating it if none. Three statements, and
+   * Point the message's primary instance at `locator`, creating it if none. A repoint takes up to three statements, and
    * the order is the correctness: the destination tuple is vacated first because a non-primary
    * instance of this same message can already sit there (exactly what an `external_copy`
    * recorded); without the vacate the UPDATE raises 23505 on `message_instances_locator_uq` and
@@ -1565,22 +1581,27 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    * by a different message is an anomaly, and deleting it would be a write an attacker could aim
    * — it is left alone, the UPDATE fails loudly, the cycle retries.
    */
-  private async setPrimaryInstance(messageId: string, locator: NativeLocator): Promise<void> {
+  private async setPrimaryInstance(
+    messageId: string, locator: NativeLocator, mode: "new" | "repoint",
+  ): Promise<void> {
     const uid = parseUid(locator.ref);
     const uidValidity = BigInt(parseUidValidity(locator.ref));
-    await this.db.delete(messageInstances).where(and(
-      eq(messageInstances.messageId, messageId),
-      eq(messageInstances.folder, locator.folder),
-      eq(messageInstances.uidvalidity, uidValidity),
-      eq(messageInstances.uid, uid),
-      eq(messageInstances.isPrimary, false),
-    ));
-    const moved = await this.db.update(messageInstances).set({
-      folder: locator.folder, uidvalidity: uidValidity, uid, lastSeenAt: new Date(),
-    }).where(and(
-      eq(messageInstances.messageId, messageId), eq(messageInstances.isPrimary, true),
-    )).returning({ id: messageInstances.id });
-    if (moved.length > 0) return;
+    // A row just inserted in this transaction has no instances to vacate or move.
+    if (mode === "repoint") {
+      await this.db.delete(messageInstances).where(and(
+        eq(messageInstances.messageId, messageId),
+        eq(messageInstances.folder, locator.folder),
+        eq(messageInstances.uidvalidity, uidValidity),
+        eq(messageInstances.uid, uid),
+        eq(messageInstances.isPrimary, false),
+      ));
+      const moved = await this.db.update(messageInstances).set({
+        folder: locator.folder, uidvalidity: uidValidity, uid, lastSeenAt: new Date(),
+      }).where(and(
+        eq(messageInstances.messageId, messageId), eq(messageInstances.isPrimary, true),
+      )).returning({ id: messageInstances.id });
+      if (moved.length > 0) return;
+    }
     const created = await this.db.insert(messageInstances).values({
       // The account and mailbox come from the MESSAGE, not from the caller: an instance is a
       // physical fact about a row that already exists, and a caller-supplied account id would be a
@@ -2497,8 +2518,10 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     // compensation — and the rolling window runs only for a body that will actually land.
     // The probe-to-insert race window readmits the old behaviour at worst (a conflict after a
     // plain reserve), never a wrongful eviction.
-    const dupe = husk !== undefined || storage.preserveStoredBodies ? [] : await this.db.select({ id: messageBodies.id })
-      .from(messageBodies).where(eq(messageBodies.messageId, messageId)).limit(1);
+    // An unmetered reserve never evicts. A duplicate still releases its reservation below.
+    const dupe = husk !== undefined || storage.preserveStoredBodies || storage.capBytes === null
+      ? []
+      : await this.db.select({ id: messageBodies.id }).from(messageBodies).where(eq(messageBodies.messageId, messageId)).limit(1);
     // `reserveBodyBytesEvicting` (the 2026-08-21 rolling window): at cap it husks the oldest
     // stored bodies to fit THIS one — bounded, same transaction — and only past that bound does
     // it answer `false`, which is the old decline-new shape kept as the pathological ceiling.
@@ -2837,7 +2860,7 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     // not happen — and it can refuse (the tuple belongs to another message). In this order a
     // refusal leaves the message advertising the place it still occupies, with or without a
     // transaction around the pair.
-    await this.setPrimaryInstance(messageId, locator);
+    await this.setPrimaryInstance(messageId, locator, "repoint");
     await this.db.update(messages).set({ nativeLocator: locator }).where(eq(messages.id, messageId));
   }
 
@@ -3106,25 +3129,45 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    * `messages_account_message_id_header_idx`. Ties break towards a row that already has a thread,
    * so an un-backfilled duplicate cannot hide the copy that has one.
    */
-  async findThreadParent(accountId: string, candidates: readonly string[]): Promise<ThreadParent | null> {
+  async findThreadParent(accountId: string, candidates: readonly string[], copyOf?: string): Promise<ThreadParent | null> {
     if (candidates.length === 0) return null;
+    if (copyOf && candidates.length === 1) {
+      const lock = assertThreadStructure(this.db, accountId);
+      if (lock.unseenHeader === candidates[0] && lock.indexedMessage === copyOf) return null;
+    }
+    // The repair also uses this lookup for unplaced letters. Keep the account
+    // and header together in the index condition before statistics catch up.
+    const account = this.d.name === "pg" ? pgOnly(sql`(select ${accountId}::uuid)`) : accountId;
     const rows = await this.db.select({
       id: messages.id, header: messages.messageIdHeader, threadId: messages.threadId,
+      from: messages.fromAddress, subject: messages.subject,
     }).from(messages)
-      .where(and(eq(messages.accountId, accountId), inArray(messages.messageIdHeader, [...candidates])));
-    if (rows.length === 0) return null;
-
-    const byHeader = new Map<string, { id: string; threadId: string | null }>();
-    for (const r of rows) {
-      if (!r.header) continue;
-      const prev = byHeader.get(r.header);
-      if (!prev || (prev.threadId === null && r.threadId !== null)) {
-        byHeader.set(r.header, { id: r.id, threadId: r.threadId ?? null });
-      }
-    }
+      .innerJoin(mailboxes, and(eq(mailboxes.id, messages.mailboxId), eq(mailboxes.accountId, accountId)))
+      .where(and(eq(messages.accountId, account), isNull(messages.deletedAt), isNull(mailboxes.erasedAt),
+        inArray(messages.messageIdHeader, [...candidates])));
+    const self = copyOf ? rows.find((r) => r.id === copyOf) : undefined;
     for (const candidate of candidates) {
-      const hit = byHeader.get(candidate);
-      if (hit) return { messageId: hit.id, threadId: hit.threadId };
+      const matches = rows.filter((r) => r.header === candidate && r.id !== copyOf);
+      let hit = matches.find((r) => r.threadId) ?? matches[0];
+      if (!hit) continue;
+      // A separately placed copy must not steal replies from the anchored letter.
+      // Without a unique anchor this candidate cannot decide between histories.
+      if (matches.some((r) => r.threadId && r.threadId !== hit!.threadId)) {
+        const [anchor] = await this.db.select({ id: threads.id }).from(threads)
+          .where(and(eq(threads.accountId, accountId), eq(threads.rootMessageIdHeader, candidate)));
+        const placed = anchor && matches.find((r) => r.threadId === anchor.id);
+        if (!placed) {
+          if (copyOf) return { messageId: hit.id, threadId: null, disputed: true };
+          continue;
+        }
+        hit = placed;
+      }
+      // A footer can change the body digest between deliveries. Keep both rows
+      // and use sender and subject as corroboration for placing the same id.
+      if (copyOf && (!self || self.from !== hit.from || self.subject !== hit.subject)) {
+        return { messageId: hit.id, threadId: null, disputed: true };
+      }
+      return { messageId: hit.id, threadId: hit.threadId };
     }
     return null;
   }
@@ -3319,8 +3362,22 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    * LEFT JOIN and Postgres refuses to lock that; the LEFT JOIN itself is deliberate — a message
    * with no body row still deserves a thread.
    */
-  async lockAccountThreadStructure(accountId: string): Promise<void> {
-    await this.d.advisoryLock(this.db, ACCOUNT_THREAD_STRUCTURE_LOCK_CLASS, accountId);
+  async lockAccountThreadStructure(accountId: string, incoming?: string | null): Promise<void> {
+    await lockThreadStructure(this.db, accountId, incoming);
+  }
+
+  assertThreadStructure(accountId: string): void {
+    assertThreadStructure(this.db, accountId);
+  }
+
+  async probeThreadAnchors(accountId: string, messageId: string, restored = false): Promise<ThreadChange[]> {
+    return probeThreadAnchors(this.db, accountId, [messageId], { restored, index: true });
+  }
+
+  async admissionThreadForRule(accountId: string, ruleId: string): Promise<string | null> {
+    const [row] = await this.db.select({ thread: rulesTbl.admittedThreadId }).from(rulesTbl)
+      .where(and(eq(rulesTbl.accountId, accountId), eq(rulesTbl.id, ruleId)));
+    return row?.thread ?? null;
   }
 
   async listThreadBacklog(accountId: string, limit: number): Promise<ThreadBacklogRow[]> {
@@ -3419,10 +3476,15 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
    * stamped row throws its class rather than being handed to a caller that admits `error` and
    * `disabled`. Both come out of the one locked read the removal fence already paid for.
    */
-  async mailboxStatusForWrite(mailboxId: string): Promise<string | null> {
+  async mailboxStatusForWrite(mailboxId: string, ingestAccount?: string, folderAccountId?: string): Promise<string | null> {
+    // Settings first, then the thread structure, then the mailbox row.
+    if (folderAccountId !== undefined) {
+      await lockSettingsStamp(this.db as LedgerTx, folderAccountId, new Date(), "existing");
+    }
+    if (ingestAccount) await this.lockAccountThreadStructure(ingestAccount);
     const rows = await this.d.forUpdate(
       this.db.select({ status: mailboxes.status, erasedAt: mailboxes.erasedAt }).from(mailboxes)
-        .where(eq(mailboxes.id, mailboxId)).limit(1),
+        .where(and(eq(mailboxes.id, mailboxId), ingestAccount ? eq(mailboxes.accountId, ingestAccount) : undefined)).limit(1),
       { mode: "share" },
     );
     if (rows[0]?.erasedAt != null) throw new MailboxErasedError(mailboxId);
@@ -3770,7 +3832,11 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
         .where(and(eq(mailboxFolders.mailboxId, op.mailboxId), eq(mailboxFolders.folder, landed)))
         .limit(1);
       if (existing) {
+        const changed = await retireFolderPreferences(this.db as LedgerTx, op.accountId, new Set([op.folderId]), existing.id);
         await this.db.delete(mailboxFolders).where(eq(mailboxFolders.id, op.folderId));
+        if (changed) await this.recordChange({
+          accountId: op.accountId, entityType: "settings", entityId: op.accountId, op: "update", meta: null,
+        });
         await this.recordChange({
           accountId: op.accountId, entityType: "folder", entityId: op.folderId, op: "delete", meta: null,
         });
@@ -3808,6 +3874,9 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     //    goes, tombstoned, before the subtree swap would trip UNIQUE(mailbox_id, folder).
     const squatters = await this.db.select({ id: mailboxFolders.id }).from(mailboxFolders)
       .where(and(eq(mailboxFolders.mailboxId, mailboxId), inSubtree(mailboxFolders.folder, to)));
+    if (await retireFolderPreferences(this.db as LedgerTx, accountId, new Set(squatters.map(s => s.id)))) {
+      changes.push({ accountId, entityType: "settings", entityId: accountId, op: "update", meta: null });
+    }
     for (const s of squatters) {
       await this.db.delete(mailboxFolders).where(eq(mailboxFolders.id, s.id));
       changes.push({ accountId, entityType: "folder", entityId: s.id, op: "delete", meta: null });
@@ -4122,7 +4191,11 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     return victims.length + stragglerCount;
   }
   async removeFolderRow(accountId: string, folderId: string): Promise<void> {
+    const changed = await retireFolderPreferences(this.db as LedgerTx, accountId, new Set([folderId]));
     await this.db.delete(mailboxFolders).where(eq(mailboxFolders.id, folderId));
+    if (changed) await this.recordChange({
+      accountId, entityType: "settings", entityId: accountId, op: "update", meta: null,
+    });
     await this.recordChange({
       accountId, entityType: "folder", entityId: folderId, op: "delete", meta: null,
     });
@@ -4428,7 +4501,8 @@ export class DrizzleRepo implements WorkerRepo, RoutingPort {
     mailboxId: string, folder: string, epoch: string, from: number, through: number, limit: number,
   ): Promise<KnownLocator[]> {
     if (through < from) return [];
-    const sent = await recordedSentForLocators(this.db, mailboxId);
+    // An uncorrelated lookup shares the range's snapshot, including a newly recorded Sent folder.
+    const sent = sql`(select ${mailboxes.sentFolder} from ${mailboxes} where ${mailboxes.id} = ${mailboxId})`;
     return knownLocatorPage(this.db, mailboxId, sent, [
       eq(messageInstances.folder, folder),
       eq(messageInstances.uidvalidity, BigInt(epoch)),
@@ -4715,20 +4789,38 @@ function headerArray(value: unknown): unknown {
   }
 }
 
-/** A prior read in a live mail folder is evidence of interest in this sender. */
-function priorReadLetter(accountId: string, sender: SQL, before?: SQL): SQL<boolean> {
+/**
+ * A read letter in a live mail folder is evidence of interest in this sender. `other` excludes the
+ * letter being judged, by id and never by ingest time: the first sync of a new mailbox can store
+ * years of a sender's mail after the letter being judged, or in the same instant.
+ */
+function priorReadLetter(accountId: string, sender: SQL, other?: SQL): SQL<boolean> {
+  return priorReadLetterWhere(accountId, sql`lower(campaign_history.from_address) = ${sender}`, other);
+}
+
+/**
+ * The same evidence for any address at the sender's domain (first-`@` domain, the indexed
+ * `messages_account_from_domain_idx` spelling): a company whose mail the person reads is no stranger
+ * when a colleague writes from a new address. The caller keeps it to custom domains, never a shared
+ * mail provider's.
+ */
+function priorReadLetterAtDomain(accountId: string, d: ReturnType<typeof dialect>, address: SQL, other: SQL): SQL<boolean> {
+  return priorReadLetterWhere(accountId, sql`${d.domainOf(sql`campaign_history.from_address`)} = ${d.domainOf(address)}`, other);
+}
+
+function priorReadLetterWhere(accountId: string, match: SQL, other?: SQL): SQL<boolean> {
   return sql<boolean>`exists (
     select 1 from ${messages} campaign_history
     join ${folderState} campaign_folder on campaign_folder.message_id = campaign_history.id
     join ${mailboxes} campaign_mailbox on campaign_mailbox.id = campaign_history.mailbox_id
     where campaign_history.account_id = ${accountId}
-      and lower(campaign_history.from_address) = ${sender}
+      and ${match}
       and (campaign_history.unread = false or campaign_history.open_read_at is not null)
       and campaign_history.deleted_at is null
       and campaign_folder.desired_folder not in ('ohmail/Quarantine', 'ohmail/Trash')
       and campaign_folder.observed_folder is distinct from campaign_mailbox.junk_folder
       and campaign_folder.observed_folder is distinct from campaign_mailbox.trash_folder
-      ${before === undefined ? sql`` : sql`and campaign_history.created_at < ${before}`}
+      ${other === undefined ? sql`` : sql`and campaign_history.id <> ${other}`}
   )`;
 }
 
@@ -4750,7 +4842,7 @@ export async function readScreeningEvidence(
       junkFolder: mailboxes.junkFolder,
       unsubscribe: d.jsonGet(messageBodies.headers, "list-unsubscribe").as("classifier_unsubscribe"),
       listId: d.jsonGet(messageBodies.headers, "list-id").as("classifier_list_id"),
-      previouslyRead: priorReadLetter(accountId, sql`lower(${messages.fromAddress})`, sql`${messages.createdAt}`),
+      previouslyRead: priorReadLetter(accountId, sql`lower(${messages.fromAddress})`, sql`${messages.id}`),
       campaignText: sql<string | null>`case when length(${messageBodies.text}) <= ${CAMPAIGN_TEXT_LIMIT}
         then ${messageBodies.text} else substr(${messageBodies.text}, 1, ${CAMPAIGN_TEXT_LIMIT / 2})
           || ' ' || substr(${messageBodies.text}, length(${messageBodies.text}) - ${CAMPAIGN_TEXT_LIMIT / 2} + 1) end`,
@@ -4779,6 +4871,21 @@ export async function readScreeningEvidence(
       if (domain) writtenDomains.add(domain);
     }
   }
+  // The domain read only where it can change the answer: a custom domain (never a shared mail
+  // provider's, whose other addresses are other people), not read at this address, not written to.
+  // A domain with many letters and none read is a long index range, so it is not asked per row blindly.
+  const domainCandidates = rows.filter((row) => {
+    const domain = customMailDomain(row.fromAddress);
+    return domain !== "" && !row.previouslyRead && !writtenDomains.has(domain);
+  }).map((row) => row.id);
+  const readDomains = new Set<string>();
+  if (domainCandidates.length > 0) {
+    const read = await db.select({
+      id: messages.id,
+      read: priorReadLetterAtDomain(accountId, d, sql`${messages.fromAddress}`, sql`${messages.id}`),
+    }).from(messages).where(and(eq(messages.accountId, accountId), inArray(messages.id, domainCandidates)));
+    for (const row of read) if (row.read) readDomains.add(row.id);
+  }
   return new Map(
     rows.map((row) => [
       row.id,
@@ -4787,6 +4894,7 @@ export async function readScreeningEvidence(
         writtenToDomain: writtenDomains.has(customMailDomain(row.fromAddress)),
         providerSpam: row.junkFolder !== null && row.junkFolder === row.observedFolder,
         previouslyRead: Boolean(row.previouslyRead),
+        readFromDomain: readDomains.has(row.id),
         campaignText: row.campaignText ?? undefined,
         headers: classifierHeaderFacts(
           {
@@ -5409,3 +5517,53 @@ async function removeTaughtContact(tx: Tx, accountId: string, address: string): 
       : [];
   return removed.length > 0;
 }
+
+/** The caller locks settings before any mailbox row and publishes the change with its folder changes. */
+export async function retireFolderPreferences(
+  tx: LedgerTx,
+  accountId: string,
+  removed: ReadonlySet<string>,
+  replacement?: string,
+) {
+  if (!removed.size) return false;
+  const now = new Date();
+  const raw = (await readAccountSettings(tx, accountId))?.uiPreferences;
+  if (!isPreferenceDocument(raw)) return false;
+  const known = readUiPreferences(raw).entries;
+  const entries = { ...raw.entries };
+  let changed = false;
+  for (const member of ["folderBranches", "folderPins"] as const) {
+    const entry = known[member];
+    if (!Array.isArray(entry?.value) || !entry.value.some((id) => removed.has(id))) continue;
+    const value = [...new Set(entry.value.flatMap((id) => (removed.has(id) ? (replacement ?? []) : id)))];
+    entries[member] = { value, stamp: Math.max(now.getTime(), entry.stamp + 1) };
+    changed = true;
+  }
+  if (changed)
+    await tx
+      .update(accountSettings)
+      .set({ uiPreferences: { ...raw, entries }, updatedAt: now })
+      .where(eq(accountSettings.accountId, accountId));
+  return changed;
+}
+
+export const { probeThreadAnchors, repairThreadAnchors, safeAnchorGroup }: ReturnType<typeof threadAnchorResolver> = threadAnchorResolver({
+  participantLimit: MAX_THREAD_PARTICIPANTS,
+  resolveMissing: async (tx, accountId, row) => {
+    const result = await resolveThread(new DrizzleRepo(tx as never), {
+      accountId,
+      messageId: row.id,
+      messageIdHeader: row.own,
+      headers: { "in-reply-to": headerLines(row.reply), references: headerLines(row.refs) },
+      subject: row.subject,
+      participants: row.from ? [{ address: row.from, name: null }] : [],
+      date: row.date,
+      emitMessageUpdate: true,
+    });
+    return result.changes;
+  },
+  candidatesOf: (own, reply, refs) =>
+    orderedReferenceIds(own, parseMessageIds(headerLines(reply)), parseMessageIds(headerLines(refs))),
+  sentCounterparty: (folder, recorded, to, cc, sender) =>
+    !isSentFolderOf(folder, recorded) || [...addressesOf(to), ...addressesOf(cc)].includes(sender.trim().toLowerCase()),
+});

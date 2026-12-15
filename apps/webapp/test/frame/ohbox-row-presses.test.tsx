@@ -42,6 +42,7 @@ async function mount(
     }
     return undefined;
   });
+  window.sessionStorage.clear();
   vi.stubGlobal("innerWidth", width);
   try {
     const shell = await mountScreeningWeb();
@@ -70,12 +71,12 @@ describe.each([1440, 390])("Ohbox row controls at %i pixels wide", (width) => {
 
   it("picks from the circles, extends across intervening rows, and toggles a picked row", async () => {
     await mount(width, async (shell) => {
-      const [first, middle, last] = within(shell).getAllByRole("option");
+      const [first, middle, last] = within(shell).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
       const circle = (row: HTMLElement) => within(row.closest<HTMLElement>(".oh-row-slot")!).getByRole("button", {
         name: messages.ohbox.keyPick,
       });
       const count = (size: number) => within(shell).getByRole("button", { name: new RegExp(`^${size} selected`) });
-      const selected = () => within(shell).getAllByRole("option", { selected: true });
+      const selected = () => within(shell).getAllByRole("button", { pressed: true }).filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!);
 
       await click(circle(first!));
       noCard();
@@ -107,7 +108,7 @@ describe.each([1440, 390])("Ohbox row controls at %i pixels wide", (width) => {
 
   it.each(["name", "address"] as const)("opens the contact card from the %s", async (by) => {
     await mount(width, async (shell, sheetName) => {
-      const row = within(shell).getByRole("option", { name: /Ada: A note from Ada/ });
+      const row = within(shell).getByRole("button", { name: /Ada: A note from Ada/ }).parentElement!;
       const address = ada;
       await click(within(row).getByText(by === "name" ? "Ada" : address, { exact: true }));
       expect(within(document.body).getByRole("dialog", { name: sheetName })).toBeTruthy();
@@ -118,7 +119,7 @@ describe.each([1440, 390])("Ohbox row controls at %i pixels wide", (width) => {
 
   it("opens the letter from the subject", async () => {
     await mount(width, async (shell) => {
-      const row = within(shell).getByRole("option", { name: /Bea: An earlier note/ });
+      const row = within(shell).getByRole("button", { name: /Bea: An earlier note/ }).parentElement!;
       await click(within(row).getByText("An earlier note", { exact: true }));
       expect(openRow(shell)).toBe(row);
       noCard();
@@ -139,7 +140,7 @@ describe("the senders printed on a grouped Ohbox row", () => {
     "opens the contact for %s from that name alone",
     async (printed, name, address) => {
       await mount(1440, async (shell) => {
-        const row = within(shell).getByRole("option", { name: /Ada Vale.*Bea Moss|Bea Moss.*Ada Vale/ });
+        const row = within(shell).getByRole("button", { name: /Ada Vale.*Bea Moss|Bea Moss.*Ada Vale/ }).parentElement!;
         const names = within(row);
         const control = names.getByRole("button", { name: button(name) });
         expect(control.textContent).toBe(printed);
@@ -162,7 +163,7 @@ describe("the senders printed on a grouped Ohbox row", () => {
     ];
     for (const control of [button("Bea Moss"), bea]) {
       await mount(1440, async (shell) => {
-        const row = within(shell).getByRole("option", { name: /^Me → Bea Moss: / });
+        const row = within(shell).getByRole("button", { name: /^Me → Bea Moss: / }).parentElement!;
         await click(within(row).getByRole("button", { name: control }));
         expect(within(document.body).getByRole("dialog", { name: dialog(bea) })).toBeTruthy();
         expect(openRow(shell)).toBeNull();
@@ -172,7 +173,7 @@ describe("the senders printed on a grouped Ohbox row", () => {
 
   it("opens the only unread sender's contact while another sender's letter is open", async () => {
     await mount(1440, async (shell) => {
-      const row = within(shell).getByRole("option", { name: /^Ada Vale: Project notes/ });
+      const row = within(shell).getByRole("button", { name: /^Ada Vale: Project notes/ }).parentElement!;
       expect(window.location.hash).toBe("#/ohbox/m/earlier");
       expect(openRow(shell)).toBe(row);
       await click(within(row).getByText("Ada Vale", { exact: true }));

@@ -37,7 +37,7 @@ it("keeps Receipts reachable from a screened sender on a phone", async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body }));
     await page.goto("https://screener.states.invalid/?lang=de");
-    await page.getByRole("option").first().locator(".oh-row-subject").first().click();
+    await page.locator(".oh-row[data-listing]").first().locator(".oh-row-subject").first().click();
     const bar = page.getByRole("toolbar").filter({ hasText: "Zulassen" });
     await bar.getByRole("button", { name: "Noch einmal fragen" }).waitFor();
     await page.evaluate(() => document.fonts.ready);
@@ -67,7 +67,7 @@ async function onPhone(
     page.setDefaultTimeout(5000);
     await page.route("**/*", (route) => route.fulfill({ contentType: "text/html", body }));
     await page.goto(`https://screener.states.invalid/?lang=${lang}&section=${section}`);
-    await page.getByRole("option").first().waitFor();
+    await page.locator(".oh-row[data-listing]").first().waitFor();
     await page.evaluate(() => document.fonts.ready);
     await check(page);
   } finally {
@@ -82,8 +82,8 @@ it.each(["en", "de"])(
       await page.locator(".sc-tool-heading button").tap();
       const last = page.getByRole("menuitemradio", { name: /No suggestion|Kein Vorschlag/ });
       await last.tap({ timeout: 2500 });
-      await page.getByRole("option", { name: /Visitor/ }).waitFor();
-      expect(await page.getByRole("option").count()).toBe(1);
+      await page.locator(".oh-row-open").and(page.getByRole("button", { name: /Visitor/ })).waitFor();
+      expect(await page.locator(".oh-row[data-listing]").count()).toBe(1);
     });
   },
   90000,
@@ -101,7 +101,7 @@ it.each([
   "fits the %s actions within the %s phone bar at %i",
   async (section, lang, width) => {
     await onPhone(section, lang, width, async (page) => {
-      await page.getByRole("option").first().locator(".oh-row-subject").first().tap();
+      await page.locator(".oh-row[data-listing]").first().locator(".oh-row-subject").first().tap();
       const bar = page.locator(".oh-actionpanel-bar").last();
       await bar.waitFor();
       await page.evaluate(() => document.fonts.ready);

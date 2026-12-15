@@ -222,7 +222,7 @@ export async function tour(page, visit, { state, surface, origin }) {
     await visit("signin", async () => {
       if (surface === "desktop") await page.locator(".door-tile").last().click();
       else await page.goto(origin + "/login");
-      await shown(page, ".way-stage input,.join-input,.join-actions button");
+      await shown(page, ".way-stage input,.join-input,.join-actions button,form .oh-page button");
     });
     return;
   }

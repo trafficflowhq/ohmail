@@ -133,8 +133,8 @@ export async function build(out, tree = ROOT, names = false) {
 const FRAME_PLACE = "main.fr-main";
 const mountedStream = (name) => ({
   place: FRAME_PLACE,
-  list: `[role="listbox"][aria-label="${name}"]`,
-  rows: '[role="option"]',
+  list: `[role="list"][aria-label="${name}"]`,
+  rows: '.oh-row[data-listing]',
   stream: `[role="region"][aria-label="${name} stream"]`,
   card: "[data-stream-item]",
 });
@@ -264,8 +264,8 @@ function pageProbe() {
 const SCN_TAB = { screened: /^Screened out(?: \d+)?$/, spam: /^Spam(?: \d+)?$/ };
 const LEGACY_SCN_TAB = { screened: 1, spam: 2 };
 const LEGACY_SCN = ".view-screener";
-const SCN_LIST = '[role="listbox"][aria-label="Screener"]';
-const SCN_ROW = '[role="option"][data-id]';
+const SCN_LIST = '[role="list"][aria-label="Screener"]';
+const SCN_ROW = '.oh-row[data-listing][data-id]';
 const SCN_ROWS = { screened: '[data-id^="screened:"]', spam: '[data-id^="spam:"]' };
 
 async function runScreener(browser, { url, reps, gap, size, errors }) {

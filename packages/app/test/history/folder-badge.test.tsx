@@ -19,12 +19,12 @@ it("names the full folder in History while still listing the letter in its folde
     letters: [item],
     more: { "folder:projects": { id: "projects", name: path, mailboxId: item.mailboxId } },
   });
-  const row = screen.getByRole("option", { name: /Studio order/ });
-  expect(row.textContent?.includes(path)).toBe(true);
+  const row = screen.getByRole("button", { name: /Studio order/ });
+  expect(row.parentElement!.textContent?.includes(path)).toBe(true);
   await screen.findByRole("button", { name: "Folders" });
   act(() => address.visit("#/folder/projects"));
   expect(
-    within(await screen.findByRole("listbox", { name: "Acme" })).getByRole("option", {
+    within(await screen.findByRole("list", { name: "Acme" })).getByRole("button", {
       name: /Studio order/,
     }),
   ).toBeTruthy();

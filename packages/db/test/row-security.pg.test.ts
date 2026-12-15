@@ -10,7 +10,7 @@ import { LOCK_READERS } from "../src/row-security/names.js";
 import { policyList, lockedTables, policiesOfTable } from "../src/row-security/policies.js";
 import { ROLE_DEADLINES } from "../src/row-security/deadlines.js";
 import { API_REPLACEMENT_ROLE } from "../src/row-security/logins.js";
-import { readLock, type LockReading } from "../src/row-security/check.js";
+import { readLock, runtimeLock, type LockReading } from "../src/row-security/check.js";
 import { ACCOUNT_VIEWS, INDEX_READS, readerCondition, viewName, viewStatement, type AccountView } from "../src/row-security/views.js";
 import { switchLock } from "../src/row-security/switch.js";
 import { BINDER_SQL } from "../src/bound.js";
@@ -184,7 +184,7 @@ for (const major of PG_MAJORS) {
     it("asked: every locked table is forced, exactly the listed policies stand, the deadlines by role, and the census names only the views' rights the roles' apply writes next", async () => {
       const report = await ground.setup("ground", MIGRATOR_ROLE, { lock: "apply" });
       // Screener learning has its own account-scoped table and must be forced too.
-      expect(report.lock).toMatchObject({ state: "locked", tables: lockedTables().length, forced: 104, policies: policyList().length, repaired: [] });
+      expect(report.lock).toMatchObject({ state: "locked", tables: lockedTables().length, forced: 105, policies: policyList().length, repaired: [] });
       expect(report.lock!.wrote).toBeGreaterThan(policyList().length);
       const existingDeadlines = Object.entries(ROLE_DEADLINES).filter(([role]) => role !== API_REPLACEMENT_ROLE);
       expect(report.lock!.deadlines).toEqual(Object.fromEntries(existingDeadlines.map(([role, cell]) =>
@@ -194,7 +194,17 @@ for (const major of PG_MAJORS) {
         expect((await lockCensus(sql)).sort()).toEqual(ungrantedLines());
         const [t] = await sql<Array<{ n: number }>>`select count(*)::int as n from pg_tables where schemaname = 'public'`;
         // The catalog also includes the worker's operations table for the verified shard width.
-        expect(t!.n).toBe(115);
+        expect(t!.n).toBe(116);
+        const forced = await sql<Array<{ relname: string }>>`select relname from pg_class
+          where relnamespace = 'public'::regnamespace and relrowsecurity and relforcerowsecurity
+            and relname in ('needs_action_exclusions', 'needs_action_letters') order by relname`;
+        expect(forced.map((row) => row.relname)).toEqual(["needs_action_exclusions", "needs_action_letters"]);
+        const [citation] = await sql`select relrowsecurity and relforcerowsecurity as forced,
+          (select bool_and(has_table_privilege(r, 'public.message_thread_citations', verb))
+            from (values ('ohmail_api'), ('ohmail_worker')) as roles(r)
+            cross join (values ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) as verbs(verb)) as granted
+          from pg_class where oid = 'public.message_thread_citations'::regclass`;
+        expect(citation).toMatchObject({ forced: true, granted: true });
       } finally {
         await sql.end({ timeout: 5 });
       }
@@ -372,7 +382,7 @@ for (const major of PG_MAJORS) {
       for (const role of ["ohmail_api", "ohmail_worker"]) {
         expect(await verdictOf(db, role, { role }), role).toMatchObject({ verdict: "locked", why: [], census: 0, role: { policies: "equal" } });
       }
-      expect((await ground.setup(db, MIGRATOR_ROLE)).lock).toMatchObject({ state: "locked", forced: 104, wrote: 0, repaired: [] });
+      expect((await ground.setup(db, MIGRATOR_ROLE)).lock).toMatchObject({ state: "locked", forced: 105, wrote: 0, repaired: [] });
     }, CASE_MS);
 
     it("a dropped policy is red in the census, and the next setup makes it again", async () => {
@@ -412,10 +422,33 @@ for (const major of PG_MAJORS) {
           .toEqual([`LOCK_DRIFT tables.flags ${table}: ${found} while the lock is on`]);
         const said: string[] = [];
         const report = await ground.setup(db, MIGRATOR_ROLE, { log: (m) => said.push(m) });
-        expect(report.lock).toMatchObject({ forced: 104, wrote: 1, repaired: [`table ${table} was ${found}: locked again`] });
+        expect(report.lock).toMatchObject({ forced: 105, wrote: 1, repaired: [`table ${table} was ${found}: locked again`] });
         expect(said).toContain(`lock: repair: table ${table} was ${found}: locked again`);
         expect(await plantAndCensus(db, [])).toEqual([]);
       }
+    }, CASE_MS);
+
+    it("keeps isolated services ready across list changes and reports the catalog difference", async () => {
+      const db = await ground.clone("ground", "rolling_lock");
+      const check = async (verdict: string) => {
+        for (const role of ["ohmail_api", "ohmail_worker"] as const) {
+          const client = ground.connectAs(db, role);
+          try {
+            expect(await runtimeLock({ $client: client }, role)).toMatchObject({ verdict, census: "drift" });
+          } finally {
+            await client.end({ timeout: 5 });
+          }
+        }
+      };
+      await plantAndCensus(db, ["create table public.operation_copy (id int)"]);
+      await check("locked");
+      await plantAndCensus(db, [`do $change$ declare c text := pg_catalog.obj_description((select oid from pg_catalog.pg_policy
+        where polrelid = 'public.messages'::regclass and polname = 'lock_account'), 'pg_policy');
+        begin execute pg_catalog.format('comment on policy lock_account on public.messages is %L',
+          split_part(c, ' ', 1) || ' ' || repeat('0', 64) || ' ' || split_part(c, ' ', 3)); end $change$`]);
+      await check("locked");
+      await plantAndCensus(db, ["comment on policy lock_account on public.messages is null"]);
+      await check("broken");
     }, CASE_MS);
 
     it("a table in no class is red, and the setup refuses with nothing written", async () => {
@@ -433,7 +466,7 @@ for (const major of PG_MAJORS) {
         "LOCK_DRIFT policies.missing planted_owned.lock_account",
       ]);
       const report = await ground.setup(db, MIGRATOR_ROLE);
-      expect(report.lock).toMatchObject({ tables: 105, forced: 105, repaired: [] });
+      expect(report.lock).toMatchObject({ tables: 106, forced: 106, repaired: [] });
       expect(await plantAndCensus(db, [])).toEqual([]);
     }, CASE_MS);
 
@@ -640,7 +673,8 @@ for (const major of PG_MAJORS) {
         lines: () => [drift("tables.gone", "worker_heartbeats", "a listed table is not in the catalog")],
         setup: { refused: /lock: LOCK_DRIFT tables\.gone worker_heartbeats/ } },
       { arm: "policies.shape, restrictive", plant: () => [remake("accounts", "lock_worker_wide", "create policy lock_worker_wide on public.accounts as restrictive for select to ohmail_worker using (true)")],
-        lines: () => [drift("policies.shape", "accounts.lock_worker_wide", "restrictive")],
+        lines: () => [drift("policies.shape", "accounts.lock_worker_wide", "restrictive"),
+          drift("policies.altered", "accounts.lock_worker_wide", "its expression is not what was made")],
         setup: { repaired: ["policy accounts.lock_worker_wide is not as it was made: made again"] } },
       { arm: "policies.shape, the verb", plant: () => [remake("accounts", "lock_worker_wide", "create policy lock_worker_wide on public.accounts for all to ohmail_worker using (true)")],
         lines: () => [drift("policies.shape", "accounts.lock_worker_wide", "for ALL, the list says SELECT"),
@@ -1157,11 +1191,11 @@ for (const major of PG_MAJORS) {
         setup: { repaired: ["policy cal_settings.pub is not the list's: dropped"] } },
       { name: "the_table_unforced", plant: () => ["alter table public.cal_settings no force row level security"],
         reads: [1, 0, 1, 0], census: [drift("tables.flags", "cal_settings", "on=true forced=false while the lock is on")],
-        api: ["104 of 104 locked tables on and 103 forced, with no marker"], worker: ["104 of 104 locked tables on and 103 forced, with no marker"],
+        api: ["105 of 105 locked tables on and 104 forced, with no marker"], worker: ["105 of 105 locked tables on and 104 forced, with no marker"],
         setup: { repaired: ["table cal_settings was on=true forced=false: locked again"] } },
       { name: "the_table_disabled", plant: () => ["alter table public.cal_settings disable row level security"],
         reads: [2, 2, 2, 2], census: [drift("tables.flags", "cal_settings", "on=false forced=true while the lock is on")],
-        api: ["103 of 104 locked tables on and 104 forced, with no marker"], worker: ["103 of 104 locked tables on and 104 forced, with no marker"],
+        api: ["104 of 105 locked tables on and 105 forced, with no marker"], worker: ["104 of 105 locked tables on and 105 forced, with no marker"],
         setup: { repaired: ["table cal_settings was on=false forced=true: locked again"] } },
       { name: "an_inherited_child_granted", plant: (_a, b) => ["create table public.cal_settings_child () inherits (public.cal_settings)",
         `insert into public.cal_settings_child (account_id) values ('${b}')`, "grant select on public.cal_settings_child to ohmail_api, ohmail_worker"],
@@ -1169,8 +1203,8 @@ for (const major of PG_MAJORS) {
         reads: [1, 0, 1, 0], extra: [["ohmail_api", "A", "select count(*)::int as n from public.cal_settings_child", 1, 0],
           ["ohmail_api", "none", "select count(*)::int as n from public.cal_settings_child", 1, 0]],
         census: [drift("tables.flags", "cal_settings_child", "on=false forced=false while the lock is on"), "LOCK_DRIFT policies.missing cal_settings_child.lock_account"],
-        api: ["104 of 105 locked tables on and 104 forced, with no marker", namesDiffer("ohmail_api")],
-        worker: ["104 of 105 locked tables on and 104 forced, with no marker", namesDiffer("ohmail_worker")], setup: { repaired: [] } },
+        api: ["105 of 106 locked tables on and 105 forced, with no marker", namesDiffer("ohmail_api")],
+        worker: ["105 of 106 locked tables on and 105 forced, with no marker", namesDiffer("ohmail_worker")], setup: { repaired: [] } },
       // Views and definer routines: of public, the check reads them for the login that reaches them; of another schema, the roles' check refuses them.
       { name: "a_view_of_public_for_the_worker", plant: () => ["create view public.all_settings as select account_id from public.cal_settings",
         "grant select on public.all_settings to ohmail_worker"],
@@ -1870,13 +1904,13 @@ for (const major of PG_MAJORS) {
       try { await mig.unsafe("insert into public.accounts (name) values ('switched')"); } finally { await mig.end({ timeout: 5 }); }
       expect(await unboundCount(db, "ohmail_api", "accounts")).toBe(0);
       const off = await switchLock(ground.urlAs(db, MIGRATOR_ROLE), "off", { why: "test", now: () => new Date("2026-11-15T10:00:00.000Z") });
-      expect(off).toMatchObject({ to: "off", tables: 104, tries: 1,
+      expect(off).toMatchObject({ to: "off", tables: 105, tries: 1,
         marker: `ohmail.lock off since=${new Date(Date.UTC(2026, 10, 15, 10)).toISOString()} by=ohmail_migrator why=test` });
       expect(await unboundCount(db, "ohmail_api", "accounts")).toBe(1);
       expect(await verdictOf(db, MIGRATOR_ROLE)).toMatchObject({ verdict: "off", on: 0, forced: 0, marker: { since: "2026-11-15T10:00:00.000Z", by: "ohmail_migrator", why: "test" } });
       // The setup over a lock that is off keeps it off, and its policies as listed.
       expect((await ground.setup(db, MIGRATOR_ROLE)).lock).toMatchObject({ state: "off", forced: 0, wrote: 0 });
-      expect(await switchLock(ground.urlAs(db, MIGRATOR_ROLE), "on")).toMatchObject({ to: "on", tables: 104, marker: null });
+      expect(await switchLock(ground.urlAs(db, MIGRATOR_ROLE), "on")).toMatchObject({ to: "on", tables: 105, marker: null });
       expect(await unboundCount(db, "ohmail_api", "accounts")).toBe(0);
       expect((await verdictOf(db, MIGRATOR_ROLE)).verdict).toBe("locked");
     }, CASE_MS);
@@ -1914,7 +1948,7 @@ for (const major of PG_MAJORS) {
         expect((await verdictOf(db, MIGRATOR_ROLE)).verdict).toBe("stale_marker");
         await mig.unsafe("comment on schema ohmail is null");
         await mig.unsafe("alter table public.messages disable row level security");
-        expect(await verdictOf(db, MIGRATOR_ROLE)).toMatchObject({ verdict: "broken", on: 103 });
+        expect(await verdictOf(db, MIGRATOR_ROLE)).toMatchObject({ verdict: "broken", on: 104 });
         await mig.unsafe("alter table public.messages enable row level security");
       } finally {
         await mig.end({ timeout: 5 });
@@ -1950,6 +1984,39 @@ for (const major of PG_MAJORS) {
       } finally {
         await su.unsafe("alter role ohmail_api nobypassrls");
         await su.end({ timeout: 5 });
+      }
+    }, CASE_MS);
+
+    it("limits a bound roster to its account and keeps the unbound schedule complete", async () => {
+      const db = await ground.clone("ground", "bound_roster");
+      const [own, other] = await twoAccounts(db);
+      const worker = ground.connectAs(db, "ohmail_worker");
+      try {
+        expect((await runtimeLock({ $client: worker }, "ohmail_worker")).verdict).toBe("locked");
+        expect((await runtimeLock({ $client: worker }, "ohmail_api")).verdict).toBe("broken");
+        for (const [account, expected] of [[own, [own]], [other, [other]], ["", [own, other]]] as const) {
+          const ids = await worker.begin(async (tx) => {
+            await tx.unsafe(BINDER_SQL, [account, ""]);
+            return (await tx.unsafe("select id::text as id from public.accounts")).map(r => r.id);
+          });
+          expect([...ids].sort()).toEqual([...expected].sort());
+        }
+      } finally {
+        await worker.end({ timeout: 5 });
+      }
+    }, CASE_MS);
+
+    it("the worker can read provider registrations and only the API can edit them", async () => {
+      for (const role of ["ohmail_api", "ohmail_worker"]) {
+        const db = ground.connectAs("ground", role);
+        try {
+          const rows = await db.unsafe(`select verb, has_table_privilege(current_user, 'public.oauth_provider_config', verb) as granted
+            from unnest(array['SELECT','INSERT','UPDATE','DELETE']) as verb`);
+          expect(rows.filter(r => r.granted).map(r => r.verb)).toEqual(
+            role === "ohmail_api" ? ["SELECT", "INSERT", "UPDATE", "DELETE"] : ["SELECT"]);
+        } finally {
+          await db.end({ timeout: 5 });
+        }
       }
     }, CASE_MS);
 

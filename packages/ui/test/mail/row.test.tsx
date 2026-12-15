@@ -128,14 +128,14 @@ describe("Row", () => {
         />
       </Rows>,
     );
-    const option = screen.getByRole("option");
+    const option = screen.getByRole("button", { name: /Petra Wyss: Your talk/ });
     expect(option.querySelectorAll("button, a, input, [tabindex]")).toHaveLength(0);
-    const list = screen.getByRole("listbox");
+    const list = screen.getByRole("list");
     const stops = [...list.querySelectorAll<HTMLElement>("button, [tabindex]")].filter(
       (el) => el.tabIndex >= 0,
     );
     expect(stops.map((el) => el.getAttribute("role") ?? el.textContent)).toEqual([
-      "option",
+      "button",
       "Done",
       "Discard",
     ]);
@@ -170,9 +170,9 @@ describe("Row", () => {
 
   it("says that it is picked, and nothing while it is not", () => {
     const { rerender } = render(<Row {...base} />);
-    expect(row().hasAttribute("aria-selected")).toBe(false);
+    expect(row().hasAttribute("aria-pressed")).toBe(false);
     rerender(<Row {...base} picked />);
-    expect(row().getAttribute("aria-selected")).toBe("true");
+    expect(row().getAttribute("aria-pressed")).toBe("true");
   });
 
   it("hands a right click to the app as its menu, where the pointer is", () => {
@@ -329,7 +329,7 @@ describe("Row, a sender that waits", () => {
         />
       </Rows>,
     );
-    const option = screen.getByRole("option", { name: "Petra Wyss: Your talk is on the programme" });
+    const option = screen.getByRole("button", { name: "Petra Wyss: Your talk is on the programme" });
     expect(within(option).queryByRole("button")).toBeNull();
     const accept = screen.getByRole("button", { name: "News and unsubscribe" });
     const choose = screen.getByRole("button", { name: "Choose a place" });
@@ -407,30 +407,30 @@ describe("Row, a sender that waits", () => {
 describe("Row, in a listbox", () => {
   const listing = { name: "Petra Wyss: Your talk is on the programme", spoken: "unread", selected: false };
 
-  it("is an option named as the letter, its state said as its description, also through a node it points at", () => {
+  it("is a button named as the letter, its state said as its description, also through a node it points at", () => {
     render(<Row {...base} unread listing={listing} />);
-    const option = screen.getByRole("option", { name: "Petra Wyss: Your talk is on the programme" });
+    const option = screen.getByRole("button", { name: "Petra Wyss: Your talk is on the programme" });
     expect(option.getAttribute("aria-description")).toBe("unread");
     const said = document.getElementById(option.getAttribute("aria-describedby") ?? "");
     expect(said?.getAttribute("aria-label")).toBe("unread");
-    expect(option.getAttribute("aria-selected")).toBe("false");
+    expect(option.getAttribute("aria-current")).toBe("false");
   });
 
   it("says its selection, and its place in the group", () => {
     render(<Row {...base} listing={{ ...listing, selected: true, place: { at: 2, of: 7 } }} />);
-    const option = screen.getByRole("option", { name: listing.name });
-    expect(option.getAttribute("aria-selected")).toBe("true");
-    expect(option.getAttribute("aria-posinset")).toBe("2");
-    expect(option.getAttribute("aria-setsize")).toBe("7");
+    const option = screen.getByRole("button", { name: listing.name });
+    expect(option.getAttribute("aria-current")).toBe("true");
+    expect(option.closest("[role=listitem]")?.getAttribute("aria-posinset")).toBe("2");
+    expect(option.closest("[role=listitem]")?.getAttribute("aria-setsize")).toBe("7");
   });
 
   it("is the list's one tab stop only when it says so, and every row is one when nothing says", () => {
     const { rerender } = render(<Row {...base} listing={{ ...listing, stop: false }} />);
-    expect(screen.getByRole("option", { name: listing.name }).getAttribute("tabindex")).toBe("-1");
+    expect(screen.getByRole("button", { name: listing.name }).getAttribute("tabindex")).toBe("-1");
     rerender(<Row {...base} listing={{ ...listing, stop: true }} />);
-    expect(screen.getByRole("option", { name: listing.name }).getAttribute("tabindex")).toBe("0");
+    expect(screen.getByRole("button", { name: listing.name }).getAttribute("tabindex")).toBe("0");
     rerender(<Row {...base} listing={listing} />);
-    expect(screen.getByRole("option", { name: listing.name }).getAttribute("tabindex")).toBe("0");
+    expect(screen.getByRole("button", { name: listing.name }).getAttribute("tabindex")).toBe("0");
   });
 
   /** A list of three letters, its one stop on the one named. */
@@ -455,7 +455,7 @@ describe("Row, in a listbox", () => {
 
   it("takes the keys along when the list's stop moves to it while they stand on another row of its list, or on a box around the list", () => {
     const { rerender } = render(three("Ada"));
-    screen.getByRole("option", { name: "Ada" }).focus();
+    screen.getByRole("button", { name: "Ada" }).focus();
     rerender(three("Ben"));
     expect(keysOn()).toBe("Ben");
     screen.getByRole("group", { name: "The list's own box" }).focus();
@@ -477,7 +477,7 @@ describe("Row, in a listbox", () => {
       </>
     );
     const { rerender } = render(groups("Ada"));
-    screen.getByRole("option", { name: "Ada" }).focus();
+    screen.getByRole("button", { name: "Ada" }).focus();
     rerender(groups("Dora"));
     expect(keysOn()).toBe("Dora");
   });
@@ -514,7 +514,7 @@ describe("Row, in a listbox", () => {
 
   it("names nothing it was not given", () => {
     render(<Row {...base} listing={{ name: listing.name, selected: false }} />);
-    const option = screen.getByRole("option", { name: listing.name });
+    const option = screen.getByRole("button", { name: listing.name });
     expect(option.hasAttribute("aria-description")).toBe(false);
     expect(option.hasAttribute("aria-describedby")).toBe(false);
     expect(option.hasAttribute("aria-posinset")).toBe(false);
@@ -522,7 +522,7 @@ describe("Row, in a listbox", () => {
 
   it("says no state it has no words for, and names no letters it does not fold", () => {
     render(<Row {...base} listing={{ ...listing, spoken: "" }} mark={{ id: "m1", ids: [] }} />);
-    const option = screen.getByRole("option", { name: listing.name });
+    const option = screen.getByRole("button", { name: listing.name });
     expect(option.hasAttribute("aria-description")).toBe(false);
     expect(option.hasAttribute("aria-describedby")).toBe(false);
     expect(option.hasAttribute("data-ids")).toBe(false);
@@ -532,11 +532,11 @@ describe("Row, in a listbox", () => {
     render(
       <Row {...base} listing={listing} mark={{ id: "m1", ids: ["m1", "m2"], index: 4, unseen: true }} />,
     );
-    const option = screen.getByRole("option", { name: listing.name });
-    expect(option.dataset.id).toBe("m1");
-    expect(option.dataset.ids).toBe("m1 m2");
-    expect(option.dataset.index).toBe("4");
-    expect(option.dataset.unseen).toBe("1");
+    const option = screen.getByRole("button", { name: listing.name });
+    expect(option.parentElement!.dataset.id).toBe("m1");
+    expect(option.parentElement!.dataset.ids).toBe("m1 m2");
+    expect(option.parentElement!.dataset.index).toBe("4");
+    expect(option.parentElement!.dataset.unseen).toBe("1");
   });
 
   it("is the one node a list measures, whatever it holds: its squares carry no index of the list's", () => {
@@ -550,7 +550,7 @@ describe("Row, in a listbox", () => {
     );
     const marked = [...container.querySelectorAll("[data-index]")];
     expect(marked).toHaveLength(1);
-    expect(marked[0]).toBe(screen.getByRole("option", { name: listing.name }));
+    expect(marked[0]).toBe(screen.getByRole("button", { name: listing.name }).parentElement);
   });
 
   it("is measured by its slot where it can be swiped", () => {
@@ -566,9 +566,9 @@ describe("Row, in a listbox", () => {
         }}
       />,
     );
-    const option = screen.getByRole("option", { name: listing.name });
-    expect(option.dataset.index).toBeUndefined();
-    expect(option.dataset.id).toBe("m1");
+    const option = screen.getByRole("button", { name: listing.name });
+    expect(option.parentElement!.dataset.index).toBeUndefined();
+    expect(option.parentElement!.dataset.id).toBe("m1");
     expect(container.querySelectorAll('[data-index="3"]')).toHaveLength(1);
   });
 
@@ -655,15 +655,15 @@ describe("Rows", () => {
     expect(within(screen.getByRole("list")).getByRole("button", { name: /Petra Wyss/ })).toBeTruthy();
   });
 
-  it("as a named group is a listbox, many-selectable when it says so", () => {
+  it("as a named group names a list with selectable messages", () => {
     render(
       <Rows label="New" many>
         <Row {...base} listing={{ name: "Petra Wyss: Your talk is on the programme", selected: false }} />
       </Rows>,
     );
-    const box = screen.getByRole("listbox", { name: "New" });
-    expect(box.getAttribute("aria-multiselectable")).toBe("true");
-    expect(within(box).getByRole("option", { name: /Petra Wyss/ })).toBeTruthy();
+    const box = screen.getByRole("list", { name: "New" });
+    expect(within(box).getAllByRole("button", { current: false }).length).toBeGreaterThan(0);
+    expect(within(box).getByRole("button", { name: /Petra Wyss/ })).toBeTruthy();
   });
 
   it("unnamed, is a plain list that picks nothing, even when told many", () => {
@@ -684,3 +684,52 @@ it("keeps Shift-click on a selected list from starting native text selection", (
   fireEvent.click(subject, { shiftKey: true });
   expect(onPress).toHaveBeenCalledWith(true);
 });
+
+it.each([false, true])(
+  "keeps single and grouped contacts outside the open button when picking is %s",
+  (active) => {
+    const open = vi.fn();
+    const pick = vi.fn();
+    const contact = vi.fn();
+    const action = { label: "Show Petra", onPress: contact };
+    const { rerender } = render(<></>);
+    for (const grouped of [false, true]) {
+      rerender(
+        <Rows label="Letters">
+          <Row
+            {...base}
+            onOpen={open}
+            listing={{ name: "Petra: Your talk", selected: active }}
+            selection={active ? { label: "Select", active, onPress: pick } : undefined}
+            nameAction={grouped ? undefined : action}
+            nameActions={
+              grouped
+                ? [
+                    { ...action, id: "petra", text: "Petra" },
+                    { ...action, label: "Show Ada", id: "ada", text: "Ada" },
+                  ]
+                : undefined
+            }
+            addressAction={contact}
+          />
+        </Rows>,
+      );
+      const item = within(screen.getByRole("list", { name: "Letters" })).getByRole("listitem");
+      const primary = within(item).getByRole("button", {
+        name: "Petra: Your talk",
+        ...(active ? { pressed: true } : { current: false }),
+      });
+      expect(primary.querySelector("button,a")).toBeNull();
+      const contacts = within(item).getAllByRole("button", { name: /^Show / });
+      expect(contacts).toHaveLength(grouped ? 2 : 1);
+      for (const button of [...contacts, within(item).getByRole("button", { name: petra.address })]) {
+        button.focus();
+        expect(document.activeElement).toBe(button);
+        fireEvent.click(button);
+        expect(contact).toHaveBeenLastCalledWith(button);
+      }
+      expect(open).not.toHaveBeenCalled();
+      expect(pick).not.toHaveBeenCalled();
+    }
+  },
+);

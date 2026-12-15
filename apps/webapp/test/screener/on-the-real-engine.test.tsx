@@ -221,7 +221,7 @@ const leaveForScreenedOut = async () => {
 describe("the Screener over the real engine", () => {
   it("opening and walking the queue sends nothing", async () => {
     const { sent } = await mount();
-    expect(screen.getAllByRole("option")).toHaveLength(3);
+    expect(screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!)).toHaveLength(3);
     await press("j");
     await press("k");
     await leaveForScreenedOut();
@@ -239,7 +239,7 @@ describe("the Screener over the real engine", () => {
   it("a row's accept pressed again while its decision waits files it once", async () => {
     const news = new Map([["ben@two.example", { dest: "reads", confidence: 0.9, rationale: "" }]]);
     const { sent, said } = await mount(news as unknown as SuggestionOverlay);
-    const accept = within(screen.getByRole("listbox", { name: "Screener" })).getByRole("button", {
+    const accept = within(screen.getByRole("list", { name: "Screener" })).getByRole("button", {
       name: "News",
     });
     await act(async () => {

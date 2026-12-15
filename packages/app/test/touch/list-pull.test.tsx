@@ -67,7 +67,7 @@ function listWorld(
     return (
       <PullContext.Provider value={binding}>
         <ListColumn head={<h2>Receipts</h2>} plan={plan}>
-          <div role="option" aria-selected="false" data-id="r1">
+          <div className="oh-row" data-listing="" role="listitem" data-id="r1">
             Invoice
           </div>
           <button type="button">List control</button>

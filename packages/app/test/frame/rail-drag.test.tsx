@@ -237,7 +237,7 @@ describe("the registered triage rail targets", () => {
       unread: false,
     });
     const { address, mail } = listSeat(admitted([letter, neighbour]));
-    const row = await screen.findByRole("option", { name: /The kiln sketches/ });
+    const row = await screen.findByRole("button", { name: /The kiln sketches/ });
     const rail = entry(name);
     await pointer("pointerdown", row, 10, 10);
     hovering(rail);
@@ -253,7 +253,7 @@ describe("the registered triage rail targets", () => {
     expect(sent(mail)).toEqual([`triage_set target ${state}`]);
     expect(address.read()).toBe("#/ohbox");
     expect(lit(name)).toBeNull();
-    expect(screen.getByRole("option", { name: /The gallery order/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /The gallery order/ })).toBeTruthy();
   });
 });
 
@@ -272,7 +272,7 @@ describe("an engine replaced during a row gesture", () => {
         </TextProvider>
       );
       const view = render(tree(original.host));
-      const row = await screen.findByRole("option", { name: /Original plans/ });
+      const row = await screen.findByRole("button", { name: /Original plans/ });
       await pointer("pointerdown", row, 10, 10);
       if (activeDrag) {
         hovering(entry("Resurface"));
@@ -281,7 +281,7 @@ describe("an engine replaced during a row gesture", () => {
         expect(document.querySelector(".drag-ghost")).not.toBeNull();
       }
       view.rerender(tree({ ...original.host, engine: replacement.host.engine }));
-      const nextRow = await screen.findByRole("option", { name: /Replacement notes/ });
+      const nextRow = await screen.findByRole("button", { name: /Replacement notes/ });
       const hoverAfterReplacement = lit("Resurface");
       const ghostAfterReplacement = document.querySelector(".drag-ghost");
       await act(() => {

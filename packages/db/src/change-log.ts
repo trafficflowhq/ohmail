@@ -8,7 +8,7 @@ import { accountSettings, accountSyncState, changeLog, mailboxes } from "./schem
 import { dialect } from "./dialect/index.js";
 /* The seam owns the erasure class, and its own import of this file is TYPE-ONLY, so this edge
  * is one-way at runtime. */
-import { MailboxErasedError, fenceErased, fencedAccountOf } from "./erasure-fence.js";
+import { MailboxErasedError, fenceErased, fenceSettingsGap, fencedAccountOf } from "./erasure-fence.js";
 
 /**
  * A Drizzle query runner: either a top-level db handle (postgres-js in prod, PGlite in tests) or
@@ -434,16 +434,30 @@ export async function recordMailboxProfileChange(
  * The consent stamp's row held and left where it stands, for a writer that moves it only when its
  * write changes what `GET /consent` answers ({@link moveSettingsStamp} then). First in its
  * transaction after the account fence, before the rule-key lock and any mailbox row, as the move
- * would be; an account without the row gets it, stamped `now`.
+ * would be. A worker still checking its lease must leave an absent row absent. In that case
+ * the exclusive account fence holds off the first settings insert until the group finishes.
  */
-export async function lockSettingsStamp(tx: LedgerTx, accountId: string, now: Date): Promise<void> {
+export async function lockSettingsStamp(
+  tx: LedgerTx,
+  accountId: string,
+  now: Date,
+  mode: "ensure" | "existing" = "ensure",
+): Promise<void> {
   const t = tx as unknown as Tx;
   const d = dialect(t);
-  await fenceErased(t, d, { accountId });
+  if (mode === "existing") await fenceSettingsGap(t, d, accountId);
+  else await fenceErased(t, d, { accountId });
   // The strength the move's own update would take, so nothing it admits waits on this.
-  const row = () => d.forUpdate(t.select({ accountId: accountSettings.accountId }).from(accountSettings)
-    .where(eq(accountSettings.accountId, accountId)).limit(1), { mode: "no key update" });
-  if ((await row()).length > 0) return;
+  const row = () =>
+    d.forUpdate(
+      t
+        .select({ accountId: accountSettings.accountId })
+        .from(accountSettings)
+        .where(eq(accountSettings.accountId, accountId))
+        .limit(1),
+      { mode: "no key update" },
+    );
+  if ((await row()).length > 0 || mode === "existing") return;
   await t.insert(accountSettings).values({ accountId, updatedAt: now }).onConflictDoNothing();
   await row();
 }

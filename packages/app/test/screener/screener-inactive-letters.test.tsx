@@ -58,7 +58,7 @@ function mount(at: string) {
 const frames = new Map<number, FrameRequestCallback>();
 const hidden = () =>
   [...document.querySelectorAll("[inert][aria-hidden=true]")].find((node) =>
-    node.querySelector("[role=listbox], article"),
+    node.querySelector("[role=list], article"),
   );
 
 beforeEach(() => {
@@ -110,7 +110,7 @@ it("warms each list and its letter heads one frame at a time without asking for 
 
   for (const subject of ["Still waiting", "Kept out letter", "Spam letter"]) {
     await tick(400);
-    expect(hidden()?.querySelectorAll("[role=option]")).toHaveLength(1);
+    expect(hidden()?.querySelectorAll(".oh-row[data-listing]")).toHaveLength(1);
     expect(hidden()?.querySelector("article")).toBeNull();
     await paint();
     expect(hidden()).toBeUndefined();
@@ -134,12 +134,12 @@ it("primes the other sections without looking up their bodies while Waiting is o
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   expect(hidden()).toBeUndefined();
   await paint();
-  expect(hidden()?.querySelectorAll("[role=option]")).toHaveLength(2);
+  expect(hidden()?.querySelectorAll(".oh-row[data-listing]")).toHaveLength(2);
   expect([...hidden()!.querySelectorAll("article h2")].map((heading) => heading.textContent)).toEqual([
     "Kept out letter",
     "Spam letter",
   ]);
-  expect(screen.getAllByRole("option")).toHaveLength(1);
+  expect(screen.getAllByRole("button").filter((button) => button.matches(".oh-row-open"))).toHaveLength(1);
   await paint();
   expect(hidden()).toBeUndefined();
   expect(asked.bodies).toEqual(["waiting urgent"]);

@@ -108,7 +108,7 @@ async function openTheLetter(by: "row" | "url" | "news" = "row"): Promise<void> 
   await mountShell([mailbox({ lastSyncAt: ISO, id: "mb_1" })]);
   await tick(30_000);
   if (by === "row") {
-    const row = screen.getByRole("option", { name: /A picture/ });
+    const row = screen.getByRole("button", { name: /A picture/ }).parentElement!;
     await act(async () => { row.click(); });
   } else if (by === "news") {
     await act(async () => {

@@ -41,7 +41,7 @@ async function register(deps: ApiDeps, email: string, origin: string): Promise<E
   }), deps);
   expect(res.status).toBe(201);
   const c = setCookieMap(res);
-  return { cookie: `tf_session=${c.tf_session}; tf_csrf=${c.tf_csrf}`, csrf: c.tf_csrf! };
+  return { cookie: `__Host-tf_session=${c.tf_session}; __Host-tf_csrf=${c.tf_csrf}`, csrf: c.tf_csrf! };
 }
 
 /** The whole passkey enrollment, opened and completed on `origin`. */
@@ -183,7 +183,7 @@ describe("multi-origin WebAuthn over HTTP", () => {
       // The two transports the enrollment session ships on. Bearer is CSRF-exempt by
       // design (`withCsrf` only guards cookie sessions), so both must be covered.
       const auth = via === "cookie"
-        ? { cookie: `tf_session=${c.tf_session}; tf_csrf=${c.tf_csrf}`, headers: { "x-csrf-token": c.tf_csrf! } }
+        ? { cookie: `__Host-tf_session=${c.tf_session}; __Host-tf_csrf=${c.tf_csrf}`, headers: { "x-csrf-token": c.tf_csrf! } }
         : { bearer: body.enrollmentToken as string, headers: {} };
       const enrollmentSessions = await db.select().from(sessions);
       expect(enrollmentSessions.map((s) => s.scope)).toEqual(["enrollment"]);

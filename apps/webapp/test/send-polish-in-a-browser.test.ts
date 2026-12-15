@@ -9,6 +9,7 @@
  * - A phone: the subject stands in the bar beside the way back, at 390 and 360 px, in English and German.
  * - A phone's docked reply: where Discard is the only verb beside Send it stands beside Send, and no More is drawn.
  */
+import { clippedShadows } from "./shadow-clearance";
 import { execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -74,8 +75,7 @@ afterAll(async () => {
   if (out) rmSync(out, { recursive: true, force: true });
 });
 
-async function open(width: number, height: number, lang: "en" | "de" = "en", scheme: "light" | "dark" = "light"): Promise<Page> {
-  const touch = width < 600;
+async function open(width: number, height: number, lang: "en" | "de" = "en", scheme: "light" | "dark" = "light", touch = width < 600, query = ""): Promise<Page> {
   const context = await browser!.newContext({
     viewport: { width, height },
     hasTouch: touch,
@@ -85,7 +85,7 @@ async function open(width: number, height: number, lang: "en" | "de" = "en", sch
     timezoneId: "Europe/Zurich",
   });
   const page = await context.newPage();
-  await page.goto(`${base}?lang=${lang}&scheme=${scheme}#/ohbox`);
+  await page.goto(`${base}?lang=${lang}&scheme=${scheme}${query}#/ohbox`);
   await page.waitForFunction(() => (window as unknown as { __sf?: { ready?: boolean } }).__sf?.ready === true);
   await page.waitForTimeout(600);
   return page;
@@ -110,7 +110,7 @@ async function streamNow(page: Page) {
       top: card.getBoundingClientRect().top - top,
       marked: card.hasAttribute("data-marked"),
     }));
-    const highlighted = document.querySelector('[role="listbox"] [role="option"][aria-selected="true"]');
+    const highlighted = document.querySelector('[role=list] .oh-row-open[aria-current="true"]');
     return {
       scrollTop: scroller.scrollTop,
       height: scroller.clientHeight,
@@ -215,7 +215,7 @@ describe("a docked reply: the conversation runs on under it", () => {
     it(`at ${width} px the reading column reaches under the reply's top edge, no gap between them`, async () => {
       const page = await open(width, height);
       try {
-        await page.getByRole("option", { name: SUBJECT }).first().click();
+        await page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first().click();
         await page.waitForTimeout(600);
         await page.getByRole("button", { name: readerEn.reader.verb.reply, exact: true }).first().click();
         await page.waitForTimeout(800);
@@ -238,7 +238,7 @@ describe("a phone: the subject stands beside the way back", () => {
       it(`at ${width} px in ${lang}, in the bar's row, never over the way back, never past the edge`, async () => {
         const page = await open(width, 844, lang);
         try {
-          await page.getByRole("option", { name: SUBJECT }).first().click();
+          await page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first().click();
           await page.waitForTimeout(800);
           /* The way back is named for the place it returns to. */
           const back = page.getByRole("button", { name: "Ohbox", exact: true }).first();
@@ -262,7 +262,7 @@ describe("a phone's docked reply: Discard beside Send", () => {
     it(`where Discard is the only other verb it stands beside Send and no More is drawn (${lang})`, async () => {
       const page = await open(390, 844, lang);
       try {
-        await page.getByRole("option", { name: SUBJECT }).first().click();
+        await page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first().click();
         await page.waitForTimeout(600);
         await page.getByRole("button", { name: WORDS[lang].reader.verb.reply, exact: true }).first().click();
         await page.waitForTimeout(800);
@@ -430,13 +430,13 @@ describe("fresh letter landing", () => {
     try {
       await page.evaluate(() => { location.hash = "#/search"; });
       await sendFresh(page, true);
-      const row = page.getByRole("option", { name: new RegExp(NEW_SUBJECT), selected: true });
+      const row = page.getByRole("button", { name: new RegExp(NEW_SUBJECT) }).and(page.locator('.oh-row-open[aria-current="true"]')).locator("xpath=parent::*[@data-listing]");
       await row.waitFor({ timeout: 4500 });
       await page.waitForFunction(() => location.hash.startsWith("#/ohbox/m/"), undefined, { timeout: 4500 });
       const pending = await row.elementHandle();
       await row.evaluate((node, subject) => {
         const monitor = new MutationObserver(() => {
-          const matching = [...document.querySelectorAll('[role="option"]')].filter((r) => r.textContent?.includes(subject));
+          const matching = [...document.querySelectorAll('.oh-row[data-listing]')].filter((r) => r.textContent?.includes(subject));
           if (!node.isConnected || matching.length !== 1) node.setAttribute("data-lost-continuity", "");
         });
         monitor.observe(document.body, { childList: true, subtree: true });
@@ -476,7 +476,7 @@ describe("fresh letter landing", () => {
       await sendFresh(page);
       const failed = page.locator('[data-outgoing="failed"]');
       await failed.waitFor({ timeout: 15000 });
-      const row = page.getByRole("option", { name: new RegExp(NEW_SUBJECT), selected: true });
+      const row = page.getByRole("button", { name: new RegExp(NEW_SUBJECT) }).and(page.locator('.oh-row-open[aria-current="true"]')).locator("xpath=parent::*[@data-listing]");
       expect(await row.count()).toBe(1);
       expect(await page.evaluate(() => location.hash.startsWith("#/ohbox/m/"))).toBe(true);
       const before = await row.elementHandle();
@@ -488,3 +488,171 @@ describe("fresh letter landing", () => {
     } finally { await page.context().close(); }
   }, 45_000);
 });
+
+it.each([1280, 1440])("keeps the list edge clickable beside Write at %i", async (width) => {
+  const page = await open(width, 900);
+  try {
+    await page.getByRole("button", { name: frameEn.frame.dock.write }).first().click();
+    await page.locator(".oh-composer[data-fill]").waitFor();
+    await page.waitForTimeout(550);
+    for (const mount of ["app", "root"]) {
+      await page.locator("#app").evaluate((el, id) => (el.id = id), mount);
+      for (const selector of ['.fr-list .oh-row[data-listing]', ".fr-list .oh-listhead"]) {
+        const hit = await page.locator(selector).first().evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          // The row itself is inset. Probe the column edge at the row or heading's height.
+          const list = node.closest(".fr-list")!;
+          const right = list.getBoundingClientRect().right;
+          const target = document.elementFromPoint(right - 2, box.top + box.height / 2);
+          return list.contains(target) ? "inside" : target?.className;
+        });
+        expect.soft(hit, mount + " " + selector).toBe("inside");
+      }
+    }
+  } finally {
+    await page.context().close();
+  }
+}, 30000);
+
+it("keeps shadow clearance across the mail shell", async () => {
+  const failures = new Set<string>();
+  for (const [width, height] of [[2000, 1120], [1440, 900], [390, 844]] as const) {
+    const page = await open(width, height, "en", "light", width < 600, "&settings");
+    page.setDefaultTimeout(10_000);
+    async function check(name: string) {
+      // Let the sheet and menu entry animations finish before measuring.
+      await page.waitForTimeout(550);
+      await freshFrame(page, name + width);
+      for (const failure of await page.evaluate(clippedShadows))
+        failures.add(width + " " + name + " " + failure);
+    }
+    async function checkMenu(name: string, selector: string) {
+      const trigger = page.locator(selector).first();
+      await trigger.hover();
+      await check(name + "-hover");
+      await page.mouse.move(0, 0);
+      await page.keyboard.press("Tab");
+      await trigger.focus();
+      await check(name + "-focus");
+      await trigger.press("Enter");
+      await page.getByRole("menu").first().waitFor();
+      await check(name + "-open");
+      await page.keyboard.press("Escape");
+    }
+    async function go(place: string) {
+      await page.evaluate((hash) => window.__sf.go("#/" + hash), place);
+      await page.waitForFunction((id) => location.hash.split("/")[1] === id, place);
+      if (place === "settings") await page.locator("[data-settings-menu]").waitFor();
+      await check(place);
+    }
+    try {
+      await check("ohbox");
+      if (width === 390) {
+        await page.getByRole("button", { name: frameEn.frame.dock.more, exact: true }).first().click();
+        await page.locator(".fr-railsheet").waitFor();
+      } else {
+        await page.keyboard.press("?");
+        await page.locator(".oh-keyhelp").waitFor();
+      }
+      await check("sheet");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first().click();
+      await page.locator("[data-reader-card]").first().waitFor();
+      await check("conversation");
+      if (width !== 390) await checkMenu("actions", '.oh-actionpanel-bar [data-id="place"]:visible');
+      await page.getByRole("button", { name: readerEn.reader.verb.reply, exact: true }).first().click();
+      await page.locator(".oh-composer[data-reply]").first().waitFor();
+      await check("reply");
+      await page.getByRole("button", { name: writeEn.write.draft.verb, exact: true }).first().click();
+      await page.getByRole("menuitem").first().waitFor();
+      await check("menu");
+      await page.keyboard.press("Escape");
+      await go("settings");
+      await go("screener");
+      await go("reads");
+      if (width === 390) {
+        await page.getByText("Twelve studios, one glaze", { exact: true }).first().click();
+        await page.locator("[data-stream-window]").waitFor();
+        await check("news");
+      }
+      await go("drafts");
+      await page.getByRole("button", { name: frameEn.frame.dock.write }).first().click();
+      await page.locator(".oh-composer[data-fill]").waitFor();
+      const lift = await page
+        .locator(".oh-composer[data-fill]")
+        .evaluate((node) => getComputedStyle(node).boxShadow);
+      expect(lift).not.toBe("none");
+      await check("compose");
+      if (width !== 390) await checkMenu("composer", '.oh-composer-foot [aria-haspopup="menu"]:visible');
+      if (width === 2000) {
+        // The desktop shell mounts the same frame under #root.
+        await page.locator("#app").evaluate((el) => (el.id = "root"));
+        await check("desktop");
+      }
+      await page.evaluate(() => {
+        document.documentElement.dataset.scheme = "dark";
+      });
+      await check("dark");
+    } finally {
+      await page.context().close();
+    }
+  }
+  expect([...failures]).toEqual([]);
+}, 90000);
+
+for (const lang of ["en", "de"] as const) {
+  it(`fits the away choices and Save on a narrow screen (${lang})`, async () => {
+    const page = await open(390, 844, lang, "light", false);
+    try {
+      await page.evaluate(() => { location.hash = "#/settings/away"; });
+      const card = page.locator(".oh-settingssheet").filter({ has: page.locator("textarea") });
+      await card.waitFor();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const saveButton = card.getByRole("button", { name: lang === "de" ? "Speichern" : "Save", exact: true });
+      expect(await saveButton.count()).toBe(0);
+      await card.locator("textarea").fill(lang === "de" ? "Bin morgen zurück." : "Back tomorrow.");
+      await saveButton.waitFor();
+      await freshFrame(page, "away-" + lang);
+      const choices = card.locator(".oh-seg-item, button[aria-pressed]");
+      expect(await choices.count()).toBeGreaterThanOrEqual(6);
+      const bounds = (await card.boundingBox())!;
+      for (const choice of await choices.all()) {
+        const box = (await choice.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(bounds.x);
+        expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+      }
+      const save = (await saveButton.boundingBox())!;
+      expect(save.y).toBeGreaterThanOrEqual(0);
+      expect(save.x).toBeGreaterThanOrEqual(bounds.x);
+      expect(save.x + save.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+      expect(save.y + save.height).toBeLessThanOrEqual(844);
+    } finally {
+      await page.context().close();
+    }
+  }, 30_000);
+}
+
+for (const lang of ["en", "de"] as const) {
+  it(`fits the reply recipient and draft prompt above a file on a narrow screen (${lang})`, async () => {
+    const page = await open(390, 844, lang, "light", false);
+    try {
+      await page.getByRole("button", { name: SUBJECT }).locator("xpath=parent::*[@data-listing]").first().click();
+      await page.getByRole("button", { name: WORDS[lang].reader.verb.reply, exact: true }).first().click();
+      const composer = page.locator(".oh-sheet-dock .oh-composer");
+      await composer.locator('input[type="file"]').setInputFiles({
+        name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("Hello"),
+      });
+      const file = composer.locator(".oh-file").first();
+      await file.waitFor();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await freshFrame(page, "reply-" + lang);
+      const prompt = composer.locator(".oh-composer-placeholder");
+      expect(await prompt.getAttribute("data-words")).toBe(WORDS[lang].write.reply.draftPlaceholder);
+      const hint = (await prompt.boundingBox())!;
+      expect(hint.y + hint.height).toBeLessThanOrEqual((await file.boundingBox())!.y);
+      expect(await composer.locator(".oh-recipients-names").evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    } finally {
+      await page.context().close();
+    }
+  }, 30_000);
+}

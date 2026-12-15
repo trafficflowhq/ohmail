@@ -15,7 +15,7 @@ import { DEVICES, entryCss, fontsCss, type Device } from "../../../packages/ui/t
  */
 
 const require_ = createRequire(resolve(process.cwd(), "package.json"));
-const { chromium } = require_("@playwright/test") as typeof import("@playwright/test");
+const { chromium, webkit } = require_("@playwright/test") as typeof import("@playwright/test");
 
 const SENDER = "nora.s@gartenwerk.invalid";
 const LONG_SENDER = "giulia.ferrari.accounts.payable@terracotta-studio.invalid";
@@ -279,3 +279,82 @@ describe("the open message's head with a sender printed by the address alone", (
     expect(r.toolsInside && r.toolsClear, "the menu and the time give way").toBe(true);
   }, 60_000);
 });
+
+for (const engine of [chromium, webkit]) {
+  it.each([
+    [344, "fold"],
+    [390, "phone"],
+  ] as const)(
+    `keeps News date taps separate from Details in ${engine.name()} at %i px`,
+    async (width, device) => {
+      const browser = await engine.launch();
+      try {
+        const page = await browser.newPage({ hasTouch: true, viewport: { width, height: 882 } });
+        for (const delivery of [false, true]) {
+          const card = renderToStaticMarkup(
+            <div data-stream-phone-list="">
+              <div data-stream-window="">
+                <div
+                  data-stream-item=""
+                  style={{ container: "stream-card / inline-size", width: width - 66 }}
+                >
+                  <MessageHead
+                    preview
+                    sender={{ name: "Ari", address: ["ari", "example.invalid"].join("@") }}
+                    menu={{ label: "Message" }}
+                    delivery={delivery && <span>Delivered to Studio</span>}
+                    stamp={{ when: "10:10", full: false, title: "Today", onPress: () => {} }}
+                    to={[
+                      {
+                        word: "to",
+                        people: [
+                          {
+                            name:
+                              width === 344
+                                ? "My subscription mailboxes"
+                                : "My weekly subscription mailboxes",
+                            own: true,
+                          },
+                        ],
+                      },
+                    ]}
+                    details={{
+                      label: "Details",
+                      name: "Details",
+                      open: false,
+                      max: 1,
+                      lines: [],
+                      onToggle: () => {},
+                    }}
+                  />
+                </div>
+              </div>
+            </div>,
+          );
+          await page.setContent(`<!doctype html><html data-device="${device}" data-touch="1" data-face="paper" data-scheme="light">
+            <style>${await fontsCss()}</style><style>${await entryCss("mail")}</style>
+            <body class="oh-root">${card}</body></html>`);
+          await page.evaluate(async () => {
+            await document.fonts.ready;
+            document.addEventListener("click", (event) => {
+              (event.target as Element).closest("button")?.setAttribute("data-tapped", "");
+            });
+          });
+          for (const selector of [".oh-messagehead-stamp", "[data-details]"]) {
+            const button = page.locator(selector);
+            const box = (await button.boundingBox())!;
+            if (selector === ".oh-messagehead-stamp") expect.soft(box.height).toBeGreaterThanOrEqual(44);
+            for (const offset of [box.height / 2, 1, box.height - 1]) {
+              await page.touchscreen.tap(box.x + box.width / 2, box.y + offset);
+              expect(await button.evaluate((node) => node.hasAttribute("data-tapped")), selector).toBe(true);
+              await button.evaluate((node) => node.removeAttribute("data-tapped"));
+            }
+          }
+        }
+      } finally {
+        await browser.close();
+      }
+    },
+    30000,
+  );
+}

@@ -471,8 +471,8 @@ describe("the install that stood down takes the mailbox back after a relaunch", 
   const cleanups: Array<() => Promise<void> | void> = [];
   afterEach(async () => { for (const c of cleanups.splice(0).reverse()) await c(); });
   const HOUR = 60 * 60 * 1000;
-  const clock = { skew: 0 };
-  const at = (ms: number): Date => new Date(Date.now() + clock.skew + ms);
+  const clock = { skew: 0, decision: null as number | null };
+  const at = (ms: number): Date => new Date((clock.decision ?? (Date.now() + clock.skew)) + ms);
 
   const launch = async (meta: MemoryMeta, machineName: string, dataDir: string, profileFlushIntervalMs = 0) => {
     const sidecar = await createSidecar({
@@ -752,6 +752,7 @@ describe("the install that stood down takes the mailbox back after a relaunch", 
      a later copy, so the new laptop is asked about it and keeps k@. `inPlace`: W-old takes back without a relaunch. */
   const remadeAfterARoundTrip = async (inPlace: boolean) => {
     clock.skew = 0;
+    cleanups.push(() => { clock.decision = null; });
     const meta = new MemoryMeta();
     const dir = await freshDataDir("ohmail-take-back-");
     cleanups.unshift(() => rmSync(dir, { recursive: true, force: true }));
@@ -781,9 +782,14 @@ describe("the install that stood down takes the mailbox back after a relaunch", 
     const newest = () => meta.docs().sort((a, b) => Date.parse(b.doc!.updatedAt) - Date.parse(a.doc!.updatedAt))[0]!;
     let old = await launch(meta, "W-old", dir);
     expect(await organize(old)).toBe(200);
+    // A rule's decision instant travels in the payload. Replay the very same
+    // decision twice while the two publications keep their distinct times.
+    const decidedAt = at(0).getTime();
+    clock.decision = decidedAt;
     for (const match of ["keep@shop.test", "k@shop.test"]) {
       expect((await old.call("POST", "/rules", { kind: "sender", match, destination: "ohmail/Screened" })).status).toBe(201);
     }
+    clock.decision = null;
     await passes(1, old);
     clock.skew += 3 * HOUR;
     await passes(1, old);
@@ -803,11 +809,15 @@ describe("the install that stood down takes the mailbox back after a relaunch", 
     await passes(3, old, next);
     expect(await rules(old)).toEqual(["keep@shop.test"]);
     clock.skew += HOUR;
+    clock.decision = decidedAt;
     expect((await old.call("POST", "/rules", { kind: "sender", match: "k@shop.test", destination: "ohmail/Screened" })).status).toBe(201);
+    clock.decision = null;
     await passes(3, old, next);
     const oldId = old.sidecar.world.accountId;
     const again = meta.docs().filter((d) => d.installId === oldId)
       .sort((a, b) => Date.parse(b.doc!.updatedAt) - Date.parse(a.doc!.updatedAt))[0]!.doc!;
+    expect(again.rules.map((rule) => Date.parse(rule.personDecidedAt!))).toEqual([decidedAt, decidedAt]);
+    expect(Date.parse(again.updatedAt)).toBeGreaterThan(decidedAt);
     next = await takeBack(next, "the new laptop", nextDir, old);
     const asked2 = await card(next);
     const status2 = asked2.state === "found" ? await importIt(next) : null;

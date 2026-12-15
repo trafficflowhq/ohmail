@@ -139,7 +139,7 @@ async function localEngine(): Promise<OhmailEngine> {
 }
 
 const rowIds = (c: HTMLElement): string[] =>
-  within(c).queryAllByRole("option").map((n) => n.getAttribute("data-id") ?? "");
+  within(c).queryAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((button) => button.parentElement!).map((n) => n.getAttribute("data-id") ?? "");
 
 describe("a standalone install partitions its own mirror", () => {
   beforeEach(() => {

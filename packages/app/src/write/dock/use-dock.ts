@@ -10,8 +10,10 @@
  * `--oh-dock-cap`, `--oh-dock-wide`) and the form on the reading sheet (`data-dock`), where the kit lays them out.
  */
 import { useLayoutEffect, useState, type RefObject } from "react";
+import type { StorageScope } from "@ohmail/app-logic/storage/scope";
+import { readThreadOrder } from "../../reader/thread-order.js";
 import { useReplyRunState } from "@ohmail/app-logic/piles";
-import { scrollProgrammatically } from "@ohmail/app-logic/session/programmatic-scroll";
+import { scrollProgrammatically, stampLive } from "@ohmail/app-logic/session/programmatic-scroll";
 
 const FULL = { lines: 6, keep: 200, peek: 148 } as const;
 const COMPACT = { lines: 5, keep: 112, peek: 64 } as const;
@@ -101,31 +103,47 @@ export function useDock(
 const AT_END = 56;
 
 /**
- * A reply opened from the reader brings the conversation to its end. A restored draft keeps the reader's landing.
- * The dock follows later size changes while the reader is at the end.
+ * An explicit reply brings the latest message into view. A restored draft keeps the reader's landing.
+ * Only the bottom edge needs to follow the dock as it grows.
  */
-export function useThreadAtEnd(composer: RefObject<HTMLElement | null>, bringToEnd: boolean): void {
+export function useThreadLanding(
+  composer: RefObject<HTMLElement | null>,
+  bringToLatest: boolean,
+  scope: StorageScope,
+): void {
   useLayoutEffect(() => {
     const el = composer.current;
     const port = el
       ?.closest('.oh-sheet[data-kind="reading"]')
       ?.querySelector<HTMLElement>("[data-reading-scroll]");
-    if (!el || !port || typeof ResizeObserver !== "function") return undefined;
-    let atEnd = bringToEnd || port.scrollHeight - port.scrollTop - port.clientHeight < AT_END;
+    if (!el || !port) return undefined;
+    if (readThreadOrder(scope) === "top") {
+      if (bringToLatest && port.scrollTop !== 0) scrollProgrammatically(port, 0);
+      return undefined;
+    }
+    if (typeof ResizeObserver !== "function") return undefined;
+    let atEnd = bringToLatest || port.scrollHeight - port.scrollTop - port.clientHeight < AT_END;
     const toEnd = (): void => scrollProgrammatically(port, port.scrollHeight - port.clientHeight);
     const onScroll = (): void => {
-      atEnd = port.scrollHeight - port.scrollTop - port.clientHeight < AT_END;
+      // A scroll from our last landing can arrive after the letters have grown again.
+      if (bringToLatest && stampLive(port)) return;
+      const gap = port.scrollHeight - port.scrollTop - port.clientHeight;
+      atEnd = bringToLatest ? gap <= 1 : gap < AT_END;
     };
-    if (bringToEnd) toEnd();
+    if (bringToLatest) toEnd();
     port.addEventListener("scroll", onScroll, { passive: true });
     const watch = new ResizeObserver(() => {
       if (atEnd) toEnd();
     });
     watch.observe(el);
     watch.observe(port);
+    // A letter can grow without changing the viewport or the editor.
+    if (bringToLatest) {
+      for (const child of port.children) watch.observe(child);
+    }
     return () => {
       port.removeEventListener("scroll", onScroll);
       watch.disconnect();
     };
-  }, [composer, bringToEnd]);
+  }, [composer, bringToLatest, scope]);
 }

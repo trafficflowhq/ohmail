@@ -256,12 +256,7 @@ export function RichEditor({
   }, [editor, editable]);
 
   useEffect(() => {
-    if (editor && focusAtMount) {
-      const history = historyIn(editor.state.doc);
-      editor.commands.focus(history === undefined ? "end" : Math.max(1, history.pos - 1), {
-        scrollIntoView: false,
-      });
-    }
+    if (editor && focusAtMount) focusEditor(editor, true);
   }, [editor, focusAtMount]);
 
   const handle = useEditorHandle(editor, asks);
@@ -285,13 +280,19 @@ export function RichEditor({
 
 const DRAFT_PARSE_OPTIONS = { preserveWhitespace: true } as const;
 
+function focusEditor(editor: Editor, atEnd = false) {
+  const history = historyIn(editor.state.doc);
+  const end = history === undefined ? "end" : Math.max(1, history.pos - 1);
+  editor.commands.focus(atEnd ? end : null, { scrollIntoView: false });
+}
+
 function useEditorHandle(editor: Editor | null, asks: Set<() => void>) {
   return useMemo<EditorHandle | null>(
     () =>
       editor
         ? {
             marks: marksOf(editor, asks),
-            focus: () => editor.commands.focus(null, { scrollIntoView: false }),
+            focus: ({ atEnd }) => focusEditor(editor, atEnd),
             insert: (text, how, { preserveNativeSelection, separateHistory } = {}) => {
               if (preserveNativeSelection) keepNativeSelection(editor.view);
               if (how === "replace") {

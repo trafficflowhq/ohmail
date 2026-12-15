@@ -1,3 +1,4 @@
+import type { PreferenceView } from "@ohmail/app-logic/consent";
 import { createContext, useContext } from "react";
 
 export const CALENDAR_OPEN_VIEWS = ["agenda", "day", "week", "month", "year"] as const;
@@ -26,7 +27,9 @@ export const CALENDAR_DEVICE_START: CalendarDeviceSettings = {
 
 export const CalendarDeviceContext = createContext<{
   readonly settings: CalendarDeviceSettings;
+  readonly legacy?: (scope: string) => Record<string, unknown>;
   change(patch: Partial<CalendarDeviceSettings>): boolean;
 } | null>(null);
 
+export const CalendarPreferences = createContext<PreferenceView | null>(null);
 export const useCalendarDevice = () => useContext(CalendarDeviceContext);

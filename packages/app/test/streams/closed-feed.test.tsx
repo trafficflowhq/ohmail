@@ -36,8 +36,8 @@ it("uses an explicit receipt total in both the list and the preview", () => {
     at: "#/receipts",
     letters: [receipt("a", 20, { body: "Two tickets.\nTotal paid: CHF 96.00", snippet: "Two tickets" })],
   });
-  const row = screen.getByRole("option", { name: /Order 20/ });
-  expect(within(row).getByText("CHF 96.00", { exact: true })).toBeTruthy();
+  const row = screen.getByRole("button", { name: /Order 20/ });
+  expect(within(row.parentElement!).getByText("CHF 96.00", { exact: true })).toBeTruthy();
   const preview = screen.getByRole("region", { name: "Receipts stream" });
   expect(within(preview).getByText("CHF 96.00", { exact: true })).toBeTruthy();
 });

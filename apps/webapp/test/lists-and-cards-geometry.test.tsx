@@ -49,10 +49,11 @@ const ADDR = "greta@lindqvist-textile.invalid";
 
 let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
 /** The face paper's text renders in here; the arms measured in Inter read it (`_measured-font.ts`). */
-let uiFont = "";
+let uiFont: string | undefined;
 beforeAll(async () => {
   browser = await chromium.launch();
-  uiFont = await renderedUiFont(browser);
+  // Only Chromium can identify the platform font. Run both measurements unconditionally elsewhere.
+  if (browser.browserType().name() === "chromium") uiFont = await renderedUiFont(browser);
 }, 120_000);
 afterAll(async () => {
   await browser?.close();
@@ -240,7 +241,7 @@ describe("one sacrifice order: the time whole, the name whole on one line, the a
   }, 60_000);
 
   it("a list row's short name is not padded, and the address keeps the width it had", async (ctx) => {
-    skipUnlessMeasuredFont(uiFont, ctx);
+    if (uiFont !== undefined) skipUnlessMeasuredFont(uiFont, ctx);
     const read = () => {
       const b = document.querySelector(".who") as HTMLElement;
       const range = document.createRange();
@@ -460,7 +461,7 @@ async function shortStream() {
     route.fulfill({ contentType: "text/html; charset=utf-8", body: html }),
   );
   await page.goto(`${origin}/?body=short`);
-  const list = page.getByRole("listbox", { name: "News", exact: true });
+  const list = page.getByRole("list", { name: "News", exact: true });
   const stream = page.getByRole("region", { name: "News stream" });
   await stream.getByRole("heading", { name: "Issue 0", exact: true }).waitFor();
   return { page, list, stream };
@@ -471,14 +472,14 @@ describe("hand back 1: the keyboard, the accessibility tree, the Screener at 360
   it("a short card's pill is out of sight at rest and reachable by Tab, drawn on keyboard focus (H1)", async () => {
     const { page, list, stream } = await shortStream();
     try {
-      const first = list.getByRole("option", { name: /Issue 0$/ });
-      const next = list.getByRole("option", { name: /Issue 1$/ });
+      const first = list.getByRole("button", { name: /Issue 0$/ });
+      const next = list.getByRole("button", { name: /Issue 1$/ });
       const card = stream.getByRole("article").filter({ has: page.getByRole("heading", { name: "Issue 1", exact: true }) });
       await first.focus();
-      await browserExpect(first).toHaveAttribute("aria-selected", "true");
+      await browserExpect(first).toHaveAttribute("aria-current", "true");
       await page.keyboard.press("j");
       await browserExpect(next).toBeFocused();
-      await browserExpect(next).toHaveAttribute("aria-selected", "true");
+      await browserExpect(next).toHaveAttribute("aria-current", "true");
       await browserExpect(next).toHaveAccessibleDescription(/Press Enter on its row to open this message/);
       await browserExpect(card).toHaveAccessibleDescription("Press Enter on its row to open this message");
       await browserExpect(card.getByRole("button", { name: "Expand", includeHidden: true })).toHaveCount(0);
@@ -493,7 +494,7 @@ describe("hand back 1: the keyboard, the accessibility tree, the Screener at 360
   it("the focused pill covers no line of the card's text (VERIFY L2)", async () => {
     const { page, list, stream } = await shortStream();
     try {
-      await list.getByRole("option", { name: /Issue 0$/ }).focus();
+      await list.getByRole("button", { name: /Issue 0$/ }).focus();
       const card = stream.getByRole("article").filter({ has: page.getByRole("heading", { name: "Issue 0", exact: true }) });
       const body = card.getByText("Thank you for reading.", { exact: true });
       const textBox = (await body.boundingBox())!;
@@ -522,7 +523,7 @@ describe("hand back 1: the keyboard, the accessibility tree, the Screener at 360
   }, 60_000);
 
   it("the Screener at a 344px column: the suggestion's cut shows an ellipsis and the time stays on its line (LOW 4)", async (ctx) => {
-    skipUnlessMeasuredFont(uiFont, ctx);
+    if (uiFont !== undefined) skipUnlessMeasuredFont(uiFont, ctx);
     const row = renderToStaticMarkup(
       <MessageRow id="s2" from="JackpotJodel Promo" time="Mo. 06:58" subject="Sie haben 3 Freispiele gewonnen" preview="x"
         avatarInitial="J" avatarHue={20} aiSuggestion={{ destLabel: "Aussortiert und noch etwas länger", confidence: 0.97 }}
@@ -570,8 +571,8 @@ describe("the Screener: the newest letter clears the decision bar, the first row
     };
   };
   const reading = (page: Page) => page.getByRole("region", { name: "Vane Offers 0", exact: true });
-  const senderList = (page: Page) => page.getByRole("listbox", { name: "Screener", exact: true });
-  const firstSender = (page: Page) => senderList(page).getByRole("option", { name: /Vane Offers 0(?:\b|$)/ });
+  const senderList = (page: Page) => page.getByRole("list", { name: "Screener", exact: true });
+  const firstSender = (page: Page) => senderList(page).getByRole("button", { name: /Vane Offers 0(?:\b|$)/ }).locator("xpath=parent::*[@data-listing]");
   const listPort = (page: Page) => page.locator(".sc-scroll").filter({ has: senderList(page) });
   const belowBar = (h: ReturnType<typeof readHeads>) => h.line.top >= h.bar.bottom - 0.5;
 
@@ -595,7 +596,7 @@ describe("the Screener: the newest letter clears the decision bar, the first row
     try {
       await page.route(`${origin}/**`, (route) => route.fulfill({ contentType: "text/html", body: pageHtml }));
       await page.goto(url);
-      await firstSender(page).click();
+      await firstSender(page).locator(".oh-row-subject").click();
       await reading(page).getByRole("heading", { name: /^Offer 0\/0:/ }).waitFor();
       await reading(page).locator("[data-reading-scroll]").evaluate((read) => new Promise<void>((done) => {
         let last = "", same = 0, n = 0;
@@ -639,9 +640,9 @@ describe("the Screener: the newest letter clears the decision bar, the first row
   it("the cursor walked down the list and back leaves the first row clear of the head", async () => {
     const page = await mount(1100, 600, "mono", "dark");
     try {
-      await firstSender(page).focus();
+      await firstSender(page).locator(".oh-row-open").focus();
       for (let i = 0; i < 23; i++) await page.keyboard.press("j");
-      expect(await senderList(page).getByRole("option", { name: /Vane Offers 23/, selected: true }).count()).toBe(1);
+      expect(await senderList(page).getByRole("button", { name: /Vane Offers 23/ }).and(page.locator('[aria-current="true"]')).locator("xpath=parent::*[@data-listing]").count()).toBe(1);
       const walked = await listPort(page).evaluate((scroller) => scroller.scrollTop);
       expect(walked, "premise: the walk scrolled the list").toBeGreaterThan(0);
       for (let i = 0; i < 23; i++) await page.keyboard.press("k");

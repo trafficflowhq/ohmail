@@ -74,9 +74,9 @@ async function mountLive(engine: OhmailEngine, olderItems: EngineMessage[] = [])
 
   const read = (label: string): Frame => {
     const rows: DrawnRow[] = [];
-    for (const listbox of Array.from(host!.querySelectorAll("[role='listbox']"))) {
+    for (const listbox of Array.from(host!.querySelectorAll("[role=list]"))) {
       const group = listbox.getAttribute("aria-label") ?? "";
-      for (const el of Array.from(listbox.querySelectorAll<HTMLElement>("[role=option][data-id]"))) {
+      for (const el of Array.from(listbox.querySelectorAll<HTMLElement>(".oh-row[data-id]"))) {
         const ids = el.getAttribute("data-ids")?.split(" ") ?? [el.getAttribute("data-id")!];
         const keys = new Set(ids.map((id) => {
           const m = lookup(id);
@@ -103,7 +103,7 @@ async function mountLive(engine: OhmailEngine, olderItems: EngineMessage[] = [])
   };
   await step("mount", () => { host = mountSeat(engine, { demo: true }).container; });
   const rowOf = (id: string): HTMLElement => {
-    const el = host!.querySelector<HTMLElement>(`[role=option][data-id="${id}"], [role=option][data-ids~="${id}"]`);
+    const el = host!.querySelector<HTMLElement>(`.oh-row[data-id="${id}"], .oh-row[data-ids~="${id}"]`);
     if (!el) throw new Error(`no row holds ${id}`);
     return el;
   };
@@ -222,7 +222,7 @@ describe("the other ways a conversation changes section", () => {
     const live = await mountLive(engine);
     expect(groupsOf(live.frames[0]!, "T")).toEqual(["Resurfaced"]);
     await live.step("done", () => {
-      const resurfaced = within(host!).getByRole("listbox", { name: "Resurfaced" });
+      const resurfaced = within(host!).getByRole("list", { name: "Resurfaced" });
       within(resurfaced).getByRole("button", { name: "Done" }).click();
     });
     await live.slide("done-slide");

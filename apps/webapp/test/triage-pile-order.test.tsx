@@ -117,9 +117,9 @@ async function waitFor(predicate: () => boolean, what: string, timeout = 3000): 
 }
 
 function pileRows(name: string): string[] {
-  const list = screen.queryByRole("listbox", { name });
+  const list = screen.queryByRole("list", { name });
   if (list === null) return [];
-  return within(list).getAllByRole("option").map((row) => (row.getAttribute("aria-label") ?? "").split(":")[0]!);
+  return within(list).getAllByRole("button").filter((button) => button.matches(".oh-row-open")).map((row) => (row.getAttribute("aria-label") ?? "").split(":")[0]!);
 }
 
 const run = () => screen.queryByRole("toolbar", { name: "Reply run" });

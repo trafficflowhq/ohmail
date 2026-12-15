@@ -150,19 +150,26 @@ function Run({ children }: { children: ReactNode }) {
     const el = run.current;
     if (!el) return;
     /* The line says which of its ends hides more: its sheet fades those. */
+    let initial = true;
     const ends = () => {
-      el.toggleAttribute("data-less", el.scrollLeft > 1);
-      el.toggleAttribute("data-more", el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+      const width = el.clientWidth;
+      const overflow = el.scrollWidth - width;
+      let left = el.scrollLeft;
+      const on = initial && overflow > 1 ? el.querySelector<HTMLElement>('[aria-pressed="true"]') : null;
+      initial = false;
+      if (on) {
+        const end = cssRect(on).right - cssRect(el).left + left;
+        left = Math.min(overflow, Math.max(0, end + PEEK - width));
+        el.scrollLeft = left;
+      }
+      el.toggleAttribute("data-less", left > 1);
+      el.toggleAttribute("data-more", left < overflow - 1);
     };
-    const on = el.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (on && el.scrollWidth > el.clientWidth + 1) {
-      const end = cssRect(on).right - cssRect(el).left + el.scrollLeft;
-      el.scrollLeft = Math.max(0, end + PEEK - el.clientWidth);
-    }
-    ends();
     el.addEventListener("scroll", ends, { passive: true });
+    // The initial resize arrives with layout complete, before the selected tab is painted.
     const watch = typeof ResizeObserver === "function" ? new ResizeObserver(ends) : null;
-    watch?.observe(el);
+    if (watch) watch.observe(el);
+    else ends();
     return () => {
       el.removeEventListener("scroll", ends);
       watch?.disconnect();

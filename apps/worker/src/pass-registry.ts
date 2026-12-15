@@ -223,11 +223,12 @@ export const WORKER_PASSES: readonly WorkerPass[] = [
   },
   {
     name: "html_words_backfill",
+    progress: ["message_preview_backfill"],
     module: `${O}/html-words-backfill.ts`, entry: "htmlWordsBackfillPass",
     triggers: ["cycle-tail", "sidecar-drain"],
     cadence: "every cycle tail, for this shard's accounts with living mail and no done mark of this pass in pass_progress; on a device, an idle round on power",
     budget: "HTML_WORDS_ACCOUNTS_PER_TAIL accounts × one page of HTML_WORDS_SCAN_ROWS rows under the tail slice; a device round HTML_WORDS_LOCAL_SCAN_ROWS rows / HTML_WORDS_LOCAL_BUDGET_MS",
-    owns: "a stored html-only letter with a blank text has its html's words as its text, preview and search document, as ingest stores them",
+    owns: "a stored html-only letter with a blank text has its html's words as its text, preview and search document, and old markup previews are replaced and synced",
     fence: "store-only — no adapter, no lease; each page's writes, cursor and stamp in one fencedAccountWrite; every body UPDATE guarded on the blank text it read",
   },
   {
@@ -369,10 +370,11 @@ export const WORKER_PASSES: readonly WorkerPass[] = [
   },
   {
     name: "thread_join_heal",
+    progress: ["thread_anchors", "thread_citations", "thread_cleanup"],
     module: `${O}/thread-join-heal.ts`, entry: "threadJoinHealPass",
     triggers: ["cycle-tail", "cli", "sidecar-drain"], cli: ["run-thread-join-heal.ts"],
-    cadence: "time-gated THREAD_JOIN_HEAL_EVERY_MS (6 h) in the tail; a slice cut by its clock resumes in the next tail walks",
-    budget: "THREAD_JOIN_HEAL_MAX_GROUPS and THREAD_JOIN_HEAL_WALK_MS per account per walk / _MAX_THREADS_PER_GROUP / _MAX_MESSAGES_PER_THREAD / witness spread cap, read once per account per walk; TAIL_SLICE_BUDGET_MS per slice, checked between groups",
+    cadence: "one reverse anchor and citation page each sync, subject repair time-gated THREAD_JOIN_HEAL_EVERY_MS (6 h) in the tail; a slice cut by its clock resumes in the next tail walks",
+    budget: "Cleanup checks up to eight retired threads in a separate transaction, yielding after 200 ms. THREAD_JOIN_HEAL_MAX_GROUPS and THREAD_JOIN_HEAL_WALK_MS per account per walk / _MAX_THREADS_PER_GROUP / _MAX_MESSAGES_PER_THREAD / witness spread cap, read once per account per walk; TAIL_SLICE_BUDGET_MS per slice, checked between groups",
     owns: "conversations a forward's fresh header chain split in two are merged (core's join verdict, one implementation)",
     fence: "leader lock; per-account isolation",
   },

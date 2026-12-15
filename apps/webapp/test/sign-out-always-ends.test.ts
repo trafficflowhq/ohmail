@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 import { randomUUID } from "node:crypto";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
@@ -59,8 +60,8 @@ let priorFetch: typeof globalThis.fetch;
 beforeEach(() => {
   vi.useFakeTimers();
   installLocks();
-  document.cookie = "tf_owner=acct_A; Path=/";
-  document.cookie = "tf_csrf=csrf-a; Path=/";
+  document.cookie = "__Host-tf_owner=acct_A; Path=/; Secure";
+  document.cookie = "__Host-tf_csrf=csrf-a; Path=/; Secure";
   priorFetch = globalThis.fetch;
 });
 
@@ -68,9 +69,9 @@ afterEach(() => {
   globalThis.fetch = priorFetch;
   vi.useRealTimers();
   Reflect.deleteProperty(globalThis.navigator as unknown as Record<string, unknown>, "locks");
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
-  document.cookie = "tf_csrf=; Path=/; Max-Age=0";
-  document.cookie = "tf_family=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
+  document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
+  document.cookie = "__Host-tf_family=; Path=/; Secure; Max-Age=0";
   localStorage.removeItem("ohmail.session.pendingSignOut");
   for (const key of Object.keys(localStorage)) {
     if (key.startsWith("ohmail.session.scopeCleanup.")) localStorage.removeItem(key);
@@ -119,12 +120,12 @@ async function heldBrowser(opts: {
     tokenHash: hashToken(refresh), expiresAt: new Date(FIXED_NOW.getTime() + 2 * 60 * 60 * 1000), createdAt: FIXED_NOW,
   });
   const httpOnly = new Map([
-    ["tf_session", { value: s.token, path: "/" }], ["tf_refresh", { value: refresh, path: "/auth/refresh" }],
-    ["tf_resume", { value: "1", path: "/" }],
+    ["__Host-tf_session", { value: s.token, path: "/" }], ["tf_refresh", { value: refresh, path: "/auth/refresh" }],
+    ["__Host-tf_resume", { value: hashToken(refresh), path: "/" }],
   ]);
-  document.cookie = `tf_csrf=${csrfTokenFor(s.token)}; Path=/`;
-  document.cookie = `tf_owner=${s.accountId}; Path=/`;
-  if (opts.knownFamily !== false) document.cookie = `tf_family=${row!.familyId}; Path=/`;
+  document.cookie = `__Host-tf_csrf=${csrfTokenFor(s.token)}; Path=/; Secure`;
+  document.cookie = `__Host-tf_owner=${s.accountId}; Path=/; Secure`;
+  if (opts.knownFamily !== false) document.cookie = `__Host-tf_family=${row!.familyId}; Path=/; Secure`;
   const apply = (lines: string[]): void => {
     for (const line of lines) {
       const [pair = "", ...attrs] = line.split(";").map((a) => a.trim());
@@ -134,7 +135,7 @@ async function heldBrowser(opts: {
       if (attrs.some((a) => /^httponly$/i.test(a))) {
         if (gone) httpOnly.delete(name);
         else httpOnly.set(name, { value, path: attrs.find((a) => /^path=/i.test(a))?.slice(5) ?? "/" });
-      } else document.cookie = gone ? `${name}=; Path=/; Max-Age=0` : `${name}=${value}; Path=/`;
+      } else document.cookie = line;
     }
   };
   const replaceSession = async () => {
@@ -340,7 +341,7 @@ describe("an answer that crosses the Sign out press never names the account agai
 
   /** Tab 2's jar says nothing (a browser restart took the marker); its client is public. */
   async function silentTab(): Promise<void> {
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     (await import("../app/api-client.js")).bindApiOwner(null);
   }
 
@@ -400,8 +401,8 @@ describe("an answer that crosses the Sign out press never names the account agai
   /** The access window lapsed too: no access cookie and no `tf_csrf` as the check leaves, so it renews. */
   async function lapsedTab(world: { httpOnly: Map<string, unknown> }): Promise<void> {
     await silentTab();
-    world.httpOnly.delete("tf_session");
-    document.cookie = "tf_csrf=; Path=/; Max-Age=0";
+    world.httpOnly.delete("__Host-tf_session");
+    document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
   }
   const renewals = (world: { sent: Array<{ url: string; init: RequestInit }> }): number =>
     world.sent.filter((s) => RENEWAL(s.url, s.init)).length;
@@ -600,7 +601,7 @@ describe("signing out without Web Locks", () => {
 
         expect(readOwner() === replacement.account).toBe(true);
         expect(readSessionFamily() === replacement.family).toBe(true);
-        expect(world.httpOnly.has("tf_session") && world.httpOnly.has("tf_refresh")).toBe(true);
+        expect(world.httpOnly.has("__Host-tf_session") && world.httpOnly.has("tf_refresh")).toBe(true);
         expect(world.sent.some((s) => isLogoutClear(s.init))).toBe(false);
         expect(localStorage.getItem(shared)).toBe("replacement");
         expect(localStorage.getItem(departed)).toBeNull();
@@ -676,8 +677,8 @@ it("stops a scoped sweep when the same account gains a new family", async () => 
   const spy = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (this: Storage, key) {
     remove.call(this, key);
     if (this === localStorage && key === first) {
-      document.cookie = `tf_owner=${world.account}; Path=/`;
-      document.cookie = "tf_family=replacement-family; Path=/";
+      document.cookie = `__Host-tf_owner=${world.account}; Path=/; Secure`;
+      document.cookie = "__Host-tf_family=replacement-family; Path=/; Secure";
       localStorage.setItem(next, "replacement draft");
     }
   });
@@ -742,7 +743,8 @@ it("the same pending sign-out can finish its cleanup after Web Locks are availab
     }
     expect(localStorage.getItem(draft)).toBeNull();
     expect(localStorage.getItem(wake)).toBeNull();
-    expect(world.httpOnly.has("tf_session") || world.httpOnly.has("tf_refresh")).toBe(false);
+    expect(world.httpOnly.has("__Host-tf_session") || world.httpOnly.has("tf_refresh")).toBe(false);
+    expect(world.httpOnly.has("tf_session")).toBe(false);
   } finally {
     localStorage.removeItem(draft);
     localStorage.removeItem(wake);
@@ -815,8 +817,8 @@ it("clears an owed draft before reopening the same account and preserves subsequ
     localStorage.removeItem(PENDING_SIGN_OUT_KEY);
     expect(accountCleanupOwed(world.account), "a later pending operation must not erase the cleanup fence").toBe(true);
     refused.mockRestore();
-    document.cookie = `tf_owner=${world.account}; Path=/`;
-    document.cookie = "tf_family=replacement-family; Path=/";
+    document.cookie = `__Host-tf_owner=${world.account}; Path=/; Secure`;
+    document.cookie = "__Host-tf_family=replacement-family; Path=/; Secure";
     expect(await finishAccountCleanup(world.account, "replacement-family")).toBe(true);
     expect(localStorage.getItem(draft)).toBeNull();
     localStorage.setItem(draft, "replacement draft");
@@ -907,7 +909,7 @@ it("leaves the replacement draft and cookies when a known legacy family changes 
   markSignedOutPending();
   // The notification cache write runs after revocation, under the cookie lock.
   const duringCleanup = vi.fn(async () => {
-    document.cookie = "tf_family=replacement-family; Path=/";
+    document.cookie = "__Host-tf_family=replacement-family; Path=/; Secure";
     localStorage.setItem(draft, "replacement draft");
   });
   vi.stubGlobal("caches", { open: async () => ({ put: duringCleanup }) });

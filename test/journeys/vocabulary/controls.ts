@@ -19,6 +19,7 @@ export interface Control {
   nameFrom?: "key" | "visible" | "none";
   /** Password inputs have a label but no implicit ARIA role. */
   byLabel?: true;
+  wordmark?: "ohcal" | "ohmail";
   nameSuffix?: CatalogueKey;
   /** Another whole name the app uses for the same act. */
   alternateKey?: CatalogueKey;
@@ -44,6 +45,7 @@ const entries: Array<[string, Control]> = [
   c("rail", "navigation", "frame.landmark.places"),
   c("rail-compose", "button", "frame.dock.write", { within: "rail" }),
   c("rail-ohbox", "button", "ohbox.title", { within: "rail", counted: true }),
+  c("rail-action", "button", "action.title", { within: "rail", counted: true }),
   c("rail-reads", "button", "news.title", { within: "rail", counted: true }),
   c("rail-receipts", "button", "receipts.title", { within: "rail", counted: true }),
   c("rail-screener", "button", "screener.title", { within: "rail", counted: true }),
@@ -58,19 +60,19 @@ const entries: Array<[string, Control]> = [
   c("demo-dismiss", "button", "ribbon.dismiss"),
 
   // Lists and their rows.
-  c("list-new", "listbox", "ohbox.newForYou", { within: "content" }),
-  c("list-earlier", "listbox", "ohbox.previouslySeen", { within: "content" }),
-  c("list-reads", "listbox", "news.list.label", { within: "content" }),
-  c("list-receipts", "listbox", "receipts.list.label", { within: "content" }),
-  c("list-screener", "listbox", "screener.title", { within: "content" }),
-  c("list-triage", "listbox", "triage.title", { within: "content" }),
-  c("list-history", "listbox", "history.title", { within: "content" }),
-  c("list-drafts", "listbox", "drafts.title", { within: "content" }),
-  c("list-scheduled", "listbox", "drafts.scheduledTitle", { within: "content" }),
+  c("list-new", "list", "ohbox.newForYou", { within: "content" }),
+  c("list-earlier", "list", "ohbox.previouslySeen", { within: "content" }),
+  c("list-reads", "list", "news.list.label", { within: "content" }),
+  c("list-receipts", "list", "receipts.list.label", { within: "content" }),
+  c("list-screener", "list", "screener.title", { within: "content" }),
+  c("list-triage", "list", "triage.title", { within: "content" }),
+  c("list-history", "list", "history.title", { within: "content" }),
+  c("list-drafts", "list", "drafts.title", { within: "content" }),
+  c("list-scheduled", "list", "drafts.scheduledTitle", { within: "content" }),
   c("trash-region", "region", "frame.landmark.list", { within: "content" }),
-  c("list-trash", "listbox", "trash.title", { within: "trash-region" }),
-  c("trash-letter", "option", null, { within: "list-trash", nameFrom: "visible" }),
-  c("conversation", "option", null, { within: "content", nameFrom: "visible" }),
+  c("list-trash", "list", "trash.title", { within: "trash-region" }),
+  c("trash-letter", "button", null, { within: "list-trash", nameFrom: "visible" }),
+  c("conversation", "button", null, { within: "content", nameFrom: "visible" }),
   c("agenda-letter", "button", null, { within: "content", nameFrom: "visible", searchResult: true }),
   c("mark-all-read", "button", "markAll.aria", { within: "content" }),
 
@@ -158,8 +160,8 @@ const entries: Array<[string, Control]> = [
   c("calendar-event-title", "textbox", "calendar.create.title", { within: "calendar-new-form" }),
   c("calendar-close-event", "button", "calendar.closeEvent", { within: "calendar-new-form" }),
   c("calendar-invite-from-letter", "button", "calmail.inviteGuest", { within: "calendar-new-form" }),
-  c("switch-calendar", "button", "frame.products.cal", { within: "products" }),
-  c("switch-mail", "button", "frame.products.mail", { within: "products" }),
+  c("switch-calendar", "button", "frame.products.cal", { within: "products", wordmark: "ohcal" }),
+  c("switch-mail", "button", "frame.products.mail", { within: "products", wordmark: "ohmail" }),
 
   c("calendar-month", "button", "calendar.view.month"),
   c("calendar-day-hours", "region", "day.hours"),
@@ -187,6 +189,7 @@ const entries: Array<[string, Control]> = [
   c("notify-news", "switch", "settings.channel.reads.label", { within: "settings-pane" }),
   c("mailbox-connect", "button", "mailboxes.connect", { within: "settings-pane" }),
   c("mailbox-sync", "button", "mailboxes.syncNow", { within: "settings-pane" }),
+  c("action-switch", "switch", "settingsScreener.needsAction.switch", { within: "settings-pane" }),
   c("posture", "switch", "settings.screening.postureTitle", { within: "settings-pane" }),
   c("ai-switch", "switch", "settings.aiLabel", { within: "settings-pane" }),
   c("away-switch", "switch", "away.title", { within: "settings-pane" }),

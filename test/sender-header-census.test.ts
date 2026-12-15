@@ -153,9 +153,9 @@ const CLASSIFIED: Record<string, Row> = {
     why: "the envelope shape the adapter fills, and the stored identity `findLetters` asks a copy to prove",
   },
   "packages/core/src/adapters/drizzle-repo.ts": {
-    terms: ["ccAddresses", "messageIdHeader", "references", "toAddresses"],
+    terms: ["ccAddresses", "in-reply-to", "messageIdHeader", "references", "toAddresses"],
     classes: ["display", "dedup-content", "threading-corroborated"],
-    why: "the store: writes the columns, serves `findByMessageIdHeader` account- and mailbox-scoped with each row's Date and Sent instance, and hands `isCorrespondent`'s and `citesOwnWriting`'s ids to the one predicate",
+    why: "replays stored reply headers for conversation placement, writes the columns, serves `findByMessageIdHeader` account- and mailbox-scoped with each row's Date and Sent instance, and hands `isCorrespondent`'s and `citesOwnWriting`'s ids to the one predicate",
   },
   "packages/core/src/adapters/blank-rows.ts": {
     terms: ["messageIdHeader", "toAddresses"], classes: ["dedup-content"],
@@ -403,7 +403,8 @@ const RULE_NAMES = [
  * caller is argued for here, or this fails.
  */
 const CALL_SITES: Record<string, Record<string, number>> = {
-  findThreadParent: { "packages/core/src/threading.ts#resolveThread": 1 },
+  // One paged parent lookup and one same-id copy check. Both decide placement only.
+  findThreadParent: { "packages/core/src/threading.ts#resolveThread": 2 },
   // Sent copies use the Sent witness. A slim copy uses the header only to decide whether to read its files.
   findByMessageIdHeader: { "packages/core/src/pipeline.ts#resolveExisting": 1, "packages/core/src/pipeline.ts#planFromRaw": 1 },
   citesOwnWriting: { "packages/core/src/pipeline.ts#planFromRaw": 1 },

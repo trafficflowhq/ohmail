@@ -22,6 +22,8 @@ import {
   type AppliedRow,
 } from "./testing-template.js";
 
+// Run the worker cleanup transaction independently of unrelated historical walks.
+export { cleanupThreadSources } from "./thread-anchors.js";
 export { declaredMigrations } from "./testing-template.js";
 export {
   SERVICE_VERDICT_ENV, TEST_SERVICES, probedService, readServiceVerdict, serviceAddressOf, serviceUp,
