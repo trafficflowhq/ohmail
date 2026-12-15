@@ -119,6 +119,7 @@ const NODE_MODULES = {
 
 /** Non-builtin packages the engine reaches that also have no place on a phone. */
 const PACKAGE_ALIASES = {
+  "@ohmail/organizer/thread-join-heal": path.join(PHONE, "store-passes.ts"),
   /* readable-stream's spelling of the `process` row above — the package path, not the builtin. */
   "process/": path.join(SHIMS, "process.js"),
   /* `imapflow` requires this at module scope for its proxy connector and calls it only for a
@@ -193,6 +194,9 @@ const PACKAGE_MODULE_SUBSTITUTES = {
  * the phone app's census over the built bundle proves the real modules are not in it.
  */
 const WORKSPACE_MODULE_SUBSTITUTES = {
+  // Resolve incoming replies on the device without the server's maintenance walks.
+  "packages/db/index": { "./thread-maintenance.js": path.join(REPO, "packages/db/src/thread-local.ts") },
+  "packages/organizer/html-words-backfill": { "./preview-backfill.js": path.join(PHONE, "store-passes.ts") },
   /* The desktop's local folder mutations are not composed into the embedded phone. */
   "apps/sidecar/engine-local-services": { "./local-folder-ops.js": path.join(PHONE, "folder-ops.ts") },
   /* The Postgres schema markers, read only on the probe's Postgres arm (about 83 KB). */

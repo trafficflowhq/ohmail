@@ -1,6 +1,5 @@
 export { recordAiUse, monthlyAiUses } from "./monthly-ai.js";
-export { threadAnchorResolver } from "./thread-anchors.js";
-export { type ThreadMove, assertThreadStructure, lockThreadStructure, mergeLockedThreads } from "./thread-merge.js";
+export * from "./thread-maintenance.js";
 export const DB_VERSION = "0.0.0";
 
 /**

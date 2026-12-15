@@ -174,7 +174,7 @@ export function stripSourceComments(text) {
   return out + text.slice(at);
 }
 
-/** Remove one level of generated indentation, keeping line breaks and all literal text. */
+/** Remove up to two levels of generated indentation, keeping line breaks and all literal text. */
 function stripBundleIndent(text) {
   const pieces = [];
   let previousEnd = 0;
@@ -187,7 +187,7 @@ function stripBundleIndent(text) {
       let first = start;
       while (first > previousEnd && text[first - 1] === " ") first--;
       if (start - first >= 4 && atLineStart(text, first)) {
-        pieces.push(text.slice(keptFrom, start - 2));
+        pieces.push(text.slice(keptFrom, start - (start - first >= 6 ? 4 : 2)));
         keptFrom = start;
       }
       previousEnd = end;

@@ -84,6 +84,7 @@ async function seed(user: string): Promise<void> {
   await c.connect();
   for (let i = 0; i < LETTERS; i += 1) {
     await c.append("INBOX", [`From: Sender ${i % 5} <s${i % 5}@sender.test>`, `To: ${user}`, `Subject: Letter ${i}`,
+      ...(i === 1 ? [`In-Reply-To: <first-sync-0-${user}>`] : []),
       "Date: Wed, 30 Sep 2026 12:00:00 +0000", `Message-ID: <first-sync-${i}-${user}>`, "", `Body ${i}.`, ""].join("\r\n"));
   }
   await c.logout();
@@ -110,7 +111,7 @@ type Engine = {
 async function startEngine(user: string, lines: string[], extra: Record<string, unknown> = {}): Promise<Engine> {
   const start = loadArtifact().startPhoneEngine as (d: unknown) => Promise<Engine>;
   return start({
-    exec: sqlExecutor(), imap: imapAuth(user),
+    exec: extra.exec ?? sqlExecutor(), imap: imapAuth(user),
     address: user, machineName: "first-sync census", installId: `install-${randomUUID()}`, keks: { 1: "c".repeat(64) },
     logSink: (line: string) => { lines.push(line); },
     ...extra,
@@ -124,9 +125,21 @@ async function firstSync(): Promise<{ messages?: number } | null> {
   const user = `first-sync-${randomUUID().slice(0, 8)}@lane.test`;
   await seed(user);
   const lines: string[] = [];
-  live = await startEngine(user, lines);
+  const store = sqlExecutor();
+  live = await startEngine(user, lines, { exec: store });
   for (let i = 0; i < 240 && !logged(lines, "first_sync_finished"); i += 1) await sleep(250);
   const line = logged(lines, "first_sync_finished");
+  if (line !== undefined) {
+    // The reply joins its parent during ingest without building a reverse index.
+    const threads = await store.all("select count(thread_id), count(distinct thread_id) from messages", []);
+    expect(threads.rows).toEqual([[LETTERS, LETTERS - 1]]);
+    expect((await store.all("select count(*) from message_thread_citations", [])).rows).toEqual([[0]]);
+    const repairs = await store.all(`
+      select count(*) from pass_progress
+      where job in ('thread_anchors', 'thread_citations', 'thread_cleanup', 'message_preview_backfill')
+    `, []);
+    expect(repairs.rows).toEqual([[0]]);
+  }
   return line === undefined ? null : JSON.parse(line) as { messages?: number };
 }
 
