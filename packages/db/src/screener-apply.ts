@@ -13,7 +13,7 @@ import { recordScreenerChoice } from "./screener-learning-choice.js";
 import { recordLearningSignal } from "./learning-signal.js";
 import { ruleMatchKey, ruleMatchKeySql, sharedProviderAllowRefusal, SharedProviderDomainError } from "./rule-match-sql.js";
 import { endOwedWalk, findRulesByKey, keptProvenance, lockAccountRuleKeys, writeRuleUnderKey, type RuleRowWrite } from "./rule-key.js";
-import { automaticThreadAdmissionRule, hasScreenerReason, hasQuarantinePattern } from "./screener-suggestion.js";
+import { automaticThreadAdmissionRule, hasAdvisoryHoldReason, hasScreenerReason, hasQuarantinePattern } from "./screener-suggestion.js";
 import { authScreensSql, storedAuthScreens, unconfirmedSql } from "./screening-verdicts.js";
 import { auditAction } from "./staff-channels.js";
 
@@ -304,7 +304,7 @@ async function heldRows(
     ...HELD_COLUMNS,
     fromName: billingPolicy ? messages.fromName : sql<null>`null`.as("filing_from_name"),
     legacyImpersonation: (billingPolicy ? hasScreenerReason("impersonation") : sql<boolean>`false`).as("legacy_impersonation"),
-    billingAdvisory: (billingPolicy ? hasScreenerReason("billing_advisory") : sql<boolean>`false`).as("billing_advisory"),
+    billingAdvisory: (billingPolicy ? hasAdvisoryHoldReason() : sql<boolean>`false`).as("billing_advisory"),
     independentEvidence: (billingPolicy
       ? sql<boolean>`(${quarantineEvidence(false)}) is true` : sql<boolean>`true`).as("independent_quarantine_evidence"),
   }).from(messages)
@@ -418,7 +418,7 @@ function quarantineEvidence(includeIdentity: boolean): SQL {
 /** Every automatic filing respects sensitivity. Quarantine also checks the candidate’s evidence. */
 export function automaticFilingAdmits(destination?: string, includeIdentity = false): SQL {
   return and(eq(messages.noAi, false), isNull(messages.sensitivityCategory),
-    destination === undefined ? undefined : sql`not ${hasScreenerReason("billing_advisory")}`,
+    destination === undefined ? undefined : sql`not ${hasAdvisoryHoldReason()}`,
     destination === "ohmail/Quarantine" ? quarantineEvidence(includeIdentity) : undefined)!;
 }
 
@@ -625,7 +625,7 @@ export async function fileImpersonationLetters(
       sql`${messages.unconfirmedHold} is not true`,
       sql`exists (select 1 from ${messageInstances} ci where ci.message_id = ${messages.id})`,
     )!,
-    admits: and(isNull(messages.sensitivityCategory), sql`not ${hasScreenerReason("billing_advisory")}`)!,
+    admits: and(isNull(messages.sensitivityCategory), sql`not ${hasAdvisoryHoldReason()}`)!,
     why: "impersonation",
     decided: async (address) => {
       const named = sql`${ruleMatchKeySql(rulesTbl.match)}`;
@@ -1029,7 +1029,7 @@ export async function applyScreenerDecision(
     const unsupported = checked
       ? appliedFolder === IMPERSONATION_FILING_FOLDER && checked.some((r) => !r.independentQuarantineEvidence)
       : (await readHeld(or(
-        hasScreenerReason("billing_advisory"),
+        hasAdvisoryHoldReason(),
         appliedFolder === IMPERSONATION_FILING_FOLDER ? sql`not ${quarantineEvidence(false)}` : undefined,
       ))).length > 0;
     if (unsupported) {

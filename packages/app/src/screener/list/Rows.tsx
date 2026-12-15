@@ -47,7 +47,7 @@ function rowFacts(sender: ScreenerSenderDTO, t: Text, model: ReturnType<typeof u
   if (advice?.noAnswer === "model_unavailable" || advice?.noAnswer === "model_declined") {
     labels.push(t("suggest.couldNot"));
   } else if (advice?.dest === "screener" && !advice.noAnswer) {
-    labels.push(t("aiHoldChip"));
+    labels.push(t(advice.modelSpam ? "aiSpamChip" : "aiHoldChip"));
   }
   let explanation: string | undefined;
   if (impersonation) {

@@ -78,6 +78,13 @@
   </screenshots>
 
   <releases>
+    <release version="2.1.25" date="2026-12-15">
+      <description>
+        <ul>
+          <li>The Screener files clear AI Spam again and protects real correspondents</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.1.24" date="2026-12-15">
       <description>
         <ul>
@@ -127,13 +134,6 @@
           <li>Screener search counts match the senders you can act on</li>
           <li>Settings and sign-up on narrow screens</li>
           <li>Write always opens a new message</li>
-        </ul>
-      </description>
-    </release>
-    <release version="2.1.19" date="2026-12-12">
-      <description>
-        <ul>
-          <li>Action shows its name and empty state on desktop</li>
         </ul>
       </description>
     </release>

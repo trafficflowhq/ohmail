@@ -1525,6 +1525,8 @@ packages/services/test/screener-pricing-port.test.ts	data	through packages/servi
 packages/services/test/screener-quote-ceiling.test.ts	data	through packages/services/test/helpers/plane-pricing.ts: reads a recorded answer	none	services-proof	
 packages/services/test/screener-sender-check.test.ts	data	through packages/services/test/helpers/plane-pricing.ts: reads a recorded answer	none	services-proof	
 packages/services/test/screener-sender-identity.pg.test.ts	data	through packages/services/test/helpers/plane-pricing.ts: reads a recorded answer	none	services-proof	
+packages/services/test/screener-suggest-cold-outreach.test.ts	data	through packages/services/test/helpers/plane-pricing.ts: reads a recorded answer	none	services-proof	
+packages/services/test/screener-suggest-cold-pitch.test.ts	data	through packages/services/test/helpers/plane-pricing.ts: reads a recorded answer	none	services-proof	
 packages/services/test/screener-suggest-consent.test.ts	data	through packages/services/test/helpers/plane-pricing.ts: reads a recorded answer	none	services-proof	
 packages/services/test/screener-suggest-correspondent.test.ts	data	through packages/services/test/helpers/plane-pricing.ts: reads a recorded answer	none	services-proof	
 packages/services/test/screener-suggest-exclusive.pg.test.ts	data	through packages/services/test/helpers/plane-pricing.ts: reads a recorded answer	none	services-proof	

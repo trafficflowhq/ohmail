@@ -21,6 +21,12 @@ release gathers those files into its own section below.
 Signed installers — a real Apple Developer ID and an Authenticode certificate. See
 [Roadmap](README.md#roadmap).
 
+## [2.1.25] — 2026-12-15
+
+### The Screener files clear AI Spam again and protects real correspondents
+
+Since 2.1.10 the Screener held every letter its AI called Spam for you to review, unless a hard sender fact backed the verdict. With automatic filing on, a confident AI Spam verdict now files the letter to Spam again: cold sales offers, cold follow-ups whose "Re:" answers nothing you hold, and shop promotions. Before it files anything, the Screener checks for real correspondence: earlier conversations, your Sent mail at any date (also before ohmail had the mailbox), letters you kept in your Ohbox, Archive or your own folders, replies to your own messages that Sent has not synced yet, forwards, and service messages such as sign-in codes, password resets, confirmations, invitations and shipping notices. Such letters stay in the Screener. A weak commercial signal, or a sender that falsely claims a known brand, files only that one letter and makes no sender rule; mail from the brand's own authenticated domain is not touched. Letters the Screener is unsure about stay in the Screener marked "AI says Spam. Please confirm.", and letters it held since 2.1.10 are asked once more, at no charge. With automatic filing off, nothing moves until you decide. Applies to ohmail Cloud, your own server, desktop and phone.
+
 ## [2.1.24] — 2026-12-15
 
 ### Replies can rejoin a conversation across mailboxes
@@ -23550,7 +23556,8 @@ no network in any of them.
   Gatekeeper, SmartScreen and the AppImage's executable bit all need a manual
   step, and that is a real cost of a preview rather than something to gloss over.
 
-[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.24...HEAD
+[Unreleased]: https://github.com/trafficflowhq/ohmail/compare/v2.1.25...HEAD
+[2.1.25]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.25
 [2.1.24]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.24
 [2.1.23]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.23
 [2.1.22]: https://github.com/trafficflowhq/ohmail/releases/tag/v2.1.22

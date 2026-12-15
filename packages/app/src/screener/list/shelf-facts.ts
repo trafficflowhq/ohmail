@@ -40,8 +40,9 @@ export function rowPlace(
   return (sender: ScreenerSenderDTO): RowPlace | undefined => {
     if (!deciding) return undefined;
     const review = sender.ai?.dest === "screener" && !sender.ai.noAnswer;
+    const reviewWord = sender.ai?.modelSpam ? "aiSpamChip" : "place.reviewAi";
     const choose = {
-      label: t(review ? "place.reviewAi" : "place.choose"),
+      label: t(review ? reviewWord : "place.choose"),
       expanded: view.shown === "row" && view.openId === sender.id,
       onPress: (at: HTMLElement) => {
         setMenuAt({ current: at });
@@ -49,7 +50,7 @@ export function rowPlace(
       },
     };
     const dest = acceptDestOf(sender);
-    if (dest === null) return { word: t(review ? "place.reviewAi" : "place.chooseWord"), choose };
+    if (dest === null) return { word: t(review ? reviewWord : "place.chooseWord"), choose };
     const demoting = dest === "screened" || dest === "spam";
     const claim = demoting ? model.unsubClaimOf(sender, view.scopeOf(sender)) : "none";
     const word = t(PILE_VERB_KEY[dest]);
