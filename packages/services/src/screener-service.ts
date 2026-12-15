@@ -46,7 +46,7 @@ import {
   applyReconcileAction, askScreeningQuestion, prepareScreeningQuestion, sendScreeningQuestion, screenerLearnedReason, canonicalDestination, capSuggestion, createLogger,
   DESTINATIONS, effectForDestination, isDecidedDestination, ModelDeclinedError,
   resolveOhboxPolicy, senderCheckAll, senderDomainOf, senderFacts, storedSuggestionReason, SCREENING_AUTH_VERDICTS,
-  asAuthVerdict, ownedSenderName, isHeldSpamAnswer, recheckScreenerSnapshot, screenerAdviceSnapshot, suggestionAdvice, type ScreeningEvidence,
+  asAuthVerdict, ownedSenderName, isHeldSpamAnswer, recheckScreenerSnapshot, screenerAdviceSnapshot, displayedScreenerAdvice, suggestionAdvice, type ScreeningEvidence,
 } from "@trafficflow/core/mail";
 /* The verdict derivation moved to its own leaf when `materializeScreenerSuggestion` became its
    third reader — one reading for the page, the purchase and the `/sync` entity. */
@@ -2265,7 +2265,7 @@ export class ScreenerService extends ScreenerReadService {
       // A stored hold of the model's Spam answer is rechecked on the purchase's evidence too.
       includeWriting: representativeRows.some((row) => {
         const advice = stored.get(row.messageId);
-        return !advice || (advice.snapshot !== undefined && isHeldSpamAnswer(advice.snapshot, advice.senderReason));
+        return !advice || advice.spam || (advice.snapshot !== undefined && isHeldSpamAnswer(advice.snapshot, advice.senderReason));
       }),
     });
     const checked = senderSignalsByMessage(representativeRows, await conversationsOf(asTx(ctx), ctx.accountId, representativeRows), evidence);
@@ -2373,6 +2373,7 @@ export class ScreenerService extends ScreenerReadService {
       }
     }
 
+    const autoFile = purchases.length > 0 && !!(await readAccountSettings(asTx(ctx), ctx.accountId))?.screenerAutoActAt;
     const grant = automatic
       ? (purchases.length > 0 ? await readSuggestionGrant(asTx(ctx), ctx.accountId) : null)
       : undefined;
@@ -2590,10 +2591,10 @@ export class ScreenerService extends ScreenerReadService {
               || (err instanceof ModelDeclinedError && err.stopReason === "refusal")) throw err;
             result = await ask();
           }
-          if (personalized && (await readAccountSettings(asTx(ctx), ctx.accountId))?.screenerAutoActAt) {
+          if (personalized && autoFile) {
             try {
               const base = await askScreeningQuestion(classifier, letter, { ...usage.call, beforeDispatch: consent.beforeDispatch });
-              filing = capSuggestion(base, checked.get(r.messageId) ?? { senderDomain: "", urgency: false });
+              filing = capSuggestion(base, checked.get(r.messageId) ?? { senderDomain: "", urgency: false }, undefined, true);
             } catch {
               // The personalized answer is already bought. Automatic filing can wait for ordinary advice.
             }
@@ -2619,13 +2620,13 @@ export class ScreenerService extends ScreenerReadService {
 
         // Choose the verdict and its presentation together before persisting the purchase.
         const signals = checked.get(r.messageId) ?? { senderDomain: "", urgency: false };
-        const capped = capSuggestion(result, signals);
+        const capped = capSuggestion(result, signals, undefined, !personalized && autoFile);
         // Persisted NOW, in its own transaction, before this lane takes another sender.
         const reason = personalized && !capped.reasonCode
           ? screenerLearnedReason(input.learnedWords ?? "", result.topic ?? screenerTopic(r.subject), capped.destination) : undefined;
         const shown = reason ? { ...capped, rationale: SCREENER_WEBINAR_REASON }
           : capped.rationale === SCREENER_WEBINAR_REASON ? { ...capped, rationale: "" } : capped;
-        const snapshot = screenerAdviceSnapshot(shown, signals, ohboxPolicy);
+        const snapshot = screenerAdviceSnapshot(shown, signals, ohboxPolicy, result);
         const suggestionId = await this.store(ctx, r.messageId, shown, snapshot, personalized, result.topic, filing);
         if (!gate) await recordAiUse(asTx(ctx), ctx.accountId, "screener");
         // DELIVERED, so the charge stands; the claim goes back at the door, after this write.
@@ -2633,7 +2634,7 @@ export class ScreenerService extends ScreenerReadService {
         answered[index] = {
           sender,
           messageId: r.messageId,
-          ...snapshot,
+          ...displayedScreenerAdvice(snapshot),
           rationale: reason ? "" : shown.rationale,
           id: suggestionId,
           ...(reason ? { learnedReason: reason } : {}),

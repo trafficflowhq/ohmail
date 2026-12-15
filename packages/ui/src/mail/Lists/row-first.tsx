@@ -197,7 +197,9 @@ export function RowFirst(
       )}
       <FirstLineMarks {...props} />
       {props.amount ? <RowAmount figure={props.amount} said={props.amountSaid} /> : expanded ? null : time}
-      {props.senderLayout && props.place ? <RowPlaceFace place={props.place} room={!props.twin} /> : null}
+      {props.senderLayout && props.place?.byName ? (
+        <RowPlaceFace place={props.place} room={!props.twin} />
+      ) : null}
     </>
   );
   return (

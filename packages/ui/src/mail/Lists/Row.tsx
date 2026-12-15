@@ -276,6 +276,7 @@ export function Row(props: RowProps) {
       {separate ? <div className="oh-row-open" {...primary} /> : null}
       <RowFace {...props} />
       <RowFirst {...props} contact={contact} lineId={nameFromLines ? saidId : undefined} />
+      {props.senderLayout && place && !place.byName ? <RowPlaceFace place={place} room /> : null}
       {hasSecond ? <RowSecond {...props} id={section || nameFromLines ? secondId : undefined} /> : null}
       {own ? <OwnRoom own={own} /> : null}
       {tick ? <RowTickMark tick={tick} /> : null}
@@ -294,7 +295,7 @@ export function Row(props: RowProps) {
       onContextMenu={menu}
       onKeyDown={openKeyMenu}
     >
-      {props.swipe?.tray && <SwipeActions swipe={props.swipe} />}
+      {props.swipe?.tray && <SwipeActions swipe={props.swipe} places={Boolean(place?.choices)} />}
       {swipe.back}
       {row}
       {circle ? <SelectionCircle selection={circle} picked={picked} style={swipe.style} /> : null}
@@ -364,6 +365,7 @@ function RowBeside(props: RowProps & { place: RowPlace; travel?: CSSProperties }
       style={props.travel}
     >
       <RowFirst {...props} onWhen={undefined} twin />
+      {props.senderLayout && !props.place.byName ? <RowPlaceFace place={props.place} /> : null}
       <span className="oh-row-second" data-place={props.senderLayout ? undefined : ""}>
         <span className="oh-row-subject" aria-hidden="true">
           {props.subject}

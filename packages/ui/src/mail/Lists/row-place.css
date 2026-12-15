@@ -27,51 +27,43 @@
   }
 
   .oh-row-place {
-    --oh-row-place-lh: 1.3;
-    --oh-row-place-r: 0.4em;
-    --oh-row-place-pad: 0.02em 0.34em 0.08em;
-    --oh-row-place-ground: var(--slot-soft);
-    --oh-row-place-ink: var(--ink);
-    --oh-row-place-dot: var(--hot);
-    --oh-row-place-ring: none;
+    --oh-pick-h: var(--oh-row-verb-h);
+    --oh-pick-pad: var(--s2);
+    --oh-pick-start: var(--s3);
+    --oh-pick-gap: var(--s1);
+    --oh-pick-size: var(--t-meta);
 
+    position: relative;
     display: inline-flex;
     flex: none;
-    align-items: stretch;
-    gap: var(--oh-hair);
+    align-items: center;
+    align-self: center;
+    height: 0;
     margin-left: auto;
-    padding-left: var(--s1);
-    line-height: var(--oh-row-place-lh);
+    padding-left: var(--s2);
     white-space: nowrap;
   }
 
-  /* The room the row keeps: the place's own box, unseen; the controls stand over it, beside the row. */
   .oh-row-place[data-room] {
     visibility: hidden;
   }
 
   .oh-row-place-word,
-  .oh-row-place-more {
+  .oh-row-place-more,
+  .oh-row-place-option {
     position: relative;
     display: inline-flex;
     flex: none;
     align-items: center;
-    padding: var(--oh-row-place-pad);
-    border-radius: var(--oh-row-place-r);
-    background: var(--oh-row-place-ground);
-    box-shadow: var(--oh-row-place-ring);
-    color: var(--oh-row-place-ink);
-    font-weight: var(--w-mid);
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
-    transition:
-      background-color var(--d-hover) var(--e-std),
-      color var(--d-hover) var(--e-std);
-  }
-
-  .oh-row-place-word:focus-visible,
-  .oh-row-place-more:focus-visible {
+    justify-content: center;
+    height: var(--oh-pick-h);
+    padding: 0 var(--oh-pick-pad);
     border-radius: var(--r-pill);
+    background: var(--slot-soft);
+    color: var(--ink);
+    font-size: var(--oh-pick-size);
+    font-weight: var(--w-mid);
+    line-height: 1.2;
   }
 
   [data-sender-layout] > .oh-row-first {
@@ -91,11 +83,6 @@
 
   .oh-row-sender-line .oh-row-contact-name:focus-visible {
     outline-offset: calc(-1 * var(--oh-focus));
-  }
-
-  .oh-row-sender-line > .oh-row-place {
-    margin-inline-start: 0;
-    padding-inline-start: 0;
   }
 
   :root[data-touch="1"] [data-sender-layout] > .oh-row-second {
@@ -137,6 +124,13 @@
     text-overflow: ellipsis;
   }
 
+  .oh-row-place-word[data-kind="fill"] {
+    min-width: 6em;
+    justify-content: flex-start;
+    padding-inline-start: var(--oh-pick-start);
+    font-weight: var(--w-bold);
+  }
+
   /* A suggestion: the word in the ink on the quiet chip, its dot hot. */
   .oh-row-place-word[data-kind="fill"]::before {
     --oh-row-place-dot-size: 7px;
@@ -148,27 +142,27 @@
     height: var(--oh-row-place-dot-size);
     margin-right: var(--oh-row-place-dot-gap);
     border-radius: var(--dot-r);
-    background: var(--oh-row-place-dot);
+    background: var(--hot);
   }
 
-  /* Nobody has a suggestion: the word that chooses, in the second ink. */
   .oh-row-place-word[data-kind="none"] {
-    --oh-row-place-pad: 0.02em 0.3em 0.08em 0.36em;
-    --oh-row-place-ink: var(--ink2);
+    padding-inline: var(--oh-pick-start);
+    gap: var(--s1);
   }
 
-  /* One chip with two answers: the hair between the halves is the row showing through. */
   .oh-row-place[data-two] > .oh-row-place-word {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
   }
 
   .oh-row-place-more {
-    --oh-row-place-pad: 0 0.46em;
-    --oh-row-place-ink: var(--ink2);
-
+    width: var(--oh-pick-h);
+    padding: 0;
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
+    --oh-pick-divider: inset 1px 0 var(--line);
+
+    box-shadow: var(--oh-pick-divider);
   }
 
   .oh-row-place-arrow {
@@ -193,34 +187,59 @@
     opacity: 1;
   }
 
-  /* Under the pointer the word turns to ink, as a thing does when it is done; the arrow, a step darker. */
-  :root[data-touch="0"] .oh-row-place-word[data-kind="fill"]:hover {
-    --oh-row-place-ground: var(--solid);
-    --oh-row-place-ink: var(--on-solid);
+  .oh-row-slot[data-open] :is(.oh-row-place-word, .oh-row-place-more) {
+    background: var(--sheet);
   }
 
-  :root[data-touch="0"] .oh-row-place-more:hover,
-  :root[data-touch="0"] .oh-row-place-word[data-kind="none"]:hover {
-    --oh-row-place-ground: var(--slot-soft-on);
-    --oh-row-place-ink: var(--ink);
+  .oh-row-place-options {
+    position: absolute;
+    right: calc(100% - var(--s2));
+    display: none;
+    align-items: center;
+    gap: var(--oh-pick-gap);
+    padding: 0 var(--oh-pick-gap) 0 var(--s5);
+    background: linear-gradient(to right, transparent, var(--oh-under) var(--s4));
   }
 
-  /* On the open row the chip takes the open row's own pair, and its dot the chip's ink. */
-  .oh-row[data-open] ~ .oh-row-beside .oh-row-place,
-  .oh-row[data-open] .oh-row-place {
-    --oh-row-place-ground: var(--open-slot);
-    --oh-row-place-ink: var(--on-open-slot);
-    --oh-row-place-dot: currentColor;
+  .oh-row-place-option {
+    pointer-events: auto;
+    background: var(--sheet);
+    box-shadow: var(--oh-row-verb-ring);
   }
 
-  .oh-row[data-open] ~ .oh-row-beside :is(.oh-row-place-word, .oh-row-place-more) {
-    --oh-row-place-ground: var(--open-slot);
-    --oh-row-place-ink: var(--on-open-slot);
+  :root[data-touch="0"] .oh-row-slot:is(:hover, :focus-within) {
+    .oh-row-place-options {
+      display: flex;
+    }
+
+    /* The arrow stays put. The status takes the time's place to make room for all five actions. */
+    .oh-row-beside .oh-row-place-word[data-kind="none"] {
+      width: var(--oh-pick-h);
+      padding: 0;
+    }
+
+    .oh-row-place-status {
+      position: absolute;
+      right: 0;
+      bottom: 100%;
+      background: var(--oh-under);
+      color: var(--ink2);
+      line-height: 1.5;
+      pointer-events: none;
+    }
+
+    &[data-open] .oh-row-place-status {
+      color: var(--on-row-open2);
+    }
+
+    &:has(.oh-row-place-word[data-kind="none"]) .oh-row-when {
+      visibility: hidden;
+    }
   }
 
-  :root[data-touch="0"] .oh-row[data-open] ~ .oh-row-beside .oh-row-place-word[data-kind="fill"]:hover {
-    --oh-row-place-ground: var(--solid);
-    --oh-row-place-ink: var(--on-solid);
+  :root[data-touch="0"] .oh-row-place .oh-control:is(:hover, :focus-visible) {
+    background: var(--solid);
+    color: var(--on-solid);
   }
 
   /* Beside the row: its two lines once more, unseen, in the row's own box, so the place lies over its room. */
@@ -245,27 +264,130 @@
     pointer-events: auto;
   }
 
-  /* Mono sets a pressable word a little wider and higher in its line. */
-  :root[data-face="mono"] .oh-row-place-word[data-kind="fill"] {
-    --oh-row-place-pad: 0.08em 0.4em;
+  .oh-row:has(.oh-row-place),
+  .oh-row-beside {
+    container-type: inline-size;
   }
 
-  /* Under a finger the chip is the one press, as high as the smallest control; the other places are in the
-     open sender's panel. */
-  :root[data-touch="1"] .oh-row-place-more {
-    display: none;
+  @container (width < 420px) {
+    .oh-row-place-options {
+      --oh-pick-pad: 3px;
+    }
   }
 
-  :root[data-touch="1"] .oh-row-place[data-two] > .oh-row-place-word {
-    border-radius: var(--oh-row-place-r);
+  @container (width < 353px) {
+    :root[data-touch="0"] .oh-row-place {
+      --oh-pick-h: 23px;
+      --oh-pick-size: min(var(--t-meta), 4.1cqi);
+      --oh-pick-gap: 2px;
+    }
+
+    .oh-row-place-options {
+      --oh-pick-pad: 1cqi;
+    }
+
+    .oh-row-place-option {
+      min-width: 0;
+    }
   }
 
+  /* On touch the two targets share the address and subject lines, leaving the sender line whole. */
   :root[data-touch="1"] .oh-row-beside {
     overflow: clip;
   }
 
-  :root[data-touch="1"] .oh-row-place-word {
-    min-height: var(--h-s);
+  :root[data-touch="1"] .oh-row-place {
+    --oh-pick-h: 44px;
+  }
+
+  .oh-row-sender-line > .oh-row-place {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+  }
+
+  :root[data-touch="1"] .oh-row-sender-line .oh-row-place {
+    height: var(--h-s);
+    --oh-pick-h: var(--h-s);
+    --oh-pick-start: var(--s2);
+  }
+
+  :root[data-touch="1"] .oh-row-sender-line .oh-row-place > .oh-control::after {
+    height: 44px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  :root[data-touch="1"] .oh-row-place > .oh-control::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    height: auto;
+    transform: none;
+  }
+
+  :root[data-touch="1"] [data-sender-layout]:has(> .oh-row-place) {
+    grid-template-columns: var(--gutter) minmax(0, 1fr) auto;
+
+    > .oh-row-first {
+      grid-column: 2 / -1;
+      grid-row: 1 / span 2;
+      grid-template-columns: subgrid;
+      grid-template-rows: subgrid;
+      column-gap: 0;
+    }
+
+    .oh-row-sender-line {
+      grid-column: 1 / -1;
+    }
+
+    .oh-row-sender-address {
+      grid-column: 1;
+      grid-row: 2;
+    }
+
+    > .oh-row-place {
+      grid-column: 3;
+      grid-row: 2 / span 2;
+    }
+
+    > .oh-row-second {
+      grid-row: 3;
+    }
+  }
+
+  /* Leave room for the longer fourth label and keep the icons aligned if a word wraps. */
+  .oh-row-slot:has(> .oh-row-beside) > .oh-row-tray {
+    grid-template-columns: 1fr 0.85fr 1.1fr 1.35fr 0.85fr;
+
+    .oh-row-tray-button {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      min-width: 0;
+      padding: 0;
+      grid-template-rows: 26px 2lh;
+      line-height: var(--oh-lh-tight);
+      overflow-wrap: anywhere;
+      text-align: center;
+      font-family: inherit;
+    }
+
+    .oh-icon {
+      align-self: center;
+    }
+
+    .oh-row-tray-button[data-suggested] {
+      font-weight: var(--w-bold);
+    }
+
+    .oh-row-tray-button[data-suggested] .oh-icon {
+      width: 26px;
+      height: 26px;
+      padding: var(--s1);
+      border-radius: var(--dot-r);
+      background: var(--solid);
+      color: var(--on-solid);
+    }
   }
 
   /* On touch the visible control spans both text lines. */

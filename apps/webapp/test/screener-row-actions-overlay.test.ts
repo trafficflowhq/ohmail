@@ -118,11 +118,17 @@ describe("row actions by keyboard and touch", () => {
   it("lets a finger reach the suggestion without a mouse hover", async () => {
     await onPage(true, async (page) => {
       const accept = page.getByRole("button", { name: "News" });
-      expect(await page.getByRole("button", { name: choose }).count()).toBe(0);
+      const more = page.getByRole("button", { name: choose });
+      expect(await more.count()).toBe(1);
+      expect(await more.isVisible()).toBe(true);
       const row = page.getByRole("button", { name: "Sender with actions" }).locator("xpath=parent::*[@data-listing]");
       const preview = (await row.getByText(common.preview!, { exact: true }).boundingBox())!;
       const target = (await accept.boundingBox())!;
       expect(preview.x + preview.width).toBeLessThanOrEqual(target.x + 0.5);
+      const arrow = (await more.boundingBox())!;
+      expect(arrow.width).toBeGreaterThanOrEqual(44);
+      expect(arrow.height).toBeGreaterThanOrEqual(44);
+      expect(target.x + target.width).toBeLessThanOrEqual(arrow.x + 0.5);
       await accept.evaluate((el) => el.addEventListener("click", () => { el.setAttribute("data-pressed", "yes"); }));
       await accept.tap();
       expect(await accept.getAttribute("data-pressed")).toBe("yes");

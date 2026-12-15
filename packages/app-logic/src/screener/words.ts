@@ -15,7 +15,7 @@ export interface SuggestionWords {
   readonly dest: DecisionDestination | null;
   /** How sure the advice is, 0 to 1, where it is a real suggestion. */
   readonly sure: number | null;
-  readonly badge: "aiHoldChip" | "aiNoAnswerChip" | null;
+  readonly badge: "aiSpamChip" | "aiHoldChip" | "aiNoAnswerChip" | null;
   readonly reason: WordsLine | null;
   /**
    * THE PLAIN LINE BESIDE A CHECK'S CHIP: the model's own reason where it gave one, else the check's
@@ -65,7 +65,13 @@ function whyOf(ai: Ai): WordsLine | null {
 export function suggestionWords(sender: ScreenerSenderDTO, why: NoAdvice): SuggestionWords {
   const ai = sender.ai;
   const dest = acceptDestOf(sender);
-  const badge = ai?.noAnswer ? "aiNoAnswerChip" : ai?.dest === "screener" ? "aiHoldChip" : null;
+  const badge = ai?.noAnswer
+    ? "aiNoAnswerChip"
+    : ai?.dest === "screener"
+      ? ai.modelSpam
+        ? "aiSpamChip"
+        : "aiHoldChip"
+      : null;
   const lines: WordsLine[] = [];
   if (!ai) {
     const reason = noSuggestionReason(why.standing, why.inFlight.has(senderKey(sender.from.address)));

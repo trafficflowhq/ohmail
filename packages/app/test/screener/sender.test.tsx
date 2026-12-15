@@ -646,7 +646,9 @@ describe("the senders kept out", () => {
       { at: "#/screener/spam" },
     );
     expect(panel().textContent).toContain("Not spam");
-    expect(within(screen.getByRole("list", { name: "Screener" })).getByText("Auto-detected")).toBeTruthy();
+    const list = screen.getByRole("list", { name: "Screener" });
+    const senderRow = within(list).getByRole("button", { name: /^Prize Desk:/ }).parentElement!;
+    expect(within(senderRow).getByText("Auto-detected")).toBeTruthy();
     fireEvent.click(within(panel()).getByRole("button", { name: "Screener" }));
     fireEvent.click(within(panel()).getByRole("button", { name: "Ohbox" }));
     fireEvent.click(within(panel()).getByRole("button", { name: "News" }));

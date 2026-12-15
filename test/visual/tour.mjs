@@ -171,7 +171,7 @@ async function screener(page, visit) {
         .first();
       await row.waitFor();
       if (id === "review") {
-        await page.getByRole("button", { name: /Review AI result|KI-Ergebnis prüfen/ }).click();
+        await page.getByRole("button", { name: /^(AI: not sure|KI: unsicher)/ }).click();
         await shown(page, '[role="menu"]');
       }
     });

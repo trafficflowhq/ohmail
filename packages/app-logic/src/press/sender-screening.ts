@@ -974,7 +974,10 @@ export function releaseRules(
   // Undo restores the named letters and the rule. Earlier placements must survive the organizer's next pass.
   const namedOnly =
     from === FOLDER_OF_VIEW.screened ||
-    (from === FOLDER_OF_VIEW.spam && (wanted === FOLDER_OF_VIEW.reads || wanted === FOLDER_OF_VIEW.receipts));
+    (from === FOLDER_OF_VIEW.spam &&
+      (wanted === FOLDER_OF_VIEW.reads ||
+        wanted === FOLDER_OF_VIEW.receipts ||
+        wanted === FOLDER_OF_VIEW.screened));
   const own = holding.filter((r) => r.kind === "sender");
   if (own.length > 0) {
     // ONE WRITE PER KEY: the server converges a key onto the row a PATCH names, so a PATCH per twin

@@ -251,12 +251,16 @@ describe("quick-adjust — the decision on the row", () => {
 
     const list = within(host!).getByRole("list", { name: "Screener" });
     for (const [who, id] of [[first, "m1"], [second, "m2"]]) {
-      const option = within(list).getByRole("button", { name: `${who}: Subject ${id}` }).parentElement!;
+      const open = within(list).getByRole("button", { name: `${who}: Subject ${id}` });
+      const option = open.parentElement!;
       const row = within(option.closest<HTMLElement>(".oh-row-slot")!);
-      const choose = row.getByRole("button", { name: who === first ? "Review AI result" : "Choose a place" });
+      const choose = row.getByRole("button", { name: who === first ? "AI: not sure" : "Choose a place" });
       const select = row.getByRole("button", { name: "Select the message" });
       const sender = row.getByRole("button", { name: `Options for ${who}` });
-      expect(row.getAllByRole("button"), `${who} was offered an accept`).toEqual([sender, select, choose]);
+      const pills = Array.from(option.closest(".oh-row-slot")!.querySelectorAll(".oh-row-place-options button"));
+      expect(pills.map(pill => pill.textContent)).toEqual(["Ohbox", "News", "Receipts", "Screen out", "Spam"]);
+      expect(option.closest(".oh-row-slot")!.querySelector("[data-kind=fill]")).toBeNull();
+      expect(row.getAllByRole("button").filter(button => !pills.includes(button))).toEqual([open, sender, select, choose]);
       await act(async () => { choose.click(); });
       const menu = within(document.body).getByRole("menu", { name: "Choose where this sender's mail goes" });
       const items = within(menu).getAllByRole("menuitem");

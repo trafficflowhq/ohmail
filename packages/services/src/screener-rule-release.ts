@@ -13,13 +13,19 @@ const GATE = "ohmail/Screener";
 const FILED = new Set(CONSENTING_DESTINATIONS.map(canonicalDestination));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** A correction can move a held sender directly between Screened out and Spam. */
+function betweenHeld({ from, to }: Partial<ScreenerRuleRelease>): boolean {
+  return from !== to && HOLDING.has(from ?? "") && HOLDING.has(to ?? "");
+}
+
 function readRelease(raw: unknown): ScreenerRuleRelease {
   const release = raw as Partial<ScreenerRuleRelease> | null;
   if (!release || !Array.isArray(release.messageIds)
       || release.messageIds.some((id) => typeof id !== "string" || !UUID.test(id))
       || (release.existingRuleId !== undefined
         && (typeof release.existingRuleId !== "string" || !UUID.test(release.existingRuleId)))
-      || !((HOLDING.has(release.from ?? "") && (FILED.has(release.to ?? "") || release.to === GATE))
+      || !(betweenHeld(release)
+        || (HOLDING.has(release.from ?? "") && (FILED.has(release.to ?? "") || release.to === GATE))
         || (FILED.has(release.from ?? "") && (HOLDING.has(release.to ?? "") || release.to === GATE))
         || (release.from === GATE && (FILED.has(release.to ?? "") || HOLDING.has(release.to ?? ""))))) {
     throw new ServiceError("validation_failed", 400, "invalid Screener release");
@@ -69,7 +75,7 @@ export async function withScreenerRuleRelease<T>(
       const reverse = "delete" in edit;
       const valid = reverse
         ? rule && rule.kind === "sender" && rule.enabled && !rule.subject?.trim() && !rule.body?.trim()
-          && FILED.has(release.from) && (HOLDING.has(release.to) || release.to === GATE)
+          && (betweenHeld(release) || (FILED.has(release.from) && (HOLDING.has(release.to) || release.to === GATE)))
           && canonicalDestination(rule.destination) === release.from
         : rule && rule.kind === "sender" && rule.enabled && !rule.subject?.trim() && !rule.body?.trim()
           && canonicalDestination(rule.destination) === release.from;

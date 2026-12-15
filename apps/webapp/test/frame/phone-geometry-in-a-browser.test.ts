@@ -217,7 +217,7 @@ it.each([
   await capture(page, `screener-${width}`);
   const geometry = await row.evaluate((el) => {
     const who = el.querySelector(".oh-row-who")!.getBoundingClientRect();
-    const slot = el.parentElement!.querySelector(".oh-row-place")!.getBoundingClientRect();
+    const slot = el.parentElement!.querySelector(".oh-row-beside .oh-row-place-word")!.getBoundingClientRect();
     const address = el.querySelector(".oh-address-domain, .oh-row-address-words");
     const domain = address?.querySelector(".oh-address-domain") ?? address;
     const lines = new Set<number>();
@@ -229,9 +229,12 @@ it.each([
         for (const rect of words.getClientRects()) lines.add(Math.round(rect.top));
       }
     }
-    return { difference: Math.abs(who.top + who.height / 2 - slot.top - slot.height / 2), lines: lines.size };
+    const preview = el.querySelector(".oh-row-second")!.getBoundingClientRect();
+    return { below: slot.top >= who.bottom - 1, beside: slot.left >= preview.right - 1,
+      inside: slot.bottom <= el.getBoundingClientRect().bottom, height: slot.height, lines: lines.size };
   });
-  expect.soft(geometry.difference).toBeLessThan(8);
+  expect(geometry).toMatchObject({ below: true, beside: true, inside: true });
+  expect(geometry.height).toBeGreaterThanOrEqual(44);
   expect(await row.locator("..").getByRole("button", { name: /Ohbox/ }).count()).toBeGreaterThan(0);
   expect(geometry.lines).toBeLessThanOrEqual(1);
   if (width === 842) {

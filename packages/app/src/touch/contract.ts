@@ -19,7 +19,7 @@ export interface SideVerb {
 export interface RowSides {
   readonly tray?: {
     label: string;
-    choices: readonly { label: string; icon: IconName; press(at: HTMLElement): void }[];
+    choices: NonNullable<RowSwipe["tray"]>["choices"];
   };
   readonly right?: SideVerb;
   readonly left?: SideVerb;

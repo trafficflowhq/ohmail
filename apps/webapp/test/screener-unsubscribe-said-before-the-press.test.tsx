@@ -336,6 +336,9 @@ describe("the row's menu, its Accept and the bulk strip say it before the press 
     expect(slot(ONE_CLICK).getByRole("button", { name: copy.place.unsub.screened })).toBeTruthy();
     const keep = [...heldById.values()][1]!.from;
     expect(slot(keep).getByRole("button", { name: "Receipts" })).toBeTruthy();
-    expect(slot(keep).queryByRole("button", { name: /unsubscribe/i })).toBeNull();
+    const notices = slot(keep).getAllByRole("button", { name: /unsubscribe/i });
+    expect(notices.map(button => button.textContent)).toEqual(["Screen out", "Spam"]);
+    for (const button of notices) expect(button.closest(".oh-row-place-options")).not.toBeNull();
+    expect(rowOf(keep).parentElement!.querySelector(".oh-row-place-word[aria-label*='unsubscribe' i]")).toBeNull();
   });
 });

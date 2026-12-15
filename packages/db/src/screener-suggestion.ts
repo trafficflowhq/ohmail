@@ -55,7 +55,10 @@ export const SCREENER_SUGGESTION_FAILED = "suggestion_failed";
 
 /** The exact presentation chosen when advice was bought. The verdict fields stay in their columns. */
 export type ScreenerAdviceSnapshot = Pick<ScreenerSuggestionDTO,
-  "decision" | "destination" | "spam" | "confidence" | "reasonCode" | "reasonBrand" | "reasonCount">;
+  "decision" | "destination" | "spam" | "confidence" | "reasonCode" | "reasonBrand" | "reasonCount" | "modelSpam"> & {
+    modelDestination?: ScreenerSuggestionDTO["destination"];
+    modelConfidence?: number;
+  };
 
 const SNAPSHOT_SEPARATOR = "\n";
 
@@ -83,12 +86,13 @@ function reasonMatches(column: SQL, reason: string): SQL {
   return sql`(${column} = ${reason} or substr(${column}, 1, ${prefix.length}) = ${prefix})`;
 }
 
-/** A corroborated campaign supplies evidence only for the letter on which it was bought. */
+/** A corroborated campaign or forged brand supplies evidence only for the letter on which it was bought. */
 export function hasQuarantinePattern(): SQL {
   return sql`coalesce((
     select rd.destination = 'ohmail/Quarantine' and (
         ${reasonMatches(sql`rd.sender_reason`, "campaign")}
         or ${reasonMatches(sql`rd.sender_reason`, "campaign_appeal")}
+        or ${reasonMatches(sql`rd.sender_reason`, "model_impersonation")}
       )
       from ${routingDecisions} rd
      where rd.account_id = ${messages.accountId} and rd.message_id = ${messages.id}

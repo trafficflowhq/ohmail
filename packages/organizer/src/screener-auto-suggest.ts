@@ -4,6 +4,10 @@ import { and, asc, desc, eq, isNull, notInArray, sql } from "drizzle-orm";
 import { dialect } from "@trafficflow/db/dialect";
 import {
   recordAiUse,
+  routingDecisions,
+  SCREENER_SUGGESTION_PROVENANCE,
+  SCREENER_SUGGESTION_STATUS,
+  screenerSuggestionsBySender,
   folderState,
   messageInstances,
   messages,
@@ -53,6 +57,8 @@ import {
 } from "@trafficflow/core/adapters/drizzle-repo";
 import {
   askScreeningQuestion,
+  BILLING_ADVISORY_REASON,
+  isHeldSpamAnswer,
   prepareScreeningQuestion,
   sendScreeningQuestion,
   screenerLearnedReason,
@@ -257,6 +263,8 @@ export interface ScreenerAutoSuggestResult {
 
 /** One candidate: the sender's representative held message, and what the question needs. */
 interface Candidate {
+  legacyId: string | null;
+  superseded: boolean;
   messageId: string;
   /** WHICH MAILBOX — the unit `decisionCanBeApplied` is asked about, exactly as the manual route
    *  asks it: two mailboxes on one account can have different organizers. */
@@ -269,6 +277,33 @@ interface Candidate {
   authVerdict: string | null;
   /** The conversation the letter belongs to: several of one in a set are people answering one another. */
   threadId: string | null;
+}
+
+/** Reuse only the exact old purchase, while its letter still waits for this account. */
+async function stillHeld(db: Tx, accountId: string, c: Candidate): Promise<boolean> {
+  const advice = (await screenerSuggestionsBySender(db, accountId, [c.fromAddress])).get(c.fromAddress);
+  if (
+    !advice ||
+    advice.id !== c.legacyId ||
+    !advice.snapshot ||
+    advice.snapshot.modelSpam !== undefined ||
+    !isHeldSpamAnswer(advice.snapshot, advice.senderReason)
+  )
+    return false;
+  const [held] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .innerJoin(folderState, eq(folderState.messageId, messages.id))
+    .where(
+      and(
+        eq(messages.accountId, accountId),
+        eq(messages.id, c.messageId),
+        isNull(messages.deletedAt),
+        eq(folderState.desiredFolder, SCREENER),
+        sql`not ${senderIsDecidedSql(dialect(db), accountId, sql`lower(${messages.fromAddress})`)}`,
+      ),
+    );
+  return !!held;
 }
 
 const EMPTY = (): ScreenerAutoSuggestResult => ({
@@ -456,6 +491,16 @@ export async function screenerAutoSuggestPass(
     const checked: SenderSignals = signals[index] ?? { senderDomain: "", urgency: false };
     // The message key lets a press and the worker share the same spend claim. A failed attempt
     // returns its debit. An unmetered host skips the gate.
+    if (
+      c.legacyId &&
+      (checked.billingImpersonation ||
+        (checked.impersonation && (!settings.screenerAutoActAt || checked.urgentBrandImpersonation)) ||
+        checked.brandMention ||
+        checked.brandMismatch)
+    ) {
+      declines.remember(accountId, c.messageId, now.getTime() + DECLINE_COOLDOWN_MS);
+      continue;
+    }
     const attemptKey = screenerAttemptKey(c.messageId);
     let chargedAttempt: string | undefined;
     let previousAttempt: string | undefined;
@@ -512,11 +557,13 @@ export async function screenerAutoSuggestPass(
     };
     const input = prepareScreeningQuestion({
       ...letter,
-      ...screenerLearningContext(learned, {
-        fromAddress: c.fromAddress,
-        authVerdict: c.authVerdict,
-        topic: screenerTopic(c.subject),
-      }),
+      ...(c.legacyId
+        ? {}
+        : screenerLearningContext(learned, {
+            fromAddress: c.fromAddress,
+            authVerdict: c.authVerdict,
+            topic: screenerTopic(c.subject),
+          })),
     });
     if (!input) {
       declines.remember(accountId, c.messageId, now.getTime() + DECLINE_COOLDOWN_MS);
@@ -603,7 +650,13 @@ export async function screenerAutoSuggestPass(
       // CHARGE COMES BACK via `refundAttempt` (not `refund`, whose marker any non-charging decision clears);
       // it holds the attempt id this pass was told it charged. Exactly-once is the ledger's (`UNIQUE
       // (account_id, refund:<attempt>)` plus the refund-origin trigger), so a retry cannot pay twice.
-      if (await hasScreenerSuggestionForSender(db, accountId, c.fromAddress)) {
+      // A repair must reuse the existing debit. Return an unexpected fresh charge immediately.
+      if (
+        c.legacyId
+          ? chargedAttempt !== undefined || !(await stillHeld(db, accountId, c))
+          : await hasScreenerSuggestionForSender(db, accountId, c.fromAddress)
+      ) {
+        if (c.legacyId) declines.remember(accountId, c.messageId, now.getTime() + DECLINE_COOLDOWN_MS);
         if (chargedAttempt !== undefined) {
           log.info("screener_auto_suggest_sender_already_advised", {
             accountId,
@@ -655,6 +708,8 @@ export async function screenerAutoSuggestPass(
                 beforeDispatch: consent.beforeDispatch,
               }),
               checked,
+              undefined,
+              true,
             );
           } catch (err) {
             // The personalized answer is already bought. Automatic filing can wait for ordinary advice.
@@ -663,6 +718,13 @@ export async function screenerAutoSuggestPass(
         }
       } catch (err) {
         if (err instanceof ModelConsentWithdrawn) break;
+        if (c.legacyId) {
+          // Keep the paid answer on failure. Never exhaust or refund its original purchase.
+          declines.remember(accountId, c.messageId, now.getTime() + DECLINE_COOLDOWN_MS);
+          if (err instanceof ModelDeclinedError) continue;
+          result.stopped = "model_unavailable";
+          break;
+        }
         if (err instanceof ModelDeclinedError) {
           log.info("screener_auto_suggest_declined", {
             accountId,
@@ -685,13 +747,24 @@ export async function screenerAutoSuggestPass(
       }
 
       // Store the recommendation after applying the shared sender checks.
-      const capped = capSuggestion(verdict, checked);
-      if (capped !== verdict) {
+      const capped = capSuggestion(
+        verdict,
+        checked,
+        undefined,
+        !personalized && !!settings.screenerAutoActAt,
+      );
+      if (c.legacyId && !(await stillHeld(db, accountId, c))) continue;
+      // A repair of older advice must never decide the newer letter beside it.
+      const reasonFor = (answer: typeof capped) =>
+        storedSuggestionReason(c.superseded && answer.spam ? { ...answer, letterOnly: true } : answer);
+      if (capped !== verdict || verdict.spam) {
         log.info("screener_auto_suggest_sender_check", {
           accountId,
           messageId: c.messageId,
-          reason: capped.reasonCode,
-          from: capped.destination === verdict.destination ? undefined : verdict.destination,
+          reason: reasonFor(capped),
+          modelDestination: verdict.destination,
+          modelSpam: verdict.spam,
+          modelConfidence: verdict.confidence,
         });
       }
       const reason =
@@ -715,15 +788,16 @@ export async function screenerAutoSuggestPass(
         rationale,
         spam: capped.spam,
         // Which fact capped it: the act writes no rule on the address from the crowd's cap.
-        senderReason: storedSuggestionReason(capped),
+        senderReason: reasonFor(capped),
         snapshot: screenerAdviceSnapshot(
           { ...capped, rationale },
           checked,
           resolveOhboxPolicy(settings?.ohboxPolicy ?? null),
+          verdict,
         ),
         personalized,
         ...(verdict.topic ? { topic: verdict.topic } : {}),
-        ...(filing ? { filing: { ...filing, senderReason: storedSuggestionReason(filing) } } : {}),
+        ...(filing ? { filing: { ...filing, senderReason: reasonFor(filing) } } : {}),
       });
       refundOnRelease = null;
       result.bought++;
@@ -875,6 +949,8 @@ async function selectCandidates(
 
   const rows = await db
     .select({
+      legacyId: sql<string | null>`${routingDecisions.id}`.as("legacy_id"),
+      rank: reps.rank,
       messageId: reps.messageId,
       mailboxId: reps.mailboxId,
       fromAddress: reps.fromAddress,
@@ -885,10 +961,28 @@ async function selectCandidates(
       threadId: reps.threadId,
     })
     .from(reps)
+    // The old guard discarded the answer. Only its zero-confidence holds since introduction
+    // can re-enter this bounded queue. A fresh snapshot records the answer even on another hold.
+    .leftJoin(
+      routingDecisions,
+      and(
+        eq(routingDecisions.accountId, opts.accountId),
+        eq(routingDecisions.messageId, reps.messageId),
+        eq(routingDecisions.inputProvenance, SCREENER_SUGGESTION_PROVENANCE),
+        eq(routingDecisions.status, SCREENER_SUGGESTION_STATUS),
+        eq(routingDecisions.destination, SCREENER),
+        eq(routingDecisions.confidence, 0),
+        eq(routingDecisions.spam, false),
+        eq(routingDecisions.rationale, ""),
+        sql`${routingDecisions.createdAt} >= ${d.ts(new Date(Date.UTC(2026, 11, 10)))}`,
+        sql`substr(${routingDecisions.senderReason}, 1, ${BILLING_ADVISORY_REASON.length + 1}) = ${BILLING_ADVISORY_REASON + "\n"}`,
+        sql`${routingDecisions.senderReason} not like '%"modelSpam"%'`,
+      ),
+    )
     .where(
       and(
-        // Only the representative — see the window above.
-        eq(reps.rank, 1),
+        // Only buy the representative. A paid hold still belongs to its original letter.
+        sql`(${reps.rank} = 1 or ${routingDecisions.id} is not null)`,
         // (1) THE WATERMARK — consent began before this message did, or a retry is due.
         afterWatermark,
         // (2) THE PROGRESS MARKER AND PER-SENDER ENTITLEMENT, IN ONE PREDICATE: a SENDER this account holds
@@ -899,7 +993,7 @@ async function selectCandidates(
         // satisfied this predicate and the watermark, and was charged under a brand-new ledger source. No
         // aliases, no user action after opt-in — ten senders a cycle until the balance was gone, at the
         // choosing of anyone who can email the account.
-        sql`not ${screenerSuggestedSenderExists(dialect(db), opts.accountId, sql`lower(${reps.fromAddress})`)}`,
+        sql`(${routingDecisions.id} is not null or not ${screenerSuggestedSenderExists(dialect(db), opts.accountId, sql`lower(${reps.fromAddress})`)})`,
         // (3) A representative that exhausted its retries is not bought again.
         sql`not ${screenerSuggestionExhausted(opts.accountId, sql`${reps.messageId}`)}`,
         // (4) THE CUTLINE — the same expression `GET /consent` counts through and `GET /screener`
@@ -928,10 +1022,16 @@ async function selectCandidates(
         where cr.message_id = ${sql.identifier("reps")}.${sql.identifier(messages.id.name)}) is true`,
       ),
     )
-    .orderBy(asc(reps.createdAt), asc(reps.messageId))
+    .orderBy(
+      asc(sql`case when ${routingDecisions.id} is null then 0 else 1 end`),
+      asc(reps.createdAt),
+      asc(reps.messageId),
+    )
     .limit(opts.limit);
 
   return rows.map((r) => ({
+    legacyId: r.legacyId,
+    superseded: Number(r.rank) !== 1,
     messageId: r.messageId,
     mailboxId: r.mailboxId,
     fromAddress: r.fromAddress.toLowerCase(),
