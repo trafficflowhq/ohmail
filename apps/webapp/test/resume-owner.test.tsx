@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 /**
  * ═══ THE SPLASH SPENDS A REFRESH TOKEN, SO IT HAD BETTER BE THE RIGHT BROWSER'S ═══════════
  *
@@ -51,7 +52,7 @@ let host: HTMLDivElement | null = null;
 let duringFlight: (() => void) | null = null;
 
 const setOwner = (v: string | null): void => {
-  document.cookie = v === null ? "tf_owner=; Path=/; Max-Age=0" : `tf_owner=${v}; Path=/`;
+  document.cookie = v === null ? "__Host-tf_owner=; Path=/; Secure; Max-Age=0" : `__Host-tf_owner=${v}; Path=/; Secure`;
 };
 
 beforeEach(() => {
@@ -65,6 +66,7 @@ beforeEach(() => {
     configurable: true,
     value: {
       href: "https://mail.example/", origin: "https://mail.example", protocol: "https:",
+      search: "", hash: "",
       reload: () => { reloads += 1; },
       replace: (u: string) => { replaced.push(u); },
     },
@@ -174,7 +176,16 @@ describe("the resume splash refreshes the account it was chosen for, or nobody",
     await mountResume(null);
     expect(refreshes().length, "the cross-site resume — the whole reason this page exists — was refused")
       .toBe(1);
+    expect(replaced).toEqual(["/resume"]);
+    expect(reloads).toBe(0);
+  });
+
+  it("no marker on either side — the resume reloads once", async () => {
+    setOwner(null);
+    await mountResume(null);
+    expect(refreshes().length).toBe(1);
     expect(reloads).toBe(1);
+    expect(replaced).toEqual([]);
   });
 });
 

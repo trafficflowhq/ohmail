@@ -193,7 +193,7 @@ export function requestDepsSection(scope: EngineScope, config: SidecarConfig): v
       // (`db.ts`). Without it `/health` probes for the hosted billing ledger and answers 503
       // `schema_incomplete` for ever — about a database that is complete for what it is.
       health: {
-        version: API_VERSION, kek: scope.kekIdentity, schemaTier: "mail",
+        version: API_VERSION, detailSecret: scope.session.token, kek: scope.kekIdentity, schemaTier: "mail",
         /* The shell's baked commit, forwarded verbatim — see `SidecarConfig.buildCommit`. */
         ...(config.buildCommit?.trim() ? { buildCommit: config.buildCommit.trim() } : {}),
         /**

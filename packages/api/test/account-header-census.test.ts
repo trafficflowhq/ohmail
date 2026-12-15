@@ -8,7 +8,7 @@ import { refreshTokens } from "@trafficflow/db";
 import { authEvents } from "@trafficflow/db/cloud";
 import { generateToken, hashToken, totpNow } from "@trafficflow/services";
 import { ACCOUNT_HEADER, createApp, apiRoutes, csrfTokenFor, type ApiDeps, type Route } from "@trafficflow/api";
-import { makeDeps, seedSession, seedSessionFor, req, setCookieMap, sweepPath, FIXED_NOW, type TestClock } from "./helpers.js";
+import { browserRefreshJar, makeDeps, seedSession, seedSessionFor, req, setCookieMap, sweepPath, FIXED_NOW, type TestClock } from "./helpers.js";
 
 /**
  * ═══ THE OWNER-BOUND RESPONSE CENSUS ══════════════════════════════════════════════════════════
@@ -557,7 +557,7 @@ describe("a session minted from a body credential is named", () => {
     const { user } = await reg.json() as { user: { userId: string; accountId: string } };
 
     const { token } = await seedSessionFor(db, { accountId: user.accountId, userId: user.userId, now: clock.now(), lastTwofaAt: clock.now() });
-    const cookie = `tf_session=${token}; tf_csrf=${csrfTokenFor(token)}`;
+    const cookie = `__Host-tf_session=${token}; __Host-tf_csrf=${csrfTokenFor(token)}`;
     const headers = { "x-csrf-token": csrfTokenFor(token) };
     const enroll = await app.handle(req("POST", "/auth/2fa/totp/enroll", { cookie, headers }), { ...deps, session: null, idempotency: null });
     const { secret } = await enroll.json() as { secret: string };
@@ -747,21 +747,21 @@ describe("no re-answer arm mints across accounts", () => {
   it("grace: refused inside the window, and B's successor still renews", async () => {
     const { db, deps, clock } = await makeDeps();
     const { a, token } = await twoAccounts(db);
-    const first = await post(deps, { cookie: `tf_refresh=${token}`, body: "{}" });
+    const first = await post(deps, { cookie: browserRefreshJar(token), body: "{}" });
     expect(first.status).toBe(204);
     clock.advance(5_000);
-    await refused(await post(deps, { bearer: a.token, cookie: `tf_refresh=${token}`, body: "{}" }));
-    const successor = await post(deps, { cookie: `tf_refresh=${setCookieMap(first).tf_refresh}`, body: "{}" });
+    await refused(await post(deps, { bearer: a.token, cookie: browserRefreshJar(token), body: "{}" }));
+    const successor = await post(deps, { cookie: browserRefreshJar(setCookieMap(first).tf_refresh!), body: "{}" });
     expect(successor.status, "the refusal killed B's successor").toBe(204);
   });
 
   it("recovery: refused past the window; B's own late presentation is still recovered", async () => {
     const { db, deps, clock } = await makeDeps();
     const { a, b, token } = await twoAccounts(db);
-    expect((await post(deps, { cookie: `tf_refresh=${token}`, body: "{}" })).status).toBe(204);
+    expect((await post(deps, { cookie: browserRefreshJar(token), body: "{}" })).status).toBe(204);
     clock.advance(16 * 60_000);
-    await refused(await post(deps, { bearer: a.token, cookie: `tf_refresh=${token}`, body: "{}" }));
-    expect((await post(deps, { cookie: `tf_refresh=${token}`, body: "{}" })).status).toBe(204);
+    await refused(await post(deps, { bearer: a.token, cookie: browserRefreshJar(token), body: "{}" }));
+    expect((await post(deps, { cookie: browserRefreshJar(token), body: "{}" })).status).toBe(204);
     const trail = await db.select({ event: authEvents.event }).from(authEvents).where(eq(authEvents.userId, b.userId));
     expect(trail.map((e) => e.event)).toContain("refresh_recovered");
   });

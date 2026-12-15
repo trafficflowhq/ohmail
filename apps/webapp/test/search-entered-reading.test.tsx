@@ -26,7 +26,7 @@ describe("a hit opened from Search reads in its column and in the sheet", () => 
   async function search(found: unknown): Promise<HTMLInputElement> {
     const inner = globalThis.fetch;
     globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
-      if (!/\/search\?/.test(String(input))) return (inner as (i: unknown, n?: unknown) => Promise<Response>)(input, init);
+      if (!String(input).endsWith("/search") || init?.method !== "POST") return (inner as (i: unknown, n?: unknown) => Promise<Response>)(input, init);
       return new Response(JSON.stringify({ items: [found], total: 1, totalExact: true, ms: 4 }), { status: 200, headers: { "content-type": "application/json" } });
     }) as typeof globalThis.fetch;
     await goTo("search");

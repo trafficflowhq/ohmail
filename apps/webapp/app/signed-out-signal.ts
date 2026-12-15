@@ -7,13 +7,14 @@
  * A tab never obeys its own post: the tab signing out still has a sentence of its own to say.
  */
 
+import { browserCookiePrefix } from "@ohmail/app-logic/storage/owner-cookie";
 import { cookieFromJar } from "@ohmail/app-logic/storage/cookie-jar";
 
 export const EXPECTED_ACCOUNT_HEADER = "X-Ohmail-Expected-Account";
 export const EXPECTED_FAMILY_HEADER = "X-Ohmail-Expected-Family";
 
 export function readSessionFamily(): string | null {
-  return typeof document === "undefined" ? null : cookieFromJar(document.cookie, "tf_family");
+  return typeof document === "undefined" ? null : cookieFromJar(document.cookie, "tf_family", browserCookiePrefix());
 }
 
 type Wire = { t: "signed-out"; from: string };

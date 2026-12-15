@@ -6,6 +6,7 @@
  * confirm once a stale factor verifies in the one step-up dialog. The page draws what the ceremony holds and calls its
  * acts; the request id stays here.
  */
+import { useState } from "react";
 import { NONE } from "@ohmail/app/host";
 import { ApprovePage, type ApproveDoor, type ApproveState } from "@ohmail/app/doors/approve";
 import { apiConfigured } from "../../api-client";
@@ -26,11 +27,17 @@ function stateOf(c: ApproveCeremony, request: string, entry: ApprovalEntry, say:
   const retryIn = c.retryAt !== null ? c.retryIn : null;
   if (c.loading || c.settled.kind !== "owner") return { at: "checking", retryIn };
   if (!c.asked) return { at: "gone", said: c.error, phone: entry.phone === true };
+  if (c.browserCode) return { at: "code", code: c.browserCode, remaining: c.remaining, busy: c.busy };
   const minutes = Math.floor(Math.max(0, Date.now() - Date.parse(c.asked.requestedAt)) / 60_000);
   return {
     at: "ask",
     asked: {
-      label: c.asked.label || null,
+      label: c.asked.codeRequired ? null : c.asked.label || null,
+      legacyApproval: c.asked.legacyApproval === true,
+      codeRequired: c.asked.codeRequired === true,
+      bindingRequired: c.asked.bindingRequired === true,
+      browserCodeAvailable: c.asked.network === "different" && c.asked.browserCodeAvailable === true,
+      networkUnknown: c.asked.network === "unknown",
       platform: c.asked.platform || null,
       minutes,
       network: c.asked.ipClass || null,
@@ -50,8 +57,17 @@ export function ApproveRoute({ request = "", ...entry }: { request?: string } & 
   const c = useApproveDoor(request, entry);
   const say = useRefusalSentence();
   const stepUp = useWebStepUp();
+  const [copied, setCopied] = useState<boolean>();
+  const phone = c.asked?.platform === "iOS" || c.asked?.platform === "Android";
   const door: ApproveDoor = {
     state: stateOf(c, request, entry, say),
+    ...(phone && c.browserCode ? {
+      copyCode: async () => {
+        try { await navigator.clipboard.writeText(c.browserCode!); setCopied(true); }
+        catch { setCopied(false); }
+      },
+      copied,
+    } : {}),
     confirm: c.confirm,
     deny: c.deny,
     stepUp,

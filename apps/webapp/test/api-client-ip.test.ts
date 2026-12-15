@@ -12,13 +12,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const origin = "http://localhost:3002";
 const proofHeader = "x-ohmail-client-ip";
 
 describe("forwarding the browser's client address to the API", () => {
   it("passes the signed address on the external rewrite to the API and the approval check", async () => {
     vi.resetModules();
     const secret = randomBytes(32).toString("hex");
-    const origin = "http://localhost:3002";
     vi.stubEnv("VERCEL", undefined);
     vi.stubEnv("OHMAIL_WEB_PLATFORM", "vercel");
     vi.stubEnv("TF_API_ORIGIN", origin);
@@ -74,12 +74,12 @@ describe("forwarding the browser's client address to the API", () => {
     expect(networkVerdict(asked, storedKey, fromBrowser, keyOf)).toBe("same");
 
     const forged = outboundProof?.replace(client, egress) ?? null;
-    expect(throughRailway(client, forged) === client).toBe(true);
+    expect(throughRailway(client, forged)).toBe("");
     const fromOtherNetwork = throughRailway(egress, null);
     expect(networkVerdict(asked, storedKey, fromOtherNetwork, keyOf)).toBe("different");
     clock.mockReturnValue(now + 61_000);
     const stale = throughRailway(egress, outboundProof);
-    expect(stale === egress).toBe(true);
+    expect(stale).toBe("");
   });
 
   it("authenticates the platform address in the upstream request headers", async () => {
@@ -166,7 +166,26 @@ describe("forwarding the browser's client address to the API", () => {
     expect(response.headers.has("x-middleware-rewrite")).toBe(false);
     expect(response.headers.has("x-middleware-request-" + proofHeader)).toBe(false);
     expect(warn).toHaveBeenCalledTimes(1);
+    const login = new NextRequest(new URL("/api/auth/login", request().url), { method: "POST", headers: request().headers });
+    expect((await middleware(login)).status).toBe(secretSet ? 503 : 200);
     expect(warn).toHaveBeenCalledWith(`Web client address proof missing input: ${missing}`);
+  });
+
+  it("keeps browser sign-in available when the web signer is unset", async () => {
+    vi.resetModules();
+    vi.stubEnv("OHMAIL_WEB_PLATFORM", "vercel");
+    vi.stubEnv("TF_API_ORIGIN", origin);
+    vi.stubEnv("TF_WEB_CLIENT_IP_SECRET", undefined);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { middleware } = await import("../middleware");
+    for (const path of ["/api/auth/login", "/api/auth/desktop-approval/request"]) {
+      const request = new NextRequest(new URL(path, origin), {
+        method: "POST", headers: { [proofHeader]: "unverified" },
+      });
+      const response = await middleware(request);
+      expect(response.status).toBe(200);
+      expect(response.headers.has("x-middleware-request-" + proofHeader)).toBe(false);
+    }
   });
 
   it("matches API paths in any case", async () => {

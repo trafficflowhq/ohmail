@@ -47,7 +47,7 @@ const ZONE = "http://127.0.0.1:9";
 const LISTED = "https://site.ohmail.app";
 /** Shaped like a token the API issues (43 base64url characters), so the gate takes it seriously. */
 const TOKEN = "landing-zone-fixture-token-".padEnd(43, "x");
-const JAR = `tf_session=${TOKEN}; tf_owner=acc; tf_resume=1`;
+const JAR = `__Host-tf_session=${TOKEN}; __Host-tf_owner=acc; __Host-tf_resume=1`;
 
 it("the fixture token has the shape of a token the API issues", () => {
   expect(TOKEN).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -324,7 +324,7 @@ describe("unarmed in every other state: the website is served from here, as befo
         status: 200, headers: { "content-type": "application/json" },
       });
     }) as unknown as typeof fetch);
-    const res = await run("/", { headers: { cookie: `tf_session=${TOKEN}` } });
+    const res = await run("/", { headers: { cookie: `__Host-tf_session=${TOKEN}` } });
     expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe("/mailbox");
     expect(new URL(res.headers.get("x-middleware-rewrite")!).origin).toBe("https://ohmail.app");
     expect(res.headers.get("content-security-policy")).toMatch(/'nonce-/);

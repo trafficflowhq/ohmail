@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+/** @vitest-environment-options {"url":"https://localhost/"} */
 import { within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import en from "../messages/en.json";

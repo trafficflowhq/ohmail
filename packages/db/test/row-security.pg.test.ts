@@ -10,7 +10,7 @@ import { LOCK_READERS } from "../src/row-security/names.js";
 import { policyList, lockedTables, policiesOfTable } from "../src/row-security/policies.js";
 import { ROLE_DEADLINES } from "../src/row-security/deadlines.js";
 import { API_REPLACEMENT_ROLE } from "../src/row-security/logins.js";
-import { readLock, type LockReading } from "../src/row-security/check.js";
+import { readLock, runtimeLock, type LockReading } from "../src/row-security/check.js";
 import { ACCOUNT_VIEWS, INDEX_READS, readerCondition, viewName, viewStatement, type AccountView } from "../src/row-security/views.js";
 import { switchLock } from "../src/row-security/switch.js";
 import { BINDER_SQL } from "../src/bound.js";
@@ -418,6 +418,29 @@ for (const major of PG_MAJORS) {
       }
     }, CASE_MS);
 
+    it("keeps isolated services ready across list changes and reports the catalog difference", async () => {
+      const db = await ground.clone("ground", "rolling_lock");
+      const check = async (verdict: string) => {
+        for (const role of ["ohmail_api", "ohmail_worker"] as const) {
+          const client = ground.connectAs(db, role);
+          try {
+            expect(await runtimeLock({ $client: client }, role)).toMatchObject({ verdict, census: "drift" });
+          } finally {
+            await client.end({ timeout: 5 });
+          }
+        }
+      };
+      await plantAndCensus(db, ["create table public.operation_copy (id int)"]);
+      await check("locked");
+      await plantAndCensus(db, [`do $change$ declare c text := pg_catalog.obj_description((select oid from pg_catalog.pg_policy
+        where polrelid = 'public.messages'::regclass and polname = 'lock_account'), 'pg_policy');
+        begin execute pg_catalog.format('comment on policy lock_account on public.messages is %L',
+          split_part(c, ' ', 1) || ' ' || repeat('0', 64) || ' ' || split_part(c, ' ', 3)); end $change$`]);
+      await check("locked");
+      await plantAndCensus(db, ["comment on policy lock_account on public.messages is null"]);
+      await check("broken");
+    }, CASE_MS);
+
     it("a table in no class is red, and the setup refuses with nothing written", async () => {
       const db = await ground.clone("ground", "drift_unclassed");
       expect(await plantAndCensus(db, ["create table public.planted_free (id int)"]))
@@ -640,7 +663,8 @@ for (const major of PG_MAJORS) {
         lines: () => [drift("tables.gone", "worker_heartbeats", "a listed table is not in the catalog")],
         setup: { refused: /lock: LOCK_DRIFT tables\.gone worker_heartbeats/ } },
       { arm: "policies.shape, restrictive", plant: () => [remake("accounts", "lock_worker_wide", "create policy lock_worker_wide on public.accounts as restrictive for select to ohmail_worker using (true)")],
-        lines: () => [drift("policies.shape", "accounts.lock_worker_wide", "restrictive")],
+        lines: () => [drift("policies.shape", "accounts.lock_worker_wide", "restrictive"),
+          drift("policies.altered", "accounts.lock_worker_wide", "its expression is not what was made")],
         setup: { repaired: ["policy accounts.lock_worker_wide is not as it was made: made again"] } },
       { arm: "policies.shape, the verb", plant: () => [remake("accounts", "lock_worker_wide", "create policy lock_worker_wide on public.accounts for all to ohmail_worker using (true)")],
         lines: () => [drift("policies.shape", "accounts.lock_worker_wide", "for ALL, the list says SELECT"),
@@ -1950,6 +1974,39 @@ for (const major of PG_MAJORS) {
       } finally {
         await su.unsafe("alter role ohmail_api nobypassrls");
         await su.end({ timeout: 5 });
+      }
+    }, CASE_MS);
+
+    it("limits a bound roster to its account and keeps the unbound schedule complete", async () => {
+      const db = await ground.clone("ground", "bound_roster");
+      const [own, other] = await twoAccounts(db);
+      const worker = ground.connectAs(db, "ohmail_worker");
+      try {
+        expect((await runtimeLock({ $client: worker }, "ohmail_worker")).verdict).toBe("locked");
+        expect((await runtimeLock({ $client: worker }, "ohmail_api")).verdict).toBe("broken");
+        for (const [account, expected] of [[own, [own]], [other, [other]], ["", [own, other]]] as const) {
+          const ids = await worker.begin(async (tx) => {
+            await tx.unsafe(BINDER_SQL, [account, ""]);
+            return (await tx.unsafe("select id::text as id from public.accounts")).map(r => r.id);
+          });
+          expect([...ids].sort()).toEqual([...expected].sort());
+        }
+      } finally {
+        await worker.end({ timeout: 5 });
+      }
+    }, CASE_MS);
+
+    it("the worker can read provider registrations and only the API can edit them", async () => {
+      for (const role of ["ohmail_api", "ohmail_worker"]) {
+        const db = ground.connectAs("ground", role);
+        try {
+          const rows = await db.unsafe(`select verb, has_table_privilege(current_user, 'public.oauth_provider_config', verb) as granted
+            from unnest(array['SELECT','INSERT','UPDATE','DELETE']) as verb`);
+          expect(rows.filter(r => r.granted).map(r => r.verb)).toEqual(
+            role === "ohmail_api" ? ["SELECT", "INSERT", "UPDATE", "DELETE"] : ["SELECT"]);
+        } finally {
+          await db.end({ timeout: 5 });
+        }
       }
     }, CASE_MS);
 

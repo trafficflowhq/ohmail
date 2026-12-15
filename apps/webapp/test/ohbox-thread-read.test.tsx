@@ -820,8 +820,8 @@ describe("a letter opened from Search: the open enters it, as ↵ on its row doe
     const inner = globalThis.fetch;
     globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
       const url = String(input);
-      if (!/\/search\?/.test(url)) return (inner as (i: unknown, n?: unknown) => Promise<Response>)(input, init);
-      const items = /harbour/i.test(new URL(url, "https://harness.invalid").searchParams.get("q") ?? "")
+      if (!url.endsWith("/search") || init?.method !== "POST") return (inner as (i: unknown, n?: unknown) => Promise<Response>)(input, init);
+      const items = /harbour/i.test(new URLSearchParams(JSON.parse(String(init.body)).query).get("q") ?? "")
         ? hits.map(({ entity }) => entity)
         : [];
       return liveAccountResponse(Response.json({ items, total: items.length, totalExact: true, ms: 4 }));

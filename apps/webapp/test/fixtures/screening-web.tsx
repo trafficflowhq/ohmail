@@ -1,3 +1,4 @@
+import { setSessionCookie } from "./session-cookie";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createRequire } from "node:module";
@@ -40,7 +41,7 @@ export function installScreeningWeb(fragment: string, answer: Answer, folders = 
   Element.prototype.animate ??= () => ({ cancel() {}, finished: Promise.resolve() }) as unknown as Animation;
   Element.prototype.scrollIntoView ??= () => {};
   vi.spyOn(console, "error").mockImplementation(() => {});
-  document.cookie = `__Host-tf_owner=${ACCOUNT}; Path=/; Secure`;
+  setSessionCookie("tf_owner", ACCOUNT);
   window.history.replaceState(null, "", fragment);
 
   let sessions = 0;
@@ -122,7 +123,7 @@ export async function teardownScreeningWeb(): Promise<void> {
   if (root) await act(() => root?.unmount());
   root = undefined;
   document.body.replaceChildren();
-  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
+  setSessionCookie("tf_owner", null);
   window.localStorage.clear();
   resetStorageOwnerForTest();
   resetResumeLaneForTests();

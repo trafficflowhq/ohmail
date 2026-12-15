@@ -42,18 +42,18 @@ const db503 = (): Response =>
 const refused = (code: string) => (): Response => json({ error: { code, message: "refused" } }, 401);
 /** The refusal as the server sends it: `clearSessionCookies()` takes `tf_owner` with the rest of the jar. */
 const refusedClearing = (code: string) => (): Response => {
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
   return refused(code)();
 };
 /** A reuse sweep's own refusal: the code every client ends on, and `details.cause` saying why. */
 const reuseSwept = (cause: string, clearing: boolean) => (): Response => {
-  if (clearing) document.cookie = "tf_owner=; Path=/; Max-Age=0";
+  if (clearing) document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
   return json({ error: { code: "refresh_revoked", message: "refresh token reuse detected", details: { cause } } }, 401);
 };
 const platform401 = (): Response => new Response("<html>401</html>", { status: 401, headers: { "content-type": "text/html" } });
 /** The refresh door's answer for an account deleted elsewhere: it names the account and clears the jar. */
 const erasedClearing = (): Response => {
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
   return json({ error: { code: "account_erased", message: "deleted" } }, 410, { "X-Ohmail-Account": "acct_A" });
 };
 const minted = (): Response => new Response(null, { status: 204 });
@@ -87,7 +87,7 @@ beforeEach(async () => {
   localStorage.clear();
   // Each case starts on a fresh history entry, without an earlier invite's reload marker.
   window.history.replaceState(null, "");
-  document.cookie = "tf_owner=acct_A; Path=/";
+  document.cookie = "__Host-tf_owner=acct_A; Path=/; Secure";
   Object.defineProperty(window, "location", {
     configurable: true,
     value: {
@@ -119,13 +119,14 @@ afterEach(async () => {
   (await import("../app/erased-door.js")).resetErasedDoorForTests();
   (await import("@ohmail/app-logic/session/account-erased")).clearAccountErased();
   globalThis.fetch = priorFetch;
-  document.cookie = "tf_owner=; Path=/; Max-Age=0";
-  document.cookie = "tf_signed_out=; Path=/; Max-Age=0";
+  document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
+  document.cookie = "__Host-tf_signed_out=; Path=/; Secure; Max-Age=0";
   sessionStorage.clear();
   localStorage.clear();
   Reflect.deleteProperty(globalThis.navigator as unknown as Record<string, unknown>, "locks");
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 async function unmount(): Promise<void> {
@@ -289,7 +290,7 @@ describe("(d) the door's refusals go to /login on the FIRST attempt, with the se
   });
 
   it("the control: a refusal that lands under another account's jar reloads, with no sentence", async () => {
-    script = [() => { document.cookie = "tf_owner=acct_B; Path=/"; return refused("refresh_revoked")(); }];
+    script = [() => { document.cookie = "__Host-tf_owner=acct_B; Path=/; Secure"; return refused("refresh_revoked")(); }];
     await mountResume();
     expect(reloads).toBe(1);
     expect(replaced).toEqual([]);
@@ -347,7 +348,7 @@ describe("(e) another tab heard the door while this one waited", () => {
 
   it("tab A's refusal empties the jar: B presents nothing, does not reload, and says A's sentence", async () => {
     lockedBehindTabA(() => {
-      document.cookie = "tf_owner=; Path=/; Max-Age=0";
+      document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
       shareSignedOutNote("expired");
     });
     await mountResume();
@@ -361,7 +362,7 @@ describe("(e) another tab heard the door while this one waited", () => {
     lockedBehindTabA(() => {
       shareSignedOutNote("revoked");
       vi.setSystemTime(Date.now() + 16_000);
-      document.cookie = "tf_owner=; Path=/; Max-Age=0";
+      document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     });
     await mountResume();
     expect(refreshes).toBe(0);
@@ -372,7 +373,7 @@ describe("(e) another tab heard the door while this one waited", () => {
   it("the control: another account signed in meanwhile — B reloads, with no sentence", async () => {
     lockedBehindTabA(() => {
       shareSignedOutNote("expired");
-      document.cookie = "tf_owner=acct_B; Path=/";
+      document.cookie = "__Host-tf_owner=acct_B; Path=/; Secure";
     });
     await mountResume();
     expect(refreshes).toBe(0);
@@ -467,7 +468,7 @@ describe("(f) every tab on an ended sign-in says the same reason", () => {
   });
 
   it("opened together from another site (no marker seen): the empty jar's answer says the first tab's reason", async () => {
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     await openTabs(null, null);
     expect(refreshes).toBe(2);
     expect(told).toEqual(["revoked", "revoked"]);
@@ -476,7 +477,7 @@ describe("(f) every tab on an ended sign-in says the same reason", () => {
   });
 
   it("a tab opened 3 s later meets the emptied jar and says the first tab's reason", async () => {
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     await openTabs(null);
     sessionStorage.clear();
     await tick(2_500);
@@ -485,7 +486,7 @@ describe("(f) every tab on an ended sign-in says the same reason", () => {
   });
 
   it("the control: a tab opened past the note's window says the jar is empty", async () => {
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     await openTabs(null);
     sessionStorage.clear();
     await tick(16_000);
@@ -494,7 +495,7 @@ describe("(f) every tab on an ended sign-in says the same reason", () => {
   });
 
   it("a tab opened 3 s later on a server that sends it straight to /login says the first tab's reason", async () => {
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     await openTabs(null);
     sessionStorage.clear();
     await tick(3_000);
@@ -521,7 +522,8 @@ describe("(f) every tab on an ended sign-in says the same reason", () => {
 
   it("a tab opened 3 s later on ohmail Cloud: the edge sends the emptied jar to /login, which says why", async () => {
     plainHttp();
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    vi.stubGlobal("isSecureContext", true);
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     await openTabs(null);
     sessionStorage.clear();
     await tick(3_000);
@@ -538,7 +540,7 @@ describe("(f) every tab on an ended sign-in says the same reason", () => {
       writes.push(v);
       jar.set!.call(this, v);
     });
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     await openTabs(null);
     expect(writes.filter((w) => w.startsWith("tf_signed_out="))).toEqual(["tf_signed_out=revoked; Path=/; Max-Age=15; SameSite=Lax"]);
     document.cookie = "tf_signed_out=; Path=/; Max-Age=0";
@@ -648,7 +650,7 @@ describe("/login says why the splash sent this tab there", () => {
 describe("the loop guard belongs to the account that wrote it", () => {
   it("B resuming in the tab where A just resumed asks the door, never reads A's stamp as a loop", async () => {
     stamp("minted");
-    document.cookie = "tf_owner=acct_B; Path=/";
+    document.cookie = "__Host-tf_owner=acct_B; Path=/; Secure";
     await mountResume("acct_B");
     expect(refreshes, "B's resume was taken for A's loop and never asked the refresh door").toBe(1);
     expect(sessionStorage.getItem(resumeOnceKey("acct_B")), "B's own pass was not stamped under B").not.toBeNull();
@@ -738,7 +740,7 @@ describe("(g) a revoked sign-in leaves no copy behind the sign-in form", () => {
    * a laptop left for a week reaches the splash with no name in the jar, and the edge saw none either.
    */
   it("no name in the jar: the one copy this browser holds is gone before the splash leaves", async () => {
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     script = [refusedClearing("refresh_revoked")];
     await mountResume(null);
     await untilLeft();
@@ -748,7 +750,7 @@ describe("(g) a revoked sign-in leaves no copy behind the sign-in form", () => {
 
   it("CONTROL — no name and two accounts' copies: neither is taken on a guess", async () => {
     await holdCopyOf("acct_B");
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     script = [refusedClearing("refresh_revoked")];
     await mountResume(null);
     await untilLeft();
@@ -757,10 +759,10 @@ describe("(g) a revoked sign-in leaves no copy behind the sign-in form", () => {
   });
 
   it("CONTROL — a sign-in that lands while the copies are counted keeps its copy", async () => {
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     const factory = indexedDB as IDBFactory & { databases: () => Promise<IDBDatabaseInfo[]> };
     const listed = factory.databases.bind(factory);
-    factory.databases = async () => { document.cookie = "tf_owner=acct_A; Path=/"; return listed(); };
+    factory.databases = async () => { document.cookie = "__Host-tf_owner=acct_A; Path=/; Secure"; return listed(); };
     script = [refusedClearing("refresh_revoked")];
     await mountResume(null);
     await untilLeft();
@@ -875,15 +877,15 @@ describe("(g) a revoked sign-in leaves no copy behind the sign-in form", () => {
         }
         if (!url.includes("/api/auth/2fa/totp/verify")) return base(input as RequestInfo, init);
         wire.push("verify");
-        document.cookie = "tf_csrf=minted; Path=/";
-        document.cookie = "tf_owner=acct_A; Path=/";
+        document.cookie = "__Host-tf_csrf=minted; Path=/; Secure";
+        document.cookie = "__Host-tf_owner=acct_A; Path=/; Secure";
         return json({ user: { userId: "u", accountId: "acct_A" }, scope: "full" }, 200, { "X-Ohmail-Account": "acct_A" });
       }) as unknown as typeof globalThis.fetch;
     });
     afterEach(() => {
       release();
       vi.doUnmock("../app/sign-out");
-      document.cookie = "tf_csrf=; Path=/; Max-Age=0";
+      document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
     });
 
     it.each([
@@ -891,7 +893,7 @@ describe("(g) a revoked sign-in leaves no copy behind the sign-in form", () => {
       ["a reuse sweep", reuseSwept("reuse", true), "acct_A"],
       ["a revoke with no name in the jar", refusedClearing("refresh_revoked"), null],
     ] as const)("%s heard by the page's own check: the copy is gone before anyone signs in", async (_, answer, owner) => {
-      if (owner === null) document.cookie = "tf_owner=; Path=/; Max-Age=0";
+      if (owner === null) document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
       const el = await loginAfter(answer);
       expect(await until(() => !engine.holdsMirrorOf("acct_A")), "the sign-in form stood over the revoked copy").toBe(true);
       expect(el.querySelector("#login-pw"), "the form went").not.toBeNull();
@@ -922,7 +924,7 @@ describe("(g) a revoked sign-in leaves no copy behind the sign-in form", () => {
       await holdCopyOf("acct_A");
       await wipeOver();
       expect(wire).toEqual(["login, copy gone", "verify"]);
-      expect([document.cookie.includes("tf_owner=acct_A"), engine.holdsMirrorOf("acct_A")]).toEqual([true, true]);
+      expect([document.cookie.includes("__Host-tf_owner=acct_A"), engine.holdsMirrorOf("acct_A")]).toEqual([true, true]);
     });
 
     it.each([
@@ -934,13 +936,13 @@ describe("(g) a revoked sign-in leaves no copy behind the sign-in form", () => {
       await tick(16_000);
       if (here) await secondFactor(el);
       else {
-        document.cookie = "tf_csrf=other-tab; Path=/";
-        document.cookie = "tf_owner=acct_A; Path=/";
+        document.cookie = "__Host-tf_csrf=other-tab; Path=/; Secure";
+        document.cookie = "__Host-tf_owner=acct_A; Path=/; Secure";
       }
       await holdCopyOf("acct_A");
       await wipeOver();
       expect(wire).toEqual(here ? ["login, copy kept", "verify"] : []);
-      expect([document.cookie.includes("tf_owner=acct_A"), engine.holdsMirrorOf("acct_A")], "the late wipe took the new session's")
+      expect([document.cookie.includes("__Host-tf_owner=acct_A"), engine.holdsMirrorOf("acct_A")], "the late wipe took the new session's")
         .toEqual([true, true]);
     });
   });
@@ -1126,8 +1128,8 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
       }
       if (url.includes("/api/auth/2fa/totp/verify")) {
         wire.push("verify");
-        document.cookie = `tf_csrf=minted-${signInAs}; Path=/`;
-        document.cookie = `tf_owner=${signInAs}; Path=/`;
+        document.cookie = `__Host-tf_csrf=minted-${signInAs}; Path=/; Secure`;
+        document.cookie = `__Host-tf_owner=${signInAs}; Path=/; Secure`;
         return json({ user: { userId: "u", accountId: signInAs }, scope: "full" }, 200, { "X-Ohmail-Account": signInAs });
       }
       if (url.includes("/api/auth/register")) {
@@ -1150,7 +1152,7 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
   // A wipe a failed case still holds stays parked: let go now, it would load into the next case's modules.
   afterEach(() => {
     vi.doUnmock("../app/sign-out");
-    document.cookie = "tf_csrf=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_csrf=; Path=/; Secure; Max-Age=0";
     delete (globalThis as { indexedDB?: unknown }).indexedDB;
   });
 
@@ -1207,7 +1209,7 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
   });
 
   it("/join, no name in the jar: a registration pressed before the check's 401 leaves once the copy is gone", async () => {
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     holdSession = true;
     const el = await page(async () => (await import("../app/(product)/join/JoinRoute.js")).JoinRoute,
       { initialCode: "", publicSignup: true })();
@@ -1235,7 +1237,7 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
     await signIn(el);
     await secondFactor(el);
     expect(wire).toEqual(["session:503", "session", "refresh", "login, copy gone", "verify"]);
-    expect([engine.holdsMirrorOf("acct_A"), document.cookie.includes("tf_owner=acct_B"), owed()]).toEqual([false, true, []]);
+    expect([engine.holdsMirrorOf("acct_A"), document.cookie.includes("__Host-tf_owner=acct_B"), owed()]).toEqual([false, true, []]);
   });
 
   it("CONTROL — /login: a sign-in after the check's answer asks nothing more", async () => {
@@ -1283,7 +1285,7 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
   });
 
   it("/join, no name in the jar: a registration after a busy read asks once more, and leaves once the copy is gone", async () => {
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     busySessions = 1;
     const el = await page(async () => (await import("../app/(product)/join/JoinRoute.js")).JoinRoute,
       { initialCode: "", publicSignup: true })();
@@ -1300,7 +1302,7 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
     ["naming nobody", null, "tok"],
     ["naming an account, opened without a token", "acct_A", ""],
   ] as const)("/verify-email, the jar %s: the revoked copy goes with nothing pressed, and the form stays", async (_, name, token) => {
-    if (name === null) document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    if (name === null) document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     const el = await page(async () => (await import("../app/(product)/verify-email/VerifyRoute.js")).VerifyRoute,
       { initialToken: token })();
     expect(await until(() => !engine.holdsMirrorOf("acct_A")), "the page stood over the revoked copy").toBe(true);
@@ -1311,7 +1313,7 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
   // Nobody: Safari keeps the script-written name seven days, the session cookie longer.
   it.each([["naming an account", "acct_A"], ["naming nobody", null]] as const)(
     "/verify-email, the jar %s: the session is asked on arrival and again on Confirm, which leaves once the copy is gone", async (_, name) => {
-      if (name === null) document.cookie = "tf_owner=; Path=/; Max-Age=0";
+      if (name === null) document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
       const el = await page(async () => (await import("../app/(product)/verify-email/VerifyRoute.js")).VerifyRoute,
         { initialToken: "tok" })();
       await submit(el, "form", [[messages.verify.passwordLabel, PASSWORD]]);
@@ -1336,7 +1338,7 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
   // The session is asked on arrival, before the token is spent: its refusal takes the copy, then the redeem and the account leave.
   it.each([["naming an account", "acct_A"], ["naming nobody", null]] as const)(
     "/join/invite, the jar %s: the account is made once the session is asked and the revoked copy is gone", async (_, name) => {
-      if (name === null) document.cookie = "tf_owner=; Path=/; Max-Age=0";
+      if (name === null) document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
       await invite();
       expect(await until(() => wire.some((w) => w.startsWith("register"))), "the account was never made").toBe(true);
       expect(wire).toEqual(["session", "refresh", "redeem, copy gone", "register, copy gone"]);
@@ -1360,7 +1362,7 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
     ["naming nobody", null, "#tok"],
     ["naming an account, opened without its fragment", "acct_A", ""],
   ] as const)("/join/invite, the jar %s: the revoked copy goes with nothing pressed, and the page stays", async (_, name, hash) => {
-    if (name === null) document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    if (name === null) document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     const el = await inviteOpened(hash);
     expect(await until(() => !engine.holdsMirrorOf("acct_A")), "the page stood over the revoked copy").toBe(true);
     expect(wire).toEqual(["session", "refresh"]);
@@ -1407,12 +1409,12 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
     expect(owed(), "A's session is back and A still owes a wipe").toEqual([]);
     release();
     await sweepsOver();
-    expect([engine.holdsMirrorOf("acct_A"), document.cookie.includes("tf_owner=acct_A"), localStorage.getItem(SESSION_MINTED_KEY) !== null],
+    expect([engine.holdsMirrorOf("acct_A"), document.cookie.includes("__Host-tf_owner=acct_A"), localStorage.getItem(SESSION_MINTED_KEY) !== null],
       "the resumed wipe took the new session's").toEqual([true, true, true]);
   });
 
   it("CONTROL — a record that names nobody, over two accounts' copies, is dropped and takes neither", async () => {
-    document.cookie = "tf_owner=; Path=/; Max-Age=0";
+    document.cookie = "__Host-tf_owner=; Path=/; Secure; Max-Age=0";
     await closedMidWipe();
     expect(owed(), "the closed page left no record of its wipe").toEqual([REVOKE_OWED_PREFIX]);
     await holdCopyOf("acct_B");
@@ -1448,7 +1450,7 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
       await holdCopyOf(who);
       await tick(1_000);
       await sweepsOver();
-      expect([localStorage.getItem(SESSION_MINTED_KEY) !== null, engine.holdsMirrorOf(who), document.cookie.includes(`tf_owner=${who}`)],
+      expect([localStorage.getItem(SESSION_MINTED_KEY) !== null, engine.holdsMirrorOf(who), document.cookie.includes(`__Host-tf_owner=${who}`)],
         "the late sweep took the new session's").toEqual([true, true, true]);
       expect(engine.holdsMirrorOf("acct_A"), "the revoked account's copy").toBe(who === "acct_A");
     } finally {
@@ -1522,7 +1524,7 @@ describe("(h) a revoke heard on any page: the copy goes before the page acts, an
     await sweepsOver();
     expect(engine.holdsMirrorOf("acct_A"), "the revoked account's copy stayed").toBe(false);
     expect(itemsOfA(), "the revoked account's reply text, face or push id stayed").toEqual({ reply: false, face: false, push: false });
-    expect([engine.holdsMirrorOf("acct_B"), document.cookie.includes("tf_owner=acct_B"), localStorage.getItem(SESSION_MINTED_KEY) !== null,
+    expect([engine.holdsMirrorOf("acct_B"), document.cookie.includes("__Host-tf_owner=acct_B"), localStorage.getItem(SESSION_MINTED_KEY) !== null,
       await replyOfB(false)], "the wipe took the new session's").toEqual([true, true, true, "words of B"]);
   });
 
